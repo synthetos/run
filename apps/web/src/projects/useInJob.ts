@@ -14,6 +14,8 @@ import { saveMachineBed, type MachineProfile } from '../workspace/library.ts';
 import { activeJob, illustrativeClamps, updateActiveJob, withMachine, withSetup, type Job } from '../workspace/jobModel.ts';
 import { machineStore } from '../workspace/library.ts';
 import type { ProjectFile } from './store.ts';
+import type { Fixture } from '@synthetos/library';
+import { replaceFixtureKeepingCorner, stockWithPatch } from '../workspace/cornerPosition.ts';
 import { executionLock } from '../workspace/fileBridge.ts';
 import { formatBytes, isGcodeFile } from './limits.ts';
 
@@ -77,9 +79,9 @@ export function applyImport(role: Exclude<JobRole, 'gcode' | 'reference'>, file:
   const source = { file: file.name.slice(0, 120), kind: check.kind, hash: file.hash } as const;
   const at = new Date().toISOString();
   if (role === 'fixture') {
-    const job = updateActiveJob((j) =>
-      withSetup(j, {
-        fixture: {
+    const job = updateActiveJob((j) => {
+      const old = j.setup.fixture;
+      const added: Fixture = {
           id: `fixture.${file.hash.slice(0, 16)}`,
           name: file.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Fixture',
           source,
@@ -88,14 +90,14 @@ export function applyImport(role: Exclude<JobRole, 'gcode' | 'reference'>, file:
           height: options.height,
           position: j.setup.fixture?.position ?? { x: parsed.width / 2, y: parsed.depth / 2 },
           material: j.setup.fixture?.material ?? 'Not recorded',
-        },
-      }),
-    );
+      };
+      return withSetup(j, { fixture: replaceFixtureKeepingCorner(old, added) });
+    });
     return job === null ? { ok: false, reason: 'No job is open yet.' } : { ok: true, text: `${file.name} is the fixture of ${job.name}: ${Math.round(parsed.width)} × ${Math.round(parsed.depth)} mm, ${parsed.holes.length} holes, ${options.height} mm high.` };
   }
   if (role === 'stock') {
     const job = updateActiveJob((j: Job) => {
-      const stock = { ...j.setup.stock, shape: 'sheet' as const, width: parsed.width, depth: parsed.depth, thickness: options.height };
+      const stock = stockWithPatch(j.setup.stock, { shape: 'sheet' as const, width: parsed.width, depth: parsed.depth, thickness: options.height });
       return withSetup(j, { stock, stockOutline: { outline: parsed.outline, holes: parsed.holes, source }, clamps: j.setup.clamps.length > 0 ? illustrativeClamps(stock) : [] });
     });
     return job === null ? { ok: false, reason: 'No job is open yet.' } : { ok: true, text: `${file.name} is the stock outline of ${job.name}: ${Math.round(parsed.width)} × ${Math.round(parsed.depth)} × ${options.height} mm.` };

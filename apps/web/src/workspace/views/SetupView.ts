@@ -17,6 +17,8 @@ import { Icon } from '../icons.ts';
 import { OutlineError, parseOutline, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
 import { field } from './numberField.ts';
+import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockCorner, stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
+import type { Fixture } from '@synthetos/library';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
 import { sha256Hex } from '../../projects/image.ts';
@@ -51,7 +53,7 @@ export function JobSetupPanel({ step, locked, onView, travel = null }: { readonl
     updateActiveJob(change);
   };
   const setup = (patch: Partial<Job['setup']>): void => edit((j) => withSetup(j, patch));
-  const setStock = (patch: Partial<Stock>): void => setup({ stock: { ...job.setup.stock, ...patch } });
+  const setStock = (patch: Partial<Stock>): void => setup({ stock: stockWithPatch(job.setup.stock, patch) });
   const st = job.setup.stock;
   const fx = job.setup.fixture;
   const fits = fx === null || (st.shape === 'round' ? (st.diameter ?? st.width) : st.width) <= Math.max(...fx.outline.map((p) => p[0])) + 0.01;
@@ -167,8 +169,8 @@ export function JobSetupPanel({ step, locked, onView, travel = null }: { readonl
               ),
             ),
             mat === null ? null : h(SafetyNotes, { m: mat, compact: true }),
-            h('div', { class: 'field-grid' }, field('Centre X', st.position.x, (x) => setStock({ position: { ...st.position, x } }), 'mm', 1, -10000), field('Centre Y', st.position.y, (y) => setStock({ position: { ...st.position, y } }), 'mm', 1, -10000)),
-            h(ContextHelp, { id: 'stock-position-help', label: 'About stock position' }, 'Positions are the centre of the footprint, from the bed’s front-left corner, in bed coordinates.'),
+            h('div', { class: 'field-grid' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), 'mm', 1, -10000), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), 'mm', 1, -10000)),
+            h(ContextHelp, { id: 'stock-position-help', label: 'About stock position' }, 'The front-left corner of the stock, measured from the bed’s front-left corner.'),
 
           ),
         h('details', { class: 'job-fixture', open: true }, h('summary', null, 'Workholding'), h(
@@ -179,7 +181,8 @@ export function JobSetupPanel({ step, locked, onView, travel = null }: { readonl
               ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
               : [
                   h('div', { class: 'fixture-item', key: 'item' }, h(FixtureThumb, { outline: fx.outline, holes: fx.holes }), h('div', null, h('strong', null, fx.name), h('small', null, `${fx.source.hash === SAMPLE_HASH ? 'built in' : fx.source.file} · ${Math.round(Math.max(...fx.outline.map((p) => p[0])))} × ${Math.round(Math.max(...fx.outline.map((p) => p[1])))} mm · ${fx.holes.length} holes`))),
-                  h('div', { class: 'field-grid three', key: 'dims' }, field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })), field('Centre X', fx.position.x, (x) => setup({ fixture: { ...fx, position: { ...fx.position, x } } }), 'mm', 1, -10000), field('Centre Y', fx.position.y, (y) => setup({ fixture: { ...fx, position: { ...fx.position, y } } }), 'mm', 1, -10000)),
+                  h('div', { class: 'field-grid three', key: 'dims' }, field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })), field('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) }), 'mm', 1, -10000), field('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }), 'mm', 1, -10000)),
+                  h(ContextHelp, { id: 'fixture-position-help', label: 'About fixture position', key: 'help' }, 'The front-left corner of the fixture, measured from the bed’s front-left corner.'),
                 ],
             h(
               'label',
@@ -202,8 +205,7 @@ export function JobSetupPanel({ step, locked, onView, travel = null }: { readonl
                         const text = new TextDecoder().decode(bytes);
                         const parsed = parseOutline(file.name, text);
                         const hash = await sha256Hex(bytes);
-                        setup({
-                          fixture: {
+                        const added: Fixture = {
                             id: `fixture.${hash.slice(0, 16)}`,
                             name: file.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Fixture',
                             source: { file: file.name.slice(0, 120), kind: /\.dxf$/i.test(file.name) ? 'dxf' : 'svg', hash },
@@ -212,8 +214,8 @@ export function JobSetupPanel({ step, locked, onView, travel = null }: { readonl
                             height: fx?.height ?? 12,
                             position: fx?.position ?? { x: 160, y: 120 },
                             material: fx?.material ?? 'Not recorded',
-                          },
-                        });
+                        };
+                        setup({ fixture: replaceFixtureKeepingCorner(fx, added) });
                         const skipped = Object.entries(parsed.skipped);
                         setStatus(`Read ${file.name}: ${Math.round(parsed.width)} × ${Math.round(parsed.depth)} mm, ${parsed.holes.length} holes.${skipped.length === 0 ? '' : ` Not read: ${skipped.map(([k, n]) => `${n} ${k}`).join(', ')}.`}`);
                       } catch (error) {
