@@ -259,3 +259,34 @@ they are. The seam bodies change, and so does the window: it gains the
 interface and the `open` request already carry it, so neither changes
 again). This needs the owner's decision because it changes the ROADMAP's
 wording.
+
+## Open TODO: million-line jobs and multi-hour browser memory
+
+- [ ] **Validate large-job streaming and memory stability** (opened 2026-12-04).
+  Use simulated serial, without connecting a machine. Run one- and
+  two-million-move jobs, including a real-time 6–8 hour soak; accelerated
+  completion alone does not establish long-duration stability.
+- [ ] Record peak and retained memory for the page and workers during
+  import, sanitizing, preview, streaming, completion, and cancellation.
+  Track memory over time and investigate sustained growth after warm-up.
+- [ ] Exercise pause/resume, background-tab operation, simulated disconnects,
+  and repeated large/small job replacement. Check responsiveness, correct
+  line ordering/completion, and release of previous-job allocations.
+- [ ] Cover representative arc-heavy and warning-heavy files as well as
+  dense linear moves, the near-50 MiB boundary, and oversized rejection.
+- [ ] Save browser/version, machine RAM, source revision, timings, memory
+  traces, and pass/fail findings before closing this TODO.
+
+Initial preview-only measurements on `40444e2e`: one million moves loaded
+in 7.3 seconds with about 161 MiB retained JS heap and backing storage;
+two million loaded in 16.9 seconds with about 306 MiB retained. The latter
+analysis worker held about 1.7 GiB before forced garbage collection, and
+the longest main-thread task was 977 ms. These are not total browser RAM
+figures or evidence of multi-hour streaming stability. One large/small
+replacement cycle released most memory; repeated-cycle testing remains open.
+
+Local fixtures, generator, raw measurements, and `report.txt` are in
+`/Volumes/External/projects/synthetos/.agent-bridge/work/gcode-stress-2026-12-04/`.
+The `SIM_ONLY-raster-1000000-moves.nc` and
+`SIM_ONLY-raster-2000000-moves.nc` fixtures represent approximately 2.8 and
+5.6 ideal feed-only hours respectively; they are simulation-only inputs.
