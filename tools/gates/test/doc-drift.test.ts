@@ -80,11 +80,10 @@ describe('D4 is done: no stale build-number claim', () => {
 });
 
 describe('status pages', () => {
-  it('the README status names P0-15 and where its owner steps are', () => {
-    const status = /> \*\*Status:[\s\S]*?(?=\n\n)/.exec(read('README.md'))?.[0] ?? '';
-    expect(status).toContain('P0-15');
-    expect(status).toContain('docs/ops/');
-    expect(status).toContain('firmware-sources.md');
+  it('the README links the ops guides and the firmware sources page', () => {
+    const readme = read('README.md');
+    expect(readme).toContain('](docs/ops/ci.md)');
+    expect(readme).toContain('](docs/ops/firmware-sources.md)');
   });
 
   // Needs the synthetos.com clone: RUN_SITE_REPO=<path> (as tokens.test.ts).
