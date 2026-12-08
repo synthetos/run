@@ -15,9 +15,9 @@
 </p>
 
 **Run brings board setup, G-code preview, and machine control into one browser workspace.**
-Built by Synthetos for its CNC controllers, it connects over Web Serial in desktop
-Chrome or Edge. Keep your machine profiles, tooling, and projects alongside the
-job you are preparing to run.
+Synthetos built it for its CNC controllers. It connects over Web Serial in desktop
+Chrome or Edge. Your machine profiles, tools, and projects stay next to the job
+you are preparing.
 
 ## The workspace
 
@@ -38,10 +38,10 @@ job you are preparing to run.
 ### Open the workspace
 
 Visit **[run.synthetos.com](https://run.synthetos.com)** in desktop Chrome or Edge.
-Connecting a controller requires a Synthetos account with connection permission,
-a browser serial-port grant, and supported hardware and firmware. Run checks the
-controller's capabilities before offering machine actions; connecting does not
-make every controller writable.
+To connect a controller you need three things: a Synthetos account allowed to
+connect, permission for the serial port in your browser, and supported hardware
+and firmware. Run checks what the controller can do before it offers any machine
+action. Some controllers connect read-only.
 
 Projects and library records can sync to your account. See the
 [library and file sync guide](docs/ops/library-sync.md) for storage behavior.
