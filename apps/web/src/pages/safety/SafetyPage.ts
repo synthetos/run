@@ -53,12 +53,6 @@ export function SafetyPage({ build }: { readonly build: BuildInfo }): ComponentC
         { class: 'lede' },
         'run.synthetos.com is being built to drive real CNC machines. A CNC machine can crush, cut and burn, and it can start a fire. Read this page before you connect a machine, and keep your emergency stop within reach whenever the machine is powered.',
       ),
-      h(
-        'p',
-        { class: 'notice-phase' },
-        h('strong', null, 'This version cannot connect to a machine. '),
-        'It is a foundation build: nothing in it can open a serial port, so nothing on this site can move your machine yet. The rules below are the contract every later version keeps.',
-      ),
     ),
 
     h(
