@@ -85,7 +85,7 @@
       "complexity $/FunctionDeclaration:motion#1": 24
     },
     "apps/web/src/pages/safety/SafetyPage.ts": {
-      "max-lines-per-function $/FunctionDeclaration:SafetyPage#1": 145
+      "max-lines-per-function $/FunctionDeclaration:SafetyPage#1": 139
     },
     "apps/web/src/preview/LineList.ts": {
       "complexity $/FunctionDeclaration:LineList#1": 18,

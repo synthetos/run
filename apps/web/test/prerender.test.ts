@@ -123,9 +123,13 @@ describe('the /safety/ page', () => {
     expect(html).toContain(`href="${OUTBOUND.reportVulnerability}"`);
   });
 
-  it('says plainly that the account is never in the stop path (D1) and that this version cannot connect', () => {
+  it('says plainly that the account is never in the stop path (D1)', () => {
     expect(visible).toContain('never need you to be signed in');
-    expect(visible).toContain('This version cannot connect to a machine.');
+  });
+
+  it('does not claim this version cannot connect to a machine (false: allowlisted signed-in users can)', () => {
+    expect(visible).not.toContain('cannot connect to a machine');
+    expect(visible).not.toContain('nothing on this site can move your machine');
   });
 });
 
