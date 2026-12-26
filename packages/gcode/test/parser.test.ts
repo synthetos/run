@@ -96,3 +96,21 @@ describe('parseStream', () => {
     );
   });
 });
+
+it('retains zero line numbers, error order, nested comments and controller text', () => {
+  const raw = 'n0 N2 (a(b)) X-0 ) *10 *11 $H ; tail';
+  const parsed = parseLine(raw, 17);
+  expect(parsed).toEqual({
+    lineNo: 17, raw, n: 0, comments: ['a(b)', 'tail'], cmds: ['$H'],
+    words: [{ letter: 'N', value: 2, text: 'N2' }, { letter: 'X', value: -0, text: 'X-0' }],
+    errors: [
+      { kind: 'unparsed', text: ')', message: '")" is not a G-code word' },
+      { kind: 'unparsed', text: '*11', message: '"*11" is not a G-code word' },
+    ],
+  });
+});
+
+it('consumes CRLF only on adjacent chunks and excludes a final empty stream line', async () => {
+  const parts = ['G0\r', '\nG1\r', '', '\nG2\r\n\rG3\r'];
+  expect(await collect(parseStream(chunks(parts)))).toEqual([...parseLines(['G0', 'G1', '', 'G2', '', 'G3'])]);
+});
