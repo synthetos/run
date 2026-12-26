@@ -243,15 +243,6 @@
       "complexity $/FunctionDeclaration:feedReport#1": 16,
       "complexity $/FunctionDeclaration:jobUi#1": 16
     },
-    "apps/web/src/workspace/machineDrawings.ts": {
-      "complexity $/ClassDeclaration:Drawing#1/FunctionExpression:slotLines#1": 19,
-      "max-lines $file": 449,
-      "max-params $/ClassDeclaration:Drawing#1/FunctionExpression:box#1": 8,
-      "max-params $/ClassDeclaration:Drawing#1/FunctionExpression:cyl#1": 6,
-      "max-params $/ClassDeclaration:Drawing#1/FunctionExpression:extrusion#1": 9,
-      "max-params $/ClassDeclaration:Drawing#1/FunctionExpression:stepper#1": 5,
-      "max-params $/ObjectExpression:BUILDERS#1/FunctionExpression:custom#1/ArrowFunctionExpression:ghost#1": 6
-    },
     "apps/web/src/workspace/motion.ts": {
       "complexity $/FunctionDeclaration:homingView#1": 19,
       "complexity $/FunctionDeclaration:motionUi#1": 20,
