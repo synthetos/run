@@ -57,7 +57,7 @@
   // Production sign-in (owner, 2026-11-13): CI prints the id for a reviewed PR.
   // Preflight removes both bindings while this id is a placeholder. A real id requires migrations before deploy.
   "services": [{ "binding": "ACCOUNTS", "service": "accounts", "entrypoint": "RunEntrypoint" }, { "binding": "RUN_DATA", "service": "run-data", "entrypoint": "AppEntrypoint" }],
-  "d1_databases": [{ "binding": "RUN_AUTH", "database_name": "run-auth", "database_id": "RUN_AUTH_DATABASE_ID_PLACEHOLDER", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "RUN_AUTH", "database_name": "run-auth", "database_id": "86d886f6-c159-4784-973a-045408971797", "migrations_dir": "migrations" }],
   "env": {
     // staging.run.synthetos.com, public since OD-40 (docs/ops/access.md):
     // the run sign-in dialog and the accounts allowlist gate it, as in

@@ -39,12 +39,15 @@ describe('stripJsonc', () => {
 });
 
 describe('A1-06: the sign-in bindings', () => {
-  it('staging binds exactly accounts\' RunEntrypoint and its RUN_AUTH database; production has reviewed placeholder bindings (sign-in off)', () => {
+  it('staging binds exactly accounts\' RunEntrypoint and its RUN_AUTH database; production binds the provisioned run-auth database', () => {
     const c = load();
     expect(c.env.staging['services']).toEqual(EXPECTED_SERVICES.staging);
     expect((c.env.staging['d1_databases'] as { database_name: string }[])[0]?.database_name).toBe('run-auth-staging');
     expect(c['services']).toEqual(EXPECTED_SERVICES.production);
-    expect((c['d1_databases'] as { database_id: string }[])[0]?.database_id).toBe(RUN_AUTH_DATABASES.production.placeholder);
+    const prod = (c['d1_databases'] as { database_name: string; database_id: string }[])[0];
+    expect(prod?.database_name).toBe(RUN_AUTH_DATABASES.production.name);
+    // Printed by production-provision run 51999181607 (2026-12-26), not a placeholder.
+    expect(prod?.database_id).toBe('86d886f6-c159-4784-973a-045408971797');
   });
 
   it('with either key present, both must be exact: another service or entrypoint, one key alone, a second database or a bad id is refused', () => {

@@ -8,8 +8,8 @@
   "routes": [],
   "find_additional_modules": true,
   "rules": [{"type":"ESModule","globs":["**/*.mjs"]}],
-  "d1_databases": [{"binding":"RUN_DATA_DB","database_name":"run-data","database_id":"RUN_DATA_PRODUCTION_DATABASE_ID_PLACEHOLDER","migrations_dir":"migrations"}],
-  "r2_buckets": [{"binding":"RUN_FILES","bucket_name":"RUN_FILES_PRODUCTION_PLACEHOLDER"}],
+  "d1_databases": [{"binding":"RUN_DATA_DB","database_name":"run-data","database_id":"29dd4c79-b650-4c55-af1c-ddcd9485c57f","migrations_dir":"migrations"}],
+  "r2_buckets": [{"binding":"RUN_FILES","bucket_name":"run-files"}],
   "env": {
     "staging": {
       "workers_dev": false, "preview_urls": false, "routes": [],
