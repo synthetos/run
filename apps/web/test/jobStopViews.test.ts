@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest';
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { JobStopCard } from '../src/workspace/views/JobViews.ts';
+import { job, liveModel, snap } from './jobFixtures.ts';
+
+it.each([['breakpoint', 'W43'], ['programStop', 'W17']] as const)('keeps the %s warning and disables Stop without a handler', (phase, warning) => {
+  const { model, job: send } = liveModel(snap({ job: job({ phase, message: 'Stopped here' }) }));
+  const html = renderToString(h(JobStopCard, { model }));
+  expect(html).toContain(`data-safety="${warning}"`);
+  expect(html).toContain('data-action="job-resume"');
+  expect(html).toMatch(/data-machine-control="job-stop" disabled/);
+  expect(html.includes('Stopped here')).toBe(phase === 'breakpoint');
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('requires stop details and never infers a reported tool or a stopped spindle', () => {
+  const phase = 'toolChange';
+  const toolChange = { line: 5, tool: null, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
+  const { model } = liveModel(snap({ job: job({ phase, toolChange }), live: { pos: {}, mpo: {} } }));
+  const html = renderToString(h(JobStopCard, { model }));
+  expect(html).toContain('Not reported');
+  expect(html).toContain('the next tool');
+  expect(html).toContain('wait until it has stopped');
+  expect(html).not.toContain('tool-zero-z');
+  expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('tool-zero-z');
+  for (const missing of ['refused', 'toolChange'] as const) {
+    const empty = liveModel(snap({ job: job({ phase: missing }) }));
+    expect(renderToString(h(JobStopCard, { model: empty.model }))).toBe('');
+  }
+});
