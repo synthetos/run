@@ -332,18 +332,6 @@
       "complexity $/FunctionDeclaration:JobStopCard#1": 36,
       "max-lines-per-function $/FunctionDeclaration:JobStopCard#1": 89
     },
-    "apps/web/src/workspace/views/LibraryViews.ts": {
-      "complexity $/FunctionDeclaration:MaterialInspector#1": 28,
-      "complexity $/FunctionDeclaration:fieldsFromForm#1": 29,
-      "complexity $/FunctionDeclaration:materialFormOf#1": 34,
-      "max-lines $file": 579,
-      "max-lines-per-function $/FunctionDeclaration:MaterialForm#1": 161,
-      "max-lines-per-function $/FunctionDeclaration:MaterialInspector#1": 113,
-      "max-lines-per-function $/FunctionDeclaration:MaterialsView#1": 93,
-      "max-nested-callbacks $/FunctionDeclaration:MaterialForm#1/ArrowFunctionExpression:TOOL_MATERIALS.map()[0]#1/ArrowFunctionExpression:FRAMES.flatMap()[0]#1/ArrowFunctionExpression:numIn()[2]#1/ObjectExpression:setCut()[1]#1/ArrowFunctionExpression:c.ap.map()[0]#1": 4,
-      "max-nested-callbacks $/FunctionDeclaration:MaterialForm#1/ArrowFunctionExpression:TOOL_MATERIALS.map()[0]#1/ArrowFunctionExpression:FRAMES.flatMap()[0]#1/ArrowFunctionExpression:numIn()[2]#2/ObjectExpression:setCut()[1]#1/ArrowFunctionExpression:c.ae.map()[0]#1": 4,
-      "max-params $/FunctionDeclaration:textArea#1": 5
-    },
     "apps/web/src/workspace/views/MachinesView.ts": {
       "complexity $/FunctionDeclaration:MyMachine#1": 18,
       "complexity $/FunctionDeclaration:TinygMapping#1": 24,
