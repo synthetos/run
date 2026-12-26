@@ -51,9 +51,6 @@
     "apps/web/src/live/liveMarker.ts": {
       "max-params $/FunctionDeclaration:installLiveLifecycle#1": 5
     },
-    "apps/web/src/live/mount.ts": {
-      "max-lines-per-function $/FunctionDeclaration:mountLiveEntry#1": 354
-    },
     "apps/web/src/live/openPort.ts": {
       "max-params $/FunctionDeclaration:openConfirmedPort#1": 5
     },
