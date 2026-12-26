@@ -344,13 +344,6 @@
       "max-nested-callbacks $/FunctionDeclaration:MaterialForm#1/ArrowFunctionExpression:TOOL_MATERIALS.map()[0]#1/ArrowFunctionExpression:FRAMES.flatMap()[0]#1/ArrowFunctionExpression:numIn()[2]#2/ObjectExpression:setCut()[1]#1/ArrowFunctionExpression:c.ae.map()[0]#1": 4,
       "max-params $/FunctionDeclaration:textArea#1": 5
     },
-    "apps/web/src/workspace/views/MachinesView.ts": {
-      "complexity $/FunctionDeclaration:MyMachine#1": 18,
-      "complexity $/FunctionDeclaration:TinygMapping#1": 24,
-      "complexity $/FunctionDeclaration:mappingRows#1": 18,
-      "max-lines-per-function $/FunctionDeclaration:MachinesView#1": 103,
-      "max-lines-per-function $/FunctionDeclaration:TinygMapping#1": 136
-    },
     "apps/web/src/workspace/views/PlacePanel.ts": {
       "complexity $/FunctionDeclaration:PlacePanel#1": 21
     },
