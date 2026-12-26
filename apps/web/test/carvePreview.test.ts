@@ -113,6 +113,8 @@ describe('the key', () => {
   });
   it('shows the cut apart from the stock in the legend once something is cut (owner, 2026-11-09)', () => {
     const legend = renderToString(h(CarveLegend, { carve: info(), stock: [0.84, 0.72, 0.55, 1] }));
+    expect(legend).toContain('title="The original surface of the stock in the preview."');
+    expect(legend).toContain('title="The surface left by the simulated cut."');
     expect(legend).toContain('data-carve-legend="stock"');
     expect(legend).toContain('rgb(214,184,140)');
     expect(legend).toContain('data-carve-legend="cut"');
@@ -125,6 +127,7 @@ describe('the key', () => {
     expect(renderToString(h(CarveLegend, { carve: info({ failed: 'boom' }), stock: null }))).toBe('');
     // Below the stock: its warning colour, named.
     const below = renderToString(h(CarveLegend, { carve: info({ below: { firstLine: 3, firstDepth: 0.5, deepestLine: 3, deepestDepth: 0.5 } }), stock: null }));
+    expect(below).toContain('title="The simulated cut goes below the bottom of the stock."');
     expect(below).toContain('Below stock');
     expect(below).toContain('var(--danger)');
     expect(renderToString(h(SceneKey, { scene: null, carve: info() }))).toContain('data-scene="carve-legend"');
