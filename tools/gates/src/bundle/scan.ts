@@ -132,7 +132,6 @@
  * This module imports only dependency-free modules, so the secret-free
  * `build` CI job runs it without installing dev tooling.
  */
-import { CLOUD_ASSET_DIR, SERIAL_ASSET_DIR } from '../../../../apps/web/build/chunks.ts';
 import { NETWORK_IDENTIFIERS } from '../shared/networkIdentifiers.ts';
 import { renderHeadersFile } from '../../../../workers/run/src/headers.ts';
 import { OUTBOUND_URLS } from '../../../../apps/web/src/pages/outbound.ts';
@@ -143,16 +142,12 @@ import { BENCH_MARKER } from '../../../../apps/web/src/channel/benchMarker.ts';
 import { WEB_SERIAL_METHODS, WEB_SERIAL_PROPERTY } from '../shared/webSerialNames.ts';
 import { NAVIGATOR_ALLOWED_PROPERTIES, NAVIGATOR_NAMES, REFLECTIVE_GLOBALS } from '../shared/capabilities.ts';
 
-export { BENCH_MARKER, CLOUD_ASSET_DIR, SERIAL_ASSET_DIR, TESTKIT_MARKER };
+import { clip, extension, isCloudAsset, isSerialAsset, BINARY_EXTENSIONS, HEADERS_FILE, TEXT_EXTENSIONS } from './scanFiles.ts';
+import type { BundleFile, ScanFinding, ScanTarget } from './scanTypes.ts';
 
-/** What the scanned tree is for (P1-00). See the module comment. */
-export type ScanTarget = 'production' | 'staging' | 'bench';
-
-export const SCAN_TARGETS: readonly ScanTarget[] = ['production', 'staging', 'bench'];
-
-export function isScanTarget(value: string): value is ScanTarget {
-  return (SCAN_TARGETS as readonly string[]).includes(value);
-}
+export { BENCH_MARKER, TESTKIT_MARKER };
+export { BINARY_EXTENSIONS, CLOUD_ASSET_DIR, HEADERS_FILE, SERIAL_ASSET_DIR, TEXT_EXTENSIONS, isCloudAsset, isSerialAsset } from './scanFiles.ts';
+export { SCAN_TARGETS, isScanTarget, type BundleFile, type ScanFinding, type ScanRule, type ScanTarget } from './scanTypes.ts';
 
 /**
  * True when the target admits Web Serial in the serial chunk. Every target does since OD-29 (owner, 2026-11-09:
@@ -240,51 +235,6 @@ function isAnchorHref(text: string, index: number, url: string): boolean {
 
 /** Where licence texts live in dist (apps/web/public/licenses/). */
 const LICENCE_TEXT_RE = /^licenses\/[^/]+\.txt$/;
-
-/** The static-assets headers file, at the dist root only (Cloudflare reads no other). */
-export const HEADERS_FILE = '_headers';
-
-/** Files the scan reads as text. */
-export const TEXT_EXTENSIONS: readonly string[] = ['.html', '.js', '.mjs', '.css', '.svg', '.json', '.webmanifest', '.txt', '.xml'];
-
-/**
- * Binary formats the bundle may ship (fonts and images, P0-04/P0-05). They
- * cannot carry script, and the CSP serves them from 'self' only.
- */
-export const BINARY_EXTENSIONS: readonly string[] = ['.woff2', '.png', '.ico', '.webp', '.avif', '.jpg', '.jpeg', '.gif'];
-
-export type ScanRule =
-  | 'origin-literal'
-  | 'protocol-relative-url'
-  | 'script-url'
-  | 'network-identifier'
-  | 'unknown-file-type'
-  | 'headers-file'
-  | 'empty-bundle'
-  | 'testkit-marker'
-  | 'mock-serial-port'
-  | 'transport-query'
-  | 'url-scheme'
-  | 'character-reference-in-url'
-  | 'web-serial'
-  | 'capability-lookup'
-  | 'dynamic-import'
-  | 'serial-chunk'
-  | 'bench-marker'
-  | 'bench-marker-missing';
-
-export interface BundleFile {
-  /** Path relative to the dist root, with forward slashes. */
-  readonly path: string;
-  readonly bytes: Uint8Array;
-}
-
-export interface ScanFinding {
-  readonly file: string;
-  readonly rule: ScanRule;
-  /** The offending text (truncated), or a short explanation. */
-  readonly match: string;
-}
 
 const ORIGIN_RE = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s"'`<>()\\]*/g;
 const SCRIPT_URL_RE = /\b(?:javascript|vbscript):/gi;
@@ -446,29 +396,9 @@ function cssStringFindings(path: string, text: string): ScanFinding[] {
   return findings;
 }
 
-function extension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.slice(dot).toLowerCase();
-}
-
-function clip(text: string): string {
-  return text.length > 80 ? `${text.slice(0, 77)}...` : text;
-}
-
 /** True when `url` is exactly one of run's origins, optionally followed by a path. */
 function isSelfOrigin(url: string): boolean {
   return SELF_ORIGINS.some((origin) => url === origin || url.startsWith(`${origin}/`));
-}
-
-/** True when the file is a cloud-client chunk, by its location in dist. */
-export function isCloudAsset(path: string): boolean {
-  return path.startsWith(CLOUD_ASSET_DIR) && extension(path) === '.js';
-}
-
-/** True when the file is the Web Serial transport's chunk, by its location in dist (apps/web/build/chunks.ts). */
-export function isSerialAsset(path: string): boolean {
-  return path.startsWith(SERIAL_ASSET_DIR) && extension(path) === '.js';
 }
 
 /**
