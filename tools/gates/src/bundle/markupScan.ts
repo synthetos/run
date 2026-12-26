@@ -1,4 +1,4 @@
-import { clip } from './scanFiles.ts';
+import { clip, isScriptExtension } from './scanFiles.ts';
 import type { ScanFinding } from './scanTypes.ts';
 
 /** URL schemes the bundle may use besides relative URLs (ROADMAP P0-13). */
@@ -107,7 +107,7 @@ function styleText(html: string): string {
 }
 
 export function checkUrlSchemes(path: string, text: string, ext: string, findings: ScanFinding[]): void {
-  if (ext === '.js' || ext === '.mjs' || ext === '.json' || ext === '.webmanifest') {
+  if (isScriptExtension(ext) || ext === '.json' || ext === '.webmanifest') {
     findings.push(...schemeFindings(path, text, LITERAL_SCHEME_RE));
   } else if (ext === '.html' || ext === '.svg' || ext === '.xml') {
     findings.push(...schemeFindings(path, text, MARKUP_SCHEME_RE), ...schemeFindings(path, text, CSS_SCHEME_RE));

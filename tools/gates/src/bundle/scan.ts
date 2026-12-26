@@ -141,7 +141,7 @@ import { BENCH_MARKER, TESTKIT_MARKER, checkWebSerial, transportFindings } from 
 import { checkUrlSchemes } from './markupScan.ts';
 import { codeFindings, inlineScripts } from './codeScan.ts';
 
-import { clip, extension, isCloudAsset, BINARY_EXTENSIONS, HEADERS_FILE, TEXT_EXTENSIONS } from './scanFiles.ts';
+import { clip, extension, isCloudAsset, isScriptExtension, BINARY_EXTENSIONS, HEADERS_FILE, TEXT_EXTENSIONS } from './scanFiles.ts';
 import type { BundleFile, ScanFinding, ScanTarget } from './scanTypes.ts';
 
 export { BENCH_MARKER, TESTKIT_MARKER };
@@ -238,7 +238,7 @@ function testkitAndSerialFindings(path: string, text: string, target: ScanTarget
   const ext = extension(path);
   checkUrlSchemes(path, text, ext, findings);
   const serialAdmitted = checkWebSerial(path, text, target, findings);
-  if (ext === '.js' || ext === '.mjs') findings.push(...codeFindings(path, text, serialAdmitted));
+  if (isScriptExtension(ext)) findings.push(...codeFindings(path, text, serialAdmitted));
   else if (ext === '.html' || ext === '.svg' || ext === '.xml') for (const script of inlineScripts(text)) findings.push(...codeFindings(path, script, false));
   return findings;
 }
@@ -249,15 +249,15 @@ function isStringLiteral(text: string, at: number, url: string): boolean {
   return (before === '"' || before === "'" || before === '`') && text[at + url.length] === before;
 }
 
-function checkOrigins(path: string, text: string, file: { cloud: boolean; ext: string }, findings: ScanFinding[]): void {
-  const { cloud, ext } = file;
+function checkOrigins(file: { path: string; cloud: boolean; ext: string }, text: string, findings: ScanFinding[]): void {
+  const { path, cloud, ext } = file;
   for (const match of text.matchAll(ORIGIN_RE)) {
     const url = match[0];
     if (NAMESPACE_URIS.includes(url)) continue;
     if (LICENCE_TEXT_RE.test(path) && LICENCE_TEXT_URIS.includes(url)) continue;
     if (cloud && isSelfOrigin(url)) continue;
     if (ext === '.html' && OUTBOUND_URLS.includes(url) && isAnchorHref(text, match.index ?? 0, url)) continue;
-    if ((ext === '.js' || ext === '.mjs') && ADMITTED_CHUNK_URLS.includes(url) && isStringLiteral(text, match.index ?? 0, url)) continue;
+    if (isScriptExtension(ext) && ADMITTED_CHUNK_URLS.includes(url) && isStringLiteral(text, match.index ?? 0, url)) continue;
     findings.push({ file: path, rule: 'origin-literal', match: clip(url) });
   }
 }
@@ -268,11 +268,11 @@ export function scanText(path: string, text: string, target: ScanTarget): ScanFi
   const cloud = isCloudAsset(path);
   const ext = extension(path);
 
-  checkOrigins(path, text, { cloud, ext }, findings);
+  checkOrigins({ path, cloud, ext }, text, findings);
   for (const match of text.matchAll(SCRIPT_URL_RE)) {
     findings.push({ file: path, rule: 'script-url', match: clip(match[0]) });
   }
-  const relative = ext === '.js' || ext === '.mjs' ? STRING_PROTOCOL_RELATIVE_RE : MARKUP_PROTOCOL_RELATIVE_RE;
+  const relative = isScriptExtension(ext) ? STRING_PROTOCOL_RELATIVE_RE : MARKUP_PROTOCOL_RELATIVE_RE;
   for (const match of text.matchAll(relative)) {
     findings.push({ file: path, rule: 'protocol-relative-url', match: clip(match[0]) });
   }

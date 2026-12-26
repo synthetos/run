@@ -33,3 +33,7 @@ export function isCloudAsset(path: string): boolean {
 export function isSerialAsset(path: string): boolean {
   return path.startsWith(SERIAL_ASSET_DIR) && extension(path) === '.js';
 }
+
+export function isScriptExtension(ext: string): boolean {
+  return ext === '.js' || ext === '.mjs';
+}
