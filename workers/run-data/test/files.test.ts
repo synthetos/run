@@ -256,3 +256,60 @@ it('pages tied timestamps by digest and finds remote-only metadata beyond the fi
   expect(await store.listFiles(b, { sha256: last.sha256 })).toEqual([]);
   sql.close();
 });
+
+it.each(['pending', 'deleting'])('recovers quota from another digest in state %s only after confirmed deletion', async state => {
+  const { db, sql, bucket } = setup();
+  let now = 1_700_000_000_000;
+  const store = new FileStore(db, bucket, () => now);
+  await store.putFile(a, hash, bytes.length, stream(bytes));
+  await store.putFile(b, hash, bytes.length, stream(bytes));
+  sql.prepare('UPDATE files SET state=?').run(state);
+  sql.prepare('UPDATE account_storage SET limit_bytes=?').run(bytes.length);
+  const upload = () => store.putFile(a, otherHash, other.length, stream(other));
+  if (state === 'pending') {
+    now += UPLOAD_LEASE_MS - 1;
+    expect(await upload()).toEqual({ ok: false, error: 'quota' });
+    now++;
+  }
+  bucket.deleteFailWith = new Error('unavailable');
+  expect(await upload()).toEqual({ ok: false, error: 'quota' });
+  expect(used(sql, a.userId)).toBe(bytes.length);
+  expect(bucket.objects.size).toBe(2);
+  bucket.deleteFailWith = null;
+  expect(await upload()).toMatchObject({ ok: true });
+  expect(used(sql, a.userId)).toBe(other.length);
+  expect(used(sql, b.userId)).toBe(bytes.length);
+  expect(bucket.objects.size).toBe(2);
+  sql.close();
+});
+
+it('never reclaims a pending upload that became ready after the cleanup scan', async () => {
+  const { db, sql, bucket, store } = setup();
+  await store.putFile(a, hash, bytes.length, stream(bytes));
+  sql.exec("UPDATE files SET state='pending'; UPDATE account_storage SET limit_bytes=used_bytes");
+  const racing = withStatements(db, 'SELECT sha256,bytes,created_at,state,token FROM files', s => ({
+    async all<T>() {
+      const result = await s.all<T>();
+      sql.exec("UPDATE files SET state='ready'");
+      return result;
+    },
+  }));
+  const later = new FileStore(racing, bucket, () => Date.now() + UPLOAD_LEASE_MS);
+  expect(await later.putFile(a, otherHash, other.length, stream(other))).toEqual({ ok: false, error: 'quota' });
+  expect(await store.getFile(a, hash)).toMatchObject({ ok: true });
+  sql.close();
+});
+
+it('limits cleanup to four objects per quota refusal and makes progress on retry', async () => {
+  const { sql, store } = setup();
+  sql.exec(`INSERT INTO account_storage(user_id,limit_bytes) VALUES('usr_alice',5);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<5)
+    INSERT INTO files SELECT 'usr_alice',printf('%064x',i),1,'pending',printf('%032x',i),7,'alice' FROM ids;`);
+  const five = new Uint8Array(5);
+  const upload = () => store.putFile(a, sha256(five), five.length, stream(five));
+  expect(await upload()).toEqual({ ok: false, error: 'quota' });
+  expect(used(sql, a.userId)).toBe(1);
+  expect(await upload()).toMatchObject({ ok: true });
+  expect(used(sql, a.userId)).toBe(5);
+  sql.close();
+});

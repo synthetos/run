@@ -70,7 +70,11 @@ export class FileStore {
     const existing = await this.#row(actor, sha256);
     if (existing?.state === 'ready') { await body.cancel(); return { ok: true, file: file(existing), existed: true }; }
     if (existing !== null && !(await this.#reclaim(actor, existing))) { await body.cancel(); return fail('busy'); }
-    const reserved = await this.#reserve(actor, sha256, size);
+    let reserved = await this.#reserve(actor, sha256, size);
+    if (!reserved.ok && reserved.error === 'quota') {
+      await this.#recoverQuota(actor);
+      reserved = await this.#reserve(actor, sha256, size);
+    }
     if (!reserved.ok) { await body.cancel(); return reserved; }
     const outcome = await this.#store(actor, reserved.row, body);
     if (outcome !== null) return fail(outcome);
@@ -141,10 +145,22 @@ export class FileStore {
     return false;
   }
 
-  /** Finishes abandoned work on a digest: a half-removed file, or an upload past its lease. False while it is in use. */
-  #reclaim(actor: RecordActor, row: Row): Promise<boolean> {
-    if (row.state === 'pending' && this.#now() - row.created_at < UPLOAD_LEASE_MS) return Promise.resolve(false);
-    return this.#retire(actor, row, row.state === 'pending' ? 'Abandoned upload' : 'Removed file');
+  /** Only a quota refusal pays for this scan. Bound bucket calls and retry the reservation once. */
+  async #recoverQuota(actor: RecordActor): Promise<void> {
+    const rows = await this.#db.prepare(`${ROW} AND bytes>0 AND
+      (state='deleting' OR (state='pending' AND created_at<=?2))
+      ORDER BY created_at,sha256 LIMIT 4`).bind(actor.userId, this.#now() - UPLOAD_LEASE_MS).all<Row>();
+    for (const row of rows.results) await this.#reclaim(actor, row);
+  }
+
+  /** Claim before touching the bucket. A pending upload may have finished since the scan. */
+  async #reclaim(actor: RecordActor, row: Row): Promise<boolean> {
+    const claimed = await this.#db.prepare(`UPDATE files SET state='deleting'
+      WHERE user_id=?1 AND sha256=?2 AND token=?3 AND state=?4 AND created_at=?5
+      AND (state='deleting' OR (state='pending' AND created_at<=?6)) RETURNING ${COLUMNS}`)
+      .bind(actor.userId, row.sha256, row.token, row.state, row.created_at, this.#now() - UPLOAD_LEASE_MS).first<Row>();
+    if (claimed === null) return false;
+    return this.#retire(actor, claimed, row.state === 'pending' ? 'Abandoned upload' : 'Removed file');
   }
 
   async deleteFile(actor: RecordActor, sha256: string): Promise<FileResult> {
