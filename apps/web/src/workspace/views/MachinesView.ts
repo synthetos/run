@@ -1,5 +1,4 @@
 import { librarySavedText } from '../cloud/librarySync.ts';
-import { BedSection } from './BedSection.ts';
 /**
  * The Machines view: start from a machine like yours, make a copy, and make
  * it yours (WORKSPACE_TENETS 6). Profiles are kept in this browser through
@@ -23,7 +22,7 @@ import { Icon } from '../icons.ts';
 import { updateActiveJob, withMachine } from '../jobModel.ts';
 import { jobStep, machinesTab, uiLevel, type MachinesTab } from '../jobWorkflow.ts';
 import { machineStore, selectedMachine, selectedMachineStore, updateMachine, type AxisProfile, type MachineProfile } from '../library.ts';
-import { CATALOGUE, machineDrawing, type MachineTemplate } from '../machineDrawings.ts';
+import { CATALOGUE, type MachineTemplate } from '../machineDrawings.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
 import { guidedAxes, GuidedSettings } from '../settings/GuidedSettings.ts';
 import { editBlocked, writableKey } from '../settings/editGate.ts';
@@ -31,18 +30,11 @@ import { reviewOpen } from '../settings/reviewState.ts';
 import { AllSettings } from '../settings/AllSettings.ts';
 import { boardLabel, num } from '../status.ts';
 import { TabBar, TabPane } from '../ui.ts';
-import { MachineCoolantField } from './MachineCoolantField.ts';
+import { MachineArt, MyMachine } from './MyMachine.ts';
+export { MachineArt } from './MyMachine.ts';
 import { mappingRows, nOf, rowDiff, type AxisId, type Diff, type MappingRow } from './mappingRows.ts';
 
 export { mappingRows, rowDiff, type Diff, type MappingRow } from './mappingRows.ts';
-
-export function MachineArt({ id, label }: { readonly id: string; readonly label?: string }): ComponentChild {
-  const d = machineDrawing(id);
-  return h('svg',
-    { class: 'machine-drawing', viewBox: d.viewBox, ...(label === undefined ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': label }) },
-    d.paths.map((p, i) => h('path', { d: p.d, class: p.cls, key: String(i) })),
-  );
-}
 
 function copyOf(t: MachineTemplate, n: number): MachineProfile {
   return {
@@ -56,57 +48,6 @@ function copyOf(t: MachineTemplate, n: number): MachineProfile {
     revision: 1,
     homeFrame: 'front-left-top',
   };
-}
-
-/**
- * The machine's bed (FLOW_ANALYSIS §4 step 3): its revision, where its dimensions came from, and the fields.
- * A change is saved as the next bed revision; jobs keep the revision they were planned on until asked.
- */
-function MyMachine({ model, onView }: { readonly model: WorkspaceModel | null; readonly onView: (v: string) => void }): ComponentChild {
-  const mine = selectedMachine.value;
-  const view = model?.live.value ?? null;
-  const isOn = view !== null && connected(view);
-  const [editing, setEditing] = useState(false);
-  if (mine === null) {
-    return h(
-      'div',
-      { class: 'my-machine empty' },
-      h(MachineArt, { id: 'custom' }),
-      h('div', { class: 'grow' }, h('span', { class: 'kicker' }, 'Your machine'), h('h2', null, 'No machine yet'), h('p', null, 'Choose Start from a machine to make a profile.')),
-      h('span', { class: isOn ? 'pill connected' : undefined }, isOn ? 'Board connected' : null),
-      h('span', null),
-    );
-  }
-  const update = (patch: Partial<MachineProfile>): void => {
-    updateMachine(mine.id, patch);
-  };
-  const num = (v: string, fallback: number): number => {
-    const n = Number.parseFloat(v);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
-  };
-  return h(
-    'div',
-    { class: 'my-machine', 'data-machine': mine.id },
-    h(MachineArt, { id: mine.templateId }),
-    h(
-      'div',
-      { class: 'grow' },
-      h('span', { class: 'kicker' }, 'Your machine'),
-      editing
-        ? h(
-            'div',
-            { class: 'field-grid machine-edit' },
-            h('label', { class: 'field wide-field' }, h('span', null, 'Name'), h('span', { class: 'unit-input' }, h('input', { value: mine.name, maxLength: 60, onChange: (e: Event) => update({ name: (e.currentTarget as HTMLInputElement).value.slice(0, 60) || mine.name }) }))),
-            ...(['x', 'y', 'z'] as const).map((a) => h('label', { class: 'field', key: a }, h('span', null, `Travel ${a.toUpperCase()}`), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: 1, value: mine.travel[a], onChange: (e: Event) => update({ travel: { ...mine.travel, [a]: num((e.currentTarget as HTMLInputElement).value, mine.travel[a]) } }) }), h('i', null, 'mm')))),
-            h('label', { class: 'field' }, h('span', null, 'Spindle'), h('span', { class: 'unit-input' }, h('input', { value: mine.spindle, maxLength: 40, onChange: (e: Event) => update({ spindle: (e.currentTarget as HTMLInputElement).value.slice(0, 40) }) }))),
-            h(MachineCoolantField, { machine: mine, update }),
-          )
-        : [h('h2', { key: 'n' }, mine.name), h('p', { key: 'p' }, `${CATALOGUE.find((t) => t.id === mine.templateId)?.name ?? 'Custom'} · ${mine.drive === 'any' ? 'any drive' : `${mine.drive} drive`} · ${mine.travel.x} × ${mine.travel.y} × ${mine.travel.z} mm travel · ${mine.spindle}${uiLevel.value.value === 'advanced' ? ` · revision ${mine.revision ?? 1}` : ''}`), isOn && view !== null ? h('p', { key: 'b', class: 'fine' }, `Connected: ${boardLabel(view)}`) : null],
-    ),
-    h('span', { class: isOn ? 'pill connected' : undefined }, isOn ? 'Connected' : null),
-    h('div', { class: 'card-actions' }, h('button', { type: 'button', class: 'small', onClick: () => setEditing(!editing) }, editing ? 'Done' : 'Edit'), h('button', { type: 'button', class: 'small', onClick: () => onView('board') }, 'Open board')),
-    h(BedSection, { machine: mine }),
-  );
 }
 
 // ---------------------------------------------------------------- the TinyG mapping
@@ -272,6 +213,47 @@ function UseInJob({ onView }: { readonly onView: (v: string) => void }): Compone
   return h('button', { type: 'button', class: 'small primary', 'data-action': 'job-use-machine', disabled: selectedMachine.value === null || executionLock.value !== null, onClick: () => { if (executionLock.value !== null) return; updateActiveJob((j) => withMachine(j, selectedMachine.value)); jobStep.value = 'machine'; onView('job'); } }, 'Use this machine in Job');
 }
 
+function machineCards(list: readonly MachineTemplate[], mine: readonly MachineProfile[], setTab: (id: MachinesTab) => void): ComponentChild {
+  return h(
+    'div',
+    { class: 'library-grid' },
+    list.map((t) =>
+      h(
+        'article',
+        { class: 'machine-card', key: t.id, 'data-template': t.id },
+        h('div', { class: 'machine-art' }, h('span', { class: 'tag drive' }, t.drive === 'any' ? 'Any drive' : t.drive === 'belt' ? 'Belt drive' : 'Screw drive'), h(MachineArt, { id: t.id, label: `${t.name}, illustration` })),
+        h(
+          'div',
+          { class: 'card-body' },
+          h('h3', null, t.name),
+          h('p', null, t.blurb),
+          h('p', { class: 'meta' }, `${t.size} · ${t.note}`),
+          h(
+            'div',
+            { class: 'card-bottom' },
+            h('span', { class: 'fine' }, 'Example · source review pending'),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'small',
+                'data-action': 'copy-machine',
+                onClick: () => {
+                  const copy = copyOf(t, mine.length + 1);
+                  machineStore.set([...mine, copy]);
+                  selectedMachineStore.set(copy.id);
+                  setTab('mine');
+                },
+              },
+              'Make a copy',
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 export function MachinesView({ model, onView }: { readonly model: WorkspaceModel | null; readonly onView: (v: string) => void }): ComponentChild {
   const [filter, setFilter] = useState<'all' | 'belt' | 'screw'>('all');
   const [query, setQuery] = useState('');
@@ -332,44 +314,7 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
           ),
           h('span', { class: 'search-wrap' }, Icon('search', 15), h('input', { class: 'search', placeholder: 'Find a machine', 'aria-label': 'Find a machine', value: query, onInput: (e: Event) => setQuery((e.currentTarget as HTMLInputElement).value) })),
         ),
-        h(
-          'div',
-          { class: 'library-grid' },
-          list.map((t) =>
-            h(
-              'article',
-              { class: 'machine-card', key: t.id, 'data-template': t.id },
-              h('div', { class: 'machine-art' }, h('span', { class: 'tag drive' }, t.drive === 'any' ? 'Any drive' : t.drive === 'belt' ? 'Belt drive' : 'Screw drive'), h(MachineArt, { id: t.id, label: `${t.name}, illustration` })),
-              h(
-                'div',
-                { class: 'card-body' },
-                h('h3', null, t.name),
-                h('p', null, t.blurb),
-                h('p', { class: 'meta' }, `${t.size} · ${t.note}`),
-                h(
-                  'div',
-                  { class: 'card-bottom' },
-                  h('span', { class: 'fine' }, 'Example · source review pending'),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      class: 'small',
-                      'data-action': 'copy-machine',
-                      onClick: () => {
-                        const copy = copyOf(t, mine.length + 1);
-                        machineStore.set([...mine, copy]);
-                        selectedMachineStore.set(copy.id);
-                        setTab('mine');
-                      },
-                    },
-                    'Make a copy',
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        machineCards(list, mine, setTab),
         h('div', { class: 'catalogue-help' }, h(ContextHelp, { id: 'machine-catalogue-help', label: 'About template specifications', end: true }, 'Example templates: verify specifications and controller compatibility.')),
       ),
     ),
