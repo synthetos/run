@@ -1,0 +1,84 @@
+/**
+ * The actions the workspace views call (workspace/model.ts LiveActions), built from the session's
+ * parts (live/mount.ts). Motion, job and flash commands go to the worker unchanged; the worker's
+ * session decides, and the page never assumes a command took effect.
+ */
+import type { PlannedChange } from '@synthetos/schema';
+import { callMachineWorker } from '../machine-worker/client.ts';
+import { RPC_VERSION, type JobCommand, type MotionCommand } from '../machine-worker/rpc.ts';
+import type { LiveActions } from '../workspace/model.ts';
+import { runManualBackup } from './liveBackups.ts';
+import { cleanDisconnect } from './liveMarker.ts';
+import type { LiveContext } from './liveState.ts';
+import { sendCommand, TIMERS } from './liveWorkerCalls.ts';
+import { downloadSavedTranscripts, readTranscriptText } from './transcriptDownload.ts';
+
+/** P1-08: "Save transcript" asks the worker for the last connection's transcript (it only reads) and downloads it. */
+export async function saveTranscript(ctx: Pick<LiveContext, 'worker' | 'state' | 'publish'>): Promise<void> {
+  const { worker, state } = ctx;
+  if (worker === null || state.transcript.kind === 'saving') return;
+  state.transcript = { kind: 'saving' };
+  ctx.publish();
+  const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'transcript' }).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+  if (!reply.ok || reply.kind !== 'transcript') {
+    state.transcript = { kind: 'failed', message: reply.ok ? 'unexpected reply' : reply.message };
+  } else {
+    state.transcript = downloadSavedTranscripts(document, reply, new Date());
+  }
+  ctx.publish();
+}
+
+/**
+ * Only a close the worker confirmed removes the marker (W6) and leaves LIVE. A refusal is shown in
+ * the allow matrix's own words next to Disconnect, never swallowed.
+ */
+export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish'>): Promise<void> {
+  const worker = ctx.worker;
+  let refused: string | null = null;
+  const closed = await cleanDisconnect(
+    async () => {
+      if (worker === null) return { ok: true };
+      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'close' });
+      if (!reply.ok) refused = reply.decision === undefined ? `Disconnect failed: ${reply.message}` : `${reply.decision.reason} ${reply.decision.remedy}`;
+      return reply;
+    },
+    ctx.store,
+    () => {
+      ctx.poller.stop();
+      ctx.state.advisoryBlocked = null;
+      ctx.entry.reset();
+    },
+  );
+  ctx.state.disconnectRefused = closed ? null : (refused ?? 'Disconnect failed.');
+  ctx.publish();
+}
+
+/** The frozen actions object the views read. */
+export function liveActions(ctx: LiveContext): LiveActions {
+  const { worker, entry, readout, applier, state } = ctx;
+  const transcriptText = (): Promise<string | null> => readTranscriptText(worker, callMachineWorker);
+  const firmware = state.firmwareHub === null || worker === null ? {} : { firmware: state.firmwareHub.actions };
+  return Object.freeze({
+    connect: () => void entry.begin(),
+    confirm: (ticked: readonly boolean[]) => void entry.confirm(ticked),
+    cancel: () => entry.reset(),
+    disconnect: () => void disconnect(ctx),
+    saveTranscript: () => void saveTranscript(ctx),
+    keepBoardSettings: () => void readout.keepBoardSettings().catch(() => undefined),
+    backup: () => void runManualBackup(ctx),
+    transcriptText,
+    applySettings: (changes: readonly PlannedChange[]) => void applier.apply(changes),
+    revertSettings: () => void applier.revert(),
+    clearApply: () => applier.reset(),
+    motion: (command: MotionCommand) => sendCommand(worker, { kind: 'motion', command }),
+    job: (command: JobCommand) => sendCommand(worker, { kind: 'job', command }),
+    ...firmware,
+    consoleRead: (token: string) =>
+      ctx.consoleReader.read(token, {
+        snapshot: () => state.message?.snapshot ?? null,
+        read: ctx.read,
+        transcript: transcriptText,
+        ...TIMERS,
+      }),
+  });
+}
