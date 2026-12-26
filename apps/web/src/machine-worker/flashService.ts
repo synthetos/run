@@ -60,6 +60,24 @@ export {
   type FlashView, type PostFlashPhase, type PostFlashView, type FlashServiceDeps, type FlashReply,
 } from './flashTypes.ts';
 
+/** Snapshot the selected board only after the role, feature and image gates pass. */
+function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSelector; board: NonNullable<FlashView['board']> } | string {
+  const refused = state.deps.authorizeBegin(begin);
+  if (refused !== null) return refused;
+  if (!state.deps.enabled) return 'Firmware updates are not available on this site.';
+  if (state.running) return 'A firmware update is already running.';
+  if (typeof begin.hex !== 'string' || begin.hex.length === 0 || begin.hex.length > MAX_HEX_TEXT) return 'The image is empty or too large.';
+  const snapshot = state.deps.session.snapshot;
+  if (begin.recovery) {
+    const { port, board } = state;
+    if (port === null || board === null) return 'Recovery needs the port this page used for the board: connect to it first.';
+    if (snapshot.base !== 'NOT_CONNECTED') return 'Disconnect before recovery.';
+    return { port, board };
+  }
+  if (snapshot.base === 'NOT_CONNECTED' || snapshot.portSelector === null) return 'Connect the board first.';
+  return { port: snapshot.portSelector, board: boardFacts(snapshot) };
+}
+
 export class FlashService extends FlashConnection {
   readonly #state: FlashLifecycle;
   #auth: FlashAuthorization | null = null;
@@ -96,24 +114,9 @@ export class FlashService extends FlashConnection {
   }
 
   async begin(b: FlashBegin): Promise<FlashReply> {
-    const refused = this.#state.deps.authorizeBegin(b);
-    if (refused !== null) return fail(refused);
-    if (!this.#state.deps.enabled) return fail('Firmware updates are not available on this site.');
-    if (this.#state.running) return fail('A firmware update is already running.');
-    if (typeof b.hex !== 'string' || b.hex.length === 0 || b.hex.length > MAX_HEX_TEXT) return fail('The image is empty or too large.');
-    const s = this.#state.deps.session.snapshot;
-    let port: PortSelector | null;
-    let board: { id: string | null; hv: number | null; fb: number | null; fv: number | null } | null;
-    if (b.recovery) {
-      port = this.#state.port;
-      board = this.#state.board;
-      if (port === null || board === null) return fail('Recovery needs the port this page used for the board: connect to it first.');
-      if (s.base !== 'NOT_CONNECTED') return fail('Disconnect before recovery.');
-    } else {
-      if (s.base === 'NOT_CONNECTED' || s.portSelector === null) return fail('Connect the board first.');
-      port = s.portSelector;
-      board = boardFacts(s);
-    }
+    const selected = flashPrecheck(this.#state, b);
+    if (typeof selected === 'string') return fail(selected);
+    const { port, board } = selected;
     const source = await resolveFlashSource(b.source, () => this.#state.deps.releases());
     if (source === null) return fail('That release is not in the GitHub release list this site validated.');
     const auth = await authorizeFlash({
@@ -230,7 +233,6 @@ export class FlashService extends FlashConnection {
             if (p.phase === 'exit') link?.armFirmwareBanner();
             this.#state.set({ phase: p.phase === 'failed' ? 'failed' : p.phase === 'done' ? 'exit' : p.phase, done: p.done, of: p.of, note: p.note ?? null });
           },
-          // The last step before the first page: the mark says the flash was written (a restored card reads it).
           // The last step before the first page: the mark, then the view, say the flash was written. From here a
           // cancel is refused, so the view and the mark agree (a restored card reads the mark).
           backupsReady: async (backups) => {
@@ -251,10 +253,7 @@ export class FlashService extends FlashConnection {
         return;
       }
       auth.finish();
-      if (this.#state.board?.id !== null && this.#state.board?.id !== undefined) this.#installed.set(this.#state.board.id, { sha256: auth.sha256, fb: this.#state.view?.target.fb ?? null });
-      if (this.#state.board?.id !== null && this.#state.board?.id !== undefined && begin.baseline !== null) {
-        this.#state.post.arm(this.#state.board.id, begin.baseline);
-      }
+      this.#recordInstallation(auth, begin);
       this.#state.set({ phase: 'reconnecting', result: { written: outcome.written, unchanged: outcome.unchanged, resyncs: outcome.resyncs, crc: outcome.crc } });
       if (!(await link.waitForFirmwareBanner(FIRMWARE_BANNER_MS))) {
         await link.close();
@@ -270,6 +269,13 @@ export class FlashService extends FlashConnection {
       await link?.close().catch(() => undefined);
       this.#finish(id, { phase: 'failed', message: withAdvice(error instanceof Error ? error.message : String(error)), recoveryOffered: true });
     }
+  }
+
+  #recordInstallation(auth: FlashAuthorization, begin: FlashBegin): void {
+    const boardId = this.#state.board?.id;
+    if (boardId === null || boardId === undefined) return;
+    this.#installed.set(boardId, { sha256: auth.sha256, fb: this.#state.view?.target.fb ?? null });
+    if (begin.baseline !== null) this.#state.post.arm(boardId, begin.baseline);
   }
 
   #finish(id: number, patch: Partial<FlashView>): void {
