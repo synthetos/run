@@ -330,7 +330,10 @@ describe('the pinned wrangler (dry run, no account)', () => {
 });
 
 it('production placeholder is deployable with sign-in off; real id emits the migration gate', () => {
-  const reviewed = readFileSync(join(REPO_ROOT, 'workers/run/wrangler.jsonc'), 'utf8').replace(/"account_id": "[^"]*"/, `"account_id": "${REAL_ACCOUNT}"`);
+  // The committed config carries the real run-auth id; rebuild the placeholder form to keep the sign-in-off path tested.
+  const reviewed = readFileSync(join(REPO_ROOT, 'workers/run/wrangler.jsonc'), 'utf8').replace(/"account_id": "[^"]*"/, `"account_id": "${REAL_ACCOUNT}"`)
+    .replace(/("database_name": "run-auth", "database_id": ")[^"]*"/, `$1${RUN_AUTH_DATABASES.production.placeholder}"`);
+  expect(reviewed).toContain(RUN_AUTH_DATABASES.production.placeholder);
   for (const [config, enabled] of [[reviewed, false], [reviewed.replace(RUN_AUTH_DATABASES.production.placeholder, '11111111-2222-4333-8444-555555555555'), true]] as const) {
     const r = preflight(config, 'production', dir => ['--write', join(dir, 'wrangler.deploy.json')]);
     expect(r.status, r.output).toBe(0);

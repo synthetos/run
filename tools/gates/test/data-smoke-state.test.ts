@@ -9,7 +9,12 @@ import { SECURITY_HEADERS } from '../../../workers/run/src/headers.ts';
 import { REPO_ROOT } from './scratch.ts';
 
 const id = '11111111-2222-4333-8444-555555555555';
-const source = readFileSync(join(REPO_ROOT, 'workers/run/wrangler.jsonc'), 'utf8');
+// The committed config carries the real run-auth id; rebuild the unprovisioned form so both paths stay tested.
+const source = readFileSync(join(REPO_ROOT, 'workers/run/wrangler.jsonc'), 'utf8')
+  .replace(/("database_name": "run-auth", "database_id": ")[^"]*"/, '$1RUN_AUTH_DATABASE_ID_PLACEHOLDER"');
+it('rebuilds the unprovisioned run-auth form from the committed config', () => {
+  expect(source).toContain('RUN_AUTH_DATABASE_ID_PLACEHOLDER');
+});
 const response = (status: number) => ({ url: 'https://run.synthetos.com/api/records/tool', status, body: '{}', headers: new Headers({ ...SECURITY_HEADERS, 'cache-control': 'no-store' }) });
 
 it.each([
