@@ -581,9 +581,6 @@
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:line#1": 5,
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:move#1": 6
     },
-    "packages/gcode/src/parser.ts": {
-      "max-depth $/FunctionDeclaration:parseStream#1": 5
-    },
     "packages/gcode/test/arcs.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('arcs')[1]#1/ArrowFunctionExpression:it('the exact box contains every tessellated point and touches the arc')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:pts.filter()[0]#1": 4,
       "max-nested-callbacks $/ArrowFunctionExpression:describe('arcs')[1]#1/ArrowFunctionExpression:it('the exact box contains every tessellated point and touches the arc')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:slack.every()[0]#1": 4,
