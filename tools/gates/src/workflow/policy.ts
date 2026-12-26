@@ -1,6 +1,3 @@
-import { backupStep } from './backupCredentials.ts';
-import { reviewedBackupWorkflow } from './backupWorkflow.ts';
-import { dataProvisionOrPreflight, dataStep, DATA_MIGRATION } from './dataCredentials.ts';
 /**
  * Workflow policy check (ROADMAP P0-03, RUN_PLAN §6.2).
  *
@@ -91,12 +88,13 @@ import { dataProvisionOrPreflight, dataStep, DATA_MIGRATION } from './dataCreden
 
 import { checkArtifactDigests, checkBundleScanTargets } from './artifactRules.ts';
 import { checkSafetyReviewJob } from './reviewRules.ts';
-import { checkDeployConfig, checkEnvironments, checkRollback, checkSmokeCredentials, DEPLOY_ENVIRONMENTS, DEPLOY_JOBS, DEPLOY_NEEDS, DEPLOY_SECRET } from './deployRules.ts';
+import { checkDeployConfig, checkEnvironments, checkRollback, checkSmokeCredentials, DEPLOY_JOBS, DEPLOY_NEEDS } from './deployRules.ts';
+import { reviewedBackupWorkflow } from './backupWorkflow.ts';
+import { checkLines } from './lineRules.ts';
 import { AUTH_PROVISION_WORKFLOW } from './authProvisionWorkflow.ts';
 import { MUTATION_JOB } from './mutationJob.ts';
-import { confinedSecret, D1_SECRET, d1ReadinessIsConfined, d1StepIsConfined } from './releasesKeyCredential.ts';
 
-import { jobBlock, jobScalar, listValue, readJobs, readLines, stepOf, type Job, type Line } from './workflowSyntax.ts';
+import { jobBlock, jobScalar, listValue, readJobs, readLines, type Job, type Line } from './workflowSyntax.ts';
 import type { AddFinding, PolicyFinding, PolicyRule } from './policyTypes.ts';
 
 export { readJobs, readLines, parseConjunction, evaluateConjunction, type EqualityTerm, type Job } from './workflowSyntax.ts';
@@ -130,40 +128,12 @@ export const FAKE_SERIAL_STEPS: readonly string[] = [
   'run: pnpm --filter @synthetos/e2e e2e:fake-serial',
 ];
 
-/** Text that names the localhost bench build (`bench-never-in-ci`, P1-00). */
-export const BENCH_REFERENCES: readonly string[] = [
-  'dist-bench',
-  '--mode bench',
-  '--mode=bench',
-  'build:bench',
-  'bench:check',
-  'bench:serve',
-  '--target bench',
-  '--target=bench',
-  'bench/cli.ts',
-  'artifact/bench-cli.ts',
-  'e2e:bench',
-  'playwright.bench',
-];
-
-/**
- * Spellings of the same thing that a substring list misses
- * (`bench-never-in-ci`): any whitespace or `=` between the flag and `bench`,
- * vite's short `-m`, and the root `pnpm check`, which builds and checks the
- * bench artifact as one of its steps.
- */
-export const BENCH_REFERENCE_PATTERNS: readonly RegExp[] = [
-  /(?:--mode|(?<![\w-])-m)(?:\s+|=)["']?bench(?![\w-])/,
-  /--target(?:\s+|=)["']?bench(?![\w-])/,
-  /\bpnpm\s+(?:run\s+)?check(?![\w:-])/,
-];
+export { BENCH_REFERENCES, BENCH_REFERENCE_PATTERNS } from './lineRules.ts';
 
 /** The only `write` permission scopes any job may hold, by workflow file and job. */
 export const WRITE_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   'ci.yml': { attest: ['id-token', 'attestations'] },
 };
-
-const SHA_PIN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$/;
 
 export function checkWorkflow(file: string, source: string): PolicyFinding[] {
   // Rules are chosen by the file's name, however the caller spells its path.
@@ -176,77 +146,7 @@ export function checkWorkflow(file: string, source: string): PolicyFinding[] {
   };
   const lines = readLines(source);
   const jobs = readJobs(lines);
-  const jobOfLine = new Map<number, Job>();
-  for (const job of jobs) {
-    jobOfLine.set(job.line, job);
-    for (const l of job.lines) jobOfLine.set(l.no, job);
-  }
-
-  for (const line of lines) {
-    const job = jobOfLine.get(line.no);
-    // Only ci.yml holds the deploy jobs: a job of the same name in any other
-    // workflow is treated like every other job.
-    const isDeploy = name === 'ci.yml' && job !== undefined && DEPLOY_JOBS.includes(job.name);
-    const content = line.inBlock ? line.text : line.text;
-    if (name === 'ci.yml' && job === undefined && !line.inBlock && line.indent === 0 && /^(?:env|defaults):/.test(line.text)) {
-      add(line.no, 'mutation-job', 'workflow-level env/defaults could override the reviewed mutation job');
-    }
-
-    if (/\t/.test(source.split('\n')[line.no - 1] ?? '')) add(line.no, 'yaml-subset', 'tab character; indent with spaces');
-    if (!line.inBlock) {
-      if (/(^|[\s[{,:])&[A-Za-z_]/.test(content) || /(^|[\s[{,:])\*[A-Za-z_]/.test(content) || /(^|\s)<<\s*:/.test(content)) {
-        add(line.no, 'yaml-subset', 'YAML anchors, aliases and merge keys are not allowed');
-      }
-    }
-
-    // Secrets: only in the deploy jobs, and only the deploy token or the confined D1 migration token.
-    if (/\bsecrets\b/.test(content) || (content.includes(DEPLOY_SECRET) || content.includes(D1_SECRET))) {
-      if (!isDeploy) {
-        add(line.no, 'secret-outside-deploy', `only ${DEPLOY_JOBS.join(' and ')} may reference secrets or ${DEPLOY_SECRET}`);
-      } else {
-        for (const m of content.matchAll(/\bsecrets\b(\s*\.\s*([A-Za-z0-9_]+))?/g)) {
-          if (m[2] !== DEPLOY_SECRET && !confinedSecret(m[2], job === undefined ? [] : stepOf(job, line), DEPLOY_ENVIRONMENTS[job?.name ?? ''] ?? '', () => job !== undefined && (backupStep(stepOf(job, line), job.name) || dataProvisionOrPreflight(stepOf(job, line), job.name) || dataStep(stepOf(job, line), job.name, DATA_MIGRATION) || d1StepIsConfined(stepOf(job, line), DEPLOY_ENVIRONMENTS[job.name] ?? '') || d1ReadinessIsConfined(stepOf(job, line), DEPLOY_ENVIRONMENTS[job.name] ?? '')))) {
-            add(line.no, 'secret-outside-deploy', `deploy jobs may use secrets.${DEPLOY_SECRET}; the D1 credential is confined to the reviewed migration step`);
-          }
-        }
-      }
-    }
-    if (isDeploy && job !== undefined && /\bwrangler\s+d1\b/.test(content) && !d1StepIsConfined(stepOf(job, line), DEPLOY_ENVIRONMENTS[job.name] ?? '') && !dataStep(stepOf(job, line), job.name, DATA_MIGRATION)) {
-      add(line.no, 'd1-credentials', 'D1 migrations must use only the separate D1 token in the pinned migration step');
-    }
-    if (/\bsecrets\s*:\s*inherit\b/.test(content) || /secrets\s*\[/.test(content) || /toJSON\(\s*secrets/.test(content)) {
-      add(line.no, 'secret-outside-deploy', 'secrets: inherit, secrets[...] and toJSON(secrets) are not allowed');
-    }
-
-    if (!line.inBlock) {
-      const uses = /^(?:-\s+)?uses:\s*(\S+)/.exec(content);
-      if (uses?.[1] !== undefined && !uses[1].startsWith('./') && !SHA_PIN.test(uses[1])) {
-        add(line.no, 'unpinned-action', `'${uses[1]}' is not pinned to a full commit SHA`);
-      }
-      const run = /^(?:-\s+)?run:\s*(.+)$/.exec(content);
-      if (run?.[1] !== undefined && run[1].includes('${{')) {
-        add(line.no, 'expression-in-run', 'pass values to run: scripts through env:, never ${{ }}');
-      }
-      if (/^continue-on-error:\s*(?!false\b)/.test(content.replace(/^-\s+/, ''))) {
-        add(line.no, 'continue-on-error', 'continue-on-error is not allowed: a failing gate must fail the run');
-      }
-      if (/\bwrite-all\b/.test(content)) add(line.no, 'write-permission', 'write-all is not allowed');
-    } else if (line.blockKey === 'run' && line.text.includes('${{')) {
-      add(line.no, 'expression-in-run', 'pass values to run: scripts through env:, never ${{ }}');
-    }
-
-    for (const reference of BENCH_REFERENCES) {
-      if (content.includes(reference)) add(line.no, 'bench-never-in-ci', `'${reference}': the localhost bench build is never built, scanned, served or deployed by CI`);
-    }
-    for (const pattern of BENCH_REFERENCE_PATTERNS) {
-      const found = pattern.exec(content);
-      if (found !== null) add(line.no, 'bench-never-in-ci', `'${found[0]}': the localhost bench build is never built, scanned, served or deployed by CI`);
-    }
-
-    if (/\b(pull_request_target|workflow_run)\b/.test(line.inBlock ? '' : content)) {
-      add(line.no, 'banned-trigger', 'pull_request_target and workflow_run run privileged code on untrusted input');
-    }
-  }
+  checkLines(name, source, { lines, jobs }, add);
 
   // Job keys: readJobs recognises only a bare `name:` at indent 2. Any other
   // line at indent 1-3 under `jobs:` (a quoted key, a flow-mapping job, odd

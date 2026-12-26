@@ -99,10 +99,7 @@ function checkGateBlock(job: Job, flag: Flag): void {
     flag(job.line, `the safety-review gate must run as a 'run: |' block starting '${SAFETY_REVIEW_GATE_BLOCK[0]}'`);
     return;
   }
-  let start = gateLine;
-  while (start > 0 && job.lines[start - 1]?.inBlock === true) start--;
-  let end = gateLine;
-  while (end + 1 < job.lines.length && job.lines[end + 1]?.inBlock === true) end++;
+  const { start, end } = blockBounds(job, gateLine);
   const block = job.lines.slice(start, end + 1);
   while (block.length > 0 && block.at(-1)?.text === '') block.pop();
   const texts = block.map((l) => l.text);
@@ -113,4 +110,12 @@ function checkGateBlock(job: Job, flag: Flag): void {
   if (opener === undefined || opener.text.replace(/^-\s+/, '') !== 'run: |') flag(opener?.no ?? job.line, "the safety-review gate must be a 'run: |' block");
   const after = job.lines.slice(end + 1).find((l) => l.text !== '');
   if (after !== undefined) flag(after.no, 'the safety-review gate must be the last step of the job');
+}
+
+function blockBounds(job: Job, gateLine: number): { start: number; end: number } {
+  let start = gateLine;
+  while (start > 0 && job.lines[start - 1]?.inBlock === true) start--;
+  let end = gateLine;
+  while (end + 1 < job.lines.length && job.lines[end + 1]?.inBlock === true) end++;
+  return { start, end };
 }
