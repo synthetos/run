@@ -27,6 +27,18 @@ export interface MachineDrawing {
   readonly paths: readonly DrawingPath[];
 }
 
+function verticalSlots(it: Extract<Item, { kind: 'box' }>, face: string, t: number, seg: (a: V3, b: V3) => void): void {
+  const [x0, y0, z0, x1, y1, z1] = it.b;
+  if (face === 'front' || face === 'back') {
+    const y = face === 'front' ? y0 : y1;
+    seg([x0 + (x1 - x0) * t, y, z0], [x0 + (x1 - x0) * t, y, z1]);
+  }
+  if (face === 'left' || face === 'right') {
+    const x = face === 'left' ? x0 : x1;
+    seg([x, y0 + (y1 - y0) * t, z0], [x, y0 + (y1 - y0) * t, z1]);
+  }
+}
+
 export class Drawing {
   readonly cam = camera(-36, 30);
   readonly items: Item[] = [];
@@ -194,20 +206,8 @@ export class Drawing {
           seg([x, y0, z0 + (z1 - z0) * t], [x, y1, z0 + (z1 - z0) * t]);
         }
       } else {
-        this.verticalSlots(it, face, t, seg);
+        verticalSlots(it, face, t, seg);
       }
-    }
-  }
-
-  verticalSlots(it: Extract<Item, { kind: 'box' }>, face: string, t: number, seg: (a: V3, b: V3) => void): void {
-    const [x0, y0, z0, x1, y1, z1] = it.b;
-    if (face === 'front' || face === 'back') {
-      const y = face === 'front' ? y0 : y1;
-      seg([x0 + (x1 - x0) * t, y, z0], [x0 + (x1 - x0) * t, y, z1]);
-    }
-    if (face === 'left' || face === 'right') {
-      const x = face === 'left' ? x0 : x1;
-      seg([x, y0 + (y1 - y0) * t, z0], [x, y0 + (y1 - y0) * t, z1]);
     }
   }
 
