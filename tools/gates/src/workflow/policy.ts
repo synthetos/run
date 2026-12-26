@@ -93,6 +93,12 @@ import { AUTH_PROVISION_WORKFLOW } from './authProvisionWorkflow.ts';
 import { MUTATION_JOB } from './mutationJob.ts';
 import { confinedSecret, D1_SECRET, d1ReadinessIsConfined, d1StepIsConfined } from './releasesKeyCredential.ts';
 
+import { jobBlock, jobScalar, listValue, parseConjunction, readJobs, readLines, stepOf, type Job, type Line } from './workflowSyntax.ts';
+import type { AddFinding, PolicyFinding, PolicyRule } from './policyTypes.ts';
+
+export { readJobs, readLines, parseConjunction, evaluateConjunction, type EqualityTerm, type Job } from './workflowSyntax.ts';
+export type { PolicyFinding, PolicyRule } from './policyTypes.ts';
+
 export const DEPLOY_JOBS: readonly string[] = ['deploy-staging', 'deploy-production'];
 export const DEPLOY_ENVIRONMENTS: Readonly<Record<string, string>> = {
   'deploy-staging': 'staging',
@@ -192,168 +198,6 @@ export const ARTIFACT_CONSUMERS: Readonly<Record<string, RegExp>> = {
 export const WRITE_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   'ci.yml': { attest: ['id-token', 'attestations'] },
 };
-
-export type PolicyRule =
-  | 'd1-credentials'
-  | 'secret-outside-deploy'
-  | 'deploy-gate'
-  | 'environment-outside-deploy'
-  | 'unpinned-action'
-  | 'banned-trigger'
-  | 'expression-in-run'
-  | 'write-permission'
-  | 'continue-on-error'
-  | 'mutation-job'
-  | 'verify-job'
-  | 'e2e-job'
-  | 'fake-serial-job'
-  | 'artifact-digest'
-  | 'deploy-rollback'
-  | 'deploy-config'
-  | 'smoke-credentials'
-  | 'safety-review-job'
-  | 'bundle-scan-target'
-  | 'bench-never-in-ci'
-  | 'yaml-subset';
-
-export interface PolicyFinding {
-  readonly file: string;
-  readonly line: number;
-  readonly rule: PolicyRule;
-  readonly message: string;
-}
-
-interface Line {
-  readonly no: number;
-  readonly indent: number;
-  /** The line without its indentation or a trailing comment (outside block scalars). */
-  readonly text: string;
-  /** True for the content lines of a `|` or `>` block scalar. */
-  readonly inBlock: boolean;
-  /** For block content: the key that opened the block (`run`, ...). */
-  readonly blockKey: string | undefined;
-}
-
-export interface Job {
-  readonly name: string;
-  readonly line: number;
-  readonly lines: readonly Line[];
-}
-
-function stripComment(text: string): string {
-  // A `#` starts a comment when it begins the text or follows whitespace and
-  // is not inside quotes. The workflows keep quoting simple, so a scan for
-  // quote state is enough.
-  let quote: string | undefined;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote !== undefined) {
-      if (c === quote) quote = undefined;
-    } else if (c === '"' || c === "'") {
-      quote = c;
-    } else if (c === '#' && (i === 0 || /\s/.test(text[i - 1] ?? ''))) {
-      return text.slice(0, i).trimEnd();
-    }
-  }
-  return text.trimEnd();
-}
-
-export function readLines(source: string): Line[] {
-  const out: Line[] = [];
-  let block: { indent: number; key: string } | undefined;
-  source.split('\n').forEach((raw, index) => {
-    const no = index + 1;
-    const indent = raw.length - raw.trimStart().length;
-    if (block !== undefined) {
-      if (raw.trim() === '' || indent > block.indent) {
-        out.push({ no, indent, text: raw.trim(), inBlock: true, blockKey: block.key });
-        return;
-      }
-      block = undefined;
-    }
-    const text = stripComment(raw.trim());
-    out.push({ no, indent, text, inBlock: false, blockKey: undefined });
-    const opener = /^(?:-\s+)?([A-Za-z0-9_-]+):\s*[|>][-+]?\d*$/.exec(text);
-    if (opener?.[1] !== undefined) block = { indent: text.startsWith('-') ? indent + 2 : indent, key: opener[1] };
-  });
-  return out;
-}
-
-/** The jobs of a workflow: keys at indent 2 under the top-level `jobs:`. */
-export function readJobs(lines: readonly Line[]): Job[] {
-  const start = lines.findIndex((l) => !l.inBlock && l.indent === 0 && l.text === 'jobs:');
-  if (start === -1) return [];
-  const jobs: { name: string; line: number; lines: Line[] }[] = [];
-  for (const line of lines.slice(start + 1)) {
-    if (!line.inBlock && line.indent === 0 && line.text !== '') break;
-    const key = !line.inBlock && line.indent === 2 ? /^([A-Za-z_][A-Za-z0-9_-]*):$/.exec(line.text) : null;
-    if (key?.[1] !== undefined) jobs.push({ name: key[1], line: line.no, lines: [] });
-    else jobs.at(-1)?.lines.push(line);
-  }
-  return jobs;
-}
-
-/** The value of `key:` at the job's top level (indent 4), single-line form only. */
-function jobScalar(job: Job, key: string): { value: string; line: number } | undefined {
-  for (const line of job.lines) {
-    if (line.inBlock || line.indent !== 4) continue;
-    const m = new RegExp(`^${key}:\\s*(.*)$`).exec(line.text);
-    if (m) return { value: (m[1] ?? '').trim(), line: line.no };
-  }
-  return undefined;
-}
-
-/** The nested block under a job-level `key:` (lines indented deeper than 4). */
-function jobBlock(job: Job, key: string): Line[] {
-  const index = job.lines.findIndex((l) => !l.inBlock && l.indent === 4 && new RegExp(`^${key}:`).test(l.text));
-  if (index === -1) return [];
-  const out: Line[] = [];
-  for (const line of job.lines.slice(index + 1)) {
-    if (!line.inBlock && line.text !== '' && line.indent <= 4) break;
-    out.push(line);
-  }
-  return out;
-}
-
-function listValue(job: Job, key: string): string[] {
-  const scalar = jobScalar(job, key);
-  if (scalar === undefined) return [];
-  const flow = /^\[(.*)\]$/.exec(scalar.value);
-  if (flow) return (flow[1] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
-  if (scalar.value !== '') return [scalar.value];
-  return jobBlock(job, key)
-    .map((l) => /^-\s+(.+)$/.exec(l.text)?.[1]?.trim())
-    .filter((s): s is string => s !== undefined);
-}
-
-/** One `context.path == 'literal'` term of a deploy job's `if:`. */
-export interface EqualityTerm {
-  readonly path: string;
-  readonly value: string;
-}
-
-/**
- * Parses a deploy job's `if:` as a pure conjunction of equalities
- * (`a.b == 'x' && c.d == 'y'`). Anything else (`||`, `!`, functions,
- * comparisons other than `==`) returns undefined, and the policy rejects it:
- * a deploy condition must be simple enough to evaluate by reading it.
- */
-export function parseConjunction(condition: string): EqualityTerm[] | undefined {
-  const expr = condition.replace(/^\$\{\{\s*/, '').replace(/\s*\}\}$/, '').trim();
-  if (expr === '') return undefined;
-  const terms: EqualityTerm[] = [];
-  for (const part of expr.split('&&')) {
-    const m = /^\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*==\s*'([^']*)'\s*$/.exec(part);
-    if (m?.[1] === undefined || m[2] === undefined) return undefined;
-    terms.push({ path: m[1], value: m[2] });
-  }
-  return terms;
-}
-
-/** Evaluates a parsed conjunction against a flat context (`github.event_name` -> value). */
-export function evaluateConjunction(terms: readonly EqualityTerm[], context: Readonly<Record<string, string>>): boolean {
-  return terms.every((t) => context[t.path] === t.value);
-}
 
 const SHA_PIN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$/;
 
@@ -585,7 +429,7 @@ export function checkWorkflow(file: string, source: string): PolicyFinding[] {
  * BUNDLE_SCAN_TARGETS each scan, and no other job does (`bundle-scan-target`,
  * P1-00).
  */
-function checkBundleScanTargets(jobs: readonly Job[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkBundleScanTargets(jobs: readonly Job[], add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'bundle-scan-target', message);
   for (const job of jobs) {
     const expected = BUNDLE_SCAN_TARGETS[job.name];
@@ -606,7 +450,7 @@ function checkBundleScanTargets(jobs: readonly Job[], add: (line: number, rule: 
 }
 
 /** ci.yml: the build job publishes the artifact digests and every consumer checks them (`artifact-digest`). */
-function checkArtifactDigests(jobs: readonly Job[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkArtifactDigests(jobs: readonly Job[], add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'artifact-digest', message);
   const build = jobs.find((j) => j.name === 'build');
   if (build !== undefined) {
@@ -653,7 +497,7 @@ const UNDO_IF = "if: failure() && steps.deploy.outcome == 'success' && steps.sit
 export const ROLLBACK_IF = { staging: UNDO_IF, production: UNDO_IF } as const;
 
 /** ci.yml: a deploy whose later steps fail is undone (`deploy-rollback`). */
-function checkRollback(jobs: readonly Job[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkRollback(jobs: readonly Job[], add: AddFinding): void {
   for (const name of DEPLOY_JOBS) {
     const job = jobs.find((j) => j.name === name);
     if (job === undefined) continue;
@@ -695,7 +539,7 @@ export function preflightLine(env: string): string {
  * (`deploy-config`, P0-04 review). wrangler runs a configured custom build
  * even under --no-bundle, in this job, with the deploy token.
  */
-function checkDeployConfig(jobs: readonly Job[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkDeployConfig(jobs: readonly Job[], add: AddFinding): void {
   for (const name of DEPLOY_JOBS) {
     const job = jobs.find((j) => j.name === name);
     if (job === undefined) continue;
@@ -746,25 +590,6 @@ export const SMOKE_CREDENTIALS: Readonly<Record<string, string>> = {
   CLOUDFLARE_ACCOUNT_ID: '${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
 };
 
-/** The lines of the step that contains `line` (from its `- ` line to the next step at the same indent). */
-function stepOf(job: Job, line: Line): Line[] {
-  const index = job.lines.indexOf(line);
-  let start = index;
-  while (start >= 0) {
-    const l = job.lines[start] as Line;
-    if (!l.inBlock && l.text.startsWith('- ')) break;
-    start -= 1;
-  }
-  if (start < 0) return [];
-  const indent = (job.lines[start] as Line).indent;
-  const out: Line[] = [];
-  for (const l of job.lines.slice(start)) {
-    if (out.length > 0 && !l.inBlock && l.text !== '' && (l.indent < indent || (l.indent === indent && l.text.startsWith('- ')))) break;
-    out.push(l);
-  }
-  return out;
-}
-
 /**
  * ci.yml: every step of a deploy job that runs the smoke test (the staging
  * pre-deploy Access check included) passes the Cloudflare token and account
@@ -773,7 +598,7 @@ function stepOf(job: Job, line: Line): Line[] {
  * entry would stop every staging deploy (P0 review regression). The staging
  * job must run the pre-deploy check.
  */
-function checkSmokeCredentials(jobs: readonly Job[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkSmokeCredentials(jobs: readonly Job[], add: AddFinding): void {
   for (const name of DEPLOY_JOBS) {
     const job = jobs.find((j) => j.name === name);
     if (job === undefined) continue;
@@ -819,7 +644,7 @@ export const SAFETY_REVIEW_LINES: readonly string[] = [
  * protected environment, and with a second maintainer required approvals and
  * Code Owner review; docs/ops/branch-protection.md).
  */
-function checkSafetyReviewJob(jobs: readonly Job[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkSafetyReviewJob(jobs: readonly Job[], add: AddFinding): void {
   const job = jobs.find((j) => j.name === 'safety-review');
   if (job === undefined) {
     add(1, 'safety-review-job', "safety-review.yml must define the 'safety-review' job");
@@ -868,7 +693,7 @@ export const SAFETY_REVIEW_STEP_COUNT = 6;
  * enforcement trips first). Still a consistency check: the fetch steps'
  * other lines are not pinned, and a PR can edit this policy too.
  */
-function checkSafetyReviewShape(job: Job, add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkSafetyReviewShape(job: Job, add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'safety-review-job', message);
   for (const l of job.lines) {
     if (!l.inBlock && /^(?:-\s+)?if:/.test(l.text)) flag(l.no, 'the safety-review job and its steps may not have an if: (the gate must always run)');
@@ -904,7 +729,7 @@ function checkSafetyReviewShape(job: Job, add: (line: number, rule: PolicyRule, 
 }
 
 /** Fail closed on the mutation gate, cache scope and full-run triggers. */
-function checkMutationJob(jobs: readonly Job[], triggers: readonly string[], add: (line: number, rule: PolicyRule, message: string) => void): void {
+function checkMutationJob(jobs: readonly Job[], triggers: readonly string[], add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'mutation-job', message);
   const mutation = jobs.find(j => j.name === 'mutation');
   const shape = (lines: readonly Line[]): string => JSON.stringify(lines.filter(l => l.text !== '').map(l => [l.indent, l.inBlock, l.text]));
