@@ -313,3 +313,35 @@ it('limits cleanup to four objects per quota refusal and makes progress on retry
   expect(used(sql, a.userId)).toBe(5);
   sql.close();
 });
+
+it.each([false, true])('retires objects after a lost put response, including cleanup failure %s', async failDelete => {
+  const { bucket, store, sql } = setup();
+  const put = bucket.put.bind(bucket);
+  bucket.put = async (...args) => {
+    await put(...args);
+    throw new Error(failDelete ? 'connection lost while awaiting checksum response' : 'connection reset');
+  };
+  if (failDelete) bucket.deleteFailWith = new Error('temporarily unavailable');
+  expect(await store.putFile(a, hash, bytes.length, stream(bytes))).toEqual({ ok: false, error: 'failed' });
+  expect(await store.listFiles(a)).toEqual([]);
+  if (failDelete) {
+    expect(bucket.objects.size).toBe(1);
+    expect(used(sql, a.userId)).toBe(bytes.length);
+    expect(states(sql)).toEqual([`${hash.slice(0, 6)}:deleting`]);
+    bucket.deleteFailWith = null;
+    expect(await store.deleteFile(a, hash)).toMatchObject({ ok: true });
+  }
+  expect(bucket.objects.size).toBe(0);
+  expect(used(sql, a.userId)).toBe(0);
+  expect(states(sql)).toEqual([]);
+  sql.close();
+});
+
+it('releases a definite checksum refusal even when the bucket cannot delete', async () => {
+  const { bucket, store, sql } = setup();
+  bucket.deleteFailWith = new Error('unavailable');
+  expect(await store.putFile(a, hash, other.length, stream(other))).toEqual({ ok: false, error: 'mismatch' });
+  expect(used(sql, a.userId)).toBe(0);
+  expect(states(sql)).toEqual([]);
+  sql.close();
+});

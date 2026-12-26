@@ -111,11 +111,18 @@ export class FileStore {
       if (row.bytes === 0) await body.cancel();
       written = await this.#bucket.put(key(actor, row), row.bytes === 0 ? new Uint8Array(0) : body, { sha256: row.sha256 });
     } catch (e) {
-      // R2 stored nothing: the row goes straight back.
-      await this.#release(actor, row, 'Refused file');
-      return /checksum|digest|sha/i.test(String(e)) ? 'mismatch' : 'failed';
+      // Only a definite refusal proves no object was written. A lost acknowledgement
+      // can leave bytes behind, even when the transport error mentions a checksum.
+      if (e instanceof Error && e.message === 'The SHA-256 checksum you specified did not match what we received.') {
+        await this.#release(actor, row, 'Refused file');
+        return 'mismatch';
+      }
+      written = null;
     }
-    if (written === null) { await this.#release(actor, row, 'Refused file'); return 'failed'; }
+    if (written === null) {
+      await this.#retire(actor, row, 'Refused file');
+      return 'failed';
+    }
     if (written.size === row.bytes) return null;
     await this.#retire(actor, row, 'Refused file');
     return 'mismatch';
