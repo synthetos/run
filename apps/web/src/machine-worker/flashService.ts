@@ -1,5 +1,5 @@
 import { FlashEntryTrace, flashTranscriptReport } from './flashEntryTrace.ts';
-import { resolveFlashSource, flashSourceLabel, type FlashSourceRequest } from './flashSource.ts';
+import { resolveFlashSource, flashSourceLabel } from './flashSource.ts';
 /**
  * The firmware update in `machine.worker` (SAFETY §4.8 as amended 2026-11-03,
  * H79-H88; WORKSPACE_FEATURES "Firmware update").
@@ -43,7 +43,7 @@ import { resolveFlashSource, flashSourceLabel, type FlashSourceRequest } from '.
  * can, and a flash in progress refuses a second (H88).
  */
 import { bootloaderHardwareVersions } from '../firmware/bootloaderHardware.ts';
-import { BootloaderLink, EventLog, LinkDeadline, sessionSettings, type SessionExecutor, type PortSelector, type SessionClock, type SessionSnapshot, type Transport, type TransportSource } from '@synthetos/machine';
+import { BootloaderLink, EventLog, LinkDeadline, type PortSelector, type SessionSnapshot, type Transport } from '@synthetos/machine';
 import {
   X192A3,
   XbootClient,
@@ -53,12 +53,9 @@ import {
   type FlashAuthorization,
   type FlashOutcome,
 } from '@synthetos/flasher';
-import { type FirmwareReleases } from '@synthetos/protocol';
-import { categoryOf, restoreChanges, type SettingValue } from '@synthetos/schema';
-import type { BootloaderMark, BootloaderMarks } from './bootloaderMark.ts';
-import { listenForBanner, type BannerWaitView } from './bannerWait.ts';
+import type { BootloaderMark } from './bootloaderMark.ts';
+import { listenForBanner } from './bannerWait.ts';
 import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, withAdvice } from './bootloaderAdvice.ts';
-import { observeInputs, requiredInputs, type SeenInputs } from './switchInputs.ts';
 import { bannerClears, versionCheck, versionCheckDue, viewAfterBanner } from './markedConnect.ts';
 import { checkedTransport } from './checkedTransport.ts';
 import { enterBootloader } from './enterBootloader.ts';
@@ -66,120 +63,16 @@ import { entryLogDiagnosis } from './flashDiagnosis.ts';
 import { boardFacts, bootloaderView, endsWritten, startsWritten } from './flashViewFacts.ts';
 import { SESSION_SETTLE_MS, openFlashLink, recoveryEntry, sessionSettled, type EntryDeps } from './entryLinks.ts';
 import { avr109Check, firmwareAnswers, settleProbedMark } from './markProbe.ts';
-import { BackupsWait, type FlashBackupsMessage } from './backupsWait.ts';
+import { BackupsWait } from './backupsWait.ts';
+
+import { fail, FIRMWARE_BANNER_MS, MAX_HEX_TEXT, type FlashBegin, type FlashView, type PostFlashView, type FlashServiceDeps, type FlashReply } from './flashTypes.ts';
+import { PostFlashLock } from './postFlashLock.ts';
 
 export { BACKUP_SAVE_MS, type FlashBackupsMessage } from './backupsWait.ts';
-/**
- * The silent wait for a fresh firmware-ready banner after the exit, and after Start firmware (Connect on a marked
- * board: BANNER_WAIT_MS in bannerWait.ts). 30 s: the first boot after an update can be slow. When the EEPROM layout
- * changed, the firmware loads its defaults and writes them before its banner (owner's 449.01 → 450.06 update ran
- * past the old 10 s). The rule stays: nothing is sent until a banner arrives; no banner in 30 s is a failure.
- */
-export const FIRMWARE_BANNER_MS = 30_000;
-/** Longest `.hex` text the page may pass. */
-export const MAX_HEX_TEXT = 2 * 1024 * 1024;
-
-export type { FlashSourceRequest } from './flashSource.ts';
-
-export interface FlashBegin {
-  readonly source: FlashSourceRequest;
-  readonly hex: string;
-  readonly sha256: string;
-  /** `saved`: the token-by-token settings backup is stored; `unreadable`: this firmware cannot be read that way. */
-  readonly settingsBackup: 'saved' | 'unreadable';
-  /** The settings backup's tokens: the post-flash baseline (null when unreadable). */
-  readonly baseline: Readonly<Record<string, number | string>> | null;
-  /** Recovery: the board has no application; enter through the reset window instead of `{"boot":1}`. */
-  readonly recovery: boolean;
-}
-
-export type FlashPhaseView =
-  | 'authorizing'
-  | 'entering'
-  | 'recovery'
-  | 'enter'
-  | 'identify'
-  | 'backup'
-  | 'saving'
-  | 'write'
-  | 'verify'
-  | 'final'
-  | 'crc'
-  | 'exit'
-  | 'reconnecting'
-  | 'done'
-  | 'failed';
-
-export interface FlashView {
-  readonly id: number;
-  readonly bootloader?: { readonly startAllowed: boolean };
-  readonly phase: FlashPhaseView;
-  readonly done: number;
-  readonly of: number;
-  readonly note: string | null;
-  readonly source: FlashSourceRequest['kind'];
-  readonly target: { readonly fb: number | null; readonly label: string; readonly sha256: string };
-  readonly boardId: string | null;
-  /**
-   * The board as the session last read it before the update (id, hardware version, firmware build and version). The
-   * session closes for the bootloader, so the page shows this while the update runs, not "not connected".
-   */
-  readonly board: { readonly id: string | null; readonly hv: number | null; readonly fb: number | null; readonly fv: number | null } | null;
-  /** Seconds left in the recovery countdown. */
-  readonly countdown: number | null;
-  /** Set once any page was written: the board may hold no complete application until the run completes. */
-  readonly wrote: boolean;
-  readonly message: string | null;
-  /** True after a failure that left no application: recovery is offered. */
-  readonly recoveryOffered: boolean;
-  /** After the reconnect: what the board reports against what was flashed. */
-  readonly versionCheck: { readonly expected: number | null; readonly reported: number | null; readonly ok: boolean } | null;
-  readonly result: { readonly written: number; readonly unchanged: number; readonly resyncs: number; readonly crc: number } | null;
-  /** The board carries the failed-update mark (possibly in its bootloader): only a live banner from it clears it. */
-  readonly marked?: boolean;
-  /** Connect on a marked board: listening for the banner (press Reset now), or the wait ran out (Try again). */
-  readonly bannerWait?: BannerWaitView | null;
-  /** Another board proved by its banner that it is not the marked one: the mark (kept) is this board id's. */
-  readonly elsewhere?: string;
-}
-
-export type PostFlashPhase = 'awaitingRead' | 'restoreRequired' | 'switchCheck' | 'clear';
-
-export interface PostFlashView {
-  readonly boardId: string;
-  readonly phase: PostFlashPhase;
-  /** Settings that differ from the backup taken before the update. */
-  readonly differences: readonly { readonly key: string; readonly backup: number; readonly board: SettingValue | null }[];
-  /** The update changed switch or homing settings (W45). */
-  readonly switchesChanged: boolean;
-  /** Inputs the switch check needs (1..8) and the states this worker read for each. */
-  readonly inputs: readonly { readonly input: number; readonly label: string; readonly seenOpen: boolean; readonly seenClosed: boolean }[];
-  readonly baselineKeys: number;
-  readonly restoreNotes?: readonly string[];
-}
-
-export interface FlashServiceDeps {
-  readonly marks: BootloaderMarks;
-  readonly session: SessionExecutor;
-  readonly source: TransportSource;
-  readonly clock: SessionClock;
-  /** This worker's verified release list (null when none verifies for its origin). */
-  readonly releases: () => Promise<FirmwareReleases | null>;
-  /** The flash phase switch is on in this worker's release. */
-  readonly enabled: boolean;
-  /** Fixed worker role, applied to initial requests and persisted recovery images alike. */
-  readonly authorizeBegin: (begin: FlashBegin) => string | null;
-  readonly onChange: () => void;
-  readonly postBackups: (message: FlashBackupsMessage) => void;
-  /** Hands the next session connect this transport (the host's prepared-port seam). */
-  readonly approveTransport: (port: PortSelector, transport: Transport) => void;
-}
-
-export type FlashReply = { readonly ok: true } | { readonly ok: false; readonly message: string };
-
-function fail(message: string): FlashReply {
-  return { ok: false, message };
-}
+export {
+  FIRMWARE_BANNER_MS, MAX_HEX_TEXT, type FlashSourceRequest, type FlashBegin, type FlashPhaseView,
+  type FlashView, type PostFlashPhase, type PostFlashView, type FlashServiceDeps, type FlashReply,
+} from './flashTypes.ts';
 
 export class FlashService {
   readonly #d: FlashServiceDeps;
@@ -195,8 +88,7 @@ export class FlashService {
   #waitingLink: BootloaderLink | null = null;
   #keepaliveTimer: number | null = null;
   #keepalive: Promise<void> = Promise.resolve();
-  #post: (PostFlashView & { readonly baseline: Readonly<Record<string, number | string>> }) | null = null;
-  #seen: SeenInputs = new Map();
+  readonly #post: PostFlashLock;
   /** Ends a wait now (Cancel, Disconnect): Connect's banner wait, or recovery's wait for the bootloader. */
   #stopWait: (() => void) | null = null;
   /** Settles when the guarded Connect or the run in progress has ended (Disconnect waits for it). */
@@ -211,6 +103,7 @@ export class FlashService {
   constructor(deps: FlashServiceDeps) {
     this.#d = deps;
     this.#saved = new BackupsWait(deps.clock, deps.postBackups);
+    this.#post = new PostFlashLock(deps);
     deps.session.subscribe((s) => this.#onSnapshot(s));
   }
 
@@ -224,9 +117,7 @@ export class FlashService {
 
   /** The post-flash lock for the connected board, if any. */
   get postFlash(): PostFlashView | null {
-    if (this.#post === null) return null;
-    const { baseline: _b, ...view } = this.#post;
-    return view;
+    return this.#post.view;
   }
 
   /**
@@ -248,24 +139,12 @@ export class FlashService {
    */
   lockReason(kind: 'motion' | 'job' | 'setting', setting?: { readonly key: string; readonly value: number }): string | null {
     if (this.#running) return 'A firmware update is in progress.';
-    const p = this.#post;
-    const id = this.#d.session.snapshot.identity?.id ?? null;
-    if (p === null || p.phase === 'clear' || p.boardId !== id) return null;
-    if (kind === 'setting' && p.phase === 'restoreRequired' && setting !== undefined) {
-      const want = p.differences.find((d) => d.key === setting.key);
-      if (want !== undefined && want.backup === setting.value) return null;
-      return `Only the restore of your settings is written now (${setting.key} is not one of them, or not its backed-up value).`;
-    }
-    if (p.phase === 'switchCheck') return 'Check your limit switches. The update changed the switch settings.';
-    if (p.phase === 'restoreRequired') return 'Restore your settings first: the update changed them.';
-    return 'Run is reading the settings after the update.';
+    return this.#post.lockReason(kind, setting);
   }
 
   /** The page remembers a lock for this board (a reload after a flash): re-arm it. */
   restoreLock(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
-    if (this.#post !== null && this.#post.boardId === boardId) return;
-    this.#post = { boardId, phase: 'awaitingRead', differences: [], switchesChanged: false, inputs: [], baselineKeys: Object.keys(baseline).length, baseline };
-    this.#d.onChange();
+    this.#post.restoreLock(boardId, baseline);
   }
 
   async begin(b: FlashBegin): Promise<FlashReply> {
@@ -380,44 +259,19 @@ export class FlashService {
 
   /** The page read the settings after the update: compare them with the backup. */
   compare(): FlashReply {
-    const p = this.#post;
-    const s = this.#d.session.snapshot;
-    if (p === null) return fail('No update to check.');
-    if (s.identity?.id !== p.boardId) return fail('This is not the board that was updated.');
-    const dialect = s.classification?.dialectId ?? null;
-    if (dialect === null) return fail('The board was not identified after the update, so its settings cannot be compared.');
-    const board = sessionSettings(dialect, s.values);
-    const diff = restoreChanges(dialect, p.baseline, board, s.identity?.fb);
-    const differences = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
-    const switchesChanged = p.switchesChanged || differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
-    let phase: PostFlashPhase;
-    if (differences.length > 0) phase = 'restoreRequired';
-    else if (switchesChanged) phase = 'switchCheck';
-    else phase = 'clear';
-    const inputs = phase === 'switchCheck' ? requiredInputs(board) : [];
-    if (phase === 'switchCheck' && p.phase !== 'switchCheck') this.#seen.clear();
-    this.#post = { ...p, phase, differences, switchesChanged, inputs, restoreNotes: [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))] };
-    this.#refreshInputs();
-    this.#d.onChange();
-    return { ok: true };
+    return this.#post.compare();
   }
 
   /** The user says every switch was pressed: allowed only when this worker saw each one open and closed. */
   switchCheckDone(): FlashReply {
-    const p = this.#post;
-    if (p === null || p.phase !== 'switchCheck') return fail('There is no switch check to finish.');
-    const missing = p.inputs.filter((i) => !(i.seenOpen && i.seenClosed));
-    if (missing.length > 0) return fail(`Not seen changing yet: ${missing.map((m) => m.label).join(', ')}. Press and release each one.`);
-    this.#post = { ...p, phase: 'clear' };
-    this.#d.onChange();
-    return { ok: true };
+    return this.#post.switchCheckDone();
   }
 
   dismiss(): FlashReply {
     if (this.#running) return fail('The update is still running.');
     void this.closeBootloader();
     this.#view = null;
-    if (this.#post?.phase === 'clear') this.#post = null;
+    this.#post.dismiss();
     this.#d.onChange();
     return { ok: true };
   }
@@ -430,16 +284,6 @@ export class FlashService {
     this.#d.onChange();
   }
 
-  #refreshInputs(): void {
-    const p = this.#post;
-    if (p === null || p.phase !== 'switchCheck') return;
-    const inputs = p.inputs.map((i) => {
-      const seen = this.#seen.get(i.input);
-      return { ...i, seenOpen: seen?.open === true, seenClosed: seen?.closed === true };
-    });
-    this.#post = { ...p, inputs };
-  }
-
   #onSnapshot(s: SessionSnapshot): void {
     if (s.base !== 'NOT_CONNECTED' && s.portSelector !== null && s.identity !== null) {
       this.#port = s.portSelector;
@@ -449,12 +293,7 @@ export class FlashService {
     // After a marked Connect whose update may have written: what the board reports, once it identified.
     const check = versionCheckDue(this.#view, s);
     if (check !== null) this.#set({ versionCheck: check });
-    const p = this.#post;
-    if (p === null || p.phase !== 'switchCheck' || s.identity?.id !== p.boardId) return;
-    if (observeInputs(p.inputs, s.values, this.#seen)) {
-      this.#refreshInputs();
-      this.#d.onChange();
-    }
+    this.#post.observe(s);
   }
 
   /**
@@ -713,7 +552,7 @@ export class FlashService {
       auth.finish();
       if (this.#board?.id !== null && this.#board?.id !== undefined) this.#installed.set(this.#board.id, { sha256: auth.sha256, fb: this.#view?.target.fb ?? null });
       if (this.#board?.id !== null && this.#board?.id !== undefined && begin.baseline !== null) {
-        this.#post = { boardId: this.#board.id, phase: 'awaitingRead', differences: [], switchesChanged: false, inputs: [], baselineKeys: Object.keys(begin.baseline).length, baseline: begin.baseline };
+        this.#post.arm(this.#board.id, begin.baseline);
       }
       this.#set({ phase: 'reconnecting', result: { written: outcome.written, unchanged: outcome.unchanged, resyncs: outcome.resyncs, crc: outcome.crc } });
       if (!(await link.waitForFirmwareBanner(FIRMWARE_BANNER_MS))) {
