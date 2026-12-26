@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { emptyCache, type CloudCache } from '../src/workspace/cloud/cloudCache.ts';
-import { connectSetup } from '../src/workspace/cloud/setupSync.ts';
+import { projectChoice, projectName } from '../src/wizard/steps/FirstProject.ts';
+import { connectSetup, saveSetup } from '../src/workspace/cloud/setupSync.ts';
 import { closeSetup, finishStep, restartSetup, skipStep } from '../src/wizard/setupActions.ts';
 import { record } from './syncFixtures.ts';
 
@@ -36,6 +37,24 @@ describe('setup actions', () => {
     const cache = account(7, [1, 2, 3, 4, 5, 6, 7]);
     restartSetup();
     expect(cache.pending[0]).toMatchObject({ content: { dismissed: false, step: 1, done: [] } });
+  });
+  it('a completed project is not treated as a refused demo on the next setup run', () => {
+    const cache = account(6, [1, 2, 3, 4, 5]);
+    projectChoice.value = 'new';
+    projectName.value = 'My own files';
+    finishStep(6, { projectId: 'my-project', machineId: 'mill' });
+    finishStep(7, { dismissed: true });
+    restartSetup();
+    expect(cache.pending[0]).toMatchObject({ content: { projectId: null, machineId: 'mill' } });
+    expect(projectChoice.value).toBe('demo');
+    expect(projectName.value).toBe('');
+  });
+  it('retains a demo awaiting another open attempt', () => {
+    const cache = account(6, [1]);
+    saveSetup({ projectId: 'pending-demo' });
+    closeSetup();
+    restartSetup();
+    expect(cache.pending[0]).toMatchObject({ content: { projectId: 'pending-demo' } });
   });
   it('without an account the actions write nothing', () => {
     const cache = emptyCache();
