@@ -7,16 +7,15 @@
  */
 import { h, type ComponentChild } from 'preact';
 import type { ReadonlySignal } from '@preact/signals';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { Estimate, PlannerProfile } from '@synthetos/advisor';
-import type { Finding } from '@synthetos/gcode';
-import { createGcodePreviewClient, type GcodePreviewClient, type WorkerLike } from '../gcode-worker/client.ts';
-import type { PreviewMode, PreviewResult } from '../gcode-worker/pipeline.ts';
+import { usePreviewFile, type PreviewFile, type PreviewFileOptions } from './usePreviewFile.ts';
+import type { PreviewResult } from '../gcode-worker/pipeline.ts';
 import { executingFileLine, fileKey } from './gcodeList.ts';
 import { LineList } from './LineList.ts';
 import { Preview3D } from './Preview3D.ts';
 import { PreviewSvg } from './PreviewSvg.ts';
-import { IDLE_STATE, PreviewView, type PreviewSlots, type PreviewViewActions, type PreviewViewState } from './PreviewView.ts';
+import { PreviewView, type PreviewSlots, type PreviewViewActions, type PreviewViewState } from './PreviewView.ts';
 import type { JobScene } from './sceneModel.ts';
 import { pickLabel, scenePart, type ScenePart } from './sceneSettings.ts';
 import type { ActiveTool } from './activeTool.ts';
@@ -27,7 +26,7 @@ import { carveTarget, useLiveCarve, type LiveCarveJob } from './liveCarve.ts';
 import { useLiveFollower } from './useLiveFollower.ts';
 import { useToolColors, type ToolColorView } from './useToolColors.ts';
 import { usePlay, type PlayView } from './usePlay.ts';
-import type { CarveWorkerLike, PlannerOverlay, SpinDirection, Vec3, ViewPreset } from '@synthetos/gcode-view';
+import type { CarveWorkerLike, PlannerOverlay, SpinDirection, Vec3 } from '@synthetos/gcode-view';
 import { useSustained } from './useSustained.ts';
 
 /** What a layout gets to arrange: the state, the actions and the rendered pieces. */
@@ -61,12 +60,7 @@ export interface PreviewParts {
   readonly spin: SpinDirection;
 }
 
-export interface PreviewPanelProps {
-  /** Run chooses from the connected board; absent preserves the standalone sheet selector. */
-  readonly analysisDialect?: PreviewViewState['dialect'];
-  readonly analysisLocked?: boolean;
-  /** Starts `gcode.worker`; null without Trusted Types (the panel stays disabled). */
-  readonly spawn: (() => WorkerLike) | null;
+export interface PreviewPanelProps extends PreviewFileOptions {
   /** Starts the carve worker (useCarve.ts); null or absent for no stock carving. */
   readonly spawnCarve?: (() => CarveWorkerLike) | null;
   /** The T number the user chose as already in the spindle (Analyze), carving the lines before the first tool change; null for none. */
@@ -169,53 +163,7 @@ export function markerText(m: LiveMarkerView): string {
 
 const NO_OFFSET: Vec3 = [0, 0, 0];
 
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-export function PreviewPanel({ analysisDialect, analysisLocked = false, spawn, spawnCarve = null, spindleTool = null, marker, tool = null, layout, reportedLine = null, onReportLine, job = null, planner, onBreakpoints, scene = null, onScenePick, boardTool = null, playAllowed = false, playRapid, scrubTo, spin = 0 }: PreviewPanelProps): ComponentChild {
-  const live = marker?.value ?? null;
-  const [state, setState] = useState<PreviewViewState>(IDLE_STATE);
-  const [fitRequest, setFitRequest] = useState(0);
-  const [view, setView] = useState<{ readonly preset: ViewPreset; readonly seq: number }>({ preset: 'iso', seq: 0 });
-  const client = useRef<GcodePreviewClient | null>(null);
-  const lastFile = useRef<File | null>(null);
-
-  useEffect(() => {
-    if (spawn === null) return;
-    client.current = createGcodePreviewClient(spawn);
-    setState((s) => ({ ...s, ready: true }));
-    return () => {
-      client.current?.dispose();
-      client.current = null;
-    };
-  }, [spawn]);
-
-  const load = useCallback((file: File, dialect: PreviewViewState['dialect'], mode: PreviewMode) => {
-    const c = client.current;
-    if (c === null) return;
-    lastFile.current = file;
-    setState((s) => ({ ...s, status: 'loading', progress: null, fileName: file.name, error: null, result: null, scrub: 0, dialect, mode }));
-    c.load(file, { dialect, mode }, (progress) => { setState((s) => (s.status === 'loading' ? { ...s, progress } : s)); }).then(
-      (result: PreviewResult) => { setState((s) => ({ ...s, status: 'ready', result, progress: null })); },
-      (e: unknown) => {
-        if (e instanceof DOMException && e.name === 'AbortError') return;
-        setState((s) => ({ ...s, status: 'error', error: message(e), progress: null }));
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    if (analysisDialect === undefined || analysisLocked || !state.ready || state.dialect === analysisDialect) return;
-    if (lastFile.current !== null) load(lastFile.current, analysisDialect, state.mode);
-    else setState((s) => ({ ...s, dialect: analysisDialect }));
-  }, [analysisDialect, analysisLocked, state.ready, state.dialect, state.mode, load]);
-
-  const estimate = useCallback((profile: PlannerProfile): Promise<Estimate> => client.current?.estimate(profile) ?? Promise.resolve({ ok: false, reason: 'No file is loaded.' }), []);
-  const fetchFindings = useCallback((from: number, to: number): Promise<readonly Finding[]> => client.current?.findings(from, to) ?? Promise.resolve([]), []);
-
-  const result = state.status === 'ready' ? state.result : null;
-  const segments = result?.segments ?? null;
+function useScrub(scrubTo: PreviewPanelProps['scrubTo'], { state, setState, result }: PreviewFile) {
   // Analyze's region link: scrub to its line, but only for the file it was made for.
   const scrubRequest = scrubTo?.value ?? null;
   useEffect(() => {
@@ -226,6 +174,12 @@ export function PreviewPanel({ analysisDialect, analysisLocked = false, spawn, s
   const range = scrubRequest !== null && scrubRequest.preview === result ? scrubRequest.range : null;
   const highlight = state.scrub - 1;
   const highlightLine = scrubRequest?.preview === result && scrubRequest.sourceLine !== undefined && state.scrub === Math.min(scrubRequest.sent, result?.sourceLines.length ?? 0) ? scrubRequest.sourceLine : state.scrub > 0 && result !== null ? (result.sourceLines[state.scrub - 1] ?? 0) : 0;
+  return { range, highlight, highlightLine };
+}
+
+function usePreviewLines({ scrubTo, reportedLine = null, job = null, planner }: PreviewPanelProps, file: PreviewFile) {
+  const { state, result } = file;
+  const { range, highlight, highlightLine } = useScrub(scrubTo, file);
   const listData = useMemo(() => (result === null ? null : { bytes: result.bytes, spans: result.spans, verdicts: result.verdicts }), [result]);
   const listKey = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes)), [result, state.fileName]);
   const executingLine = result === null ? null : job !== null ? job.executing : executingFileLine(reportedLine, result.sourceLines);
@@ -233,12 +187,25 @@ export function PreviewPanel({ analysisDialect, analysisLocked = false, spawn, s
   const plannerView = jobPlanner ?? (range === null ? null : { cutEnd: range.from, execEnd: range.from, queuedEnd: range.to + 1, starving: true });
   // The "Planner starved" chip: starving for longer than half a second while the job runs (owner, 2026-11-10).
   const starved = useSustained(jobPlanner?.starving === true, 500);
+  return { listData, listKey, highlight, highlightLine, executingLine, jobPlanner, plannerView, starved };
+}
+
+type PreviewLines = ReturnType<typeof usePreviewLines>;
+
+function usePreviewTool(props: PreviewPanelProps, file: PreviewFile, live: LiveMarkerView | null) {
+  const { playAllowed = false, playRapid, boardTool = null, spindleTool = null, job = null, tool = null } = props;
+  const { state, setState, result, segments } = file;
   const activeTool = useActiveTool(result, state.scrub, job, boardTool, spindleTool);
   // No board position at all: the tool is drawn as a preview at the end of the scrubbed line.
   // Play preview (OD-25): the tool along the moves at programmed speeds; the scrubber follows the lines done.
   const play = usePlay({ segments: state.drawing === 'webgl' ? segments : null, feeds: result?.feeds ?? null, allowed: playAllowed, ...(playRapid === undefined ? {} : { rapidMmPerMin: playRapid }), onLines: (done) => { setState((s) => ({ ...s, scrub: done })); } });
   // While Play runs its own tool shows the place; the scrubbed preview marker steps aside.
   const previewMarker = tool === null && live === null && !play.active ? scrubbedToolAt(segments, state.scrub) : null;
+  return { activeTool, play, previewMarker };
+}
+
+function useLiveTools(props: PreviewPanelProps, { state, result }: PreviewFile) {
+  const { spindleTool = null, job = null, scene = null, tool = null } = props;
   // The stock carved to the line before the one the board is executing while a job of this file runs (and held
   // there after it); otherwise to the scrubbed line, or with nothing scrubbed the whole file.
   const toolColors = useToolColors(state.drawing === 'webgl' ? result : null, spindleTool);
@@ -247,73 +214,125 @@ export function PreviewPanel({ analysisDialect, analysisLocked = false, spawn, s
   // readout, whose work position is in the program's frame and units, not the drawing's.
   const offset = scene?.pathOffset ?? [0, 0, 0];
   const toolInPath: Vec3 | null = tool === null ? null : [tool[0] - offset[0], tool[1] - offset[1], tool[2] - offset[2]];
+  return { toolColors, liveCarve, toolInPath };
+}
+
+function usePreviewCarve(props: PreviewPanelProps, file: PreviewFile, play: PlayView) {
+  const { spawnCarve = null, spindleTool = null, scene = null } = props;
+  const { result, state, segments } = file;
+  const { toolColors, liveCarve, toolInPath } = useLiveTools(props, file);
   // The carve follows the tool along its line: Play's tool, or the drawn tool during a job (carveFollow.ts).
   const liveTips = useLiveFollower(liveCarve, state.scrub, state.drawing === 'webgl' ? segments : null, toolInPath);
   const carve = useCarve({ spawn: spawnCarve, result, layers: scene?.layers ?? null, pathOffset: scene?.pathOffset ?? NO_OFFSET, target: play.active ? play.completed : carveTarget(liveCarve, state.scrub), enabled: state.drawing === 'webgl', spindleTool, tips: play.active ? play.tips : liveTips });
+  return { toolColors, toolInPath, carve };
+}
 
-  const svgMarker = toolInPath === null ? null : { x: toolInPath[0], y: toolInPath[1], lag: live?.lag ?? 'fresh' };
-  const pick = onScenePick === undefined ? {} : {
+function pathProps({ segments, state, result, fitRequest }: PreviewFile, scene: JobScene | null, highlight: number) {
+  return {
+    segments,
+    detail: state.mode,
+    coarseFirst: (result?.fileLines ?? 0) > 300_000,
+    toolChanges: result?.tools.lines,
+    sourceLines: result?.sourceLines,
+    bounds: result?.summary.bounds ?? null,
+    showRapids: state.showRapids,
+    highlight,
+    wcsOrigin: scene === null ? result?.summary.wcsOrigin ?? [0, 0, 0] as const : scene.zero,
+    envelope: result?.summary.envelope ?? null,
+    fitRequest,
+  };
+}
+
+function usePreviewDrawing(props: PreviewPanelProps, file: PreviewFile, lines: PreviewLines, live: LiveMarkerView | null) {
+  const { scene = null, onScenePick, spin = 0 } = props;
+  const { state, setState, result, segments, view } = file;
+  const { highlight, plannerView } = lines;
+  const { activeTool, play, previewMarker } = usePreviewTool(props, file, live);
+  const { toolColors, toolInPath, carve } = usePreviewCarve(props, file, play);
+  const pick = scenePicking(onScenePick);
+  const drawing = (segments === null || result === null) && scene === null ? undefined
+    : state.drawing === 'webgl'
+      ? h(Preview3D, {
+          ...pathProps(file, scene, highlight),
+          toolShape: activeTool?.shape ?? null,
+          previewMarker,
+          view,
+          planner: plannerView,
+          toolMarker: toolInPath,
+          toolSpin: toolInPath === null ? 0 : spin,
+          scene: scene?.layers ?? null,
+          pathOffset: scene?.pathOffset ?? [0, 0, 0],
+          carve: carve.feed,
+          toolColors: toolColors.colors,
+          play: play.feed,
+          toolFocus: toolColors.focus,
+          ...pick,
+          onUnavailable: () => { setState((s) => ({ ...s, drawing: 'svg' })); },
+        })
+      : svgDrawing(props, file, toolInPath, live);
+  return { drawing, activeTool, play, previewMarker, toolColors, toolInPath, carve };
+}
+
+function scenePicking(onScenePick: PreviewPanelProps['onScenePick']) {
+  return onScenePick === undefined ? {} : {
     onPick: (tag: string) => { const part = scenePart(tag); if (part !== null) onScenePick(part); },
     pickLabel: (tag: string) => { const part = scenePart(tag); return part === null ? null : pickLabel(part); },
   };
-  const drawing =
-    (segments === null || result === null) && scene === null
-      ? undefined
-      : state.drawing === 'webgl'
-        ? h(Preview3D, {
-            segments,
-            detail: state.mode,
-            coarseFirst: (result?.fileLines ?? 0) > 300_000,
-            toolChanges: result?.tools.lines,
-            sourceLines: result?.sourceLines,
-            bounds: result?.summary.bounds ?? null,
-            showRapids: state.showRapids,
-            highlight,
-            wcsOrigin: scene === null ? result?.summary.wcsOrigin ?? [0, 0, 0] : scene.zero,
-            envelope: result?.summary.envelope ?? null,
-            fitRequest,
-            toolShape: activeTool?.shape ?? null,
-            previewMarker,
-            view,
-            planner: plannerView,
-            toolMarker: toolInPath,
-            toolSpin: toolInPath === null ? 0 : spin,
-            scene: scene?.layers ?? null,
-            pathOffset: scene?.pathOffset ?? [0, 0, 0],
-            carve: carve.feed,
-            toolColors: toolColors.colors,
-            play: play.feed,
-            toolFocus: toolColors.focus,
-            ...pick,
-            onUnavailable: () => { setState((s) => ({ ...s, drawing: 'svg' })); },
-          })
-        : h(PreviewSvg, { segments, showRapids: state.showRapids, highlight, envelope: result?.summary.envelope ?? null, marker: svgMarker, scene: scene?.layers ?? null, pathOffset: scene?.pathOffset ?? [0, 0, 0], ...(scene === null ? {} : { zero: scene.zero }), ...pick });
-  const readout = live === null ? undefined : h('p', { class: `pv-marker-readout lag-${live.lag}`, 'data-preview': 'marker-readout', role: 'status' }, markerText(live));
+}
 
-  const actions: PreviewViewActions = {
-      onFile: (file) => { load(file, analysisLocked ? state.dialect : analysisDialect ?? state.dialect, state.mode); },
-      onDialect: (dialect) => {
-        if (lastFile.current !== null) load(lastFile.current, dialect, state.mode);
-        else setState((s) => ({ ...s, dialect }));
-      },
-      onMode: (mode) => { setState((s) => ({ ...s, mode })); },
-      onCancel: () => {
-        client.current?.cancel();
-        lastFile.current = null;
-        setState((s) => ({ ...s, status: 'idle', progress: null, fileName: null, result: null, error: null, scrub: 0 }));
-      },
-      onRapids: (showRapids) => { setState((s) => ({ ...s, showRapids })); },
-      onScrub: (scrub) => {
-        setState((s) => ({ ...s, scrub }));
-        if (play.active) play.seekLine(scrub);
-      },
-      onFit: () => { setFitRequest((n) => n + 1); },
-      onView: (preset) => { setView((v) => ({ preset, seq: v.seq + 1 })); },
+function svgDrawing(props: PreviewPanelProps, file: PreviewFile, toolInPath: Vec3 | null, live: LiveMarkerView | null): ComponentChild {
+  const { scene = null, onScenePick } = props;
+  const { segments, state, result } = file;
+  const highlight = state.scrub - 1;
+  const pick = scenePicking(onScenePick);
+  const svgMarker = toolInPath === null ? null : { x: toolInPath[0], y: toolInPath[1], lag: live?.lag ?? 'fresh' };
+  return h(PreviewSvg, { segments, showRapids: state.showRapids, highlight, envelope: result?.summary.envelope ?? null, marker: svgMarker, scene: scene?.layers ?? null, pathOffset: scene?.pathOffset ?? [0, 0, 0], ...(scene === null ? {} : { zero: scene.zero }), ...pick });
+}
+
+function previewActions({ analysisLocked = false, analysisDialect }: PreviewPanelProps, fileState: PreviewFile, play: PlayView): PreviewViewActions {
+  const { state, setState, client, lastFile, load, setView, setFitRequest } = fileState;
+  return {
+    onFile: (file) => { load(file, analysisLocked ? state.dialect : analysisDialect ?? state.dialect, state.mode); },
+    onDialect: (dialect) => {
+      if (lastFile.current !== null) load(lastFile.current, dialect, state.mode);
+      else setState((s) => ({ ...s, dialect }));
+    },
+    onMode: (mode) => { setState((s) => ({ ...s, mode })); },
+    onCancel: () => {
+      client.current?.cancel();
+      lastFile.current = null;
+      setState((s) => ({ ...s, status: 'idle', progress: null, fileName: null, result: null, error: null, scrub: 0 }));
+    },
+    onRapids: (showRapids) => { setState((s) => ({ ...s, showRapids })); },
+    onScrub: (scrub) => {
+      setState((s) => ({ ...s, scrub }));
+      if (play.active) play.seekLine(scrub);
+    },
+    onFit: () => { setFitRequest((n) => n + 1); },
+    onView: (preset) => { setView((v) => ({ preset, seq: v.seq + 1 })); },
   };
-  const slots: PreviewSlots = {
+}
+
+function previewSlots({ job = null, onReportLine, onBreakpoints }: PreviewPanelProps, lines: PreviewLines,
+  { drawing, readout, fetchFindings }: { drawing: ComponentChild; readout: ComponentChild; fetchFindings: PreviewFile['fetchFindings'] }): PreviewSlots {
+  const { listData, listKey, highlightLine, executingLine } = lines;
+  return {
     ...(drawing === undefined ? {} : { drawing }),
     ...(readout === undefined ? {} : { marker: readout }),
     ...(listData === null ? {} : { list: h(LineList, { data: listData, highlightLine, revealLine: highlightLine, fetchFindings, fileKey: listKey, executingLine, sentThrough: job?.sentThrough ?? null, ...(onReportLine === undefined ? {} : { onReportLine }), ...(onBreakpoints === undefined ? {} : { onBreakpoints }) }) }),
   };
+}
+
+export function PreviewPanel(props: PreviewPanelProps): ComponentChild {
+  const { marker, layout, scene = null, spin = 0 } = props;
+  const live = marker?.value ?? null;
+  const file = usePreviewFile(props);
+  const { state, estimate, fetchFindings } = file;
+  const lines = usePreviewLines(props, file);
+  const { jobPlanner, starved } = lines;
+  const { drawing, activeTool, play, previewMarker, toolColors, toolInPath, carve } = usePreviewDrawing(props, file, lines, live);
+  const readout = live === null ? undefined : h('p', { class: `pv-marker-readout lag-${live.lag}`, 'data-preview': 'marker-readout', role: 'status' }, markerText(live));
+  const actions = previewActions(props, file, play);
+  const slots = previewSlots(props, lines, { drawing, readout, fetchFindings });
   return layout === undefined ? h(PreviewView, { state, actions, slots }) : layout({ state, actions, slots, live, scene, toolInPath, estimate, tool: activeTool, markerPreview: previewMarker !== null && state.drawing === 'webgl', carve: carve.info, tools: toolColors, play, planner: jobPlanner, starved, spin: toolInPath === null ? 0 : spin });
 }
