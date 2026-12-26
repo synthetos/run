@@ -137,27 +137,17 @@ import { renderHeadersFile } from '../../../../workers/run/src/headers.ts';
 import { OUTBOUND_URLS } from '../../../../apps/web/src/pages/outbound.ts';
 import { REPORT_URLS } from '../../../../apps/web/src/report/targets.ts';
 import { GATE_URLS } from '../../../../apps/web/src/gate/links.ts';
-import { TESTKIT_MARKER } from '../../../../packages/testkit/src/marker.ts';
-import { BENCH_MARKER } from '../../../../apps/web/src/channel/benchMarker.ts';
-import { WEB_SERIAL_METHODS } from '../shared/webSerialNames.ts';
+import { BENCH_MARKER, TESTKIT_MARKER, checkWebSerial, transportFindings } from './transportScan.ts';
 import { checkUrlSchemes } from './markupScan.ts';
 import { codeFindings, inlineScripts } from './codeScan.ts';
 
-import { clip, extension, isCloudAsset, isSerialAsset, BINARY_EXTENSIONS, HEADERS_FILE, TEXT_EXTENSIONS } from './scanFiles.ts';
+import { clip, extension, isCloudAsset, BINARY_EXTENSIONS, HEADERS_FILE, TEXT_EXTENSIONS } from './scanFiles.ts';
 import type { BundleFile, ScanFinding, ScanTarget } from './scanTypes.ts';
 
 export { BENCH_MARKER, TESTKIT_MARKER };
 export { ALLOWED_URL_SCHEMES, LOCK_NAME_PREFIXES } from './markupScan.ts';
 export { BINARY_EXTENSIONS, CLOUD_ASSET_DIR, HEADERS_FILE, SERIAL_ASSET_DIR, TEXT_EXTENSIONS, isCloudAsset, isSerialAsset } from './scanFiles.ts';
 export { SCAN_TARGETS, isScanTarget, type BundleFile, type ScanFinding, type ScanRule, type ScanTarget } from './scanTypes.ts';
-
-/**
- * True when the target admits Web Serial in the serial chunk. Every target does since OD-29 (owner, 2026-11-09:
- * production connects for the users accounts admits); the rule still confines it to `assets/serial/`.
- */
-function admitsWebSerial(_target: ScanTarget): boolean {
-  return true;
-}
 
 /** run's own origins: the only origin literals allowed, and only in cloud chunks. */
 export const SELF_ORIGINS: readonly string[] = ['https://run.synthetos.com', 'https://staging.run.synthetos.com'];
@@ -233,24 +223,6 @@ const MARKUP_PROTOCOL_RELATIVE_RE = /(?:\b(?:src|href|action|formaction|poster|s
 const STRING_PROTOCOL_RELATIVE_RE = /["'`]\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*(?::\d+)?(?=[/"'`])[^"'`]*/g;
 const IDENTIFIER_RE = new RegExp(`(?<![A-Za-z0-9_$])(?:${NETWORK_IDENTIFIERS.join('|')})(?![A-Za-z0-9_$])`, 'g');
 
-/**
- * `transport=` as query text: after a URL delimiter, an opening quote, or
- * regex punctuation (`[?&]transport=`, `(^|&)transport=`). None of these can
- * precede a JavaScript assignment to a `transport` variable or property.
- */
-const TRANSPORT_QUERY_TEXT_RE = /[?&#;/"'`\\|()\]]transport\s*=/gi;
-/** `params.get("transport")` and friends: reading it from URLSearchParams. */
-const TRANSPORT_QUERY_LOOKUP_RE = /\.(?:get|getAll|has)\(\s*["'`]transport["'`]/gi;
-const WEB_SERIAL_RE = new RegExp(
-  [
-    '\\bnavigator\\s*\\??\\.\\s*serial(?![A-Za-z0-9_$])',
-    '\\bnavigator\\s*(?:\\?\\.)?\\[\\s*["\'`]serial["\'`]\\s*\\]',
-    '["\'`]serial["\'`]\\s*in\\s*navigator\\b',
-    `(?<![A-Za-z0-9_$])(?:${WEB_SERIAL_METHODS.join('|')})(?![A-Za-z0-9_$])`,
-  ].join('|'),
-  'g',
-);
-
 /** True when `url` is exactly one of run's origins, optionally followed by a path. */
 function isSelfOrigin(url: string): boolean {
   return SELF_ORIGINS.some((origin) => url === origin || url.startsWith(`${origin}/`));
@@ -262,26 +234,10 @@ function isSelfOrigin(url: string): boolean {
  * only in the serial chunk of a target that admits it (P1-00).
  */
 function testkitAndSerialFindings(path: string, text: string, target: ScanTarget): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  const serialAdmitted = admitsWebSerial(target) && isSerialAsset(path);
+  const findings = transportFindings(path, text, target);
   const ext = extension(path);
-  if (text.includes(TESTKIT_MARKER)) {
-    findings.push({ file: path, rule: 'testkit-marker', match: `${TESTKIT_MARKER}: test-kit code is in the bundle` });
-  }
-  if (target !== 'bench' && text.includes(BENCH_MARKER)) {
-    findings.push({ file: path, rule: 'bench-marker', match: `${BENCH_MARKER}: the localhost bench build is never a ${target} artifact` });
-  }
-  for (const match of text.matchAll(/MockSerialPort/g)) {
-    const start = Math.max(0, (match.index ?? 0) - 20);
-    findings.push({ file: path, rule: 'mock-serial-port', match: `…${clip(text.slice(start, (match.index ?? 0) + 40))}…` });
-  }
-  for (const re of [TRANSPORT_QUERY_TEXT_RE, TRANSPORT_QUERY_LOOKUP_RE]) {
-    for (const match of text.matchAll(re)) findings.push({ file: path, rule: 'transport-query', match: clip(match[0]) });
-  }
   checkUrlSchemes(path, text, ext, findings);
-  if (!serialAdmitted) {
-    for (const match of text.matchAll(WEB_SERIAL_RE)) findings.push({ file: path, rule: 'web-serial', match: clip(match[0]) });
-  }
+  const serialAdmitted = checkWebSerial(path, text, target, findings);
   if (ext === '.js' || ext === '.mjs') findings.push(...codeFindings(path, text, serialAdmitted));
   else if (ext === '.html' || ext === '.svg' || ext === '.xml') for (const script of inlineScripts(text)) findings.push(...codeFindings(path, script, false));
   return findings;
@@ -293,12 +249,8 @@ function isStringLiteral(text: string, at: number, url: string): boolean {
   return (before === '"' || before === "'" || before === '`') && text[at + url.length] === before;
 }
 
-/** Scans one text file for a target. Exported for the tests. */
-export function scanText(path: string, text: string, target: ScanTarget): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  const cloud = isCloudAsset(path);
-  const ext = extension(path);
-
+function checkOrigins(path: string, text: string, file: { cloud: boolean; ext: string }, findings: ScanFinding[]): void {
+  const { cloud, ext } = file;
   for (const match of text.matchAll(ORIGIN_RE)) {
     const url = match[0];
     if (NAMESPACE_URIS.includes(url)) continue;
@@ -308,6 +260,15 @@ export function scanText(path: string, text: string, target: ScanTarget): ScanFi
     if ((ext === '.js' || ext === '.mjs') && ADMITTED_CHUNK_URLS.includes(url) && isStringLiteral(text, match.index ?? 0, url)) continue;
     findings.push({ file: path, rule: 'origin-literal', match: clip(url) });
   }
+}
+
+/** Scans one text file for a target. Exported for the tests. */
+export function scanText(path: string, text: string, target: ScanTarget): ScanFinding[] {
+  const findings: ScanFinding[] = [];
+  const cloud = isCloudAsset(path);
+  const ext = extension(path);
+
+  checkOrigins(path, text, { cloud, ext }, findings);
   for (const match of text.matchAll(SCRIPT_URL_RE)) {
     findings.push({ file: path, rule: 'script-url', match: clip(match[0]) });
   }
