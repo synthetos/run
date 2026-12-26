@@ -8,28 +8,11 @@
  * Pure: `machineDrawing(id)` returns a view box and paths that a component
  * renders as SVG elements (never as markup).
  */
-type V3 = readonly [number, number, number];
-type P2 = readonly [number, number];
+import { camera, convexHull, dot, type P2, type V3 } from './drawings/projection.ts';
+
+export { camera } from './drawings/projection.ts';
+
 type Tone = 'part' | 'dark' | 'accent' | 'bed' | 'ghost';
-
-interface Camera {
-  readonly r: V3;
-  readonly c: V3;
-  readonly u: V3;
-}
-
-const rad = (d: number): number => (d * Math.PI) / 180;
-const dot = (p: V3, v: V3): number => p[0] * v[0] + p[1] * v[1] + p[2] * v[2];
-
-export function camera(az: number, el: number): Camera {
-  const a = rad(az);
-  const e = rad(el);
-  return {
-    r: [Math.cos(a), Math.sin(a), 0],
-    c: [Math.cos(e) * Math.sin(a), -Math.cos(e) * Math.cos(a), Math.sin(e)],
-    u: [-Math.sin(e) * Math.sin(a), Math.sin(e) * Math.cos(a), Math.cos(e)],
-  };
-}
 
 interface BoxOpts {
   readonly slots?: 'x' | 'y' | 'z';
@@ -303,22 +286,6 @@ class Drawing {
     }
     if (Math.abs(dot(axisDir, this.cam.c)) > 0.02) out.push({ d: this.path(capFront.map((p) => this.P(p))), cls: `face ${it.tone} s1` });
   }
-}
-
-function convexHull(points: readonly P2[]): P2[] {
-  const p = points.map((q) => [q[0], q[1]] as P2).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: P2, a: P2, b: P2): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: P2[] = [];
-  const upper: P2[] = [];
-  for (const q of p) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2] as P2, lower[lower.length - 1] as P2, q) <= 0) lower.pop();
-    lower.push(q);
-  }
-  for (const q of [...p].reverse()) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2] as P2, upper[upper.length - 1] as P2, q) <= 0) upper.pop();
-    upper.push(q);
-  }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
 const BUILDERS: Readonly<Record<string, (d: Drawing) => void>> = {
