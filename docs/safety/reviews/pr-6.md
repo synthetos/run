@@ -1,7 +1,7 @@
 # Independent safety review: PR #6
 
 - PR: 6
-- Reviewed commit: 37400a488eec21f24a033ebb54e66dd2d7fbafb1
+- Reviewed commit: 76dc8b7cca8726a3365f8e6b721aedfb1e2f9118
 - Reviewer: syn-run (Claude Code session, independent of the author codex-synsite)
 - Verdict: approve
 - Open findings: none
@@ -30,3 +30,9 @@ Re-run by the reviewer in the branch worktree: `pnpm typecheck` clean;
 of 1,879 passed. The one failure was the million-move analysis timing test
 (1.64 s against a 1.5 s limit on a loaded machine), in code this branch does
 not touch; run alone, it and machineMapping.test.ts pass (18/18).
+
+Merge of origin/main (76dc8b7c): PR #4 had removed the neighbouring
+LibraryViews.ts block, so the baseline conflicted. The resolution keeps both
+removals and adds nothing; against origin/main the baseline diff is only the
+five MachinesView.ts lines. After the merge, `pnpm lint` exit 0 and
+`pnpm typecheck` clean.
