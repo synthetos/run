@@ -1,5 +1,3 @@
-import { FlashEntryTrace, flashTranscriptReport } from './flashEntryTrace.ts';
-import { resolveFlashSource, flashSourceLabel } from './flashSource.ts';
 /**
  * The firmware update in `machine.worker` (SAFETY §4.8 as amended 2026-11-03,
  * H79-H88; WORKSPACE_FEATURES "Firmware update").
@@ -42,31 +40,19 @@ import { resolveFlashSource, flashSourceLabel } from './flashSource.ts';
  * Two tabs cannot flash at once: only the tab whose worker holds the port
  * can, and a flash in progress refuses a second (H88).
  */
-import { bootloaderHardwareVersions } from '../firmware/bootloaderHardware.ts';
-import { BootloaderLink, EventLog, LinkDeadline, type PortSelector, type SessionSnapshot, type Transport } from '@synthetos/machine';
-import {
-  X192A3,
-  XbootClient,
-  authorizeFlash,
-  planFlash,
-  runFlash,
-  type FlashAuthorization,
-  type FlashOutcome,
-} from '@synthetos/flasher';
+import { EventLog, type BootloaderLink, type PortSelector } from '@synthetos/machine';
+import { X192A3, XbootClient, authorizeFlash, planFlash, runFlash, type FlashAuthorization, type FlashOutcome } from '@synthetos/flasher';
 import type { BootloaderMark } from './bootloaderMark.ts';
-import { listenForBanner } from './bannerWait.ts';
-import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, withAdvice } from './bootloaderAdvice.ts';
-import { bannerClears, versionCheck, versionCheckDue, viewAfterBanner } from './markedConnect.ts';
-import { checkedTransport } from './checkedTransport.ts';
+import { BOOTLOADER_ADVICE, withAdvice } from './bootloaderAdvice.ts';
+import { FlashConnection } from './flashConnection.ts';
+import { FlashLifecycle } from './flashLifecycle.ts';
+import { FlashEntryTrace } from './flashEntryTrace.ts';
+import { resolveFlashSource, flashSourceLabel } from './flashSource.ts';
+import { fail, FIRMWARE_BANNER_MS, MAX_HEX_TEXT, type FlashBegin, type FlashView, type PostFlashView, type FlashServiceDeps, type FlashReply } from './flashTypes.ts';
+import { boardFacts, endsWritten, startsWritten } from './flashViewFacts.ts';
 import { enterBootloader } from './enterBootloader.ts';
 import { entryLogDiagnosis } from './flashDiagnosis.ts';
-import { boardFacts, bootloaderView, endsWritten, startsWritten } from './flashViewFacts.ts';
 import { SESSION_SETTLE_MS, openFlashLink, recoveryEntry, sessionSettled, type EntryDeps } from './entryLinks.ts';
-import { avr109Check, firmwareAnswers, settleProbedMark } from './markProbe.ts';
-import { BackupsWait } from './backupsWait.ts';
-
-import { fail, FIRMWARE_BANNER_MS, MAX_HEX_TEXT, type FlashBegin, type FlashView, type PostFlashView, type FlashServiceDeps, type FlashReply } from './flashTypes.ts';
-import { PostFlashLock } from './postFlashLock.ts';
 
 export { BACKUP_SAVE_MS, type FlashBackupsMessage } from './backupsWait.ts';
 export {
@@ -74,58 +60,20 @@ export {
   type FlashView, type PostFlashPhase, type PostFlashView, type FlashServiceDeps, type FlashReply,
 } from './flashTypes.ts';
 
-export class FlashService {
-  readonly #d: FlashServiceDeps;
-  #id = 0;
-  #view: FlashView | null = null;
+export class FlashService extends FlashConnection {
+  readonly #state: FlashLifecycle;
   #auth: FlashAuthorization | null = null;
-  #begin: FlashBegin | null = null;
-  #port: PortSelector | null = null;
-  #board: { id: string | null; hv: number | null; fb: number | null; fv: number | null } | null = null;
-  readonly #saved: BackupsWait;
-  #cancelled = false;
-  #running = false;
-  #waitingLink: BootloaderLink | null = null;
-  #keepaliveTimer: number | null = null;
-  #keepalive: Promise<void> = Promise.resolve();
-  readonly #post: PostFlashLock;
-  /** Ends a wait now (Cancel, Disconnect): Connect's banner wait, or recovery's wait for the bootloader. */
-  #stopWait: (() => void) | null = null;
-  /** Settles when the guarded Connect or the run in progress has ended (Disconnect waits for it). */
-  #settled: Promise<unknown> = Promise.resolve();
-  /** A marked board whose firmware answered Connect's probe: the board id the session reads decides its mark. */
-  #probed: BootloaderMark | null = null;
   #installed = new Map<string, { sha256: string; fb: number | null }>();
-  /** The bootloader link's bytes for the last run, from the moment it asked for the bootloader. */
-  #transcript: EventLog | null = null;
-  #entryTrace: FlashEntryTrace | null = null;
 
   constructor(deps: FlashServiceDeps) {
-    this.#d = deps;
-    this.#saved = new BackupsWait(deps.clock, deps.postBackups);
-    this.#post = new PostFlashLock(deps);
-    deps.session.subscribe((s) => this.#onSnapshot(s));
-  }
-
-  get view(): FlashView | null {
-    return this.#view;
-  }
-
-  get busy(): boolean {
-    return this.#running;
+    const state = new FlashLifecycle(deps);
+    super(state);
+    this.#state = state;
   }
 
   /** The post-flash lock for the connected board, if any. */
   get postFlash(): PostFlashView | null {
-    return this.#post.view;
-  }
-
-  /**
-   * The last run's flash transcript (`{t, dir, hex}` JSONL, `t` in ms since the run asked for the bootloader): every
-   * byte the bootloader link wrote and received. Null before the first run or when it passed its bound.
-   */
-  flashTranscript(): { readonly jsonl: string; readonly events: number; readonly entryJson: string | null } | null {
-    return flashTranscriptReport(this.#transcript, this.#entryTrace);
+    return this.#state.post.view;
   }
 
   /** The image this worker last flashed onto each board (the trust check reads it). */
@@ -138,27 +86,27 @@ export class FlashService {
    * on, else why not. Stops are never locked (the host never routes them here).
    */
   lockReason(kind: 'motion' | 'job' | 'setting', setting?: { readonly key: string; readonly value: number }): string | null {
-    if (this.#running) return 'A firmware update is in progress.';
-    return this.#post.lockReason(kind, setting);
+    if (this.#state.running) return 'A firmware update is in progress.';
+    return this.#state.post.lockReason(kind, setting);
   }
 
   /** The page remembers a lock for this board (a reload after a flash): re-arm it. */
   restoreLock(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
-    this.#post.restoreLock(boardId, baseline);
+    this.#state.post.restoreLock(boardId, baseline);
   }
 
   async begin(b: FlashBegin): Promise<FlashReply> {
-    const refused = this.#d.authorizeBegin(b);
+    const refused = this.#state.deps.authorizeBegin(b);
     if (refused !== null) return fail(refused);
-    if (!this.#d.enabled) return fail('Firmware updates are not available on this site.');
-    if (this.#running) return fail('A firmware update is already running.');
+    if (!this.#state.deps.enabled) return fail('Firmware updates are not available on this site.');
+    if (this.#state.running) return fail('A firmware update is already running.');
     if (typeof b.hex !== 'string' || b.hex.length === 0 || b.hex.length > MAX_HEX_TEXT) return fail('The image is empty or too large.');
-    const s = this.#d.session.snapshot;
+    const s = this.#state.deps.session.snapshot;
     let port: PortSelector | null;
     let board: { id: string | null; hv: number | null; fb: number | null; fv: number | null } | null;
     if (b.recovery) {
-      port = this.#port;
-      board = this.#board;
+      port = this.#state.port;
+      board = this.#state.board;
       if (port === null || board === null) return fail('Recovery needs the port this page used for the board: connect to it first.');
       if (s.base !== 'NOT_CONNECTED') return fail('Disconnect before recovery.');
     } else {
@@ -166,7 +114,7 @@ export class FlashService {
       port = s.portSelector;
       board = boardFacts(s);
     }
-    const source = await resolveFlashSource(b.source, () => this.#d.releases());
+    const source = await resolveFlashSource(b.source, () => this.#state.deps.releases());
     if (source === null) return fail('That release is not in the GitHub release list this site validated.');
     const auth = await authorizeFlash({
       source,
@@ -175,20 +123,20 @@ export class FlashService {
       board: { id: board.id, hv: board.hv, fb: board.fb },
       part: X192A3,
       settingsBackup: b.settingsBackup,
-      simulatedPort: this.#d.source.kind === 'fake',
+      simulatedPort: this.#state.deps.source.kind === 'fake',
     });
     if (!auth.ok) return fail(auth.message);
     this.#auth?.finish();
     this.#auth = auth.authorization;
-    this.#begin = b;
-    this.#port = port;
-    this.#board = board;
-    this.#cancelled = false;
-    this.#running = true;
-    const id = ++this.#id;
+    this.#state.begin = b;
+    this.#state.port = port;
+    this.#state.board = board;
+    this.#state.cancelled = false;
+    this.#state.running = true;
+    const id = ++this.#state.id;
     const fb = source.kind === 'release' ? source.release.fb : source.kind === 'backup' ? source.fb : null;
     const label = flashSourceLabel(source);
-    this.#view = {
+    this.#state.view = {
       id,
       phase: b.recovery ? 'recovery' : 'entering',
       done: 0,
@@ -199,327 +147,80 @@ export class FlashService {
       boardId: board.id,
       board: Object.freeze({ ...board }),
       countdown: null,
-      wrote: startsWritten(b.recovery, this.#view),
+      wrote: startsWritten(b.recovery, this.#state.view),
       message: null,
       recoveryOffered: false,
       versionCheck: null,
       result: null,
     };
-    this.#d.onChange();
-    this.#settled = this.#run(id, b.recovery);
+    this.#state.deps.onChange();
+    this.#state.settled = this.#run(id, b.recovery);
     return { ok: true };
   }
 
   /** The page stored the backups: `sha256` is the image backup's, as the page stored it. */
   backupsSaved(sha256: string): FlashReply {
-    const refused = this.#saved.confirm(sha256);
+    const refused = this.#state.saved.confirm(sha256);
     return refused === null ? { ok: true } : fail(refused);
-  }
-
-  /**
-   * Disconnect: 'free' when the flash service does not hold the port. While Run only waits (for a banner, or for the
-   * bootloader in recovery) the wait ends first ('stopped'): the port and the lock are released and the mark stays.
-   * 'busy' while an update runs that is not just waiting (it is never stopped there).
-   */
-  async freeForDisconnect(): Promise<'free' | 'stopped' | 'busy'> {
-    if (!this.#running) return 'free';
-    if (this.#stopWait === null) return 'busy';
-    this.#stopWait();
-    await this.#settled;
-    return 'stopped';
   }
 
   /** Cancel: a wait at any time (the mark stays); an update only before the first page is written. */
   cancel(): FlashReply {
-    if (this.#stopWait !== null) {
-      this.#stopWait();
+    if (this.#state.stopWait !== null) {
+      this.#state.stopWait();
       return { ok: true };
     }
-    if (!this.#running) return fail('Nothing to cancel.');
-    if (this.#view?.wrote === true) return fail('Writing has started: it cannot be cancelled. Let it finish.');
-    this.#cancelled = true;
-    this.#saved.drop(new Error('cancelled'));
+    if (!this.#state.running) return fail('Nothing to cancel.');
+    if (this.#state.view?.wrote === true) return fail('Writing has started: it cannot be cancelled. Let it finish.');
+    this.#state.cancelled = true;
+    this.#state.saved.drop(new Error('cancelled'));
     return { ok: true };
   }
 
   /** After a failure that left no application: try again through the reset window with the same image. */
   async recover(): Promise<FlashReply> {
-    const b = this.#begin;
-    if (b === null || this.#running) return fail('Nothing to recover.');
+    const b = this.#state.begin;
+    if (b === null || this.#state.running) return fail('Nothing to recover.');
     return this.begin({ ...b, recovery: true });
-  }
-
-  /** Reconnect the session after the update (again, when the first try found the board still booting). */
-  async reconnect(): Promise<FlashReply> {
-    const port = this.#port;
-    if (port === null) return fail('No port to reconnect to.');
-    if (this.#d.session.snapshot.base !== 'NOT_CONNECTED') return fail('Already connected.');
-    return this.#connect(port);
   }
 
   /** The page read the settings after the update: compare them with the backup. */
   compare(): FlashReply {
-    return this.#post.compare();
+    return this.#state.post.compare();
   }
 
   /** The user says every switch was pressed: allowed only when this worker saw each one open and closed. */
   switchCheckDone(): FlashReply {
-    return this.#post.switchCheckDone();
+    return this.#state.post.switchCheckDone();
   }
 
   dismiss(): FlashReply {
-    if (this.#running) return fail('The update is still running.');
+    if (this.#state.running) return fail('The update is still running.');
     void this.closeBootloader();
-    this.#view = null;
-    this.#post.dismiss();
-    this.#d.onChange();
+    this.#state.view = null;
+    this.#state.post.dismiss();
+    this.#state.deps.onChange();
     return { ok: true };
-  }
-
-  // --- internals -------------------------------------------------------------
-
-  #set(patch: Partial<FlashView>): void {
-    if (this.#view === null) return;
-    this.#view = { ...this.#view, ...patch };
-    this.#d.onChange();
-  }
-
-  #onSnapshot(s: SessionSnapshot): void {
-    if (s.base !== 'NOT_CONNECTED' && s.portSelector !== null && s.identity !== null) {
-      this.#port = s.portSelector;
-      this.#board = boardFacts(s);
-    }
-    this.#settleProbe(s);
-    // After a marked Connect whose update may have written: what the board reports, once it identified.
-    const check = versionCheckDue(this.#view, s);
-    if (check !== null) this.#set({ versionCheck: check });
-    this.#post.observe(s);
-  }
-
-  /**
-   * After a Connect whose firmware answered the probe: once the session read the board id, the mark clears when it
-   * is that board's; another board keeps it and the view becomes the note about the marked board (as for a banner).
-   */
-  #settleProbe(s: SessionSnapshot): void {
-    const mark = this.#probed;
-    if (mark === null || s.base === 'NOT_CONNECTED' || s.identity === null) return;
-    this.#probed = null;
-    void settleProbedMark(this.#d.marks, mark, s.identity.id).then(
-      (cleared) => {
-        this.#view = viewAfterBanner(this.#view, mark, cleared);
-        this.#begin = null;
-        this.#d.onChange();
-      },
-      () => this.#set({ message: 'Run could not clear the board safety record. Connect again to retry.' }),
-    );
-  }
-
-  /**
-   * Every connection checks ESC/S before normal traffic. A marked board then gets the one line end (markProbe.ts):
-   * a firmware that answers is connected; otherwise only a live banner proves it.
-   */
-  async guardConnect(port: PortSelector, inner: Transport, boardId?: string): Promise<Transport | string> {
-    if (this.#running) return 'A firmware update is using the port.';
-    let link: BootloaderLink | null = null;
-    let marked = false;
-    this.#running = true;
-    this.#probed = null;
-    let settle = (): void => undefined;
-    this.#settled = new Promise<void>((resolve) => { settle = resolve; });
-    try {
-      const mark = await this.#d.marks.find(port, boardId);
-      marked = mark !== null;
-      if (mark !== null) this.#restoreMark(mark, port);
-      await this.closeBootloader();
-      this.#transcript = new EventLog(this.#d.clock.now());
-      this.#entryTrace = null;
-      link = new BootloaderLink(mark === null ? checkedTransport(port, inner, this.#d.marks, boardId) : inner, this.#d.clock, X192A3, this.#transcript);
-      await link.openProbe(mark === null || mark.kind === 'detected');
-      if (await avr109Check(link, marked)) {
-        const found = await this.#foundBootloader(link, mark, port, boardId);
-        link = null;
-        return found;
-      }
-      if (mark === null) {
-        if (await this.#d.marks.find(port, boardId)) throw new Error('The board was quarantined during the pre-check.');
-        return await link.finishOrdinaryPrecheck();
-      }
-      if (await firmwareAnswers(link)) {
-        // The firmware runs (markProbe.ts). The board id the session reads settles the mark (#onSnapshot).
-        this.#probed = mark;
-        return link.applicationTransport();
-      }
-      const stop = new Promise<void>((resolve) => { this.#stopWait = resolve; });
-      const outcome = await listenForBanner(link, this.#d.clock, (bannerWait) => this.#set({ bannerWait }), stop);
-      this.#stopWait = null;
-      if (outcome === 'heard') {
-        // Firmware runs on this port. The board's own banner clears its mark; another board's keeps it (a note).
-        const cleared = bannerClears(mark, link.firmwareBanner);
-        const ready = await this.#handoff(link, mark, true);
-        this.#view = viewAfterBanner(this.#view, mark, cleared);
-        this.#begin = null;
-        return ready;
-      }
-      return this.#refusal(await link.close(), marked, outcome === 'cancelled' ? 'Connect was cancelled. The board keeps its mark.' : BOOTLOADER_ADVICE);
-    } catch (error) {
-      const portOk = (await link?.close()) !== false && !(error instanceof LinkDeadline);
-      return this.#refusal(portOk, marked, withAdvice(`Run could not verify that this board is safe to connect: ${error instanceof Error ? error.message : String(error)}.`));
-    } finally {
-      this.#stopWait = null;
-      this.#running = false;
-      settle();
-      this.#d.onChange();
-    }
-  }
-
-  /** The AVR109 check found xboot: an unmarked board gets a 'detected' mark (Run wrote nothing); keep the port open. */
-  async #foundBootloader(link: BootloaderLink, known: BootloaderMark | null, port: PortSelector, boardId?: string): Promise<string> {
-    let mark = known;
-    if (mark === null) {
-      this.#port = port;
-      this.#board = null;
-      this.#begin = null;
-      this.#view = bootloaderView(++this.#id, true);
-      mark = { nonce: crypto.randomUUID(), kind: 'detected', port, boardId: boardId ?? null, recovery: { begin: null, view: this.#view }, wrote: false };
-      await this.#d.marks.put(mark);
-    }
-    this.#set({ recoveryOffered: this.#begin !== null, bootloader: { startAllowed: mark.kind === 'detected' }, message: 'The board is in its bootloader.' });
-    this.#retainBootloader(link);
-    return 'The board is in its bootloader.';
-  }
-
-  /**
-   * Connect's refusal once it closed the port. A port call that passed its deadline (`portOk` false) leaves the port
-   * stuck: only unplugging USB frees it, so that is the advice, on a marked board's view too.
-   */
-  #refusal(portOk: boolean, marked: boolean, otherwise: string): string {
-    if (portOk) return otherwise;
-    if (marked) this.#set({ message: PORT_STUCK_ADVICE });
-    return PORT_STUCK_ADVICE;
-  }
-
-  #retainBootloader(link: BootloaderLink): void {
-    this.#waitingLink = link;
-    const schedule = (): void => {
-      this.#keepaliveTimer = this.#d.clock.setTimeout(() => {
-        this.#keepaliveTimer = null;
-        this.#keepalive = (async () => {
-          try { if (!(await link.checkBootloader())) throw new Error('The bootloader stopped answering.'); }
-          catch { if (this.#waitingLink === link) { this.#waitingLink = null; this.#set({ message: BOOTLOADER_ADVICE }); } await link.close(); }
-          if (this.#waitingLink === link) schedule();
-        })();
-      }, 250);
-    };
-    schedule();
-  }
-
-  async #takeBootloader(): Promise<BootloaderLink | null> {
-    const link = this.#waitingLink;
-    this.#waitingLink = null;
-    if (this.#keepaliveTimer !== null) this.#d.clock.clearTimeout(this.#keepaliveTimer);
-    this.#keepaliveTimer = null;
-    await this.#keepalive;
-    return link !== null && !link.closed ? link : null;
-  }
-
-  async closeBootloader(): Promise<void> { await (await this.#takeBootloader())?.close(); }
-
-  #restoreMark(mark: BootloaderMark, port: PortSelector): void {
-    const saved = mark.recovery as { begin: FlashBegin | null; view: FlashView };
-    this.#port = port;
-    this.#begin = saved.begin !== null && this.#d.authorizeBegin(saved.begin) === null ? saved.begin : null;
-    this.#board = saved.view.board;
-    // No message: the mark note says how the mark clears, and Connect's dialog says what to do (said once).
-    const { elsewhere: _elsewhere, ...view } = saved.view;
-    this.#view = { ...view, id: ++this.#id, phase: 'failed', recoveryOffered: this.#begin !== null, bootloader: { startAllowed: mark.kind === 'detected' }, message: null, marked: true, bannerWait: null, wrote: mark.wrote !== false };
-    this.#d.onChange();
-  }
-
-  /** Hardware is a user confirmation from the printed board version, never inferred from an AVR signature. */
-  async bootloaderHardware(hv: number): Promise<FlashReply> {
-    if (!this.#d.enabled || this.#running || this.#port === null || this.#view?.bootloader === undefined || this.#begin !== null) return fail('No unidentified bootloader is waiting for an image.');
-    try {
-      const versions = bootloaderHardwareVersions(await this.#d.releases());
-      if (!versions.includes(hv)) return fail('There is no signed image for that hardware version.');
-      const mark = await this.#d.marks.find(this.#port);
-      if (mark === null) return fail('Connect to the bootloader first.');
-      const board = { id: null, hv, fb: null, fv: null };
-      await this.#d.marks.put({ ...mark, recovery: { begin: null, view: { ...this.#view, board } } });
-      this.#board = board;
-      this.#set({ board });
-      return { ok: true };
-    } catch { return fail('Run could not save the board safety record.'); }
-  }
-
-  /** User-click only. Failed-flash marks can never reach E. Persist quarantine before asking unknown firmware to start. */
-  async startFirmware(): Promise<FlashReply> {
-    const port = this.#port;
-    if (port === null || this.#running || this.#d.session.snapshot.base !== 'NOT_CONNECTED') return fail('No bootloader is waiting to start.');
-    this.#running = true;
-    let link: BootloaderLink | null = null;
-    try {
-      let mark = await this.#d.marks.find(port);
-      if (mark?.kind !== 'detected') return fail('This board needs recovery. Starting its firmware is not allowed.');
-      link = await this.#takeBootloader();
-      if (link === null) {
-        const inner = await this.#d.source.request(port);
-        if (inner === null) return fail('The port is not available.');
-        link = new BootloaderLink(inner, this.#d.clock, X192A3);
-        await link.openProbe(true);
-      }
-      const starts = await link.checkBootloader();
-      if (starts) {
-        mark = { ...mark, nonce: crypto.randomUUID(), kind: 'failed' };
-        await this.#d.marks.put(mark);
-        this.#set({ bootloader: { startAllowed: false } });
-        await link.startFirmware();
-      }
-      if (!(await link.waitForFirmwareBanner(FIRMWARE_BANNER_MS))) {
-        mark = { ...mark, kind: 'failed' };
-        await this.#d.marks.put(mark);
-        this.#set({ bootloader: { startAllowed: false }, message: withAdvice('No firmware banner arrived. Update the firmware to recover this board.') });
-        await link.close();
-        return fail(this.#view?.message ?? BOOTLOADER_ADVICE);
-      }
-      const transport = await this.#handoff(link, mark, !starts);
-      link = null;
-      this.#running = false;
-      const reply = await this.#connect(port, transport);
-      if (reply.ok) this.#view = null;
-      return reply;
-    } catch {
-      await link?.close();
-      return fail(BOOTLOADER_ADVICE);
-    } finally { this.#running = false; this.#d.onChange(); }
-  }
-
-  /** Hands the port to the normal session after a live banner; clears the mark only when that banner clears it. */
-  async #handoff(link: BootloaderLink, mark: BootloaderMark, finishPrecheck = false): Promise<Transport> {
-    if (bannerClears(mark, link.firmwareBanner)) {
-      await this.#d.marks.clear(mark);
-      this.#set({ marked: false });
-    }
-    return finishPrecheck ? link.finishReadyPrecheck() : link.applicationTransport();
   }
 
   async #run(id: number, recovery: boolean): Promise<void> {
     const auth = this.#auth as FlashAuthorization;
-    const begin = this.#begin as FlashBegin;
-    const port = this.#port as PortSelector;
+    const begin = this.#state.begin as FlashBegin;
+    const port = this.#state.port as PortSelector;
     let link: BootloaderLink | null = null;
-    this.#transcript = new EventLog(this.#d.clock.now());
-    this.#entryTrace = new FlashEntryTrace(id, recovery);
+    this.#state.transcript = new EventLog(this.#state.deps.clock.now());
+    this.#state.entryTrace = new FlashEntryTrace(id, recovery);
     try {
-      const mark: BootloaderMark = { nonce: crypto.randomUUID(), port, boardId: this.#board?.id ?? null, recovery: { begin, view: this.#view }, wrote: startsWritten(recovery, this.#view) };
-      await this.#d.marks.put(mark);
-      this.#set({ marked: true });
+      const mark: BootloaderMark = { nonce: crypto.randomUUID(), port, boardId: this.#state.board?.id ?? null, recovery: { begin, view: this.#state.view }, wrote: startsWritten(recovery, this.#state.view) };
+      await this.#state.deps.marks.put(mark);
+      this.#state.set({ marked: true });
       const entry = await this.#entryLink(id, auth, port, recovery);
       if (typeof entry === 'string') {
         this.#finish(id, { phase: 'failed', message: withAdvice(entry), recoveryOffered: true });
         return;
       }
       link = entry.link;
-      const client = new XbootClient(link, this.#d.clock, X192A3);
+      const client = new XbootClient(link, this.#state.deps.clock, X192A3);
       const plan = planFlash(auth.image, null);
       const outcome: FlashOutcome = await runFlash(
         client,
@@ -527,44 +228,44 @@ export class FlashService {
         {
           onProgress: (p) => {
             if (p.phase === 'exit') link?.armFirmwareBanner();
-            this.#set({ phase: p.phase === 'failed' ? 'failed' : p.phase === 'done' ? 'exit' : p.phase, done: p.done, of: p.of, note: p.note ?? null });
+            this.#state.set({ phase: p.phase === 'failed' ? 'failed' : p.phase === 'done' ? 'exit' : p.phase, done: p.done, of: p.of, note: p.note ?? null });
           },
           // The last step before the first page: the mark says the flash was written (a restored card reads it).
           // The last step before the first page: the mark, then the view, say the flash was written. From here a
           // cancel is refused, so the view and the mark agree (a restored card reads the mark).
           backupsReady: async (backups) => {
-            await this.#saved.save(id, this.#board, backups);
-            await this.#d.marks.put({ ...mark, wrote: true });
-            this.#set({ wrote: true });
+            await this.#state.saved.save(id, this.#state.board, backups);
+            await this.#state.deps.marks.put({ ...mark, wrote: true });
+            this.#state.set({ wrote: true });
           },
-          cancelled: () => this.#cancelled,
-          beforeFirstWrite: () => this.#set({ wrote: true }),
+          cancelled: () => this.#state.cancelled,
+          beforeFirstWrite: () => this.#state.set({ wrote: true }),
         },
         { entryMs: entry.viaBoot ? 10_000 : 4000 },
       );
       if (!outcome.ok) {
         await link.close();
         link = null;
-        const message = outcome.code === 'no-entry' ? `${outcome.message}. ${entryLogDiagnosis(this.#transcript)}` : outcome.message;
-        this.#finish(id, { phase: 'failed', message: withAdvice(message), recoveryOffered: true, wrote: endsWritten(outcome.wrote, this.#view) });
+        const message = outcome.code === 'no-entry' ? `${outcome.message}. ${entryLogDiagnosis(this.#state.transcript)}` : outcome.message;
+        this.#finish(id, { phase: 'failed', message: withAdvice(message), recoveryOffered: true, wrote: endsWritten(outcome.wrote, this.#state.view) });
         return;
       }
       auth.finish();
-      if (this.#board?.id !== null && this.#board?.id !== undefined) this.#installed.set(this.#board.id, { sha256: auth.sha256, fb: this.#view?.target.fb ?? null });
-      if (this.#board?.id !== null && this.#board?.id !== undefined && begin.baseline !== null) {
-        this.#post.arm(this.#board.id, begin.baseline);
+      if (this.#state.board?.id !== null && this.#state.board?.id !== undefined) this.#installed.set(this.#state.board.id, { sha256: auth.sha256, fb: this.#state.view?.target.fb ?? null });
+      if (this.#state.board?.id !== null && this.#state.board?.id !== undefined && begin.baseline !== null) {
+        this.#state.post.arm(this.#state.board.id, begin.baseline);
       }
-      this.#set({ phase: 'reconnecting', result: { written: outcome.written, unchanged: outcome.unchanged, resyncs: outcome.resyncs, crc: outcome.crc } });
+      this.#state.set({ phase: 'reconnecting', result: { written: outcome.written, unchanged: outcome.unchanged, resyncs: outcome.resyncs, crc: outcome.crc } });
       if (!(await link.waitForFirmwareBanner(FIRMWARE_BANNER_MS))) {
         await link.close();
         this.#finish(id, { phase: 'failed', message: BOOTLOADER_ADVICE, recoveryOffered: true });
         return;
       }
-      const transport = await this.#handoff(link, mark);
+      const transport = await this.#state.handoff(link, mark);
       link = null;
-      this.#running = false;
-      const r = await this.#connect(port, transport);
-      this.#set({ phase: 'done', message: r.ok ? null : r.message });
+      this.#state.running = false;
+      const r = await this.#state.connect(this, port, transport);
+      this.#state.set({ phase: 'done', message: r.ok ? null : r.message });
     } catch (error) {
       await link?.close().catch(() => undefined);
       this.#finish(id, { phase: 'failed', message: withAdvice(error instanceof Error ? error.message : String(error)), recoveryOffered: true });
@@ -572,10 +273,10 @@ export class FlashService {
   }
 
   #finish(id: number, patch: Partial<FlashView>): void {
-    if (this.#view?.id !== id) return;
-    this.#running = false;
-    this.#saved.drop();
-    this.#set(patch);
+    if (this.#state.view?.id !== id) return;
+    this.#state.running = false;
+    this.#state.saved.drop();
+    this.#state.set(patch);
   }
 
   /**
@@ -584,64 +285,37 @@ export class FlashService {
    * Disconnect end the wait.
    */
   async #entryLink(id: number, auth: FlashAuthorization, port: PortSelector, recovery: boolean): Promise<{ readonly link: BootloaderLink; readonly viaBoot: boolean } | string> {
-    const d: EntryDeps = { session: this.#d.session, source: this.#d.source, clock: this.#d.clock, transcript: this.#transcript, ...(this.#entryTrace === null ? {} : { trace: this.#entryTrace }) };
+    const d: EntryDeps = { session: this.#state.deps.session, source: this.#state.deps.source, clock: this.#state.deps.clock, transcript: this.#state.transcript, ...(this.#state.entryTrace === null ? {} : { trace: this.#state.entryTrace }) };
     if (recovery) {
       let held: BootloaderLink | null = null;
-      this.#stopWait = () => { this.#cancelled = true; void held?.close(); };
+      this.#state.stopWait = () => { this.#state.cancelled = true; void held?.close(); };
       const found = await recoveryEntry(d, auth, port, {
-        waiting: () => this.#takeBootloader(),
+        waiting: () => this.#state.takeBootloader(),
         firmware: async (transport) => {
-          this.#stopWait = null;
+          this.#state.stopWait = null;
           // The board to recover, read before the session connects (a connected session updates #board).
-          const before = this.#board;
+          const before = this.#state.board;
           const want = before?.id ?? null;
-          const reply = await this.#connect(port, transport);
-          await sessionSettled(this.#d.session, this.#d.clock, SESSION_SETTLE_MS);
-          this.#set({ phase: 'entering', countdown: null, note: null, versionCheck: null });
-          const got = this.#d.session.snapshot.identity?.id ?? null;
+          const reply = await this.#state.connect(this, port, transport);
+          await sessionSettled(this.#state.deps.session, this.#state.deps.clock, SESSION_SETTLE_MS);
+          this.#state.set({ phase: 'entering', countdown: null, note: null, versionCheck: null });
+          const got = this.#state.deps.session.snapshot.identity?.id ?? null;
           if (reply.ok && (want === null || got === want)) return null;
-          await this.#d.session.disconnect();
-          this.#board = before;
+          await this.#state.deps.session.disconnect();
+          this.#state.board = before;
           return reply.ok ? `This is board ${got ?? 'unknown'}, not board ${want ?? 'unknown'}. Nothing was written. Connect board ${want ?? 'unknown'} to recover it.` : reply.message;
         },
-        wait: { alive: () => this.#view?.id === id && !this.#cancelled, show: (patch) => this.#set(patch), holding: (link) => { held = link; } },
-      }).finally(() => { this.#stopWait = null; });
+        wait: { alive: () => this.#state.view?.id === id && !this.#state.cancelled, show: (patch) => this.#state.set(patch), holding: (link) => { held = link; } },
+      }).finally(() => { this.#state.stopWait = null; });
       if (found !== 'firmware') return typeof found === 'string' ? found : { link: found, viaBoot: false };
     }
-    if (this.#entryTrace !== null) this.#entryTrace.viaBoot = true;
-    const entered = await enterBootloader(this.#d.session);
+    if (this.#state.entryTrace !== null) this.#state.entryTrace.viaBoot = true;
+    const entered = await enterBootloader(this.#state.deps.session);
     if (entered !== null) {
-      await this.#d.session.disconnect();
+      await this.#state.deps.session.disconnect();
       return entered;
     }
     const link = await openFlashLink(d, auth, port);
     return link === null ? 'The port could not be opened in bootloader role.' : { link, viaBoot: true };
-  }
-
-  async #connect(port: PortSelector, verified?: Transport): Promise<FlashReply> {
-    const raw = verified ?? await this.#d.source.request(port).catch(() => null);
-    if (raw === null) return fail('The port is not available: is the board plugged in?');
-    const inner = verified ?? await this.guardConnect(port, raw);
-    if (typeof inner === 'string') return fail(inner);
-    this.#d.approveTransport(port, inner);
-    const outcome = await this.#d.session.connect(port, { unknown: true });
-    if (!outcome.ok) return fail(outcome.code === 'denied' ? outcome.decision.reason : outcome.reason);
-    // The version check, once the board identified itself.
-    const view = this.#view;
-    await new Promise<void>((resolve) => {
-      const check = (s: SessionSnapshot): boolean => s.classification !== null || s.base === 'NOT_CONNECTED' || s.overlays.includes('LOST');
-      if (check(this.#d.session.snapshot)) {
-        resolve();
-        return;
-      }
-      const unsubscribe = this.#d.session.subscribe((s) => {
-        if (check(s)) {
-          unsubscribe();
-          resolve();
-        }
-      });
-    });
-    if (view !== null) this.#set({ versionCheck: versionCheck(view.target.fb, this.#d.session.snapshot.identity?.fb ?? null) });
-    return { ok: true };
   }
 }
