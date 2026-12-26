@@ -90,11 +90,6 @@
       "max-lines-per-function $/FunctionDeclaration:LineList#1": 138,
       "max-params $/FunctionDeclaration:listRows#1": 5
     },
-    "apps/web/src/preview/Preview3D.ts": {
-      "complexity $/FunctionDeclaration:Preview3D#1": 39,
-      "max-lines-per-function $/FunctionDeclaration:Preview3D#1": 194,
-      "max-nested-callbacks $/FunctionDeclaration:Preview3D#1/ArrowFunctionExpression:useEffect()[0]#4/ObjectExpression:loadDetail()[2]#1/ArrowFunctionExpression:painted#1/ArrowFunctionExpression:Promise()[0]#1/ArrowFunctionExpression:requestAnimationFrame()[0]#1/ArrowFunctionExpression:requestAnimationFrame()[0]#1": 4
-    },
     "apps/web/src/preview/PreviewPanel.ts": {
       "complexity $/FunctionDeclaration:PreviewPanel#1": 104,
       "max-lines-per-function $/FunctionDeclaration:PreviewPanel#1": 126
