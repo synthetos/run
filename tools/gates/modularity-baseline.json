@@ -319,10 +319,6 @@
     "apps/web/src/workspace/views/PlacePanel.ts": {
       "complexity $/FunctionDeclaration:PlacePanel#1": 21
     },
-    "apps/web/src/workspace/views/SetupView.ts": {
-      "complexity $/FunctionDeclaration:JobSetupPanel#1": 55,
-      "max-lines-per-function $/FunctionDeclaration:JobSetupPanel#1": 195
-    },
     "apps/web/src/workspace/views/ToolShapeFields.ts": {
       "max-params $/FunctionDeclaration:ToolShapeFields#1/ArrowFunctionExpression:input#1": 7,
       "max-params $/FunctionDeclaration:shapeInput#1": 7
