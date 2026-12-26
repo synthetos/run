@@ -314,9 +314,6 @@
     "apps/web/src/workspace/unknownModal.ts": {
       "complexity $/FunctionDeclaration:UnknownModal#1": 18
     },
-    "apps/web/src/workspace/views/AnalyzeView.ts": {
-      "complexity $/FunctionDeclaration:AnalyzeView#1": 29
-    },
     "apps/web/src/workspace/views/FirmwareViews.ts": {
       "complexity $/FunctionDeclaration:FirmwareTab#1": 82,
       "complexity $/FunctionDeclaration:flashBlocked#1": 19,
