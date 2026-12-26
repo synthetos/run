@@ -43,13 +43,13 @@ function Patch({ fill }: { readonly fill: string }): ComponentChild {
 export function CarveLegend({ carve, stock }: { readonly carve: CarveInfo; readonly stock: Rgba | null }): ComponentChild {
   const s = carve.status.value;
   if (s.failed !== null || !(s.lowest < carve.top - 0.01)) return null;
-  const entry = (key: string, fill: string, text: string): ComponentChild => h('span', { key, class: 'tool-legend-entry', 'data-carve-legend': key }, h(Patch, { fill }), h('span', null, text));
+  const entry = (key: string, fill: string, text: string, title: string): ComponentChild => h('span', { key, class: 'tool-legend-entry', 'data-carve-legend': key, title }, h(Patch, { fill }), h('span', null, text));
   return h(
     'span',
     { class: 'tool-legend carve-legend', role: 'group', 'aria-label': 'Carved stock colours', 'data-scene': 'carve-legend' },
-    stock === null ? null : entry('stock', rgb(stock), 'Stock'),
-    entry('cut', 'var(--carve-cut)', 'Cut'),
-    s.below === null ? null : entry('below', 'var(--danger)', 'Below stock'),
+    stock === null ? null : entry('stock', rgb(stock), 'Stock', 'The original surface of the stock in the preview.'),
+    entry('cut', 'var(--carve-cut)', 'Cut', 'The surface left by the simulated cut.'),
+    s.below === null ? null : entry('below', 'var(--danger)', 'Below stock', 'The simulated cut goes below the bottom of the stock.'),
   );
 }
 
