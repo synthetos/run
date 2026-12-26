@@ -1,0 +1,46 @@
+/** The empty state and the order of the Analyze sections in both UI levels. */
+import { expect, test } from './fixtures.ts';
+import { ready } from './helpers.ts';
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Analyze replaces its empty state and adds details last in Advanced (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto('/');
+    await ready(page);
+    const rail = page.locator('[data-region="rail"]');
+    const analyze = rail.locator('[data-view="analyze"]');
+    const view = page.locator('[data-screen="analyze"]');
+    await analyze.click();
+    await expect(view.locator('.title-block p')).toHaveText('Open a file in Job.');
+    await expect(view.locator('[data-analyze="empty"] p')).toHaveText(['No file open.', 'Stock: MDF.']);
+
+    await rail.locator('[data-view="job"]').click();
+    await page.locator('[data-job-step="run"]').click();
+    const program = 'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X100 F1500\nG0 Z5\nM30\n';
+    await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({
+      name: 'slot.nc', mimeType: 'text/plain', buffer: Buffer.from(program),
+    });
+    await analyze.click();
+    await expect(view.locator('.title-block p')).toHaveText('slot.nc');
+    await expect(view.locator('[data-analyze="summary"]')).toBeVisible();
+    await expect(view.locator('[data-analyze="empty"]')).toHaveCount(0);
+    const sections = view.locator('.analyze-page > [data-analyze]');
+    for (const level of ['simple', 'advanced'] as const) {
+      await page.locator(`[data-action="ui-level-${level}"]`).click();
+      const expected = ['summary', 'fixes', 'advice'];
+      if (level === 'advanced') expected.push('details');
+      await expect(sections).toHaveCount(expected.length);
+      expect(await sections.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-analyze')))).toEqual(expected);
+      await expect(view.locator('[data-analyze="connect"]')).toHaveText('Connect to get a closer time.');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight);
+      expect(overflow).toBe(false);
+      const dir = process.env['RUN_VIEW_SHOTS'];
+      if (dir) {
+        await page.evaluate(() => document.fonts.ready);
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `${dir}/analyze-${level}-${theme}.png`, animations: 'disabled' });
+      }
+    }
+  });
+}
