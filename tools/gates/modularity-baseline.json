@@ -557,10 +557,6 @@
     "packages/gcode-view/src/pick.ts": {
       "max-params $/FunctionDeclaration:rayThrough#1": 5
     },
-    "packages/gcode-view/src/scene.ts": {
-      "complexity $/FunctionDeclaration:triangulate#1": 16,
-      "max-params $/FunctionDeclaration:solidTriangles#1/ArrowFunctionExpression:quad#1": 5
-    },
     "packages/gcode-view/src/svg.ts": {
       "complexity $/FunctionDeclaration:svgPaths#1": 25
     },
