@@ -1,4 +1,4 @@
-import { ACCOUNT_STORAGE_BYTES, FILE_MAX_BYTES, type FileBodyResult, type FileError, type FileResult, type RecordActor, type StoredFile } from '@synthetos/contracts';
+import { ACCOUNT_STORAGE_BYTES, FILE_MAX_BYTES, type FileQuery, type FileBodyResult, type FileError, type FileResult, type RecordActor, type StoredFile } from '@synthetos/contracts';
 import type { Bucket } from './bucket.ts';
 import type { Database } from './database.ts';
 
@@ -40,9 +40,16 @@ export class FileStore {
   readonly #now: () => number;
   constructor(db: Database, bucket: Bucket, now: () => number = Date.now) { this.#db = db; this.#bucket = bucket; this.#now = now; }
 
-  async listFiles(actor: RecordActor): Promise<readonly StoredFile[]> {
+  async listFiles(actor: RecordActor, query?: FileQuery): Promise<readonly StoredFile[]> {
     if (!actorOk(actor)) return [];
-    const rows = await this.#db.prepare(`${ROW} AND state='ready' ORDER BY created_at,sha256 LIMIT 1000`).bind(actor.userId).all<Row>();
+    if (query && 'sha256' in query) {
+      if (!SHA256.test(query.sha256)) return [];
+      const row = await this.#row(actor, query.sha256);
+      return row?.state === 'ready' ? [file(row)] : [];
+    }
+    const after = query?.after;
+    const rows = await this.#db.prepare(`${ROW} AND state='ready' AND (created_at,sha256)>(?2,?3)
+      ORDER BY created_at,sha256 LIMIT 1000`).bind(actor.userId, after?.createdAt ?? -1, after?.sha256 ?? '').all<Row>();
     return rows.results.map(file);
   }
 
@@ -63,7 +70,11 @@ export class FileStore {
     const existing = await this.#row(actor, sha256);
     if (existing?.state === 'ready') { await body.cancel(); return { ok: true, file: file(existing), existed: true }; }
     if (existing !== null && !(await this.#reclaim(actor, existing))) { await body.cancel(); return fail('busy'); }
-    const reserved = await this.#reserve(actor, sha256, size);
+    let reserved = await this.#reserve(actor, sha256, size);
+    if (!reserved.ok && reserved.error === 'quota') {
+      await this.#recoverQuota(actor);
+      reserved = await this.#reserve(actor, sha256, size);
+    }
     if (!reserved.ok) { await body.cancel(); return reserved; }
     const outcome = await this.#store(actor, reserved.row, body);
     if (outcome !== null) return fail(outcome);
@@ -100,11 +111,18 @@ export class FileStore {
       if (row.bytes === 0) await body.cancel();
       written = await this.#bucket.put(key(actor, row), row.bytes === 0 ? new Uint8Array(0) : body, { sha256: row.sha256 });
     } catch (e) {
-      // R2 stored nothing: the row goes straight back.
-      await this.#release(actor, row, 'Refused file');
-      return /checksum|digest|sha/i.test(String(e)) ? 'mismatch' : 'failed';
+      // Only a definite refusal proves no object was written. A lost acknowledgement
+      // can leave bytes behind, even when the transport error mentions a checksum.
+      if (e instanceof Error && e.message === 'The SHA-256 checksum you specified did not match what we received.') {
+        await this.#release(actor, row, 'Refused file');
+        return 'mismatch';
+      }
+      written = null;
     }
-    if (written === null) { await this.#release(actor, row, 'Refused file'); return 'failed'; }
+    if (written === null) {
+      await this.#retire(actor, row, 'Refused file');
+      return 'failed';
+    }
     if (written.size === row.bytes) return null;
     await this.#retire(actor, row, 'Refused file');
     return 'mismatch';
@@ -134,10 +152,22 @@ export class FileStore {
     return false;
   }
 
-  /** Finishes abandoned work on a digest: a half-removed file, or an upload past its lease. False while it is in use. */
-  #reclaim(actor: RecordActor, row: Row): Promise<boolean> {
-    if (row.state === 'pending' && this.#now() - row.created_at < UPLOAD_LEASE_MS) return Promise.resolve(false);
-    return this.#retire(actor, row, row.state === 'pending' ? 'Abandoned upload' : 'Removed file');
+  /** Only a quota refusal pays for this scan. Bound bucket calls and retry the reservation once. */
+  async #recoverQuota(actor: RecordActor): Promise<void> {
+    const rows = await this.#db.prepare(`${ROW} AND bytes>0 AND
+      (state='deleting' OR (state='pending' AND created_at<=?2))
+      ORDER BY created_at,sha256 LIMIT 4`).bind(actor.userId, this.#now() - UPLOAD_LEASE_MS).all<Row>();
+    for (const row of rows.results) await this.#reclaim(actor, row);
+  }
+
+  /** Claim before touching the bucket. A pending upload may have finished since the scan. */
+  async #reclaim(actor: RecordActor, row: Row): Promise<boolean> {
+    const claimed = await this.#db.prepare(`UPDATE files SET state='deleting'
+      WHERE user_id=?1 AND sha256=?2 AND token=?3 AND state=?4 AND created_at=?5
+      AND (state='deleting' OR (state='pending' AND created_at<=?6)) RETURNING ${COLUMNS}`)
+      .bind(actor.userId, row.sha256, row.token, row.state, row.created_at, this.#now() - UPLOAD_LEASE_MS).first<Row>();
+    if (claimed === null) return false;
+    return this.#retire(actor, claimed, row.state === 'pending' ? 'Abandoned upload' : 'Removed file');
   }
 
   async deleteFile(actor: RecordActor, sha256: string): Promise<FileResult> {

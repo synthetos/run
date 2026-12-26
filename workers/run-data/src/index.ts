@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import type { RecordActor, RecordKind, RunDataBinding, RunFilesBinding } from '@synthetos/contracts';
+import type { FileQuery, RecordActor, RecordKind, RunDataBinding, RunFilesBinding } from '@synthetos/contracts';
 import type { Bucket } from './bucket.ts';
 import type { Database } from './database.ts';
 import { FileStore } from './files.ts';
@@ -15,7 +15,7 @@ export class AppEntrypoint extends WorkerEntrypoint<Env> implements RunDataBindi
   archive(actor: RecordActor, kind: RecordKind, id: string, parentRev: number) { return this.#records().archive(actor, kind, id, parentRev); }
   putFile(actor: RecordActor, sha256: string, size: number, body: ReadableStream<Uint8Array>) { return this.#files().putFile(actor, sha256, size, body); }
   getFile(actor: RecordActor, sha256: string) { return this.#files().getFile(actor, sha256); }
-  listFiles(actor: RecordActor) { return this.#files().listFiles(actor); }
+  listFiles(actor: RecordActor, query?: FileQuery) { return this.#files().listFiles(actor, query); }
   deleteFile(actor: RecordActor, sha256: string) { return this.#files().deleteFile(actor, sha256); }
 }
 export default { fetch(): Response { return new Response('Not found', { status: 404 }); } };

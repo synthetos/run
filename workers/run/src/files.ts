@@ -1,4 +1,4 @@
-import type { FileError, FileResult, RecordActor } from '@synthetos/contracts';
+import type { FileQuery, FileError, FileResult, RecordActor } from '@synthetos/contracts';
 import { FILE_MAX_BYTES } from './limits.ts';
 import { accountRequest, type AccountData } from './accountGate.ts';
 import { API_CACHE_CONTROL } from './headers.ts';
@@ -38,6 +38,24 @@ async function get(actor: RecordActor, data: AccountData, sha256: string): Promi
   });
 }
 
+function fileQuery(params: URLSearchParams): FileQuery | undefined | null {
+  if (params.size === 0) return undefined;
+  if (params.size !== 1) return null;
+  const hash = params.get('sha256');
+  if (hash !== null) return /^[0-9a-f]{64}$/.test(hash) ? { sha256: hash } : null;
+  const match = /^([0-9]{1,16})[.]([0-9a-f]{64})$/.exec(params.get('after') ?? '');
+  if (!match || !Number.isSafeInteger(Number(match[1]))) return null;
+  return { after: { createdAt: Number(match[1]), sha256: match[2]! } };
+}
+
+async function inventory(params: URLSearchParams, { actor, data }: { actor: RecordActor; data: AccountData }): Promise<Response> {
+  const query = fileQuery(params);
+  if (query === null) return json(400, { error: 'invalid' });
+  const files = await data.listFiles(actor, query);
+  const last = files[999];
+  return json(200, last ? { files, next: `${last.createdAt}.${last.sha256}` } : { files });
+}
+
 /** `/api/files[/<sha256>]`: the account's files by content. PUT streams the bytes in, GET streams them out. */
 export async function filesRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -46,9 +64,9 @@ export async function filesRoute(request: Request, env: Env): Promise<Response> 
   const sha256 = match[1];
   const gate = await accountRequest(request, env, { allow: sha256 === undefined ? ['GET'] : ['GET', 'PUT', 'DELETE'], unavailable: 'files_unavailable', body: 'bytes' });
   if (!gate.ok) return gate.response;
+  if (sha256 === undefined) return inventory(url.searchParams, gate);
   if (url.search !== '') return json(400, { error: 'invalid' });
   const { actor, data } = gate;
-  if (sha256 === undefined) return json(200, { files: await data.listFiles(actor) });
   if (request.method === 'PUT') return put(request, actor, data, sha256);
   if (request.method === 'DELETE') return answer(await data.deleteFile(actor, sha256));
   return get(actor, data, sha256);

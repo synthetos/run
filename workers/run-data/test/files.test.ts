@@ -242,3 +242,106 @@ describe('account files: recovery', () => {
     sql.close();
   });
 });
+
+it('pages tied timestamps by digest and finds remote-only metadata beyond the first page', async () => {
+  const { sql, store } = setup();
+  sql.exec(`INSERT INTO account_storage(user_id,limit_bytes) VALUES('usr_alice',2000);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<1001)
+    INSERT INTO files SELECT 'usr_alice',printf('%064x',i),1,'ready',printf('%032x',i),7,'alice' FROM ids;`);
+  const first = await store.listFiles(a);
+  expect(first).toHaveLength(1000);
+  const last = { sha256: (1001).toString(16).padStart(64, '0'), size: 1, createdAt: 7 };
+  expect(await store.listFiles(a, { after: first[999]! })).toEqual([last]);
+  expect(await store.listFiles(a, { sha256: last.sha256 })).toEqual([last]);
+  expect(await store.listFiles(b, { sha256: last.sha256 })).toEqual([]);
+  sql.close();
+});
+
+it.each(['pending', 'deleting'])('recovers quota from another digest in state %s only after confirmed deletion', async state => {
+  const { db, sql, bucket } = setup();
+  let now = 1_700_000_000_000;
+  const store = new FileStore(db, bucket, () => now);
+  await store.putFile(a, hash, bytes.length, stream(bytes));
+  await store.putFile(b, hash, bytes.length, stream(bytes));
+  sql.prepare('UPDATE files SET state=?').run(state);
+  sql.prepare('UPDATE account_storage SET limit_bytes=?').run(bytes.length);
+  const upload = () => store.putFile(a, otherHash, other.length, stream(other));
+  if (state === 'pending') {
+    now += UPLOAD_LEASE_MS - 1;
+    expect(await upload()).toEqual({ ok: false, error: 'quota' });
+    now++;
+  }
+  bucket.deleteFailWith = new Error('unavailable');
+  expect(await upload()).toEqual({ ok: false, error: 'quota' });
+  expect(used(sql, a.userId)).toBe(bytes.length);
+  expect(bucket.objects.size).toBe(2);
+  bucket.deleteFailWith = null;
+  expect(await upload()).toMatchObject({ ok: true });
+  expect(used(sql, a.userId)).toBe(other.length);
+  expect(used(sql, b.userId)).toBe(bytes.length);
+  expect(bucket.objects.size).toBe(2);
+  sql.close();
+});
+
+it('never reclaims a pending upload that became ready after the cleanup scan', async () => {
+  const { db, sql, bucket, store } = setup();
+  await store.putFile(a, hash, bytes.length, stream(bytes));
+  sql.exec("UPDATE files SET state='pending'; UPDATE account_storage SET limit_bytes=used_bytes");
+  const racing = withStatements(db, 'SELECT sha256,bytes,created_at,state,token FROM files', s => ({
+    async all<T>() {
+      const result = await s.all<T>();
+      sql.exec("UPDATE files SET state='ready'");
+      return result;
+    },
+  }));
+  const later = new FileStore(racing, bucket, () => Date.now() + UPLOAD_LEASE_MS);
+  expect(await later.putFile(a, otherHash, other.length, stream(other))).toEqual({ ok: false, error: 'quota' });
+  expect(await store.getFile(a, hash)).toMatchObject({ ok: true });
+  sql.close();
+});
+
+it('limits cleanup to four objects per quota refusal and makes progress on retry', async () => {
+  const { sql, store } = setup();
+  sql.exec(`INSERT INTO account_storage(user_id,limit_bytes) VALUES('usr_alice',5);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<5)
+    INSERT INTO files SELECT 'usr_alice',printf('%064x',i),1,'pending',printf('%032x',i),7,'alice' FROM ids;`);
+  const five = new Uint8Array(5);
+  const upload = () => store.putFile(a, sha256(five), five.length, stream(five));
+  expect(await upload()).toEqual({ ok: false, error: 'quota' });
+  expect(used(sql, a.userId)).toBe(1);
+  expect(await upload()).toMatchObject({ ok: true });
+  expect(used(sql, a.userId)).toBe(5);
+  sql.close();
+});
+
+it.each([false, true])('retires objects after a lost put response, including cleanup failure %s', async failDelete => {
+  const { bucket, store, sql } = setup();
+  const put = bucket.put.bind(bucket);
+  bucket.put = async (...args) => {
+    await put(...args);
+    throw new Error(failDelete ? 'connection lost while awaiting checksum response' : 'connection reset');
+  };
+  if (failDelete) bucket.deleteFailWith = new Error('temporarily unavailable');
+  expect(await store.putFile(a, hash, bytes.length, stream(bytes))).toEqual({ ok: false, error: 'failed' });
+  expect(await store.listFiles(a)).toEqual([]);
+  if (failDelete) {
+    expect(bucket.objects.size).toBe(1);
+    expect(used(sql, a.userId)).toBe(bytes.length);
+    expect(states(sql)).toEqual([`${hash.slice(0, 6)}:deleting`]);
+    bucket.deleteFailWith = null;
+    expect(await store.deleteFile(a, hash)).toMatchObject({ ok: true });
+  }
+  expect(bucket.objects.size).toBe(0);
+  expect(used(sql, a.userId)).toBe(0);
+  expect(states(sql)).toEqual([]);
+  sql.close();
+});
+
+it('releases a definite checksum refusal even when the bucket cannot delete', async () => {
+  const { bucket, store, sql } = setup();
+  bucket.deleteFailWith = new Error('unavailable');
+  expect(await store.putFile(a, hash, other.length, stream(other))).toEqual({ ok: false, error: 'mismatch' });
+  expect(used(sql, a.userId)).toBe(0);
+  expect(states(sql)).toEqual([]);
+  sql.close();
+});
