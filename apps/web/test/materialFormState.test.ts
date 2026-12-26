@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { TOOL_MATERIALS } from '@synthetos/library';
-import { fieldsFromForm, materialFormOf } from '../src/workspace/views/LibraryViews.ts';
+import { fieldsFromForm, materialFormOf } from '../src/workspace/views/materialFormState.ts';
 
 const blank = materialFormOf(null);
 const tool = TOOL_MATERIALS[0]!;
