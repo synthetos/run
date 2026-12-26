@@ -169,10 +169,6 @@
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
-    "apps/web/src/wiring/WiringEditor.ts": {
-      "max-lines-per-function $/FunctionDeclaration:WiringEditorView#1": 158,
-      "max-params $/FunctionDeclaration:WiringEditorView#1/ArrowFunctionExpression:select#1": 5
-    },
     "apps/web/src/wiring/editorState.ts": {
       "complexity $/FunctionDeclaration:createReducer#1/ArrowFunctionExpression:return#1": 17
     },
