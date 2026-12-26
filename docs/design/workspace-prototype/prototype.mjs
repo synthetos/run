@@ -1,58 +1,11 @@
 // Static design review only: no worker, transport, storage or network API.
 // Live machine values come only through telemetry.mjs (the seam).
 import { materials, tools, toolKinds, machine, setup, sampleFixture, operations, opById, toolById, fmtTime, advise, job, progressAt } from './job.mjs';
-import { Scene } from './scene.mjs';
 import { catalogue, drawMachine } from './machines.mjs';
-import { snapshot, plannerHealth, features } from './telemetry.mjs';
-
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const NS = 'http://www.w3.org/2000/svg';
-function h(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v === true ? '' : v); }
-  for (const k of kids.flat()) if (k != null) e.append(typeof k === 'string' ? document.createTextNode(k) : k);
-  return e;
-}
-function s(tag, attrs = {}) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
-const nf = (n, d = 0) => n.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/,/g, ' ');
-const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
-
-// ---------- State ----------
-const st = {
-  scenario: 'idle', loaded: true, f: 1, playing: false, coolant: 'none', advOp: 'pocket',
-  opTools: Object.fromEntries(operations.map((o) => [o.id, o.tool])), toolFilter: 'all', tool: 'T1',
-  filter: 'all', ctab: 'wiring', against: 'backup', fwOld: false, zero: 'front-left',
-};
-const LIVE = new Set(['running', 'held', 'toolchange', 'lost']);
-const liveF = { running: 0.35, held: 0.35, lost: 0.35, toolchange: (job.changeSeconds * 2 + opById.drill.seconds) / job.seconds - 0.0005 };
-const effectiveOp = (op) => ({ ...op, tool: st.opTools[op.id] });
-
-// ---------- Scenes ----------
-const sceneState = {
-  setup, machine,
-  removal: () => (st.loaded ? progressAt(st.f).map(({ op, upto }) => ({ op: effectiveOp(op), upto })) : []),
-  paths: () => (st.loaded ? progressAt(st.f).map(({ op, upto }) => ({ op: effectiveOp(op), upto, emphasis: (upto > 0 && upto < 1) || (st.f >= 1 && op.id === st.advOp) })) : []),
-  toolAt: () => currentTool()?.pos,
-  activeTool: () => currentTool()?.tool,
-};
-function currentTool() {
-  if (!st.loaded || (st.f >= 1 && !LIVE.has(st.scenario))) return null;
-  let prev = null;
-  for (const { op, upto } of progressAt(st.f)) {
-    if (upto > 0 && upto < 1) return { pos: op.moves[Math.floor(upto * (op.moves.length - 1))], tool: st.opTools[op.id] };
-    if (upto === 0) { if (!prev) return null; const m = prev.moves.at(-1); return { pos: [m[0], m[1], 5], tool: st.opTools[prev.id] }; }
-    prev = op;
-  }
-  return null;
-}
-const runScene = new Scene($('#run-canvas'), sceneState); runScene.fitTarget = 'stock';
-const setupScene = new Scene($('#setup-canvas'), { ...sceneState, removal: () => [], paths: () => [], toolAt: () => null });
-const projectScene = new Scene($('#project-canvas'), { ...sceneState, setup: new Proxy(setup, { get: (t, k) => (k === 'clamps' ? false : t[k]) }), removal: () => progressAt(1).map(({ op }) => ({ op: effectiveOp(op), upto: 1 })), paths: () => [], toolAt: () => null });
-projectScene.compact = true; projectScene.fitTarget = 'stock'; projectScene.layers = { bed: false, fixture: false, stock: true, path: false }; projectScene.mode = 'result'; projectScene.zoom = 1.15;
-projectScene.drawZero = () => {};
-const scenes = [runScene, setupScene, projectScene];
-const refreshScenes = (geometry = false) => { for (const sc of scenes) { if (geometry) sc.heights = null; sc.render(); } };
+import { snapshot, features } from './telemetry.mjs';
+import { $, $$, h, s, nf, st, LIVE, liveF, effectiveOp, runScene, setupScene, refreshScenes, notify, toastTimer, scenarios } from './prototypeState.mjs';
+import { renderStrip, renderPosition, renderSpindle } from './prototypeMachine.mjs';
+import { renderTimeline, renderGcode, renderLive, selectTab, setDock } from './prototypeJob.mjs';
 
 // ---------- Views ----------
 const routeNames = ['run', 'setup', 'tools', 'configure', 'machines', 'projects', 'analyze'];
@@ -68,22 +21,6 @@ function view(name, push = true) {
   requestAnimationFrame(() => { refreshScenes(); renderGcode(); });
 }
 
-// ---------- Toast ----------
-let toastTimer;
-function notify(text) { clearTimeout(toastTimer); $('#toast').textContent = text; toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 5000); }
-
-// ---------- Scenarios ----------
-const scenarios = {
-  disconnected: { state: 'Not connected', pill: ['Offline', ''], text: 'Projects, setup and the preview work offline', head: 'Your machine is not connected.', copy: 'Projects, setup and the preview work offline. Connecting is a separate, signed-in step.', action: 'How connecting works' },
-  identified: { state: 'Connected · read only', pill: ['Read only', 'live'], text: 'Phase 1: positions and settings are read, nothing is written', head: 'TinyG identified. Inspect before you operate.', copy: 'Phase 1 is read-only: positions and settings are read and nothing is written.', action: 'Open the board' },
-  idle: { state: 'Machine idle', pill: ['Needs review', 'warn'], text: '1 setting differs from your profile', head: 'Your machine profile differs from the board.', copy: 'Motor 1 travel: your profile says 20 mm per revolution, the board reads 40. Nothing has been applied.', action: 'Review difference' },
-  outdated: { state: 'Firmware out of date', pill: ['Update needed', 'warn'], text: 'Firmware 440.20 · jobs, jogging and settings changes are locked', head: 'This board runs firmware older than Run supports.', copy: 'Firmware 440.20 can connect, be viewed and backed up. Jobs, jogging and settings changes unlock after the update to 450.01.', action: 'Review the update' },
-  running: { state: 'Job running', pill: ['Later phase', ''], text: '', head: '', copy: '', action: '' },
-  toolchange: { state: 'Waiting for a tool change', pill: ['Job waiting', 'warn'], text: 'Stopped before line 71 · T5 to T1', head: '', copy: '', action: '' },
-  held: { state: 'Paused · spindle still on', pill: ['Later phase', ''], text: '', head: '', copy: '', action: '' },
-  lost: { state: 'Connection lost', pill: ['Not delivered', 'danger'], text: 'Last report 8 s ago · positions are not live', head: 'Machine state is unknown. Use the physical E-stop if needed.', copy: 'Pause and Stop stay reachable, but delivery cannot be confirmed. The positions shown are from the last report.', action: 'Recovery details' },
-  orphaned: { state: 'Motion unconfirmed', pill: ['Orphaned motion', 'danger'], text: 'Position not trusted · use your E-stop if needed', head: 'A connection is not proof of a safe machine.', copy: 'Something may still be running from an earlier session. No job may start; Pause and Stop stay available.', action: 'Recovery details' },
-};
 function setScenario(name, { autoUpdate = true } = {}) {
   st.scenario = name; stopPlay();
   const sc = scenarios[name];
@@ -104,40 +41,6 @@ function setScenario(name, { autoUpdate = true } = {}) {
 }
 function loadFile() { st.loaded = true; if (!LIVE.has(st.scenario)) st.f = 1; renderAll(); }
 
-// ---------- Machine strip and Run inspector ----------
-function renderStrip() {
-  const sc = scenarios[st.scenario]; const pill = $('#state-pill');
-  if (st.switchCheck) {
-    $('#machine-state').textContent = 'Check limit switches'; pill.textContent = 'Locked'; pill.className = 'pill warn'; $('#state-text').textContent = 'The update changed the switch settings';
-    $('#scenario-heading').textContent = 'Check your limit switches. The update changed the switch settings.'; $('#scenario-copy').textContent = 'Jobs and jogging stay locked until your backup is restored and every setting is read back and checked.'; $('#scenario-action').textContent = 'Restore my settings';
-  } else { $('#machine-state').textContent = sc.state; pill.textContent = sc.pill[0]; pill.className = `pill ${sc.pill[1]}`; $('#state-text').textContent = sc.text; $('#scenario-heading').textContent = sc.head; $('#scenario-copy').textContent = sc.copy; $('#scenario-action').textContent = sc.action; }
-  const snap = snapshot(st.scenario); const s0 = snap.status;
-  $('#ro-feed').replaceChildren(s0?.vel != null ? nf(s0.vel) : '—', h('small', { text: ` / ${s0?.feed ? nf(s0.feed) : '—'}` }));
-  $('#ro-spindle').replaceChildren(snap.spindle ? nf(snap.spindle.commanded) : '—', h('small', { text: ' rpm' }));
-  $('#ro-coolant').textContent = snap.coolant.mist ? 'Mist' : snap.coolant.flood ? 'Flood' : 'Off';
-  $('#ro-progress').textContent = `${Math.round(st.f * 100)} %`;
-  const paused = ['running', 'held', 'toolchange'].includes(st.scenario);
-  $('#sync-badge').dataset.sync = paused ? 'paused' : 'synced';
-  $('#sync-row').dataset.sync = paused ? 'paused' : 'synced';
-  $('#sync-title').textContent = paused ? 'Sync paused while a job runs' : 'All changes synced';
-  $('#sync-detail').textContent = paused ? 'Your changes are kept and sync when the job ends' : 'Projects, machines, tools and backups · 2 minutes ago';
-  $('#account-button').setAttribute('aria-label', `Account: Jamie Doe. ${paused ? 'Sync paused while a job runs' : 'All changes synced'}`);
-  const so = $('#sign-out'); so.disabled = paused; so.textContent = paused ? 'Sign out (not while a job runs)' : 'Sign out';
-}
-function renderPosition() {
-  const s0 = snapshot(st.scenario).status;
-  const unknown = !s0 || s0.posx == null;
-  const tool = currentTool();
-  const work = unknown ? null : tool && LIVE.has(st.scenario) ? tool.pos : [s0.posx, s0.posy, s0.posz];
-  const g = runScene.geometry(); const off = [g.stock.x, g.stock.y, g.stock.z + g.stock.t - 52];
-  $$('.dro-row').forEach((row, i) => {
-    row.querySelector('strong').textContent = work ? nf(work[i], 3).replace('-', '−') : '—';
-    row.querySelector('span:last-child').textContent = work ? nf(work[i] + off[i], 3).replace('-', '−') : '—';
-  });
-  $('#pos-source').textContent = !s0 ? 'Not read' : st.scenario === 'lost' ? 'Last report · 8 s ago' : s0.age == null ? 'Not trusted' : `Live · ${s0.age} s`;
-  $('#pos-tool').textContent = s0?.tool ? `T${s0.tool}, reported` : '—';
-  $('#pos-homing').textContent = st.scenario === 'disconnected' ? '—' : 'Not verified';
-}
 function toolSelect(opId) {
   const sel = h('select', { class: 'tool-pick', 'aria-label': `Tool for ${opById[opId].name}` });
   for (const t of tools) sel.append(h('option', { value: t.id, text: `${t.id} · ${t.type === 'vbit' ? `${t.angle}° V` : t.diameter}` }));
@@ -152,11 +55,7 @@ function renderJob() {
   $('#run-title').textContent = st.loaded ? 'Mounting plate' : 'Workshop router';
   $('#run-subtitle').textContent = st.loaded ? 'mounting-plate.nc · version 3 · 3 operations · 2 tools' : 'No file open';
   $('#load-file').textContent = st.loaded ? 'Open another file' : 'Open a file';
-  const ol = $('#job-ops'); ol.replaceChildren();
-  for (const { op, upto } of progressAt(st.f)) {
-    const cls = live && upto >= 1 ? 'done' : live && upto > 0 ? 'now' : '';
-    ol.append(h('li', { class: cls }, h('span', { class: 'num', text: op.number }), h('span', { class: 'name' }, op.name, h('small', { text: live && upto > 0 && upto < 1 ? `${Math.round(upto * 100)} % · running` : live && upto >= 1 ? 'Done' : fmtTime(op.seconds) })), toolSelect(op.id)));
-  }
+  renderOperations(live);
   const m = materials[setup.stock.material];
   const sk = setup.stock;
   $('#job-stock').textContent = `${m.name.replace('Hardwood · ', '').replace(' aluminium', '')} · ${sk.shape === 'round' ? `Ø ${sk.diameter} × ${sk.thickness}` : `${sk.width} × ${sk.depth} × ${sk.thickness}`}`;
@@ -165,11 +64,33 @@ function renderJob() {
   $('#job-bar').style.width = `${st.f * 100}%`; $('#job-pct').textContent = `${Math.round(st.f * 100)} %`; $('#job-remaining').textContent = `${fmtTime(Math.round(job.seconds * (1 - st.f)))} left, estimated`;
   const t = { running: ['Running', 'ok'], held: ['Paused', 'warn'], toolchange: ['Waiting', 'warn'], lost: ['State unknown', 'danger'] }[st.scenario] ?? (!st.loaded ? ['No file', ''] : st.switchCheck ? ['Locked', 'warn'] : st.fwOld ? ['Locked until update', 'warn'] : ['Ready to check', '']);
   const tag = $('#job-tag'); tag.textContent = t[0]; tag.className = `tag ${t[1]}`;
+  renderChecks(sk, m);
+}
+
+function renderOperations(live) {
+  const ol = $('#job-ops'); ol.replaceChildren();
+  for (const { op, upto } of progressAt(st.f)) {
+    const cls = live && upto >= 1 ? 'done' : live && upto > 0 ? 'now' : '';
+    ol.append(h('li', { class: cls }, h('span', { class: 'num', text: op.number }), h('span', { class: 'name' }, op.name, h('small', { text: live && upto > 0 && upto < 1 ? `${Math.round(upto * 100)} % · running` : live && upto >= 1 ? 'Done' : fmtTime(op.seconds) })), toolSelect(op.id)));
+  }
+}
+
+function renderChecks(sk, m) {
   const checks = $('#job-checks'); checks.replaceChildren();
+  const items = jobChecks(sk, m);
+  for (const [kind, text, small, link] of items) {
+    const body = link ? h('button', { class: 'link', text, 'data-go': link }) : h('span', {}, text);
+    checks.append(h('li', { class: kind }, h('div', {}, body, small ? h('small', { text: small }) : null)));
+  }
+  for (const b of $$('[data-go]', checks)) b.addEventListener('click', () => { if (b.dataset.go === 'update') openUpdate(5); else if (b.dataset.go === 'firmware') { view('configure'); selectCtab('firmware'); } else view('analyze'); });
+  $('#start-job').textContent = st.fwOld ? 'Update firmware first' : st.switchCheck ? 'Check limit switches first' : 'Start job';
+}
+
+function jobChecks(sk, m) {
   const worst = operations.findIndex((op) => advise(effectiveOp(op), toolById(st.opTools[op.id]), sk.material, st.coolant).verdict === 'Too aggressive');
   const fits = sk.shape !== 'round' ? sk.width >= 170 && sk.depth >= 110 : sk.diameter >= 190;
   const unknownTools = job.changes.filter((c) => !toolById(c.to));
-  const items = [
+  return [
     ['ok', 'Fits the machine travel', 'Uses 180 × 120 of 750 × 750 mm'],
     fits ? ['ok', 'The part fits inside the stock', '10 mm margin on every side'] : ['warn', 'The part is larger than the stock', 'The cut-out needs 170 × 110 mm'],
     setup.clamps ? ['ok', 'Clears the clamps', 'Closest pass 6.4 mm from a clamp'] : null,
@@ -179,128 +100,7 @@ function renderJob() {
     st.switchCheck ? ['warn', 'Check your limit switches. The update changed the switch settings.', null, 'update'] : null,
     st.fwOld ? ['warn', 'Update the firmware before running jobs', null, 'firmware'] : ['todo', 'Homing not verified', 'Arrives with motion control'],
   ].filter(Boolean);
-  for (const [kind, text, small, link] of items) {
-    const body = link ? h('button', { class: 'link', text, 'data-go': link }) : h('span', {}, text);
-    checks.append(h('li', { class: kind }, h('div', {}, body, small ? h('small', { text: small }) : null)));
-  }
-  for (const b of $$('[data-go]', checks)) b.addEventListener('click', () => { if (b.dataset.go === 'update') openUpdate(5); else if (b.dataset.go === 'firmware') { view('configure'); selectCtab('firmware'); } else view('analyze'); });
-  $('#start-job').textContent = st.fwOld ? 'Update firmware first' : st.switchCheck ? 'Check limit switches first' : 'Start job';
 }
-function renderSpindle() {
-  const snap = snapshot(st.scenario); const sp = snap.spindle;
-  // Commanded speed only: TinyG has no spindle speed sensor (MACHINING_ASSISTANT.md §6.1).
-  const rpm = sp?.on ? sp.commanded : 0;
-  $('#dial-value').setAttribute('stroke-dasharray', `${(rpm / machine.spindle.maxRpm) * 75} 100`);
-  $('#spindle-rpm').replaceChildren(sp ? nf(rpm) : '—', h('small', { text: ' rpm commanded' }));
-  $('#spindle-line').textContent = !sp ? 'Not reported' : sp.on ? `On · ${sp.dir === 'cw' ? 'clockwise' : 'counter-clockwise'}` : 'Off';
-  $('#spindle-cmd').textContent = !sp ? 'No report from the controller' : sp.on ? `M3 S${sp.commanded}, after the speed clamp · no speed sensor, so not measured` : 'Last commanded: M5';
-  $('#dial-dir').classList.toggle('ccw', sp?.dir === 'ccw');
-  $$('.sec-spindle .seg button').forEach((b, i) => b.classList.toggle('selected', i === (sp?.on ? 1 : 0)));
-  $('#mist').setAttribute('aria-pressed', String(snap.coolant.mist)); $('#flood').setAttribute('aria-pressed', String(snap.coolant.flood));
-  const live = st.scenario === 'running' || st.scenario === 'held';
-  for (const el of $$('.sec-overrides input, .sec-overrides button')) el.disabled = !live;
-  $('#ovr-note').textContent = live ? 'Mock: the firmware has no live overrides yet, so nothing is sent. A runtime shape such as {rt:{fo:0.8}} is only under discussion.' : 'Adjust while a job runs. The firmware has no live overrides yet; this is where they will live.';
-  $('#jog-note').textContent = st.switchCheck ? 'Check your limit switches. The update changed the switch settings. Jogging stays locked until they are restored and checked.' : st.fwOld ? 'Jogging is locked until this board runs firmware 450.01 or newer.' : LIVE.has(st.scenario) ? 'Jogging is not available while a job is in progress.' : 'Jogging arrives with motion control. These controls show what is coming and send nothing.';
-  $('#spindle-note').textContent = st.fwOld ? 'Spindle and coolant control stay locked until the firmware update.' : 'Spindle and coolant control arrive with motion control. Coolant shows the last M7, M8 or M9 sent; the controller does not report it.';
-}
-function syncOverride(kind, value) { const input = $(`#ovr-${kind}`); input.value = String(value); $(`#ovr-${kind}-val`).textContent = `${input.value} %`; }
-for (const kind of ['feed', 'spindle']) $(`#ovr-${kind}`).addEventListener('input', (e) => syncOverride(kind, e.target.value));
-for (const b of $$('[data-ovr]')) b.addEventListener('click', () => { const i = $(`#ovr-${b.dataset.ovr}`); syncOverride(b.dataset.ovr, Math.max(+i.min, Math.min(+i.max, +i.value + +b.dataset.step))); notify('Mock override: nothing is sent. The firmware does not support live overrides yet.'); });
-for (const b of $$('[data-rapid]')) b.addEventListener('click', () => { for (const x of $$('[data-rapid]')) x.classList.toggle('selected', x === b); });
-$('#ovr-reset').addEventListener('click', () => { syncOverride('feed', 100); syncOverride('spindle', 100); for (const x of $$('[data-rapid]')) x.classList.toggle('selected', x.dataset.rapid === '100'); });
-
-// ---------- Timeline, G-code, console, live ----------
-function renderTimeline() {
-  const track = $('#track'); track.replaceChildren();
-  const live = LIVE.has(st.scenario);
-  let t = st.f * job.seconds;
-  for (const { op, upto, seg } of progressAt(st.f)) {
-    const ch = job.changes.find((c) => c.op === op.id);
-    if (ch) {
-      const now = st.scenario === 'toolchange' && ch.to === 'T1'; const done = t >= job.changeSeconds && !now;
-      track.append(h('span', { class: `seg-tc${done ? ' done' : ''}${now ? ' now' : ''}`, style: `flex:${job.changeSeconds}`, title: `Tool change at line ${ch.line}: ${ch.from ?? 'spindle'} to ${ch.to}`, text: ch.to }));
-      t -= job.changeSeconds;
-    }
-    track.append(h('span', { class: 'seg-op', style: `flex:${seg.seconds}`, title: `${op.number} ${op.name}` }, h('i', { class: 'fill', style: `width:${upto * 100}%` }), h('span', { text: `${op.number} ${op.name}` })));
-    t -= seg.seconds;
-  }
-  $('#scrub').value = String(Math.round(st.f * 1000)); $('#scrub').disabled = live;
-  $('#play').hidden = live;
-  $('#time-label').textContent = live ? `${mmss(st.f * job.seconds)} · live` : `${mmss(st.f * job.seconds)} / ${mmss(job.seconds)}`;
-  $('#key-sim').textContent = live ? 'Progress from controller reports' : 'Simulated from the toolpath';
-}
-function currentLine() {
-  if (st.scenario === 'toolchange') return 71;
-  for (const { upto, seg } of progressAt(st.f)) if (upto > 0 && upto < 1) return Math.round(seg.start + upto * (seg.end - seg.start));
-  return null;
-}
-const gcodeList = $('#gcode');
-job.lines.forEach((text, i) => {
-  const n = i + 1; const tc = job.changes.find((c) => c.line === n);
-  gcodeList.append(h('li', { class: `${text.startsWith('(') ? 'comment' : ''}${tc ? ' tc' : ''}`, 'data-n': n }, h('span', { class: 'n', text: String(n) }), h('span', { class: 't', text }), tc ? h('span', { class: 'flag', text: 'Tool change: Run stops before this line' }) : h('span')));
-});
-function renderGcode() {
-  const cur = LIVE.has(st.scenario) ? currentLine() : null;
-  for (const li of gcodeList.children) { const n = +li.dataset.n; li.classList.toggle('current', n === cur); li.classList.toggle('done', cur != null && n < cur); }
-  $('#dock-summary').textContent = cur ? `Line ${cur} of ${job.lines.length}` : `${job.lines.length} lines · ${job.changes.length} tool changes`;
-  if (cur) { const li = gcodeList.children[cur - 1]; if (li) gcodeList.parentElement.scrollTop = Math.max(0, li.offsetTop - 60); }
-}
-for (const [t, text] of [
-  ['09:41:02', 'Connected · TinyG · firmware 450.01 · hardware v8'], ['09:41:02', 'Identified the board in 0.4 s'], ['09:41:03', 'Read 112 settings'],
-  ['09:41:03', 'Status reports every 250 ms: line, position, feed, velocity, state'], ['09:41:03', 'Planner queue reports on'], ['09:41:04', 'Machine idle · no job running'],
-  ['', 'Read-only transcript. This is not a command prompt.'],
-]) $('#console').append(h('li', { class: t ? '' : 'dim' }, h('time', { text: t }), h('span', { text })));
-function renderLive() {
-  const live = LIVE.has(st.scenario); const s0 = snapshot(st.scenario).status;
-  $('#live-empty').hidden = live; $('#live-grid').hidden = !live;
-  if (!live) return;
-  const cur = currentLine() ?? 0; const elapsed = st.f * job.seconds;
-  $('#live-pct').textContent = `${Math.round(st.f * 100)} %`;
-  const opNow = progressAt(st.f).find((p) => p.upto > 0 && p.upto < 1);
-  $('#live-line').textContent = st.scenario === 'toolchange' ? 'Stopped before line 71 · tool change' : `Line ${cur} of ${job.lines.length}${opNow ? ` · ${opNow.op.name}` : ''}`;
-  $('#live-bar').style.width = `${st.f * 100}%`;
-  $('#live-elapsed').textContent = fmtTime(Math.round(elapsed)); $('#live-remaining').textContent = fmtTime(Math.round(job.seconds - elapsed));
-  $('#live-feed-num').textContent = s0?.vel != null ? `${nf(s0.vel)} / ${nf(s0.feed)}` : `— / ${nf(s0?.feed ?? 0)}`;
-  const health = plannerHealth(s0?.qr, st.scenario === 'running');
-  $('#live-qr').textContent = s0?.qr != null ? `${s0.qr} · ${health.label.toLowerCase()}` : 'Not reported';
-  const meter = $('#qr-meter'); meter.replaceChildren(); meter.classList.toggle('starving', health.level === 'warn');
-  for (let i = 0; i < 28; i++) meter.append(h('i', { class: s0?.qr != null && i < 28 - s0.qr ? 'used' : '' }));
-  const svg = $('#feed-chart'); svg.replaceChildren();
-  const pts = [];
-  for (let i = 0; i <= 120; i++) { const ph = (i % 9) / 9; let v = ph < 0.15 ? 380 + ph * 4000 : 1390 - Math.abs(Math.sin(i * 1.7)) * 120; if (st.scenario === 'held' && i > 112) v = Math.max(0, v - (i - 112) * 190); if (st.scenario === 'toolchange' && i > 60) v = 0; if (st.scenario === 'lost' && i > 104) v = NaN; pts.push([i / 120 * 300, 70 - v / 1600 * 64]); }
-  const ok = pts.filter((p) => !Number.isNaN(p[1]));
-  svg.append(s('path', { class: 'area', d: `M0 70${ok.map(([x, y]) => `L${x.toFixed(1)} ${y.toFixed(1)}`).join('')}L${ok.at(-1)[0].toFixed(1)} 70Z` }));
-  svg.append(s('path', { class: 'prog', d: `M0 ${70 - 1500 / 1600 * 64}H300` }));
-  svg.append(s('path', { class: 'act', d: ok.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') }));
-  const ev = [
-    ['05:19', '', `Line ${cur} · feed ${s0?.vel != null ? nf(s0.vel) : '—'} of 1 500 mm/min`],
-    ['05:02', 'warn', ['Planner running low: ', h('strong', { text: '19 of 28 buffers free' }), ' while cutting. The 1.3 mm stepover moves finish faster than lines arrive.']],
-    ['04:47', '', 'Feed averages 74 % of programmed: the stepovers are too short to reach full speed.'],
-    ['04:21', '', 'Pocket started · T1 · S18000 commanded'],
-    ['04:20', 'tc', 'Tool change done: T1 fitted, Z touched off. Sent T1 M6.'],
-    ['02:51', 'tc', 'Stopped before line 71 for a tool change: T5 to T1.'],
-    ['01:30', '', 'Drilling started · T5 · S10000 commanded'],
-    ['00:00', 'tc', 'Job started · stopped before line 4 to load T5.'],
-  ];
-  const list = {
-    toolchange: [['02:51', 'tc', 'Stopped before line 71 for a tool change: T5 to T1. Machine idle, queue empty.'], ['02:50', '', 'Drilling done · 4 holes'], ['01:30', '', 'Drilling started · T5 · S10000 commanded'], ['00:00', 'tc', 'Job started · stopped before line 4 to load T5.']],
-    lost: [['05:27', 'warn', [h('strong', { text: 'No report for 8 s.' }), ' The connection is lost; the machine may still be moving.']], ...ev.slice(0, 4)],
-    held: [['05:21', 'warn', ['Paused: the controller reports a hold. ', h('strong', { text: 'Spindle still on.' })]], ...ev],
-  }[st.scenario] ?? ev;
-  const stream = $('#live-stream'); stream.replaceChildren();
-  for (const [t, cls, text] of list) stream.append(h('li', { class: cls }, h('time', { text: t }), h('span', {}, ...[text].flat())));
-}
-function selectTab(name) {
-  for (const b of $$('.dock-tabs [role="tab"]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
-  for (const p of $$('.dock-pane')) p.hidden = p.dataset.pane !== name;
-}
-function setDock(open) {
-  $('#dock-panel').hidden = !open; $('#dock-toggle').setAttribute('aria-expanded', String(open));
-  $('#dock-toggle').setAttribute('aria-label', open ? 'Collapse panel' : 'Expand panel');
-  requestAnimationFrame(() => { runScene.render(); renderGcode(); });
-}
-for (const b of $$('.dock-tabs [role="tab"]')) b.addEventListener('click', () => { selectTab(b.dataset.tab); setDock(true); });
-$('#dock-toggle').addEventListener('click', () => setDock($('#dock-panel').hidden));
 
 // Playback of the simulated toolpath (not the machine).
 let raf = null;
