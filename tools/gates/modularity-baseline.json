@@ -60,12 +60,6 @@
     "apps/web/src/machine-worker/approval.ts": {
       "complexity $/FunctionDeclaration:parseTrustedBuild#1": 23
     },
-    "apps/web/src/machine-worker/flashService.ts": {
-      "complexity $/ClassDeclaration:FlashService#1/FunctionExpression:begin#1": 19,
-      "complexity $/ClassDeclaration:FlashService#1/FunctionExpression:run#1": 23,
-      "max-lines $file": 634,
-      "max-methods $/ClassDeclaration:FlashService#1": 34
-    },
     "apps/web/src/machine-worker/hostCore.ts": {
       "complexity $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:flashCommand#1": 18,
       "complexity $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:handle#1": 61,
