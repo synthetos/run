@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { TOOL_MATERIALS } from '@synthetos/library';
+import { fieldsFromForm, materialFormOf } from '../src/workspace/views/materialFormState.ts';
+
+const blank = materialFormOf(null);
+const tool = TOOL_MATERIALS[0]!;
+const cut = { ...blank.cutting[tool]!, on: true };
+
+it('validates speed, chip load and frame engagement in order', () => {
+  const fields = (patch: Partial<typeof cut>) => fieldsFromForm({ ...blank, name: 'Test', cutting: { [tool]: { ...cut, ...patch } } }, null);
+  expect(fields({})).toMatch(/^Enter the surface speed range/);
+  const speed = { vcMin: '10', vcMax: '20' };
+  expect(fields(speed)).toMatch(/^Enter the chip load range/);
+  const ranges = { ...speed, fzMin: '0.01', fzMax: '0.02' };
+  expect(fields(ranges)).toMatch(/^Enter the depth and width/);
+  expect(fields({ ...ranges, ap: ['1', '2', '3'], ae: ['4', '5', '6'] })).toMatchObject({
+    cutting: [{ toolMaterial: tool, vc: { value: { min: 10, max: 20 } },
+      engagement: { value: { hobby: { ap: 1, ae: 4 }, medium: { ap: 2, ae: 5 }, rigid: { ap: 3, ae: 6 } } } }],
+  });
+});
+
+it('omits cutting data for prohibited materials and preserves stock and safety wording', () => {
+  const form = { ...blank, name: ' Sample ', cutting: { [tool]: cut }, sheets: '3, 6', bars: '10 12',
+    safety: [{ severity: 'do-not-machine' as const, text: ' Avoid ' }] };
+  expect(fieldsFromForm(form, null)).toMatchObject({ name: 'Sample', cutting: [], safety: [{ severity: 'do-not-machine', text: 'Avoid' }],
+    stockForms: [{ kind: 'sheet', thickness: 3 }, { kind: 'sheet', thickness: 6 }, { kind: 'bar', diameter: 10 }, { kind: 'bar', diameter: 12 }] });
+  expect(fieldsFromForm({ ...form, bars: '0' }, null)).toBe('Stock sizes are positive numbers in millimetres, separated by commas.');
+});

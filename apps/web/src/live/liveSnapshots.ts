@@ -1,0 +1,70 @@
+/**
+ * The worker's snapshot stream on the page side (live/mount.ts): one subscription for the document's
+ * lifetime, each snapshot handed to the parts in a fixed order, then published. Also the DRO tick.
+ */
+import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts';
+import { RPC_VERSION } from '../machine-worker/rpc.ts';
+import { markerFrom } from './liveSamples.ts';
+import type { LiveContext } from './liveState.ts';
+
+/** How often the window re-renders the DRO's age and lag badge between snapshots. */
+export const DRO_TICK_MS = 250;
+
+/** The preview's live marker from the latest snapshot. */
+export function updateMarker(ctx: Pick<LiveContext, 'options' | 'state'>): void {
+  ctx.options.marker.value = markerFrom(ctx.state.message, ctx.state.receivedAt, performance.now());
+}
+
+/** Re-renders the DRO's age between snapshots while the board reports a machine position age. */
+export function startDroTick(ctx: Pick<LiveContext, 'options' | 'state' | 'publish'>): void {
+  setInterval(() => {
+    const message = ctx.state.message;
+    if (message !== null && message.dro.machineSource.ageMs !== null) {
+      updateMarker(ctx);
+      ctx.publish();
+    }
+  }, DRO_TICK_MS);
+}
+
+/** One snapshot, handed to every part in the same order as before the split, then published. */
+export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
+  const { state, readout } = ctx;
+  state.message = message;
+  state.receivedAt = performance.now();
+  const snapshot = message.snapshot;
+  readout.onSnapshot(snapshot);
+  ctx.backup.onSnapshot(snapshot);
+  ctx.applier.onSnapshot(snapshot);
+  ctx.consoleReader.onSnapshot(snapshot);
+  ctx.samples.add(message, state.receivedAt);
+  ctx.lineMode.sync(message);
+  updateMarker(ctx);
+  state.staleSince = snapshot.overlays.includes('STALE') ? (state.staleSince ?? Date.now()) : null;
+  if (snapshot.base === 'NOT_CONNECTED') state.disconnectRefused = null;
+  ctx.alarm.sync(snapshot);
+  ctx.options.stopControls.setSnapshot(snapshot);
+  const kind = readout.phase.kind;
+  if (kind !== state.readoutKind) {
+    state.readoutKind = kind;
+    if (kind !== 'reading' && kind !== 'idle') state.readoutSeq++;
+  }
+  state.firmwareHub?.onSnapshot(message, kind !== 'reading' && kind !== 'idle', state.readoutSeq);
+  ctx.publish();
+}
+
+/** Subscribes to the worker's snapshots and firmware backup posts for the document's lifetime. */
+export function subscribeSnapshots(ctx: LiveContext): void {
+  const worker = ctx.worker;
+  if (worker === null) return;
+  const channel = new MessageChannel();
+  channel.port1.onmessage = (event: MessageEvent) => {
+    const message = event.data as SnapshotMessage | FlashBackupsPost | { kind?: unknown };
+    if (message.kind === 'flashBackups') {
+      ctx.state.firmwareHub?.onBackups(message as FlashBackupsPost);
+      return;
+    }
+    if (message.kind !== 'snapshot') return;
+    onSnapshot(ctx, message as SnapshotMessage);
+  };
+  worker.postMessage({ v: RPC_VERSION, kind: 'subscribe' }, [channel.port2]);
+}
