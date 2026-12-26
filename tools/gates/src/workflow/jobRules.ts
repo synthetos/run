@@ -47,7 +47,7 @@ export function checkJobKeys(lines: readonly Line[], add: AddFinding): void {
   }
 }
 
-export function checkPermissions(name: string, lines: readonly Line[], jobs: readonly Job[], add: AddFinding): void {
+function checkTopPermissions(lines: readonly Line[], add: AddFinding): void {
   // Permissions: top level read-only; write scopes only where allowed.
   const top = lines.findIndex((l) => !l.inBlock && l.indent === 0 && /^permissions:/.test(l.text));
   if (top === -1) {
@@ -58,6 +58,10 @@ export function checkPermissions(name: string, lines: readonly Line[], jobs: rea
     const body = inline !== '' ? [inline] : lines.slice(top + 1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.indent > 0 || x.text === '')).map((l) => l.text);
     if (body.some((t) => /:\s*write\b/.test(t))) add(topLine?.no ?? 1, 'write-permission', 'top-level permissions must be read-only');
   }
+}
+
+export function checkPermissions(name: string, lines: readonly Line[], jobs: readonly Job[], add: AddFinding): void {
+  checkTopPermissions(lines, add);
   const allowedWrites = WRITE_PERMISSIONS[name] ?? {};
   for (const job of jobs) {
     for (const line of jobBlock(job, 'permissions')) {

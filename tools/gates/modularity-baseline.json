@@ -1284,15 +1284,6 @@
       "complexity $/FunctionDeclaration:runtimeBindings#1/ArrowFunctionExpression:visit#1": 16,
       "complexity $/FunctionDeclaration:scanSource#1/ArrowFunctionExpression:visit#1": 40
     },
-    "tools/gates/src/workflow/policy.ts": {
-      "complexity $/FunctionDeclaration:checkArtifactDigests#1": 21,
-      "complexity $/FunctionDeclaration:checkDeployConfig#1": 35,
-      "complexity $/FunctionDeclaration:checkSafetyReviewShape#1": 28,
-      "complexity $/FunctionDeclaration:checkWorkflow#1": 137,
-      "max-depth $/FunctionDeclaration:checkWorkflow#1": 5,
-      "max-lines $file": 679,
-      "max-lines-per-function $/FunctionDeclaration:checkWorkflow#1": 199
-    },
     "tools/gates/test/acceptance.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the remaining P0-02 rules')[1]#1": 154
     },
