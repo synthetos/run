@@ -7,12 +7,12 @@ import { AppShell } from '../src/workspace/AppShell.ts';
 const build = { version: '1.2.3', sha: 'a'.repeat(40) };
 
 it.each([
-  [false, true, false, true, false],
-  [false, false, true, false, true],
-  [false, true, true, true, true],
-  [true, true, true, false, false],
-  [false, false, false, false, false],
-] as const)('live %s observing %s released %s keeps requests and W29 independent', (live, observing, released, controls, warning) => {
+  { live: false, observing: true, released: false, controls: true, warning: false },
+  { live: false, observing: false, released: true, controls: false, warning: true },
+  { live: false, observing: true, released: true, controls: true, warning: true },
+  { live: true, observing: true, released: true, controls: false, warning: false },
+  { live: false, observing: false, released: false, controls: false, warning: false },
+] as const)('live $live observing $observing released $released keeps requests and W29 independent', ({ live, observing, released, controls, warning }) => {
   const role = signal({ observing, held: observing ? ['mill'] : [], own: [], released: released ? ['lathe'] : [] });
   const html = renderToString(h(AppShell, { build, role, liveTab: signal(live) }));
   expect(html.includes('data-safety="W29"')).toBe(warning);

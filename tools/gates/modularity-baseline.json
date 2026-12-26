@@ -183,11 +183,6 @@
     "apps/web/src/wiring/export.ts": {
       "max-params $/FunctionDeclaration:downloadSvgExport#1": 6
     },
-    "apps/web/src/workspace/AppShell.ts": {
-      "complexity $/FunctionDeclaration:AppShell#1": 18,
-      "complexity $/FunctionDeclaration:Banners#1": 31,
-      "complexity $/FunctionDeclaration:Strip#1": 23
-    },
     "apps/web/src/workspace/FirmwareOffer.ts": {
       "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
     },
