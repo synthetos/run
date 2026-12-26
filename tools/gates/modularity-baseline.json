@@ -531,10 +531,6 @@
       "max-params $/FunctionDeclaration:fitOrbit#1": 5,
       "max-params $/FunctionDeclaration:zoomToward#1": 6
     },
-    "packages/gcode-view/src/carve/carver.ts": {
-      "complexity $/FunctionDeclaration:createCarver#1/ObjectExpression:return#1/FunctionExpression:step#1": 23,
-      "max-lines-per-function $/FunctionDeclaration:createCarver#1": 142
-    },
     "packages/gcode-view/src/carve/client.ts": {
       "max-lines-per-function $/FunctionDeclaration:createCarveClient#1": 109
     },
