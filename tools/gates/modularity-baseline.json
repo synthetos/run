@@ -325,10 +325,6 @@
     "apps/web/src/workspace/views/JobStatusCard.ts": {
       "complexity $/FunctionDeclaration:JobStatus#1": 48
     },
-    "apps/web/src/workspace/views/JobViews.ts": {
-      "complexity $/FunctionDeclaration:JobStopCard#1": 36,
-      "max-lines-per-function $/FunctionDeclaration:JobStopCard#1": 89
-    },
     "apps/web/src/workspace/views/MachinesView.ts": {
       "complexity $/FunctionDeclaration:MyMachine#1": 18,
       "complexity $/FunctionDeclaration:TinygMapping#1": 24,
