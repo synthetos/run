@@ -89,6 +89,8 @@ import { dataOrder, dataProvisionOrPreflight, dataStep, DATA_MIGRATION, DATA_DEP
  * these files use and fails closed on anything else. Dependency-free.
  */
 
+import { checkArtifactDigests, checkBundleScanTargets } from './artifactRules.ts';
+import { checkSafetyReviewJob } from './reviewRules.ts';
 import { AUTH_PROVISION_WORKFLOW } from './authProvisionWorkflow.ts';
 import { MUTATION_JOB } from './mutationJob.ts';
 import { confinedSecret, D1_SECRET, d1ReadinessIsConfined, d1StepIsConfined } from './releasesKeyCredential.ts';
@@ -98,6 +100,9 @@ import type { AddFinding, PolicyFinding, PolicyRule } from './policyTypes.ts';
 
 export { readJobs, readLines, parseConjunction, evaluateConjunction, type EqualityTerm, type Job } from './workflowSyntax.ts';
 export type { PolicyFinding, PolicyRule } from './policyTypes.ts';
+
+export { ARTIFACT_CONSUMERS, ARTIFACT_DIGESTS, BUNDLE_SCAN_TARGETS, DIGEST_CHECK, DIGEST_ENV } from './artifactRules.ts';
+export { SAFETY_REVIEW_GATE_BLOCK, SAFETY_REVIEW_LINES, SAFETY_REVIEW_STEP_COUNT } from './reviewRules.ts';
 
 export const DEPLOY_JOBS: readonly string[] = ['deploy-staging', 'deploy-production'];
 export const DEPLOY_ENVIRONMENTS: Readonly<Record<string, string>> = {
@@ -131,13 +136,6 @@ export const FAKE_SERIAL_STEPS: readonly string[] = [
   'run: pnpm --filter @synthetos/e2e e2e:fake-serial',
 ];
 
-/** The bundle scan target each ci.yml job must use (`bundle-scan-target`, P1-00). No other job runs the scan. */
-export const BUNDLE_SCAN_TARGETS: Readonly<Record<string, string>> = {
-  build: 'staging',
-  'deploy-staging': 'staging',
-  'deploy-production': 'production',
-};
-
 /** Text that names the localhost bench build (`bench-never-in-ci`, P1-00). */
 export const BENCH_REFERENCES: readonly string[] = [
   'dist-bench',
@@ -165,34 +163,6 @@ export const BENCH_REFERENCE_PATTERNS: readonly RegExp[] = [
   /--target(?:\s+|=)["']?bench(?![\w-])/,
   /\bpnpm\s+(?:run\s+)?check(?![\w:-])/,
 ];
-
-/** The build job's outputs: one sha256 per artifact file, each set by its `digests` step. */
-export const ARTIFACT_DIGESTS: Readonly<Record<string, string>> = {
-  'run-web-tar': 'artifact/run-web.tar',
-  'run-web-manifest': 'artifact/run-web.sha256',
-  'run-worker-tar': 'artifact/run-worker.tar',
-  'run-worker-manifest': 'artifact/run-worker.sha256',
-};
-
-/** The env a consumer's check step takes the digests from (key: env name, value: build output). */
-export const DIGEST_ENV: Readonly<Record<string, string>> = {
-  RUN_WEB_TAR_SHA256: 'run-web-tar',
-  RUN_WEB_MANIFEST_SHA256: 'run-web-manifest',
-  RUN_WORKER_TAR_SHA256: 'run-worker-tar',
-  RUN_WORKER_MANIFEST_SHA256: 'run-worker-manifest',
-};
-
-/** The line that checks the downloaded files. */
-export const DIGEST_CHECK = 'sha256sum --check --strict artifact-digests.txt';
-
-/** Jobs that download the artifact, and the first line after which the check would be too late. */
-export const ARTIFACT_CONSUMERS: Readonly<Record<string, RegExp>> = {
-  e2e: /tar -xf artifact\//,
-  'e2e-fake-serial': /tar -xf artifact\//,
-  attest: /uses:\s*actions\/attest-build-provenance@/,
-  'deploy-staging': /gh attestation verify|tar -xf artifact\//,
-  'deploy-production': /gh attestation verify|tar -xf artifact\//,
-};
 
 /** The only `write` permission scopes any job may hold, by workflow file and job. */
 export const WRITE_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
@@ -424,74 +394,6 @@ export function checkWorkflow(file: string, source: string): PolicyFinding[] {
   return findings;
 }
 
-/**
- * ci.yml: every bundle scan names the target fixed for its job, the jobs in
- * BUNDLE_SCAN_TARGETS each scan, and no other job does (`bundle-scan-target`,
- * P1-00).
- */
-function checkBundleScanTargets(jobs: readonly Job[], add: AddFinding): void {
-  const flag = (line: number, message: string): void => add(line, 'bundle-scan-target', message);
-  for (const job of jobs) {
-    const expected = BUNDLE_SCAN_TARGETS[job.name];
-    const scans = job.lines.filter((l) => l.text.includes('tools/gates/src/bundle/cli.ts'));
-    if (expected === undefined) {
-      for (const l of scans) flag(l.no, `job '${job.name}' may not run the bundle scan (only ${Object.keys(BUNDLE_SCAN_TARGETS).join(', ')})`);
-      continue;
-    }
-    if (scans.length === 0) flag(job.line, `job '${job.name}' must run the bundle scan with --target ${expected}`);
-    for (const l of scans) {
-      const tokens = l.text.replace(/^(?:-\s+)?run:\s*/, '').split(/\s+/);
-      const at = tokens.findIndex((t) => t.endsWith('tools/gates/src/bundle/cli.ts'));
-      if (tokens[at + 1] !== '--target' || tokens[at + 2] !== expected || tokens.filter((t) => t.startsWith('--target')).length !== 1) {
-        flag(l.no, `job '${job.name}' must run the bundle scan as 'bundle/cli.ts --target ${expected} <dir>'`);
-      }
-    }
-  }
-}
-
-/** ci.yml: the build job publishes the artifact digests and every consumer checks them (`artifact-digest`). */
-function checkArtifactDigests(jobs: readonly Job[], add: AddFinding): void {
-  const flag = (line: number, message: string): void => add(line, 'artifact-digest', message);
-  const build = jobs.find((j) => j.name === 'build');
-  if (build !== undefined) {
-    const outputs = jobBlock(build, 'outputs').filter((l) => !l.inBlock);
-    const upload = build.lines.find((l) => /uses:\s*actions\/upload-artifact@/.test(l.text));
-    const digestsStep = build.lines.find((l) => l.text.replace(/^-\s+/, '') === 'id: digests');
-    if (digestsStep === undefined) flag(build.line, "the build job must have a step with 'id: digests' that writes the artifact digests to $GITHUB_OUTPUT");
-    for (const [name, file] of Object.entries(ARTIFACT_DIGESTS)) {
-      if (!outputs.some((l) => l.indent === 6 && l.text === `${name}: \${{ steps.digests.outputs.${name} }}`)) {
-        flag(build.line, `the build job must output ${name}: \${{ steps.digests.outputs.${name} }}`);
-      }
-      const writes = build.lines.find((l) => l.inBlock && l.text === `echo "${name}=$(sha256sum ${file} | cut -d' ' -f1)"`);
-      if (writes === undefined || digestsStep === undefined || writes.no < digestsStep.no) {
-        flag(build.line, `the digests step must write ${name} from sha256sum ${file}`);
-      } else if (upload !== undefined && writes.no > upload.no) {
-        flag(writes.no, 'the digests must be recorded before the artifact is uploaded');
-      }
-    }
-  }
-  for (const [name, tooLate] of Object.entries(ARTIFACT_CONSUMERS)) {
-    const job = jobs.find((j) => j.name === name);
-    if (job === undefined) continue;
-    if (!listValue(job, 'needs').includes('build')) flag(job.line, `job '${name}' must need build (it checks the artifact against the build job's digests)`);
-    const download = job.lines.find((l) => /uses:\s*actions\/download-artifact@/.test(l.text));
-    const check = job.lines.find((l) => l.inBlock && l.text === DIGEST_CHECK && (download === undefined || l.no > download.no));
-    if (check === undefined) {
-      flag(job.line, `job '${name}' must run '${DIGEST_CHECK}' after it downloads the artifact`);
-      continue;
-    }
-    const late = job.lines.find((l) => l.no > (download?.no ?? 0) && tooLate.test(l.text));
-    if (late !== undefined && late.no < check.no) flag(late.no, `job '${name}' must check the artifact digests before it uses the artifact`);
-    for (const [env, output] of Object.entries(DIGEST_ENV)) {
-      const want = `${env}: \${{ needs.build.outputs.${output} }}`;
-      const line = job.lines.find((l) => !l.inBlock && l.text === want);
-      if (line === undefined || line.no > check.no || (download !== undefined && line.no < download.no)) {
-        flag(job.line, `job '${name}' must pass ${want} to its digest check step`);
-      }
-    }
-  }
-}
-
 /** The exact condition of the undo step: the same in both environments since OD-40 (one string, so they cannot drift). */
 const UNDO_IF = "if: failure() && steps.deploy.outcome == 'success' && steps.site_smoke.outcome == 'failure'";
 export const ROLLBACK_IF = { staging: UNDO_IF, production: UNDO_IF } as const;
@@ -616,116 +518,6 @@ function checkSmokeCredentials(jobs: readonly Job[], add: AddFinding): void {
       }
     }
   }
-}
-
-/** Lines safety-review.yml must contain, in this order (each a whole line, `- ` prefix ignored). */
-export const SAFETY_REVIEW_LINES: readonly string[] = [
-  'ref: ${{ github.event.pull_request.base.sha }}',
-  'gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" --paginate --slurp > "$RUNNER_TEMP/reviews.json"',
-  'gh api "repos/$GITHUB_REPOSITORY/collaborators/$login/permission"',
-  // D40: the recorded independent review, read at the head, and the
-  // comparison that binds it to the head tree.
-  'record="docs/safety/reviews/pr-$PR_NUMBER.md"',
-  'gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/$record?ref=$HEAD_SHA" > "$RUNNER_TEMP/review-record.md"',
-  'gh api "repos/$GITHUB_REPOSITORY/compare/$reviewed...$HEAD_SHA" > "$RUNNER_TEMP/review-compare.json"',
-  'node tools/gates/src/review/cli.ts \\',
-  '--permissions "$RUNNER_TEMP/permissions.json" \\',
-  '--pr "$PR_NUMBER" \\',
-  '--record "$RUNNER_TEMP/review-record.md" \\',
-  '--record-compare "$RUNNER_TEMP/review-compare.json"',
-];
-
-/**
- * safety-review.yml: the gate runs from the base commit and is given the
- * reviewers' actual repository permissions and the recorded independent
- * review (D40) (`safety-review-job`). This only checks the file as
- * committed: a pull request can edit this policy as well, so the primary
- * control is GitHub's native branch protection (required status checks, the
- * protected environment, and with a second maintainer required approvals and
- * Code Owner review; docs/ops/branch-protection.md).
- */
-function checkSafetyReviewJob(jobs: readonly Job[], add: AddFinding): void {
-  const job = jobs.find((j) => j.name === 'safety-review');
-  if (job === undefined) {
-    add(1, 'safety-review-job', "safety-review.yml must define the 'safety-review' job");
-    return;
-  }
-  let previous = 0;
-  for (const want of SAFETY_REVIEW_LINES) {
-    const found = job.lines.find((l) => l.no > previous && l.text.replace(/^-\s+/, '').includes(want) && (want.startsWith('ref:') ? l.text.replace(/^-\s+/, '') === want : true));
-    if (found === undefined) add(job.line, 'safety-review-job', `the safety-review job must contain '${want}' after the lines before it`);
-    else previous = found.no;
-  }
-  for (const l of job.lines) {
-    if (!l.inBlock && /^(?:-\s+)?ref:/.test(l.text) && l.text.replace(/^-\s+/, '') !== SAFETY_REVIEW_LINES[0]) {
-      add(l.no, 'safety-review-job', 'the safety-review job may check out only the base commit');
-    }
-  }
-  checkSafetyReviewShape(job, add);
-}
-
-/** The whole run block of the safety-review gate step, line for line. */
-export const SAFETY_REVIEW_GATE_BLOCK: readonly string[] = [
-  'node tools/gates/src/review/cli.ts \\',
-  '--files "$RUNNER_TEMP/files.json" \\',
-  '--reviews "$RUNNER_TEMP/reviews.json" \\',
-  '--permissions "$RUNNER_TEMP/permissions.json" \\',
-  '--body-file "$RUNNER_TEMP/body.md" \\',
-  '--author "$PR_AUTHOR" \\',
-  '--head-sha "$HEAD_SHA" \\',
-  '--pr "$PR_NUMBER" \\',
-  '--record "$RUNNER_TEMP/review-record.md" \\',
-  '--record-compare "$RUNNER_TEMP/review-compare.json"',
-];
-
-/** The number of steps in the safety-review job (checkout, node, three fetches, the gate). */
-export const SAFETY_REVIEW_STEP_COUNT = 6;
-
-/**
- * Keeping the required lines is not enough: `|| true` on the gate, an
- * `exit 0` before it, an `if:` on the job or a step, a custom `shell:`, a
- * step that fabricates the API answers, or NODE_OPTIONS / $GITHUB_ENV /
- * $GITHUB_PATH steering `node` would all leave them in place and pass. So
- * the gate step is the last step and its run block is exactly
- * SAFETY_REVIEW_GATE_BLOCK, the job has exactly SAFETY_REVIEW_STEP_COUNT
- * steps, and none of those escapes appears anywhere in the job (D40: with
- * zero required approvals, this rule is what a PR weakening its own
- * enforcement trips first). Still a consistency check: the fetch steps'
- * other lines are not pinned, and a PR can edit this policy too.
- */
-function checkSafetyReviewShape(job: Job, add: AddFinding): void {
-  const flag = (line: number, message: string): void => add(line, 'safety-review-job', message);
-  for (const l of job.lines) {
-    if (!l.inBlock && /^(?:-\s+)?if:/.test(l.text)) flag(l.no, 'the safety-review job and its steps may not have an if: (the gate must always run)');
-    if (!l.inBlock && /^(?:-\s+)?shell:/.test(l.text)) flag(l.no, 'the safety-review job may not set a shell: (it could neutralise the gate)');
-    if (/\bNODE_OPTIONS\b|\bGITHUB_ENV\b|\bGITHUB_PATH\b/.test(l.text)) {
-      flag(l.no, 'the safety-review job may not use NODE_OPTIONS, $GITHUB_ENV or $GITHUB_PATH (they can change what the gate runs)');
-    }
-  }
-  const stepsAt = job.lines.findIndex((l) => !l.inBlock && l.indent === 4 && l.text === 'steps:');
-  const steps = stepsAt === -1 ? [] : job.lines.slice(stepsAt + 1).filter((l) => !l.inBlock && l.indent === 6 && l.text.startsWith('-'));
-  if (steps.length !== SAFETY_REVIEW_STEP_COUNT) {
-    flag(job.line, `the safety-review job must have exactly ${SAFETY_REVIEW_STEP_COUNT} steps (found ${steps.length}); a new step changes this policy too`);
-  }
-  const gateLine = job.lines.findIndex((l) => l.inBlock && l.blockKey === 'run' && l.text === SAFETY_REVIEW_GATE_BLOCK[0]);
-  if (gateLine === -1) {
-    flag(job.line, `the safety-review gate must run as a 'run: |' block starting '${SAFETY_REVIEW_GATE_BLOCK[0]}'`);
-    return;
-  }
-  let start = gateLine;
-  while (start > 0 && job.lines[start - 1]?.inBlock === true) start--;
-  let end = gateLine;
-  while (end + 1 < job.lines.length && job.lines[end + 1]?.inBlock === true) end++;
-  const block = job.lines.slice(start, end + 1);
-  while (block.length > 0 && block.at(-1)?.text === '') block.pop();
-  const texts = block.map((l) => l.text);
-  if (texts.length !== SAFETY_REVIEW_GATE_BLOCK.length || texts.some((t, i) => t !== SAFETY_REVIEW_GATE_BLOCK[i])) {
-    flag(job.lines[gateLine]?.no ?? job.line, 'the safety-review gate step must run exactly the gate command and its arguments, nothing before, after or appended');
-  }
-  const opener = job.lines[start - 1];
-  if (opener === undefined || opener.text.replace(/^-\s+/, '') !== 'run: |') flag(opener?.no ?? job.line, "the safety-review gate must be a 'run: |' block");
-  const after = job.lines.slice(end + 1).find((l) => l.text !== '');
-  if (after !== undefined) flag(after.no, 'the safety-review gate must be the last step of the job');
 }
 
 /** Fail closed on the mutation gate, cache scope and full-run triggers. */
