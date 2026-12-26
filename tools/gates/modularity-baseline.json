@@ -99,10 +99,6 @@
       "complexity $/FunctionDeclaration:PreviewPanel#1": 104,
       "max-lines-per-function $/FunctionDeclaration:PreviewPanel#1": 126
     },
-    "apps/web/src/preview/PreviewView.ts": {
-      "complexity $/FunctionDeclaration:PreviewView#1": 23,
-      "max-lines-per-function $/FunctionDeclaration:PreviewView#1": 120
-    },
     "apps/web/src/preview/SceneKey.ts": {
       "complexity $/FunctionDeclaration:SceneKey#1": 24
     },
