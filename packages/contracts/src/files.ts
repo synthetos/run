@@ -16,6 +16,8 @@ export interface StoredFile {
   readonly createdAt: number;
 }
 
+export type FileQuery = { readonly sha256: string } | { readonly after: Pick<StoredFile, 'createdAt' | 'sha256'> };
+
 export type FileError =
   /** The digest, size or actor did not pass the shape checks. */
   | 'invalid'
@@ -41,7 +43,7 @@ export interface RunFilesBinding {
   /** Stores `body` as `sha256` for the account; the bucket itself refuses bytes whose digest differs. Idempotent. */
   putFile(actor: RecordActor, sha256: string, size: number, body: ByteStream): Promise<FileResult>;
   getFile(actor: RecordActor, sha256: string): Promise<FileBodyResult>;
-  listFiles(actor: RecordActor): Promise<readonly StoredFile[]>;
+  listFiles(actor: RecordActor, query?: FileQuery): Promise<readonly StoredFile[]>;
   /** Removes a file no project of the account names any more and releases its bytes. */
   deleteFile(actor: RecordActor, sha256: string): Promise<FileResult>;
 }

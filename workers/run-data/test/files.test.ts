@@ -242,3 +242,17 @@ describe('account files: recovery', () => {
     sql.close();
   });
 });
+
+it('pages tied timestamps by digest and finds remote-only metadata beyond the first page', async () => {
+  const { sql, store } = setup();
+  sql.exec(`INSERT INTO account_storage(user_id,limit_bytes) VALUES('usr_alice',2000);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<1001)
+    INSERT INTO files SELECT 'usr_alice',printf('%064x',i),1,'ready',printf('%032x',i),7,'alice' FROM ids;`);
+  const first = await store.listFiles(a);
+  expect(first).toHaveLength(1000);
+  const last = { sha256: (1001).toString(16).padStart(64, '0'), size: 1, createdAt: 7 };
+  expect(await store.listFiles(a, { after: first[999]! })).toEqual([last]);
+  expect(await store.listFiles(a, { sha256: last.sha256 })).toEqual([last]);
+  expect(await store.listFiles(b, { sha256: last.sha256 })).toEqual([]);
+  sql.close();
+});

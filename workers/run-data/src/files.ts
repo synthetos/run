@@ -1,4 +1,4 @@
-import { ACCOUNT_STORAGE_BYTES, FILE_MAX_BYTES, type FileBodyResult, type FileError, type FileResult, type RecordActor, type StoredFile } from '@synthetos/contracts';
+import { ACCOUNT_STORAGE_BYTES, FILE_MAX_BYTES, type FileQuery, type FileBodyResult, type FileError, type FileResult, type RecordActor, type StoredFile } from '@synthetos/contracts';
 import type { Bucket } from './bucket.ts';
 import type { Database } from './database.ts';
 
@@ -40,9 +40,16 @@ export class FileStore {
   readonly #now: () => number;
   constructor(db: Database, bucket: Bucket, now: () => number = Date.now) { this.#db = db; this.#bucket = bucket; this.#now = now; }
 
-  async listFiles(actor: RecordActor): Promise<readonly StoredFile[]> {
+  async listFiles(actor: RecordActor, query?: FileQuery): Promise<readonly StoredFile[]> {
     if (!actorOk(actor)) return [];
-    const rows = await this.#db.prepare(`${ROW} AND state='ready' ORDER BY created_at,sha256 LIMIT 1000`).bind(actor.userId).all<Row>();
+    if (query && 'sha256' in query) {
+      if (!SHA256.test(query.sha256)) return [];
+      const row = await this.#row(actor, query.sha256);
+      return row?.state === 'ready' ? [file(row)] : [];
+    }
+    const after = query?.after;
+    const rows = await this.#db.prepare(`${ROW} AND state='ready' AND (created_at,sha256)>(?2,?3)
+      ORDER BY created_at,sha256 LIMIT 1000`).bind(actor.userId, after?.createdAt ?? -1, after?.sha256 ?? '').all<Row>();
     return rows.results.map(file);
   }
 

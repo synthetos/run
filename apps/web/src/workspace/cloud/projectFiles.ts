@@ -36,7 +36,8 @@ export async function uploadProjectFiles(project: Project, access: ProjectFileAc
     check(access, signal);
     // A remote, unchanged reference already has bytes in the account. Never download it to re-upload it.
     if (blob === null) {
-      const remote = await access.files.list(signal);
+      if (file.hash === undefined) throw new FilesError(422, `${file.name}: the remote file has no hash`);
+      const remote = await access.files.list(signal, file.hash);
       check(access, signal);
       if (remote.some(f => f.sha256 === file.hash && f.size === file.size)) { available = false; continue; }
       throw new FilesError(422, `${file.name}: the browser copy is missing or does not match`);

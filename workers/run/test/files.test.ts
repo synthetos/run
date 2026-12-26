@@ -103,3 +103,22 @@ it.each(['staging', 'production'] as const)('%s permits typed binary files but r
     data.deleteFile = async () => ({ ok: false, error: 'busy' });
     expect((await route(request(`/${HASH}`, 'DELETE'), env)).status).toBe(409);
   });
+
+it('pages the signed-in inventory and accepts only a single cursor or digest', async () => {
+  const { origin, env, data } = accountEnv('production');
+  const request = requestFor(origin);
+  const item = { sha256: HASH, size: 1, createdAt: 7 };
+  data.listFiles = async (actor, query) => {
+    expect(actor.userId).toBe('usr_alice');
+    if (!query) return Array(1000).fill(item);
+    if ('sha256' in query) { expect(query.sha256).toBe(HASH); return [item]; }
+    expect(query.after).toEqual({ createdAt: 7, sha256: HASH });
+    return [];
+  };
+  expect(await (await route(request(''), env)).json()).toMatchObject({ next: '7.' + HASH });
+  expect(await (await route(request('?after=7.' + HASH), env)).json()).toEqual({ files: [] });
+  expect(await (await route(request('?sha256=' + HASH), env)).json()).toEqual({ files: [item] });
+  for (const invalid of ['?after=-1.' + HASH, '?after=7.x', '?sha256=x', '?sha256=' + HASH + '&sha256=' + HASH, '?other=1']) {
+    expect((await route(request(invalid), env)).status).toBe(400);
+  }
+});

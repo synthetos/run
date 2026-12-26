@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readProject } from '@synthetos/library';
-import { FilesError } from '../src/cloud/filesClient.ts';
+import { FilesError, filesClient } from '../src/cloud/filesClient.ts';
 import { ProjectStore } from '../src/projects/store.ts';
 import { projectStore } from '../src/projects/browserStore.ts';
 import { sha256Hex } from '../src/projects/image.ts';
@@ -111,4 +111,24 @@ it.each(['switch', 'sign out'])('does not publish a stopped account edit after %
   expect(await raw.get('projects', 'account/alice/project.one')).toMatchObject({ name: 'Delayed edit' });
   expect(await raw.get('projects', 'account/bob/project.one')).toBeUndefined();
   first.stop(); expect(profiles.value.value[0]?.name).toBe(expected);
+});
+
+it('pages 1,001 tied files but checks a remote-only project image directly by digest', async () => {
+  const files = Array.from({ length: 1001 }, (_, i) => ({ sha256: i.toString(16).padStart(64, '0'), size: 1, createdAt: 7 }));
+  const last = files[1000]!;
+  const next = '7.' + files[999]!.sha256;
+  const paths: string[] = [];
+  const client = filesClient(async path => {
+    paths.push(path);
+    if (path === '/api/files') return Response.json({ files: files.slice(0, 1000), next });
+    return Response.json({ files: [last] });
+  });
+  const signal = new AbortController().signal;
+  expect(await client.list(signal)).toEqual(files);
+  expect(paths.splice(0)).toEqual(['/api/files', '/api/files?after=' + next]);
+  const image = { id: 'i', name: 'photo.webp', size: 1, width: 1, height: 1, addedAt: at, hash: last.sha256 };
+  const access = { records: projectContext().records, files: client, active: () => true, allowed: () => true };
+  // A remote-only image allows publication without marking it downloaded locally.
+  expect(await uploadProjectFiles({ ...project(), images: [image] }, access, signal)).toBe(false);
+  expect(paths).toEqual(['/api/files?sha256=' + last.sha256]);
 });
