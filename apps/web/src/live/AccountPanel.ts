@@ -42,7 +42,7 @@ export function AccountPanel({ state, live, onSignOut }: AccountPanelProps): Com
       h('p', { 'data-account': 'signed-out' }, SIGNED_OUT),
       live
         ? h('button', { type: 'button', class: 'small', 'data-action': 'sign-in', disabled: true, title: SIGN_IN_WHILE_LIVE }, 'Sign in')
-        : h('a', { class: 'button small', href: signInHref('/'), 'data-action': 'sign-in' }, 'Sign in'),
+        : h('a', { class: 'button small', href: signInHref(typeof location === 'undefined' ? '/' : location.pathname), 'data-action': 'sign-in' }, 'Sign in'),
     ];
   } else body = h('p', { class: 'fine', 'data-account': state.status === 'unavailable' ? 'unavailable' : 'not-offered' }, state.status === 'unavailable' ? UNAVAILABLE : NOT_OFFERED);
   return h(

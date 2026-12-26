@@ -3,7 +3,7 @@
  * refused while LIVE (T-S58), the Account panel, and production's "coming soon" notice with a beta sign-in link
  * (owner, 2026-11-09: staging first, only the owner's GitHub account for now).
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { fetchAccount, postSignOut } from '../src/cloud/account.ts';
 import { accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
@@ -112,6 +112,16 @@ describe('the Account panel (Preferences)', () => {
     const live = panel(signedIn, true);
     expect(all(live, byAttr('data-action', 'sign-out'))[0]?.props['disabled']).toBe(true);
     expect(text(live)).toContain(SIGN_OUT_WHILE_LIVE);
+  });
+
+  it('signs back in at the current path without forwarding query or fragment', () => {
+    vi.stubGlobal('location', { pathname: '/library', search: '?name=value', hash: '#private' });
+    try {
+      const offered = panel({ status: 'signed-out', display: null, signIn: true, message: null });
+      expect(all(offered, byAttr('data-action', 'sign-in'))[0]?.props['href']).toBe('/auth/login?return_to=%2Flibrary');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('T-S58: a connected signed-out page cannot navigate into sign-in', () => {
