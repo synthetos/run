@@ -65,3 +65,14 @@ describe('SignInGate', () => {
     expect(all(el, byAttr('role', 'dialog'))).toHaveLength(0);
   });
 });
+
+it('keeps the logout warning visible when the sign-in gate covers the account menu', () => {
+  const previous = accountState.value;
+  try {
+    accountState.value = { status: 'signed-out', signIn: true, display: null, message: 'Remote session unconfirmed' };
+    const dialog = one(root(h('div', null, SignInGate())), byAttr('role', 'dialog'));
+    expect(text(one(dialog, byAttr('role', 'alert')))).toBe('Remote session unconfirmed');
+  } finally {
+    accountState.value = previous;
+  }
+});
