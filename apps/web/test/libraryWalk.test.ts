@@ -19,7 +19,7 @@ it('names the action for an empty tool library', () => {
   const previous = toolStore.value.peek();
   try {
     toolStore.value.value = [];
-    expect(renderToString(h(ToolsView, null))).toContain('Choose Add a tool');
+    expect(renderToString(h(ToolsView, null))).toContain('No tools yet. Choose Add a tool.');
   } finally { toolStore.value.value = previous; }
 });
 

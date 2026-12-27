@@ -83,7 +83,7 @@ function inspectorHeader({ view, onSelect, onEdit }: InspectorProps, banned: boo
                 if (id !== null) onSelect(id);
               },
             },
-            'Make my own copy',
+            'Make a copy',
           )
         : null,
       mine ? h('button', { type: 'button', class: 'small', 'data-action': 'edit-material', onClick: () => onEdit(m.id) }, Icon('edit', 14), 'Edit') : null,
@@ -164,7 +164,7 @@ function linksPane(m: Material, tab: MatTab, mine: boolean, setError: ErrorSette
     h(
       'section',
       { class: 'insp' },
-      m.purchase.length === 0 ? (mine ? null : h('p', { class: 'fine' }, 'Copy this material to add links.')) : h('ul', { class: 'purchases' }, m.purchase.map((p, i) => h(PurchaseLine, { p, key: String(i), ...(mine ? { onRemove: () => setError(updateMaterial(m.id, { ...fieldsOf(m), purchase: m.purchase.filter((_, j) => j !== i) })) } : {}) }))),
+      m.purchase.length === 0 ? (mine ? null : h('p', { class: 'fine' }, 'Choose Make a copy to add links.')) : h('ul', { class: 'purchases' }, m.purchase.map((p, i) => h(PurchaseLine, { p, key: String(i), ...(mine ? { onRemove: () => setError(updateMaterial(m.id, { ...fieldsOf(m), purchase: m.purchase.filter((_, j) => j !== i) })) } : {}) }))),
       mine ? h(AddLink, { onAdd: (p) => updateMaterial(m.id, { ...fieldsOf(m), purchase: [...m.purchase, p] }) }) : null,
     ),
   );

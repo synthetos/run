@@ -19,7 +19,7 @@ describe('the account menu', () => {
   it('closed: the button names the state and the badge says where the data lives', () => {
     const closed = menu(signedOut, false, false);
     expect(all(closed, byAttr('id', 'account-menu'))).toHaveLength(0);
-    expect(all(closed, byAttr('class', 'account-button'))[0]?.props['aria-label']).toBe('Account: Not signed in. Changes are kept in this browser.');
+    expect(all(closed, byAttr('class', 'account-button'))[0]?.props['aria-label']).toBe('Account: Not signed in. Saved in this browser');
     expect(all(closed, byAttr('class', 'sync-badge'))[0]?.props['data-sync']).toBe('local');
     expect(all(menu(signedIn, false, false), byAttr('class', 'sync-badge'))[0]?.props['data-sync']).toBe('local');
   });
@@ -59,7 +59,8 @@ describe('the account menu', () => {
   it('signed in: the name, local storage, and Sign out; disabled with the reason while connected', () => {
     const idle = menu(signedIn);
     expect(text(idle)).toContain('Signed in as @ril3y');
-    expect(text(idle)).toContain('Saved in this browser');
+    expect(text(idle)).toContain('Run saves your work in this browser for now. Account sync is coming.');
+    expect(text(idle).match(/this browser/gi)).toHaveLength(1);
     expect(text(idle)).toContain('Sign out of Run');
     expect(text(idle)).toContain('Sign out everywhere');
     expect(text(idle)).toContain('You may still be signed in to Synthetos Accounts.');

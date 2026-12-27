@@ -240,7 +240,7 @@ input, select, textarea {
   font: inherit;
   color: var(--ink);
   background: var(--sheet);
-  border: 1.5px solid var(--field);
+  border: 1.5px solid var(--muted);
   border-radius: 2px;
   padding: 9px 12px;
   width: 100%;

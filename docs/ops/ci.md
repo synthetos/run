@@ -389,9 +389,11 @@ for these identifiers. CI applies RUN_DATA_DB migrations, deploys the attested
 Workflow checks enforce this order, readiness conditions and credential confinement.
 A data migration/deploy failure prevents the site step and cannot roll back an unchanged site.
 Run's existing site-smoke rollback remains; it never deletes data or reverses migrations.
-Signed-out production smoke checks `/api/records/tool` for 401 (bound) or 503 (not yet bound),
-with security headers and no-store. Staging smoke is unchanged. Both hosts enforce session
-and same-origin checks when storage is bound; an absent binding answers 503.
+Production smoke checks signed-out `/api/records/tool` against the binding
+reported by preflight. With the committed production bindings, expect 401
+and `no-store`. A 503 fails that check. The unbound configuration has a
+separate expectation below. This probe tests the service binding. Production
+[browser sync](library-sync.md) remains off.
 
 After site smoke and asset-state upload, CI provisions private backup resources
 and deploys the backup Worker when ready. Its scheduled handler runs the D1

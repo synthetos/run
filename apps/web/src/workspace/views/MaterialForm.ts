@@ -4,7 +4,7 @@ import { DialogWrap } from '../dialogs/DialogWrap.ts';
 import { toolMaterialLabel as toolMaterialName } from '../tools/labels.ts';
 import { PurchaseLine, AddLink } from './PurchaseLinks.ts';
 import { Icon } from '../icons.ts';
-import { TabBar, TabPane } from '../ui.ts';
+import { focusOnMount, TabBar, TabPane } from '../ui.ts';
 import { MATERIAL_FAMILIES, TOOL_MATERIALS, type BehaviourKind, type CoolantNeed, type HardnessScale, type SafetySeverity } from '@synthetos/library';
 import { FAMILIES, type Material, type MaterialFields } from '../library.ts';
 import { cutFormOf, fieldsFromForm, FRAMES, materialFormOf, type CutForm, type MaterialFormState } from './materialFormState.ts';
@@ -43,7 +43,7 @@ function frameEdit(values: readonly string[], index: number, value: string): str
 
 function basicsPane({ f, set, tab }: Pane): ComponentChild {
   const text = (label: string, key: 'name' | 'grade' | 'coolantReason', max: number, placeholder = ''): ComponentChild =>
-    h('label', { class: 'field', key }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', { value: f[key], maxLength: max, placeholder, onInput: (e: Event) => set({ [key]: (e.currentTarget as HTMLInputElement).value } as Partial<MaterialFormState>) })));
+    h('label', { class: 'field', key }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', { ...(key === 'name' ? { ref: focusOnMount } : {}), value: f[key], maxLength: max, placeholder, onInput: (e: Event) => set({ [key]: (e.currentTarget as HTMLInputElement).value } as Partial<MaterialFormState>) })));
   return h(
     TabPane,
     { prefix: 'mform', id: 'basics', current: tab, class: 'tpane form-pane' },
@@ -159,6 +159,16 @@ function stockPane({ f, set, tab }: Pane): ComponentChild {
   );
 }
 
+function cycleMaterialFocus(event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || !(event.currentTarget instanceof HTMLFormElement)) return;
+  const fields = [...event.currentTarget.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')]
+    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
+  const first = fields[0], last = fields.at(-1);
+  if (!first || !last || event.target !== (event.shiftKey ? first : last)) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first).focus();
+}
+
 export function MaterialForm({ initial, onClose, onSave }: { readonly initial: Material | null; readonly onClose: () => void; readonly onSave: (f: MaterialFields) => string | null }): ComponentChild {
   const [f, setF] = useState<MaterialFormState>(() => materialFormOf(initial));
   const [tab, setTab] = useState<FormTab>('basics');
@@ -178,6 +188,7 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
         'data-region': 'material-form',
         // Native submission cannot focus an invalid number in a hidden tab.
         noValidate: true,
+        onKeyDown: cycleMaterialFocus,
         onSubmit: (e: Event) => {
           e.preventDefault();
           const form = e.currentTarget as HTMLFormElement;
@@ -222,7 +233,7 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
       h(
         'div',
         { class: 'dialog-actions' },
-        h('span', { class: 'fine grow' }, 'Numbers you enter are recorded as yours. Kept in this browser.'),
+        h('span', { class: 'fine grow' }, 'Run marks these values as yours.'),
         h('button', { type: 'button', 'data-action': 'cancel-material', onClick: onClose }, 'Cancel'),
         h('button', { type: 'submit', class: 'primary', 'data-action': 'save-material' }, initial === null ? 'Create material' : 'Save changes'),
       ),

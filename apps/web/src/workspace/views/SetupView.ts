@@ -112,7 +112,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
 
 function bedOwner({ job, advanced, behind, machine, machines, bed }: Setup): string {
   if (job.machine === null && machines.length === 0) return 'This draft has its own bed. Choose or create a machine to use its bed.';
-  if (job.machine === null || job.setup.bedFrom === 'own') return 'The draft’s own bed: no machine is chosen. Choose a machine above to plan on its bed.';
+  if (job.machine === null || job.setup.bedFrom === 'own') return 'This draft uses its own bed. Choose a machine to use its bed.';
   if (advanced) {
     const newer = behind ? ` (the machine now has revision ${machine === null ? '?' : bedOf(machine).revision})` : '';
     return `Pinned from ${job.machine.name}, bed revision ${bed.revision}${newer}.`;
@@ -130,7 +130,7 @@ function saveBed({ job, machine, bed, setBedNote, edit, advanced }: Setup): void
   else {
     const m = machineStore.value.value.find((x) => x.id === machine.id) ?? null;
     edit((j) => reviseJob(withMachine(j, m), {}));
-    setBedNote(advanced ? `Saved to ${machine.name} as bed revision ${saved.revision}. Other jobs keep the revision they were planned on.` : `Saved to ${machine.name}. Other jobs keep the bed they were planned on.`);
+    setBedNote(advanced ? `Saved bed revision ${saved.revision} to ${machine.name}. Other jobs keep their current bed.` : `Saved to ${machine.name}. Other jobs keep their current bed.`);
   }
 }
 
@@ -204,7 +204,7 @@ function stockSection(state: Setup): ComponentChild {
     materialField(state),
     mat === null ? null : h(SafetyNotes, { m: mat, compact: true }),
     h('div', { class: 'field-grid' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), 'mm', 1, -10000), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), 'mm', 1, -10000)),
-    h(ContextHelp, { id: 'stock-position-help', label: 'About stock position' }, 'The front-left corner of the stock, measured from the bed’s front-left corner.'),
+    h(ContextHelp, { id: 'stock-position-help', label: 'About stock position' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.'),
   );
 }
 
@@ -255,7 +255,7 @@ function fixtureSection(state: Setup): ComponentChild {
       : [
           h('div', { class: 'fixture-item', key: 'item' }, h(FixtureThumb, { outline: fx.outline, holes: fx.holes }), h('div', null, h('strong', null, fx.name), h('small', null, `${fx.source.hash === SAMPLE_HASH ? 'built in' : fx.source.file} · ${Math.round(Math.max(...fx.outline.map((p) => p[0])))} × ${Math.round(Math.max(...fx.outline.map((p) => p[1])))} mm · ${fx.holes.length} holes`))),
           h('div', { class: 'field-grid three', key: 'dims' }, field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })), field('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) }), 'mm', 1, -10000), field('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }), 'mm', 1, -10000)),
-          h(ContextHelp, { id: 'fixture-position-help', label: 'About fixture position', key: 'help' }, 'The front-left corner of the fixture, measured from the bed’s front-left corner.'),
+          h(ContextHelp, { id: 'fixture-position-help', label: 'About fixture position', key: 'help' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.'),
         ],
     h(
       'label',
@@ -267,7 +267,7 @@ function fixtureSection(state: Setup): ComponentChild {
         onChange: (e: Event) => uploadFixture(e, state),
       }),
       Icon('upload', 22),
-      h('span', null, h('strong', null, 'Add a fixture from DXF or SVG'), h('small', null, 'Outlines and holes become a solid at the height you set. A drawing in a project: Projects → Use in Job.')),
+      h('span', null, h('strong', null, 'Add a fixture from DXF or SVG'), h('small', null, 'Set the height of the solid. For a project drawing, open Projects and choose Use in Job.')),
     ),
     status === '' ? null : h('p', { class: 'fine', 'aria-live': 'polite', 'data-setup': 'upload-status' }, status),
     h(

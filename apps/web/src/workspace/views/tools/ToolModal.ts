@@ -65,7 +65,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
       entry === null || readOnly ? null : h(ToolDelete, { id: entry.tool.id, label: `T${entry.number} · ${toolDisplayName(entry.tool)}`, onDeleted: onClose }),
       h('button', { type: 'button', 'data-action': 'cancel-tool', onClick: onClose }, 'Cancel'),
       cuttingPending ? h('small', { class: 'fine' }, 'Finish or cancel the cutting data row before saving the tool.') : null,
-      preview === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'save-tool', disabled: cuttingPending, onClick: save }, entry === null ? 'Add tool' : 'Save')
+      preview === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'save-tool', disabled: cuttingPending, onClick: save }, entry === null ? 'Add a tool' : 'Save')
         : preview.existing === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'catalog-add', onClick: preview.onAdd }, 'Add to my tools')
           : h('div', { class: 'dialog-discard' }, h('span', { class: 'catalog-owned' }, `In your tools as T${preview.existing.number}`), h('button', { type: 'button', 'data-action': 'catalog-open-tool', onClick: () => preview.onOpen(preview.existing!) }, `Open T${preview.existing.number}`))),
   ));

@@ -97,14 +97,21 @@ scratch restore, exact row comparison and file copy with byte verification.
 It tests whole-archive fidelity. It cannot certify a selective restore,
 live bindings or actual backup coverage.
 
+Use the [local consistency checker](../../tools/backups/check-account-data.md)
+with synthetic fixtures only. Run `node --test tools/backups/test/check-account-data.test.mjs`
+from the repository root. It checks revision chains, active project links,
+quota totals and possible cross-account references. Supply a matching key
+manifest to compare object keys with file rows. Without it, `objectsChecked`
+is false. Even a complete key list cannot verify file bytes.
+
 ## Remaining gaps
 
 1. No protected staging job captures a reference or restores one subject into
    an isolated preview. No supported per-account merge into a live database exists.
 2. D1 and R2 have no common snapshot. The 4 MiB estimated row threshold can
    force paged reads. SQL above 16 MiB fails. Measure headroom and file lag.
-3. No automated reconciliation covers every project reference, token and
-   object or proves cross-account isolation after recovery.
+3. The local checker has no protected restore integration. Verify recovered
+   bytes and account isolation separately in the staging drill.
 4. Rehearse stopping writes from old tabs and reconciling newer edits and
    pending queues before any live cutover. A successful clone alone cannot
    settle conflicts or recover unsynced work.
