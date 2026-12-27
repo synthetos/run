@@ -4,6 +4,7 @@
  * labelled "Board settings" and saved ones "Last read …", the codes the interpreter emits are the codes the report
  * reads, and a late worker result never replaces a newer file's.
  */
+import process from 'node:process';
 import { describe, expect, it } from 'vitest';
 import { EVENT, EVENT_FLAG } from '@synthetos/gcode';
 import { TAPE_FLAG, TAPE_KIND, analyzeProgram, type ProgramTape } from '@synthetos/advisor';
@@ -250,8 +251,16 @@ describe('freshness', () => {
   });
 });
 
+// The report runs synchronously. Measure this thread's work, excluding time
+// another suite has the CPU. Node 22.18 lacks this clock, so retain wall time there.
+function reportClockMs(): number {
+  if (typeof process.threadCpuUsage !== 'function') return performance.now();
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
+
 describe('performance', () => {
-  it('the report on a million-move tape takes well under a second, off the machine worker (it runs in the G-code worker)', { timeout: 60_000 }, () => {
+  it('the report on a million-move tape stays within the 1500 ms CPU budget in the G-code worker', { timeout: 60_000 }, () => {
     const n = 1_000_000;
     const t: ProgramTape = { count: n, kinds: new Uint8Array(n), flags: new Uint8Array(n), sent: new Uint32Array(n), source: new Uint32Array(n), lengthMm: new Float64Array(n), delta: new Float64Array(n * 3), feed: new Float64Array(n).fill(3000), spindle: new Float64Array(n), tool: new Int32Array(n), seconds: new Float64Array(n), arcIndex: new Int32Array(n).fill(-1), arcs: new Float64Array(0) };
     for (let i = 0; i < n; i++) {
@@ -260,15 +269,12 @@ describe('performance', () => {
       t.lengthMm[i] = i % 100 < 50 ? 0.2 : 5;
       t.delta[i * 3] = t.lengthMm[i] as number;
     }
-    // Allow time for all four runs on CI; the measured 1500 ms budget stays unchanged.
-    // Warm up, then take the best of three: host pre-emption on a busy Mac can inflate
-    // wall time. The unchanged limit still rejects a slowdown present in every run.
     analyzeProgram(t);
     const times: number[] = [];
     for (let attempt = 0; attempt < 3; attempt++) {
-      const started = performance.now();
+      const started = reportClockMs();
       const r = analyzeProgram(t);
-      times.push(performance.now() - started);
+      times.push(reportClockMs() - started);
       expect(r.feedSeconds.value).not.toBeNull();
     }
     expect(Math.min(...times)).toBeLessThan(1500);
