@@ -1,3 +1,5 @@
+import { installBrowserWork } from './browserWork.ts';
+import { browserWorkRows } from './browserWorkRows.ts';
 import { queueSeedCleanup } from './seedCleanup.ts';
 import { signal } from '@preact/signals';
 import { type RecordsClient } from '../../cloud/recordsClient.ts';
@@ -30,7 +32,7 @@ import { connectSetup } from './setupSync.ts';
 
 /**
  * Owns one account lifetime; stopping restores the browser-only stores. A signed-in page reads and writes account
- * records only: what was in this browser before is never uploaded (spec §5.5).
+ * records only: browser originals are copied only on explicit request.
  */
 export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): void } {
   const cache = readCache(options.storage, options.subject);
@@ -57,7 +59,9 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const projects = options.projects === undefined ? undefined : startProjectSync({ subject: options.subject, context: options.projects, cache, allowed: options.allowed, persist, change, notice });
   // The setup wizard's record (setupSync.ts): shown with the rest; the runner's change means the account was read.
   const setup = connectSetup(cache, { persist, change });
-  const detach = () => { for (const b of bindings) b.disconnect(); setup.stop(); };
+  const uninstall = installBrowserWork({ ...options, cache, persist, change,
+    rows: () => browserWorkRows(bindings, projects?.local() ?? [], cache) });
+  const detach = () => { uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };
   const runner = syncRunner({ ...options, cache, hooks: { persist, change: () => { show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
     ...(projects ? { cleanup: projects.cleanup } : {}), unavailable(code) {
       offline = true;
