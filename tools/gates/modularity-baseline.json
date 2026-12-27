@@ -237,11 +237,6 @@
     "apps/web/src/workspace/settings/pending.ts": {
       "complexity $/FunctionDeclaration:settingsWriteBlocked#1": 19
     },
-    "apps/web/src/workspace/status.ts": {
-      "complexity $/FunctionDeclaration:boardLabel#1": 16,
-      "complexity $/FunctionDeclaration:spindleText#1": 17,
-      "complexity $/FunctionDeclaration:stripStatus#1": 63
-    },
     "apps/web/src/workspace/toolDrawing/ToolDrawing.ts": {
       "complexity $/FunctionDeclaration:DimLine#1": 16
     },
