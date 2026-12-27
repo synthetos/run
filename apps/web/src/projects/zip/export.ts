@@ -26,10 +26,11 @@ async function bytes(store: ProjectStore, project: Project, options: ExportOptio
   }
   return { project: { ...project, images }, sources };
 }
-export async function exportProjectZip(store: ProjectStore, id: string, options: ExportOptions = {}): Promise<Blob> {
+export async function exportProjectZip(store: ProjectStore, id: string, options: ExportOptions = {}, expected?: Project): Promise<Blob> {
   const found = await store.exportRecord(id);
   if (!found) throw new Error('That project no longer exists.');
   const project = projectManifest(found);
+  if (expected && JSON.stringify(project) !== JSON.stringify(expected)) throw new Error('Projects changed. Reload and download again.');
   for (const file of [...project.files, ...project.images]) {
     if (await store.blob(file.id) !== null) continue;
     if (options.download) {

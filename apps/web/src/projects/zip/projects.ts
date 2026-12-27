@@ -22,15 +22,19 @@ export async function exportProjects(store: ProjectStore, options: ExportOptions
   if (manifest.size > MAX_MANIFEST) throw new Error('The project index is too large.');
   async function* sources(): AsyncGenerator<ZipSource> {
     yield { name: 'index.json', blob: manifest };
-    for (const row of index) {
+    for (const [i, row] of index.entries()) {
       checkScope(options);
-      const blob = await exportProjectZip(store, row.id, options);
+      const blob = await exportProjectZip(store, row.id, options, projects[i]);
       yield { name: row.file, blob };
     }
   }
   const result = await writeZip(sources(), 'bundle');
+  // Another tab can change IndexedDB without changing this tab's list.
+  const stored = await store.storedProjects();
   checkScope(options);
-  if (JSON.stringify(projects) !== JSON.stringify(store.list)) throw new Error('Projects changed. Download again.');
+  const snapshot = new Map(projects.map(p => [p.id, JSON.stringify(p)]));
+  if (stored.length !== snapshot.size || stored.some(p => snapshot.get(p.id) !== JSON.stringify(p)) ||
+      JSON.stringify(projects) !== JSON.stringify(store.list)) throw new Error('Projects changed. Reload and download again.');
   return result;
 }
 
