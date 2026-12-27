@@ -56,6 +56,9 @@ test('Chrome parses the manifest without errors and reports no installability er
 test('nothing depends on display-mode, so an installed window shows the same safety bar and version chip', async ({ page }) => {
   await page.goto('/');
   await ready(page);
+  for (const region of ['safety-bar', 'machine-strip']) {
+    await expect(page.locator(`[data-region="${region}"]`)).toHaveCount(1);
+  }
   const dependsOnDisplayMode = await page.evaluate(async () => {
     const rules: string[] = [];
     const walk = (list: CSSRuleList): void => {
