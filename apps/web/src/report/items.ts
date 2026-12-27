@@ -16,9 +16,9 @@ export type ItemId = 'environment' | 'board' | 'event' | 'transcript' | 'setting
 export type GcodeScope = 'excerpt' | 'whole';
 
 export const GCODE_CONSENT = Object.freeze({
-  question: 'Upload the whole G-code file to this issue? Issues are public: anyone can read and download it.',
-  whole: 'Upload the whole file',
-  excerpt: 'Only 25 lines around the problem',
+  question: 'Include the whole file in the ZIP? Anyone you share it with can read it.',
+  whole: 'Include the whole file',
+  excerpt: 'Cancel',
 });
 
 /** The scope a report starts with. Never remembered between reports. */
@@ -121,7 +121,7 @@ export function reportItems(input: ItemsInput): readonly ReportItem[] {
     {
       id: 'transcript',
       title: 'Recent transcript',
-      description: `The last ${transcript === null ? 200 : Math.min(200, transcript.lines)} lines run sent and received. The board id becomes 0X0000-XXX.`,
+      description: `The last ${transcript === null ? 200 : Math.min(200, transcript.lines)} lines run sent and received. May include G-code. The board id becomes 0X0000-XXX.`,
       available: transcript !== null && transcript.lines > 0,
       missing: 'There is no transcript: no board has been connected on this page.',
       defaultOn: transcript !== null && transcript.lines > 0,
@@ -171,8 +171,13 @@ export function composedItems(items: readonly ReportItem[], included: Readonly<P
 }
 
 /** Which items start ticked. */
-export function defaultIncluded(items: readonly ReportItem[]): Partial<Record<ItemId, boolean>> {
+export function defaultIncluded(items: readonly ReportItem[], destination: 'github' | 'forum'): Partial<Record<ItemId, boolean>> {
   const out: Partial<Record<ItemId, boolean>> = {};
   for (const i of items) out[i.id] = i.available && i.defaultOn;
+  // A transcript can contain transmitted program lines even without a loaded file.
+  if (destination === 'github') {
+    out.gcode = false;
+    out.transcript = false;
+  }
   return out;
 }

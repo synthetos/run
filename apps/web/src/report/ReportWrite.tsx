@@ -18,7 +18,7 @@ function ItemRow({ item, on, onToggle, children }: { readonly item: ReportItem; 
       ? h(
           'details',
           { class: 'report-preview' },
-          h('summary', null, on ? 'Preview: exactly what is posted' : 'Preview (not included)'),
+          h('summary', null, on ? 'Preview' : 'Preview (not included)'),
           h('pre', { 'data-report-preview': item.id }, item.text),
         )
       : null,
@@ -35,6 +35,7 @@ interface Field {
 
 type Choices = Partial<Record<ItemId, boolean>>;
 interface WriteProps {
+  readonly github: boolean;
   readonly first: RefObject<HTMLElement | null>;
   readonly summary: ReportSummary;
   readonly setSummary: (next: ReportSummary) => void;
@@ -50,6 +51,7 @@ interface WriteProps {
 
 export function reportWrite(props: WriteProps): ComponentChild {
   const { first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking } = props;
+  const githubFile = props.github && facts !== null;
   const field = ({ key, label, hint, rows, required }: Field): ComponentChild =>
     h(
       'div',
@@ -76,11 +78,14 @@ export function reportWrite(props: WriteProps): ComponentChild {
       'div',
       { class: 'report-collected' },
       h('h3', { class: 'tan-label' }, 'What’s included'),
-      h('p', { class: 'fine' }, 'Issues are public. Each item is shown exactly as it would be posted; untick anything you would rather keep.'),
+      h('p', { class: 'fine' }, props.github
+        ? 'Opening the link sends the report to GitHub before you post. Posted issues are public.'
+        : 'Check the items to copy into your forum post.'),
       h(
         'ul',
         { class: 'report-items' },
-        items.map((item) =>
+        githubFile ? githubChoice(props, facts) : null,
+        items.filter(item => !githubFile || item.id !== 'gcode').map((item) =>
           h(
             ItemRow,
             { key: item.id, item, on: included[item.id] === true, onToggle: (v: boolean) => setChosen({ ...chosen, [item.id]: v }) },
@@ -102,6 +107,38 @@ export function reportWrite(props: WriteProps): ComponentChild {
               : null,
           ),
         ),
+      ),
+    ),
+  );
+}
+
+function githubChoice(props: WriteProps, facts: GcodeFacts): ComponentChild {
+  const { excerpt, name } = facts;
+  const on = props.included.gcode === true;
+  const choose = (include: boolean): void => {
+    props.setChosen({ ...props.chosen, gcode: include });
+    props.setScope('excerpt');
+  };
+  const option = (value: 'omit' | GcodeScope, label: string, onChange: () => void): ComponentChild =>
+    h('label', { class: 'pick' }, h('input', {
+      type: 'radio', name: 'report-scope', value, checked: value === 'omit' ? !on : on && props.scope === value,
+      'data-report': `scope-${value}`, onChange,
+    }), label);
+  const count = Math.max(0, excerpt.to - excerpt.from + 1);
+  return h('li', { class: `report-item github-file${on ? ' is-on' : ''}`, 'data-report-item': 'gcode' },
+    h('strong', null, 'G-code'),
+    h('div', { class: 'scope-pick', role: 'radiogroup', 'aria-label': 'How much G-code' },
+      option('omit', 'Leave the G-code out', () => choose(false)),
+      option('excerpt', 'Include excerpt', () => choose(true)),
+      option('whole', 'Excerpt + full file in ZIP', () => props.setAsking(true)),
+    ),
+    h('div', { class: 'report-preview' },
+      h('p', null, 'Excerpt from ', h('code', { 'data-report': 'file-name' }, name), ` · ${count} of ${excerpt.total} lines`),
+      h('pre', { 'data-report': 'first-lines' }, excerpt.text.split('\n', 3).join('\n')),
+      h('details', { class: 'report-preview' },
+        h('summary', null, 'Review excerpt and comments'),
+        h('pre', { 'data-report-preview': 'gcode' }, excerpt.text),
+        facts.comments.length ? h('pre', { 'data-report': 'comments' }, facts.comments.join('\n')) : null,
       ),
     ),
   );
