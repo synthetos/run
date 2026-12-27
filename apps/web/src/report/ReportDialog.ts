@@ -28,9 +28,11 @@ import { currentFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { copyText } from './clipboard.ts';
 import { issueLink, reportMarkdown, type ReportSummary } from './compose.ts';
-import { composedItems, DEFAULT_GCODE_SCOPE, defaultIncluded, GCODE_CONSENT, gcodeFacts, reportItems, type GcodeScope, type ItemId, type ReportItem } from './items.ts';
+import { composedItems, DEFAULT_GCODE_SCOPE, defaultIncluded, GCODE_CONSENT, gcodeFacts, reportItems, type GcodeScope, type ItemId } from './items.ts';
 import { closeReport, reportRequest, type ReportKind, type ReportRequest } from './state.ts';
-import { firmwareTarget, forumUrl, REPORT_TARGETS, type ReportTargetId } from './targets.ts';
+import { reportWrite } from './ReportWrite.ts';
+import { destinationText, reportTriage, targetFor } from './ReportTriage.ts';
+import { firmwareTarget, forumUrl, REPORT_TARGETS } from './targets.ts';
 import { makeZip } from './zip.ts';
 
 export interface ReportDialogProps {
@@ -38,30 +40,6 @@ export interface ReportDialogProps {
   readonly model: WorkspaceModel | null;
   /** The view the report was started from (for the environment item). */
   readonly view: string;
-}
-
-interface KindOption {
-  readonly id: ReportKind;
-  readonly title: string;
-  readonly detail: string;
-}
-
-const KINDS: readonly KindOption[] = [
-  { id: 'run', title: 'run isn’t working right', detail: 'Something in this app: a view, the preview, a check, the connection flow.' },
-  { id: 'firmware', title: 'The firmware did something wrong', detail: 'The controller answered, moved or stopped in a way it should not have.' },
-  { id: 'question', title: 'I have a question, or I’m not sure', detail: 'How to do something, or whether something is a problem at all.' },
-  { id: 'hardware', title: 'A board hardware fault', detail: 'A driver, input or output on the board itself. Symptoms only.' },
-];
-
-function targetFor(kind: ReportKind, firmware: 'tinyg' | 'g2core'): ReportTargetId {
-  if (kind === 'run') return 'run';
-  if (kind === 'firmware') return firmware;
-  return 'forum';
-}
-
-function destinationText(id: ReportTargetId): string {
-  const t = REPORT_TARGETS[id];
-  return t.kind === 'issues' ? `Opens a new issue on ${t.label} (GitHub, public)` : 'Opens a new discussion on the Synthetos forum';
 }
 
 function suggestedTitle(request: ReportRequest, fileName: string | null): string {
@@ -93,29 +71,6 @@ function ConsentDialog({ onWhole, onExcerpt }: { readonly onWhole: () => void; r
         h('button', { type: 'button', class: 'primary', ref: excerpt, 'data-action': 'consent-excerpt', onClick: onExcerpt }, GCODE_CONSENT.excerpt),
       ),
     ),
-  );
-}
-
-function ItemRow({ item, on, onToggle, children }: { readonly item: ReportItem; readonly on: boolean; readonly onToggle: (v: boolean) => void; readonly children?: ComponentChild }): ComponentChild {
-  const id = `report-item-${item.id}`;
-  return h(
-    'li',
-    { class: `report-item${item.available ? '' : ' is-missing'}${on && item.available ? ' is-on' : ''}`, 'data-report-item': item.id },
-    h(
-      'div',
-      { class: 'report-item-head' },
-      h('input', { type: 'checkbox', id, checked: on && item.available, disabled: !item.available, onChange: (e: Event) => onToggle((e.currentTarget as HTMLInputElement).checked) }),
-      h('label', { for: id }, h('strong', null, item.title), h('small', null, item.available ? item.description : item.missing)),
-    ),
-    children,
-    item.available
-      ? h(
-          'details',
-          { class: 'report-preview' },
-          h('summary', null, on ? 'Preview: exactly what is posted' : 'Preview (not included)'),
-          h('pre', { 'data-report-preview': item.id }, item.text),
-        )
-      : null,
   );
 }
 
@@ -184,16 +139,6 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
   const link = target !== null && REPORT_TARGETS[target].kind === 'issues' && ready ? issueLink(target, composeInput) : null;
   const facts = gcodeFacts(file, request.line ?? null, scope, [connectedSnap?.identity?.id]);
 
-  const field = (key: keyof ReportSummary, label: string, hint: string, rows: number, required: boolean): ComponentChild =>
-    h(
-      'div',
-      { class: 'field' },
-      h('label', { for: `report-${key}` }, label, required ? h('span', { class: 'req' }, ' required') : null),
-      rows === 1
-        ? h('input', { id: `report-${key}`, type: 'text', value: summary[key], placeholder: hint, maxLength: 200, ref: key === 'title' ? first : undefined, onInput: (e: Event) => setSummary({ ...summary, [key]: (e.currentTarget as HTMLInputElement).value }) })
-        : h('textarea', { id: `report-${key}`, rows, value: summary[key], placeholder: hint, onInput: (e: Event) => setSummary({ ...summary, [key]: (e.currentTarget as HTMLTextAreaElement).value }) }),
-    );
-
   const download = (): void => {
     const md = reportMarkdown(composeInput);
     const entries = [{ name: 'report.md', data: `${md}\n` }, ...items.filter((i) => i.available && included[i.id] === true && i.file !== null).map((i) => i.file as { name: string; data: string | Uint8Array })];
@@ -205,90 +150,10 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
     setStatus(copyText(document, reportMarkdown(composeInput)) ? 'Report copied as Markdown.' : 'The browser refused to copy. Download the report files instead.');
   };
 
-  const triage = h(
-    'div',
-    { class: 'report-triage' },
-    h('p', { class: 'report-lead' }, 'Pick what fits best. It decides where the report goes; nothing is sent until you open the link.'),
-    h(
-      'div',
-      { class: 'triage-grid', role: 'radiogroup', 'aria-label': 'Kind of problem' },
-      KINDS.map((k, i) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            key: k.id,
-            class: 'triage-card',
-            'aria-checked': kind === k.id ? 'true' : 'false',
-            'data-report-kind': k.id,
-            ref: i === 0 ? first : undefined,
-            onClick: () => setKind(k.id),
-          },
-          h('strong', null, k.title),
-          h('span', null, k.detail),
-          h('small', { class: 'triage-dest' }, k.id === 'firmware' ? (firmwareTarget(dialect) === null ? 'Opens a new issue on synthetos/TinyG or synthetos/g2core' : destinationText(firmwareTarget(dialect) as ReportTargetId)) : k.id === 'hardware' ? 'The forum: hardware repositories are private' : destinationText(targetFor(k.id, firmware))),
-        ),
-      ),
-    ),
-    kind === 'firmware'
-      ? h(
-          'div',
-          { class: 'firmware-pick', role: 'radiogroup', 'aria-label': 'Firmware' },
-          h('span', null, dialect === null ? 'Which firmware?' : `This board runs ${dialect}.`),
-          (['tinyg', 'g2core'] as const).map((f) =>
-            h('label', { key: f, class: 'pick' }, h('input', { type: 'radio', name: 'report-firmware', value: f, checked: firmware === f, onChange: () => setFirmware(f) }), f === 'tinyg' ? 'TinyG' : 'g2core'),
-          ),
-        )
-      : null,
-  );
-
-  const write = h(
-    'div',
-    { class: 'report-write' },
-    h(
-      'div',
-      { class: 'report-words' },
-      h('h3', { class: 'tan-label' }, 'In your words'),
-      field('title', 'Title', 'One line: what went wrong', 1, true),
-      field('happened', 'What happened', 'What you saw, and when', 4, true),
-      field('steps', 'Steps to reproduce', '1. Open …  2. Click …', 3, false),
-      field('expected', 'What you expected', 'What should have happened instead', 2, false),
-    ),
-    h(
-      'div',
-      { class: 'report-collected' },
-      h('h3', { class: 'tan-label' }, 'What’s included'),
-      h('p', { class: 'fine' }, 'Issues are public. Each item is shown exactly as it would be posted; untick anything you would rather keep.'),
-      h(
-        'ul',
-        { class: 'report-items' },
-        items.map((item) =>
-          h(
-            ItemRow,
-            { key: item.id, item, on: included[item.id] === true, onToggle: (v: boolean) => setChosen({ ...chosen, [item.id]: v }) },
-            item.id === 'gcode' && facts !== null
-              ? h(
-                  'div',
-                  { class: 'gcode-facts' },
-                  h('p', { class: 'gcode-name' }, 'File name: ', h('code', { 'data-report': 'file-name' }, facts.name)),
-                  facts.comments.length === 0
-                    ? h('p', { class: 'fine' }, 'No comments in what would be posted.')
-                    : h('div', { class: 'gcode-comments', 'data-report': 'comments' }, h('p', { class: 'fine' }, 'Comments in what would be posted (they can name customers or parts):'), h('ul', null, facts.comments.slice(0, 12).map((c) => h('li', { key: c }, c)))),
-                  h(
-                    'div',
-                    { class: 'scope-pick', role: 'radiogroup', 'aria-label': 'How much G-code' },
-                    h('label', { class: 'pick' }, h('input', { type: 'radio', name: 'report-scope', value: 'excerpt', checked: scope === 'excerpt', 'data-report': 'scope-excerpt', onChange: () => setScope('excerpt') }), '25 lines around the problem'),
-                    h('label', { class: 'pick' }, h('input', { type: 'radio', name: 'report-scope', value: 'whole', checked: scope === 'whole', 'data-report': 'scope-whole', onChange: () => setAsking(true) }), 'The whole file'),
-                  ),
-                )
-              : null,
-          ),
-        ),
-      ),
-    ),
-  );
-
+  const triage = reportTriage({ kind, setKind, firmware, setFirmware, dialect, first });
+  const write = reportWrite({
+    first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking,
+  });
   const isForum = target !== null && REPORT_TARGETS[target].kind === 'forum';
   const actions =
     step === 'triage'
