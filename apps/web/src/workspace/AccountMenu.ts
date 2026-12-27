@@ -7,7 +7,9 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from './icons.ts';
+import { ManageSessions } from '../live/ManageSessions.ts';
 import { accountState, SIGN_OUT_WHILE_LIVE, signInHref, signOut, type AccountState } from '../live/account.ts';
+import { SIGN_OUT_SCOPE } from '../live/accountNotice.ts';
 import { openReport } from '../report/state.ts';
 import { liveNow } from './liveNow.ts';
 import type { WorkspaceModel } from './model.ts';
@@ -21,7 +23,7 @@ export interface AccountMenuProps {
 export const accountMenuProps = (model?: WorkspaceModel): AccountMenuProps => ({ model: model ?? null });
 
 export const SIGN_IN_WHILE_LIVE = 'Disconnect the machine before signing in.';
-export const NOT_OFFERED = 'Signing in is not available on this site yet.';
+export const NOT_OFFERED = 'Sign-in is unavailable on this site. Accounts are invite-only for now.';
 /** The signed-in user's GitHub picture, served same-origin by the run Worker (avatarRoute.ts); the page never talks to GitHub. */
 export const AVATAR_SRC = '/api/avatar';
 
@@ -58,7 +60,7 @@ export interface AccountMenuViewProps {
 
 function entry(p: AccountMenuViewProps): ComponentChild {
   if (p.state.status === 'signed-in') {
-    return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-out', disabled: p.live, title: p.live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: p.onSignOut }, Icon('cloud', 15), 'Sign out');
+    return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-out', disabled: p.live, title: p.live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: p.onSignOut }, Icon('cloud', 15), 'Sign out of Run');
   }
   if (!p.state.signIn) return h('p', { class: 'menu-foot', 'data-account': 'not-offered' }, NOT_OFFERED);
   if (p.live) return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-in', disabled: true, title: SIGN_IN_WHILE_LIVE }, Icon('cloud', 15), 'Sign in');
@@ -88,7 +90,9 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
           { class: 'account-menu', id: 'account-menu', role: 'menu' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), h('small', null, summary.note))),
           syncRow(summary.sync),
+          p.state.status === 'signed-in' ? h(ManageSessions, { live: p.live, menu: true }) : null,
           entry(p),
+          p.state.status === 'signed-in' ? h('p', { class: 'menu-foot' }, SIGN_OUT_SCOPE) : null,
           h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'report-problem', onClick: p.onReport }, Icon('flag', 15), 'Report a problem'),
           p.state.message === null ? null : h('p', { class: 'menu-foot', role: 'alert' }, p.state.message),
         )
@@ -104,7 +108,7 @@ export function AccountMenu(props: AccountMenuProps): ComponentChild {
     open,
     live: isLive(),
     onToggle: () => setOpen((v) => !v),
-    onSignOut: () => { setOpen(false); void signOut(isLive); },
+    onSignOut: () => { void signOut(isLive).then(ok => { if (ok) setOpen(false); }); },
     onReport: () => { setOpen(false); openReport({ origin: 'menu' }); },
   });
 }

@@ -1,12 +1,21 @@
+import type { Page } from '@playwright/test';
 import { expect, guardContext, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 import { stubFirmwareCatalog } from './firmwareCatalogFixture.ts';
 
-for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browser (${theme})`, async ({ page, browser, baseURL }, testInfo) => {
+async function openLocalProjects(page: Page, theme: string): Promise<void> {
   await page.addInitScript(theme => localStorage.setItem('run.theme', theme), theme);
-  await page.route('**/api/session', route => route.fulfill({ json: { account: { subject: 'usr_zip', display: '@zip', canConnect: false }, signIn: true } }));
+  // A mocked account with no records session switches stores during the ZIP round trip.
+  await page.route('**/api/session', route => route.fulfill({ json: { account: null, signIn: false } }));
   await page.goto('/'); await ready(page);
   await page.locator('[data-region="rail"] [data-view="projects"]').click();
+  // The hidden ZIP input exists even while the initial project list is loading.
+  await expect(page.locator('[data-action="project-import"]')).toBeEnabled();
+  await expect(page.locator('[data-project-saved]')).toHaveText('Saved in this browser');
+}
+
+for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browser (${theme})`, async ({ page, browser, baseURL }, testInfo) => {
+  await openLocalProjects(page, theme);
   await page.locator('[data-action="project-new"]').click();
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 24; canvas.height = 24;
@@ -27,10 +36,7 @@ for (const theme of ['light', 'dark']) test(`project zip opens in a fresh browse
   const guard = await guardContext(context, baseURL);
   try {
     const fresh = await context.newPage(); await stubFirmwareCatalog(fresh);
-    await fresh.addInitScript(theme => localStorage.setItem('run.theme', theme), theme);
-    await fresh.route('**/api/session', route => route.fulfill({ json: { account: { subject: 'usr_zip', display: '@zip', canConnect: false }, signIn: true } }));
-    await fresh.goto('/'); await ready(fresh);
-    await fresh.locator('[data-region="rail"] [data-view="projects"]').click();
+    await openLocalProjects(fresh, theme);
     await expect(fresh.locator('[data-project-row]')).toHaveCount(0);
     await fresh.locator('[data-project="zip-input"]').setInputFiles(zip);
     await expect(fresh.locator('[data-project-row="Project 1"]')).toBeVisible();

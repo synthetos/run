@@ -36,7 +36,7 @@ export async function uploadProjectFiles(project: Project, access: ProjectFileAc
     check(access, signal);
     // A remote, unchanged reference already has bytes in the account. Never download it to re-upload it.
     if (blob === null) {
-      if (file.hash === undefined) throw new FilesError(422, `${file.name}: the remote file has no hash`);
+      if (file.hash === undefined) throw new FilesError(422, `${file.name}: Run cannot verify the account copy`);
       const remote = await access.files.list(signal, file.hash);
       check(access, signal);
       if (remote.some(f => f.sha256 === file.hash && f.size === file.size)) { available = false; continue; }
@@ -44,7 +44,7 @@ export async function uploadProjectFiles(project: Project, access: ProjectFileAc
     }
     try { await access.files.put(file.hash!, blob, signal); }
     catch (error) {
-      if (error instanceof FilesError && error.status === 422) throw new FilesError(422, `${file.name}: the account refused these bytes`);
+      if (error instanceof FilesError && error.status === 422) throw new FilesError(422, `${file.name}: the upload did not match the original file`);
       throw error;
     }
   }

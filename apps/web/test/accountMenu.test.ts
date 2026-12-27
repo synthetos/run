@@ -60,6 +60,9 @@ describe('the account menu', () => {
     const idle = menu(signedIn);
     expect(text(idle)).toContain('Signed in as @ril3y');
     expect(text(idle)).toContain('Saved to your account');
+    expect(text(idle)).toContain('Sign out of Run');
+    expect(text(idle)).toContain('Sign out everywhere');
+    expect(text(idle)).toContain('You may still be signed in to Synthetos Accounts.');
     expect(all(idle, byAttr('data-action', 'sign-out'))[0]?.props['disabled']).toBe(false);
     const live = all(menu(signedIn, true), byAttr('data-action', 'sign-out'))[0];
     expect(live?.props['disabled']).toBe(true);

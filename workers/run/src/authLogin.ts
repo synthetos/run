@@ -58,7 +58,7 @@ function parseQuery(url: URL, origin: string): { returnTo: string; sharedCompute
 
 export async function login(request: Request, config: AuthConfig, now: number): Promise<Response> {
   const query = parseQuery(new URL(request.url), config.runOrigin);
-  if (query === null) return authProblem(400, 'This sign-in link is not valid.');
+  if (query === null) return authProblem(400, 'This sign-in link is not valid. Go back to Run and start sign-in again.');
   const store = new AuthStore(config.db);
   // Cloudflare always sets CF-Connecting-IP on a request from the internet. Without it (only a request that did
   // not come through Cloudflare's edge), every such request shares the one 'unknown' bucket: the limit then holds

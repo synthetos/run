@@ -1,5 +1,5 @@
 /**
- * The `/auth/*` routes (ROADMAP A1-06): `GET /auth/login`, `GET /auth/callback` and `POST /auth/logout`.
+ * The `/auth/*` routes (ROADMAP A1-06): `GET /auth/login`, `GET /auth/callback`, `GET /auth/sessions` and `POST /auth/logout`.
  *
  * With sign-in off on this host (authConfig.ts: a missing binding, database or secret, a development Worker, another
  * host), every `/auth/*` path stays the JSON 404 it was before A1. Any other `/auth/*` path, or another method, is a
@@ -15,6 +15,13 @@ function jsonError(status: number, error: string, extra: Record<string, string> 
 }
 
 const ROUTES: Readonly<Record<string, { readonly method: 'GET' | 'POST'; readonly handle: typeof login }>> = {
+  // Accounts lists active sessions on its dashboard. Only the configured origin selects the destination.
+  '/auth/sessions': {
+    method: 'GET',
+    handle: async (_, config) => new Response(null, {
+      status: 302, headers: { location: new URL('/account', config.accountsOrigin).href, 'cache-control': 'no-store' },
+    }),
+  },
   '/auth/login': { method: 'GET', handle: login },
   '/auth/callback': { method: 'GET', handle: callback },
   '/auth/logout': { method: 'POST', handle: (request, config) => logout(request, config) },

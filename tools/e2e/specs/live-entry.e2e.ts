@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
-test('signed out on a release origin: Connect says accounts are coming soon and with no "what works" list, before the advisory or C1', async ({ page }) => {
+test('signed out on a release origin: Connect explains unavailable sign-in, before the advisory or C1', async ({ page }) => {
   const advisory: string[] = [];
   page.on('request', (r) => {
     if (r.url().endsWith('/safety-advisory.json')) advisory.push(r.url());
@@ -18,11 +18,11 @@ test('signed out on a release origin: Connect says accounts are coming soon and 
   await page.locator('[data-action="connect"]').click();
   const refused = page.locator('[data-entry="refused"][data-refusal="signed-out"]');
   await expect(refused).toBeVisible();
-  // No one can sign in on a release origin yet (B1, owner 2026-11-08): it says so, with Close. The "what works
-  // without an account" list went with the sign-in front door (2026-11-17).
+  // This loopback release host has no sign-in link.
+  await expect(refused.locator('[data-action="sign-in"]')).toHaveCount(0);
   await expect(refused).toHaveAttribute('data-accounts', 'coming-soon');
   await expect(page.locator('#refused-title')).toHaveText('Connecting needs a Synthetos account');
-  await expect(refused.getByRole('alert')).toContainText('Synthetos accounts are coming soon.');
+  await expect(refused.getByRole('alert')).toContainText('Sign-in is unavailable on this site.');
   await expect(refused.locator('[data-account="works"]')).toHaveCount(0);
   await expect(refused.locator('[data-account="wiring"]')).toHaveAttribute('href', '/wiring/');
   await expect(refused.locator('[data-action="dismiss"]')).toHaveText('Close');

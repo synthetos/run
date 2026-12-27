@@ -5,6 +5,7 @@ import { RecordsError } from '../src/cloud/recordsClient.ts';
 import { projectStore } from '../src/projects/browserStore.ts';
 import { sha256Hex } from '../src/projects/image.ts';
 import { emptyCache, readCache, saveCache } from '../src/workspace/cloud/cloudCache.ts';
+import { uploadProjectFiles } from '../src/workspace/cloud/projectFiles.ts';
 import { startProjectSync } from '../src/workspace/cloud/projectSync.ts';
 import { accountProjects, projectDownload } from '../src/workspace/cloud/projectSyncState.ts';
 import { drainQueue, enqueue, visibleRecords } from '../src/workspace/cloud/syncQueue.ts';
@@ -34,8 +35,15 @@ describe('project queue', () => {
     const h = await harness(); vi.mocked(h.context.files.put).mockRejectedValueOnce(new FilesError(status, reason));
     enqueue(h.cache, 'project', h.p.id, h.p);
     expect(await h.drain()).toBe(result); expect(h.client.put).not.toHaveBeenCalled(); expect(h.cache.pending).toHaveLength(1);
-    if (status === 422) expect(h.notice).toHaveBeenCalledWith(expect.stringContaining('plate.nc'));
+    if (status === 422) expect(h.notice).toHaveBeenCalledWith('Not saved to your account. plate.nc: the upload did not match the original file. Check the original file and select “Try again”.');
     expect(await h.drain()).toBe('saved'); expect(h.cache.pending).toEqual([]);
+  });
+  it('explains why an account image without a hash cannot be verified', async () => {
+    const { records, files } = projectContext();
+    const image = { id: 'image.one', name: 'cover.webp', size: 5, width: 1, height: 1, addedAt: at };
+    const access = { records, files, active: () => true, allowed: () => true };
+    await expect(uploadProjectFiles({ ...project(), images: [image] }, access, new AbortController().signal))
+      .rejects.toMatchObject({ status: 422, reason: 'cover.webp: Run cannot verify the account copy' });
   });
   it('pauses between the file and record and retains the pending project', async () => {
     const h = await harness(); vi.mocked(h.context.files.put).mockImplementation(async () => { h.pause(); });
@@ -87,11 +95,25 @@ describe('account project downloads', () => {
     bob.show(); await vi.waitFor(async () => expect((await projectStore()).list).toEqual([]));
     expect(await (await projectStore()).blob('remote.file')).toBeNull();
   });
+  it('asks for sign-in and a fresh open when a download session expires', async () => {
+    const h = await harness();
+    const remote = { ...h.p, id: 'remote.project', files: h.p.files.map(f => ({ ...f, id: 'remote.file' })) };
+    h.cache.records = [record('project', remote)];
+    vi.mocked(h.context.files.get).mockRejectedValue(new FilesError(401, 'expired'));
+    h.sync.show();
+    await vi.waitFor(() => expect(accountProjects.value).toContain(remote.id));
+    await expect(projectDownload.open(remote.id)).rejects.toMatchObject({ status: 401 });
+    expect(h.notice).toHaveBeenCalledWith('Your sign-in expired. Sign in again and reopen the project.');
+  });
   it('rejects mismatching downloaded bytes before writing them', async () => {
     const h = await harness(); const remote = { ...h.p, id: 'remote.project', files: h.p.files.map(f => ({ ...f, id: 'remote.file' })) };
     h.cache.records = [record('project', remote)]; vi.mocked(h.context.files.get).mockResolvedValue(new Blob(['wrong'])); h.sync.show();
     await vi.waitFor(() => expect(accountProjects.value).toContain(remote.id));
     await expect(projectDownload.open(remote.id)).rejects.toBeInstanceOf(FilesError);
+    expect(h.notice).toHaveBeenCalledWith(expect.stringMatching(/did not match.*Open the project/));
+    vi.mocked(h.context.files.get).mockRejectedValue(new FilesError(404, 'not_found'));
+    await expect(projectDownload.open(remote.id)).rejects.toBeInstanceOf(FilesError);
+    expect(h.notice).toHaveBeenCalledWith(expect.stringMatching(/file.*missing.*Open the project/));
     expect(await h.context.records.get('blobs', 'account/alice/remote.file')).toBeUndefined();
   });
 });

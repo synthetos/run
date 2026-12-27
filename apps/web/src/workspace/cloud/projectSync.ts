@@ -43,7 +43,7 @@ export function startProjectSync(options: ProjectSyncOptions) {
       if (!live) return;
       accountProjects.value = state === 'online' ? remote : [];
       activateProjectStore(store);
-    }).catch(() => { if (live) options.notice('Projects could not be read from this browser.'); });
+    }).catch(() => { if (live) options.notice('Run could not read your projects. Allow storage for this site and reload Run.'); });
   }
   async function prepare(pending: PendingWrite, signal: AbortSignal): Promise<PendingWrite> {
     if (pending.kind !== 'project' || pending.content === null) return pending;
@@ -70,7 +70,7 @@ export function startProjectSync(options: ProjectSyncOptions) {
       accountProjects.value = accountProjects.peek().filter(value => value !== id);
       refreshProjectImages(); publishProjects(store);
     } catch (error) {
-      if (live && !abort.signal.aborted) options.notice(error instanceof FilesError ? `Not downloaded: ${error.reason}` : 'Not downloaded: sync is paused or the connection failed. Open the project to retry.');
+      if (live && !abort.signal.aborted) options.notice(downloadMessage(error));
       throw error;
     } finally { downloads.delete(abort); }
   }
@@ -123,4 +123,13 @@ async function cleanupFiles(options: ProjectSyncOptions, active: () => boolean, 
     cache.fileDeletes.shift();
     if (!options.persist()) throw new Error('The file cleanup queue could not be saved');
   }
+}
+
+function downloadMessage(error: unknown): string {
+  if (error instanceof FilesError) {
+    if (error.status === 401) return 'Your sign-in expired. Sign in again and reopen the project.';
+    if (error.status === 404) return 'A project file is missing from your account. Open the project on the original device to sync it again.';
+    if (error.status === 422) return 'The download did not match the project record. Open the project again to retry.';
+  }
+  return 'Download paused. Check your connection and wait for sync to resume. Open the project again to retry.';
 }

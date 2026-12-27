@@ -121,3 +121,17 @@ describe('the top-view fallback with a scene', () => {
     expect(g.major).toMatch(/M/);
   });
 });
+
+it('keeps ear order and original vertex indices for both windings', () => {
+  const outline = [[0, 0], [10, 0], [10, 10], [5, 3], [0, 10]] as const;
+  expect(triangulate(outline)).toEqual([1, 2, 3, 0, 1, 3, 0, 3, 4]);
+  expect(triangulate([...outline].reverse())).toEqual([3, 2, 1, 4, 3, 1, 4, 1, 0]);
+  expect(triangulate([[0, 0], [1, 0], [2, 0], [3, 0]])).toEqual([]);
+});
+
+it('keeps the box top diagonal and clockwise prism side winding', () => {
+  const box = solidTriangles({ kind: 'box', min: [0, 0, 0], max: [2, 3, 4], color: GREY });
+  expect([...box.positions.slice(0, 18)]).toEqual([0, 0, 4, 2, 0, 4, 2, 3, 4, 0, 0, 4, 2, 3, 4, 0, 3, 4]);
+  const prism = solidTriangles({ kind: 'prism', outline: [[0, 0], [0, 3], [2, 0]], z0: 0, z1: 4, color: GREY });
+  expect([...prism.positions.slice(0, 18)]).toEqual([0, 0, 4, 0, 3, 4, 0, 3, 0, 0, 0, 4, 0, 3, 0, 0, 0, 0]);
+});

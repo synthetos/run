@@ -112,3 +112,22 @@ describe('createCarver', () => {
     expect(c.through).toBe(5);
   });
 });
+
+it('charges one move for a partial segment and one for a missing tool, reporting depth only at line end', () => {
+  const list = listOf([[[FEED, 2, 2, -7], [FEED, 6, 2, -7]], [[FEED, 8, 8, -8]]]);
+  const c = createCarver(list, SPEC, { starts: Uint32Array.of(0, 1), shapes: [FLAT, null] });
+  c.seek(0, { vertex: 2, t: 0.5 });
+  expect(c.step(1)).toEqual({ dirty: { x: 0, y: 0, w: 13, h: 13 }, through: 0, done: false });
+  expect(c.step(1)).toEqual({ dirty: { x: 4, y: 4, w: 17, h: 9 }, through: 0, done: true });
+  expect(c.lowest).toBe(-7);
+  expect(c.below).toBeNull();
+  c.seek(2);
+  expect(c.step(1)).toEqual({ dirty: { x: 17, y: 4, w: 12, h: 9 }, through: 1, done: false });
+  expect(c.below).toEqual({ firstLine: 0, firstDepth: 1, deepestLine: 0, deepestDepth: 1 });
+  expect(c.step(1)).toEqual({ dirty: null, through: 2, done: true });
+  const full = { x: 0, y: 0, w: 81, h: 81 };
+  expect(c.seek(0)).toEqual(full);
+  expect(c.step(0)).toEqual({ dirty: full, through: 0, done: true });
+  expect(c.below).toBeNull();
+  expect(c.lowest).toBe(0);
+});

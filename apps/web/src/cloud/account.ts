@@ -40,8 +40,10 @@ export async function fetchAccount(fetchFn: FetchLike = (i, o) => fetch(i, o)): 
   }
 }
 
-/** Signs this browser out of run. True when the server answered (the cookie is then gone). */
-export async function postSignOut(fetchFn: FetchLike = (i, o) => fetch(i, o)): Promise<boolean> {
+export type SignOutResult = boolean | 'local-only';
+
+/** Only Run's explicit partial response confirms cookie expiry on a failed revoke. */
+export async function postSignOut(fetchFn: FetchLike = (i, o) => fetch(i, o)): Promise<SignOutResult> {
   try {
     const response = await fetchFn('/auth/logout', {
       method: 'POST',
@@ -50,6 +52,10 @@ export async function postSignOut(fetchFn: FetchLike = (i, o) => fetch(i, o)): P
       redirect: 'error',
       headers: { 'x-synthetos-request': '1' },
     });
+    if (response.status === 503) {
+      const body = await response.json() as { error?: unknown } | null;
+      if (body?.error === 'revoke_unconfirmed') return 'local-only';
+    }
     return response.status === 204;
   } catch {
     return false;
