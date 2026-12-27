@@ -214,3 +214,13 @@ describe('performance', () => {
     expect(analyzeProgram(t).feedSeconds.value).toBe(r.feedSeconds.value);
   });
 });
+
+it.each([
+  [TAPE_FLAG.ROTARY, 600, 1, ['1 move turns a rotary axis. These are not timed.']],
+  [TAPE_FLAG.UNCERTAIN, undefined, 2, ['1 feed move has no feed rate.', 'Positions from line 12 may not match the file.']],
+  [0, 600, 2, []],
+] as const)('keeps motion coverage and timing independent for flags %i', (f, feed, supported, reasons) => {
+  const r = analyzeProgram(tape([cut(11, [10, 0, 0], 600), cut(12, [0, 5, 0], feed, { f })]));
+  expect(r.coverage).toEqual({ events: 2, supported, reasons });
+  expect(r.knownFeedSeconds).toBe(reasons.length ? 1 : 1.5);
+});
