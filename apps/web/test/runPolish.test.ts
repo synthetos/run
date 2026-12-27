@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { helpPosition } from '../src/shell/helpPosition.ts';
-import { AnalysisWarning, ViewerOptions } from '../src/preview/ViewerOptions.ts';
-import { IDLE_STATE } from '../src/preview/PreviewView.ts';
-import type { PreviewParts } from '../src/preview/PreviewPanel.ts';
+import { AnalysisWarning, ViewerOptions } from '../src/preview/ViewerOptions.tsx';
+import { IDLE_STATE } from '../src/preview/PreviewView.tsx';
+import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import { JOB_STEPS } from '../src/workspace/jobWorkflow.ts';
 import { root, all } from './tree.ts';
 

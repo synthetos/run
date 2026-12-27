@@ -22,7 +22,7 @@ import { connected, type LiveView, type WorkspaceModel } from './model.ts';
 import { HOME_AXES, axesText, homingView, type HomingView } from './motion.ts';
 import { ConfirmCard, IconButton } from './ui.ts';
 import type { IconName } from './icons.ts';
-import { HomingOffNote } from './homingNote.ts';
+import { HomingOffNote } from './homingNote.tsx';
 
 type Send = (command: MotionCommand) => Promise<string | null>;
 

@@ -2,8 +2,8 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
 import { verifyFirmwareReleases } from '@synthetos/protocol';
-import { ReleaseChoices } from '../src/update/ReleaseChoices.ts';
-import { FirmwareReleaseList } from '../src/workspace/views/FirmwareReleaseList.ts';
+import { ReleaseChoices } from '../src/update/ReleaseChoices.tsx';
+import { FirmwareReleaseList } from '../src/workspace/views/FirmwareReleaseList.tsx';
 const row = { repo: 'synthetos/TinyG', tag: '450.07', file: 'tinyg-450.07.hex', date: '2026-11-15T00:00:00Z', notes: '<img src=x onerror=alert(1)>', prerelease: true, sha256: null, size: 10, unavailable: 'GitHub did not provide a SHA-256 digest.' };
 it('both release views escape GitHub notes, label prereleases and unknown control support, and disable missing digests', async () => {
   const verdict = await verifyFirmwareReleases({ format: 'synthetos-run/github-releases@1', releases: [row] }, { environment: 'staging', now: new Date() });

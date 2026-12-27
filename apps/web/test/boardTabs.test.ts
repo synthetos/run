@@ -7,11 +7,11 @@ import { h, type ComponentChild } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { clearDraft } from '../src/workspace/boardFacts.ts';
 import type { LiveView } from '../src/workspace/model.ts';
-import { StatusFields } from '../src/workspace/settings/statusFields.ts';
-import { BoardFacts } from '../src/workspace/views/board/identity.ts';
-import { MotorsTab } from '../src/workspace/views/board/motors.ts';
-import { OutputsTab } from '../src/workspace/views/board/outputs.ts';
-import { subTabChoice } from '../src/workspace/views/board/subTabs.ts';
+import { StatusFields } from '../src/workspace/settings/statusFields.tsx';
+import { BoardFacts } from '../src/workspace/views/board/identity.tsx';
+import { MotorsTab } from '../src/workspace/views/board/motors.tsx';
+import { OutputsTab } from '../src/workspace/views/board/outputs.tsx';
+import { subTabChoice } from '../src/workspace/views/board/subTabs.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 import { boardView, OWNER_449 } from './boardViews.ts';
 

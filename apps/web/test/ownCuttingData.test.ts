@@ -4,7 +4,7 @@ import { renderToString } from 'preact-render-to-string';
 import { readTool, type ToolCuttingData } from '@synthetos/library';
 import { newTool } from '../src/workspace/library.ts';
 import { cuttingDraft, cuttingUnit, isOwnCuttingRow, ownCuttingRow, readCuttingDraft } from '../src/workspace/tools/cuttingData.ts';
-import { ToolCuttingTab, CuttingSource } from '../src/workspace/views/tools/ToolRecordsTabs.ts';
+import { ToolCuttingTab, CuttingSource } from '../src/workspace/views/tools/ToolRecordsTabs.tsx';
 const tool = newTool(7);
 const sourced: ToolCuttingData = { materialRef: { id: 'builtin.mdf', version: 1 }, materialName: 'MDF', fz: 0.1778, fzMax: 0.2286, vc: 100, ap: 1, ae: 0.5, coolant: 'none', source: 'manufacturer', sourceUrl: 'https://onsrud.com/catalog.pdf', sourcePage: 129, note: 'Original note' };
 describe('own cutting data', () => {

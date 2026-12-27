@@ -8,7 +8,7 @@ import { h } from 'preact';
 import type { MachineCoolant } from '@synthetos/library';
 import type { MotionCommand } from '../src/machine-worker/rpc.ts';
 import { all, root, text, type El } from './tree.ts';
-import { CoolantToggle, type CoolantToggleProps } from '../src/workspace/views/run/coolantToggle.ts';
+import { CoolantToggle, type CoolantToggleProps } from '../src/workspace/views/run/coolantToggle.tsx';
 import { boardTab, pinRequest, viewRequest } from '../src/workspace/boardNavigation.ts';
 
 afterEach(() => { pinRequest.value = null; viewRequest.value = null; boardTab.value = 'overview'; });

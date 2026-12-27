@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
 import { boardTab } from '../src/workspace/boardNavigation.ts';
-import { AxesTab } from '../src/workspace/views/board/axes.ts';
-import { subTabChoice } from '../src/workspace/views/board/subTabs.ts';
-import { InputsTab } from '../src/workspace/views/board/inputs.ts';
+import { AxesTab } from '../src/workspace/views/board/axes.tsx';
+import { subTabChoice } from '../src/workspace/views/board/subTabs.tsx';
+import { InputsTab } from '../src/workspace/views/board/inputs.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 import { boardView, OWNER_449 } from './boardViews.ts';
 

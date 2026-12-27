@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { settingsDefsFor } from '@synthetos/schema';
-import { AxesTab } from '../src/workspace/views/board/axes.ts';
-import { InputsTab } from '../src/workspace/views/board/inputs.ts';
-import { MotorsTab } from '../src/workspace/views/board/motors.ts';
-import { OutputsTab } from '../src/workspace/views/board/outputs.ts';
+import { AxesTab } from '../src/workspace/views/board/axes.tsx';
+import { InputsTab } from '../src/workspace/views/board/inputs.tsx';
+import { MotorsTab } from '../src/workspace/views/board/motors.tsx';
+import { OutputsTab } from '../src/workspace/views/board/outputs.tsx';
 import { boardView } from './boardViews.ts';
 import { OWNER_157 } from './axesModel.test.ts';
 

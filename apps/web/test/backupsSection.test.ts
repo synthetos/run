@@ -10,7 +10,7 @@ import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
 import { boardTab } from '../src/workspace/boardNavigation.ts';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../src/workspace/model.ts';
 import { ConfirmCard } from '../src/workspace/ui.ts';
-import { BackupsSection, deleting } from '../src/workspace/views/board/backups.ts';
+import { BackupsSection, deleting } from '../src/workspace/views/board/backups.tsx';
 import { all, byAttr, one, root, rootUntil, text, type El } from './tree.ts';
 import { boardView, OWNER_449 } from './boardViews.ts';
 

@@ -21,7 +21,7 @@ import { mountFirmware } from './firmwareHub.ts';
 import { activeTrust } from '../firmware/store.ts';
 import type { BuildChannel } from '../channel/channel.ts';
 import { AlarmTone } from '../machine-ui/alarm.ts';
-import type { LiveMarkerView } from '../preview/PreviewPanel.ts';
+import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { callMachineWorker } from '../machine-worker/client.ts';
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
 import { AdvisoryPoller, checkAdvisory, type AdvisoryDeps } from './advisoryGate.ts';

@@ -11,10 +11,10 @@ import { SEGMENT, type SceneLayers } from '@synthetos/gcode-view';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { MAX_UNCARVED_NOTES, NO_CHANGE_REASON, NO_T_REASON, carvePlan } from '../src/preview/carveTools.ts';
 import { carveGrid } from '../src/preview/carveStock.ts';
-import { CarveLabel, CarveLegend, belowText, cellText, depthText } from '../src/preview/CarveKey.ts';
+import { CarveLabel, CarveLegend, belowText, cellText, depthText } from '../src/preview/CarveKey.tsx';
 import { previewNotes } from '../src/preview/previewNotes.ts';
 import { SceneKey } from '../src/preview/SceneKey.ts';
-import { ViewerMenu, pickHint } from '../src/preview/ViewerMenu.ts';
+import { ViewerMenu, pickHint } from '../src/preview/ViewerMenu.tsx';
 
 import { toolNumbered } from '../src/preview/activeTool.ts';
 import type { JobScene } from '../src/preview/sceneModel.ts';

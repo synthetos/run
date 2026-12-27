@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { tinygV8, v8Pins } from '../src/workspace/boardFacts.ts';
-import { PinCard } from '../src/workspace/views/board/pin.ts';
+import { PinCard } from '../src/workspace/views/board/pin.tsx';
 import { root, text } from './tree.ts';
 import { boardView } from './boardViews.ts';
 

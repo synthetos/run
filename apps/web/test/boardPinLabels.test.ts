@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
-import { BoardIllustration } from '../src/workspace/views/board/illustration.ts';
+import { BoardIllustration } from '../src/workspace/views/board/illustration.tsx';
 
 it('names each abbreviated header button with its printed legend and full pin details', () => {
   const svg = renderToString(h(BoardIllustration, { selected: null, settings: {}, onSelect: () => undefined }));

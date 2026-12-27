@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { pendingStatus } from '../src/workspace/cloud/PendingProjects.ts';
+import { pendingStatus } from '../src/workspace/cloud/PendingProjects.tsx';
 import { librarySyncView, type SyncView } from '../src/workspace/cloud/librarySync.ts';
 
 const initial = librarySyncView.peek();

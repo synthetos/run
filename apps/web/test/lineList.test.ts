@@ -24,7 +24,7 @@ import {
   showJumpToCurrent,
   toggleBreakpoint,
 } from '../src/preview/gcodeList.ts';
-import { listRows, ROW_HEIGHT, worstByLine } from '../src/preview/LineList.ts';
+import { listRows, ROW_HEIGHT, worstByLine } from '../src/preview/LineList.tsx';
 import type { StorageLike } from '../src/workspace/storage.ts';
 import { one, root, type El } from './tree.ts';
 

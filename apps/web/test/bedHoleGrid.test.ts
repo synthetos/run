@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { gridHoles, holeGridMm, XCARVE_HOLE_GRID } from '../src/workspace/bedHoleGrid.ts';
-import { BedGridForm } from '../src/workspace/views/BedGridForm.ts';
+import { BedGridForm } from '../src/workspace/views/BedGridForm.tsx';
 import { bedOf, bedIsPlaceholder, machineStore, saveMachineBed, type MachineProfile } from '../src/workspace/library.ts';
 
 const machine: MachineProfile = { id: 'test-grid', name: 'My X-Carve', templateId: 'xcarve', travel: { x: 790, y: 790, z: 65 }, drive: 'belt', spindle: 'Router', createdAt: '2026-11-13' };

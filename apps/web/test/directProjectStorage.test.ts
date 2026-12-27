@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { contentKey } from '../src/projects/blobStore.ts';
 import { ProjectDraftStore } from '../src/projects/draftStore.ts';
 import { importIdentity } from '../src/projects/importIdentity.ts';
-import { ProjectSetupChoice } from '../src/projects/ProjectSetupChoice.ts';
+import { ProjectSetupChoice } from '../src/projects/ProjectSetupChoice.tsx';
 import { pendingSetupChoice } from '../src/projects/setupChoice.ts';
 import { removeUnusedBlob } from '../src/projects/unusedBlobs.ts';
 import { SEED_JOB } from '../src/workspace/jobModel.ts';

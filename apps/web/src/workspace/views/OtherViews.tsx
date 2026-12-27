@@ -1,0 +1,42 @@
+import { h, type ComponentChild } from 'preact';
+import { CANNOT_GUARANTEE, w1 } from '@synthetos/safety';
+import { signalText } from '../../shell/signal.tsx';
+import { Icon } from '../icons.ts';
+import { openReport } from '../../report/state.ts';
+import { connected, type WorkspaceModel } from '../model.ts';
+import { stopJobSafetyText } from '../stopJobText.ts';
+
+function head(title: string, sub: string): ComponentChild {
+  return h('div', { class: 'view-head' }, h('div', { class: 'title-block' }, h('h1', null, title), sub === '' ? null : h('p', null, sub)));
+}
+
+/** The Safety view. `model` says what Stop job does on the connection there is now (S4); absent when prerendered. */
+export function SafetyView({ model = null }: { readonly model?: WorkspaceModel | null } = {}): ComponentChild {
+  const view = model?.live.value ?? null;
+  return h(
+    'div',
+    { class: 'safety-view' },
+    head('Safety', 'What this software does and does not do.'),
+    h(
+      'div',
+      { tabindex: 0, class: 'scroll-region' },
+      h('div', { class: 'panel' }, h('p', { class: 'safety-repeat' }, ...signalText(w1()))),
+      h(
+        'div',
+        { class: 'panel' },
+        h('div', { class: 'panel-head' }, h('h2', null, 'Pause and Stop job')),
+        h('p', null, 'Pause and Stop job sit in the same place in every view and are never blocked by sign-in or by a mode. Escape pauses from anywhere. They are controlled stops sent over a channel that is not safety rated, and they may be delayed or never delivered.'),
+        h('p', { 'data-safety-view': 'stop-job' }, stopJobSafetyText(view !== null && connected(view), view?.message?.motion === true, view?.message?.snapshot.classification?.dialectId === 'tinyg-en' && (view.message.snapshot.identity?.fb ?? 0) >= 450.04)),
+      ),
+      h(
+        'div',
+        { class: 'panel report-panel' },
+        h('div', { class: 'panel-head' }, h('h2', null, 'Report a problem')),
+        h('p', null, 'Something wrong with run, the firmware or the board? Run gathers what it already knows, shows you every piece before anything is posted, and opens the right place: run or firmware issues on GitHub, or the forum for questions. Reporting sends nothing to the machine.'),
+        h('button', { type: 'button', class: 'small', 'data-action': 'report-problem', onClick: () => openReport({ origin: 'safety' }) }, Icon('flag', 14), 'Report a problem'),
+      ),
+      h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', null, 'What this tool cannot guarantee')), h('ol', { class: 'cannot-list' }, CANNOT_GUARANTEE.map((item) => h('li', { key: item }, item)))),
+      h('p', { class: 'fine' }, 'The full safety contract is at ', h('a', { href: '/safety/', target: '_blank', rel: 'noopener' }, 'run.synthetos.com/safety'), ' (opens in a new tab, so this workspace keeps its connection).'),
+    ),
+  );
+}

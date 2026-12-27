@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
-import { SiteHeader } from '../src/shell/SiteHeader.ts';
+import { SiteHeader } from '../src/shell/SiteHeader.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 describe('SiteHeader', () => {

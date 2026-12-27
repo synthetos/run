@@ -1,4 +1,4 @@
-import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.ts';
+import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
 /**
  * The workspace shell (Stage 1; WORKSPACE_TENETS 1, WORKSPACE_SPEC): one
  * page that never reloads or scrolls.
@@ -16,11 +16,11 @@ import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.ts';
  * Prerendered into index.html (no model, no worker: Pause and Stop job are
  * disabled and say why) and hydrated by the workspace entry.
  */
-import { BrandLockup } from '../brand/BrandLockup.ts';
-import { SignInGate } from '../gate/SignInGate.ts';
+import { BrandLockup } from '../brand/BrandLockup.tsx';
+import { SignInGate } from '../gate/SignInGate.tsx';
 import { useShellLock } from '../gate/useShellLock.ts';
-import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.ts';
-import { LibrarySyncNotice } from './cloud/SyncNotice.ts';
+import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.tsx';
+import { LibrarySyncNotice } from './cloud/SyncNotice.tsx';
 import { Fragment, h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
@@ -29,37 +29,37 @@ import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
 import type { WorkerLike } from '../gcode-worker/client.ts';
 import type { CarveWorkerLike } from '@synthetos/gcode-view';
-import { OverlayBanners } from '../machine-ui/OverlayBanners.ts';
-import type { LiveMarkerView } from '../preview/PreviewPanel.ts';
-import { machineLabel, SafetyBar, type StopBarView } from '../shell/SafetyBar.ts';
-import { signalText } from '../shell/signal.ts';
-import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.ts';
+import { OverlayBanners } from '../machine-ui/OverlayBanners.tsx';
+import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
+import { machineLabel, SafetyBar, type StopBarView } from '../shell/SafetyBar.tsx';
+import { signalText } from '../shell/signal.tsx';
+import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
 import { Icon, type IconName } from './icons.ts';
-import { AccountMenu, accountMenuProps } from './AccountMenu.ts';
+import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { selectedCoolant, selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
 import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
 import { FirmwareOffer } from './FirmwareOffer.ts';
-import { BoardView } from './views/BoardView.ts';
+import { BoardView } from './views/BoardView.tsx';
 import { boardTab, viewRequest } from './boardNavigation.ts';
 import { observingElsewhere } from './tabControl.ts';
 import { UnknownModal } from './unknownModal.ts';
-import { lazyView } from './lazyView.ts';
+import { lazyView } from './lazyView.tsx';
 import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
-import { SafetyView } from './views/OtherViews.ts';
+import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
 import { eventNotice } from '../report/notice.ts';
-import { ReportDialog } from '../report/ReportDialog.ts';
+import { ReportDialog } from '../report/ReportDialog.tsx';
 import { openReport } from '../report/state.ts';
 import { ReviewExits } from './reviewExits.ts';
 import { belowStrip } from './ui.ts';
-import { LevelSwitch } from './LevelSwitch.ts';
+import { LevelSwitch } from './LevelSwitch.tsx';
 import { readStored, writeStored } from './storage.ts';
-import { ConnectNotice } from './views/RunView.ts';
+import { ConnectNotice } from './views/RunView.tsx';
 import { pressHandlers } from './pressAction.ts';
 
 export type ViewId = 'job' | 'library' | 'board' | 'projects' | 'analyze' | 'settings' | 'safety';
@@ -186,10 +186,10 @@ function TopBar(p: { readonly locked: boolean; readonly model: WorkspaceModel | 
   );
 }
 
-const LibraryView = lazyView('Library', () => import('./views/LibraryView.ts').then(m => m.LibraryView));
-const ProjectsView = lazyView('Projects', () => import('../projects/ProjectsView.ts').then(m => m.ProjectsView));
-const AnalyzeView = lazyView('Analyze', () => import('./views/AnalyzeView.ts').then(m => m.AnalyzeView));
-const PreferencesView = lazyView('Preferences', () => import('./views/PreferencesView.ts').then(m => m.PreferencesView));
+const LibraryView = lazyView('Library', () => import('./views/LibraryView.tsx').then(m => m.LibraryView));
+const ProjectsView = lazyView('Projects', () => import('../projects/ProjectsView.tsx').then(m => m.ProjectsView));
+const AnalyzeView = lazyView('Analyze', () => import('./views/AnalyzeView.tsx').then(m => m.AnalyzeView));
+const PreferencesView = lazyView('Preferences', () => import('./views/PreferencesView.tsx').then(m => m.PreferencesView));
 
 function AnalysisPane({ active, model, onView, onReady }: { active: boolean; onReady: () => void; model: WorkspaceModel | null; onView: (view: string) => void }) {
   const analysis = useAnalysis(model);

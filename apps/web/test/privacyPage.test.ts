@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PrivacyPage } from '../src/pages/privacy/PrivacyPage.ts';
+import { PrivacyPage } from '../src/pages/privacy/PrivacyPage.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 it('marks the notice as a draft and distinguishes local work from account sync', () => {

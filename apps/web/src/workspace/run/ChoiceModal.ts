@@ -1,4 +1,4 @@
-import { DialogWrap } from '../dialogs/DialogWrap.ts';
+import { DialogWrap } from '../dialogs/DialogWrap.tsx';
 /**
  * A blocker as a modal (owner, 2026-11-09): a plain title, one or two short sentences, and the buttons that fix it.
  * Centred below the machine strip like every confirmation (OD-16), never over W1, the strip or Pause and Stop job.

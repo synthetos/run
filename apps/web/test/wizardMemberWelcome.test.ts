@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { accountIdentity, accountState, CHECKING } from '../src/live/account.ts';
-import { SetupWizard } from '../src/wizard/SetupWizard.ts';
+import { SetupWizard } from '../src/wizard/SetupWizard.tsx';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { connectSetup, setupView } from '../src/workspace/cloud/setupSync.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
