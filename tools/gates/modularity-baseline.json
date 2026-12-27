@@ -192,10 +192,6 @@
       "complexity $/FunctionDeclaration:LivePane#1": 62,
       "max-lines-per-function $/FunctionDeclaration:LivePane#1": 87
     },
-    "apps/web/src/workspace/fileBridge.ts": {
-      "complexity $/FunctionDeclaration:resolveJob#1": 47,
-      "complexity $/FunctionDeclaration:saveDraftToProject#1": 20
-    },
     "apps/web/src/workspace/fileZero.ts": {
       "complexity $/FunctionDeclaration:guessFileZero#1": 23
     },

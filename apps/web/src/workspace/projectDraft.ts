@@ -1,0 +1,17 @@
+import type { Project } from '../projects/store.ts';
+import { draftJobStore, newDraftJob, reviseJob, type Job, type JobClock, type JobFile } from './jobModel.ts';
+
+/** Reopening the same draft keeps its revision. A different name still counts as a change. */
+export function draftForFile(ref: JobFile, clock: JobClock): Job {
+  const draft = draftJobStore.value.value ?? newDraftJob(clock);
+  return draft.file?.hash === ref.hash && draft.file.name === ref.name ? draft : reviseJob(draft, { file: ref }, clock);
+}
+
+export function storedFileId(project: Project | null, job: Job): string | null {
+  return project?.files.find((f) => f.hash === job.file?.hash)?.id ?? null;
+}
+
+export function savedDraft(job: Job, file: JobFile, destination: { projectId: string; fileId: string }, clock: JobClock): Job {
+  const name = job.name === 'Draft setup' || job.name.startsWith('Draft setup') ? file.name.replace(/\.[^.]+$/, '') : job.name;
+  return reviseJob(job, { projectId: destination.projectId, name, file: { ...file, ...destination } }, clock);
+}
