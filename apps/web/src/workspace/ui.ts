@@ -6,6 +6,10 @@ import { DialogWrap } from './dialogs/DialogWrap.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { Icon, type IconName } from './icons.ts';
+import { belowStrip, focusOnMount } from './dialogs/refs.ts';
+
+// Moved to the dialog kit; the existing importers move to dialogs/refs.ts in a later change.
+export { belowStrip, focusOnMount } from './dialogs/refs.ts';
 
 export interface TabDef<T extends string> {
   readonly id: T;
@@ -71,13 +75,6 @@ export function CheckRow(props: { readonly tone: CheckTone; readonly label: stri
   );
 }
 
-/** Focuses an element once, when it mounts (a stable callback ref, so later renders never steal the focus back). */
-export function focusOnMount(el: HTMLElement | null): void {
-  if (el === null || el.dataset['focused'] === '1') return;
-  el.dataset['focused'] = '1';
-  el.focus();
-}
-
 /** An inline confirmation (never a modal over the stop controls, SAFETY §4.1 UI rules). Cancel has the focus; Enter does not confirm. */
 export function ConfirmCard(props: {
   readonly text: string;
@@ -105,12 +102,6 @@ export function ConfirmCard(props: {
       ),
     ),
   );
-}
-
-/** Starts a fixed overlay at the machine strip's bottom edge, so W1, the strip and the stop controls stay uncovered. */
-export function belowStrip(el: HTMLElement | null): void {
-  const bottom = el?.ownerDocument.querySelector('[data-region="machine-strip"]')?.getBoundingClientRect().bottom;
-  if (el !== null && bottom !== undefined) el.style.setProperty('--strip-bottom', `${Math.round(bottom)}px`);
 }
 
 /**
