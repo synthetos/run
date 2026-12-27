@@ -109,10 +109,6 @@ export class ProjectStore extends ProjectDraftStore {
     this.#deps = deps;
   }
 
-  get persistent(): boolean {
-    return this.#deps.records.persistent;
-  }
-
   /** Every project, most recently changed first. */
   get list(): readonly Project[] {
     return [...this.#projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -122,16 +118,21 @@ export class ProjectStore extends ProjectDraftStore {
     return this.#projects.find((p) => p.id === id) ?? null;
   }
 
+  /** Read visible records without replacing this tab's view during an export. */
+  async storedProjects(): Promise<Project[]> {
+    const keys = await this.#deps.records.keys('projects');
+    const found: Project[] = [];
+    for (const k of keys) {
+      if (k.includes('/')) continue; // Account drafts and download markers never enter the local library.
+      const p = readProject(await this.#deps.records.get('projects', k));
+      if (p !== null) found.push(p);
+    }
+    return found;
+  }
+
   load(): Promise<void> {
     return this.#serial(async () => {
-      const keys = await this.#deps.records.keys('projects');
-      const found: Project[] = [];
-      for (const k of keys) {
-        if (k.includes('/')) continue; // Account drafts and download markers never enter the local library.
-        const p = readProject(await this.#deps.records.get('projects', k));
-        if (p !== null) found.push(p);
-      }
-      this.#projects = found;
+      this.#projects = await this.storedProjects();
     });
   }
 

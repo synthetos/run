@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { makeProjectStore } from '../src/projects/browserStore.ts';
 import { projectContext } from './syncFixtures.ts';
 import { patchZip, signatures, zipFixture } from './zipFixtures.ts';
 import { exportProjects, importProjects } from '../src/projects/zip/projects.ts';
@@ -83,4 +84,33 @@ it('writes standard CRCs across chunk boundaries and detects damage to nested by
   const target = projectContext().local;
   await expect(importProjects(target, damaged, options)).rejects.toThrow(/damaged/);
   expect(target.list).toHaveLength(0);
+});
+
+it.each(['rename', 'create'])('refuses a stale bundle after another tab performs a %s', async change => {
+  const { records, local } = projectContext();
+  const original = await local.create('One');
+  const other = makeProjectStore(records);
+  await other.load();
+  if (change === 'rename') await other.rename(original.id, 'Two');
+  else await other.create('Two');
+
+  await expect(exportProjects(local)).rejects.toThrow(/Projects changed/);
+  await local.load();
+  const restored = projectContext().local;
+  await importProjects(restored, await exportProjects(local), options);
+  expect(restored.list.map(p => p.name)).toEqual(local.list.map(p => p.name));
+});
+
+it('refuses a bundle when a second tab changes a project after its manifest was read', async () => {
+  const { records, local } = projectContext();
+  const original = await local.create('One');
+  const other = makeProjectStore(records);
+  await other.load();
+  const read = local.exportRecord.bind(local);
+  vi.spyOn(local, 'exportRecord').mockImplementationOnce(async id => {
+    const snapshot = await read(id);
+    await other.rename(original.id, 'Two');
+    return snapshot;
+  });
+  await expect(exportProjects(local)).rejects.toThrow(/Projects changed/);
 });
