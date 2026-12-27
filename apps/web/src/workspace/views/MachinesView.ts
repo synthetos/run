@@ -171,7 +171,9 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
           ),
           h('span', { class: 'search-wrap' }, Icon('search', 15), h('input', { class: 'search', placeholder: 'Find a machine', 'aria-label': 'Find a machine', value: query, onInput: (e: Event) => setQuery((e.currentTarget as HTMLInputElement).value) })),
         ),
-        machineCards(list, mine, setTab),
+        list.length === 0
+          ? h('p', { role: 'status' }, 'No matching machines. Clear the search or choose All.')
+          : machineCards(list, mine, setTab),
         h('div', { class: 'catalogue-help' }, h(ContextHelp, { id: 'machine-catalogue-help', label: 'About template specifications', end: true }, 'Example templates: verify specifications and controller compatibility.')),
       ),
     ),
