@@ -13,9 +13,10 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
+    "unused": "knip --include files,exports,dependencies,devDependencies,unlisted",
     "deps": "depcruise packages apps workers tools --config .dependency-cruiser.cjs && node tools/gates/src/source/cli.ts",
     "licence": "node tools/gates/src/licence/cli.ts",
-    "gates": "pnpm lint && pnpm deps && pnpm licence && pnpm ci-policy",
+    "gates": "pnpm lint && pnpm unused && pnpm deps && pnpm licence && pnpm ci-policy",
     "test": "pnpm -r test",
     "build": "pnpm --filter web build",
     "build:fake-serial": "pnpm --filter @synthetos/web exec vite build --mode fake-serial",
@@ -48,10 +49,10 @@
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "22.20.5",
     "@vitest/coverage-v8": "5.0.3",
-    "axe-core": "4.14.0",
     "dependency-cruiser": "18.5.0",
     "eslint": "10.12.0",
     "fast-check": "4.10.2",
+    "knip": "6.57.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.71.1",
     "vitest": "5.0.3"
