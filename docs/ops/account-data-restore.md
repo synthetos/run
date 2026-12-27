@@ -1,5 +1,8 @@
 # Rehearse recovery of one Run account
 
+**Small-account drill only. The selected account must have at most 94 rows
+across all five tables.** The encoded batch must also fit within 1 MiB.
+
 **Production sync stays off until a staging drill passes.** The current
 [database recovery workflow](../../.github/workflows/database-restore.yml)
 targets whole production databases. Neither mode accepts a staging account.
