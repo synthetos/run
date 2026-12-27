@@ -19,11 +19,8 @@ export interface RunSessionIdentity {
   readonly canConnect: boolean;
 }
 
-/**
- * The validated accounts session behind this request's cookie, or null (no cookie, invalid, revoked, expired, another
- * client, or accounts unreachable). Every check the identity needs happens here, once.
- */
-export async function validRunSession(request: Request, config: AuthConfig): Promise<AccountsSession | null> {
+// Only the session display endpoint distinguishes an outage from a missing session.
+export async function lookupSession(request: Request, config: AuthConfig): Promise<AccountsSession | null | 'unavailable'> {
   const token = readCookie(request, SESSION_COOKIE);
   if (token === null) return null;
   try {
@@ -31,13 +28,21 @@ export async function validRunSession(request: Request, config: AuthConfig): Pro
     if (session === null || !Number.isSafeInteger(session.absoluteExpiresAt) || session.absoluteExpiresAt <= Math.floor(Date.now() / 1000) || session.client !== 'run' || typeof session.sub !== 'string' || !session.sub.startsWith('usr_')) return null;
     return session;
   } catch {
-    return null;
+    return 'unavailable';
   }
+}
+
+export async function validRunSession(request: Request, config: AuthConfig): Promise<AccountsSession | null> {
+  const result = await lookupSession(request, config);
+  return result === 'unavailable' ? null : result;
 }
 
 /** The signed-in run session's identity, or null. */
 export async function runSessionIdentity(request: Request, config: AuthConfig): Promise<RunSessionIdentity | null> {
-  const session = await validRunSession(request, config);
+  return identityOf(await validRunSession(request, config));
+}
+
+export function identityOf(session: AccountsSession | null): RunSessionIdentity | null {
   if (session === null) return null;
   const login = session.identities.find((i) => i.provider === 'github')?.login;
   const display = typeof login === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(login) ? `@${login}` : 'your Synthetos account';

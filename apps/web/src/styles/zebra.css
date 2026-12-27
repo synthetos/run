@@ -21,7 +21,7 @@ ul.rows, ol.rows { list-style: none; margin: 0; padding: 0; }
 
 /* Tables: Board (motors, axes, inputs, spindle, the motor draft), Library (tools, materials, cutting data), the
    machine mapping, backups, the restore compare, Analyze. Materials restart per family, after its heading row. */
-:where(.cfg-table, .draft-table, .slot-table, .tool-table, .backup-table, .diff-table, .advisor-table, .spec-table) > tbody > tr:nth-child(even),
+:where(.browser-work table, .cfg-table, .draft-table, .slot-table, .tool-table, .backup-table, .diff-table, .advisor-table, .spec-table) > tbody > tr:nth-child(even),
 :where(.mat-table) > tbody > tr:not(.family-row):nth-child(odd),
 /* Lists: firmware releases, the backup and trust lists, project files, jobs and links, setting drafts, projects. */
 :where(.releases, .hub-list, .file-list, .link-list, .draft-list) > li:nth-child(even),

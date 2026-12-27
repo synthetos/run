@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest';
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { motionView } from '../src/workspace/analysisState.ts';
+import { DetailsCard } from '../src/workspace/views/analyze/DetailsCard.ts';
+import { all, byAttr, one, root, text } from './tree.ts';
+
+function report(source: string) {
+  return analyseBytes(new TextEncoder().encode(source), { dialect: 'tinyg-en', mode: 'full' }).result.analysis;
+}
+
+it('shows an empty reading and zero-width histogram bars when no cuts are present', () => {
+  const view = motionView(report('G21 G90\nM30\n'), { live: null, saved: null, profile: null });
+  const card = root(DetailsCard({ view }));
+  expect(text(one(card, byAttr('data-analyze', 'axis-settings')))).toBe('Speeds not read yet.');
+  const bars = all(card, byAttr('class', 'analyze-bar'));
+  expect(bars.length).toBeGreaterThan(0);
+  for (const bar of bars) expect(bar.props['style']).toEqual({ width: '0%' });
+});
+
+it('labels known speeds, leaves missing readings blank and scales the busiest bucket to full width', () => {
+  const live = { dialect: 'tinyg-en', boardId: 'sample', unit: 1, at: 42, vm: { X: 2500 }, fr: { Y: 800 }, jm: {} };
+  const view = motionView(report('G21 G90\nG1 X10 F100\nG1 X20\nM30\n'), { live, saved: null, profile: null });
+  const card = root(DetailsCard({ view }));
+  const settings = one(card, byAttr('data-analyze', 'axis-settings'));
+  expect(settings.tag).toBe('table');
+  const cells = all(settings, el => el.tag === 'td').map(text);
+  expect(cells).toEqual(['2,500 mm/minBoard settings', '—', '—', '800 mm/minBoard settings', '—', '—']);
+  const bars = all(card, byAttr('class', 'analyze-bar'));
+  expect(bars.map(bar => bar.props['style'])).toContainEqual({ width: '100%' });
+  expect(text(one(card, byAttr('data-analyze', 'model')))).toContain('lines modelled');
+});

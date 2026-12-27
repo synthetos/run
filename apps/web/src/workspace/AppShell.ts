@@ -23,7 +23,7 @@ import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.ts';
 import { LibrarySyncNotice } from './cloud/SyncNotice.ts';
 import { Fragment, h, type ComponentChild } from 'preact';
 import type { ReadonlySignal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
 import type { WorkerLike } from '../gcode-worker/client.ts';
@@ -184,9 +184,34 @@ function TopBar(p: { readonly model: WorkspaceModel | undefined; readonly label:
   );
 }
 
+/** Keep the view mounted after first use so switching tabs preserves unsaved edits. */
+function OnFirstVisit({ active, children }: { readonly active: boolean; readonly children?: ComponentChild }): ComponentChild {
+  const visited = useRef(false);
+  if (active) visited.current = true;
+  return visited.current ? children : null;
+}
+
+function useShortcutFocus(current: ViewId) {
+  const destination = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const selector = destination.current;
+    destination.current = null;
+    if (selector && (document.activeElement === document.body || document.activeElement?.closest('[hidden]'))) document.querySelector<HTMLElement>(selector)?.focus();
+  }, [current]);
+  return (v: string): void => {
+    // Only explicit cross-view shortcuts should move focus. The rail keeps its own focus.
+    if (current === 'projects' && v === 'job') destination.current = '.job-panel-scroll';
+    if (current === 'job' && v === 'analyze' && document.activeElement?.matches('[data-action="advisor-open"]')) {
+      destination.current = '.analyze-scroll';
+    }
+  };
+}
+
 export function AppShell(props: AppShellProps): ComponentChild {
   const [current, setCurrent] = useState<ViewId>('job');
+  const focusShortcut = useShortcutFocus(current);
   const onView = (v: string): void => {
+    focusShortcut(v);
     if (v === 'run' || v === 'setup') { jobStep.value = v === 'setup' ? 'stock' : 'run'; setCurrent('job'); }
     else if (v === 'machines' || v === 'tools' || v === 'materials') { librarySection.value = v as LibrarySection; setCurrent('library'); }
     else if (VIEWS.some((x) => x.id === v)) setCurrent(v as ViewId);
@@ -242,11 +267,11 @@ export function AppShell(props: AppShellProps): ComponentChild {
           // After a connect: a newer signed release for this board (firmware/updateOffer.ts decides when).
           h(FirmwareOffer, { model: props.model ?? null, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
           pane('job', jobPane(props, model, onView)),
-          pane('library', h(LibraryView, { model, onView })),
+          pane('library', h(OnFirstVisit, { active: current === 'library' }, h(LibraryView, { model, onView }))),
           pane('board', h(BoardView, { model })),
-          pane('projects', h(ProjectsView, { onView })),
-          pane('analyze', h(AnalyzeView, { model })),
-          pane('settings', h(PreferencesView, { build: props.build, model: props.model ?? null })),
+          pane('projects', h(OnFirstVisit, { active: current === 'projects' }, h(ProjectsView, { onView }))),
+          pane('analyze', h(AnalyzeView, { model, onView })),
+          pane('settings', h(PreferencesView, { backupActive: current === 'settings', build: props.build, model: props.model ?? null })),
           pane('safety', h(SafetyView, { model: props.model ?? null })),
         ),
       ),
@@ -260,7 +285,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       h('span', { class: 'mono', 'data-version': '', title: `Version ${props.build.version}, commit ${props.build.sha}` }, versionLabel(props.build)),
     ),
     ),
-    h(SignInGate, null),
+    h(SignInGate, { model }),
     h(SetupWizard, { model, onView }),
   );
 }

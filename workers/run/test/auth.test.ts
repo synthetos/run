@@ -130,6 +130,13 @@ describe('GET /auth/callback', () => {
     now = 2_000_000_000;
   });
 
+  successfulCallbacks();
+  stateAndExchangeFailures();
+  bindingAndRedirectFailures();
+  sessionReplacementAndCleanup();
+});
+
+function successfulCallbacks(): void {
   it('a full sign-in: the session cookie last, the stored return path, the device row bound, the identity named', async () => {
     const h = authEnv('staging', clock);
     const { res, session } = await signIn(h, '?return_to=/library');
@@ -172,7 +179,9 @@ describe('GET /auth/callback', () => {
     const { res } = await signIn(h, '?shared=1');
     expect(setCookie(res, SESSION_COOKIE)).toMatch(/SameSite=Lax$/);
   });
+}
 
+function stateAndExchangeFailures(): void {
   it('T-S79: no pre-auth cookie, or a cookie from another flow, is refused before any exchange', async () => {
     const h = authEnv('staging', clock);
     const a = await start(h);
@@ -234,7 +243,9 @@ describe('GET /auth/callback', () => {
     expect(h.accounts.revoked).toHaveLength(1);
     expect(h.sql.prepare('SELECT count(*) AS n FROM devices WHERE user_sub IS NOT NULL').get()).toEqual({ n: 0 });
   });
+}
 
+function bindingAndRedirectFailures(): void {
   it('revokes the session if constructing the final redirect fails after binding', async () => {
     const h = authEnv('staging', clock);
     const s = await start(h);
@@ -271,7 +282,9 @@ describe('GET /auth/callback', () => {
     expect(setCookie(res, SESSION_COOKIE)).toBeUndefined();
     expect(h.accounts.revoked).toHaveLength(1);
   });
+}
 
+function sessionReplacementAndCleanup(): void {
   it('review N3: a new sign-in revokes the browser\'s previous run session', async () => {
     const h = authEnv('staging', clock);
     const first = await signIn(h);
@@ -306,7 +319,7 @@ describe('GET /auth/callback', () => {
     expect(body).not.toContain('CODE');
     expect(body).not.toContain('STATEVALUE');
   });
-});
+}
 
 describe('POST /auth/logout and the session', () => {
   const post = (h: ReturnType<typeof authEnv>, session: string, headers: Record<string, string>) =>

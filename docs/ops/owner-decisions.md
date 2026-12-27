@@ -1,5 +1,13 @@
 # Owner decisions from the Phase 0 reviews
 
+This is a dated decision log. For current operating steps use the
+[Worker runbook](worker.md) and [staging checklist](go-live-staging.md).
+OD-38 and OD-40 update earlier serial and staging Access assumptions.
+The [firmware source policy](firmware-sources.md) supersedes the signed list
+assumptions in OD-10 and OD-11.
+OD-39 records intended account storage. Check [library sync](library-sync.md)
+for the actual host rollout before promising production storage.
+
 These questions came out of the Phase 0 reviews. Only the owner can decide
 them, because each one is a trade-off between safety controls and the
 owner's accounts, not a coding question. Nothing in this repository decides

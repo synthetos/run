@@ -1,0 +1,129 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { sha256Hex } from '../src/projects/image.ts';
+import {
+  currentFile, executionLock, openJob, openProjectFile, openProjectJob, pendingOpen,
+  saveDraftToProject, type OpenDeps,
+} from '../src/workspace/fileBridge.ts';
+import { activeJobStore, draftJobStore, jobPersistence, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { allNotes, resetNotes } from '../src/workspace/notes/notes.ts';
+import { at, projectContext } from './syncFixtures.ts';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  currentFile.value = pendingOpen.value = executionLock.value = null;
+  activeJobStore.value.value = draftJobStore.value.value = jobPersistence.value = null;
+  resetNotes();
+});
+
+const file = () => new File(['G0 X1'], 'plate.nc');
+
+async function bench() {
+  const { local, records } = projectContext();
+  const project = await local.create('Plate');
+  let n = 0;
+  const deps: OpenDeps = { projects: async () => local, machine: () => null, hash: sha256Hex,
+    clock: { newId: () => 'job-' + ++n, now: () => new Date(at) } };
+  return { local, records, deps, id: project.id };
+}
+
+it('refuses stale project references, changed bytes and lost local blobs without opening a draft', async () => {
+  const { local, records, deps, id } = await bench();
+  await local.add(id, [file()]);
+  const fileId = local.find(id)!.files[0]!.id;
+  const source = { kind: 'project', projectId: id, fileId } as const;
+  expect(await openJob(file(), { ...source, fileId: 'gone' }, deps)).toEqual({ ok: false, reason: 'That file is no longer in the project.' });
+  expect(await openJob(new File(['G0 X2'], 'plate.nc'), source, deps)).toEqual({ ok: false, reason: 'The file’s bytes are not the stored version.' });
+  await records.delete('blobs', fileId);
+  expect(await openProjectFile(id, fileId, deps)).toEqual({ ok: false, reason: 'The file is no longer stored in this browser.' });
+  expect(draftJobStore.value.value).toBeNull();
+  expect(pendingOpen.value).toBeNull();
+});
+
+it('saves the project job before publishing its setup, active identity and preview, then reuses it', async () => {
+  const { local, deps, id } = await bench();
+  await local.add(id, [file()]);
+  const project = local.find(id)!;
+  await local.setSetup(id, { ...project.setup, stock: { id: 'stock', name: 'Plate stock' } });
+  const events: string[] = [];
+  const save = local.saveJob.bind(local);
+  vi.spyOn(local, 'saveJob').mockImplementation(async job => {
+    const saved = await save(job);
+    events.push('saved');
+    return saved;
+  });
+  jobPersistence.value = async job => {
+    events.push(allNotes()[0]?.body ?? 'no note', activeJobStore.value.peek() === job ? 'active' : 'inactive');
+    return true;
+  };
+  const stop = pendingOpen.subscribe(value => { if (value) events.push(value.file.name); });
+  try {
+    const opened = await openJob(file(), { kind: 'picker' }, deps);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(opened.job).toMatchObject({ id: 'job-2', name: 'plate', projectId: id, revision: 1, file: { fileId: project.files[0]!.id, size: 5 } });
+    expect(events).toEqual(['saved', 'From project Plate: Plate stock (dimensions not recorded).', 'active', 'plate.nc']);
+    events.length = 0;
+    expect(await openProjectJob(id, opened.job.id, deps)).toEqual(opened);
+    expect(events).toEqual(['no note', 'active', 'plate.nc']);
+  } finally { stop(); }
+});
+
+it.each(['cancel', 'changed', 'locked'] as const)('checks %s after the setup prompt and before any project write', async outcome => {
+  const { local, deps, id } = await bench();
+  await local.add(id, [file()]);
+  const project = local.find(id)!;
+  await local.setSetup(id, { ...project.setup, stock: { id: 'stock', name: 'Plate stock' },
+    stockSnapshot: { ...SEED_JOB.setup.stock, thickness: 42 } });
+  activeJobStore.value.value = { ...SEED_JOB, revision: 2 };
+  const result = await openJob(file(), { kind: 'picker' }, { ...deps, chooseSetup: async () => {
+    if (outcome === 'changed') activeJobStore.value.value = SEED_JOB;
+    if (outcome === 'locked') executionLock.value = 'Running.';
+    return 'cancel';
+  } });
+  const reasons = {
+    changed: 'The job changed while choosing its setup. Open the project file again.',
+    locked: 'Running. Stop the current job before opening another file.',
+    cancel: 'Opening the project file was cancelled.',
+  };
+  expect(result).toEqual({ ok: false, reason: reasons[outcome] });
+  expect(local.find(id)!.jobs).toEqual([]);
+  expect(pendingOpen.value).toBeNull();
+});
+
+it('checks the execution lock again after storage completes', async () => {
+  const { local, deps, id } = await bench();
+  await local.add(id, [file()]);
+  const save = local.saveJob.bind(local);
+  vi.spyOn(local, 'saveJob').mockImplementation(async job => {
+    const saved = await save(job);
+    executionLock.value = 'Running.';
+    return saved;
+  });
+  expect(await openJob(file(), { kind: 'picker' }, deps)).toEqual({ ok: false, reason: 'Running. Stop the current job before opening another file.' });
+  expect(local.find(id)!.jobs).toHaveLength(1);
+  expect(activeJobStore.value.value).toBeNull();
+  expect(pendingOpen.value).toBeNull();
+});
+
+it.each([true, false])('moves a draft only after file and job writes succeed (existing file: %s)', async existing => {
+  const { local, deps, id } = await bench();
+  const opened = await openJob(file(), { kind: 'sample' }, deps);
+  if (!opened.ok) throw new Error(opened.reason);
+  currentFile.value = { name: 'plate.nc', bytes: new TextEncoder().encode('G0 X1') };
+  if (existing) await local.add(id, [file()]);
+  const add = vi.spyOn(local, 'add');
+  const save = vi.spyOn(local, 'saveJob').mockRejectedValueOnce(new Error('Storage full.'));
+  expect(await saveDraftToProject(id, deps)).toEqual({ ok: false, reason: 'Storage full.' });
+  expect(activeJobStore.value.peek()).toBe(opened.job);
+  expect(draftJobStore.value.peek()).toBe(opened.job);
+  if (!existing) expect(add).toHaveBeenCalledBefore(save);
+  const events: string[] = [];
+  const stop = draftJobStore.value.subscribe(job => { if (job?.file === null) events.push('fresh draft'); });
+  jobPersistence.value = async () => { events.push('active'); return true; };
+  try {
+    const saved = await saveDraftToProject(id, deps);
+    expect(saved).toMatchObject({ ok: true, job: { id: 'job-1', projectId: id, revision: 3, name: 'plate',
+      file: { projectId: id, fileId: local.find(id)!.files[0]!.id } } });
+    expect(add).toHaveBeenCalledTimes(existing ? 0 : 1);
+    expect(events).toEqual(['fresh draft', 'active']);
+  } finally { stop(); }
+});

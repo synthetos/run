@@ -1,3 +1,15 @@
 /* Progress and refusals wrap beside the action without widening the Projects header. */
 .project-zip-action { max-width: 32ch; }
 .project-zip-action [data-project-zip="notice"] { margin: 6px 0 0; overflow-wrap: anywhere; }
+
+@media (max-width: 650px) {
+  .projects-view > .view-head { flex-wrap: wrap; gap: 8px; }
+  .projects-view > .view-head .title-block { flex: 1; }
+  .projects-view > .view-head > .view-actions { flex-wrap: wrap; width: 100%; }
+  .projects-view > .view-head .project-zip-action { max-width: 100%; }
+  .projects-view > .view-head .project-zip-action:first-child { flex-basis: 100%; }
+  .projects-view :is(.view-actions button, .project-zip-action button, .primary, .project-open-controls :is(button, select), .dropzone .file-button) { min-height: 44px; }
+  .projects-view .projects-layout { display: flex; flex-direction: column; overflow: auto; padding-inline: 12px; }
+  .projects-view .project-list-panel { flex: none; max-height: 180px; }
+  .projects-view .project-detail { flex: none; }
+}

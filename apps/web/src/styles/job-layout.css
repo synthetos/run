@@ -57,8 +57,8 @@
 }
 @media (min-width: 651px) and (max-height: 920px) {
   .job-view .job-step-bar { margin-top: 6px; margin-bottom: 6px; padding: 3px; }
-  .job-view .job-step-bar button { min-height: 38px; padding: 4px 8px; gap: 7px; }
-  .job-view .job-step-bar small { font-size: 11px; }
+  .job-view .job-step-bar button { min-height: 38px; padding: 4px 5px; gap: 5px; }
+  .job-view .job-step-bar small { font-size: 11px; max-width: none; }
   .job-view .dock-tabs { height: 32px; }
   .job-view .dock-panel { height: 130px; }
   .job-view .timeline { height: 32px; }
@@ -107,3 +107,7 @@
 .viewer-file-prompt > .viewer-step-chip { background: var(--sheet); color: var(--blue); border: 1px solid var(--rule); border-radius: 999px; padding: 6px 12px; box-shadow: 0 1px 3px #0002; }
 /* Keep a note's close button anchored to that note, inside the overlay stack. */
 .viewer-overlay .viewer-key.dismissable { position: relative; }
+
+/* Keep the keyboard ring inside the clipped panel and around the visible picker. */
+.job-view .job-panel-scroll:focus-visible { outline-offset: -2px; }
+.job-view .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }

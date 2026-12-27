@@ -1,0 +1,20 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { expect, it } from 'vitest';
+import { OverviewTab } from '../src/workspace/views/board/overview.ts';
+import { AnalyzeView } from '../src/workspace/views/AnalyzeView.ts';
+
+it('offers a path past the drawing before its first terminal and names the visible Connect control', () => {
+  const page = renderToString(h(OverviewTab, { view: null }));
+  expect(page).toContain('Skip to board details');
+  expect(page.indexOf('Skip to board details')).toBeLessThan(page.indexOf('J1.1'));
+  expect(page).toContain('Use Connect at the top');
+  expect(page).not.toContain('GETs only');
+});
+
+it('names the analysis region and offers a direct route to the file step', () => {
+  const page = renderToString(h(AnalyzeView, { onView: () => {} }));
+  expect(page).toContain('aria-label="Job analysis"');
+  expect(page).toContain('Go to Open &amp; place job');
+  expect(page).toContain('No file open.');
+});

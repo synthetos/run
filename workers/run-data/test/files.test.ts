@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FILE_MAX_BYTES } from '@synthetos/contracts';
 import type { Database, Statement } from '../src/database.ts';
 import { FileStore, UPLOAD_LEASE_MS } from '../src/files.ts';
@@ -17,6 +17,31 @@ const changes = (sql: Sql) => sql.prepare('SELECT summary FROM changes ORDER BY 
 const states = (sql: Sql) => sql.prepare('SELECT sha256,state FROM files ORDER BY sha256').all().map((r) => `${String(r['sha256']).slice(0, 6)}:${r['state']}`);
 const AT = '2026-11-15T12:00:00.000Z';
 const projectNaming = (fileHash: string) => ({ v: 1, id: 'plate', name: 'Plate', description: '', cover: null, images: [], files: [{ id: 'f1', name: 'plate.nc', size: bytes.byteLength, hash: fileHash, role: 'gcode', note: '', addedAt: AT }], links: [], setup: { machine: null, stock: null, material: null, tools: [] }, jobs: [], tags: [], createdAt: AT, updatedAt: AT });
+
+// Node streams have no Workers length metadata. Track the stream handed to the bucket.
+const lengths = new WeakMap<ReadableStream<Uint8Array>, number>();
+beforeAll(() => {
+  vi.stubGlobal('FixedLengthStream', class extends TransformStream<Uint8Array, Uint8Array> {
+    constructor(length: number) {
+      super();
+      lengths.set(this.readable, length);
+    }
+  });
+});
+afterAll(() => vi.unstubAllGlobals());
+
+it('restores the reserved byte length at the R2 boundary after RPC strips stream metadata', async () => {
+  const { sql, bucket, store } = setup();
+  const put = vi.spyOn(bucket, 'put');
+  const input = stream(bytes);
+  const result = await store.putFile(a, hash, bytes.byteLength, input);
+  const body = put.mock.calls[0]?.[1];
+  expect(body).toBeInstanceOf(ReadableStream);
+  expect(lengths.get(body as ReadableStream<Uint8Array>)).toBe(bytes.byteLength);
+  expect(result.ok).toBe(true);
+  expect([...bucket.objects.values()]).toEqual([bytes]);
+  sql.close();
+});
 
 describe('account files: storing', () => {
   it('store once by digest, per account, under a token key, and count the bytes from the reservation on', async () => {

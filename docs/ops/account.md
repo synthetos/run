@@ -25,13 +25,13 @@ next to the site and forumbot, and that account is locked down:
 - **audit-log alerts** on any Workers change the CI token did not make;
 - **no local `wrangler login`** used to deploy run or accounts, ever.
 
-**Status (2026-11-01).** The repository carries the placeholder
-`RUN_ACCOUNT_ID_PLACEHOLDER` in `workers/run/wrangler.jsonc` until the owner
-puts in the current account's id (§2 step 9). The deploy
-preflight (`tools/gates/src/deploy/preflight.ts`) refuses every deploy while
-the placeholder (or the superseded D34 placeholder, or anything that is not
-a 32-character hex id) is there, and deploys stay off until
-`RUN_DEPLOY_ENABLED` is set.
+**Current configuration.** Run and its private data Worker already name the
+same account. Verify §2 step 9 against the reviewed configuration on each
+release. Run preflight checks the account ID against `CLOUDFLARE_ACCOUNT_ID`.
+It rejects the old `RUN_ACCOUNT_ID_PLACEHOLDER` value. The repository switches
+`RUN_DEPLOY_ENABLED` and `ACCOUNTS_DEPLOY_ENABLED`
+gate each repository's deploy jobs on pushes to `main`. Check actual settings
+and approvals separately.
 
 ## 1. What lives in the account
 
@@ -40,6 +40,8 @@ a 32-character hex id) is there, and deploys stay off until
 | `run` | run.synthetos.com (custom domain) | this repository, `wrangler.jsonc` top level |
 | `run-staging` | staging.run.synthetos.com (custom domain) | `--env staging`, public since OD-40 and gated like production (docs/ops/access.md) |
 | `accounts`, `accounts-staging` | accounts.synthetos.com, staging.accounts.synthetos.com | the accounts repository, A1-07 |
+| `run-data`, `run-data-staging` | none | private account storage via `AppEntrypoint` |
+| `run-backup`, `accounts-backup` and their `-staging` copies | none | private scheduled Workers, deployed when backup resources are ready ([backups](database-backups.md)) |
 | `synthetos` (the site), forumbot, others | their own hostnames | **not** deployed by run's CI token; they keep their own deploy paths |
 
 Because these share one account, **service bindings between them work**.
@@ -51,14 +53,14 @@ review and CI do:
   other than `workers/run/wrangler.jsonc` that binds `accounts` (service,
   entrypoint `RunEntrypoint`, Durable Object, Workflow or tail consumer), and
   refuses any `wrangler.toml` it cannot read
-  (`tools/gates/src/bindings/check.ts`). run's own key allowlist does not
-  allow any binding yet; Phase 1 adds exactly the accounts one;
+  (`tools/gates/src/bindings/check.ts`). Run's reviewed service bindings are
+  `ACCOUNTS` → `RunEntrypoint` and `RUN_DATA` → `AppEntrypoint` on the matching
+  environment's Accounts and private data Workers respectively.
 - the accounts and site repositories must carry the matching rule (below);
 - forumbot reaches accounts over OIDC over HTTPS, never through a binding.
 
 **Matching requirement for the other repositories (D39).** The rule above
-covers only this repository. Before `accounts` is deployed into the shared
-account:
+covers only this repository. Verify these controls across the shared account.
 
 - **accounts repository**: its CI must refuse any change that lets a Worker
   other than `run` (and `run-staging`) call `RunEntrypoint`: no binding to
@@ -95,6 +97,8 @@ Record in those repositories' own lead-actions lists that this is done.
      (if Cloudflare cannot limit it to those scripts, it can edit every
      Worker in the account, the site and forumbot included: say so here, and
      rely on the audit alerts in step 8 to catch any use against them);
+   - **Account → Workers R2 Storage → Edit** for file and backup resources.
+     Record the residual bucket scope alongside the script scope.
    - plus **Account → Access: Apps and Policies → Read** (read only): the
      staging deploy confirms through the API that no Access application
      covers staging before it deploys (docs/ops/access.md §2, OD-40). No
@@ -107,14 +111,16 @@ Record in those repositories' own lead-actions lists that this is done.
      (docs/ops/branch-protection.md §2), never as a repository secret and
      never on a laptop.
    Create a separate D1-only token (`CLOUDFLARE_D1_API_TOKEN`) for the
-   reviewed migration and client-registration steps in both repositories.
-   The deploy token must have no D1 permission; the database token must
-   have no Worker, Access or DNS permission. D1 Edit can reach every
-   database in the account; record that residual scope here (H46).
+   reviewed database work in both repositories, including migrations,
+   Accounts client registration, provisioning and backup resource setup.
+   Backup provisioning uses both credentials. The deploy token must have no
+   D1 permission. The database token must have no Worker, R2, Access or DNS
+   permission. D1 Edit can reach every database in the account. Record that
+   residual scope here (H46).
    See docs/ops/go-live-staging.md §2.1.
 
    The smoke test reads the Worker's workers.dev and preview settings with
-   this same token (`GET /accounts/{id}/workers/scripts/{name}/subdomain`,
+   the deploy token (`GET /accounts/{id}/workers/scripts/{name}/subdomain`,
    a read inside Workers Scripts). Confirm on the first staging deploy that
    the read succeeds with this scope; if Cloudflare requires a broader scope
    for that read, do not broaden the token: report it, and the check moves
@@ -157,15 +163,15 @@ Record in those repositories' own lead-actions lists that this is done.
    incident (SAFETY H46).
 8. **Audit-log alerts for non-CI changes.** In the account, create a
    Notification (or a Logpush job to an alerting endpoint) on audit-log
-   events for `run`, `run-staging`, `accounts` and `accounts-staging`: script
-   upload, version, deployment, route and custom-domain changes, and secret
-   changes. Alert on every such event whose actor is **not** the run CI
-   token. Also alert on any change to account members, API tokens and the
-   `synthetos.com` DNS records, whoever makes it. Test it once by viewing (not
+   events for all Run and Accounts Workers in §1, including private data and
+   backup Workers in both environments. Monitor script uploads, versions,
+   deployments, routes, custom domains and secret changes. Alert on any actor
+   outside the authorized CI credentials. Also alert on changes to account
+   members, API tokens and the `synthetos.com` DNS records, whoever makes it. Test it once by viewing (not
    changing) a setting and confirming that only real changes alert.
-9. **Point the repository at it**:
-   - replace `RUN_ACCOUNT_ID_PLACEHOLDER` in `workers/run/wrangler.jsonc`
-     with the current account's id;
+9. **Verify the repository settings.**
+   - compare the current account ID with both `workers/run/wrangler.jsonc`
+     and `workers/run-data/wrangler.jsonc`. Review any correction in a PR.
    - set the repository variable `CLOUDFLARE_ACCOUNT_ID` to the same id (the
      preflight refuses a mismatch);
    - set the repository variable `RUN_WORKERS_DEV_SUBDOMAIN` to the
@@ -191,12 +197,13 @@ Recorded changes:
 - [ ] Both credentials are only in the `staging` and `production` environment secrets.
 - [ ] Members: the minimum (the owner, plus the recorded exceptions), hardware key on.
 - [ ] No local wrangler login or laptop token was used to deploy run or accounts.
-- [ ] Audit log since the last release: every change to the run and accounts
-      Workers was made by the run CI token, at a time matching a deploy job;
-      the audit-log alerts are still active.
+- [ ] Match every change to the Workers in §1 for Run and Accounts to its
+      approved CI job, including secret synchronization and private Workers.
+      Verify the audit alerts are still active.
 - [ ] No day-to-day token on the synthetos.com zone has DNS:Edit.
 - [ ] DNSSEC, CAA and the registrar lock are on (the smoke test checks DNSSEC,
       CAA and the issuer on every deploy).
 - [ ] CT monitoring is active; no unexplained certificate since the last release.
-- [ ] `workers_dev` and `preview_urls` are off for `run` and `run-staging`
-      (the smoke test checks both on every deploy).
+- [ ] Verify `workers_dev` and `preview_urls` are off for all Run and Accounts
+      Workers. Run smoke checks its public Worker in the deployed environment.
+      Check private Workers have no public routes.

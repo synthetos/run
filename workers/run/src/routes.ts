@@ -21,7 +21,7 @@ import type { IdentityBody, SessionBody, RunDataBinding, RunFilesBinding } from 
 import { firmwareAssetPath, firmwareHeaders, NO_CACHE, proxyFirmwareAsset, type FirmwareCache, type FirmwareProxyDeps } from './firmwareProxy.ts';
 import { authConfig, type AuthEnv } from './authConfig.ts';
 import { authRoute } from './authRoutes.ts';
-import { runSessionIdentity } from './authSession.ts';
+import { identityOf, lookupSession, runSessionIdentity } from './authSession.ts';
 import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL } from './headers.ts';
 import { loadGithubReleases } from './githubReleaseRoute.ts';
 
@@ -116,7 +116,9 @@ async function identity(request: Request, env: Env): Promise<Response> {
 /** `GET /api/session`: the account panel's read. Always 200; never the D1 gate (that is `/api/identity`). */
 async function session(request: Request, env: Env): Promise<Response> {
   const auth = authConfig(env, new URL(request.url));
-  const found = auth === null ? null : await runSessionIdentity(request, auth);
+  const result = auth === null ? null : await lookupSession(request, auth);
+  if (result === 'unavailable') return json(200, { account: null, signIn: true, unavailable: true } satisfies SessionBody);
+  const found = identityOf(result);
   const body: SessionBody = { account: found === null ? null : { subject: found.subject, display: found.display, canConnect: found.canConnect }, signIn: auth !== null };
   return json(200, body);
 }

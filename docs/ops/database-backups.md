@@ -1,33 +1,44 @@
 # Database backups and recovery
 
-Owner decision: 2026-11-13, option C. Cloudflare backs itself up through private
-scheduled Workers; no new backup key or nightly GitHub approval is needed.
+Cloudflare runs private scheduled Workers. The normal nightly path uses
+Worker bindings and needs no nightly GitHub approval. **Check each database
+and the files log separately.** A successful site deployment alone does not
+prove that backups ran. The [workspace sync policy](library-sync.md) also
+matters for recovery. These backups cannot recover browser-only work.
+For local data, follow [Back up your work](../help/projects-zip.md).
+For a single account, see the [staging restore drill](account-data-restore.md).
+The production restore workflow targets a whole database.
 
 ## Provisioning and nightly operation
 
-Each repository builds its backup Worker into the same twice-built, compared and
-attested archive as its application Worker. Its existing deploy jobs provision
-resources and deploy the backup Worker with that verified artifact: staging first,
-then production with the owner's normal production approval. The application
-Workers and their bindings are unchanged. Exact configuration gates refuse extra
-bindings, routes, custom domains, workers.dev and preview URLs. The backup Workers
-have only a cron handler and a fetch handler returning 404.
+Each repository builds its backup Worker into the same twice-built,
+compared and attested archive as its application Worker. The deploy jobs
+use that verified artifact in staging and then production. Confirm the
+production environment's approval requirements in GitHub. The backup
+configuration excludes routes, custom domains, workers.dev and preview
+URLs. The Workers have a cron handler and a fetch handler returning 404.
 
 | Repo | Production / staging Worker | Source D1 | UTC cron |
 | --- | --- | --- | --- |
 | accounts | accounts-backup / accounts-backup-staging | identity / identity-staging | 07:45 production / 07:30 staging daily |
 | run | run-backup / run-backup-staging | run-auth + run-data / run-auth-staging + run-data-staging | 07:50 production / 07:35 staging daily |
 
-Backup provisioning runs after the site's post-deploy check where one exists. If
-all source databases for the environment are absent, it prints “Backups not deployed
-yet” in the log and job summary, publishes `ready=false`, and skips the backup Worker
-deploy. No bucket or scratch resources are created in that case. With no D1 token,
-the existing API token must be able to list D1 databases to establish absence;
-a failed lookup is not treated as absence. Once any source exists, the D1 credential
-is required and missing required sources or bucket/permission failures remain errors.
-Run-data is optional only while it is absent before provisioning: existing run-auth
-backups keep running. Once the database exists, provisioning binds SOURCE_DATA and
-the same nightly dump and monthly scratch restore run for both databases.
+In Run, `.github/workflows/ci.yml` deploys on pushes to `main` when
+`RUN_DEPLOY_ENABLED` is `true`. Backup provisioning follows the site smoke
+test and asset retention step in each environment. Check **Provision private
+backup resources** and **Deploy attested private backup Worker**. If either
+fails, the job reports failure without undoing the site deployment. Production
+depends on a successful staging job.
+
+The provisioning script looks up D1 databases by name. If none exists it
+reports “Backups not deployed yet”, sets `ready=false` and skips deployment
+without creating scratch or bucket resources. Without the D1 token the other
+API token must be able to list D1 databases to establish absence. Lookup
+errors fail the step. With any source present, Run requires the D1 credential
+and `run-auth` for that environment. The script omits `SOURCE_DATA` if
+`run-data` is absent. Both databases are configured now. Investigate a missing
+source or skipped deployment. After a resource appears, another successful
+provision and deploy is needed to bind it.
 
 The source databases are read-only **by code**, using SELECT (including schema
 metadata queries). D1 bindings themselves do not enforce read-only access. Scratch
@@ -39,7 +50,9 @@ no new credential or separate database backup engine is needed.
 **File bytes are copied nightly** by the same run-backup cron (07:50 UTC production,
 07:35 UTC staging), from the first night after deployment with the source bucket.
 Provisioning optionally binds `SOURCE_FILES` to `run-files` or `run-files-staging`.
-A missing bucket is logged and skipped; permission/lookup failures remain errors.
+A missing bucket is logged and skipped. The cron then reports
+`component: files`, `status: skipped`, `reason: source-bucket-absent` until
+a deployment binds that bucket. Permission and lookup failures remain errors.
 No source bucket is created by backup provisioning. The source binding is read-only
 **by code**, not an R2 permission boundary: its interface exposes only list/head/get.
 There are no source writes or deletes, and no delete operation on the destination.
@@ -95,19 +108,18 @@ Counts reflect the point at which each scan ran; maintenance-first counts can pr
 new copies made later in the same trigger. As with copying, a large inventory/check
 continues from its last durable checkpoint over later triggers.
 
-File-copy logs contain `sourceObjects`, `backupObjects`, `copied`, `skipped`, `failed`,
-`bytes`, elapsed time and restore status. Counts are cumulative for their respective
-current scan; `sourceComplete` / `backupComplete` distinguish a completed count from
-a partial one. Source and backup scans can finish on different triggers. A `partial`
-status means another trigger is needed, not that a complete snapshot exists. Failed
-runs emit a sanitized summary and throw. Counts on failure may be partial or unknown.
+The files log reports `copied`, `skipped`, `examined`, `failed`, `bytes`
+and elapsed time for the invocation. Only `sourceObjects` and
+`backupObjects` accumulate across pages of their respective scans.
+`sourceComplete` and `backupComplete` distinguish completed counts from
+partial ones. The two scans can finish on different triggers. A `partial`
+status means another trigger is needed. Counts on failure may be incomplete.
 
-Source deletion never deletes a saved copy. The current bucket lifecycle deletes
-`staging/` objects after seven days; that includes staging files and its cursor.
-Production's 30-day rules apply only to `accounts/` and `run/` SQL archives.
-**Production `files/` currently has no automatic expiry** and grows until an explicit
-owner-reviewed retention policy is added. This slice does not change bucket lifecycle
-rules. Zeus retains cold copies indefinitely, never overwriting or deleting them.
+Source deletion leaves saved copies in place. The configured bucket lifecycle
+expires `staging/` objects after seven days, including staging files and
+the cursor. The 30-day production rules cover only `accounts/` and `run/`
+SQL archives. **Production `files/` has no automatic expiry in these rules.**
+The Zeus pull script retains existing cold copies.
 
 Accounts provisions `synthetos-db-backups` idempotently during deploy, with no public
 r2.dev access or custom domain. Existing public configuration fails closed. It
@@ -126,11 +138,13 @@ protected workflow requiring approval, described below.
 ## Dump format, consistency and limits
 
 Keys remain `<repo>/<database>/<YYYY-MM-DD>/<database>-<YYYY-MM-DDTHHMMZ>.sql.gz`,
-with `<file>.sql.gz.sha256` beside each archive. Production uses `accounts/identity/`
-and `run/run-auth/`; staging prefixes every path with `staging/`. Sidecars contain
-`<hex>  <file name>\n`, two spaces, compatible with the unchanged Zeus pull script.
-Existing keys are never overwritten, including conditional-put races. Both objects
-are read back; their SHA-256 and the restored SQL bytes must match the original.
+with `<file>.sql.gz.sha256` beside each archive. Production uses `accounts/identity/`,
+`run/run-auth/` and `run/run-data/`. Staging adds `staging/` and uses the
+database name with its `-staging` suffix in both the directory and filename.
+For example, a staging data archive starts with `staging/run/run-data-staging/`.
+Sidecars contain `<hex>  <file name>\n` with two spaces. Scheduled SQL
+uploads use conditional puts to refuse existing keys. The Worker reads
+both objects back and verifies the digest and decompressed SQL.
 
 The dump reads tables, indexes and triggers from sqlite_master, excludes system
 objects, and emits table definitions, rows, then indexes/triggers (so restoring
@@ -140,15 +154,14 @@ quotes, newlines and NULs. Integers are converted to text inside SQLite so even
 Gzip uses CompressionStream; checksums use crypto.subtle. The pure key, quoting and
 checksum validation module and SQL parser are shared with the protected CI restore.
 
-Below a conservative 4 MiB estimated encoded row budget, schema and all table reads
+At or below a 4 MiB estimated encoded row budget, schema and all table reads
 are in one D1 batch/transaction, giving one consistent view. Above that threshold,
 reads page by rowid; the log explicitly says `paged-rowid-not-atomic`. Concurrent
 writes can then produce a cross-page/cross-table inconsistent snapshot. A rowid-less
 or fully shadowed-rowid large table fails closed. Schema changes detected during
 planning/paging also fail the run. SQL output is capped at 16 MiB to stay inside
-Worker memory; reaching it is a failed backup that needs review, not a truncated
-success. Large text/blob restore values are bound rather than embedded in the
-D1 statement, keeping statement text below its size limit.
+Worker memory. Exceeding it fails the backup. The monthly scratch restore
+binds large text and blob values to keep D1 statements small.
 
 The binding-based dump does not invoke the D1 export API's exclusive export step.
 Read batches still consume database capacity and can delay other requests while
@@ -178,14 +191,20 @@ sample back, counts bytes and checks the SHA-256 embedded in the key where prese
 Hashing uses [Workers DigestStream](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/),
 so samples are not buffered whole. Corrupt or missing bytes fail the invocation.
 If inventory or verification exceeds the budget, the pending check resumes on a
-later trigger; pending verification is attempted before new copying. Sampling is
-recovery evidence, not a checksum sweep of every object. It does not restore objects
-into the live files bucket.
+later trigger. Copying and maintenance alternate first turns. Check
+`restore` separately from `status` until it reports `passed`. A pending
+check can coexist with completed scans. Sampling checks only the selected
+objects. It does not restore objects into the live files bucket.
 
-Each database emits one structured JSON log with database, object key, byte count,
-rows per table, elapsedMs, consistency and restore result. Failure logs report only
-the failed stage and throw a sanitized exception so Cloudflare marks the cron run
-failed. No SQL, row values or original D1 exception is logged.
+Check for a success entry for **each expected database** on each scheduled
+night. Run processes `run-auth` first, then `run-data` if bound. A database
+failure stops that loop. The file job still runs in `finally`, so a successful
+file copy can accompany a missing data archive. A successful database log
+includes the database, key, bytes, rows per table, elapsedMs, consistency
+and restore result. On day 1 look for `restore: passed-and-emptied` for
+each database. A failure entry identifies the database, key, elapsed time
+and stage. The Worker throws a sanitized exception without logging SQL,
+row values or the original D1 exception.
 
 In Cloudflare dashboard → Workers & Pages → `accounts-backup` or `run-backup`
 (select the staging Worker when applicable), open **Observability / Logs** and filter
@@ -199,33 +218,36 @@ these dedicated Workers only; normal application logging is unchanged. See
 
 ## Owner-approved recovery
 
-Stop application writes before restoring and keep them stopped until sign-in and
-record checks pass. First record the current database ID and desired recovery
-point. Use Actions → **database-restore** → Run workflow, **main**. This is the
-checked-in, byte-pinned, manual-only workflow, not the nightly workflow. Select
-`run-auth` or `run-data` and type `RESTORE` followed by that exact database name.
-Restoring run-data restores metadata only; reconcile file-object availability before
-reopening writes. Its job
-uses the protected **production** environment and the same pinned toolchain.
-Type `RESTORE identity` in accounts or `RESTORE run-auth` in run. Review the selected
-inputs and approve the production job. Never dispatch with a guess about the
-recovery point.
+Before approval, stop application writes and record the current database ID
+and the recovery point. Coordinate a quiet window away from deploys and the
+scheduled Worker, especially the day 1 scratch check. The 30-minute restore
+job serializes with other Run restores in `run-database-backups`. Deploys use
+a different group. The workflow does not stop traffic, deploys or cron.
+Do not proceed until the write freeze is verified.
+
+In Run, choose Actions → **database-restore** → **Run workflow** on `main`.
+Select one production database and enter its exact confirmation.
+
+| Database | Confirmation | Recovery scope |
+| --- | --- | --- |
+| `run-auth` | `RESTORE run-auth` | Run auth requests, devices and login rate records |
+| `run-data` | `RESTORE run-data` | Account storage, records, revisions, changes and file metadata |
+
+Accounts identity recovery belongs to the separate accounts repository.
+Review the inputs and approve the **production** job. Both Run modes use
+`CLOUDFLARE_ACCOUNT_ID`, check `synthetos-db-backups` privacy with
+`CLOUDFLARE_API_TOKEN` and access D1 with `CLOUDFLARE_D1_API_TOKEN`. Neither mode restores R2 file
+bytes. Keep writes stopped until the checks below pass.
 
 ### Recent damage: Time Travel
 
 Choose `mode=time-travel`, the database, and `timestamp=YYYY-MM-DDTHH:MM:SSZ` in UTC;
-leave `key` empty. D1 Time Travel retains 30 days on Workers Paid (7 days on Free),
-so verify the account plan and available recovery point. The CI command is:
-
-```sh
-node tools/backups/restore-cli.mjs
-# This validates the protected dispatch and resolves the selected database ID,
-# then invokes the pinned executable with a private generated config:
-ci/deploy-toolchain/node_modules/.bin/wrangler d1 time-travel restore BACKUP_DB --timestamp "$RESTORE_TIMESTAMP" --config "$RESTORE_CONFIG"
-```
-
-`BACKUP_DB` is bound to the selected production database in that generated config;
-no checked-in placeholder ID is used. The wrapper suppresses child output.
+leave `key` empty. Check the account's available recovery window and
+the intended recovery point before approval. This mode requires the existing
+database. The wrapper resolves its ID and runs pinned Wrangler with a private
+`BACKUP_DB` binding. It suppresses child output and returns after the Time
+Travel command. It does not take the SQL path's safety export or run its
+scratch and row-count checks. Verify the result separately.
 See [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/).
 
 ### Older recovery or a lost database: SQL archive
@@ -237,40 +259,49 @@ sidecar**, unchanged, back to the same private R2 key through an owner-reviewed
 CI recovery step with the existing R2 write credential. The NAS credential cannot
 upload. Never attach SQL to an issue, public artifact or workflow log.
 
-The manual checked-in workflow executes `node tools/backups/restore-cli.mjs`. In order it:
+The protected workflow executes `node tools/backups/restore-cli.mjs`.
 
-1. Downloads the selected archive and sidecar using pinned `wrangler r2 object get
-   synthetos-db-backups/<key> --remote --file <private-path> --config <private-config>`.
-2. Checks SHA-256, decompresses, checks expected tables, and performs the scratch
-   restore/count check described above. An invalid archive never reaches production.
-3. Resolves the production database by name, creating it only if it was lost. If
-   it still has tables, exports and verifies a fresh safety backup first. If that
-   current database is too damaged to export, this path fails closed: use Time
-   Travel or a separately reviewed incident recovery change rather than bypassing
-   the safety backup silently.
-4. Empties the selected production database and invokes pinned
-   `wrangler d1 execute BACKUP_DB --remote --yes --file <verified-sql> --config
-   <private-config>`, then verifies every table count against the archive.
+1. Pinned Wrangler downloads the selected archive and its `.sha256` sidecar.
+   The wrapper checks the digest, decompresses the archive with a 512 MiB
+   output limit and loads it into in-memory SQLite. It requires the tables
+   listed in `tools/backups/config.mjs` and counts all non-system tables.
+2. The wrapper clears `restore-test-run`, imports the SQL there, verifies the
+   table list and counts, then attempts cleanup in `finally`. This manual
+   check uses separate commands. The scheduled Worker's single-batch
+   guarantee applies only to its own monthly check.
+3. The wrapper resolves the production database by name and creates it if
+   missing. If user tables exist, it exports and verifies a safety backup
+   before clearing them. A damaged database that cannot pass the export
+   checks requires separate incident review. Never bypass the safety check.
+4. It drops the selected database's user tables, imports the verified SQL
+   with remote Wrangler and checks the table list and each row count.
+   Keep writes stopped after any failure. Inspect recovery state before
+   retrying because a failed import can leave partial data.
 
-A failed production import can leave partial data. Keep writes stopped and retry
-only after assessing the failure; the source archive and safety backup remain.
-The Worker dump includes and restores `d1_migrations`, preserving the migration
-ledger. The normal CI migration step therefore applies only newer migrations after
-a restore. Only `sqlite_*` and `_cf_*` system objects are excluded.
+### Checks before reopening writes
 
-If the database was recreated, its ID changed: run the existing CI provisioning
-and deployment path to update bindings and redeploy. Do not reopen traffic while
-bindings still point at the lost ID. Check sign-in and application behavior after
-either recovery path. Production restoration is never scheduled automatically.
+- Check the target database ID against `RUN_AUTH` in
+  `workers/run/wrangler.jsonc` or `RUN_DATA_DB` in
+  `workers/run-data/wrangler.jsonc`. For a replacement database,
+  **production-provision** on `main` can create missing resources and print
+  IDs. It does not edit bindings or deploy. Submit the replacement ID in a
+  reviewed configuration change and verify the subsequent migration and
+  deployment, including the backup Worker bindings.
+- Check the migration ledger against the application version. Scheduled
+  dumps include `d1_migrations` when present. Neither restore mode runs
+  migrations. The normal CI deployment applies outstanding migrations.
+- Verify sign-in and the expected application records. For `run-data`,
+  [reconcile file bytes](#recovering-account-file-bytes) before allowing
+  writes. A passing workflow alone cannot establish that files are readable.
 
 ## Zeus cold storage
 
-The updated pull script is committed in run at
-`tools/backups/zeus-db-pull.sh`. Zeus (`192.168.1.221`) pulls nightly at **03:30
-America/New_York** into `/mnt/storage/coldstorage/synthetos-db/`, preserving bucket
-paths and skipping `staging/`. It never deletes or overwrites cold copies.
-The log is `/mnt/storage/coldstorage/synthetos-db/pull.log`; rclone errors go to
-`rclone-errors.log` beside it. Install the updated script on Zeus through the existing owner-managed process; no schedule change is needed. This code change does not update the installed NAS copy.
+Verify the owner-managed nightly schedule on Zeus (`192.168.1.221`, planned
+for **03:30 America/New_York**) and check the latest successful pull. The
+repository copy at `tools/backups/zeus-db-pull.sh` requires separate installation.
+It copies into `/mnt/storage/coldstorage/synthetos-db/`, preserving bucket
+paths and skipping `staging/` and `backup-state/`. It never deletes or
+overwrites cold copies. Check `pull.log` and `rclone-errors.log` there.
 
 The owner creates an R2 API token with **Object Read only**, **Apply to specific
 buckets only**, selecting only `synthetos-db-backups`. Write its credentials as an
@@ -281,27 +312,33 @@ S3 credential, not the CI Cloudflare REST token. See
 [R2 token permissions](https://developers.cloudflare.com/r2/api/tokens/).
 
 Until that config exists, the installed script logs “not configured” and exits
-successfully. Once configured, it copies new SQL archives and `files/` objects (skipping cursor metadata), verifies each new archive and each content-addressed file against its key digest,
+successfully. Once configured, it copies new SQL archives and `files/` objects,
+verifies each new archive against its sidecar and each new file against its key digest,
 and records verified paths in `.verified`. Already verified files are retained
 without rechecking on every pull. An overlapping pull is skipped under a lock.
-Missing checksums or mismatches fail the pull; monitor its exit status and log.
+Check the exit status and the failed count, even on a summary starting
+with `ok:`. Missing checksums or mismatches produce a nonzero exit. A
+skipped or unconfigured pull exits zero without copying anything.
 
 Backups write each checksum as `<hex>  <file name>` (two spaces, terminating
 newline) in `<file>.sql.gz.sha256` next to `<file>.sql.gz`, matching the installed
 script. Bucket name and staging prefix remain unchanged. R2 expiry never deletes
 the cold copy. An interrupted two-object upload may need a later pull once its
 checksum arrives; investigate mismatches rather than replacing a cold copy.
-Minute-granularity archive keys refuse same-minute retries rather than overwriting
-an earlier archive; wait for the prior job to finish and the minute to change.
+Wait for the prior job to finish and the minute to change before retrying.
+The manual safety export checks existing keys before writing. Its uploads
+are unconditional, so keep it separate from other writers.
 
 ## Recovering account file bytes
 
 Keep application writes stopped while reconciling a run-data SQL recovery. For each
-ready file row, find `files/u/<user-id>/<sha256>-<token>` (or the staging equivalent)
+`files` row with `state='ready'`, use the restored `user_id`, `sha256` and
+`token` to find `files/u/<user-id>/<sha256>-<token>` in the backup bucket
 and verify its size and SHA-256 before copying it back to the same original key in
-the environment's private source bucket. Use a separately owner-reviewed recovery
-operation with existing approved credentials; this slice adds no public restore
-endpoint or automatic live-bucket writes. Check every file referenced by restored
+the private production bucket `run-files` under `u/<user-id>/<sha256>-<token>`.
+Use a separately owner-reviewed recovery operation with approved write credentials.
+The restore workflow does not perform this step. Investigate pending or deleting
+rows separately. Check every file referenced by restored
 projects before reopening writes. A row whose bytes never reached backup cannot
 be recovered by restoring SQL alone. Retained orphan objects can be left in backup.
 

@@ -4,19 +4,22 @@ Playwright proves that Chrome parses the manifest without errors and reports
 no installability errors (`tools/e2e/specs/install.e2e.ts`), and that nothing
 on the page depends on `display-mode`. Chromium cannot emulate an installed
 window, so the owner records this check by hand on desktop Chrome and Edge,
-once per release candidate, against staging (or `pnpm e2e`'s `wrangler dev`
-at `http://127.0.0.1:8790`, which counts as a secure origin).
+once per release candidate.
 
-Steps:
-1. Open the workspace. Confirm the address bar shows the Install icon (Chrome)
-   or "App available" (Edge).
-2. Install. Confirm the app opens in its own window titled "Synthetos Run".
-3. In the app window: the safety bar shows W1, "NOT CONNECTED", the version
-   chip (same text as in the tab) and the disabled pause button.
-4. Close the app window and reopen it from the dock / Start menu. Same result.
-5. Uninstall.
+1. Use a clean desktop profile and leave the machine disconnected. Open
+   `https://staging.run.synthetos.com/` and sign in with an invited account.
+   Record the workspace footer version. The local Playwright server on port
+   8790 is managed by the suite and may stop when the tests finish.
+2. Use the browser's install action in the address bar or menu. Check that
+   it offers Synthetos Run. Close the original tab so the installed window
+   is the only Run client. Reopen the app if the workspace was locked.
+3. Check the standalone window. Look for W1 in the safety bar and disabled
+   Pause in the machine strip. Open “About the disconnected state” to read
+   W7. Compare the footer version with the one recorded in step 1.
+4. Close the window. Reopen from the dock or Start menu and repeat step 3.
+5. Uninstall the staging app.
 
-| Date | Browser and version | OS | Version chip | Steps 1–5 pass | By |
+| Date | Browser and version | OS | Footer version | Steps 1–5 pass | By |
 |---|---|---|---|---|---|
 | | Chrome | | | | |
 | | Edge | | | | |

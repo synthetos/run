@@ -1,0 +1,23 @@
+.browser-work {
+  display: flex; flex-direction: column; width: min(780px, 100%); max-height: min(100%, 78vh);
+  background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--r);
+  box-shadow: var(--pop); overflow: hidden; font-size: 14px;
+}
+.browser-work header, .browser-work footer { display: flex; align-items: center; gap: 10px; padding: 16px 22px; }
+.browser-work h2 { font-size: 21px; margin: 0 auto 0 0; }
+.browser-work p { margin: 0; padding: 0 22px 18px; color: var(--muted); }
+.browser-work footer { border-top: 1px solid var(--rule); }
+.browser-work footer > :first-child { margin-right: auto; overflow-wrap: anywhere; }
+.browser-work .work-scroll { overflow: auto; border-top: 1px solid var(--rule); }
+.browser-work table { width: 100%; border-collapse: collapse; text-align: left; }
+.browser-work :is(th, td) { padding: 10px 16px; text-align: left; }
+.browser-work th:first-child { padding-left: 22px; width: 38%; overflow-wrap: anywhere; }
+.browser-work thead th { position: sticky; top: 0; background: var(--paper); color: var(--muted); font-size: 12px; }
+.browser-work .work-kind { text-transform: capitalize; }
+.browser-work .button { min-height: 32px; font-size: 13px; white-space: nowrap; }
+.browser-work :is(td, th):last-child { text-align: right; padding-right: 22px; }
+.sync-line .work-link { background: none; border: none; color: inherit; font: inherit; padding: 0; text-decoration: underline; cursor: pointer; }
+.browser-work th small { display: block; color: var(--muted); font-weight: 400; }
+
+.settings-view .backup-actions { flex: 0 1 auto; flex-wrap: wrap; }
+.backup-actions [role="status"] { overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import { toolCopyAllocator } from './copyToolNumber.ts';
 import type { CloudRecord } from '@synthetos/contracts';
 import type { Tool } from '@synthetos/library';
 import { cleanSeedTool } from '../tools/cleanSeedTool.ts';
@@ -43,7 +44,9 @@ export async function resolveConflict(cache: CloudCache, pending: PendingWrite, 
   if (latest.content !== null && validContent(latest.kind, latest.content)) {
     const id = `copy-${(await contentHash(latest.content)).slice(0, 48)}`;
     for (const [key, target] of Object.entries(cache.imports)) if (target === latest.id) cache.imports[key] = id;
-    putPending(cache, { kind: latest.kind, id, content: browserCopy(latest.content, id), createOnly: true });
+    const copy = browserCopy(latest.content, id);
+    const content = latest.kind === 'tool' ? toolCopyAllocator(cache)(copy as Tool) : copy;
+    putPending(cache, { kind: latest.kind, id, content, createOnly: true });
   }
   return true;
 }
