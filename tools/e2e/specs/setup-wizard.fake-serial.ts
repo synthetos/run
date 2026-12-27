@@ -7,6 +7,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { connect as connectJob, open as openJob, phase, session, start, zigzag } from './jobFlow.ts';
 import { request } from './machineWorker.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { base, connect as connectBoard, next, open, shot as shotIn, step, wizard } from './wizardPage.ts';
@@ -204,6 +205,27 @@ test('"Run setup again" brings the wizard back for an account that already has a
   await expect(step(page, 1)).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('.app')).toHaveAttribute('inert', '');
 });
+
+for (const action of ['Pause', 'Stop job', 'Escape'] as const) {
+  test(`${action} reaches a running job while setup is open`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await stubAccount(page);
+    await fakeRecords(page, [machineRecord(), setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+    const worker = await connectJob(page);
+    await openJob(page, zigzag(60));
+    await start(page);
+    await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
+    await page.locator('[data-region="rail"] [data-view="settings"]').click();
+    await page.locator('[data-action="run-setup-again"]').click();
+    await expect(step(page, 1)).toBeVisible();
+    expect(await phase(worker)).toBe('running');
+
+    const strip = page.locator('[data-region="machine-strip"]');
+    if (action === 'Escape') await page.keyboard.press('Escape');
+    else await strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]').click({ timeout: 3000 });
+    await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(action === 'Stop job' ? 'stopped' : 'paused');
+  });
+}
 
 test('resumes on the record step; Close setup dismisses it and Preferences brings it back', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
