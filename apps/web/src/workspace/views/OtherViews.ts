@@ -42,7 +42,7 @@ function SetupPanel(): ComponentChild {
 
 /** True while a machine is connected or connecting (any LIVE step): sign-out is refused then (T-S58). */
 
-export function PreferencesView({ build, model = null }: { readonly build: BuildInfo; readonly model?: WorkspaceModel | null }): ComponentChild {
+export function PreferencesView({ build, model = null, backupActive = true }: { readonly backupActive?: boolean; readonly build: BuildInfo; readonly model?: WorkspaceModel | null }): ComponentChild {
   const saved = toolStore.saved.value && jobSaved.value;
   const live = liveNow(model);
   return h(
@@ -54,7 +54,7 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
       { tabindex: 0, role: 'region', 'aria-label': 'Preference controls', class: 'scroll-region' },
       h(AccountPanel, { state: accountState.value, live, onSignOut: () => void signOut(() => liveNow(model)) }),
       h(SetupPanel, null),
-      h(LibraryBackup, { live }),
+      h(LibraryBackup, { live, active: backupActive }),
       h(
         'div',
         { class: 'panel' },

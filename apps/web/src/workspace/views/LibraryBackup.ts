@@ -1,10 +1,16 @@
+import { observingElsewhere } from '../tabControl.ts';
+import { projectStore } from '../../projects/browserStore.ts';
+import { projectsState } from '../../projects/store.ts';
+import { downloadAllProjects } from '../../projects/ProjectZipActions.ts';
+import { useZipAction } from '../../projects/useZipAction.ts';
+import { backupDue, backupScope, historyChanged, lastExport, recordExport } from '../backupHistory.ts';
 import { h, type ComponentChild } from 'preact';
-import { useRef, useState } from 'preact/hooks';
-import { batch } from '@preact/signals';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { batch, computed } from '@preact/signals';
 import { DialogWrap } from '../dialogs/DialogWrap.ts';
 import { librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore, toolStore, myMaterialStore, ownMaterialStore } from '../library.ts';
-import { exportLibrary, previewLibrary, staleLocalLibrary, type Library, type Preview } from '../libraryBackup.ts';
+import { exportLibrary, personalTools, previewLibrary, staleLocalLibrary, type Library, type Preview } from '../libraryBackup.ts';
 
 function snapshot(): Library {
   return { machines: machineStore.value.peek(), tools: toolStore.value.peek(),
@@ -18,6 +24,7 @@ function download(): void {
   link.href = url;
   link.download = 'run-library-' + new Date().toISOString().slice(0, 10) + '.json';
   link.click();
+  recordExport('library');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -69,7 +76,51 @@ function Summary({ review, close, confirm, live }: {
         total ? h('button', { type: 'button', class: 'button primary', disabled: live, onClick: confirm }, 'Import ' + String(total) + (total === 1 ? ' item' : ' items')) : null)));
 }
 
-export function LibraryBackup({ live }: { live: boolean }): ComponentChild {
+const toolCount = computed(() => personalTools(toolStore.value.value).length);
+
+function useBackupDates(active: boolean) {
+  const scope = backupScope.value;
+  const [tick, refresh] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const update = () => refresh(n => n + 1);
+    window.addEventListener('storage', update);
+    window.addEventListener('focus', update);
+    return () => {
+      window.removeEventListener('storage', update);
+      window.removeEventListener('focus', update);
+    };
+  }, [active]);
+  return useMemo(() => ({
+    library: active ? lastExport('library', scope) : null,
+    projects: active ? lastExport('projects', scope) : null,
+  }), [active, scope, tick, historyChanged.value]);
+}
+
+const itemCount = computed(() => machineStore.value.value.length + toolCount.value +
+  myMaterialStore.value.value.length + ownMaterialStore.value.value.length);
+
+function ExportActions({ enabled, libraryDate, projectsDate }: {
+  enabled: boolean; libraryDate: number | null; projectsDate: number | null;
+}): ComponentChild {
+  const action = useZipAction();
+  useEffect(() => {
+    if (enabled && !projectsState.peek().loaded) void projectStore();
+  }, [enabled]);
+  const items = enabled ? itemCount.value : 0;
+  const projects = enabled ? projectsState.value.list.length : 0;
+  const libraryDue = backupDue(items, projects, libraryDate);
+  const projectsDue = backupDue(projects, items, projectsDate);
+  return h('div', { class: 'view-actions backup-actions' },
+    libraryDue || projectsDue ? h('span', { class: 'fine', 'data-backup-reminder': '' }, 'Back up your work.') : null,
+    projectsDue ? h('button', { type: 'button', class: 'link', disabled: action.busy,
+      onClick: () => void action.run(downloadAllProjects) }, 'Download all projects') : null,
+    h('button', { type: 'button', class: libraryDue ? 'link' : 'small', onClick: download }, 'Export library'),
+    projectsDue && action.text ? h('span', { role: 'status', class: 'fine' }, action.text) : null);
+}
+
+export function LibraryBackup({ live, active }: { live: boolean; active: boolean }): ComponentChild {
+  const dates = useBackupDates(active);
   const input = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [message, setMessage] = useState('');
@@ -86,10 +137,11 @@ export function LibraryBackup({ live }: { live: boolean }): ComponentChild {
     } finally { setBusy(false); }
   }
   return h('div', { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h2', null, 'Library backup')),
+    h('div', { class: 'panel-head' }, h('h2', null, 'Library backup'),
+      h('span', { class: 'fine' }, dates.library === null ? 'Never exported' : 'Last exported: ' + new Date(dates.library).toLocaleDateString(undefined, { dateStyle: 'medium' }))),
     h('p', { class: 'fine' }, 'Your machines, tools and materials in one JSON file. Built-ins are excluded.'),
     h('div', { class: 'view-actions' },
-      h('button', { type: 'button', class: 'small', onClick: download }, 'Export library'),
+      h(ExportActions, { enabled: active && !live && !observingElsewhere.value, libraryDate: dates.library, projectsDate: dates.projects }),
       h('button', { type: 'button', class: 'small', disabled: live, 'aria-busy': busy, onClick: () => { if (!busy) input.current?.click(); } }, 'Import library'),
       h('input', { type: 'file', accept: '.json,application/json', hidden: true, ref: input, onChange: (event: Event) => {
         const field = event.currentTarget as HTMLInputElement;
