@@ -4,6 +4,7 @@ import type { ProjectRecordStore } from './blobStore.ts';
 export class ProjectDraftStore {
   readonly #records: ProjectRecordStore;
   constructor(records: ProjectRecordStore) { this.#records = records; }
+  get persistent(): boolean { return this.#records.persistent; }
   async keepAside(key: string, blob: Blob): Promise<boolean> {
     try { await this.#records.put('blobs', `aside/${key}`, blob); return true; }
     catch { return false; }

@@ -1,0 +1,219 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { activateProjectStore, makeProjectStore, withProjects } from '../src/projects/browserStore.ts';
+import { ProjectDetail } from '../src/projects/ProjectDetail.ts';
+import { FileRow } from '../src/projects/projectMedia.ts';
+import { DescriptionSection, LinksSection, SetupSection } from '../src/projects/projectSections.ts';
+import { DownloadProject } from '../src/projects/ProjectZipActions.ts';
+import { projectsState } from '../src/projects/store.ts';
+import { Dismissable } from '../src/workspace/notes/Dismissable.ts';
+import { memoryRecordStore } from '../src/workspace/storage.ts';
+import { byAttr, one, rootUntil, text, type El } from './tree.ts';
+
+// Replay the same tree after each input. Keep nested editors with their own
+// hooks outside the tree under test. No DOM effects or network are needed.
+const hooks = vi.hoisted(() => ({ index: 0, values: [] as unknown[] }));
+vi.mock('preact/hooks', async importOriginal => ({
+  ...await importOriginal<typeof import('preact/hooks')>(),
+  useEffect: () => undefined,
+  useState(initial: unknown) {
+    const slot = hooks.index++;
+    if (!(slot in hooks.values)) hooks.values[slot] = initial;
+    return [hooks.values[slot], (value: unknown) => { hooks.values[slot] = value; }];
+  },
+}));
+
+const original = projectsState.peek();
+afterEach(() => {
+  activateProjectStore(null);
+  projectsState.value = original;
+  hooks.values = [];
+});
+
+function fire(el: El, event: string, fields: object = {}) {
+  const handler = el.props[event] as (e: object) => void;
+  handler({ preventDefault: vi.fn(), ...fields });
+}
+function click(tree: El, action: string) {
+  fire(one(tree, byAttr('data-action', 'project-' + action)), 'onClick');
+}
+function input(el: El, value: string) {
+  fire(el, 'onInput', { currentTarget: { value } });
+}
+
+async function fixture() {
+  const records = memoryRecordStore();
+  const store = makeProjectStore(records);
+  const { id } = await store.create('Bracket');
+  activateProjectStore(store);
+  const onDeleted = vi.fn();
+  function render(view: 'detail' | 'description' | 'links' = 'detail') {
+    hooks.index = 0;
+    const project = store.find(id)!;
+    if (view === 'description') return rootUntil(DescriptionSection({ project }), [Dismissable]);
+    if (view === 'links') return rootUntil(LinksSection({ project }), []);
+    return rootUntil(ProjectDetail({ project, onView: vi.fn(), onDeleted }),
+      [DescriptionSection, SetupSection, LinksSection, FileRow, DownloadProject]);
+  }
+  async function reload() {
+    const next = makeProjectStore(records);
+    await next.load();
+    return next.find(id);
+  }
+  return { render, reload, onDeleted, records };
+}
+
+it('reports mixed file results, resets the picker and keeps only the accepted bytes on reload', async () => {
+  const { render, reload, records } = await fixture();
+  const large = Object.defineProperty(new File([], 'large.nc'), 'size', { value: 51 * 1024 * 1024 });
+  const field = { value: 'part.nc', files: [new File(['G0 X1'], 'part.nc'), large] };
+  fire(one(render(), byAttr('data-project', 'file-input')), 'onChange', { currentTarget: field });
+  expect(field.value).toBe('');
+  expect(one(render(), byAttr('data-project', 'file-input')).props['disabled']).toBe(true);
+  await vi.waitFor(() => {
+    const result = one(render(), byAttr('data-project', 'upload-result'));
+    expect(result.props['role']).toBe('status');
+    expect(text(result)).toContain('Added part.nc.');
+    expect(text(result)).toContain('large.nc is 51 MB');
+  });
+  expect(one(render(), byAttr('data-project', 'file-input')).props['disabled']).toBe(false);
+  const saved = await reload();
+  expect(saved?.files.map(file => file.name)).toEqual(['part.nc']);
+  const reopened = makeProjectStore(records);
+  await reopened.load();
+  expect(await (await reopened.blob(saved!.files[0]!.id))?.text()).toBe('G0 X1');
+});
+
+it('ignores an empty drop and accepts a later dropped document', async () => {
+  const { render, reload } = await fixture();
+  const zone = () => one(render(), byAttr('data-project', 'dropzone'));
+  fire(zone(), 'onDragOver');
+  expect(zone().props['class']).toContain('is-over');
+  fire(zone(), 'onDrop', { dataTransfer: null });
+  expect(zone().props['class']).not.toContain('is-over');
+  expect(text(render())).toContain('Drop files here');
+  fire(zone(), 'onDrop', { dataTransfer: { files: [new File(['notes'], 'notes.pdf')] } });
+  await vi.waitFor(() => expect(text(render())).toContain('Added notes.pdf.'));
+  expect((await reload())?.files[0]?.name).toBe('notes.pdf');
+});
+
+it('discards a cancelled name and persists a submitted rename', async () => {
+  const { render, reload } = await fixture();
+  const name = () => one(render(), byAttr('data-project', 'name-input'));
+  click(render(), 'rename');
+  input(name(), 'Discarded');
+  click(render(), 'cancel-rename');
+  click(render(), 'rename');
+  expect(name().props['value']).toBe('Bracket');
+  input(name(), 'Top plate');
+  fire(one(render(), el => el.tag === 'form'), 'onSubmit');
+  await vi.waitFor(() => expect(text(one(render(), byAttr('data-project', 'name')))).toBe('Top plate'));
+  expect((await reload())?.name).toBe('Top plate');
+});
+
+it('keeps the project until deletion is confirmed and then leaves the detail view', async () => {
+  const { render, reload, onDeleted } = await fixture();
+  click(render(), 'delete');
+  click(render(), 'cancel-delete');
+  expect(onDeleted).not.toHaveBeenCalled();
+  expect((await reload())?.name).toBe('Bracket');
+  click(render(), 'delete');
+  click(render(), 'confirm-delete');
+  await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+  expect(await reload()).toBeNull();
+});
+
+it('restores saved notes when the next description edit is cancelled', async () => {
+  const { render, reload } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  input(editor(), 'Cut two plates');
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(notes())).toContain('Cut two plates'));
+  click(notes(), 'edit-description');
+  input(editor(), 'Discard this');
+  click(notes(), 'cancel-description');
+  click(notes(), 'edit-description');
+  expect(editor().props['value']).toBe('Cut two plates');
+  expect((await reload())?.description).toBe('Cut two plates');
+});
+
+it('keeps a refused link editable and clears the alert after correction', async () => {
+  const { render, reload } = await fixture();
+  const links = () => render('links');
+  const address = () => one(links(), byAttr('aria-label', 'Link address'));
+  const submit = () => fire(one(links(), el => el.tag === 'form'), 'onSubmit');
+  input(one(links(), byAttr('aria-label', 'Link title')), 'Plan');
+  input(address(), 'file:///plan');
+  submit();
+  await vi.waitFor(() => expect(text(one(links(), byAttr('role', 'alert')))).toContain('web addresses'));
+  expect(address().props['value']).toBe('file:///plan');
+  expect((await reload())?.links).toEqual([]);
+  input(address(), 'https://example.com/plan');
+  submit();
+  await vi.waitFor(() => expect(address().props['value']).toBe(''));
+  expect(text(links())).not.toContain('web addresses');
+  expect((await reload())?.links).toMatchObject([{ title: 'Plan', url: 'https://example.com/plan' }]);
+  click(links(), 'remove-link');
+  await vi.waitFor(async () => expect((await reload())?.links).toEqual([]));
+});
+
+it('shows a storage failure without a success notice and allows a retry', async () => {
+  const { render, reload, records } = await fixture();
+  vi.spyOn(records, 'put').mockRejectedValueOnce(new Error('Storage full'));
+  const drop = () => fire(one(render(), byAttr('data-project', 'dropzone')), 'onDrop',
+    { dataTransfer: { files: [new File(['notes'], 'notes.pdf')] } });
+  drop();
+  const notice = () => text(one(render(), byAttr('data-project', 'upload-result')));
+  await vi.waitFor(() => expect(notice()).toBe('Storage full'));
+  expect((await reload())?.files).toEqual([]);
+  drop();
+  await vi.waitFor(() => expect(notice()).toBe('Added notes.pdf.'));
+  expect((await reload())?.files).toHaveLength(1);
+});
+
+it('rejects oversized descriptions without losing the draft or truncating saved notes', async () => {
+  const { render, reload } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  const draft = 'x'.repeat(20_001);
+  input(editor(), draft);
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('20,000'));
+  expect(editor().props['value']).toBe(draft);
+  expect((await reload())?.description).toBe('');
+  input(editor(), draft.slice(1));
+  click(notes(), 'save-description');
+  await vi.waitFor(async () => expect((await reload())?.description).toBe(draft.slice(1)));
+});
+
+it('keeps notes editable after a failed write and reloads the current project on edit', async () => {
+  const { render, reload, records } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  input(editor(), 'Keep this');
+  vi.spyOn(records, 'put').mockRejectedValueOnce(new Error('Storage full'));
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('save'));
+  expect(editor().props['value']).toBe('Keep this');
+  expect((await reload())?.description).toBe('');
+  click(notes(), 'cancel-description');
+  await withProjects(s => s.describe(s.list[0]!.id, 'New from sync'));
+  click(notes(), 'edit-description');
+  expect(editor().props['value']).toBe('New from sync');
+});
+
+it('does not overwrite a description changed while the editor was open', async () => {
+  const { render, reload } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  input(editor(), 'My pending change');
+  await withProjects(s => s.describe(s.list[0]!.id, 'Remote edit'));
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('changed'));
+  expect(editor().props['value']).toBe('My pending change');
+  expect((await reload())?.description).toBe('Remote edit');
+});

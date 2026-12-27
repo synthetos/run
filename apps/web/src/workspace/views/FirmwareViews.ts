@@ -33,9 +33,6 @@ import { FirmwareReleaseList } from './FirmwareReleaseList.ts';
 import { useReleasePick } from './releasePick.ts';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 
-/** Next to an older release's button (first-time walk C8): what a downgrade does to the board's settings. */
-export { DOWNGRADE_NOTE } from './FirmwareReleaseList.ts';
-
 const fbText = (fb: number | null | undefined): string => (typeof fb === 'number' ? fb.toFixed(2) : 'unknown');
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 
@@ -302,4 +299,3 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
     ),
   );
 }
-

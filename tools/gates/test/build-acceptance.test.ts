@@ -108,6 +108,29 @@ describe('bundle scan on the real build', () => {
     expect(result.status, result.output).toBe(0);
   });
 
+  it('keeps the four deferred views out of initial HTML and scans their code', { timeout: TIMEOUT }, () => {
+    const repo = fresh();
+    built(repo);
+    const assets = readdirSync(join(repo.root, 'apps/web/dist/assets'));
+    const html = repo.read('apps/web/dist/index.html');
+    const workspace = assets.find(name => name.startsWith('workspace-') && name.endsWith('.js'))!;
+    const entry = repo.read('apps/web/dist/assets/' + workspace);
+    expect(entry).toContain('run-preload-error');
+    for (const name of ['LibraryView', 'ProjectsView', 'AnalyzeView', 'PreferencesView']) {
+      const chunk = assets.find(file => file.startsWith(name + '-') && file.endsWith('.js'));
+      expect(chunk, name).toBeDefined();
+      expect(html).not.toContain(chunk);
+      expect(entry).toContain(chunk);
+      repo.append('apps/web/dist/assets/' + chunk, '\nconst example = "vite:preloadError";\n');
+    }
+    const result = repo.scan();
+    expect(result.status, result.output).toBe(1);
+    for (const name of ['LibraryView', 'ProjectsView', 'AnalyzeView', 'PreferencesView']) {
+      expect(result.output).toContain(name + '-');
+    }
+    expect(result.output).toContain('url-scheme');
+  });
+
   it('a network identifier outside apps/web/src/cloud fails the scan', { timeout: TIMEOUT }, () => {
     const repo = fresh();
     repo.append('apps/web/src/workspace/AppShell.ts', "\nexport const ping = (): Promise<Response> => fetch('/api/health');\n");

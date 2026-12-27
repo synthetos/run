@@ -20,6 +20,14 @@ export function accept(cache: CloudCache, pending: PendingWrite, record: CloudRe
     rememberRemovedFiles(cache, previous?.content, next);
     if (record.archivedAt !== null) rememberRemovedFiles(cache, record.content, null);
   }
-  cache.records = cache.records.filter(r => r.kind !== record.kind || r.id !== record.id).concat(record);
+  storeHead(cache, record);
   cache.pending = cache.pending.filter(p => !consume || p.token !== pending.token).map(p => p.kind === record.kind && p.id === record.id ? { ...p, parent: record.rev } : p);
+}
+
+/** Updates keep their place, including legacy tools without creation times. */
+export function storeHead(cache: CloudCache, record: CloudRecord): void {
+  const index = cache.records.findIndex(r => r.kind === record.kind && r.id === record.id);
+  const records = cache.records.slice();
+  records[index < 0 ? records.length : index] = record;
+  cache.records = records;
 }

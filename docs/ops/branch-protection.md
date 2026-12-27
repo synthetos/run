@@ -29,7 +29,7 @@ Enforcement: **Active**.
   - Require conversation resolution before merging: on.
 - **Require status checks to pass**: on. Require branches to be up to date
   before merging: **on**. Required checks:
-  - `verify` (every gate: lint, boundaries, licences, CI policy, CODEOWNERS
+  - `verify` (typecheck, lint, boundaries, licences, CI policy, CODEOWNERS
     coverage, the PR template, the accounts-binding rule, the safety
     traceability and bench-record tests, every unit suite)
   - `build`
@@ -40,6 +40,13 @@ Enforcement: **Active**.
   required approvals to zero, not by exempting the owner. If an emergency
   bypass is ever needed, the owner alone may bypass, and every use is
   recorded in the PR with its reason.
+
+`mutation` runs separately from `verify`. The D40 ruleset below requires
+five checks (`tools/gates/test/owner-decisions-drift.test.ts`). A failed
+mutation job can therefore leave a PR eligible to merge under this template.
+It blocks attestation and both deploys in `ci.yml`. Verify the live ruleset
+in GitHub. Requiring mutation at merge time would need an owner decision,
+an updated ruleset and a matching change to the drift test.
 
 **Ruleset for `main`** as JSON (save as `ruleset.json` outside the repository,
 then create it with the GitHub CLI):
@@ -114,7 +121,8 @@ When a PR touches a path in `tools/gates/src/shared/safetyPaths.ts`, it fails
 until all of these hold:
 
 - the SAFETY §8 checklist from `.github/pull_request_template.md` is in the
-  PR description, with all 40 items ticked;
+  PR description, with all 54 items ticked (`CHECKLIST_ITEMS` in
+  `tools/gates/src/review/safetyReview.ts`),
 - the PR commits its **recorded independent review** as
   `docs/safety/reviews/pr-<N>.md` (format: `docs/safety/reviews/README.md`,
   checked by `tools/gates/src/review/reviewRecord.ts`). The record names the
@@ -156,7 +164,9 @@ CODEOWNERS describes.
    back the two-approval rule). Merge it as a normal safety-path PR.
 2. In the ruleset: required approvals **1**, Require review from Code Owners
    **on**, Require approval of the most recent reviewable push **on**.
-3. In the `production` environment: turn "Prevent self-review" on.
+3. Turn "Prevent self-review" on in `production`, `restore-staging-preview`
+   and `restore-staging-promote`. Have the second maintainer dispatch manual
+   runs that require owner approval.
 4. Add the new maintainer to `.github/CODEOWNERS` only if they are to own
    paths; the owner stays a required reviewer of the SAFETY §8 paths.
 
@@ -166,20 +176,36 @@ Settings → Environments.
 
 | Environment | Deployment branches | Required reviewers | Secrets | Variables |
 |---|---|---|---|---|
-| `staging` | **Selected branches: `main` only** | none (optional: owner) | `CLOUDFLARE_API_TOKEN` | none |
-| `production` | **Selected branches: `main` only** | **owner** (`@ril3y`). "Prevent self-review" stays off until a second maintainer exists | `CLOUDFLARE_API_TOKEN` | none |
+| `staging` | **Selected branches: `main` only** | none (optional owner) | both Cloudflare tokens below, optional release token | none |
+| `production` | **Selected branches: `main` only** | **owner** (`@ril3y`) | both Cloudflare tokens below, optional release token | none |
+| `restore-staging-preview` | **Selected branches: `main` only** | **owner** (`@ril3y`) | `STAGING_MIRROR_READ`, `RESTORE_CATALOG` | `CLOUDFLARE_ACCOUNT_ID` |
+| `restore-staging-promote` | **Selected branches: `main` only** | **owner** (`@ril3y`) | `STAGING_MIRROR_READ`, `RESTORE_CATALOG`, `STAGING_RESTORE_TOKEN` | `CLOUDFLARE_ACCOUNT_ID`, `RUN_DATA_STAGING_DATABASE_ID` |
 
-- Store `CLOUDFLARE_API_TOKEN` **only as an environment secret**, never as a
-  repository or organisation secret. Then no job without the environment can
-  read it, even if the workflow policy were bypassed.
-- The token is the single CI deploy token for run (D39). It lives in the
-  **current** Cloudflare account, which also holds the `synthetos.com` zone,
-  the site and forumbot (D39 supersedes D34's dedicated account). Its
-  permissions are **Workers Scripts:Edit** and **Access: Apps and
-  Policies:Read** (the staging pre-deploy Access check), on that account,
-  narrowed to the run and accounts Workers as far as Cloudflare allows; it has
-  no zone or DNS permission. What Cloudflare actually lets it reach is
-  recorded in `docs/ops/account.md` §2. Nobody deploys run from a laptop.
+Leave "Prevent self-review" **off** in all three owner-reviewed environments
+while the owner is the sole maintainer. Turn it **on** when a second
+maintainer joins. Disable bypass for both restore environments. The owner
+dispatches [the staging drill](account-data-restore.md) and approves preview
+and any promotion separately while working alone. Set `CLOUDFLARE_ACCOUNT_ID` in each
+restore environment to match the repository variable (§3). Keep deployment tokens
+out of both restore environments.
+
+Keep the following deploy secrets in `staging` and `production` only. Use the current Cloudflare
+account (D39). See `docs/ops/account.md` §2 for the scope of the grants.
+
+- `CLOUDFLARE_API_TOKEN` needs **Workers Scripts: Edit** for deployment,
+  **Workers R2 Storage: Edit** for storage provisioning and **Access: Apps and
+  Policies: Read** for staging's public-host checks. Keep zone and DNS changes
+  outside CI.
+- `CLOUDFLARE_D1_API_TOKEN` needs **D1: Edit** for database provisioning and
+  migrations. Both deploy jobs check readiness before applying migrations.
+- Optional `RUN_GITHUB_RELEASES_TOKEN` supplies the read-only GitHub release
+  key to the site Worker at deploy time. Leaving it unset preserves the
+  Worker's existing key.
+
+The protected production environment also gates the main-only manual
+`production-provision.yml` and `database-restore.yml` workflows. These use
+the two Cloudflare credentials independently of `RUN_DEPLOY_ENABLED`.
+Nobody deploys Run from a laptop.
 
 ## 3. Repository variables
 
@@ -187,9 +213,9 @@ Settings → Secrets and variables → Actions → Variables:
 
 | Variable | Value | When |
 |---|---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | the current account's id (D39), the same id that replaces `RUN_ACCOUNT_ID_PLACEHOLDER` in `workers/run/wrangler.jsonc` | when the D39 lockdown (`docs/ops/account.md` §2) is in place |
-| `RUN_WORKERS_DEV_SUBDOMAIN` | the account's workers.dev subdomain | with the account id. The smoke test probes `https://run.<it>.workers.dev/` and fails if anything answers (SAFETY H45) |
-| `RUN_DEPLOY_ENABLED` | `true` | only after D39 (the account locked down), D11 (Workers Paid) and P0-04 (Worker configuration) are all done (D31, Access on staging, was superseded by OD-40). While it is unset, the deploy jobs are skipped |
+| `CLOUDFLARE_ACCOUNT_ID` | the current account ID (D39), matching the committed `account_id` in `workers/run/wrangler.jsonc` | after the D39 lockdown (`docs/ops/account.md` §2) |
+| `RUN_WORKERS_DEV_SUBDOMAIN` | the account's workers.dev subdomain | with the account ID. Smoke probes both `run` and `run-staging` under that subdomain (SAFETY H45) |
+| `RUN_DEPLOY_ENABLED` | `true` | after D39, D11 (Workers Paid), Worker configuration and the environment credentials above are ready. An unset flag skips both deploy jobs |
 
 ## 4. Actions settings
 

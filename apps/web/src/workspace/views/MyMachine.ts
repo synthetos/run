@@ -21,7 +21,7 @@ function emptyMachine(isOn: boolean): ComponentChild {
     'div',
     { class: 'my-machine empty' },
     h(MachineArt, { id: 'custom' }),
-    h('div', { class: 'grow' }, h('span', { class: 'kicker' }, 'Your machine'), h('h2', null, 'No machine yet'), h('p', null, 'Choose Start from a machine to make a profile.')),
+    h('div', { class: 'grow' }, h('span', { class: 'kicker' }, 'Your machine'), h('h2', null, 'No machine yet'), h('p', null, 'Choose Start from a machine.')),
     h('span', { class: isOn ? 'pill connected' : undefined }, isOn ? 'Board connected' : null),
     h('span', null),
   );

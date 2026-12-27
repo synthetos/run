@@ -80,8 +80,7 @@ function reportContext(model: WorkspaceModel | null) {
   const snapshot = live?.message?.snapshot ?? null;
   const connectedSnap = snapshot !== null && snapshot.base !== 'NOT_CONNECTED' ? snapshot : null;
   const dialect = connectedSnap?.classification?.dialectId ?? null;
-  const file = currentFile.value;
-  return { live, connectedSnap, dialect, file };
+  return { live, connectedSnap, dialect };
 }
 
 function useTranscript(model: WorkspaceModel | null, setTranscript: (text: string | null) => void): void {
@@ -118,7 +117,9 @@ function prepareReport(input: {
 }
 
 function ReportBody({ build, model, view, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
-  const { live, connectedSnap, dialect, file } = reportContext(model);
+  const { live, connectedSnap, dialect } = reportContext(model);
+  // Scope and consent belong to this report's file, even if another preview finishes.
+  const [file] = useState(() => currentFile.peek());
   const [step, setStep] = useState<'triage' | 'write'>(request.kind === undefined ? 'triage' : 'write');
   const [kind, setKind] = useState<ReportKind | null>(request.kind ?? null);
   const [firmware, setFirmware] = useState<'tinyg' | 'g2core'>(firmwareTarget(dialect) ?? 'tinyg');

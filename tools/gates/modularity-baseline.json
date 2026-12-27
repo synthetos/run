@@ -17,11 +17,6 @@
     "apps/web/src/cloud/live.ts": {
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
-    "apps/web/src/cloud/recordsClient.ts": {
-      "max-params $/FunctionDeclaration:recordsClient#1/FunctionDeclaration:request#1": 5,
-      "max-params $/FunctionDeclaration:recordsClient#1/FunctionDeclaration:write#1": 6,
-      "max-params $/FunctionDeclaration:recordsClient#1/ObjectExpression:return#1/ArrowFunctionExpression:put#1": 5
-    },
     "apps/web/src/console/translate.ts": {
       "complexity $/FunctionDeclaration:fromJson#1": 18,
       "complexity $/FunctionDeclaration:translate#1": 23
@@ -74,15 +69,6 @@
     },
     "apps/web/src/machine-worker/workspaceRole.ts": {
       "complexity $/FunctionDeclaration:motion#1": 24
-    },
-    "apps/web/src/pages/safety/SafetyPage.ts": {
-      "max-lines-per-function $/FunctionDeclaration:SafetyPage#1": 139
-    },
-    "apps/web/src/preview/LineList.ts": {
-      "complexity $/FunctionDeclaration:LineList#1": 18,
-      "complexity $/FunctionDeclaration:listRows#1": 17,
-      "max-lines-per-function $/FunctionDeclaration:LineList#1": 138,
-      "max-params $/FunctionDeclaration:listRows#1": 5
     },
     "apps/web/src/preview/SceneKey.ts": {
       "complexity $/FunctionDeclaration:SceneKey#1": 24
@@ -183,14 +169,6 @@
     "apps/web/src/workspace/cuttingQuestions.ts": {
       "complexity $/FunctionDeclaration:machineQuestion#1": 23
     },
-    "apps/web/src/workspace/dock/tabs/liveJobTab.ts": {
-      "complexity $/FunctionDeclaration:LivePane#1": 62,
-      "max-lines-per-function $/FunctionDeclaration:LivePane#1": 87
-    },
-    "apps/web/src/workspace/fileBridge.ts": {
-      "complexity $/FunctionDeclaration:resolveJob#1": 47,
-      "complexity $/FunctionDeclaration:saveDraftToProject#1": 20
-    },
     "apps/web/src/workspace/fileZero.ts": {
       "complexity $/FunctionDeclaration:guessFileZero#1": 23
     },
@@ -203,9 +181,6 @@
       "complexity $/FunctionDeclaration:MachineInsight#1": 30,
       "complexity $/FunctionDeclaration:cuttingList#1": 26
     },
-    "apps/web/src/workspace/insight/cuttingModel.ts": {
-      "complexity $/FunctionDeclaration:cuttingRows#1": 54
-    },
     "apps/web/src/workspace/jobUi.ts": {
       "complexity $/FunctionDeclaration:feedReport#1": 16,
       "complexity $/FunctionDeclaration:jobUi#1": 16
@@ -217,12 +192,6 @@
     },
     "apps/web/src/workspace/notes/notes.ts": {
       "complexity $/FunctionDeclaration:sameNote#1": 16
-    },
-    "apps/web/src/workspace/outline.ts": {
-      "complexity $/FunctionDeclaration:parseDxfOutline#1": 40,
-      "complexity $/FunctionDeclaration:parseSvgOutline#1": 18,
-      "complexity $/FunctionDeclaration:pathPolys#1": 33,
-      "max-lines-per-function $/FunctionDeclaration:pathPolys#1": 83
     },
     "apps/web/src/workspace/probe/ProbeZ.ts": {
       "complexity $/FunctionDeclaration:probeZBody#1": 36,
@@ -241,11 +210,6 @@
     "apps/web/src/workspace/reviewExits.ts": {
       "complexity $/FunctionDeclaration:ReviewExits#1": 16
     },
-    "apps/web/src/workspace/run/RunPanel.ts": {
-      "complexity $/FunctionDeclaration:RunPanel#1": 126,
-      "complexity $/FunctionDeclaration:RunPanel#1/ArrowFunctionExpression:act#1": 21,
-      "max-lines-per-function $/FunctionDeclaration:RunPanel#1": 223
-    },
     "apps/web/src/workspace/run/readyModel.ts": {
       "complexity $/FunctionDeclaration:readyModel#1": 24
     },
@@ -254,11 +218,6 @@
     },
     "apps/web/src/workspace/settings/pending.ts": {
       "complexity $/FunctionDeclaration:settingsWriteBlocked#1": 19
-    },
-    "apps/web/src/workspace/status.ts": {
-      "complexity $/FunctionDeclaration:boardLabel#1": 16,
-      "complexity $/FunctionDeclaration:spindleText#1": 17,
-      "complexity $/FunctionDeclaration:stripStatus#1": 63
     },
     "apps/web/src/workspace/toolDrawing/ToolDrawing.ts": {
       "complexity $/FunctionDeclaration:DimLine#1": 16
@@ -329,8 +288,7 @@
     },
     "apps/web/test/jobModel.test.ts": {
       "complexity $/ArrowFunctionExpression:describe('Use in Job: roles and the drawing import')[1]#1/ArrowFunctionExpression:it('accepting a fixture or stock outline changes the active job; a bed drawing needs the job’s machine and becomes its next bed revision')[1]#1": 16,
-      "complexity $/ArrowFunctionExpression:describe('the one job opener')[1]#1/ArrowFunctionExpression:it('a project file opened from Projects or the picker is the same job; other bytes go to the draft, which keeps its setup')[1]#1": 16,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the one job opener')[1]#1": 163
+      "complexity $/ArrowFunctionExpression:describe('the one job opener')[1]#1/ArrowFunctionExpression:it('a project file opened from Projects or the picker is the same job; other bytes go to the draft, which keeps its setup')[1]#1": 16
     },
     "apps/web/test/liveEntry.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
@@ -1188,7 +1146,6 @@
     },
     "tools/gates/src/deploy/wranglerConfig.ts": {
       "complexity $/FunctionDeclaration:checkAuthBindings#1": 16,
-      "complexity $/FunctionDeclaration:checkScope#1": 19,
       "complexity $/FunctionDeclaration:checkWorkerConfig#1": 22,
       "complexity $/FunctionDeclaration:stripJsonc#1": 21
     },
@@ -1270,14 +1227,8 @@
     "workers/run/src/authCallback.ts": {
       "max-params $/FunctionDeclaration:acceptable#1": 5
     },
-    "workers/run/src/catalogData.ts": {
-      "max-lines $file": 2870
-    },
     "workers/run/src/routes.ts": {
       "complexity $/FunctionDeclaration:route#1": 22
-    },
-    "workers/run/test/auth.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('GET /auth/callback')[1]#1": 166
     }
   }
 }

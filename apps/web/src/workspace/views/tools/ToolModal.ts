@@ -5,16 +5,20 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type ToolEntry, type Tool, newTool, toolStore } from '../../library.ts';
 import { freeToolNumber } from '../../tools/freeNumber.ts';
 import { customToolName, toolDisplayName } from '../../tools/displayName.ts';
-import { saveToolDraft } from '../../tools/saveTool.ts';
+import { saveToolDraft, toolUnchanged } from '../../tools/saveTool.ts';
 import { toolNumberIssue } from '../../toolNumbers.ts';
 import { toolUnits } from '../../tools/preferences.ts';
-import { TabBar, TabPane } from '../../ui.ts';
+import { belowStrip, TabBar, TabPane } from '../../ui.ts';
 import { ToolDelete } from '../ToolDelete.ts';
 import { ToolBuyTab, ToolCuttingTab } from './ToolRecordsTabs.ts';
 import { ToolShapeTab } from './ToolShapeTab.ts';
 import { ToolDetailsTab } from './ToolDetailsTab.ts';
 
 type Tab = 'shape' | 'details' | 'buy' | 'cutting';
+function canDelete(entry: ToolEntry | null): entry is ToolEntry {
+  return entry !== null && toolUnchanged(entry);
+}
+
 export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { readonly focusTarget?: HTMLElement | null; readonly preview?: { readonly tool: Tool; readonly existing?: ToolEntry; readonly onAdd: () => void; readonly onOpen: (entry: ToolEntry) => void }; readonly catalog?: Tool; readonly entry: ToolEntry | null; readonly onClose: () => void }): ComponentChild {
   const [number, setNumber] = useState(() => entry?.number ?? freeToolNumber(toolStore.value.value));
   const [tool, setTool] = useState<Tool>(() => preview?.tool ?? (entry === null ? (catalog === undefined ? newTool(number) : catalogDraft(catalog, toolStore.value.value).tool) : { ...entry.tool, name: customToolName(entry.tool.name) }));
@@ -33,6 +37,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
   const set = (patch: Readonly<Record<string, unknown>>): void => { if (!readOnly) setTool(t => ({ ...t, ...patch })); };
   const validity = (field: string, valid: boolean): void => { if (valid) invalid.current.delete(field); else invalid.current.add(field); };
   useLayoutEffect(() => {
+    belowStrip(root.current);
     root.current?.querySelector<HTMLElement>(readOnly ? '#tool-tab-shape' : '[data-tool-field="number"]')?.focus();
   }, []);
   const save = (): void => {
@@ -48,7 +53,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
   };
-  return h('div', { class: 'dialog-wrap tool-modal-wrap', onKeyDown: key, ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
+  return h('div', { class: 'dialog-wrap confirm-modal tool-modal-wrap', onKeyDown: key, ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
     h('header', { class: 'dialog-head' }, h('h2', { id: 'tool-modal-title' }, preview === undefined ? (entry === null ? 'Add a tool' : `Edit T${number} · ${toolDisplayName(tool)}`) : `${tool.manufacturer ?? ''} ${tool.partNumber ?? ''} · ${catalogDescription(tool, unit)}`), h('div', { class: 'seg', role: 'group', 'aria-label': 'Length units' }, ...(['mm', 'in'] as const).map(u => h('button', { type: 'button', 'data-action': `tool-units-${u}`, class: u === unit ? 'selected' : undefined, 'aria-pressed': u === unit ? 'true' : 'false', onClick: () => toolUnits.set(u) }, u)))),
     catalog === undefined ? null : h('p', { class: 'catalog-banner' }, `From the Onsrud catalog: ${catalog.partNumber}, ${catalogDescription(catalog, unit)}. It becomes T${number}. Change anything before you add it.`),
     h(TabBar<Tab>, { label: 'Tool', prefix: 'tool', variant: 'underline', current: tab, onSelect: setTab, tabs: [ { id: 'shape', label: 'Shape' }, { id: 'details', label: 'Details' }, { id: 'buy', label: 'Where to buy' }, { id: 'cutting', label: 'Cutting data' }] }),
@@ -62,10 +67,10 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
         h('button', { type: 'button', 'data-action': 'dialog-keep-editing', onClick: dismiss.keepEditing }, 'Keep editing'),
         h('button', { type: 'button', 'data-action': 'dialog-discard', onClick: dismiss.discard }, 'Discard')) : null,
       catalog === undefined ? null : h('button', { type: 'button', 'data-action': 'catalog-back', onClick: onClose }, 'Back to catalog'),
-      entry === null || readOnly ? null : h(ToolDelete, { id: entry.tool.id, label: `T${entry.number} · ${toolDisplayName(entry.tool)}`, onDeleted: onClose }),
+      readOnly || !canDelete(entry) ? null : h(ToolDelete, { id: entry.tool.id, label: `T${entry.number} · ${toolDisplayName(entry.tool)}`, onDeleted: onClose }),
       h('button', { type: 'button', 'data-action': 'cancel-tool', onClick: onClose }, 'Cancel'),
       cuttingPending ? h('small', { class: 'fine' }, 'Finish or cancel the cutting data row before saving the tool.') : null,
-      preview === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'save-tool', disabled: cuttingPending, onClick: save }, entry === null ? 'Add tool' : 'Save')
+      preview === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'save-tool', disabled: cuttingPending, onClick: save }, entry === null ? 'Add a tool' : 'Save')
         : preview.existing === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'catalog-add', onClick: preview.onAdd }, 'Add to my tools')
           : h('div', { class: 'dialog-discard' }, h('span', { class: 'catalog-owned' }, `In your tools as T${preview.existing.number}`), h('button', { type: 'button', 'data-action': 'catalog-open-tool', onClick: () => preview.onOpen(preview.existing!) }, `Open T${preview.existing.number}`))),
   ));

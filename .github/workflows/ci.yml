@@ -1,9 +1,10 @@
 # CI for synthetos/run (ROADMAP P0-03, RUN_PLAN §6.2, SAFETY H12, H46).
 #
 # Jobs and what they may hold:
-#   verify             secret-free. Installs every devDependency and runs the
+#   verify             secret-free. Installs dev dependencies and the pinned
+#                      deploy toolchain for local restore tests. Runs the
 #                      typecheck, lint, boundary, licence, CI-policy and unit
-#                      test gates. Runs on pull requests and pushes to main.
+#                      test gates on PRs, main pushes, schedules and manual runs.
 #   mutation           secret-free, contents: read. Incremental on pushes/PRs;
 #                      full weekly/manual runs. The 90% gate blocks attest
 #                      and both deploys. Only main runs save the cache.
@@ -20,11 +21,16 @@
 #                      (headers, CSP, Trusted Types, no external origin;
 #                      T-S25), then the third-party canary, which must see
 #                      the suite fail on a planted third-party URL (P0-06).
+#   e2e-fake-serial-shard
+#                      Four secret-free file shards. Each verifies the artifact
+#                      and transport seam before it runs its tests.
+#   e2e-fake-serial    Required check. Only success across all four shards
+#                      lets attest and both deploys proceed.
 #   attest             main pushes only. Signs build provenance for the
 #                      artifact. Runs no repository code, so it is the only
 #                      job holding id-token: write.
 #
-# Every job that downloads the artifact (e2e, e2e-fake-serial, attest and
+# Every job that downloads the artifact (e2e, e2e-fake-serial-shard, attest and
 # both deploys) first checks each file against the sha256 the build job
 # published as its outputs (only the build job can set them), so an artifact
 # replaced under the same name by another job of the run is never attested,
@@ -32,18 +38,17 @@
 #   deploy-staging     main pushes only, protected environment `staging`.
 #   deploy-production  main pushes only, protected environment `production`
 #                      (the owner is a required reviewer).
-#                      Both deploy ONLY the attested artifact (the Worker with
-#                      --no-bundle), after the preflight (D39 account, H45
-#                      settings, no custom build; it writes the allowlisted
-#                      deployment configuration, the only one wrangler is
-#                      given: `deploy-config` in ci-policy), with assets of the previous 14 days merged
-#                      in (asset retention, each retained file bound to an
-#                      attested build manifest), then run the smoke test
-#                      (P0-04). A smoke failure after a successful deploy
-#                      step rolls the deployment back to the previous version.
+#                      Both deploy attested Worker bundles with --no-bundle.
+#                      Site, data and backup Workers use separate generated
+#                      configs. Site preflight checks D39, H45 and the key
+#                      allowlist. Retained assets from the previous 14 days
+#                      are bound to attested build manifests.
+#                      If site smoke fails after a successful site deploy,
+#                      CI attempts to roll back only the site Worker. Data
+#                      migrations and the data Worker stay in place.
 #
-# Only the two deploy jobs may reference CLOUDFLARE_API_TOKEN (a Workers
-# Scripts:Edit token for the run and accounts Workers, D39). `pnpm ci-policy`
+# Only the two deploy jobs in this workflow may reference CLOUDFLARE_API_TOKEN.
+# They use separate credentials for D1 and deployment. `pnpm ci-policy`
 # enforces this and the rest of the policy on every run; see
 # tools/gates/src/workflow/policy.ts and docs/ops/ci.md.
 #
@@ -103,6 +108,8 @@ jobs:
         run: pnpm licence
       - name: CI policy (workflows, CODEOWNERS, PR template)
         run: pnpm ci-policy
+      - name: Install pinned Wrangler for the account restore tests
+        run: pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts
       - name: Unit tests
         run: pnpm -r test
 
@@ -300,17 +307,21 @@ jobs:
           node tools/gates/src/repro/cli.ts verify worker artifact/run-worker.sha256
       - name: Playwright against wrangler dev serving the artifact (T-S25, origin guard)
         run: pnpm --filter @synthetos/e2e e2e
-      - name: Staging headers suite (the same artifact, wrangler dev as staging; serial=(self), P1-00)
+      - name: Staging headers suite (anonymous workspace, serial=(), OD-40)
         run: pnpm --filter @synthetos/e2e e2e:staging
       - name: Third-party canary (a planted third-party URL must fail the suite)
         run: pnpm --filter @synthetos/e2e canary
 
-  e2e-fake-serial:
-    name: e2e-fake-serial
+  e2e-fake-serial-shard:
+    name: e2e-fake-serial-shard (${{ matrix.shard }}/4)
     needs: [build]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    # The suite ran 18 minutes on 2026-11-17 and was cancelled at 20 on 2026-11-18; 30 leaves room without hiding a hang.
-    timeout-minutes: 30
+    # The full suite took 25 minutes on 2026-12-27. Each file shard gets 20 minutes including setup.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -374,11 +385,27 @@ jobs:
       - name: The test artifact differs from the attested artifact only in the transport seam chunk
         run: node tools/gates/src/artifact/diff-cli.ts site apps/web/dist-fake-serial
       - name: Playwright fake-serial suite against wrangler dev serving the test artifact
-        run: pnpm --filter @synthetos/e2e e2e:fake-serial
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/4"
+
+  e2e-fake-serial:
+    name: e2e-fake-serial
+    needs: [e2e-fake-serial-shard]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require every fake-serial shard to succeed
+        env:
+          SHARD_RESULT: ${{ needs.e2e-fake-serial-shard.result }}
+        run: test "$SHARD_RESULT" = success
 
   attest:
     name: attest
-    needs: [verify, mutation, build]
+    needs: [verify, mutation, build, e2e-fake-serial]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -507,7 +534,7 @@ jobs:
           node tools/gates/src/repro/cli.ts verify worker artifact/run-worker.sha256
       # The preflight checks the reviewed wrangler.jsonc (a positive key allowlist: no `build` in any
       # scope, since wrangler runs build.command even under --no-bundle) and writes the deployment
-      # configuration from its allowlisted keys. Every wrangler call below uses only that file.
+      # site configuration from its allowlisted keys. Data and backup use their own configs.
       - name: Preflight (account D39, workers.dev and preview URLs off H45)
         id: config
         env:
@@ -725,7 +752,7 @@ jobs:
           node tools/gates/src/repro/cli.ts verify worker artifact/run-worker.sha256
       # The preflight checks the reviewed wrangler.jsonc (a positive key allowlist: no `build` in any
       # scope, since wrangler runs build.command even under --no-bundle) and writes the deployment
-      # configuration from its allowlisted keys. Every wrangler call below uses only that file.
+      # site configuration from its allowlisted keys. Data and backup use their own configs.
       - name: Prepare reviewed production data configuration
         id: data_config
         env:

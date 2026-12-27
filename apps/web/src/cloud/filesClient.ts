@@ -4,7 +4,7 @@ import { RecordsError } from './recordsClient.ts';
 
 export class FilesError extends RecordsError {
   readonly reason: string;
-  constructor(status: number, reason: string) { super(status); this.reason = reason; }
+  constructor(status: number, reason: string) { super(status, null, reason); this.reason = reason; }
 }
 export interface FilesClient {
   put(hash: string, blob: Blob, signal: AbortSignal): Promise<void>;

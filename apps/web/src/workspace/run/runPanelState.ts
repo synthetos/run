@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { fileKey } from '../../preview/gcodeList.ts';
+import { currentBlock } from '../ControlBlockCard.ts';
+import type { Asking } from '../homing.ts';
+import { boardZero, bytesText, jobUi, loadPlan, textHash, type JobSnapshot } from '../jobUi.ts';
+import { readyModel, type ReadyInput, type TravelAsk } from './readyModel.ts';
+import type { PreviewParts } from '../../preview/PreviewPanel.ts';
+import { positionEstablished } from '../../preview/livePlacement.ts';
+import { advisorSummary } from '../advisorState.ts';
+import { settingsOf } from '../boardFacts.ts';
+import { activeJob } from '../jobModel.ts';
+import type { WorkspaceModel } from '../model.ts';
+import { homingView } from '../motion.ts';
+import type { MotionAxis } from '../../machine-worker/rpc.ts';
+import { toolStore } from '../library.ts';
+import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
+import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
+import { liveWorkZero } from '../liveZero.ts';
+
+/** The spindle's speeds in a few words for the list: "12,000 rpm" or "12,000–18,000 rpm". */
+function speedRange(job: JobSnapshot | null): string {
+  const speeds = job?.report?.speeds ?? [];
+  if (speeds.length === 0) return 'speed set by the machine';
+  const lo = Math.min(...speeds);
+  const hi = Math.max(...speeds);
+  return lo === hi ? `${lo.toLocaleString('en-US')} rpm` : `${lo.toLocaleString('en-US')}–${hi.toLocaleString('en-US')} rpm`;
+}
+
+/** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
+function travelAskOf(job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
+  const f = job?.report?.travel?.confirm ?? null;
+  if (f === null) return null;
+  if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
+    const p = f.past;
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: p.limit, unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
+  }
+  return { kind: 'unchecked', why: f.text, text: f.text };
+}
+
+type Modal = null | 'travel' | 'start' | 'alarm' | { readonly home: Asking } | { readonly refused: string };
+
+
+function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
+  const { state } = parts;
+  const result = state.status === 'ready' ? state.result : null;
+  const view = model?.live.value ?? null;
+  const ui = jobUi(view);
+  const send = model?.actions.value?.job;
+  const motion = model?.actions.value?.motion;
+  const text = useMemo(() => (result === null ? null : bytesText(result.bytes)), [result]);
+  const hash = useMemo(() => (text === null ? null : textHash(text)), [text]);
+  const key = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes)), [result, state.fileName]);
+  const [ticked, setTicked] = useState(false);
+  const [modal, setModal] = useState<Modal>(null);
+  const [travelOk, setTravelOk] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [planTick, setPlanTick] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const job = ui.job;
+  const s = ui.snapshot;
+  const idle = s !== null && (s.base === 'IDLE_HOMED' || s.base === 'IDLE_UNHOMED');
+  return { state, result, view, ui, send, motion, text, hash, key, ticked, setTicked, modal, setModal,
+    travelOk, setTravelOk, note, setNote, planTick, setPlanTick, starting, setStarting, job, s, idle };
+}
+
+type Session = ReturnType<typeof useSession>;
+
+function useSessionEffects(session: Session) {
+  const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
+  // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
+  useEffect(() => {
+    if (send === undefined || !ui.enabled || !idle || text === null || hash === null || state.fileName === null || ui.active) return;
+    if (job !== null && job.hash === hash && job.phase !== 'blocked') return;
+    if (job?.phase === 'loading') return;
+    void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
+  }, [send, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+  // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
+  const travelText = job?.report?.travel?.confirm?.text ?? null;
+  useEffect(() => setTicked(false), [hash]);
+  useEffect(() => setTravelOk(null), [travelText, hash]);
+  // After Start: a job that failed before streaming (startFailed in the session) is said in the modal.
+  useEffect(() => {
+    if (!starting || job === null) return;
+    if (job.phase === 'failed' && job.startedAt === null && job.message !== null) {
+      setStarting(false);
+      setModal({ refused: job.message });
+    } else if (job.startedAt !== null) setStarting(false);
+  }, [starting, job?.phase, job?.startedAt, job?.message]);
+  return travelText;
+}
+
+function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBlock>) {
+  return s === null ? null : s.rxm.busy || s.reports.phase === 'seeding' || s.reports.phase === 'configuring' || s.reports.phase === 'pending' ? 'Setting up the connection…' : !idle && block === null ? (ui.active ? 'A job is running.' : 'Waiting for the machine to be idle.') : null;
+}
+
+function useFacts(session: Session, model: WorkspaceModel | null) {
+  const { key, planTick, s, job, hash, view, motion, result } = session;
+  const plan = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
+  const board = boardZero(s);
+  const setup = activeJob.value;
+  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: s.live.home ?? 0, overlays: s.overlays });
+  const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
+  const zero = runZeroCheck(board, plan, sp, established);
+  const mine = job !== null && job.hash === hash;
+  const report = mine && job.phase !== 'loading' ? job.report : null;
+  const hv = homingView(view, settingsOf(view));
+  const canHome = hv.enabled && hv.configured.length > 0 && motion !== undefined;
+  const homeable = (axis: string): boolean => canHome && hv.configured.includes(axis.toLowerCase() as MotionAxis);
+  const block = currentBlock(model);
+  const wait = waitText(session, block);
+  // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
+  const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], toolStore.value.value), [result, toolStore.value.value]);
+  const firstMismatch = mismatches[0];
+  return { board, established, sp, zero, mine, report, hv, canHome, homeable, block, wait, mismatches, firstMismatch };
+}
+
+type Facts = ReturnType<typeof useFacts>;
+
+function fileCheck({ job, state, result }: Session, { report }: Facts): ReadyInput['check'] {
+  return job === null || job.phase === 'loading' || report === null
+      ? { state: state.fileName === null ? 'none' : 'checking' }
+      : report.blocked
+        ? { state: 'blocked', line: report.blocks[0]?.line ?? null, message: report.blocks[0]?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) }
+        : { state: 'done', lines: result?.fileLines ?? job.total, toolChanges: report.toolChanges.length, seconds: report.seconds };
+}
+
+function position({ s }: Session, { zero, established }: Facts) {
+  return {
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', comparable: established || zero.source !== 'setup' } as const,
+    homed: s === null || s.live.home === undefined ? null : s.live.home === 1,
+    homedBy: s?.notices.position?.by,
+  };
+}
+
+function checklist(session: Session, facts: Facts) {
+  const { ui, state, s, job } = session;
+  const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
+  const input: ReadyInput = {
+    connected: ui.connected,
+    jobsOn: ui.enabled,
+    block,
+    wait,
+    fileName: state.fileName,
+    check: fileCheck(session, facts),
+    ...position(session, facts),
+    canHome,
+    // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
+    // leads with setting it (owner, 2026-11-09), Start anyway comes after.
+    travel: report === null ? null : (travelAskOf(job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
+    modes: s?.boardModes.text ?? null,
+    feeds: advisorSummary.value,
+    spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(job) },
+    toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },
+  };
+  return readyModel(input);
+}
+
+export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
+  const session = useSession(parts, model);
+  const travelText = useSessionEffects(session);
+  const facts = useFacts(session, model);
+  const ready = checklist(session, facts);
+  const { ticked, send, ui, modal } = session;
+  const { report, zero } = facts;
+  const startsSpindle = report?.startsSpindle === true;
+  const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
+  const live = send !== undefined && ui.connected && ui.enabled;
+  const canStart = live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  return { ...session, ...facts, model, travelText, ready, startsSpindle, zeroDone, canStart };
+}
+
+export type PanelState = ReturnType<typeof useRunPanelState>;

@@ -79,7 +79,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(modal.locator('[data-tool-field="diameter"]')).toHaveValue('0.3');
     const wrap = catalog.locator('.dialog-wrap'); const outside = await wrap.boundingBox();
     if (outside === null) throw new Error('missing backdrop');
-    await page.mouse.click(outside.x + outside.width / 2, outside.y + outside.height - 30);
+    // Beside the dialog: at 1280x720 the editor fills the space below the machine strip top to bottom.
+    await page.mouse.click(outside.x + 20, outside.y + outside.height / 2);
     await expect(modal).toContainText('Discard your changes?');
     await modal.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(modal).toHaveCount(0); await expect(row).toBeFocused();
@@ -91,8 +92,8 @@ for (const theme of ['light', 'dark'] as const) {
     const bounds = await blank.boundingBox(); const shade = await page.locator('.tools-view .dialog-wrap').boundingBox();
     if (bounds === null || shade === null) throw new Error('missing tool window');
     await page.mouse.move(bounds.x + 15, bounds.y + 15); await page.mouse.down();
-    await page.mouse.move(shade.x + shade.width / 2, shade.y + shade.height - 30); await page.mouse.up(); await expect(blank).toBeVisible();
-    await page.mouse.click(shade.x + shade.width / 2, shade.y + shade.height - 30); await expect(blank).toHaveCount(0);
+    await page.mouse.move(shade.x + 20, shade.y + shade.height / 2); await page.mouse.up(); await expect(blank).toBeVisible();
+    await page.mouse.click(shade.x + 20, shade.y + shade.height / 2); await expect(blank).toHaveCount(0);
     await page.locator('[data-action="add-tool"]').click();
     await blank.locator('[data-tool-field="number"]').fill('12'); await page.keyboard.press('Escape');
     await expect(blank).toContainText('Discard your changes?'); await blank.getByRole('button', { name: 'Discard', exact: true }).click();

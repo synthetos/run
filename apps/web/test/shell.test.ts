@@ -37,6 +37,13 @@ describe('workspace AppShell (prerendered)', () => {
     expect(html).toContain(escaped(w1().slice(w1().indexOf(' — ') + 3)));
   });
 
+  it('leaves the Library, Projects, Analyze and Preferences contents out of the initial Job document', () => {
+    expect(html).not.toContain('class="library-view"');
+    expect(html).not.toContain('class="projects-view"');
+    expect(html).not.toContain('class="settings-view"');
+    expect(html).not.toContain('class="analyze-view"');
+  });
+
   it('the rail groups Job and Library, and only Job is shown', () => {
     expect(VIEWS.map((v) => v.label)).toEqual(['Job', 'Library', 'Board', 'Projects', 'Analyze', 'Preferences', 'Safety']);
     for (const v of VIEWS) {
@@ -167,7 +174,7 @@ describe('Phase 1 control allowlist', () => {
     /^action:preview-detail$/,
     /^action:cutting-row-(add|edit|remove|copy|apply|cancel|direct|rpm)$/,
     /^action:bed-grid-(mm|in|measured|save)$/,
-    /^action:job-open-file$/,
+    /^action:(job-open-file|board-skip-drawing|analyze-open-job)$/,
     // NEEDS_REVIEW's ways out, in its banner (OD-13 §5): keep the board's settings (C23, writes nothing) or open the review.
     /^action:review-(keep|open|cancel)$/,
     // The interface level (OD-13) and the All settings pages (owner walk 2026-11-19): presentation only.
@@ -198,21 +205,21 @@ describe('Phase 1 control allowlist', () => {
     /^label:(Toggle day\/night mode|Account: .*|Dialect|Find a machine|back left|back right|center|front left|front right|Link|Shop|Price in US dollars|Close|TinyG v8 board drawing\..*|J\d\.\d .+|M\d\.\d .+|.+, draft|.+, your profile|Search settings|Only pending changes)$/,
     // The Job model (FLOW_ANALYSIS §4 steps 1-4): the job's machine and bed, Save to project, Projects' "Use in Job"
     // and the drawing import, the camera views. Records in this browser and the drawing only; never a board command.
-    /^label:(Machine for this job|Project to save the draft to|Drawing units|(Width|Depth|Thickness|Bed top, machine Z), bed)$/,
+    /^label:(Machine for this job|Project for this draft|Drawing units|(Width|Depth|Thickness|Bed top, machine Z), bed)$/,
     /^action:(job-take-bed|bed-save-machine|stock-outline-remove|job-save-to-project|project-use-in-job|project-open-job|project-remove-job|import-cancel|import-accept)$/,
     // Place job (OD-28): the zero depth, "Use …" for a point that fits, and where zero goes. The plan and the
     // drawing only: "Use the machine's work zero" reads the board's zero and never writes it.
     /^label:(Zero depth below the stock top|Zero height above the stock bottom)$/,
     /^action:(place-use-fit|place-machine-zero)$/,
     /^button:A point on the stock$/,
-    /^button:(Workshop|Stock|Whole bed|3D|Top|Front|Block|Round|Sheet|Stock top|Stock bottom|\d+ clamps|No clamps|Remove the fixture|Use the sample plate|All|End mills|Ball nose|V-bits|Drills|O-flutes|Built-in|Mine \(\d+\)|Belt driven|Screw driven|Go to Run|T\d+ · .+|Motor \d|X|Y|Z|A)$/,
+    /^button:(Export library|Import library|Workshop|Stock|Whole bed|3D|Top|Front|Block|Round|Sheet|Stock top|Stock bottom|\d+ clamps|No clamps|Remove the fixture|Use the sample plate|All|End mills|Ball nose|V-bits|Drills|O-flutes|Built-in|Mine \(\d+\)|Belt driven|Screw driven|Go to Run|T\d+ · .+|Motor \d|X|Y|Z|A)$/,
     /^(input|select|textarea):/,
     // Report a problem (REPORT_A_PROBLEM): opens the dialog and builds links, files and Markdown from data run
     // already holds. Never a board command; the dialog covers the views only, so it never gates Pause or Stop.
     /^action:report-(problem|board|console|event|cancel|next|back|close|copy|download|open)$/,
     /^action:consent-(whole|excerpt)$/,
     // Projects (local): records and files in this browser's IndexedDB. "Open in Run" only loads the preview.
-    /^action:project-(new|open|rename|save-name|cancel-rename|delete|confirm-delete|cancel-delete|share|edit-description|save-description|cancel-description|open-in-run|remove-file|set-cover|remove-image|add-link|remove-link|use-stock|go-run|download|import)$/,
+    /^action:project-(new|open|rename|save-name|cancel-rename|delete|confirm-delete|cancel-delete|share|edit-description|save-description|cancel-description|open-in-run|remove-file|set-cover|remove-image|add-link|remove-link|use-stock|go-run|download|import|download-all|import-all)$/,
   ];
   it('catalog preview and discard actions are UI only', () => {
     for (const action of ['catalog-preview', 'catalog-add', 'catalog-open-tool', 'catalog-back', 'dialog-keep-editing', 'dialog-discard']) {

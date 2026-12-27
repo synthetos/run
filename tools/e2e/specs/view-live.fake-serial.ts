@@ -6,6 +6,7 @@
  * RUN_SCREENSHOTS_DIR set, the drawing mid-job is captured.
  */
 import { expect, test } from './fixtures.ts';
+import { chooseSpindleTool } from './helpers.ts';
 import { connect, open, phase, start } from './jobFlow.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
@@ -22,9 +23,7 @@ for (const reduced of [false, true]) {
     if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
     const worker = await connect(page);
     await open(page, job(20), 'spin.nc');
-    await page.locator('[data-region="rail"] [data-view="analyze"]').click();
-    for (const op of await page.locator('[data-screen="analyze"] [data-advisor-operation]').all()) await op.locator('[data-advisor-field="tool"]').selectOption('1');
-    await page.locator('[data-region="rail"] [data-view="job"]').click();
+    await chooseSpindleTool(page, '1');
     const legend = page.locator('[data-region="preview"] [data-scene="planner-legend"]');
     const badge = page.locator('[data-region="preview"] [data-preview="spin-badge"]');
     await expect(legend).toHaveCount(0);

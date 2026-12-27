@@ -7,6 +7,7 @@
 import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
+import { chooseSpindleTool } from './helpers.ts';
 import { connect, open, phase, start } from './jobFlow.ts';
 
 // Lines: 1 units, 2 a rapid over the stock, 3 down to the top (no cut), 4 a 100 mm ramp to 0.5 mm deep, 5 up, 6 end.
@@ -21,9 +22,7 @@ test('the stock goes part way along a long line while the board is still on it',
   test.setTimeout(120_000);
   const worker = await connect(page);
   await open(page, RAMP, 'ramp.nc');
-  await page.locator('[data-region="rail"] [data-view="analyze"]').click();
-  for (const op of await page.locator('[data-screen="analyze"] [data-advisor-operation]').all()) await op.locator('[data-advisor-field="tool"]').selectOption('1');
-  await page.locator('[data-region="rail"] [data-view="job"]').click();
+  await chooseSpindleTool(page, '1');
   const carve = page.locator('[data-region="preview"] [data-scene="carve"]');
   await expect(carve).toHaveAttribute('data-carve-done', 'true');
   await start(page);

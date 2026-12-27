@@ -1,5 +1,13 @@
 # Owner decisions from the Phase 0 reviews
 
+This is a dated decision log. For current operating steps use the
+[Worker runbook](worker.md) and [staging checklist](go-live-staging.md).
+OD-38 and OD-40 update earlier serial and staging Access assumptions.
+The [firmware source policy](firmware-sources.md) supersedes the signed list
+assumptions in OD-10 and OD-11.
+OD-39 records intended account storage. Check [library sync](library-sync.md)
+for the actual host rollout before promising production storage.
+
 These questions came out of the Phase 0 reviews. Only the owner can decide
 them, because each one is a trade-off between safety controls and the
 owner's accounts, not a coding question. Nothing in this repository decides
@@ -656,13 +664,13 @@ The owner deletes the two Access applications (`run-staging`, `accounts-staging`
 
 ## OD-42. The setup wizard sets up the machine, not the job: no stock, and the catalog as a whole page (owner, 2026-11-18)
 
-**Owner's words.** On the wizard's step 5 on staging (docs/design/WIZARD_FIXES.md, picture 147): “add from catalog looks terrible its inside of the modal just awful. maybe it should show the whole page modal for the catalog the user selects it then adds it then it goes back to the setup wizard, also you have to search by a pn to find anything this is terrible. adding stock does not ask what material it is? not really show it we are setting up the machine not the job i think”.
+**Owner's words.** On the wizard's step 5 on staging ([picture 147](../design/screenshots/wizard-fixes/owner/147.png)): “add from catalog looks terrible its inside of the modal just awful. maybe it should show the whole page modal for the catalog the user selects it then adds it then it goes back to the setup wizard, also you have to search by a pn to find anything this is terrible. adding stock does not ask what material it is? not really show it we are setting up the machine not the job i think”.
 
 **Decision.** Step 5 is "Tools" only (rail label "Tools", title "Tools", Next "Next: tools" on step 4). The wizard no longer asks for stock and no longer writes `stock` to the setup record; readers keep accepting an older record that has one (no migration). The demo project keeps its own built-in stock (180 × 120 × 6.35 mm MDF), so step 6 is unchanged. New draft jobs no longer take the setup record's stock: the job's own Stock step owns stock. "Add from catalog" opens the tool catalog as a whole page over the wizard, in its normal layout; adding a tool closes it and step 5 shows the chosen tool. The catalog lists every tool without a search term and its search matches name, type, diameter (millimetres or inch fraction) and flute count as well as part number, in the Library too. The first-run design §6.3 step 5 is amended accordingly.
 
 ## OD-43. What is wired to the coolant output belongs to the machine; the Job page shows one toggle named by it (owner, 2026-11-18)
 
-**Owner's words.** On the Job page's Mist and Flood buttons (docs/design/WIZARD_FIXES.md, picture 151): “this also looks like shit. also how in the hell would tg know if its flood or coolant? what do these buttons do?” On Board → J6.6 Coolant (picture 152): “i think you would go to board and set this as flood or mist? this way the ui would auto set the button to the right text? we might want a step in the wizard to ask if the board using the coolant feature and if yes flood or mist kind of thing?”
+**Owner's words.** On the Job page's Mist and Flood buttons ([picture 151](../design/screenshots/wizard-fixes/owner/151.png)): “this also looks like shit. also how in the hell would tg know if its flood or coolant? what do these buttons do?” On Board → J6.6 Coolant (picture 152): “i think you would go to board and set this as flood or mist? this way the ui would auto set the button to the right text? we might want a step in the wizard to ask if the board using the coolant feature and if yes flood or mist kind of thing?”
 
 **Decision.** TinyG v8 drives one coolant output for M7 and M8 and cannot know what is on it, and it has no setting for it (`coph` is reserved). So the machine record carries an optional `coolant`: `none`, `flood`, `mist` or `air` (the cutting advice's words); older records without it still read. It is set in Board → the coolant pin ("Wired to", saved on the machine chosen on the Job page, never written to the board, so not gated by settings writes), in Library → Machines, and in the setup wizard's step 4, which becomes "Homing and coolant" (no new step; step numbers are stored). The Job page shows one toggle named by the choice: Flood switches on with M8, Mist and Air with M7, M9 switches off; pressed when the board reports `cof` or `com` on. When the machine says `none` the row is not shown; until it says, the toggle reads "Coolant" (M8) with a link to Board → the coolant pin. The machine strip's readout follows ("Flood on", "Coolant off") and drops away when off or not used. G-code files' own M7, M8 and M9 go to the board unchanged; Pause and Stop job are unchanged. The first-run design §6.3 step 4 is amended accordingly.
 

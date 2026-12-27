@@ -629,5 +629,3 @@ Static HTML with the app's tokens, rendered at 1280 px in both themes, in `docs/
 | `2026-11-18-board-config-all-settings-*.png` | All settings at Advanced: groups, controls, read-only groups, no definition yet |
 | `2026-11-18-board-config-backups-*.png` | Backups list with an open compare, and the empty state |
 | `2026-11-18-board-config-read-only-*.png` | The owner's 449.01 board: notice, locked choices, motor values |
-
-The implementation plan is `docs/superpowers/plans/2026-11-18-board-config.md`.

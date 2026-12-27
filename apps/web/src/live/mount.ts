@@ -50,8 +50,6 @@ import { sendCommand, TIMERS, UNAVAILABLE, workerRead, type Read } from './liveW
 
 export { openRequest, openConfirmedPort } from './openPort.ts';
 import { openConfirmedPort } from './openPort.ts';
-export { DRO_TICK_MS } from './liveSnapshots.ts';
-export { SAMPLE_WINDOW_MS } from './liveSamples.ts';
 
 export interface MountOptions {
   readonly channel: BuildChannel;

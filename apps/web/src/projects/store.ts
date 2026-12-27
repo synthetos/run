@@ -25,6 +25,7 @@ import {
   type ProjectSetup,
   type RecordRef,
 } from '@synthetos/library';
+import { DescriptionError } from './descriptionError.ts';
 import { signal } from '@preact/signals';
 import { safeExternalLink } from '../workspace/library.ts';
 import { putProjectBlob, readStoredBlob, type ProjectRecordStore } from './blobStore.ts';
@@ -109,10 +110,6 @@ export class ProjectStore extends ProjectDraftStore {
     this.#deps = deps;
   }
 
-  get persistent(): boolean {
-    return this.#deps.records.persistent;
-  }
-
   /** Every project, most recently changed first. */
   get list(): readonly Project[] {
     return [...this.#projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -122,16 +119,21 @@ export class ProjectStore extends ProjectDraftStore {
     return this.#projects.find((p) => p.id === id) ?? null;
   }
 
+  /** Read visible records without replacing this tab's view during an export. */
+  async storedProjects(): Promise<Project[]> {
+    const keys = await this.#deps.records.keys('projects');
+    const found: Project[] = [];
+    for (const k of keys) {
+      if (k.includes('/')) continue; // Account drafts and download markers never enter the local library.
+      const p = readProject(await this.#deps.records.get('projects', k));
+      if (p !== null) found.push(p);
+    }
+    return found;
+  }
+
   load(): Promise<void> {
     return this.#serial(async () => {
-      const keys = await this.#deps.records.keys('projects');
-      const found: Project[] = [];
-      for (const k of keys) {
-        if (k.includes('/')) continue; // Account drafts and download markers never enter the local library.
-        const p = readProject(await this.#deps.records.get('projects', k));
-        if (p !== null) found.push(p);
-      }
-      this.#projects = found;
+      this.#projects = await this.storedProjects();
     });
   }
 
@@ -164,9 +166,14 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  describe(id: string, description: string): Promise<Project> {
+  describe(id: string, description: string, original?: string): Promise<Project> {
     return this.#serial(async () => {
-      return this.#save({ ...this.#need(id), description: description.slice(0, 20_000) });
+      const project = this.#need(id);
+      if (description.length > 20_000) throw new DescriptionError('Shorten the description to 20,000 characters or fewer.');
+      if (original !== undefined && project.description !== original) {
+        throw new DescriptionError('The description changed. Copy your draft, then cancel and reopen the editor.');
+      }
+      return this.#save({ ...project, description });
     });
   }
 
@@ -196,6 +203,11 @@ export class ProjectStore extends ProjectDraftStore {
         const p = this.#need(id);
         const used = projectUsage(p);
         const kind = classify(file.name, file.type);
+        // Keep empty text attachments (for example notes.txt) valid.
+        if (file.size === 0 && (kind === 'image' || (kind === 'gcode' && !/\.txt$/i.test(file.name)))) {
+          refused.push(`${file.name} is empty. Choose a file with content.`);
+          continue;
+        }
         if (kind === 'image') {
           const before = checkImage(file.name, file.size);
           if (!before.ok) {

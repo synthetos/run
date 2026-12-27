@@ -1,161 +1,78 @@
-# Privacy page: draft for owner review
+# Privacy
 
-Status: **DRAFT, not published.** `apps/web/src/pages/privacy/PrivacyPage.ts` is
-unchanged and still shows the placeholder. Once the owner approves the wording
-below, a follow-up change moves it into the page.
+Draft — not yet approved
 
-The public-launch privacy text is also on the D25 legal-review list
-(docs/ops/owner-decisions.md OD-29; docs/ops/go-live-staging.md §7). Owner
-approval of this draft does not replace that review.
+## Signing in
 
-## How to read this draft
+Run sends you to accounts.synthetos.com to sign in with GitHub. Synthetos Accounts saves your GitHub ID, login and display name. It also saves your avatar link when available.
 
-- Plain sentences state facts. Each fact is backed by the code or configuration
-  cited in the evidence table at the end, as of `main` at 3b55bee5.
-- A sentence marked **[PROMISE Pn]** commits Synthetos to something now or in
-  the future. Riley must approve, change or strike each one. Every promise is
-  listed again in the table "Promises to approve".
-- **[GAP Gn]** marks something the page cannot honestly say yet, because the
-  code does not do it or because this repository cannot show it. Each gap needs
-  a decision before the page is published.
+Accounts records which app you used, when you signed in and when you last used the session. It also saves a browser and operating system summary and your country when available. Run links a device ID and a label such as “Chrome on macOS” to your account.
 
-"Today" means production as this repository deploys it. The production sign-in
-database id is still a placeholder, and the deploy step removes the sign-in and
-storage bindings while it is (`tools/gates/src/deploy/wranglerConfig.ts:308-316`,
-`workers/run/wrangler.jsonc:57-60`, `RELEASES.md:27`). This draft was written from
-the repository. Nobody checked the live Cloudflare account, and nothing live was
-inspected or changed.
+Both services use a keyed hash of your IP address to limit sign-in attempts. Accounts keeps security events such as session creation for at least 365 days. Older entries may remain longer.
 
----
+## In your browser
 
-## Draft page text
+Run can save machine profiles, tools, materials, projects and their files in this browser. It also keeps your theme, safety acknowledgements, terminal history and firmware settings backups here.
 
-### Privacy
+The browser connects directly to your board over Web Serial. When you run a job, the browser sends G-code to the board without routing it through Synthetos servers.
 
-run.synthetos.com is a browser workspace for Synthetos CNC controllers. This
-page says what the site keeps about you, where it keeps it, and for how long.
+## In your account
 
-#### What this version keeps
+The app at run.synthetos.com does not automatically sync your library or projects. Signing in alone does not back up your work.
 
-**On our servers: nothing about you.** Sign-in and cloud storage are not
-switched on yet. The site keeps no account, no files and no record of your
-machine. It sets no cookies.
+On the staging site and in local development, sync can save machine profiles, setup choices, tools, materials, projects and files in your account. Project files can include G-code and images. Saving a file this way is separate from sending commands to the board.
 
-[PROMISE P1] We will update this page before sign-in or cloud storage is
-switched on for the public.
+## Sharing a report
 
-**In your browser.** The workspace keeps your work in this browser's own
-storage (local storage and IndexedDB) so that it is still there next time:
+Review the selected items before opening a GitHub issue. Run can select recent serial messages and a G-code excerpt by default. Opening the prefilled issue sends the title and report text to GitHub, even if you never post it.
 
-- your theme and layout choices;
-- your tool, material and machine library, and your setup answers;
-- your projects and the files you open in them;
-- job drafts and the settings of the job in progress;
-- console history for each machine;
-- the safety acknowledgements you have given on this computer;
-- copies of your controller's settings, and the firmware it ran, taken before
-  run.synthetos.com changes them, so that they can be put back.
+## Sign-in cookies
 
-None of this is sent to us. Clearing this site's data in your browser removes it.
+Each service sets its own cookies. Your browser sends them over HTTPS. Page scripts cannot read them.
 
-[PROMISE P2] The safety acknowledgements, controller settings backups and
-firmware backups stay on this computer and are never uploaded, even after
-sign-in is switched on.
+__Host-run_oauth ties the sign-in attempt to this browser for up to 10 minutes.
 
-**Nothing from other websites.** Pages load no analytics, no advertising and
-no third-party fonts or scripts. The site's security policy allows the page to
-contact run.synthetos.com only.
+__Host-run_sid keeps you signed in to Run for up to 7 days. The session expires after 12 hours of inactivity. In shared computer mode, the cookie lasts for the browser session and the idle limit is 1 hour.
 
-[PROMISE P3] We will not add analytics, advertising or tracking scripts to
-run.synthetos.com.
+__Host-acct_oauth tracks GitHub sign-in. __Host-acct_authorize remembers which app requested sign-in. __Host-acct_manage tracks account verification or linking. Each lasts up to 10 minutes.
 
-To offer firmware updates, the site fetches TinyG release information from
-GitHub through our server. Your browser does not contact GitHub, and the
-request we send carries nothing about you.
+__Host-acct_sid keeps you signed in to Accounts for up to 30 days. The session expires after 14 days of inactivity.
 
-**Hosting.** The site is hosted on Cloudflare, which handles every request,
-including your IP address. [GAP G1]
+## Export and deletion
 
-#### When sign-in is switched on
-
-Sign-in is open only to people we invite. You sign in with a Synthetos account
-at accounts.synthetos.com using GitHub. run.synthetos.com then keeps:
-
-- **Your session.** Two cookies, both limited to run.synthetos.com and
-  unreadable by page scripts: one for about ten minutes while you sign in, and
-  one that keeps you signed in. On a computer you mark as shared, the session
-  cookie ends when you close the browser.
-- **A device record.** A random id for this browser, your Synthetos account
-  id, when it was created and last used, and a short label such as "Chrome on
-  macOS". We do not store your full browser details. [GAP G2]
-- **Sign-in attempt limits.** To slow down abuse we count sign-in attempts
-  per network address for ten minutes. We store a keyed hash of the address,
-  never the address itself.
-- **Your library and projects, if you choose to sync them.** Tools, materials,
-  machines, setup answers, projects and the files in them. Each change is
-  recorded with your GitHub username, and earlier versions are kept so that a
-  change can be undone. Each account has 1 GB of storage. [GAP G3]
-- **Your GitHub profile picture**, fetched from GitHub through our server and
-  cached for up to one day.
-
-We do not receive your email address from the account service. The site's
-servers write no logs of what you do. [GAP G1]
-
-[PROMISE P4] Your synced library, projects and files are used only to provide
-them back to you. We do not sell them, share them, or use them for anything
-else.
-
-**Backups.** The sign-in database, the library database and synced files are
-backed up every day. Database backups are kept for 30 days. Copies of synced
-files, and cold copies held offline, are currently kept with no expiry. [GAP G4]
-
-**Your Synthetos account** itself (your GitHub identity and what the account
-service keeps) is covered by the Synthetos account's own privacy notice. [GAP G5]
-
-#### Deleting your data
-
-[GAP G3] [GAP G4] *(No sentence yet: the code has no way to delete an account,
-a device record or a synced library. See G3.)*
-
-#### Contact
-
-[PROMISE P5] Questions about this page: *(contact address to be chosen by the
-owner)*. We will answer within *(period to be chosen by the owner)*.
+You cannot yet export or delete your whole account from the account page. Removing a synced record archives it. Earlier versions and backup copies can remain.
 
 ---
 
-## Promises to approve
+## Review notes for the owner
 
-| Id | Sentence (short) | What it commits to | Holds today? |
-|---|---|---|---|
-| P1 | Update this page before sign-in/storage opens to the public | A process step before every public opening | Nothing enforces it. The go-live checklist already lists "the published privacy text" (go-live-staging.md §7) |
-| P2 | Acknowledgements, settings and firmware backups never uploaded | A permanent design limit | Yes: no upload path exists. SAFETY §8 item 24 already forbids uploading acknowledgements |
-| P3 | No analytics, advertising or tracking scripts | A permanent product limit | Yes: CSP is `'self'` only (`workers/run/src/headers.ts:25-30`, `apps/web/public/_headers:4`) |
-| P4 | Synced data used only to serve it back; not sold or shared | A use limit with legal weight | No code uses it otherwise. Needs the D25 legal review |
-| P5 | A contact address and a response time | An operational commitment | Owner to choose both |
+Only the text above the divider appears on the page. Hold publication for owner approval and D25 review (docs/ops/owner-decisions.md:547–558).
 
-## Gaps to decide before publishing
+Evidence uses Run 9193d596 and Accounts c30fbf2. Web paths below start at apps/web/src/ in Run. Auth paths start at workers/run/src/ in Run. Accounts worker paths start at workers/accounts/src/ in Accounts. Other paths start at the named repository root. The public /privacy/ build identified itself as cc7832b5ce8a during review. Its sync mount matches this checkout. This review did not inspect live databases or authenticate.
 
-| Id | Gap | Why it blocks a plain statement |
-|---|---|---|
-| G1 | Cloudflare's own request logs and analytics | The run Workers have no logging, observability or logpush (no `console.*`; neither wrangler config has them). Cloudflare's platform logs and dashboard analytics are account settings this repository cannot show. The backup Worker does log, but only database names and counts (`workers/backup/src/scheduled.ts:22`) |
-| G2 | Device records are never deleted | Bound `devices` rows have no delete path. Only unbound rows are pruned (`workers/run/src/authStore.ts:74,119`) |
-| G3 | No deletion of account data | There is no account deletion in run. A record "delete" only sets `archived_at` (`workers/run-data/src/store.ts:56`). Revisions and the change log are append-only by trigger (`workers/run-data/migrations/0001*`). Synced files can be deleted (`workers/run-data/src/files.ts:115-121`) |
-| G4 | Backup retention | Production `files/` backups have no expiry, and the offline copies are kept indefinitely (`docs/ops/database-backups.md:105-110`). D1 Time Travel keeps 30 days |
-| G5 | The account service's own privacy notice | accounts.synthetos.com is a separate repository. What it stores was not checked here, and this draft assumes a notice for it exists or will exist |
+### Evidence by paragraph
 
-## Evidence
+- Sign-in and profile. Auth authConfig.ts:59 and authLogin.ts:34–36,89 route through Accounts. Accounts worker sign-in.ts:47–59,93–102 handles GitHub. Accounts packages/idp/src/index.ts:80–97 and worker store.ts:77–86 map and save ID, login, name (fallback to login) and optional avatar URL.
+- Session details. Accounts worker account.ts:13–18, store.ts:88–94,109 and oidc-store.ts:85–90,107 record app, timestamps, device summary and optional country. Auth authCallback.ts:36–42,123–140 creates and binds the Run device. See Run workers/run/migrations/0001_run_auth.sql:20–26.
+- Rate limits and audit. Auth authLogin.ts:66–69 and Accounts worker sign-in.ts:66–68 hash the address. Accounts worker store.ts:93–94 and oidc-store.ts:89–90 record session creation. Accounts migrations/0003_retention.sql:1–9 protects the first 365 days. Accounts README.md:192–194 and docs/ACCOUNT_MANAGEMENT.md:82 describe pruning. This is a minimum. The separate role log has its own protections in Accounts migrations/0008_roles.sql:9–26.
+- Browser data. Web workspace/storage.ts:2–4,49–53,129–139,199–206, workspace/cloud/libraryRecords.ts:10–17 and projects/browserStore.ts:27–40 cover local library keys and project storage, including memory fallback. See also Web projects/store.ts:198–214, theme/theme.ts:14–15,29–32, live/deviceSafety.ts:4–13, terminal/history.ts:1–17 and firmware/store.ts:5–16.
+- Board traffic. Web machine-worker/transport.ts:9–24,42 and Run packages/machine/src/webSerialTransport.ts:348–353 use the browser port directly. This describes the transport only. File sync and reports can send copies elsewhere.
+- Production boundary. Web entries/workspace.ts:126 and workspace/cloud/mount.ts:10–30 restrict automatic sync to staging and loopback with an account. Web workspace/cloud/librarySync.ts:30–34 covers existing data. Run workers/run/wrangler.jsonc:56–60,69–78 and Auth dataRoute.ts:21–22, accountGate.ts:45–56 show storage APIs still exist.
+- Sync contents. Web workspace/cloud/libraryRecords.ts:10–17, workspace/cloud/setupSync.ts:32–41, workspace/cloud/projectSync.ts:54–65, workspace/cloud/projectFiles.ts:30–45 and projects/store.ts:198–214 cover records and file contents.
+- Reports. Web report/items.ts:124–157,174–177 and report/ReportDialog.ts:77–93,177–178,324 show defaults and the outgoing link. Web report/compose.ts:112–147 and report/targets.ts:45–58 put the title and fitting report text in the GitHub URL. The forum uses the clipboard.
+- Cookie attributes. Auth authCookies.ts:14–17,33–49 and Accounts packages/auth-core/src/cookies.ts:22–29 set host-only, Secure, HttpOnly, SameSite=Lax cookies.
+- Run cookies. Auth authLogin.ts:5–6,89 and authCookies.ts:14–17,33–49 set the browser nonce and session lifetime. Accounts worker oidc-store.ts:18–19,85–88,107 sets idle and absolute limits including shared mode.
+- Accounts cookies. Accounts worker sign-in.ts:8–9,59,75,93–102 covers GitHub and the session. See oidc.ts:10,170,185 for app authorization, account.ts:9,37,99 for verification and linking, and store.ts:24–25,92,109 for session expiry.
+- Export and deletion. Accounts worker account.ts:83–84,121–123 disables both actions. The separate request flow in entrypoints.ts:13 and oidc-store.ts:130–143 queues work. It does not demonstrate completed erasure. Run workers/run-data/src/store.ts:11–13,56 archives records and keeps revision references. Run docs/ops/database-backups.md:105–110 describes saved copies.
 
-| Fact in the draft | Source |
-|---|---|
-| Sign-in and storage are off in production | `workers/run/wrangler.jsonc:57-60` (placeholder id); `tools/gates/src/deploy/wranglerConfig.ts:308-316`; `RELEASES.md:27` |
-| No cookies without sign-in | Only `workers/run/src/authLogin.ts`, `authCallback.ts` and `authLogout.ts` set cookies, and `/auth/*` is a 404 while sign-in is off (`SAFETY.md:545`, "As built 2026-11-09"). The web app never writes `document.cookie` |
-| Browser storage keys | `apps/web/src/workspace/storage.ts:14,137-139`; `apps/web/src/live/deviceSafety.ts:24`; `apps/web/src/firmware/store.ts:94-109`; `apps/web/src/terminal/history.ts:12`; `apps/web/src/theme/theme.ts:15` |
-| What sync uploads | `apps/web/src/workspace/cloud/libraryRecords.ts:10`; `apps/web/src/workspace/cloud/setupSync.ts:41`; `apps/web/src/workspace/cloud/mount.ts:28` |
-| Server-side GitHub fetches | `workers/run/src/githubReleases.ts:3`; `workers/run/src/firmwareProxy.ts:57`; `workers/run/src/avatarRoute.ts:11,57,112` |
-| Cookies: attributes and lifetimes | `workers/run/src/authCookies.ts:14-50` (Secure, HttpOnly, SameSite=Lax, 600 s pre-auth; no Max-Age on a shared computer) |
-| Device record and label | `workers/run/migrations/0001_run_auth.sql:20-26`; `workers/run/src/authCallback.ts:36-42` |
-| Rate limiting by keyed IP hash | `workers/run/migrations/0001_run_auth.sql:30-34`; `workers/run/src/authLogin.ts:66-67` |
-| Synced data, actor label and quota | `workers/run-data/migrations/0001-0004`; `workers/run/src/accountGate.ts:56`; `packages/contracts/src/records.ts:2` |
-| No email received | `workers/run/src/authConfig.ts:21-31` (session view has no email field) |
-| Backups | `workers/backup/wrangler.production.json:14`; `docs/ops/database-backups.md:105-110` |
+### Open questions before approval
+
+- P1. Who approves this notice and updates it before public access or a production sync change? When will production sync start?
+- P2. Should the local-only commitment cover acknowledgements and backups? How should it distinguish settings and command excerpts users can include in reports?
+- P3 and G1. What request logs and analytics does Cloudflare retain, for how long, and who can see them? Can the owner promise no future tracking or advertising?
+- P4. Can the owner commit to using synced content only to provide sync, with no sale or other sharing? Confirm the scope for service providers.
+- P5. Which address should receive privacy requests, and what response time can the team meet?
+- G2. When will linked device records, expired sessions and audit entries be removed? Auth authStore.ts:74,105–119 only shows cleanup of unbound devices. Confirm the audit pruning schedule and role log policy.
+- G3. How can someone request export or erasure today? What happens to archived records, revisions and files, and when are deletion jobs complete?
+- G4. Confirm live backup rules and removal dates. Run docs/ops/database-backups.md:105–110 describes 30 days for production SQL archives, no automatic expiry for production file backups and indefinite offline retention.
+- G5. Will Accounts publish a separate notice? Confirm which service covers GitHub, account management and other connected apps, and verify the deployed Accounts version and any additional provider cookies.

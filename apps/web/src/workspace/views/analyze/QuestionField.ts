@@ -11,14 +11,14 @@ const GO: Readonly<Record<string, readonly [string, string]>> = {
   machines: ['machines', 'Open Machines'],
 };
 
-export function QuestionField({ question, value, onChange }: { readonly question: Question; readonly value: string; readonly onChange: (key: string, value: string) => void }): ComponentChild {
+export function QuestionField({ question, value, onChange, operationId }: { readonly operationId?: string; readonly question: Question; readonly value: string; readonly onChange: (key: string, value: string) => void }): ComponentChild {
   const go = GO[question.scope];
   if (go !== undefined) {
     const target = question.key === 'tool-library' ? 'tools' : go[0];
     return h('p', { class: 'analyze-question', 'data-advisor': 'question', 'data-question': question.key }, h('span', null, question.label), ' ', h('button', { type: 'button', class: 'small', 'data-action': `open-${target}`, onClick: () => { viewRequest.value = target; } }, question.key === 'tool-library' ? 'Open Tools' : go[1]));
   }
   const update = (e: Event): void => onChange(question.key, (e.currentTarget as HTMLInputElement | HTMLSelectElement).value);
-  const props = { 'data-action': 'advisor-input', 'data-advisor-field': question.key, value, id: `advisor-${question.scope}-${question.key}` };
+  const props = { 'data-action': 'advisor-input', 'data-advisor-field': question.key, value, id: `advisor-${question.scope}-${question.key}` + (operationId === undefined ? '' : '-' + operationId) };
   return h(
     'div',
     { class: 'analyze-question', 'data-advisor': 'question', 'data-question': question.key },

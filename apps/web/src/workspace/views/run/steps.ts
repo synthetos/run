@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.ts';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.ts';
@@ -46,9 +46,22 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
   const facts = useMemo(() => result === null ? null : fileFacts(result.bytes), [result]);
   const ui = jobUi(model?.live.value ?? null);
   const index = JOB_STEPS.findIndex((s) => s.id === step);
-  return h('aside', { class: 'job-work-panel', id: 'job-work-panel', 'aria-label': 'Job preparation' },
+  const panel = useRef<HTMLDivElement>(null);
+  const footerNavigation = useRef(false);
+  // The Run step supplies its own Back button. Both footers use the same actions.
+  const trackNavigation = (event: Event) => {
+    footerNavigation.current = event.target instanceof Element &&
+      event.target.closest('[data-action="job-step-back"], [data-action="job-step-next"]') !== null;
+  };
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+    // Automatic transitions must not steal keyboard focus.
+    if (footerNavigation.current) panel.current?.focus({ preventScroll: true });
+    footerNavigation.current = false;
+  }, [step]);
+  return h('aside', { class: 'job-work-panel', id: 'job-work-panel', 'aria-label': 'Job preparation', onClickCapture: trackNavigation },
     // The Run step is a column (owner, 2026-11-09): its list on top, the one tick and Start fixed under it, never scrolled away.
-    h('div', { class: `job-panel-scroll${step === 'run' && !ui.active ? ' run-mode' : ''}`, tabindex: 0 },
+    h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !ui.active ? ' run-mode' : ''}`, tabindex: 0 },
       // Step 3 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: ui.snapshot?.live.home === 1, travel: ui.job?.report?.travel }) }),
