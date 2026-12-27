@@ -1,3 +1,4 @@
+import { Root } from './dialogRoot.ts';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { listenDialogDismiss, useDialogDismiss } from '../src/workspace/dialogs/useDialogDismiss.ts';
 import { installEscapeStop } from '../src/live/tabStop.ts';
@@ -9,18 +10,13 @@ vi.mock('preact/hooks', () => ({
   useLayoutEffect: (effect: () => (() => void) | undefined) => { hooks.effect = effect; },
 }));
 beforeEach(() => { vi.unstubAllGlobals(); hooks.refs = []; hooks.index = 0; hooks.asking = false; hooks.effect = null; });
+
 class Doc extends EventTarget {
   roots: Root[] = [];
   activeElement: { isConnected: boolean; focus: () => void; closest: () => null | object } | null = null;
   fallback = { focus: vi.fn() };
   querySelectorAll() { return this.roots; }
   querySelector() { return this.fallback; }
-}
-class Root extends EventTarget {
-  visible = true;
-  readonly ownerDocument: Doc;
-  constructor(ownerDocument: Doc) { super(); this.ownerDocument = ownerDocument; ownerDocument.roots.push(this); }
-  getClientRects() { return this.visible ? [{}] : []; }
 }
 function event(type: string, props: Record<string, unknown> = {}): Event {
   const e = new Event(type, { bubbles: true, cancelable: true });
