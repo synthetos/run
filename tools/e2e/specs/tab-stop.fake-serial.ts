@@ -8,6 +8,7 @@
  * board; tab B never connects.
  */
 import type { Page, Worker } from '@playwright/test';
+import { expectOwnPause, traceEscape, tracePage, traceWorker } from './escapeTrace.ts';
 import { expect, test } from './fixtures.ts';
 import { afterRunningFirmwarePrecheck, isReportConfig } from './helpers.ts';
 import { STOP_TEXT, w29 } from '../../../packages/safety/src/strings.ts';
@@ -135,16 +136,7 @@ test('Escape from any focus pauses through the worker; Space never does (T-S18)'
 
 test('Escape reaches the wire as `!` in under 100 ms with a 1M-segment preview loaded (T-S19)', async ({ page }) => {
   test.setTimeout(240_000);
-  // Include time queued before dispatch, just like pointerdown in input-latency.fake-serial.ts.
-  await page.addInitScript(() => {
-    addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key === 'Escape') (globalThis as unknown as { __escAt?: number }).__escAt = performance.timeOrigin + event.timeStamp;
-      },
-      { capture: true },
-    );
-  });
+  await tracePage(page);
   const worker = await connectedTab(page);
   // T-S19's load: a 1M-segment program drawn in the full 3D preview (TB-03), in this same tab.
   const sheet = page.locator('[data-region="preview"]');
@@ -159,34 +151,9 @@ test('Escape reaches the wire as `!` in under 100 ms with a 1M-segment preview l
   await expect(sheet.locator('[data-preview="canvas"], [data-preview="svg"]')).toHaveCount(1);
   // The canvas exists before it has drawn any segments. SVG renders the path with the result.
   await expect(sheet.locator('[data-preview="canvas"][data-first-draw-at], [data-preview="svg"] [data-preview="path-group"]')).toHaveCount(1, { timeout: 120_000 });
-  // Stamp every `!` the worker writes to the simulated board, on the same wall clock.
-  await worker.evaluate(() => {
-    interface Rec {
-      record(entry: { kind: string; data?: Uint8Array }): void;
-    }
-    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: { endpoint: { transcript: Rec } }[] } }).__RUN_FAKE_SERIAL__;
-    const transcript = registry?.ports[0]?.endpoint.transcript;
-    if (transcript === undefined) throw new Error('no fake serial transcript');
-    const original = transcript.record.bind(transcript);
-    const stamps: number[] = [];
-    (globalThis as unknown as { __bangAt: number[] }).__bangAt = stamps;
-    transcript.record = (entry) => {
-      if (entry.kind === 'host-write' && entry.data !== undefined && entry.data.length === 1 && entry.data[0] === 0x21) stamps.push(performance.timeOrigin + performance.now());
-      original(entry);
-    };
-  });
-  await page.keyboard.press('Escape');
-  const escAt = await page.evaluate(() => (globalThis as unknown as { __escAt?: number }).__escAt);
-  if (escAt === undefined) throw new Error('Escape keydown was not captured');
-  // A busy browser can delay the Playwright reply even after both writes. Bound delivery
-  // by the recorded timestamps, not by how fast the test runner reads the transcript.
-  const stamps = await worker.evaluate(async (start) => {
-    const { __bangAt } = globalThis as unknown as { __bangAt: number[] };
-    while (__bangAt.length < 2 && performance.timeOrigin + performance.now() < start + 5000) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    return __bangAt.map((at) => at - start);
-  }, escAt);
+  await traceWorker(worker);
+  await expectOwnPause(page, worker, BOARD);
+  const { writes: stamps } = await traceEscape(page, worker);
   const [latency, second] = stamps;
   if (latency === undefined) throw new Error('No feedhold reached the simulated wire after Escape');
   test.info().annotations.push({ type: 'T-S19 keydown to ! (ms), 1M segments loaded', description: latency.toFixed(1) });
@@ -196,4 +163,20 @@ test('Escape reaches the wire as `!` in under 100 ms with a 1M-segment preview l
   // T-S18 still requires both the direct and broadcast feedholds. Only the first is timed for T-S19.
   expect(stamps, 'Escape to each ! in ms').toHaveLength(2);
   expect(second).toBeLessThan(5000);
+});
+
+test('Escape before the page observes its machine lock pauses by broadcast alone', async ({ page }) => {
+  await tracePage(page, true);
+  const worker = await connectedTab(page);
+  await traceWorker(worker);
+  await expect(page.locator('.stop-button.pause'), 'Early Escape setup: local Pause must still be disabled').toBeDisabled();
+  const trace = await traceEscape(page, worker);
+  expect(trace.directPost).toBeNull();
+  expect(trace.directReceive).toBeNull();
+  expect(trace.broadcastPost).not.toBeNull();
+  expect(trace.broadcastAck).not.toBeNull();
+  expect(trace.writes).toHaveLength(1);
+  expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
+  expect(trace.writes[0]).toBeLessThan(5000);
+  await expectOwnPause(page, worker, BOARD);
 });
