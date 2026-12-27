@@ -43,6 +43,11 @@ async function writeOne(run: QueueRun, pending: PendingWrite): Promise<void> {
     : await client.put(next.kind, next.id, next.parent, next.content, signal);
   if (!signal.aborted) accept(cache, next, record);
 }
+function conflictNotice(edit: PendingWrite, archived: boolean): string {
+  if (edit.content === null) return `This ${edit.kind} changed elsewhere. It was not deleted.`;
+  if (archived) return `The original ${edit.kind} was deleted elsewhere. Your edit is a copy marked “(from this browser)”.`;
+  return 'The account version was kept. Your edit is a copy marked “(from this browser)”. Compare the two before editing.';
+}
 async function failure(error: unknown, run: QueueRun, pending: PendingWrite): Promise<SyncStatus | null> {
   if (run.signal.aborted) return 'saving';
   if (!(error instanceof RecordsError)) return 'retry';
@@ -53,7 +58,10 @@ async function failure(error: unknown, run: QueueRun, pending: PendingWrite): Pr
     run.hooks.notice(`Not saved to your account. ${error.reason}. Check the original file and select “Try again”.`); return 'refused';
   }
   if (error.status !== 409) return 'retry';
-  if (await resolveConflict(run.cache, pending, error.current)) run.hooks.notice('The account version was kept. Your edit is a copy named “(from this browser)”. Compare the two before editing.');
+  const latest = run.cache.pending.find(p => p.kind === pending.kind && p.id === pending.id) ?? pending;
+  if (await resolveConflict(run.cache, pending, error.current)) {
+    run.hooks.notice(conflictNotice(latest, error.current?.archivedAt != null));
+  }
   return null;
 }
 /** One request at a time. Every iteration rechecks the safety gate; cancellation keeps pending edits. */

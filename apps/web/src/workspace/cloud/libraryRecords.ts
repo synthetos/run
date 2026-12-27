@@ -37,10 +37,22 @@ export function fromRecords(name: string, records: readonly LibraryRecord[], loc
   if (name === 'materials.own.v1') return materials.filter(material => materialFork(material) === null);
   // Store SKU stays browser-only; a later slice can carry it once the record schema allows it.
   const tools = records.filter(r => r.kind === 'tool' && r.archived !== true).map(r => r.content as Tool).sort((a, b) => a.id.localeCompare(b.id));
+  // A conflict copy can sort before its source and request the same number.
+  // Reserve existing numbers before filling gaps, including the built-in tools.
+  const ordered = [...tools.filter(t => !t.id.startsWith('copy-')), ...tools.filter(t => t.id.startsWith('copy-'))];
+  const entries = [...ordered.map(tool => ({ tool, number: tool.firmwareSlot?.t ?? 0, store: null })), ...SEED_TOOLS.filter(e => !records.some(r => r.kind === 'tool' && r.id === e.tool.id))];
+  const reserved = new Set(entries.map(e => e.number));
   const used = new Set<number>();
-  return [...tools.map(tool => ({ tool, number: tool.firmwareSlot?.t ?? 0, store: null })), ...SEED_TOOLS.filter(e => !records.some(r => r.kind === 'tool' && r.id === e.tool.id))].map(entry => {
+  let free = 1;
+  return entries.map(entry => {
     let number = entry.number;
-    if (number < 1 || used.has(number)) { number = 1; while (used.has(number)) number++; }
-    used.add(number); return { ...entry, number };
+    if (number < 1 || used.has(number)) {
+      while (reserved.has(free)) free++;
+      number = free++;
+    }
+    used.add(number);
+    const slot = entry.tool.firmwareSlot;
+    if (slot && entry.number !== number) return { ...entry, number, tool: { ...entry.tool, firmwareSlot: { ...slot, t: number } } };
+    return { ...entry, number };
   });
 }
