@@ -102,7 +102,7 @@ export function analyzeProgram(t: ProgramTape, options: ReportOptions = {}): Pro
   const threshold = options.denseLinesPerSecond ?? DENSE_LINES_PER_SECOND;
   const main = mainFeed(t);
   const slowLimit = main === null ? 0 : main * SLOW_SHARE;
-  const slow: Region[] = main === null ? [] : runsOf(t, 'slow', (e) => (t.feed[e] as number) < slowLimit, SLOW_RULES, 1, Math.max(SLOW_MIN_SECONDS, known * SLOW_MIN_SHARE));
+  const slow: Region[] = main === null ? [] : runsOf(t, { ...SLOW_RULES, kind: 'slow', minLines: 1, minSeconds: Math.max(SLOW_MIN_SECONDS, known * SLOW_MIN_SHARE) }, (e) => (t.feed[e] as number) < slowLimit);
   return {
     lines: t.count === 0 ? 0 : (t.sent[t.count - 1] as number) + 1,
     coverage: { events: t.count, supported: t.count - unmodelled - rotary, reasons },

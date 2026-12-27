@@ -53,8 +53,14 @@ interface Run {
   feed: number;
 }
 
+interface RegionCriteria extends RunRules {
+  readonly kind: Region['kind'];
+  readonly minLines: number;
+  readonly minSeconds: number;
+}
+
 /** Ends a run: only big enough runs become regions. */
-function close(t: ProgramTape, run: Run | null, kind: Region['kind'], out: Region[], minLines: number, minSeconds: number): void {
+function close(t: ProgramTape, run: Run | null, { kind, minLines, minSeconds }: RegionCriteria, out: Region[]): void {
   if (run === null || run.lines.size < minLines || run.seconds < minSeconds) return;
   out.push({
     id: `${kind}-${t.sent[run.from] as number}`,
@@ -77,7 +83,7 @@ function close(t: ProgramTape, run: Run | null, kind: Region['kind'], out: Regio
  * do not end a run; a stop, a dwell, a tool change, an unmodelled line or a move with no feed does. `minSeconds` drops
  * runs too short to matter.
  */
-export function runsOf(t: ProgramTape, kind: Region['kind'], member: (e: number) => boolean, rules: RunRules, minLines: number, minSeconds = 0): Region[] {
+export function runsOf(t: ProgramTape, rules: RegionCriteria, member: (e: number) => boolean): Region[] {
   const out: Region[] = [];
   let run: Run | null = null;
   let gap = 0;
@@ -86,14 +92,14 @@ export function runsOf(t: ProgramTape, kind: Region['kind'], member: (e: number)
     if (k === TAPE_KIND.COMMAND) continue;
     if (!isFeedMove(t, e)) {
       if (run !== null && rules.rapidsJoin && isRapid(t, e) && ++gap <= rules.gap) continue;
-      close(t, run, kind, out, minLines, minSeconds);
+      close(t, run, rules, out);
       run = null;
       continue;
     }
     const s = feedSeconds(t, e);
     if (s === null || !member(e)) {
       if (run !== null && s !== null && ++gap <= rules.gap) continue;
-      close(t, run, kind, out, minLines, minSeconds);
+      close(t, run, rules, out);
       run = null;
       continue;
     }
@@ -105,11 +111,11 @@ export function runsOf(t: ProgramTape, kind: Region['kind'], member: (e: number)
     run.mm += t.lengthMm[e] as number;
     run.feed = Math.min(run.feed, t.feed[e] as number);
   }
-  close(t, run, kind, out, minLines, minSeconds);
+  close(t, run, rules, out);
   return out;
 }
 
 /** Dense sections: runs of moves that each need at least `threshold` lines per second. */
 export function denseRegions(t: ProgramTape, threshold: number): Region[] {
-  return runsOf(t, 'dense', (e) => (linesPerSecond(t, e) as number) >= threshold, DENSE_RULES, MIN_DENSE_LINES, MIN_DENSE_SECONDS);
+  return runsOf(t, { ...DENSE_RULES, kind: 'dense', minLines: MIN_DENSE_LINES, minSeconds: MIN_DENSE_SECONDS }, (e) => (linesPerSecond(t, e) as number) >= threshold);
 }
