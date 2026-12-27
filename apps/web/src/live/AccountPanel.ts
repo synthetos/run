@@ -11,6 +11,7 @@
 import { h, type ComponentChild } from 'preact';
 import { ManageSessions } from './ManageSessions.ts';
 import { SIGN_OUT_WHILE_LIVE, signInHref, type AccountState } from './account.ts';
+import { SIGN_OUT_SCOPE } from './accountNotice.ts';
 
 export interface AccountPanelProps {
   readonly state: AccountState;
@@ -20,10 +21,10 @@ export interface AccountPanelProps {
 }
 
 export const ACCOUNT_HEAD = 'Account';
-export const NOT_OFFERED = 'Signing in is not available on this site yet.';
-export const UNAVAILABLE = 'Your account could not be checked. Check the connection.';
+export const NOT_OFFERED = 'Sign-in is unavailable on this site. Accounts are invite-only for now.';
+export const UNAVAILABLE = 'Run could not check your account. Check your connection and reload the page.';
 export const SIGN_IN_WHILE_LIVE = 'Disconnect the machine before signing in.';
-export const SIGNED_OUT = 'Not signed in. Connecting a machine needs a Synthetos account; for now sign-in is open to beta testers only.';
+export const SIGNED_OUT = 'Sign in with your Synthetos account to connect a machine. Accounts are invite-only for now.';
 
 export function AccountPanel({ state, live, onSignOut }: AccountPanelProps): ComponentChild {
   let body: ComponentChild;
@@ -35,8 +36,9 @@ export function AccountPanel({ state, live, onSignOut }: AccountPanelProps): Com
       h(
         'button',
         { type: 'button', class: 'small', 'data-action': 'sign-out', disabled: live, title: live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: onSignOut },
-        'Sign out',
+        'Sign out of Run',
       ),
+      h('p', { class: 'fine' }, SIGN_OUT_SCOPE),
       live ? h('p', { class: 'fine', 'data-account': 'sign-out-refused' }, SIGN_OUT_WHILE_LIVE) : null,
     ];
   } else if (state.signIn) {

@@ -12,5 +12,5 @@ export function refusal(kind: RecordKind, value: unknown): string | null {
   const read = RECORD_READERS[kind](value);
   if (read.ok) return null;
   const name = (value as { name?: string } | null)?.name ?? kind;
-  return `Not saved to your account: ${name}: ${read.issues.map(i => `${i.path} ${i.message}`).join('; ')}`;
+  return `Not saved to your account: ${name}: ${read.issues.map(i => `${i.path} ${i.message}`).join('. ')}. Check the fields and save again.`;
 }

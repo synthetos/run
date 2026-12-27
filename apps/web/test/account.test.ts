@@ -1,14 +1,12 @@
 /**
  * T-S145. A1-06/A1-07 in the page: the run session provider for the D1 gate, the account reads, the sign-in link, sign-out
- * refused while LIVE (T-S58), the Account panel, and production's "coming soon" notice with a beta sign-in link
- * (owner, 2026-11-09: staging first, only the owner's GitHub account for now).
+ * refused while LIVE (T-S58), the Account panel, and the connection notice on hosts with and without sign-in.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { fetchAccount, postSignOut } from '../src/cloud/account.ts';
 import { accountIdentity, accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
 import { AccountPanel, NOT_OFFERED, SIGNED_OUT, SIGN_IN_WHILE_LIVE, UNAVAILABLE } from '../src/live/AccountPanel.ts';
-import { ACCOUNT_TEXT, BETA_SIGN_IN } from '../src/live/accountNotice.ts';
 import { AuthGate, providersFor, runSessionProvider, signInAvailable } from '../src/live/authGate.ts';
 import { LiveEntry } from '../src/live/liveEntry.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
@@ -118,6 +116,9 @@ describe('the Account panel (Preferences)', () => {
     const signedIn = { status: 'signed-in' as const, display: '@ril3y', signIn: true, message: null };
     const idle = panel(signedIn);
     expect(text(idle)).toContain('Signed in as @ril3y.');
+    expect(text(idle)).toContain('Sign out of Run');
+    expect(text(idle)).toContain('Sign out everywhere');
+    expect(text(idle)).toContain('You may still be signed in to Synthetos Accounts.');
     expect(all(idle, byAttr('data-action', 'sign-out'))[0]?.props['disabled']).toBe(false);
     const live = panel(signedIn, true);
     expect(all(live, byAttr('data-action', 'sign-out'))[0]?.props['disabled']).toBe(true);
@@ -145,6 +146,7 @@ describe('the Account panel (Preferences)', () => {
   it('signed out where sign-in is offered: a Sign in link; elsewhere one plain line', () => {
     const offered = panel({ status: 'signed-out', display: null, signIn: true, message: null });
     expect(text(offered)).toContain(SIGNED_OUT);
+    expect(text(offered)).not.toContain('beta testers');
     expect(all(offered, byAttr('data-action', 'sign-in'))[0]?.props['href']).toBe('/auth/login');
     expect(text(panel({ status: 'signed-out', display: null, signIn: false, message: null }))).toContain(NOT_OFFERED);
     expect(text(panel({ status: 'unavailable', display: null, signIn: false, message: null }))).toContain(UNAVAILABLE);
@@ -154,16 +156,17 @@ describe('the Account panel (Preferences)', () => {
 
 describe('production Connect for signed-out and non-allowlisted visitors', () => {
   const props = { advisoryBlocked: null, onConnect: () => undefined, onConfirm: () => undefined, onCancel: () => undefined, onDisconnect: () => undefined };
-  const comingSoon = { step: 'refused' as const, refusal: { kind: 'signed-out' as const, signIn: false } };
+  const refused = { step: 'refused' as const, refusal: { kind: 'signed-out' as const, signIn: false } };
 
-  it('keeps the "coming soon" notice; with sign-in offered it adds one beta sign-in link', () => {
-    const plain = root(h(ConnectPanel, { ...props, state: comingSoon }));
-    expect(text(plain)).toContain(ACCOUNT_TEXT);
+  it('offers one link only where the host supports sign-in', () => {
+    const plain = root(h(ConnectPanel, { ...props, state: refused }));
+    expect(text(plain)).toContain('Sign-in is unavailable on this site.');
     expect(all(plain, byAttr('data-action', 'sign-in'))).toHaveLength(0);
-    const beta = root(h(ConnectPanel, { ...props, state: comingSoon, signInHref: '/auth/login' }));
-    expect(text(beta)).toContain(ACCOUNT_TEXT);
-    expect(text(beta)).toContain(BETA_SIGN_IN);
-    expect(all(beta, byAttr('data-action', 'sign-in')).map((n) => n.props['href'])).toEqual(['/auth/login']);
+    const offered = root(h(ConnectPanel, { ...props, state: refused, signInHref: '/auth/login' }));
+    expect(text(offered)).toContain('GitHub account');
+    expect(text(offered)).toContain('Accounts are invite-only for now.');
+    expect(text(offered)).not.toMatch(/coming soon|beta testers|unavailable/i);
+    expect(all(offered, byAttr('data-action', 'sign-in')).map((n) => n.props['href'])).toEqual(['/auth/login']);
   });
 
   it('where the host offers sign-in, the refusal offers Sign in', () => {
