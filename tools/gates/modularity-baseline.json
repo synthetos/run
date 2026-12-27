@@ -358,7 +358,6 @@
       "max-params $/FunctionDeclaration:cellSizeFor#1": 5
     },
     "packages/gcode-view/src/carve/sweep.ts": {
-      "complexity $/FunctionDeclaration:sweepSegment#1": 19,
       "max-params $/FunctionDeclaration:sweepSegment#1": 9
     },
     "packages/gcode-view/src/carve/tip.ts": {
@@ -369,9 +368,6 @@
     },
     "packages/gcode-view/test/camera.test.ts": {
       "max-params $/ArrowFunctionExpression:describe('orbit camera')[1]#1/ArrowFunctionExpression:it('fitting a box puts its centre at the middle of the view and every corner inside it (property)')[1]#1/ArrowFunctionExpression:fc.property()[5]#1": 5
-    },
-    "packages/gcode-view/test/carveSweep.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('sweepSegment')[1]#1": 100
     },
     "packages/gcode-view/test/framing.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('zoomToward (C19)')[1]#1/ArrowFunctionExpression:it('keeps the point under the cursor where it was (property)')[1]#1/ArrowFunctionExpression:fc.property()[3]#1/ArrowFunctionExpression:[0, 1, 2].map()[0]#1": 4

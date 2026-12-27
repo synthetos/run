@@ -77,6 +77,9 @@ describe('sweepSegment', () => {
     expect(at(hm, 10, 13)).toBe(0);
   });
 
+});
+
+describe('sweepSegment motion and limits', () => {
   it('stamps a plunge once, at its lowest point', () => {
     const hm = createHeightmap(SPEC);
     sweepSegment(hm, 10, 10, 2, 10, 10, -1, tool('v', { vAngle: 90 }), emptyDirty());
