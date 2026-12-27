@@ -25,7 +25,6 @@ function download(): void {
   link.href = url;
   link.download = 'run-library-' + new Date().toISOString().slice(0, 10) + '.json';
   link.click();
-  recordExport('library');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -108,12 +107,17 @@ function ExportActions({ enabled, libraryDate, projectsDate }: {
   useEffect(() => {
     if (enabled && !projectsState.peek().loaded) void projectStore();
   }, [enabled]);
-  const [empty, setEmpty] = useState(false);
+  const [result, setResult] = useState<'empty' | 'partial' | null>(null);
   const items = itemCount.value;
   function exportItems(): void {
-    const nothing = itemCount.peek() === 0;
-    setEmpty(nothing);
-    if (!nothing) download();
+    const stale = librarySyncView.peek().mode === 'local' && staleLocalLibrary();
+    if (itemCount.peek() === 0) {
+      setResult(stale ? 'partial' : 'empty');
+      return;
+    }
+    download();
+    if (!stale) recordExport('library');
+    setResult(stale ? 'partial' : null);
   }
   const projects = enabled ? projectsState.value.list.length : 0;
   const libraryDue = enabled && backupDue(items, projects, libraryDate);
@@ -124,7 +128,9 @@ function ExportActions({ enabled, libraryDate, projectsDate }: {
       onClick: () => void action.run(downloadAllProjects) }, 'Download all projects') : null,
     h('button', { type: 'button', class: libraryDue ? 'link' : 'small', onClick: exportItems, 'aria-describedby': 'library-export-count' }, 'Export library'),
     h('span', { id: 'library-export-count', class: 'fine' }, items === 1 ? '1 personal item' : `${items} personal items`),
-    empty && items === 0 ? h('span', { class: 'fine', role: 'status' }, 'Nothing to back up yet. Starter tools are built in.') : null,
+    result === 'partial' ? h('span', { class: 'fine', role: 'status' },
+      items ? 'Only this tab was exported. Browser data changed. Back up the other tab too.' : 'This tab is empty. Browser data changed. Check the other tab.') : null,
+    result === 'empty' && items === 0 ? h('span', { class: 'fine', role: 'status' }, 'Nothing to back up yet. Starter tools are built in.') : null,
     projectsDue && action.text ? h('span', { role: 'status', class: 'fine' }, action.text) : null);
 }
 
