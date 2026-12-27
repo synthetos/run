@@ -241,14 +241,16 @@ function exportSection(p: ViewProps, flags: ReturnType<typeof exportFlags>): Com
       h('button', { type: 'button', 'data-action': 'export', disabled: p.onExport === undefined, onClick: () => p.onExport?.(form.paper) }, 'Export SVG'),
     ),
     p.exportStatus === null || p.exportStatus === undefined ? null : h('p', { role: 'status', 'data-export-status': '' }, p.exportStatus),
-    h('ol', { class: 'wiring-checklist' }, checklist(d, board).map((c) => h('li', { key: c.id, 'data-check': c.id }, c.text, ' ', h('small', null, `Source: ${c.src}`)))),
+    flags.attestationBlocked ? h('p', { 'data-attest-blocked': '' }, flags.watermark ? 'Not available: no E-stop that removes motor and spindle power is shown.' : `Not available: ${flags.blocking} blocking finding(s).`) : null,
+    h('ol', { class: 'wiring-checklist' }, checklist(d, board)
+      .filter(c => !flags.attestationBlocked || c.id !== 'power-on')
+      .map((c) => h('li', { key: c.id, 'data-check': c.id }, c.text, ' ', h('small', null, `Source: ${c.src}`)))),
     h(
       'label',
       { for: 'wiring-attest' },
       h('input', { id: 'wiring-attest', type: 'checkbox', disabled: flags.attestationBlocked, checked: form.attested && !flags.attestationBlocked, onChange: (e: Event) => setForm({ attested: (e.currentTarget as HTMLInputElement).checked }) }),
       ' My machine is wired per this diagram',
     ),
-    flags.attestationBlocked ? h('p', { 'data-attest-blocked': '' }, flags.watermark ? 'Not available: no E-stop that removes motor and spindle power is shown.' : `Not available: ${flags.blocking} blocking finding(s).`) : null,
   );
 }
 
