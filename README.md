@@ -1,142 +1,85 @@
-<p align="center">
-  <img src="docs/readme/hero.svg" alt="Run by Synthetos — From G-code to motion. Your CNC workspace, in your browser." width="1200">
-</p>
+# Synthetos Run
 
-<p align="center">
-  <a href="https://run.synthetos.com"><strong>Open Run ↗</strong></a> &nbsp; · &nbsp;
-  <a href="#the-workspace">Explore the workspace</a> &nbsp; · &nbsp;
-  <a href="#developing-run">Start developing</a> &nbsp; · &nbsp;
-  <a href="SAFETY.md">Safety</a>
-</p>
+Run is a browser workspace for Synthetos CNC controllers. Use it to configure
+a board, preview G-code, check a job and send it to a connected machine.
 
-<p align="center">
-  <a href="https://github.com/synthetos/run/actions/workflows/ci.yml"><img src="https://github.com/synthetos/run/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-7db0f5?style=flat-square&amp;labelColor=17242e" alt="License: AGPL-3.0-or-later"></a>
-</p>
+## Open Run
 
-**Run brings board setup, G-code preview, and machine control into one browser workspace.**
-Synthetos built it for its CNC controllers. It connects over Web Serial in desktop
-Chrome or Edge. Your machine profiles, tools, and projects stay next to the job
-you are preparing.
+Open [run.synthetos.com](https://run.synthetos.com) in desktop Chrome or Edge.
+Sign in with GitHub through Synthetos Accounts. Access is by invitation.
+To connect a machine, your account needs permission to connect and you must
+choose a serial port in the browser. Run uses Web Serial. Some boards and
+firmware versions allow read-only access.
 
-## The workspace
-
-| Prepare your machine | Prepare your job | Stay with the cut |
-| :--- | :--- | :--- |
-| Inspect the board and its terminals. Configure motors, axes, inputs, spindle, and coolant. Review firmware and manage settings backups. | Open G-code, inspect the toolpath, place the job on the stock, and review the checks before running. Organize files, tools, materials, and fixtures. | Follow position and job progress. Use the terminal, jog controls, and pause/stop controls as permitted by the machine's state and firmware. |
-
-<details>
-<summary><strong>Take a look inside — the Board workspace</strong></summary>
-
-<br>
-<img src="docs/design/screenshots/board-config/built/approved-overview-dark.png" alt="Run's dark-theme Board workspace: an interactive TinyG board drawing beside firmware, units, and controller information." width="1280">
-
-*Captured with a simulated TinyG controller. Available controls depend on the connected board and firmware.*
-
-</details>
-
-### Open the workspace
-
-Visit **[run.synthetos.com](https://run.synthetos.com)** in desktop Chrome or Edge.
-To connect a controller you need three things: a Synthetos account allowed to
-connect, permission for the serial port in your browser, and supported hardware
-and firmware. Run checks what the controller can do before it offers any machine
-action. Some controllers connect read-only.
-
-Projects and library records can sync to your account. See the
-[library and file sync guide](docs/ops/library-sync.md) for storage behavior.
-For local hardware testing, use the [bench guide](docs/bench/README.md).
+Run saves your projects and library in this browser, even when you sign in.
+[Account sync](docs/ops/library-sync.md) is enabled only on staging and
+local loopback hosts.
 
 > [!WARNING]
 > **This software is not an emergency stop.** Your machine must have a hardwired,
 > latching E-stop that removes motor and spindle power in hardware. Read the
 > [safety contract](SAFETY.md) before connecting a machine.
 
-## Built around the machine
+## Repository layout
 
-- **One writer to the controller.** `MachineSession` owns the port. UI actions
-  pass through typed intents and safety checks.
-- **Checks before motion.** G-code sanitizing, capability checks, preflight,
-  flow control, and fault handling live in dedicated packages.
-- **A separate cloud boundary.** Account and storage code stay outside the
-  machine safety path; the server holds no machine-control logic.
-- **Verification in the build.** Dependency rules, bundle scans, simulated
-  controllers, browser tests, and reproducible builds are part of the workflow.
+| Directory | What lives here |
+| --- | --- |
+| [apps/web](apps/web/) | Preact workspace and Vite build |
+| [apps/cli](apps/cli/) | Node.js tools for hardware bench tests |
+| [packages](packages/) | G-code parsing and preview, machine sessions, controller protocols, safety checks and shared data types |
+| [workers/run](workers/run/) | Cloudflare Worker that serves the app, manages sessions and routes API requests |
+| [workers/run-data](workers/run-data/) | Account records in D1 and files in R2 |
+| [workers/backup](workers/backup/) | Scheduled database and file backups |
+| [tools](tools/) | CI checks, browser tests, catalog generation and backup utilities |
+| [docs/ops](docs/ops/) | Deployment, account sync and backup runbooks |
 
-The [safety documentation](docs/safety/README.md) explains the constraints and
-review requirements. The [CI guide](docs/ops/ci.md) covers checks, build
-attestation, and deployment.
+## Develop and test
 
-## Developing Run
-
-Use **Node.js 22.18+** and **pnpm via Corepack**. The exact pnpm version is pinned
-in [`package.json`](package.json).
+Use Node.js 22.18.0 or later and Corepack. The repository pins pnpm 10.34.6.
+From the repository root, install dependencies and start the web app.
 
 ```sh
-git clone https://github.com/synthetos/run.git
-cd run
-corepack enable
-pnpm install --frozen-lockfile --ignore-scripts
-pnpm --filter @synthetos/web dev
+corepack pnpm install --frozen-lockfile
+corepack pnpm --dir apps/web dev
 ```
 
-The Vite server is for UI development. For controller access and the appropriate
-security headers, follow the [localhost bench setup](docs/bench/README.md).
+Open the local URL Vite prints. This starts the UI only. For browser tests
+without hardware, see [Fake serial](docs/testing/fake-serial.md). Before
+testing with a controller, follow the [bench guide](docs/bench/GUIDE.md)
+and check the [firmware sources](docs/ops/firmware-sources.md).
 
-| Task | Command |
-| :--- | :--- |
-| Type-check the workspace | `pnpm typecheck` |
-| Check lint, dependencies, licenses, and CI policy | `pnpm gates` |
-| Run package tests | `pnpm test` |
-| Build the web app | `pnpm build` |
-| Run the combined local checks | `pnpm check` |
-| Exercise simulated serial in the browser | `pnpm e2e:fake-serial` |
-| Verify the assembled artifact in the browser | `pnpm e2e:artifact` |
+Run the checks that cover your change. These examples test the web shell
+and Worker sign-in flow, then type-check and build the web app.
 
-Keep modules small and focused: read the [modularity limits](docs/testing/modularity.md)
-before changing source. Changes to safety paths require the checklist in the
-[PR template](.github/pull_request_template.md) and a
-[recorded independent review](docs/safety/reviews/README.md).
-Report vulnerabilities through the [security policy](SECURITY.md).
+```sh
+corepack pnpm --dir apps/web exec vitest run test/shell.test.ts
+corepack pnpm --dir workers/run exec vitest run test/auth.test.ts
+corepack pnpm --dir apps/web typecheck
+corepack pnpm --dir apps/web build
+```
 
-<details>
-<summary><strong>Repository map</strong></summary>
+## Review and release
 
-| Location | Responsibility |
-| :--- | :--- |
-| [`apps/web`](apps/web) | Preact workspace and Vite build |
-| [`apps/cli`](apps/cli) | Local bench tooling |
-| [`packages/machine`](packages/machine) | Session, transport, streaming, and watchdogs |
-| [`packages/protocol`](packages/protocol) · [`schema`](packages/schema) | Controller dialects, capabilities, settings, and board definitions |
-| [`packages/safety`](packages/safety) | Sanitizing, preflight, allowed actions, and fault policy |
-| [`packages/gcode`](packages/gcode) · [`gcode-view`](packages/gcode-view) | Parsing, analysis, and toolpath rendering |
-| [`packages/flasher`](packages/flasher) · [`wiring`](packages/wiring) | Firmware updates and board/wiring tools |
-| [`packages/library`](packages/library) · [`advisor`](packages/advisor) | Machining records and feeds-and-speeds calculations |
-| [`packages/contracts`](packages/contracts) · [`provenance`](packages/provenance) | API schemas and authorship/trust decisions |
-| [`workers`](workers) | Web delivery, account data, and backups |
-| [`packages/testkit`](packages/testkit) · [`test-fixtures`](test-fixtures) | Simulators, fault models, and captured controller output |
-| [`tools/gates`](tools/gates) · [`tools/e2e`](tools/e2e) | Repository checks and browser verification |
-| [`firmware`](firmware) · [`vendor`](vendor) | Simulator images, fixtures, and pinned firmware data |
+1. Open a pull request against `main`. [CI](docs/ops/ci.md) runs the full
+   gates, including dependency and license checks, unit and mutation tests,
+   reproducible builds, bundle scans and browser tests.
+2. Under the [single-maintainer policy](docs/ops/branch-protection.md),
+   GitHub requires zero PR approvals. Changes to [safety paths](tools/gates/src/shared/safetyPaths.ts)
+   still require independent review. Complete the PR checklist and commit
+   the [review record](docs/safety/reviews/README.md) as the only change
+   after the reviewed commit. The owner merges these PRs.
+3. On a push to `main`, CI attests the build. When `RUN_DEPLOY_ENABLED`
+   is `true`, CI deploys to staging after the checks pass. Once staging
+   passes, the owner approves the production deployment in GitHub.
+   CI deploys the same artifacts and runs smoke tests.
+4. A [release tag](RELEASES.md) such as `run-v1.2.3` records the deployed
+   commit. Creating the tag does not start a build or deployment.
 
-Test-kit code is development-only and must never enter a production bundle.
-Package boundaries are enforced by [dependency rules](.dependency-cruiser.cjs)
-and [lint rules](eslint.config.js).
+See the [operations runbooks](docs/ops/) for deployment and recovery,
+[SAFETY.md](SAFETY.md) for the safety contract and [SECURITY.md](SECURITY.md)
+for reporting security issues.
 
-</details>
+## License
 
-## Go deeper
-
-| Working on… | Start here |
-| :--- | :--- |
-| Controller behavior and safety | [Safety contract](SAFETY.md) · [Sanitizer notes](docs/safety/sanitiser.md) |
-| Hardware testing | [Bench guide](docs/bench/GUIDE.md) · [Port selection](docs/safety/PORT_SELECTION.md) |
-| Browser tests | [Fake serial](docs/testing/fake-serial.md) |
-| Firmware | [Sources and verification](docs/ops/firmware-sources.md) |
-| Hosting and deployment | [CI](docs/ops/ci.md) · [Worker](docs/ops/worker.md) · [Go-live](docs/ops/go-live-staging.md) |
-| Design and UI | [Design tokens](docs/design/tokens.md) · [Job workflow](docs/design/JOB_WORKFLOW.md) |
-
----
-
-Run is **[AGPL-3.0-or-later](LICENSE)**. See [NOTICE](NOTICE) and
-[third-party notices](THIRD_PARTY_NOTICES.md) for attribution. Controller firmware
-lives in its own repositories under its own license.
+Run is licensed under [AGPL-3.0-or-later](LICENSE).
+See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md).
