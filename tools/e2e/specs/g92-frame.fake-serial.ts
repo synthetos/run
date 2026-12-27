@@ -50,6 +50,13 @@ function readoutXyz(text: string | null): number[] | null {
   return m === null ? null : [m[1], m[2], m[3]].map((v) => Number((v as string).replace('−', '-')));
 }
 
+test('the two temporary-offset segments report signed board coordinates', () => {
+  for (const [readout, xyz] of [
+    ['Tool at X 12.500 Y −20.000 Z −1.000 · Temporary offset on (G92)', [12.5, -20, -1]],
+    ['Tool at X 25.000 Y −31.250 Z −1.000 · Temporary offset on (G92)', [25, -31.25, -1]],
+  ] as const) expect(readoutXyz(readout)).toEqual(xyz);
+});
+
 /** A sample taken mid-segment of `line`, where the readout's `axis` is strictly inside (lo, hi). */
 async function midSegment(page: Page, line: number, axis: 0 | 1, lo: number, hi: number): Promise<Sample> {
   let found: Sample | null = null;
