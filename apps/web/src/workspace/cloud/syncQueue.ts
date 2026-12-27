@@ -10,7 +10,7 @@ export type SyncStatus = 'saved' | 'saving' | 'retry' | 'quota' | 'refused';
 export interface QueueHooks { persist(): boolean | Promise<boolean>; change(): void; notice(message: string): void; prepare?(pending: PendingWrite, signal: AbortSignal): Promise<PendingWrite> }
 export function visibleRecords(cache: CloudCache): LibraryRecord[] {
   const result = new Map<string, LibraryRecord>();
-  for (const r of cache.records) if (validContent(r.kind, r.content) && (r.archivedAt === null || (r.kind === 'tool' && SEED_TOOLS.some(e => e.tool.id === r.id)))) result.set(`${r.kind}:${r.id}`, { kind: r.kind, id: r.id, content: r.content, ...(r.archivedAt === null ? {} : { archived: true as const }) });
+  for (const r of cache.records) if (validContent(r.kind, r.content) && (r.archivedAt === null || (r.kind === 'tool' && SEED_TOOLS.some(e => e.tool.id === r.id)))) result.set(`${r.kind}:${r.id}`, { ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }), kind: r.kind, id: r.id, content: r.content, ...(r.archivedAt === null ? {} : { archived: true as const }) });
   for (const p of cache.pending) {
     const key = `${p.kind}:${p.id}`;
     if (p.content === null) {
@@ -18,7 +18,10 @@ export function visibleRecords(cache: CloudCache): LibraryRecord[] {
       if (seed === undefined) result.delete(key);
       else result.set(key, { kind: 'tool', id: p.id, content: seed.tool, archived: true });
     }
-    else if (validContent(p.kind, p.content)) result.set(key, { kind: p.kind, id: p.id, content: p.content });
+    else if (validContent(p.kind, p.content)) {
+      const createdAt = result.get(key)?.createdAt;
+      result.set(key, { ...(createdAt === undefined ? {} : { createdAt }), kind: p.kind, id: p.id, content: p.content });
+    }
   }
   return [...result.values()];
 }
