@@ -221,3 +221,13 @@ describe('rules', () => {
     for (const r of RULES) expect(r.cite.length, r.id).toBeGreaterThan(0);
   });
 });
+
+it.each([
+  { volts: 12, warnings: [] },
+  { volts: 26, warnings: [] },
+  { volts: 26.1, warnings: ['WR-VWARN'] },
+  { volts: 30, warnings: ['WR-VWARN'] },
+  { volts: 30.1, warnings: ['WR-VMAX'] },
+])('uses strict comparisons at TinyG supply boundaries ($volts V)', ({ volts, warnings }) => {
+  expect(ids(setProps(reference(), 'psu', { volts }))).toEqual([...warnings, 'WR-VMOT-RESET']);
+});
