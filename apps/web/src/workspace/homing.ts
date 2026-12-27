@@ -19,9 +19,9 @@ import { c4, c26 } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../machine-worker/rpc.ts';
 import { settingsOf } from './boardFacts.ts';
 import { connected, type LiveView, type WorkspaceModel } from './model.ts';
-import { HOME_AXES, axesText, homingView, type HomingView } from './motion.ts';
-import { ConfirmCard, IconButton } from './ui.ts';
-import type { IconName } from './icons.ts';
+import { axesText, homingView, type HomingView } from './motion.ts';
+import { ConfirmCard } from './ui.ts';
+import { homeButtons, homeTable, quickButtons } from './homeControls.ts';
 import { HomingOffNote } from './homingNote.ts';
 
 type Send = (command: MotionCommand) => Promise<string | null>;
@@ -61,9 +61,7 @@ export function confirmFor(asking: Asking, hv: HomingView, run: (c: MotionComman
   return h(ConfirmCard, { text: c26(), confirm: 'Set machine position', safety: 'C26', onCancel: cancel, onConfirm: () => run({ op: 'setPosition', axes: asking.axes }) });
 }
 
-const POSITION_AXES: readonly MotionAxis[] = ['x', 'y', 'z'];
-
-function homeBody({ model }: HomeProps, hk: Hooks): ComponentChild {
+function homeState({ model }: HomeProps, hk: Hooks) {
   const view = model?.live.value ?? null;
   const send: Send | undefined = model?.actions.value?.motion;
   const hv = homingView(view, settingsOf(view));
@@ -75,45 +73,19 @@ function homeBody({ model }: HomeProps, hk: Hooks): ComponentChild {
     setNote(null);
     void send?.(command).then(setNote);
   };
-  const homed = view?.message?.dro.axes ?? [];
-  const homedText = (a: MotionAxis): string => {
-    const v = homed.find((d) => d.axis === a)?.homed ?? null;
-    return v === null ? '—' : v ? 'yes' : 'no';
-  };
-  // Disabled controls carry the reason as their title; a block is said once, in the Position panel's card (controlBlock.ts).
-  const button = (label: string, aria: string, onClick: () => void, ok: boolean, cls = 'small', why: string | null = null): ComponentChild =>
-    h('button', { type: 'button', class: cls, 'aria-label': aria, 'data-machine-control': 'home', ...(enabled && ok ? { onClick } : { disabled: true, title: (enabled ? why : hv.reason) ?? undefined }) }, label);
+  return { view, hv, asking, setAsking, note, enabled, run };
+}
+
+function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
+  const controls = homeState(props, hk);
+  const { view, hv, asking, setAsking, note, enabled, run } = controls;
   const change = view?.message?.snapshot.notices.change?.text ?? null;
   return h(
     'section',
     { class: 'insp sec-home', 'aria-labelledby': 'home-title' },
     h('header', null, h('h2', { id: 'home-title' }, 'Home'), hv.read ? null : h('span', { class: 'tag', 'data-home': 'unread' }, 'Settings not read yet')),
-    h(
-      'table',
-      { class: 'zero-table' },
-      h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Axis'), h('th', { scope: 'col' }, 'Switch'), h('th', { scope: 'col' }, 'Homed'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h(
-        'tbody',
-        null,
-        HOME_AXES.filter((a) => a !== 'a' || hv.axes.a.configured).map((a) =>
-          h(
-            'tr',
-            { key: a, 'data-home-axis': a },
-            h('th', { scope: 'row' }, a.toUpperCase()),
-            h('td', { 'data-home-config': a, title: hv.axes[a].configured ? undefined : (hv.axes[a].reason ?? undefined) }, hv.axes[a].configured ? (hv.axes[a].end === 'min' ? 'min' : 'max') : 'none'),
-            h('td', { 'data-home-state': a }, homedText(a)),
-            h('td', { class: 'zero-actions' }, button('Home', `Home ${a.toUpperCase()}`, () => setAsking({ kind: 'home', axes: [a] }), hv.axes[a].configured, 'small', hv.axes[a].reason)),
-          ),
-        ),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'motion-recovery' },
-      button('Home all', `Home all configured axes${hv.configured.length > 0 ? ` (${axesText(hv.configured)})` : ''}`, () => setAsking({ kind: 'home', axes: hv.configured }), hv.configured.length > 0, 'small primary', 'No axis has a homing switch and search speed set.'),
-      // For a machine without switches, or before its homing settings are read: offered whenever the machine is at rest (OD-13 §4).
-      button('Set machine zero here…', 'Set machine zero here, without homing', () => setAsking({ kind: 'position', axes: POSITION_AXES }), true),
-    ),
+    homeTable(controls, view),
+    homeButtons(controls),
     enabled && hv.read && hv.configured.length === 0 ? h(HomingOffNote, null) : null,
     enabled ? confirmFor(asking, hv, run, () => setAsking(null)) : null,
     note === null && change === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-home': 'note' }, note ?? change),
@@ -123,29 +95,13 @@ function homeBody({ model }: HomeProps, hk: Hooks): ComponentChild {
 type HomeProps = { readonly model?: WorkspaceModel | null };
 
 /** Simple (OD-13): Home all and Set machine zero here on one row, with their confirmations in place. */
-function homeQuickBody({ model }: HomeProps, hk: Hooks): ComponentChild {
-  const view = model?.live.value ?? null;
-  const send: Send | undefined = model?.actions.value?.motion;
-  const hv = homingView(view, settingsOf(view));
-  const [asking, setAsking] = hk.state<Asking>(null);
-  const [note, setNote] = hk.state<string | null>(null);
-  const enabled = hv.enabled && send !== undefined;
-  const run = (command: MotionCommand): void => {
-    setAsking(null);
-    setNote(null);
-    void send?.(command).then(setNote);
-  };
-  const quick = (icon: IconName, label: string, text: string, onClick: () => void, ok: boolean, why: string | null, primary: boolean): ComponentChild =>
-    h(IconButton, { icon, label, text, primary, why: (enabled ? why : hv.reason) ?? null, attrs: { 'data-machine-control': 'home' }, ...(enabled && ok ? { onClick } : { disabled: true }) });
+function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
+  const controls = homeState(props, hk);
+  const { hv, asking, setAsking, note, enabled, run } = controls;
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
-    h(
-      'div',
-      { class: 'motion-recovery' },
-      quick('home', `Home all configured axes${hv.configured.length > 0 ? ` (${axesText(hv.configured)})` : ''}`, 'Home', () => setAsking({ kind: 'home', axes: hv.configured }), hv.configured.length > 0, 'No axis has a homing switch and search speed set.', true),
-      quick('machineZero', 'Set machine zero here, without homing', 'Set machine zero', () => setAsking({ kind: 'position', axes: POSITION_AXES }), true, null, false),
-    ),
+    quickButtons(controls),
     // C17: the reason Home is off, as text with the way to set it up, not only the button's hover tip.
     enabled && hv.read && hv.configured.length === 0 ? h(HomingOffNote, null) : null,
     enabled ? confirmFor(asking, hv, run, () => setAsking(null)) : null,
