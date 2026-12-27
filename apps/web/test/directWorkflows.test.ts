@@ -145,7 +145,7 @@ it('brings an invalid number to the user and keeps the material editor open', ()
   expect(close).toHaveBeenCalledOnce();
 });
 
-const backup = replay(() => root(LibraryBackup({ live: false })));
+const backup = replay(() => root(LibraryBackup({ live: false, active: true })));
 async function choose(contents: string) {
   const field = { files: [{ text: async () => contents }], value: 'backup.json' };
   fire(one(backup(), byAttr('type', 'file')), 'onChange', field);
