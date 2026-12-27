@@ -26,3 +26,12 @@ export function afterRunningFirmwarePrecheck(writes: readonly string[]): readonl
   expect(writes.slice(0, 3), 'connection starts with exactly ESC, S, newline').toEqual(['\u001b', 'S', '\n']);
   return writes.slice(3);
 }
+
+/** Analyze mounts lazily. Locator.all() would snapshot an empty list during the import. */
+export async function chooseSpindleTool(page: Page, tool: string): Promise<void> {
+  await page.locator('[data-region="rail"] [data-view="analyze"]').click();
+  const operations = page.locator('[data-screen="analyze"] [data-advisor-operation]');
+  await expect(operations.first()).toBeAttached();
+  for (const op of await operations.all()) await op.locator('[data-advisor-field="tool"]').selectOption(tool);
+  await page.locator('[data-region="rail"] [data-view="job"]').click();
+}

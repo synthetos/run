@@ -7,7 +7,7 @@
  * with no tool change carves nothing until the user chooses the tool already in the spindle in Analyze.
  */
 import { expect, test } from './fixtures.ts';
-import { ready } from './helpers.ts';
+import { chooseSpindleTool, ready } from './helpers.ts';
 
 // Lines: 1 units, 2 the V-bit, 3-4 rapids above the stock, 5 a plunge to 1 mm deep, 6-9 a rectangle, 10 up, 11 end.
 const V_FILE = ['G21 G90', 'T4 M6', 'G0 Z5', 'G0 X10 Y10', 'G1 Z-1 F300', 'G1 X40', 'G1 Y30', 'G1 X10', 'G1 Y10', 'G0 Z5', 'M30'].join('\n');
@@ -80,10 +80,7 @@ test('a file with no tool change is carved once the user chooses the tool alread
   await expect(carve).toHaveAttribute('data-carve-lowest', '0.000');
   await expect(page.locator('[data-note^="carve/"]')).toContainText('Lines 5–9 not carved: no tool chosen. Choose the tool in the spindle in Analyze');
 
-  await page.locator('[data-region="rail"] [data-view="analyze"]').click();
-  const view = page.locator('[data-screen="analyze"]');
-  for (const op of await view.locator('[data-advisor-operation]').all()) await op.locator('[data-advisor-field="tool"]').selectOption('4');
-  await page.locator('[data-region="rail"] [data-view="job"]').click();
+  await chooseSpindleTool(page, '4');
   await expect(carve).toHaveAttribute('data-carve-done', 'true');
   await expect(carve).toHaveAttribute('data-carve-lowest', CUT);
   await expect(page.locator('[data-note^="carve/"]')).toHaveCount(0);
