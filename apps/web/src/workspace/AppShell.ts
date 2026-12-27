@@ -104,7 +104,9 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
-    stopsOnly: props.stopsOnly, gatedStop: props.gatedStop,
+    stopsOnly: props.stopsOnly,
+    // Only the local open-port branch renders Disconnect. An observer must never unlock Connect.
+    gatedDisconnect: props.gatedStop && connection !== null,
     connection,
     // While no port is open the Connect flow sits here, beside the state (owner, 2026-11-03), not in the machine pane.
     ...(connection === null ? { connect: h(ConnectNotice, { model: props.model ?? null, compact: true }) } : {}),

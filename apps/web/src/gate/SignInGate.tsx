@@ -72,7 +72,7 @@ export function SignInGateView(p: { readonly kind: GateKind; readonly stops?: 'l
   if (p.kind === 'checking') return scrim;
   const body = p.stops === 'local' ? [
     h('h2', { id: 'gate-title' }, GATE_TITLE),
-    h('p', { role: 'status' }, 'Disconnect the machine first.'),
+    h('p', { role: 'status' }, 'Disconnect the machine to sign in.'),
     p.message ? h('p', { role: 'alert' }, p.message) : null,
   ] : p.kind === 'unavailable' && p.outageModel !== undefined ? outageBody(p.outageModel, p.message) : gateBody(p.kind, p.href, p.message);
   return h(
