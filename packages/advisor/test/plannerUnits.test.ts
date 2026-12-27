@@ -232,3 +232,13 @@ it.each([
   const events = [{ k: TAPE_KIND.DWELL, sec: 1 }, { k: TAPE_KIND.LINE, f, sent: 8 }, { k: TAPE_KIND.UNMODELLED }];
   expect(simulate(tape(events), PROFILE)).toEqual({ ok: false, reason: 'line 9 ' + problem });
 });
+
+it.each([
+  [false, false, 0],
+  [true, false, 2],
+  [true, true, 6],
+] as const)('records corner tags after a move (%s) and at exact stop (%s)', (afterMove, exactStop, tags) => {
+  const block = makeBlock(PROFILE, move([0, 12, 0], 1200, { exactStop }), cache(), [1, 0, 0], afterMove, 0);
+  expect(block?.tags).toBe(tags);
+  expect(block?.replannable).toBe(!exactStop);
+});
