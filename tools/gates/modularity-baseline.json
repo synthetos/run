@@ -864,9 +864,6 @@
       "max-nested-callbacks $/ArrowFunctionExpression:describe('the flash run against the fake xboot')[1]#1/ArrowFunctionExpression:it('an interrupted write (USB pulled mid-flash) leaves no application; after a replug, ESC in the 4.8 s window recovers it')[1]#1/ArrowFunctionExpression:recoverEntry()[4]#1/ArrowFunctionExpression:Promise()[0]#1": 4,
       "max-nested-callbacks $/ArrowFunctionExpression:describe('the flash run against the fake xboot')[1]#1/ArrowFunctionExpression:it('recovery gives up after its deadline when nothing answers')[1]#1/ArrowFunctionExpression:recoverEntry()[4]#1/ArrowFunctionExpression:Promise()[0]#1": 4
     },
-    "packages/wiring/test/render.test.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('renderDom')[1]#1/ArrowFunctionExpression:it('puts labels in text nodes, never in attributes or markup')[1]#1/ArrowFunctionExpression:root.all()[0]#2/ArrowFunctionExpression:[...e.attrs.values()].some()[0]#1": 4
-    },
     "tools/backups/api.mjs": {
       "complexity $/FunctionDeclaration:databaseId#1": 22
     },
