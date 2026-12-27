@@ -43,3 +43,22 @@ for (const width of [1280, 390]) {
     });
   }
 }
+
+test('an observer can reach both stops from the account menu while another tab owns the port', async ({ page }) => {
+  const worker = await connect(page);
+  const observer = await page.context().newPage();
+  await observer.setViewportSize({ width: 1280, height: 800 });
+  await stubAccount(observer);
+  await fakeRecords(observer, [setupRecord({ dismissed: true })]);
+  await observer.goto('/');
+  await expect(observer.locator('[data-observer="controlled"]')).toBeVisible();
+  await observer.locator('.account-button').click();
+  const menu = observer.locator('#account-menu');
+  const strip = observer.locator('[data-region="machine-strip"]');
+  for (const selector of ['.stop-button.pause', '[data-action="stop-job"]']) {
+    await expect(menu).toBeVisible();
+    const from = (await stopWrites(worker)).length;
+    await strip.locator(selector).click({ timeout: 3000 });
+    await expect.poll(async () => (await stopWrites(worker)).slice(from)).toContain('!');
+  }
+});
