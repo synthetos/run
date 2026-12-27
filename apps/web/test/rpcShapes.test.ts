@@ -1,4 +1,7 @@
 /** Pure structured-clone parser tests. Nothing is posted to a worker or device. */
+import fc from 'fast-check';
+import * as old from '../../../test-fixtures/rpc-a16f520d.ts';
+import * as current from '../src/machine-worker/rpc.ts';
 import { expect, it } from 'vitest';
 import { parseRequest, parseBaseRequest, REQUEST_KINDS } from '../src/machine-worker/rpc.ts';
 
@@ -123,4 +126,40 @@ it('rejects invalid flash sources, baselines and bounds', () => {
     { source: { kind: 'backup', boardId: '', fb: null } }, { source: { kind: 'unknown' } },
     ...[{ 'A': 1 }, { x: Infinity }, { z: 'x'.repeat(65) }, { y: false }].map(baseline => ({ baseline })),
   ]) expect(parseRequest({ v: 3, kind: 'flash', command: { ...begin, ...patch } })).toBeNull();
+});
+
+function result(parse: (input: unknown) => unknown, input: unknown) {
+  try {
+    const value = parse(input);
+    return { value, frozen: Object.isFrozen(value) };
+  } catch (error) {
+    return { thrown: error instanceof Error ? [error.name, error.message] : String(error) };
+  }
+}
+
+function perturb(samples: Fields[]) {
+  const field = fc.oneof(fc.jsonValue(), fc.constantFrom(undefined, NaN, Infinity, -0, 0, 1, 6, 7, true, false));
+  return fc.constantFrom(...samples).chain(sample => fc.oneof(
+    fc.constant(sample),
+    fc.tuple(fc.constantFrom(...Object.keys(sample), 'unexpected'), field).map(([k, v]) => ({ ...sample, [k]: v })),
+    fc.constantFrom(...Object.keys(sample)).map(k => {
+      const copy = { ...sample };
+      delete copy[k];
+      return copy;
+    }),
+  ));
+}
+
+it('matches the original RPC parsers on generated envelopes, commands and malformed fields', () => {
+  const messages = [
+    ...base, { kind: 'open', port, trusted: [trusted], preparation: 1, boardId: 'id' },
+    ...Object.entries({ motion, flash, job }).flatMap(([kind, commands]) => commands.map(command => ({ kind, command }))),
+  ].map(fields => ({ v: 3, ...fields }));
+  const inputs = fc.oneof(perturb(messages), fc.jsonValue(),
+    fc.record({ v: fc.constant(3), kind: fc.constant('motion'), command: perturb(motion) }),
+    fc.record({ v: fc.constant(3), kind: fc.constant('flash'), command: perturb(flash) }));
+  fc.assert(fc.property(inputs, input => {
+    expect(result(current.parseRequest, input)).toStrictEqual(result(old.parseRequest, input));
+    expect(result(current.parseBaseRequest, input)).toStrictEqual(result(old.parseBaseRequest, input));
+  }), { seed: 160520, numRuns: 1200 });
 });
