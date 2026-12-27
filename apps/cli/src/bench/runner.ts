@@ -19,7 +19,7 @@
  * the refusals are tested without a board, Python or a browser.
  */
 import type { ChecklistItem } from './checklist.ts';
-import type { HilLockOptions, HilLockOutcome } from './hilLock.ts';
+import type { HilLock, HilLockOptions, HilLockOutcome } from './hilLock.ts';
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2, busy: 3, error: 4 });
 
@@ -147,65 +147,81 @@ export async function runBench(options: BenchOptions, deps: BenchDeps): Promise<
   try {
     browser = await deps.launchBrowser({ url: target.url, profileDir: options.profileDir });
     deps.log(`Chrome is open at ${target.url}. Connect the board there when an item asks for it.`);
-    for (const [index, item] of options.items.entries()) {
-      deps.log('');
-      deps.log(`[${index + 1}/${options.items.length}] ${item.id}${item.covers === '' ? '' : ` (${item.covers})`}`);
-      deps.log(`  ${item.check}`);
-      if (item.when !== '') deps.log(`  when: ${item.when}`);
-      let answer = parseAnswer(await deps.ask('  result? [p]ass / [f]ail / [s]kip / [q]uit: '));
-      while (answer === null) answer = parseAnswer(await deps.ask('  type p, f, s or q: '));
-      if (answer === 'quit') {
-        record.aborted = `stopped by the operator before ${item.id}`;
-        break;
-      }
-      const note = answer === 'pass' ? '' : (await deps.ask('  note (what you saw): ')).trim();
-      record.items.push({ id: item.id, covers: item.covers, result: answer, note, at: deps.now().toISOString() });
-    }
+    await checklist(options, deps, record);
   } catch (error) {
     record.aborted = `error: ${error instanceof Error ? error.message : String(error)}`;
     deps.log(record.aborted);
   } finally {
     // The browser goes first: it holds the serial port, and tinyg_hil needs it to restore.
-    if (browser !== null) {
-      try {
-        await browser.close();
-      } catch (error) {
-        deps.log(`could not close Chrome: ${error instanceof Error ? error.message : String(error)}. Close it before the restore.`);
-      }
-    }
-    // The restore sends G21 and settings writes to whatever board is on the port now: ask first.
-    const byHand = `python -m tinyg_hil restore --port ${options.port} ${lock.snapshotPath}`;
-    let restoreNow = false;
-    if (options.noRestore === true) deps.log('--no-restore: the settings snapshot is not written back.');
-    else {
-      try {
-        const answer = await deps.ask(
-          `Restore the settings snapshot to the board on ${options.port} now? This sends G21 and settings writes; it is refused unless the same board (id, fb) is there, idle with an empty planner. [y/N]: `,
-        );
-        restoreNow = /^y(es)?$/i.test(answer.trim());
-      } catch {
-        restoreNow = false;
-      }
-    }
-    if (!restoreNow) {
-      record.restore = 'skipped';
-      deps.log(`settings snapshot not restored. To restore it by hand: ${byHand}`);
-    } else {
-      deps.log('restoring the settings snapshot…');
-      try {
-        await lock.restore();
-        record.restore = 'restored';
-      } catch (error) {
-        record.restore = { error: error instanceof Error ? error.message : String(error) };
-        deps.log(`RESTORE FAILED: ${record.restore.error}. Restore by hand once the right board is idle: ${byHand}`);
-      }
-    }
+    await closeBrowser(browser, deps);
+    await restoreSnapshot(options, deps, lock, record);
     await lock.release();
     deps.log('board lock released.');
     record.finished = deps.now().toISOString();
     await deps.writeFile(`${options.runDir}/record.json`, `${JSON.stringify(record, null, 2)}\n`);
     deps.log(`run record: ${options.runDir}/record.json`);
   }
+  return exitCode(record);
+}
+
+async function checklist(options: BenchOptions, deps: BenchDeps, record: BenchRecord): Promise<void> {
+  for (const [index, item] of options.items.entries()) {
+    deps.log('');
+    deps.log(`[${index + 1}/${options.items.length}] ${item.id}${item.covers === '' ? '' : ` (${item.covers})`}`);
+    deps.log(`  ${item.check}`);
+    if (item.when !== '') deps.log(`  when: ${item.when}`);
+    let answer = parseAnswer(await deps.ask('  result? [p]ass / [f]ail / [s]kip / [q]uit: '));
+    while (answer === null) answer = parseAnswer(await deps.ask('  type p, f, s or q: '));
+    if (answer === 'quit') {
+      record.aborted = `stopped by the operator before ${item.id}`;
+      break;
+    }
+    const note = answer === 'pass' ? '' : (await deps.ask('  note (what you saw): ')).trim();
+    record.items.push({ id: item.id, covers: item.covers, result: answer, note, at: deps.now().toISOString() });
+  }
+}
+
+async function closeBrowser(browser: BenchBrowser | null, deps: BenchDeps): Promise<void> {
+  if (browser !== null) {
+    try {
+      await browser.close();
+    } catch (error) {
+      deps.log(`could not close Chrome: ${error instanceof Error ? error.message : String(error)}. Close it before the restore.`);
+    }
+  }
+  // The restore sends G21 and settings writes to whatever board is on the port now: ask first.
+}
+
+async function restoreSnapshot(options: BenchOptions, deps: BenchDeps, lock: HilLock, record: BenchRecord): Promise<void> {
+  const byHand = `python -m tinyg_hil restore --port ${options.port} ${lock.snapshotPath}`;
+  let restoreNow = false;
+  if (options.noRestore === true) deps.log('--no-restore: the settings snapshot is not written back.');
+  else {
+    try {
+      const answer = await deps.ask(
+        `Restore the settings snapshot to the board on ${options.port} now? This sends G21 and settings writes; it is refused unless the same board (id, fb) is there, idle with an empty planner. [y/N]: `,
+      );
+      restoreNow = /^y(es)?$/i.test(answer.trim());
+    } catch {
+      restoreNow = false;
+    }
+  }
+  if (!restoreNow) {
+    record.restore = 'skipped';
+    deps.log(`settings snapshot not restored. To restore it by hand: ${byHand}`);
+  } else {
+    deps.log('restoring the settings snapshot…');
+    try {
+      await lock.restore();
+      record.restore = 'restored';
+    } catch (error) {
+      record.restore = { error: error instanceof Error ? error.message : String(error) };
+      deps.log(`RESTORE FAILED: ${record.restore.error}. Restore by hand once the right board is idle: ${byHand}`);
+    }
+  }
+}
+
+function exitCode(record: BenchRecord): number {
   if ((record.restore !== 'restored' && record.restore !== 'skipped') || (record.aborted !== null && record.aborted.startsWith('error:'))) return EXIT.error;
   // A run the operator stopped before the end (quit, Ctrl-C) did not check every item: never exit 0 for it.
   return record.items.some((i) => i.result === 'fail') || record.aborted !== null ? EXIT.failed : EXIT.ok;

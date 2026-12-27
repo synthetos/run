@@ -102,6 +102,9 @@ describe('P1-08 bench runner', () => {
     expect(f.calls).toEqual([]);
   });
 
+});
+
+describe('bench outcomes and cleanup', () => {
   it('records a failure with its note and exits 1; asks again on an unknown answer', async () => {
     const f = fake({ answers: ['x', 'f', 'saw STALE at 3 s', 's', 'not wired'] });
     expect(await runBench(OPTIONS, f.deps)).toBe(EXIT.failed);
