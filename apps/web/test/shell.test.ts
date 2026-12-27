@@ -13,11 +13,11 @@ import { AppShell, VIEWS } from '../src/workspace/AppShell.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, portOpen, type LiveView } from '../src/workspace/model.ts';
 import { MachineStrip } from '../src/workspace/MachineStrip.ts';
 import { stripStatus } from '../src/workspace/status.ts';
-import { JogSection, OverridesSection, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.ts';
+import { JogSection, OverridesSection, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.tsx';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
-import { AccountPanel } from '../src/live/AccountPanel.ts';
-import { FirmwareTab } from '../src/workspace/views/BoardView.ts';
-import { SafetyBar, STOP_UNAVAILABLE } from '../src/shell/SafetyBar.ts';
+import { AccountPanel } from '../src/live/AccountPanel.tsx';
+import { FirmwareTab } from '../src/workspace/views/BoardView.tsx';
+import { SafetyBar, STOP_UNAVAILABLE } from '../src/shell/SafetyBar.tsx';
 import { versionLabel } from '../src/build-info/buildInfo.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
 

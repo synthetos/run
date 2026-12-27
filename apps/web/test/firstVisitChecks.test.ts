@@ -5,9 +5,9 @@ import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorRows, setOperationField } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { SAMPLES, fileFacts } from '../src/workspace/samples.ts';
-import { AnalyzeView } from '../src/workspace/views/AnalyzeView.ts';
+import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
-import { jobChecks } from '../src/workspace/views/run/fileDetails.ts';
+import { jobChecks } from '../src/workspace/views/run/fileDetails.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 const sample = SAMPLES.find(s => s.id === 'test-square')!;

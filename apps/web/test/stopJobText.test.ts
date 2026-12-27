@@ -8,7 +8,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { STOP_JOB_PHASE1, STOP_JOB_PHASE2, stopJobSafetyText } from '../src/workspace/stopJobText.ts';
 import { STOP_JOB_PHASE1 as STRIP_PHASE1, STOP_JOB_PHASE2 as STRIP_PHASE2 } from '../src/workspace/MachineStrip.ts';
-import { SafetyView } from '../src/workspace/views/OtherViews.ts';
+import { SafetyView } from '../src/workspace/views/OtherViews.tsx';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
 import { snap } from './jobFixtures.ts';
 

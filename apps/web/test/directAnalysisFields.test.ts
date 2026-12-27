@@ -1,11 +1,11 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
-import { QuestionField } from '../src/workspace/views/analyze/QuestionField.ts';
+import { QuestionField } from '../src/workspace/views/analyze/QuestionField.tsx';
 import { analysisNotes } from '../src/workspace/views/analyze/analysisNotes.ts';
 import type { Fix } from '../src/workspace/views/analyze/fix.ts';
 import { field } from '../src/workspace/views/numberField.ts';
-import { LengthField } from '../src/workspace/views/tools/LengthField.ts';
+import { LengthField } from '../src/workspace/views/tools/LengthField.tsx';
 import { byAttr, one, root, type El } from './tree.ts';
 
 function enter(input: El, value: string, handler = 'onChange') {

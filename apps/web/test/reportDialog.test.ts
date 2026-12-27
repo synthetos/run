@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ReportDialog } from '../src/report/ReportDialog.ts';
+import { ReportDialog } from '../src/report/ReportDialog.tsx';
 import { closeReport, openReport } from '../src/report/state.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 

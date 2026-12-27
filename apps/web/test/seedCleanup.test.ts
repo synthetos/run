@@ -14,7 +14,7 @@ import { loadStoredLibraries, readStored, writeStored } from '../src/workspace/s
 import { startLibrarySync } from '../src/workspace/cloud/librarySync.ts';
 import { renderToString } from 'preact-render-to-string';
 import { h } from 'preact';
-import { ToolCuttingTab } from '../src/workspace/views/tools/ToolRecordsTabs.ts';
+import { ToolCuttingTab } from '../src/workspace/views/tools/ToolRecordsTabs.tsx';
 const old = LEGACY_SEED_TOOLS[0]!.tool;
 const realRow = { materialRef: { id: 'builtin.al-6061', version: 1 }, fz: 0.02, source: 'user' as const, note: 'My measured value' };
 function memory() { const map = new Map<string, string>(); return { getItem: (key: string) => map.get(key) ?? null, setItem: vi.fn((key: string, value: string) => { map.set(key, value); }) }; }

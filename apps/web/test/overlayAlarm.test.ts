@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { w3, w4 } from '@synthetos/safety';
 import { ALARM_TONE_HZ, AlarmTone, alarmWanted } from '../src/machine-ui/alarm.ts';
-import { OverlayBanners, staleSeconds } from '../src/machine-ui/OverlayBanners.ts';
+import { OverlayBanners, staleSeconds } from '../src/machine-ui/OverlayBanners.tsx';
 import { expand, root, text } from './tree.ts';
 
 /** A minimal Web Audio fake: suspended until resumed, records what was built and started. */

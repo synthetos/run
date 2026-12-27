@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { MachineStrip, outcomeText, STOP_JOB_PHASE2 } from '../src/workspace/MachineStrip.ts';
 import { createWorkspaceModel, type LiveActions } from '../src/workspace/model.ts';
 import { stripStatus } from '../src/workspace/status.ts';
-import { JogSection, PositionPanel, resetSpindleConfirm, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.ts';
+import { JogSection, PositionPanel, resetSpindleConfirm, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.tsx';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 

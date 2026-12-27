@@ -2,9 +2,9 @@
  * The Live job tab's status-report history and the preview's live marker (live/mount.ts). Both are
  * derived from snapshots only; nothing here talks to the worker.
  */
-import { lagAt } from '../machine-ui/Dro.ts';
+import { lagAt } from '../machine-ui/Dro.tsx';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
-import type { LiveMarkerView } from '../preview/PreviewPanel.ts';
+import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import type { LiveSample } from '../workspace/model.ts';
 
 /** How much status-report history the Live job tab keeps. */

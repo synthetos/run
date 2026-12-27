@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { BUILTIN_MATERIALS } from '@synthetos/library';
-import { ReportDialog } from '../src/report/ReportDialog.ts';
+import { ReportDialog } from '../src/report/ReportDialog.tsx';
 import { closeReport, openReport, reportRequest } from '../src/report/state.ts';
 import { myMaterialStore, ownMaterialStore } from '../src/workspace/library.ts';
 import { lastExport } from '../src/workspace/backupHistory.ts';
@@ -9,9 +9,9 @@ import {
   createMaterial, deleteMaterial, doNotMachine, editMyMaterial, forkMaterial,
   material, materialView, myMaterialCount, updateMaterial,
 } from '../src/workspace/materials.ts';
-import { LibraryBackup } from '../src/workspace/views/LibraryBackup.ts';
-import { MaterialForm } from '../src/workspace/views/MaterialForm.ts';
-import { MaterialInspector } from '../src/workspace/views/MaterialInspector.ts';
+import { LibraryBackup } from '../src/workspace/views/LibraryBackup.tsx';
+import { MaterialForm } from '../src/workspace/views/MaterialForm.tsx';
+import { MaterialInspector } from '../src/workspace/views/MaterialInspector.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 // Replay the rendered tree after each action. Effects that need a DOM stay off.

@@ -1,0 +1,200 @@
+import { h, type ComponentChild } from 'preact';
+import { loadBreakpoints } from '../../preview/gcodeList.ts';
+import { blockAction, ClearAlarmConfirm } from '../ControlBlockCard.tsx';
+import { confirmFor } from '../homing.ts';
+import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
+import { noteAction } from '../notes/noteActions.ts';
+import type { ReadyActionId } from './readyModel.ts';
+import type { PanelState } from './runPanelState.ts';
+import { c30, c31, c32, c36, w5 } from '@synthetos/safety';
+import type { MotionAxis } from '../../machine-worker/rpc.ts';
+import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
+import { ConfirmCard } from '../ui.ts';
+import { jobStep } from '../jobWorkflow.ts';
+import { signalText } from '../../shell/signal.tsx';
+import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
+import { ReadyList } from './ReadyList.tsx';
+import { refusedBody, tickText } from './runCopy.ts';
+import { TravelModal } from './TravelModal.tsx';
+import { askUnknownAgain } from '../unknownModal.ts';
+import { setWorkZeroFirst } from './zeroFirst.ts';
+import { ChoiceModal, Details } from './ChoiceModal.ts';
+
+function speedsText(job: JobSnapshot | null): string {
+  const speeds = job?.report?.speeds ?? [];
+  // In plain words (C12): "16,000 rpm", not the G-code word "S16000".
+  return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${s.toLocaleString('en-US')} rpm`).join(', ');
+}
+
+function home(panel: PanelState): void {
+  const { ready, homeable, hv, setModal } = panel;
+  const axes = ready.travelAsk?.kind === 'past' && homeable(ready.travelAsk.axis) ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
+  setModal({ home: { kind: 'home', axes } });
+}
+
+function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: PanelState): void {
+  const { board, key, planTick, setPlanTick, firstMismatch } = panel;
+  switch (id) {
+    case 'edit-tool':
+      if (firstMismatch !== undefined) noteAction(editToolAction(firstMismatch.number))?.();
+      return;
+    case 'use-file-tool':
+      if (firstMismatch !== undefined) noteAction(useFileToolAction(firstMismatch.number))?.();
+      return;
+    case 'save-zero':
+      if (board !== null && key !== null) {
+        savePlan(key, board);
+        setPlanTick(planTick + 1);
+      }
+      return;
+  }
+}
+
+function actions(panel: PanelState, onAnalyze?: () => void) {
+  const { model, setModal, ready, travelOk, travelText } = panel;
+  const act = (id: ReadyActionId): void => {
+    switch (id) {
+      case 'connect':
+        model?.actions.value?.connect();
+        return;
+      case 'verify':
+        askUnknownAgain();
+        return;
+      case 'home':
+        return home(panel);
+      case 'analyze':
+        onAnalyze?.();
+        return;
+      case 'edit-tool':
+      case 'use-file-tool':
+      case 'save-zero':
+        return localAction(id, panel);
+      default:
+        if (blockAction(id, model) === 'ask-clear-alarm') setModal('alarm');
+    }
+  };
+  const begin = (): void => setModal(ready.travelAsk !== null && travelOk !== travelText ? 'travel' : 'start');
+  return { act, begin };
+}
+
+function start(panel: PanelState): void {
+  const { send, job, setModal, key, ready, travelOk, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
+  if (send === undefined || job === null) return;
+  setModal(null);
+  const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
+  const travel = ready.travelAsk === null ? null : travelOk;
+  const pastUnhomed = ready.travelAsk?.kind === 'past' && travel !== null;
+  setStarting(true);
+  // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
+  // in a card: a plain title, the reason in a sentence, and OK.
+  void send({ op: 'start', breakpoints, confirm: { unhomed: s?.live.home === 1 || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel } }).then((refusal) => {
+    if (refusal !== null) {
+      setStarting(false);
+      setModal({ refused: refusal });
+    }
+  });
+}
+
+type Actions = ReturnType<typeof actions>;
+
+function footer({ ready, ticked, setTicked, note, canStart }: PanelState, begin: Actions['begin']): ComponentChild {
+  return h(
+    'div',
+    { class: 'ready-footer' },
+    ready.tick.length === 0
+      ? null
+      : h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick)),
+    note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
+    h(
+      'div',
+      { class: 'ready-buttons' },
+      h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = 'check'; } }, 'Back'),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'primary start-job',
+          'data-action': 'start-job',
+          'data-machine-control': 'start',
+          ...(canStart ? { onClick: begin } : { disabled: true }),
+          title: canStart ? 'Start the job' : ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.',
+        },
+        'Start job',
+      ),
+    ),
+  );
+}
+
+function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: PanelState, act: Actions['act']): ComponentChild {
+  return modal === 'travel' && ready.travelAsk !== null
+    ? h(TravelModal, {
+        ask: ready.travelAsk,
+        ...(ready.travelAsk.kind === 'past' && ready.travelAsk.homeable ? { onHome: () => act('home') } : {}),
+        onZero: () => {
+          setModal(null);
+          setWorkZeroFirst();
+        },
+        onStart: () => {
+          setTravelOk(travelText);
+          setModal('start');
+        },
+        onCancel: () => setModal(null),
+      })
+    : null;
+}
+
+function startDialog(panel: PanelState): ComponentChild {
+  const { startsSpindle, job, board, zero, sp, established, modal, state, setModal, ready } = panel;
+  const spindleWords = startsSpindle ? `starts with ${speedsText(job)}` : 'not used';
+  // Plain words in C30 (where the job cuts from); the board's numbers under Details.
+  const workZeroWords = c30ZeroWords(board, zero, sp, established);
+  const zeroNumbers = c30ZeroNumbers(board);
+  return modal === 'start' && job !== null && state.fileName !== null
+    ? h(
+        ConfirmCard,
+        {
+          text: c30({ file: state.fileName, workZero: workZeroWords, spindle: spindleWords }),
+          confirm: 'Start job',
+          safety: 'C30',
+          onCancel: () => setModal(null),
+          onConfirm: () => start(panel),
+        },
+        // W5 is given before Start, here, at the moment of the decision.
+        h('p', { class: 'start-w5', 'data-safety': 'W5' }, ...signalText(w5({ distanceMm: Math.round(job.queuedBoundMm ?? 0) || 50, seconds: 5 }))),
+        h(Details, {
+          texts: [
+            ...(zeroNumbers === null ? [] : [{ text: zeroNumbers }]),
+            ...(ready.tick.includes('workZero') && board !== null ? [{ safety: 'C31', text: c31({ board: zeroText(board), plan: zero.planText }) }] : []),
+            ...(ready.tick.includes('unhomed') ? [{ safety: 'C36', text: c36() }] : []),
+            ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(job) }) }] : []),
+            { safety: 'attestation', text: 'Screen lock and sleep are disabled; I will stay at the machine.' },
+          ],
+        }),
+      )
+    : null;
+}
+
+export function runActions(panel: PanelState, onAnalyze?: () => void): ComponentChild {
+  const { ready, modal, model, setModal, hv, motion, setNote, ui } = panel;
+  const { act, begin } = actions(panel, onAnalyze);
+  if (ui.active) return null;
+  return h(
+    'div',
+    { class: 'job-steps run-panel', 'data-job': 'steps' },
+    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act })),
+    // The tick and Start, right under the list (the list folds what passed, so they fit without scrolling).
+    footer(panel, begin),
+    travelDialog(panel, act),
+    startDialog(panel),
+    modal === 'alarm' ? h(ClearAlarmConfirm, { model, onDone: () => setModal(null) }) : null,
+    modal !== null && typeof modal === 'object' && 'refused' in modal
+      ? h(ChoiceModal, { title: 'The job didn’t start.', body: refusedBody(modal.refused), choices: [{ id: 'refused-ok', label: 'OK', primary: true, onClick: () => setModal(null) }] })
+      : null,
+    modal !== null && typeof modal === 'object' && 'home' in modal
+      ? confirmFor(modal.home, hv, (c) => {
+          setModal(null);
+          void motion?.(c).then(setNote);
+        }, () => setModal(null))
+      : null,
+  );
+}

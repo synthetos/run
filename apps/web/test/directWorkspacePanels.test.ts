@@ -1,13 +1,13 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
-import { PreviewPanel } from '../src/preview/PreviewPanel.ts';
-import { Dock } from '../src/workspace/dock/Dock.ts';
+import { PreviewPanel } from '../src/preview/PreviewPanel.tsx';
+import { Dock } from '../src/workspace/dock/Dock.tsx';
 import { SEED_JOB } from '../src/workspace/jobModel.ts';
 import { machineStore, selectedMachineStore } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
-import { MyMachine } from '../src/workspace/views/MyMachine.ts';
+import { MyMachine } from '../src/workspace/views/MyMachine.tsx';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { ToolShapeFields } from '../src/workspace/views/ToolShapeFields.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';

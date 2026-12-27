@@ -1,9 +1,9 @@
 /** Connection guidance follows the sign-in options available on this host. */
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
-import { ACCOUNT_TEXT, ACCOUNT_TITLE } from '../src/live/accountNotice.ts';
+import { ACCOUNT_TEXT, ACCOUNT_TITLE } from '../src/live/accountNotice.tsx';
 import { providersFor, RUN_SESSION_PROVIDER, signInAvailable } from '../src/live/authGate.ts';
-import { ConnectPanel, refusalText, refusedTitle } from '../src/live/ConnectPanel.ts';
+import { ConnectPanel, refusalText, refusedTitle } from '../src/live/ConnectPanel.tsx';
 import { all, byAttr, root, text } from './tree.ts';
 
 const props = { advisoryBlocked: null, onConnect: () => undefined, onConfirm: () => undefined, onCancel: () => undefined, onDisconnect: () => undefined };

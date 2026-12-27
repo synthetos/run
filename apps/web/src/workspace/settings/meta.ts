@@ -5,7 +5,7 @@
  * number; nothing here invents a meaning.
  */
 import { settingsDefsFor, type DefinitionUnit, type SettingAccess, type SettingDefinition, type SettingValue, type ValueDef } from '@synthetos/schema';
-import { valueText } from '../../machine-ui/SettingsView.ts';
+import { valueText } from '../../machine-ui/SettingsView.tsx';
 import type { LiveView } from '../model.ts';
 import { boardBuild } from './defs.ts';
 import { numberWords, unitWords, withUnit } from './units.ts';

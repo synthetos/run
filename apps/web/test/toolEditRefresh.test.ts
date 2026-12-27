@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { toolStore, type ToolEntry } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { saveToolDraft } from '../src/workspace/tools/saveTool.ts';
-import { ToolsView } from '../src/workspace/views/tools/ToolsView.ts';
+import { ToolsView } from '../src/workspace/views/tools/ToolsView.tsx';
 import { ToolModal } from '../src/workspace/views/tools/ToolModal.ts';
 import { ToolDrawing } from '../src/workspace/toolDrawing/ToolDrawing.ts';
 import { all, one, rootUntil, text } from './tree.ts';

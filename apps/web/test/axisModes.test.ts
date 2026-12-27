@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { axisModeFact, axisModeLine, axisModeState, axisModeView, familyOf } from '../src/machine-ui/AxisModes.ts';
-import { AxesTab } from '../src/workspace/views/board/axes.ts';
-import { subTabChoice } from '../src/workspace/views/board/subTabs.ts';
+import { AxesTab } from '../src/workspace/views/board/axes.tsx';
+import { subTabChoice } from '../src/workspace/views/board/subTabs.tsx';
 import { boardView } from './boardViews.ts';
 
 const STANDARD = { xam: 1, yam: 1, zam: 1, aam: 1, bam: 0, cam: 0 };

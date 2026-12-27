@@ -115,7 +115,7 @@ describe('page-side safety gating and identity isolation', () => {
   });
   it('renders quota notices and never a copy prompt', async () => {
     const { h } = await import('preact'); const { renderToString } = await import('preact-render-to-string');
-    const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.ts');
+    const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.tsx');
     librarySyncView.value = { mode: 'account', display: '@alice', status: 'saved', notice: null, remaining: [] };
     expect(renderToString(h(LibrarySyncNotice, null))).not.toContain('Copy');
     librarySyncView.value = { ...librarySyncView.value, status: 'quota', notice: 'Full', remaining: ['Local tool'] };
@@ -170,7 +170,7 @@ describe('sync lifecycle interruptions', () => {
     expect(r.api.put).not.toHaveBeenCalled(); r.sync.stop(); expect(librarySyncView.value.mode).toBe('local');
   });
   it('renders and invokes every notice action without a machine RPC', async () => {
-    const { h } = await import('preact'); const { root, all } = await import('./tree.ts'); const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.ts');
+    const { h } = await import('preact'); const { root, all } = await import('./tree.ts'); const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.tsx');
     const r = start(); await settle();
     for (const button of all(root(h(LibrarySyncNotice, null)), e => e.tag === 'button')) await (button.props['onClick'] as () => unknown)();
     await settle();

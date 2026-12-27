@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { FrameBudget, JOB_FPS, LIGHT_IDLE_FPS, LIGHT_JOB_FPS, SCALES, SLOW_FRAME_MS, type BudgetState, type FrameClock } from '../src/preview/frameBudget.ts';
 import { isSoftwareRenderer, rendererName } from '../src/preview/rendererKind.ts';
-import { lightText } from '../src/preview/Preview3D.ts';
+import { lightText } from '../src/preview/Preview3D.tsx';
 
 /** A hand-driven clock: frames, timers and after-frame tasks run only when the test says. */
 function fakeClock(): FrameClock & { t: number; frames: (() => void)[]; after: (() => void)[]; timers: { at: number; cb: () => void }[]; advance(ms: number): void; runFrame(costMs?: number): void; disposed: boolean } {

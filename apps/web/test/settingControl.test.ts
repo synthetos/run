@@ -8,7 +8,7 @@ import { h } from 'preact';
 import { clearDraft, draftStore, setDraft } from '../src/workspace/boardFacts.ts';
 import type { LiveView } from '../src/workspace/model.ts';
 import { editBlocked } from '../src/workspace/settings/editGate.ts';
-import { SettingControl } from '../src/workspace/settings/SettingControl.ts';
+import { SettingControl } from '../src/workspace/settings/SettingControl.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 import { boardView, OWNER_449 } from './boardViews.ts';
 

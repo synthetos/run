@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { readMachine } from '@synthetos/library';
 import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, machineFromDraft, saveDraft, type MachineDraft } from '../src/wizard/machineDraft.ts';
-import { Machine, MACHINE_LEAD, MACHINE_TITLE, MORE_BOARDS } from '../src/wizard/steps/Machine.ts';
+import { Machine, MACHINE_LEAD, MACHINE_TITLE, MORE_BOARDS } from '../src/wizard/steps/Machine.tsx';
 import { CATALOGUE } from '../src/workspace/machineDrawings.ts';
 import { machineStore, selectedMachineStore } from '../src/workspace/library.ts';
 import { createWorkspaceModel } from '../src/workspace/model.ts';

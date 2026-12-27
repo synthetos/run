@@ -4,7 +4,7 @@
  * The 3D view and the carving draw the tool from these (docs/design/tool-sim.md). Saving goes through the
  * library's validator; a refusal is shown by the inspector.
  */
-import { LengthField } from './tools/LengthField.ts';
+import { LengthField } from './tools/LengthField.tsx';
 import type { ToolUnit } from '../tools/units.ts';
 import { h, type ComponentChild } from 'preact';
 import { TOOL_TYPES, type Tool, type ToolType } from '@synthetos/library';

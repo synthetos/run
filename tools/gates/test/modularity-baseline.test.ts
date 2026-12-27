@@ -15,7 +15,7 @@ it('baseline history only decreases, including the current working copy', () => 
 });
 it('CI provides full history and the baseline stays explicitly owner-reviewed', () => {
   const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8');
-  const verify = ci.slice(ci.indexOf('\n  verify:'), ci.indexOf('\n  mutation:'));
+  const verify = ci.slice(ci.indexOf('\n  verify-unit:'), ci.indexOf('\n  verify:'));
   expect(verify).toMatch(/fetch-depth: 0/);
   expect(readFileSync(resolve(root, '.github/CODEOWNERS'), 'utf8')).toMatch(/^\/tools\/gates\/modularity-baseline\.json\s+@ril3y$/m);
 });

@@ -24,7 +24,7 @@ import type { ApplyState } from '../live/settingsApply.ts';
 import type { PlannedChange } from '@synthetos/schema';
 import type { ReadoutPhase } from '../live/readout.ts';
 import type { AxisModeView } from '../machine-ui/AxisModes.ts';
-import type { TranscriptStatus } from '../machine-ui/TranscriptSave.ts';
+import type { TranscriptStatus } from '../machine-ui/TranscriptSave.tsx';
 import type { JobCommand, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 
 /** One live sample for the Live job tab, taken from a status report the window received. */

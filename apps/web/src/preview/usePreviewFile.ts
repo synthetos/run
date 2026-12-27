@@ -5,7 +5,7 @@ import type { Finding } from '@synthetos/gcode';
 import type { ViewPreset } from '@synthetos/gcode-view';
 import { createGcodePreviewClient, type GcodePreviewClient, type WorkerLike } from '../gcode-worker/client.ts';
 import type { PreviewMode, PreviewResult } from '../gcode-worker/pipeline.ts';
-import { IDLE_STATE, type PreviewViewState } from './PreviewView.ts';
+import { IDLE_STATE, type PreviewViewState } from './PreviewView.tsx';
 
 export interface PreviewFileOptions {
   /** Run chooses from the connected board; absent preserves the standalone sheet selector. */

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { TRANSCRIPT_PRIVACY, TranscriptSave, transcriptFileName } from '../src/machine-ui/TranscriptSave.ts';
+import { TRANSCRIPT_PRIVACY, TranscriptSave, transcriptFileName } from '../src/machine-ui/TranscriptSave.tsx';
 
 describe('TranscriptSave', () => {
   it('names the file with the UTC date and time, without colons', () => {

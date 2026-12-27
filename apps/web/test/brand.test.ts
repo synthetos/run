@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
-import { RunWordmark, WORDMARK_GEOMETRY } from '../src/brand/RunWordmark.ts';
+import { RunWordmark, WORDMARK_GEOMETRY } from '../src/brand/RunWordmark.tsx';
 import { WORDMARK_GEOMETRY as GEOMETRY } from '../src/brand/wordmarkGeometry.ts';
-import { GitHubMark } from '../src/brand/GitHubMark.ts';
-import { BrandLockup } from '../src/brand/BrandLockup.ts';
+import { GitHubMark } from '../src/brand/GitHubMark.tsx';
+import { BrandLockup } from '../src/brand/BrandLockup.tsx';
 import { Icon } from '../src/workspace/icons.ts';
 
 describe('RunWordmark', () => {

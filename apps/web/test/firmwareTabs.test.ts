@@ -8,7 +8,7 @@ import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
 import { firmwareSubTab, openFirmwareUpdate, boardTab } from '../src/workspace/boardNavigation.ts';
 import type { LiveView, WorkspaceModel } from '../src/workspace/model.ts';
-import { FirmwareSection } from '../src/workspace/views/board/firmwareTabs.ts';
+import { FirmwareSection } from '../src/workspace/views/board/firmwareTabs.tsx';
 import { boardView } from './boardViews.ts';
 
 const model = (view: LiveView): WorkspaceModel => ({ live: signal(view), actions: signal(null) }) as unknown as WorkspaceModel;

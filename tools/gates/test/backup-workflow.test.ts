@@ -52,11 +52,11 @@ it('isolates write credentials behind the staging promotion approval', () => {
 
 it('installs the pinned restore runtime in verify before backup tests', () => {
   const ci = readFileSync(join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
-  const verify = readJobs(readLines(ci)).find(job => job.name === 'verify')!;
+  const verify = readJobs(readLines(ci)).find(job => job.name === 'verify-unit')!;
   const commands = verify.lines.map(line => line.text.trim());
   const install = commands.indexOf('run: pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts');
   expect(install).toBeGreaterThan(-1);
-  expect(commands.indexOf('run: pnpm -r test')).toBeGreaterThan(install);
+  expect(commands.indexOf('node --test ../backups/test/*.test.mjs ../backups/local-d1.test.mjs')).toBeGreaterThan(install);
 });
 
 type RestoreJob = { steps: { env?: Record<string, string> }[] };

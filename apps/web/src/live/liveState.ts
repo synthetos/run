@@ -4,7 +4,7 @@
  * and call `publish` after every change, exactly as the inline closures did.
  */
 import type { AlarmTone } from '../machine-ui/alarm.ts';
-import type { TranscriptStatus } from '../machine-ui/TranscriptSave.ts';
+import type { TranscriptStatus } from '../machine-ui/TranscriptSave.tsx';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { BackupStatus, WorkspaceModel } from '../workspace/model.ts';
 import type { AdvisoryCheck, AdvisoryPoller } from './advisoryGate.ts';

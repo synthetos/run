@@ -10,8 +10,8 @@ import { renderToString } from 'preact-render-to-string';
 import { settingsDefsFor } from '@synthetos/schema';
 import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
-import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.ts';
-import { pageOf } from '../src/workspace/paging.ts';
+import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.tsx';
+import { pageOf } from '../src/workspace/paging.tsx';
 import { allSettingsRows, settingsItems } from '../src/workspace/settings/allSettingsModel.ts';
 import { boardView } from './boardViews.ts';
 

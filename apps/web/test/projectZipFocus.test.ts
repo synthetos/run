@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { AllProjectsZip } from '../src/projects/ProjectZipActions.ts';
+import { AllProjectsZip } from '../src/projects/ProjectZipActions.tsx';
 import { byAttr, one, root } from './tree.ts';
 
 const run = vi.hoisted(() => vi.fn());

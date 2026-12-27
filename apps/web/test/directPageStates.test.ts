@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderToString } from 'preact-render-to-string';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
-import { ContextHelp } from '../src/shell/ContextHelp.ts';
+import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 import { motionView } from '../src/workspace/analysisState.ts';
 import { buildText, readOnlyWhy } from '../src/workspace/readOnlyWhy.ts';
-import { HeadlineStrip } from '../src/workspace/views/analyze/HeadlineStrip.ts';
+import { HeadlineStrip } from '../src/workspace/views/analyze/HeadlineStrip.tsx';
 import { boardSnapshot, OWNER_449 } from './boardViews.ts';
 import { byAttr, one, rootUntil, text } from './tree.ts';
 
