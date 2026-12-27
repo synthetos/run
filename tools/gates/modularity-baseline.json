@@ -695,11 +695,6 @@
     "packages/testkit/src/endpoint.ts": {
       "max-methods $/ClassDeclaration:SimEndpoint#1": 19
     },
-    "packages/testkit/src/faults.ts": {
-      "complexity $/ClassDeclaration:ByteFaults#1/FunctionExpression:next#1": 23,
-      "complexity $/FunctionDeclaration:checkSelector#1": 17,
-      "complexity $/FunctionDeclaration:validateFaultPlan#1/ArrowFunctionExpression:plan.faults.map()[0]#1": 45
-    },
     "packages/testkit/src/firmware/edgeNext.ts": {
       "max-params $/FunctionDeclaration:arcPath#1": 5
     },
