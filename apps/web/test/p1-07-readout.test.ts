@@ -342,3 +342,7 @@ describe('the preview marker', () => {
     expect(markerText({ x: 1, y: 2, z: 3, units: null, ageMs: 100, lag: 'fresh' })).toBe('Tool at X 1.000 Y 2.000 Z 3.000 · live');
   });
 });
+
+it('shows a zero coordinate distinctly from a missing axis', () => {
+  expect([formatAxis(0), formatAxis(null), formatAxis(0.0009)]).toEqual(['0.000', '-', '0.001']);
+});
