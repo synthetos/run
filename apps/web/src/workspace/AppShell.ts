@@ -260,7 +260,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       h('span', { class: 'mono', 'data-version': '', title: `Version ${props.build.version}, commit ${props.build.sha}` }, versionLabel(props.build)),
     ),
     ),
-    h(SignInGate, null),
+    h(SignInGate, { model }),
     h(SetupWizard, { model, onView }),
   );
 }
