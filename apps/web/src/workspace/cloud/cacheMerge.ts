@@ -1,3 +1,4 @@
+import { toolCopyAllocator } from './copyToolNumber.ts';
 import type { Tool } from '@synthetos/library';
 import { cleanSeedTool } from '../tools/cleanSeedTool.ts';
 import type { CloudCache, PendingWrite } from './cloudCache.ts';
@@ -15,13 +16,14 @@ export function remember(cache: CloudCache, raw: string | null, foreign = new Se
 const key = (row: { kind: string; id: string }) => row.kind + ':' + row.id;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function conflict(previous: PendingWrite, next: PendingWrite): PendingWrite | undefined {
+function conflict(previous: PendingWrite, next: PendingWrite, allocate: (tool: Tool) => Tool): PendingWrite | undefined {
   if (previous.cleanup || previous.kind === 'setup' || previous.content === null || same(previous.content, next.content)) return;
   if (!validContent(previous.kind, previous.content)) throw Error('Invalid pending record');
   // A seed migration rewrites the same pending edit, even when another tab authored it.
   if (previous.kind === 'tool' && same(cleanSeedTool(previous.content as Tool), next.content)) return;
   const id = 'copy-' + crypto.randomUUID();
-  const content = browserCopy(previous.content, id);
+  const copy = browserCopy(previous.content, id);
+  const content = previous.kind === 'tool' ? allocate(copy as Tool) : copy;
   if (!validContent(previous.kind, content)) throw Error('Invalid conflict copy');
   return { kind: previous.kind, id, content, parent: null, token: crypto.randomUUID() };
 }
@@ -44,6 +46,7 @@ function retainRemote(local: CloudCache, remote: CloudCache, base: CloudCache, f
 
 function mergePending(local: CloudCache, remote: CloudCache, base: CloudCache, foreign: Set<string>) {
   const { merged, incoming, previous } = retainRemote(local, remote, base, foreign);
+  let allocate: ReturnType<typeof toolCopyAllocator> | undefined;
   for (const next of local.pending) {
     const old = previous.get(next.token);
     const other = merged.get(key(next));
@@ -53,7 +56,7 @@ function mergePending(local: CloudCache, remote: CloudCache, base: CloudCache, f
     }
     if (other && other.token !== next.token) {
       if (next.cleanup) continue;
-      const copy = conflict(other, next);
+      const copy = conflict(other, next, allocate ??= toolCopyAllocator(local, remote));
       if (copy) merged.set(key(copy), copy);
       incoming.delete(other.token);
     }

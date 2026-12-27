@@ -1,3 +1,5 @@
+import type { Tool } from '@synthetos/library';
+import { toolCopyAllocator } from './copyToolNumber.ts';
 import { signal } from '@preact/signals';
 import { withCacheLock, contentHash, type CloudCache } from './cloudCache.ts';
 import type { BrowserWorkRow } from './browserWorkRows.ts';
@@ -101,11 +103,12 @@ async function prepare(current: Session, row: BrowserWorkRow, blobs: string[]) {
 function commitBatch(current: Session, staged: Awaited<ReturnType<typeof prepare>>[]): void {
   const { cache } = current;
   const next = { ...cache, imports: { ...cache.imports } };
+  const allocate = toolCopyAllocator(cache);
   for (const { key, id, kind, content } of staged) {
     if (copied(next, key) || next.records.some(r => r.id === id) || next.pending.some(p => p.id === id)) {
       throw new Error('The account changed. Reopen this list and try again.');
     }
-    enqueue(next, kind, id, content, true);
+    enqueue(next, kind, id, kind === 'tool' ? allocate(content as Tool) : content, true);
     next.imports[key] = id;
   }
   const before = { pending: cache.pending, imports: cache.imports };

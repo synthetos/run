@@ -1,0 +1,68 @@
+import { expect, it, vi } from 'vitest';
+import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
+import { connectBindings, showBindings } from '../src/workspace/cloud/syncBindings.ts';
+import { enqueue } from '../src/workspace/cloud/syncQueue.ts';
+import type { SeedTool } from '../src/workspace/librarySeed.ts';
+import type { StoredBinding } from '../src/workspace/storage.ts';
+import { rec, tool } from './cloudLibraryFixtures.ts';
+
+function fixture() {
+  const cache = emptyCache();
+  const slot = { t: 7, lengthOffset: 1.5 };
+  const earlier = { ...tool, id: 'z.original', name: 'First', firmwareSlot: slot };
+  const later = { ...tool, id: 'a.other', name: 'Second', firmwareSlot: slot };
+  cache.records = [{ ...rec(later), createdAt: 200 }, { ...rec(earlier, 4), createdAt: 100 }];
+  const connect = vi.fn<StoredBinding['connect']>();
+  let rows: readonly SeedTool[] = [];
+  const binding = { name: 'tools.v2', local: () => [], keepLocal: () => true, connect, disconnect: vi.fn(), show: (value: unknown) => { rows = value as SeedTool[]; } };
+  connectBindings([binding], cache, { persist: () => true, change: vi.fn(), notice: vi.fn() });
+  const show = () => showBindings([binding], cache);
+  return { cache, show, earlier, later, rows: () => rows, save: connect.mock.calls[0]![0] };
+}
+
+it('gives the oldest tool priority even with a newer revision and a pending edit, and names the reassignment', () => {
+  const f = fixture();
+  enqueue(f.cache, 'tool', f.earlier.id, { ...f.earlier, notes: 'pending' });
+  expect(f.show()).toEqual(['Second now uses T8 in this browser. T7 was already taken.']);
+  expect(f.rows().find(e => e.tool.id === f.earlier.id)?.number).toBe(7);
+  expect(f.rows().find(e => e.tool.id === f.later.id)?.number).toBe(8);
+});
+
+it('keeps the account slot intact on read and never uploads a display correction on another edit', () => {
+  const f = fixture();
+  f.show();
+  expect(f.cache.pending).toEqual([]);
+  const before = f.rows();
+  expect(before.find(e => e.tool.id === f.later.id)?.tool.firmwareSlot?.t).toBe(7);
+  f.save(before.map(e => e.tool.id === f.earlier.id ? { ...e, tool: { ...e.tool, name: 'Edited' } } : e), before);
+  expect(f.cache.pending.map(p => p.id)).toEqual([f.earlier.id]);
+  expect(f.cache.records[0]?.content).toEqual(f.later);
+});
+
+it('does not commit a displayed reassignment with a notes edit to that same tool', () => {
+  const f = fixture();
+  f.show();
+  const before = f.rows();
+  f.save(before.map(e => e.tool.id === f.later.id ? { ...e, tool: { ...e.tool, notes: 'New notes' } } : e), before);
+  expect(f.cache.pending[0]?.content).toMatchObject({ notes: 'New notes', firmwareSlot: f.later.firmwareSlot });
+});
+
+it('does sync a number the user deliberately changes', () => {
+  const f = fixture();
+  f.show();
+  const before = f.rows();
+  f.save(before.map(e => e.tool.id === f.later.id ? { ...e, number: 12 } : e), before);
+  expect(f.cache.pending[0]?.content).toMatchObject({ firmwareSlot: { t: 12, lengthOffset: 1.5 } });
+});
+
+it('shows the changed tool and both numbers even without another sync notice', async () => {
+  const { h } = await import('preact');
+  const { renderToString } = await import('preact-render-to-string');
+  const { librarySyncView } = await import('../src/workspace/cloud/librarySync.ts');
+  const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.ts');
+  const before = librarySyncView.peek();
+  try {
+    librarySyncView.value = { ...before, mode: 'account', toolNotices: fixture().show() };
+    expect(renderToString(h(LibrarySyncNotice, null))).toContain('Second now uses T8 in this browser. T7 was already taken.');
+  } finally { librarySyncView.value = before; }
+});

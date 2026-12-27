@@ -8,7 +8,7 @@ import { readCache, saveCache, saveUnderLock, watchCache } from './cloudCache.ts
 import { LIBRARY_NAMES } from './libraryRecords.ts';
 import { type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
-export interface SyncView { pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
+export interface SyncView { toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
 export const librarySyncActions = { dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
@@ -64,7 +64,15 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
     update({ status: value, browserOnly: browserOnly(), remaining: value === 'quota' ? pendingNames() : [] });
     if (value === 'quota') notice('Your account storage is full. These changes stayed in this browser. Free up space and try again.');
   };
-  const show = () => { if (stopped) return; if (queueSeedCleanup(cache)) persist(); showBindings(bindings, cache); projects?.show(); setup.show(); };
+  let previousNumbers = '';
+  const show = () => {
+    if (stopped) return;
+    if (queueSeedCleanup(cache)) persist();
+    const toolNotices = showBindings(bindings, cache);
+    const key = toolNotices.join('\n');
+    if (key !== previousNumbers) { previousNumbers = key; update({ toolNotices }); }
+    projects?.show(); setup.show();
+  };
   const change = () => {
     if (stopped) return;
     if (offline) { update({ notice: pendingNotice() }); return; }
@@ -93,7 +101,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   connectBindings(bindings, cache, { persist, change, notice });
   if (queueSeedCleanup(cache)) persist();
   show();
-  librarySyncActions.dismiss = () => update({ notice: null, remaining: [] });
+  librarySyncActions.dismiss = () => update({ notice: null, remaining: [], toolNotices: [] });
   librarySyncActions.retry = () => { if (offline) return; update({ status: 'saving' }); wake(); };
   wake();
   function stop(): void {

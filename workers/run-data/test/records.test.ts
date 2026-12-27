@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BUILTIN_MATERIALS } from '@synthetos/library';
 import { ACCOUNT_STORAGE_BYTES } from '@synthetos/contracts';
 import { RecordStore } from '../src/store.ts';
@@ -64,4 +64,20 @@ it('valid tools use the same revision and validation rules', async () => {
  expect(await store.put(a,'tool',tool.id,null,tool)).toMatchObject({ok:true,record:{rev:1}});
  expect(await store.put(a,'tool',tool.id,1,{...tool,geometry:{...tool.geometry,diameter:-1}})).toMatchObject({ok:false,error:'invalid'});
  expect(await store.list(a,'tool')).toHaveLength(1);expect(await store.list(b,'tool')).toHaveLength(0);sql.close();
+});
+
+it('returns the first revision time across edits and scopes it to the actor', async () => {
+  const { db, sql } = database();
+  const store = new RecordStore(db);
+  const now = vi.spyOn(Date, 'now');
+  try {
+    now.mockReturnValue(100);
+    await store.put(a, 'material', content.id, null, content);
+    now.mockReturnValue(200);
+    await store.put(b, 'material', content.id, null, content);
+    now.mockReturnValue(300);
+    await store.put(a, 'material', content.id, 1, { ...content, name: 'Updated' });
+    expect(await store.list(a, 'material')).toMatchObject([{ createdAt: 100, rev: 2 }]);
+    expect(await store.get(b, 'material', content.id)).toMatchObject({ record: { createdAt: 200 } });
+  } finally { now.mockRestore(); sql.close(); }
 });
