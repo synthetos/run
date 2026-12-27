@@ -34,6 +34,18 @@ Stop do not depend on a network request.
   account files. Listing projects reads metadata. Opening a remote project
   downloads and verifies missing bytes.
 
+## Backups and pending uploads
+
+[Back up your work](../help/projects-zip.md) before clearing storage or
+changing profiles. The library JSON and project ZIP are separate downloads.
+The export date is local to the browser and storage scope. A download
+does not confirm an account upload.
+
+With pending projects, setup shows **Project sync pending**. Check the
+account menu for names under **Not saved to your account yet**. Sign-out
+warns about pending uploads. Cancel to keep syncing, or sign back in to the
+same account in this profile to retry. Keep the original files.
+
 ## Copy existing browser work
 
 Signing in leaves existing browser work in place. On the same host and in the
@@ -71,6 +83,7 @@ the material remains editable as an own record.
 | Storage full (413) | Review the listed pending items, free account space and select **Try again**. |
 | File verification or upload refusal (422 from the files queue) | Check the named original file, then select **Try again**. |
 | Could not save the queue | Check browser storage permissions and space. Reopen the list and retry the copy. |
+| File upload failed (502) | Keep the original profile. Check for a successful retry. If failures persist, check the data Worker and R2. See [file upload handling](ci.md#records-and-files-api). |
 | Other transient failures | Keep the tab open. Automatic retry delays increase from one second to one minute. |
 
 A 401 or 503 in the sync runner stops that session's queue and restores local
@@ -86,8 +99,10 @@ Within one browser profile, Run rereads the account cache before saving
 and listens for storage changes from other tabs. If it sees two different
 pending edits to the same tool, material, machine or project, it can queue
 the earlier edit as a separate “(from this browser)” copy. Setup progress
-has no second record. The read and write are separate operations, so avoid
-simultaneous edits while offline. Check both versions before deleting either.
+has no second record. Where Web Locks are available, Run locks
+`run.cloud-cache.<subject>` around the read, merge and write. A rejected
+lock fails the save. Without Web Locks the steps can race. Avoid simultaneous
+offline edits there. Check both versions before deleting either.
 
 ### Server conflicts
 
@@ -106,9 +121,14 @@ are not copied on sign-in.
 ## Local validation
 
 Under `apps/web/test/`, see `cloudLibrary.test.ts`, `cloudLibraryLifecycle.test.ts`,
-`mergeTabEdits.test.ts`, `setupSync.test.ts`,
+`mergeTabEdits.test.ts`, `cacheLock.test.ts`, `pendingProjects.test.ts`, `setupSync.test.ts`,
 `projectSync.test.ts`, `browserWork.test.ts`, `browserWorkRows.test.ts` and
-`copyLocalProject.test.ts`. The mocked browser test
+`copyLocalProject.test.ts`. Run the upload regression test from the repository root with
+`pnpm --dir workers/run-data exec vitest run test/files.test.ts`. It checks
+that R2 receives the declared byte length even when the service binding
+drops stream metadata.
+
+The mocked browser test
 `tools/e2e/specs/library-sync.fake-serial.ts` checks that the account tool
 appears, the library shortcut reveals the local browser tool and the page makes no writes. It captures
 `screens/library-saved-{light,dark}.png`. It does not perform a copy or reload.
