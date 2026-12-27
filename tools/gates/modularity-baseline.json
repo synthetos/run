@@ -223,11 +223,6 @@
       "complexity $/ArrowFunctionExpression:describe('Phase 1 control allowlist')[1]#1/FunctionDeclaration:controls#1": 20,
       "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 1 control allowlist')[1]#1": 145
     },
-    "apps/web/test/tabStop.test.ts": {
-      "max-classes-per-file $file": 3,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('StopControls')[1]#1": 146,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip stop controls and observer panel')[1]#1": 95
-    },
     "apps/web/test/workspace.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip status')[1]#1": 91
     },
