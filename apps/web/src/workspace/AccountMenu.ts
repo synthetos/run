@@ -5,6 +5,7 @@
  * refused while a machine is connected (T-S58), and the button says why instead of hiding.
  */
 import { browserWorkReady, openBrowserWork } from './cloud/browserWork.ts';
+import { PendingNames, requestSignOut } from './cloud/PendingProjects.ts';
 import { librarySyncView } from './cloud/librarySync.ts';
 import { setupView } from './cloud/setupSync.ts';
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
@@ -82,11 +83,11 @@ export interface AccountMenuViewProps {
 
 function entry(p: AccountMenuViewProps): ComponentChild {
   if (p.state.status === 'signed-in') {
-    return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-out', disabled: p.live, title: p.live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: p.onSignOut }, Icon('cloud', 15), 'Sign out of Run');
+    return h('button', { type: 'button', class: 'menu-item', 'data-action': 'sign-out', disabled: p.live, title: p.live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: () => requestSignOut(p.onSignOut) }, Icon('cloud', 15), 'Sign out of Run');
   }
   if (!p.state.signIn) return h('p', { class: 'menu-foot', 'data-account': 'not-offered' }, NOT_OFFERED);
-  if (p.live) return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-in', disabled: true, title: SIGN_IN_WHILE_LIVE }, Icon('cloud', 15), 'Sign in');
-  return h('a', { class: 'menu-item', role: 'menuitem', href: signInHref(typeof location === 'undefined' ? '/' : location.pathname), 'data-action': 'sign-in' }, Icon('cloud', 15), 'Sign in');
+  if (p.live) return h('button', { type: 'button', class: 'menu-item', 'data-action': 'sign-in', disabled: true, title: SIGN_IN_WHILE_LIVE }, Icon('cloud', 15), 'Sign in');
+  return h('a', { class: 'menu-item', href: signInHref(typeof location === 'undefined' ? '/' : location.pathname), 'data-action': 'sign-in' }, Icon('cloud', 15), 'Sign in');
 }
 
 function syncRow({ sync, label, note }: AccountSummary): ComponentChild {
@@ -99,25 +100,30 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
   const accessible = [summary.head, summary.label, summary.note].filter(Boolean).join('. ');
   return h(
     'div',
-    { class: 'account' },
+    { class: 'account', onKeyDown: (event: KeyboardEvent) => {
+      if (!p.open || event.key !== 'Escape' || !(event.currentTarget instanceof HTMLElement)) return;
+      event.currentTarget.querySelector<HTMLButtonElement>('.account-button')?.focus();
+      p.onToggle();
+    } },
     h(
       'button',
-      { type: 'button', class: 'account-button', 'aria-haspopup': 'true', 'aria-expanded': p.open ? 'true' : 'false', 'aria-controls': 'account-menu', 'aria-label': `Account: ${accessible}`, onClick: p.onToggle },
+      { type: 'button', class: 'account-button', 'aria-expanded': p.open ? 'true' : 'false', 'aria-controls': 'account-menu', 'aria-label': `Account: ${accessible}`, onClick: p.onToggle },
       avatar(p.state, 32),
       h('span', { class: 'sync-badge', 'data-sync': summary.sync, 'aria-hidden': 'true' }),
     ),
     p.open
       ? h(
           'div',
-          { class: 'account-menu', id: 'account-menu', role: 'menu' },
+          { class: 'account-menu', id: 'account-menu', role: 'group', 'aria-label': 'Account' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), summary.label && summary.note ? h('small', null, summary.note) : null)),
           syncRow(summary),
-          p.state.status === 'signed-in' && supportsAccountSync() ? h('button', { disabled: !browserWorkReady.value, class: 'menu-item', type: 'button', role: 'menuitem',
+          p.state.status === 'signed-in' ? h(PendingNames, null) : null,
+          p.state.status === 'signed-in' && supportsAccountSync() ? h('button', { disabled: !browserWorkReady.value, class: 'menu-item', type: 'button',
             onClick: () => { p.onToggle(); void openBrowserWork(); } }, Icon('projects', 15), 'Work in this browser') : null,
           p.state.status === 'signed-in' ? h(ManageSessions, { live: p.live, menu: true }) : null,
           entry(p),
           p.state.status === 'signed-in' ? h('p', { class: 'menu-foot' }, SIGN_OUT_SCOPE) : null,
-          h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'report-problem', onClick: p.onReport }, Icon('flag', 15), 'Report a problem'),
+          h('button', { type: 'button', class: 'menu-item', 'data-action': 'report-problem', onClick: p.onReport }, Icon('flag', 15), 'Report a problem'),
           p.state.message === null ? null : h('p', { class: 'menu-foot', role: 'alert' }, p.state.message),
         )
       : null,

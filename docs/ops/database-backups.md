@@ -5,6 +5,9 @@ Worker bindings and needs no nightly GitHub approval. **Check each database
 and the files log separately.** A successful site deployment alone does not
 prove that backups ran. The [workspace sync policy](library-sync.md) also
 matters for recovery. These backups cannot recover browser-only work.
+For local data, follow [Back up your work](../help/projects-zip.md).
+For a single account, see the [staging restore drill](account-data-restore.md).
+The production restore workflow targets a whole database.
 
 ## Provisioning and nightly operation
 

@@ -809,7 +809,7 @@ a.menu-item:hover { background: var(--blue-wash); }
   .rail { width: 100%; height: 58px; flex-direction: row; padding: 3px 4px; gap: 0; border-right: 0; border-top: 1px solid var(--rule); }
   .rail button { flex: 1; min-height: 50px; font-size: 10px; padding: 3px 0; min-width: 0; }
   .rail button svg { width: 19px; height: 19px; }
-  .rail .rail-bottom, .rail .rail-safety { display: none; }
+  .rail .rail-bottom { margin-top: 0; flex: 1.2; }
   .view { overflow: auto; }
   .view-head { padding: 12px 12px 10px; align-items: flex-start; }
   .title-block { flex-direction: column; gap: 2px; align-items: flex-start; }
@@ -1813,3 +1813,29 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--rule
 .preview-detail-wrap { display: inline-flex; position: relative; }
 .preview-detail-help { display: none; position: absolute; top: calc(100% + 8px); left: 0; width: min(280px, 60vw); padding: 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); color: var(--ink); font: 400 13px/1.5 var(--sans); box-shadow: 0 4px 16px #0003; z-index: var(--z-raised); }
 .preview-detail-wrap:hover .preview-detail-help, .preview-detail-wrap:focus-within .preview-detail-help { display: block; }
+
+/* Keep preparation and backup controls inside the phone viewport. */
+@media (max-width: 650px) {
+  .library-view > .library-head { flex-wrap: nowrap; }
+  .library-view > .library-head .utabs [role="tab"] { min-height: 44px; padding: 0 7px; font-size: 14px; flex: 1 0 auto; }
+  .library-view .machines-view .view-actions { flex-wrap: wrap; }
+  .library-view .machines-view .tabs { max-width: 100%; }
+  .library-view .machines-view .tabs [role="tab"] { min-height: 44px; padding: 0 7px; }
+  .library-view :is(button.primary, [data-action="copy-machine"], [data-action="catalog-add"], [data-action="fork-material"]),
+  .settings-view :is(.view-actions button, .panel > button, .browser-work footer button) { min-height: 44px; }
+  .settings-view .view-actions, .settings-view .browser-work footer { flex-wrap: wrap; }
+  .settings-view .browser-work :is(th, td) { padding-inline: 5px; }
+  .settings-view .browser-work th:first-child { width: 26%; }
+  .settings-view .browser-work td:last-child { width: 38%; }
+  .settings-view .browser-work footer { padding: 8px 12px; }
+  .settings-view .browser-work footer > span { flex-basis: 100%; }
+  .library-view :is(.mat-table, .catalog-table) :is(th, td) { padding-inline: 4px; }
+  .library-view .mat-flags { flex-wrap: wrap; gap: 4px; }
+  .library-view .catalog-table td:last-child { width: 64px; }
+  .library-view .catalog-table button { white-space: normal; padding-inline: 5px; }
+  .library-view .catalog-view > .list-panel { margin-inline: 12px; }
+  .library-view .catalog-filters { gap: 8px; }
+  .library-view .catalog-filters > input { flex-basis: 100%; }
+}
+
+.pending-projects { max-height: 7em; overflow: auto; overflow-wrap: anywhere; margin: 4px 0; padding-left: 18px; }

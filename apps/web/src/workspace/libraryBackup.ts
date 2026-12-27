@@ -24,9 +24,13 @@ const format = 'run-library';
 const invalid = 'Choose a Run Library JSON file.';
 const seeds = new Set(SEED_TOOLS.map(canonical));
 
+export function personalTools(tools: Library['tools']): SeedTool[] {
+  return tools.filter(entry => !seeds.has(canonical(entry)));
+}
+
 export function exportLibrary(library: Library): string {
   return JSON.stringify({ format, formatVersion: 1, exportedAt: new Date().toISOString(),
-    machines: library.machines, tools: library.tools.filter(entry => !seeds.has(canonical(entry))),
+    machines: library.machines, tools: personalTools(library.tools),
     materials: library.materials, forks: library.forks });
 }
 

@@ -1,5 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import { librarySavedText, librarySyncActions, librarySyncView } from './librarySync.ts';
+import { PendingSignOut } from './PendingProjects.ts';
 import { BrowserWorkDialog } from './BrowserWorkDialog.ts';
 import { openBrowserWork } from './browserWork.ts';
 import { supportsAccountSync } from './syncHost.ts';
@@ -15,6 +16,7 @@ export function librarySavedLine(saved: boolean): ComponentChild {
 export function LibrarySyncNotice(): ComponentChild {
   const view = librarySyncView.value;
   return h('div', { 'data-library-sync': view.mode },
+    h(PendingSignOut, null),
     view.mode === 'account' && supportsAccountSync() ? h(BrowserWorkDialog, null) : null,
     view.notice === null ? null : h('aside', { class: 'toast library-sync-notice', role: 'status', 'data-library-notice': '' }, h('p', null, view.notice),
       view.remaining.length ? h('ul', null, ...view.remaining.map(name => h('li', { key: name }, name))) : null,

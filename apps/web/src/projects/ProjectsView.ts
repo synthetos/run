@@ -68,7 +68,8 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
         ? h('div', { class: 'panel empty-panel project-detail-empty' }, state.loaded ? [
             h('h2', { key: 'title' }, 'Start a project'),
             h('p', { key: 'new' }, 'Choose New project to add files.'),
-            h('p', { key: 'import' }, 'Choose Import project for a Run ZIP.'),
+            h('p', { key: 'import' }, 'Choose Import project for a ZIP from Download project.'),
+            h('p', { key: 'import-all' }, 'Choose Import all projects for a ZIP from Download all projects.'),
           ] : null)
         : remote.includes(open.id) ? h(AccountProject, { key: open.id, project: open }) : h(ProjectDetail, { key: open.id, project: open, onView, onDeleted: () => setOpenId(null) }),
     ),

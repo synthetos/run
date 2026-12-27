@@ -88,6 +88,12 @@ are D1 and R2. No Durable Object holds this library.
    and cleanup status. The owner reviews the evidence before approving sync.
    A failed check or incomplete cleanup blocks approval.
 
+## Browser recovery
+
+For work that never synced, use the [library and project backups](../help/projects-zip.md)
+from the original browser. Test the imports in a fresh, isolated profile.
+These files cannot restore account revision history or pending queues.
+
 ## Local evidence
 
 Run `node --test tools/backups/test/worker.test.mjs` with the repository's

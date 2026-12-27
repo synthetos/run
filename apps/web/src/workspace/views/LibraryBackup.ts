@@ -1,10 +1,17 @@
+import { cycleTab } from '../dialogs/cycleTab.ts';
+import { observingElsewhere } from '../tabControl.ts';
+import { projectStore } from '../../projects/browserStore.ts';
+import { projectsState } from '../../projects/store.ts';
+import { downloadAllProjects } from '../../projects/ProjectZipActions.ts';
+import { useZipAction } from '../../projects/useZipAction.ts';
+import { backupDue, backupScope, historyChanged, lastExport, recordExport } from '../backupHistory.ts';
 import { h, type ComponentChild } from 'preact';
-import { useRef, useState } from 'preact/hooks';
-import { batch } from '@preact/signals';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { batch, computed } from '@preact/signals';
 import { DialogWrap } from '../dialogs/DialogWrap.ts';
 import { librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore, toolStore, myMaterialStore, ownMaterialStore } from '../library.ts';
-import { exportLibrary, previewLibrary, staleLocalLibrary, type Library, type Preview } from '../libraryBackup.ts';
+import { exportLibrary, personalTools, previewLibrary, staleLocalLibrary, type Library, type Preview } from '../libraryBackup.ts';
 
 function snapshot(): Library {
   return { machines: machineStore.value.peek(), tools: toolStore.value.peek(),
@@ -18,6 +25,7 @@ function download(): void {
   link.href = url;
   link.download = 'run-library-' + new Date().toISOString().slice(0, 10) + '.json';
   link.click();
+  recordExport('library');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -54,7 +62,7 @@ function Summary({ review, close, confirm, live }: {
   const { counts, rows } = review;
   const total = counts.new + counts.different;
   return h(DialogWrap, { class: 'dialog-wrap', onDismiss: close },
-    h('section', { class: 'browser-work', role: 'dialog', 'aria-modal': true, tabIndex: -1, ref: focus, 'aria-labelledby': 'library-review' },
+    h('section', { class: 'browser-work', role: 'dialog', onKeyDown: cycleTab, 'aria-modal': true, tabIndex: -1, ref: focus, 'aria-labelledby': 'library-review' },
       h('header', null, h('h2', { id: 'library-review' }, 'Review library import')),
       h('p', null, `${counts.new} new · ${counts.same} same · ${counts.different} different · ${counts.invalid} invalid`),
       rows.length ? h('div', { class: 'work-scroll', tabIndex: 0, role: 'region', 'aria-label': 'Library items' },
@@ -69,7 +77,59 @@ function Summary({ review, close, confirm, live }: {
         total ? h('button', { type: 'button', class: 'button primary', disabled: live, onClick: confirm }, 'Import ' + String(total) + (total === 1 ? ' item' : ' items')) : null)));
 }
 
-export function LibraryBackup({ live }: { live: boolean }): ComponentChild {
+const toolCount = computed(() => personalTools(toolStore.value.value).length);
+
+function useBackupDates(active: boolean) {
+  const scope = backupScope.value;
+  const [tick, refresh] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const update = () => refresh(n => n + 1);
+    window.addEventListener('storage', update);
+    window.addEventListener('focus', update);
+    return () => {
+      window.removeEventListener('storage', update);
+      window.removeEventListener('focus', update);
+    };
+  }, [active]);
+  return useMemo(() => ({
+    library: active ? lastExport('library', scope) : null,
+    projects: active ? lastExport('projects', scope) : null,
+  }), [active, scope, tick, historyChanged.value]);
+}
+
+const itemCount = computed(() => machineStore.value.value.length + toolCount.value +
+  myMaterialStore.value.value.length + ownMaterialStore.value.value.length);
+
+function ExportActions({ enabled, libraryDate, projectsDate }: {
+  enabled: boolean; libraryDate: number | null; projectsDate: number | null;
+}): ComponentChild {
+  const action = useZipAction();
+  useEffect(() => {
+    if (enabled && !projectsState.peek().loaded) void projectStore();
+  }, [enabled]);
+  const [empty, setEmpty] = useState(false);
+  const items = itemCount.value;
+  function exportItems(): void {
+    const nothing = itemCount.peek() === 0;
+    setEmpty(nothing);
+    if (!nothing) download();
+  }
+  const projects = enabled ? projectsState.value.list.length : 0;
+  const libraryDue = enabled && backupDue(items, projects, libraryDate);
+  const projectsDue = enabled && backupDue(projects, items, projectsDate);
+  return h('div', { class: 'view-actions backup-actions' },
+    libraryDue || projectsDue ? h('span', { class: 'fine', 'data-backup-reminder': '' }, 'Back up your work.') : null,
+    projectsDue ? h('button', { type: 'button', class: 'link', disabled: action.busy,
+      onClick: () => void action.run(downloadAllProjects) }, 'Download all projects') : null,
+    h('button', { type: 'button', class: libraryDue ? 'link' : 'small', onClick: exportItems, 'aria-describedby': 'library-export-count' }, 'Export library'),
+    h('span', { id: 'library-export-count', class: 'fine' }, items === 1 ? '1 personal item' : `${items} personal items`),
+    empty && items === 0 ? h('span', { class: 'fine', role: 'status' }, 'Nothing to back up yet. Starter tools are built in.') : null,
+    projectsDue && action.text ? h('span', { role: 'status', class: 'fine' }, action.text) : null);
+}
+
+export function LibraryBackup({ live, active }: { live: boolean; active: boolean }): ComponentChild {
+  const dates = useBackupDates(active);
   const input = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [message, setMessage] = useState('');
@@ -86,10 +146,11 @@ export function LibraryBackup({ live }: { live: boolean }): ComponentChild {
     } finally { setBusy(false); }
   }
   return h('div', { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h2', null, 'Library backup')),
+    h('div', { class: 'panel-head' }, h('h2', null, 'Library backup'),
+      h('span', { class: 'fine' }, dates.library === null ? 'Never exported' : 'Last exported: ' + new Date(dates.library).toLocaleDateString(undefined, { dateStyle: 'medium' }))),
     h('p', { class: 'fine' }, 'Your machines, tools and materials in one JSON file. Built-ins are excluded.'),
     h('div', { class: 'view-actions' },
-      h('button', { type: 'button', class: 'small', onClick: download }, 'Export library'),
+      h(ExportActions, { enabled: active && !live && !observingElsewhere.value, libraryDate: dates.library, projectsDate: dates.projects }),
       h('button', { type: 'button', class: 'small', disabled: live, 'aria-busy': busy, onClick: () => { if (!busy) input.current?.click(); } }, 'Import library'),
       h('input', { type: 'file', accept: '.json,application/json', hidden: true, ref: input, onChange: (event: Event) => {
         const field = event.currentTarget as HTMLInputElement;

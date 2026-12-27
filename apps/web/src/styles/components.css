@@ -529,3 +529,7 @@ button.danger-quiet { margin-top: 10px; color: var(--danger); }
 @media (max-width: 600px) {
   .context-help .help-copy[popover] { width: calc(100vw - 32px); max-height: 40dvh; }
 }
+
+@media (max-width: 650px) {
+  .site-nav a { min-height: 44px; }
+}
