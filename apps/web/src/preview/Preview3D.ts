@@ -15,7 +15,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { bitTurns } from './bitTurns.ts';
 import { attachPicking, attachViewControls, createRenderer, unionRect, type Box3, type CarveFeed, type CellRect, type ToolColors, type PlannerOverlay, type PreviewRenderer, type SceneLayers, type SegmentList, type SpinDirection, type ToolShape, type Vec3, type ViewPreset } from '@synthetos/gcode-view';
 import { previewColors } from './colors.ts';
-import { browserFrameClock, FrameBudget, type BudgetState } from './frameBudget.ts';
+import { drawingTarget } from './softwareFrame.ts';
+import { FrameBudget, type BudgetState } from './frameBudget.ts';
 import { isSoftwareRenderer, LIGHT_CARVE_MESH_MAX, probeRendererName } from './rendererKind.ts';
 import { loadDetail, toolVertices, type DetailStage } from './detail.ts';
 import type { PlayFeed } from './usePlay.ts';
@@ -106,13 +107,16 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
     const el: HTMLCanvasElement = found;
     // A software renderer draws on this thread: no multisampling and the smallest carve mesh keep each frame short.
     const software = isSoftwareRenderer(probeRendererName());
-    const gl = el.getContext('webgl2', { antialias: !software });
+    const { gl, clock } = drawingTarget(el, software, () => state.drawnList.current);
     if (gl === null) {
+      clock.dispose?.();
       props.onUnavailable();
       return;
     }
     const style = getComputedStyle(el);
-    const frames = new FrameBudget(browserFrameClock(), {
+    let drewPath = false;
+    let drewFull = false;
+    const frames = new FrameBudget(clock, {
       software,
       onChange: (state) => {
         size();
@@ -122,9 +126,9 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
       onFrame: (cost) => {
         el.dataset['frameMs'] = cost.toFixed(1);
         el.dataset['frameScale'] = String(frames.state.scale);
-        if (r.chunkCount > 0) {
+        if (drewPath) {
           el.dataset['firstDrawAt'] ??= String(performance.now());
-          if (el.dataset['detail'] === 'full') el.dataset['fullDrawAt'] ??= String(performance.now());
+          if (drewFull) el.dataset['fullDrawAt'] ??= String(performance.now());
         }
       },
     });
@@ -132,7 +136,14 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
     budget.current = frames;
     setBudgetState(frames.state);
     // The bed/work grid is always drawn, so the drawing keeps its floor and scale once a file is loaded.
-    const r = createRenderer(gl, { colors: previewColors((t) => style.getPropertyValue(t)), grid: true, requestFrame: frames.requestFrame, ...(software ? { carveMeshMax: LIGHT_CARVE_MESH_MAX } : {}) });
+    const r = createRenderer(gl, { colors: previewColors((t) => style.getPropertyValue(t)), grid: true, requestFrame, ...(software ? { carveMeshMax: LIGHT_CARVE_MESH_MAX } : {}) });
+    function requestFrame(draw: () => void) {
+      frames.requestFrame(() => {
+        draw();
+        drewPath = r.chunkCount > 0;
+        drewFull = el.dataset['detail'] === 'full';
+      });
+    }
     bitTurns.value = r.turnsBit;
     renderer.current = r;
     const detach = attachViewControls(el, r);

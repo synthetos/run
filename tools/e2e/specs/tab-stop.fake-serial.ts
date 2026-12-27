@@ -248,7 +248,7 @@ for (const offset of offsets) {
       // Fixed deadlines can fall on either side of draw. Verify against the measured draw, never shift the press.
       const delay = parseInt(offset, 10);
       expect(timing.key).toBeGreaterThanOrEqual(delay - 1);
-      if (timing.firstDraw <= delay - 1) expect(timing.beforeDraw).toBe(false);
+      expect(timing.beforeDraw).toBe(timing.firstDraw > delay);
     } else expect(timing.beforeDraw).toBe(true);
     const [first, second] = trace.writes;
     expect(first).toBeGreaterThanOrEqual(0);
