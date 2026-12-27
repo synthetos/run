@@ -196,21 +196,22 @@ export class EventRecorder {
     return e;
   }
 
-  #move(kind: number, from: Xyz, to: Xyz, lengthMm: number, flags: number, feed: number | undefined): void {
+  #move(kind: number, from: Xyz, to: Xyz, flags: number): number {
     const rotary = to.A !== from.A || to.B !== from.B || to.C !== from.C;
     const exact = (kind === EVENT.LINE || kind === EVENT.ARC) && this.#exactStop ? EVENT_FLAG.EXACT_STOP : 0;
     const e = this.#push(kind, flags | exact | (rotary ? EVENT_FLAG.ROTARY : 0));
-    this.#length[e] = lengthMm;
     this.#delta[e * 3] = to.X - from.X;
     this.#delta[e * 3 + 1] = to.Y - from.Y;
     this.#delta[e * 3 + 2] = to.Z - from.Z;
-    this.#feed[e] = (flags & EVENT_FLAG.RAPID) !== 0 || feed === undefined ? Number.NaN : feed;
+    return e;
   }
 
   /** A straight move from `from` to `to` (machine mm; rotary in degrees). */
   line(from: Xyz, to: Xyz, rapid: boolean, uncertain: boolean, feed: number | undefined): void {
     const length = Math.hypot(to.X - from.X, to.Y - from.Y, to.Z - from.Z);
-    this.#move(EVENT.LINE, from, to, length, (rapid ? EVENT_FLAG.RAPID : 0) | (uncertain ? EVENT_FLAG.UNCERTAIN : 0), feed);
+    const e = this.#move(EVENT.LINE, from, to, (rapid ? EVENT_FLAG.RAPID : 0) | (uncertain ? EVENT_FLAG.UNCERTAIN : 0));
+    this.#length[e] = length;
+    this.#feed[e] = rapid || feed === undefined ? Number.NaN : feed;
   }
 
   /**
@@ -218,14 +219,18 @@ export class EventRecorder {
    * needs to segment it: plane (0 XY, 1 XZ, 2 YZ), radius, start angle, signed angular travel, linear travel.
    */
   arc(from: Xyz, to: Xyz, lengthMm: number, uncertain: boolean, feed: number | undefined, shape: readonly [number, number, number, number, number]): void {
-    this.#move(EVENT.ARC, from, to, lengthMm, uncertain ? EVENT_FLAG.UNCERTAIN : 0, feed);
-    this.#arcIndex[this.#count - 1] = this.#arcs.length / 5;
+    const e = this.#move(EVENT.ARC, from, to, uncertain ? EVENT_FLAG.UNCERTAIN : 0);
+    this.#length[e] = lengthMm;
+    this.#feed[e] = feed === undefined ? Number.NaN : feed;
+    this.#arcIndex[e] = this.#arcs.length / 5;
     this.#arcs.push(...shape);
   }
 
   /** A line the interpreter could not model; `from`/`to` are where it left the position. */
   unmodelled(from: Xyz, to: Xyz): void {
-    this.#move(EVENT.UNMODELLED, from, to, 0, EVENT_FLAG.UNCERTAIN, undefined);
+    const e = this.#move(EVENT.UNMODELLED, from, to, EVENT_FLAG.UNCERTAIN);
+    this.#length[e] = 0;
+    this.#feed[e] = Number.NaN;
   }
 
   dwell(seconds: number): void {

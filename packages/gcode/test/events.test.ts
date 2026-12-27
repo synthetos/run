@@ -62,6 +62,9 @@ describe('the event tape', () => {
     expect(arc(coarse)).toBe(arc(fine));
   });
 
+});
+
+describe('event tape mapping and flags', () => {
   it('records dwells with their seconds and barriers in order, and maps inserted lines to their file line', () => {
     const text = ['G21 G90', 'S10000 M3', 'G4 P1.5', 'G1 X1 F100', 'M0', 'T1 M6', 'G1 X2', 'M30'].join('\n');
     const t = tape(text, { sanitize: { c14: true } });
