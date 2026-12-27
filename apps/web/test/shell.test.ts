@@ -210,7 +210,7 @@ describe('Phase 1 control allowlist', () => {
     /^label:(Zero depth below the stock top|Zero height above the stock bottom)$/,
     /^action:(place-use-fit|place-machine-zero)$/,
     /^button:A point on the stock$/,
-    /^button:(Workshop|Stock|Whole bed|3D|Top|Front|Block|Round|Sheet|Stock top|Stock bottom|\d+ clamps|No clamps|Remove the fixture|Use the sample plate|All|End mills|Ball nose|V-bits|Drills|O-flutes|Built-in|Mine \(\d+\)|Belt driven|Screw driven|Go to Run|T\d+ · .+|Motor \d|X|Y|Z|A)$/,
+    /^button:(Export library|Import library|Workshop|Stock|Whole bed|3D|Top|Front|Block|Round|Sheet|Stock top|Stock bottom|\d+ clamps|No clamps|Remove the fixture|Use the sample plate|All|End mills|Ball nose|V-bits|Drills|O-flutes|Built-in|Mine \(\d+\)|Belt driven|Screw driven|Go to Run|T\d+ · .+|Motor \d|X|Y|Z|A)$/,
     /^(input|select|textarea):/,
     // Report a problem (REPORT_A_PROBLEM): opens the dialog and builds links, files and Markdown from data run
     // already holds. Never a board command; the dialog covers the views only, so it never gates Pause or Stop.
