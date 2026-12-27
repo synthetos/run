@@ -91,3 +91,21 @@ describe('typed lines the grammar refuses, with a reason', () => {
     expect(parseTypedLine(long)).toMatchObject({ ok: false, reason: `That move is longer than ${TYPED_MAX_CHARS} characters.`, remedy: 'Shorten it, or open it as a job.' });
   });
 });
+
+describe('typed move validation order', () => {
+  it.each([
+    ['G0 G1 X1 X2', 'X is in that line twice.'],
+    ['G1 G1 X1', 'Only one of G0, G1, G2, G3 or G4 per line.'],
+    ['G0 G90 G90 G91', 'A G word is in that line twice.'],
+    ['G4 G91 G90 F0', 'G90 and G91 cannot be in one line.'],
+    ['G4 F0', 'A feed must be more than 0.'],
+    ['G1 P2', 'P is used only with G4 (dwell) in a typed move.'],
+    ['G0 R2', 'G0 needs at least one axis, such as X10.'],
+    ['G3 G53 R1 I1', 'G53 works only with G0 or G1.'],
+  ])('refuses %s at its first error', (input, message) => {
+    expect(reason(input)).toBe(message);
+  });
+  it.each(['G0 X-0', 'G1 G91 Y.1 F10', 'G2 X2 I1', 'G3 G17 X1 R1', 'G4 P60', 'G1 M3', 'G4 P60.1'])(
+    'preserves the full result for %s', input => { expect(parseTypedLine(input)).toMatchSnapshot(); },
+  );
+});

@@ -1,0 +1,102 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`typed move validation order > preserves the full result for G0 X-0 1`] = `
+{
+  "ok": true,
+  "value": {
+    "gcodes": [
+      0,
+    ],
+    "line": "G0 X0",
+    "motion": 0,
+    "words": {
+      "X": -0,
+    },
+  },
+}
+`;
+
+exports[`typed move validation order > preserves the full result for G1 G91 Y.1 F10 1`] = `
+{
+  "ok": true,
+  "value": {
+    "gcodes": [
+      1,
+      91,
+    ],
+    "line": "G1 G91 Y0.1 F10",
+    "motion": 1,
+    "words": {
+      "F": 10,
+      "Y": 0.1,
+    },
+  },
+}
+`;
+
+exports[`typed move validation order > preserves the full result for G1 M3 1`] = `
+{
+  "ok": false,
+  "reason": "M words are not part of a typed move.",
+  "remedy": "Use the matching button instead.",
+}
+`;
+
+exports[`typed move validation order > preserves the full result for G2 X2 I1 1`] = `
+{
+  "ok": true,
+  "value": {
+    "gcodes": [
+      2,
+    ],
+    "line": "G2 X2 I1",
+    "motion": 2,
+    "words": {
+      "I": 1,
+      "X": 2,
+    },
+  },
+}
+`;
+
+exports[`typed move validation order > preserves the full result for G3 G17 X1 R1 1`] = `
+{
+  "ok": true,
+  "value": {
+    "gcodes": [
+      3,
+      17,
+    ],
+    "line": "G3 G17 X1 R1",
+    "motion": 3,
+    "words": {
+      "R": 1,
+      "X": 1,
+    },
+  },
+}
+`;
+
+exports[`typed move validation order > preserves the full result for G4 P60 1`] = `
+{
+  "ok": true,
+  "value": {
+    "gcodes": [
+      4,
+    ],
+    "line": "G4 P60",
+    "motion": 4,
+    "words": {
+      "P": 60,
+    },
+  },
+}
+`;
+
+exports[`typed move validation order > preserves the full result for G4 P60.1 1`] = `
+{
+  "ok": false,
+  "reason": "A typed dwell is more than 0 and at most 60 seconds.",
+  "remedy": "Type G4 P1 to wait one second.",
+}
+`;
