@@ -116,3 +116,48 @@ describe('dynamic-import', () => {
     expect(rules("import('./a.ts'); import(`./b.ts`); import('./c.json', { with: { type: 'json' } }); type T = typeof import('./d.ts'); const u = import.meta.url;")).toEqual([]);
   });
 });
+
+describe('source visitor bindings and diagnostic order', () => {
+  const file = 'apps/web/src/view.tsx';
+
+  it.each([
+    'const { top } = source; void top[key];',
+    'const [ , [parent] ] = source; void parent[key];',
+    'function opener() {} void opener[key];',
+    'const make = class frames { get() { return frames[key]; } };',
+    'try {} catch (global) { use(global); }',
+    'import * as top from "./geometry"; use(top);',
+    'import parent, { item as opener } from "./geometry"; use(parent, opener);',
+    'class A { navigator() {} get window() { return 0; } set Reflect(x) {} }',
+    'const data = { navigator: 0, Reflect: 1 }; void data.Reflect;',
+    'const view = <div>{navigator.userAgent}</div>;',
+    'export { language } from "navigator";',
+  ])('accepts names and local bindings in %s', code => {
+    expect(scanSource(file, code)).toEqual([]);
+  });
+
+  it.each([
+    { code: 'const o = { navigator, parent };', messages: [
+      'navigator used as a value: navigator',
+      "window alias 'parent' used as a value: parent",
+    ] },
+    { code: "const { 'navigator': n, defaultView: view } = source;", messages: [
+      "navigator pulled out by destructuring: 'navigator'",
+      "window alias 'defaultView' pulled out by destructuring: defaultView",
+    ] },
+    { code: 'void (document.defaultView!)[key];', messages: [
+      "window alias 'defaultView' with a computed key or used as a value: (document.defaultView!)[key]",
+    ] },
+    { code: 'const label = "navigator";', messages: ['the navigator name as a string: "navigator"'] },
+    { code: 'void top[key];', messages: ["window alias 'top' with a computed key or used as a value: top[key]"] },
+  ])('reports each source span once in $code', ({ code, messages }) => {
+    expect(scanSource(file, 'declare const top: unknown;\n' + code))
+      .toEqual(messages.map(message => ({ file, line: 2, rule: 'capability-lookup', message })));
+  });
+
+  it.each([false, true])('visits imports before the argument with capabilities=%s', capabilities => {
+    const loader = { file, line: 2, rule: 'dynamic-import', message: 'import() with a computed specifier: import(window[key])' };
+    const access = { file, line: 2, rule: 'capability-lookup', message: "window alias 'window' with a computed key or used as a value: window[key]" };
+    expect(scanSource(file, '\nvoid import(window[key]);', { capabilities })).toEqual(capabilities ? [loader, access] : [loader]);
+  });
+});
