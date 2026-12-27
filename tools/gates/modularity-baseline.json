@@ -825,9 +825,6 @@
     "tools/backups/worker-config.mjs": {
       "complexity $/FunctionDeclaration:workerConfig#1": 16
     },
-    "tools/e2e/specs/g92-frame.fake-serial.ts": {
-      "max-params $/FunctionDeclaration:midSegment#1": 5
-    },
     "tools/e2e/specs/job-layout.fake-serial.ts": {
       "complexity $/ArrowFunctionExpression:test()[1]#1": 16
     },

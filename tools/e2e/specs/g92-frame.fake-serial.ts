@@ -58,7 +58,7 @@ test('the two temporary-offset segments report signed board coordinates', () => 
 });
 
 /** A sample taken mid-segment of `line`, where the readout's `axis` is strictly inside (lo, hi). */
-async function midSegment(page: Page, line: number, axis: 0 | 1, lo: number, hi: number): Promise<Sample> {
+async function midSegment(page: Page, line: number, axis: 0 | 1, [lo, hi]: readonly [number, number]): Promise<Sample> {
   let found: Sample | null = null;
   await expect.poll(async () => {
     const s = await sample(page);
@@ -82,7 +82,7 @@ test('a file with its own G92: the readout is the executing line’s coordinates
   await start(page);
 
   // Line 5, G1 X25 Y-20: the readout is Y -20 and Z -1, as written; the tool is on the drawn segment (0, 0, 0)-(20, 0, 0).
-  const a = await midSegment(page, 5, 0, 7, 23);
+  const a = await midSegment(page, 5, 0, [7, 23]);
   const pa = readoutXyz(a.readout) as number[];
   expect(a.readout).toMatch(/^Tool at X \S+ Y −20\.000 Z −1\.000 · Temporary offset on \(G92\) · /);
   const ta = a.tool as number[];
@@ -93,7 +93,7 @@ test('a file with its own G92: the readout is the executing line’s coordinates
   expect(ta[0]).toBeLessThan(20);
 
   // Line 6, G1 X25 Y-40: X 25 as written; the tool on (20, 0, 0)-(20, -20, 0).
-  const b = await midSegment(page, 6, 1, -38, -22);
+  const b = await midSegment(page, 6, 1, [-38, -22]);
   const pb = readoutXyz(b.readout) as number[];
   expect(b.readout).toMatch(/^Tool at X 25\.000 Y \S+ Z −1\.000 · Temporary offset on \(G92\) · /);
   const tb = b.tool as number[];
