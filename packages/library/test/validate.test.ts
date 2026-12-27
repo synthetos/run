@@ -87,6 +87,9 @@ describe('readTool', () => {
     expectIssue(readTool([]), '');
   });
 
+});
+
+describe('tool geometry and metadata', () => {
   it('checks per-type geometry for every tool type', () => {
     const base = { diameter: 6, shank: 6, flutes: 2, fluteLength: 20, overallLength: 50 };
     const values = { cornerRadius: 1, vAngle: 60, tipWidth: 0.2, pointAngle: 118 } as const;
