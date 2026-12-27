@@ -100,3 +100,15 @@ it('a plain card does not steal clicks, focus, or Escape from pause or an open d
   expect(close).toHaveBeenCalledOnce(); expect(pause).toHaveBeenCalledTimes(2); expect(escape.defaultPrevented).toBe(false);
   stop?.(); await Promise.resolve(); expect(doc.fallback.focus).not.toHaveBeenCalled();
 });
+
+it('a removed listener cannot dismiss a new dialog on the same document', () => {
+  const { doc, root, close } = setup();
+  const stop = listenDialogDismiss(root as unknown as HTMLElement, close);
+  stop();
+  const next = vi.fn();
+  const detach = listenDialogDismiss(new Root(doc) as unknown as HTMLElement, next);
+  doc.dispatchEvent(event('keydown', { key: 'Escape' }));
+  expect(close).not.toHaveBeenCalled();
+  expect(next).toHaveBeenCalledOnce();
+  detach();
+});
