@@ -301,6 +301,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .dropzone svg { width: 22px; height: 22px; color: var(--tan); flex: none; }
 .dropzone .grow { flex: 1; }
 .dropzone strong { color: var(--ink); display: block; font-size: 13px; }
+.dropzone .file-button:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 .dropzone .file-button { min-height: 30px; font-size: 12px; padding: 0 10px; gap: 6px; }
 .upload-errors { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .upload-errors li { font-size: 12px; padding: 4px 8px 4px 10px; border-left: 2px solid var(--warn); background: var(--warn-soft); }
