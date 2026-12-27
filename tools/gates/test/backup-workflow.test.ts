@@ -23,3 +23,29 @@ it('pins the staging-only restore and the second approval after verification', (
     expect(checkWorkflow(name, source.replace(part, 'changed'))).not.toEqual([]);
   }
 });
+
+it('isolates write credentials behind the staging promotion approval', () => {
+  const source = readFileSync(join(REPO_ROOT, '.github/workflows/restore-staging-account.yml'), 'utf8');
+  type Job = { if: string; environment?: string; needs?: string; steps: { env?: Record<string, string> }[] };
+  const workflow = JSON.parse(source) as { on: Record<string, unknown>; jobs: Record<'plan' | 'preview' | 'promote', Job> };
+  expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+  const { jobs, ...globalSettings } = workflow;
+  expect(JSON.stringify(globalSettings)).not.toMatch(/STAGING_RESTORE_TOKEN|RUN_DATA_STAGING_DATABASE_ID/);
+  const { preview, promote } = jobs;
+  expect(preview.environment).toBe('restore-staging-preview');
+  expect(promote.environment).toBe('restore-staging-promote');
+  expect(promote.needs).toBe('preview');
+  const guard = "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'";
+  expect(promote.if).toBe(guard + " && inputs.promote && needs.preview.result == 'success' && needs.preview.outputs.receipt != ''");
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    if (name !== 'promote') {
+      expect(job.if).toBe(guard);
+      expect(JSON.stringify(job)).not.toMatch(/STAGING_RESTORE_TOKEN|RUN_DATA_STAGING_DATABASE_ID/);
+    }
+  }
+  expect(promote.steps.at(-1)?.env).toMatchObject({
+    CLOUDFLARE_API_TOKEN: '${{ secrets.STAGING_RESTORE_TOKEN }}',
+    STAGING_DATABASE_ID: '${{ vars.RUN_DATA_STAGING_DATABASE_ID }}',
+    APPROVED_RECEIPT: '${{ needs.preview.outputs.receipt }}',
+  });
+});
