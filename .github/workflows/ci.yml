@@ -32,18 +32,17 @@
 #   deploy-staging     main pushes only, protected environment `staging`.
 #   deploy-production  main pushes only, protected environment `production`
 #                      (the owner is a required reviewer).
-#                      Both deploy ONLY the attested artifact (the Worker with
-#                      --no-bundle), after the preflight (D39 account, H45
-#                      settings, no custom build; it writes the allowlisted
-#                      deployment configuration, the only one wrangler is
-#                      given: `deploy-config` in ci-policy), with assets of the previous 14 days merged
-#                      in (asset retention, each retained file bound to an
-#                      attested build manifest), then run the smoke test
-#                      (P0-04). A smoke failure after a successful deploy
-#                      step rolls the deployment back to the previous version.
+#                      Both deploy attested Worker bundles with --no-bundle.
+#                      Site, data and backup Workers use separate generated
+#                      configs. Site preflight checks D39, H45 and the key
+#                      allowlist. Retained assets from the previous 14 days
+#                      are bound to attested build manifests.
+#                      If site smoke fails after a successful site deploy,
+#                      CI attempts to roll back only the site Worker. Data
+#                      migrations and the data Worker stay in place.
 #
-# Only the two deploy jobs may reference CLOUDFLARE_API_TOKEN (a Workers
-# Scripts:Edit token for the run and accounts Workers, D39). `pnpm ci-policy`
+# Only the two deploy jobs in this workflow may reference CLOUDFLARE_API_TOKEN.
+# They use separate credentials for D1 and deployment. `pnpm ci-policy`
 # enforces this and the rest of the policy on every run; see
 # tools/gates/src/workflow/policy.ts and docs/ops/ci.md.
 #
@@ -300,7 +299,7 @@ jobs:
           node tools/gates/src/repro/cli.ts verify worker artifact/run-worker.sha256
       - name: Playwright against wrangler dev serving the artifact (T-S25, origin guard)
         run: pnpm --filter @synthetos/e2e e2e
-      - name: Staging headers suite (the same artifact, wrangler dev as staging; serial=(self), P1-00)
+      - name: Staging headers suite (anonymous workspace, serial=(), OD-40)
         run: pnpm --filter @synthetos/e2e e2e:staging
       - name: Third-party canary (a planted third-party URL must fail the suite)
         run: pnpm --filter @synthetos/e2e canary
@@ -507,7 +506,7 @@ jobs:
           node tools/gates/src/repro/cli.ts verify worker artifact/run-worker.sha256
       # The preflight checks the reviewed wrangler.jsonc (a positive key allowlist: no `build` in any
       # scope, since wrangler runs build.command even under --no-bundle) and writes the deployment
-      # configuration from its allowlisted keys. Every wrangler call below uses only that file.
+      # site configuration from its allowlisted keys. Data and backup use their own configs.
       - name: Preflight (account D39, workers.dev and preview URLs off H45)
         id: config
         env:
@@ -725,7 +724,7 @@ jobs:
           node tools/gates/src/repro/cli.ts verify worker artifact/run-worker.sha256
       # The preflight checks the reviewed wrangler.jsonc (a positive key allowlist: no `build` in any
       # scope, since wrangler runs build.command even under --no-bundle) and writes the deployment
-      # configuration from its allowlisted keys. Every wrangler call below uses only that file.
+      # site configuration from its allowlisted keys. Data and backup use their own configs.
       - name: Prepare reviewed production data configuration
         id: data_config
         env:
