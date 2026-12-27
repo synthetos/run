@@ -204,3 +204,17 @@ it('lets a stale tab download its own work without marking the browser library b
   expect(setItem).not.toHaveBeenCalled();
   expect(text(backup())).toContain('Only this tab was exported.');
 });
+
+it('keeps whole-file consent tied to the reviewed file when a pending preview finishes', async () => {
+  const { currentFile } = await import('../src/workspace/fileBridge.ts');
+  const original = currentFile.peek();
+  try {
+    currentFile.value = { name: 'reviewed.nc', bytes: new TextEncoder().encode('G0 X1') };
+    openReport({ origin: 'line', kind: 'question', line: 1 });
+    fire(one(report(), byAttr('data-report', 'scope-whole')), 'onChange');
+    fire(action(report(), 'consent-whole'));
+    currentFile.value = { name: 'other.nc', bytes: new TextEncoder().encode('G0 X2') };
+    expect(text(one(report(), byAttr('data-report', 'file-name')))).toBe('reviewed.nc');
+    expect(one(report(), byAttr('data-report', 'scope-whole')).props['checked']).toBe(true);
+  } finally { currentFile.value = original; }
+});
