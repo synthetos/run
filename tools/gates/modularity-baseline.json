@@ -534,10 +534,6 @@
     "packages/protocol/test/probe.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('buildProbeResult')[1]#1": 137
     },
-    "packages/safety/src/allowMatrix.ts": {
-      "complexity $/FunctionDeclaration:allowed#1": 37,
-      "max-lines $file": 458
-    },
     "packages/safety/src/axisModeFacts.ts": {
       "max-params $/FunctionDeclaration:factFor#1": 5
     },
