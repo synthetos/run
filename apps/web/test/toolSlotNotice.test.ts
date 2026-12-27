@@ -84,3 +84,28 @@ it('keeps equal-time tool assignments stable through acknowledgement and reload'
   f.cache.records.reverse();
   expect(assigned()).toBe(first);
 });
+
+it('keeps an overflow conflict in the account queue, outside the numbered table, with a warning', async () => {
+  const { resolveConflict } = await import('../src/workspace/cloud/queueConflict.ts');
+  const f = fixture();
+  f.cache.records = Array.from({ length: 993 }, (_, i) => rec({
+    ...f.earlier, id: 'tool.' + i, firmwareSlot: { t: i + 7, lengthOffset: 0 },
+  }));
+  enqueue(f.cache, 'tool', 'tool.7', { ...f.earlier, id: 'tool.7', name: 'My edit' });
+  await resolveConflict(f.cache, f.cache.pending[0]!, f.cache.records[7]!);
+  const notices = f.show();
+  expect(f.rows()).toHaveLength(999);
+  expect(Math.max(...f.rows().map(e => e.number))).toBe(999);
+  expect(notices).toEqual(['My edit (from this browser) — No free tool number (T1–T999). Free one to use this tool.']);
+  expect(f.cache.pending[0]?.content).toMatchObject({ name: 'My edit (from this browser)' });
+  const pending = f.cache.pending[0]!;
+  expect(pending.content).not.toHaveProperty('firmwareSlot');
+  const { accept } = await import('../src/workspace/cloud/queueWrites.ts');
+  accept(f.cache, pending, rec({ ...tool, id: pending.id, name: 'My edit (from this browser)' }));
+  expect(f.show()).toEqual(notices);
+  expect(f.cache.records.some(row => row.id === pending.id)).toBe(true);
+  expect(f.rows().some(row => row.tool.id === pending.id)).toBe(false);
+  f.cache.records = f.cache.records.filter(row => row.id !== 'tool.7');
+  expect(f.show()).toEqual([]);
+  expect(f.rows().find(row => row.tool.id === pending.id)?.number).toBe(14);
+});

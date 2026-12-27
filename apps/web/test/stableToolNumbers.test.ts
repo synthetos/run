@@ -55,3 +55,19 @@ it('keeps every original number through backup import and repeated import', () =
   expect(next.tools.at(-1)?.number).toBe(9);
   expect(previewLibrary(json, next).next.tools).toEqual(next.tools);
 });
+
+it('keeps the stored order on acknowledgement, conflict and cache reload', async () => {
+  const { accept } = await import('../src/workspace/cloud/queueWrites.ts');
+  for (const conflict of [false, true]) {
+    const cache = fixture();
+    const ids = cache.records.map(row => row.id);
+    enqueue(cache, 'tool', source.id, { ...source, notes: 'New notes' });
+    const saved = rec({ ...source, notes: conflict ? 'Other' : 'New notes' }, 2);
+    if (conflict) await resolveConflict(cache, cache.pending[0]!, saved);
+    else accept(cache, cache.pending[0]!, saved);
+    expect(cache.records.map(row => row.id)).toEqual(ids);
+    const storage = memory();
+    await saveCache(storage, 'u', cache);
+    expect(readCache(storage, 'u').records.map(row => row.id)).toEqual(ids);
+  }
+});

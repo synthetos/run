@@ -2,7 +2,7 @@ import type { SeedTool } from '../librarySeed.ts';
 import { toolDisplayName } from '../tools/displayName.ts';
 import type { StoredBinding } from '../storage.ts';
 import { canonical, type CloudCache } from './cloudCache.ts';
-import { fromRecords, toRecords, type LibraryRecord } from './libraryRecords.ts';
+import { accountTools, fromRecords, toRecords, type LibraryRecord } from './libraryRecords.ts';
 import { refusal, validContent } from './recordReaders.ts';
 import { enqueue, visibleRecords } from './syncQueue.ts';
 
@@ -18,10 +18,16 @@ export function showBindings(bindings: readonly StoredBinding[], cache: CloudCac
   const notices: string[] = [];
   const records = visibleRecords(cache);
   for (const b of bindings) {
-    const rows = fromRecords(b.name, records, b.name === 'machines' ? machineLocals(b, cache) : []);
+    if (b.name !== 'tools.v2') {
+      b.show(fromRecords(b.name, records, b.name === 'machines' ? machineLocals(b, cache) : []));
+      continue;
+    }
+    const { rows, unassigned } = accountTools(records);
     b.show(rows);
-    if (b.name !== 'tools.v2') continue;
-    for (const { number, tool } of rows as readonly SeedTool[]) {
+    for (const tool of unassigned) {
+      notices.push(`${toolDisplayName(tool)} — No free tool number (T1–T999). Free one to use this tool.`);
+    }
+    for (const { number, tool } of rows) {
       const requested = tool.firmwareSlot?.t;
       if (requested && number !== requested) notices.push(`${toolDisplayName(tool)} now uses T${number} in this browser. T${requested} was already taken.`);
     }

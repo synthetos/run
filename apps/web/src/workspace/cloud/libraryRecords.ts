@@ -45,6 +45,10 @@ export function fromRecords(name: string, records: readonly LibraryRecord[], loc
   const materials = records.filter(r => r.kind === 'material').map(r => r.content as Material);
   if (name === 'materials.v2') return materials.map(materialFork).filter(fork => fork !== null);
   if (name === 'materials.own.v1') return materials.filter(material => materialFork(material) === null);
+  return accountTools(records).rows;
+}
+
+export function accountTools(records: readonly LibraryRecord[]) {
   // Store SKU stays browser-only; a later slice can carry it once the record schema allows it.
   // Revisions count edits per record. Only the first revision time orders
   // different records.
@@ -56,13 +60,20 @@ export function fromRecords(name: string, records: readonly LibraryRecord[], loc
   const reserved = new Set(entries.map(e => e.number));
   const used = new Set(starters.map(e => e.number));
   let free = 1;
-  return [...entries.map(entry => {
+  const rows: SeedTool[] = [];
+  const unassigned: Tool[] = [];
+  for (const entry of entries) {
     let number = entry.number;
     if (number < 1 || used.has(number)) {
       while (reserved.has(free) || used.has(free)) free++;
+      if (free > 999) {
+        unassigned.push(entry.tool);
+        continue;
+      }
       number = free++;
     }
     used.add(number);
-    return { ...entry, number };
-  }), ...starters];
+    rows.push({ ...entry, number });
+  }
+  return { rows: [...rows, ...starters], unassigned };
 }
