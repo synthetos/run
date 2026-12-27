@@ -148,3 +148,8 @@ describe('W4: the STALE banner', () => {
     expect(expand(h(OverlayBanners, { snapshot: { overlays: ['READ_ONLY'], stale: null }, staleElapsedMs: 0 }))).toEqual([]);
   });
 });
+
+it('keeps the alarm active when LOST follows other overlays', () => {
+  expect(alarmWanted({ overlays: ['READ_ONLY', 'STALE', 'LOST'] })).toBe(true);
+  expect(alarmWanted({ overlays: ['READ_ONLY', 'STALE'] })).toBe(false);
+});
