@@ -66,7 +66,7 @@ function frameFor(m: ToolDrawingModel): Frame {
   return { s, x: (x) => cx + x * s, y: (y) => base - y * s };
 }
 
-function DimLine({ d, f, m, unit, arrow, active, warn, onPick, onHover }: { readonly d: Dimension; readonly arrow: string; readonly f: Frame; readonly m: ToolDrawingModel; readonly unit: ToolUnit; readonly active: boolean; readonly warn: boolean; readonly onPick?: (key: DimKey) => void; readonly onHover?: (key: DimKey | null) => void }): ComponentChild {
+function dimensionGeometry(d: Dimension, f: Frame, m: ToolDrawingModel, arrow: string) {
   const maxX = f.x(Math.max(m.radius, m.shankRadius));
   const minX = f.x(-Math.max(m.radius, m.shankRadius));
   const parts: ComponentChild[] = [];
@@ -88,6 +88,11 @@ function DimLine({ d, f, m, unit, arrow, active, warn, onPick, onHover }: { read
     const tx = d.key === 'stickout' ? lane + 11 : lane - 5;
     label = h('text', { x: tx, y: (y0 + y1) / 2, 'text-anchor': 'middle', transform: `rotate(-90 ${tx} ${(y0 + y1) / 2})` }, d.label);
   }
+  return { parts, label };
+}
+
+function DimLine({ d, f, m, unit, arrow, active, warn, onPick, onHover }: { readonly d: Dimension; readonly arrow: string; readonly f: Frame; readonly m: ToolDrawingModel; readonly unit: ToolUnit; readonly active: boolean; readonly warn: boolean; readonly onPick?: (key: DimKey) => void; readonly onHover?: (key: DimKey | null) => void }): ComponentChild {
+  const { parts, label } = dimensionGeometry(d, f, m, arrow);
   const meaning = TOOL_FIELD_MEANING[d.key] ?? '';
   return h(
     'g',
