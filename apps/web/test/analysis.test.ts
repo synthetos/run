@@ -280,3 +280,9 @@ describe('performance', () => {
     expect(Math.min(...times)).toBeLessThan(1500);
   });
 });
+
+it('a rapid-only program has no dense cutting regions in either preview mode', () => {
+  for (const mode of ['lite', 'full'] as const) {
+    expect(preview('G21 G90\nG0 X1\nG0 X2\nM30\n', mode).analysis.density.regions).toEqual([]);
+  }
+});
