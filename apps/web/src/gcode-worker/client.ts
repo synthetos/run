@@ -44,16 +44,18 @@ interface Pending {
  * background task alone can start before Chromium dispatches queued key events.
  * A hidden tab may never paint, including one hidden after we requested a frame. */
 function afterInputFrame(large: boolean, deliver: () => void): void {
-  const post = (): void => {
-    if (typeof globalThis.scheduler?.postTask === 'function') void scheduler.postTask(deliver, { priority: 'background' });
-    else setTimeout(deliver, 0);
-  };
+  // A normal task yields to queued input without depending on an idle
+  // background queue while machine status messages continue to arrive.
+  const post = (): void => { setTimeout(deliver, 0); };
   if (!large || typeof requestAnimationFrame !== 'function' || document.hidden) return post();
   // The first callback can be in the current frame. Wait across a paint, as
   // the renderer does before refinement, then schedule outside the frame.
   let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(resume); });
+  // Visibility and frame delivery can diverge (for example an occluded window).
+  const fallback = setTimeout(resume, 250);
   document.addEventListener('visibilitychange', resume, { once: true });
   function resume(): void {
+    clearTimeout(fallback);
     document.removeEventListener('visibilitychange', resume);
     cancelAnimationFrame(frame);
     post();
