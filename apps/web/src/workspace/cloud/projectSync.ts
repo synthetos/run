@@ -128,6 +128,7 @@ async function cleanupFiles(options: ProjectSyncOptions, active: () => boolean, 
 function downloadMessage(error: unknown): string {
   if (error instanceof FilesError) {
     if (error.status === 401) return 'Your sign-in expired. Sign in again and reopen the project.';
+    if (error.status === 503) return 'Account sync is unavailable. Reopen the project when the service returns.';
     if (error.status === 404) return 'A project file is missing from your account. Open the project on the original device to sync it again.';
     if (error.status === 422) return 'The download did not match the project record. Open the project again to retry.';
   }
