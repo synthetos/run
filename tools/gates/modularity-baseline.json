@@ -188,10 +188,6 @@
     "apps/web/src/workspace/cuttingQuestions.ts": {
       "complexity $/FunctionDeclaration:machineQuestion#1": 23
     },
-    "apps/web/src/workspace/dock/tabs/liveJobTab.ts": {
-      "complexity $/FunctionDeclaration:LivePane#1": 62,
-      "max-lines-per-function $/FunctionDeclaration:LivePane#1": 87
-    },
     "apps/web/src/workspace/fileBridge.ts": {
       "complexity $/FunctionDeclaration:resolveJob#1": 47,
       "complexity $/FunctionDeclaration:saveDraftToProject#1": 20
