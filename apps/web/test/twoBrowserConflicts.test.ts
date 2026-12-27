@@ -19,7 +19,8 @@ it('reserves original and starter numbers before allocating a conflicting tool c
   const original = { ...tool, firmwareSlot: { t: 7, lengthOffset: 1.25 } };
   cache.records.push(record('tool', original));
   enqueue(cache, 'tool', tool.id, { ...original, name: 'Bravo' });
-  vi.mocked(client.put).mockRejectedValueOnce(new RecordsError(409, record('tool', { ...original, name: 'Alpha' }, 2)));
+  const winner = { ...original, name: 'Alpha' };
+  vi.mocked(client.put).mockRejectedValueOnce(new RecordsError(409, record('tool', winner, 2)));
   expect(await drain()).toBe('saved');
   const entries = fromRecords('tools.v2', visibleRecords(cache)) as typeof SEED_TOOLS;
   expect(personalTools(entries).map(e => [e.tool.name, e.number])).toEqual([['Alpha', 7], ['Bravo (from this browser)', 8]]);
@@ -29,7 +30,8 @@ it('reserves original and starter numbers before allocating a conflicting tool c
 
 it('explains a rejected stale deletion without claiming a copy exists', async () => {
   const { cache, client, notice, drain } = fixture();
-  const newer = record('project', { ...project(), name: 'Newer' }, 2);
+  const renamed = { ...project(), name: 'Newer' };
+  const newer = record('project', renamed, 2);
   cache.records.push(record('project', project()));
   enqueue(cache, 'project', project().id, null);
   vi.mocked(client.archive).mockRejectedValueOnce(new RecordsError(409, newer));
