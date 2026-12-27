@@ -89,6 +89,48 @@ async function hub(server: Served, confirmBackup?: (file: import('../src/live/ba
   return { hub: h, flashes, phases, release };
 }
 
+function imageValidationCases(): void {
+  it('a body with another hash (same size) is refused with the local-copy hint; nothing is handed back', async () => {
+    const tampered = new Uint8Array(IMAGE);
+    tampered[100] = tampered[100] === 0x30 ? 0x31 : 0x30;
+    const { hub: h, release } = await hub(served({ [PATH]: tampered }));
+    const got = await h.actions.downloadRelease(release);
+    expect(got).toEqual({ ok: false, message: expect.stringMatching(/SHA-256 is not the one the GitHub release list names.*Use a local copy/s) });
+    expect(h.view().download).toMatchObject({ phase: 'failed', message: expect.stringContaining('SHA-256') });
+  });
+
+  it('not served (404), too long, and a failed fetch each say so and offer the local copy', async () => {
+    const missing = await hub(served({}));
+    expect(await missing.hub.actions.downloadRelease(missing.release)).toEqual({ ok: false, message: expect.stringMatching(/not served by this site \(GitHub Releases did not answer.*Use a local copy/s) });
+    vi.unstubAllGlobals();
+    vi.stubGlobal('location', { origin: 'http://localhost:8793' });
+    vi.stubGlobal('indexedDB', undefined);
+    const longer = new Uint8Array(IMAGE.length + 1);
+    longer.set(IMAGE);
+    const tooLong = await hub(served({ [PATH]: longer }));
+    expect(await tooLong.hub.actions.downloadRelease(tooLong.release)).toEqual({ ok: false, message: expect.stringMatching(/longer than the 334978 bytes/) });
+    vi.unstubAllGlobals();
+    vi.stubGlobal('location', { origin: 'http://localhost:8793' });
+    vi.stubGlobal('indexedDB', undefined);
+    const down = await hub(served({ [PATH]: 502 }));
+    expect(await down.hub.actions.downloadRelease(down.release)).toEqual({ ok: false, message: expect.stringContaining('not served by this site') });
+  });
+
+  it('a local copy is checked the same way; the flash starts only with a checked image, and a tampered one is refused before the worker', async () => {
+    const { hub: h, flashes, release } = await hub(served({}));
+    const text = IMAGE.toString('latin1');
+    const local = await h.actions.checkLocalCopy(release, text);
+    expect(local.ok).toBe(true);
+    if (!local.ok) return;
+    expect(local.image.from).toBe('local');
+    const wrong = await h.actions.checkLocalCopy(release, `${text}\n`);
+    expect(wrong).toEqual({ ok: false, message: expect.stringContaining('334979 bytes, not the 334978') });
+    // Flashing a checked image whose text was altered since: refused by the hub's own re-check, never sent to the worker.
+    expect(await h.actions.updateRelease({ ...local.image, hex: text.replace(':10', ':11') })).toMatch(/SHA-256/);
+    expect(flashes).toEqual([]);
+  });
+}
+
 describe('firmware hub: downloading a listed release (OD-10)', () => {
   beforeEach(() => {
     // The bench origin: the hub verifies the committed list for staging (approvalEnvironment).
@@ -106,10 +148,11 @@ describe('firmware hub: downloading a listed release (OD-10)', () => {
   it('the open page waits for the backup decision, and cancellation never reaches boot entry', async () => {
     for (const proceed of [false, true]) {
       let answer: ((value: boolean) => void) | undefined;
-      const { hub: h, flashes, release } = await hub(served(), async file => {
+      const decide = async (file: unknown): Promise<boolean> => {
         expect(file).toBeNull();
-        return new Promise(resolve => { answer = resolve; });
-      });
+        return new Promise<boolean>(resolve => { answer = resolve; });
+      };
+      const { hub: h, flashes, release } = await hub(served(), decide);
       const got = await h.actions.downloadRelease(release); if (!got.ok) throw new Error(got.message);
       h.onSnapshot({ snapshot: { base: 'NOT_CONNECTED', identity: null, epoch: 1 }, flash: { id: 1, phase: 'failed', boardId: null, board: { id: null, hv: 8, fb: null, fv: null }, bootloader: { startAllowed: true } } } as unknown as SnapshotMessage, false, 0);
       const pending = h.actions.updateRelease(got.image);
@@ -161,45 +204,7 @@ describe('firmware hub: downloading a listed release (OD-10)', () => {
     expect(h.view().download).toMatchObject({ file: 'tinyg-440.21.hex', phase: 'ready', received: IMAGE.length, total: IMAGE.length, message: null });
   });
 
-  it('a body with another hash (same size) is refused with the local-copy hint; nothing is handed back', async () => {
-    const tampered = new Uint8Array(IMAGE);
-    tampered[100] = tampered[100] === 0x30 ? 0x31 : 0x30;
-    const { hub: h, release } = await hub(served({ [PATH]: tampered }));
-    const got = await h.actions.downloadRelease(release);
-    expect(got).toEqual({ ok: false, message: expect.stringMatching(/SHA-256 is not the one the GitHub release list names.*Use a local copy/s) });
-    expect(h.view().download).toMatchObject({ phase: 'failed', message: expect.stringContaining('SHA-256') });
-  });
-
-  it('not served (404), too long, and a failed fetch each say so and offer the local copy', async () => {
-    const missing = await hub(served({}));
-    expect(await missing.hub.actions.downloadRelease(missing.release)).toEqual({ ok: false, message: expect.stringMatching(/not served by this site \(GitHub Releases did not answer.*Use a local copy/s) });
-    vi.unstubAllGlobals();
-    vi.stubGlobal('location', { origin: 'http://localhost:8793' });
-    vi.stubGlobal('indexedDB', undefined);
-    const longer = new Uint8Array(IMAGE.length + 1);
-    longer.set(IMAGE);
-    const tooLong = await hub(served({ [PATH]: longer }));
-    expect(await tooLong.hub.actions.downloadRelease(tooLong.release)).toEqual({ ok: false, message: expect.stringMatching(/longer than the 334978 bytes/) });
-    vi.unstubAllGlobals();
-    vi.stubGlobal('location', { origin: 'http://localhost:8793' });
-    vi.stubGlobal('indexedDB', undefined);
-    const down = await hub(served({ [PATH]: 502 }));
-    expect(await down.hub.actions.downloadRelease(down.release)).toEqual({ ok: false, message: expect.stringContaining('not served by this site') });
-  });
-
-  it('a local copy is checked the same way; the flash starts only with a checked image, and a tampered one is refused before the worker', async () => {
-    const { hub: h, flashes, release } = await hub(served({}));
-    const text = IMAGE.toString('latin1');
-    const local = await h.actions.checkLocalCopy(release, text);
-    expect(local.ok).toBe(true);
-    if (!local.ok) return;
-    expect(local.image.from).toBe('local');
-    const wrong = await h.actions.checkLocalCopy(release, `${text}\n`);
-    expect(wrong).toEqual({ ok: false, message: expect.stringContaining('334979 bytes, not the 334978') });
-    // Flashing a checked image whose text was altered since: refused by the hub's own re-check, never sent to the worker.
-    expect(await h.actions.updateRelease({ ...local.image, hex: text.replace(':10', ':11') })).toMatch(/SHA-256/);
-    expect(flashes).toEqual([]);
-  });
+  imageValidationCases();
 });
 
 describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
