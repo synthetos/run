@@ -550,9 +550,6 @@
     "packages/safety/src/strings.ts": {
       "max-lines $file": 622
     },
-    "packages/safety/src/typedLine.ts": {
-      "complexity $/FunctionDeclaration:parseTypedLine#1": 41
-    },
     "packages/safety/test/allowMatrix.test.ts": {
       "max-depth $/FunctionDeclaration:cells#1": 5,
       "max-lines-per-function $/ArrowFunctionExpression:describe('T-S62 and the normative rule (SAFETY §4.1)')[1]#1": 98,
