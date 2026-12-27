@@ -272,10 +272,6 @@
     "packages/advisor/src/planner/simulate.ts": {
       "complexity $/FunctionDeclaration:simulate#1": 18
     },
-    "packages/advisor/src/planner/trapezoid.ts": {
-      "complexity $/FunctionDeclaration:calculateTrapezoid#1": 27,
-      "max-lines-per-function $/FunctionDeclaration:calculateTrapezoid#1": 106
-    },
     "packages/advisor/test/engine.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('GuardedEngine: whatever an engine returns is refused or bounded')[1]#1": 151
     },
