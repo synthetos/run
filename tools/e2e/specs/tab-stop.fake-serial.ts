@@ -177,6 +177,6 @@ test('Escape before the page observes its machine lock pauses by broadcast alone
   expect(trace.broadcastAck).not.toBeNull();
   expect(trace.writes).toHaveLength(1);
   expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
-  expect(trace.writes[0]).toBeLessThan(5000);
+  expect(trace.writes[0]).toBeLessThan(100);
   await expectOwnPause(page, worker, BOARD);
 });
