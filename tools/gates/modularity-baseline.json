@@ -181,10 +181,6 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
       "max-lines-per-function $/ArrowFunctionExpression:describe('advisory gate (H27, T-S31, T-S75)')[1]#1": 88
     },
-    "apps/web/test/projects.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('the project store (IndexedDB through the storage module; in memory here)')[1]#1/ArrowFunctionExpression:it('re-encodes images (never storing the original), makes the first the cover, and refuses images over 10 MB')[1]#1": 17,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the project store (IndexedDB through the storage module; in memory here)')[1]#1": 115
-    },
     "apps/web/test/settingsWrite.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the apply sequencer')[1]#1": 81
     },
