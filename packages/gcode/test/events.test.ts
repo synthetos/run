@@ -146,3 +146,12 @@ describe('a tape that outgrows its first buffers', () => {
     }
   });
 });
+
+it('retains exact stop, inherited feed and displacement through a rapid then an arc', () => {
+  const t = tape('G21 G90 G17\nG61.1\nG1 X10 F600\nG0 X20\nG2 X30 Y10 I0 J10');
+  const indexes = moves(t);
+  expect(indexes.map(i => t.kinds[i])).toEqual([EVENT.LINE, EVENT.LINE, EVENT.ARC]);
+  expect(indexes.map(i => t.feed[i])).toEqual([600, NaN, 600]);
+  expect(indexes.map(i => (t.flags[i] as number) & EVENT_FLAG.EXACT_STOP)).toEqual(Array(3).fill(EVENT_FLAG.EXACT_STOP));
+  expect(indexes.map(i => Array.from(t.delta.slice(i * 3, i * 3 + 3)))).toEqual([[10, 0, 0], [10, 0, 0], [10, 10, 0]]);
+});
