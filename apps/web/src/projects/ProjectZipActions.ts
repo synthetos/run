@@ -1,9 +1,10 @@
+import { backupScope, recordExport } from '../workspace/backupHistory.ts';
 import { exportProjects, importProjects } from './zip/projects.ts';
 import { h, type ComponentChild } from 'preact';
 import { useRef } from 'preact/hooks';
 import { projectDownload } from '../workspace/cloud/projectSyncState.ts';
 import { isActiveProjectStore, publishProjects } from './browserStore.ts';
-import type { Project } from './store.ts';
+import type { Project, ProjectStore } from './store.ts';
 import { exportProjectZip } from './zip/export.ts';
 import { useZipAction } from './useZipAction.ts';
 
@@ -46,16 +47,20 @@ export function ImportProject({ onImported, disabled }: { onImported(id: string)
     } }), h(Notice, action));
 }
 
+export async function downloadAllProjects(store: ProjectStore, progress: (message: string) => void): Promise<string> {
+  const scope = backupScope.peek();
+  progress('Preparing all projects…');
+  const blob = await exportProjects(store, { progress, download: projectDownload.open, active: () => isActiveProjectStore(store) });
+  if (!isActiveProjectStore(store)) throw new Error('The account changed. Download again.');
+  saveZip(blob, 'run-projects-' + new Date().toISOString().slice(0, 10));
+  recordExport('projects', scope);
+  return 'Projects ZIP ready.';
+}
+
 export function AllProjectsZip({ disabled, empty }: { disabled: boolean; empty: boolean }): ComponentChild {
   const input = useRef<HTMLInputElement>(null);
   const action = useZipAction();
-  const download = () => action.run(async (store, progress) => {
-    progress('Preparing all projects…');
-    const blob = await exportProjects(store, { progress, download: projectDownload.open, active: () => isActiveProjectStore(store) });
-    if (!isActiveProjectStore(store)) throw new Error('The account changed. Download again.');
-    saveZip(blob, 'run-projects-' + new Date().toISOString().slice(0, 10));
-    return 'Projects ZIP ready.';
-  });
+  const download = () => action.run(downloadAllProjects);
   const load = (file: File) => action.run(async (store, progress) => {
     progress('Checking projects…');
     try {
