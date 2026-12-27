@@ -8,7 +8,10 @@ import { LOCAL_STORAGE_NOTE, supportsAccountSync } from '../workspace/cloud/sync
 import { h, type ComponentChild } from 'preact';
 import { GitHubMark } from '../brand/GitHubMark.ts';
 import { RunWordmark } from '../brand/RunWordmark.ts';
-import { accountState, signInHref } from '../live/account.ts';
+import { signal } from '@preact/signals';
+import type { WorkspaceModel } from '../workspace/model.ts';
+import { liveNow } from '../workspace/liveNow.ts';
+import { accountState, signInHref, signOut } from '../live/account.ts';
 import { Icon } from '../workspace/icons.ts';
 import { gateState, hostedOrigin, type GateKind } from './gateState.ts';
 import { OVERVIEW_HREF } from './links.ts';
@@ -23,6 +26,27 @@ export const GATE_DOWN = 'Run could not check your sign-in. Check your connectio
 
 /** Stable identity: Preact then calls it on mount and unmount only, never on a parent's re-render. */
 export const focusOnMount = (el: HTMLElement | null): void => { el?.focus(); };
+
+const clearing = signal(false);
+
+function outageBody(model: WorkspaceModel | null, message?: string | null): ComponentChild[] {
+  const live = (): boolean => liveNow(model);
+  const blocked = (): boolean => clearing.value || live();
+  const clear = async (): Promise<void> => {
+    if (blocked()) return;
+    clearing.value = true;
+    try { await signOut(live); } finally { clearing.value = false; }
+  };
+  return [
+    h(RunWordmark, { height: 44, label: 'run' }),
+    h('h2', { id: 'gate-title' }, 'Accounts is unavailable'),
+    h('p', { class: 'gate-text', role: 'alert' }, message ?? GATE_DOWN),
+    h('button', { type: 'button', class: 'primary gate-button', disabled: blocked(), ref: focusOnMount,
+      onClick: () => { if (!blocked()) location.reload(); } }, 'Retry'),
+    h('button', { type: 'button', 'data-action': 'sign-out', disabled: blocked(), onClick: clear }, 'Sign out of Run'),
+    live() ? h('p', { class: 'gate-fine' }, 'Disconnect the machine first.') : null,
+  ];
+}
 
 function gateBody(kind: GateKind, href: string, message?: string | null): ComponentChild[] {
   const offered = kind === 'sign-in' || kind === 'unavailable';
@@ -42,7 +66,7 @@ function gateBody(kind: GateKind, href: string, message?: string | null): Compon
 }
 
 /** Pure: null when open, the scrim alone while checking, the scrim and the dialog for the locked kinds. */
-export function SignInGateView(p: { readonly kind: GateKind; readonly href: string; readonly message?: string | null }): ComponentChild {
+export function SignInGateView(p: { readonly kind: GateKind; readonly href: string; readonly message?: string | null; readonly outageModel?: WorkspaceModel | null }): ComponentChild {
   if (p.kind === 'open') return null;
   const scrim = h('div', { class: 'gate-scrim', 'aria-hidden': 'true' });
   if (p.kind === 'checking') return scrim;
@@ -53,7 +77,7 @@ export function SignInGateView(p: { readonly kind: GateKind; readonly href: stri
     h(
       'div',
       { class: 'gate', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gate-title', 'data-gate': p.kind, tabindex: -1 },
-      h('div', { class: 'dialog gate-dialog' }, ...gateBody(p.kind, p.href, p.message)),
+      h('div', { class: 'dialog gate-dialog' }, ...(p.kind === 'unavailable' && p.outageModel !== undefined ? outageBody(p.outageModel, p.message) : gateBody(p.kind, p.href, p.message))),
     ),
   );
 }
@@ -63,6 +87,6 @@ export function pageGate(): GateKind {
   return gateState(accountState.value, typeof location === 'undefined' ? false : hostedOrigin(location.origin));
 }
 
-export function SignInGate(): ComponentChild {
-  return SignInGateView({ kind: pageGate(), message: accountState.value.message, href: signInHref(typeof location === 'undefined' ? '/' : location.pathname) });
+export function SignInGate({ model = null }: { model?: WorkspaceModel | null } = {}): ComponentChild {
+  return SignInGateView({ kind: pageGate(), ...(accountState.value.signIn ? { outageModel: model } : {}), message: accountState.value.message, href: signInHref(typeof location === 'undefined' ? '/' : location.pathname) });
 }

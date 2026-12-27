@@ -30,6 +30,7 @@ export async function fetchAccount(fetchFn: FetchLike = (i, o) => fetch(i, o)): 
     if (response.status !== 200) return { signedIn: null, signIn: false, failed: true };
     const body = (await response.json()) as Partial<SessionBody> | null;
     const signIn = body?.signIn === true;
+    if (body?.unavailable === true) return { signedIn: null, signIn, failed: true };
     const account = body?.account;
     if (account !== null && typeof account === 'object' && typeof account.subject === 'string' && account.subject.length > 0) {
       return { signedIn: { subject: account.subject, canConnect: account.canConnect === true, display: typeof account.display === 'string' ? account.display.slice(0, 64) : 'your Synthetos account' }, signIn, failed: false };
