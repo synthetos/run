@@ -243,3 +243,9 @@ describe('the description renders plain text with simple formatting, safely', ()
     expect(html).toContain('[bad](javascript:alert(1))');
   });
 });
+
+it('classifies multi-dot project files by the final extension', () => {
+  expect(classify('part.NC.pdf')).toBe('other');
+  expect(classify('part.pdf.NC')).toBe('gcode');
+  expect(classify('plate.rev2.DXF')).toBe('drawing');
+});
