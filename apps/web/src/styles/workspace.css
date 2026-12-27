@@ -905,6 +905,13 @@ body { background-image: none; }
 .account { position: relative; }
 .account .avatar svg { width: 16px; height: 16px; }
 .account-menu { top: 46px; right: 0; }
+.account-menu.below-strip {
+  position: fixed;
+  top: var(--strip-bottom, 142px);
+  right: 6px;
+  max-height: calc(100vh - var(--strip-bottom, 142px));
+  overflow: auto;
+}
 .sync-badge[data-sync="local"] { background: var(--field); }
 
 /* Machine strip */
