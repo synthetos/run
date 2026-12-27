@@ -709,16 +709,6 @@
     "packages/testkit/src/firmware/motion.ts": {
       "max-methods $/ClassDeclaration:Motion#1": 25
     },
-    "packages/testkit/src/firmware/tg440.ts": {
-      "complexity $/ClassDeclaration:TinyG440Model#1/FunctionExpression:execute#1": 73,
-      "complexity $/ClassDeclaration:TinyG440Model#1/FunctionExpression:feedholdSequencing#1": 17,
-      "complexity $/ClassDeclaration:TinyG440Model#1/FunctionExpression:get#1": 17,
-      "complexity $/ClassDeclaration:TinyG440Model#1/FunctionExpression:set#1": 22,
-      "complexity $/ClassDeclaration:TinyG440Model#1/FunctionExpression:value#1": 35,
-      "max-lines $file": 953,
-      "max-lines-per-function $/ClassDeclaration:TinyG440Model#1/FunctionExpression:execute#1": 112,
-      "max-methods $/ClassDeclaration:TinyG440Model#1": 56
-    },
     "packages/testkit/src/firmware/xboot.ts": {
       "complexity $/ClassDeclaration:XbootModel#1/FunctionExpression:finish#1": 24,
       "max-methods $/ClassDeclaration:XbootModel#1": 17
