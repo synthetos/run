@@ -155,6 +155,9 @@ describe('forks', () => {
     expect(editFork(fork, AL, 'purchase', [{ vendor: 'x', url: 'javascript:alert(1)', kind: 'link' }]).ok).toBe(false);
   });
 
+});
+
+describe('changing the parent of a fork', () => {
   it('revertField hands a field back to the parent', () => {
     let fork = value(forkRecord('material', AL, 'mine.al')) as MaterialFork;
     fork = value(editFork(fork, AL, 'physical.kc', userValue(900))) as MaterialFork;
@@ -210,6 +213,9 @@ describe('forks', () => {
     expect(readFork({ ...fork, forkOf: { id: AL.id } }).ok).toBe(false);
   });
 
+});
+
+describe('fork properties', () => {
   it('inherits every field it has not edited, for any set of edits (fast-check)', () => {
     const editable = ['name', 'grade', 'description', 'notes', 'coolant.reason', 'family'] as const;
     const edit = fc.record({
@@ -226,8 +232,10 @@ describe('forks', () => {
         const m = value(resolveFork(fork, AL)) as unknown as Record<string, unknown>;
         const parent = AL as unknown as Record<string, unknown>;
         for (const key of ['physical', 'cutting', 'behaviour', 'safety', 'stockForms', 'purchase']) expect(m[key]).toEqual(parent[key]);
+        const paths = new Set<string>();
+        for (const e of edits) paths.add(e.path);
         for (const path of editable) {
-          const edited = edits.some((e) => e.path === path);
+          const edited = paths.has(path);
           expect(isInherited(fork, path)).toBe(!edited);
           if (!edited && !path.includes('.')) expect(m[path]).toEqual(parent[path]);
         }

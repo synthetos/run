@@ -370,10 +370,6 @@
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:arc#1": 6,
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:line#1": 5
     },
-    "packages/library/test/fork.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('forks')[1]#1": 145,
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('forks')[1]#1/ArrowFunctionExpression:it('inherits every field it has not edited, for any set of edits (fast-check)')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:edits.some()[0]#1": 4
-    },
     "packages/machine/src/bootloaderLink.ts": {
       "max-classes-per-file $file": 2,
       "max-methods $/ClassDeclaration:BootloaderLink#1": 22
