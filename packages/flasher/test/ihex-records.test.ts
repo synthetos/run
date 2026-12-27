@@ -23,6 +23,8 @@ it.each([
 });
 
 it.each([
+  [[':0400010300000000F8'], 'bad-address-record', 'A malformed start address record.'],
+  [[':00000001'], 'bad-length', 'A record shorter than its header.'],
   [[segment, lastByte, linear, lastByte], 'overlap', 'Address 0x1ffff is given twice.'],
   [[':020000040003F7', ':0100000000FF'], 'boot-section', 'The image writes address 0x30000, inside the bootloader section (0x30000 and above). Run never writes the bootloader.'],
   [[':02000004FFFFFC', lastByte], 'out-of-range', "The image writes address 0xffffffff, beyond this board's flash."],
@@ -38,5 +40,11 @@ it.each([
   const text = [reset, ...lines, eof].join('\n');
   expect(parseIntelHex(text, X192A3)).toStrictEqual({
     ok: false, error: { code, message, line: lines.length + 1 },
+  });
+});
+
+it('reports a missing end before missing data', () => {
+  expect(parseIntelHex(':020000040000FA\n', X192A3)).toStrictEqual({
+    ok: false, error: { code: 'missing-end', message: 'The file has no end-of-file record: it may be cut short.' },
   });
 });

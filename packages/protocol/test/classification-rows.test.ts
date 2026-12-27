@@ -62,3 +62,19 @@ it.each([
   const upgradeOffer = dialect === TINYG_440 || dialect === TINYG_449_STOCK;
   expect(classify(probe(input), NO_APPROVED_BUILDS)).toStrictEqual({ dialect, mode: 'readOnly', reason, detail, upgradeOffer });
 });
+
+it('excludes fb 103 when no other g2 signal is present', () => {
+  const board = { ...probe(G2_EDGE('103')) };
+  delete board.hp;
+  delete board.fv;
+  expect(classify(board, NO_APPROVED_BUILDS).reason).toBe('conflict');
+});
+
+it.each([
+  ['wrong TinyG hardware', { ...probe(TG_440()), hp: 2 }, 'conflict'],
+  ['stock upper bound', { ...probe(STOCK_449()), fb: 450 }, 'conflict'],
+  ['wrong g2 banner', { ...probe(G2_EDGE()), banner: 'bare-sr' }, 'g2core-unknown-build'],
+  ['missing footer evidence', { ...probe(TG_440()), footers: [] }, 'conflict'],
+] as const)('checks %s before granting a dialect', (_, board, reason) => {
+  expect(classify(board, NO_APPROVED_BUILDS)).toMatchObject({ dialect: null, mode: 'readOnly', reason });
+});

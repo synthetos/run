@@ -14,20 +14,21 @@ const firmware = fc.option(fc.record({
   fb: fc.constantFrom(440.21, 101.06, 449.01), fv: fc.constantFrom(0.97, 0.99),
 }));
 const policy = fc.constantFrom('drain', 'hold-and-spindle-pause');
-const legacy = fc.tuple(binding, firmware, policy, fc.constantFrom('router', 'laser', 'plasma', 'custom'),
-  fc.constantFrom('relay', 'none', 'pwm', 'ssr'), fc.boolean()).map(([boundDevice, firmware, hostLossPolicy, type, kind, activeLow]) => ({
-    schemaVersion: 1, id: MACHINE_ID, name: 'Router', boundDevice, firmware,
-    machine: { type, axes: {}, spindle: { kind, activeLow }, hostLossPolicy },
+const legacy = fc.tuple(binding, firmware, fc.option(policy), fc.constantFrom('router', 'laser', 'plasma', 'custom'),
+  fc.constantFrom('relay', 'none', 'pwm', 'ssr'), fc.option(fc.boolean())).map(([boundDevice, firmware, hostLossPolicy, type, kind, activeLow]) => ({
+    schemaVersion: 1, id: MACHINE_ID, name: 'Router',
+    ...(boundDevice === null ? {} : { boundDevice }), ...(firmware === null ? {} : { firmware }),
+    machine: { type, axes: {}, spindle: { kind, ...(activeLow === null ? {} : { activeLow }) }, ...(hostLossPolicy === null ? {} : { hostLossPolicy }) },
   }));
 
-const axis = fc.record({
-  motors: fc.constantFrom([1], [2], [2, 3], [4]),
+const axis = (motor: number) => fc.record({
+  motors: fc.constant([motor]),
   homeEnd: fc.constantFrom('min', 'max', 'none'),
   travelMm: fc.option(fc.integer({ min: 1, max: 100000 })),
   drive: fc.constantFrom({ kind: 'screw', pitch: 5, starts: 1 }, { kind: 'belt', pitch: 2, teeth: 20 },
     { kind: 'rotary', ratio: 4 }, { kind: 'unknown' }),
 });
-const geometry = fc.tuple(legacy, fc.record({ x: axis, y: axis, z: axis }, { requiredKeys: ['x'] }))
+const geometry = fc.tuple(legacy, fc.record({ x: axis(1), y: axis(2), z: axis(3) }, { requiredKeys: ['x'] }))
   .map(([profile, axes]) => ({ ...profile, machine: { ...profile.machine, axes } }));
 
 const settings = fc.record({
@@ -36,8 +37,8 @@ const settings = fc.record({
   draft: fc.record({ xvm: fc.integer({ min: 0, max: 20000 }) }),
 });
 const facts = fc.array(fc.record({ key: fc.constantFrom('switch.xmin', 'dir.x.verified', 'switch.zmax') }), { maxLength: 10 });
-const metadata = fc.tuple(settings, facts, fc.constantFrom(null, 'abcdef1', 'bad sha'))
-  .map(([settings, facts, sha]) => ({ ...v1File(), facts, settings, createdWith: { sha } }));
+const metadata = fc.tuple(legacy, settings, facts, fc.constantFrom(null, 'abcdef1', 'bad sha'))
+  .map(([profile, settings, facts, sha]) => ({ ...profile, facts, settings, createdWith: { sha } }));
 
 const versions = fc.oneof(fc.jsonValue(), fc.tuple(fc.constantFrom(0, 1, 2, 3), fc.boolean())
   .map(([schemaVersion, current]) => ({ ...(current ? v2Router() : v1File()), schemaVersion })));

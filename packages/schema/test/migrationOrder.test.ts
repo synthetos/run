@@ -34,3 +34,13 @@ it('refuses the incompatible hold policy after dropping a mismatched g2 binding'
     firmware: { dialectId: 'tinyg-440', fb: 440.21 } });
   expect(result).toMatchObject({ ok: false, error: { code: 'InvalidProfile', message: 'The version 1 machine profile cannot be migrated.' } });
 });
+
+it('defaults a missing v1 host-loss policy to drain even for g2core', () => {
+  const result = readProfileValue({
+    ...legacy, machine: { type: 'router', spindle: { kind: 'relay' }, axes: {} },
+    firmware: { dialectId: 'g2core-edge', fb: 101.06 },
+  });
+  if (!result.ok) throw Error(result.error.message);
+  expect(result.profile.machine.hostLossPolicy).toBe('drain');
+  expect(result.notes).toEqual([expect.stringMatching(/^Homing order,/), expect.stringMatching(/^The settings/)]);
+});

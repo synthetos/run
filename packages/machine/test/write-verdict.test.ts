@@ -1,5 +1,8 @@
 /** Exact byte verdicts at the transport boundary, including overlaps between line grammars. */
 import { expect, it, vi } from 'vitest';
+import { PHASE_2_RELEASE } from '@synthetos/safety';
+import { checkWrite, initialState } from '../src/index.ts';
+import { Driver, EN_ANSWERS } from './sessionDriver.ts';
 import { BYTE } from '@synthetos/protocol';
 import { phase1WriteVerdict, type WriteContext, type WriteVerdict } from '../src/session/writePolicy.ts';
 
@@ -42,6 +45,7 @@ const rtOnly = refused(`${JSON.stringify(runtime)} is not a job rt line the sess
 const unreadable = (token: string) => refused(`"${token}" is not readable now (not on the probe list or the dialect's read allowlist)`);
 const probeOnly = (line: string) => refused(`${JSON.stringify(line)} is not the probe's own line in the step that sends it`);
 
+const invalidShape = (line: string) => refused(`not a single-token GET: ${JSON.stringify(line + '\n')}`);
 const lines: Case[] = [
   [boot, { jobLine: yes, settingWritable: yes }, bootOnly],
   [boot, { bootWritable: no }, bootOnly],
@@ -50,6 +54,8 @@ const lines: Case[] = [
   [mode, { settingWritable: yes }, refused('the line-mode setting is not written in this release')],
   [mode, { lineModeWritable: no }, refused(`${JSON.stringify(mode)} is not the line-mode step the session is making now`)],
   [mode, { lineModeWritable: l => l === mode }, { ok: true, kind: 'lineMode' }],
+  ['{"rt":{"fi":123}}', { jobRuntimeWritable: yes }, invalidShape('{"rt":{"fi":123}}')],
+  ['{"abcdefghi":null}', { readable: yes }, invalidShape('{"abcdefghi":null}')],
   [runtime, {}, rtOnly],
   [runtime, { jobRuntimeWritable: no }, rtOnly],
   [runtime, { jobRuntimeWritable: l => l === runtime }, { ok: true, kind: 'jobRuntime' }],
@@ -107,4 +113,30 @@ it('consults the job, GET and typed gates in order before falling back to motion
     .toEqual({ ok: true, kind: 'motion', lineKind: 'clear' });
   expect(jobLine).toHaveBeenCalledBefore(readable);
   expect(readable).toHaveBeenCalledBefore(typedLine);
+});
+
+function connected() {
+  const d = new Driver();
+  d.open();
+  d.answer(EN_ANSWERS);
+  return d.state;
+}
+
+it('reports a stopped typed move before the disconnected matrix denial', () => {
+  expect(checkWrite(initialState(), connected(), PHASE_2_RELEASE, text('G0 X1\n'), 'motion', 'typedMove'))
+    .toEqual({ kind: 'denied', reason: 'not written: the typed move was stopped or has ended' });
+});
+
+it('checks the matrix for a probe issuer on a kill but catches ended probe motion first', () => {
+  const before = connected();
+  const after = initialState();
+  expect(checkWrite(after, before, PHASE_2_RELEASE, text(probe + '\n'), 'motion', 'probeZ'))
+    .toEqual({ kind: 'denied', reason: 'not written: the probe was stopped or has ended' });
+  expect(checkWrite(after, before, PHASE_2_RELEASE, Uint8Array.of(BYTE.KILL), 'kill', 'probeZ'))
+    .toEqual({ kind: 'denied', reason: 'not written: the allow-matrix denies probeZ now (Only allowed while the machine is idle.)' });
+});
+
+it('uses jobRuntime as its own matrix intent without an issuer', () => {
+  expect(checkWrite(initialState(), connected(), PHASE_2_RELEASE, text(runtime + '\n'), 'jobRuntime'))
+    .toEqual({ kind: 'denied', reason: 'not written: the allow-matrix denies jobRuntime now (Not available in this release.)' });
 });

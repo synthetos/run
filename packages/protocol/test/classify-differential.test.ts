@@ -14,8 +14,14 @@ function probe(transcript: ProbeObservations): ProbeResult {
 }
 
 const en = probe(EN_450());
-const board = fc.constantFrom(en, probe(TG_440()), probe(STOCK_449()), probe(G2_EDGE()),
-  { ...en, fb: 450.04, spph: 'value' } as const, { ...en, fb: 450.05, spph: 'unrecognized' } as const);
+const incomplete = fc.tuple(fc.constantFrom(en, probe(G2_EDGE())), fc.subarray(['fb', 'hp', 'fv'], { minLength: 1 }))
+  .map(([source, keys]) => {
+    const copy = { ...source };
+    for (const key of keys) Reflect.deleteProperty(copy, key);
+    return copy;
+  });
+const board = fc.oneof(incomplete, fc.constantFrom(en, probe(TG_440()), probe(STOCK_449()), probe(G2_EDGE()),
+  { ...en, fb: 450.04, spph: 'value' } as const, { ...en, fb: 450.05, spph: 'unrecognized' } as const));
 const footer = fc.constantFrom<Footer>(
   { rev: 1, status: 0, field3: 12, raw: [1, 0, 12] },
   { rev: 1, status: 0, field3: 12, checksum: 23, raw: [1, 0, 12, 23] },
@@ -28,6 +34,7 @@ const variation: fc.Arbitrary<Partial<ProbeResult>> = fc.oneof(
   fc.record({ hp: fc.constantFrom(1, 2, 'ArduinoDue'), fv: fc.constantFrom(0.97, 0.98, 0.99) }),
   fc.record({ banner: fc.constantFrom('r-footer', 'bare-sr', 'none'), footerRev: fc.constantFrom(1, 2, 3) }),
   fc.record({ spph: fc.constantFrom('stubbed', 'unrecognized', 'value', 'other') }),
+  fc.constant({ footers: null } as unknown as Partial<ProbeResult>),
   fc.record({ footers: fc.array(footer, { maxLength: 4 }) }),
   fc.record({ conflicts: fc.array(fc.string({ maxLength: 20 }), { maxLength: 3 }) }),
   fc.record({ fbs: fc.constantFrom('build-hash', 'other-hash') }),

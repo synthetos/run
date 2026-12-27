@@ -37,12 +37,21 @@ const malformed = fc.tuple(
   const line = record(type, offset, data);
   const variants = {
     checksum: line.slice(0, -2) + (line.endsWith('00') ? '01' : '00'),
-    length: ':ff' + line.slice(3), odd: line.slice(0, -1), after: eof + '\n' + line, unchanged: line, missing: reset,
+    length: ':ff' + line.slice(3), odd: line.slice(0, -1), after: eof + '\n' + line, unchanged: line,
   };
   return fault === 'missing' ? line : [reset, variants[fault], eof].join('\n');
 });
 
+const edgeFiles = fc.constantFrom(
+  '', 'x'.repeat(2 * 1024 * 1024 + 1), reset.slice(1), reset + '\r' + eof,
+  [reset, '', eof], [reset, ':00000001', eof], [reset, ':00000101FE'], [eof],
+  [record(0, 2, [1]), eof], [reset, record(0, 0xfff0, Array<number>(16).fill(1)), eof],
+  [reset, record(4, 0, [0, 2]), record(0, 0xfffa, [0x58, 0x42, 0x49, 0x47]), eof],
+  [reset, record(3, 1, [0, 0, 0, 0]), eof],
+).map(file => typeof file === 'string' ? file : file.join('\n'));
+
 it.each([
+  ['edge files', edgeFiles],
   ['valid records', valid],
   ['address boundaries', boundary],
   ['record faults', malformed],

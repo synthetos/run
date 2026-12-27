@@ -128,6 +128,7 @@ describe('source visitor bindings and diagnostic order', () => {
     'try {} catch (global) { use(global); }',
     'import * as top from "./geometry"; use(top);',
     'import parent, { item as opener } from "./geometry"; use(parent, opener);',
+    'class A { navigator = 0; window = 1; Reflect = 2 }',
     'class A { navigator() {} get window() { return 0; } set Reflect(x) {} }',
     'const data = { navigator: 0, Reflect: 1 }; void data.Reflect;',
     'const view = <div>{navigator.userAgent}</div>;',

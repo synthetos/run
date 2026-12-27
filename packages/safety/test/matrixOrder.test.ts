@@ -1,7 +1,20 @@
 import { expect, it } from 'vitest';
-import { allowed, CURRENT_RELEASE, PHASE_2_RELEASE, type MatrixSnapshot, type Intent } from '../src/index.ts';
+import { allowed, CURRENT_RELEASE, OVERLAYS, PHASE_2_RELEASE, type MatrixSnapshot, type Intent } from '../src/index.ts';
 
 const idle: MatrixSnapshot = { base: 'IDLE_HOMED', overlays: [], classified: true, enqCapable: true };
+it('keeps the documented overlay precedence regardless of input order', () => {
+  expect(OVERLAYS).toEqual(['FAULT', 'LOST', 'ORPHANED_MOTION', 'UNKNOWN', 'STALE', 'READ_ONLY', 'NEEDS_REVIEW']);
+  expect(allowed({ ...idle, overlays: ['STALE', 'UNKNOWN'] }, 'jog', PHASE_2_RELEASE)).toMatchObject({
+    allowed: false, reason: 'The machine position is not trusted.',
+  });
+});
+
+it('refuses an unidentified orphaned session before checking ENQ support', () => {
+  expect(allowed({ ...idle, classified: false, overlays: ['ORPHANED_MOTION'] }, 'enq', PHASE_2_RELEASE)).toMatchObject({
+    allowed: false, reason: 'The board is not identified yet: only Pause can be sent.',
+  });
+});
+
 const checks: [Intent, Partial<MatrixSnapshot>][] = [
   ['jog', { overlays: ['LOST', 'FAULT'] }],
   ['jog', { overlays: ['READ_ONLY'], classified: false }],

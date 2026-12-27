@@ -1,3 +1,5 @@
+import { MachineWorkerCore } from '../src/machine-worker/hostCore.ts';
+import { workspaceRole } from '../src/machine-worker/workspaceRole.ts';
 import type { Transport } from '@synthetos/machine';
 import { expect, it } from 'vitest';
 import { MachineWorkerHost } from '../src/machine-worker/host.ts';
@@ -68,4 +70,35 @@ it('returns an immediate open refusal before a following status reply', async ()
   const second = host.handle({ v: 3, kind: 'status' }).then(r => replies.push(r.kind));
   await Promise.all([first, second]);
   expect(replies).toEqual(['open', 'status']);
+});
+
+it('blocks prepare during open and releases it after Disconnect cancels the attempt', async () => {
+  let finish!: () => void;
+  const pending = new Promise<null>(resolve => { finish = () => resolve(null); });
+  let calls = 0;
+  const host = new MachineWorkerHost({
+    kind: 'fake', request: () => ++calls === 1 ? pending : Promise.resolve(null),
+  }, undefined, desktop);
+  const opening = host.handle({ v: 3, kind: 'open', port });
+  const prepare = { v: 3, kind: 'prepare', port };
+  expect(await host.handle(prepare)).toMatchObject({ ok: false, code: 'unavailable', message: 'A connection is opening.' });
+  expect(calls).toBe(1);
+  await host.handle({ v: 3, kind: 'close' });
+  finish();
+  expect(await opening).toMatchObject({ ok: false, message: 'Connection cancelled.' });
+  expect(await host.handle(prepare)).toMatchObject({ ok: false, message: 'the granted ports changed or the selection expired' });
+  expect(calls).toBe(2);
+});
+
+it('converts a synchronous parser throw into a rejected reply and still answers status', async () => {
+  const fault = new Error('parse failed');
+  const host = new MachineWorkerCore({
+    ...workspaceRole,
+    parse(data) {
+      if (data === null) throw fault;
+      return workspaceRole.parse(data);
+    },
+  }, { kind: 'fake', request: async () => null }, undefined, desktop);
+  await expect(host.handle(null)).rejects.toBe(fault);
+  expect(await host.handle({ v: 3, kind: 'status' })).toMatchObject({ ok: true, kind: 'status' });
 });

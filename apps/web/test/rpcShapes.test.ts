@@ -163,3 +163,37 @@ it('matches the original RPC parsers on generated envelopes, commands and malfor
     expect(result(current.parseBaseRequest, input)).toStrictEqual(result(old.parseBaseRequest, input));
   }), { seed: 160520, numRuns: 1200 });
 });
+
+const lock = { op: 'lock', boardId: 'id', baseline: {} };
+function tokens(count: number) {
+  return Object.fromEntries(Array.from({ length: count }, (_, i) => ['k' + i, i]));
+}
+
+it.each([
+  ['digest', { op: 'backupsSaved', sha256 }, [sha256.slice(1), sha256.toUpperCase(), 'g'.repeat(64)].map(sha256 => ({ op: 'backupsSaved', sha256 }))],
+  ['hardware', { op: 'bootloaderHardware', hv: 1 }, [0, -1, 1.5].map(hv => ({ op: 'bootloaderHardware', hv }))],
+  ['key', { ...lock, baseline: { abcdefgh: 0 } }, [{ ...lock, baseline: { abcdefghi: 0 } }]],
+  ['count', { ...lock, baseline: tokens(1000) }, [{ ...lock, baseline: tokens(1001) }]],
+  ['board', { ...lock, boardId: 'x'.repeat(64) }, [{ ...lock, boardId: 'x'.repeat(65) }]],
+] as const)('checks the flash %s boundary', (_, valid, invalid) => {
+  const flashRequest = (command: Fields) => ({ v: 3, kind: 'flash', command });
+  expect(parseRequest(flashRequest(valid))).toStrictEqual(flashRequest(valid));
+  for (const command of invalid) expect(parseRequest(flashRequest(command))).toBeNull();
+});
+
+it('rejects inherited property names as window intents in both worker parsers', () => {
+  for (const intent of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+    const data = structuredClone({ v: 3, kind: 'intent', intent });
+    expect(parseRequest(data)).toBeNull();
+    expect(parseBaseRequest(data)).toBeNull();
+  }
+});
+
+it('accepts exact image, typed line, travel, read and setting limits', () => {
+  for (const fields of [
+    { kind: 'flash', command: { ...begin, hex: 'a'.repeat(2 * 1024 * 1024) } },
+    { kind: 'motion', command: { op: 'typedMove', line: 'x'.repeat(254), travel: 'x'.repeat(1000), lowZ: null } },
+    { kind: 'read', tokens: Array<string>(32).fill('x'.repeat(16)) },
+    { kind: 'settingWrite', key: 'x'.repeat(16), value: 1 },
+  ]) expect(parseRequest({ v: 3, ...fields }), fields.kind).not.toBeNull();
+});

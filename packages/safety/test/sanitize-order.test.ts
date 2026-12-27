@@ -1,6 +1,10 @@
 import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { expect, it } from 'vitest';
-import { MOTION, run } from './sanitizeHelpers.ts';
+import { MOTION, blocks, run } from './sanitizeHelpers.ts';
+
+it('rejects a controller prefix before a realtime byte on the same line', () => {
+  expect(blocks(run('$H!', TINYG_EN))).toEqual(['first-character']);
+});
 
 // Compare complete previews, including any retained lines and extents in a blocked job.
 it.each([

@@ -47,6 +47,7 @@ describe('typed lines the grammar refuses, with a reason', () => {
     ['G0 X1 é', 'That line has a character the board cannot take.'],
     ['   ', 'Nothing to send.'],
     ['G0 X1 (note)', '"(note)" is not a G-code word.'],
+    ['G0 X1 (a long note)', '"(alongno" is not a G-code word.'],
     ['!', '"!" is not a G-code word.'],
     ['G0 X1 M3', 'M words are not part of a typed move.'],
     ['G0 X1 N10', 'N words are not part of a typed move.'],
@@ -83,6 +84,13 @@ describe('typed lines the grammar refuses, with a reason', () => {
       const r = parseTypedLine(`G0 X1 ${word}`);
       expect(r).toMatchObject({ ok: false, remedy: 'Use the matching button instead.' });
     }
+  });
+
+  it('accepts exactly 63 canonical characters and refuses 64', () => {
+    const limit = 'G1 X-99999.9999 Y99999.9999 Z99999.9999 A99999.9999 B99999.9999';
+    expect(limit).toHaveLength(63);
+    expect(line(limit)).toBe(limit);
+    expect(reason(limit.replace(' Y', ' Y-'))).toBe('That move is longer than 63 characters.');
   });
 
   it('a line longer than the motion cap is refused', () => {
