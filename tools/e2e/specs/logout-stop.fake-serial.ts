@@ -35,6 +35,14 @@ for (const width of [1280, 390]) {
     await expect(page.locator('.app')).not.toHaveAttribute('inert', '', { timeout: 2000 });
     for (const child of ['.topbar', '.body', '.footer']) await expect(page.locator('.app > ' + child)).toHaveAttribute('inert', '');
     await expect(gate.locator('a')).toHaveCount(0);
+    await expect(gate).toContainText('Disconnect the machine to sign in.', { timeout: 1200 });
+    const dir = process.env['RUN_SCREENSHOTS_DIR'];
+    if (dir) {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${dir}/logout-${width}-${colorScheme}.png`, animations: 'disabled' });
+      }
+    }
     for (const action of ['Pause', 'Stop job']) {
       const from = (await writes(worker)).length;
       await strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]').click({ timeout: 3000 });
@@ -56,3 +64,37 @@ function writes(worker: Worker): Promise<string[]> {
       .filter(e => e.kind === 'host-write').map(e => String.fromCharCode(...e.data));
   });
 }
+
+test('signed-out observer cannot reach Connect or its checklist by pointer or keyboard', async ({ page }) => {
+  const worker = await machineWorker(page);
+  await connect(worker);
+  const observer = await page.context().newPage();
+  await observer.route('**/api/session', route => route.fulfill({ json: { account: null, signIn: true } }));
+  await observer.goto('/');
+  await expect(observer.locator('[data-gate="sign-in"]')).toBeVisible();
+  const strip = observer.locator('.statebar');
+  const pause = strip.locator('.stop-button.pause');
+  await expect(pause).toBeEnabled();
+  const area = strip.locator('[data-region="strip-connection"]');
+  await expect(area).toHaveAttribute('inert', '');
+  const button = area.locator('[data-action="connect"]');
+  await expect(button).toBeVisible();
+  const point = await button.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    return { x, y, inside: el.contains(document.elementFromPoint(x, y)) };
+  });
+  expect(point.inside).toBe(false);
+  await observer.mouse.click(point.x, point.y);
+  await pause.focus();
+  await observer.keyboard.press('Tab');
+  await expect(strip.locator('[data-action="stop-job"]')).toBeFocused();
+  for (let i = 0; i < 10; i++) {
+    await observer.keyboard.press('Tab');
+    expect(await area.evaluate(el => el.contains(document.activeElement))).toBe(false);
+  }
+  await expect(observer.locator('.strip-dialog, [data-entry="c1"], [data-entry="refused"]')).toHaveCount(0);
+  const from = (await writes(worker)).length;
+  await pause.click();
+  await expect.poll(async () => (await writes(worker)).slice(from)).toContain('!');
+});
