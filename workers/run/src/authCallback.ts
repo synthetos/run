@@ -20,10 +20,8 @@
 import type { AccountsBinding, AuthConfig, ExchangeResult } from './authConfig.ts';
 import { clearPreauthCookie, PREAUTH_COOKIE, readCookie, SESSION_COOKIE, sessionCookie } from './authCookies.ts';
 import { fromBase64url, isToken, randomToken, sha256Hex, unseal } from './authCrypto.ts';
-import { authProblem } from './authPages.ts';
-import { AuthStore } from './authStore.ts';
-
-const FAILED = 'Sign-in did not complete. Go back to Run and try again.';
+import { failedSignIn } from './authPages.ts';
+import { AuthStore, type ConsumedSignIn } from './authStore.ts';
 
 /** A single query value: present once, at most 2048 characters, no spaces or control characters. */
 function single(url: URL, name: string): string | null {
@@ -99,8 +97,8 @@ async function dropQuietly(store: AuthStore, deviceId: string): Promise<void> {
 }
 
 /** The refusal page. It clears the pre-auth cookie only when it matched a pending sign-in (that sign-in is spent). */
-function refused(clearPreauth: boolean): Response {
-  const response = authProblem(400, FAILED);
+function refused(clearPreauth: boolean, pending: ConsumedSignIn | null = null): Response {
+  const response = failedSignIn(pending);
   if (clearPreauth) response.headers.append('set-cookie', clearPreauthCookie());
   return response;
 }
@@ -115,10 +113,10 @@ export async function callback(request: Request, config: AuthConfig, now: number
   const pending = await store.consumeSignIn(stateHash, await sha256Hex(browserNonce), now);
   // Another flow's cookie, a replay or an expired state: this browser's own pending sign-in (if any) stays usable.
   if (pending === null) return refused(false);
-  if (url.searchParams.has('error')) return refused(true);
+  if (url.searchParams.has('error')) return refused(true, pending);
   const code = single(url, 'code');
   const verifier = await unseal(config.stateKey, pending.verifierSealed, stateHash);
-  if (code === null || verifier === null) return refused(true);
+  if (code === null || verifier === null) return refused(true, pending);
 
   const deviceId = `dev_${randomToken()}`;
   await store.createDevice(deviceId, deviceLabel(request.headers.get('user-agent')), now);
@@ -127,7 +125,7 @@ export async function callback(request: Request, config: AuthConfig, now: number
     result = await config.accounts.exchangeCode(code, verifier, { redirectUri: config.redirectUri, deviceRecordId: deviceId, sharedComputer: pending.sharedComputer });
   } catch {
     await dropQuietly(store, deviceId);
-    return refused(true);
+    return refused(true, pending);
   }
   // Every step after exchange, including response construction, shares the revoke-on-failure path.
   try {
@@ -145,6 +143,6 @@ export async function callback(request: Request, config: AuthConfig, now: number
   } catch {
     await revokeQuietly(config.accounts, (result as Partial<ExchangeResult> | null)?.sessionToken);
     await dropQuietly(store, deviceId);
-    return refused(true);
+    return refused(true, pending);
   }
 }
