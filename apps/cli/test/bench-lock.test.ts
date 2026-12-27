@@ -191,3 +191,14 @@ describe.skipIf(PYTHON === undefined)('P1-08 bench runner and the EN-HIL board l
     expect(await acquireHilLock({ ...s.options, python: [] })).toEqual({ ok: false, code: 'error', message: 'no Python command' });
   });
 });
+
+it.skipIf(PYTHON === undefined)('releases without restoring if the operator declines and lets the next session in', async () => {
+  const s = setup();
+  for (let n = 0; n < 2; n++) {
+    const out = await acquireHilLock({ ...s.options, snapshotDir: join(s.dir, 'snapshot-' + n) });
+    if (!out.ok) throw new Error(out.message);
+    await out.lock.release();
+    expect(lockIsFree(s.port)).toBe(true);
+  }
+  expect(s.readCalls().map(line => line.split(' ')[0])).toEqual(['snapshot', 'snapshot']);
+});
