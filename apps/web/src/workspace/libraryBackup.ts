@@ -92,6 +92,37 @@ function key(group: Group, id: string): string {
   return (group === 'forks' ? 'materials' : group) + '/' + id;
 }
 
+/** Compare the record we would actually save. Ignore only generated identity,
+ * the standard copy suffix and a T number reassigned to avoid a collision. */
+function alreadyCopied(item: Item, current: Library): boolean {
+  const name = browserCopy(item.value, item.value.id).name;
+  const otherCopy = (id: string) => id !== item.value.id && id.startsWith('copy-');
+  switch (item.group) {
+    case 'machines':
+      return current.machines.some(m => otherCopy(m.id) && m.name === name &&
+        canonical(m) === canonical({ ...item.value, id: m.id, name }));
+    case 'materials':
+      return current.materials.some(m => otherCopy(m.id) && m.name === name &&
+        canonical(m) === canonical({ ...item.value, id: m.id, name }));
+    case 'forks':
+      return current.forks.some(f => otherCopy(f.id) && f.edits['name'] === name &&
+        canonical(f) === canonical({ ...item.fork, id: f.id, edits: { ...item.fork.edits, name } }));
+    case 'tools': {
+      const occupied = current.tools.some(t => t.number === item.entry.number);
+      return current.tools.some(({ tool, number, store }) => {
+        const sameId = tool.id === item.value.id;
+        if ((!sameId && !otherCopy(tool.id)) || store !== item.entry.store) return false;
+        if (number !== item.entry.number && !occupied) return false;
+        const expected = sameId ? { ...item.value } : { ...item.value, id: tool.id, name };
+        if (number !== item.entry.number && expected.firmwareSlot) {
+          expected.firmwareSlot = { ...expected.firmwareSlot, t: number };
+        }
+        return canonical(tool) === canonical(expected);
+      });
+    }
+  }
+}
+
 function planner(current: Library) {
   const next = { machines: [...current.machines], tools: [...current.tools], materials: [...current.materials], forks: [...current.forks] };
   const numbers = new Set(current.tools.map(t => t.number));
@@ -141,7 +172,7 @@ function planner(current: Library) {
     const name = item.group === 'tools' ? toolDisplayName(item.value) : item.value.name;
     const kind = groups[group];
     const prior = seen.get(key(group, id));
-    if (prior?.has(canonical(raw))) return { kind, name, status: 'same', detail: 'Skip' };
+    if (prior && (prior.has(canonical(raw)) || alreadyCopied(item, current))) return { kind, name, status: 'same', detail: 'Skip' };
     const detail = append(item, !!prior);
     remember(group, id, raw);
     return { kind, name, status: prior ? 'different' : 'new', detail };

@@ -75,3 +75,27 @@ it('includes edited starter tools and preserves high local T numbers', () => {
   expect(plan.next.tools.at(-2)?.tool.name).toContain('Custom rougher');
   expect(plan.next.tools.at(-1)).toEqual(high);
 });
+
+it('recognises previous copies across all four collections without hiding later edits', () => {
+  const changes = { ...file(), machines: [{ ...machine(), revision: 3 }],
+    tools: [{ ...tool, tool: { ...tool.tool, version: 2, firmwareSlot: { t: 7, lengthOffset: 2 } } }],
+    materials: [{ ...library.materials[0], name: 'Dark maple' }],
+    forks: [{ ...fork, edits: { name: 'New fork' } }] };
+  const text = JSON.stringify(changes);
+  const first = previewLibrary(text, library);
+  expect(first.counts.different).toBe(4);
+  const repeat = previewLibrary(text, JSON.parse(JSON.stringify(first.next)) as Library);
+  expect(repeat.counts).toEqual({ new: 0, same: 4, different: 0, invalid: 0 });
+  expect(repeat.next).toEqual(first.next);
+  const edited = previewLibrary(JSON.stringify({ ...changes, machines: [{ ...machine(), revision: 4 }],
+    tools: [{ ...changes.tools[0], store: 'Different' }] }), first.next);
+  expect(edited.counts.different).toBe(2);
+});
+
+it('recognises a new tool assigned a free T number on the first import', () => {
+  const text = JSON.stringify({ ...file(), tools: [{ ...tool, number: 1 }] });
+  const first = previewLibrary(text, fresh);
+  const repeat = previewLibrary(text, first.next);
+  expect(repeat.counts.same).toBe(4);
+  expect(repeat.next.tools).toEqual(first.next.tools);
+});
