@@ -204,14 +204,6 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
       "max-lines-per-function $/ArrowFunctionExpression:describe('advisory gate (H27, T-S31, T-S75)')[1]#1": 88
     },
-    "apps/web/test/machineWorker.test.ts": {
-      "max-classes-per-file $file": 2,
-      "max-lines $file": 1047,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('MachineWorkerHost')[1]#1": 242,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 2: motion commands through the worker (SAFETY §4.5b, T-S92, T-S93)')[1]#1": 173,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 3: job commands through the worker (SAFETY §4.4a, T-S117)')[1]#1": 83,
-      "max-params $/FunctionDeclaration:approvingHost#1": 6
-    },
     "apps/web/test/overlayAlarm.test.ts": {
       "max-classes-per-file $file": 2
     },
