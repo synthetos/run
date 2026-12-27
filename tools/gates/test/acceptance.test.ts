@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { type GateResult, ScratchRepo } from './scratch.ts';
 import { writeLintStub } from './lintStub.ts';
+import { WEB_SERIAL_CHOOSER_IMPORTER } from '../src/shared/webSerialNames.ts';
 
 const TIMEOUT = 120_000;
 let scratch: ScratchRepo | undefined;
@@ -522,7 +523,7 @@ describe('P1-00: Web Serial is allowed in packages/machine/src/webSerialTranspor
 
 describe("OD-3: the window's port chooser is the second and last Web Serial module, with exactly one main-thread importer", () => {
   const CHOOSER = 'packages/machine/src/webSerialChooser.ts';
-  const IMPORTER = 'apps/web/src/live/portChooser.ts';
+  const IMPORTER = WEB_SERIAL_CHOOSER_IMPORTER;
   const IMPORT_LINE = "export { request } from '../../../../packages/machine/src/webSerialChooser.ts';\n";
 
   it('the chooser may read navigator.serial: lint and the source check pass', { timeout: TIMEOUT }, () => {

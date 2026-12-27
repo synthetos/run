@@ -100,13 +100,7 @@ import type { PolicyFinding, PolicyRule } from './policyTypes.ts';
 export { readJobs, readLines, parseConjunction, evaluateConjunction, type EqualityTerm, type Job } from './workflowSyntax.ts';
 export type { PolicyFinding, PolicyRule } from './policyTypes.ts';
 
-export { ARTIFACT_CONSUMERS, ARTIFACT_DIGESTS, BUNDLE_SCAN_TARGETS, DIGEST_CHECK, DIGEST_ENV } from './artifactRules.ts';
-export { SAFETY_REVIEW_GATE_BLOCK, SAFETY_REVIEW_LINES, SAFETY_REVIEW_STEP_COUNT } from './reviewRules.ts';
-
-export { DEPLOY_JOBS, DEPLOY_ENVIRONMENTS, DEPLOY_NEEDS, DEPLOY_SECRET, DEPLOY_CONFIG, ROLLBACK_IF, SMOKE_CREDENTIALS, preflightLine } from './deployRules.ts';
-
-export { E2E_ENV, E2E_STEPS, FAKE_SERIAL_STEPS, WRITE_PERMISSIONS } from './jobRules.ts';
-export { BENCH_REFERENCES, BENCH_REFERENCE_PATTERNS } from './lineRules.ts';
+export { DEPLOY_JOBS, DEPLOY_SECRET } from './deployRules.ts';
 
 export function checkWorkflow(file: string, source: string): PolicyFinding[] {
   // Rules are chosen by the file's name, however the caller spells its path.

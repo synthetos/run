@@ -27,8 +27,6 @@ export interface ProbeSettings {
   readonly zjh: number | null;
 }
 
-export const SETTINGS_UNREAD: ProbeSettings = Object.freeze({ modes: Object.freeze(SWITCH_TOKENS.map(() => null)), prbp: null, unit: null, zjh: null });
-
 export const TOUCH_NONE: ProbeTouch = Object.freeze({ sawClear: false, sawTouching: false, sawReleased: false, problem: null });
 
 /** Where the zero is: its line queued or written, the EEPROM wait, the read-back, putting the modes back. */

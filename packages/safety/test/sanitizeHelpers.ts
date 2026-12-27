@@ -39,11 +39,6 @@ export const MOTION: MotionModel = Object.freeze<MotionModel>({
   linear: STANDARD_LINEAR,
 });
 
-/** A motion model whose rapid (vm) and feed (fr) limits are both `limits`. */
-export function sameLimits(base: MotionModel, limits: MotionModel['maxVelocity']): MotionModel {
-  return { ...base, maxVelocity: limits, feedrateMax: limits };
-}
-
 export function run(input: string | Iterable<string>, dialect: Dialect, options: Partial<SanitizeOptions> = {}): SanitizeResult {
   return sanitizeJob(input, dialect, { motion: MOTION, start: START, ...options });
 }

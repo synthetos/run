@@ -1,12 +1,3 @@
-/** Strict data readers shared by deployed advisory and release metadata. */
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * An RFC 3339 UTC timestamp `YYYY-MM-DDTHH:MM:SSZ`, as milliseconds. It must
  * name a real instant exactly: `Date.parse` normalises 2026-02-31 to March 3

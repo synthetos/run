@@ -35,11 +35,6 @@ import { DEFAULT_FILTER, EMPTY_TRANSCRIPT, append, timeOf, visible, type Entry, 
 /** The first-move notice is shown once per page load (design doc, "Notice"). */
 let firstMoveNoticeShown = false;
 
-/** Tests only: show the first-move notice again. */
-export function resetFirstMoveNotice(): void {
-  firstMoveNoticeShown = false;
-}
-
 interface Waiting {
   readonly line: string;
   readonly before: TypedMoveNotice | null;

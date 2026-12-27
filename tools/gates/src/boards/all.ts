@@ -13,7 +13,6 @@ import type { TinyGFacts } from './tinyg.ts';
 export const REPO_ROOT = resolve(import.meta.dirname, '../../../..');
 export const FACTS_DIR = join(REPO_ROOT, 'vendor/tinyg-board-facts');
 export const SCHEMA_DIR = join(REPO_ROOT, 'packages/schema');
-export const OVERLAY_DIR = join(SCHEMA_DIR, 'boards/overlays');
 /** The firmware pin whose sources the TinyG boards are generated from. */
 export const TINYG_TAG = 'EN';
 

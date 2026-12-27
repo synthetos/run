@@ -54,9 +54,9 @@ import { enterBootloader } from './enterBootloader.ts';
 import { entryLogDiagnosis } from './flashDiagnosis.ts';
 import { SESSION_SETTLE_MS, openFlashLink, recoveryEntry, sessionSettled, type EntryDeps } from './entryLinks.ts';
 
-export { BACKUP_SAVE_MS, type FlashBackupsMessage } from './backupsWait.ts';
+export { type FlashBackupsMessage } from './backupsWait.ts';
 export {
-  FIRMWARE_BANNER_MS, MAX_HEX_TEXT, type FlashSourceRequest, type FlashBegin, type FlashPhaseView,
+  MAX_HEX_TEXT, type FlashSourceRequest, type FlashBegin, type FlashPhaseView,
   type FlashView, type PostFlashPhase, type PostFlashView, type FlashServiceDeps, type FlashReply,
 } from './flashTypes.ts';
 
