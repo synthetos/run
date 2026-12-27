@@ -239,9 +239,6 @@
       "complexity $/FunctionDeclaration:flashBlocked#1": 19,
       "max-lines-per-function $/FunctionDeclaration:FirmwareTab#1": 109
     },
-    "apps/web/src/workspace/views/JobStatusCard.ts": {
-      "complexity $/FunctionDeclaration:JobStatus#1": 48
-    },
     "apps/web/src/workspace/views/PlacePanel.ts": {
       "complexity $/FunctionDeclaration:PlacePanel#1": 21
     },
