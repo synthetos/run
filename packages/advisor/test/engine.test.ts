@@ -338,3 +338,15 @@ describe('GuardedEngine: whatever an engine returns is refused or bounded', () =
     expect(plan.recommendations.every((r) => r.clampedBy.length === 0)).toBe(true);
   });
 });
+
+it.each([
+  [new RulesEngine(), 3, false],
+  [new MockAiEngine(), 1, true],
+] as const)('preserves engine provenance through guarded plans for %j', async (engine, count, preview) => {
+  const result = await new GuardedEngine(engine).plan(context({ toolMaxRpm: 15000 }));
+  expect(result.recommendations).toHaveLength(count);
+  for (const rec of result.recommendations) {
+    expect(rec.rpm).toBeLessThanOrEqual(15000);
+    expect(rec).toMatchObject({ engine: engine.id, preview, placeholder: preview });
+  }
+});
