@@ -32,7 +32,8 @@ export function BrowserWorkTable(view: BrowserWorkView): ComponentChild {
       h('button', { class: 'button', type: 'button', disabled: view.busy, onClick: close }, 'Close')),
     h('p', null, 'Copy to ', h('bdi', null, view.display), '. Projects include their files. Originals stay here. Nothing is overwritten.'),
     view.rows.length ? h('div', { class: 'work-scroll' }, h('table', null,
-      h('thead', null, h('tr', null, ['Name', 'Kind', 'Last change', 'Action'].map(label => h('th', { key: label, scope: 'col' }, label)))),
+      h('thead', null, h('tr', null, ['Name', 'Kind', 'Last change', 'Action'].map(label => h('th', { key: label, scope: 'col',
+        title: label === 'Last change' ? 'A dash means this browser has no date for this item.' : undefined }, label)))),
       h('tbody', null, view.rows.map(item => row(view, item))))) : null,
     actions(view));
 }

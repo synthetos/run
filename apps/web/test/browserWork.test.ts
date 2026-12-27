@@ -6,7 +6,7 @@ import { BrowserWorkTable } from '../src/workspace/cloud/BrowserWorkDialog.ts';
 import { all, root, text } from './tree.ts';
 
 const tool = { ...SEED_TOOLS[0]!.tool, id: 'mine', name: 'Local mill' };
-const row = { kind: 'tool' as const, id: tool.id, name: tool.name, content: tool, changed: 'Unknown' };
+const row = { kind: 'tool' as const, id: tool.id, name: tool.name, content: tool, changed: '—' };
 function setup(hostname = 'localhost') {
   vi.stubGlobal('location', { hostname });
   const cache = emptyCache();
@@ -90,7 +90,7 @@ it('drops staged file copies when the batch cannot be persisted', async () => {
   const { p, blobs } = await zipFixture();
   for (const [id, blob] of blobs) await projects.records.put('blobs', id, blob);
   const original = await projects.records.keys('blobs');
-  const item = { kind: 'project' as const, id: p.id, name: p.name, content: p, changed: 'Unknown' };
+  const item = { kind: 'project' as const, id: p.id, name: p.name, content: p, changed: '—' };
   const stop = installBrowserWork({ projects, cache: emptyCache(), rows: () => [item], subject: 'a', display: 'Alice',
     persist: () => false, change: vi.fn(), allowed: () => true });
   await openBrowserWork();
@@ -127,4 +127,10 @@ it('cannot enqueue a copy after switching accounts', async () => {
   expect(first.cache.pending).toHaveLength(0);
   expect(second.cache.pending).toHaveLength(0);
   second.stop();
+});
+
+it('explains the dash in the last change column', () => {
+  const el = root(BrowserWorkTable({ rows: [row], display: 'Alice', busy: false, confirm: false, message: '', copy: vi.fn() }));
+  const header = all(el, e => e.tag === 'th').find(e => text(e) === 'Last change');
+  expect(header?.props['title']).toBe('A dash means this browser has no date for this item.');
 });

@@ -15,11 +15,15 @@ export interface BrowserWorkRow {
 }
 
 function changed(content: AccountContent): string {
-  if (!('createdAt' in content)) return 'Unknown';
-  const date = new Date('updatedAt' in content ? content.updatedAt : content.createdAt);
-  if (Number.isNaN(date.getTime())) return 'Unknown';
-  const label = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  return 'updatedAt' in content ? label : `Created ${label}`;
+  for (const field of ['updatedAt', 'modifiedAt', 'savedAt', 'createdAt']) {
+    const value = (content as unknown as Record<string, unknown>)[field];
+    if (typeof value !== 'string') continue;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) continue;
+    const label = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    return field === 'createdAt' ? `Created ${label}` : label;
+  }
+  return '—';
 }
 
 /** Read the browser originals before account overlays. An equal account row is no proof of a copy. */

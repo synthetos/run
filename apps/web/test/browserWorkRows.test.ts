@@ -43,8 +43,8 @@ it('omits untouched built-ins while preserving edited tools, user materials and 
     binding('materials.v2', [fork.value]),
   ], [], emptyCache());
   expect(rows).toMatchObject([
-    { kind: 'tool', id: seed.tool.id, name: 'My cutter', changed: 'Unknown', content: { firmwareSlot: { t: seed.number } } },
-    { kind: 'material', id: 'mine.material', changed: 'Unknown' },
+    { kind: 'tool', id: seed.tool.id, name: 'My cutter', changed: '—', content: { firmwareSlot: { t: seed.number } } },
+    { kind: 'material', id: 'mine.material', changed: '—' },
     { kind: 'material', id: 'mine.fork', content: { forkOf: { id: parent.id } } },
   ]);
 });
@@ -57,5 +57,16 @@ it('omits setup records and uses the project update date, never an invented date
     { kind: 'project', id: local.id, content: local },
     { kind: 'project', id: unknown.id, content: unknown },
   ], emptyCache());
-  expect(rows.map(r => r.changed)).toEqual([expect.stringContaining('2028'), 'Unknown']);
+  expect(rows.map(r => r.changed)).toEqual([expect.stringContaining('2028'), expect.stringMatching(/^Created .*2026/)]);
+});
+
+it('uses a recorded tool update or material creation date without adding timestamps', () => {
+  const tool = { ...SEED_TOOLS[0]!.tool, id: 'custom.tool', updatedAt: '2026-05-01T12:00:00Z' };
+  const material = { ...BUILTIN_MATERIALS[0]!, id: 'custom.stock', createdAt: '2025-10-03T12:00:00Z' };
+  const rows = browserWorkRows([
+    binding('tools.v2', [{ tool, number: 7, store: null }]),
+    binding('materials.own.v1', [material]),
+  ], [], emptyCache());
+  expect(rows.map(r => r.changed)).toEqual(['1 May 2026', 'Created 3 Oct 2025']);
+  expect(material).not.toHaveProperty('updatedAt');
 });
