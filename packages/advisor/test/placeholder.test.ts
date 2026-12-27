@@ -68,7 +68,10 @@ describe('no placeholder is returned as advice without its flag', () => {
   it('fully cited inputs give recommendations without the flag', async () => {
     const recs = (await new GuardedEngine(new RulesEngine()).plan(context())).recommendations;
     expect(recs).toHaveLength(3);
-    expect(recs.every((r) => !r.placeholder && !r.reasons.some((x) => x.startsWith('Placeholder data')))).toBe(true);
+    for (const rec of recs) {
+      expect(rec.placeholder).toBe(false);
+      expect(rec.reasons.some((x) => x.startsWith('Placeholder data'))).toBe(false);
+    }
   });
 
   it('PVC is refused for every tool type and frame class', () => {

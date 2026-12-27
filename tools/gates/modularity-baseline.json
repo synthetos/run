@@ -249,9 +249,6 @@
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },
-    "packages/advisor/test/placeholder.test.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('no placeholder is returned as advice without its flag')[1]#1/ArrowFunctionExpression:it('fully cited inputs give recommendations without the flag')[1]#1/ArrowFunctionExpression:recs.every()[0]#1/ArrowFunctionExpression:r.reasons.some()[0]#1": 4
-    },
     "packages/advisor/test/planner.test.ts": {
       "complexity $/FunctionDeclaration:compare#1": 17
     },
