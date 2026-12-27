@@ -71,15 +71,19 @@ export interface JsonReport {
   readonly stats?: { readonly expected?: number; readonly unexpected?: number };
 }
 
+function specMessages(spec: JsonSpec, out: string[]): void {
+  for (const t of spec.tests ?? []) {
+    for (const r of t.results ?? []) {
+      for (const e of r.errors ?? []) if (e.message !== undefined) out.push(e.message);
+      if (r.error?.message !== undefined) out.push(r.error.message);
+    }
+  }
+}
+
 function failureMessages(suites: readonly JsonSuite[] | undefined, out: string[]): void {
   for (const suite of suites ?? []) {
     for (const spec of suite.specs ?? []) {
-      for (const t of spec.tests ?? []) {
-        for (const r of t.results ?? []) {
-          for (const e of r.errors ?? []) if (e.message !== undefined) out.push(e.message);
-          if (r.error?.message !== undefined) out.push(r.error.message);
-        }
-      }
+      specMessages(spec, out);
     }
     failureMessages(suite.suites, out);
   }

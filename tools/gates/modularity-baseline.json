@@ -857,9 +857,6 @@
     "tools/e2e/specs/tool-library.e2e.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:test()[1]#3": 120
     },
-    "tools/e2e/src/canary.ts": {
-      "max-depth $/FunctionDeclaration:failureMessages#1": 6
-    },
     "tools/e2e/src/guard.ts": {
       "complexity $/FunctionDeclaration:guardRequestContext#1/ArrowFunctionExpression:send#1": 17,
       "complexity $/FunctionDeclaration:pageScript#1/ArrowFunctionExpression:scan#1": 19,
