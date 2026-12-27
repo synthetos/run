@@ -104,7 +104,7 @@ export function AccountMenu(props: AccountMenuProps): ComponentChild {
     open,
     live: isLive(),
     onToggle: () => setOpen((v) => !v),
-    onSignOut: () => { setOpen(false); void signOut(isLive); },
+    onSignOut: () => { void signOut(isLive).then(ok => { if (ok) setOpen(false); }); },
     onReport: () => { setOpen(false); openReport({ origin: 'menu' }); },
   });
 }

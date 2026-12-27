@@ -328,6 +328,18 @@ describe('POST /auth/logout and the session', () => {
     expect(h.accounts.revoked).toHaveLength(0);
   });
 
+  it('expires the local cookie without confirming revocation when accounts is down', async () => {
+    const h = authEnv('staging', clock);
+    const { session } = await signIn(h);
+    h.accounts.revokeSession = () => Promise.reject(new Error('service_unavailable'));
+    const res = await post(h, session, good);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'revoke_unconfirmed' });
+    expect(res.headers.getSetCookie()).toEqual([`${SESSION_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`]);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    expect(res.headers.get('clear-site-data')).toBeNull();
+  });
+
   it('logout revokes this session, expires only __Host-run_sid, and never sends Clear-Site-Data', async () => {
     const h = authEnv('staging', clock);
     const { session } = await signIn(h);
@@ -339,7 +351,8 @@ describe('POST /auth/logout and the session', () => {
     // Not cached: the very next identity read has no session.
     const id = await go(new Request(`${STAGING_ORIGIN}/api/identity`, { headers: { cookie: `${SESSION_COOKIE}=${session}` } }), h.env);
     expect(await id.json()).toMatchObject({ identity: null, reason: 'not-signed-in' });
-    // Logging out again (already revoked) still clears the cookie.
+    // Accounts reports invalid_session for a session that already ended.
+    h.accounts.revokeSession = () => Promise.reject(new Error('invalid_session'));
     expect((await post(h, session, good)).status).toBe(204);
   });
 

@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { fetchAccount, postSignOut } from '../src/cloud/account.ts';
-import { accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
+import { accountIdentity, accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
 import { AccountPanel, NOT_OFFERED, SIGNED_OUT, SIGN_IN_WHILE_LIVE, UNAVAILABLE } from '../src/live/AccountPanel.ts';
 import { ACCOUNT_TEXT, BETA_SIGN_IN } from '../src/live/accountNotice.ts';
 import { AuthGate, providersFor, runSessionProvider, signInAvailable } from '../src/live/authGate.ts';
@@ -76,6 +76,16 @@ describe('the account state', () => {
     expect(stateFrom({ signedIn: null, signIn: false, failed: true }).status).toBe('unavailable');
     await refreshAccount(() => Promise.resolve({ signedIn: null, signIn: true, failed: false }));
     expect(accountState.value).toEqual({ status: 'signed-out', display: null, signIn: true, message: null });
+  });
+
+  it('distinguishes a local logout from an unrelated service failure', async () => {
+    await refreshAccount(async () => ({ signedIn: { subject: 'user', display: '@user' }, signIn: true, failed: false }));
+    expect(await postSignOut(replying(503, { error: 'unavailable' }))).toBe(false);
+    const ok = await signOut(() => false, () => postSignOut(replying(503, { error: 'revoke_unconfirmed' })));
+    expect(ok).toBe(false);
+    expect(accountIdentity.value).toBeNull();
+    expect(accountState.value).toMatchObject({ status: 'signed-out', display: null, signIn: true });
+    expect(accountState.value.message).toContain('Sign out everywhere');
   });
 
   it('T-S58: sign-out is refused while connected, and says why; a failure is said too', async () => {

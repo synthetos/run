@@ -28,13 +28,17 @@ export async function logout(request: Request, config: AuthConfig): Promise<Resp
   if (!sameOriginMutation(request, config.runOrigin)) {
     return new Response(`${JSON.stringify({ error: 'forbidden' })}\n`, { status: 403, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
   }
+  const headers = { 'set-cookie': clearSessionCookie(), 'cache-control': 'no-store' };
   const token = readCookie(request, SESSION_COOKIE);
   if (token !== null && isToken(token)) {
     try {
       await config.accounts.revokeSession(token);
-    } catch {
-      // Already revoked or expired at accounts: the cookie is cleared all the same.
+    } catch (error) {
+      // Accounts rejects an already-ended session. Any other failure leaves revocation uncertain.
+      if (!(error instanceof Error && error.message === 'invalid_session')) {
+        return Response.json({ error: 'revoke_unconfirmed' }, { status: 503, headers });
+      }
     }
   }
-  return new Response(null, { status: 204, headers: { 'set-cookie': clearSessionCookie(), 'cache-control': 'no-store' } });
+  return new Response(null, { status: 204, headers });
 }
