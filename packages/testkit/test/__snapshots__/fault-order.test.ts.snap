@@ -1,0 +1,98 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`combines faults in plan order for toDevice 1`] = `
+[
+  {
+    "deliver": [
+      71,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+  {
+    "deliver": [
+      48,
+      48,
+    ],
+    "disconnect": false,
+    "notes": [
+      "corrupt toDevice byte 1 0x31 -> 0x30",
+      "duplicate toDevice byte 1 (0x31)",
+    ],
+    "overrun": false,
+  },
+  {
+    "deliver": [],
+    "disconnect": false,
+    "notes": [
+      "corrupt toDevice byte 2 0x58 -> 0x59",
+      "duplicate toDevice byte 2 (0x58)",
+      "drop toDevice byte 2 (0x58)",
+      "ring overrun loses toDevice byte 2 (0x58)",
+    ],
+    "overrun": true,
+  },
+  {
+    "deliver": [],
+    "disconnect": true,
+    "notes": [
+      "disconnect before toDevice byte 3",
+    ],
+    "overrun": false,
+  },
+  {
+    "deliver": [
+      10,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+]
+`;
+
+exports[`combines faults in plan order for toHost 1`] = `
+[
+  {
+    "deliver": [
+      71,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+  {
+    "deliver": [
+      49,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+  {
+    "deliver": [
+      88,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+  {
+    "deliver": [
+      50,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+  {
+    "deliver": [
+      10,
+    ],
+    "disconnect": false,
+    "notes": [],
+    "overrun": false,
+  },
+]
+`;
