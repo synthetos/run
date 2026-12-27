@@ -6,7 +6,7 @@ import { drainQueue, retryDelay, type QueueHooks, type SyncStatus } from './sync
 
 export interface RunnerOptions {
   cache: CloudCache; client: RecordsClient; allowed(): boolean; hooks: QueueHooks;
-  status(status: SyncStatus): void; unavailable(): void; cleanup?(signal: AbortSignal): Promise<void>;
+  status(status: SyncStatus): void; unavailable(status: 401 | 503): void; cleanup?(signal: AbortSignal): Promise<void>;
   setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void;
 }
 /** Serial network lifetime, shared by all four record kinds and project file operations. */
@@ -37,7 +37,7 @@ export function syncRunner(options: RunnerOptions) {
   function failed(error: unknown): void {
     if (cancelled()) return;
     if (error instanceof RecordsError && (error.status === 401 || error.status === 503)) {
-      stopped = true; options.unavailable(); return;
+      stopped = true; options.unavailable(error.status); return;
     }
     if (error instanceof RecordsError && error.status === 413) options.status('quota');
     else { options.status('retry'); schedule(); }
