@@ -15,8 +15,8 @@
  * them creates a policy; if one ever did, `createPolicy` here would throw
  * under the CSP, the shell would not mount, and the Playwright suite fails.)
  *
- * - `rs-worker` turns a path into a TrustedScriptURL only for a same-origin
- *   `/assets/**.js` chunk (the machine, gcode and sync workers, RUN_PLAN §5.4).
+ * - `rs-worker` turns a path into a TrustedScriptURL in production only for a same-origin
+ *   `/assets/**.js` chunk. Vite dev serves the four source URLs listed below.
  * - `rs-svg-export` turns a string into TrustedHTML only when the wiring
  *   export renderer produced it (`brandSvgExport`), so an SVG export is the
  *   only markup the app ever turns into a document-like value. The export is
@@ -53,10 +53,15 @@ export class TrustedTypesError extends Error {
 /** Path prefix of the build's hashed chunks (Vite `base: '/'`, `assets/`). */
 export const ASSET_PREFIX = '/assets/';
 
+// URL.search and URL.hash omit empty delimiters, so check the input too.
+function hasQueryOrFragment(url: URL, input: string): boolean {
+  return url.search !== '' || url.hash !== '' || input.includes('?') || input.includes('#');
+}
+
 /**
  * The `rs-worker` rule. Returns the absolute URL when `input` names a
  * same-origin `/assets/**.js` file with no query, fragment, credentials,
- * percent-escapes or dot segments; throws otherwise.
+ * percent-escapes or dot segments. In dev, also accepts exact Vite worker URLs.
  */
 export function checkWorkerScriptUrl(input: string, origin: string): string {
   const fail = (why: string): never => {
@@ -72,7 +77,15 @@ export function checkWorkerScriptUrl(input: string, origin: string): string {
   }
   if (url.origin !== origin) fail(`not same-origin (${url.origin})`);
   if (url.username !== '' || url.password !== '') fail('credentials');
-  if (url.search !== '' || url.hash !== '' || input.includes('?') || input.includes('#')) fail('query or fragment');
+  // Vite dev emits root-relative TypeScript URLs for ?worker&url imports.
+  // Match the complete input so extra parameters and empty fragments fail too.
+  if (import.meta.env.DEV && [
+    '/src/gcode-worker/gcode.worker.ts?worker_file&type=module',
+    '/src/carve-worker/carve.worker.ts?worker_file&type=module',
+    '/src/machine-worker/machine.worker.ts?worker_file&type=module',
+    '/src/machine-worker/firmware.worker.ts?worker_file&type=module',
+  ].includes(input)) return url.href;
+  if (hasQueryOrFragment(url, input)) fail('query or fragment');
   if (!url.pathname.startsWith(ASSET_PREFIX)) fail(`not under ${ASSET_PREFIX}`);
   if (!url.pathname.endsWith('.js')) fail('not a .js chunk');
   if (url.pathname.includes('//')) fail('empty path segment');
