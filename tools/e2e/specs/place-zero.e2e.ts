@@ -10,11 +10,11 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
-const rect = (x0: number, x1: number, y0: number, y1: number, header: readonly string[] = []): string =>
+const rect = ({ x0, x1, y0, y1 }: { x0: number; x1: number; y0: number; y1: number }, header: readonly string[] = []): string =>
   [...header, 'G21 G90', 'T1 M6', 'G0 Z5', `G0 X${x0} Y${y0}`, 'G1 Z-2 F300', `G1 X${x1}`, `G1 Y${y1}`, `G1 X${x0}`, `G1 Y${y0}`, 'G0 Z5', 'M30'].join('\n');
-export const CENTRE_FILE = rect(-70, 70, -40, 40, ['(housing_top)', '(T1 D=3.175 FLAT)']);
-export const CORNER_FILE = rect(0, 100, 0, 60);
-const UNCLEAR_FILE = rect(30, 150, 20, 80);
+export const CENTRE_FILE = rect({ x0: -70, x1: 70, y0: -40, y1: 40 }, ['(housing_top)', '(T1 D=3.175 FLAT)']);
+export const CORNER_FILE = rect({ x0: 0, x1: 100, y0: 0, y1: 60 });
+const UNCLEAR_FILE = rect({ x0: 30, x1: 150, y0: 20, y1: 80 });
 
 test('fixture rectangles close at the requested file zero offsets', () => {
   for (const [file, start, farX, farY] of [[CENTRE_FILE, 'G0 X-70 Y-40', 'G1 X70', 'G1 Y40'], [CORNER_FILE, 'G0 X0 Y0', 'G1 X100', 'G1 Y60'], [UNCLEAR_FILE, 'G0 X30 Y20', 'G1 X150', 'G1 Y80']] as const) {
