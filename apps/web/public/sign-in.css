@@ -1,0 +1,28 @@
+/* The Worker renders this page without the workspace or its scripts. */
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+  color: light-dark(#15222c, #e4ebf0);
+  background: light-dark(#f6f8f9, #0d161d);
+}
+main {
+  max-width: 28rem;
+  margin: 12vh auto;
+  padding: 1.5rem;
+  background: light-dark(#fff, #131f28);
+  border: 1px solid light-dark(#c7d2d9, #2c3d4a);
+  border-radius: .5rem;
+}
+h1 { margin: 0; font-size: 1.5rem; }
+p:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin: 1.5rem 0 0; }
+a { color: light-dark(#4f5f6a, #a1b0bb); }
+.retry {
+  padding: .625rem 1.25rem;
+  border-radius: .375rem;
+  color: light-dark(#fff, #0d161d);
+  background: light-dark(#1d5aa6, #7db0f5);
+  font-weight: 600;
+  text-decoration: none;
+}
+.retry:hover { background: light-dark(#154680, #a6c9f8); }
+a:focus-visible { outline: 2px solid light-dark(#15222c, #e4ebf0); outline-offset: 3px; }
