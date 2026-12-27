@@ -175,11 +175,6 @@
     "apps/web/src/workspace/fileZero.ts": {
       "complexity $/FunctionDeclaration:guessFileZero#1": 23
     },
-    "apps/web/src/workspace/homing.ts": {
-      "complexity $/FunctionDeclaration:homeBody#1": 22,
-      "max-params $/FunctionDeclaration:homeBody#1/ArrowFunctionExpression:button#1": 6,
-      "max-params $/FunctionDeclaration:homeQuickBody#1/ArrowFunctionExpression:quick#1": 7
-    },
     "apps/web/src/workspace/insight/MachineInsight.ts": {
       "complexity $/FunctionDeclaration:MachineInsight#1": 30,
       "complexity $/FunctionDeclaration:cuttingList#1": 26
