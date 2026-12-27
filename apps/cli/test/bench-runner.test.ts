@@ -150,3 +150,12 @@ describe('P1-08 bench runner', () => {
     expect(f.record().restore).toBe('skipped');
   });
 });
+
+it('keeps a skipped note before quit and releases without restoring when disabled', async () => {
+  const f = fake({ answers: ['?', 's', ' waiting ', 'q', 'y'] });
+  expect(await runBench({ ...OPTIONS, noRestore: true }, f.deps)).toBe(EXIT.failed);
+  expect(f.calls.map(c => c.split(' ')[0])).toEqual(['lock', 'browser', 'ask', 'ask', 'ask', 'ask', 'close', 'release']);
+  expect(f.record()).toMatchObject({
+    items: [{ result: 'skip', note: 'waiting' }], aborted: 'stopped by the operator before BENCH-P104-1', restore: 'skipped',
+  });
+});
