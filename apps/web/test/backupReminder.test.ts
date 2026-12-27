@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, expect, it, vi } from 'vitest';
 import { backupDue, lastExport, recordExport } from '../src/workspace/backupHistory.ts';
+import { ToolsView } from '../src/workspace/views/tools/ToolsView.ts';
 import { LibraryBackup } from '../src/workspace/views/LibraryBackup.ts';
 import { projectsState } from '../src/projects/store.ts';
 import { observingElsewhere } from '../src/workspace/tabControl.ts';
@@ -88,4 +89,15 @@ it('shows a project-only reminder and clears it after a complete project export'
   expect(render()).toContain('Never exported');
   recordExport('library');
   expect(render()).toContain('Last exported:');
+});
+
+it('labels untouched starter tools and counts only edits for export, even with reminders off', () => {
+  const render = () => renderToString(h(LibraryBackup, { live: true, active: true }));
+  const tags = () => renderToString(h(ToolsView, null)).match(/Built-in/g) ?? [];
+  toolStore.value.value = SEED_TOOLS;
+  expect(render()).toContain('0 personal items');
+  expect(tags()).toHaveLength(SEED_TOOLS.length);
+  toolStore.value.value = SEED_TOOLS.map((entry, i) => i ? entry : { ...entry, tool: { ...entry.tool, notes: 'Edited' } });
+  expect(render()).toContain('1 personal item<');
+  expect(tags()).toHaveLength(SEED_TOOLS.length - 1);
 });

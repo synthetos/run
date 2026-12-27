@@ -1,0 +1,33 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { afterEach, expect, it } from 'vitest';
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { advisorRows, setOperationField } from '../src/workspace/advisorState.ts';
+import { currentFile } from '../src/workspace/fileBridge.ts';
+import { SAMPLES, fileFacts } from '../src/workspace/samples.ts';
+import { AnalyzeView } from '../src/workspace/views/AnalyzeView.ts';
+import { jobChecks } from '../src/workspace/views/run/fileDetails.ts';
+import { byAttr, one, root, text } from './tree.ts';
+
+const sample = SAMPLES.find(s => s.id === 'test-square')!;
+const bytes = new TextEncoder().encode(sample.text());
+const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
+afterEach(() => { currentFile.value = null; });
+
+it('labels the count after cleanup as lines to send', () => {
+  const rows = root(h('ul', null, jobChecks(preview, fileFacts(bytes))));
+  expect(preview.fileLines).toBeGreaterThan(preview.sourceLines.length);
+  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain('Lines to send' + preview.sourceLines.length);
+});
+
+it('scopes the clear result to file checks and surfaces missing cutting inputs beside it', () => {
+  currentFile.value = { name: sample.name, bytes, preview };
+  const fixes = () => renderToString(h(AnalyzeView, { model: null })).split('data-analyze="fixes"')[1]!.split('</section>')[0]!;
+  const initial = fixes();
+  expect(initial).toContain('File checks found nothing to fix.');
+  expect(initial).toContain('Choose machine');
+  expect(initial).toContain('Choose tool');
+  setOperationField(advisorRows.value[0]!.operation.id, 'tool', '1');
+  expect(fixes()).not.toContain('Choose tool');
+  expect(fixes()).toContain('Choose machine');
+});

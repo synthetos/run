@@ -1,3 +1,4 @@
+import { CuttingChoices } from './CuttingChoices.ts';
 import type { Finding } from '@synthetos/gcode';
 import { goToSourceLine } from '../../analysisState.ts';
 /**
@@ -55,7 +56,9 @@ export function FixList({ report, cam, estimate, advanced, blocks = [] }: { read
         advanced ? h('p', { class: 'fine' }, b.rule === 'mid-file-program-end' ? 'H35 · mid-file-program-end' : b.rule) : null,
         h('button', { type: 'button', class: 'small', onClick: () => goToSourceLine(b.line) }, 'Show in G-code'))))),
     shown.length === 0 && blocks.length === 0
-      ? h('p', { class: 'fine', 'data-analyze': 'no-fixes' }, 'Nothing to fix.')
+      ? h('div', { 'data-analyze': 'no-fixes' },
+          h('p', { class: 'fine' }, 'File checks found nothing to fix.'),
+          h(CuttingChoices, null))
       : h('ul', { class: 'analyze-fix-list' }, shown.map((f) => h(FixCard, { fix: f, advanced, key: f.id }))),
     fixes.length > shown.length ? h('p', { class: 'fine' }, `${whole(fixes.length - shown.length)} more in Advanced.`) : null,
   );
