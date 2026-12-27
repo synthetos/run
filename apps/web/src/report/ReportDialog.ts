@@ -22,18 +22,16 @@
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type BuildInfo, shortSha } from '../build-info/buildInfo.ts';
-import { downloadTranscript } from '../live/transcriptDownload.ts';
 import { Icon } from '../workspace/icons.ts';
 import { currentFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
-import { copyText } from './clipboard.ts';
-import { issueLink, reportMarkdown, type ReportSummary } from './compose.ts';
+import { reportActions } from './ReportActions.ts';
+import { issueLink, type ReportSummary } from './compose.ts';
 import { composedItems, DEFAULT_GCODE_SCOPE, defaultIncluded, GCODE_CONSENT, gcodeFacts, reportItems, type GcodeScope, type ItemId } from './items.ts';
 import { closeReport, reportRequest, type ReportKind, type ReportRequest } from './state.ts';
 import { reportWrite } from './ReportWrite.ts';
 import { destinationText, reportTriage, targetFor } from './ReportTriage.ts';
-import { firmwareTarget, forumUrl, REPORT_TARGETS } from './targets.ts';
-import { makeZip } from './zip.ts';
+import { firmwareTarget, REPORT_TARGETS } from './targets.ts';
 
 export interface ReportDialogProps {
   readonly build: BuildInfo;
@@ -46,10 +44,6 @@ function suggestedTitle(request: ReportRequest, fileName: string | null): string
   if (request.event !== undefined) return `${request.event.code}: ${request.event.message.split(' (')[0] ?? ''}`.slice(0, 120);
   if (request.line !== undefined) return `Problem with line ${request.line}${fileName === null ? '' : ` of ${fileName}`}`;
   return '';
-}
-
-function reportFileName(now: Date): string {
-  return `run-report-${now.toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-')}.zip`;
 }
 
 /** The consent step for the whole G-code file. The excerpt button is the default and has the focus. */
@@ -81,22 +75,16 @@ export function ReportDialog({ build, model, view }: ReportDialogProps): Compone
   return h(ReportBody, { key: String(request.seq), build, model, view, request });
 }
 
-function ReportBody({ build, model, view, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
+function reportContext(model: WorkspaceModel | null) {
   const live = model?.live.value ?? null;
   const snapshot = live?.message?.snapshot ?? null;
   const connectedSnap = snapshot !== null && snapshot.base !== 'NOT_CONNECTED' ? snapshot : null;
   const dialect = connectedSnap?.classification?.dialectId ?? null;
   const file = currentFile.value;
-  const [step, setStep] = useState<'triage' | 'write'>(request.kind === undefined ? 'triage' : 'write');
-  const [kind, setKind] = useState<ReportKind | null>(request.kind ?? null);
-  const [firmware, setFirmware] = useState<'tinyg' | 'g2core'>(firmwareTarget(dialect) ?? 'tinyg');
-  const [summary, setSummary] = useState<ReportSummary>({ title: suggestedTitle(request, file?.name ?? null), happened: '', steps: '', expected: '' });
-  const [scope, setScope] = useState<GcodeScope>(DEFAULT_GCODE_SCOPE);
-  const [asking, setAsking] = useState(false);
-  const [transcript, setTranscript] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const first = useRef<HTMLElement>(null);
+  return { live, connectedSnap, dialect, file };
+}
 
+function useTranscript(model: WorkspaceModel | null, setTranscript: (text: string | null) => void): void {
   // The transcript the worker already keeps in memory (never a board read).
   useEffect(() => {
     let live = true;
@@ -110,6 +98,38 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
       live = false;
     };
   }, [model]);
+}
+
+function prepareReport(input: {
+  readonly kind: ReportKind | null;
+  readonly firmware: 'tinyg' | 'g2core';
+  readonly build: BuildInfo;
+  readonly summary: ReportSummary;
+  readonly items: ReturnType<typeof reportItems>;
+  readonly included: Partial<Record<ItemId, boolean>>;
+}) {
+  const { kind, firmware, build, summary, items, included } = input;
+  const target = kind === null ? null : targetFor(kind, firmware);
+  const version = `v${build.version} (${shortSha(build.sha)})`;
+  const composeInput = { summary, items: composedItems(items, included), version };
+  const ready = summary.title.trim() !== '' && summary.happened.trim() !== '';
+  const link = target !== null && REPORT_TARGETS[target].kind === 'issues' && ready ? issueLink(target, composeInput) : null;
+  return { target, composeInput, ready, link };
+}
+
+function ReportBody({ build, model, view, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
+  const { live, connectedSnap, dialect, file } = reportContext(model);
+  const [step, setStep] = useState<'triage' | 'write'>(request.kind === undefined ? 'triage' : 'write');
+  const [kind, setKind] = useState<ReportKind | null>(request.kind ?? null);
+  const [firmware, setFirmware] = useState<'tinyg' | 'g2core'>(firmwareTarget(dialect) ?? 'tinyg');
+  const [summary, setSummary] = useState<ReportSummary>({ title: suggestedTitle(request, file?.name ?? null), happened: '', steps: '', expected: '' });
+  const [scope, setScope] = useState<GcodeScope>(DEFAULT_GCODE_SCOPE);
+  const [asking, setAsking] = useState(false);
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const first = useRef<HTMLElement>(null);
+
+  useTranscript(model, setTranscript);
   useEffect(() => first.current?.focus(), [step]);
 
   const items = useMemo(
@@ -132,62 +152,16 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
   const defaults = defaultIncluded(items);
   const included: Partial<Record<ItemId, boolean>> = { ...defaults, ...chosen };
 
-  const target = kind === null ? null : targetFor(kind, firmware);
-  const version = `v${build.version} (${shortSha(build.sha)})`;
-  const composeInput = { summary, items: composedItems(items, included), version };
-  const ready = summary.title.trim() !== '' && summary.happened.trim() !== '';
-  const link = target !== null && REPORT_TARGETS[target].kind === 'issues' && ready ? issueLink(target, composeInput) : null;
+  const { target, composeInput, ready, link } = prepareReport({ kind, firmware, build, summary, items, included });
   const facts = gcodeFacts(file, request.line ?? null, scope, [connectedSnap?.identity?.id]);
-
-  const download = (): void => {
-    const md = reportMarkdown(composeInput);
-    const entries = [{ name: 'report.md', data: `${md}\n` }, ...items.filter((i) => i.available && included[i.id] === true && i.file !== null).map((i) => i.file as { name: string; data: string | Uint8Array })];
-    const now = new Date();
-    downloadTranscript(document, makeZip(entries), reportFileName(now), 'application/zip');
-    setStatus(`Saved ${reportFileName(now)}: ${entries.length} files. Drag them into the issue or post.`);
-  };
-  const copy = (): void => {
-    setStatus(copyText(document, reportMarkdown(composeInput)) ? 'Report copied as Markdown.' : 'The browser refused to copy. Download the report files instead.');
-  };
 
   const triage = reportTriage({ kind, setKind, firmware, setFirmware, dialect, first });
   const write = reportWrite({
     first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking,
   });
-  const isForum = target !== null && REPORT_TARGETS[target].kind === 'forum';
-  const actions =
-    step === 'triage'
-      ? h(
-          'div',
-          { class: 'dialog-actions' },
-          h('button', { type: 'button', 'data-action': 'report-cancel', onClick: closeReport }, 'Cancel'),
-          h('button', { type: 'button', class: 'primary', disabled: kind === null, 'data-action': 'report-next', onClick: () => setStep('write') }, 'Next: write it up'),
-        )
-      : h(
-          'div',
-          { class: 'report-actions' },
-          h('button', { type: 'button', class: 'quiet', 'data-action': 'report-back', onClick: () => setStep('triage') }, 'Back'),
-          h('span', { class: 'report-status', role: 'status', 'data-report': 'status' }, status ?? (ready ? (link?.truncated === true ? 'The diagnostics were cut to fit the link; the report files have everything.' : '') : 'Add a title and what happened to file it.')),
-          h('button', { type: 'button', disabled: !ready, 'data-action': 'report-copy', onClick: copy }, Icon('lines', 15), 'Copy report'),
-          h('button', { type: 'button', disabled: !ready, 'data-action': 'report-download', onClick: download }, Icon('download', 15), 'Download report files'),
-          !ready || target === null
-            ? h('button', { type: 'button', class: 'primary', disabled: true, 'data-action': 'report-open' }, isForum ? 'Open the forum' : 'Open the issue')
-            : isForum
-              ? h(
-                  'a',
-                  {
-                    class: 'button primary',
-                    href: forumUrl(),
-                    target: '_blank',
-                    rel: 'noopener noreferrer',
-                    'data-report': 'open',
-                    onClick: () => setStatus(copyText(document, reportMarkdown(composeInput)) ? 'Report copied. Paste it into the new forum post.' : 'Opened the forum. Copy the report with “Copy report”.'),
-                  },
-                  Icon('external', 15),
-                  'Open the forum and copy',
-                )
-              : h('a', { class: 'button primary', href: link?.url ?? '', target: '_blank', rel: 'noopener noreferrer', 'data-report': 'open', 'data-truncated': link?.truncated === true ? 'true' : 'false' }, Icon('external', 15), `Open the issue on ${REPORT_TARGETS[target].label}`),
-        );
+  const actions = reportActions({
+    step, setStep, kind, target, status, setStatus, ready, link, composeInput, items, included,
+  });
 
   return h(
     'div',
