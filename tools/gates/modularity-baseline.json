@@ -173,10 +173,6 @@
       "max-params $/FunctionDeclaration:homeBody#1/ArrowFunctionExpression:button#1": 6,
       "max-params $/FunctionDeclaration:homeQuickBody#1/ArrowFunctionExpression:quick#1": 7
     },
-    "apps/web/src/workspace/insight/MachineInsight.ts": {
-      "complexity $/FunctionDeclaration:MachineInsight#1": 30,
-      "complexity $/FunctionDeclaration:cuttingList#1": 26
-    },
     "apps/web/src/workspace/jobUi.ts": {
       "complexity $/FunctionDeclaration:feedReport#1": 16,
       "complexity $/FunctionDeclaration:jobUi#1": 16
