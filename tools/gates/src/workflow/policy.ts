@@ -34,12 +34,13 @@
  *   verifies both trees against their manifests,
  *   then runs the suite, the staging headers suite (P1-00) and the
  *   third-party canary, in that order.
- * - `fake-serial-job` (ci.yml, P0-14): the `e2e-fake-serial` job is
+ * - `fake-serial-job` (ci.yml, P0-14): the `e2e-fake-serial-shard` job is
  *   unconditional, needs `build`, builds the fake-serial test artifact before
  *   it downloads anything, verifies the production site, runs the artifact
  *   diff against it and then the fake-serial suite, in that order. It never
  *   uploads anything (the test build must never become an artifact) and
- *   never names RUN_E2E_SITE or RUN_E2E_WORKER.
+ *   never names RUN_E2E_SITE or RUN_E2E_WORKER. The required aggregate
+ *   accepts only success. Attestation and both deploys wait for it.
  * - `artifact-digest` (ci.yml, P0 review): the `build` job publishes the
  *   sha256 of the four artifact files as job outputs (only it can set
  *   them), and every job that downloads the artifact (`ARTIFACT_CONSUMERS`)
@@ -105,7 +106,7 @@ export { SAFETY_REVIEW_GATE_BLOCK, SAFETY_REVIEW_LINES, SAFETY_REVIEW_STEP_COUNT
 
 export { DEPLOY_JOBS, DEPLOY_ENVIRONMENTS, DEPLOY_NEEDS, DEPLOY_SECRET, DEPLOY_CONFIG, ROLLBACK_IF, SMOKE_CREDENTIALS, preflightLine } from './deployRules.ts';
 
-export { E2E_ENV, E2E_STEPS, FAKE_SERIAL_STEPS, WRITE_PERMISSIONS } from './jobRules.ts';
+export { E2E_ENV, E2E_STEPS, WRITE_PERMISSIONS } from './jobRules.ts';
 export { BENCH_REFERENCES, BENCH_REFERENCE_PATTERNS } from './lineRules.ts';
 
 export function checkWorkflow(file: string, source: string): PolicyFinding[] {
