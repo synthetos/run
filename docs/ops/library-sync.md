@@ -100,3 +100,27 @@ Under `apps/web/test/`, see `cloudLibrary.test.ts`, `setupSync.test.ts`,
 `tools/e2e/specs/library-sync.fake-serial.ts` checks that the account tool
 appears, the library shortcut reveals the local browser tool and the page makes no writes. It captures
 `screens/library-saved-{light,dark}.png`. It does not perform a copy or reload.
+
+## Pause account writes
+
+The owner can freeze new writes through a reviewed Run Worker configuration
+deploy. Set `PAUSE_ACCOUNT_WRITES` to the string `"true"` in the target
+environment in `workers/run/wrangler.jsonc`. Use the existing CI deploy and
+approval process. The default is `"false"`. No web client update or admin
+endpoint is needed. In-flight writes can still finish.
+
+The Run Worker returns HTTP 503 with `{"error":"writes_paused"}` and
+`Retry-After: 60` for POST, PUT and DELETE on the records and files API
+trees. GET keeps its normal session and access checks. Sign-out still works.
+This switch does not enable production sync.
+
+Older tabs treat this as a generic 503. They keep the pending queue for that
+account in browser storage and switch to local mode. After writes resume,
+reload with the same account to retry. Later browser-only changes stay local.
+Updated tabs stay in account mode and retry after a minute when sync is allowed.
+Keep the browser data until the account confirms the save.
+
+Rehearse on staging. Read a project, pause writes, edit a disposable tool and
+add a project file. Check the 503 code and confirm reads still work. Restore
+`"false"` through CI. Confirm the queue drains and reopen from another
+browser to check both changes. For an older tab, include the reload step.
