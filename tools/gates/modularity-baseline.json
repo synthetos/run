@@ -177,9 +177,6 @@
     "apps/web/test/frameBudget.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('FrameBudget')[1]#1": 81
     },
-    "apps/web/test/gcodeWorker.test.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('line spans')[1]#1/ArrowFunctionExpression:it('split exactly as the sanitiser does, for any mix of terminators (property)')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:Array.from()[1]#1": 4
-    },
     "apps/web/test/jobModel.test.ts": {
       "complexity $/ArrowFunctionExpression:describe('Use in Job: roles and the drawing import')[1]#1/ArrowFunctionExpression:it('accepting a fixture or stock outline changes the active job; a bed drawing needs the job’s machine and becomes its next bed revision')[1]#1": 16,
       "complexity $/ArrowFunctionExpression:describe('the one job opener')[1]#1/ArrowFunctionExpression:it('a project file opened from Projects or the picker is the same job; other bytes go to the draft, which keeps its setup')[1]#1": 16

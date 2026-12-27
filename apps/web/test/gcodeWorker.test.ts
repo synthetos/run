@@ -26,15 +26,17 @@ function referenceLines(text: string): string[] {
   return parts;
 }
 
+function checkLineSpans(text: string): void {
+  const bytes = bytesOf(text);
+  const spans = lineSpans(bytes);
+  const lines = Array.from({ length: spans.length / 2 }, (_, i) => lineText(bytes, spans, i));
+  expect(lines).toEqual(referenceLines(text));
+}
+
 describe('line spans', () => {
   it('split exactly as the sanitiser does, for any mix of terminators (property)', () => {
     const ch = fc.constantFrom('a', 'G', '1', ' ', '\r', '\n', '\x80', '\xff');
-    fc.assert(fc.property(fc.array(ch, { maxLength: 60 }).map((a) => a.join('')), (text) => {
-      const bytes = bytesOf(text);
-      const spans = lineSpans(bytes);
-      const lines = Array.from({ length: spans.length / 2 }, (_, i) => lineText(bytes, spans, i));
-      expect(lines).toEqual(referenceLines(text));
-    }));
+    fc.assert(fc.property(fc.array(ch, { maxLength: 60 }).map((a) => a.join('')), checkLineSpans));
   });
 
   it('decodes bytes one to one', () => {
