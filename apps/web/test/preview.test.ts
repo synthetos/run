@@ -158,3 +158,36 @@ describe('colours from the design tokens', () => {
     expect(m.rapid[0]).toBeCloseTo(0.4);
   });
 });
+
+describe('preview controls', () => {
+  it('keeps rapids and cancellation available during loading, hiding stale results', () => {
+    const el = view({ ...IDLE_STATE, ready: true, status: 'loading', result: full });
+    for (const field of all(el, (e) => e.tag === 'select' || e.tag === 'input')) {
+      expect(field.props['disabled']).toBe(field.props['type'] !== 'checkbox');
+    }
+    expect(text(one(el, byAttr('data-preview', 'cancel')))).toBe('Cancel');
+    expect(all(el, byAttr('data-preview', 'drawing'))).toHaveLength(0);
+  });
+
+  it('forwards a selected file, the rapids checkbox and a numeric scrub value', () => {
+    const events: unknown[] = [];
+    const actions = {
+      onFile(file: File) { events.push(file); },
+      onRapids(show: boolean) { events.push(show); },
+      onScrub(sent: number) { events.push(sent); },
+    };
+    const el = root(h(PreviewView, { state: STATES['ready 2D'] as PreviewViewState, actions }));
+    const dispatch = (id: string, event: string, currentTarget: unknown): void => {
+      const handler = one(el, byAttr('data-preview', id)).props[event] as (e: unknown) => void;
+      handler({ currentTarget });
+    };
+    const file = { name: 'fixture.nc' };
+    dispatch('file', 'onChange', { files: [] });
+    dispatch('file', 'onChange', { files: [file] });
+    dispatch('rapids', 'onChange', { checked: false });
+    dispatch('scrubber', 'onInput', { value: '3' });
+    expect(events).toEqual([file, false, 3]);
+    expect(all(el, byAttr('data-preview', 'fit'))).toHaveLength(0);
+    expect(one(el, byAttr('data-preview', 'scrubber')).props['aria-valuetext']).toBe('no lines highlighted');
+  });
+});

@@ -77,7 +77,7 @@ export function lightText(state: BudgetState | null): string | null {
   return state.light === 'software' ? 'Light preview: this computer has no 3D acceleration' : 'Light preview: 3D drawing is slow on this computer';
 }
 
-export function Preview3D(props: Preview3DProps): ComponentChild {
+function useDrawingState(props: Preview3DProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<PreviewRenderer | null>(null);
   // The frame budget (frameBudget.ts): on demand, capped during a job, light on a software or slow renderer.
@@ -93,7 +93,13 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
   // The latest handlers, read by the listeners attached once.
   const pickRef = useRef({ onPick: props.onPick, pickLabel: props.pickLabel });
   pickRef.current = { onPick: props.onPick, pickLabel: props.pickLabel };
+  return { canvas, renderer, budget, budgetState, setBudgetState, detailState, setDetailState, drawnList, plan, jobRunning, hover, setHover, pickRef };
+}
 
+type DrawingState = ReturnType<typeof useDrawingState>;
+
+function useRenderer(props: Preview3DProps, state: DrawingState): void {
+  const { canvas, renderer, budget, setBudgetState, jobRunning, setHover, pickRef } = state;
   useEffect(() => {
     const found = canvas.current;
     if (found === null) return;
@@ -159,12 +165,22 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
       budget.current = null;
     };
   }, []);
+}
 
+function useScene(props: Preview3DProps, { renderer }: DrawingState): void {
   const scene = props.scene ?? null;
   const offset = props.pathOffset ?? null;
   useEffect(() => { renderer.current?.setScene(scene); }, [scene]);
   useEffect(() => { renderer.current?.setPathOffset(offset ?? [0, 0, 0]); }, [offset?.[0], offset?.[1], offset?.[2], offset === null]);
+}
 
+/** Let the coarse path reach the screen before refinement starts. */
+function painted(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+}
+
+function usePath(props: Preview3DProps, state: DrawingState): void {
+  const { renderer, canvas, drawnList, budget, budgetState, setDetailState } = state;
   useEffect(() => {
     const r = renderer.current;
     if (r === null) return;
@@ -192,7 +208,7 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
       keepVertices: toolVertices(props.segments, props.toolChanges, props.sourceLines),
       bounds: props.bounds,
       retain: sameFile,
-      painted: () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      painted,
       onProgress: (stage, fraction) => {
         if (controller.signal.aborted) return;
         setDetailState({ stage, fraction });
@@ -205,15 +221,23 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
     }).then(() => { if (!controller.signal.aborted) r.setWcsOrigin(props.wcsOrigin); }, () => {});
     return () => { controller.abort(); };
   }, [props.segments, props.detail, budgetState?.light]);
+}
 
+function useCamera(props: Preview3DProps, { renderer }: DrawingState): void {
   useEffect(() => { renderer.current?.setWcsOrigin(props.wcsOrigin); }, [props.wcsOrigin[0], props.wcsOrigin[1], props.wcsOrigin[2]]);
   useEffect(() => { renderer.current?.setRapidsVisible(props.showRapids); }, [props.showRapids]);
   useEffect(() => { renderer.current?.setHighlight(props.highlight); }, [props.highlight]);
   useEffect(() => { if (props.fitRequest > 0) renderer.current?.fit(); }, [props.fitRequest]);
   const view = props.view;
   useEffect(() => { if (view !== undefined && view.seq > 0) renderer.current?.setView(view.preset); }, [view?.seq]);
+}
+
+function usePlanner({ renderer, budget, plan }: DrawingState): void {
   useEffect(() => { budget.current?.setJobRunning(plan !== null); }, [plan === null]);
   useEffect(() => { renderer.current?.setPlanner(plan); }, [plan?.cutEnd, plan?.execEnd, plan?.queuedEnd, plan?.sentEnd, plan?.starving, plan === null]);
+}
+
+function useMarkers(props: Preview3DProps, { renderer }: DrawingState): void {
   const spin = props.toolSpin ?? 0;
   useEffect(() => { renderer.current?.setToolSpin(spin); }, [spin]);
   const live = props.toolMarker ?? null;
@@ -236,6 +260,9 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
       r.setPlayMarker(null);
     };
   }, [play]);
+}
+
+function useCarveUpdates(props: Preview3DProps, { renderer, budget, jobRunning }: DrawingState): void {
   const carve = props.carve ?? null;
   useEffect(() => {
     const r = renderer.current;
@@ -269,7 +296,19 @@ export function Preview3D(props: Preview3DProps): ComponentChild {
       r.setCarve(null);
     };
   }, [carve]);
+}
 
+export function Preview3D(props: Preview3DProps): ComponentChild {
+  const state = useDrawingState(props);
+  useRenderer(props, state);
+  useScene(props, state);
+  usePath(props, state);
+  useCamera(props, state);
+  usePlanner(state);
+  useMarkers(props, state);
+  useCarveUpdates(props, state);
+
+  const { canvas, budgetState, detailState, hover } = state;
   const lightBase = lightText(budgetState);
   const coarse = detailState?.stage === 'coarse';
   const light = lightBase === null ? null : `${lightBase}${coarse ? ' · Coarse detail' : ''}`;

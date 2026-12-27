@@ -126,12 +126,99 @@ export function fileLevel(findings: readonly Finding[]): ComponentChild {
   );
 }
 
+function controls(state: PreviewViewState, actions: PreviewViewActions, disabled: boolean): ComponentChild {
+  return h(
+    'div',
+    { class: 'preview-controls' },
+    h(
+      'label',
+      null,
+      'G-code file ',
+      h('input', {
+        type: 'file',
+        accept: '.nc,.gcode,.ngc,.tap,.txt,.cnc,text/plain',
+        disabled,
+        'data-preview': 'file',
+        ...on('onChange', actions.onFile, (f) => (e: Event) => {
+          const file = (e.currentTarget as HTMLInputElement).files?.[0];
+          if (file !== undefined) f(file);
+        }),
+      }),
+    ),
+    h(
+      'label',
+      null,
+      'Dialect ',
+      h(
+        'select',
+        { value: state.dialect, disabled, ...on('onChange', actions.onDialect, (f) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value as DialectId); }) },
+        PREVIEW_DIALECTS.map((d) => h('option', { value: d }, DIALECT_LABEL[d] ?? d)),
+      ),
+    ),
+    h(
+      'label',
+      null,
+      'Mode ',
+      h(
+        'select',
+        { value: state.mode, disabled, 'data-preview': 'mode', ...on('onChange', actions.onMode, (f) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value as PreviewMode); }) },
+        (['auto', 'lite', 'full'] as const).map((m) => h('option', { value: m }, MODE_LABEL[m])),
+      ),
+    ),
+    h(
+      'label',
+      null,
+      h('input', { type: 'checkbox', checked: state.showRapids, disabled: !state.ready, 'data-preview': 'rapids', ...on('onChange', actions.onRapids, (f) => (e: Event) => { f((e.currentTarget as HTMLInputElement).checked); }) }),
+      ' Show rapids',
+    ),
+  );
+}
+
+function readyResult(result: PreviewResult, state: PreviewViewState, actions: PreviewViewActions, slots: PreviewSlots): ComponentChild {
+  const sent = result.sourceLines.length;
+  const scrubLine = state.scrub > 0 ? (result.sourceLines[state.scrub - 1] ?? 0) : 0;
+  return h(
+    'div',
+    { class: 'preview-result', 'data-lite': result.lite ? 'true' : 'false' },
+    h(
+      'div',
+      { class: 'preview-drawing', 'data-preview': 'drawing', 'data-drawing': state.drawing },
+      slots.drawing ?? null,
+      state.drawing === 'webgl'
+        ? h('button', { type: 'button', class: 'btn', 'data-preview': 'fit', ...on('onClick', actions.onFit, (f) => () => { f(); }) }, 'Fit view')
+        : null,
+    ),
+    h(
+      'div',
+      { class: 'preview-scrubber' },
+      h(
+        'label',
+        { for: 'preview-scrub' },
+        'Highlight lines up to ',
+        h('output', { for: 'preview-scrub', 'data-preview': 'scrub-line' }, state.scrub === 0 ? 'none' : `file line ${String(scrubLine)}`),
+      ),
+      h('input', {
+        id: 'preview-scrub',
+        type: 'range',
+        min: 0,
+        max: sent,
+        step: 1,
+        value: state.scrub,
+        'data-preview': 'scrubber',
+        'aria-valuetext': state.scrub === 0 ? 'no lines highlighted' : `highlighting up to file line ${String(scrubLine)}`,
+        ...on('onInput', actions.onScrub, (f) => (e: Event) => { f(Number((e.currentTarget as HTMLInputElement).value)); }),
+      }),
+    ),
+    summary(result),
+    fileLevel(result.summary.fileLevel),
+    slots.list ?? null,
+  );
+}
+
 export function PreviewView({ state, actions = {}, slots = {} }: { readonly state: PreviewViewState; readonly actions?: PreviewViewActions; readonly slots?: PreviewSlots }): ComponentChild {
   const loading = state.status === 'loading';
   const disabled = !state.ready || loading;
   const result = state.status === 'ready' ? state.result : null;
-  const sent = result?.sourceLines.length ?? 0;
-  const scrubLine = state.scrub > 0 && result !== null ? (result.sourceLines[state.scrub - 1] ?? 0) : 0;
   return h(
     'section',
     { class: 'sheet preview', 'data-region': 'preview', 'aria-labelledby': 'preview-title' },
@@ -149,51 +236,7 @@ export function PreviewView({ state, actions = {}, slots = {} }: { readonly stat
       'div',
       { class: 'sheet-body' },
       h('h2', { id: 'preview-title' }, 'G-code preview'),
-      h(
-        'div',
-        { class: 'preview-controls' },
-        h(
-          'label',
-          null,
-          'G-code file ',
-          h('input', {
-            type: 'file',
-            accept: '.nc,.gcode,.ngc,.tap,.txt,.cnc,text/plain',
-            disabled,
-            'data-preview': 'file',
-            ...on('onChange', actions.onFile, (f) => (e: Event) => {
-              const file = (e.currentTarget as HTMLInputElement).files?.[0];
-              if (file !== undefined) f(file);
-            }),
-          }),
-        ),
-        h(
-          'label',
-          null,
-          'Dialect ',
-          h(
-            'select',
-            { value: state.dialect, disabled, ...on('onChange', actions.onDialect, (f) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value as DialectId); }) },
-            PREVIEW_DIALECTS.map((d) => h('option', { value: d }, DIALECT_LABEL[d] ?? d)),
-          ),
-        ),
-        h(
-          'label',
-          null,
-          'Mode ',
-          h(
-            'select',
-            { value: state.mode, disabled, 'data-preview': 'mode', ...on('onChange', actions.onMode, (f) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value as PreviewMode); }) },
-            (['auto', 'lite', 'full'] as const).map((m) => h('option', { value: m }, MODE_LABEL[m])),
-          ),
-        ),
-        h(
-          'label',
-          null,
-          h('input', { type: 'checkbox', checked: state.showRapids, disabled: !state.ready, 'data-preview': 'rapids', ...on('onChange', actions.onRapids, (f) => (e: Event) => { f((e.currentTarget as HTMLInputElement).checked); }) }),
-          ' Show rapids',
-        ),
-      ),
+      controls(state, actions, disabled),
       loading
         ? h(
             'div',
@@ -205,44 +248,7 @@ export function PreviewView({ state, actions = {}, slots = {} }: { readonly stat
         : null,
       state.status === 'error' ? h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.') : null,
       state.status === 'idle' ? h('p', { class: 'preview-empty' }, 'Choose a G-code file to check and preview it. The file stays in this browser.') : null,
-      result === null
-        ? null
-        : h(
-            'div',
-            { class: 'preview-result', 'data-lite': result.lite ? 'true' : 'false' },
-            h(
-                  'div',
-                  { class: 'preview-drawing', 'data-preview': 'drawing', 'data-drawing': state.drawing },
-                  slots.drawing ?? null,
-                  state.drawing === 'webgl'
-                    ? h('button', { type: 'button', class: 'btn', 'data-preview': 'fit', ...on('onClick', actions.onFit, (f) => () => { f(); }) }, 'Fit view')
-                    : null,
-                ),
-            h(
-              'div',
-              { class: 'preview-scrubber' },
-              h(
-                'label',
-                { for: 'preview-scrub' },
-                'Highlight lines up to ',
-                h('output', { for: 'preview-scrub', 'data-preview': 'scrub-line' }, state.scrub === 0 ? 'none' : `file line ${String(scrubLine)}`),
-              ),
-              h('input', {
-                id: 'preview-scrub',
-                type: 'range',
-                min: 0,
-                max: sent,
-                step: 1,
-                value: state.scrub,
-                'data-preview': 'scrubber',
-                'aria-valuetext': state.scrub === 0 ? 'no lines highlighted' : `highlighting up to file line ${String(scrubLine)}`,
-                ...on('onInput', actions.onScrub, (f) => (e: Event) => { f(Number((e.currentTarget as HTMLInputElement).value)); }),
-              }),
-            ),
-            summary(result),
-            fileLevel(result.summary.fileLevel),
-            slots.list ?? null,
-          ),
+      result === null ? null : readyResult(result, state, actions, slots),
     ),
   );
 }

@@ -90,19 +90,6 @@
       "max-lines-per-function $/FunctionDeclaration:LineList#1": 138,
       "max-params $/FunctionDeclaration:listRows#1": 5
     },
-    "apps/web/src/preview/Preview3D.ts": {
-      "complexity $/FunctionDeclaration:Preview3D#1": 39,
-      "max-lines-per-function $/FunctionDeclaration:Preview3D#1": 194,
-      "max-nested-callbacks $/FunctionDeclaration:Preview3D#1/ArrowFunctionExpression:useEffect()[0]#4/ObjectExpression:loadDetail()[2]#1/ArrowFunctionExpression:painted#1/ArrowFunctionExpression:Promise()[0]#1/ArrowFunctionExpression:requestAnimationFrame()[0]#1/ArrowFunctionExpression:requestAnimationFrame()[0]#1": 4
-    },
-    "apps/web/src/preview/PreviewPanel.ts": {
-      "complexity $/FunctionDeclaration:PreviewPanel#1": 104,
-      "max-lines-per-function $/FunctionDeclaration:PreviewPanel#1": 126
-    },
-    "apps/web/src/preview/PreviewView.ts": {
-      "complexity $/FunctionDeclaration:PreviewView#1": 23,
-      "max-lines-per-function $/FunctionDeclaration:PreviewView#1": 120
-    },
     "apps/web/src/preview/SceneKey.ts": {
       "complexity $/FunctionDeclaration:SceneKey#1": 24
     },
@@ -173,20 +160,11 @@
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
-    "apps/web/src/wiring/WiringEditor.ts": {
-      "max-lines-per-function $/FunctionDeclaration:WiringEditorView#1": 158,
-      "max-params $/FunctionDeclaration:WiringEditorView#1/ArrowFunctionExpression:select#1": 5
-    },
     "apps/web/src/wiring/editorState.ts": {
       "complexity $/FunctionDeclaration:createReducer#1/ArrowFunctionExpression:return#1": 17
     },
     "apps/web/src/wiring/export.ts": {
       "max-params $/FunctionDeclaration:downloadSvgExport#1": 6
-    },
-    "apps/web/src/workspace/AppShell.ts": {
-      "complexity $/FunctionDeclaration:AppShell#1": 18,
-      "complexity $/FunctionDeclaration:Banners#1": 31,
-      "complexity $/FunctionDeclaration:Strip#1": 23
     },
     "apps/web/src/workspace/FirmwareOffer.ts": {
       "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
@@ -314,9 +292,6 @@
     "apps/web/src/workspace/unknownModal.ts": {
       "complexity $/FunctionDeclaration:UnknownModal#1": 18
     },
-    "apps/web/src/workspace/views/AnalyzeView.ts": {
-      "complexity $/FunctionDeclaration:AnalyzeView#1": 29
-    },
     "apps/web/src/workspace/views/FirmwareViews.ts": {
       "complexity $/FunctionDeclaration:FirmwareTab#1": 82,
       "complexity $/FunctionDeclaration:flashBlocked#1": 19,
@@ -324,10 +299,6 @@
     },
     "apps/web/src/workspace/views/JobStatusCard.ts": {
       "complexity $/FunctionDeclaration:JobStatus#1": 48
-    },
-    "apps/web/src/workspace/views/JobViews.ts": {
-      "complexity $/FunctionDeclaration:JobStopCard#1": 36,
-      "max-lines-per-function $/FunctionDeclaration:JobStopCard#1": 89
     },
     "apps/web/src/workspace/views/MachinesView.ts": {
       "complexity $/FunctionDeclaration:MyMachine#1": 18,
@@ -338,10 +309,6 @@
     },
     "apps/web/src/workspace/views/PlacePanel.ts": {
       "complexity $/FunctionDeclaration:PlacePanel#1": 21
-    },
-    "apps/web/src/workspace/views/SetupView.ts": {
-      "complexity $/FunctionDeclaration:JobSetupPanel#1": 55,
-      "max-lines-per-function $/FunctionDeclaration:JobSetupPanel#1": 195
     },
     "apps/web/src/workspace/views/ToolShapeFields.ts": {
       "max-params $/FunctionDeclaration:ToolShapeFields#1/ArrowFunctionExpression:input#1": 7,
@@ -531,10 +498,6 @@
       "max-params $/FunctionDeclaration:fitOrbit#1": 5,
       "max-params $/FunctionDeclaration:zoomToward#1": 6
     },
-    "packages/gcode-view/src/carve/carver.ts": {
-      "complexity $/FunctionDeclaration:createCarver#1/ObjectExpression:return#1/FunctionExpression:step#1": 23,
-      "max-lines-per-function $/FunctionDeclaration:createCarver#1": 142
-    },
     "packages/gcode-view/src/carve/client.ts": {
       "max-lines-per-function $/FunctionDeclaration:createCarveClient#1": 109
     },
@@ -557,10 +520,6 @@
     "packages/gcode-view/src/pick.ts": {
       "max-params $/FunctionDeclaration:rayThrough#1": 5
     },
-    "packages/gcode-view/src/scene.ts": {
-      "complexity $/FunctionDeclaration:triangulate#1": 16,
-      "max-params $/FunctionDeclaration:solidTriangles#1/ArrowFunctionExpression:quad#1": 5
-    },
     "packages/gcode-view/src/svg.ts": {
       "complexity $/FunctionDeclaration:svgPaths#1": 25
     },
@@ -580,9 +539,6 @@
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:arc#1": 6,
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:line#1": 5,
       "max-params $/ClassDeclaration:EventRecorder#1/FunctionExpression:move#1": 6
-    },
-    "packages/gcode/src/parser.ts": {
-      "max-depth $/FunctionDeclaration:parseStream#1": 5
     },
     "packages/gcode/test/arcs.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('arcs')[1]#1/ArrowFunctionExpression:it('the exact box contains every tessellated point and touches the arc')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:pts.filter()[0]#1": 4,

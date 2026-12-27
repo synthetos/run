@@ -10,11 +10,12 @@
  * Pure: the same solids give the same triangles.
  */
 import type { Box3, Vec3 } from './segments.ts';
+import { signedArea, triangulate, type Pt2 } from './polygon.ts';
+
+export { triangulate, type Pt2 } from './polygon.ts';
 
 /** A colour as red, green, blue and alpha in 0..1. */
 export type Rgba = readonly [number, number, number, number];
-
-export type Pt2 = readonly [number, number];
 
 export interface SceneBox {
   readonly kind: 'box';
@@ -66,55 +67,6 @@ function shaded(c: Rgba, k: number): Rgba {
   return [c[0] * k, c[1] * k, c[2] * k, c[3]];
 }
 
-function signedArea(poly: readonly Pt2[]): number {
-  let a = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i] as Pt2;
-    const q = poly[(i + 1) % poly.length] as Pt2;
-    a += p[0] * q[1] - q[0] * p[1];
-  }
-  return a / 2;
-}
-
-/**
- * Ear clipping of a simple polygon (counter-clockwise), as triangle index triples. Degenerate input
- * (fewer than three points, or no ear found) yields what it can and stops; it never loops forever.
- */
-export function triangulate(poly: readonly Pt2[]): number[] {
-  const n = poly.length;
-  if (n < 3) return [];
-  const idx = Array.from({ length: n }, (_, i) => i);
-  if (signedArea(poly) < 0) idx.reverse();
-  const out: number[] = [];
-  const at = (k: number): Pt2 => poly[idx[k] as number] as Pt2;
-  const cross = (o: Pt2, a: Pt2, b: Pt2): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const inside = (p: Pt2, a: Pt2, b: Pt2, c: Pt2): boolean => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
-  let guard = 0;
-  while (idx.length > 3 && guard < n * n) {
-    let clipped = false;
-    for (let k = 0; k < idx.length; k++) {
-      guard++;
-      const a = at((k + idx.length - 1) % idx.length);
-      const b = at(k);
-      const c = at((k + 1) % idx.length);
-      if (cross(a, b, c) <= 0) continue;
-      let ear = true;
-      for (let m = 0; m < idx.length && ear; m++) {
-        if (m === k || m === (k + idx.length - 1) % idx.length || m === (k + 1) % idx.length) continue;
-        if (inside(at(m), a, b, c)) ear = false;
-      }
-      if (!ear) continue;
-      out.push(idx[(k + idx.length - 1) % idx.length] as number, idx[k] as number, idx[(k + 1) % idx.length] as number);
-      idx.splice(k, 1);
-      clipped = true;
-      break;
-    }
-    if (!clipped) break;
-  }
-  if (idx.length === 3) out.push(idx[0] as number, idx[1] as number, idx[2] as number);
-  return out;
-}
-
 /** Every `stride`-th point of a long outline, so a cap stays cheap to triangulate. */
 function capOutline(outline: readonly Pt2[]): readonly Pt2[] {
   if (outline.length <= MAX_CAP_POINTS) return outline;
@@ -130,7 +82,7 @@ export function solidTriangles(solid: SceneSolid): SolidTriangles {
     pos.push(...a, ...b, ...c);
     col.push(...color, ...color, ...color);
   };
-  const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: Rgba): void => {
+  const quad = ([a, b, c, d]: readonly [Vec3, Vec3, Vec3, Vec3], color: Rgba): void => {
     tri(a, b, c, color);
     tri(a, c, d, color);
   };
@@ -138,12 +90,12 @@ export function solidTriangles(solid: SceneSolid): SolidTriangles {
     const [x0, y0, z0] = solid.min;
     const [x1, y1, z1] = solid.max;
     const c = solid.color;
-    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], shaded(c, FACE_SHADE.top));
-    quad([x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0], shaded(c, FACE_SHADE.bottom));
-    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], shaded(c, FACE_SHADE.y));
-    quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], shaded(c, FACE_SHADE.y));
-    quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], shaded(c, FACE_SHADE.x));
-    quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], shaded(c, FACE_SHADE.x));
+    quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], shaded(c, FACE_SHADE.top));
+    quad([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], shaded(c, FACE_SHADE.bottom));
+    quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], shaded(c, FACE_SHADE.y));
+    quad([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], shaded(c, FACE_SHADE.y));
+    quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], shaded(c, FACE_SHADE.x));
+    quad([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], shaded(c, FACE_SHADE.x));
     return { positions: new Float32Array(pos), colors: new Float32Array(col) };
   }
   const o = solid.outline;
@@ -163,8 +115,8 @@ export function solidTriangles(solid: SceneSolid): SolidTriangles {
     const q: Vec3 = [b[0], b[1], solid.z0];
     const r: Vec3 = [b[0], b[1], solid.z1];
     const s: Vec3 = [a[0], a[1], solid.z1];
-    if (ccw) quad(p, q, r, s, color);
-    else quad(s, r, q, p, color);
+    if (ccw) quad([p, q, r, s], color);
+    else quad([s, r, q, p], color);
   }
   const cap = capOutline(o);
   const tris = triangulate(cap);
