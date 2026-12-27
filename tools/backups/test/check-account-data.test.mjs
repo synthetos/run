@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, unlinkSync, rmdirSync, writeFil
 import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { dumpDatabase } from '../../../workers/backup/src/dump.ts';
 import { sha } from './files-fixture.mjs';
 
@@ -34,12 +35,12 @@ async function fixture(mutate = () => {}) {
 }
 
 function run(input, manifest) {
-  const dir = mkdtempSync('tools/backups/test/.synthetic-');
+  const dir = mkdtempSync(fileURLToPath(new URL('./.synthetic-', import.meta.url)));
   const sql = dir + '/dump.sql.gz', keys = dir + '/keys.json';
   writeFileSync(sql, gzipSync(input));
   writeFileSync(keys, JSON.stringify(manifest ?? []));
   try {
-    const args = ['tools/backups/check-account-data.mjs', sql];
+    const args = [fileURLToPath(new URL('../check-account-data.mjs', import.meta.url)), sql];
     if (manifest) args.push(keys);
     const result = spawnSync(process.execPath, args, { encoding: 'utf8' });
     assert.equal(result.stderr, '', result.stderr);
