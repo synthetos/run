@@ -40,7 +40,7 @@ describe('the real workflows', () => {
 
   it('grep: only the deploy jobs mention the Cloudflare secret, and both do', () => {
     const jobs = readJobs(readLines(CI));
-    expect(jobs.map((j) => j.name)).toEqual(['verify', 'mutation', 'build', 'e2e', 'e2e-fake-serial', 'attest', 'deploy-staging', 'deploy-production']);
+    expect(jobs.map((j) => j.name)).toEqual(['verify', 'mutation', 'build', 'e2e', 'e2e-fake-serial-shard', 'e2e-fake-serial', 'attest', 'deploy-staging', 'deploy-production']);
     const mentioning = jobs.filter((j) => j.lines.some((l) => l.text.includes(DEPLOY_SECRET) || /\bsecrets\b/.test(l.text))).map((j) => j.name);
     expect(mentioning).toEqual([...DEPLOY_JOBS]);
     // Nothing outside the jobs block mentions it either (comments aside).
@@ -229,18 +229,18 @@ describe('verify', () => {
 });
 
 describe('the e2e-fake-serial job (P0-14)', () => {
-  const HEAD = '  e2e-fake-serial:\n    name: e2e-fake-serial\n    needs: [build]\n';
+  const HEAD = '  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/4)\n    needs: [build]\n';
   const BUILD = '      - name: Build the fake-serial test artifact\n        run: pnpm build:fake-serial\n';
   const DIFF = '        run: node tools/gates/src/artifact/diff-cli.ts site apps/web/dist-fake-serial\n';
-  const SUITE = '        run: pnpm --filter @synthetos/e2e e2e:fake-serial\n';
+  const SUITE = '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/4"\n';
 
   it('must exist (deploy needs it) and be unconditional and need build', () => {
     const start = CI.indexOf('  e2e-fake-serial:\n');
     const end = CI.indexOf('  attest:\n');
-    expect(rules(CI.slice(0, start) + CI.slice(end))).toEqual(['deploy-gate']);
-    expect(rules(mutate(CI, HEAD, "  e2e-fake-serial:\n    name: e2e-fake-serial\n    if: github.event_name == 'push'\n    needs: [build]\n"))).toEqual(['fake-serial-job']);
+    expect(rules(CI.slice(0, start) + CI.slice(end))).toEqual(['fake-serial-job', 'deploy-gate']);
+    expect(rules(mutate(CI, HEAD, "  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/4)\n    if: github.event_name == 'push'\n    needs: [build]\n"))).toEqual(['fake-serial-job']);
     // Without needs: build it also cannot read the build digests.
-    expect(rules(mutate(CI, HEAD, '  e2e-fake-serial:\n    name: e2e-fake-serial\n'))).toEqual(['fake-serial-job', 'artifact-digest']);
+    expect(rules(mutate(CI, HEAD, '  e2e-fake-serial-shard:\n    name: e2e-fake-serial-shard (${{ matrix.shard }}/4)\n'))).toEqual(['fake-serial-job', 'artifact-digest']);
   });
 
   it('must build, verify, diff and run the suite, in that order', () => {
@@ -316,8 +316,8 @@ describe('artifact digests (P0 review: artifact poisoning)', () => {
     return CI.slice(0, start) + section.replace(from, to) + CI.slice(end);
   }
 
-  it.each(['e2e', 'e2e-fake-serial', 'attest', 'deploy-staging', 'deploy-production'])('fails when %s drops the digest check', (job) => {
-    expect(rules(inJob(job, '          sha256sum --check --strict artifact-digests.txt\n', ''))).toEqual(['artifact-digest']);
+  it.each(['e2e', 'e2e-fake-serial-shard', 'attest', 'deploy-staging', 'deploy-production'])('fails when %s drops the digest check', (job) => {
+    expect(rules(inJob(job, '          sha256sum --check --strict artifact-digests.txt\n', ''))).toEqual(job === 'e2e-fake-serial-shard' ? ['fake-serial-job', 'artifact-digest'] : ['artifact-digest']);
   });
 
   it.each(['e2e', 'attest', 'deploy-production'])('fails when %s takes a digest from anywhere but the build outputs', (job) => {
@@ -477,7 +477,7 @@ describe('mutation gate', () => {
     ['unrestricted pushes', '  push:\n    branches: [main]\n', '  push:\n'],
     ['other branch pushes', '  push:\n    branches: [main]\n', '  push:\n    branches: [main, feature]\n'],
     ['push filter', '  push:\n', '  push:\n    paths: [packages/safety/**]\n'],
-    ['attestation bypass', 'needs: [verify, mutation, build]\n', 'needs: [verify, build]\n'],
+    ['attestation bypass', 'needs: [verify, mutation, build, e2e-fake-serial]\n', 'needs: [verify, build, e2e-fake-serial]\n'],
     ['timeout removed', '    timeout-minutes: 360\n', ''],
   ])('rejects %s', (_label, from, to) => {
     expect(rules(mutate(CI, from, to))).toContain('mutation-job');

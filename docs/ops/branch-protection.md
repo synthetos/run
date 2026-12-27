@@ -164,7 +164,9 @@ CODEOWNERS describes.
    back the two-approval rule). Merge it as a normal safety-path PR.
 2. In the ruleset: required approvals **1**, Require review from Code Owners
    **on**, Require approval of the most recent reviewable push **on**.
-3. In the `production` environment: turn "Prevent self-review" on.
+3. Turn "Prevent self-review" on in `production`, `restore-staging-preview`
+   and `restore-staging-promote`. Have the second maintainer dispatch manual
+   runs that require owner approval.
 4. Add the new maintainer to `.github/CODEOWNERS` only if they are to own
    paths; the owner stays a required reviewer of the SAFETY §8 paths.
 
@@ -175,9 +177,19 @@ Settings → Environments.
 | Environment | Deployment branches | Required reviewers | Secrets | Variables |
 |---|---|---|---|---|
 | `staging` | **Selected branches: `main` only** | none (optional owner) | both Cloudflare tokens below, optional release token | none |
-| `production` | **Selected branches: `main` only** | **owner** (`@ril3y`). "Prevent self-review" stays off until a second maintainer exists | both Cloudflare tokens below, optional release token | none |
+| `production` | **Selected branches: `main` only** | **owner** (`@ril3y`) | both Cloudflare tokens below, optional release token | none |
+| `restore-staging-preview` | **Selected branches: `main` only** | **owner** (`@ril3y`) | `STAGING_MIRROR_READ`, `RESTORE_CATALOG` | `CLOUDFLARE_ACCOUNT_ID` |
+| `restore-staging-promote` | **Selected branches: `main` only** | **owner** (`@ril3y`) | `STAGING_MIRROR_READ`, `RESTORE_CATALOG`, `STAGING_RESTORE_TOKEN` | `CLOUDFLARE_ACCOUNT_ID`, `RUN_DATA_STAGING_DATABASE_ID` |
 
-Keep these secrets in each GitHub environment only. Use the current Cloudflare
+Leave "Prevent self-review" **off** in all three owner-reviewed environments
+while the owner is the sole maintainer. Turn it **on** when a second
+maintainer joins. Disable bypass for both restore environments. The owner
+dispatches [the staging drill](account-data-restore.md) and approves preview
+and any promotion separately while working alone. Set `CLOUDFLARE_ACCOUNT_ID` in each
+restore environment to match the repository variable (§3). Keep deployment tokens
+out of both restore environments.
+
+Keep the following deploy secrets in `staging` and `production` only. Use the current Cloudflare
 account (D39). See `docs/ops/account.md` §2 for the scope of the grants.
 
 - `CLOUDFLARE_API_TOKEN` needs **Workers Scripts: Edit** for deployment,

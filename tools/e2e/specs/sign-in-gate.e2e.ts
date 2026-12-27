@@ -26,6 +26,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(dialog).toBeVisible();
       if (SCREENSHOTS) await page.screenshot({ path: `${SHOT_DIR}gate-${theme}-${width}.png`, fullPage: false });
     }
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('link', { name: 'Privacy', exact: true })).toBeFocused();
     await page.keyboard.press('Tab'); await expect(dialog.getByRole('link', { name: /Read the overview/ })).toBeFocused();
     for (let i = 0; i < 8; i += 1) {
       await page.keyboard.press('Tab');
