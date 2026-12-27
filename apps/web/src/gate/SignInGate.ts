@@ -19,7 +19,7 @@ export const GATE_BUTTON = 'Continue with GitHub';
 export const GATE_NEW = 'Accounts are invite-only for now.';
 export const GATE_OVERVIEW = 'What is Run? Read the overview';
 export const GATE_SOON = 'Sign-in is unavailable on this site. Accounts are invite-only for now.';
-export const GATE_DOWN = 'The account service did not answer. Try again in a minute.';
+export const GATE_DOWN = 'Run could not check your sign-in. Check your connection and reload the page.';
 
 /** Stable identity: Preact then calls it on mount and unmount only, never on a parent's re-render. */
 export const focusOnMount = (el: HTMLElement | null): void => { el?.focus(); };

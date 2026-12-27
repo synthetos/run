@@ -186,9 +186,23 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
         'aria-modal': 'true',
         'aria-labelledby': 'material-form-title',
         'data-region': 'material-form',
+        // Native submission cannot focus an invalid number in a hidden tab.
+        noValidate: true,
         onKeyDown: cycleMaterialFocus,
         onSubmit: (e: Event) => {
           e.preventDefault();
+          const form = e.currentTarget as HTMLFormElement;
+          const invalid = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=number]')).find(
+            input => !input.validity.valid || (input.value !== '' && input.valueAsNumber <= 0),
+          );
+          if (invalid) {
+            setTab('cutting');
+            const name = invalid.labels?.[0]?.querySelector('span')?.textContent ?? 'Value';
+            setError(`${name}: enter a number greater than zero or clear the field.`);
+            requestAnimationFrame(() => invalid.focus());
+            return;
+          }
+          if (!form.reportValidity()) return;
           const fields = fieldsFromForm(f, initial);
           if (typeof fields === 'string') {
             setError(fields);

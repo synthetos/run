@@ -113,9 +113,14 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
   const [menu, setMenu] = useState(false);
   const open = (): void => {
     setError(null);
+    const opener = document.activeElement;
     void openProjectFile(project.id, file.id).then((r) => {
-      if (r.ok) onView('job');
-      else setError(r.reason);
+      if (r.ok) {
+        onView('job');
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body || document.activeElement === opener) document.querySelector<HTMLElement>('[data-job-step][aria-current="step"]')?.focus();
+        });
+      } else setError(r.reason);
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The file could not be opened.'));
   };
   const use = (role: JobRole): void => {

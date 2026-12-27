@@ -196,6 +196,11 @@ export class ProjectStore extends ProjectDraftStore {
         const p = this.#need(id);
         const used = projectUsage(p);
         const kind = classify(file.name, file.type);
+        // Keep empty text attachments (for example notes.txt) valid.
+        if (file.size === 0 && (kind === 'image' || (kind === 'gcode' && !/\.txt$/i.test(file.name)))) {
+          refused.push(`${file.name} is empty. Choose a file with content.`);
+          continue;
+        }
         if (kind === 'image') {
           const before = checkImage(file.name, file.size);
           if (!before.ok) {
