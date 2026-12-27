@@ -76,7 +76,7 @@ describe('virtualised rows', () => {
 
   it('renders only the rows in the measured viewport (plus overscan), whatever the file size', () => {
     const win = listWindow({ count: result.fileLines, rowHeight: ROW_HEIGHT, scrollTop: 40_000 * ROW_HEIGHT, viewportHeight: 154, overscan: 20 });
-    const rows = listRows(data, win, 0, new Map());
+    const rows = listRows(data, win, 0, { worst: new Map() });
     expect(rows.length).toBeLessThan(60);
     expect((root(rows[0]) as El).props['data-line']).toBe(win.first + 1);
   });
@@ -84,7 +84,7 @@ describe('virtualised rows', () => {
   it('rows alternate by file line, carry a gutter toggle, and mark breakpoints and the executing line', () => {
     const win = listWindow({ count: result.fileLines, rowHeight: ROW_HEIGHT, scrollTop: 0, viewportHeight: 110, overscan: 0 });
     const toggled: number[] = [];
-    const rows = listRows(data, win, 0, new Map(), { breakpoints: new Set([2]), executing: 3, onToggleBreakpoint: (l) => toggled.push(l) }).map((r) => root(r));
+    const rows = listRows(data, win, 0, { worst: new Map(), breakpoints: new Set([2]), executing: 3, onToggleBreakpoint: (l) => toggled.push(l) }).map((r) => root(r));
     expect(rows.map((r) => r.props['data-odd'])).toEqual(['true', undefined, 'true', undefined, 'true']);
     expect(rows[1]?.props['data-breakpoint']).toBe('true');
     expect(rows[2]?.props['data-executing']).toBe('true');
