@@ -1271,9 +1271,6 @@
     },
     "workers/run/src/routes.ts": {
       "complexity $/FunctionDeclaration:route#1": 22
-    },
-    "workers/run/test/auth.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('GET /auth/callback')[1]#1": 166
     }
   }
 }
