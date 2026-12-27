@@ -222,13 +222,7 @@ test('a local file: Analyze in Simple and Advanced, light and dark, 1280x720 and
         await page.locator('[data-screen="analyze"] .view-head').evaluate((el) => el.scrollIntoView({ block: 'start' }));
         await expect(page.locator('[data-screen="analyze"] [data-analyze="time"]')).toBeInViewport();
         await page.screenshot({ path: `${SHOTS as string}/local-${level}-${scheme}-${w}x${hgt}.png` });
-        // Further down: the findings' links, then the operations.
-        for (const part of ['links', 'advice', 'details'] as const) {
-          const target = part === 'links' ? page.locator('[data-screen="analyze"] [data-fix] [data-action="go-to-line"]').first() : page.locator(`[data-screen="analyze"] [data-analyze="${part}"]`);
-          if ((await target.count()) === 0) continue;
-          await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-          await page.screenshot({ path: `${SHOTS as string}/local-${level}-${scheme}-${w}x${hgt}-${part}.png` });
-        }
+        await captureReportSections(page, `${SHOTS as string}/local-${level}-${scheme}-${w}x${hgt}`);
       }
     }
   }
@@ -318,3 +312,13 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
     await jobView.locator('[data-note="blocked-file"]').getByRole('button', { name: 'Show it' }).click();
   }
 });
+
+async function captureReportSections(page: Page, path: string): Promise<void> {
+  // Further down: the findings' links, then the operations.
+  for (const part of ['links', 'advice', 'details'] as const) {
+    const target = part === 'links' ? page.locator('[data-screen="analyze"] [data-fix] [data-action="go-to-line"]').first() : page.locator(`[data-screen="analyze"] [data-analyze="${part}"]`);
+    if ((await target.count()) === 0) continue;
+    await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: `${path}-${part}.png` });
+  }
+}

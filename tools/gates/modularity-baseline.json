@@ -825,9 +825,6 @@
     "tools/backups/worker-config.mjs": {
       "complexity $/FunctionDeclaration:workerConfig#1": 16
     },
-    "tools/e2e/specs/analyze.fake-serial.ts": {
-      "max-depth $/ArrowFunctionExpression:test('a local file: Analyze in Simple and Advanced, light and dark, 1280x720 and 390x844')[1]#1": 5
-    },
     "tools/e2e/specs/catalog.fake-serial.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:test()[1]#1": 88
     },
