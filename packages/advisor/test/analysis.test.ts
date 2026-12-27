@@ -235,3 +235,11 @@ it.each([
   expect(operations[0]?.spans).toHaveLength(spans);
   expect(operations[0]?.regimes[0]?.moves).toBe(spans);
 });
+
+it.each([[12, 1], [13, 0]])('joins short cuts across a gap of %i rapid moves', (gap, regions) => {
+  const pass = (start: number) => Array.from({ length: 32 }, (_, i) => cut(start + i, [0.18, 0, 0], 600));
+  const lifts = Array.from({ length: gap }, (_, i) => rapid(33 + i, [0, 0, 1]));
+  const r = analyzeProgram(tape([...pass(1), ...lifts, ...pass(50)]));
+  expect(r.density.regions).toHaveLength(regions);
+  if (regions) expect(r.density.regions[0]).toMatchObject({ fromLine: 1, toLine: 81, lines: 64 });
+});
