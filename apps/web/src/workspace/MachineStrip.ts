@@ -59,7 +59,7 @@ function band({ status, stop: view, previousSession, onResume, stopsOnly }: Mach
       'div',
       { class: 'state-meta state-band', 'data-state': 'held', 'data-safety': 'W30', role: 'alert' },
       h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
-      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', inert: stopsOnly, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
+      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
     );
   }
   if (view?.band === 'pausing') {
@@ -73,7 +73,8 @@ function band({ status, stop: view, previousSession, onResume, stopsOnly }: Mach
   }
   if (!status.connected) {
     // Owner, 2026-11-04: W6 is asked once, after connecting (the "state unknown" choice), not printed here first.
-    return h('div', { class: 'state-meta', inert: stopsOnly, 'data-state': previousSession ? 'previous-session' : 'not-connected' }, h(ContextHelp, { id: 'connection-help', label: 'About the disconnected state', safety: 'W7', below: true }, ...signalText(w7())));
+    return h('div', { class: 'state-meta', 'data-state': previousSession ? 'previous-session' : 'not-connected' },
+      stopsOnly ? h('span', { class: 'sr-only', 'data-safety': 'W7' }, w7()) : h(ContextHelp, { id: 'connection-help', label: 'About the disconnected state', safety: 'W7', below: true }, ...signalText(w7())));
   }
   return connectedMeta(status, stopsOnly);
 }
@@ -184,7 +185,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
   const showReadouts = status.connected && !held && !pauseBand && status.readouts.length > 0;
   return h(
     'section',
-    { class: 'statebar', 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
+    { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
     h(
       'div',
       { class: 'state-title' },

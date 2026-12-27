@@ -22,7 +22,8 @@ import { useShellLock } from '../gate/useShellLock.ts';
 import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.ts';
 import { LibrarySyncNotice } from './cloud/SyncNotice.ts';
 import { Fragment, h, type ComponentChild } from 'preact';
-import type { ReadonlySignal } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
+import { computed, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -229,7 +230,8 @@ function useShortcutFocus(current: ViewId) {
 // The gate still locks the full root. Setup leaves only Pause and Stop job interactive when available.
 function useWorkspaceLock(stop: AppShellProps['stop']) {
   const setup = wizardShowing.value;
-  const stopsOnly = setup && stop?.value.available === true;
+  const available = useMemo(() => computed(() => stop?.value.available === true), [stop]);
+  const stopsOnly = setup && available.value;
   const { ref, lock } = useShellLock(setup && !stopsOnly);
   return { ref, lock, stopsOnly };
 }

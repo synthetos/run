@@ -44,7 +44,7 @@ export function WizardFrame(p: FrameProps): ComponentChild {
         'div',
         // Not the shared `.dialog`: its `p` and field rules would reach the step content, and a hosted dialog's own
         // `.dialog` rules would be matched by the frame.
-        { class: 'wizard-dialog', onKeyDown: cycleTab, ...(p.inertFrame === true ? { inert: true } : {}) },
+        { class: 'wizard-dialog', onKeyDown: p.stopsOnly ? undefined : cycleTab, ...(p.inertFrame === true ? { inert: true } : {}) },
         h(WizardRail, { marks: p.marks, current: p.step }),
         h(
           'section',
