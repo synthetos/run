@@ -5,7 +5,8 @@ import { h, type ComponentChild } from 'preact';
 import { CANNOT_GUARANTEE, w1 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../../build-info/buildInfo.ts';
 import { signalText } from '../../shell/signal.ts';
-import { machineStore, myMaterialStore, toolStore } from '../library.ts';
+import { LibraryBackup } from './LibraryBackup.ts';
+import { machineStore, myMaterialStore, ownMaterialStore, toolStore } from '../library.ts';
 import { jobSaved } from '../jobModel.ts';
 import { Icon } from '../icons.ts';
 import { openReport } from '../../report/state.ts';
@@ -53,6 +54,7 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
       { tabindex: 0, role: 'region', 'aria-label': 'Preference controls', class: 'scroll-region' },
       h(AccountPanel, { state: accountState.value, live, onSignOut: () => void signOut(() => liveNow(model)) }),
       h(SetupPanel, null),
+      h(LibraryBackup, { live }),
       h(
         'div',
         { class: 'panel' },
@@ -69,7 +71,7 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
           { class: 'facts' },
           h('div', null, h('dt', null, 'Machines'), h('dd', null, String(machineStore.value.value.length))),
           h('div', null, h('dt', null, 'Tools'), h('dd', null, String(toolStore.value.value.length))),
-          h('div', null, h('dt', null, 'My materials'), h('dd', null, String(myMaterialStore.value.value.length))),
+          h('div', null, h('dt', null, 'My materials'), h('dd', null, String(myMaterialStore.value.value.length + ownMaterialStore.value.value.length))),
           h('div', null, h('dt', null, 'Storage'), h('dd', null, saved ? 'Available' : 'Blocked: changes last for this page only')),
         ),
         h(Dismissable, { id: 'preferences/storage', label: 'the storage note', inNotes: false }, h('p', { class: 'fine' }, 'Stored on this device. Safety records are never synced.')),
