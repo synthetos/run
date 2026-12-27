@@ -1,3 +1,4 @@
+import { ToolModal } from '../src/workspace/views/tools/ToolModal.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { ToolDetailsTab } from '../src/workspace/views/tools/ToolDetailsTab.ts';
@@ -70,8 +71,7 @@ it('shows tool-life controls only while editing an existing tool', () => {
   expect(used).toContain('Cut so far: 12 min'); expect(used).toContain('Reset');
 });
 
-it('catalog preview reuses all tabs read-only, hides number/delete, and offers a draft or the owned tool', async () => {
-  const { ToolModal } = await import('../src/workspace/views/tools/ToolModal.ts');
+it('catalog preview reuses all tabs read-only, hides number/delete, and offers a draft or the owned tool', () => {
   const tool = { ...newTool(7), manufacturer: 'Maker', partNumber: 'Part-1' };
   const preview = { tool, onAdd: () => undefined, onOpen: () => undefined };
   const html = renderToString(h(ToolModal, { entry: null, onClose: () => undefined, preview }));
@@ -83,4 +83,12 @@ it('catalog preview reuses all tabs read-only, hides number/delete, and offers a
   expect(html).not.toContain('Cut so far'); expect(html).not.toContain('save-tool');
   const owned = renderToString(h(ToolModal, { entry: null, onClose: () => undefined, preview: { ...preview, existing: { tool, number: 9, store: null } } }));
   expect(owned).toContain('In your tools as T9'); expect(owned).toContain('Open T9'); expect(owned).not.toContain('data-action="catalog-add"');
+});
+
+it('does not offer deletion through a stale editor after a sync update', () => {
+  const entry = SEED_TOOLS[0]!;
+  const render = () => renderToString(h(ToolModal, { entry, onClose: () => undefined }));
+  expect(render()).toContain('data-action="tool-delete"');
+  toolStore.value.value = [{ ...entry, tool: { ...entry.tool, notes: 'Remote' } }];
+  expect(render()).not.toContain('data-action="tool-delete"');
 });

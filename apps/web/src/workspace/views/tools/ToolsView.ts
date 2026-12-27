@@ -2,7 +2,7 @@ import { librarySavedLine } from '../../cloud/SyncNotice.ts';
 import { toolMaterialLabel, toolCoatingLabel } from '../../tools/labels.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { toolStore, toolsByNumber, TOOL_KINDS } from '../../library.ts';
+import { type ToolEntry, toolStore, toolsByNumber, TOOL_KINDS } from '../../library.ts';
 import { personalTools } from '../../libraryBackup.ts';
 import { toolFocus } from '../../toolNumbers.ts';
 import { toolDisplayName } from '../../tools/displayName.ts';
@@ -13,11 +13,11 @@ import { ToolModal } from './ToolModal.ts';
 export function ToolsView(): ComponentChild {
   const tools = toolStore.value.value;
   const [filter, setFilter] = useState('all');
-  const [selected, setSelected] = useState<string | null>(null);
+  // Keep the entry that opened the dialog so a refresh cannot advance the draft's base.
+  const [current, setSelected] = useState<ToolEntry | null>(null);
   const [adding, setAdding] = useState(false);
   const focus = toolFocus.value;
-  useEffect(() => { if (focus !== null) { setFilter('all'); setSelected(focus); toolFocus.value = null; } }, [focus]);
-  const current = tools.find(t => t.tool.id === selected) ?? null;
+  useEffect(() => { if (focus !== null) { setFilter('all'); setSelected(tools.find(t => t.tool.id === focus) ?? null); toolFocus.value = null; } }, [focus]);
   const shown = toolsByNumber(tools.filter(t => filter === 'all' || t.tool.type === filter));
   const personal = new Set(personalTools(shown));
   const unit = toolUnits.value.value;
@@ -28,9 +28,9 @@ export function ToolsView(): ComponentChild {
         ? 'No tools yet. Choose Add a tool.'
         : 'No tools in this group. Choose All to see your tools.') :
       h('div', { class: 'tool-table-wrap' }, h('table', { class: 'tool-table' }, h('thead', null, h('tr', null, ...['Drawing', 'Tool', 'Diameter', 'Flutes', 'Material', 'Notes'].map(label => h('th', { scope: 'col' }, label)))),
-        h('tbody', null, shown.map(e => h('tr', { key: e.tool.id, tabindex: -1, 'aria-selected': selected === e.tool.id, 'data-tool-row': e.number, onClick: () => setSelected(e.tool.id), onKeyDown: (event: KeyboardEvent) => { if (event.target === event.currentTarget && event.key === 'Enter') setSelected(e.tool.id); } },
+        h('tbody', null, shown.map(e => h('tr', { key: e.tool.id, tabindex: -1, 'aria-selected': current?.tool.id === e.tool.id, 'data-tool-row': e.number, onClick: () => setSelected(e), onKeyDown: (event: KeyboardEvent) => { if (event.target === event.currentTarget && event.key === 'Enter') setSelected(e); } },
           h('td', { class: 't-art' }, h(ToolDrawing, { tool: e.tool, thumb: true })),
-          h('td', null, h('button', { type: 'button', class: 'row-link', 'aria-haspopup': 'dialog', onClick: () => setSelected(e.tool.id) }, h('strong', null, `T${e.number} · ${toolDisplayName(e.tool)}`)), h('small', null, TOOL_KINDS[e.tool.type], personal.has(e) ? null : ' · Built-in')),
+          h('td', null, h('button', { type: 'button', class: 'row-link', 'aria-haspopup': 'dialog', onClick: () => setSelected(e) }, h('strong', null, `T${e.number} · ${toolDisplayName(e.tool)}`)), h('small', null, TOOL_KINDS[e.tool.type], personal.has(e) ? null : ' · Built-in')),
           h('td', { class: 'num' }, `${formatLength(e.tool.geometry.diameter, unit)} ${unit}`), h('td', null, String(e.tool.geometry.flutes)), h('td', null, `${toolMaterialLabel(e.tool.toolMaterial)}${e.tool.coating === 'uncoated' ? '' : ` · ${toolCoatingLabel(e.tool.coating)}`}`), h('td', { class: 'used' }, e.tool.notes || 'No notes'))))))),
     adding || current !== null ? h(ToolModal, { key: current?.tool.id ?? 'new', entry: adding ? null : current, onClose: () => { setAdding(false); setSelected(null); } }) : null,
   );
