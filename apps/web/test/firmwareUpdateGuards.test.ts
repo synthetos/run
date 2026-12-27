@@ -1,0 +1,128 @@
+import { h, options, type VNode } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { expect, it, vi } from 'vitest';
+import type { FlashView, PostFlashView } from '../src/machine-worker/flashTypes.ts';
+import { UpdateController, type UpdateState } from '../src/update/controller.ts';
+import { UpdateFlow } from '../src/update/UpdateFlow.ts';
+import { createWorkspaceModel, type FirmwareHubView, type LiveActions } from '../src/workspace/model.ts';
+import { FirmwareTab } from '../src/workspace/views/FirmwareViews.ts';
+import { snap, view } from './runMotionHarness.ts';
+
+// SSR omits event handlers. Capture the real button props during the same render.
+function renderButtons<P>(node: VNode<P>) {
+  const buttons = new Map<string, { disabled?: boolean; onClick: () => void }>();
+  const previous = options.vnode;
+  options.vnode = vnode => {
+    previous?.(vnode);
+    if (vnode.type !== 'button') return;
+    const props = vnode.props as { 'data-action'?: string; children: string; disabled?: boolean; onClick: () => void };
+    buttons.set(props['data-action'] ?? props.children, props);
+  };
+  try {
+    const html = renderToString(node);
+    return { html, buttons };
+  } finally {
+    if (previous) options.vnode = previous;
+    else delete options.vnode;
+  }
+}
+
+function updater(patch: Partial<UpdateState>) {
+  const controller = new UpdateController({} as Worker);
+  controller.patch(patch);
+  return { controller, render: () => renderButtons(h(UpdateFlow, { controller, supported: true, failure: null })) };
+}
+
+function message(phase: PostFlashView['phase']) {
+  return {
+    ...view(snap()).message!,
+    postFlash: { boardId: 'SIM-EN-0001', phase, differences: [{ key: 'xvm', backup: 200, board: 100 }],
+      inputs: [], switchesChanged: false, baselineKeys: 1 },
+  };
+}
+
+it('disables Restore while a settings write is in progress', () => {
+  const { controller, render } = updater({ message: message('restoreRequired') });
+  expect(render().buttons.get('restore-after-flash')?.disabled).toBe(false);
+  controller.patch({ apply: { kind: 'writing', steps: [], mode: 'apply', backupName: 'before.json' } });
+  expect(render().buttons.get('restore-after-flash')?.disabled).toBe(true);
+});
+
+it('sends opposite backup answers for Cancel and Continue', () => {
+  const { controller, render } = updater({ backup: { file: null } });
+  const answer = vi.spyOn(controller, 'answerBackup');
+  const { buttons } = render();
+  buttons.get('Cancel')!.onClick();
+  buttons.get('backup-continue')!.onClick();
+  expect(answer.mock.calls).toEqual([[false], [true]]);
+});
+
+it.each(['restoreRequired', 'awaitingRead', 'switchCheck', 'clear'] as const)('guards a pending restore in %s', phase => {
+  const { controller, render } = updater({ message: message(phase), changes: [{
+    key: 'xvm', label: 'Velocity', from: 100, to: 200, words: '100 to 200',
+    risk: { category: 'other', highRisk: false, consequence: null, afterWrite: null },
+  }] });
+  const apply = vi.spyOn(controller, 'applyRestore').mockResolvedValue(undefined);
+  const button = render().buttons.get('confirm-apply')!;
+  expect(button.disabled).toBe(phase !== 'restoreRequired');
+  if (!button.disabled) button.onClick();
+  expect(apply).toHaveBeenCalledTimes(phase === 'restoreRequired' ? 1 : 0);
+});
+
+it('lists and exports only the connected board’s saved settings', () => {
+  const backup = { trigger: 'before-update', dialect: 'tinyg-en', fv: 0.97, fb: 450.01, settingsCount: 1 } as const;
+  const hub: FirmwareHubView = {
+    releases: { ok: false, reason: 'offline' }, step: { kind: 'idle' }, firmware: [], trust: [], installed: null,
+    pollingSwitches: false, notice: null, compare: null, download: null,
+    settings: [
+      { ...backup, boardId: 'SIM-EN-0001', id: 'current', takenAt: '2026-01-01T12:00:00Z' },
+      { ...backup, boardId: 'other', id: 'other', takenAt: '2026-02-02T12:00:00Z' },
+    ],
+  };
+  const { controller, render } = updater({ hub, message: message('clear') });
+  const exportSettings = vi.fn(async () => null);
+  controller.hub = { actions: { exportSettings } } as unknown as UpdateController['hub'];
+  const { html, buttons } = render();
+  expect(html).toContain('2026-01-01 12:00');
+  expect(html).not.toContain('2026-02-02');
+  buttons.get('Download')!.onClick();
+  expect(exportSettings.mock.calls).toEqual([['current']]);
+});
+
+function firmware(patch: Partial<FlashView>, flasher = true) {
+  const flash: FlashView = {
+    id: 1, phase: 'failed', done: 0, of: 385, source: 'release', boardId: 'board', board: null,
+    target: { fb: 450.06, label: 'release', sha256: 'a'.repeat(64) }, note: null, countdown: null,
+    wrote: false, message: null, recoveryOffered: false, versionCheck: null, result: null, ...patch,
+  };
+  const base = view(snap({ base: 'NOT_CONNECTED', identity: null, classification: null }));
+  const model = createWorkspaceModel();
+  model.live.value = { ...base, message: { ...base.message!, flash, flasher } };
+  const actions = { cancel: vi.fn(async () => null), dismiss: vi.fn(), recover: vi.fn(async () => null) };
+  model.actions.value = { firmware: actions } as unknown as LiveActions;
+  return { ...renderButtons(h(FirmwareTab, { model })), actions };
+}
+
+it.each([false, true])('gates the bootloader update on site flasher=%s', flasher => {
+  const { html } = firmware({ bootloader: { startAllowed: false } }, flasher);
+  const button = html.match(/<button[^>]*data-action="bootloader-update"[^>]*>/)?.[0];
+  expect(button).toBeDefined();
+  expect(button?.includes('disabled')).toBe(!flasher);
+});
+
+it.each([false, true])('offers Cancel only before writing, wrote=%s', wrote => {
+  const { html, buttons, actions } = firmware({ phase: 'write', wrote });
+  expect(html).toContain('data-region="firmware-update"');
+  expect(html.includes('data-action="flash-cancel"')).toBe(!wrote);
+  if (!wrote) buttons.get('flash-cancel')!.onClick();
+  expect(actions.cancel).toHaveBeenCalledTimes(wrote ? 0 : 1);
+});
+
+it.each([false, true])('renders only the applicable failure card, recoveryOffered=%s', recoveryOffered => {
+  const { html, buttons, actions } = firmware({ recoveryOffered });
+  expect(html.includes('data-region="flash-failed"')).toBe(!recoveryOffered);
+  expect(html.includes('data-region="flash-recovery"')).toBe(recoveryOffered);
+  buttons.get(recoveryOffered ? 'flash-recover' : 'flash-dismiss')!.onClick();
+  expect(actions.recover).toHaveBeenCalledTimes(recoveryOffered ? 1 : 0);
+  expect(actions.dismiss).toHaveBeenCalledTimes(recoveryOffered ? 0 : 1);
+});

@@ -1,0 +1,98 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { expect, it, vi } from 'vitest';
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { currentFile } from '../src/workspace/fileBridge.ts';
+import { placementOffset, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
+import { liveWorkZero } from '../src/workspace/liveZero.ts';
+import { field } from '../src/workspace/views/numberField.ts';
+import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
+import { JobSetupPanel } from '../src/workspace/views/SetupView.ts';
+import { all, byAttr, one, root, text, type El } from './tree.ts';
+
+function change(el: El, value: string) {
+  (el.props.onChange as (event: unknown) => void)({ currentTarget: { value } });
+}
+
+function checkField(section: El, name: string, step: number, min: number) {
+  const label = one(section, el => el.tag === 'label' && text(el) === name + 'mm', name);
+  const input = one(label, el => el.tag === 'input');
+  expect(input.props).toMatchObject({ type: 'number', step, min });
+  return input;
+}
+
+it('shows the default unit and increment and accepts the inclusive minimum', () => {
+  const update = vi.fn();
+  const input = checkField(root(field('Stock', 1, update)), 'Stock', 0.5, 0);
+  change(input, '-0.5');
+  change(input, '0');
+  expect(update.mock.calls).toEqual([[0]]);
+});
+
+it('keeps bed, stock and fixture dimensions and signed corners in millimetres', () => {
+  // Supply the hook context for JobSetupPanel while retaining the actual input props.
+  const panels: El[] = [];
+  renderToString(h(() => {
+    panels.push(root(h(JobSetupPanel, { step: 'stock', locked: false, onView: vi.fn() })));
+    return null;
+  }, null));
+  const section = (name: string) => one(panels[0]!, byAttr('data-setup-section', name));
+  checkField(section('bed'), 'Width', 1, 1);
+  checkField(section('bed'), 'Depth', 1, 1);
+  checkField(section('bed'), 'Bed top, machine Z', 0.1, -100000);
+  checkField(section('stock'), 'Thickness', 0.05, 0.1);
+  for (const name of ['stock', 'fixture']) {
+    checkField(section(name), 'Corner X', 1, -10000);
+    checkField(section(name), 'Corner Y', 1, -10000);
+  }
+});
+
+function placement() {
+  let job = SEED_JOB;
+  const edit = (apply: (j: Job) => Job) => { job = apply(job); };
+  return {
+    draw: () => root(h(PlacePanel, { job, edit, advanced: true, travel: null })),
+    job: () => job,
+  };
+}
+
+it('edits signed X and Y on the stock, ignoring either value below the minimum', () => {
+  const place = placement();
+  const section = one(place.draw(), byAttr('data-setup', 'place-offset'));
+  const x = checkField(section, 'X', 0.5, -10000);
+  const y = checkField(section, 'Y', 0.5, -10000);
+  change(x, '-10000');
+  change(y, '-2.5');
+  change(x, '-10001');
+  change(y, '-10001');
+  expect(placementOffset(place.job())).toMatchObject({ x: -10000, y: -2.5 });
+});
+
+it('offers a fitting stock point only in stock mode, even with a live machine zero', () => {
+  const savedFile = currentFile.value;
+  const savedZero = liveWorkZero.value;
+  const bytes = new TextEncoder().encode('G21 G90\nG0 X-10 Y-10\nG1 X10 Y10 F600\n');
+  const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const place = placement();
+  try {
+    currentFile.value = { name: 'centred.nc', bytes, preview };
+    liveWorkZero.value = { x: 2, y: 3, z: 4 };
+    const stock = place.draw();
+    expect(one(stock, byAttr('class', 'zero-pick'))).toBeDefined();
+    expect(text(one(stock, byAttr('data-place', 'mismatch')))).toContain('The toolpath hangs off the stock.');
+    const useFit = byAttr('data-action', 'place-use-fit');
+    expect(text(one(stock, useFit))).toBe('Use centre');
+    (one(stock, byAttr('data-action', 'place-machine-zero')).props.onClick as () => void)();
+    const machine = place.draw();
+    expect(text(one(machine, byAttr('data-job', 'planned-zero')))).toBe('X 2.00 · Y 3.00 · Z 4.00');
+    expect(all(machine, byAttr('class', 'zero-pick'))).toHaveLength(0);
+    expect(all(machine, useFit)).toHaveLength(0);
+    (one(machine, el => el.tag === 'button' && text(el) === 'A point on the stock').props.onClick as () => void)();
+    (one(place.draw(), useFit).props.onClick as () => void)();
+    expect(place.job().placement.datum.corner).toBe('center');
+    expect(all(place.draw(), byAttr('data-place', 'mismatch'))).toHaveLength(0);
+  } finally {
+    currentFile.value = savedFile;
+    liveWorkZero.value = savedZero;
+  }
+});
