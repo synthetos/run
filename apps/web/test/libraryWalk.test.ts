@@ -39,3 +39,8 @@ it('gives the Preferences theme button its visible name', () => {
   const html = renderToString(h(PreferencesView, { build: { version: '1', sha: 'abcdef' } }));
   expect(html).toContain('aria-label="Toggle day/night mode">Toggle day/night mode</button>');
 });
+
+it('distinguishes the scrollable controls from the Preferences landmark', () => {
+  const html = renderToString(h(PreferencesView, { build: { version: '1', sha: 'abcdef' } }));
+  expect(html).toContain('role="region" aria-label="Preference controls"');
+});

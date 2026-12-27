@@ -93,6 +93,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
           {
             'aria-label': 'Machine for this job',
             'data-setup': 'machine',
+            disabled: machines.length === 0 && job.machine === null,
             value: job.machine?.id ?? '',
             onChange: (e: Event) => {
               const id = (e.currentTarget as HTMLSelectElement).value;
@@ -101,7 +102,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
               if (m !== null) selectedMachineStore.set(m.id);
             },
           },
-          h('option', { value: '' }, machines.length === 0 ? 'Choose from Library' : 'No machine: the draft’s own bed'),
+          h('option', { value: '' }, machines.length === 0 ? 'No saved machines' : 'No machine: the draft’s own bed'),
           machines.map((m) => h('option', { key: m.id, value: m.id }, m.name)),
         ),
       ),
@@ -109,7 +110,8 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
   );
 }
 
-function bedOwner({ job, advanced, behind, machine, bed }: Setup): string {
+function bedOwner({ job, advanced, behind, machine, machines, bed }: Setup): string {
+  if (job.machine === null && machines.length === 0) return 'This draft has its own bed. Choose or create a machine to use its bed.';
   if (job.machine === null || job.setup.bedFrom === 'own') return 'This draft uses its own bed. Choose a machine to use its bed.';
   if (advanced) {
     const newer = behind ? ` (the machine now has revision ${machine === null ? '?' : bedOf(machine).revision})` : '';

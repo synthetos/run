@@ -15,7 +15,7 @@ import { boardReading, lastReadLabel, type InputSources } from '../analysisInput
 import { estimateFor, inputSources, motionView, programReport, rememberReading, requestEstimate } from '../analysisState.ts';
 import { plannerProfile } from '../plannerInputs.ts';
 import { currentFile, type OpenFile } from '../fileBridge.ts';
-import { uiLevel } from '../jobWorkflow.ts';
+import { jobStep, uiLevel } from '../jobWorkflow.ts';
 import { connected, type WorkspaceModel } from '../model.ts';
 import { usePublishNotes } from '../notes/usePublishNotes.ts';
 import { analysisNotes } from './analyze/analysisNotes.ts';
@@ -47,7 +47,18 @@ function useAnalysisEstimate(file: OpenFile | null, sources: InputSources) {
   return { estimate, settingsLabel, profile, reading };
 }
 
-export function AnalyzeView({ model = null }: { readonly model?: WorkspaceModel | null }): ComponentChild {
+function emptyAnalysis(file: OpenFile | null, onView?: (view: string) => void): ComponentChild {
+  const openJob = () => {
+    jobStep.value = 'place';
+    onView?.('job');
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-job-step="place"]')?.focus());
+  };
+  return h('div', { class: 'panel', 'data-analyze': 'empty' }, h('p', null, file === null ? 'No file open.' : 'No analysis available.'),
+    h('p', { class: 'fine' }, `Stock: ${advisorStock.value?.name ?? 'not chosen'}.`),
+    file === null && onView ? h('button', { type: 'button', class: 'small', 'data-action': 'analyze-open-job', onClick: openJob }, 'Go to Open & place job') : null);
+}
+
+export function AnalyzeView({ model = null, onView }: { readonly model?: WorkspaceModel | null; readonly onView?: (view: string) => void }): ComponentChild {
   const { live, file, report, advanced, sources, view } = useAnalysisInputs(model);
   const { estimate, settingsLabel, profile, reading } = useAnalysisEstimate(file, sources);
   // The findings also go to the Notes tab, so the Run step can point at them without inline text.
@@ -60,9 +71,9 @@ export function AnalyzeView({ model = null }: { readonly model?: WorkspaceModel 
     h('div', { class: 'view-head' }, h('div', { class: 'title-block' }, h('h1', null, 'Analyze'), h('p', null, file?.name ?? 'Open a file in Job.'))),
     h(
       'div',
-      { class: 'scroll-region analyze-scroll', tabindex: 0 },
+      { class: 'scroll-region analyze-scroll', role: 'region', 'aria-label': 'Job analysis', tabindex: view === null ? -1 : 0 },
       view === null
-        ? h('div', { class: 'panel', 'data-analyze': 'empty' }, h('p', null, 'No file open.'), h('p', { class: 'fine' }, `Stock: ${advisorStock.value?.name ?? 'not chosen'}.`))
+        ? emptyAnalysis(file, onView)
         : h(
             'div',
             { class: 'analyze-page' },

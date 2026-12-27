@@ -4,7 +4,7 @@ import { queueSeedCleanup } from './seedCleanup.ts';
 import { signal } from '@preact/signals';
 import { type RecordsClient } from '../../cloud/recordsClient.ts';
 import { storedBinding, type StorageLike } from '../storage.ts';
-import { readCache, saveCache } from './cloudCache.ts';
+import { readCache, saveCache, watchCache } from './cloudCache.ts';
 import { LIBRARY_NAMES } from './libraryRecords.ts';
 import { type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
@@ -73,7 +73,8 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const setup = connectSetup(cache, { persist, change });
   const uninstall = installBrowserWork({ ...options, cache, persist, change,
     rows: () => browserWorkRows(bindings, projects?.local() ?? [], cache) });
-  const detach = () => { uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };
+  const unwatch = watchCache(options.storage, options.subject, cache, change);
+  const detach = () => { unwatch(); uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };
   const runner = syncRunner({ ...options, cache, hooks: { persist, change: () => { show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
     ...(projects ? { cleanup: projects.cleanup } : {}), unavailable(code) {
       offline = code;
