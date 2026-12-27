@@ -13,7 +13,9 @@
 import { boardElectrical, boardPins, driverRating, type BoardPinInfo, type WiringBoard } from './board.ts';
 import { COMPONENTS, pinDef } from './components.ts';
 import { Netlist, boardEp, type Diagram, type Part } from './diagram.ts';
+import { estopAnalysis } from './estopAnalysis.ts';
 
+export { estopAnalysis };
 export type Dialect = 'tinyg-en' | 'tinyg-440' | 'g2core' | 'unknown';
 export type Severity = 'block' | 'warn' | 'info' | 'estop';
 
@@ -79,7 +81,11 @@ export function activeLowText(dialect: Dialect): { readonly message: string; rea
 const ep = (part: Part, pin: string): string => `${part.id}:${pin}`;
 const num = (part: Part, name: string): number => Number(part.props[name]);
 
+const name = (p: Part): string => p.label || p.id;
+
 interface Ctx {
+  readonly add: (rule: RuleId, message: string, location: Pick<Finding, 'parts' | 'pins'>, cite?: string) => void;
+  readonly elec: ReturnType<typeof boardElectrical>;
   readonly diagram: Diagram;
   readonly board: WiringBoard;
   readonly dialect: Dialect;
@@ -99,6 +105,18 @@ function boardPinsOnNet(ctx: Ctx, endpoint: string): BoardPinInfo[] {
   return ctx.pins.filter((p) => (p.role === 'input' || p.role === 'output' || p.role === 'logic-supply') && ctx.nl.same(boardEp(p.ref), endpoint));
 }
 
+function considerPart(part: Part, pin: string, consider: (volts: number, source: string) => void): void {
+  const who = `${part.label || part.id}`;
+  if (part.kind === 'psu' && pin === '+v') consider(num(part, 'volts'), `${who} (${num(part, 'volts')} V supply)`);
+  if (part.kind === 'proximity' && pin === 'out')
+    consider(
+      num(part, 'supplyV'),
+      `${who} (${part.props['output']} sensor on ${num(part, 'supplyV')} V; ${part.props['output'] === 'NPN' ? 'NPN modules commonly pull their output up to the sensor supply' : 'a PNP output switches the sensor supply'})`,
+    );
+  if (part.kind === 'buffer' && pin === 'out') consider(num(part, 'outputV'), `${who} (${num(part, 'outputV')} V output)`);
+  if ((part.kind === 'mains' || part.kind === 'psu' || part.kind === 'vfd') && (pin === 'L' || pin === 'N')) consider(230, `${who} (mains)`);
+}
+
 /** The highest voltage a source on the net can put on it, and which source. */
 function netVoltage(ctx: Ctx, endpoint: string): { volts: number; source: string } {
   let best = { volts: 0, source: '' };
@@ -114,95 +132,25 @@ function netVoltage(ctx: Ctx, endpoint: string): { volts: number; source: string
     const o = partOf(ctx, m);
     if (o === undefined) continue;
     const { part, pin } = o;
-    const who = `${part.label || part.id}`;
-    if (part.kind === 'psu' && pin === '+v') consider(num(part, 'volts'), `${who} (${num(part, 'volts')} V supply)`);
-    if (part.kind === 'proximity' && pin === 'out')
-      consider(
-        num(part, 'supplyV'),
-        `${who} (${part.props['output']} sensor on ${num(part, 'supplyV')} V; ${part.props['output'] === 'NPN' ? 'NPN modules commonly pull their output up to the sensor supply' : 'a PNP output switches the sensor supply'})`,
-      );
-    if (part.kind === 'buffer' && pin === 'out') consider(num(part, 'outputV'), `${who} (${num(part, 'outputV')} V output)`);
-    if ((part.kind === 'mains' || part.kind === 'psu' || part.kind === 'vfd') && (pin === 'L' || pin === 'N')) consider(230, `${who} (mains)`);
+    considerPart(part, pin, consider);
   }
   return best;
 }
 
-interface Edge {
-  readonly a: string;
-  readonly b: string;
-  readonly kind: 'estop' | 'contactor' | 'relay' | 'psu';
-  readonly part: Part;
-}
-
-/** Power paths for the E-stop rule: which loads an E-stop (directly or through a contactor it controls) disconnects. */
-export function estopAnalysis(diagram: Diagram, board: WiringBoard): { readonly hasEstop: boolean; readonly loads: readonly { readonly name: string; readonly endpoint: string; readonly broken: boolean }[]; readonly vmotBroken: boolean } {
-  const pins = boardPins(board);
-  const nl = new Netlist(diagram, pins);
-  const edges: Edge[] = [];
-  const roots = new Set<string>();
-  for (const part of diagram.parts) {
-    for (const [a, b] of COMPONENTS[part.kind].contacts) {
-      edges.push({ a: nl.net(ep(part, a)), b: nl.net(ep(part, b)), kind: part.kind === 'estop' ? 'estop' : part.kind === 'contactor' ? 'contactor' : 'relay', part });
-    }
-    if (part.kind === 'mains') roots.add(nl.net(ep(part, 'L')));
-    if (part.kind === 'psu') {
-      if (nl.wired(ep(part, 'L'))) edges.push({ a: nl.net(ep(part, 'L')), b: nl.net(ep(part, '+v')), kind: 'psu', part });
-      else roots.add(nl.net(ep(part, '+v')));
+// Parts whose signal pin sits on a board signal pin.
+function attached(ctx: Ctx, pred: (p: Part, pin: string) => boolean): { part: Part; pin: string; board: BoardPinInfo }[] {
+  const r: { part: Part; pin: string; board: BoardPinInfo }[] = [];
+  for (const part of ctx.diagram.parts) {
+    for (const d of COMPONENTS[part.kind].pins) {
+      if (!pred(part, d.id)) continue;
+      for (const b of boardPinsOnNet(ctx, ep(part, d.id))) if (b.role !== 'logic-supply') r.push({ part, pin: d.id, board: b });
     }
   }
-  const reach = (target: string, skip: (e: Edge) => boolean): boolean => {
-    const t = nl.net(target);
-    const seen = new Set(roots);
-    const queue = [...roots];
-    while (queue.length > 0) {
-      const n = queue.shift() as string;
-      if (n === t) return true;
-      for (const e of edges) {
-        if (skip(e)) continue;
-        // A PSU passes power from its input to its output only.
-        const next = e.a === n ? e.b : e.kind !== 'psu' && e.b === n ? e.a : undefined;
-        if (next !== undefined && !seen.has(next)) {
-          seen.add(next);
-          queue.push(next);
-        }
-      }
-    }
-    return false;
-  };
-  const isEstop = (e: Edge): boolean => e.kind === 'estop';
-  const controlled = new Set(
-    diagram.parts.filter((p) => p.kind === 'contactor' && reach(ep(p, 'a1'), () => false) && !reach(ep(p, 'a1'), isEstop)).map((p) => p.id),
-  );
-  const cut = (e: Edge): boolean => e.kind === 'estop' || (e.kind === 'contactor' && controlled.has(e.part.id));
-  const loads: { name: string; endpoint: string; broken: boolean }[] = [];
-  const hasVmot = pins.some((p) => p.role === 'motor-supply');
-  if (hasVmot) loads.push({ name: 'motor power (Vmot)', endpoint: boardEp('#VMOT'), broken: false });
-  const hasVfd = diagram.parts.some((p) => p.kind === 'vfd');
-  for (const p of diagram.parts) {
-    if (p.kind === 'vfd') loads.push({ name: `${p.label || p.id} supply`, endpoint: ep(p, 'L'), broken: false });
-    if (p.kind === 'spindle' && !(p.props['type'] === 'vfd-spindle' && hasVfd)) loads.push({ name: `${p.label || p.id} supply`, endpoint: ep(p, 'm1'), broken: false });
-  }
-  const done = loads.map((l) => ({ ...l, broken: reach(l.endpoint, () => false) && !reach(l.endpoint, cut) }));
-  return {
-    hasEstop: diagram.parts.some((p) => p.kind === 'estop'),
-    loads: done,
-    vmotBroken: done.some((l) => l.endpoint === boardEp('#VMOT') && l.broken),
-  };
+  return r;
 }
 
-/** Runs every rule. Findings are ordered by rule, then by the order parts appear. */
-export function rules(diagram: Diagram, board: WiringBoard, dialect: Dialect): readonly Finding[] {
-  const pins = boardPins(board);
-  const ctx: Ctx = { diagram, board, dialect, pins, nl: new Netlist(diagram, pins) };
-  const out: Finding[] = [];
-  const add = (rule: RuleId, message: string, parts: readonly string[], pinRefs: readonly string[], cite?: string): void => {
-    const d = ruleDef(rule);
-    out.push({ rule, severity: d.severity, message, cite: cite ?? d.cite, parts, pins: pinRefs });
-  };
-  const elec = boardElectrical(board);
-  const tinyg = board.family === 'tinyg';
-  const name = (p: Part): string => p.label || p.id;
-
+function checkLevels(ctx: Ctx): void {
+  const { pins, add } = ctx;
   // WR-LEVEL (one finding per net: the 3.3 V pins of every connector are one rail)
   const levelNets = new Set<string>();
   for (const b of pins) {
@@ -214,61 +162,57 @@ export function rules(diagram: Diagram, board: WiringBoard, dialect: Dialect): r
     const limit = b.tolerant5v ? 5 : b.maxV;
     if (v.volts > limit) {
       const parts = ctx.nl.members(boardEp(b.ref)).map((m) => partOf(ctx, m)?.part.id).filter((x): x is string => x !== undefined);
-      add('WR-LEVEL', `${b.label} (${b.ref}) is a ${b.maxV} V pin that is not 5 V tolerant; ${v.source} can put ${v.volts} V on it. Use a sensor or interface rated for 3.3 V logic, or an opto-isolator or level shifter.`, parts, [b.ref], `${ruleDef('WR-LEVEL').cite}: ${b.src}`);
+      add('WR-LEVEL', `${b.label} (${b.ref}) is a ${b.maxV} V pin that is not 5 V tolerant; ${v.source} can put ${v.volts} V on it. Use a sensor or interface rated for 3.3 V logic, or an opto-isolator or level shifter.`, { parts, pins: [b.ref] }, `${ruleDef('WR-LEVEL').cite}: ${b.src}`);
     }
   }
+}
 
-  // Parts whose signal pin sits on a board signal pin.
-  const attached = (pred: (p: Part, pin: string) => boolean): { part: Part; pin: string; board: BoardPinInfo }[] => {
-    const r: { part: Part; pin: string; board: BoardPinInfo }[] = [];
-    for (const part of diagram.parts) {
-      for (const d of COMPONENTS[part.kind].pins) {
-        if (!pred(part, d.id)) continue;
-        for (const b of boardPinsOnNet(ctx, ep(part, d.id))) if (b.role !== 'logic-supply') r.push({ part, pin: d.id, board: b });
-      }
-    }
-    return r;
-  };
-
-  // WR-J6-BUFFER
-  if (tinyg) {
-    for (const a of attached((p, pin) => p.kind === 'relay' && pin === 'sig')) {
-      if (a.board.role !== 'output') continue;
-      add('WR-J6-BUFFER', `${name(a.part)} (${a.part.props['type'] === 'ssr' ? 'SSR' : 'relay'}) is driven straight from ${a.board.label} (${a.board.ref}). TinyG outputs are ${elec.outputDrive?.text ?? '3.3 V logic, a few mA'}: put a buffer or driver between the board and the ${a.part.props['type'] === 'ssr' ? 'SSR' : 'relay'}.`, [a.part.id], [a.board.ref], elec.outputDrive === undefined ? undefined : `${ruleDef('WR-J6-BUFFER').cite}; ${elec.outputDrive.src}`);
-    }
+function checkRelayDrive(ctx: Ctx): void {
+  const { add, elec } = ctx;
+  for (const a of attached(ctx, (p, pin) => p.kind === 'relay' && pin === 'sig')) {
+    if (a.board.role !== 'output') continue;
+    add('WR-J6-BUFFER', `${name(a.part)} (${a.part.props['type'] === 'ssr' ? 'SSR' : 'relay'}) is driven straight from ${a.board.label} (${a.board.ref}). TinyG outputs are ${elec.outputDrive?.text ?? '3.3 V logic, a few mA'}: put a buffer or driver between the board and the ${a.part.props['type'] === 'ssr' ? 'SSR' : 'relay'}.`, { parts: [a.part.id], pins: [a.board.ref] }, elec.outputDrive === undefined ? undefined : `${ruleDef('WR-J6-BUFFER').cite}; ${elec.outputDrive.src}`);
   }
+}
 
-  // WR-ACTIVE-LOW
-  if (tinyg) {
-    const text = activeLowText(dialect);
-    for (const part of diagram.parts) {
-      if (part.kind !== 'relay' || part.props['activeLow'] !== true) continue;
-      const sig = ep(part, 'sig');
-      const direct = boardPinsOnNet(ctx, sig).filter((b) => b.role === 'output');
-      const viaBuffer = diagram.parts
-        .filter((b) => b.kind === 'buffer' && ctx.nl.same(ep(b, 'out'), sig))
-        .flatMap((b) => boardPinsOnNet(ctx, ep(b, 'in')).filter((x) => x.role === 'output'));
-      const outs = [...direct, ...viaBuffer];
-      if (outs.length === 0) continue;
-      add('WR-ACTIVE-LOW', `${name(part)} on ${outs.map((o) => `${o.label} (${o.ref})`).join(', ')}: ${text.message}`, [part.id], outs.map((o) => o.ref), `${ruleDef('WR-ACTIVE-LOW').cite}; ${text.cite}`);
-    }
+function checkActiveLow(ctx: Ctx): void {
+  const { diagram, dialect, add } = ctx;
+  const text = activeLowText(dialect);
+  for (const part of diagram.parts) {
+    if (part.kind !== 'relay' || part.props['activeLow'] !== true) continue;
+    const sig = ep(part, 'sig');
+    const direct = boardPinsOnNet(ctx, sig).filter((b) => b.role === 'output');
+    const viaBuffer = diagram.parts
+      .filter((b) => b.kind === 'buffer' && ctx.nl.same(ep(b, 'out'), sig))
+      .flatMap((b) => boardPinsOnNet(ctx, ep(b, 'in')).filter((x) => x.role === 'output'));
+    const outs = [...direct, ...viaBuffer];
+    if (outs.length === 0) continue;
+    add('WR-ACTIVE-LOW', `${name(part)} on ${outs.map((o) => `${o.label} (${o.ref})`).join(', ')}: ${text.message}`, { parts: [part.id], pins: outs.map((o) => o.ref) }, `${ruleDef('WR-ACTIVE-LOW').cite}; ${text.cite}`);
   }
+}
 
+function checkSpinDirection(ctx: Ctx): void {
+  const { pins, add } = ctx;
   // WR-SPINDIR
   for (const b of pins.filter((x) => x.signal === 'out.spindleDirection')) {
     const parts = ctx.nl.members(boardEp(b.ref)).map((m) => partOf(ctx, m)?.part.id).filter((x): x is string => x !== undefined);
-    if (parts.length > 0) add('WR-SPINDIR', `Something is wired to ${b.label} (${b.ref}). The bootloader blinks this pin as its LED while it waits after reset; what that does at the pin is UNVERIFIED until a scope check. Do not wire anything here that must stay off.`, parts, [b.ref]);
+    if (parts.length > 0) add('WR-SPINDIR', `Something is wired to ${b.label} (${b.ref}). The bootloader blinks this pin as its LED while it waits after reset; what that does at the pin is UNVERIFIED until a scope check. Do not wire anything here that must stay off.`, { parts, pins: [b.ref] });
   }
+}
 
+function checkSeries(ctx: Ctx, psus: readonly Part[]): void {
+  const { add } = ctx;
   // WR-SERIES
-  const psus = diagram.parts.filter((p) => p.kind === 'psu');
-  for (const a of psus) for (const b of psus) if (a !== b && ctx.nl.same(ep(a, '-v'), ep(b, '+v'))) add('WR-SERIES', `${name(a)} and ${name(b)} are stacked in series. Use one supply rated for the voltage you need.`, [a.id, b.id], []);
+  for (const a of psus) for (const b of psus) if (a !== b && ctx.nl.same(ep(a, '-v'), ep(b, '+v'))) add('WR-SERIES', `${name(a)} and ${name(b)} are stacked in series. Use one supply rated for the voltage you need.`, { parts: [a.id, b.id], pins: [] });
+}
 
+function checkGround(ctx: Ctx): void {
+  const { pins, add } = ctx;
   // WR-COMMON-GND
   const hasGnd = pins.some((p) => p.role === 'ground');
   if (hasGnd) {
     const seen = new Set<string>();
-    for (const a of attached((p, pin) => {
+    for (const a of attached(ctx, (p, pin) => {
       const r = pinDef(p.kind, pin)?.role;
       return r === 'signal-out' || r === 'signal-in';
     })) {
@@ -276,12 +220,15 @@ export function rules(diagram: Diagram, board: WiringBoard, dialect: Dialect): r
       seen.add(a.part.id);
       const grounds = COMPONENTS[a.part.kind].pins.filter((d) => d.role === 'ground').map((d) => ep(a.part, d.id));
       const missing = grounds.filter((g) => !ctx.nl.same(g, boardEp('#GND')));
-      if (missing.length > 0) add('WR-COMMON-GND', `${name(a.part)} signals on ${a.board.label} (${a.board.ref}) but its ${missing.map((m) => m.slice(m.indexOf(':') + 1).toUpperCase()).join(', ')} is not on board GND. A signal needs a common ground to return through.`, [a.part.id], [a.board.ref]);
+      if (missing.length > 0) add('WR-COMMON-GND', `${name(a.part)} signals on ${a.board.label} (${a.board.ref}) but its ${missing.map((m) => m.slice(m.indexOf(':') + 1).toUpperCase()).join(', ')} is not on board GND. A signal needs a common ground to return through.`, { parts: [a.part.id], pins: [a.board.ref] });
     }
   }
+}
 
+function checkSupplies(ctx: Ctx, psus: readonly Part[]): void {
+  const { board, elec, add } = ctx;
   // WR-EARTH
-  for (const p of psus) if (!ctx.nl.wired(ep(p, 'PE'))) add('WR-EARTH', `${name(p)} has no protective earth connected.`, [p.id], []);
+  for (const p of psus) if (!ctx.nl.wired(ep(p, 'PE'))) add('WR-EARTH', `${name(p)} has no protective earth connected.`, { parts: [p.id], pins: [] });
 
   // WR-VMAX, WR-VWARN, WR-VMIN, WR-NO-RATING
   for (const p of psus) {
@@ -289,20 +236,26 @@ export function rules(diagram: Diagram, board: WiringBoard, dialect: Dialect): r
     const v = num(p, 'volts');
     const s = elec.supply;
     if (s === undefined) {
-      add('WR-NO-RATING', `${board.name} has no supply rating in the board data; check ${name(p)} (${v} V) against the board's documentation.`, [p.id], []);
+      add('WR-NO-RATING', `${board.name} has no supply rating in the board data; check ${name(p)} (${v} V) against the board's documentation.`, { parts: [p.id], pins: [] });
       continue;
     }
-    if (v > s.max) add('WR-VMAX', `${name(p)} is ${v} V; ${board.name} accepts ${s.min}-${s.max} V (${s.recommend} V recommended).`, [p.id], [], `${ruleDef('WR-VMAX').cite}: ${s.src}`);
-    else if (s.warnAbove !== undefined && v > s.warnAbove.volts) add('WR-VWARN', `${name(p)} is ${v} V, above ${s.warnAbove.volts} V where the input protection may conduct; ${s.recommend} V is recommended.`, [p.id], [], `${s.src}; ${s.warnAbove.src}`);
-    if (v < s.min) add('WR-VMIN', `${name(p)} is ${v} V; ${board.name} needs at least ${s.min} V.`, [p.id], [], `${ruleDef('WR-VMIN').cite}: ${s.src}`);
+    if (v > s.max) add('WR-VMAX', `${name(p)} is ${v} V; ${board.name} accepts ${s.min}-${s.max} V (${s.recommend} V recommended).`, { parts: [p.id], pins: [] }, `${ruleDef('WR-VMAX').cite}: ${s.src}`);
+    else if (s.warnAbove !== undefined && v > s.warnAbove.volts) add('WR-VWARN', `${name(p)} is ${v} V, above ${s.warnAbove.volts} V where the input protection may conduct; ${s.recommend} V is recommended.`, { parts: [p.id], pins: [] }, `${s.src}; ${s.warnAbove.src}`);
+    if (v < s.min) add('WR-VMIN', `${name(p)} is ${v} V; ${board.name} needs at least ${s.min} V.`, { parts: [p.id], pins: [] }, `${ruleDef('WR-VMIN').cite}: ${s.src}`);
   }
+}
 
+function checkSwitchOutputs(ctx: Ctx): void {
+  const { add } = ctx;
   // WR-SWITCH-ON-OUTPUT
-  for (const a of attached((p, pin) => (p.kind === 'switch' && pin === 'sig') || (p.kind === 'proximity' && pin === 'out'))) {
+  for (const a of attached(ctx, (p, pin) => (p.kind === 'switch' && pin === 'sig') || (p.kind === 'proximity' && pin === 'out'))) {
     if (a.board.role !== 'output') continue;
-    add('WR-SWITCH-ON-OUTPUT', `${name(a.part)} is wired to ${a.board.label} (${a.board.ref}), which the firmware drives as an output (${a.board.signal?.slice(4) ?? 'output'}). Wire switches to input pins only.`, [a.part.id], [a.board.ref], `${ruleDef('WR-SWITCH-ON-OUTPUT').cite}; ${a.board.src}`);
+    add('WR-SWITCH-ON-OUTPUT', `${name(a.part)} is wired to ${a.board.label} (${a.board.ref}), which the firmware drives as an output (${a.board.signal?.slice(4) ?? 'output'}). Wire switches to input pins only.`, { parts: [a.part.id], pins: [a.board.ref] }, `${ruleDef('WR-SWITCH-ON-OUTPUT').cite}; ${a.board.src}`);
   }
+}
 
+function checkShields(ctx: Ctx): void {
+  const { diagram, add } = ctx;
   // WR-SHIELD, WR-SHIELD-BOTH, WR-SWITCH-NO
   const noisy = diagram.parts.some((p) => p.kind === 'vfd' || (p.kind === 'spindle' && ['router', 'brushed-dc', 'vfd-spindle'].includes(String(p.props['type']))));
   const switchPins = new Set(diagram.parts.flatMap((p) => (p.kind === 'switch' ? [ep(p, 'sig')] : p.kind === 'proximity' ? [ep(p, 'out')] : [])));
@@ -310,37 +263,71 @@ export function rules(diagram: Diagram, board: WiringBoard, dialect: Dialect): r
     for (const w of diagram.wires) {
       if ((switchPins.has(w.from) || switchPins.has(w.to)) && w.shielded !== true) {
         const sw = (switchPins.has(w.from) ? w.from : w.to).split(':')[0] as string;
-        add('WR-SHIELD', `Wire ${w.id} from ${sw} is unshielded and this machine has a spindle or VFD. Use shielded cable for switch runs, shield grounded at one end.`, [sw], []);
+        add('WR-SHIELD', `Wire ${w.id} from ${sw} is unshielded and this machine has a spindle or VFD. Use shielded cable for switch runs, shield grounded at one end.`, { parts: [sw], pins: [] });
       }
     }
   }
-  for (const w of diagram.wires) if (w.shieldGroundEnd === 'both') add('WR-SHIELD-BOTH', `Wire ${w.id} has its shield grounded at both ends; ground it at one end (the controller end) to avoid a ground loop.`, [], []);
-  for (const p of diagram.parts) if (p.kind === 'switch' && p.props['contact'] === 'NO') add('WR-SWITCH-NO', `${name(p)} is normally open. A normally closed switch also reports a broken wire; NC is recommended.`, [p.id], []);
+  for (const w of diagram.wires) if (w.shieldGroundEnd === 'both') add('WR-SHIELD-BOTH', `Wire ${w.id} has its shield grounded at both ends; ground it at one end (the controller end) to avoid a ground loop.`, { parts: [], pins: [] });
+  for (const p of diagram.parts) if (p.kind === 'switch' && p.props['contact'] === 'NO') add('WR-SWITCH-NO', `${name(p)} is normally open. A normally closed switch also reports a broken wire; NC is recommended.`, { parts: [p.id], pins: [] });
+}
 
+function checkCurrent(ctx: Ctx): void {
+  const { diagram, board, add } = ctx;
   // WR-CURRENT
   const drv = driverRating(board);
   if (drv !== undefined) {
     for (const p of diagram.parts) {
-      if (p.kind === 'stepper' && num(p, 'currentA') > drv.maxA) add('WR-CURRENT', `${name(p)} is rated ${num(p, 'currentA')} A; the ${drv.name} drives at most ${drv.maxA} A per winding, and only with adequate cooling. Set the driver no higher than ${drv.maxA} A.`, [p.id], [], `${ruleDef('WR-CURRENT').cite}: ${drv.src}`);
+      if (p.kind === 'stepper' && num(p, 'currentA') > drv.maxA) add('WR-CURRENT', `${name(p)} is rated ${num(p, 'currentA')} A; the ${drv.name} drives at most ${drv.maxA} A per winding, and only with adequate cooling. Set the driver no higher than ${drv.maxA} A.`, { parts: [p.id], pins: [] }, `${ruleDef('WR-CURRENT').cite}: ${drv.src}`);
     }
   }
+}
 
+function checkLasers(ctx: Ctx): void {
+  const { diagram, board, add } = ctx;
   // WR-LASER-G2, WR-LASER-TG
   for (const p of diagram.parts) {
     if (p.kind !== 'spindle' || (p.props['type'] !== 'laser' && p.props['type'] !== 'plasma')) continue;
-    if (board.family === 'g2core') add('WR-LASER-G2', `${name(p)}: laser and plasma are not supported on g2 boards until the output polarity behaviour is verified for this board (B-G2-8).`, [p.id], []);
-    if (tinyg) add('WR-LASER-TG', `${name(p)}: laser and plasma are not supported on TinyG (W15).`, [p.id], []);
+    if (board.family === 'g2core') add('WR-LASER-G2', `${name(p)}: laser and plasma are not supported on g2 boards until the output polarity behaviour is verified for this board (B-G2-8).`, { parts: [p.id], pins: [] });
+    if (board.family === 'tinyg') add('WR-LASER-TG', `${name(p)}: laser and plasma are not supported on TinyG (W15).`, { parts: [p.id], pins: [] });
   }
+}
 
+function checkEstop(ctx: Ctx): void {
+  const { diagram, board, elec, add } = ctx;
   // WR-ESTOP, WR-VMOT-RESET
   const es = estopAnalysis(diagram, board);
-  if (!es.hasEstop) add('WR-ESTOP', 'No E-stop is shown. Exports carry the "INCOMPLETE — NO E-STOP SHOWN" watermark and "wired per diagram" cannot be attested.', [], []);
+  if (!es.hasEstop) add('WR-ESTOP', 'No E-stop is shown. Exports carry the "INCOMPLETE — NO E-STOP SHOWN" watermark and "wired per diagram" cannot be attested.', { parts: [], pins: [] });
   else {
     const open = es.loads.filter((l) => !l.broken);
-    if (open.length > 0) add('WR-ESTOP', `The E-stop does not remove ${open.map((l) => l.name).join(' and ')}. An E-stop must cut motor and spindle power in hardware.`, diagram.parts.filter((p) => p.kind === 'estop').map((p) => p.id), []);
+    if (open.length > 0) add('WR-ESTOP', `The E-stop does not remove ${open.map((l) => l.name).join(' and ')}. An E-stop must cut motor and spindle power in hardware.`, { parts: diagram.parts.filter((p) => p.kind === 'estop').map((p) => p.id), pins: [] });
   }
-  if (tinyg && elec.logicFromVmot !== undefined && es.vmotBroken) add('WR-VMOT-RESET', 'Cutting Vmot also resets the TinyG (its logic is powered from Vmot): position is lost and the machine must be homed again.', [], [], `${ruleDef('WR-VMOT-RESET').cite}; ${elec.logicFromVmot.src}`);
+  if (board.family === 'tinyg' && elec.logicFromVmot !== undefined && es.vmotBroken) add('WR-VMOT-RESET', 'Cutting Vmot also resets the TinyG (its logic is powered from Vmot): position is lost and the machine must be homed again.', { parts: [], pins: [] }, `${ruleDef('WR-VMOT-RESET').cite}; ${elec.logicFromVmot.src}`);
+}
 
+/** Runs every rule. Findings are ordered by rule, then by the order parts appear. */
+export function rules(diagram: Diagram, board: WiringBoard, dialect: Dialect): readonly Finding[] {
+  const pins = boardPins(board);
+  const out: Finding[] = [];
+  const add: Ctx['add'] = (rule, message, { parts, pins }, cite) => {
+    const d = ruleDef(rule);
+    out.push({ rule, severity: d.severity, message, cite: cite ?? d.cite, parts, pins });
+  };
+  const ctx: Ctx = { diagram, board, dialect, pins, nl: new Netlist(diagram, pins), add, elec: boardElectrical(board) };
+  checkLevels(ctx);
+  if (board.family === 'tinyg') {
+    checkRelayDrive(ctx);
+    checkActiveLow(ctx);
+  }
+  checkSpinDirection(ctx);
+  const psus = diagram.parts.filter((p) => p.kind === 'psu');
+  checkSeries(ctx, psus);
+  checkGround(ctx);
+  checkSupplies(ctx, psus);
+  checkSwitchOutputs(ctx);
+  checkShields(ctx);
+  checkCurrent(ctx);
+  checkLasers(ctx);
+  checkEstop(ctx);
   return out;
 }
 
