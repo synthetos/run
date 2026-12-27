@@ -146,3 +146,13 @@ describe('sweepSegment', () => {
   });
 });
 
+
+it('accumulates inclusive dirty bounds and keeps the deepest cut across clipped plunges', () => {
+  const hm = createHeightmap(SPEC);
+  const dirty = emptyDirty();
+  const bit = tool('flat', { diameter: 0.25 });
+  for (const [x, y, z] of [[20, 0, -3], [0, 20, -1]] as const) {
+    expect(sweepSegment(hm, x, y, 1, x, y, z, bit, dirty)).toBe(true);
+  }
+  expect(dirty).toEqual({ x0: 0, x1: 80, y0: 0, y1: 80, lowest: -3 });
+});
