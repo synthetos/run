@@ -1,3 +1,4 @@
+import { checkVerify } from './verifyJobs.ts';
 import { checkSerialJobs } from './serialJobs.ts';
 import { MUTATION_JOB } from './mutationJob.ts';
 import type { AddFinding, Flag } from './policyTypes.ts';
@@ -75,18 +76,6 @@ export function checkTestJobs(lines: readonly Line[], jobs: readonly Job[], add:
   const e2e = jobs.find((j) => j.name === 'e2e');
   if (e2e !== undefined) checkE2E(e2e, add);
   checkSerialJobs(jobs, add);
-}
-
-function checkVerify(jobs: readonly Job[], add: AddFinding): void {
-  const verify = jobs.find((j) => j.name === 'verify');
-  if (verify === undefined) {
-    add(1, 'verify-job', 'ci.yml must have a verify job');
-  } else {
-    if (jobScalar(verify, 'if') !== undefined) add(verify.line, 'verify-job', 'the verify job must not be conditional');
-    if (!verify.lines.some((l) => /^(?:-\s+)?run:\s*pnpm (?:-r )?test\b/.test(l.text))) {
-      add(verify.line, 'verify-job', 'the verify job must run the unit tests (pnpm -r test)');
-    }
-  }
 }
 
 function checkE2E(e2e: Job, add: AddFinding): void {

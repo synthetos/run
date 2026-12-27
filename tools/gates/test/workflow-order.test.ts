@@ -32,7 +32,7 @@ it('keeps line checks ahead of workflow checks, including the original path and 
 
 it('reports invalid CI jobs and artifact checks in policy order, regardless of file order', () => {
   const ci = workflow('ci.yml')
-    .replace('run: pnpm -r test', 'run: echo skipped')
+    .replace('run: pnpm -r typecheck', 'run: echo skipped')
     .replace('sha256sum --check --strict artifact-digests.txt', 'echo skipped')
     .replace('e2e:fake-serial', 'e2e:other')
     .replace('--config workers/run/wrangler.deploy.json --assets', '--config other.json --assets')
