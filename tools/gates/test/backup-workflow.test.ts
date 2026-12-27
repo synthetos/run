@@ -13,3 +13,13 @@ it('does not admit a secret-bearing scheduled backup workflow', () => {
   const restore = readFileSync(join(REPO_ROOT, '.github/workflows/database-restore.yml'), 'utf8');
   expect(checkWorkflow('database-backups.yml', restore.replace('workflow_dispatch', 'schedule'))).not.toEqual([]);
 });
+
+it('pins the staging-only restore and the second approval after verification', () => {
+  const name = 'restore-staging-account.yml';
+  const source = readFileSync(join(REPO_ROOT, '.github/workflows', name), 'utf8');
+  expect(checkWorkflow(name, source)).toEqual([]);
+  for (const part of ['workflow_dispatch', 'refs/heads/main', 'restore-staging-preview',
+    'restore-staging-promote', 'needs.preview.outputs.receipt', 'inputs.promote', 'STAGING_RESTORE_TOKEN']) {
+    expect(checkWorkflow(name, source.replace(part, 'changed'))).not.toEqual([]);
+  }
+});
