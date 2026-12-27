@@ -666,3 +666,9 @@ describe('destructive device-safety operations (SAFETY §4.1, T-S73)', () => {
     await expect(forgetDeviceSafety(store, locks, '')).rejects.toThrow(/prefix/);
   });
 });
+
+it('accepts exactly 64 characters in a stop request id without truncating the acknowledgement', () => {
+  const id = 'z'.repeat(64);
+  expect(parseStopRequest({ v: 1, kind: 'stop-request', id, action: 'pause' })?.id).toBe(id);
+  expect(parseStopAck({ v: 1, kind: 'stop-ack', id, machine: 'synthetos-machine:X', accepted: false })?.id).toBe(id);
+});
