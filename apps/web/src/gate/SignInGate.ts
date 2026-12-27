@@ -13,11 +13,11 @@ import { gateState, hostedOrigin, type GateKind } from './gateState.ts';
 import { OVERVIEW_HREF } from './links.ts';
 
 export const GATE_TITLE = 'Sign in to use Run';
-export const GATE_TEXT = 'Run keeps your machines, tools, materials and projects in your Synthetos account. Signing in takes one click with GitHub.';
+export const GATE_TEXT = 'Run keeps your machines, tools, materials and projects in your Synthetos account. Use your GitHub account to sign in.';
 export const GATE_BUTTON = 'Continue with GitHub';
-export const GATE_NEW = 'New here? The same button creates your Synthetos account.';
+export const GATE_NEW = 'Accounts are invite-only for now.';
 export const GATE_OVERVIEW = 'What is Run? Read the overview';
-export const GATE_SOON = 'Sign-in opens on this site soon.';
+export const GATE_SOON = 'Sign-in is unavailable on this site. Accounts are invite-only for now.';
 export const GATE_DOWN = 'The account service did not answer. Try again in a minute.';
 
 /** Stable identity: Preact then calls it on mount and unmount only, never on a parent's re-render. */

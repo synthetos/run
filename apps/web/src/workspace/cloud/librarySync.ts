@@ -11,8 +11,9 @@ export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved'
 export const librarySyncActions = { dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
   const v = librarySyncView.value;
-  if (v.mode === 'local') return saved ? 'Saved in this browser' : 'Not saved: this browser blocks storage';
-  if (v.status === 'refused') return 'Not saved to your account: review the notice';
+  if (v.mode === 'local') return saved ? 'Saved in this browser' : 'This browser blocks storage. Allow storage for this site and try again.';
+  if (v.status === 'quota') return 'Not saved to your account. Free up space and try again.';
+  if (v.status === 'refused') return 'Upload failed. Check the project files and try again.';
   if (v.browserOnly && v.status === 'saved') return 'Saved in this browser';
   return v.status === 'saved' ? 'Saved to your account' : v.status === 'saving' ? 'Saving…' : 'Not saved yet: will retry';
 }
@@ -43,7 +44,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const browserOnly = () => (machinesBinding !== undefined && machineLocals(machinesBinding, cache).length > 0) || (projects?.local().length ?? 0) > 0;
   const status = (value: SyncStatus) => {
     update({ status: value, browserOnly: browserOnly(), remaining: value === 'quota' ? pendingNames() : [] });
-    if (value === 'quota') notice('Your account storage is full. These records stayed local.');
+    if (value === 'quota') notice('Your account storage is full. These changes stayed in this browser. Free up space and try again.');
   };
   const show = () => { if (stopped) return; if (queueSeedCleanup(cache)) persist(); showBindings(bindings, cache); projects?.show(); setup.show(); };
   const change = () => { if (stopped) return; status(librarySyncView.peek().status === 'quota' ? 'quota' : 'saving'); show(); wake(); };

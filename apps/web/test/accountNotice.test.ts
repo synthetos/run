@@ -1,8 +1,4 @@
-/**
- * Connect where no one can sign in yet (owner 2026-11-08; first-time walk B1): production says connecting needs a
- * Synthetos account and that accounts are coming soon, with a Close. Staging and the bench
- * keep the sign-in refusal.
- */
+/** Connection guidance follows the sign-in options available on this host. */
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { ACCOUNT_TEXT, ACCOUNT_TITLE } from '../src/live/accountNotice.ts';
@@ -39,7 +35,7 @@ describe('the account notice (B1)', () => {
     expect(text(dismiss[0] as never)).toBe('Close');
     expect(refusedTitle(state)).toBe(ACCOUNT_TITLE);
   });
-  it('where sign-in exists (staging) the refusal still asks to sign in, with OK', () => {
+  it('where the refusal requests sign-in the refusal still asks to sign in, with OK', () => {
     const state = { step: 'refused' as const, refusal: { kind: 'signed-out' as const, signIn: true } };
     const tree = root(h(ConnectPanel, { ...props, state }));
     expect(text(tree)).toContain(refusalText(state.refusal));

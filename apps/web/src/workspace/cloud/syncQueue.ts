@@ -50,10 +50,10 @@ async function failure(error: unknown, run: QueueRun, pending: PendingWrite): Pr
   if (error.status === 413) return 'quota';
   if (error instanceof FilesError) {
     if (error.status !== 422) return 'retry';
-    run.hooks.notice(`Not saved to your account: ${error.reason}`); return 'refused';
+    run.hooks.notice(`Not saved to your account. ${error.reason}. Check the original file and select “Try again”.`); return 'refused';
   }
   if (error.status !== 409) return 'retry';
-  if (await resolveConflict(run.cache, pending, error.current)) run.hooks.notice('The account version was kept. Your edit is a copy named “(from this browser)”.');
+  if (await resolveConflict(run.cache, pending, error.current)) run.hooks.notice('The account version was kept. Your edit is a copy named “(from this browser)”. Compare the two before editing.');
   return null;
 }
 /** One request at a time. Every iteration rechecks the safety gate; cancellation keeps pending edits. */
