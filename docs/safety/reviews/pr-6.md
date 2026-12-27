@@ -1,7 +1,7 @@
 # Independent safety review: PR #6
 
 - PR: 6
-- Reviewed commit: 76dc8b7cca8726a3365f8e6b721aedfb1e2f9118
+- Reviewed commit: 6dfa55208bf1b50c180f42bea811f6a71af42c49
 - Reviewer: syn-run (Claude Code session, independent of the author codex-synsite)
 - Verdict: approve
 - Open findings: none
@@ -36,3 +36,10 @@ LibraryViews.ts block, so the baseline conflicted. The resolution keeps both
 removals and adds nothing; against origin/main the baseline diff is only the
 five MachinesView.ts lines. After the merge, `pnpm lint` exit 0 and
 `pnpm typecheck` clean.
+
+Second merge of origin/main (6dfa5520, 2026-12-26): PR #17 had removed the
+neighbouring JobViews.ts block. The resolution again keeps both removals and
+adds nothing (0 lines added to the baseline against origin/main); the JSON
+parses. After the merge: apps/web typecheck clean, ESLint on
+apps/web/src/workspace/views clean, machineMapping and machineDrawings tests
+11/11 passed. No code outside the baseline changed in the merge resolution.
