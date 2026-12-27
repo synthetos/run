@@ -6,7 +6,7 @@
  * - a G0..G4 line is the session's `typedMove`, decided again there; the session's answer comes back as its typed
  *   notice: done, refused, the travel question, or "Z is low. Raise Z first?";
  * - spindle, coolant, zero, offset and home lines are the buttons' commands, after the buttons' confirmations;
- * - `!`, `~`, `%` and Ctrl-X press the page's real Pause, Resume and Stop job;
+ * - `!`, `~` and `%` press the page's real Pause, Resume and Stop job;
  * - more than one line pasted offers "Open as a job".
  *
  * Escape is never handled here, so it still pauses. Typing only fills the line: nothing is sent before Enter.
