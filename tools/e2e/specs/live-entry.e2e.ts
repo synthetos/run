@@ -77,7 +77,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(hex(style.bg)).toBe(style.ink);
       expect(style.border).toBeGreaterThanOrEqual(1);
       expect(style.borderStyle).toBe('solid');
-      expect(style.minHeight).toBe('36px');
+      expect(style.minHeight).toBe(width === 390 ? '44px' : '36px');
       const results = await new AxeBuilder({ page }).include('[data-region="connect"]').analyze();
       expect(results.violations).toEqual([]);
     });
