@@ -184,9 +184,6 @@
     "apps/web/test/settingsWrite.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the apply sequencer')[1]#1": 81
     },
-    "apps/web/test/workspace.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip status')[1]#1": 91
-    },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },

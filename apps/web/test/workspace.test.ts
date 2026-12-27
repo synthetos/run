@@ -109,7 +109,9 @@ describe('machine strip status', () => {
     expect(spindleText(displayReadouts(none))).toBe(NOT_REPORTED);
     expect(displayReadouts(null)).toBeUndefined();
   });
+});
 
+describe('Machine strip: spindle and connection warnings', () => {
   it('the Run spindle card shows plain commanded readouts without pin wiring', () => {
     const card = (liveExtra: Record<string, unknown> | null) => {
       const model = createWorkspaceModel();
