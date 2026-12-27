@@ -431,3 +431,13 @@ describe('envelope properties (fast-check)', () => {
     );
   });
 });
+
+it.each([
+  [{ ...OK, hold: true, alarm: true }, 25000, 'hold'],
+  [OK, 25000, 'programmed-spindle-above-limit'],
+  [OK, 5000, 'programmed-spindle-below-minimum'],
+  [OK, 18000, 'programmed-feed-above-axis-max'],
+] as const)('prioritizes machine state and spindle bounds over excess feed for %j at %i rpm', (condition, rpm, reason) => {
+  const decision = decideOverride(input({ condition, programmed: { rpm, feed: 5200 }, cutStartedAt: NOW }), { scale: 0.8 });
+  expect(decision).toMatchObject({ reason, scale: 1, kind: condition.hold ? 'reset' : 'refuse' });
+});
