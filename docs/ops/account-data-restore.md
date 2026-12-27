@@ -3,8 +3,8 @@
 **Production sync stays off until a staging drill passes.** The current
 [database recovery workflow](../../.github/workflows/database-restore.yml)
 targets whole production databases. Neither mode accepts a staging account.
-Do not dispatch it for this drill. The procedure below describes the required
-protected CI job. That job does not exist yet. No local Wrangler, credentials,
+Do not dispatch it for this drill. Use [Restore one staging account](../../.github/workflows/restore-staging-account.yml)
+from protected main. Provision both environments first. No local Wrangler, credentials,
 database downloads or manual bucket edits are needed or permitted for this drill.
 
 ## What can be recovered
@@ -34,59 +34,80 @@ are D1 and R2. No Durable Object holds this library.
   mappings never reach these backups unless their content has synced.
   Keep the original browser profile intact and offline during recovery.
 
-## Staging drill and acceptance criteria
+## Before dispatch
 
-1. **Prepare disposable data.** Use two staging accounts, A and B. In A save
-   a tool, material, machine, setup progress and a project with G-code and an
-   image. Edit a record twice and archive a tool. Include a shared file digest
-   in B. Wait for both queues to drain. Retain the original bytes. Close other
-   tabs and prevent changes during capture. Never use a production archive.
-2. **CI captures a reference.** Record the staging build, UTC window and
-   schema version. In restricted storage keep a per-user manifest of the five
-   tables below and all ready file hashes. Keep B as the isolation control.
-   Never print identifiers, content, object keys or SQL in CI logs.
-3. **Wait for backup evidence.** Check run-backup-staging logs for
-   `run-data-staging` with `status=ok`, matching counts and `single-batch`.
-   Reject `paged-rowid-not-atomic` for this drill. The file phase needs
-   `status=ok` and both scans complete. A skipped, partial or failed pass
-   cannot qualify. Confirm every required key still exists before expiry.
-4. **Owner approves in CI only.** Review the staging-only source, snapshot,
-   test subject and fresh isolated destination. Reject production bindings,
-   shared live targets and scheduled scratch databases. CI verifies the
-   compressed archive against its sidecar and imports it into private,
-   disposable D1. Compare full table counts with the backup log.
-5. **CI reconstructs A.** Select by exact `user_id` in every table. Reject
-   pending or deleting file rows until reconciled. For each ready row fetch
-   `staging/files/u/<user_id>/<sha256>-<token>`. Verify byte count and SHA-256
-   from the body. Write to an empty isolated R2 bucket under the original
-   `u/<user_id>/<sha256>-<token>` key. Read back and hash again. Stop on any
-   mismatch or missing object. Never substitute B's file or another token.
-6. **CI builds a fresh staging clone for A only.** Use the archive's schema,
-   load the selected rows unchanged, then install indexes and triggers in
-   [dump order](../../workers/backup/src/dump.ts). Replaying revisions through
-   live triggers would regenerate history and double-count storage. Keep
-   the clone inaccessible until the checks below pass. Never truncate staging.
-7. **Verify independently.** Compare every selected row with the reference,
-   including IDs, timestamps and actor fields. Require exact counts and
-   values. Require zero rows or objects for B in the clone and unchanged
-   source manifests for both users.
+1. Use approved synthetic subjects A and B. Record their inventory privately.
+   Include an archived record with multiple revisions and a file shared by
+   hash. Give B a ready file on staging. Close clients, drain pending queues
+   and freeze writes and deployments for the drill. CI does not lock out apps.
+   Promotion requires A to be absent from all five tables and its entire R2
+   prefix. Never empty an account to satisfy this check.
+2. Protect GitHub environments `restore-staging-preview` and
+   `restore-staging-promote` separately. Restrict both to protected main.
+   Require owner review, prevent self-review and disable bypass. Use
+   environment secrets only. Do not dispatch until these controls are verified.
+3. Provision a private staging mirror named `run-restore-source-staging`.
+   A trusted publisher must copy the selected staging SQL pair and A's
+   `staging/files/u/<user_id>/<sha256>-<token>` objects with unchanged keys.
+   Enforce seven-day expiry or earlier removal. Neither job needs access to
+   the shared backup bucket. Mirror publication is an external prerequisite.
+4. In both environments set `CLOUDFLARE_ACCOUNT_ID` and the bucket-only
+   read secret `STAGING_MIRROR_READ`. Supply identical `RESTORE_CATALOG`
+   secrets as JSON arrays. Each entry has a non-identifying `alias`, `ticket`
+   (e.g. `OPS-123`), A's `subject`, B's `control`, the approved compressed
+   SHA-256 hex `digest`, and `sql` and `files` objects copied from the
+   successful staging backup logs. Require one exact match. Check SQL
+   `rows`, `key`, `database`, `status` and `consistency` against the selected
+   snapshot. Require single-batch SQL and both file scans complete.
+5. Only promotion gets the variable `RUN_DATA_STAGING_DATABASE_ID` and
+   secret `STAGING_RESTORE_TOKEN`. The pinned Wrangler remote bindings need
+   database discovery and a remote preview session with D1 and R2 access
+   to `run-data-staging` and `run-files-staging`. Verify the token cannot
+   access production. If the shared Cloudflare account cannot enforce this,
+   leave promotion disabled pending isolated credentials. Never substitute
+   the normal deployment token.
 
-   | Table | Additional checks |
-   | --- | --- |
-   | records | Compare active and archived counts per kind, IDs, head revisions and archive times. |
-   | record_revisions | Match each head to its revision. Check every parent link, UTF-8 byte length and SHA-256 of stored JSON. |
-   | changes | Compare event IDs, targets, revision pairs and undo links. |
-   | files | Match state, token, size and digest. Resolve every live project file and image reference to a ready row and verified object. |
-   | account_storage | Match the limit and usage. Sum all revision bytes, including archived history, plus all file row bytes. |
+## Run and verify
 
-8. **Exercise reads and clean up.** In an isolated staging preview with a
-   fresh profile, sign in as A. Page through every kind including archived
-   rows, check setup, open every project and compare downloads with originals.
-   Confirm B cannot read A's data. Do not connect a machine. CI must destroy
-   both disposable databases, copied objects and private manifests even on
-   failure. Retain only the run ID, build, counts, timings, comparison results
-   and cleanup status. The owner reviews the evidence before approving sync.
-   A failed check or incomplete cleanup blocks approval.
+Dispatch with the alias, ticket and exact UTC snapshot minute in the form
+`YYYY-MM-DDTHH:MM:00.000Z`. Leave promotion off for the first drill. Check
+the plan and commit before approving preview. No SQL, private IDs, file
+paths, credentials or payloads belong in inputs, summaries or artifacts.
+
+- CI checks the archive age, digest, sidecar and table counts. It parses
+  data without executing archive SQL. It selects A independently in
+  account_storage, records, record_revisions, changes and files. It requires
+  records and files, a complete parent chain through revision 1 for each
+  head (including archived heads), matching content hashes and sizes, valid
+  references, ready objects and exact quota usage. Run uses revision 1 for
+  creation time and tool ordering.
+- Each rehearsal uses fresh runner-local Miniflare D1 and R2 with the
+  checked-in migrations. No remote preview resources persist. CI verifies
+  every file before copying, reads it back and lists the whole preview bucket.
+  It reruns the consistency checker and compares canonical full rows with
+  the selected snapshot. An extra subject or key fails verification. CI
+  disposes of the preview before returning a receipt.
+- For recovery, dispatch again with promotion selected. Check the counts
+  against the private inventory before granting the second approval. Confirm
+  writes are still frozen. The new runner repeats verification and must match
+  the receipt for this attempt, commit, account, control and snapshot. Rerun
+  the whole workflow if an attempt changes.
+- CI checks B's rows and every file before and after. It creates A's objects
+  conditionally and checks their hashes before publishing metadata. A single
+  D1 batch drops and recreates the three revision and quota insert triggers
+  around bound inserts. This avoids replaying audit events or double charging
+  quota. The batch must roll back together on failure. CI verifies trigger
+  definitions, every restored row and every file again.
+- After success, use a fresh staging browser to check A's setup, archived
+  library, projects and downloads. Confirm B sees only B's data. Keep machines
+  disconnected. Record counts, commit, ticket, run ID and pass/fail only.
+
+**On failure keep writes frozen.** R2 and D1 have no shared transaction.
+A failed or cancelled promotion may leave orphan objects or a committed
+batch awaiting verification. Have the owner reconcile the approved snapshot
+against A and B through protected CI before resuming. Never blindly retry,
+delete a prefix or roll back the whole database. Existing rows or objects
+block another promotion. There is no automatic live rollback.
 
 ## Browser recovery
 
@@ -112,12 +133,8 @@ is false. Even a complete key list cannot verify file bytes.
 
 ## Remaining gaps
 
-1. No protected staging job captures a reference or restores one subject into
-   an isolated preview. No supported per-account merge into a live database exists.
-2. D1 and R2 have no common snapshot. The 4 MiB estimated row threshold can
-   force paged reads. SQL above 16 MiB fails. Measure headroom and file lag.
-3. The local checker has no protected restore integration. Verify recovered
-   bytes and account isolation separately in the staging drill.
-4. Rehearse stopping writes from old tabs and reconciling newer edits and
-   pending queues before any live cutover. A successful clone alone cannot
-   settle conflicts or recover unsynced work.
+1. Provision the mirror, restricted credentials and approval rules. Rehearse
+   against real staging before relying on the remote binding path.
+2. Paged snapshots, incomplete file copies and expired archives cannot qualify.
+3. Recovery into populated accounts, reconciliation of newer edits and repair
+   after a partial promotion still require separate review.
