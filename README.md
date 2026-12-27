@@ -14,6 +14,7 @@ firmware versions allow read-only access.
 Run saves your projects and library in this browser, even when you sign in.
 [Account sync](docs/ops/library-sync.md) is enabled only on staging and
 local loopback hosts.
+[Back up your work](docs/help/projects-zip.md) before you switch browsers or clear site data.
 
 > [!WARNING]
 > **This software is not an emergency stop.** Your machine must have a hardwired,
