@@ -4,6 +4,7 @@
  * alarm tone; the AudioContext is running after the Connect gesture).
  * The browser-level run of the same checks needs the connect UI (P1-05).
  */
+import { FakeOscillator } from './alarmOscillator.ts';
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { w3, w4 } from '@synthetos/safety';
@@ -29,21 +30,6 @@ class FakeAudioContext {
   }
   createGain(): { gain: { value: number }; connect: (to: unknown) => void } {
     return { gain: { value: 1 }, connect: () => undefined };
-  }
-}
-
-class FakeOscillator {
-  type = 'sine';
-  readonly frequency = { value: 440 };
-  started = false;
-  stopped = false;
-  connect(): void {}
-  disconnect(): void {}
-  start(): void {
-    this.started = true;
-  }
-  stop(): void {
-    this.stopped = true;
   }
 }
 
