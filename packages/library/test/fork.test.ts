@@ -237,3 +237,13 @@ describe('forks', () => {
     );
   });
 });
+
+it('reverting after a rebase restores the new parent name', () => {
+  const fork = value(forkRecord('material', AL, 'mine.al')) as MaterialFork;
+  const renamed = value(editFork(fork, AL, 'name', 'Custom')) as MaterialFork;
+  const next = value(reviseRecord('material', AL, { name: 'Updated' }));
+  const moved = value(rebaseFork(renamed, next)) as MaterialFork;
+  const reverted = value(revertField(moved, next, 'name')) as MaterialFork;
+  expect(value(resolveFork(reverted, next)).name).toBe('Updated');
+  expect(isInherited(reverted, 'name')).toBe(true);
+});
