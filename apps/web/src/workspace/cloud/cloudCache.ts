@@ -1,3 +1,4 @@
+import { reconcile, remember } from './cacheMerge.ts';
 import { isRecordKind, RECORD_READERS } from './recordReaders.ts';
 import type { CloudRecord, RecordKind } from '@synthetos/contracts';
 import type { StorageLike } from '../storage.ts';
@@ -19,17 +20,54 @@ function validCache(c: unknown): c is CloudCache {
     && Array.isArray(c['records']) && c['records'].every((r: unknown) => object(r) && kind(r['kind']) && id(r['id']) && rev(r['rev']) && (r['archivedAt'] === null || typeof r['archivedAt'] === 'number') && typeof r['sha256'] === 'string' && content(r['kind'], r['content'], r['id']))
     && Array.isArray(c['pending']) && c['pending'].every((p: unknown) => object(p) && (p['cleanup'] === undefined || (p['cleanup'] === true && p['kind'] === 'tool' && typeof p['id'] === 'string' && p['id'].startsWith('seed.') && p['content'] !== null)) && typeof p['token'] === 'string' && kind(p['kind']) && id(p['id']) && (p['parent'] === null || rev(p['parent'])) && (p['content'] === null || content(p['kind'], p['content'], p['id'])));
 }
+function decode(raw: string | null): CloudCache {
+  try { return parseCache(raw); } catch { return emptyCache(); }
+}
+function parseCache(raw: string | null): CloudCache {
+  if (raw === null) return emptyCache();
+  const { consent: _consent, importSource: _source, ...cache } = JSON.parse(raw) as CloudCache & { consent?: unknown; importSource?: unknown };
+  if (!validCache(cache)) throw Error('Invalid stored queue');
+  return cache;
+}
 export function readCache(storage: StorageLike | null, subject: string): CloudCache {
   try {
-    const raw = storage?.getItem(cacheKey(subject)); if (raw == null) return emptyCache();
-    // A cache written before spec §5.5 carries `consent` and `importSource`; both are dropped, the rest is kept.
-    const { consent: _consent, importSource: _source, ...c } = JSON.parse(raw) as CloudCache & { consent?: unknown; importSource?: unknown };
-    if (!validCache(c)) return emptyCache();
-    return c;
+    const raw = storage?.getItem(cacheKey(subject)) ?? null;
+    const cache = decode(raw);
+    remember(cache, raw, new Set(cache.pending.map(p => p.token)));
+    return cache;
   } catch { return emptyCache(); }
 }
 export function saveCache(storage: StorageLike | null, subject: string, cache: CloudCache): boolean {
-  try { if (storage === null) return false; storage.setItem(cacheKey(subject), JSON.stringify(cache)); return true; } catch { return false; }
+  try {
+    if (!storage) return false;
+    const key = cacheKey(subject);
+    const { next, incoming } = reconcile(cache, storage.getItem(key), decode);
+    const raw = JSON.stringify(next);
+    storage.setItem(key, raw);
+    Object.assign(cache, next);
+    remember(cache, raw, incoming);
+    return true;
+  } catch { return false; }
+}
+
+export function watchCache(storage: StorageLike | null, subject: string, cache: CloudCache, changed: () => void): () => void {
+  if (!storage || typeof window === 'undefined' || !window.addEventListener) return () => {};
+  const key = cacheKey(subject);
+  const listener = (event: StorageEvent) => {
+    if (event.key !== key || (event.storageArea && event.storageArea !== storage)) return;
+    try {
+      const raw = storage.getItem(key);
+      if (raw === null) return;
+      parseCache(raw); // Ignore corrupt event data rather than dropping pending changes.
+      const { next, incoming } = reconcile(cache, raw, decode);
+      if (JSON.stringify(cache) === JSON.stringify(next)) return;
+      Object.assign(cache, next);
+      remember(cache, raw, incoming);
+    } catch { return; }
+    changed();
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
 }
 /** Stable content hashing ignores object insertion order but preserves array order. */
 export function canonical(value: unknown): string {

@@ -142,3 +142,37 @@ it('updates on a storage event for this account only and detaches on stop', asyn
     expect(binding.value.value.some(e => e.tool.id === tool.id)).toBe(false);
   } finally { sync.stop(); vi.unstubAllGlobals(); }
 });
+
+it('preserves an incoming edit even after the storage event and coalesces this tab’s own typing', async () => {
+  const { watchCache } = await import('../src/workspace/cloud/cloudCache.ts');
+  const storage = memory(), events = new EventTarget();
+  vi.stubGlobal('window', events);
+  const a = readCache(storage, 'alice'), b = readCache(storage, 'alice');
+  const stop = watchCache(storage, 'alice', b, () => {});
+  try {
+    enqueue(a, 'tool', tool.id, { ...tool, name: 'First' });
+    saveCache(storage, 'alice', a);
+    events.dispatchEvent(Object.assign(new Event('storage'), { key: cacheKey('alice') }));
+    expect(b.pending).toEqual(a.pending);
+    for (const name of ['Sec', 'Second']) {
+      enqueue(b, 'tool', tool.id, { ...tool, name });
+      expect(saveCache(storage, 'alice', b)).toBe(true);
+    }
+    const saved = readCache(storage, 'alice');
+    expect(saved.pending.map(p => (p.content as typeof tool).name).sort()).toEqual(['First (from this browser)', 'Second']);
+    expect(saved.pending.find(p => p.id === tool.id)?.content).toMatchObject({ name: 'Second' });
+  } finally { stop(); vi.unstubAllGlobals(); }
+});
+
+it('both runners can drain the same merged queue concurrently without additional copies', async () => {
+  const server = account(), storage = memory();
+  const a = tab(server, storage), b = tab(server, storage);
+  await a.load(); await b.load();
+  await a.edit('Edit A'); await b.edit('Edit B');
+  server.resume();
+  await Promise.all([a.retry(), b.retry()]);
+  expect([...server.records.values()].map(r => (r.content as typeof tool).name).sort()).toEqual([
+    'Edit A (from this browser)', 'Edit B',
+  ]);
+  expect(readCache(storage, 'alice').pending).toEqual([]);
+});
