@@ -25,6 +25,10 @@ for (const theme of ['light', 'dark'] as const) {
       await stripe.hover();
       expect(await stripe.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(before);
     }
+    for (const query of ['52-280', ' 52-280 ']) {
+      await catalog.getByLabel('Search catalog').fill(query);
+      await expect(catalog.locator('[data-catalog-part="52-280"]')).toBeVisible();
+    }
     await catalog.getByLabel('Search catalog').fill('absent'); await expect(catalog).toContainText('No matching tools.');
     await catalog.getByLabel('Search catalog').fill('52-280');
     const row = catalog.locator('[data-catalog-part="52-280"]');
