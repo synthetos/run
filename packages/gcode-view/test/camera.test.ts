@@ -52,3 +52,11 @@ describe('orbit camera', () => {
     expect(zoom(o, -1)).toBe(o);
   });
 });
+
+it('centres a translated box for a portrait view', () => {
+  const orbit = fitOrbit({ min: [-11, 3, 2], max: [7, 9, 8] }, Math.PI / 4, 0.6);
+  expect(orbit.target).toEqual([-2, 6, 5]);
+  const [x, y] = project(viewProjection(orbit, 0.6), orbit.target);
+  expect(x).toBeCloseTo(0, 5);
+  expect(y).toBeCloseTo(0, 5);
+});
