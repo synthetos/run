@@ -364,9 +364,6 @@
     "packages/gcode-view/src/carve/tip.ts": {
       "max-params $/FunctionDeclaration:tipOnLine#1": 5
     },
-    "packages/gcode-view/src/geometry.ts": {
-      "complexity $/FunctionDeclaration:chunks#1": 26
-    },
     "packages/gcode-view/src/pick.ts": {
       "max-params $/FunctionDeclaration:rayThrough#1": 5
     },
