@@ -46,17 +46,17 @@ describe('projects keep their jobs', () => {
   });
 });
 
-describe('the one job opener', () => {
-  function deps(): { deps: OpenDeps; store: ProjectStore } {
-    const { store } = (() => {
-      const records = memoryRecordStore();
-      let n = 0;
-      const d: ProjectDeps = { records, now: () => new Date(Date.parse('2026-11-03T10:00:00Z') + 1000 * ++n), newId: () => `p${++n}`, hash: (b) => Promise.resolve(`h${b.byteLength}`.padEnd(64, '0')), encodeImage: () => Promise.reject(new Error('no')) };
-      return { store: new ProjectStore(d) };
-    })();
-    return { store, deps: { projects: () => Promise.resolve(store), hash: (b) => Promise.resolve(`h${b.byteLength}`.padEnd(64, '0')), machine: () => machine(), clock: clock() } };
-  }
+function deps(): { deps: OpenDeps; store: ProjectStore } {
+  const { store } = (() => {
+    const records = memoryRecordStore();
+    let n = 0;
+    const d: ProjectDeps = { records, now: () => new Date(Date.parse('2026-11-03T10:00:00Z') + 1000 * ++n), newId: () => `p${++n}`, hash: (b) => Promise.resolve(`h${b.byteLength}`.padEnd(64, '0')), encodeImage: () => Promise.reject(new Error('no')) };
+    return { store: new ProjectStore(d) };
+  })();
+  return { store, deps: { projects: () => Promise.resolve(store), hash: (b) => Promise.resolve(`h${b.byteLength}`.padEnd(64, '0')), machine: () => machine(), clock: clock() } };
+}
 
+describe('the one job opener', () => {
   it('asks before replacing a planned material and applies only the chosen setup', async () => {
     const { deps: d, store } = deps();
     executionLock.value = null;
@@ -117,6 +117,11 @@ describe('the one job opener', () => {
     resetReopen();
   });
 
+  executionAndReopenCases();
+  closeRaceCases();
+});
+
+function executionAndReopenCases(): void {
   it('nothing replaces the preview while an execution owns it, whichever way the request came', async () => {
     const { deps: d, store } = deps();
     const p = await store.create('Plate');
@@ -183,7 +188,9 @@ describe('the one job opener', () => {
     expect(await reopenActiveJob(d)).toBeNull();
     expect(reopening.value).toBe(false);
   });
+}
 
+function closeRaceCases(): void {
   it('closing cancels an opener that is still reading a file; a late result cannot reopen it', async () => {
     const { deps: d } = deps();
     executionLock.value = null;
@@ -220,7 +227,7 @@ describe('the one job opener', () => {
     await Promise.resolve();
     expect(await (await store.aside(DRAFT_FILE_KEY))?.text()).toBe('G0 X8\n');
   });
-});
+}
 
 describe('Use in Job: roles and the drawing import', () => {
   it('roles follow the file: G-code opens, drawings become fixture, stock or bed, anything else is a reference', () => {

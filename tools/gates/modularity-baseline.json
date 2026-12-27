@@ -334,8 +334,7 @@
     },
     "apps/web/test/jobModel.test.ts": {
       "complexity $/ArrowFunctionExpression:describe('Use in Job: roles and the drawing import')[1]#1/ArrowFunctionExpression:it('accepting a fixture or stock outline changes the active job; a bed drawing needs the job’s machine and becomes its next bed revision')[1]#1": 16,
-      "complexity $/ArrowFunctionExpression:describe('the one job opener')[1]#1/ArrowFunctionExpression:it('a project file opened from Projects or the picker is the same job; other bytes go to the draft, which keeps its setup')[1]#1": 16,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the one job opener')[1]#1": 163
+      "complexity $/ArrowFunctionExpression:describe('the one job opener')[1]#1/ArrowFunctionExpression:it('a project file opened from Projects or the picker is the same job; other bytes go to the draft, which keeps its setup')[1]#1": 16
     },
     "apps/web/test/liveEntry.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
