@@ -140,10 +140,6 @@
     "apps/web/src/workspace/FirmwareOffer.ts": {
       "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
     },
-    "apps/web/src/workspace/MachineStrip.ts": {
-      "complexity $/FunctionDeclaration:MachineStrip#1": 22,
-      "max-params $/FunctionDeclaration:stopButtons#1": 5
-    },
     "apps/web/src/workspace/advisorModel.ts": {
       "complexity $/FunctionDeclaration:advisorMachine#1": 38,
       "complexity $/FunctionDeclaration:advisorRow#1": 21,
