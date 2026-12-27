@@ -62,8 +62,8 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   const [chooseHardware, setChooseHardware] = useState(false);
   const [hardwareChoice, setHardwareChoice] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
-  const board = boardState(view);
-  const { m, s, blocked, running } = board;
+  const { m, s, shown, on, id, blocked, running, flash } = boardState(view);
+  const flasher = m?.flasher === true;
   const advanced = uiLevel.value.value === 'advanced';
   const focusRelease = useAskedRelease();
   const trusted = s?.classification?.approvalSource === 'trusted';
@@ -80,9 +80,30 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   const fetching = download !== null && (download.phase === 'fetching' || download.phase === 'checking');
   const { pick, pickLocal } = useReleasePick({ actions, hub, setMsg, setTarget, blocked, running, fetching });
   return {
-    ...board, view, actions, hub, target, setTarget, chooseHardware, setChooseHardware, hardwareChoice, setHardwareChoice,
-    msg, setMsg, advanced, focusRelease, trusted, old, start, download, fetching, pick, pickLocal,
+    confirmation: { target, setTarget, start },
+    board: { shown, trusted, on, id, old },
+    releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal },
+    inspector: {
+      download, hub, mark: m?.flash ?? null,
+      progress: { flash, running, cancel: () => void actions?.firmware?.cancel().then(setMsg) },
+      bootloader: {
+        flash, flasher, setChooseHardware,
+        startFirmware: () => void actions?.firmware?.startFirmware().then(setMsg),
+      },
+      hardware: {
+        chooseHardware, hardwareChoice, setHardwareChoice, hub,
+        confirm: () => void actions?.firmware?.bootloaderHardware(Number(hardwareChoice)).then(setMsg),
+      },
+      plan: { target, running, flash, flasher, blocked },
+      feedback: { msg, setMsg },
+    },
   };
 }
 
-export type FirmwareUpdate = ReturnType<typeof useFirmwareUpdate>;
+type Update = ReturnType<typeof useFirmwareUpdate>;
+export type BoardSummary = Update['board'];
+export type InspectorPanels = Update['inspector'];
+export type FlashProgress = InspectorPanels['progress'];
+export type BootloaderControls = InspectorPanels['bootloader'];
+export type HardwarePicker = InspectorPanels['hardware'];
+export type UpdatePlan = InspectorPanels['plan'];
