@@ -1,5 +1,5 @@
-import { projectSetupForJob, setupDescription, type SetupRecords } from '../projects/setupForJob.ts';
-import { chooseProjectSetup, type SetupChoice } from '../projects/setupChoice.ts';
+import { applySetup, planSetup, projectFile, projectJob, resolveJobSource, type OpenDeps, type OpenResult, type OpenSource } from './resolveJobSource.ts';
+import { chooseProjectSetup } from '../projects/setupChoice.ts';
 import { publishNotes } from './notes/notes.ts';
 /**
  * The one job opener (FLOW_ANALYSIS §4 step 2): every way a G-code file
@@ -23,10 +23,12 @@ import type { PreviewResult } from '../gcode-worker/pipeline.ts';
 import type { Box3, SegmentList } from '@synthetos/gcode-view';
 import { projectStore } from '../projects/browserStore.ts';
 import { sha256Hex } from '../projects/image.ts';
-import type { ProjectStore } from '../projects/store.ts';
-import { activeJobStore, BROWSER_CLOCK, cloneJob, DRAFT_NAME, draftJobStore, newDraftJob, reviseJob, setActiveJob, withMachine, type Job, type JobClock, type JobFile } from './jobModel.ts';
-import { selectedMachine, machineStore, allMaterials, type MachineProfile } from './library.ts';
+import { activeJobStore, BROWSER_CLOCK, cloneJob, DRAFT_NAME, draftJobStore, newDraftJob, setActiveJob, type Job } from './jobModel.ts';
+import { selectedMachine, machineStore, allMaterials } from './library.ts';
+import { draftForFile, savedDraft, storedFileId } from './projectDraft.ts';
 import { afterLoad } from './storage.ts';
+
+export type { OpenDeps, OpenResult, OpenSource } from './resolveJobSource.ts';
 
 export interface OpenFile {
   readonly name: string;
@@ -50,14 +52,6 @@ export const currentPreview = signal<CurrentPreview | null>(null);
 /** Why no job may be opened now (an execution owns the preview), or null. The Run view sets it from the worker's snapshot. */
 export const executionLock = signal<string | null>(null);
 
-/** Where an open request came from. */
-export type OpenSource =
-  | { readonly kind: 'picker' }
-  | { readonly kind: 'sample' }
-  | { readonly kind: 'project'; readonly projectId: string; readonly fileId: string }
-  | { readonly kind: 'job'; readonly projectId: string; readonly jobId: string }
-  | { readonly kind: 'reopen' };
-
 export interface PendingOpen {
   readonly file: File;
   readonly job: Job;
@@ -66,19 +60,8 @@ export interface PendingOpen {
 /** A file the opener resolved; the Run view takes it and clears it. */
 export const pendingOpen = signal<PendingOpen | null>(null);
 
-export type OpenResult = { readonly ok: true; readonly job: Job } | { readonly ok: false; readonly reason: string };
-
 /** The draft file is kept beside the projects under this key, so a reload can reopen it. */
 export const DRAFT_FILE_KEY = 'draft-file';
-
-export interface OpenDeps {
-  readonly projects: () => Promise<ProjectStore>;
-  readonly hash: (bytes: ArrayBuffer) => Promise<string>;
-  readonly machine: () => MachineProfile | null;
-  readonly clock: JobClock;
-  readonly records?: () => SetupRecords;
-  readonly chooseSetup?: (project: string, job: string) => Promise<SetupChoice>;
-}
 
 const BROWSER_DEPS: OpenDeps = { projects: projectStore, hash: sha256Hex, machine: () => selectedMachine.value, clock: BROWSER_CLOCK, records: () => ({ machines: machineStore.value.value, materials: allMaterials.value.map(m => m.material) }), chooseSetup: chooseProjectSetup };
 
@@ -124,48 +107,30 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
   const projects = await deps.projects();
   const stale = openRefusal(request);
   if (stale !== null) return stale;
-  const found =
-    source.kind === 'project'
-      ? projectFile(projects, source.projectId, source.fileId)
-      : source.kind === 'job'
-        ? projectFile(projects, source.projectId, projects.find(source.projectId)?.jobs.find((j) => j.id === source.jobId)?.file?.fileId ?? '')
-        : projects.findFile(hash);
-  if ((source.kind === 'project' || source.kind === 'job') && found === null) return { ok: false, reason: 'That file is no longer in the project.' };
-  if (found !== null && found.file.hash !== hash) return { ok: false, reason: 'The file’s bytes are not the stored version.' };
-  const ref: JobFile = { projectId: found?.project.id ?? null, fileId: found?.file.id ?? null, name: file.name, hash, size: bytes.byteLength };
+  const located = resolveJobSource(projects, source, { name: file.name, hash, size: bytes.byteLength });
+  if (!located.ok) return located;
+  const { found, ref } = located;
   let job: Job;
   let projectNote = '';
   if (found !== null) {
-    const existing = source.kind === 'job' ? found.project.jobs.find((j) => j.id === source.jobId) : found.project.jobs.find((j) => j.file?.fileId === found.file.id && j.file.hash === hash);
-    if (existing !== undefined) job = existing;
-    else {
-      const base = cloneJob(activeJobStore.value.value ?? newDraftJob(deps.clock), deps.clock);
-      const fresh = base.machine === null ? withMachine(base, deps.machine(), deps.clock) : base;
-      job = { ...fresh, projectId: found.project.id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Job', file: ref, revision: 1 };
-    }
+    const { existing, job: candidate } = projectJob(found, source, ref, deps);
+    job = candidate;
     if (source.kind !== 'job' && source.kind !== 'reopen') {
-      const records = deps.records?.() ?? { machines: [], materials: [] };
-      const resolved = projectSetupForJob(found.project, job, records, deps.clock);
-      const active = activeJobStore.value.value;
-      const conflict = active !== null && (active.file !== null || active.revision > 1) && projectSetupForJob(found.project, active, records, deps.clock).differs;
-      const choice = conflict ? await (deps.chooseSetup ?? chooseProjectSetup)(setupDescription(resolved.job, records), setupDescription(active, records)) : 'project';
+      const plan = planSetup(found, job, deps);
+      const choice = plan.prompt === null ? 'project' : await plan.prompt;
       const stopped = openRefusal(request);
       if (stopped !== null) return stopped;
-      if (activeJobStore.value.value !== active) return { ok: false, reason: 'The job changed while choosing its setup. Open the project file again.' };
-      if (choice === 'cancel') return { ok: false, reason: 'Opening the project file was cancelled.' };
-      if (choice === 'project') { job = resolved.job; projectNote = resolved.note; }
-      else if (active !== null) {
-        job = reviseJob(job, { machine: active.machine, setup: active.setup, placement: active.placement }, deps.clock);
-        projectNote = `${resolved.note} Kept this job's setup.`;
-      }
+      const applied = applySetup(job, plan, choice, deps.clock);
+      if (!applied.ok) return applied;
+      job = applied.job;
+      projectNote = applied.note;
     }
     if (job !== existing) {
       try { await projects.saveJob(job); }
       catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'The job could not be saved to the project.' }; }
     }
   } else {
-    const draft = draftJobStore.value.value ?? newDraftJob(deps.clock);
-    job = draft.file?.hash === hash && draft.file.name === file.name ? draft : reviseJob(draft, { file: ref }, deps.clock);
+    job = draftForFile(ref, deps.clock);
     void projects.keepAside(DRAFT_FILE_KEY, file);
   }
   const late = openRefusal(request);
@@ -186,12 +151,6 @@ export async function openProjectFile(projectId: string, fileId: string, deps: O
   const blob = found === null ? null : await projects.blob(fileId);
   if (found === null || blob === null) return { ok: false, reason: 'The file is no longer stored in this browser.' };
   return resolveJob(new File([blob], found.file.name, { type: 'text/plain' }), { kind: 'project', projectId, fileId }, deps, request);
-}
-
-function projectFile(projects: ProjectStore, projectId: string, fileId: string): ReturnType<ProjectStore['findFile']> {
-  const project = projects.find(projectId);
-  const file = project?.files.find((f) => f.id === fileId);
-  return project === null || project === undefined || file === undefined ? null : { project, file };
 }
 
 /** Opens a project's job: its file version from the project's storage. */
@@ -266,15 +225,15 @@ export async function saveDraftToProject(projectId: string, deps: OpenDeps = BRO
   const projects = await deps.projects();
   const project = projects.find(projectId);
   if (project === null) return { ok: false, reason: 'That project no longer exists.' };
-  let fileId = project.files.find((f) => f.hash === job.file?.hash)?.id ?? null;
+  let fileId = storedFileId(project, job);
   if (fileId === null) {
     const r = await projects.add(projectId, [new File([open.bytes.slice()], job.file.name, { type: 'text/plain' })]);
     const refused = r.refused[0];
     if (refused !== undefined) return { ok: false, reason: refused };
-    fileId = projects.find(projectId)?.files.find((f) => f.hash === job.file?.hash)?.id ?? null;
+    fileId = storedFileId(projects.find(projectId), job);
     if (fileId === null) return { ok: false, reason: 'The file was not stored.' };
   }
-  const saved = reviseJob(job, { projectId, name: job.name === 'Draft setup' || job.name.startsWith('Draft setup') ? job.file.name.replace(/\.[^.]+$/, '') : job.name, file: { ...job.file, projectId, fileId } }, deps.clock);
+  const saved = savedDraft(job, job.file, { projectId, fileId }, deps.clock);
   try {
     await projects.saveJob(saved);
   } catch (e) {
