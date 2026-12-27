@@ -171,7 +171,9 @@ describe('the apply sequencer', () => {
     await run;
     expect(rig.calls.filter((c) => c.startsWith('write'))).toEqual(['write xvm=15000', 'write ee=1', 'write jv=3']);
   });
+});
 
+describe('Apply sequencer: failure and interruption', () => {
   it('stops at the first failure, marks the rest not written, and offers revert; revert writes the backed-up values back', async () => {
     const rig = new Rig();
     const run = rig.applier.apply([change('xvm', 16000, 15000), change('xfr', 2000, 1800), change('xtm', 300, 280)]);

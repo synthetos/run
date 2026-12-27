@@ -175,9 +175,6 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
       "max-lines-per-function $/ArrowFunctionExpression:describe('advisory gate (H27, T-S31, T-S75)')[1]#1": 88
     },
-    "apps/web/test/settingsWrite.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the apply sequencer')[1]#1": 81
-    },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },
