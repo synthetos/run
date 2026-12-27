@@ -24,6 +24,29 @@ const NAMED = 'EXISTS(SELECT 1 FROM records r JOIN record_revisions v ON v.user_
 /** Claims a stored (or half-removed) file nobody names and hands back exactly the row claimed, token included. */
 const CLAIM = `UPDATE files SET state='deleting' WHERE user_id=?1 AND sha256=?2 AND state IN ('ready','deleting') AND NOT ${NAMED} RETURNING ${COLUMNS}`;
 
+declare const FixedLengthStream: new (length: number) => ReadableWritablePair<Uint8Array, Uint8Array>;
+
+// Service-binding RPC can lose the HTTP stream's known length. Reattach it
+// on the receiving side, after reservation, so R2 can stream without buffering.
+async function upload(bucket: Bucket, objectKey: string, row: Row, body: ReadableStream<Uint8Array>) {
+  const options = { sha256: row.sha256 };
+  if (row.bytes === 0) {
+    await body.cancel();
+    return bucket.put(objectKey, new Uint8Array(0), options);
+  }
+  const fixed = new FixedLengthStream(row.bytes);
+  const abort = new AbortController();
+  try {
+    const [written] = await Promise.all([
+      bucket.put(objectKey, fixed.readable, options),
+      body.pipeTo(fixed.writable, { signal: abort.signal }),
+    ]);
+    return written;
+  } finally {
+    abort.abort();
+  }
+}
+
 /**
  * Files of one account, by content. The row in `files` is the authority and the bucket holds the bytes under a
  * key that includes the row's token. An upload reserves its bytes in the budget as a `pending` row, moves the
@@ -108,8 +131,7 @@ export class FileStore {
   async #store(actor: RecordActor, row: Row, body: ReadableStream<Uint8Array>): Promise<Outcome> {
     let written: { readonly size: number } | null;
     try {
-      if (row.bytes === 0) await body.cancel();
-      written = await this.#bucket.put(key(actor, row), row.bytes === 0 ? new Uint8Array(0) : body, { sha256: row.sha256 });
+      written = await upload(this.#bucket, key(actor, row), row, body);
     } catch (e) {
       // Only a definite refusal proves no object was written. A lost acknowledgement
       // can leave bytes behind, even when the transport error mentions a checksum.
