@@ -4,31 +4,9 @@
  * read-only one, fits: the page does not scroll and no element inside it scrolls. Content that does not fit is split
  * into tabs, not put in a scrolling box.
  */
-import type { Page, Worker } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { PORT, session } from './jobFlow.ts';
-import { machineWorker, request } from './machineWorker.ts';
-
-const TABS = ['overview', 'motors', 'axes', 'inputs', 'io', 'settings', 'firmware', 'backups'] as const;
-const READ_ONLY = { build: { fb: 449.01, fv: 0.97, hv: 8, layout: 10002 } };
-
-async function connect(page: Page, board?: Record<string, unknown>): Promise<Worker> {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const worker = await machineWorker(page);
-  if (board !== undefined) {
-    await worker.evaluate((o) => {
-      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
-      scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
-      scope.__RUN_FAKE_SERIAL__.next = o;
-    }, board);
-  }
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
-  await expect.poll(async () => { const s = await session(worker); return s.reports.phase === 'done' || s.overlays.includes('READ_ONLY'); }, { timeout: 10_000 }).toBe(true);
-  await page.locator('[data-region="rail"] [data-view="board"]').click();
-  await expect(page.locator('[data-screen="board"]')).toBeVisible();
-  await expect.poll(() => page.locator('[data-setting-control]').count(), { timeout: 20_000 }).toBeGreaterThan(0);
-  return worker;
-}
+import { connect, READ_ONLY, TABS } from './boardSetup.ts';
 
 /** Every element that scrolls (or the page itself), with how far it overflows. */
 function overflowing(page: Page): Promise<string[]> {
@@ -76,6 +54,7 @@ for (const board of ['approved', 'read-only'] as const) {
     test(`${board} board, ${level}: no tab or sub-tab scrolls at 1280 × 800`, async ({ page }) => {
       test.setTimeout(120_000);
       await connect(page, board === 'read-only' ? READ_ONLY : undefined);
+      await expect.poll(() => page.locator('[data-setting-control]').count(), { timeout: 20_000 }).toBeGreaterThan(0);
       await page.locator(`[data-action="ui-level-${level}"]`).click();
       const found: string[] = [];
       for (const id of TABS) found.push(...(await measureTab(page, id)));
