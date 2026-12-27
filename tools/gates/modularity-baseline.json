@@ -246,11 +246,6 @@
     "apps/web/src/workspace/reviewExits.ts": {
       "complexity $/FunctionDeclaration:ReviewExits#1": 16
     },
-    "apps/web/src/workspace/run/RunPanel.ts": {
-      "complexity $/FunctionDeclaration:RunPanel#1": 126,
-      "complexity $/FunctionDeclaration:RunPanel#1/ArrowFunctionExpression:act#1": 21,
-      "max-lines-per-function $/FunctionDeclaration:RunPanel#1": 223
-    },
     "apps/web/src/workspace/run/readyModel.ts": {
       "complexity $/FunctionDeclaration:readyModel#1": 24
     },
