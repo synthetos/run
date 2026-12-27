@@ -695,9 +695,6 @@
     "packages/testkit/src/firmware/edgeNext.ts": {
       "max-params $/FunctionDeclaration:arcPath#1": 5
     },
-    "packages/testkit/src/firmware/flashableBoard.ts": {
-      "max-methods $/ClassDeclaration:FlashableBoard#1": 16
-    },
     "packages/testkit/src/firmware/motion.ts": {
       "max-methods $/ClassDeclaration:Motion#1": 25
     },

@@ -28,6 +28,7 @@ import '../marker.ts';
 import type { DeviceIo, SimDevice } from '../device.ts';
 import { TinyGEdgeNextModel } from './edgeNext.ts';
 import type { TinyGModelOptions } from './common.ts';
+import { syncEepromBytes, loadEepromBytes } from './boardEeprom.ts';
 import type { EepromImage } from './settings.ts';
 import { SIM_APP_BYTES, readSimBuild, simImage, type SimBuild } from './simFirmware.ts';
 import { XB_BOOT_BYTES, XB_EEPROM_BYTES, XbootModel, type XbootFaults, type XbootOptions } from './xboot.ts';
@@ -102,7 +103,7 @@ export class FlashableBoard implements SimDevice {
     this.eeprom = options.eeprom ?? {};
     this.eepromBytes = new Uint8Array(XB_EEPROM_BYTES).fill(0xff);
     this.xboot = new XbootModel(this.memory, this.eepromBytes, options.xboot ?? {}, options.faults ?? {});
-    this.#syncEepromBytes();
+    syncEepromBytes(this.eeprom, this.eepromBytes);
   }
 
   get state(): BoardState {
@@ -179,7 +180,7 @@ export class FlashableBoard implements SimDevice {
     this.#app = null;
     this.applicationFrozen = false;
     this.#state = 'bootloader';
-    this.#syncEepromBytes();
+    syncEepromBytes(this.eeprom, this.eepromBytes);
     this.#note(softwareReset ? 'bootloader (software reset, 60 s window)' : 'bootloader (reset, short window)');
     this.xboot.start(
       {
@@ -201,7 +202,7 @@ export class FlashableBoard implements SimDevice {
     const io = this.#io as DeviceIo;
     this.xboot.stop();
     this.#app = null;
-    this.#loadEepromBytes();
+    loadEepromBytes(this.eeprom, this.eepromBytes);
     const app = this.memory.subarray(0, SIM_APP_BYTES);
     if (STUB.every((b, i) => app[i] === b)) {
       // The stub jumps to the bootloader's reset vector: back into xboot (no software-reset flag).
@@ -244,19 +245,5 @@ export class FlashableBoard implements SimDevice {
       },
       event: (note) => io.event(note),
     });
-  }
-
-  /** The settings image as raw EEPROM bytes (what xboot's EEPROM read returns): JSON, then 0xFF. */
-  #syncEepromBytes(): void {
-    const text = new TextEncoder().encode(JSON.stringify(this.eeprom));
-    this.eepromBytes.fill(0xff);
-    this.eepromBytes.set(text.subarray(0, XB_EEPROM_BYTES), 0);
-  }
-
-  /** Back from the bootloader: an erased EEPROM (all 0xFF, after `e`) is an empty image (defaults on boot). */
-  #loadEepromBytes(): void {
-    if (this.eepromBytes.every((b) => b === 0xff)) {
-      for (const k of Object.keys(this.eeprom)) delete this.eeprom[k];
-    }
   }
 }
