@@ -131,10 +131,6 @@
       "complexity $/FunctionDeclaration:gcode#1": 18,
       "complexity $/FunctionDeclaration:mCode#1": 20
     },
-    "apps/web/src/update/UpdateFlow.ts": {
-      "complexity $/FunctionDeclaration:UpdateFlow#1": 105,
-      "max-lines-per-function $/FunctionDeclaration:UpdateFlow#1": 86
-    },
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
