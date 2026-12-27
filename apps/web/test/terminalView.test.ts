@@ -1,3 +1,4 @@
+import { ChoiceModal } from '../src/workspace/run/ChoiceModal.ts';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
@@ -211,4 +212,33 @@ it('requires a fresh C4 confirmation before homing Z', async () => {
     kind: 'home', command: { op: 'home', axes: ['z'] }, confirm: 'C4', line: 'G28.2 Z0',
   } });
   expect(t.motion).not.toHaveBeenCalled();
+});
+
+it.each(['lowZ', 'travel'] as const)('keeps both typed move answers when %s is asked first', async (first) => {
+  const t = await pendingMove();
+  const line = 'G0 X1';
+  const travel = { kind: 'outside', line: 1, text: 'Past X travel.',
+    past: { axis: 'X', reach: 160, limit: 150, unit: 'mm', more: 0 } } as const;
+  const raise = { kind: 'lowZ', line, text: 'Z is low. Raise Z first?', at: first === 'lowZ' ? 1 : 2,
+    lowZ: { raise: true, safeZ: 74, z: 1, why: null } } as const;
+  const confirm = { kind: 'confirm', line, text: travel.text, at: first === 'travel' ? 1 : 2, travel } as const;
+  const choose = async (id: string) => {
+    const modal = rootUntil(TerminalAsk(t.ask() as Parameters<typeof TerminalAsk>[0]), [ChoiceModal]);
+    const choices = modal.props['choices'] as { id: string; onClick: () => void }[];
+    const choice = choices.find(c => c.id === id);
+    if (!choice) throw new Error('Missing choice ' + id);
+    await act(async () => choice.onClick());
+  };
+  const lowFirst = first === 'lowZ';
+  const move = { op: 'typedMove', line };
+  await t.update({ typed: lowFirst ? raise : confirm });
+  await choose(lowFirst ? 'terminal-lowz-raise' : 'terminal-travel-move');
+  expect(t.motion).toHaveBeenNthCalledWith(2, { ...move, lowZ: lowFirst ? 'raise' : null, travel: lowFirst ? null : travel.text });
+  await t.update({ typed: lowFirst ? confirm : raise });
+  expect(t.ask()['ask']).toEqual(lowFirst
+    ? { kind: 'travel', line, finding: travel, lowZ: 'raise' }
+    : { kind: 'lowZ', line, notice: raise, travel: travel.text });
+  await choose(lowFirst ? 'terminal-travel-move' : 'terminal-lowz-raise');
+  expect(t.motion).toHaveBeenCalledTimes(3);
+  expect(t.motion).toHaveBeenNthCalledWith(3, { ...move, lowZ: 'raise', travel: travel.text });
 });
