@@ -4,7 +4,7 @@ import { queueSeedCleanup } from './seedCleanup.ts';
 import { signal } from '@preact/signals';
 import { type RecordsClient } from '../../cloud/recordsClient.ts';
 import { storedBinding, type StorageLike } from '../storage.ts';
-import { readCache, saveCache, watchCache } from './cloudCache.ts';
+import { readCache, saveCache, saveUnderLock, watchCache } from './cloudCache.ts';
 import { LIBRARY_NAMES } from './libraryRecords.ts';
 import { type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
@@ -71,7 +71,8 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const projects = options.projects === undefined ? undefined : startProjectSync({ subject: options.subject, context: options.projects, cache, allowed: options.allowed, persist, change, notice });
   // The setup wizard's record (setupSync.ts): shown with the rest; the runner's change means the account was read.
   const setup = connectSetup(cache, { persist, change });
-  const uninstall = installBrowserWork({ ...options, cache, persist, change,
+  const uninstall = installBrowserWork({ ...options, cache, change,
+    persist: () => !stopped && saveUnderLock(options.storage, options.subject, cache),
     rows: () => browserWorkRows(bindings, projects?.local() ?? [], cache) });
   const unwatch = watchCache(options.storage, options.subject, cache, change);
   const detach = () => { unwatch(); uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };

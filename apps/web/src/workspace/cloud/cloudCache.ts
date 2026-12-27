@@ -37,7 +37,23 @@ export function readCache(storage: StorageLike | null, subject: string): CloudCa
     return cache;
   } catch { return emptyCache(); }
 }
-export function saveCache(storage: StorageLike | null, subject: string, cache: CloudCache): boolean {
+export type SaveResult = boolean | Promise<boolean>;
+
+/** Only the synchronous read/merge/write runs inside the lock. A refused lock
+ * is a failed save, never permission to race an unlocked writer. */
+export function withCacheLock(subject: string, write: () => boolean): SaveResult {
+  try {
+    const locks = globalThis.window?.navigator?.locks;
+    if (!locks) return write();
+    return locks.request(cacheKey(subject), write).catch(() => false);
+  } catch { return false; }
+}
+
+export function saveCache(storage: StorageLike | null, subject: string, cache: CloudCache): SaveResult {
+  return withCacheLock(subject, () => saveUnderLock(storage, subject, cache));
+}
+
+export function saveUnderLock(storage: StorageLike | null, subject: string, cache: CloudCache): boolean {
   try {
     if (!storage) return false;
     const key = cacheKey(subject);
