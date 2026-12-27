@@ -89,6 +89,7 @@ export function finishLoad(ctx: RendererContext, { retain, pending, next, given,
 export function loadSliceOptions(loadOptions: LoadOptions): SliceOptions {
   return {
     ...(loadOptions.signal === undefined ? {} : { signal: loadOptions.signal }),
+    ...(loadOptions.maxStepsPerSlice === undefined ? {} : { maxStepsPerSlice: loadOptions.maxStepsPerSlice }),
     ...(loadOptions.budgetMs === undefined ? {} : { budgetMs: loadOptions.budgetMs }),
     ...(loadOptions.now === undefined ? {} : { now: loadOptions.now }),
     ...(loadOptions.yieldToHost === undefined ? {} : { yieldToHost: loadOptions.yieldToHost }),
