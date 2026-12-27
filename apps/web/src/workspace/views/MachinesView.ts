@@ -20,7 +20,7 @@ import { executionLock } from '../fileBridge.ts';
 import { Icon } from '../icons.ts';
 import { updateActiveJob, withMachine } from '../jobModel.ts';
 import { jobStep, machinesTab, uiLevel, type MachinesTab } from '../jobWorkflow.ts';
-import { librarySavedText } from '../cloud/librarySync.ts';
+import { librarySavedLine } from '../cloud/SyncNotice.ts';
 import { machineStore, selectedMachine, selectedMachineStore, type MachineProfile } from '../library.ts';
 import { CATALOGUE, type MachineTemplate } from '../machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../model.ts';
@@ -124,7 +124,7 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
     h(
       'div',
       { class: 'view-head' },
-      h('div', { class: 'title-block' }, h('h1', null, 'Machines'), h('p', { class: 'sync-line', 'data-machine-saved': '', role: 'status' }, librarySavedText(machineStore.saved.value))),
+      h('div', { class: 'title-block' }, h('h1', null, 'Machines'), h('p', { class: 'sync-line', 'data-machine-saved': '', role: 'status' }, librarySavedLine(machineStore.saved.value))),
       h('div', { class: 'view-actions' }, h(UseInJob, { onView }), h(TabBar<MachinesTab>, { label: 'Machines', prefix: 'mach', current: tab, onSelect: setTab, tabs: [{ id: 'mine', label: 'Your machine' }, { id: 'settings', label: 'TinyG settings' }, { id: 'catalogue', label: 'Start from a machine' }] })),
     ),
     h(

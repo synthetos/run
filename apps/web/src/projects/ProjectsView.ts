@@ -1,4 +1,5 @@
-import { librarySavedText, librarySyncView } from '../workspace/cloud/librarySync.ts';
+import { librarySavedLine } from '../workspace/cloud/SyncNotice.ts';
+import { librarySyncView } from '../workspace/cloud/librarySync.ts';
 import { accountProjects, projectDownload } from '../workspace/cloud/projectSyncState.ts';
 import { AccountProject } from './AccountProject.ts';
 /** Project navigation and account download prompts. */
@@ -38,7 +39,7 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
       'div',
       { class: 'view-head' },
       h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup, kept together.')),
-      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, librarySavedText(state.persistent)),
+      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, librarySavedLine(state.persistent)),
       h('div', { class: 'view-actions' }, h(ImportProject, { onImported: setOpenId, disabled: !state.loaded }), h('button', { type: 'button', class: 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
     ),
     h(

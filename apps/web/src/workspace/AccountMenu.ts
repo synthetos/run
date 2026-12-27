@@ -4,6 +4,7 @@
  * and the other stop controls never depend on it (D1). Sign-in is a plain link to `/auth/login`; sign-out is
  * refused while a machine is connected (T-S58), and the button says why instead of hiding.
  */
+import { browserWorkReady, openBrowserWork } from './cloud/browserWork.ts';
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
@@ -96,6 +97,8 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
           { class: 'account-menu', id: 'account-menu', role: 'menu' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), h('small', null, summary.note))),
           syncRow(summary.sync),
+          summary.sync === 'account' ? h('button', { disabled: !browserWorkReady.value, class: 'menu-item', type: 'button', role: 'menuitem',
+            onClick: () => { p.onToggle(); void openBrowserWork(); } }, Icon('projects', 15), 'Work in this browser') : null,
           p.state.status === 'signed-in' ? h(ManageSessions, { live: p.live, menu: true }) : null,
           entry(p),
           p.state.status === 'signed-in' ? h('p', { class: 'menu-foot' }, SIGN_OUT_SCOPE) : null,
