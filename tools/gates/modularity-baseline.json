@@ -205,11 +205,6 @@
     "apps/web/src/workspace/unknownModal.ts": {
       "complexity $/FunctionDeclaration:UnknownModal#1": 18
     },
-    "apps/web/src/workspace/views/FirmwareViews.ts": {
-      "complexity $/FunctionDeclaration:FirmwareTab#1": 82,
-      "complexity $/FunctionDeclaration:flashBlocked#1": 19,
-      "max-lines-per-function $/FunctionDeclaration:FirmwareTab#1": 109
-    },
     "apps/web/src/workspace/views/analyze/speedFix.ts": {
       "complexity $/FunctionDeclaration:speedFix#1": 22
     },
