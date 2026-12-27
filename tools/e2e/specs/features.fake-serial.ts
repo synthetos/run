@@ -5,7 +5,7 @@ import { showWorkspace } from './workspace-navigation.ts';
  *
  * - A fault notice (the simulated board resets: a banner after ready) offers
  *   "Report this". The dialog triages, redacts the board id before the
- *   preview, keeps the G-code excerpt as the default and asks before the
+ *   preview, leaves G-code out until selected and asks before the
  *   whole file, and builds a pre-filled issue link on the allowlisted repo.
  *   Reporting writes nothing to the board.
  * - Typing $xvm in the Terminal sends one allowlisted GET ({"xvm":null}) and
@@ -16,7 +16,7 @@ import { showWorkspace } from './workspace-navigation.ts';
  * With RUN_SCREENSHOTS_DIR set, screenshots of the three features are
  * written there at 1440 px, light and dark.
  */
-import type { Page, Worker } from '@playwright/test';
+import type { Locator, Page, Worker } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
@@ -74,6 +74,21 @@ async function openSample(page: Page): Promise<void> {
   await expect(page.locator('[data-preview="summary"]')).toBeVisible({ timeout: 30_000 });
 }
 
+async function checkGithubSharing(dialog: Locator): Promise<void> {
+  // Check the actual URL before and after opting in. Never navigate to GitHub.
+  await dialog.locator('#report-happened').fill('The board reset while it was idle.');
+  const issueBody = async (): Promise<string> => new URL((await dialog.locator('[data-report="open"]').getAttribute('href')) ?? '').searchParams.get('body') ?? '';
+  await expect(dialog.locator('[data-report="scope-omit"]')).toBeChecked();
+  expect(await issueBody()).not.toMatch(/mounting-plate\.nc|#### G-code|#### Recent transcript/);
+  await dialog.locator('[data-report="scope-excerpt"]').click();
+  const firstLines = await dialog.locator('[data-report="first-lines"]').innerText();
+  expect(await issueBody()).toContain(firstLines);
+  expect(await issueBody()).toContain('mounting-plate.nc');
+  await dialog.locator('[data-report="scope-omit"]').click();
+  expect(await issueBody()).not.toContain('mounting-plate.nc');
+  await dialog.locator('[data-report="scope-excerpt"]').click();
+}
+
 test('a fault notice opens the report: triage, redacted preview, the G-code consent, and an allowlisted issue link', async ({ page }) => {
   const worker = await connectedTab(page);
   await openSample(page);
@@ -100,19 +115,20 @@ test('a fault notice opens the report: triage, redacted preview, the G-code cons
   await expect(dialog.locator('[data-report-item="event"] input')).toBeChecked();
   await expect(dialog.locator('[data-report-item="settings"] input')).not.toBeChecked();
   await expect(dialog.locator('[data-report-preview="board"]')).toContainText('board id: 0X0000-XXX');
-  await expect.poll(() => dialog.locator('[data-report-item="transcript"] input').isChecked(), { timeout: 5000 }).toBe(true);
+  await expect(dialog.locator('[data-report-item="transcript"] input')).toBeEnabled();
+  await expect(dialog.locator('[data-report-item="transcript"] input')).not.toBeChecked();
   const previews = await dialog.locator('[data-report-preview]').allTextContents();
   expect(previews.join('\n')).not.toContain(BOARD);
   expect(previews.join('\n')).toContain('0X0000-XXX');
 
-  // G-code: the excerpt is the default; the whole file needs the consent step, every time.
+  await checkGithubSharing(dialog);
   await expect(dialog.locator('[data-report="file-name"]')).toHaveText('mounting-plate.nc');
   await expect(dialog.locator('[data-report="scope-excerpt"]')).toBeChecked();
   await dialog.locator('[data-report="scope-whole"]').click();
   const consent = page.locator('[data-report="consent"]');
-  await expect(consent).toContainText('Upload the whole G-code file to this issue? Issues are public: anyone can read and download it.');
+  await expect(consent).toContainText('Include the whole file in the ZIP? Anyone you share it with can read it.');
   await expect(consent.locator('[data-action="consent-excerpt"]')).toBeFocused();
-  await expect(consent.locator('[data-action="consent-excerpt"]')).toHaveText('Only 25 lines around the problem');
+  await expect(consent.locator('[data-action="consent-excerpt"]')).toHaveText('Cancel');
   await consent.locator('[data-action="consent-excerpt"]').click();
   await expect(consent).toHaveCount(0);
   await expect(dialog.locator('[data-report="scope-excerpt"]')).toBeChecked();
@@ -272,6 +288,31 @@ async function samplePhoto(page: Page): Promise<Buffer> {
   return Buffer.from(b64, 'base64');
 }
 
+async function reportShots(page: Page, worker: Worker, shot: (name: string) => Promise<void>): Promise<void> {
+  // Report from a notice.
+  await resetBoard(worker);
+  await expect(page.locator('[data-event-notice]')).toBeVisible({ timeout: 10_000 });
+  await page.locator('[data-action="report-event"]').click();
+  const dialog = page.locator('[data-region="report"] [role="dialog"]');
+  await dialog.locator('[data-report-kind="firmware"]').click();
+  await shot('report-triage');
+  await dialog.locator('[data-action="report-next"]').click();
+  await dialog.locator('#report-happened').fill('The board printed its start-up banner while idle, about a minute after connecting. Nothing was running.');
+  await dialog.locator('#report-steps').fill('1. Connect\n2. Leave it idle for a minute');
+  await expect(dialog.locator('[data-report-item="transcript"] input')).toBeEnabled();
+  await expect(dialog.locator('[data-report-item="transcript"] input')).not.toBeChecked();
+  await shot('report-sharing');
+  await dialog.locator('[data-report-item="board"] .report-preview > summary').click();
+  await dialog.locator('[data-report-item="gcode"] .report-preview > summary').click();
+  await dialog.locator('[data-report-item="gcode"]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot('report-preview');
+  await dialog.locator('[data-report="scope-whole"]').click();
+  await expect(page.locator('[data-report="consent"]')).toBeVisible();
+  await shot('report-consent');
+  await page.locator('[data-action="consent-excerpt"]').click();
+  await dialog.locator('[data-action="report-close"]').click();
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`screenshots of report, console and projects, 1440 px, ${theme}`, async ({ page }) => {
     test.skip(SHOTS === undefined, 'RUN_SCREENSHOTS_DIR is not set');
@@ -298,28 +339,12 @@ for (const theme of ['light', 'dark'] as const) {
     await input.fill('');
     await shot('console-replies');
 
-    // Report from a notice.
-    await resetBoard(worker);
-    await expect(page.locator('[data-event-notice]')).toBeVisible({ timeout: 10_000 });
-    await page.locator('[data-action="report-event"]').click();
-    const dialog = page.locator('[data-region="report"] [role="dialog"]');
-    await dialog.locator('[data-report-kind="firmware"]').click();
-    await shot('report-triage');
-    await dialog.locator('[data-action="report-next"]').click();
-    await dialog.locator('#report-happened').fill('The board printed its start-up banner while idle, about a minute after connecting. Nothing was running.');
-    await dialog.locator('#report-steps').fill('1. Connect\n2. Leave it idle for a minute');
-    await expect.poll(() => dialog.locator('[data-report-item="transcript"] input').isChecked(), { timeout: 5000 }).toBe(true);
-    await dialog.locator('[data-report-item="board"] .report-preview > summary').click();
-    await dialog.locator('[data-report-item="gcode"] .report-preview > summary').click();
-    await dialog.locator('[data-report-item="gcode"]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await shot('report-preview');
-    await dialog.locator('[data-report="scope-whole"]').click();
-    await expect(page.locator('[data-report="consent"]')).toBeVisible();
-    await shot('report-consent');
-    await page.locator('[data-action="consent-excerpt"]').click();
-    await dialog.locator('[data-action="report-close"]').click();
+    await reportShots(page, worker, shot);
 
-    // Projects: list, detail, upload.
+    // The simulated reset leaves a fault overlay. Start the Projects shots
+    // in a fresh workspace, as in the standalone project test.
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
     await show(page, 'projects');
     await page.locator('[data-action="project-new"]').click();
     await page.locator('[data-action="project-rename"]').click();

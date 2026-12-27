@@ -6,7 +6,7 @@
  *    forum for questions and hardware.
  * 2. Write it up and check what is included: the user's own words, then
  *    every collected item with its own checkbox and preview, redacted before
- *    the preview (§4). The G-code excerpt is the default; the whole file
+ *    the preview (§4). GitHub reports start without G-code or a transcript. The whole file
  *    needs the consent step, asked every time.
  * 3. File it: a pre-filled issue link opened in a new tab with `noopener`,
  *    "Download report files" (a zip), and "Copy report" (§5). For the forum,
@@ -40,9 +40,9 @@ export interface ReportDialogProps {
   readonly view: string;
 }
 
-function suggestedTitle(request: ReportRequest, fileName: string | null): string {
+function suggestedTitle(request: ReportRequest): string {
   if (request.event !== undefined) return `${request.event.code}: ${request.event.message.split(' (')[0] ?? ''}`.slice(0, 120);
-  if (request.line !== undefined) return `Problem with line ${request.line}${fileName === null ? '' : ` of ${fileName}`}`;
+  if (request.line !== undefined) return `Problem with line ${request.line}`;
   return '';
 }
 
@@ -122,7 +122,7 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
   const [step, setStep] = useState<'triage' | 'write'>(request.kind === undefined ? 'triage' : 'write');
   const [kind, setKind] = useState<ReportKind | null>(request.kind ?? null);
   const [firmware, setFirmware] = useState<'tinyg' | 'g2core'>(firmwareTarget(dialect) ?? 'tinyg');
-  const [summary, setSummary] = useState<ReportSummary>({ title: suggestedTitle(request, file?.name ?? null), happened: '', steps: '', expected: '' });
+  const [summary, setSummary] = useState<ReportSummary>({ title: suggestedTitle(request), happened: '', steps: '', expected: '' });
   const [scope, setScope] = useState<GcodeScope>(DEFAULT_GCODE_SCOPE);
   const [asking, setAsking] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -149,18 +149,25 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
   // Only the user's own choices are kept; an untouched item follows its default, so an item that becomes
   // available after opening (the transcript arrives) starts with its default.
   const [chosen, setChosen] = useState<Partial<Record<ItemId, boolean>>>({});
-  const defaults = defaultIncluded(items);
+  const github = kind === 'run' || kind === 'firmware';
+  const defaults = defaultIncluded(items, github ? 'github' : 'forum');
   const included: Partial<Record<ItemId, boolean>> = { ...defaults, ...chosen };
 
   const { target, composeInput, ready, link } = prepareReport({ kind, firmware, build, summary, items, included });
   const facts = gcodeFacts(file, request.line ?? null, scope, [connectedSnap?.identity?.id]);
 
+  const changeStep = (next: typeof step): void => {
+    setStep(next);
+    if (next !== 'triage') return;
+    setChosen(({ gcode: _gcode, transcript: _transcript, ...rest }) => rest);
+    setScope('excerpt');
+  };
   const triage = reportTriage({ kind, setKind, firmware, setFirmware, dialect, first });
   const write = reportWrite({
-    first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking,
+    first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking, github,
   });
   const actions = reportActions({
-    step, setStep, kind, target, status, setStatus, ready, link, composeInput, items, included,
+    step, setStep: changeStep, kind, target, status, setStatus, ready, link, composeInput, items, included,
   });
 
   return h(
@@ -182,11 +189,11 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
         ? h(ConsentDialog, {
             onWhole: () => {
               setAsking(false);
+              if (github) setChosen({ ...chosen, gcode: true });
               setScope('whole');
             },
             onExcerpt: () => {
               setAsking(false);
-              setScope('excerpt');
             },
           })
         : null,

@@ -110,6 +110,17 @@ describe('composing the issue: under about 8 kB, cut with a note', () => {
     expect(new URL(link.url).searchParams.get('body')).toBe(link.body);
   });
 
+  it('leaves a too-long excerpt and its filename out of the issue URL, keeping local Markdown intact', () => {
+    const gcode = { title: 'G-code', fence: 'gcode', note: 'File private.nc', text: 'G1 X1\n' + 'Y'.repeat(9000) };
+    const report = { ...base, items: [...base.items, gcode] };
+    const link = issueLink('run', report);
+    expect(link.excerptOmitted).toBe(true);
+    expect(link.body).not.toContain('private.nc');
+    expect(link.body).not.toContain('G1 X1');
+    expect(link.body).toContain('Environment');
+    expect(reportMarkdown(report)).toContain('G1 X1');
+  });
+
   it('truncates long diagnostics to fit the budget, says so, and never leaves a code fence open', () => {
     const big = Array.from({ length: 3000 }, (_, i) => `+${i}.000 ← {"r":{"xvm":16000},"f":[3,0,4]}`).join('\n');
     const link = issueLink('tinyg', { ...base, items: [...base.items, { title: 'Recent transcript', text: big, fence: 'text' }] });
@@ -158,11 +169,11 @@ describe('collected items and the G-code consent', () => {
   });
 
   it('the consent question and its buttons are exactly the design’s, and the excerpt is the default', () => {
-    expect(GCODE_CONSENT).toEqual({ question: 'Upload the whole G-code file to this issue? Issues are public: anyone can read and download it.', whole: 'Upload the whole file', excerpt: 'Only 25 lines around the problem' });
+    expect(GCODE_CONSENT).toEqual({ question: 'Include the whole file in the ZIP? Anyone you share it with can read it.', whole: 'Include the whole file', excerpt: 'Cancel' });
     expect(DEFAULT_GCODE_SCOPE).toBe('excerpt');
   });
 
-  it('by default the G-code is the ±25-line excerpt, in the body and in the report files', () => {
+  it('when included the initial G-code scope is the ±25-line excerpt, in the body and in the report files', () => {
     const g = reportItems(input()).find((i) => i.id === 'gcode');
     expect(g?.defaultOn).toBe(true);
     expect(g?.text.split('\n')).toHaveLength(51);
@@ -189,7 +200,8 @@ describe('collected items and the G-code consent', () => {
 
   it('settings are off by default; items without data are unavailable and never included', () => {
     const items = reportItems(input({ settings: { xvm: 16000 } }));
-    const included = defaultIncluded(items);
+    const included = defaultIncluded(items, 'forum');
+    expect(defaultIncluded(items, 'github').gcode).toBe(false);
     expect(included).toEqual({ environment: true, board: false, event: false, transcript: false, settings: false, gcode: true });
     expect(composedItems(items, included).map((i) => i.title)).toEqual(['Environment', 'G-code']);
     expect(composedItems(items, { ...included, board: true }).map((i) => i.title)).toEqual(['Environment', 'G-code']);

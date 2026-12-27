@@ -78,6 +78,9 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .gcode-facts .gcode-name code { background: var(--tan-wash); color: var(--ink); }
 .gcode-comments ul { margin: 4px 0 0 !important; padding: 5px 8px !important; max-height: 104px; overflow: auto; border-left: 2px solid var(--tan); background: var(--tan-wash); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 .gcode-comments li { font: 11.5px/1.55 var(--mono); margin: 0 !important; padding: 0 !important; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.github-file { font-size: 12px; overflow-wrap: anywhere; }
+.github-file .report-preview { margin-left: 0; }
+.github-file .scope-pick { flex-wrap: wrap; gap: 6px 14px; }
 .scope-pick { display: flex; gap: 16px; padding-top: 2px; }
 
 .report-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }

@@ -57,7 +57,7 @@ export function reportActions(props: ActionProps): ComponentChild {
           'div',
           { class: 'report-actions' },
           h('button', { type: 'button', class: 'quiet', 'data-action': 'report-back', onClick: () => setStep('triage') }, 'Back'),
-          h('span', { class: 'report-status', role: 'status', 'data-report': 'status' }, actionStatus(status, ready, link)),
+          h('span', { class: 'report-status', role: 'status', 'data-report': 'status' }, link?.excerptOmitted ? 'The excerpt won’t fit. The GitHub link leaves it out. ' : '', actionStatus(status, ready, link?.excerptOmitted ? null : link)),
           h('button', { type: 'button', disabled: !ready, 'data-action': 'report-copy', onClick: copy }, Icon('lines', 15), 'Copy report'),
           h('button', { type: 'button', disabled: !ready, 'data-action': 'report-download', onClick: download }, Icon('download', 15), 'Download report files'),
           !ready || target === null
