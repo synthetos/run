@@ -190,3 +190,17 @@ it('explains an empty library export without downloading or dating a backup', ()
   expect(text(backup())).toContain('Never exported');
   expect(text(backup())).toContain('Nothing to back up yet. Starter tools are built in.');
 });
+
+it('lets a stale tab download its own work without marking the browser library backed up', () => {
+  forkMaterial(base.id);
+  const click = vi.fn(), setItem = vi.fn();
+  vi.stubGlobal('document', { createElement: () => ({ click }) });
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => k === 'run.ws.materials.v2' ? JSON.stringify({ v: 1, value: [] }) : null,
+    setItem,
+  });
+  fire(button(backup(), 'Export library'));
+  expect(click).toHaveBeenCalledOnce();
+  expect(setItem).not.toHaveBeenCalled();
+  expect(text(backup())).toContain('Only this tab was exported.');
+});
