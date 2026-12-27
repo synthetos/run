@@ -98,6 +98,9 @@ describe('checkExternalUrl refuses everything else, and says why', () => {
     }
   });
 
+});
+
+describe('URL limits and generated inputs', () => {
   it('enforces the length limit', () => {
     const base = 'https://example.com/';
     const atLimit = base + 'a'.repeat(URL_MAX_LENGTH - base.length);
