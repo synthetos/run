@@ -304,3 +304,8 @@ describe('the settings controls gate (enabled only with the phase switch on and 
   // Restoring a backup file now goes through "Add a backup file…" and Restore on its row (Board settings spec §5.8):
   // firmwareHub.test.ts holds the staging, identity-skip, other-dialect and inches checks for that one path.
 });
+
+it('an unclassified board cannot accept a switch polarity edit', () => {
+  expect(writableKey('st', null)).toBe(false);
+  expect(writableKey('st', 'tinyg-449-stock')).toBe(false);
+});
