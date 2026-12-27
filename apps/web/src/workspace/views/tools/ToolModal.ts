@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { type ToolEntry, type Tool, newTool, toolStore } from '../../library.ts';
 import { freeToolNumber } from '../../tools/freeNumber.ts';
 import { customToolName, toolDisplayName } from '../../tools/displayName.ts';
-import { saveToolDraft } from '../../tools/saveTool.ts';
+import { saveToolDraft, toolUnchanged } from '../../tools/saveTool.ts';
 import { toolNumberIssue } from '../../toolNumbers.ts';
 import { toolUnits } from '../../tools/preferences.ts';
 import { TabBar, TabPane } from '../../ui.ts';
@@ -15,6 +15,10 @@ import { ToolShapeTab } from './ToolShapeTab.ts';
 import { ToolDetailsTab } from './ToolDetailsTab.ts';
 
 type Tab = 'shape' | 'details' | 'buy' | 'cutting';
+function canDelete(entry: ToolEntry | null): entry is ToolEntry {
+  return entry !== null && toolUnchanged(entry);
+}
+
 export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { readonly focusTarget?: HTMLElement | null; readonly preview?: { readonly tool: Tool; readonly existing?: ToolEntry; readonly onAdd: () => void; readonly onOpen: (entry: ToolEntry) => void }; readonly catalog?: Tool; readonly entry: ToolEntry | null; readonly onClose: () => void }): ComponentChild {
   const [number, setNumber] = useState(() => entry?.number ?? freeToolNumber(toolStore.value.value));
   const [tool, setTool] = useState<Tool>(() => preview?.tool ?? (entry === null ? (catalog === undefined ? newTool(number) : catalogDraft(catalog, toolStore.value.value).tool) : { ...entry.tool, name: customToolName(entry.tool.name) }));
@@ -62,7 +66,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
         h('button', { type: 'button', 'data-action': 'dialog-keep-editing', onClick: dismiss.keepEditing }, 'Keep editing'),
         h('button', { type: 'button', 'data-action': 'dialog-discard', onClick: dismiss.discard }, 'Discard')) : null,
       catalog === undefined ? null : h('button', { type: 'button', 'data-action': 'catalog-back', onClick: onClose }, 'Back to catalog'),
-      entry === null || readOnly ? null : h(ToolDelete, { id: entry.tool.id, label: `T${entry.number} · ${toolDisplayName(entry.tool)}`, onDeleted: onClose }),
+      readOnly || !canDelete(entry) ? null : h(ToolDelete, { id: entry.tool.id, label: `T${entry.number} · ${toolDisplayName(entry.tool)}`, onDeleted: onClose }),
       h('button', { type: 'button', 'data-action': 'cancel-tool', onClick: onClose }, 'Cancel'),
       cuttingPending ? h('small', { class: 'fine' }, 'Finish or cancel the cutting data row before saving the tool.') : null,
       preview === undefined ? h('button', { type: 'button', class: 'primary', 'data-action': 'save-tool', disabled: cuttingPending, onClick: save }, entry === null ? 'Add a tool' : 'Save')
