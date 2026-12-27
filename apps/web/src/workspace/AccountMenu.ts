@@ -4,6 +4,7 @@
  * and the other stop controls never depend on it (D1). Sign-in is a plain link to `/auth/login`; sign-out is
  * refused while a machine is connected (T-S58), and the button says why instead of hiding.
  */
+import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from './icons.ts';
@@ -43,7 +44,12 @@ export interface AccountSummary { readonly head: string; readonly note: string; 
 
 /** The one-line summary for the button's accessible name and the menu head. */
 export function accountSummary(state: AccountState): AccountSummary {
-  if (state.status === 'signed-in') return { head: `Signed in as ${state.display ?? 'your Synthetos account'}`, note: 'Your library, machines and projects are saved to your account.', sync: 'account' };
+  if (state.status === 'signed-in') {
+    const head = `Signed in as ${state.display ?? 'your Synthetos account'}`;
+    return supportsAccountSync()
+      ? { head, note: 'Your library, machines and projects are saved to your account.', sync: 'account' }
+      : { head, note: LOCAL_STORAGE_NOTE, sync: 'local' };
+  }
   if (state.status === 'checking') return { head: 'Checking your account…', note: 'Changes are kept in this browser.', sync: 'local' };
   return { head: 'Not signed in', note: 'Changes are kept in this browser.', sync: 'local' };
 }
