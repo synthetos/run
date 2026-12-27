@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 import { resolve } from 'node:path';
@@ -9,7 +10,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/');
     await ready(page);
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
-    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await page.evaluate(afterTwoFrames);
     await expect(page.locator('[data-sample]')).toHaveCount(0);
     const stepChip = page.getByRole('button', { name: 'Step 3 opens your file.' });
     await expect(stepChip).toBeVisible();
@@ -80,25 +81,33 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-help-full-${theme}.png` });
     await page.keyboard.press('Escape');
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-detail-${theme}.png` });
-    // The owner measured the pattern, not the offset or the bed dimensions.
-    await page.locator('[data-region="rail"] [data-view="library"]').click();
-    await page.locator('[data-tab="catalogue"]').click();
-    await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
-    await page.locator('[data-bed="hole-grid"] summary').click();
-    await expect(page.locator('[data-bed="hole-grid"]')).toContainText('Not measured');
-    await page.locator('[data-action="bed-grid-save"]').click();
-    await expect(page.locator('[data-bed="hole-grid"] [role="status"]')).toContainText('Saved 156 holes');
-    // Give the full form room beneath the Library's sticky heading for the review screenshot.
-    await page.setViewportSize({ width: 1280, height: 1100 });
-    await page.locator('[data-bed="hole-grid"] summary').scrollIntoViewIfNeeded();
-    await page.screenshot({ animations: 'disabled', path: `${screens}/polish-grid-${theme}.png` });
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.locator('[data-action="job-use-machine"]').click();
-    await page.locator('[data-job-step="machine"]').click();
-    const bed = page.locator('[data-setup="bed"]');
-    await expect(bed.locator('.fixture-thumb')).toHaveCount(0);
-    await expect(bed.locator('[data-bed="outside-holes"]')).toContainText('35 holes');
-    await bed.locator('[data-bed="outside-holes"]').scrollIntoViewIfNeeded();
-    await page.screenshot({ animations: 'disabled', path: `${screens}/polish-bed-${theme}.png` });
+    await checkGridAndBed(page, theme);
   });
+}
+
+async function checkGridAndBed(page: Page, theme: string): Promise<void> {
+  // The owner measured the pattern, not the offset or the bed dimensions.
+  await page.locator('[data-region="rail"] [data-view="library"]').click();
+  await page.locator('[data-tab="catalogue"]').click();
+  await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
+  await page.locator('[data-bed="hole-grid"] summary').click();
+  await expect(page.locator('[data-bed="hole-grid"]')).toContainText('Not measured');
+  await page.locator('[data-action="bed-grid-save"]').click();
+  await expect(page.locator('[data-bed="hole-grid"] [role="status"]')).toContainText('Saved 156 holes');
+  // Give the full form room beneath the Library's sticky heading for the review screenshot.
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.locator('[data-bed="hole-grid"] summary').scrollIntoViewIfNeeded();
+  await page.screenshot({ animations: 'disabled', path: `${screens}/polish-grid-${theme}.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator('[data-action="job-use-machine"]').click();
+  await page.locator('[data-job-step="machine"]').click();
+  const bed = page.locator('[data-setup="bed"]');
+  await expect(bed.locator('.fixture-thumb')).toHaveCount(0);
+  await expect(bed.locator('[data-bed="outside-holes"]')).toContainText('35 holes');
+  await bed.locator('[data-bed="outside-holes"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ animations: 'disabled', path: `${screens}/polish-bed-${theme}.png` });
+}
+
+function afterTwoFrames(): Promise<void> {
+  return new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 }
