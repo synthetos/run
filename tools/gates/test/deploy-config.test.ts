@@ -164,7 +164,7 @@ function preflight(configText: string, env: string, extra: (dir: string) => stri
 
 describe('preflight --write', () => {
   const withAccount = TEXT.replace(ACCOUNT_ID_PLACEHOLDER, REAL_ACCOUNT);
-  const withBuild = withAccount.replace('"vars": { "RUN_ENV": "staging" }', '"vars": { "RUN_ENV": "staging" },\n      "build": { "command": "node marker.cjs" }');
+  const withBuild = withAccount.replace(/"vars": \{ "RUN_ENV": "staging"[^}]*\}/, '$&,\n      "build": { "command": "node marker.cjs" }');
 
   it('normal production deployment passes without RUN_DATA while staging data remains configured', () => {
     const noAuth = parseJsonc(withAccount) as Config; delete noAuth['services']; delete noAuth['d1_databases'];

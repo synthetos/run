@@ -26,7 +26,7 @@ export interface SyncOptions {
 }
 import { startProjectSync, type ProjectContext } from './projectSync.ts';
 import { connectBindings, showBindings } from './syncBindings.ts';
-import { syncRunner } from './syncRunner.ts';
+import { PAUSE_NOTICE, syncRunner } from './syncRunner.ts';
 import { refusal } from './recordReaders.ts';
 import { connectSetup } from './setupSync.ts';
 
@@ -60,6 +60,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   };
   const status = (value: SyncStatus) => {
     update({ status: value, browserOnly: browserOnly(), remaining: value === 'quota' ? pendingNames() : [] });
+    if (value === 'saved' && librarySyncView.peek().notice === PAUSE_NOTICE) update({ notice: null });
     if (value === 'quota') notice('Your account storage is full. These changes stayed in this browser. Free up space and try again.');
   };
   const show = () => { if (stopped) return; if (queueSeedCleanup(cache)) persist(); showBindings(bindings, cache); projects?.show(); setup.show(); };
