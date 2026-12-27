@@ -130,6 +130,23 @@ describe('editor view', () => {
     expect(all(tree, byAttr('data-accept')).every((e) => e.props['disabled'] === true)).toBe(true);
   });
 
+  it('puts the block before the checklist and shows power-on only when attestation is available', () => {
+    const ready = keyboardBuild();
+    const withoutStop = reduce(ready, { type: 'removePart', id: id(ready, 'E-stop') });
+    const steps = (s: EditorState) => all(view(s), byAttr('data-check')).map(e => e.props['data-check']);
+    const complete = steps(ready);
+    expect(complete.at(-1)).toBe('power-on');
+    expect(all(view(ready), byAttr('data-attest-blocked'))).toHaveLength(0);
+    for (const s of [run([]), withoutStop]) {
+      const tree = view(s);
+      const order = all(tree, e => e.props['data-attest-blocked'] !== undefined || e.props['class'] === 'wiring-checklist');
+      expect(order.map(e => e.tag)).toEqual(['p', 'ol']);
+      expect(text(order[0]!)).toBe('Not available: no E-stop that removes motor and spindle power is shown.');
+      expect(steps(s)).toContain('power-off');
+      expect(steps(s)).not.toContain('power-on');
+    }
+  });
+
   it('shows the W14 watermark notice and blocks the attestation without an E-stop; neither with one', () => {
     const s = keyboardBuild();
     expect(all(view(s), byAttr('data-watermark'))).toEqual([]);
