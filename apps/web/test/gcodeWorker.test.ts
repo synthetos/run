@@ -231,3 +231,9 @@ describe('page client', () => {
     }
   });
 });
+
+it('keeps blank lines and byte offsets across mixed paired line endings', () => {
+  const bytes = bytesOf('G0\r\n\r\nG1\n\rM30');
+  const spans = lineSpans(bytes);
+  expect([0, 1, 2, 3].map(i => lineText(bytes, spans, i))).toEqual(['G0', '', 'G1', 'M30']);
+});
