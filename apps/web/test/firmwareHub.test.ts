@@ -284,3 +284,15 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     expect(draftStore.value.value).toEqual({});
   });
 });
+
+it('an unavailable firmware image never hands a flash command to the worker', async () => {
+  vi.stubGlobal('location', { origin: 'http://localhost:8793' });
+  vi.stubGlobal('indexedDB', undefined);
+  try {
+    const { hub: h, flashes, release } = await hub(served({ [PATH]: 404 }));
+    expect((await h.actions.downloadRelease(release)).ok).toBe(false);
+    expect(flashes).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
