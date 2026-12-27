@@ -114,3 +114,8 @@ it('consumes CRLF only on adjacent chunks and excludes a final empty stream line
   const parts = ['G0\r', '\nG1\r', '', '\nG2\r\n\rG3\r'];
   expect(await collect(parseStream(chunks(parts)))).toEqual([...parseLines(['G0', 'G1', '', 'G2', '', 'G3'])]);
 });
+
+it('preserves a split sign, line comment and empty line over mixed line endings', async () => {
+  const input = ['G1 X-', '0 ;a', 'bc\r', '\n\n', 'G2 I', '5\r'];
+  expect(await collect(parseStream(chunks(input)))).toEqual([...parseLines(['G1 X-0 ;abc', '', 'G2 I5'])]);
+});
