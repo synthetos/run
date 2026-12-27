@@ -79,7 +79,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(modal.locator('[data-tool-field="diameter"]')).toHaveValue('0.3');
     const wrap = catalog.locator('.dialog-wrap'); const outside = await wrap.boundingBox();
     if (outside === null) throw new Error('missing backdrop');
-    await page.mouse.click(outside.x + outside.width / 2, outside.y + outside.height - 30);
+    // Beside the dialog: at 1280x720 the editor fills the space below the machine strip top to bottom.
+    await page.mouse.click(outside.x + 20, outside.y + outside.height / 2);
     await expect(modal).toContainText('Discard your changes?');
     await modal.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(modal).toHaveCount(0); await expect(row).toBeFocused();
