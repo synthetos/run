@@ -243,6 +243,9 @@ describe('GuardedEngine: whatever an engine returns is refused or bounded', () =
     expect(asked).toBe(1);
   });
 
+});
+
+describe('GuardedEngine: invalid responses and identity', () => {
   it('refuses a result that is not a list, a throwing engine, and more than the item limit', async () => {
     expect((await new GuardedEngine(scripted('ai', { plan: { rpm: 1 } })).plan(context())).refused).toEqual([{ index: -1, reason: 'The engine did not return a list.' }]);
     const broken = new GuardedEngine(throwing());
@@ -269,6 +272,9 @@ describe('GuardedEngine: whatever an engine returns is refused or bounded', () =
     expect((await honestRules.plan(context())).recommendations[0]).toMatchObject({ preview: false, placeholder: false, engine: 'my-rules' });
   });
 
+});
+
+describe('GuardedEngine: live decisions and review', () => {
   it('live suggestions go through the envelope: raise feed, raise spindle, NaN, Infinity and negatives never get out', async () => {
     const coach: unknown[] = [
       { scale: 1.5, reason: 'go faster', preview: false, engine: 'x' },
