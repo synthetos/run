@@ -235,3 +235,7 @@ describe('C30’s work zero in plain words (lead, 2026-11-10)', () => {
     expect(c30ZeroNumbers(null)).toBeNull();
   });
 });
+
+it('recognizes a centred part cut upwards from stock bottom', () => {
+  expect(guessFileZero(box(-40, 40, -20, 20, 0, 4))).toMatchObject({ corner: 'center', height: 'bottom' });
+});
