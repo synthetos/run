@@ -66,3 +66,21 @@ it('shows the changed tool and both numbers even without another sync notice', a
     expect(renderToString(h(LibrarySyncNotice, null))).toContain('Second now uses T8 in this browser. T7 was already taken.');
   } finally { librarySyncView.value = before; }
 });
+
+it('keeps equal-time tool assignments stable through acknowledgement and reload', async () => {
+  const { accept } = await import('../src/workspace/cloud/queueWrites.ts');
+  const f = fixture();
+  f.cache.records = f.cache.records.map(row => ({ ...row, createdAt: 100 }));
+  const assigned = () => {
+    f.show();
+    return f.rows().find(e => e.number === 7)?.tool.id;
+  };
+  const first = assigned();
+  expect(first).toBe(f.later.id); // The order returned by the account list.
+  const edited = { ...f.later, notes: 'New notes' };
+  enqueue(f.cache, 'tool', edited.id, edited);
+  accept(f.cache, f.cache.pending[0]!, { ...rec(edited, 2), createdAt: 100 });
+  expect(assigned()).toBe(first);
+  f.cache.records.reverse();
+  expect(assigned()).toBe(first);
+});
