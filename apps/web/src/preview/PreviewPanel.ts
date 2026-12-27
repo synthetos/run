@@ -181,7 +181,7 @@ function usePreviewLines({ scrubTo, reportedLine = null, job = null, planner }: 
   const { state, result } = file;
   const { range, highlight, highlightLine } = useScrub(scrubTo, file);
   const listData = useMemo(() => (result === null ? null : { bytes: result.bytes, spans: result.spans, verdicts: result.verdicts }), [result]);
-  const listKey = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes)), [result, state.fileName]);
+  const listKey = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes, result.hash)), [result, state.fileName]);
   const executingLine = result === null ? null : job !== null ? job.executing : executingFileLine(reportedLine, result.sourceLines);
   const jobPlanner = result === null || planner === undefined ? null : planner(result.sourceLines);
   const plannerView = jobPlanner ?? (range === null ? null : { cutEnd: range.from, execEnd: range.from, queuedEnd: range.to + 1, starving: true });
@@ -209,7 +209,7 @@ function useLiveTools(props: PreviewPanelProps, { state, result }: PreviewFile) 
   // The stock carved to the line before the one the board is executing while a job of this file runs (and held
   // there after it); otherwise to the scrubbed line, or with nothing scrubbed the whole file.
   const toolColors = useToolColors(state.drawing === 'webgl' ? result : null, spindleTool);
-  const liveCarve = useLiveCarve(job?.carve ?? null, result?.bytes ?? null, result?.sourceLines ?? null);
+  const liveCarve = useLiveCarve(job?.carve ?? null, result?.hash ?? null, result?.sourceLines ?? null);
   // The tool is drawn only from `tool` (machine coordinates, or the path's frame without a scene): never from the
   // readout, whose work position is in the program's frame and units, not the drawing's.
   const offset = scene?.pathOffset ?? [0, 0, 0];

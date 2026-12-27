@@ -98,3 +98,21 @@ it('follows the preview tip, returns to the scrubber and releases the carve work
   expect(terminate).toHaveBeenCalledOnce();
   expect(carve.value.info).toBeNull();
 });
+
+it('discards a large play timeline when the file closes or the rapid rate changes', async () => {
+  vi.useFakeTimers();
+  const kinds = new Uint8Array(40_000).fill(1);
+  const path = { vertices: Float32Array.from({ length: kinds.length * 3 }, (_, i) => i), kinds, lineToVertex: Uint32Array.of(0, kinds.length) };
+  let rapidMmPerMin = 1500;
+  let open = true;
+  const play = await mount(() => usePlay({ segments: open ? path : null, feeds, allowed: true, rapidMmPerMin }));
+  await act(async () => { await vi.runAllTimersAsync(); });
+  expect(play.value.available).toBe(true);
+  rapidMmPerMin = 900;
+  await play.refresh();
+  expect(play.value.active).toBe(false);
+  open = false;
+  await play.refresh();
+  await act(async () => { await vi.runAllTimersAsync(); });
+  expect(play.value.available).toBe(false);
+});
