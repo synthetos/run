@@ -82,6 +82,10 @@ for (const width of WIDTHS) {
         await expect(stop).toBeDisabled();
         await expect(stop).toHaveAttribute('title', 'Available when a machine is connected');
         await expect(stop).toHaveAccessibleDescription('Available when a machine is connected');
+        for (const control of [stop, stopJob]) {
+          await expect(control).toHaveAttribute('aria-describedby', 'stop-unavailable');
+          await expect(control).toHaveAccessibleDescription('Available when a machine is connected');
+        }
         // A click does nothing and changes nothing.
         await stop.click({ force: true });
         await expect(bar.locator('[data-safety="W7"]')).toHaveText(w7());
