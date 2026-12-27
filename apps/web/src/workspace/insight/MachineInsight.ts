@@ -5,15 +5,48 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { DIALECTS } from '@synthetos/protocol';
-import { connected, type WorkspaceModel } from '../model.ts';
+import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
 import { ageText } from '../reportAge.ts';
 import { material, toolStore } from '../library.ts';
 import { activeJob } from '../jobModel.ts';
 import { plannerRows } from './plannerModel.ts';
-import { cuttingRows } from './cuttingModel.ts';
+import { cuttingRows, type CuttingRows } from './cuttingModel.ts';
 import { cuttingList, plannerList } from './insightLists.ts';
 
 export { cuttingList, plannerList };
+
+type Message = NonNullable<LiveView['message']>;
+type Job = Message['snapshot']['job'];
+
+function reading(value: unknown): number | null {
+  return typeof value === 'number' ? value : null;
+}
+
+function fileSpeed(job: Job): number | null {
+  const speeds = job?.report?.speeds ?? [];
+  return speeds.length === 1 ? (speeds[0] ?? null) : null;
+}
+
+function liveCutting(m: Message, fileTool: number | null): CuttingRows {
+  const { live, job } = m.snapshot;
+  const materialId = activeJob.value?.setup.stock.materialRef.id ?? null;
+  const speed = fileSpeed(job);
+  const on = typeof live.spe === 'number' ? live.spe === 1 : typeof live.spc === 'number' ? live.spc !== 0 : null;
+  return cuttingRows({
+    toolNumber: reading(live.tool),
+    toolLive: live.srList?.includes('tool') === true,
+    fileTool: job !== null && job.startedAt !== null && job.endedAt === null ? fileTool : null,
+    tools: toolStore.value.value,
+    materialId: materialId === '' ? null : materialId,
+    material: materialId === null || materialId === '' ? null : material(materialId),
+    vel: reading(live.vel),
+    feed: reading(live.feed),
+    sps: reading(live.sps),
+    spindleOn: on,
+    fileSpeed: speed,
+    inches: m.dro.units === 'in',
+  });
+}
 
 export function MachineInsight({ model, fileTool = null }: { readonly model: WorkspaceModel | null; readonly fileTool?: number | null }): ComponentChild {
   const view = model?.live.value ?? null;
@@ -23,24 +56,8 @@ export function MachineInsight({ model, fileTool = null }: { readonly model: Wor
   const live = snap.live;
   const job = snap.job;
   const plannerBlocks = DIALECTS.find((d) => d.id === snap.classification?.dialectId)?.limits.plannerBlocks ?? null;
-  const planner = plannerRows({ qr: typeof live.qr === 'number' ? live.qr : null, plannerBlocks, job });
-  const materialId = activeJob.value?.setup.stock.materialRef.id ?? null;
-  const speeds = job?.report?.speeds ?? [];
-  const on = typeof live.spe === 'number' ? live.spe === 1 : typeof live.spc === 'number' ? live.spc !== 0 : null;
-  const cutting = cuttingRows({
-    toolNumber: typeof live.tool === 'number' ? live.tool : null,
-    toolLive: live.srList?.includes('tool') === true,
-    fileTool: job !== null && job.startedAt !== null && job.endedAt === null ? fileTool : null,
-    tools: toolStore.value.value,
-    materialId: materialId === '' ? null : materialId,
-    material: materialId === null || materialId === '' ? null : material(materialId),
-    vel: typeof live.vel === 'number' ? live.vel : null,
-    feed: typeof live.feed === 'number' ? live.feed : null,
-    sps: typeof live.sps === 'number' ? live.sps : null,
-    spindleOn: on,
-    fileSpeed: speeds.length === 1 ? (speeds[0] ?? null) : null,
-    inches: m.dro.units === 'in',
-  });
+  const planner = plannerRows({ qr: reading(live.qr), plannerBlocks, job });
+  const cutting = liveCutting(m, fileTool);
   return h(
     'section',
     { class: 'insp sec-insight', 'aria-label': 'Planner and cutting', 'data-insight': 'block' },
