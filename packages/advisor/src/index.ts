@@ -62,17 +62,10 @@ export type {
 export { EXAMPLE_DIALS, dialAdvice, dialTableProblem, groupThousands, nearestDialSetting } from './dial.ts';
 export type { DialChoice } from './dial.ts';
 export { MAX_ENGINE_ITEMS, RECOMMENDATION_SCHEMA, REVIEW_SCHEMA, SUGGESTION_SCHEMA } from './schemas.ts';
-export {
-  GuardedEngine,
-  MOCK_AI_LABEL,
-  MockAiEngine,
-  RulesEngine,
-  boundRecommendation,
-  planLimitsProblem,
-  rulesCoach,
-  rulesReview,
-  toRecommendation,
-} from './engine.ts';
+export { MockAiEngine, MOCK_AI_LABEL } from './mockAiEngine.ts';
+export { RulesEngine, rulesCoach, rulesReview, toRecommendation } from './rulesEngine.ts';
+
+export { GuardedEngine, boundRecommendation, planLimitsProblem } from './engine.ts';
 export type {
   AdvisorEngine,
   BoundLimit,

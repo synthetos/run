@@ -95,9 +95,6 @@ export interface AdvisorEngine {
 
 const fp = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-export { MockAiEngine, MOCK_AI_LABEL } from './mockAiEngine.ts';
-export { RulesEngine, rulesCoach, rulesReview, toRecommendation } from './rulesEngine.ts';
-
 // --- The guard -------------------------------------------------------------
 
 export type BoundLimit = 'spindle-max' | 'tool-max' | 'spindle-min' | 'axis-max';
