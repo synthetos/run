@@ -1,15 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { AccountProject } from '../src/projects/AccountProject.ts';
-import { DownloadProject } from '../src/projects/ProjectZipActions.ts';
-import { ContextHelp } from '../src/shell/ContextHelp.ts';
+import { AccountProject } from '../src/projects/AccountProject.tsx';
+import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
+import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 import { projectDownload } from '../src/workspace/cloud/projectSyncState.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { machineStore, toolStore } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
-import { BedGridForm } from '../src/workspace/views/BedGridForm.ts';
-import { BedSection } from '../src/workspace/views/BedSection.ts';
-import { AddLink, PurchaseLine } from '../src/workspace/views/PurchaseLinks.ts';
-import { ToolNumberField } from '../src/workspace/views/ToolNumberField.ts';
+import { BedGridForm } from '../src/workspace/views/BedGridForm.tsx';
+import { BedSection } from '../src/workspace/views/BedSection.tsx';
+import { AddLink, PurchaseLine } from '../src/workspace/views/PurchaseLinks.tsx';
+import { ToolNumberField } from '../src/workspace/views/ToolNumberField.tsx';
 import { machine, project } from './syncFixtures.ts';
 import { all, byAttr, one, root, rootUntil, text, type El } from './tree.ts';
 

@@ -8,13 +8,13 @@ import { h, type ComponentChild } from 'preact';
 import type { ActiveTool } from './activeTool.ts';
 import type { JobScene } from './sceneModel.ts';
 import type { ScenePart } from './sceneSettings.ts';
-import { Dismissable } from '../workspace/notes/Dismissable.ts';
-import { ToolLabel, ToolNote } from './ToolKey.ts';
+import { Dismissable } from '../workspace/notes/Dismissable.tsx';
+import { ToolLabel, ToolNote } from './ToolKey.tsx';
 import { PREVIEW_MARKER_NOTE } from './previewMarker.ts';
-import { CarveLabel, CarveLegend } from './CarveKey.ts';
+import { CarveLabel, CarveLegend } from './CarveKey.tsx';
 import type { CarveInfo } from './useCarve.ts';
-import { ToolLegend } from './ToolLegend.ts';
-import { PlannerLegend } from './PlannerLegend.ts';
+import { ToolLegend } from './ToolLegend.tsx';
+import { PlannerLegend } from './PlannerLegend.tsx';
 import type { SpinDirection } from '@synthetos/gcode-view';
 import type { ToolColorView } from './useToolColors.ts';
 

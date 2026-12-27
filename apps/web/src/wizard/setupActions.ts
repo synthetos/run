@@ -7,7 +7,7 @@ import { signal } from '@preact/signals';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { openFirmwareUpdate, releaseRequest, startFirmwareUpdate, viewRequest } from '../workspace/boardNavigation.ts';
 import { saveSetup, setupView, type SetupPatch } from '../workspace/cloud/setupSync.ts';
-import { projectChoice, projectName } from './steps/FirstProject.ts';
+import { projectChoice, projectName } from './steps/FirstProject.tsx';
 import { markDone, skip, type StepId } from './wizardState.ts';
 
 /**

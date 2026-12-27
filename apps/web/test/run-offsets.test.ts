@@ -3,7 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { activeSystem, offsetsView } from '../src/workspace/motion.ts';
-import { ZeroSection } from '../src/workspace/views/RunView.ts';
+import { ZeroSection } from '../src/workspace/views/RunView.tsx';
 import { snap, view } from './runMotionHarness.ts';
 
 function model(v: LiveView, motion = true) {

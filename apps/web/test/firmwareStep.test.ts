@@ -4,7 +4,7 @@ import { renderToString } from 'preact-render-to-string';
 import type { FirmwareRelease, FirmwareReleases } from '@synthetos/protocol';
 import { offerText } from '../src/firmware/updateOffer.ts';
 import { firmwareGate, firmwareState, HELD_TEXT, type FirmwareState } from '../src/wizard/firmwareStep.ts';
-import { CHECKING_TEXT, CONNECT_FOR_FIRMWARE, Firmware, FIRMWARE_LEAD, FIRMWARE_TITLE, firmwareUpdating, LIST_FAILED_TEXT, startUpdate, UPDATING_TEXT } from '../src/wizard/steps/Firmware.ts';
+import { CHECKING_TEXT, CONNECT_FOR_FIRMWARE, Firmware, FIRMWARE_LEAD, FIRMWARE_TITLE, firmwareUpdating, LIST_FAILED_TEXT, startUpdate, UPDATING_TEXT } from '../src/wizard/steps/Firmware.tsx';
 import { setupAway } from '../src/wizard/setupActions.ts';
 import { releaseRequest } from '../src/workspace/boardNavigation.ts';
 import { createWorkspaceModel, type LiveView } from '../src/workspace/model.ts';

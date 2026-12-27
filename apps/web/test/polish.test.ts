@@ -3,7 +3,7 @@ import { BUILTIN_MATERIALS } from '@synthetos/library';
 import { describe, expect, it } from 'vitest';
 import { allMaterials, createMaterial, deleteMaterial, forkMaterial, material, updateMaterial, type MachineProfile } from '../src/workspace/library.ts';
 import { fieldsFromForm, materialFormOf } from '../src/workspace/views/LibraryViews.ts';
-import { mappingRows, rowDiff } from '../src/workspace/views/MachinesView.ts';
+import { mappingRows, rowDiff } from '../src/workspace/views/MachinesView.tsx';
 
 
 describe('the machine profile to TinyG mapping', () => {

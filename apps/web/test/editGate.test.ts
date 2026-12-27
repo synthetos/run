@@ -7,7 +7,7 @@ import { h } from 'preact';
 import { signal } from '@preact/signals';
 import { boardTab } from '../src/workspace/boardNavigation.ts';
 import { INITIAL_LIVE_VIEW, type LiveView, type WorkspaceModel } from '../src/workspace/model.ts';
-import { BoardNotices } from '../src/workspace/settings/BoardNotices.ts';
+import { BoardNotices } from '../src/workspace/settings/BoardNotices.tsx';
 import { editBlocked, readOnlyNotice } from '../src/workspace/settings/editGate.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 import { SETTINGS_WRITES_UNAVAILABLE, settingsWriteBlocked } from '../src/workspace/settings/pending.ts';

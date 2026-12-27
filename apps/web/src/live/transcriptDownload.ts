@@ -1,4 +1,4 @@
-import { flashTranscriptFileName, transcriptFileName, type TranscriptStatus } from '../machine-ui/TranscriptSave.ts';
+import { flashTranscriptFileName, transcriptFileName, type TranscriptStatus } from '../machine-ui/TranscriptSave.tsx';
 import type { callMachineWorker } from '../machine-worker/client.ts';
 import { RPC_VERSION, type MachineReply } from '../machine-worker/rpc.ts';
 

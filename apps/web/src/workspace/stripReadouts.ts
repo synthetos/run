@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import type { StopBarView } from '../shell/SafetyBar.ts';
+import type { StopBarView } from '../shell/SafetyBar.tsx';
 import type { StripStatus } from './status.ts';
 
 export function stripReadouts(status: StripStatus, stop: StopBarView | null): ComponentChild {

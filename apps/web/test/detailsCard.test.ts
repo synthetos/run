@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { motionView } from '../src/workspace/analysisState.ts';
-import { DetailsCard } from '../src/workspace/views/analyze/DetailsCard.ts';
+import { DetailsCard } from '../src/workspace/views/analyze/DetailsCard.tsx';
 import { all, byAttr, one, root, text } from './tree.ts';
 
 function report(source: string) {

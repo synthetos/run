@@ -1,7 +1,7 @@
 /** The homing tag's words (first-time walk 2026-11-08, S2): "Homed" only for a homing this session saw. */
 import { describe, expect, it } from 'vitest';
 import { renderToString } from 'preact-render-to-string';
-import { HomingTag, positionTag, SET_BEFORE_HELP, SET_BY_HAND_HELP } from '../src/workspace/positionTag.ts';
+import { HomingTag, positionTag, SET_BEFORE_HELP, SET_BY_HAND_HELP } from '../src/workspace/positionTag.tsx';
 
 describe('positionTag (S2)', () => {
   it('says Homed, in green, only after a homing cycle', () => {

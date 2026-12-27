@@ -8,7 +8,7 @@
  *   display and plan only: nothing is written to the board.
  */
 import { h, type ComponentChild } from 'preact';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import type { StockCorner } from '@synthetos/library';
 import { effectiveZero, fixtureTop, withDatum, withMachineZero, type Job } from '../jobModel.ts';
 import { currentFile } from '../fileBridge.ts';
@@ -20,7 +20,7 @@ import { cutBounds, placeMargins } from '../placeMargins.ts';
 import { fitSuggestion } from '../placeFit.ts';
 import { cutToolRadius } from '../placeTool.ts';
 import { CLAMPS_NOT_CHECKED } from '../placeTravel.ts';
-import { PlaceMargins, PlaceOffset } from './PlaceOffset.ts';
+import { PlaceMargins, PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => void;
 

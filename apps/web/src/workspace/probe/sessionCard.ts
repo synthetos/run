@@ -1,12 +1,12 @@
 import { h, type ComponentChild } from 'preact';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 import { JOG_FEED, type MotionUi } from '../motion.ts';
-import { ProbeBlocked } from './ProbeBlocked.ts';
-import { ProbeCard } from './ProbeCard.ts';
-import { ProbeReady } from './ProbeReady.ts';
-import { ProbeResult } from './ProbeResult.ts';
-import { ProbeRunning } from './ProbeRunning.ts';
-import { ProbeTouch, touchPassed } from './ProbeTouch.ts';
+import { ProbeBlocked } from './ProbeBlocked.tsx';
+import { ProbeCard } from './ProbeCard.tsx';
+import { ProbeReady } from './ProbeReady.tsx';
+import { ProbeResult } from './ProbeResult.tsx';
+import { ProbeRunning } from './ProbeRunning.tsx';
+import { ProbeTouch, touchPassed } from './ProbeTouch.tsx';
 import { LIFT_MM, type ProbeView } from './probeView.ts';
 
 interface SessionCardProps {

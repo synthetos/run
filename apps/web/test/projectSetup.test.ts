@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { JobSetupPanel } from '../src/workspace/views/SetupView.ts';
+import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { activeJobStore, withSetup } from '../src/workspace/jobModel.ts';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_MATERIALS } from '@synthetos/library';

@@ -59,7 +59,7 @@ it('shows the changed tool and both numbers even without another sync notice', a
   const { h } = await import('preact');
   const { renderToString } = await import('preact-render-to-string');
   const { librarySyncView } = await import('../src/workspace/cloud/librarySync.ts');
-  const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.ts');
+  const { LibrarySyncNotice } = await import('../src/workspace/cloud/SyncNotice.tsx');
   const before = librarySyncView.peek();
   try {
     librarySyncView.value = { ...before, mode: 'account', toolNotices: fixture().show() };

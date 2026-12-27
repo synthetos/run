@@ -11,8 +11,8 @@ import { h } from 'preact';
 import { BOARD_DEFINITIONS } from '@synthetos/schema';
 import { emptyDiagram, expectedSettings, renderString, rules, type Diagram, type PartKind, type WiringBoard } from '@synthetos/wiring';
 import { createReducer, initialState, type EditorAction, type EditorState } from '../src/wiring/editorState.ts';
-import { DEFAULT_FORM, WiringEditorView } from '../src/wiring/WiringEditor.ts';
-import { WIRING_BOARDS } from '../src/pages/wiring/WiringPage.ts';
+import { DEFAULT_FORM, WiringEditorView } from '../src/wiring/WiringEditor.tsx';
+import { WIRING_BOARDS } from '../src/pages/wiring/WiringPage.tsx';
 import { brandSvgExport } from '../src/security/tt.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
 

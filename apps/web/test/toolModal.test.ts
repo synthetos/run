@@ -1,7 +1,7 @@
 import { ToolModal } from '../src/workspace/views/tools/ToolModal.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { ToolDetailsTab } from '../src/workspace/views/tools/ToolDetailsTab.ts';
+import { ToolDetailsTab } from '../src/workspace/views/tools/ToolDetailsTab.tsx';
 import { toolMaterialLabel, toolCoatingLabel } from '../src/workspace/tools/labels.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readTool } from '@synthetos/library';

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { boardText } from '@synthetos/safety';
-import type { Target } from '../../firmware/FlashViews.ts';
+import type { Target } from '../../firmware/FlashViews.tsx';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
 import { releaseRequest } from '../boardNavigation.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { shownBoard } from './firmwareBoard.ts';
-import { shownFlash } from './flashCards.ts';
+import { shownFlash } from './flashCards.tsx';
 import { useReleasePick } from './releasePick.ts';
 
 function updating(flash: FlashView | null | undefined): boolean {

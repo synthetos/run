@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CoolantQuestion } from '../src/wizard/CoolantQuestion.ts';
-import { PickCard } from '../src/wizard/PickCard.ts';
+import { CoolantQuestion } from '../src/wizard/CoolantQuestion.tsx';
+import { PickCard } from '../src/wizard/PickCard.tsx';
 import { trackSafetyBar } from '../src/wizard/safetyBarOffset.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
 

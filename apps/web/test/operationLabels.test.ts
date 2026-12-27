@@ -5,7 +5,7 @@ import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorRows } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
-import { OperationsCard } from '../src/workspace/views/analyze/OperationsCard.ts';
+import { OperationsCard } from '../src/workspace/views/analyze/OperationsCard.tsx';
 
 it('gives each operation its own spindle tool label target', ({ onTestFinished }) => {
   const before = currentFile.peek();

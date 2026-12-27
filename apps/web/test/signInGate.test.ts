@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { all, byAttr, one, root, text } from './tree.ts';
-import { focusOnMount, GATE_BUTTON, GATE_DOWN, GATE_NEW, GATE_SOON, GATE_TITLE, SignInGate, SignInGateView } from '../src/gate/SignInGate.ts';
+import { focusOnMount, GATE_BUTTON, GATE_DOWN, GATE_NEW, GATE_SOON, GATE_TITLE, SignInGate, SignInGateView } from '../src/gate/SignInGate.tsx';
 import { OVERVIEW_HREF } from '../src/gate/links.ts';
 import { accountState, CHECKING } from '../src/live/account.ts';
 

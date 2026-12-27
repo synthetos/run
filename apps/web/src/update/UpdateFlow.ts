@@ -1,11 +1,11 @@
 /** The open page's view: firmware and its required restore only. */
-import { UpdateReleaseChoices } from './ReleaseChoices.ts';
+import { UpdateReleaseChoices } from './ReleaseChoices.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type FirmwareRelease } from '@synthetos/protocol';
 import { boardText, w28 } from '@synthetos/safety';
-import { signalText } from '../shell/signal.ts';
-import { DownloadCard } from '../firmware/FlashViews.ts';
+import { signalText } from '../shell/signal.tsx';
+import { DownloadCard } from '../firmware/FlashViews.tsx';
 import { updateView, type UpdateView } from './updateView.ts';
 import { restoreStep, confirmRestore, doneStep, savedBackups } from './RestoreSteps.ts';
 import { checklistStep, backupStep, progressStep, recoveryStep } from './FlashSteps.ts';

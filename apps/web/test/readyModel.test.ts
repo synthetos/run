@@ -115,7 +115,7 @@ describe('the travel question when the work zero is not the plan\'s', () => {
   it('leads with Set work zero first; Start anyway is no longer the main button', async () => {
     const { renderToString } = await import('preact-render-to-string');
     const { h } = await import('preact');
-    const { TravelModal } = await import('../src/workspace/run/TravelModal.ts');
+    const { TravelModal } = await import('../src/workspace/run/TravelModal.tsx');
     const ask = { ...PAST, zeroFirst: true };
     const html = renderToString(h(TravelModal, { ask, onZero: () => undefined, onStart: () => undefined, onCancel: () => undefined }));
     expect(html).toMatch(/class="small primary" data-action="travel-zero"[^>]*>Set work zero first</);

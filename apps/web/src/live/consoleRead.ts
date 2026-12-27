@@ -8,10 +8,10 @@
  * The answer arrives in a later snapshot (`values[token]`), so the read waits
  * for a value newer than the one before, the link to change, or a timeout.
  */
+import { ReadAnswers } from './readAnswers.ts';
 import type { MachineReply, WorkerStatus } from '../machine-worker/rpc.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
-type ReadValue = SessionSnapshot['values'][string];
 
 /** How long a console read waits for its answer. */
 export const CONSOLE_READ_TIMEOUT_MS = 5000;
@@ -63,8 +63,7 @@ export function rawAnswer(jsonl: string | null, token: string): string | null {
 }
 
 export class ConsoleReader {
-  #snapshot: SessionSnapshot | null = null;
-  readonly #waiters = new Set<() => void>();
+  readonly #answers = new ReadAnswers(CONSOLE_READ_TIMEOUT_MS);
   #busy = false;
 
   get busy(): boolean {
@@ -73,38 +72,12 @@ export class ConsoleReader {
 
   /** Feed every snapshot from the worker. */
   onSnapshot(s: SessionSnapshot): void {
-    this.#snapshot = s;
-    for (const w of [...this.#waiters]) w();
-  }
-
-  #answer(token: string, before: ReadValue | undefined, epoch: number, deps: ConsoleReadDeps): Promise<ReadValue | 'timeout' | 'link'> {
-    return new Promise((resolve) => {
-      let timer: unknown = null;
-      const check = (): void => {
-        const s = this.#snapshot;
-        let result: ReadValue | 'link' | null = null;
-        if (s === null || s.epoch !== epoch || s.base === 'NOT_CONNECTED' || s.overlays.includes('LOST')) result = 'link';
-        else {
-          const v = s.values[token];
-          if (v !== undefined && (before === undefined || v.at !== before.at)) result = v;
-        }
-        if (result === null) return;
-        this.#waiters.delete(check);
-        deps.clearTimeout(timer);
-        resolve(result);
-      };
-      timer = deps.setTimeout(() => {
-        this.#waiters.delete(check);
-        resolve('timeout');
-      }, CONSOLE_READ_TIMEOUT_MS);
-      this.#waiters.add(check);
-      check();
-    });
+    this.#answers.onSnapshot(s);
   }
 
   /** One read of `token`. Refused while a job streams, while another console read waits, or with no board. */
   async read(token: string, deps: ConsoleReadDeps): Promise<ConsoleAnswer> {
-    const s = deps.snapshot() ?? this.#snapshot;
+    const s = deps.snapshot() ?? this.#answers.snapshot;
     if (s === null || s.base === 'NOT_CONNECTED') return { ok: false, message: 'No board is connected.' };
     if (jobStreaming(s)) return { ok: false, message: 'A job is streaming, so the command line sends nothing until it ends.' };
     if (this.#busy) return { ok: false, message: 'Wait for the answer to the last read.' };
@@ -116,7 +89,7 @@ export class ConsoleReader {
         const d = 'decision' in reply ? reply.decision : undefined;
         return { ok: false, message: d === undefined ? reply.message : `${d.reason} ${d.remedy}`.trim() };
       }
-      const answer = await this.#answer(token, before, s.epoch, deps);
+      const answer = await this.#answers.wait(token, before, s.epoch, deps);
       if (answer === 'link') return { ok: false, message: 'The connection changed before the board answered.' };
       if (answer === 'timeout') return { ok: false, message: `No answer within ${CONSOLE_READ_TIMEOUT_MS / 1000} s.` };
       const raw = rawAnswer(await deps.transcript().catch(() => null), token);

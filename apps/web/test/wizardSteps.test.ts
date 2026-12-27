@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { all, byAttr, one, root, text } from './tree.ts';
-import { Done, DONE_LEAD, DONE_TITLE, doneHeadline } from '../src/wizard/steps/Done.ts';
-import { Welcome, WELCOME_LEAD, WELCOME_TITLE } from '../src/wizard/steps/Welcome.ts';
+import { Done, DONE_LEAD, DONE_TITLE, doneHeadline } from '../src/wizard/steps/Done.tsx';
+import { Welcome, WELCOME_LEAD, WELCOME_TITLE } from '../src/wizard/steps/Welcome.tsx';
 import { MORE_TOPICS } from '../src/wizard/moreTopics.ts';
-import { FirstProject } from '../src/wizard/steps/FirstProject.ts';
-import { Homing } from '../src/wizard/steps/Homing.ts';
+import { FirstProject } from '../src/wizard/steps/FirstProject.tsx';
+import { Homing } from '../src/wizard/steps/Homing.tsx';
 import type { El } from './tree.ts';
 
 /** Owner 148: the radio sits at the left of the card, beside a left-aligned title and description. */

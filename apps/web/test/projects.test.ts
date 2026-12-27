@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { blocks, Description } from '../src/projects/description.ts';
+import { blocks, Description } from '../src/projects/description.tsx';
 import { checkEncoded, checkFile, checkImage, classify, fitWithin, formatBytes, isGcodeFile, LIMITS, MB } from '../src/projects/limits.ts';
 import { readProject as readAccountProject } from '@synthetos/library';
 import { isProject, ProjectStore, projectUsage, type EncodedImage, type ProjectDeps } from '../src/projects/store.ts';

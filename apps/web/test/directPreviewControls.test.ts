@@ -1,12 +1,12 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
-import { SceneView, ViewButtons } from '../src/preview/SceneView.ts';
+import { SceneView, ViewButtons } from '../src/preview/SceneView.tsx';
 import { jobScene } from '../src/preview/sceneModel.ts';
-import { ToolLabel, ToolNote } from '../src/preview/ToolKey.ts';
-import { ToolLegend } from '../src/preview/ToolLegend.ts';
+import { ToolLabel, ToolNote } from '../src/preview/ToolKey.tsx';
+import { ToolLegend } from '../src/preview/ToolLegend.tsx';
 import { SEED_JOB, placementOffset, withDatum, withOffset } from '../src/workspace/jobModel.ts';
-import { PlaceOffset, ZeroDepth } from '../src/workspace/views/PlaceOffset.ts';
+import { PlaceOffset, ZeroDepth } from '../src/workspace/views/PlaceOffset.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 it('edits zero depth without moving X or Y and ignores invalid depths', () => {

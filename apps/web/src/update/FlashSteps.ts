@@ -1,7 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { UpdateView } from './updateView.ts';
 import { w49 } from '@synthetos/safety';
-import { ConfirmFlash, Progress } from '../firmware/FlashViews.ts';
+import { ConfirmFlash, Progress } from '../firmware/FlashViews.tsx';
 import type { ReleaseImage } from '../workspace/model.ts';
 
 export function checklistStep(

@@ -2,8 +2,8 @@ import { h, type ComponentChild } from 'preact';
 import type { UpdateView } from './updateView.ts';
 import { w45, w46 } from '@synthetos/safety';
 import type { PostFlashView } from '../machine-worker/flashTypes.ts';
-import { signalText } from '../shell/signal.ts';
-import { ConfirmSettings } from '../firmware/ConfirmSettings.ts';
+import { signalText } from '../shell/signal.tsx';
+import { ConfirmSettings } from '../firmware/ConfirmSettings.tsx';
 
 function restoreControls({ controller, state, act }: UpdateView, post: PostFlashView): ComponentChild {
   const s = state.message?.snapshot;

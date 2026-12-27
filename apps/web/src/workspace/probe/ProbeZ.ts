@@ -15,11 +15,11 @@ import { uiLevel } from '../jobWorkflow.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { motionUi } from '../motion.ts';
 import { ConfirmCard } from '../ui.ts';
-import { ProbeBlocked } from './ProbeBlocked.ts';
+import { ProbeBlocked } from './ProbeBlocked.tsx';
 import { alarmMeaning, BLOCK_COPY } from './probeCopy.ts';
 import { initialForm, type ProbeForm } from './probeForm.ts';
 import { lastThickness, rememberThickness } from './probeMemory.ts';
-import { ProbeSetup, type ProbeSetupPlan } from './ProbeSetup.ts';
+import { ProbeSetup, type ProbeSetupPlan } from './ProbeSetup.tsx';
 import { probeView, type ProbeView } from './probeView.ts';
 import { sessionCard } from './sessionCard.ts';
 

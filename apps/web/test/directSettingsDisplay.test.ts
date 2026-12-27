@@ -2,9 +2,9 @@ import { expect, it, vi } from 'vitest';
 import { settingsDefsFor } from '@synthetos/schema';
 import type { LiveView } from '../src/workspace/model.ts';
 import { reviewApplies } from '../src/workspace/reviewExits.ts';
-import { ApplyProgress } from '../src/workspace/settings/ApplyProgress.ts';
-import { SettingsTable } from '../src/workspace/settings/allSettingsTable.ts';
-import { SettingControl } from '../src/workspace/settings/SettingControl.ts';
+import { ApplyProgress } from '../src/workspace/settings/ApplyProgress.tsx';
+import { SettingsTable } from '../src/workspace/settings/allSettingsTable.tsx';
+import { SettingControl } from '../src/workspace/settings/SettingControl.tsx';
 import { boardView } from './boardViews.ts';
 import { all, byAttr, one, root, rootUntil, text } from './tree.ts';
 

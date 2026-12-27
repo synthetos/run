@@ -1,16 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { accountState } from '../src/live/account.ts';
-import { JobRow } from '../src/projects/projectJobs.ts';
-import { SetupWizard } from '../src/wizard/SetupWizard.ts';
-import { WizardFrame } from '../src/wizard/WizardFrame.ts';
+import { JobRow } from '../src/projects/projectJobs.tsx';
+import { SetupWizard } from '../src/wizard/SetupWizard.tsx';
+import { WizardFrame } from '../src/wizard/WizardFrame.tsx';
 import { createDemo, openExisting } from '../src/wizard/createDemo.ts';
-import { projectBusy, projectError } from '../src/wizard/steps/FirstProject.ts';
+import { projectBusy, projectError } from '../src/wizard/steps/FirstProject.tsx';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';
 import { newDraftJob } from '../src/workspace/jobModel.ts';
-import { MaterialInspector } from '../src/workspace/views/MaterialInspector.ts';
-import { MaterialForm } from '../src/workspace/views/MaterialForm.ts';
-import { MaterialsView } from '../src/workspace/views/MaterialsView.ts';
+import { MaterialInspector } from '../src/workspace/views/MaterialInspector.tsx';
+import { MaterialForm } from '../src/workspace/views/MaterialForm.tsx';
+import { MaterialsView } from '../src/workspace/views/MaterialsView.tsx';
 import { byAttr, one, root, rootUntil, text, type El } from './tree.ts';
 import { project } from './syncFixtures.ts';
 

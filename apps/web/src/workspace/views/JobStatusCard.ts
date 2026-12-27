@@ -13,8 +13,8 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { STOP_TEXT, w2Label } from '@synthetos/safety';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
-import { signalText } from '../../shell/signal.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
+import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { duration, jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import { feedText, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';

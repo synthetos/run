@@ -4,10 +4,10 @@
  */
 import { signal } from '@preact/signals';
 import type { DockTab } from './dockTab.ts';
-import { gcodeTab } from './tabs/gcodeTab.ts';
-import { terminalTab } from './tabs/terminalTab.ts';
-import { liveJobTab } from './tabs/liveJobTab.ts';
-import { notesTab } from './tabs/notesTab.ts';
+import { gcodeTab } from './tabs/gcodeTab.tsx';
+import { terminalTab } from './tabs/terminalTab.tsx';
+import { liveJobTab } from './tabs/liveJobTab.tsx';
+import { notesTab } from './tabs/notesTab.tsx';
 
 // Notes after Live job (owner, 2026-11-09). The Terminal replaces the Console (H91), in Simple and Advanced.
 const tabs = signal<readonly DockTab[]>([gcodeTab, terminalTab, liveJobTab, notesTab]);

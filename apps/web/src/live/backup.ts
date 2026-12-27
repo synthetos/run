@@ -16,10 +16,10 @@
  */
 import { READ_BASES } from './readout.ts';
 import { boardSettingsFrom, settingsReadGroups, type GroupAnswer } from '@synthetos/schema';
+import { ReadAnswers } from './readAnswers.ts';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
-type ReadValue = SessionSnapshot['values'][string];
 
 export const BACKUP_FORMAT = 'synthetos-run-settings-backup';
 export const BACKUP_FORMAT_VERSION = 1;
@@ -84,8 +84,7 @@ export function backupBlocked(s: SessionSnapshot | null): string | null {
 }
 
 export class SettingsBackup {
-  #snapshot: SessionSnapshot | null = null;
-  readonly #waiters = new Set<() => void>();
+  readonly #answers = new ReadAnswers(BACKUP_TOKEN_TIMEOUT_MS);
   #running = false;
 
   get running(): boolean {
@@ -94,40 +93,12 @@ export class SettingsBackup {
 
   /** Feed every snapshot from the worker. */
   onSnapshot(s: SessionSnapshot): void {
-    this.#snapshot = s;
-    for (const w of [...this.#waiters]) w();
-  }
-
-  /** Waits until `token` has a value newer than `before` (or the link changes), or times out. */
-  #answer(token: string, before: ReadValue | undefined, epoch: number, deps: BackupDeps): Promise<ReadValue | 'timeout' | 'link'> {
-    return new Promise((resolve) => {
-      let timer: unknown = null;
-      const check = (): void => {
-        const s = this.#snapshot;
-        let result: ReadValue | 'link' | null = null;
-        if (s === null || s.epoch !== epoch || s.base === 'NOT_CONNECTED' || s.overlays.includes('LOST')) result = 'link';
-        else {
-          const v = s.values[token];
-          if (v !== undefined && (before === undefined || v.at !== before.at)) result = v;
-        }
-        if (result === null) return;
-        this.#waiters.delete(check);
-        deps.clearTimeout(timer);
-        resolve(result);
-      };
-      timer = deps.setTimeout(() => {
-        this.#waiters.delete(check);
-        resolve('timeout');
-      }, BACKUP_TOKEN_TIMEOUT_MS);
-      this.#waiters.add(check);
-      // The answer may already be in the last snapshot (it can arrive before the read's reply).
-      check();
-    });
+    this.#answers.onSnapshot(s);
   }
 
   /** Reads every allowlisted group, one at a time, and returns the backup file. */
   async run(deps: BackupDeps): Promise<BackupFile> {
-    const start = this.#snapshot;
+    const start = this.#answers.snapshot;
     const blocked = backupBlocked(start);
     if (blocked !== null || start === null) throw new Error(blocked ?? 'Connect a board first.');
     if (this.#running) throw new Error('A backup is already being read.');
@@ -140,13 +111,13 @@ export class SettingsBackup {
       const unanswered: { token: string; reason: string }[] = [];
       for (const [i, token] of tokens.entries()) {
         deps.onProgress({ done: i, of: tokens.length, token });
-        const before = this.#snapshot?.values[token];
+        const before = this.#answers.snapshot?.values[token];
         const reply = await deps.read([token]).catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
         if (!reply.ok) {
           unanswered.push({ token, reason: reply.message ?? 'The worker refused the read.' });
           continue;
         }
-        const answer = await this.#answer(token, before, start.epoch, deps);
+        const answer = await this.#answers.wait(token, before, start.epoch, deps);
         if (answer === 'link') throw new Error('The connection changed while the backup was being read. Nothing was saved.');
         if (answer === 'timeout') {
           unanswered.push({ token, reason: `No answer within ${BACKUP_TOKEN_TIMEOUT_MS / 1000} s.` });
@@ -160,7 +131,7 @@ export class SettingsBackup {
       }
       deps.onProgress({ done: tokens.length, of: tokens.length, token: '' });
       const unit = typeof answers['unit']?.value === 'number' ? answers['unit'].value : null;
-      const identity = this.#snapshot?.identity ?? start.identity;
+      const identity = this.#answers.snapshot?.identity ?? start.identity;
       const flat = boardSettingsFrom(dialect, answers);
       const groupValues: Record<string, unknown> = {};
       for (const g of groups) if (answers[g] !== undefined) groupValues[g] = answers[g].value;

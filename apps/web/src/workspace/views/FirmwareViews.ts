@@ -1,4 +1,4 @@
-import { ConfirmFlash, Progress, DownloadCard } from '../../firmware/FlashViews.ts';
+import { ConfirmFlash, Progress, DownloadCard } from '../../firmware/FlashViews.tsx';
 /**
  * The Board view's Firmware tab (the Update panel, then the firmware image backups, custom firmware and trusted
  * builds) and its Backups tab (settings backups); until 2026-11-09 these were the Firmware and Firmware & Backups
@@ -18,15 +18,15 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { bootloaderHardwareVersions } from '../../firmware/bootloaderHardware.ts';
 import { boardText, c38, w11, w45, w46, w48, w50 } from '@synthetos/safety';
-import { signalText } from '../../shell/signal.ts';
+import { signalText } from '../../shell/signal.tsx';
 import { reviewOpen } from '../settings/reviewState.ts';
 import { Icon } from '../icons.ts';
 import { trustOffered } from '../trustOffer.ts';
 import { type FirmwareActions, type FirmwareHubView, type LiveView, type WorkspaceModel } from '../model.ts';
-import { BootloaderMarkNote } from './BootloaderMarkNote.ts';
-import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.ts';
-import { Dismissable } from '../notes/Dismissable.ts';
-import { FirmwareReleaseList } from './FirmwareReleaseList.ts';
+import { BootloaderMarkNote } from './BootloaderMarkNote.tsx';
+import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.tsx';
+import { Dismissable } from '../notes/Dismissable.tsx';
+import { FirmwareReleaseList } from './FirmwareReleaseList.tsx';
 import { flashBlocked, useFirmwareUpdate, type FirmwareUpdate } from './firmwareUpdate.ts';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 

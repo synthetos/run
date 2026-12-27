@@ -2,8 +2,8 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
 import { c6Boxes } from '@synthetos/safety';
-import { ConfirmSettings } from '../src/firmware/ConfirmSettings.ts';
-import { ConfirmFlash } from '../src/firmware/FlashViews.ts';
+import { ConfirmSettings } from '../src/firmware/ConfirmSettings.tsx';
+import { ConfirmFlash } from '../src/firmware/FlashViews.tsx';
 it('numbers the final mains checkbox without changing the registered C6 text', () => {
   const boxes = c6Boxes().boxes;
   const rendered = renderToString(h(ConfirmFlash, {

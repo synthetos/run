@@ -8,7 +8,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { buildText, controlBlock, type BlockContext } from '../src/workspace/controlBlock.ts';
-import { PositionPanel } from '../src/workspace/views/RunView.ts';
+import { PositionPanel } from '../src/workspace/views/RunView.tsx';
 import { observingElsewhere } from '../src/workspace/tabControl.ts';
 import { UnknownModal } from '../src/workspace/unknownModal.ts';
 import { stripStatus } from '../src/workspace/status.ts';

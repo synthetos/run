@@ -3,7 +3,7 @@
  * it shows, and an optional count or dot after its label. Presentation only; no machine access here.
  */
 import type { ComponentChild } from 'preact';
-import type { PreviewParts } from '../../preview/PreviewPanel.ts';
+import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import type { StopHooks } from '../views/JobStatusCard.ts';
 
