@@ -221,3 +221,7 @@ describe('the console read: one allowlisted GET, the answer from the next snapsh
     expect(rawAnswer(null, 'xvm')).toBeNull();
   });
 });
+
+it('preserves a zero setting as a blocked write rather than turning it into a read', () => {
+  expect(t(' $XVM = 0 ')).toEqual({ kind: 'write', wire: '{"xvm":0}', reason: WRITES_LATER });
+});
