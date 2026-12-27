@@ -828,9 +828,6 @@
     "tools/e2e/specs/open-mock-port.fake-serial.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:test('a subscribed port receives the session snapshots, at most 20 per second')[1]#1/ArrowFunctionExpression:worker.evaluate()[0]#1/ArrowFunctionExpression:Promise()[0]#1/ArrowFunctionExpression:setTimeout()[0]#1": 4
     },
-    "tools/e2e/specs/safety-bar.e2e.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:test.describe()[1]#1/ArrowFunctionExpression:test()[1]#1/ArrowFunctionExpression:axe.violations.map()[0]#1/ArrowFunctionExpression:v.nodes.map()[0]#1": 4
-    },
     "tools/e2e/specs/tool-library.e2e.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:test()[1]#3": 120
     },

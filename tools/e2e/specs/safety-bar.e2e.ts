@@ -60,8 +60,7 @@ for (const width of WIDTHS) {
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await expectBarInView(page);
 
-          const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
-          expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+          await checkAccessibility(page);
           // No external request: the origin guard checks it after the test.
         });
       }
@@ -156,3 +155,8 @@ test('the theme toggle switches theme and remembers it; the safety bar does not 
   await ready(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+async function checkAccessibility(page: Page): Promise<void> {
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
