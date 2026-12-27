@@ -14,9 +14,10 @@ function account() {
       return Response.json({ records: rows });
     }
     if (init?.method !== 'PUT') throw Error('Unexpected request');
-    // A legacy client sees only the status, with no writes_paused code.
+    // A legacy client sees only the status. Model it with a generic 503 body,
+    // because this client now reads the writes_paused code.
     if (paused && !legacy) throw Error('offline');
-    if (paused) return Response.json({ error: 'writes_paused' }, { status: 503 });
+    if (paused) return Response.json({}, { status: 503 });
     const { parent_rev, content } = JSON.parse(String(init.body));
     const id = String(url).split('/').at(-1)!;
     const current = records.get(id);

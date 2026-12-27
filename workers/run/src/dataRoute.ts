@@ -5,7 +5,7 @@ import { catalogRoute } from './catalogRoute.ts';
 import { filesRoute } from './files.ts';
 import { recordsRoute } from './records.ts';
 import { avatarRoute, liveAvatarDeps, type AvatarDeps } from './avatarRoute.ts';
-import type { Env } from './routes.ts';
+import { json, type Env } from './routes.ts';
 import type { FirmwareProxyDeps } from './firmwareProxy.ts';
 export function dataRoute(request: Request, context: {
   readonly pathname: string;
@@ -18,7 +18,16 @@ export function dataRoute(request: Request, context: {
   if (pathname === '/api/firmware/releases') return githubReleaseRoute(request, releases).then(response => withSecurityHeaders(response));
   if (pathname === '/api/avatar') return avatarRoute(request, env, context.avatar ?? liveAvatarDeps(new URL(request.url).origin));
   if (pathname === '/api/catalog/tools') return catalogRoute(request);
-  if (pathname === '/api/records' || pathname.startsWith('/api/records/')) return recordsRoute(request, env);
-  if (pathname === '/api/files' || pathname.startsWith('/api/files/')) return filesRoute(request, env);
+  const handler = accountHandler(pathname);
+  if (!handler) return null;
+  if (env.PAUSE_ACCOUNT_WRITES === 'true' && ['POST', 'PUT', 'DELETE'].includes(request.method)) {
+    return json(503, { error: 'writes_paused' }, { 'retry-after': '60' });
+  }
+  return handler(request, env);
+}
+
+function accountHandler(pathname: string) {
+  if (pathname === '/api/records' || pathname.startsWith('/api/records/')) return recordsRoute;
+  if (pathname === '/api/files' || pathname.startsWith('/api/files/')) return filesRoute;
   return null;
 }

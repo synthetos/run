@@ -224,3 +224,18 @@ describe('preflight CLI', () => {
     expect(preflight(withAccount, 'preview', REAL_ACCOUNT).status).toBe(2);
   });
 });
+
+it('accepts only reviewed write pause values in either environment', () => {
+  const config = load();
+  for (const scope of [config, config.env.staging]) {
+    const vars = scope['vars'] as Record<string, unknown>;
+    expect(['true', 'false']).toContain(vars['PAUSE_ACCOUNT_WRITES']);
+    vars['PAUSE_ACCOUNT_WRITES'] = 'true';
+    expect(checkWorkerConfig(config, { requireRealAccount: false })).toEqual([]);
+    for (const invalid of ['yes', true, 1]) {
+      vars['PAUSE_ACCOUNT_WRITES'] = invalid;
+      expect(checkWorkerConfig(config, { requireRealAccount: false })).not.toEqual([]);
+    }
+    vars['PAUSE_ACCOUNT_WRITES'] = 'false';
+  }
+});

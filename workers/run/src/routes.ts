@@ -42,6 +42,7 @@ export interface Env extends AuthEnv {
   readonly RUN_DATA?: RunDataBinding & RunFilesBinding;
   readonly ASSETS: AssetsBinding;
   readonly RUN_ENV?: string;
+  readonly PAUSE_ACCOUNT_WRITES?: string;
   /** Read-only GitHub key for public repositories; CI uploads it with the deploy (githubReleases.ts says why). */
   readonly GITHUB_RELEASES_TOKEN?: string;
 }

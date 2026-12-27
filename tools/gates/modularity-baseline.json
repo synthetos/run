@@ -17,11 +17,6 @@
     "apps/web/src/cloud/live.ts": {
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
-    "apps/web/src/cloud/recordsClient.ts": {
-      "max-params $/FunctionDeclaration:recordsClient#1/FunctionDeclaration:request#1": 5,
-      "max-params $/FunctionDeclaration:recordsClient#1/FunctionDeclaration:write#1": 6,
-      "max-params $/FunctionDeclaration:recordsClient#1/ObjectExpression:return#1/ArrowFunctionExpression:put#1": 5
-    },
     "apps/web/src/console/translate.ts": {
       "complexity $/FunctionDeclaration:fromJson#1": 18,
       "complexity $/FunctionDeclaration:translate#1": 23
@@ -1164,7 +1159,6 @@
     },
     "tools/gates/src/deploy/wranglerConfig.ts": {
       "complexity $/FunctionDeclaration:checkAuthBindings#1": 16,
-      "complexity $/FunctionDeclaration:checkScope#1": 19,
       "complexity $/FunctionDeclaration:checkWorkerConfig#1": 22,
       "complexity $/FunctionDeclaration:stripJsonc#1": 21
     },

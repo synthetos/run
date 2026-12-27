@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RecordsError } from '../src/cloud/recordsClient.ts';
+import { filesClient } from '../src/cloud/filesClient.ts';
+import { RecordsError, recordsClient } from '../src/cloud/recordsClient.ts';
 import { emptyCache, readCache, saveCache } from '../src/workspace/cloud/cloudCache.ts';
 import { librarySavedText, librarySyncActions, librarySyncView, startLibrarySync } from '../src/workspace/cloud/librarySync.ts';
 import { RECORD_KINDS } from '../src/workspace/cloud/recordReaders.ts';
@@ -24,6 +25,38 @@ describe('storage backend lifetime', () => {
     const sync = startLibrarySync({ subject: 'alice', display: '@alice', storage, client: api, allowed: () => allowed, setTimeout: fn => { scheduled.push(fn); return 1; }, clearTimeout: () => {} });
     stops.push(sync.stop); return { local, sync, api, storage, scheduled, pause: () => { allowed = false; sync.wake(); }, resume: () => { allowed = true; sync.wake(); } };
   }
+  it('a legacy 503 keeps queued edits through fallback and reload', async () => {
+    const r = setup(); await settle();
+    vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(503));
+    r.local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool, number: 8, store: null }]);
+    await settle();
+    expect(librarySyncView.value.mode).toBe('local');
+    expect(readCache(r.storage, 'alice').pending[0]?.id).toBe(tool.id);
+    r.sync.stop();
+    const fresh = setup(client(), r.storage); await settle();
+    expect(fresh.api.put).toHaveBeenCalledOnce();
+    expect(readCache(r.storage, 'alice').pending).toHaveLength(0);
+  });
+  it.each(['record', 'file'])('a paused %s write stays queued and resumes without a reload', async kind => {
+    const fetch = async () => Response.json({ error: 'writes_paused' }, { status: 503 });
+    const r = setup(); await settle();
+    const signal = new AbortController().signal;
+    const error = await (kind === 'record'
+      ? recordsClient(fetch).put('tool', tool.id, null, tool, signal)
+      : filesClient(fetch).put('a'.repeat(64), new Blob(), signal)).catch(e => e);
+    vi.mocked(r.api.put).mockRejectedValueOnce(error);
+    r.local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool, number: 8, store: null }]);
+    await settle();
+    expect(librarySyncView.value.mode).toBe('account');
+    expect(librarySyncView.value.notice).toContain('Pending edits stay in this browser');
+    expect(readCache(r.storage, 'alice').pending[0]?.id).toBe(tool.id);
+    r.sync.wake(); await settle();
+    expect(r.api.put).toHaveBeenCalledOnce();
+    r.scheduled[0]!(); await settle();
+    expect(r.api.put).toHaveBeenCalledTimes(2);
+    expect(readCache(r.storage, 'alice').pending).toHaveLength(0);
+    expect(librarySyncView.value).toMatchObject({ notice: null, status: 'saved' });
+  });
   it('a signed-in page shows account records only, never uploads a browser-only record, and switches back on sign-out', async () => {
     const api = client(); vi.mocked(api.list).mockImplementation(async kind => kind === 'tool' ? [rec({ ...tool, id: 'acct.one', name: 'Account tool' })] : []);
     const r = setup(api); await settle();

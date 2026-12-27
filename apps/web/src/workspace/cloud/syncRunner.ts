@@ -4,6 +4,8 @@ import { RECORD_KINDS, refusal } from './recordReaders.ts';
 import { queueSeedCleanup } from './seedCleanup.ts';
 import { drainQueue, retryDelay, type QueueHooks, type SyncStatus } from './syncQueue.ts';
 
+export const PAUSE_NOTICE = 'Account saves are paused. Pending edits stay in this browser. Run will retry automatically.';
+
 export interface RunnerOptions {
   cache: CloudCache; client: RecordsClient; allowed(): boolean; hooks: QueueHooks;
   status(status: SyncStatus): void; unavailable(status: 401 | 503): void; cleanup?(signal: AbortSignal): Promise<void>;
@@ -12,6 +14,7 @@ export interface RunnerOptions {
 /** Serial network lifetime, shared by all four record kinds and project file operations. */
 export function syncRunner(options: RunnerOptions) {
   let stopped = false; let busy = false; let paused = false; let refresh = true; let attempt = 0;
+  let waitingForWrites = false;
   let timer: unknown; let abort: AbortController | null = null;
   function schedule(): void {
     options.clearTimeout(timer);
@@ -35,9 +38,17 @@ export function syncRunner(options: RunnerOptions) {
     if (!stopped && !signal.aborted) options.hooks.change();
   }
   const cancelled = () => stopped || abort?.signal.aborted === true;
-  const idle = () => !stopped && !busy && !paused && options.allowed();
+  const idle = () => !stopped && !busy && !paused && !waitingForWrites && options.allowed();
   function failed(error: unknown): void {
     if (cancelled()) return;
+    if (error instanceof RecordsError && error.writesPaused) {
+      waitingForWrites = true;
+      options.status('retry');
+      options.hooks.notice(PAUSE_NOTICE);
+      options.clearTimeout(timer);
+      timer = options.setTimeout(() => { waitingForWrites = false; timer = undefined; void run(); }, 60_000);
+      return;
+    }
     if (error instanceof RecordsError && (error.status === 401 || error.status === 503)) {
       stopped = true; options.unavailable(error.status); return;
     }
