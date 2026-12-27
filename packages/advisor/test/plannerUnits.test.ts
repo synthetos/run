@@ -223,3 +223,12 @@ describe('where the time goes', () => {
     expect(estimateOf({ ok: true, result: { ...sim.result, seconds: Number.POSITIVE_INFINITY } })).toEqual({ ok: false, reason: 'the machine settings give no finite time' });
   });
 });
+
+it.each([
+  [TAPE_FLAG.ROTARY | TAPE_FLAG.RAPID, 'turns a rotary axis'],
+  [TAPE_FLAG.ROTARY, 'turns a rotary axis'],
+  [TAPE_FLAG.EXACT_STOP, 'has no feed rate'],
+] as const)('reports the first unplannable line after a dwell for flags %i', (f, problem) => {
+  const events = [{ k: TAPE_KIND.DWELL, sec: 1 }, { k: TAPE_KIND.LINE, f, sent: 8 }, { k: TAPE_KIND.UNMODELLED }];
+  expect(simulate(tape(events), PROFILE)).toEqual({ ok: false, reason: 'line 9 ' + problem });
+});
