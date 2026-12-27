@@ -704,10 +704,6 @@
     "packages/testkit/src/firmware/motion.ts": {
       "max-methods $/ClassDeclaration:Motion#1": 25
     },
-    "packages/testkit/src/firmware/xboot.ts": {
-      "complexity $/ClassDeclaration:XbootModel#1/FunctionExpression:finish#1": 24,
-      "max-methods $/ClassDeclaration:XbootModel#1": 17
-    },
     "packages/testkit/src/mockSerialPort.ts": {
       "max-methods $/ClassDeclaration:MockSerialPort#1": 16
     },
