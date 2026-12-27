@@ -1,5 +1,5 @@
 /**
- * The setup wizard's layout against the owner's staging pictures (docs/design/WIZARD_FIXES.md): the C1 checklist
+ * The setup wizard's layout against the owner's staging pictures (docs/design/screenshots/wizard-fixes/owner/): the C1 checklist
  * opened from inside the frame (145), the radio cards (148), the catalog as a whole page (147). Geometry is measured
  * in the built app with its real stylesheet, in both themes, at 1280 and at 960 (the full-screen frame).
  * RUN_SCREENSHOTS=1 writes the pictures to docs/design/screenshots/wizard-fixes/.

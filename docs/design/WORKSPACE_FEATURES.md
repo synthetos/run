@@ -2,7 +2,7 @@
 
 Status: design for review (increment 2). It does not change shipping code. The
 [clickable prototype](workspace-prototype/) shows each feature; the
-[tenets](WORKSPACE_TENETS.md) and [proposal](WORKSPACE_PROPOSAL.md) set the rules.
+[tenets](WORKSPACE_TENETS.md) set the rules.
 The machining assistant (tool and materials libraries, the store, the feeds and
 speeds advisor, live tuning, the AI seam and multi-depth simulation) is
 specified in [MACHINING_ASSISTANT.md](MACHINING_ASSISTANT.md). Where the two

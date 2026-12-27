@@ -1,5 +1,5 @@
 /**
- * Read-only states in a few words (owner, 2026-11-18, pictures 149 and 150; docs/design/WIZARD_FIXES.md): the machine
+ * Read-only states in a few words (owner, 2026-11-18, pictures 149 and 150): the machine
  * strip's text fits beside its pill at 1280 and never trails off, and the Position card says "Update required" with
  * one short line. The stand-in board cannot report stock 449 (it always carries the EN capability token), so the
  * board here is an unapproved 450.90 build: the same read-only branch and the same "Firmware X → Y" words, with the

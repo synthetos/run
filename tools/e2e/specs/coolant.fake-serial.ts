@@ -1,5 +1,5 @@
 /**
- * The coolant control (owner, 2026-11-18, pictures 151 and 152; docs/design/WIZARD_FIXES.md): one toggle on the Job
+ * The coolant control (owner, 2026-11-18, pictures 151 and 152): one toggle on the Job
  * page named by what the machine says is wired to the board's coolant output, its "?" on the same line; Board → the
  * coolant pin saves that choice on the machine. Simulated board only. RUN_SCREENSHOTS=1 writes the pictures.
  */

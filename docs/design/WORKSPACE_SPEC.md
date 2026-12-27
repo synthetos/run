@@ -1,7 +1,7 @@
 # Run workspace — implementation handoff
 
 Increment 1, design only. Start with [the clickable study](workspace-prototype/index.html)
-and [the rationale](WORKSPACE_PROPOSAL.md). The prototype has no hardware,
+and [workspace tenets](WORKSPACE_TENETS.md). The prototype has no hardware,
 worker, network requests, account storage or controller writes. Its scenario
 picker is a review tool, not a product control. All measurements are examples.
 
