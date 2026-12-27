@@ -5,7 +5,7 @@ import { ProjectsView } from '../src/projects/ProjectsView.ts';
 import { projectsState } from '../src/projects/store.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { ToolsView } from '../src/workspace/views/tools/ToolsView.ts';
-import { PreferencesView } from '../src/workspace/views/OtherViews.ts';
+import { PreferencesView } from '../src/workspace/views/PreferencesView.ts';
 
 it('keeps a single native button in the tab order per tool', () => {
   const html = renderToString(h(ToolsView, null));

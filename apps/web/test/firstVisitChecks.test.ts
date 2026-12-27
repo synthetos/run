@@ -6,6 +6,7 @@ import { advisorRows, setOperationField } from '../src/workspace/advisorState.ts
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { SAMPLES, fileFacts } from '../src/workspace/samples.ts';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.ts';
+import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
 import { jobChecks } from '../src/workspace/views/run/fileDetails.ts';
 import { byAttr, one, root, text } from './tree.ts';
 
@@ -22,7 +23,7 @@ it('labels the count after cleanup as lines to send', () => {
 
 it('scopes the clear result to file checks and surfaces missing cutting inputs beside it', () => {
   currentFile.value = { name: sample.name, bytes, preview };
-  const fixes = () => renderToString(h(AnalyzeView, { model: null })).split('data-analyze="fixes"')[1]!.split('</section>')[0]!;
+  const fixes = () => renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null)).split('data-analyze="fixes"')[1]!.split('</section>')[0]!;
   const initial = fixes();
   expect(initial).toContain('File checks found nothing to fix.');
   expect(initial).toContain('Choose machine');

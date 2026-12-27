@@ -11,6 +11,7 @@
 import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
+import { chooseSpindleTool } from './helpers.ts';
 import { connect, open, phase, start } from './jobFlow.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
@@ -32,9 +33,7 @@ test('during a job the stock is carved to the line before the executing one, nev
   const worker = await connect(page);
   await open(page, passes(24), 'passes.nc');
   // No tool change in the file: say which tool is in the spindle.
-  await page.locator('[data-region="rail"] [data-view="analyze"]').click();
-  for (const op of await page.locator('[data-screen="analyze"] [data-advisor-operation]').all()) await op.locator('[data-advisor-field="tool"]').selectOption('1');
-  await page.locator('[data-region="rail"] [data-view="job"]').click();
+  await chooseSpindleTool(page, '1');
   const carve = page.locator('[data-region="preview"] [data-scene="carve"]');
   // Before the job: the whole file, as a preview.
   await expect(carve).toHaveAttribute('data-carve-done', 'true');

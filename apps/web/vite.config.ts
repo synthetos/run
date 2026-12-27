@@ -1,10 +1,23 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { firmwareBoundary } from './build/firmwareBoundary.ts';
 import { buildInfo } from './build/buildInfo.ts';
 import { CLOUD_CHUNK_NAME, SERIAL_CHOOSER_CHUNK_NAME, SERIAL_CHUNK_NAME, chunkPolicy } from './build/chunks.ts';
 import { FAKE_SERIAL_MODE, FAKE_SERIAL_OUT_DIR, TRANSPORT_CHUNK_NAME, assertBuildMode, fakeSerialPlugins, transportSeam } from './build/fakeSerial.ts';
 import { prerender } from './build/prerender.ts';
 import { BENCH_MODE, BENCH_OUT_DIR, CHANNEL_CHUNK_NAME, benchPlugin, channelSeam } from './build/bench.ts';
+
+// Only Vite's generated event gets a local name. Keep the URL-scheme
+// rule intact for every application literal, including lazy chunks.
+function namePreloadError(): Plugin {
+  return {
+    name: 'run-name-preload-error',
+    apply: 'build',
+    transform(code, id) {
+      if (id !== '\0vite/preload-helper.js') return null;
+      return code.replace('new Event("vite:preloadError",', 'new Event("run-preload-error",');
+    },
+  };
+}
 
 const chunks = chunkPolicy(import.meta.dirname);
 const seam = transportSeam(import.meta.dirname);
@@ -38,7 +51,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     base: '/',
     // Every page is prerendered from the Preact components (build/prerender.ts).
-    plugins: [prerender(build), firmwareBoundary(), ...(fakeSerial === undefined ? [] : [fakeSerial.main]), ...(bench === undefined ? [] : [bench])],
+    plugins: [namePreloadError(), prerender(build), firmwareBoundary(), ...(fakeSerial === undefined ? [] : [fakeSerial.main]), ...(bench === undefined ? [] : [bench])],
     // The version chip's values for the client bundle (src/env.d.ts).
     define: { __RUN_BUILD__: JSON.stringify(build) },
     // Preact automatic JSX runtime, configured directly (no extra plugin).
