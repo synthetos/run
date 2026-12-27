@@ -13,10 +13,10 @@ import { useLayoutEffect } from 'preact/hooks';
 import type { OpenFile } from '../fileBridge.ts';
 import { jobStep } from '../jobWorkflow.ts';
 import { connected } from '../model.ts';
-import { DetailsCard } from './analyze/DetailsCard.ts';
-import { FixList } from './analyze/FixList.ts';
-import { HeadlineStrip } from './analyze/HeadlineStrip.ts';
-import { OperationsCard } from './analyze/OperationsCard.ts';
+import { DetailsCard } from './analyze/DetailsCard.tsx';
+import { FixList } from './analyze/FixList.tsx';
+import { HeadlineStrip } from './analyze/HeadlineStrip.tsx';
+import { OperationsCard } from './analyze/OperationsCard.tsx';
 
 import type { useAnalysis } from './useAnalysis.ts';
 

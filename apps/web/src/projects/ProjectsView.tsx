@@ -1,7 +1,7 @@
-import { librarySavedLine } from '../workspace/cloud/SyncNotice.ts';
+import { librarySavedLine } from '../workspace/cloud/SyncNotice.tsx';
 import { librarySyncView } from '../workspace/cloud/librarySync.ts';
 import { accountProjects, projectDownload } from '../workspace/cloud/projectSyncState.ts';
-import { AccountProject } from './AccountProject.ts';
+import { AccountProject } from './AccountProject.tsx';
 /** Project navigation and account download prompts. */
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
@@ -11,9 +11,9 @@ import { withProjects as act, projectStore } from './browserStore.ts';
 import { formatBytes } from './limits.ts';
 import { projectsState, projectUsage } from './store.ts';
 
-import { ProjectDetail } from './ProjectDetail.ts';
-import { AllProjectsZip, ImportProject } from './ProjectZipActions.ts';
-import { dateText, Thumb } from './projectMedia.ts';
+import { ProjectDetail } from './ProjectDetail.tsx';
+import { AllProjectsZip, ImportProject } from './ProjectZipActions.tsx';
+import { dateText, Thumb } from './projectMedia.tsx';
 export { projectStore };
 const selectedProjectId = signal<string | null>(null);
 

@@ -5,8 +5,8 @@ import { selectedMachine, updateMachine, type MachineProfile } from '../library.
 import { CATALOGUE, machineDrawing } from '../machineDrawings.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardLabel } from '../status.ts';
-import { BedSection } from './BedSection.ts';
-import { MachineCoolantField } from './MachineCoolantField.ts';
+import { BedSection } from './BedSection.tsx';
+import { MachineCoolantField } from './MachineCoolantField.tsx';
 
 export function MachineArt({ id, label }: { readonly id: string; readonly label?: string }): ComponentChild {
   const d = machineDrawing(id);

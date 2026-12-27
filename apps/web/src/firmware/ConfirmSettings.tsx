@@ -3,7 +3,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { TYPED_WORDS, boardText, c5 } from '@synthetos/safety';
 import type { PlannedChange } from '@synthetos/schema';
-import { DialogWrap } from '../workspace/dialogs/DialogWrap.ts';
+import { DialogWrap } from '../workspace/dialogs/DialogWrap.tsx';
 /** The C5 confirmation. High-risk changes need a tick each and the typed word. */
 export function ConfirmSettings({ changes, boardId: rawBoardId, blocked, restoreOnly = false, onCancel, onConfirm }: { readonly changes: readonly PlannedChange[]; readonly boardId: string | null; readonly blocked: boolean; readonly restoreOnly?: boolean; readonly onCancel: () => void; readonly onConfirm: () => void }): ComponentChild {
   const high = changes.filter((c) => c.risk.highRisk);

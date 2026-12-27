@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import { DialogWrap } from '../dialogs/DialogWrap.ts';
+import { DialogWrap } from '../dialogs/DialogWrap.tsx';
 import { browserWork, type BrowserWorkView } from './browserWork.ts';
 import type { BrowserWorkRow } from './browserWorkRows.ts';
 

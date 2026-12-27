@@ -12,14 +12,14 @@ import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { GuardedEngine, LEVELS, RulesEngine, type FeedRegime, type GuardedPlan } from '@synthetos/advisor';
 import type { Material } from '@synthetos/library';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import type { AdvisorRow } from '../../advisorModel.ts';
 import { machineFields, operationFields, setMachineField, setOperationField } from '../../advisorState.ts';
 import { viewRequest } from '../../boardNavigation.ts';
 import { machineQuestion, operationQuestion, type Question } from '../../cuttingQuestions.ts';
 import { selectedMachine, toolStore, type ToolEntry } from '../../library.ts';
 import { lineRange, mm, plural, time, whole } from './format.ts';
-import { QuestionField } from './QuestionField.ts';
+import { QuestionField } from './QuestionField.tsx';
 
 const KIND_TEXT: Readonly<Record<FeedRegime['kind'], string>> = { plunge: 'Plunges', ramp: 'Ramps', cut: 'Cuts' };
 

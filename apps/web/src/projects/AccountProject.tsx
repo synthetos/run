@@ -2,7 +2,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { projectDownload } from '../workspace/cloud/projectSyncState.ts';
 import type { Project } from './store.ts';
-import { DownloadProject } from './ProjectZipActions.ts';
+import { DownloadProject } from './ProjectZipActions.tsx';
 
 export function AccountProject({ project }: { readonly project: Project }): ComponentChild {
   const [busy, setBusy] = useState(false);

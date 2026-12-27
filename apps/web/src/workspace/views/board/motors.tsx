@@ -9,10 +9,10 @@ import { AXIS_NAMES, MOTORS, settingsOf } from '../../boardFacts.ts';
 import type { LiveView } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
 import { plannedDrafts } from '../../settings/editGate.ts';
-import { SettingControl } from '../../settings/SettingControl.ts';
-import { MotorCard } from './motorCard.ts';
-import { Empty } from './shared.ts';
-import { SubTabs, subTabChoice, type SubTab } from './subTabs.ts';
+import { SettingControl } from '../../settings/SettingControl.tsx';
+import { MotorCard } from './motorCard.tsx';
+import { Empty } from './shared.tsx';
+import { SubTabs, subTabChoice, type SubTab } from './subTabs.tsx';
 
 /** "Motor 1 · X", with the count of its pending changes as the badge. */
 function motorTab(m: number, view: LiveView | null, defs: SettingsFile): SubTab {

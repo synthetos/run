@@ -6,7 +6,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { Icon } from '../workspace/icons.ts';
-import { cellText } from './CarveKey.ts';
+import { cellText } from './CarveKey.tsx';
 import type { JobScene } from './sceneModel.ts';
 import { SCENE_PARTS, type ScenePart } from './sceneSettings.ts';
 import type { CarveInfo } from './useCarve.ts';

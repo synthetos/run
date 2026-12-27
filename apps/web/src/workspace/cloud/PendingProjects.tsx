@@ -2,7 +2,7 @@ import { cycleTab } from '../dialogs/cycleTab.ts';
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { accountIdentity, accountState } from '../../live/account.ts';
-import { DialogWrap } from '../dialogs/DialogWrap.ts';
+import { DialogWrap } from '../dialogs/DialogWrap.tsx';
 import { librarySyncView } from './librarySync.ts';
 
 export function pendingStatus(): string | null {

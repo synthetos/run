@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { browserWork, openBrowserWork, installBrowserWork } from '../src/workspace/cloud/browserWork.ts';
-import { BrowserWorkTable } from '../src/workspace/cloud/BrowserWorkDialog.ts';
+import { BrowserWorkTable } from '../src/workspace/cloud/BrowserWorkDialog.tsx';
 import { all, root, text } from './tree.ts';
 
 const tool = { ...SEED_TOOLS[0]!.tool, id: 'mine', name: 'Local mill' };
@@ -101,7 +101,7 @@ it('drops staged file copies when the batch cannot be persisted', async () => {
 });
 
 it('opens the view from the browser-only saved line and queues a single row', async () => {
-  const { librarySavedLine } = await import('../src/workspace/cloud/SyncNotice.ts');
+  const { librarySavedLine } = await import('../src/workspace/cloud/SyncNotice.tsx');
   const { librarySyncView } = await import('../src/workspace/cloud/librarySync.ts');
   const { cache, stop } = setup();
   const before = librarySyncView.value;

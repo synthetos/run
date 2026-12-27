@@ -1,6 +1,6 @@
 /** Connect refusal content; the enclosing view supplies the dialog. */
 import { h, type ComponentChild } from 'preact';
-import { AccountNotice } from './accountNotice.ts';
+import { AccountNotice } from './accountNotice.tsx';
 import type { EntryRefusal } from './liveEntry.ts';
 
 interface Props {

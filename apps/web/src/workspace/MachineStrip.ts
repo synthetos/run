@@ -23,9 +23,9 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { STOP_TEXT, w10, w2Label, w2Tooltip, w30, w7 } from '@synthetos/safety';
-import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.ts';
-import { ContextHelp } from '../shell/ContextHelp.ts';
-import { signalText } from '../shell/signal.ts';
+import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.tsx';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
+import { signalText } from '../shell/signal.tsx';
 import type { StripStatus } from './status.ts';
 import { STOP_JOB_PHASE1, STOP_JOB_PHASE2, STOP_JOB_HOLD_OUTPUTS } from './stopJobText.ts';
 import { pressHandlers } from './pressAction.ts';

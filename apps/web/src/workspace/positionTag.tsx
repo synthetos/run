@@ -7,7 +7,7 @@
  * "Homed" (green) is only for a homing cycle this session saw. Words and colour only: nothing decides on this.
  */
 import { h, type ComponentChild } from 'preact';
-import { ContextHelp } from '../shell/ContextHelp.ts';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
 
 export type PositionTone = 'ok' | 'warn' | 'neutral';
 

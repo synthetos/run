@@ -1,8 +1,8 @@
 import { h } from 'preact';
 import { expect, it } from 'vitest';
-import { AccountPanel } from '../src/live/AccountPanel.ts';
+import { AccountPanel } from '../src/live/AccountPanel.tsx';
 import { CHECKING, type AccountState } from '../src/live/account.ts';
-import { AccountMenuView } from '../src/workspace/AccountMenu.ts';
+import { AccountMenuView } from '../src/workspace/AccountMenu.tsx';
 import { all, byAttr, root, text } from './tree.ts';
 
 const signedIn: AccountState = { status: 'signed-in', display: '@alice', signIn: true, message: null };

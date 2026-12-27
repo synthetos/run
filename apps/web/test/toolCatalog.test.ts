@@ -1,4 +1,4 @@
-import { CatalogTable } from '../src/workspace/views/tools/CatalogTable.ts';
+import { CatalogTable } from '../src/workspace/views/tools/CatalogTable.tsx';
 import { afterEach, describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -9,9 +9,9 @@ import { toolStore } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { catalogDraft, matchesCatalog, catalogDescription, catalogCutLength } from '../src/workspace/tools/catalog.ts';
 import { saveToolDraft } from '../src/workspace/tools/saveTool.ts';
-import { CuttingSource, ToolCuttingTab } from '../src/workspace/views/tools/ToolRecordsTabs.ts';
+import { CuttingSource, ToolCuttingTab } from '../src/workspace/views/tools/ToolRecordsTabs.tsx';
 import { root, one, all } from './tree.ts';
-import { CatalogChoices, ToolCatalog } from '../src/workspace/views/tools/ToolCatalog.ts';
+import { CatalogChoices, ToolCatalog } from '../src/workspace/views/tools/ToolCatalog.tsx';
 afterEach(() => toolStore.set(SEED_TOOLS));
 const template = ONSRUD_CATALOG[0]!;
 describe('catalog drafts', () => {

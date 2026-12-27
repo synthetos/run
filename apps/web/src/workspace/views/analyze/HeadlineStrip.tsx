@@ -4,7 +4,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import type { Estimate } from '@synthetos/advisor';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import type { MotionView } from '../../analysisState.ts';
 import { chips, headline, helpLines, subLine } from './headlineText.ts';
 

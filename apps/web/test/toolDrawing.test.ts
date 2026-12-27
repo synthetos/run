@@ -8,7 +8,7 @@ import renderToString from 'preact-render-to-string';
 import type { Tool, ToolGeometry, ToolType } from '@synthetos/library';
 import { ISSUE_TEXT, fluteHatch, niceStep, toolDrawingModel } from '../src/workspace/toolDrawing/model.ts';
 import { ToolDrawing, dimOfField } from '../src/workspace/toolDrawing/ToolDrawing.ts';
-import { draftGeometry } from '../src/workspace/toolDrawing/ToolDrawingEditor.ts';
+import { draftGeometry } from '../src/workspace/toolDrawing/ToolDrawingEditor.tsx';
 import { TOOL_FIELD_MEANING } from '../src/workspace/toolDrawing/meanings.ts';
 
 const END_MILL: ToolGeometry = { diameter: 6, shank: 6, flutes: 2, fluteLength: 22, overallLength: 50, stickout: 30 };

@@ -5,7 +5,7 @@
 import { h, type ComponentChild } from 'preact';
 import { w28, w49 } from '@synthetos/safety';
 import type { FlashView } from '../../machine-worker/flashService.ts';
-import { signalText } from '../../shell/signal.ts';
+import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
 
 type Actions = WorkspaceModel['actions']['value'];

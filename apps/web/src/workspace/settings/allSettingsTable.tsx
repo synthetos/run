@@ -9,7 +9,7 @@ import type { SettingDefinition, SettingsFile } from '@synthetos/schema';
 import { draftStore } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
 import { readOnlyGroup, type SettingsItem } from './allSettingsModel.ts';
-import { SettingControl } from './SettingControl.ts';
+import { SettingControl } from './SettingControl.tsx';
 
 export interface TableProps {
   readonly items: readonly SettingsItem[];

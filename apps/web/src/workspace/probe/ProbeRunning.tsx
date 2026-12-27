@@ -5,8 +5,8 @@
  */
 import { h, type ComponentChild } from 'preact';
 import type { ProbePlan, ProbeSnapshot } from '../../machine-worker/probeShared.ts';
-import { InputReading } from './InputReading.ts';
-import { ProbeCard } from './ProbeCard.ts';
+import { InputReading } from './InputReading.tsx';
+import { ProbeCard } from './ProbeCard.tsx';
 import { probeSeconds } from './probeForm.ts';
 import { mm, w51 } from './probeStrings.ts';
 

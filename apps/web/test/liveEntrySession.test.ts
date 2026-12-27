@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { fetchFirmwareImage, fetchIdentity, fetchSafetyAdvisory, type FirmwareImageProgress } from '../src/cloud/live.ts';
 import { AuthGate, IDENTITY_GATED, NEVER_GATED, RUN_SESSION_PROVIDER, providersFor, type IdentityProvider } from '../src/live/authGate.ts';
 import { C1_TEXT_VERSION, c1FormFor, c1Key, recordC1 } from '../src/live/c1.ts';
-import { ConnectPanel, refusalText } from '../src/live/ConnectPanel.ts';
+import { ConnectPanel, refusalText } from '../src/live/ConnectPanel.tsx';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
 import { leaveFullscreen } from '../src/live/fullscreen.ts';
 import { LIVE_MARKER_KEY, cleanDisconnect, clearLive, installLiveLifecycle, markLive, previousSessionEnded } from '../src/live/liveMarker.ts';

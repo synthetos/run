@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { blockedFileNote, blockedLines, blockingFindings } from '../src/workspace/blockingFindings.ts';
-import { FixList } from '../src/workspace/views/analyze/FixList.ts';
+import { FixList } from '../src/workspace/views/analyze/FixList.tsx';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { goToSourceLine, scrubRequest } from '../src/workspace/analysisState.ts';
 import { viewRequest } from '../src/workspace/boardNavigation.ts';

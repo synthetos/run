@@ -1,7 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { type PreviewParts } from '../../../preview/PreviewPanel.ts';
-import { on } from '../../../preview/PreviewView.ts';
+import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
+import { on } from '../../../preview/PreviewView.tsx';
 import { readStored, writeStored } from '../../storage.ts';
 
 

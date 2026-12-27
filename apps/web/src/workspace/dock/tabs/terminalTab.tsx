@@ -3,7 +3,7 @@
  * Advanced. It replaces the Console tab; every typed line takes its button's path (terminal/TerminalView.ts).
  */
 import { h, type ComponentChild } from 'preact';
-import { WireTranscript } from '../../../machine-ui/WireTranscript.ts';
+import { WireTranscript } from '../../../machine-ui/WireTranscript.tsx';
 import { TerminalView } from '../../../terminal/TerminalView.ts';
 import type { DockContext, DockTab } from '../dockTab.ts';
 

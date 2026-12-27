@@ -6,7 +6,7 @@ import { h, type ComponentChild } from 'preact';
 import { PROBE_LIMITS } from '../../machine-worker/probeShared.ts';
 import { checkForm, type ProbeForm } from './probeForm.ts';
 import { mm } from './probeStrings.ts';
-import { ProbeCard } from './ProbeCard.ts';
+import { ProbeCard } from './ProbeCard.tsx';
 import { focusOnMount } from '../ui.ts';
 
 /** What Test the plate sends: the checked values, mm and mm/min. */

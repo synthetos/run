@@ -12,11 +12,11 @@ import { h, type ComponentChild } from 'preact';
 import type { HomingChoice } from '@synthetos/library';
 import { HomeQuick } from '../../workspace/homing.ts';
 import { connected, type WorkspaceModel } from '../../workspace/model.ts';
-import { ConnectNotice } from '../../workspace/views/run/connect.ts';
-import { CoolantQuestion, type CoolantQuestionProps } from '../CoolantQuestion.ts';
-import { PickCard } from '../PickCard.ts';
+import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
+import { CoolantQuestion, type CoolantQuestionProps } from '../CoolantQuestion.tsx';
+import { PickCard } from '../PickCard.tsx';
 
-export { COOLANT_NEEDS_MACHINE, COOLANT_QUESTION } from '../CoolantQuestion.ts';
+export { COOLANT_NEEDS_MACHINE, COOLANT_QUESTION } from '../CoolantQuestion.tsx';
 export const HOMING_TITLE = 'Homing and coolant';
 export const HOMING_LEAD = 'How this machine finds its zero, and what its coolant output drives.';
 export const CONNECT_FOR_HOMING = 'Connect the machine to home it.';

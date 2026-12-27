@@ -6,8 +6,8 @@
  */
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from '../workspace/cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
-import { GitHubMark } from '../brand/GitHubMark.ts';
-import { RunWordmark } from '../brand/RunWordmark.ts';
+import { GitHubMark } from '../brand/GitHubMark.tsx';
+import { RunWordmark } from '../brand/RunWordmark.tsx';
 import { signal } from '@preact/signals';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { liveNow } from '../workspace/liveNow.ts';

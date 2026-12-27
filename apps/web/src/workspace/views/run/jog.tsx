@@ -4,7 +4,7 @@ import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { JOG_FEED, JogController, jogKey, MM_PER_IN, motionUi, STEPS_IN, STEPS_MM, type JogTimers, type MotionUi } from '../../motion.ts';
 import { jogBlocked } from '../../toolChangeControls.ts';
-import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.ts';
+import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 const PAD: readonly { readonly label: string; readonly text: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>> | null }[] = [
   { label: 'X−, Y+', text: '↖', axes: { x: -1, y: 1 } },

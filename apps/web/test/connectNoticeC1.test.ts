@@ -7,7 +7,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { c1Checklist } from '../src/live/c1.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
-import { ConnectNotice } from '../src/workspace/views/run/connect.ts';
+import { ConnectNotice } from '../src/workspace/views/run/connect.tsx';
 
 describe('ConnectNotice in the C1 step', () => {
   it('renders the dialog wrap, the dialog, the C1 form and one checkbox label per line inside the connect region', () => {

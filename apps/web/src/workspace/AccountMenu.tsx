@@ -5,16 +5,16 @@
  * refused while a machine is connected (T-S58), and the button says why instead of hiding.
  */
 import { browserWorkReady, openBrowserWork } from './cloud/browserWork.ts';
-import { PendingNames, requestSignOut } from './cloud/PendingProjects.ts';
+import { PendingNames, requestSignOut } from './cloud/PendingProjects.tsx';
 import { librarySyncView } from './cloud/librarySync.ts';
 import { setupView } from './cloud/setupSync.ts';
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from './icons.ts';
-import { ManageSessions } from '../live/ManageSessions.ts';
+import { ManageSessions } from '../live/ManageSessions.tsx';
 import { accountState, SIGN_OUT_WHILE_LIVE, signInHref, signOut, type AccountState } from '../live/account.ts';
-import { SIGN_OUT_SCOPE } from '../live/accountNotice.ts';
+import { SIGN_OUT_SCOPE } from '../live/accountNotice.tsx';
 import { openReport } from '../report/state.ts';
 import { liveNow } from './liveNow.ts';
 import type { WorkspaceModel } from './model.ts';

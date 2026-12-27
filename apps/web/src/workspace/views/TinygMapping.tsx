@@ -1,11 +1,11 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { dialectOf, motorFor, plainValue, setDraft, settingsOf, tinygV8 } from '../boardFacts.ts';
 import { Icon } from '../icons.ts';
 import { machineStore, selectedMachine, updateMachine, type AxisProfile, type MachineProfile } from '../library.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
-import { guidedAxes } from '../settings/GuidedSettings.ts';
+import { guidedAxes } from '../settings/GuidedSettings.tsx';
 import { editBlocked, writableKey } from '../settings/editGate.ts';
 import { num } from '../status.ts';
 import { mappingRows, nOf, rowDiff, type AxisId, type Diff, type MappingRow, type Settings } from './mappingRows.ts';

@@ -12,7 +12,7 @@
  * scrubber highlights lines and segments and nothing moves.
  */
 import { h, type ComponentChild } from 'preact';
-import { ContextHelp } from '../shell/ContextHelp.ts';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
 import { w13 } from '@synthetos/safety';
 import type { Finding } from '@synthetos/gcode';
 import type { DialectId } from '@synthetos/protocol';

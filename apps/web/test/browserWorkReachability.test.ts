@@ -3,7 +3,7 @@ import { BUILTIN_MATERIALS, forkRecord } from '@synthetos/library';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { stored } from '../src/workspace/storage.ts';
 import { browserWork } from '../src/workspace/cloud/browserWork.ts';
-import { librarySavedLine } from '../src/workspace/cloud/SyncNotice.ts';
+import { librarySavedLine } from '../src/workspace/cloud/SyncNotice.tsx';
 import { librarySyncView, startLibrarySync } from '../src/workspace/cloud/librarySync.ts';
 import { api, machine, memory, record } from './syncFixtures.ts';
 import { root } from './tree.ts';

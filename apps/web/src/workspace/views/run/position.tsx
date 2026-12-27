@@ -3,12 +3,12 @@ import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import { settingsOf } from '../../boardFacts.ts';
 import type { ControlBlock } from '../../controlBlock.ts';
-import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.ts';
+import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.tsx';
 import { type IconName } from '../../icons.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { axesText, goToZeroPath, machineAxes, machineZ, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
-import { PositionStatus } from '../../positionStatus.ts';
+import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
 import { goToZeroSafeZ } from '../../safeZ.ts';
@@ -17,7 +17,7 @@ import { atToolChange, TC_GO_REASON, zeroBlocked } from '../../toolChangeControl
 import { ConfirmCard, IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { WorkZeroConfirm } from '../../workZeroConfirm.ts';
-import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.ts';
+import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 /**
  * The Position readout with the hobbyist's two actions on each axis row (OD-13): Zero here (G10 L20 in the active

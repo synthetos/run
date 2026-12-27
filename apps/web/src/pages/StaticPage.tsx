@@ -1,8 +1,8 @@
 import { h, type ComponentChildren, type ComponentChild } from 'preact';
 import type { BuildInfo } from '../build-info/buildInfo.ts';
-import { SafetyBar } from '../shell/SafetyBar.ts';
-import { SiteFooter } from '../shell/SiteFooter.ts';
-import { type Route, SiteHeader } from '../shell/SiteHeader.ts';
+import { SafetyBar } from '../shell/SafetyBar.tsx';
+import { SiteFooter } from '../shell/SiteFooter.tsx';
+import { type Route, SiteHeader } from '../shell/SiteHeader.tsx';
 
 /**
  * The frame of every static page (/safety/, /privacy/, the 404 page): the

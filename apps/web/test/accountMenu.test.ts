@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { CHECKING, SIGN_OUT_WHILE_LIVE, type AccountState } from '../src/live/account.ts';
-import { AccountMenuView, accountSummary, AVATAR_SRC, NOT_OFFERED, SIGN_IN_WHILE_LIVE } from '../src/workspace/AccountMenu.ts';
+import { AccountMenuView, accountSummary, AVATAR_SRC, NOT_OFFERED, SIGN_IN_WHILE_LIVE } from '../src/workspace/AccountMenu.tsx';
 import { all, byAttr, root, text } from './tree.ts';
 
 const signedOut: AccountState = { status: 'signed-out', display: null, signIn: true, message: null };

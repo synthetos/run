@@ -13,13 +13,13 @@ import { changeRisk, type SettingsFile } from '@synthetos/schema';
 import { connectorPins, settingMeta, settingsOf } from '../../boardFacts.ts';
 import { boardTab } from '../../boardNavigation.ts';
 import type { LiveView } from '../../model.ts';
-import { Dismissable } from '../../notes/Dismissable.ts';
+import { Dismissable } from '../../notes/Dismissable.tsx';
 import { defsFor } from '../../settings/defs.ts';
 import { plannedDrafts } from '../../settings/editGate.ts';
-import { SettingControl } from '../../settings/SettingControl.ts';
+import { SettingControl } from '../../settings/SettingControl.tsx';
 import { homingSummary, inputConsequences, inputRows, type InputRow } from './inputsModel.ts';
-import { Empty, type Settings } from './shared.ts';
-import { SubTabs, subTabChoice, type SubTab } from './subTabs.ts';
+import { Empty, type Settings } from './shared.tsx';
+import { SubTabs, subTabChoice, type SubTab } from './subTabs.tsx';
 
 type States = Readonly<Record<string, number>>;
 

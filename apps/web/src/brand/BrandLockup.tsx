@@ -5,7 +5,7 @@
  * phones (workspace.css), so the link also carries the name as a label.
  */
 import { h, type ComponentChild } from 'preact';
-import { RunWordmark } from './RunWordmark.ts';
+import { RunWordmark } from './RunWordmark.tsx';
 
 /** The wordmark's height in the top bar: its 24-unit x-height lands on the cap height of the 20 px condensed name. */
 export const LOCKUP_WORDMARK_HEIGHT = 27;

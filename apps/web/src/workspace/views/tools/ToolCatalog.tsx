@@ -8,7 +8,7 @@ import { matchesCatalog } from '../../tools/catalog.ts';
 import { toolUnits } from '../../tools/preferences.ts';
 import { type ToolUnit } from '../../tools/units.ts';
 import { ToolModal } from './ToolModal.ts';
-import { CatalogTable } from './CatalogTable.ts';
+import { CatalogTable } from './CatalogTable.tsx';
 export function ToolCatalog({ active }: { active: boolean }): ComponentChild {
   const [tools, setTools] = useState<readonly Tool[] | null>(null);
   const [failed, setFailed] = useState(false); const [attempt, setAttempt] = useState(0);

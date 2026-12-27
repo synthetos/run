@@ -4,7 +4,7 @@
  * the CSS collapses the list to seven dots and shows the current step's name (`.wizard-dot-name`).
  */
 import { h, type ComponentChild } from 'preact';
-import { RunWordmark } from '../brand/RunWordmark.ts';
+import { RunWordmark } from '../brand/RunWordmark.tsx';
 import { Icon } from '../workspace/icons.ts';
 import { STEPS, type RailMark, type StepId } from './wizardState.ts';
 

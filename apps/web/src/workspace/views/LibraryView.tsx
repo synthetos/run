@@ -1,10 +1,10 @@
-import { ToolCatalog } from './tools/ToolCatalog.ts';
+import { ToolCatalog } from './tools/ToolCatalog.tsx';
 import { h, type ComponentChild } from 'preact';
 import type { WorkspaceModel } from '../model.ts';
 import { librarySection, type LibrarySection } from '../jobWorkflow.ts';
 import { TabBar, TabPane } from '../ui.ts';
 import { MaterialsView, ToolsView } from './LibraryViews.ts';
-import { MachinesView } from './MachinesView.ts';
+import { MachinesView } from './MachinesView.tsx';
 
 export function LibraryView({ model, onView }: { readonly model: WorkspaceModel | null; readonly onView: (view: string) => void }): ComponentChild {
   const current = librarySection.value;

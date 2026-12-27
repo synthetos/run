@@ -9,12 +9,12 @@ import { useState } from 'preact/hooks';
 import { c13 } from '@synthetos/safety';
 import { boardTab, openFirmwareUpdate, viewRequest } from './boardNavigation.ts';
 import { goToUpdate } from './updateStart.ts';
-import { NotesPill } from './notes/NotesPill.ts';
+import { NotesPill } from './notes/NotesPill.tsx';
 import { usePublishNotes } from './notes/usePublishNotes.ts';
 import { controlBlock, type BlockActionId, type ControlBlock } from './controlBlock.ts';
 import type { WorkspaceModel } from './model.ts';
 import { observingElsewhere } from './tabControl.ts';
-import { ContextHelp } from '../shell/ContextHelp.ts';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
 import { trustOffered } from './trustOffer.ts';
 import { ConfirmCard } from './ui.ts';
 

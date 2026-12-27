@@ -3,8 +3,8 @@ import { useState } from 'preact/hooks';
 import { BOARD_DEFINITIONS } from '@synthetos/schema';
 import { ARDUINO_DUE_GSHIELD, emptyDiagram, type Diagram, type Dialect, type Paper, type WiringBoard } from '@synthetos/wiring';
 import type { BuildInfo } from '../../build-info/buildInfo.ts';
-import { StaticPage } from '../StaticPage.ts';
-import { WiringEditor } from '../../wiring/WiringEditor.ts';
+import { StaticPage } from '../StaticPage.tsx';
+import { WiringEditor } from '../../wiring/WiringEditor.tsx';
 
 /** Boards with connector data (TB-05a overlays), then the diagram-only Due + gShield. */
 export const WIRING_BOARDS: readonly WiringBoard[] = [...BOARD_DEFINITIONS.filter((b) => (b.connectors ?? []).length > 0), ARDUINO_DUE_GSHIELD];

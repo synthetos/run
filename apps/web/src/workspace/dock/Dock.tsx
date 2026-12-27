@@ -5,7 +5,7 @@ import { dockRevealHeight } from './dockRequest.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { PreviewParts } from '../../preview/PreviewPanel.ts';
+import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { fileSummary } from '../lineWords.ts';
@@ -13,7 +13,7 @@ import type { DockContext, DockTab } from './dockTab.ts';
 import type { StopHooks } from '../views/JobStatusCard.ts';
 import { dockTabRequest, dockTabs } from './registry.ts';
 import { DOCK_MIN_PX, VIEWER_MIN_PX, clampDock, dockMax, loadDockHeight, saveDockHeight, terminalHeight } from './dockSize.ts';
-import { DockResizer } from './DockResizer.ts';
+import { DockResizer } from './DockResizer.tsx';
 
 function TabButton({ tab, ctx, selected, onSelect }: { readonly tab: DockTab; readonly ctx: DockContext; readonly selected: boolean; readonly onSelect: () => void }): ComponentChild {
   const badge = tab.badge?.(ctx) ?? null;

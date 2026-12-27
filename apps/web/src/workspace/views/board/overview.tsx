@@ -6,12 +6,12 @@ import {
   settingsOf
 } from '../../boardFacts.ts';
 import { type LiveView } from '../../model.ts';
-import { Dismissable } from '../../notes/Dismissable.ts';
+import { Dismissable } from '../../notes/Dismissable.tsx';
 import { TabBar, TabPane } from '../../ui.ts';
-import { BoardFacts } from './identity.ts';
-import { BoardIllustration } from './illustration.ts';
-import { MotorFacts } from './motorCard.ts';
-import { PinCard } from './pin.ts';
+import { BoardFacts } from './identity.tsx';
+import { BoardIllustration } from './illustration.tsx';
+import { MotorFacts } from './motorCard.tsx';
+import { PinCard } from './pin.tsx';
 
 type OverviewSide = 'board' | 'pin';
 

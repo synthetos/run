@@ -2,17 +2,17 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { outputsOff } from '../../controlBlock.ts';
-import { currentBlock } from '../../ControlBlockCard.ts';
+import { currentBlock } from '../../ControlBlockCard.tsx';
 import { HomeQuick, HomeSection } from '../../homing.ts';
 import { MachineInsight } from '../../insight/MachineInsight.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { TabBar, TabPane } from '../../ui.ts';
 import { JobStopCard, type StopHooks } from '../JobViews.ts';
-import { JogSection } from './jog.ts';
-import { ZeroSection } from './offsets.ts';
-import { PositionPanel } from './position.ts';
-import { SpindleSection } from './spindle.ts';
+import { JogSection } from './jog.tsx';
+import { ZeroSection } from './offsets.tsx';
+import { PositionPanel } from './position.tsx';
+import { SpindleSection } from './spindle.tsx';
 
 type InspTab = 'jog' | 'home' | 'zero' | 'spindle';
 

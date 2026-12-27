@@ -8,7 +8,7 @@ import {
   pinByRef,
   type PinInfo
 } from '../../boardFacts.ts';
-import { type Settings } from './shared.ts';
+import { type Settings } from './shared.tsx';
 
 /** The TinyG v8 drawing (OD-5: connector positions as derived public facts; pin names from the board definition). */
 export function BoardIllustration({ selected, onSelect, settings }: { readonly selected: string | null; readonly onSelect: (ref: string) => void; readonly settings: Settings }): ComponentChild {

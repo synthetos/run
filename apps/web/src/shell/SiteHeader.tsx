@@ -1,6 +1,6 @@
 import { h, type ComponentChild } from 'preact';
-import { RunWordmark } from '../brand/RunWordmark.ts';
-import { MoonIcon, SunIcon } from './icons.ts';
+import { RunWordmark } from '../brand/RunWordmark.tsx';
+import { MoonIcon, SunIcon } from './icons.tsx';
 
 /** The wordmark's height beside the 1.3rem condensed name: its 24-unit x-height lands near the name's cap height. */
 export const HEADER_WORDMARK_HEIGHT = 26;

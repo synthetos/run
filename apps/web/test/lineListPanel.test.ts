@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it, vi } from 'vitest';
 import { lineSpans } from '../src/gcode-worker/lines.ts';
-import { LineList } from '../src/preview/LineList.ts';
+import { LineList } from '../src/preview/LineList.tsx';
 
 const bytes = new TextEncoder().encode('G1 X1\r\nM30\n'.repeat(100));
 const data = { bytes, spans: lineSpans(bytes), verdicts: Uint8Array.of(0, 4) };

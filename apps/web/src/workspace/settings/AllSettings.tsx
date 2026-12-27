@@ -12,11 +12,11 @@ import type { SettingsFile } from '@synthetos/schema';
 import { draftStore } from '../boardFacts.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { LiveView } from '../model.ts';
-import { Pager, pageOf, usePageSize } from '../paging.ts';
+import { Pager, pageOf, usePageSize } from '../paging.tsx';
 import { allSettingsRows, settingsItems, type SettingsGroupRows } from './allSettingsModel.ts';
-import { SettingsTable } from './allSettingsTable.ts';
+import { SettingsTable } from './allSettingsTable.tsx';
 import { defsFor } from './defs.ts';
-import { StatusFields } from './statusFields.ts';
+import { StatusFields } from './statusFields.tsx';
 
 /** The group shown (null: the first one), kept across visits to other tabs. */
 export const settingsGroup = signal<string | null>(null);

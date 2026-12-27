@@ -1,4 +1,4 @@
-import { CuttingChoices } from './CuttingChoices.ts';
+import { CuttingChoices } from './CuttingChoices.tsx';
 import type { Finding } from '@synthetos/gcode';
 import { goToSourceLine } from '../../analysisState.ts';
 /**

@@ -8,7 +8,7 @@ import type { ProbeOutcome } from '../../machine-worker/probeShared.ts';
 import { outcomeCopy, outcomeStatus } from './probeCopy.ts';
 import { mm } from './probeStrings.ts';
 import { LIFT_MM } from './probeView.ts';
-import { ProbeCard } from './ProbeCard.ts';
+import { ProbeCard } from './ProbeCard.tsx';
 
 export interface ProbeResultProps {
   readonly outcome: ProbeOutcome;

@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { accountState, CHECKING } from '../src/live/account.ts';
-import { SetupWizard } from '../src/wizard/SetupWizard.ts';
+import { SetupWizard } from '../src/wizard/SetupWizard.tsx';
 import { createDemo, openExisting } from '../src/wizard/createDemo.ts';
-import { projectBusy, projectError } from '../src/wizard/steps/FirstProject.ts';
+import { projectBusy, projectError } from '../src/wizard/steps/FirstProject.tsx';
 import { projectsState } from '../src/projects/store.ts';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { connectSetup, saveSetup, setupView } from '../src/workspace/cloud/setupSync.ts';

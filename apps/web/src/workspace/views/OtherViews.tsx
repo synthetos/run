@@ -1,6 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import { CANNOT_GUARANTEE, w1 } from '@synthetos/safety';
-import { signalText } from '../../shell/signal.ts';
+import { signalText } from '../../shell/signal.tsx';
 import { Icon } from '../icons.ts';
 import { openReport } from '../../report/state.ts';
 import { connected, type WorkspaceModel } from '../model.ts';

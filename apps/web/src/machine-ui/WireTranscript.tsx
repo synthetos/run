@@ -5,7 +5,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { TranscriptSave } from './TranscriptSave.ts';
+import { TranscriptSave } from './TranscriptSave.tsx';
 import type { WorkspaceModel } from '../workspace/model.ts';
 
 function hexText(hex: string): string {

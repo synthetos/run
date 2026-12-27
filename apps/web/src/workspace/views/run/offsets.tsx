@@ -2,7 +2,7 @@ import { c25, c25HandSet, c27, c28, c29 } from '@synthetos/safety';
 import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { settingsOf } from '../../boardFacts.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { type LiveView, type WorkspaceModel } from '../../model.ts';
@@ -12,7 +12,7 @@ import { coord, UNKNOWN } from '../../status.ts';
 import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
 import { ConfirmCard } from '../../ui.ts';
 import { WorkZeroConfirm } from '../../workZeroConfirm.ts';
-import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.ts';
+import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 /**
  * Offsets (amendment 2026-11-02; SAFETY §4.5b, H53, H68, C16, C25, C27-C29): the work coordinate system (G54..G59),

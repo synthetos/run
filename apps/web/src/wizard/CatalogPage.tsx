@@ -6,7 +6,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { ToolCatalog } from '../workspace/views/tools/ToolCatalog.ts';
+import { ToolCatalog } from '../workspace/views/tools/ToolCatalog.tsx';
 
 export const CATALOG_BACK = 'Back to setup';
 export const CATALOG_HINT = 'Add a tool and setup continues with it.';

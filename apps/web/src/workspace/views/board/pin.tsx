@@ -10,7 +10,7 @@ import {
 import { connected, type LiveView } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
 import { coolantText, displayReadouts, spindleText } from '../../status.ts';
-import { CoolantWiringPanel } from './CoolantWiring.ts';
+import { CoolantWiringPanel } from './CoolantWiring.tsx';
 
 
 /** What a pin's settings say, row by row (readouts from the status report or the read-only poll). */

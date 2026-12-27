@@ -7,7 +7,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import type { PlannedChange } from '@synthetos/schema';
-import { ConfirmSettings } from '../../firmware/ConfirmSettings.ts';
+import { ConfirmSettings } from '../../firmware/ConfirmSettings.tsx';
 import type { LiveView } from '../model.ts';
 import { settingsWriteBlocked } from './pending.ts';
 

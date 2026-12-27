@@ -1,4 +1,4 @@
-import { DialogWrap } from './dialogs/DialogWrap.ts';
+import { DialogWrap } from './dialogs/DialogWrap.tsx';
 /**
  * The "Firmware update available" modal (owner, 2026-11-09; firmware/updateOffer.ts decides when). Go to update
  * opens Board → Firmware on that release (nothing is downloaded or flashed from here: the hub asks C6 as always);

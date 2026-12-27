@@ -1,8 +1,8 @@
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
-import { type PreviewParts } from '../../../preview/PreviewPanel.ts';
-import { AnalysisWarning } from '../../../preview/ViewerOptions.ts';
+import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
+import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
 import { activeJob, type Job } from '../../jobModel.ts';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { JOB_STEPS, jobStep } from '../../jobWorkflow.ts';
@@ -11,9 +11,9 @@ import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileFacts, type FileFacts } from '../../samples.ts';
 import { JobStatus, type StopHooks } from '../JobViews.ts';
-import { JobSetupPanel } from '../SetupView.ts';
-import { JobFileBlock } from './fileBlock.ts';
-import { jobChecks, JobDetails } from './fileDetails.ts';
+import { JobSetupPanel } from '../SetupView.tsx';
+import { JobFileBlock } from './fileBlock.tsx';
+import { jobChecks, JobDetails } from './fileDetails.tsx';
 
 export function stepStatus(step: typeof JOB_STEPS[number]['id'], parts: PreviewParts, model: WorkspaceModel | null): string {
   const job = activeJob.value;

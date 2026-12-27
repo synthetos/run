@@ -1,15 +1,15 @@
 import { h, type ComponentChild } from 'preact';
 import { type BuildInfo, versionLabel } from '../../build-info/buildInfo.ts';
 import { toggleBrowserTheme } from '../../theme/theme.ts';
-import { LibraryBackup } from './LibraryBackup.ts';
+import { LibraryBackup } from './LibraryBackup.tsx';
 import { machineStore, myMaterialStore, ownMaterialStore, toolStore } from '../library.ts';
 import { jobSaved } from '../jobModel.ts';
 import { type WorkspaceModel } from '../model.ts';
 import { liveNow } from '../liveNow.ts';
-import { Dismissable } from '../notes/Dismissable.ts';
-import { AccountPanel } from '../../live/AccountPanel.ts';
+import { Dismissable } from '../notes/Dismissable.tsx';
+import { AccountPanel } from '../../live/AccountPanel.tsx';
 import { accountState, signOut } from '../../live/account.ts';
-import { requestSignOut } from '../cloud/PendingProjects.ts';
+import { requestSignOut } from '../cloud/PendingProjects.tsx';
 import { setupView } from '../cloud/setupSync.ts';
 import { restartSetup } from '../../wizard/setupActions.ts';
 

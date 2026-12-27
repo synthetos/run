@@ -7,7 +7,7 @@
 import type { RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { applyLock, lockProps } from './gateState.ts';
-import { pageGate } from './SignInGate.ts';
+import { pageGate } from './SignInGate.tsx';
 
 export function useShellLock(extra = false): { readonly ref: RefObject<HTMLDivElement | null>; readonly lock: { readonly inert?: true } } {
   const lock = extra ? { inert: true as const } : lockProps(pageGate());

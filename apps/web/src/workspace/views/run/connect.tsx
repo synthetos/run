@@ -1,12 +1,12 @@
 import { h, type ComponentChild } from 'preact';
 import { accountState, signInHref } from '../../../live/account.ts';
-import { ConnectPanel, refusedTitle } from '../../../live/ConnectPanel.ts';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
-import { DialogWrap } from '../../dialogs/DialogWrap.ts';
+import { ConnectPanel, refusedTitle } from '../../../live/ConnectPanel.tsx';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
+import { DialogWrap } from '../../dialogs/DialogWrap.tsx';
 import { connected, type LiveActions, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { reportsNotice } from '../../reportsNotice.ts';
 import { belowStrip } from '../../ui.ts';
-import { BannerWaitDialog, shownBannerWait } from './bannerWait.ts';
+import { BannerWaitDialog, shownBannerWait } from './bannerWait.tsx';
 
 
 // ---------------------------------------------------------------- connect

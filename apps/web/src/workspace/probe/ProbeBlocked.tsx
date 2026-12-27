@@ -2,7 +2,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { ProbeBlock } from '../../machine-worker/probeShared.ts';
 import { BLOCK_COPY } from './probeCopy.ts';
-import { ProbeCard } from './ProbeCard.ts';
+import { ProbeCard } from './ProbeCard.tsx';
 
 export function ProbeBlocked({ block, label, onClose }: { readonly block: ProbeBlock; readonly label: 'Close' | 'Cancel'; readonly onClose: () => void }): ComponentChild {
   const copy = BLOCK_COPY[block];

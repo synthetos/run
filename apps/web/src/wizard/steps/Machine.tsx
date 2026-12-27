@@ -6,7 +6,7 @@
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import type { MachineProfile } from '@synthetos/library';
-import { ConnectNotice } from '../../workspace/views/run/connect.ts';
+import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
 import { CATALOGUE } from '../../workspace/machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../../workspace/model.ts';
 import { boardLabel } from '../../workspace/status.ts';

@@ -8,9 +8,9 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { boardText, w48 } from '@synthetos/safety';
-import { ConfirmFlash, useConfirmInView, type Target } from '../../firmware/FlashViews.ts';
+import { ConfirmFlash, useConfirmInView, type Target } from '../../firmware/FlashViews.tsx';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../model.ts';
-import { subTabChoice } from './board/subTabs.ts';
+import { subTabChoice } from './board/subTabs.tsx';
 import { flashBlocked } from './FirmwareViews.ts';
 
 const fbText = (fb: number | null | undefined): string => (typeof fb === 'number' ? fb.toFixed(2) : 'unknown');

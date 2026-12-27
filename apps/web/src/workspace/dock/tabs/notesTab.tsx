@@ -9,7 +9,7 @@ import { useState } from 'preact/hooks';
 import { boardTab, viewRequest } from '../../boardNavigation.ts';
 import { jobStep, type JobStep } from '../../jobWorkflow.ts';
 import { noteKey, notesByNeed, visibleNotes, type NoteLink, type ShownNote } from '../../notes/notes.ts';
-import { dismiss } from '../../notes/Dismissable.ts';
+import { dismiss } from '../../notes/Dismissable.tsx';
 import { noteAction } from '../../notes/noteActions.ts';
 import type { DockContext, DockTab } from '../dockTab.ts';
 import { openDockTab } from '../dockRequest.ts';

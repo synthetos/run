@@ -5,9 +5,9 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
 import { activeJob, stockFootprint } from '../workspace/jobModel.ts';
 import { allMaterials, hostOf, machineRevision, machineStore, safeExternalLink, toolStore } from '../workspace/library.ts';
-import { Dismissable } from '../workspace/notes/Dismissable.ts';
+import { Dismissable } from '../workspace/notes/Dismissable.tsx';
 import { withProjects as act } from './browserStore.ts';
-import { Description } from './description.ts';
+import { Description } from './description.tsx';
 import { DescriptionError } from './descriptionError.ts';
 import { type Project, type ProjectSetup } from './store.ts';
 

@@ -1,7 +1,7 @@
 /** Project header, editing actions, files and setup sections. */
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { ContextHelp } from '../shell/ContextHelp.ts';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
 import { executionLock, openProjectFile } from '../workspace/fileBridge.ts';
 import { Icon } from '../workspace/icons.ts';
 import { activeJob } from '../workspace/jobModel.ts';
@@ -9,10 +9,10 @@ import { withProjects as act } from './browserStore.ts';
 import { isGcodeFile } from './limits.ts';
 import { projectUsage, type Project } from './store.ts';
 
-import { DrawingImport, JobRow } from './projectJobs.ts';
-import { dateText, Dropzone, FileRow, ImageTile, UsageMeter, useBlobUrl, type ImportRequest } from './projectMedia.ts';
-import { DescriptionSection, LinksSection, SetupSection } from './projectSections.ts';
-import { DownloadProject } from './ProjectZipActions.ts';
+import { DrawingImport, JobRow } from './projectJobs.tsx';
+import { dateText, Dropzone, FileRow, ImageTile, UsageMeter, useBlobUrl, type ImportRequest } from './projectMedia.tsx';
+import { DescriptionSection, LinksSection, SetupSection } from './projectSections.tsx';
+import { DownloadProject } from './ProjectZipActions.tsx';
 function ProjectOpen({ project, onView }: { readonly project: Project; readonly onView: (view: string) => void }): ComponentChild {
   const files = project.files.filter(isGcodeFile);
   const [selected, setSelected] = useState(activeJob.value?.projectId === project.id ? activeJob.value.file?.fileId ?? '' : '');

@@ -1,11 +1,11 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, expect, it, vi } from 'vitest';
-import { StaticPage } from '../src/pages/StaticPage.ts';
+import { StaticPage } from '../src/pages/StaticPage.tsx';
 import { copyText } from '../src/report/clipboard.ts';
 import { dockTabs, registerDockTab } from '../src/workspace/dock/registry.ts';
 import { librarySection } from '../src/workspace/jobWorkflow.ts';
-import { LibraryView } from '../src/workspace/views/LibraryView.ts';
+import { LibraryView } from '../src/workspace/views/LibraryView.tsx';
 
 afterEach(() => vi.unstubAllGlobals());
 

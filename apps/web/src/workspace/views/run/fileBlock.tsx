@@ -9,9 +9,9 @@
 import { h, type ComponentChild } from 'preact';
 import { useState, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
-import { type PreviewParts } from '../../../preview/PreviewPanel.ts';
-import { on, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.ts';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
+import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
+import { on, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.tsx';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { closeJob, executionLock, pendingOpen, reopening } from '../../fileBridge.ts';
 import { Icon } from '../../icons.ts';
 import { activeJob } from '../../jobModel.ts';
@@ -20,7 +20,7 @@ import { jobStep, type JobStep } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { num } from '../../status.ts';
 import { openFrom } from '../openRunFile.ts';
-import { JobProjectLine } from './projectLine.ts';
+import { JobProjectLine } from './projectLine.tsx';
 
 type Note = Dispatch<StateUpdater<string | null>>;
 

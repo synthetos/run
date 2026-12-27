@@ -11,7 +11,7 @@ import type { LiveView } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
 import { plannedDrafts } from '../../settings/editGate.ts';
 import { boardInches, boardValueWords } from '../../settings/meta.ts';
-import { SettingControl } from '../../settings/SettingControl.ts';
+import { SettingControl } from '../../settings/SettingControl.tsx';
 import { numberWords } from '../../settings/units.ts';
 
 type Settings = Readonly<Record<string, SettingValue>>;

@@ -25,12 +25,12 @@ import { type BuildInfo, shortSha } from '../build-info/buildInfo.ts';
 import { Icon } from '../workspace/icons.ts';
 import { currentFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
-import { reportActions } from './ReportActions.ts';
+import { reportActions } from './ReportActions.tsx';
 import { issueLink, type ReportSummary } from './compose.ts';
 import { composedItems, DEFAULT_GCODE_SCOPE, defaultIncluded, GCODE_CONSENT, gcodeFacts, reportItems, type GcodeScope, type ItemId } from './items.ts';
 import { closeReport, reportRequest, type ReportKind, type ReportRequest } from './state.ts';
-import { reportWrite } from './ReportWrite.ts';
-import { destinationText, reportTriage, targetFor } from './ReportTriage.ts';
+import { reportWrite } from './ReportWrite.tsx';
+import { destinationText, reportTriage, targetFor } from './ReportTriage.tsx';
 import { firmwareTarget, REPORT_TARGETS } from './targets.ts';
 
 export interface ReportDialogProps {

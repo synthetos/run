@@ -1,6 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import type { BuildInfo } from '../../build-info/buildInfo.ts';
-import { StaticPage } from '../StaticPage.ts';
+import { StaticPage } from '../StaticPage.tsx';
 
 /**
  * https://run.synthetos.com/privacy/ — a placeholder until A2-08 publishes

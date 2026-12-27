@@ -4,12 +4,12 @@
  * (any post-flash phase but clear), only Update is offered, so its progress, restore and switch check stay in view.
  */
 import { h, type ComponentChild } from 'preact';
-import { BackToSetup, setupWaiting } from '../../../wizard/BackToSetup.ts';
+import { BackToSetup, setupWaiting } from '../../../wizard/BackToSetup.tsx';
 import type { WorkspaceModel } from '../../model.ts';
 import { updateBusy } from '../../updateStart.ts';
-import { CustomFirmware, ImageBackups } from '../FirmwareBackups.ts';
+import { CustomFirmware, ImageBackups } from '../FirmwareBackups.tsx';
 import { FirmwareTab } from '../FirmwareViews.ts';
-import { SubTabs, subTabChoice, type SubTab } from './subTabs.ts';
+import { SubTabs, subTabChoice, type SubTab } from './subTabs.tsx';
 
 const ALL: readonly SubTab[] = [
   { id: 'update', label: 'Update' },

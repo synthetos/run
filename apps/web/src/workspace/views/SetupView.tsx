@@ -8,7 +8,7 @@
  * (workspace/outline.ts); the file never leaves the computer.
  */
 import { outsideBedHoleNote } from '../bedHoles.ts';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, material, SAMPLE_HASH, sampleFixture, saveMachineBed, selectedMachineStore, type MachineBed } from '../library.ts';

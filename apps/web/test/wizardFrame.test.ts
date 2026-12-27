@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { all, byAttr, one, root, text } from './tree.ts';
-import { WizardFrame } from '../src/wizard/WizardFrame.ts';
-import { WizardRail } from '../src/wizard/WizardRail.ts';
+import { WizardFrame } from '../src/wizard/WizardFrame.tsx';
+import { WizardRail } from '../src/wizard/WizardRail.tsx';
 import type { RailMark } from '../src/wizard/wizardState.ts';
 
 const marks: RailMark[] = ['done', 'current', 'later', 'later', 'later', 'later', 'later'];

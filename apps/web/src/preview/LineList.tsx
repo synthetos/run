@@ -15,11 +15,11 @@
 import { h, type ComponentChild } from 'preact';
 import { uiLevel } from '../workspace/jobWorkflow.ts';
 import { MANUAL_SCROLL_KEYS } from './gcodeList.ts';
-import { listRows } from './lineRows.ts';
-import { lineTools } from './LineTools.ts';
+import { listRows } from './lineRows.tsx';
+import { lineTools } from './LineTools.tsx';
 import { useLineWindow, type LineListProps } from './useLineWindow.ts';
 
-export { listRows, worstByLine, type ListData, type RowOptions } from './lineRows.ts';
+export { listRows, worstByLine, type ListData, type RowOptions } from './lineRows.tsx';
 export { ROW_HEIGHT, type LineListProps } from './useLineWindow.ts';
 
 export function LineList(props: LineListProps): ComponentChild {

@@ -1,7 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { routineChanges, shownCounts } from '../../../preview/gcodeList.ts';
-import { fileLevel } from '../../../preview/PreviewView.ts';
+import { fileLevel } from '../../../preview/PreviewView.tsx';
 import { Icon } from '../../icons.ts';
 import { fileFacts } from '../../samples.ts';
 import { num } from '../../status.ts';

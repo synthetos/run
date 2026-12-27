@@ -7,11 +7,11 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { SceneKey, type SceneKeyProps } from './SceneKey.ts';
-import { ViewerMenu } from './ViewerMenu.ts';
+import { ViewerMenu } from './ViewerMenu.tsx';
 import { UNSET_NOTE, UNTRUSTED_NOTE } from './livePlacement.ts';
 import { openDockTab } from '../workspace/dock/dockRequest.ts';
 import { previewNotes } from './previewNotes.ts';
-import { NotesPill } from '../workspace/notes/NotesPill.ts';
+import { NotesPill } from '../workspace/notes/NotesPill.tsx';
 import { bitTurns } from './bitTurns.ts';
 import { usePublishNotes } from '../workspace/notes/usePublishNotes.ts';
 

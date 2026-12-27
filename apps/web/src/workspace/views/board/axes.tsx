@@ -12,13 +12,13 @@ import { selectedMachine } from '../../library.ts';
 import type { LiveView } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
 import { plannedDrafts, readOnlyNotice } from '../../settings/editGate.ts';
-import { guidedAxes } from '../../settings/GuidedSettings.ts';
+import { guidedAxes } from '../../settings/GuidedSettings.tsx';
 import { boardInches } from '../../settings/meta.ts';
-import { SettingControl } from '../../settings/SettingControl.ts';
+import { SettingControl } from '../../settings/SettingControl.tsx';
 import { axisCards, type AxisContext } from './axesModel.ts';
-import { AxisCardView } from './axisCardView.ts';
-import { Empty } from './shared.ts';
-import { SubTabs, subTabChoice, type SubTab } from './subTabs.ts';
+import { AxisCardView } from './axisCardView.tsx';
+import { Empty } from './shared.tsx';
+import { SubTabs, subTabChoice, type SubTab } from './subTabs.tsx';
 
 type Settings = Readonly<Record<string, SettingValue>>;
 

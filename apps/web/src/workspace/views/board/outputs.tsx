@@ -10,13 +10,13 @@ import { connectorPins, settingMeta, settingsOf } from '../../boardFacts.ts';
 import { COOLANT_WIRING } from '../../coolant.ts';
 import { selectedMachine } from '../../library.ts';
 import { connected, type LiveView } from '../../model.ts';
-import { Dismissable } from '../../notes/Dismissable.ts';
+import { Dismissable } from '../../notes/Dismissable.tsx';
 import { defsFor } from '../../settings/defs.ts';
-import { SettingControl } from '../../settings/SettingControl.ts';
+import { SettingControl } from '../../settings/SettingControl.tsx';
 import { coolantText, displayReadouts, spindleText } from '../../status.ts';
-import { CHOOSE_MACHINE_FIRST } from './CoolantWiring.ts';
-import { Empty } from './shared.ts';
-import { SubTabs, subTabChoice, type SubTab } from './subTabs.ts';
+import { CHOOSE_MACHINE_FIRST } from './CoolantWiring.tsx';
+import { Empty } from './shared.tsx';
+import { SubTabs, subTabChoice, type SubTab } from './subTabs.tsx';
 
 /** The setting that decides each output's polarity. */
 const POLARITY: Readonly<Record<string, string>> = { 'out.spindleEnable': 'spep', 'out.spindleDirection': 'spdp', 'out.spindlePwm': 'spph', 'out.coolant': 'coph' };

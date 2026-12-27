@@ -7,7 +7,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { MachineCoolant } from '@synthetos/library';
 import { COOLANT_WIRING } from '../workspace/coolant.ts';
-import { PickCard } from './PickCard.ts';
+import { PickCard } from './PickCard.tsx';
 
 export const COOLANT_QUESTION = 'What is wired to the coolant output?';
 export const COOLANT_NEEDS_MACHINE = 'Save your machine in step 2 to record what is wired to its coolant output.';

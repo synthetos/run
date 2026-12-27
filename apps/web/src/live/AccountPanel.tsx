@@ -9,9 +9,9 @@
  * Pause, Stop job and the other stop controls never depend on any of this (D1).
  */
 import { h, type ComponentChild } from 'preact';
-import { ManageSessions } from './ManageSessions.ts';
+import { ManageSessions } from './ManageSessions.tsx';
 import { SIGN_OUT_WHILE_LIVE, signInHref, type AccountState } from './account.ts';
-import { SIGN_OUT_SCOPE } from './accountNotice.ts';
+import { SIGN_OUT_SCOPE } from './accountNotice.tsx';
 
 export interface AccountPanelProps {
   readonly state: AccountState;

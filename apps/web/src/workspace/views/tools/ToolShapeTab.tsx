@@ -1,8 +1,8 @@
 import { h, type ComponentChild } from 'preact';
 import type { Tool } from '@synthetos/library';
-import { ToolDrawingEditor } from '../../toolDrawing/ToolDrawingEditor.ts';
+import { ToolDrawingEditor } from '../../toolDrawing/ToolDrawingEditor.tsx';
 import { ToolShapeFields } from '../ToolShapeFields.ts';
-import { LengthField } from './LengthField.ts';
+import { LengthField } from './LengthField.tsx';
 import type { ToolUnit } from '../../tools/units.ts';
 export function ToolShapeTab({ tool, number, numberIssue, onNumber, set, unit, onValidity, readOnly = false }: {
   readonly readOnly?: boolean; readonly tool: Tool; readonly number: number; readonly numberIssue: string | null;

@@ -7,7 +7,7 @@ import { CuttingRowForm } from './CuttingRowForm.ts';
 import { isOwnCuttingRow, ownCuttingRow } from '../../tools/cuttingData.ts';
 import type { Tool, ToolCuttingData } from '@synthetos/library';
 import { material, SOURCE_LABELS, safeExternalLink } from '../../library.ts';
-import { AddLink, PurchaseLine } from '../PurchaseLinks.ts';
+import { AddLink, PurchaseLine } from '../PurchaseLinks.tsx';
 function Pager({ page, count, size, set }: { page: number; count: number; size: number; set: (n: number) => void }): ComponentChild {
   return count <= size ? null : h('div', { class: 'tool-pages' }, h('button', { type: 'button', disabled: page === 0, onClick: () => set(page - 1) }, 'Previous'), ` ${page + 1} of ${Math.ceil(count / size)} `, h('button', { type: 'button', disabled: (page + 1) * size >= count, onClick: () => set(page + 1) }, 'Next'));
 }

@@ -10,7 +10,7 @@ import type { BannerWaitView } from '../src/machine-worker/bannerWait.ts';
 import type { FlashView } from '../src/machine-worker/flashService.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { FirmwareTab } from '../src/workspace/views/FirmwareViews.ts';
-import { ConnectNotice } from '../src/workspace/views/RunView.ts';
+import { ConnectNotice } from '../src/workspace/views/RunView.tsx';
 import { snap, view } from './runMotionHarness.ts';
 
 const BOARD = { id: '3Y2462-WWR', hv: 8, fb: 449.01, fv: 0.97 };

@@ -8,7 +8,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { MachineCoolant } from '@synthetos/library';
 import type { MotionCommand } from '../../../machine-worker/rpc.ts';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { coolantPinRef } from '../../boardFacts.ts';
 import { boardTab, pinRequest, viewRequest } from '../../boardNavigation.ts';
 import { coolantHelp, coolantLabel, coolantOnCommand } from '../../coolant.ts';

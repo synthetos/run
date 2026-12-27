@@ -1,11 +1,11 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { toolMaterialLabel as toolMaterialName } from '../tools/labels.ts';
-import { PurchaseLine, AddLink } from './PurchaseLinks.ts';
+import { PurchaseLine, AddLink } from './PurchaseLinks.tsx';
 import { Icon } from '../icons.ts';
 import { num } from '../status.ts';
 import { TabBar, TabPane } from '../ui.ts';
-import { Dismissable } from '../notes/Dismissable.ts';
+import { Dismissable } from '../notes/Dismissable.tsx';
 import { isPlaceholder, type CoolantNeed, type Sourced } from '@synthetos/library';
 import { deleteMaterial, doNotMachine, FAMILIES, FAMILY_COLOR, forkMaterial, material, updateMaterial, type Material, type MaterialFields, type MaterialView } from '../library.ts';
 

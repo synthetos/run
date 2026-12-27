@@ -1,6 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import type { BuildInfo } from '../../build-info/buildInfo.ts';
-import { StaticPage } from '../StaticPage.ts';
+import { StaticPage } from '../StaticPage.tsx';
 
 /** The asset layer's not-found page (wrangler.jsonc `not_found_handling: 404-page`). */
 export function NotFoundPage({ build }: { readonly build: BuildInfo }): ComponentChild {

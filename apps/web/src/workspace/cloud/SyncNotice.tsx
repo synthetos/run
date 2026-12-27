@@ -1,7 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import { librarySavedText, librarySyncActions, librarySyncView } from './librarySync.ts';
-import { PendingSignOut } from './PendingProjects.ts';
-import { BrowserWorkDialog } from './BrowserWorkDialog.ts';
+import { PendingSignOut } from './PendingProjects.tsx';
+import { BrowserWorkDialog } from './BrowserWorkDialog.tsx';
 import { openBrowserWork } from './browserWork.ts';
 import { supportsAccountSync } from './syncHost.ts';
 

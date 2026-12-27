@@ -8,10 +8,10 @@ import { h } from 'preact';
 import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
 import { renderToString } from 'preact-render-to-string';
 import type { LiveView } from '../src/workspace/model.ts';
-import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.ts';
-import { MotorFacts } from '../src/workspace/views/board/motorCard.ts';
-import { MotorsTab } from '../src/workspace/views/board/motors.ts';
-import { subTabChoice } from '../src/workspace/views/board/subTabs.ts';
+import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.tsx';
+import { MotorFacts } from '../src/workspace/views/board/motorCard.tsx';
+import { MotorsTab } from '../src/workspace/views/board/motors.tsx';
+import { subTabChoice } from '../src/workspace/views/board/subTabs.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 import { boardView, OWNER_449 } from './boardViews.ts';
 

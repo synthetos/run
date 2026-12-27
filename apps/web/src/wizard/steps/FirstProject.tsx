@@ -4,7 +4,7 @@
  */
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
-import { PickCard } from '../PickCard.ts';
+import { PickCard } from '../PickCard.tsx';
 
 export const PROJECT_TITLE = 'First project';
 export const PROJECT_LEAD = 'Start from the demo or from your own files.';

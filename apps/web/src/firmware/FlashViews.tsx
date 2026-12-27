@@ -3,7 +3,7 @@ import { signal } from '@preact/signals';
 import { h, type ComponentChild, type RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { boardText, c37, c6Boxes, c6Question, w11, w28, w47 } from '@synthetos/safety';
-import { signalText } from '../shell/signal.ts';
+import { signalText } from '../shell/signal.tsx';
 import type { LiveView, ReleaseImage, FirmwareDownload } from '../workspace/model.ts';
 import type { FlashView } from '../machine-worker/flashService.ts';
 const fbText = (fb: number | null | undefined): string => typeof fb === 'number' ? fb.toFixed(2) : 'unknown';

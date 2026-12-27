@@ -10,7 +10,7 @@ import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { fbText, offerText } from '../../firmware/updateOffer.ts';
 import type { WorkspaceModel } from '../../workspace/model.ts';
-import { ConnectNotice } from '../../workspace/views/run/connect.ts';
+import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
 import { HELD_TEXT, type FirmwareState, type HeldReason } from '../firmwareStep.ts';
 import { leaveSetupForFirmware } from '../setupActions.ts';
 

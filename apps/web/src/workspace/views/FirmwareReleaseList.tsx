@@ -7,7 +7,7 @@ import { h, type ComponentChild } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
 import type { FirmwareHubView } from '../model.ts';
-import { Pager, pageOf, usePageSize } from '../paging.ts';
+import { Pager, pageOf, usePageSize } from '../paging.tsx';
 import { releaseTitle } from '../../firmware/releaseTitle.ts';
 export const DOWNGRADE_NOTE = 'An older build starts with every setting at its default. Run backs your settings up first and puts them back afterwards; check them before you cut.';
 const fbText = (fb: number): string => fb.toFixed(2);

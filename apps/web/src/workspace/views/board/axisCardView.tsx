@@ -11,10 +11,10 @@ import { boardTab } from '../../boardNavigation.ts';
 import type { LiveView } from '../../model.ts';
 import { readOnlyNotice } from '../../settings/editGate.ts';
 import { boardInches } from '../../settings/meta.ts';
-import { SettingControl } from '../../settings/SettingControl.ts';
+import { SettingControl } from '../../settings/SettingControl.tsx';
 import { numberWords, unitWords } from '../../settings/units.ts';
 import type { AxisCard } from './axesModel.ts';
-import { subTabChoice } from './subTabs.ts';
+import { subTabChoice } from './subTabs.tsx';
 
 type Settings = Readonly<Record<string, SettingValue>>;
 

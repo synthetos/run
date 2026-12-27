@@ -1,8 +1,8 @@
 import { h, type ComponentChild } from 'preact';
 import { w1 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
-import { WarningIcon } from './icons.ts';
-import { signalText } from './signal.ts';
+import { WarningIcon } from './icons.tsx';
+import { signalText } from './signal.tsx';
 
 /** The tooltip of the stop button while no machine is connected (ROADMAP P0-05). */
 export const STOP_UNAVAILABLE = 'Available when a machine is connected';

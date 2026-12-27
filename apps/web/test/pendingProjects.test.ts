@@ -1,12 +1,12 @@
 import { byAttr, one, root, text } from './tree.ts';
-import { LibrarySyncNotice } from '../src/workspace/cloud/SyncNotice.ts';
+import { LibrarySyncNotice } from '../src/workspace/cloud/SyncNotice.tsx';
 import { afterEach, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { accountState, CHECKING } from '../src/live/account.ts';
-import { SetupWizard } from '../src/wizard/SetupWizard.ts';
-import { AccountMenuView } from '../src/workspace/AccountMenu.ts';
+import { SetupWizard } from '../src/wizard/SetupWizard.tsx';
+import { AccountMenuView } from '../src/workspace/AccountMenu.tsx';
 import { emptyCache, saveCache } from '../src/workspace/cloud/cloudCache.ts';
 import { librarySyncView, startLibrarySync } from '../src/workspace/cloud/librarySync.ts';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';

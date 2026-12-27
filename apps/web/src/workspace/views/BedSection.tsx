@@ -1,4 +1,4 @@
-import { BedGridForm } from './BedGridForm.ts';
+import { BedGridForm } from './BedGridForm.tsx';
 /**
  * The Machines view: start from a machine like yours, make a copy, and make
  * it yours (WORKSPACE_TENETS 6). Profiles are kept in this browser through
@@ -14,7 +14,7 @@ import { BedGridForm } from './BedGridForm.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { uiLevel } from '../jobWorkflow.ts';
 import { bedIsPlaceholder, bedOf, saveMachineBed, type MachineProfile } from '../library.ts';
 import { CATALOGUE } from '../machineDrawings.ts';

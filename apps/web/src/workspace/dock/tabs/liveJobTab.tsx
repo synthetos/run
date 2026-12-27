@@ -1,13 +1,13 @@
 /** The dock's Live job tab: what the status reports say now, the feed of the last 60 s, and the job's events. */
 import { h, type ComponentChild } from 'preact';
-import { Dro } from '../../../machine-ui/Dro.ts';
+import { Dro } from '../../../machine-ui/Dro.tsx';
 import { connected, type WorkspaceModel } from '../../model.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { reportsNotes } from '../../reportsNotice.ts';
 import { usePublishNotes } from '../../notes/usePublishNotes.ts';
 import type { DockContext, DockTab } from '../dockTab.ts';
 import { liveJobState } from './liveJobState.ts';
-import { liveEvents, liveFeed, liveProgress } from './LiveJobDetails.ts';
+import { liveEvents, liveFeed, liveProgress } from './LiveJobDetails.tsx';
 
 /** The Live job tab: what the status reports say now, and the feed of the last 60 s. Honest when nothing runs. */
 function LivePane({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {

@@ -1,4 +1,4 @@
-import { librarySavedLine } from '../../cloud/SyncNotice.ts';
+import { librarySavedLine } from '../../cloud/SyncNotice.tsx';
 import { toolMaterialLabel, toolCoatingLabel } from '../../tools/labels.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';

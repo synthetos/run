@@ -8,7 +8,7 @@ import { cycleTab } from '../workspace/dialogs/cycleTab.ts';
 import { h, type ComponentChild, type ComponentChildren } from 'preact';
 import { Icon } from '../workspace/icons.ts';
 import { trackSafetyBar } from './safetyBarOffset.ts';
-import { WizardRail } from './WizardRail.ts';
+import { WizardRail } from './WizardRail.tsx';
 import type { RailMark, StepId } from './wizardState.ts';
 
 export interface FrameProps {

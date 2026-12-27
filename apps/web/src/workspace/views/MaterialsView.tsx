@@ -1,11 +1,11 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { librarySavedLine } from '../cloud/SyncNotice.ts';
+import { librarySavedLine } from '../cloud/SyncNotice.tsx';
 import { Icon } from '../icons.ts';
 import { MATERIAL_FAMILIES } from '@synthetos/library';
 import { allMaterials, createMaterial, FAMILIES, materialView, myMaterialCount, myMaterialStore, ownMaterialStore, NOT_OFFERED, updateMaterial, type MaterialView } from '../library.ts';
-import { MaterialForm } from './MaterialForm.ts';
-import { MaterialFlags, MaterialInspector, swatch } from './MaterialInspector.ts';
+import { MaterialForm } from './MaterialForm.tsx';
+import { MaterialFlags, MaterialInspector, swatch } from './MaterialInspector.tsx';
 
 function materialTable(shown: readonly MaterialView[], current: MaterialView | null, setSelected: (id: string) => void): ComponentChild {
   const families = MATERIAL_FAMILIES.filter((f) => shown.some((m) => m.material.family === f));

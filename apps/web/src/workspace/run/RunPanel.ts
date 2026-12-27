@@ -9,11 +9,11 @@
  * (unhomed, work zero, spindle, travel); the session decides again (SAFETY §4.4a, H73).
  */
 import type { ComponentChild } from 'preact';
-import type { PreviewParts } from '../../preview/PreviewPanel.ts';
+import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { useRunPanelState } from './runPanelState.ts';
 import { useRunWarnings } from './RunWarnings.ts';
-import { runActions } from './RunActions.ts';
+import { runActions } from './RunActions.tsx';
 
 export function RunPanel({ parts, model, onAnalyze }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onAnalyze?: () => void }): ComponentChild {
   const panel = useRunPanelState(parts, model);

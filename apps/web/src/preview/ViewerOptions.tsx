@@ -1,6 +1,6 @@
 /** Drawing detail only: Fine refines automatically; Coarse keeps the lightweight drawing. */
 import { h, type ComponentChild } from 'preact';
-import type { PreviewParts } from './PreviewPanel.ts';
+import type { PreviewParts } from './PreviewPanel.tsx';
 import type { DialectId } from '@synthetos/protocol';
 import { analysisDialect } from './analysisDialect.ts';
 import { Icon } from '../workspace/icons.ts';

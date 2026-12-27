@@ -2,7 +2,7 @@ import { h, type ComponentChildren, type ComponentChild } from 'preact';
 import { CANNOT_GUARANTEE, w10, w16, w22, w2Label } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../../build-info/buildInfo.ts';
 import { OUTBOUND } from '../outbound.ts';
-import { StaticPage } from '../StaticPage.ts';
+import { StaticPage } from '../StaticPage.tsx';
 
 /**
  * https://run.synthetos.com/safety/ (ROADMAP P0-05): SAFETY §1 in plain

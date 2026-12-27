@@ -11,12 +11,12 @@ import type { PlannedChange } from '@synthetos/schema';
 import { draftStore, plainValue, setDraft } from '../boardFacts.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { LiveView, WorkspaceModel } from '../model.ts';
-import { ApplyProgress, riskTag } from './ApplyProgress.ts';
+import { ApplyProgress, riskTag } from './ApplyProgress.tsx';
 import { boardBuild } from './defs.ts';
 import { editBlocked, readOnlyNotice } from './editGate.ts';
 import { pendingPlan, settingsWriteBlocked } from './pending.ts';
 import { confirming, reviewOpen } from './reviewState.ts';
-import { ApplyConfirm } from './SettingsUi.ts';
+import { ApplyConfirm } from './SettingsUi.tsx';
 import { stepsChange } from './stepsChange.ts';
 
 /** The steps-per-unit result of a scale change, so it is seen before Apply. */

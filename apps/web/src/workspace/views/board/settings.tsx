@@ -1,9 +1,9 @@
 import { h, type ComponentChild } from 'preact';
 import type { ReadoutPhase } from '../../../live/readout.ts';
-import { SettingsStatus } from '../../../machine-ui/SettingsView.ts';
+import { SettingsStatus } from '../../../machine-ui/SettingsView.tsx';
 import { type WorkspaceModel } from '../../model.ts';
-import { Dismissable } from '../../notes/Dismissable.ts';
-import { AllSettings } from '../../settings/AllSettings.ts';
+import { Dismissable } from '../../notes/Dismissable.tsx';
+import { AllSettings } from '../../settings/AllSettings.tsx';
 
 /** All settings at both levels (Board settings spec §5.7, OD-44 Q2); the guided form stays in the Machines view. */
 export function SettingsTab({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {

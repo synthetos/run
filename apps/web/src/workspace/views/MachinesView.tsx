@@ -13,24 +13,24 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { draftStore } from '../boardFacts.ts';
 import { boardTab, type BoardTab } from '../boardNavigation.ts';
 import { executionLock } from '../fileBridge.ts';
 import { Icon } from '../icons.ts';
 import { updateActiveJob, withMachine } from '../jobModel.ts';
 import { jobStep, machinesTab, uiLevel, type MachinesTab } from '../jobWorkflow.ts';
-import { librarySavedLine } from '../cloud/SyncNotice.ts';
+import { librarySavedLine } from '../cloud/SyncNotice.tsx';
 import { machineStore, selectedMachine, selectedMachineStore, type MachineProfile } from '../library.ts';
 import { CATALOGUE, type MachineTemplate } from '../machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../model.ts';
-import { GuidedSettings } from '../settings/GuidedSettings.ts';
+import { GuidedSettings } from '../settings/GuidedSettings.tsx';
 import { reviewOpen } from '../settings/reviewState.ts';
-import { AllSettings } from '../settings/AllSettings.ts';
+import { AllSettings } from '../settings/AllSettings.tsx';
 import { boardLabel } from '../status.ts';
 import { TabBar, TabPane } from '../ui.ts';
-import { MachineArt, MyMachine } from './MyMachine.ts';
-import { TinygMapping } from './TinygMapping.ts';
+import { MachineArt, MyMachine } from './MyMachine.tsx';
+import { TinygMapping } from './TinygMapping.tsx';
 
 export { mappingRows, rowDiff, type Diff, type MappingRow } from './mappingRows.ts';
 

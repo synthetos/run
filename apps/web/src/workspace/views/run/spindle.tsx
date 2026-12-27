@@ -1,7 +1,7 @@
 import { c24 } from '@synthetos/safety';
 import { h, type ComponentChild } from 'preact';
 import type { MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
-import { ContextHelp } from '../../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { Icon } from '../../icons.ts';
 import { connected, type WorkspaceModel } from '../../model.ts';
 import { motionUi, type MotionUi } from '../../motion.ts';
@@ -10,9 +10,9 @@ import type { MachineCoolant } from '@synthetos/library';
 import { coolantIsOn, coolantReadout } from '../../coolant.ts';
 import { selectedCoolant } from '../../library.ts';
 import { COOLANT_TITLE, displayReadouts, NOT_REPORTED, SPINDLE_TITLE, spindleText, UNKNOWN } from '../../status.ts';
-import { CoolantToggle } from './coolantToggle.ts';
+import { CoolantToggle } from './coolantToggle.tsx';
 import { ConfirmCard } from '../../ui.ts';
-import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.ts';
+import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 /**
  * Spindle and coolant (SAFETY §4.5b, H52). The readouts are what the board reports (edge-next `spe`, `spc`,

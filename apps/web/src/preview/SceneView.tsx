@@ -11,8 +11,8 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import type { ViewPreset } from '@synthetos/gcode-view';
 import type { CurrentPreview } from '../workspace/fileBridge.ts';
-import { Preview3D } from './Preview3D.ts';
-import { PreviewSvg } from './PreviewSvg.ts';
+import { Preview3D } from './Preview3D.tsx';
+import { PreviewSvg } from './PreviewSvg.tsx';
 import type { JobScene } from './sceneModel.ts';
 
 export interface SceneViewProps {

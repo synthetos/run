@@ -7,7 +7,7 @@
  */
 import { computed } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
-import { pageGate } from '../gate/SignInGate.ts';
+import { pageGate } from '../gate/SignInGate.tsx';
 import { setupView } from '../workspace/cloud/setupSync.ts';
 import { backToSetup, setupAway } from './setupActions.ts';
 import { wizardOpen } from './wizardState.ts';

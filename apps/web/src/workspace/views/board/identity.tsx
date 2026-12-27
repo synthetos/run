@@ -10,7 +10,7 @@ import {
 import { Icon } from '../../icons.ts';
 import { connected, type LiveView } from '../../model.ts';
 import { UNKNOWN } from '../../status.ts';
-import { fact, NOT_CONNECTED_TEXT } from './shared.ts';
+import { fact, NOT_CONNECTED_TEXT } from './shared.tsx';
 
 const REASON_TEXT: Readonly<Record<string, string>> = {
   'en-approved': 'An approved TinyG edge-next build.',

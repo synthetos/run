@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'preact/hooks';
 import type { FirmwareRelease, FirmwareReleases } from '@synthetos/protocol';
-import type { Target } from '../../firmware/FlashViews.ts';
+import type { Target } from '../../firmware/FlashViews.tsx';
 import { updateRequest } from '../boardNavigation.ts';
 import type { FirmwareActions, FirmwareHubView } from '../model.ts';
 

@@ -1,11 +1,11 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
-import { ProjectsView } from '../src/projects/ProjectsView.ts';
+import { ProjectsView } from '../src/projects/ProjectsView.tsx';
 import { projectsState } from '../src/projects/store.ts';
 import { toolStore } from '../src/workspace/library.ts';
-import { ToolsView } from '../src/workspace/views/tools/ToolsView.ts';
-import { PreferencesView } from '../src/workspace/views/PreferencesView.ts';
+import { ToolsView } from '../src/workspace/views/tools/ToolsView.tsx';
+import { PreferencesView } from '../src/workspace/views/PreferencesView.tsx';
 
 it('keeps a single native button in the tab order per tool', () => {
   const html = renderToString(h(ToolsView, null));

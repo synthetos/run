@@ -7,8 +7,8 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
-import { machineLabel } from '../shell/SafetyBar.ts';
-import { signalText } from '../shell/signal.ts';
+import { machineLabel } from '../shell/SafetyBar.tsx';
+import { signalText } from '../shell/signal.tsx';
 import type { TabRole } from './tabStop.ts';
 import { pressHandlers } from '../workspace/pressAction.ts';
 

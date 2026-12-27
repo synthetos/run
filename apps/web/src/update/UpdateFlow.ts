@@ -1,12 +1,12 @@
 /** The open page's view: firmware and its required restore only. */
-import { UpdateReleaseChoices } from './ReleaseChoices.ts';
+import { UpdateReleaseChoices } from './ReleaseChoices.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type FirmwareRelease } from '@synthetos/protocol';
 import { boardText, w45, w46, w28, w49 } from '@synthetos/safety';
-import { signalText } from '../shell/signal.ts';
-import { ConfirmFlash, DownloadCard, Progress } from '../firmware/FlashViews.ts';
-import { ConfirmSettings } from '../firmware/ConfirmSettings.ts';
+import { signalText } from '../shell/signal.tsx';
+import { ConfirmFlash, DownloadCard, Progress } from '../firmware/FlashViews.tsx';
+import { ConfirmSettings } from '../firmware/ConfirmSettings.tsx';
 import { bootloaderHardwareVersions } from '../firmware/bootloaderHardware.ts';
 import type { ReleaseImage } from '../workspace/model.ts';
 import { backupBlocked } from '../live/backup.ts';

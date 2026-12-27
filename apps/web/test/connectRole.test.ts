@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { accountIdentity } from '../src/live/account.ts';
-import { ConnectPanel } from '../src/live/ConnectPanel.ts';
+import { ConnectPanel } from '../src/live/ConnectPanel.tsx';
 import type { EntryState } from '../src/live/liveEntry.ts';
 import { all, byAttr, root, text } from './tree.ts';
 

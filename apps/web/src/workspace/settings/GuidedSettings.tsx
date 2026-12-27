@@ -1,13 +1,13 @@
 import { h, type ComponentChild } from 'preact';
 import { homingAxis, type SettingValue } from '@synthetos/schema';
-import { ContextHelp } from '../../shell/ContextHelp.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { dialectOf, draftStore, plainValue, settingsOf } from '../boardFacts.ts';
 import { machineAxes } from '../motion.ts';
 import { selectedMachine, type MachineProfile } from '../library.ts';
 import type { LiveView } from '../model.ts';
 import { editBlocked } from './editGate.ts';
 import { writableKey } from './pending.ts';
-import { SettingControl } from './SettingControl.ts';
+import { SettingControl } from './SettingControl.tsx';
 
 export const GUIDED_AXIS_FIELDS = [
   ['tn', 'Travel start'], ['tm', 'Travel end'],

@@ -6,12 +6,12 @@ import { Icon } from '../workspace/icons.ts';
 import { activeJob, type Job } from '../workspace/jobModel.ts';
 import { uiLevel } from '../workspace/jobWorkflow.ts';
 import { bedSizeText } from '../workspace/revisionWords.ts';
-import { FixtureThumb } from '../workspace/views/SetupView.ts';
+import { FixtureThumb } from '../workspace/views/SetupView.tsx';
 import { withProjects as act, projectStore } from './browserStore.ts';
 import { type Project } from './store.ts';
 import { applyImport, checkDrawing, JOB_ROLE_LABEL, scaled, skippedText, type ImportCheck, type Units } from './useInJob.ts';
 
-import { dateText, type ImportRequest } from './projectMedia.ts';
+import { dateText, type ImportRequest } from './projectMedia.tsx';
 export function DrawingImport({ request, onDone }: { readonly request: ImportRequest; readonly onDone: (text: string | null) => void }): ComponentChild {
   const { file, role } = request;
   const [check, setCheck] = useState<ImportCheck | null>(null);

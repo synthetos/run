@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { MachineProfile } from '../src/workspace/library.ts';
-import { mappingRows, rowDiff } from '../src/workspace/views/MachinesView.ts';
+import { mappingRows, rowDiff } from '../src/workspace/views/MachinesView.tsx';
 
 const profile: MachineProfile = {
   id: 'mill', name: 'Test mill', templateId: 'custom', drive: 'any', travel: { x: 100, y: 80, z: 40 },

@@ -4,7 +4,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { w35, w36, w44 } from '@synthetos/safety';
-import { signalText } from '../shell/signal.ts';
+import { signalText } from '../shell/signal.tsx';
 import { connected, type LiveView } from './model.ts';
 import type { Note } from './notes/notes.ts';
 

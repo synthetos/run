@@ -1,4 +1,4 @@
-import type { PreviewPanelProps } from '../../preview/PreviewPanel.ts';
+import type { PreviewPanelProps } from '../../preview/PreviewPanel.tsx';
 /**
  * The Job workspace: machine, stock, placement, checks and execution share
  * one preview and live session. The existing machine controls and execution
@@ -21,7 +21,7 @@ import type { JobCommand } from '../../machine-worker/jobRpc.ts';
 import { analysisDialect } from '../../preview/analysisDialect.ts';
 import { sceneColors, tokenReader } from '../../preview/colors.ts';
 import { playAllowedFor, playRapidOf } from '../../preview/playAllowed.ts';
-import { PreviewPanel, type LiveMarkerView, type PreviewParts } from '../../preview/PreviewPanel.ts';
+import { PreviewPanel, type LiveMarkerView, type PreviewParts } from '../../preview/PreviewPanel.tsx';
 import { jobScene, type JobScene } from '../../preview/sceneModel.ts';
 import { openSceneSettings, type ScenePart } from '../../preview/sceneSettings.ts';
 import { spinDirection } from '../../preview/spinDirection.ts';
@@ -37,8 +37,8 @@ import { useLiveWorkZero } from '../liveZero.ts';
 import { connected, type WorkspaceModel } from '../model.ts';
 import { useAutoZero } from '../useAutoZero.ts';
 import { type StopHooks } from './JobViews.ts';
-import { runLayout } from './run/layout.ts';
-import { PHASE_LABEL } from './run/steps.ts';
+import { runLayout } from './run/layout.tsx';
+import { PHASE_LABEL } from './run/steps.tsx';
 
 export interface RunViewProps {
   readonly model: WorkspaceModel | null;
@@ -67,12 +67,12 @@ export function RunView({ model, spawn, spawnCarve = null, marker, onView, onPau
 
 
 export { resetSpindleConfirm } from '../spindleConfirm.ts';
-export { ConnectNotice } from './run/connect.ts';
-export { JogSection } from './run/jog.ts';
-export { ZeroSection } from './run/offsets.ts';
-export { OverridesSection } from './run/overrides.ts';
-export { PositionPanel } from './run/position.ts';
-export { SpindleSection } from './run/spindle.ts';
+export { ConnectNotice } from './run/connect.tsx';
+export { JogSection } from './run/jog.tsx';
+export { ZeroSection } from './run/offsets.tsx';
+export { OverridesSection } from './run/overrides.tsx';
+export { PositionPanel } from './run/position.tsx';
+export { SpindleSection } from './run/spindle.tsx';
 
 function previewProps({ ui, spawn, spawnCarve, marker, tool, reportedLine, job, starve, sendJob, scene, snap, onView, model, stops }: { readonly ui: JobUi; readonly spawn: (() => WorkerLike) | null; readonly spawnCarve: (() => CarveWorkerLike) | null; readonly marker: ReadonlySignal<LiveMarkerView | null> | undefined; readonly tool: Vec3 | null; readonly reportedLine: number | null; readonly job: JobView | null; readonly starve: boolean; readonly sendJob: ((command: JobCommand) => Promise<string | null>) | undefined; readonly scene: JobScene | null; readonly snap: SessionSnapshot | null; readonly onView: (view: string) => void; readonly model: WorkspaceModel | null; readonly stops: StopHooks }): PreviewPanelProps {
   return {

@@ -11,7 +11,7 @@ import type { FlashView } from '../../../machine-worker/flashService.ts';
 import type { LiveActions } from '../../model.ts';
 import { belowStrip } from '../../ui.ts';
 import { w28 } from '@synthetos/safety';
-import { signalText } from '../../../shell/signal.ts';
+import { signalText } from '../../../shell/signal.tsx';
 
 /** The flash view whose expired wait the person closed: hidden until the next Connect (a new view id). */
 const closedFor = signal<number | null>(null);

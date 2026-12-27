@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { SignInGateView } from '../src/gate/SignInGate.ts';
-import { AccountMenuView } from '../src/workspace/AccountMenu.ts';
-import { Welcome } from '../src/wizard/steps/Welcome.ts';
+import { SignInGateView } from '../src/gate/SignInGate.tsx';
+import { AccountMenuView } from '../src/workspace/AccountMenu.tsx';
+import { Welcome } from '../src/wizard/steps/Welcome.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 import { librarySyncView, type SyncView } from '../src/workspace/cloud/librarySync.ts';

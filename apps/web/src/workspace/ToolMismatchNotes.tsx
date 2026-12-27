@@ -1,4 +1,4 @@
-import { DialogWrap } from './dialogs/DialogWrap.ts';
+import { DialogWrap } from './dialogs/DialogWrap.tsx';
 /**
  * The file-versus-tool-table note (tool-mismatch, 2026-11-10): "The file says T1 is a 6 mm end mill. Your tool
  * table's T1 is 3.175 mm." in Notes, under Needs you, with [Edit T1] and [Use the file's tool]. The second asks first,

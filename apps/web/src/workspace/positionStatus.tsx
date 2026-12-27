@@ -5,9 +5,9 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { w34 } from '@synthetos/safety';
-import { ContextHelp } from '../shell/ContextHelp.ts';
-import { signalText } from '../shell/signal.ts';
-import { HomingTag } from './positionTag.ts';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
+import { signalText } from '../shell/signal.tsx';
+import { HomingTag } from './positionTag.tsx';
 
 export interface PositionStatusProps {
   /** The active coordinate system as reported ("G54"), or null when not known. */

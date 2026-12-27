@@ -1,8 +1,8 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { DialogWrap } from '../dialogs/DialogWrap.ts';
+import { DialogWrap } from '../dialogs/DialogWrap.tsx';
 import { toolMaterialLabel as toolMaterialName } from '../tools/labels.ts';
-import { PurchaseLine, AddLink } from './PurchaseLinks.ts';
+import { PurchaseLine, AddLink } from './PurchaseLinks.tsx';
 import { Icon } from '../icons.ts';
 import { focusOnMount, TabBar, TabPane } from '../ui.ts';
 import { MATERIAL_FAMILIES, TOOL_MATERIALS, type BehaviourKind, type CoolantNeed, type HardnessScale, type SafetySeverity } from '@synthetos/library';

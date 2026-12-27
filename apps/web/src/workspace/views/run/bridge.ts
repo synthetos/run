@@ -1,6 +1,6 @@
 import { type ComponentChild } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { type PreviewParts } from '../../../preview/PreviewPanel.ts';
+import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../../fileBridge.ts';
 
 

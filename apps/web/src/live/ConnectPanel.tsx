@@ -7,9 +7,9 @@
 import { accountIdentity } from './account.ts';
 import { h, type ComponentChild } from 'preact';
 import type { AdvisoryCheck } from './advisoryGate.ts';
-import { ACCOUNT_TITLE } from './accountNotice.ts';
-import { ConnectRefusal } from './ConnectRefusal.ts';
-import { ConnectChecklist } from './ConnectChecklist.ts';
+import { ACCOUNT_TITLE } from './accountNotice.tsx';
+import { ConnectRefusal } from './ConnectRefusal.tsx';
+import { ConnectChecklist } from './ConnectChecklist.tsx';
 import type { EntryRefusal, EntryState } from './liveEntry.ts';
 
 export interface ConnectPanelProps {

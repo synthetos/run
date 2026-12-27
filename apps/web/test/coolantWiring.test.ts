@@ -7,10 +7,10 @@ import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import type { MachineProfile } from '@synthetos/library';
 import { all, root } from './tree.ts';
-import { CoolantWiring, CoolantWiringPanel } from '../src/workspace/views/board/CoolantWiring.ts';
+import { CoolantWiring, CoolantWiringPanel } from '../src/workspace/views/board/CoolantWiring.tsx';
 import { machineStore, selectedMachineStore } from '../src/workspace/library.ts';
 import { coolantPinRef, pinByRef } from '../src/workspace/boardFacts.ts';
-import { MachineCoolantField } from '../src/workspace/views/MachineCoolantField.ts';
+import { MachineCoolantField } from '../src/workspace/views/MachineCoolantField.tsx';
 
 const M: MachineProfile = { id: 'm-1', name: 'Bench', templateId: 'custom', drive: 'any', travel: { x: 300, y: 300, z: 80 }, spindle: '', createdAt: '2026-11-18T00:00:00.000Z' };
 afterEach(() => { machineStore.set([]); selectedMachineStore.set(null); });

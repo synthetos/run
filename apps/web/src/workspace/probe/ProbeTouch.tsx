@@ -7,8 +7,8 @@ import { h, type ComponentChild } from 'preact';
 import type { ProbeSnapshot } from '../../machine-worker/probeShared.ts';
 import { Icon } from '../icons.ts';
 import { focusOnMount } from '../ui.ts';
-import { InputReading } from './InputReading.ts';
-import { ProbeCard } from './ProbeCard.ts';
+import { InputReading } from './InputReading.tsx';
+import { ProbeCard } from './ProbeCard.tsx';
 
 export interface ProbeTouchProps {
   readonly input: ProbeSnapshot['input'];
