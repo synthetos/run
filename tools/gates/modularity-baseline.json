@@ -285,13 +285,6 @@
     "apps/web/src/workspace/views/JobStatusCard.ts": {
       "complexity $/FunctionDeclaration:JobStatus#1": 48
     },
-    "apps/web/src/workspace/views/MachinesView.ts": {
-      "complexity $/FunctionDeclaration:MyMachine#1": 18,
-      "complexity $/FunctionDeclaration:TinygMapping#1": 24,
-      "complexity $/FunctionDeclaration:mappingRows#1": 18,
-      "max-lines-per-function $/FunctionDeclaration:MachinesView#1": 103,
-      "max-lines-per-function $/FunctionDeclaration:TinygMapping#1": 136
-    },
     "apps/web/src/workspace/views/PlacePanel.ts": {
       "complexity $/FunctionDeclaration:PlacePanel#1": 21
     },
