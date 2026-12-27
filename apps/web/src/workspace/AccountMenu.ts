@@ -7,6 +7,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from './icons.ts';
+import { ManageSessions } from '../live/ManageSessions.ts';
 import { accountState, SIGN_OUT_WHILE_LIVE, signInHref, signOut, type AccountState } from '../live/account.ts';
 import { openReport } from '../report/state.ts';
 import { liveNow } from './liveNow.ts';
@@ -88,6 +89,7 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
           { class: 'account-menu', id: 'account-menu', role: 'menu' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), h('small', null, summary.note))),
           syncRow(summary.sync),
+          p.state.status === 'signed-in' ? h(ManageSessions, { live: p.live, menu: true }) : null,
           entry(p),
           h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'report-problem', onClick: p.onReport }, Icon('flag', 15), 'Report a problem'),
           p.state.message === null ? null : h('p', { class: 'menu-foot', role: 'alert' }, p.state.message),

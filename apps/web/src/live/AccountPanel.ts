@@ -9,6 +9,7 @@
  * Pause, Stop job and the other stop controls never depend on any of this (D1).
  */
 import { h, type ComponentChild } from 'preact';
+import { ManageSessions } from './ManageSessions.ts';
 import { SIGN_OUT_WHILE_LIVE, signInHref, type AccountState } from './account.ts';
 
 export interface AccountPanelProps {
@@ -30,6 +31,7 @@ export function AccountPanel({ state, live, onSignOut }: AccountPanelProps): Com
   else if (state.status === 'signed-in') {
     body = [
       h('p', { 'data-account': 'signed-in' }, 'Signed in as ', h('strong', null, h('bdi', null, state.display ?? 'your Synthetos account')), '.'),
+      h(ManageSessions, { live }),
       h(
         'button',
         { type: 'button', class: 'small', 'data-action': 'sign-out', disabled: live, title: live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: onSignOut },
