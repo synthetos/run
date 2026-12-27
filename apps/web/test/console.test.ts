@@ -78,7 +78,9 @@ describe('translate: what is typed becomes JSON', () => {
     expect(t('$sr')).toMatchObject({ kind: 'read', token: 'sr', wire: '{"sr":null}' });
     expect(t('$sys')).toMatchObject({ kind: 'read', token: 'sys' });
   });
+});
 
+describe('Console translation limits and refusals', () => {
   it('the realtime characters are refused and point at Pause and Stop job', () => {
     for (const rt of ['!', '~', '%', '^X', '^x', '\u0018', '!!', 'ctrl-x']) expect(t(rt), JSON.stringify(rt)).toEqual({ kind: 'refused', reason: REALTIME_REFUSED });
     expect(REALTIME_REFUSED).toContain('Pause and Stop job');

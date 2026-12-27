@@ -171,9 +171,6 @@
     "apps/web/src/workspace/views/tools/ToolModal.ts": {
       "complexity $/FunctionDeclaration:ToolModal#1": 23
     },
-    "apps/web/test/console.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('translate: what is typed becomes JSON')[1]#1": 86
-    },
     "apps/web/test/frameBudget.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('FrameBudget')[1]#1": 81
     },
