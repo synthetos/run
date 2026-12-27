@@ -87,6 +87,20 @@ async function checkGithubSharing(dialog: Locator): Promise<void> {
   await dialog.locator('[data-report="scope-omit"]').click();
   expect(await issueBody()).not.toContain('mounting-plate.nc');
   await dialog.locator('[data-report="scope-excerpt"]').click();
+  const page = dialog.page();
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog.locator('.report-write')).toHaveCSS('overflow-y', 'auto');
+  const rows = await dialog.locator('.report-write > *').evaluateAll(children => children.map(child => {
+    const { top, bottom } = child.getBoundingClientRect();
+    return { top, bottom: Math.max(bottom, top + child.scrollHeight) };
+  }));
+  expect(rows).toHaveLength(2);
+  expect(rows[0]!.bottom).toBeLessThanOrEqual(rows[1]!.top);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
+  for (const action of ['[data-action="report-back"]', '[data-action="report-copy"]', '[data-report="open"]'])
+    await expect(dialog.locator(action)).toBeInViewport({ ratio: 1 });
+  if (size) await page.setViewportSize(size);
 }
 
 test('a fault notice opens the report: triage, redacted preview, the G-code consent, and an allowlisted issue link', async ({ page }) => {
