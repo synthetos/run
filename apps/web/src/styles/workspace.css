@@ -905,7 +905,8 @@ body { background-image: none; }
 .account { position: relative; }
 .account .avatar svg { width: 16px; height: 16px; }
 .account-menu { top: 46px; right: 0; }
-.account-menu.below-strip {
+/* An observer can send stops even when another tab owns the machine. */
+.app:has(.statebar [data-machine-control="stop"]:enabled) #account-menu {
   position: fixed;
   top: var(--strip-bottom, 142px);
   right: 6px;

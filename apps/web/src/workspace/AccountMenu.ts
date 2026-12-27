@@ -115,7 +115,7 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
     p.open
       ? h(
           'div',
-          { class: p.live ? 'account-menu below-strip' : 'account-menu', ref: p.live ? belowStrip : null, id: 'account-menu', role: 'group', 'aria-label': 'Account' },
+          { class: 'account-menu', ref: belowStrip, id: 'account-menu', role: 'group', 'aria-label': 'Account' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), summary.label && summary.note ? h('small', null, summary.note) : null)),
           syncRow(summary),
           p.state.status === 'signed-in' ? h(PendingNames, null) : null,
