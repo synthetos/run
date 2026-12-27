@@ -825,9 +825,6 @@
     "tools/backups/worker-config.mjs": {
       "complexity $/FunctionDeclaration:workerConfig#1": 16
     },
-    "tools/e2e/specs/open-mock-port.fake-serial.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:test('a subscribed port receives the session snapshots, at most 20 per second')[1]#1/ArrowFunctionExpression:worker.evaluate()[0]#1/ArrowFunctionExpression:Promise()[0]#1/ArrowFunctionExpression:setTimeout()[0]#1": 4
-    },
     "tools/e2e/specs/tool-library.e2e.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:test()[1]#3": 120
     },
