@@ -253,9 +253,6 @@
     "packages/advisor/src/analysis/operations.ts": {
       "complexity $/FunctionDeclaration:operations#1": 18
     },
-    "packages/advisor/src/analysis/report.ts": {
-      "complexity $/FunctionDeclaration:analyzeProgram#1": 25
-    },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:check#1": 5,
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
