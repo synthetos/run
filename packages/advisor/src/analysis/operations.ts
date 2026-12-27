@@ -43,21 +43,25 @@ export function operations(t: ProgramTape, headings: readonly OperationHeading[]
     if (op !== current) op.spans.push({ fromLine: line, toLine: line });
     current = op;
     (op.spans[op.spans.length - 1] as { toLine: number }).toLine = line;
-    const kind = regimeKind(t, e);
-    const feed = known(t.feed[e]);
-    const s = feedSeconds(t, e);
-    const mm = t.lengthMm[e] as number;
-    op.toLine = line;
-    op.feedMm += mm;
-    op.seconds = op.seconds === null || s === null ? null : op.seconds + s;
-    const rk = `${kind}\u0000${feed ?? ''}`;
-    const r = op.regimes.get(rk);
-    if (r === undefined) op.regimes.set(rk, { kind, feed, spindle: known(t.spindle[e]), moves: 1, mm, seconds: s, firstLine: line, firstSent: t.sent[e] as number });
-    else {
-      r.moves++;
-      r.mm += mm;
-      r.seconds = r.seconds === null || s === null ? null : r.seconds + s;
-    }
+    addFeedMove(op, t, e, line);
   }
   return [...byKey.values()].map((o) => ({ id: o.id, name: o.name, tool: o.tool, fromLine: o.fromLine, toLine: o.toLine, spans: o.spans, feedMm: o.feedMm, seconds: o.seconds, regimes: [...o.regimes.values()] }));
+}
+
+function addFeedMove(op: Building, t: ProgramTape, e: number, line: number): void {
+  const kind = regimeKind(t, e);
+  const feed = known(t.feed[e]);
+  const s = feedSeconds(t, e);
+  const mm = t.lengthMm[e] as number;
+  op.toLine = line;
+  op.feedMm += mm;
+  op.seconds = op.seconds === null || s === null ? null : op.seconds + s;
+  const rk = `${kind}\u0000${feed ?? ''}`;
+  const r = op.regimes.get(rk);
+  if (r === undefined) op.regimes.set(rk, { kind, feed, spindle: known(t.spindle[e]), moves: 1, mm, seconds: s, firstLine: line, firstSent: t.sent[e] as number });
+  else {
+    r.moves++;
+    r.mm += mm;
+    r.seconds = r.seconds === null || s === null ? null : r.seconds + s;
+  }
 }

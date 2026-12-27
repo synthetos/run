@@ -250,9 +250,6 @@
       "max-params $/FunctionDeclaration:close#1": 6,
       "max-params $/FunctionDeclaration:runsOf#1": 6
     },
-    "packages/advisor/src/analysis/operations.ts": {
-      "complexity $/FunctionDeclaration:operations#1": 18
-    },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:check#1": 5,
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
