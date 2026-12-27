@@ -1,9 +1,6 @@
 {
   "format": 1,
   "files": {
-    "apps/cli/src/bench/args.ts": {
-      "complexity $/FunctionDeclaration:parseBenchArgs#1": 16
-    },
     "apps/cli/test/bench-lock.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe.skipIf(PYTHON === undefined)('P1-08 bench runner and the EN-HIL board lock (real flock)')[1]#1": 117
     },
