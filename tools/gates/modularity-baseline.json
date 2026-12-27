@@ -711,10 +711,6 @@
     "packages/testkit/src/mockSerialPort.ts": {
       "max-methods $/ClassDeclaration:MockSerialPort#1": 16
     },
-    "packages/testkit/src/replay.ts": {
-      "complexity $/FunctionDeclaration:recordingFromJsonl#1": 17,
-      "max-classes-per-file $file": 3
-    },
     "packages/testkit/test/citations.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('citations')[1]#1/ArrowFunctionExpression:it('keep vendor pins unchanged and identify the separate 450.04 research source')[1]#1/ArrowFunctionExpression:BEHAVIOURS.flatMap()[0]#1/ArrowFunctionExpression:b.cites.map()[0]#1": 4
     },
