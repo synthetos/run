@@ -6,7 +6,7 @@ import { readCache, saveCache } from './cloudCache.ts';
 import { LIBRARY_NAMES } from './libraryRecords.ts';
 import { type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: a machine or project this browser holds that the account does not is listed (spec §5.5). */
-export interface SyncView { mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
+export interface SyncView { unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
 export const librarySyncActions = { dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
@@ -36,6 +36,8 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const cache = readCache(options.storage, options.subject);
   const bindings = LIBRARY_NAMES.map(name => storedBinding(name)).filter(b => b !== undefined);
   let stopped = false;
+  let offline = false;
+  const pendingNotice = () => cache.pending.length ? 'Account sync is unavailable. Pending account edits remain in this browser.' : null;
   const update = (patch: Partial<SyncView>) => { if (!stopped) librarySyncView.value = { ...librarySyncView.peek(), ...patch }; };
   const persist = () => !stopped && saveCache(options.storage, options.subject, cache);
   const notice = (message: string) => update({ notice: message });
@@ -47,17 +49,24 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
     if (value === 'quota') notice('Your account storage is full. These changes stayed in this browser. Free up space and try again.');
   };
   const show = () => { if (stopped) return; if (queueSeedCleanup(cache)) persist(); showBindings(bindings, cache); projects?.show(); setup.show(); };
-  const change = () => { if (stopped) return; status(librarySyncView.peek().status === 'quota' ? 'quota' : 'saving'); show(); wake(); };
+  const change = () => {
+    if (stopped) return;
+    if (offline) { update({ notice: pendingNotice() }); return; }
+    status(librarySyncView.peek().status === 'quota' ? 'quota' : 'saving'); show(); wake();
+  };
   const projects = options.projects === undefined ? undefined : startProjectSync({ subject: options.subject, context: options.projects, cache, allowed: options.allowed, persist, change, notice });
   // The setup wizard's record (setupSync.ts): shown with the rest; the runner's change means the account was read.
   const setup = connectSetup(cache, { persist, change });
-  const detach = () => { for (const b of bindings) b.disconnect(); projects?.stop(); setup.stop(); };
+  const detach = () => { for (const b of bindings) b.disconnect(); setup.stop(); };
   const runner = syncRunner({ ...options, cache, hooks: { persist, change: () => { show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
-    ...(projects ? { cleanup: projects.cleanup } : {}), unavailable() {
-      stopped = true; detach(); librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: cache.pending.length ? 'Account sync is unavailable. Pending account edits remain in this browser.' : null, remaining: [] };
+    ...(projects ? { cleanup: projects.cleanup } : {}), unavailable(code) {
+      offline = true;
+      detach();
+      projects?.fallback();
+      librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: pendingNotice(), remaining: [], unavailable: code };
     },
   });
-  function wake(): void { if (stopped) return; projects?.wake(); if (!['quota', 'refused'].includes(librarySyncView.peek().status)) runner.wake(); }
+  function wake(): void { if (stopped || offline) return; projects?.wake(); if (!['quota', 'refused'].includes(librarySyncView.peek().status)) runner.wake(); }
   librarySyncView.value = { mode: 'account', status: cache.pending.length ? 'saving' : 'saved', display: options.display, notice: null, remaining: [], browserOnly: browserOnly() };
   const machines = machinesBinding?.local();
   if (Array.isArray(machines)) for (const machine of machines) { const issue = refusal('machine', machine); if (issue !== null) notice(issue); }
@@ -65,7 +74,15 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   if (queueSeedCleanup(cache)) persist();
   show();
   librarySyncActions.dismiss = () => update({ notice: null, remaining: [] });
-  librarySyncActions.retry = () => { update({ status: 'saving' }); wake(); };
+  librarySyncActions.retry = () => { if (offline) return; update({ status: 'saving' }); wake(); };
   wake();
-  return { wake, stop() { if (stopped) return; stopped = true; runner.stop(); detach(); librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: null, remaining: [] }; } };
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    runner.stop();
+    if (!offline) detach();
+    projects?.stop();
+    librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: null, remaining: [] };
+  }
+  return { wake, stop };
 }

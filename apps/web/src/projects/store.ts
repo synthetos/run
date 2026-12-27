@@ -73,11 +73,36 @@ export interface ProjectDeps {
 
 export type AddResult = { readonly added: readonly string[]; readonly refused: readonly string[] };
 
+function serialChanges() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    run<T>(fn: () => Promise<T>): Promise<T> {
+      const run = tail.then(fn, fn);
+      tail = run.catch(() => undefined);
+      return run;
+    },
+    /** Include writes queued while an earlier file is still being read. */
+    async whenIdle(done: () => void): Promise<void> {
+      let current;
+      do {
+        current = tail;
+        await current;
+      } while (current !== tail);
+      done();
+    },
+  };
+}
+
 export class ProjectStore extends ProjectDraftStore {
   readonly #deps: ProjectDeps;
   #projects: Project[] = [];
   /** Every change runs after the one before, each from the stored record as it is then: no lost updates. */
-  #queue: Promise<unknown> = Promise.resolve();
+  readonly #changes = serialChanges();
+  readonly #serial = this.#changes.run;
+
+  whenIdle(done: () => void): Promise<void> {
+    return this.#changes.whenIdle(done);
+  }
 
   constructor(deps: ProjectDeps) {
     super(deps.records);
@@ -108,12 +133,6 @@ export class ProjectStore extends ProjectDraftStore {
       }
       this.#projects = found;
     });
-  }
-
-  #serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.#queue.then(fn, fn);
-    this.#queue = run.catch(() => undefined);
-    return run;
   }
 
   async #save(p: Project): Promise<Project> {
