@@ -181,6 +181,11 @@ for (const theme of ['light', 'dark'] as const) {
     const before = await page.evaluate(() => localStorage.getItem('run.ws.tools.v2'));
     await modal.locator('[data-action="cutting-row-add"]').click();
     await modal.locator('[data-cutting-field="material"]').selectOption('builtin.mdf');
+    for (const invalid of ['0', '1e309']) {
+      await modal.locator('[data-cutting-field="fz"]').fill(invalid);
+      await expect(modal.locator('[data-action="cutting-row-apply"]')).toBeDisabled();
+      expect(await page.evaluate(() => localStorage.getItem('run.ws.tools.v2'))).toBe(before);
+    }
     await modal.locator('[data-cutting-field="fz"]').fill('-1');
     await expect(modal.locator('[role="alert"]')).toContainText('positive');
     await expect(modal.locator('[data-action="cutting-row-apply"]')).toBeDisabled();
