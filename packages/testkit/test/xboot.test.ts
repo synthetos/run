@@ -92,29 +92,7 @@ describe('the fake xboot: entry windows and the watchdog', () => {
 });
 
 describe('the fake xboot: every command, as the source answers it', () => {
-  it('answers the identification and info commands', async () => {
-    const { clock, client } = rig({ start: 'bootloader' });
-    await drive(clock, client.enter(2000));
-    expect(await drive(clock, client.identify())).toEqual({ programId: 'XBoot++', version: '17', signature: '1E 97 44', blockSize: 512 });
-    const r = async (bytes: number[], n: number) => {
-      const rr = rig({ start: 'bootloader' });
-      await drive(rr.clock, rr.client.enter(2000));
-      rr.endpoint.hostWrite(Uint8Array.from(bytes));
-      return [...(await drive(rr.clock, rr.link.read(n, 500)))];
-    };
-    expect(await r([0x70], 1)).toEqual([0x53]); // p
-    expect(await r([0x74], 2)).toEqual([123, 0]); // t
-    expect(await r([0x50], 1)).toEqual([0x0d]); // P
-    expect(await r([0x4c], 1)).toEqual([0x0d]); // L
-    expect(await r([0x78, 0x01], 1)).toEqual([0x0d]); // x
-    expect(await r([0x72], 1)).toEqual([0xff]); // r
-    expect(await r([0x46], 1)).toEqual([0xff]); // F
-    expect(await r([0x7a], 1)).toEqual([0x3f]); // unknown
-    expect(await r([0x68, 0x5a], 1)).toEqual([0x3f]); // h, unknown section
-    expect(await r([0x1b, 0x61], 1)).toEqual([0x59]); // ESC: no reply; a: Y
-    expect(await r([0x41, 0x00, 0x10, 0x52], 3)).toEqual([0x0d, 0x94, 0x0c]); // A then R: a program word, high byte first
-    expect(await r([0x41, 0x00, 0x00, 0x64], 2)).toEqual([0x0d, 0x7b]); // A then d: the EEPROM's first byte ('{')
-  });
+  it('answers the identification and info commands', identificationCommands);
 
   it('reads flash and EEPROM in blocks, with the CRC of each section', async () => {
     const { clock, board, client } = rig({ start: 'bootloader' });
@@ -186,35 +164,7 @@ describe('the fake xboot: every command, as the source answers it', () => {
 });
 
 describe('the flash run against the fake xboot', () => {
-  it('updates the board: backups first, stub page 0, pages N..1, verify, real page 0, CRC, exit; the new build starts; never `e`', async () => {
-    const r = rig();
-    const before = r.board.memory.slice(0, 0x30000);
-    sendLine(r.endpoint, '{"boot":1}');
-    r.clock.advance(50);
-    let saved: { eeprom: Uint8Array; flash: Uint8Array } | null = null;
-    let writesWhenSaved = -1;
-    const { outcome, progress } = await flash(r, 'update', {
-      backupsReady: (b) => {
-        saved = b;
-        writesWhenSaved = r.board.xboot.pageWrites.length;
-        return Promise.resolve();
-      },
-    });
-    expect(outcome.ok ? 'ok' : `${outcome.code}: ${outcome.message}`).toBe('ok');
-    expect(writesWhenSaved).toBe(0);
-    expect((saved as unknown as { flash: Uint8Array }).flash).toEqual(before);
-    expect(r.board.xboot.pageWrites[0]).toBe(0);
-    expect(r.board.xboot.pageWrites.at(-1)).toBe(0);
-    expect(r.board.xboot.pageWrites[1]).toBe(0x2fe00);
-    expect(r.board.xboot.commands).not.toContain(0x65);
-    expect(r.board.xboot.eraseCount).toBe(0);
-    expect(r.board.xboot.lockWrites).toBe(0);
-    expect(r.board.memory.subarray(0, 0x30000)).toEqual(simImage('update'));
-    expect(progress.map((p) => p.phase).filter((p, i, a) => a.indexOf(p) === i)).toEqual(['enter', 'identify', 'backup', 'saving', 'write', 'verify', 'final', 'crc', 'exit', 'done']);
-    r.clock.advance(200);
-    expect(r.board.state).toBe('app');
-    expect(r.board.build?.fb).toBe(450.02);
-  });
+  it('updates the board: backups first, stub page 0, pages N..1, verify, real page 0, CRC, exit; the new build starts; never `e`', boardUpdate);
 
   it('a dropped byte during a page write: the reply times out, the run resyncs through the watchdog and finishes', async () => {
     const r = rig({ start: 'bootloader', faults: { dropRx: [3000] } });
@@ -267,50 +217,9 @@ describe('the flash run against the fake xboot', () => {
     expect(r.board.state).toBe('app');
   });
 
-  it('an interrupted write (USB pulled mid-flash) leaves no application; after a replug, ESC in the 4.8 s window recovers it', async () => {
-    const r = rig({ start: 'bootloader' });
-    const image = plan('update');
-    let pulled = false;
-    const outcome = await drive(
-      r.clock,
-      runFlash(
-        r.client,
-        planFlash(image, null),
-        {
-          onProgress: (p) => {
-            if (p.phase === 'write' && p.done === 30 && !pulled) {
-              pulled = true;
-              r.endpoint.disconnect('USB pulled');
-            }
-          },
-          backupsReady: () => Promise.resolve(),
-        },
-        { entryMs: 5000 },
-      ),
-    );
-    expect(outcome).toMatchObject({ ok: false, code: 'closed', wrote: true });
-    r.clock.advance(30_000);
-    expect(r.board.state).toBe('bootloader');
-    expect(r.board.build).toBeNull();
-    // Unplug and plug back in: the link returns, the board power-cycles into the short window.
-    r.endpoint.reconnect();
-    r.board.powerCycle();
-    const link = new SimByteLink(r.endpoint, r.clock);
-    const client = new XbootClient(link, r.clock, X192A3);
-    const ticks: number[] = [];
-    await drive(r.clock, recoverEntry(client, () => r.clock.now(), 10_000, (s) => ticks.push(s), (ms) => new Promise((res) => r.clock.setTimeout(res, ms))));
-    expect(ticks[0]).toBe(10);
-    const again = await drive(r.clock, runFlash(client, planFlash(image, null), { onProgress: () => undefined, backupsReady: () => Promise.resolve() }, { entryMs: 5000 }));
-    expect(again.ok).toBe(true);
-    r.clock.advance(200);
-    expect(r.board.build?.fb).toBe(450.02);
-  });
+  it('an interrupted write (USB pulled mid-flash) leaves no application; after a replug, ESC in the 4.8 s window recovers it', interruptedWrite);
 
-  it('recovery gives up after its deadline when nothing answers', async () => {
-    const r = rig();
-    const silent = new XbootClient(r.link, r.clock, X192A3);
-    await expect(drive(r.clock, recoverEntry(silent, () => r.clock.now(), 3000, () => undefined, (ms) => new Promise((res) => r.clock.setTimeout(res, ms))))).rejects.toMatchObject({ code: 'no-entry' });
-  });
+  it('recovery gives up after its deadline when nothing answers', recoveryDeadline);
 
   it('backups not saved: nothing is written and no exit is sent', async () => {
     const r = rig({ start: 'bootloader' });
@@ -329,18 +238,119 @@ describe('the flash run against the fake xboot', () => {
     expect(r.board.xboot.pageWrites).toEqual([]);
   });
 
-  it('a firmware with a new EEPROM layout loads its defaults on first boot; the same layout keeps the settings', async () => {
-    const eeprom = {};
-    const r = rig({ eeprom, start: 'app' });
-    r.clock.advance(10);
-    sendLine(r.endpoint, '{"st":1}');
-    r.clock.advance(100);
-    expect((eeprom as Record<string, number>)['st']).toBe(1);
-    sendLine(r.endpoint, '{"boot":1}');
-    r.clock.advance(50);
-    expect((await flash(r, 'newLayout')).outcome.ok).toBe(true);
-    r.clock.advance(500);
-    expect(r.board.build?.layout).toBe(10003);
-    expect((eeprom as Record<string, number>)['st']).not.toBe(1);
-  });
+  it('a firmware with a new EEPROM layout loads its defaults on first boot; the same layout keeps the settings', layoutMigration);
 });
+
+async function identificationCommands(): Promise<void> {
+  const { clock, client } = rig({ start: 'bootloader' });
+  await drive(clock, client.enter(2000));
+  expect(await drive(clock, client.identify())).toEqual({ programId: 'XBoot++', version: '17', signature: '1E 97 44', blockSize: 512 });
+  const r = async (bytes: number[], n: number) => {
+    const rr = rig({ start: 'bootloader' });
+    await drive(rr.clock, rr.client.enter(2000));
+    rr.endpoint.hostWrite(Uint8Array.from(bytes));
+    return [...(await drive(rr.clock, rr.link.read(n, 500)))];
+  };
+  expect(await r([0x70], 1)).toEqual([0x53]); // p
+  expect(await r([0x74], 2)).toEqual([123, 0]); // t
+  expect(await r([0x50], 1)).toEqual([0x0d]); // P
+  expect(await r([0x4c], 1)).toEqual([0x0d]); // L
+  expect(await r([0x78, 0x01], 1)).toEqual([0x0d]); // x
+  expect(await r([0x72], 1)).toEqual([0xff]); // r
+  expect(await r([0x46], 1)).toEqual([0xff]); // F
+  expect(await r([0x7a], 1)).toEqual([0x3f]); // unknown
+  expect(await r([0x68, 0x5a], 1)).toEqual([0x3f]); // h, unknown section
+  expect(await r([0x1b, 0x61], 1)).toEqual([0x59]); // ESC: no reply; a: Y
+  expect(await r([0x41, 0x00, 0x10, 0x52], 3)).toEqual([0x0d, 0x94, 0x0c]); // A then R: a program word, high byte first
+  expect(await r([0x41, 0x00, 0x00, 0x64], 2)).toEqual([0x0d, 0x7b]); // A then d: the EEPROM's first byte ('{')
+}
+
+async function boardUpdate(): Promise<void> {
+  const r = rig();
+  const before = r.board.memory.slice(0, 0x30000);
+  sendLine(r.endpoint, '{"boot":1}');
+  r.clock.advance(50);
+  let saved: { eeprom: Uint8Array; flash: Uint8Array } | null = null;
+  let writesWhenSaved = -1;
+  const { outcome, progress } = await flash(r, 'update', {
+    backupsReady: (b) => {
+      saved = b;
+      writesWhenSaved = r.board.xboot.pageWrites.length;
+      return Promise.resolve();
+    },
+  });
+  expect(outcome.ok ? 'ok' : `${outcome.code}: ${outcome.message}`).toBe('ok');
+  expect(writesWhenSaved).toBe(0);
+  expect((saved as unknown as { flash: Uint8Array }).flash).toEqual(before);
+  expect(r.board.xboot.pageWrites[0]).toBe(0);
+  expect(r.board.xboot.pageWrites.at(-1)).toBe(0);
+  expect(r.board.xboot.pageWrites[1]).toBe(0x2fe00);
+  expect(r.board.xboot.commands).not.toContain(0x65);
+  expect(r.board.xboot.eraseCount).toBe(0);
+  expect(r.board.xboot.lockWrites).toBe(0);
+  expect(r.board.memory.subarray(0, 0x30000)).toEqual(simImage('update'));
+  expect(progress.map((p) => p.phase).filter((p, i, a) => a.indexOf(p) === i)).toEqual(['enter', 'identify', 'backup', 'saving', 'write', 'verify', 'final', 'crc', 'exit', 'done']);
+  r.clock.advance(200);
+  expect(r.board.state).toBe('app');
+  expect(r.board.build?.fb).toBe(450.02);
+}
+
+async function interruptedWrite(): Promise<void> {
+  const r = rig({ start: 'bootloader' });
+  const image = plan('update');
+  let pulled = false;
+  const outcome = await drive(
+    r.clock,
+    runFlash(
+      r.client,
+      planFlash(image, null),
+      {
+        onProgress: (p) => {
+          if (p.phase === 'write' && p.done === 30 && !pulled) {
+            pulled = true;
+            r.endpoint.disconnect('USB pulled');
+          }
+        },
+        backupsReady: () => Promise.resolve(),
+      },
+      { entryMs: 5000 },
+    ),
+  );
+  expect(outcome).toMatchObject({ ok: false, code: 'closed', wrote: true });
+  r.clock.advance(30_000);
+  expect(r.board.state).toBe('bootloader');
+  expect(r.board.build).toBeNull();
+  // Unplug and plug back in: the link returns, the board power-cycles into the short window.
+  r.endpoint.reconnect();
+  r.board.powerCycle();
+  const link = new SimByteLink(r.endpoint, r.clock);
+  const client = new XbootClient(link, r.clock, X192A3);
+  const ticks: number[] = [];
+  await drive(r.clock, recoverEntry(client, () => r.clock.now(), 10_000, (s) => ticks.push(s), (ms) => new Promise((res) => r.clock.setTimeout(res, ms))));
+  expect(ticks[0]).toBe(10);
+  const again = await drive(r.clock, runFlash(client, planFlash(image, null), { onProgress: () => undefined, backupsReady: () => Promise.resolve() }, { entryMs: 5000 }));
+  expect(again.ok).toBe(true);
+  r.clock.advance(200);
+  expect(r.board.build?.fb).toBe(450.02);
+}
+
+async function recoveryDeadline(): Promise<void> {
+  const r = rig();
+  const silent = new XbootClient(r.link, r.clock, X192A3);
+  await expect(drive(r.clock, recoverEntry(silent, () => r.clock.now(), 3000, () => undefined, (ms) => new Promise((res) => r.clock.setTimeout(res, ms))))).rejects.toMatchObject({ code: 'no-entry' });
+}
+
+async function layoutMigration(): Promise<void> {
+  const eeprom = {};
+  const r = rig({ eeprom, start: 'app' });
+  r.clock.advance(10);
+  sendLine(r.endpoint, '{"st":1}');
+  r.clock.advance(100);
+  expect((eeprom as Record<string, number>)['st']).toBe(1);
+  sendLine(r.endpoint, '{"boot":1}');
+  r.clock.advance(50);
+  expect((await flash(r, 'newLayout')).outcome.ok).toBe(true);
+  r.clock.advance(500);
+  expect(r.board.build?.layout).toBe(10003);
+  expect((eeprom as Record<string, number>)['st']).not.toBe(1);
+}

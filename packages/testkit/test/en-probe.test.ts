@@ -191,76 +191,80 @@ describe('G38.2 cycle', () => {
     }
   });
 
-  it('[EN-PROBE-CYCLE] a soft limit is ALARM 220 with no report; ^D is ALARM 207 with no report; a limit input is 203; Pause ends the probe in 250; ~ does not resume', () => {
-    // Soft limit: homed Z, sl=1, the target below Z travel min.
-    const soft = probeSim({ eeprom: { sl: 1, ztn: 0, ztm: 75 } });
-    send(soft, 'G28.3 Z0');
-    const sl = send(soft, 'G91 G38.2 Z-5 F100', 1000);
-    expect(exceptions(sl).map((e) => e.st)).toEqual([220]);
-    expect(prbLines(sl)).toEqual([]);
-    expect(soft.device.snapshot().position[2]).toBe(0);
+  it('[EN-PROBE-CYCLE] a soft limit is ALARM 220 with no report; ^D is ALARM 207 with no report; a limit input is 203; Pause ends the probe in 250; ~ does not resume', probeInterruptions);
 
-    const kill = probeSim();
-    kill.device.setProbePlate(-10);
-    send(kill, 'G91 G38.2 Z-5 F60', 500);
-    kill.host.send('\x04');
-    kill.clock.advance(1000);
-    const k = kill.host.lines();
-    expect(exceptions(k).map((e) => e.st)).toEqual([207]);
-    expect(prbLines(k)).toEqual([]);
-    expect(kill.device.snapshot().stat).toBe(2);
-    expect(kill.device.snapshot().position[2]).toBeGreaterThan(-1);
-
-    const limit = probeSim();
-    send(limit, 'G91 G38.2 Z-5 F60', 500);
-    limit.device.injectLimitSwitch(6);
-    limit.clock.advance(1000);
-    expect(exceptions(limit.host.lines()).map((e) => e.st)).toEqual([203]);
-    expect(prbLines(limit.host.lines())).toEqual([]);
-
-    const pause = probeSim();
-    send(pause, 'G91 G38.2 Z-5 F60', 500);
-    pause.host.send('!');
-    pause.clock.advance(1000);
-    pause.host.send('~');
-    pause.clock.advance(1000);
-    const p = pause.host.lines();
-    expect(prbLines(p).map((x) => x.e)).toEqual([0]);
-    expect(exceptions(p).map((e) => e.st)).toEqual([250]);
-    const z = pause.device.snapshot().position[2] as number;
-    expect(z).toBeGreaterThan(-1);
-    pause.clock.advance(2000);
-    expect(pause.device.snapshot().position[2]).toBe(z);
-
-    // A GET is answered while the probe runs (control lines are read first); the next G-code waits for the cycle.
-    const busy = probeSim();
-    busy.device.setProbePlate(-1);
-    busy.host.sendLine('G91 G38.2 Z-5 F60');
-    busy.host.sendLine('{"in5":null}');
-    busy.host.sendLine('G90');
-    busy.clock.advance(300);
-    const early = replies(busy.host.lines());
-    expect(early.some((r) => 'in5' in r.r)).toBe(true);
-    expect(early).toHaveLength(2);
-    busy.clock.advance(3000);
-    expect(replies(busy.host.lines())).toHaveLength(3);
-  });
-
-  it('[EN-PROBE-CYCLE] a reset during the cycle ends it; a new probe after a clear works', () => {
-    const sim = probeSim();
-    sim.device.setProbePlate(-10);
-    send(sim, 'G91 G38.2 Z-1 F200', 2000);
-    expect(exceptions(sim.host.lines()).map((e) => e.st)).toEqual([250]);
-    send(sim, '{"clear":null}', 500);
-    sim.device.setProbePlate(-1.5);
-    const lines = send(sim, 'G91 G38.2 Z-5 F100', 3000);
-    expect(prbLines(lines).map((p) => p.e)).toEqual([1]);
-    expect(prbLines(sim.host.lines()).map((p) => p.e)).toEqual([0, 1]);
-    const reset = probeSim();
-    send(reset, 'G91 G38.2 Z-5 F60', 300);
-    reset.device.resetBoard();
-    reset.clock.advance(3000);
-    expect(reset.device.snapshot().stat).toBe(1);
-    expect(prbLines(reset.host.lines())).toEqual([]);
-  });
+  it('[EN-PROBE-CYCLE] a reset during the cycle ends it; a new probe after a clear works', probeReset);
 });
+
+function probeInterruptions(): void {
+  // Soft limit: homed Z, sl=1, the target below Z travel min.
+  const soft = probeSim({ eeprom: { sl: 1, ztn: 0, ztm: 75 } });
+  send(soft, 'G28.3 Z0');
+  const sl = send(soft, 'G91 G38.2 Z-5 F100', 1000);
+  expect(exceptions(sl).map((e) => e.st)).toEqual([220]);
+  expect(prbLines(sl)).toEqual([]);
+  expect(soft.device.snapshot().position[2]).toBe(0);
+
+  const kill = probeSim();
+  kill.device.setProbePlate(-10);
+  send(kill, 'G91 G38.2 Z-5 F60', 500);
+  kill.host.send('\x04');
+  kill.clock.advance(1000);
+  const k = kill.host.lines();
+  expect(exceptions(k).map((e) => e.st)).toEqual([207]);
+  expect(prbLines(k)).toEqual([]);
+  expect(kill.device.snapshot().stat).toBe(2);
+  expect(kill.device.snapshot().position[2]).toBeGreaterThan(-1);
+
+  const limit = probeSim();
+  send(limit, 'G91 G38.2 Z-5 F60', 500);
+  limit.device.injectLimitSwitch(6);
+  limit.clock.advance(1000);
+  expect(exceptions(limit.host.lines()).map((e) => e.st)).toEqual([203]);
+  expect(prbLines(limit.host.lines())).toEqual([]);
+
+  const pause = probeSim();
+  send(pause, 'G91 G38.2 Z-5 F60', 500);
+  pause.host.send('!');
+  pause.clock.advance(1000);
+  pause.host.send('~');
+  pause.clock.advance(1000);
+  const p = pause.host.lines();
+  expect(prbLines(p).map((x) => x.e)).toEqual([0]);
+  expect(exceptions(p).map((e) => e.st)).toEqual([250]);
+  const z = pause.device.snapshot().position[2] as number;
+  expect(z).toBeGreaterThan(-1);
+  pause.clock.advance(2000);
+  expect(pause.device.snapshot().position[2]).toBe(z);
+
+  // A GET is answered while the probe runs (control lines are read first); the next G-code waits for the cycle.
+  const busy = probeSim();
+  busy.device.setProbePlate(-1);
+  busy.host.sendLine('G91 G38.2 Z-5 F60');
+  busy.host.sendLine('{"in5":null}');
+  busy.host.sendLine('G90');
+  busy.clock.advance(300);
+  const early = replies(busy.host.lines());
+  expect(early.some((r) => 'in5' in r.r)).toBe(true);
+  expect(early).toHaveLength(2);
+  busy.clock.advance(3000);
+  expect(replies(busy.host.lines())).toHaveLength(3);
+}
+
+function probeReset(): void {
+  const sim = probeSim();
+  sim.device.setProbePlate(-10);
+  send(sim, 'G91 G38.2 Z-1 F200', 2000);
+  expect(exceptions(sim.host.lines()).map((e) => e.st)).toEqual([250]);
+  send(sim, '{"clear":null}', 500);
+  sim.device.setProbePlate(-1.5);
+  const lines = send(sim, 'G91 G38.2 Z-5 F100', 3000);
+  expect(prbLines(lines).map((p) => p.e)).toEqual([1]);
+  expect(prbLines(sim.host.lines()).map((p) => p.e)).toEqual([0, 1]);
+  const reset = probeSim();
+  send(reset, 'G91 G38.2 Z-5 F60', 300);
+  reset.device.resetBoard();
+  reset.clock.advance(3000);
+  expect(reset.device.snapshot().stat).toBe(1);
+  expect(prbLines(reset.host.lines())).toEqual([]);
+}

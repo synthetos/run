@@ -41,23 +41,7 @@ describe('MockSerialPort', () => {
     expect(port.readable).toBe(port.readable); // the same stream until it closes
   });
 
-  it('validates open() like the spec and logs every attempt', async () => {
-    const { port } = rig();
-    await expect(port.open({ baudRate: 0 })).rejects.toThrow(TypeError);
-    await expect(port.open({ baudRate: 115200, dataBits: 9 })).rejects.toThrow(TypeError);
-    await expect(port.open({ baudRate: 115200, stopBits: 3 })).rejects.toThrow(TypeError);
-    await expect(port.open({ baudRate: 115200, bufferSize: 0 })).rejects.toThrow(TypeError);
-    await port.open({ baudRate: 1200 });
-    await expect(port.open({ baudRate: 115200 })).rejects.toMatchObject({ name: 'InvalidStateError' });
-    expect(port.openLog.map((o) => [o.options.baudRate, o.ok])).toEqual([
-      [0, false],
-      [115200, false],
-      [115200, false],
-      [115200, false],
-      [1200, true],
-      [115200, false],
-    ]);
-  });
+  it('validates open() like the spec and logs every attempt', validateOpen);
 
   it('carries bytes both ways to the firmware model through Web Streams', async () => {
     const { port, sim } = rig();
@@ -99,22 +83,7 @@ describe('MockSerialPort', () => {
     await port.open({ baudRate: 115200 }); // it can be opened again
   });
 
-  it('a disconnect errors the readable with NetworkError, rejects writes and fires disconnect', async () => {
-    const { port, sim } = rig();
-    await port.open({ baudRate: 115200 });
-    const events: string[] = [];
-    port.addEventListener('disconnect', () => events.push('event'));
-    port.ondisconnect = () => events.push('handler');
-    const reader = (port.readable as ReadableStream<Uint8Array>).getReader();
-    const read = reader.read();
-    const writer = (port.writable as WritableStream<Uint8Array>).getWriter();
-    sim.endpoint.disconnect('unplugged');
-    await expect(read).rejects.toMatchObject({ name: 'NetworkError' });
-    await expect(writer.write(bytes('x'))).rejects.toMatchObject({ name: 'NetworkError' });
-    expect(events).toEqual(['handler', 'event']);
-    expect(port.connected).toBe(false);
-    expect(port.readable).toBeNull();
-  });
+  it('a disconnect errors the readable with NetworkError, rejects writes and fires disconnect', disconnectWhileReading);
 
   it('records setSignals and refuses signal calls on a closed port; forget() ends the port', async () => {
     const { port } = rig();
@@ -128,3 +97,38 @@ describe('MockSerialPort', () => {
     expect(port.connected).toBe(false);
   });
 });
+
+async function validateOpen(): Promise<void> {
+  const { port } = rig();
+  await expect(port.open({ baudRate: 0 })).rejects.toThrow(TypeError);
+  await expect(port.open({ baudRate: 115200, dataBits: 9 })).rejects.toThrow(TypeError);
+  await expect(port.open({ baudRate: 115200, stopBits: 3 })).rejects.toThrow(TypeError);
+  await expect(port.open({ baudRate: 115200, bufferSize: 0 })).rejects.toThrow(TypeError);
+  await port.open({ baudRate: 1200 });
+  await expect(port.open({ baudRate: 115200 })).rejects.toMatchObject({ name: 'InvalidStateError' });
+  expect(port.openLog.map((o) => [o.options.baudRate, o.ok])).toEqual([
+    [0, false],
+    [115200, false],
+    [115200, false],
+    [115200, false],
+    [1200, true],
+    [115200, false],
+  ]);
+}
+
+async function disconnectWhileReading(): Promise<void> {
+  const { port, sim } = rig();
+  await port.open({ baudRate: 115200 });
+  const events: string[] = [];
+  port.addEventListener('disconnect', () => events.push('event'));
+  port.ondisconnect = () => events.push('handler');
+  const reader = (port.readable as ReadableStream<Uint8Array>).getReader();
+  const read = reader.read();
+  const writer = (port.writable as WritableStream<Uint8Array>).getWriter();
+  sim.endpoint.disconnect('unplugged');
+  await expect(read).rejects.toMatchObject({ name: 'NetworkError' });
+  await expect(writer.write(bytes('x'))).rejects.toMatchObject({ name: 'NetworkError' });
+  expect(events).toEqual(['handler', 'event']);
+  expect(port.connected).toBe(false);
+  expect(port.readable).toBeNull();
+}

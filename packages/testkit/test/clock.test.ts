@@ -16,19 +16,7 @@ describe('VirtualClock', () => {
     expect(clock.now()).toBe(115);
   });
 
-  it('runs timers scheduled from a callback within the same advance when due', () => {
-    const clock = new VirtualClock();
-    const log: number[] = [];
-    clock.setTimeout(() => {
-      log.push(clock.now());
-      clock.setTimeout(() => log.push(clock.now()), 5);
-      clock.setTimeout(() => log.push(clock.now()), 0);
-    }, 10);
-    clock.advance(12);
-    expect(log).toEqual([10, 10]);
-    clock.advance(3);
-    expect(log).toEqual([10, 10, 15]);
-  });
+  it('runs timers scheduled from a callback within the same advance when due', nestedTimers);
 
   it('cancels timers', () => {
     const clock = new VirtualClock();
@@ -42,31 +30,9 @@ describe('VirtualClock', () => {
     expect(ran).toBe(false);
   });
 
-  it('refuses bad input and stops a runaway timer loop', () => {
-    const clock = new VirtualClock({ maxCallbacksPerAdvance: 100 });
-    expect(() => clock.setTimeout(() => undefined, -1)).toThrow(RangeError);
-    expect(() => clock.setTimeout(() => undefined, Number.NaN)).toThrow(RangeError);
-    expect(() => clock.advance(-1)).toThrow(RangeError);
-    clock.advance(5);
-    expect(() => clock.advanceTo(1)).toThrow(RangeError);
-    expect(() => new VirtualClock({ start: -1 })).toThrow(RangeError);
-    const loop = (): void => {
-      clock.setTimeout(loop, 0);
-    };
-    loop();
-    expect(() => clock.advance(1)).toThrow(/runaway/);
-  });
+  it('refuses bad input and stops a runaway timer loop', invalidInputAndRunaway);
 
-  it('runUntil stops as soon as the predicate holds, or reports false at the limit', () => {
-    const clock = new VirtualClock();
-    let flag = false;
-    clock.setTimeout(() => (flag = true), 42);
-    expect(clock.runUntil(() => flag, 100)).toBe(true);
-    expect(clock.now()).toBe(42);
-    expect(clock.runUntil(() => false, 10)).toBe(false);
-    expect(clock.now()).toBe(52);
-    expect(() => clock.runUntil(() => true, 1, 0)).toThrow(RangeError);
-  });
+  it('runUntil stops as soon as the predicate holds, or reports false at the limit', runUntilLimits);
 
   it('advanceAsync lets promise consumers react at each timer before time moves on', async () => {
     const clock = new VirtualClock();
@@ -88,3 +54,43 @@ describe('VirtualClock', () => {
     await expect(clock.advanceAsync(-1)).rejects.toThrow(RangeError);
   });
 });
+
+function nestedTimers(): void {
+  const clock = new VirtualClock();
+  const log: number[] = [];
+  clock.setTimeout(() => {
+    log.push(clock.now());
+    clock.setTimeout(() => log.push(clock.now()), 5);
+    clock.setTimeout(() => log.push(clock.now()), 0);
+  }, 10);
+  clock.advance(12);
+  expect(log).toEqual([10, 10]);
+  clock.advance(3);
+  expect(log).toEqual([10, 10, 15]);
+}
+
+function invalidInputAndRunaway(): void {
+  const clock = new VirtualClock({ maxCallbacksPerAdvance: 100 });
+  expect(() => clock.setTimeout(() => undefined, -1)).toThrow(RangeError);
+  expect(() => clock.setTimeout(() => undefined, Number.NaN)).toThrow(RangeError);
+  expect(() => clock.advance(-1)).toThrow(RangeError);
+  clock.advance(5);
+  expect(() => clock.advanceTo(1)).toThrow(RangeError);
+  expect(() => new VirtualClock({ start: -1 })).toThrow(RangeError);
+  const loop = (): void => {
+    clock.setTimeout(loop, 0);
+  };
+  loop();
+  expect(() => clock.advance(1)).toThrow(/runaway/);
+}
+
+function runUntilLimits(): void {
+  const clock = new VirtualClock();
+  let flag = false;
+  clock.setTimeout(() => (flag = true), 42);
+  expect(clock.runUntil(() => flag, 100)).toBe(true);
+  expect(clock.now()).toBe(42);
+  expect(clock.runUntil(() => false, 10)).toBe(false);
+  expect(clock.now()).toBe(52);
+  expect(() => clock.runUntil(() => true, 1, 0)).toThrow(RangeError);
+}
