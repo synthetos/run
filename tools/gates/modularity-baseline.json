@@ -870,9 +870,6 @@
     "packages/wiring/src/expectedSettings.ts": {
       "complexity $/FunctionDeclaration:expectedSettings#1": 17
     },
-    "packages/wiring/src/render.ts": {
-      "complexity $/FunctionDeclaration:renderString#1": 29
-    },
     "packages/wiring/test/render.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('renderDom')[1]#1/ArrowFunctionExpression:it('puts labels in text nodes, never in attributes or markup')[1]#1/ArrowFunctionExpression:root.all()[0]#2/ArrowFunctionExpression:[...e.attrs.values()].some()[0]#1": 4
     },
