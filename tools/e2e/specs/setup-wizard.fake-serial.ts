@@ -221,9 +221,20 @@ for (const action of ['Pause', 'Stop job', 'Escape'] as const) {
     expect(await phase(worker)).toBe('running');
 
     const strip = page.locator('[data-region="machine-strip"]');
+    await expect(page.locator('.app > .topbar')).toHaveAttribute('inert', '');
+    await expect(page.locator('.app > .body')).toHaveAttribute('inert', '');
+    await expect(strip.locator('[data-region="strip-connection"]')).toHaveAttribute('inert', '');
+    if (action === 'Stop job') await page.setViewportSize({ width: 390, height: 844 });
     if (action === 'Escape') await page.keyboard.press('Escape');
     else await strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]').click({ timeout: 3000 });
     await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(action === 'Stop job' ? 'stopped' : 'paused');
+    if (action === 'Pause') {
+      const resume = strip.locator('[data-machine-control="resume"]');
+      await expect(resume).toHaveAttribute('inert', '');
+      await page.locator('[data-action="wizard-close"]').click();
+      await expect(resume).not.toHaveAttribute('inert', '');
+      await expect(page.locator('.app [inert]')).toHaveCount(0);
+    }
   });
 }
 

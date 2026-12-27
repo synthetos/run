@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
+import { signal } from '@preact/signals';
 import { renderToString } from 'preact-render-to-string';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { AppShell } from '../src/workspace/AppShell.ts';
@@ -26,6 +27,19 @@ describe('AppShell with the setup wizard', () => {
     expect(after).toContain('data-wizard-step="1"');
     expect(after).toContain('role="dialog"');
     expect(after).not.toContain('data-gate');
+  });
+  it('keeps stops available for another tab while the local connection area and workspace stay locked', () => {
+    signedIn();
+    setupView.value = { record: null, machines: 0, refreshed: true, account: true };
+    const stop = signal({ available: true, prominent: true, band: null, outcome: null });
+    const { app, after } = split(renderToString(h(AppShell, { build, stop, onPause: vi.fn(), onStopJob: vi.fn() })));
+    expect(app).not.toMatch(/^<div class="app"[^>]* inert/);
+    expect(app).toMatch(/<header class="topbar" inert/);
+    expect(app).toMatch(/<div class="body" inert/);
+    expect(app).toMatch(/data-region="strip-connection" inert/);
+    expect(app).not.toMatch(/data-region="(?:machine-strip|stop-controls)"[^>]* inert/);
+    expect(app.match(/data-machine-control="stop"/g)).toHaveLength(2);
+    expect(after).toContain('aria-modal="false"');
   });
   it('with one machine record the shell is plain', () => {
     signedIn();

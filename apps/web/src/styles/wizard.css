@@ -4,7 +4,7 @@
    catalog and editor, HomeQuick); a bare `h2`, `p`, `label`, `input` or `.field` rule
    would reach into them (owner 145). The app's base input rules reach the wizard from workspace.css. */
 /* W1 stays on screen (OD-9; review 2026-11-18): the scrim, the frame, the catalog page and hosted dialogs start below
-   the safety bar. `--wizard-top` is where the bar ends, measured by safetyBarOffset.ts on `.wizard-root`. */
+   the safety bar or, when stops are available, the machine strip. `--wizard-top` is the bottom edge, measured by safetyBarOffset.ts on `.wizard-root`. */
 .wizard-root .gate-scrim { top: var(--wizard-top, 0px); }
 .wizard { position: fixed; inset: var(--wizard-top, 0px) 0 0; z-index: calc(var(--z-dialog) + 2); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .wizard-dialog { position: relative; width: 960px; height: 520px; max-width: 100%; max-height: 100%; padding: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; border-radius: 10px; background: var(--sheet); border: 1px solid var(--rule); box-shadow: var(--pop); text-align: left; }
@@ -90,7 +90,7 @@ table.wizard-facts tr + tr th, table.wizard-facts tr + tr td { border-top: 1px s
   .wizard-content { padding: 20px 16px 0; }
 }
 /* Step 4: without switches the step shows the existing Set machine zero control (homing.ts HomeQuick, unchanged)
-   and hides its Home button: homing moves the machine and Pause and Stop are under the wizard's lock. */
+   and hides its Home button: homing moves the machine and belongs on the Job page. */
 .wizard-homing .home-quick .motion-recovery > :nth-child(1) { display: none; }
 /* HomeQuick's side padding fits the Job page's inspector; in the step it lines up with the cards above it. */
 .wizard-homing .home-quick { padding: 4px 0 0; }

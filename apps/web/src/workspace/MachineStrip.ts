@@ -31,6 +31,8 @@ import { STOP_JOB_PHASE1, STOP_JOB_PHASE2, STOP_JOB_HOLD_OUTPUTS } from './stopJ
 import { pressHandlers } from './pressAction.ts';
 
 export interface MachineStripProps {
+  /** Setup keeps the stop buttons live while other machine actions remain locked. */
+  readonly stopsOnly?: boolean;
   readonly status: StripStatus;
   readonly stop: StopBarView | null;
   readonly previousSession: boolean;
@@ -51,13 +53,13 @@ export interface MachineStripProps {
 // What Stop job does (stopJobText.ts, shared with the Safety view so the two never disagree).
 export { STOP_JOB_PHASE1, STOP_JOB_PHASE2 };
 
-function band(status: StripStatus, view: StopBarView | null, previousSession: boolean, onResume?: () => void): ComponentChild {
+function band({ status, stop: view, previousSession, onResume, stopsOnly }: MachineStripProps): ComponentChild {
   if (view?.band === 'held') {
     return h(
       'div',
       { class: 'state-meta state-band', 'data-state': 'held', 'data-safety': 'W30', role: 'alert' },
       h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
-      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
+      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', inert: stopsOnly, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
     );
   }
   if (view?.band === 'pausing') {
@@ -71,9 +73,9 @@ function band(status: StripStatus, view: StopBarView | null, previousSession: bo
   }
   if (!status.connected) {
     // Owner, 2026-11-04: W6 is asked once, after connecting (the "state unknown" choice), not printed here first.
-    return h('div', { class: 'state-meta', 'data-state': previousSession ? 'previous-session' : 'not-connected' }, h(ContextHelp, { id: 'connection-help', label: 'About the disconnected state', safety: 'W7', below: true }, ...signalText(w7())));
+    return h('div', { class: 'state-meta', inert: stopsOnly, 'data-state': previousSession ? 'previous-session' : 'not-connected' }, h(ContextHelp, { id: 'connection-help', label: 'About the disconnected state', safety: 'W7', below: true }, ...signalText(w7())));
   }
-  return connectedMeta(status);
+  return connectedMeta(status, stopsOnly);
 }
 
 /**
@@ -90,9 +92,9 @@ function nameLine(name: string): ComponentChild {
  * A connected board's pill and text. A pill with help (a read-only board, owner 2026-11-18, picture 149): its words
  * open the details, and the text beside it shows only when it fits whole (workspace.css `.state-meta[data-fit]`).
  */
-function connectedMeta(status: StripStatus): ComponentChild {
+function connectedMeta(status: StripStatus, stopsOnly?: boolean): ComponentChild {
   const pill = status.pill;
-  const pillBody = pill === null ? null : pill.help === undefined ? pill.text : h(ContextHelp, { id: 'strip-pill-help', label: `${pill.text}: details`, trigger: pill.text, below: true }, pill.help);
+  const pillBody = pill === null ? null : stopsOnly || pill.help === undefined ? pill.text : h(ContextHelp, { id: 'strip-pill-help', label: `${pill.text}: details`, trigger: pill.text, below: true }, pill.help);
   return h(
     'div',
     { class: 'state-meta', 'data-state': 'connected', ...(pill?.help === undefined ? {} : { 'data-fit': '' }) },
@@ -159,17 +161,18 @@ function stopButtons(view: StopBarView | null, onPause: (() => void) | undefined
   );
 }
 
-function connectionArea(connection: MachineStripProps['connection'], connect: ComponentChild | undefined): ComponentChild {
-  if (connection === undefined || connection === null) return connect === undefined ? null : h('div', { class: 'strip-connection', 'data-region': 'strip-connection' }, connect);
+function connectionArea({ connection, connect, stopsOnly }: MachineStripProps): ComponentChild {
+  if (connection === undefined || connection === null) return connect === undefined ? null : h('div', { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly }, connect);
   return h(
     'div',
-    { class: 'strip-connection', 'data-region': 'strip-connection' },
+    { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly },
     h('button', { type: 'button', class: 'small strip-disconnect', 'data-action': 'disconnect', onClick: connection.onDisconnect, title: 'Close the serial port. The board keeps running what it already has.' }, 'Disconnect'),
     connection.refused === null ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, connection.refused),
   );
 }
 
-export function MachineStrip({ status, stop, previousSession, onPause, onStopJob, connection, connect, onResume, motion = false, holdOutputs = false }: MachineStripProps): ComponentChild {
+export function MachineStrip(props: MachineStripProps): ComponentChild {
+  const { status, stop, onPause, onStopJob, motion = false, holdOutputs = false } = props;
   const held = stop?.band === 'held';
   // "spindle still on" only when the board reports spe=1 while held; wording only, nothing decides on it.
   const title = held ? (status.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused) : status.title;
@@ -188,8 +191,8 @@ export function MachineStrip({ status, stop, previousSession, onPause, onStopJob
       h('span', { class: 'state-dot', 'aria-hidden': 'true' }),
       h('div', null, h('strong', { 'data-strip': 'state' }, title), nameLine(status.name)),
     ),
-    connectionArea(connection, connect),
-    band(status, stop, previousSession, onResume),
+    connectionArea(props),
+    band(props),
     showReadouts
       ? h(
           'div',
