@@ -98,6 +98,16 @@ describe('the trapezoid', () => {
     return z;
   };
 
+  it.each([
+    [0.5, 0, 1200, [0.5, 0, 0]],
+    [0.5, 1200, 0, [0, 0, 0.5]],
+    [4, 0, 0, [2, 0, 2]],
+    [4, 3000, 3000, [0, 4, 0]],
+  ] as const)('splits %i mm from %i to %i mm/min', (length, entry, exit, expected) => {
+    const z = zoid(length, entry, exit);
+    expect([z.headLength, z.bodyLength, z.tailLength]).toEqual(expected);
+  });
+
   it('a move shorter than a minimum segment is all body at the speed that fills one', () => {
     const z = zoid(0.05, 1500, 1500); // 2 ms at its average speed
     expect(z.bodyLength).toBe(0.05);
