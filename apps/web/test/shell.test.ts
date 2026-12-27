@@ -37,9 +37,11 @@ describe('workspace AppShell (prerendered)', () => {
     expect(html).toContain(escaped(w1().slice(w1().indexOf(' — ') + 3)));
   });
 
-  it('leaves the Library and Projects contents out of the initial Job document', () => {
+  it('leaves the Library, Projects, Analyze and Preferences contents out of the initial Job document', () => {
     expect(html).not.toContain('class="library-view"');
     expect(html).not.toContain('class="projects-view"');
+    expect(html).not.toContain('class="settings-view"');
+    expect(html).not.toContain('class="analyze-view"');
   });
 
   it('the rail groups Job and Library, and only Job is shown', () => {

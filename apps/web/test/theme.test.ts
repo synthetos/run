@@ -1,6 +1,6 @@
 /** The theme toggle (RUN_PLAN §7.1), against a fake DOM and storage. */
-import { describe, expect, it } from 'vitest';
-import { applyStoredTheme, currentTheme, storedTheme, THEME_KEY, toggleTheme, wireThemeToggle, type StorageLike, type ThemeHost } from '../src/theme/theme.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { applyStoredTheme, currentTheme, storedTheme, THEME_KEY, toggleBrowserTheme, toggleTheme, wireThemeToggle, type StorageLike, type ThemeHost } from '../src/theme/theme.ts';
 
 function fakeHost(initial: string | null = null): ThemeHost & { attr: string | null; clicks: (() => void)[] } {
   const host = {
@@ -27,6 +27,24 @@ const broken = (): StorageLike => {
 };
 
 describe('theme', () => {
+  it('toggles from a late-mounted button and stores the same choice as the top bar', () => {
+    const host = fakeHost();
+    const storage = memory();
+    vi.stubGlobal('document', host);
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      toggleBrowserTheme();
+      expect(host.attr).toBe('light');
+      expect(storage.getItem(THEME_KEY)).toBe('light');
+      toggleBrowserTheme();
+      expect(host.attr).toBe('dark');
+      expect(storage.getItem(THEME_KEY)).toBe('dark');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('follows the OS when nothing is stored or set', () => {
     expect(currentTheme(fakeHost(), () => true)).toBe('dark');
     expect(currentTheme(fakeHost(), () => false)).toBe('light');

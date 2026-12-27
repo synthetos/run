@@ -70,10 +70,15 @@ export function wireThemeToggle(host: ThemeHost, storage: () => StorageLike, pre
   }
 }
 
-/** The browser bindings of the functions above. */
+const storage = (): StorageLike => globalThis.localStorage;
+const prefersDark = (): boolean => globalThis.matchMedia('(prefers-color-scheme: dark)').matches;
+
+/** Buttons mounted after startTheme bind this handler directly. */
+export function toggleBrowserTheme(): void {
+  toggleTheme(document, storage, prefersDark);
+}
+
 export function startTheme(): void {
-  const storage = (): StorageLike => globalThis.localStorage;
-  const prefersDark = (): boolean => globalThis.matchMedia('(prefers-color-scheme: dark)').matches;
   applyStoredTheme(document, storage);
   wireThemeToggle(document, storage, prefersDark);
 }

@@ -1,3 +1,4 @@
+import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
@@ -13,7 +14,7 @@ it('offers a path past the drawing before its first terminal and names the visib
 });
 
 it('names the analysis region and offers a direct route to the file step', () => {
-  const page = renderToString(h(AnalyzeView, { onView: () => {} }));
+  const page = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null), onView: () => {} }), null));
   expect(page).toContain('aria-label="Job analysis"');
   expect(page).toContain('Go to Open &amp; place job');
   expect(page).toContain('No file open.');

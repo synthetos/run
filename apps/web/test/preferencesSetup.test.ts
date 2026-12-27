@@ -4,7 +4,7 @@ import { renderToString } from 'preact-render-to-string';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { connectSetup } from '../src/workspace/cloud/setupSync.ts';
-import { PreferencesView, SETUP_AGAIN } from '../src/workspace/views/OtherViews.ts';
+import { PreferencesView, SETUP_AGAIN } from '../src/workspace/views/PreferencesView.ts';
 import { restartSetup } from '../src/wizard/setupActions.ts';
 import { record } from './syncFixtures.ts';
 
