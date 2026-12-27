@@ -223,12 +223,6 @@
     "apps/web/src/workspace/notes/notes.ts": {
       "complexity $/FunctionDeclaration:sameNote#1": 16
     },
-    "apps/web/src/workspace/outline.ts": {
-      "complexity $/FunctionDeclaration:parseDxfOutline#1": 40,
-      "complexity $/FunctionDeclaration:parseSvgOutline#1": 18,
-      "complexity $/FunctionDeclaration:pathPolys#1": 33,
-      "max-lines-per-function $/FunctionDeclaration:pathPolys#1": 83
-    },
     "apps/web/src/workspace/probe/ProbeZ.ts": {
       "complexity $/FunctionDeclaration:probeZBody#1": 36,
       "max-lines-per-function $/FunctionDeclaration:probeZBody#1": 86
