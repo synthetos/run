@@ -7,7 +7,7 @@ import { validContent, type LibraryRecord } from './libraryRecords.ts';
 import { accept, putPending } from './queueWrites.ts';
 import { resolveConflict } from './queueConflict.ts';
 export type SyncStatus = 'saved' | 'saving' | 'retry' | 'quota' | 'refused';
-export interface QueueHooks { persist(): boolean; change(): void; notice(message: string): void; prepare?(pending: PendingWrite, signal: AbortSignal): Promise<PendingWrite> }
+export interface QueueHooks { persist(): boolean | Promise<boolean>; change(): void; notice(message: string): void; prepare?(pending: PendingWrite, signal: AbortSignal): Promise<PendingWrite> }
 export function visibleRecords(cache: CloudCache): LibraryRecord[] {
   const result = new Map<string, LibraryRecord>();
   for (const r of cache.records) if (validContent(r.kind, r.content) && (r.archivedAt === null || (r.kind === 'tool' && SEED_TOOLS.some(e => e.tool.id === r.id)))) result.set(`${r.kind}:${r.id}`, { kind: r.kind, id: r.id, content: r.content, ...(r.archivedAt === null ? {} : { archived: true as const }) });
@@ -59,15 +59,20 @@ async function failure(error: unknown, run: QueueRun, pending: PendingWrite): Pr
 /** One request at a time. Every iteration rechecks the safety gate; cancellation keeps pending edits. */
 export async function drainQueue(cache: CloudCache, client: RecordsClient, allowed: () => boolean, signal: AbortSignal, hooks: QueueHooks): Promise<SyncStatus> {
   const run = { cache, client, allowed, signal, hooks };
+  const cancelled = () => signal.aborted || !allowed();
   while (cache.pending.length > 0) {
-    if (!allowed() || signal.aborted) return 'saving';
-    if (!hooks.persist()) return 'retry';
+    if (cancelled()) return 'saving';
+    const before = hooks.persist();
+    if (!(typeof before === 'boolean' ? before : await before)) return 'retry';
+    if (cancelled()) return 'saving';
     const pending = cache.pending[0];
     if (!pending) break; // Another tab acknowledged the last write.
     try { await writeOne(run, pending); }
     catch (error) { const status = await failure(error, run, pending); if (status !== null) return status; }
-    if (signal.aborted || !allowed()) return 'saving';
-    if (!hooks.persist()) return 'retry';
+    if (cancelled()) return 'saving';
+    const after = hooks.persist();
+    if (!(typeof after === 'boolean' ? after : await after)) return 'retry';
+    if (cancelled()) return 'saving';
     hooks.change();
   }
   return 'saved';
