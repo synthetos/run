@@ -1,3 +1,4 @@
+import { cycleTab } from '../dialogs/cycleTab.ts';
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { accountIdentity, accountState } from '../../live/account.ts';
@@ -35,7 +36,7 @@ export function PendingSignOut(): ComponentChild {
   if (!current || accountState.value.status !== 'signed-in' || current.subject !== accountIdentity.value?.subject) return null;
   const status = pendingStatus();
   return h(DialogWrap, { class: 'dialog-wrap', onDismiss: cancel },
-    h('section', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'pending-title' },
+    h('section', { class: 'dialog', role: 'alertdialog', onKeyDown: cycleTab, 'aria-modal': 'true', 'aria-labelledby': 'pending-title' },
       h('h2', { id: 'pending-title' }, 'Sign out of Run?'),
       h(PendingNames, null),
       h('p', { role: 'status' }, status === null ? 'No projects are waiting to sync.' :

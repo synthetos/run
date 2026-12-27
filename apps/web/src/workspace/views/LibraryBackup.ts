@@ -1,3 +1,4 @@
+import { cycleTab } from '../dialogs/cycleTab.ts';
 import { observingElsewhere } from '../tabControl.ts';
 import { projectStore } from '../../projects/browserStore.ts';
 import { projectsState } from '../../projects/store.ts';
@@ -61,7 +62,7 @@ function Summary({ review, close, confirm, live }: {
   const { counts, rows } = review;
   const total = counts.new + counts.different;
   return h(DialogWrap, { class: 'dialog-wrap', onDismiss: close },
-    h('section', { class: 'browser-work', role: 'dialog', 'aria-modal': true, tabIndex: -1, ref: focus, 'aria-labelledby': 'library-review' },
+    h('section', { class: 'browser-work', role: 'dialog', onKeyDown: cycleTab, 'aria-modal': true, tabIndex: -1, ref: focus, 'aria-labelledby': 'library-review' },
       h('header', null, h('h2', { id: 'library-review' }, 'Review library import')),
       h('p', null, `${counts.new} new · ${counts.same} same · ${counts.different} different · ${counts.invalid} invalid`),
       rows.length ? h('div', { class: 'work-scroll', tabIndex: 0, role: 'region', 'aria-label': 'Library items' },
