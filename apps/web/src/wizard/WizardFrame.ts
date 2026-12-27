@@ -7,11 +7,12 @@ import { cycleTab } from '../workspace/dialogs/cycleTab.ts';
  */
 import { h, type ComponentChild, type ComponentChildren } from 'preact';
 import { Icon } from '../workspace/icons.ts';
-import { trackSafetyBar } from './safetyBarOffset.ts';
+import { trackSafetyBar, trackMachineStrip } from './safetyBarOffset.ts';
 import { WizardRail } from './WizardRail.ts';
 import type { RailMark, StepId } from './wizardState.ts';
 
 export interface FrameProps {
+  readonly stopsOnly?: boolean;
   readonly step: StepId;
   readonly marks: readonly RailMark[];
   readonly title: string;
@@ -33,17 +34,17 @@ export const SKIP_LABEL = 'Skip for now';
 export function WizardFrame(p: FrameProps): ComponentChild {
   return h(
     'div',
-    // Everything inside starts below the W1 safety bar (safetyBarOffset.ts sets `--wizard-top`).
-    { class: 'wizard-root', ref: trackSafetyBar },
+    // The stop buttons are outside this dialog. Keep the strip visible and available to assistive technology.
+    { class: 'wizard-root', ref: p.stopsOnly ? trackMachineStrip : trackSafetyBar },
     h('div', { class: 'gate-scrim', 'aria-hidden': 'true' }),
     h(
       'div',
-      { class: 'wizard', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wizard-title', 'data-wizard-step': String(p.step) },
+      { class: 'wizard', role: 'dialog', 'aria-modal': p.stopsOnly ? 'false' : 'true', 'aria-labelledby': 'wizard-title', 'data-wizard-step': String(p.step) },
       h(
         'div',
         // Not the shared `.dialog`: its `p` and field rules would reach the step content, and a hosted dialog's own
         // `.dialog` rules would be matched by the frame.
-        { class: 'wizard-dialog', onKeyDown: cycleTab, ...(p.inertFrame === true ? { inert: true } : {}) },
+        { class: 'wizard-dialog', onKeyDown: p.stopsOnly ? undefined : cycleTab, ...(p.inertFrame === true ? { inert: true } : {}) },
         h(WizardRail, { marks: p.marks, current: p.step }),
         h(
           'section',

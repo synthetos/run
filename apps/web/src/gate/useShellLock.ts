@@ -1,6 +1,6 @@
 /**
  * The workspace root's lock (spec §5.3, §6.2): `inert` while the page's gate is anything but open, or while the
- * setup wizard is showing (`extra`). The prop serves the prerender and the string-rendered tests; the effect owns
+ * setup wizard is showing without available stop controls (`extra`). The prop serves the prerender and the string-rendered tests; the effect owns
  * the live attribute, because Preact's hydrate does not diff props and a hosted page hydrates already locked
  * (session still being read).
  */
