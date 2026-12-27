@@ -708,9 +708,6 @@
       "complexity $/ClassDeclaration:XbootModel#1/FunctionExpression:finish#1": 24,
       "max-methods $/ClassDeclaration:XbootModel#1": 17
     },
-    "packages/testkit/src/honesty/behaviours.ts": {
-      "max-lines $file": 1113
-    },
     "packages/testkit/src/honesty/status.ts": {
       "complexity $/FunctionDeclaration:validateBehaviours#1": 27
     },
