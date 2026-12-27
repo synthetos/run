@@ -4,7 +4,7 @@
  * plain strings) is asserted by the Playwright suite in tools/e2e; this file
  * tests the rules each policy applies.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   brandSvgExport,
   checkSvgExport,
@@ -47,6 +47,36 @@ describe('rs-worker: checkWorkerScriptUrl', () => {
     ['whitespace', ' /assets/x.js'],
   ])('refuses %s', (_label, input) => {
     expect(() => checkWorkerScriptUrl(input, ORIGIN)).toThrow(TrustedTypesError);
+  });
+});
+
+describe('rs-worker: Vite development URLs', () => {
+  const origin = 'http://localhost:5173';
+  const query = '?worker_file&type=module';
+  const worker = '/src/gcode-worker/gcode.worker.ts';
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps production strict even on localhost', () => {
+    vi.stubEnv('DEV', false);
+    for (const path of [worker + query, '/assets/gcode.worker-x.js' + query, '/assets/x.js?', '/assets/x.js?v=1']) {
+      expect(() => checkWorkerScriptUrl(path, origin)).toThrow(TrustedTypesError);
+    }
+  });
+
+  it.each([worker, '/src/carve-worker/carve.worker.ts', '/src/machine-worker/machine.worker.ts',
+    '/src/machine-worker/firmware.worker.ts'])('accepts the exact Vite module URL for %s in development', path => {
+    vi.stubEnv('DEV', true);
+    expect(checkWorkerScriptUrl(path + query, origin)).toBe(origin + path + query);
+  });
+
+  it('keeps other paths, altered queries, credentials and fragments out in development', () => {
+    vi.stubEnv('DEV', true);
+    for (const input of [
+      worker, worker + '?type=module&worker_file', worker + '?worker_file&type=classic',
+      worker + query + '&v=1', worker + query + '#', worker + query + '#part',
+      '/src/other.worker.ts' + query, '/assets/x.js' + query,
+      'https://other.example' + worker + query, 'http://user@localhost:5173' + worker + query,
+    ]) expect(() => checkWorkerScriptUrl(input, origin), input).toThrow(TrustedTypesError);
   });
 });
 
