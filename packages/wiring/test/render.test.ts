@@ -98,3 +98,11 @@ describe('renderDom', () => {
     expect(ok.all((e) => e.attrs.get('data-watermark') === 'w14')).toEqual([]);
   });
 });
+
+it.each(['Limit <X> & "Y"', 'Fixture <1>', "Z > X & 'Y'"])('keeps %s in a single part label text node', label => {
+  const d = withParts(reference(), [part('added', 'switch', {}, label)]);
+  const root = renderDom(fakeDoc, d, V8, []) as FakeEl;
+  const labels = root.all(e => e.textContent === label);
+  expect(labels.map(e => e.name)).toEqual(['text']);
+  expect(root.all(e => [...e.attrs.values()].some(value => value.includes(label)))).toEqual([]);
+});
