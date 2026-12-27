@@ -23,7 +23,7 @@ import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.ts';
 import { LibrarySyncNotice } from './cloud/SyncNotice.ts';
 import { Fragment, h, type ComponentChild } from 'preact';
 import type { ReadonlySignal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
 import type { WorkerLike } from '../gcode-worker/client.ts';
@@ -184,6 +184,13 @@ function TopBar(p: { readonly model: WorkspaceModel | undefined; readonly label:
   );
 }
 
+/** Keep the view mounted after first use so switching tabs preserves unsaved edits. */
+function OnFirstVisit({ active, children }: { readonly active: boolean; readonly children?: ComponentChild }): ComponentChild {
+  const visited = useRef(false);
+  if (active) visited.current = true;
+  return visited.current ? children : null;
+}
+
 export function AppShell(props: AppShellProps): ComponentChild {
   const [current, setCurrent] = useState<ViewId>('job');
   const onView = (v: string): void => {
@@ -242,9 +249,9 @@ export function AppShell(props: AppShellProps): ComponentChild {
           // After a connect: a newer signed release for this board (firmware/updateOffer.ts decides when).
           h(FirmwareOffer, { model: props.model ?? null, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
           pane('job', jobPane(props, model, onView)),
-          pane('library', h(LibraryView, { model, onView })),
+          pane('library', h(OnFirstVisit, { active: current === 'library' }, h(LibraryView, { model, onView }))),
           pane('board', h(BoardView, { model })),
-          pane('projects', h(ProjectsView, { onView })),
+          pane('projects', h(OnFirstVisit, { active: current === 'projects' }, h(ProjectsView, { onView }))),
           pane('analyze', h(AnalyzeView, { model })),
           pane('settings', h(PreferencesView, { build: props.build, model: props.model ?? null })),
           pane('safety', h(SafetyView, { model: props.model ?? null })),
