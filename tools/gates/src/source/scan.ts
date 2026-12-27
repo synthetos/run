@@ -124,16 +124,25 @@ function inTypeOrAmbient(node: ts.Node): boolean {
   return false;
 }
 
+function isPropertyName(id: ts.Identifier): boolean {
+  const p = id.parent;
+  if (ts.isPropertyAccessExpression(p) && p.name === id) return true;
+  return (ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p) || ts.isPropertyDeclaration(p) || ts.isGetAccessor(p) || ts.isSetAccessor(p)) && p.name === id;
+}
+
 /** Identifier positions that are a name, not a reference to a binding. */
 function isNamePosition(id: ts.Identifier): boolean {
   const p = id.parent;
-  if (ts.isPropertyAccessExpression(p) && p.name === id) return true;
-  if ((ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p) || ts.isPropertyDeclaration(p) || ts.isGetAccessor(p) || ts.isSetAccessor(p)) && p.name === id) return true;
+  if (isPropertyName(id)) return true;
   if (ts.isBindingElement(p) && p.propertyName === id) return true;
   if (ts.isImportSpecifier(p) || ts.isExportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true;
   if (ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return true;
   if (ts.isQualifiedName(p)) return true;
   return false;
+}
+
+function isFunctionOrClass(node: ts.Node): node is ts.FunctionDeclaration | ts.ClassDeclaration | ts.FunctionExpression | ts.ClassExpression {
+  return ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node);
 }
 
 /** Names this file declares as runtime bindings (variables, parameters, functions, classes, imports). */
@@ -146,7 +155,7 @@ function runtimeBindings(file: ts.SourceFile): Set<string> {
   const visit = (node: ts.Node): void => {
     if (hasDeclareModifier(node)) return;
     if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) addBinding(node.name);
-    else if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name !== undefined) names.add(node.name.text);
+    else if (isFunctionOrClass(node) && node.name !== undefined) names.add(node.name.text);
     else if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node)) names.add(node.name.text);
     else if (ts.isImportClause(node) && node.name !== undefined) names.add(node.name.text);
     else if (ts.isCatchClause(node) && node.variableDeclaration !== undefined) addBinding(node.variableDeclaration.name);
@@ -154,6 +163,65 @@ function runtimeBindings(file: ts.SourceFile): Set<string> {
   };
   visit(file);
   return names;
+}
+
+type AddFinding = (node: ts.Node, rule: SourceRule, message: string) => void;
+
+/** The capability checks share the file's bindings, permitted static reads and diagnostic sink. */
+function capabilityCheck(locals: ReadonlySet<string>, navigatorOk: ReadonlySet<string>, add: AddFinding): (node: ts.Node) => void {
+  const checkNavigator = (node: ts.Node): void => {
+    if (isTypeofOperand(node)) return;
+    const use = memberUse(node);
+    if (use !== undefined && use.key !== null && navigatorOk.has(use.key)) return;
+    add(node, 'capability-lookup', `navigator used other than as a static read of ${[...navigatorOk].join('/')}`);
+  };
+  const checkWindow = (node: ts.Node, name: string): void => {
+    if (isTypeofOperand(node) || isStaticInTarget(node)) return;
+    const use = memberUse(node);
+    if (use !== undefined && use.key !== null) return;
+    add(use?.member ?? node, 'capability-lookup', `window alias '${name}' with a computed key or used as a value`);
+  };
+
+  const isGlobal = (name: string): boolean => GLOBALS.has(name) && !(SHADOWABLE.has(name) && locals.has(name));
+
+  const checkIdentifier = (node: ts.Identifier): void => {
+    const name = node.text;
+    if (REFLECTIVE.has(name)) add(node, 'capability-lookup', 'Reflect is banned in runtime source');
+    else if (NAVIGATOR.has(name)) checkNavigator(node);
+    else if (isGlobal(name)) checkWindow(node, name);
+  };
+  const checkShorthand = (node: ts.ShorthandPropertyAssignment): void => {
+    // `{ navigator }` in an object literal is a reference to the global.
+    const name = node.name.text;
+    if (NAVIGATOR.has(name)) add(node, 'capability-lookup', 'navigator used as a value');
+    else if (isGlobal(name)) add(node, 'capability-lookup', `window alias '${name}' used as a value`);
+  };
+  const checkMember = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression): void => {
+    const key = ts.isPropertyAccessExpression(node) ? node.name.text : literalText(node.argumentExpression);
+    if (key !== undefined && NAVIGATOR.has(key)) checkNavigator(node);
+    else if (key !== undefined && WINDOW_PROPERTIES.has(key)) checkWindow(node, key);
+  };
+  const checkBinding = (node: ts.BindingElement): void => {
+    // `const { navigator: n } = globalThis`, `const { defaultView } = document`.
+    const keyNode = node.propertyName ?? node.name;
+    const key = ts.isIdentifier(keyNode) || ts.isStringLiteral(keyNode) ? keyNode.text : undefined;
+    if (key !== undefined && NAVIGATOR.has(key)) add(keyNode, 'capability-lookup', 'navigator pulled out by destructuring');
+    else if (key !== undefined && WINDOW_PROPERTIES.has(key)) add(keyNode, 'capability-lookup', `window alias '${key}' pulled out by destructuring`);
+  };
+  const checkLiteral = (node: ts.Node): void => {
+    const parent = node.parent;
+    const isStaticKey = ts.isElementAccessExpression(parent) && parent.argumentExpression === node;
+    const isModuleSpecifier = ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent);
+    if (!isStaticKey && !isModuleSpecifier) add(node, 'capability-lookup', 'the navigator name as a string');
+  };
+
+  return (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && !isNamePosition(node)) checkIdentifier(node);
+    else if (ts.isShorthandPropertyAssignment(node)) checkShorthand(node);
+    else if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) checkMember(node);
+    else if (ts.isBindingElement(node)) checkBinding(node);
+    else if (literalText(node) !== undefined && NAVIGATOR.has(literalText(node) as string)) checkLiteral(node);
+  };
 }
 
 /** Scans one source file's text. Exported for the tests. */
@@ -171,53 +239,14 @@ export function scanSource(path: string, text: string, options: SourceScanOption
   const locals = options.capabilities ? runtimeBindings(file) : new Set<string>();
   const navigatorOk = new Set([...NAVIGATOR_OK, ...(options.navigatorProperties ?? [])]);
 
-  const checkNavigator = (node: ts.Node): void => {
-    if (isTypeofOperand(node)) return;
-    const use = memberUse(node);
-    if (use !== undefined && use.key !== null && navigatorOk.has(use.key)) return;
-    add(node, 'capability-lookup', `navigator used other than as a static read of ${[...navigatorOk].join('/')}`);
-  };
-  const checkWindow = (node: ts.Node, name: string): void => {
-    if (isTypeofOperand(node) || isStaticInTarget(node)) return;
-    const use = memberUse(node);
-    if (use !== undefined && use.key !== null) return;
-    add(use?.member ?? node, 'capability-lookup', `window alias '${name}' with a computed key or used as a value`);
-  };
-
+  const checkCapability = capabilityCheck(locals, navigatorOk, add);
   const visit = (node: ts.Node): void => {
     // P0-14: import() with anything but a literal specifier.
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const specifier = node.arguments[0];
       if (specifier === undefined || literalText(specifier) === undefined) add(node, 'dynamic-import', 'import() with a computed specifier');
     }
-    if (options.capabilities && !inTypeOrAmbient(node)) {
-      if (ts.isIdentifier(node) && !isNamePosition(node)) {
-        const name = node.text;
-        if (REFLECTIVE.has(name)) add(node, 'capability-lookup', 'Reflect is banned in runtime source');
-        else if (NAVIGATOR.has(name)) checkNavigator(node);
-        else if (GLOBALS.has(name) && !(SHADOWABLE.has(name) && locals.has(name))) checkWindow(node, name);
-      } else if (ts.isShorthandPropertyAssignment(node)) {
-        // `{ navigator }` in an object literal is a reference to the global.
-        const name = node.name.text;
-        if (NAVIGATOR.has(name)) add(node, 'capability-lookup', 'navigator used as a value');
-        else if (GLOBALS.has(name) && !(SHADOWABLE.has(name) && locals.has(name))) add(node, 'capability-lookup', `window alias '${name}' used as a value`);
-      } else if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-        const key = ts.isPropertyAccessExpression(node) ? node.name.text : literalText(node.argumentExpression);
-        if (key !== undefined && NAVIGATOR.has(key)) checkNavigator(node);
-        else if (key !== undefined && WINDOW_PROPERTIES.has(key)) checkWindow(node, key);
-      } else if (ts.isBindingElement(node)) {
-        // `const { navigator: n } = globalThis`, `const { defaultView } = document`.
-        const keyNode = node.propertyName ?? node.name;
-        const key = ts.isIdentifier(keyNode) || ts.isStringLiteral(keyNode) ? keyNode.text : undefined;
-        if (key !== undefined && NAVIGATOR.has(key)) add(keyNode, 'capability-lookup', 'navigator pulled out by destructuring');
-        else if (key !== undefined && WINDOW_PROPERTIES.has(key)) add(keyNode, 'capability-lookup', `window alias '${key}' pulled out by destructuring`);
-      } else if (literalText(node) !== undefined && NAVIGATOR.has(literalText(node) as string)) {
-        const parent = node.parent;
-        const isStaticKey = ts.isElementAccessExpression(parent) && parent.argumentExpression === node;
-        const isModuleSpecifier = ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent);
-        if (!isStaticKey && !isModuleSpecifier) add(node, 'capability-lookup', 'the navigator name as a string');
-      }
-    }
+    if (options.capabilities && !inTypeOrAmbient(node)) checkCapability(node);
     ts.forEachChild(node, visit);
   };
   visit(file);

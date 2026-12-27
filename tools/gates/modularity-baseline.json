@@ -761,11 +761,6 @@
     "tools/gates/src/schema/render.ts": {
       "complexity $/FunctionDeclaration:parseVendoredTable#1": 35
     },
-    "tools/gates/src/source/scan.ts": {
-      "complexity $/FunctionDeclaration:isNamePosition#1": 18,
-      "complexity $/FunctionDeclaration:runtimeBindings#1/ArrowFunctionExpression:visit#1": 16,
-      "complexity $/FunctionDeclaration:scanSource#1/ArrowFunctionExpression:visit#1": 40
-    },
     "tools/gates/test/acceptance.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the remaining P0-02 rules')[1]#1": 154
     },
