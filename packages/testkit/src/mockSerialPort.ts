@@ -24,6 +24,7 @@
  * nothing opened the port at 1200 baud.
  */
 import './marker.ts';
+import { SerialInput } from './serialInput.ts';
 import type { SimEndpoint } from './endpoint.ts';
 
 export interface SerialPortInfo {
@@ -71,8 +72,7 @@ export class MockSerialPort extends EventTarget {
   readonly #info: SerialPortInfo;
   #state: State = 'closed';
   #physicallyConnected = true;
-  #readable: ReadableStream<Uint8Array<ArrayBuffer>> | null = null;
-  #readController: ReadableByteStreamController | null = null;
+  readonly #input = new SerialInput(() => this.#maybeResolveClose());
   #writable: WritableStream<Uint8Array> | null = null;
   #unsubscribe: (() => void) | null = null;
   #signals: Required<SerialOutputSignals> = { dataTerminalReady: false, requestToSend: false, break: false };
@@ -100,18 +100,9 @@ export class MockSerialPort extends EventTarget {
   }
 
   get readable(): ReadableStream<Uint8Array<ArrayBuffer>> | null {
-    if (this.#readable !== null) return this.#readable;
+    if (this.#input.stream !== null) return this.#input.stream;
     if (this.#state !== 'opened' || !this.endpoint.connected) return null;
-    this.#readable = new ReadableStream({
-      type: 'bytes',
-      start: (controller: ReadableByteStreamController) => {
-        this.#readController = controller;
-      },
-      cancel: () => {
-        this.#closeReadable();
-      },
-    });
-    return this.#readable;
+    return this.#input.open();
   }
 
   get writable(): WritableStream<Uint8Array> | null {
@@ -192,7 +183,7 @@ export class MockSerialPort extends EventTarget {
   async close(): Promise<void> {
     if (this.#state !== 'opened') throw new DOMException('The port is not open.', 'InvalidStateError');
     // cancel()/abort() on a locked stream reject with TypeError: the spec's close fails the same way.
-    const cancel = this.#readable === null ? Promise.resolve() : this.#readable.cancel();
+    const cancel = this.#input.stream === null ? Promise.resolve() : this.#input.stream.cancel();
     const abort = this.#writable === null ? Promise.resolve() : this.#writable.abort();
     const pending = new Promise<void>((resolve) => {
       this.#pendingClose = resolve;
@@ -218,24 +209,18 @@ export class MockSerialPort extends EventTarget {
   }
 
   #maybeResolveClose(): void {
-    if (this.#pendingClose !== null && this.#readable === null && this.#writable === null) {
+    if (this.#pendingClose !== null && this.#input.stream === null && this.#writable === null) {
       const resolve = this.#pendingClose;
       this.#pendingClose = null;
       resolve();
     }
   }
 
-  #closeReadable(): void {
-    this.#readable = null;
-    this.#readController = null;
-    this.#maybeResolveClose();
-  }
-
   #deliver(chunk: Uint8Array): void {
     if (this.#state !== 'opened' && this.#state !== 'closing') return;
     // Data that arrives with nobody reading is buffered in the stream (bufferSize is the high-water mark).
     void this.readable;
-    this.#readController?.enqueue(new Uint8Array(chunk));
+    this.#input.deliver(chunk);
   }
 
   #onReconnect(): void {
@@ -248,11 +233,7 @@ export class MockSerialPort extends EventTarget {
 
   #onDisconnect(): void {
     this.#physicallyConnected = false;
-    const controller = this.#readController;
-    if (controller !== null) {
-      controller.error(new DOMException('The device has been lost.', 'NetworkError'));
-      this.#closeReadable();
-    }
+    this.#input.disconnect();
     const event = new Event('disconnect');
     this.ondisconnect?.call(this, event);
     this.dispatchEvent(event);

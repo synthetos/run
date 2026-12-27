@@ -698,9 +698,6 @@
     "packages/testkit/src/firmware/motion.ts": {
       "max-methods $/ClassDeclaration:Motion#1": 25
     },
-    "packages/testkit/src/mockSerialPort.ts": {
-      "max-methods $/ClassDeclaration:MockSerialPort#1": 16
-    },
     "packages/testkit/test/citations.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('citations')[1]#1/ArrowFunctionExpression:it('keep vendor pins unchanged and identify the separate 450.04 research source')[1]#1/ArrowFunctionExpression:BEHAVIOURS.flatMap()[0]#1/ArrowFunctionExpression:b.cites.map()[0]#1": 4
     },
