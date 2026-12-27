@@ -24,7 +24,6 @@
 import { computed, signal } from '@preact/signals';
 import {
   JOB_FORMAT,
-  isBed,
   isJob,
   readFixture,
   type DrawingSource,
@@ -46,7 +45,7 @@ import { SAMPLE_HASH, SEED_SETUP, bedOf, legacySetupStore, machineRevision, type
 import { afterLoad, stored } from './storage.ts';
 
 // The record types and the readers are the package's (`@synthetos/library` job.ts), shared with the account store.
-export { JOB_FORMAT, isBed, isJob };
+export { JOB_FORMAT, isJob };
 export type { DrawingSource, Job, JobDatum, JobFile, JobMachine, JobPlacement, JobReference, JobSetup, StockOutline, ToolRef };
 
 export const DRAFT_NAME = 'Draft setup';

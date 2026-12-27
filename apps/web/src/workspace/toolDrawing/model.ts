@@ -18,8 +18,6 @@ import { toolShapeOf } from '../../preview/activeTool.ts';
 /** The numbers the drawing dimensions. */
 export type DimKey = 'diameter' | 'shank' | 'stickout' | 'fluteLength' | 'overallLength';
 
-export const DIM_KEYS: readonly DimKey[] = Object.freeze(['diameter', 'shank', 'stickout', 'fluteLength', 'overallLength']);
-
 export interface Dimension {
   readonly key: DimKey;
   /** `across`: a width (diameter, shank) at height `at`; `along`: a length up the axis from `from` to `to`. */

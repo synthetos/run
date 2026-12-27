@@ -13,8 +13,8 @@ import { connectedStatus, type StripStatus } from './stripState.ts';
 
 export { boardLabel } from './boardLabels.ts';
 export {
-  COOLANT_TITLE, NOT_REPORTED, READOUT_KEYS, SPINDLE_TITLE, UNKNOWN,
-  coord, coolantText, displayReadouts, num, spindleReportedOn, spindleText, type Readout,
+  COOLANT_TITLE, NOT_REPORTED, SPINDLE_TITLE, UNKNOWN,
+  coord, coolantText, displayReadouts, num, spindleText, type Readout,
 } from './spindleReadout.ts';
 export type { StripStatus, StripTone } from './stripState.ts';
 

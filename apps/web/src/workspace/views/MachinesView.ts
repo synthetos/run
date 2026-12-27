@@ -32,7 +32,6 @@ import { TabBar, TabPane } from '../ui.ts';
 import { MachineArt, MyMachine } from './MyMachine.ts';
 import { TinygMapping } from './TinygMapping.ts';
 
-export { MachineArt } from './MyMachine.ts';
 export { mappingRows, rowDiff, type Diff, type MappingRow } from './mappingRows.ts';
 
 function copyOf(t: MachineTemplate, n: number): MachineProfile {

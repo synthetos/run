@@ -8,13 +8,12 @@
  * Nothing here reaches the board: changes are written only by the apply
  * pipeline (live/settingsApply.ts) after Review and apply and C5.
  */
-import { computed } from '@preact/signals';
 import { BOARD_DEFINITIONS, type BoardDefinition, type SettingValue } from '@synthetos/schema';
 import { boardElectrical } from '@synthetos/wiring';
 import { connected, type LiveView } from './model.ts';
 import { isObject, stored } from './storage.ts';
 
-export { plainValue, settingMeta, valueWordsOf, type SettingMeta } from './settings/meta.ts';
+export { plainValue, settingMeta, type SettingMeta } from './settings/meta.ts';
 
 export const AXIS_NAMES = ['X', 'Y', 'Z', 'A', 'B', 'C'] as const;
 export const MOTORS = [1, 2, 3, 4] as const;
@@ -29,12 +28,6 @@ export function dialectOf(view: LiveView | null): string | null {
 }
 
 // ---------------------------------------------------------------- motors and axes
-
-/** The axis letter motor `m` drives (`{m}ma`), or null when not read. */
-export function motorAxis(settings: Readonly<Record<string, SettingValue>>, m: number): string | null {
-  const ma = settings[`${m}ma`];
-  return typeof ma === 'number' ? (AXIS_NAMES[ma] ?? `axis ${ma}`) : null;
-}
 
 /** Steps per mm from step angle, microsteps and travel per revolution: 360 / sa × mi / tr. Null unless all three are positive. */
 export function stepsPerUnit(sa: number | undefined, mi: number | undefined, tr: number | undefined): number | null {
@@ -76,8 +69,6 @@ export function clearDraft(keys?: readonly string[]): void {
   for (const k of keys) delete next[k];
   draftStore.set(next);
 }
-
-export const draftCount = computed(() => Object.keys(draftStore.value.value).length);
 
 /** How a draft value compares with the board: same, changed, or the board value is not read. */
 export function draftDiff(key: string, settings: Readonly<Record<string, SettingValue>>): 'none' | 'same' | 'changed' | 'unread' {

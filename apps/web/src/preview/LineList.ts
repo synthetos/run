@@ -19,8 +19,8 @@ import { listRows } from './lineRows.ts';
 import { lineTools } from './LineTools.ts';
 import { useLineWindow, type LineListProps } from './useLineWindow.ts';
 
-export { listRows, worstByLine, VERDICT_WORD, type ListData, type RowOptions } from './lineRows.ts';
-export { LIST_HEIGHT, ROW_HEIGHT, type LineListProps } from './useLineWindow.ts';
+export { listRows, worstByLine, type ListData, type RowOptions } from './lineRows.ts';
+export { ROW_HEIGHT, type LineListProps } from './useLineWindow.ts';
 
 export function LineList(props: LineListProps): ComponentChild {
   const { data, highlightLine, onReportLine } = props;

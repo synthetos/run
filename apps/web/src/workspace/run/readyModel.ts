@@ -8,7 +8,7 @@ import { findingReason } from '@synthetos/safety';
  * honest about what Start will need, and never names a reason that is not the real one.
  */
 import type { BlockActionId, ControlBlock } from '../controlBlock.ts';
-import { MARK_TEXT, type Mark, type TickPart } from './runCopy.ts';
+import type { Mark, TickPart } from './runCopy.ts';
 
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
@@ -163,9 +163,4 @@ export function readyModel(input: ReadyInput): ReadyModel {
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');
   const travelAsk = input.travel !== null && input.travel.kind !== 'fits' ? input.travel : null;
   return { items, tick, blocked, travelAsk };
-}
-
-/** The mark as text, for the list and its tests. */
-export function markText(mark: Mark): string {
-  return MARK_TEXT[mark];
 }
