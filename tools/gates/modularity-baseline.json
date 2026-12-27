@@ -701,27 +701,7 @@
       "complexity $/FunctionDeclaration:validateFaultPlan#1/ArrowFunctionExpression:plan.faults.map()[0]#1": 45
     },
     "packages/testkit/src/firmware/edgeNext.ts": {
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:arc#1": 28,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:busy#1": 23,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:dispatchKernel#1": 17,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:executeBlock#1": 51,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:gets#1": 27,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:jsonGet#1": 20,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:jsonSet#1": 71,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:parseAndExecute#1": 80,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:powerUp#1": 20,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:receive#1": 25,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:runtime#1": 36,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:stat#1": 18,
-      "complexity $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:value#1": 68,
-      "max-lines $file": 2358,
-      "max-lines-per-function $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:executeBlock#1": 107,
-      "max-lines-per-function $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:jsonSet#1": 105,
-      "max-lines-per-function $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:parseAndExecute#1": 114,
-      "max-lines-per-function $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:value#1": 90,
-      "max-methods $/ClassDeclaration:TinyGEdgeNextModel#1": 130,
-      "max-params $/FunctionDeclaration:arcPath#1": 5,
-      "max-switch-cases $/ClassDeclaration:TinyGEdgeNextModel#1/FunctionExpression:value#1/switch(info.get)#1": 32
+      "max-params $/FunctionDeclaration:arcPath#1": 5
     },
     "packages/testkit/src/firmware/flashableBoard.ts": {
       "max-methods $/ClassDeclaration:FlashableBoard#1": 16
