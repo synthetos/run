@@ -269,12 +269,6 @@
     "packages/advisor/src/live.ts": {
       "complexity $/FunctionDeclaration:estimateLiveChipload#1": 20
     },
-    "packages/advisor/src/plan.ts": {
-      "complexity $/FunctionDeclaration:inputProblem#1": 24,
-      "complexity $/FunctionDeclaration:planOperation#1": 32,
-      "max-lines-per-function $/FunctionDeclaration:planOperation#1": 101,
-      "max-params $/FunctionDeclaration:compare#1": 6
-    },
     "packages/advisor/src/planner/block.ts": {
       "max-params $/FunctionDeclaration:makeBlock#1": 6
     },
@@ -290,9 +284,6 @@
     },
     "packages/advisor/test/placeholder.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('no placeholder is returned as advice without its flag')[1]#1/ArrowFunctionExpression:it('fully cited inputs give recommendations without the flag')[1]#1/ArrowFunctionExpression:recs.every()[0]#1/ArrowFunctionExpression:r.reasons.some()[0]#1": 4
-    },
-    "packages/advisor/test/plan.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('levels')[1]#1": 108
     },
     "packages/advisor/test/planner.test.ts": {
       "complexity $/FunctionDeclaration:compare#1": 17

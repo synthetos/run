@@ -111,7 +111,11 @@ function inputProblem(ctx: AdvisorContext): string | null {
   if (!tool.ok) return `The tool is not valid: ${tool.issues.map((i) => `${i.path || '/'} ${i.message}`).join('; ')}`;
   const material = readMaterial(ctx.material);
   if (!material.ok) return `The material is not valid: ${material.issues.map((i) => `${i.path || '/'} ${i.message}`).join('; ')}`;
-  const { machine, operation } = ctx;
+  return machineProblem(ctx) ?? operationProblem(ctx);
+}
+
+function machineProblem(ctx: AdvisorContext): string | null {
+  const { machine } = ctx;
   const s = machine.spindle;
   if (!(Number.isFinite(s.minRpm) && s.minRpm >= 0 && fp(s.maxRpm) && s.minRpm <= s.maxRpm && fp(s.powerKw))) {
     return 'The spindle needs a speed range (minimum at or below maximum) and a rated power.';
@@ -120,6 +124,11 @@ function inputProblem(ctx: AdvisorContext): string | null {
   if (!['hobby', 'medium', 'rigid'].includes(machine.frameClass)) return 'The frame class is hobby, medium or rigid.';
   if (ctx.toolMaxRpm !== undefined && !(fp(ctx.toolMaxRpm) && ctx.toolMaxRpm >= s.minRpm)) return "The tool's maximum speed must be a positive number at or above the spindle minimum.";
   if (ctx.stickout !== undefined && !fp(ctx.stickout)) return 'The stickout must be a positive number.';
+  return null;
+}
+
+function operationProblem(ctx: AdvisorContext): string | null {
+  const { operation } = ctx;
   if (!['none', 'air', 'mist', 'flood'].includes(ctx.coolant)) return 'Coolant is none, air, mist or flood.';
   if (!(OPERATION_KINDS as readonly string[]).includes(operation.kind)) return `"${operation.kind}" is not an operation kind.`;
   if (!fp(operation.ap) || !fp(operation.ae)) return 'The depth of cut and the stepover must be positive numbers.';
@@ -174,15 +183,22 @@ function checksAt(i: Inputs, ctx: AdvisorContext, rpm: number, feed: number): { 
 export function planOperation(ctx: AdvisorContext): OperationPlan {
   const problem = inputProblem(ctx);
   if (problem !== null) return refusal('invalid-input', problem);
-  const { tool, material, machine, operation } = ctx;
+  const { tool, material } = ctx;
   const safety = material.safety;
   const doNotMachine = safety.find((s) => s.severity === 'do-not-machine');
   if (doNotMachine !== undefined) return refusal('do-not-machine', doNotMachine.text, safety);
   const cutting = material.cutting.find((c) => c.toolMaterial === tool.toolMaterial);
   if (cutting === undefined) return refusal('no-cutting-data', `${material.name} has no cutting data for ${tool.toolMaterial} tools.`, safety);
 
-  const model = ctx.model ?? DEFAULT_MODEL;
   const log = new InputLog();
+  const targets = cuttingTargets(ctx, cutting, log);
+  const levels = planLevels(ctx, targets);
+  return finishPlan(ctx, targets, levels, log);
+}
+
+function cuttingTargets(ctx: AdvisorContext, cutting: AdvisorContext['material']['cutting'][number], log: InputLog) {
+  const { tool, material, machine, operation } = ctx;
+  const model = ctx.model ?? DEFAULT_MODEL;
   const diameter = tool.geometry.diameter;
   const flutes = tool.geometry.flutes;
   const drilling = operation.kind === 'drill';
@@ -223,6 +239,14 @@ export function planOperation(ctx: AdvisorContext): OperationPlan {
   };
   const dialTable = machine.spindle.kind === 'dial-router' ? machine.spindle.dial : undefined;
 
+  return { inputs, dialTable, vcRange, fzRange, frameFactor };
+}
+
+type Targets = ReturnType<typeof cuttingTargets>;
+
+function planLevels(ctx: AdvisorContext, { inputs, dialTable, vcRange, fzRange, frameFactor }: Targets) {
+  const { diameter, flutes } = inputs;
+  const { machine } = ctx;
   const levels = {} as Record<Level, LevelResult>;
   for (const level of LEVELS) {
     const t = LEVEL_T[level];
@@ -257,12 +281,18 @@ export function planOperation(ctx: AdvisorContext): OperationPlan {
     });
   }
 
+  return levels;
+}
+
+function finishPlan(ctx: AdvisorContext, targets: Targets, levels: Record<Level, LevelResult>, log: InputLog): OperationPlan {
+  const { operation, machine } = ctx;
+  const safety = ctx.material.safety;
   const achieved =
     operation.path !== undefined && machine.motion !== undefined && operation.programmed !== undefined
       ? predictAchievableFeed(operation.path, operation.programmed.feed, machine.motion)
       : null;
   const achievable = achieved !== null && achieved.ok ? achieved.value : null;
-  const comparison = operation.programmed === undefined ? null : compare(ctx, inputs, levels, operation.programmed, achievable, dialTable);
+  const comparison = compare(ctx, targets, levels, achievable);
 
   const notes: string[] = [];
   if (!machine.spindle.sControlled) notes.push('S does not set this spindle: set the speed by hand.');
@@ -281,12 +311,12 @@ export function planOperation(ctx: AdvisorContext): OperationPlan {
 
 function compare(
   ctx: AdvisorContext,
-  inputs: Inputs,
+  { inputs, dialTable }: Targets,
   levels: Readonly<Record<Level, LevelResult>>,
-  programmed: Programmed,
   achievable: AchievableFeed | null,
-  dialTable: AdvisorContext['machine']['spindle']['dial'],
-): Comparison {
+): Comparison | null {
+  const { programmed } = ctx.operation;
+  if (programmed === undefined) return null;
   const { flutes, thinning } = inputs;
   const spindle = ctx.machine.spindle;
   const fz = chiploadAt(programmed.feed, programmed.rpm, flutes) / thinning;
