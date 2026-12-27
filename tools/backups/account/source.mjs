@@ -1,5 +1,6 @@
 import { decompress } from '../../../workers/backup/src/archive.ts';
 import { archiveKey, verifyChecksum } from '../../../workers/backup/src/format.ts';
+import { migrations } from './database.mjs';
 import { parse } from '../account-data.mjs';
 import { requireOk, selectAccount, sha } from './verify.mjs';
 
@@ -34,7 +35,7 @@ export function reader(account, token, fetcher = fetch) {
 export async function load(entry, key, get) {
   const { sql, files, subject, control } = entry;
   requireOk(sql.key === key && sql.database === 'run-data-staging' && sql.status === 'ok' &&
-    sql.consistency === 'single-batch' && sql.rows?.d1_migrations === 4);
+    sql.consistency === 'single-batch' && sql.rows?.d1_migrations === migrations.length);
   requireOk(files.status === 'ok' && files.sourceComplete === true && files.backupComplete === true);
   requireOk(subject !== control && /^usr_[\w-]{1,100}$/.test(control));
   const compressed = await get(key, 17 * 1024 * 1024);

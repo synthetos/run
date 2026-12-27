@@ -1,5 +1,5 @@
 import { tables, check } from '../account-data.mjs';
-import { readRows, insertRows, schema } from './database.mjs';
+import { readRows, insertRows, planRows, schema } from './database.mjs';
 import { fingerprint, requireOk, fileKey, verifyBytes, selectAccount } from './verify.mjs';
 
 async function keys(bucket, subject) {
@@ -32,6 +32,7 @@ export async function restore(target, source, data, control) {
   requireOk(!live || control !== subject && /^usr_[\w-]+$/.test(control));
   requireOk(fingerprint(selectAccount(data, subject)) === fingerprint(data));
   const columns = await schema(target.db, live);
+  const plan = planRows(data, columns);
   const scope = live ? subject : undefined;
   const before = await readRows(target.db, scope);
   requireOk(tables.every(t => before[t].length === 0) && !(await keys(target.bucket, scope)).length);
@@ -48,7 +49,7 @@ export async function restore(target, source, data, control) {
     requireOk(await target.bucket.put(key, bytes, { onlyIf: new Headers({ 'If-None-Match': '*' }) }));
     verifyBytes(f, await (await target.bucket.get(key)).arrayBuffer());
   }
-  await insertRows(target.db, data, columns);
+  await insertRows(target.db, plan);
   await schema(target.db, live);
   requireOk(await inspect(target, scope) === fingerprint(data));
   if (live) requireOk(await inspect(target, control) === witness);

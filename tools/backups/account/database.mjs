@@ -4,7 +4,7 @@ import { tables } from '../account-data.mjs';
 import { requireOk } from './verify.mjs';
 
 const dir = new URL('../../../workers/run-data/migrations/', import.meta.url);
-const migrations = readdirSync(dir).filter(n => n.endsWith('.sql')).sort();
+export const migrations = readdirSync(dir).filter(n => n.endsWith('.sql')).sort();
 const sql = migrations.flatMap(n => splitSql(readFileSync(new URL(n, dir), 'utf8')));
 const triggers = ['revision_apply', 'revision_cas', 'file_add'];
 const definitions = triggers.map(name => sql.findLast(s => s.startsWith('CREATE TRIGGER ' + name + ' ')));
@@ -35,20 +35,31 @@ export async function schema(db, live) {
   return columns;
 }
 
-// One transactional batch. Never execute archive SQL or leave triggers disabled
-// between calls. account_storage is inserted first so a concurrent signup aborts.
-export async function insertRows(db, data, columns) {
-  const statements = triggers.map(name => db.prepare('DROP TRIGGER ' + name));
+// Budget the exact SQL and bound values before copying any R2 object.
+// These conservative rehearsal limits apply equally to preview and promotion.
+export function planRows(data, columns) {
+  const plan = triggers.map(name => ({ sql: 'DROP TRIGGER ' + name, params: [] }));
   for (const table of tables) {
     const names = columns[table];
-    const insert = db.prepare('INSERT INTO ' + table + '(' + names.join(',') +
-      ') VALUES (' + names.map(() => '?').join(',') + ')');
+    const sql = 'INSERT INTO ' + table + '(' + names.join(',') +
+      ') VALUES (' + names.map(() => '?').join(',') + ')';
     for (const row of data[table]) {
       requireOk(Object.keys(row).length === names.length && names.every(n => Object.hasOwn(row, n)));
-      statements.push(insert.bind(...names.map(n => row[n])));
+      plan.push({ sql, params: names.map(n => row[n]) });
     }
   }
-  statements.push(...definitions.map(s => db.prepare(s)));
+  plan.push(...definitions.map(sql => ({ sql, params: [] })));
+  requireOk(plan.length <= 100 && Buffer.byteLength(JSON.stringify(plan)) <= 1024 * 1024);
+  return plan;
+}
+
+// One transactional batch. Never execute archive SQL or leave triggers disabled
+// between calls. account_storage is inserted first so a concurrent signup aborts.
+export async function insertRows(db, plan) {
+  const statements = plan.map(({ sql, params }) => {
+    const statement = db.prepare(sql);
+    return params.length ? statement.bind(...params) : statement;
+  });
   const results = await db.batch(statements);
   requireOk(results.length === statements.length && results.every(r => r.success));
 }

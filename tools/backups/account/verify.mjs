@@ -13,6 +13,7 @@ export function selectAccount(data, subject) {
   requireOk(/^usr_[\w-]+$/.test(subject));
   const selected = Object.fromEntries(tables.map(t => [t, data[t].filter(r => r.user_id === subject)]));
   requireOk(selected.account_storage.length === 1);
+  // Derived keys check format only. inspect() verifies actual bucket listings and bytes.
   const result = check(selected, selected.files.map(fileKey));
   requireOk(result.objectsChecked && !result.findings.length);
   const histories = new Map();
