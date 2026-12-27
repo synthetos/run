@@ -360,9 +360,6 @@
     "packages/gcode-view/src/carve/heightmap.ts": {
       "max-params $/FunctionDeclaration:cellSizeFor#1": 5
     },
-    "packages/gcode-view/src/carve/mesh.ts": {
-      "max-lines-per-function $/FunctionDeclaration:createCarveLayer#1": 134
-    },
     "packages/gcode-view/src/carve/sweep.ts": {
       "complexity $/FunctionDeclaration:sweepSegment#1": 19,
       "max-params $/FunctionDeclaration:sweepSegment#1": 9
