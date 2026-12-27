@@ -92,39 +92,22 @@ const G2_EDGE_FB = 101.06;
 
 export function classify(p: ProbeResult, manifest: ApprovedBuilds): Classification {
   const conflicts = [...p.conflicts];
-  const tinygSignal = typeof p.hp === 'number' || p.fv === TINYG_FV || (p.fb !== undefined && p.fb >= 400);
-  const g2Signal = typeof p.hp === 'string' || p.fv === G2_FV || (p.fb !== undefined && p.fb >= 100 && p.fb < 103);
+  const tinygSignal = hasTinyGSignal(p);
+  const g2Signal = hasG2Signal(p);
   if (tinygSignal && g2Signal) conflicts.push('both TinyG and g2core identity signals');
   if (conflicts.length > 0) return unclassified('conflict', `conflicting probe answers: ${conflicts.join('; ')}`);
 
-  const tokensAll = (answer: TokenAnswer): boolean => CAPABILITY_TOKENS.every((t) => p.tokens[t] === answer);
-  const fits = (d: Dialect): boolean =>
-    d.caps.footerRevs.includes(p.footerRev) && (p.banner === 'none' || p.banner === d.bannerShape);
-  // Checked once a row matches on everything else, so a failure names the dialect it fails.
-  const footerViolation = (d: Dialect): Classification | undefined => {
-    const footers = Array.isArray(p.footers) ? p.footers : [];
-    const bad = footers.filter((f) => !footerFitsDialect(d, f));
-    if (footers.length > 0 && bad.length === 0) return undefined;
-    const evidence = footers.length === 0 ? 'no footers recorded' : bad.map((f) => JSON.stringify(f.raw)).join(', ');
-    return unclassified('conflict', `matches ${d.label} except its footer contract (${evidence}): read-only`);
-  };
+  if (matchesEdgeNext(p)) return footerViolation(p, TINYG_EN) ?? approvable(TINYG_EN, p, manifest);
 
-  // Edge-next: capability probes remain required. E060 activates spph in 450.04; layout 3 removes it in 450.05.
-  const holdProbeFits = p.fb !== undefined && p.fb >= 450.05 ? p.spph === 'unrecognized' : p.fb !== undefined && p.fb >= 450.04 ? p.spph === 'value' : p.spph === 'stubbed';
-  if (fits(TINYG_EN) && p.fv === TINYG_FV && p.hp === TINYG_HP && tokensAll('value') && holdProbeFits) {
-    return footerViolation(TINYG_EN) ?? approvable(TINYG_EN, p, manifest, 'en-approved', 'en-not-approved');
-  }
-
-  const noCapabilityTokens = tokensAll('unrecognized') && p.spph === 'unrecognized';
-
-  if (fits(TINYG_440) && p.fv === TINYG_FV && p.hp === TINYG_HP && p.fb === TG_FALLBACK_FB && noCapabilityTokens) {
-    return footerViolation(TINYG_440) ?? approvable(TINYG_440, p, manifest, 'tg440-approved', 'tg440-not-approved');
+  const noCapabilityTokens = tokensAll(p, 'unrecognized') && p.spph === 'unrecognized';
+  if (matches440(p) && noCapabilityTokens) {
+    return footerViolation(p, TINYG_440) ?? approvable(TINYG_440, p, manifest);
   }
 
   // Stock edge-0.97. `hp` is not checked: it is unreliable there (E104). (A g2 signal with this fb
   // already returned as a conflict above.)
-  if (fits(TINYG_449_STOCK) && p.fb !== undefined && p.fb >= 449 && p.fb < 450 && noCapabilityTokens) {
-    const violation = footerViolation(TINYG_449_STOCK);
+  if (matchesStock(p) && noCapabilityTokens) {
+    const violation = footerViolation(p, TINYG_449_STOCK);
     if (violation !== undefined) return violation;
     return {
       dialect: TINYG_449_STOCK,
@@ -135,31 +118,65 @@ export function classify(p: ProbeResult, manifest: ApprovedBuilds): Classificati
     };
   }
 
-  if (g2Signal) {
-    if (fits(G2CORE_EDGE) && p.fb === G2_EDGE_FB) {
-      const violation = footerViolation(G2CORE_EDGE);
-      if (violation !== undefined) return violation;
-      return {
-        dialect: G2CORE_EDGE,
-        mode: 'readOnly',
-        reason: 'g2core-read-only',
-        detail: `g2core ${p.fb} is read-only until g2 control ships`,
-        upgradeOffer: false,
-      };
-    }
-    return unclassified('g2core-unknown-build', `g2core build ${describe(p.fb)} (footer rev ${p.footerRev}) has no dialect`);
-  }
-
+  if (g2Signal) return classifyG2(p);
   return unclassified('conflict', `no dialect matches fb ${describe(p.fb)}, footer rev ${p.footerRev}`);
 }
 
-function approvable(
-  dialect: Dialect,
-  p: ProbeResult,
-  manifest: ApprovedBuilds,
-  approved: ClassifyReason,
-  notApproved: ClassifyReason,
-): Classification {
+function hasTinyGSignal(p: ProbeResult): boolean {
+  return typeof p.hp === 'number' || p.fv === TINYG_FV || (p.fb !== undefined && p.fb >= 400);
+}
+
+function hasG2Signal(p: ProbeResult): boolean {
+  return typeof p.hp === 'string' || p.fv === G2_FV || (p.fb !== undefined && p.fb >= 100 && p.fb < 103);
+}
+
+function tokensAll(p: ProbeResult, answer: TokenAnswer): boolean {
+  return CAPABILITY_TOKENS.every((t) => p.tokens[t] === answer);
+}
+
+function fits(p: ProbeResult, d: Dialect): boolean {
+  return d.caps.footerRevs.includes(p.footerRev) && (p.banner === 'none' || p.banner === d.bannerShape);
+}
+
+// Checked once a row matches on everything else, so a failure names the dialect it fails.
+function footerViolation(p: ProbeResult, d: Dialect): Classification | undefined {
+  const footers = Array.isArray(p.footers) ? p.footers : [];
+  const bad = footers.filter((f) => !footerFitsDialect(d, f));
+  if (footers.length > 0 && bad.length === 0) return undefined;
+  const evidence = footers.length === 0 ? 'no footers recorded' : bad.map((f) => JSON.stringify(f.raw)).join(', ');
+  return unclassified('conflict', `matches ${d.label} except its footer contract (${evidence}): read-only`);
+}
+
+function matchesEdgeNext(p: ProbeResult): boolean {
+  // Edge-next: capability probes remain required. E060 activates spph in 450.04; layout 3 removes it in 450.05.
+  const holdProbeFits = p.fb !== undefined && p.fb >= 450.05 ? p.spph === 'unrecognized' : p.fb !== undefined && p.fb >= 450.04 ? p.spph === 'value' : p.spph === 'stubbed';
+  return fits(p, TINYG_EN) && p.fv === TINYG_FV && p.hp === TINYG_HP && tokensAll(p, 'value') && holdProbeFits;
+}
+
+function matches440(p: ProbeResult): boolean {
+  return fits(p, TINYG_440) && p.fv === TINYG_FV && p.hp === TINYG_HP && p.fb === TG_FALLBACK_FB;
+}
+
+function matchesStock(p: ProbeResult): boolean {
+  return fits(p, TINYG_449_STOCK) && p.fb !== undefined && p.fb >= 449 && p.fb < 450;
+}
+
+function classifyG2(p: ProbeResult): Classification {
+  if (fits(p, G2CORE_EDGE) && p.fb === G2_EDGE_FB) {
+    const violation = footerViolation(p, G2CORE_EDGE);
+    if (violation !== undefined) return violation;
+    return {
+      dialect: G2CORE_EDGE,
+      mode: 'readOnly',
+      reason: 'g2core-read-only',
+      detail: `g2core ${p.fb} is read-only until g2 control ships`,
+      upgradeOffer: false,
+    };
+  }
+  return unclassified('g2core-unknown-build', `g2core build ${describe(p.fb)} (footer rev ${p.footerRev}) has no dialect`);
+}
+
+function approvable(dialect: Dialect, p: ProbeResult, manifest: ApprovedBuilds): Classification {
   const upgradeOffer = dialect.upgradeOffer;
   // Only called for dialects whose mode is `manifest`; the manifest parser also refuses entries for
   // READ_ONLY dialects, so a manifest can never lift tinyg-449-stock or g2core out of READ_ONLY.
@@ -169,7 +186,7 @@ function approvable(
     return {
       dialect,
       mode: 'readOnly',
-      reason: notApproved,
+      reason: dialect === TINYG_EN ? 'en-not-approved' : 'tg440-not-approved',
       detail: `this ${dialect.label} build (${build}) is not approved for this environment: read-only`,
       upgradeOffer,
     };
@@ -186,7 +203,7 @@ function approvable(
   return {
     dialect,
     mode: 'full',
-    reason: approved,
+    reason: dialect === TINYG_EN ? 'en-approved' : 'tg440-approved',
     detail: `${dialect.label} ${build}, approved ${where} (${identity})`,
     upgradeOffer,
     approval,

@@ -480,10 +480,6 @@
       "complexity $/FunctionDeclaration:classifyLine#1": 21,
       "complexity $/FunctionDeclaration:classifyResponse#1": 16
     },
-    "packages/protocol/src/dialects/classify.ts": {
-      "complexity $/FunctionDeclaration:classify#1": 38,
-      "max-params $/FunctionDeclaration:approvable#1": 5
-    },
     "packages/protocol/src/probe.ts": {
       "complexity $/FunctionDeclaration:buildProbeResult#1": 27
     },
