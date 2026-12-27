@@ -135,5 +135,5 @@ async function copyRows(current: Session, rows: BrowserWorkRow[]): Promise<void>
   }
   current.change();
   if (browserWork.peek()?.copy === view.copy) browserWork.value = { ...view, confirm: false,
-    rows: view.rows.filter(r => !rows.includes(r)), message: 'Queued for account sync. Originals stay in this browser.' };
+    rows: view.rows.filter(r => !rows.includes(r)), message: 'Queued for sync. Originals stay here.' };
 }

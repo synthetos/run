@@ -23,7 +23,7 @@ export function ToolsView(): ComponentChild {
     h('div', { class: 'view-head' }, h('div', { class: 'title-block' }, h('h1', null, 'Tool library')), h('div', { class: 'view-actions' }, h('button', { type: 'button', class: 'primary', 'data-action': 'add-tool', onClick: () => setAdding(true) }, 'Add a tool'))),
     h('div', { class: 'list-panel' }, h('div', { class: 'filter-row', role: 'group', 'aria-label': 'Filter tools' }, ...[['all', 'All'], ['flat', 'End mills'], ['ball', 'Ball nose'], ['v-bit', 'V-bits'], ['drill', 'Drills'], ['o-flute', 'O-flutes']].map(([id, label]) => h('button', { type: 'button', class: `chip${filter === id ? ' selected' : ''}`, 'aria-pressed': filter === id, onClick: () => setFilter(id ?? 'all') }, label)), h('span', { class: 'sync-line' }, librarySavedLine(toolStore.saved.value))),
       shown.length === 0 ? h('p', { class: 'pad', role: 'status' }, tools.length === 0
-        ? 'No tools yet. Choose Add a tool to get started.'
+        ? 'No tools yet. Choose Add a tool.'
         : 'No tools in this group. Choose All to see your tools.') :
       h('div', { class: 'tool-table-wrap' }, h('table', { class: 'tool-table' }, h('thead', null, h('tr', null, ...['Drawing', 'Tool', 'Diameter', 'Flutes', 'Material', 'Notes'].map(label => h('th', { scope: 'col' }, label)))),
         h('tbody', null, shown.map(e => h('tr', { key: e.tool.id, tabindex: -1, 'aria-selected': selected === e.tool.id, 'data-tool-row': e.number, onClick: () => setSelected(e.tool.id), onKeyDown: (event: KeyboardEvent) => { if (event.target === event.currentTarget && event.key === 'Enter') setSelected(e.tool.id); } },

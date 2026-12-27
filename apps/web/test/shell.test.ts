@@ -198,7 +198,7 @@ describe('Phase 1 control allowlist', () => {
     /^label:(Toggle day\/night mode|Account: .*|Dialect|Find a machine|back left|back right|center|front left|front right|Link|Shop|Price in US dollars|Close|TinyG v8 board drawing\..*|J\d\.\d .+|M\d\.\d .+|.+, draft|.+, your profile|Search settings|Only pending changes)$/,
     // The Job model (FLOW_ANALYSIS §4 steps 1-4): the job's machine and bed, Save to project, Projects' "Use in Job"
     // and the drawing import, the camera views. Records in this browser and the drawing only; never a board command.
-    /^label:(Machine for this job|Project to save the draft to|Drawing units|(Width|Depth|Thickness|Bed top, machine Z), bed)$/,
+    /^label:(Machine for this job|Project for this draft|Drawing units|(Width|Depth|Thickness|Bed top, machine Z), bed)$/,
     /^action:(job-take-bed|bed-save-machine|stock-outline-remove|job-save-to-project|project-use-in-job|project-open-job|project-remove-job|import-cancel|import-accept)$/,
     // Place job (OD-28): the zero depth, "Use …" for a point that fits, and where zero goes. The plan and the
     // drawing only: "Use the machine's work zero" reads the board's zero and never writes it.

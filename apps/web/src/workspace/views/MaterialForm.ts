@@ -208,7 +208,7 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
       h(
         'div',
         { class: 'dialog-actions' },
-        h('span', { class: 'fine grow' }, 'Numbers you enter are recorded as yours. Kept in this browser.'),
+        h('span', { class: 'fine grow' }, 'Run marks these values as yours.'),
         h('button', { type: 'button', 'data-action': 'cancel-material', onClick: onClose }, 'Cancel'),
         h('button', { type: 'submit', class: 'primary', 'data-action': 'save-material' }, initial === null ? 'Create material' : 'Save changes'),
       ),

@@ -132,5 +132,5 @@ it('cannot enqueue a copy after switching accounts', async () => {
 it('explains the dash in the last change column', () => {
   const el = root(BrowserWorkTable({ rows: [row], display: 'Alice', busy: false, confirm: false, message: '', copy: vi.fn() }));
   const header = all(el, e => e.tag === 'th').find(e => text(e) === 'Last change');
-  expect(header?.props['title']).toBe('A dash means this browser has no date for this item.');
+  expect(header?.props['title']).toBe('A dash means no date was recorded.');
 });

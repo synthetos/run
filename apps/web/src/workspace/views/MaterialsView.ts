@@ -80,7 +80,7 @@ export function MaterialsView(): ComponentChild {
         ),
         shown.length === 0
           ? h('div', { class: 'pad' },
-              h('p', { role: 'status' }, 'No materials of your own yet. Choose New material or copy a built-in material.'),
+              h('p', { role: 'status' }, 'Choose New material. For a built-in material, choose Make a copy.'),
               h('p', { class: 'fine mat-foot' }, NOT_OFFERED))
           : materialTable(shown, current, setSelected),
       ),
