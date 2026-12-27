@@ -124,6 +124,9 @@ describe.skipIf(PYTHON === undefined)('P1-08 bench runner and the EN-HIL board l
     expect(lockIsFree(s.port)).toBe(true);
   });
 
+});
+
+describe.skipIf(PYTHON === undefined)('bench contention and cleanup', () => {
   it('refuses at once when the lock is held: busy, with the holder, and tinyg_hil is never run', async () => {
     const s = setup();
     await holdLock(s.port);
