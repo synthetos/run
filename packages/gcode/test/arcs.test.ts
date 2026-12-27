@@ -103,3 +103,11 @@ describe('arcs', () => {
     );
   });
 });
+
+it('keeps the bounds of a translated semicircle with a linear Z move', () => {
+  const moved = analyse('G21 G91 G17\nG2 X10 Y0 I5 J0 Z-2 F500', TINYG_EN,
+    { start: start({ X: -2, Y: 3, Z: 7 }) }).analysis;
+  expect(moved.blocked).toBe(false);
+  expect(moved.bounds?.min).toEqual([-2, expect.closeTo(3, 8), 5]);
+  expect(moved.bounds?.max).toEqual([8, 8, 7]);
+});
