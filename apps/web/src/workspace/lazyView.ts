@@ -19,9 +19,16 @@ export function lazyView<P extends object>(name: string, load: () => Promise<Fun
       return () => { mounted = false; };
     }, [failed]);
     if (loaded) return h(loaded.View, props);
-    if (!failed) return h('p', { role: 'status' }, 'Loading ' + name + '…');
+    function retry(event: MouseEvent & { currentTarget: HTMLButtonElement }): void {
+      // The retry button disappears immediately. The rail survives both outcomes.
+      event.currentTarget.ownerDocument.querySelector<HTMLButtonElement>('.rail button[aria-current="page"]')?.focus();
+      setFailed(false);
+    }
     return h('div', { class: 'panel' },
-      h('p', { role: 'alert' }, 'Could not load ' + name + '. Check your connection and try again.'),
-      h('button', { type: 'button', onClick: () => setFailed(false) }, 'Try again'));
+      h('h1', null, name),
+      failed
+        ? h('p', { role: 'alert' }, 'Could not load ' + name + '. Check your connection and try again.')
+        : h('p', { role: 'status' }, 'Loading ' + name + '…'),
+      failed ? h('button', { type: 'button', onClick: retry }, 'Try again') : null);
   };
 }
