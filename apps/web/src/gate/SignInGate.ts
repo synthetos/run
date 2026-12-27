@@ -4,6 +4,7 @@
  * Worker's `/auth/login` (run's CSP has `form-action 'none'`); nothing here touches browser storage. The rest of the
  * page is `inert` while locked (AppShell), which keeps Tab inside the dialog.
  */
+import { LOCAL_STORAGE_NOTE, supportsAccountSync } from '../workspace/cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
 import { GitHubMark } from '../brand/GitHubMark.ts';
 import { RunWordmark } from '../brand/RunWordmark.ts';
@@ -28,7 +29,7 @@ function gateBody(kind: GateKind, href: string, message?: string | null): Compon
   return [
     h(RunWordmark, { height: 44, label: 'run' }),
     h('h2', { id: 'gate-title' }, GATE_TITLE),
-    h('p', { class: 'gate-text' }, GATE_TEXT),
+    h('p', { class: 'gate-text' }, supportsAccountSync() ? GATE_TEXT : LOCAL_STORAGE_NOTE),
     offered ? h('a', { class: 'button primary gate-button', href, 'data-action': 'sign-in', ref: focusOnMount }, GitHubMark(18), GATE_BUTTON) : null,
     message ? h('p', { class: 'gate-fine', role: 'alert' }, message) : null,
     kind === 'unavailable' ? h('p', { class: 'gate-fine', role: 'alert' }, GATE_DOWN) : null,

@@ -1,3 +1,4 @@
+import { supportsAccountSync } from './syncHost.ts';
 import { effect } from '@preact/signals';
 import { allowed } from '@synthetos/safety';
 import { accountIdentity } from '../../live/account.ts';
@@ -8,7 +9,7 @@ import type { WorkspaceModel } from '../model.ts';
 import { startLibrarySync } from './librarySync.ts';
 /** Page side only. The normative cloudSync matrix gates reads, writes, imports and retries alike. */
 export function mountLibrarySync(model: WorkspaceModel, hostname = location.hostname): () => void {
-  if (hostname !== 'staging.run.synthetos.com' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return () => {};
+  if (!supportsAccountSync(hostname)) return () => {};
   let active: ReturnType<typeof startLibrarySync> | null = null; let subject: string | null = null; let generation = 0;
   const canSync = () => {
     const snapshot = model.live.value.message?.snapshot;

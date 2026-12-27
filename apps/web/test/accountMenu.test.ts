@@ -1,6 +1,6 @@
 /**
  * The top-bar account menu (workspace/AccountMenu.ts): it reflects the real account state instead of a placeholder.
- * Signed out where sign-in is offered: a Sign in link to /auth/login. Signed in: the name, "Saved to your account"
+ * Signed out where sign-in is offered: a Sign in link to /auth/login. Signed in: the name, storage location
  * and Sign out, refused while a machine is connected (T-S58). Elsewhere: one plain line. The stop controls never
  * depend on any of this (D1).
  */
@@ -21,7 +21,7 @@ describe('the account menu', () => {
     expect(all(closed, byAttr('id', 'account-menu'))).toHaveLength(0);
     expect(all(closed, byAttr('class', 'account-button'))[0]?.props['aria-label']).toBe('Account: Not signed in. Changes are kept in this browser.');
     expect(all(closed, byAttr('class', 'sync-badge'))[0]?.props['data-sync']).toBe('local');
-    expect(all(menu(signedIn, false, false), byAttr('class', 'sync-badge'))[0]?.props['data-sync']).toBe('account');
+    expect(all(menu(signedIn, false, false), byAttr('class', 'sync-badge'))[0]?.props['data-sync']).toBe('local');
   });
 
   it('signed out where sign-in is offered: a Sign in link to /auth/login, never a "coming soon" placeholder', () => {
@@ -56,10 +56,10 @@ describe('the account menu', () => {
     expect(control?.props['title']).toBe(SIGN_IN_WHILE_LIVE);
   });
 
-  it('signed in: the name, Saved to your account, and Sign out; disabled with the reason while connected', () => {
+  it('signed in: the name, local storage, and Sign out; disabled with the reason while connected', () => {
     const idle = menu(signedIn);
     expect(text(idle)).toContain('Signed in as @ril3y');
-    expect(text(idle)).toContain('Saved to your account');
+    expect(text(idle)).toContain('Saved in this browser');
     expect(text(idle)).toContain('Sign out of Run');
     expect(text(idle)).toContain('Sign out everywhere');
     expect(text(idle)).toContain('You may still be signed in to Synthetos Accounts.');

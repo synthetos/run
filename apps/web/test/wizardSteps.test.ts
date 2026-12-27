@@ -42,7 +42,7 @@ describe('step 1 Welcome', () => {
     const el = root(h('div', null, h(Welcome, null)));
     const items = all(el, (e) => e.tag === 'li').map(text);
     expect(items).toHaveLength(3);
-    expect(items[0]).toMatch(/^Run: /);
+    expect(items[0]).toBe('Run saves your work in this browser for now. Account sync is coming.');
     expect(items[1]).toMatch(/^The forum: /);
     expect(items[2]).toMatch(/^Bug reports: /);
     expect(text(el)).toContain('Setup takes about five minutes. Every step can be skipped and finished later from Preferences.');

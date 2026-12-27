@@ -15,6 +15,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/'); await ready(page);
     const dialog = page.locator('[data-gate="sign-in"]');
     await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.gate-text')).toHaveText('Run keeps your machines, tools, materials and projects in your Synthetos account. Use your GitHub account to sign in.');
     await expect(dialog.getByRole('heading')).toHaveText('Sign in to use Run');
     await expect(dialog.locator('[data-action="sign-in"]')).toHaveAttribute('href', '/auth/login');
     await expect(dialog.locator('[data-action="sign-in"]')).toBeFocused();
