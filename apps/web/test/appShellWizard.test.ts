@@ -3,6 +3,7 @@ import { h } from 'preact';
 import { signal } from '@preact/signals';
 import { renderToString } from 'preact-render-to-string';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
+import { trackSafetyBar, trackMachineStrip } from '../src/wizard/safetyBarOffset.ts';
 import { AppShell } from '../src/workspace/AppShell.ts';
 import { accountState, CHECKING } from '../src/live/account.ts';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';
@@ -62,4 +63,47 @@ describe('AppShell with the setup wizard', () => {
     setupView.value = { record: { ...EMPTY_SETUP_RECORD, step: 4, done: [1, 2, 3] }, machines: 0, refreshed: true, account: true };
     expect(split(renderToString(h(AppShell, { build }))).after).toContain('data-wizard-step="4"');
   });
+});
+
+it('fits the frame below changing strip messages and restores the rounded warning offset', () => {
+  const styles = new Map<string, string>();
+  const root = { style: { setProperty: styles.set.bind(styles) } } as unknown as HTMLElement;
+  const bar = { getBoundingClientRect: () => ({ bottom: 28.3 }) };
+  const lines: { getBoundingClientRect: () => { bottom: number } }[] = [];
+  const strip = { getBoundingClientRect: () => ({ bottom: 142.2 }), querySelectorAll: () => lines };
+  let resize = () => {}, change = () => {};
+  const unobserve = vi.fn(), disconnect = vi.fn();
+  vi.stubGlobal('document', { querySelector: (selector: string) => selector.includes('safety-bar') ? bar : strip });
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(fn: () => void) { resize = fn; }
+    observe = vi.fn();
+    unobserve = unobserve;
+    disconnect = vi.fn();
+  });
+  vi.stubGlobal('MutationObserver', function Messages(fn: () => void) {
+    change = fn;
+    return { observe: vi.fn(), disconnect };
+  });
+  try {
+    trackMachineStrip(root);
+    expect(styles.get('--wizard-top')).toBe('143px');
+    expect(styles.get('--wizard-scrim-top')).toBe('28px');
+    let bottom = 183;
+    lines.push({ getBoundingClientRect: () => ({ bottom }) });
+    change();
+    expect(styles.get('--wizard-top')).toBe('183px');
+    bottom = 205.2;
+    resize();
+    expect(styles.get('--wizard-top')).toBe('206px');
+    const removed = lines.pop();
+    change();
+    expect(unobserve).toHaveBeenCalledWith(removed);
+    expect(styles.get('--wizard-top')).toBe('143px');
+    trackSafetyBar(root);
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(styles.get('--wizard-top')).toBe('28px');
+  } finally {
+    trackSafetyBar(null);
+    vi.unstubAllGlobals();
+  }
 });

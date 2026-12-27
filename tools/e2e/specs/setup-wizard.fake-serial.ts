@@ -371,6 +371,11 @@ for (const [width, height] of [[1280, 800], [1280, 720], [390, 844]] as const) {
         return el.contains(document.elementFromPoint(x + w / 2, y + h / 2));
       }), { timeout: 1200 }).toBe(true);
       await expect(wizard(page)).toBeVisible();
+      await expect.poll(async () => {
+        const box = (await result.boundingBox())!;
+        return (await page.locator('.wizard-dialog').boundingBox())!.y >= box.y + box.height;
+      }, { timeout: 1000 }).toBe(true);
+      await page.locator('.wizard-close').click({ trial: true, timeout: 1500 });
       await capture('after');
       const scrim = page.locator('.wizard-root .gate-scrim');
       const warning = page.locator('[data-region="safety-bar"]');
