@@ -87,7 +87,7 @@ test('manifest checks the full token and user in both directions', async () => {
 });
 
 test('SQL instructions outside the backup format are refused', async () => {
-  const r = spawnSync(process.execPath, ['tools/backups/check-account-data.mjs', '-'],
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../check-account-data.mjs', import.meta.url)), '-'],
     { input: await fixture() + 'DELETE FROM records;', encoding: 'utf8' });
   assert.equal(r.status, 2);
 });
