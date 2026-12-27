@@ -11,7 +11,7 @@ function materialTable(shown: readonly MaterialView[], current: MaterialView | n
   const families = MATERIAL_FAMILIES.filter((f) => shown.some((m) => m.material.family === f));
   return h(
     'div',
-    { tabindex: 0, class: 'tool-table-wrap' },
+    { tabindex: 0, role: 'region', 'aria-label': 'Material list', class: 'tool-table-wrap' },
     h(
       'table',
       { class: 'mat-table' },
@@ -49,7 +49,7 @@ export function MaterialsView(): ComponentChild {
   const [selected, setSelected] = useState<string>(list[0]?.material.id ?? '');
   const [form, setForm] = useState<{ readonly mode: 'new' } | { readonly mode: 'edit'; readonly id: string } | null>(null);
   const shown = list.filter((m) => filter === 'all' || m.source === filter);
-  const current = materialView(selected) ?? shown[0] ?? null;
+  const current = shown.find(v => v.material.id === selected) ?? shown[0] ?? null;
   const editing = form?.mode === 'edit' ? materialView(form.id) : null;
   return h(
     'div',
@@ -65,7 +65,7 @@ export function MaterialsView(): ComponentChild {
       { class: 'workspace-grid tools-grid' },
       h(
         'div',
-        { class: 'list-panel' },
+        { class: 'list-panel', style: current === null ? { gridColumn: '1 / -1' } : undefined },
         h(
           'div',
           { class: 'filter-row', role: 'group', 'aria-label': 'Filter materials' },
@@ -78,9 +78,13 @@ export function MaterialsView(): ComponentChild {
           ).map(([id, label]) => h('button', { type: 'button', key: id, class: `chip${filter === id ? ' selected' : ''}`, 'aria-pressed': filter === id ? 'true' : 'false', onClick: () => setFilter(id) }, label)),
           h('span', { class: 'sync-line' }, librarySavedLine(myMaterialStore.saved.value)),
         ),
-        materialTable(shown, current, setSelected),
+        shown.length === 0
+          ? h('div', { class: 'pad' },
+              h('p', { role: 'status' }, 'No materials of your own yet. Choose New material or copy a built-in material.'),
+              h('p', { class: 'fine mat-foot' }, NOT_OFFERED))
+          : materialTable(shown, current, setSelected),
       ),
-      current === null ? h('aside', { class: 'inspector' }) : h(MaterialInspector, { view: current, onSelect: setSelected, onEdit: (id) => setForm({ mode: 'edit', id }), key: current.material.id }),
+      current === null ? null : h(MaterialInspector, { view: current, onSelect: (id) => { if (filter === 'builtin') setFilter('mine'); setSelected(id); }, onEdit: (id) => setForm({ mode: 'edit', id }), key: current.material.id }),
     ),
     form === null
       ? null

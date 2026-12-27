@@ -50,15 +50,15 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
     head('Preferences', ''),
     h(
       'div',
-      { tabindex: 0, class: 'scroll-region' },
+      { tabindex: 0, role: 'region', 'aria-label': 'Preferences', class: 'scroll-region' },
       h(AccountPanel, { state: accountState.value, live, onSignOut: () => void signOut(() => liveNow(model)) }),
       h(SetupPanel, null),
       h(
         'div',
         { class: 'panel' },
         h('div', { class: 'panel-head' }, h('h2', null, 'Theme')),
-        h(Dismissable, { id: 'preferences/theme-hint', label: 'the theme note', inNotes: false }, h('p', { class: 'fine' }, 'Follows your system until you choose.')),
-        h('button', { type: 'button', class: 'small', 'data-theme-toggle': '', 'aria-label': 'Toggle day/night mode' }, 'Switch light or dark'),
+        h(Dismissable, { id: 'preferences/theme-hint', label: 'the theme note', inNotes: false }, h('p', { class: 'fine' }, 'Run follows your system theme until you switch.')),
+        h('button', { type: 'button', class: 'small', 'data-theme-toggle': '', 'aria-label': 'Toggle day/night mode' }, 'Toggle day/night mode'),
       ),
       h(
         'div',
