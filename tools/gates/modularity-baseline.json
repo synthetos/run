@@ -171,10 +171,6 @@
     "apps/web/src/workspace/views/tools/ToolModal.ts": {
       "complexity $/FunctionDeclaration:ToolModal#1": 23
     },
-    "apps/web/test/analysis.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('a dense CAM file')[1]#1/ArrowFunctionExpression:it('is one dense section across its passes, with short moves shown to the hundredth')[1]#1": 17,
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('freshness')[1]#1/ArrowFunctionExpression:it('a late result from a replaced load never replaces the newer file’s')[1]#1/ArrowFunctionExpression:createGcodePreviewClient()[0]#1/ArrowFunctionExpression:createGcodeHandler()[0]#1": 4
-    },
     "apps/web/test/console.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('translate: what is typed becomes JSON')[1]#1": 86
     },

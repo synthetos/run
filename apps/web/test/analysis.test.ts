@@ -105,6 +105,14 @@ function denseCam(passes: number, segments: number): string {
   return lines.join('\n');
 }
 
+function expectDensityNote(r: PreviewResult['analysis'], fix: ReturnType<typeof fixesFor>[number] | undefined, d: PreviewResult['analysis']['density']['regions'][number]): void {
+  // The same finding is a note for the Notes tab: what it means, the rest behind More, a link to its line.
+  const [note] = analysisNotes(fixesFor(r, null));
+  expect(note).toMatchObject({ id: 'analyze-tiny', topic: 'Analyze', title: 'Most of this file is tiny moves', tone: 'info', link: { kind: 'line', line: d.fromLine } });
+  expect(note?.body).toBe(fix?.meaning[0]);
+  expect(note?.detail).toBe(`${fix?.meaning[1] ?? ''} ${camTip(null)}`);
+}
+
 describe('a dense CAM file', () => {
   it('is one dense section across its passes, with short moves shown to the hundredth', () => {
     const r = preview(denseCam(6, 400)).analysis;
@@ -126,11 +134,7 @@ describe('a dense CAM file', () => {
     expect(camTip(null)).toBe('Turn on arcs and smoothing in your CAM.');
     expect(camTip('Vectric')).toBe('Turn on arcs and smoothing in Vectric.');
     expect(camTip('Fusion')).toBe('In Fusion, turn on Smoothing (Passes tab) and arcs.');
-    // The same finding is a note for the Notes tab: what it means, the rest behind More, a link to its line.
-    const [note] = analysisNotes(fixesFor(r, null));
-    expect(note).toMatchObject({ id: 'analyze-tiny', topic: 'Analyze', title: 'Most of this file is tiny moves', tone: 'info', link: { kind: 'line', line: d.fromLine } });
-    expect(note?.body).toBe(fix?.meaning[0]);
-    expect(note?.detail).toBe(`${fix?.meaning[1] ?? ''} ${camTip(null)}`);
+    expectDensityNote(r, fix, d);
     expect(r.operations.map((o) => o.name)).toEqual(['Finish']);
     expect([shortMm(0.006), shortMm(0.085), shortMm(2.54), shortMm(12.3)]).toEqual(['0.006 mm', '0.09 mm', '2.5 mm', '12 mm']);
   });
@@ -229,16 +233,18 @@ describe('motion inputs', () => {
   });
 });
 
+function heldWorker(workers: { w: WorkerLike; held: FromGcodeWorker[] }[]): WorkerLike {
+  const entry = { w: null as unknown as WorkerLike, held: [] as FromGcodeWorker[] };
+  const handle = createGcodeHandler((m) => { entry.held.push(m); });
+  entry.w = { onmessage: null, onerror: null, postMessage: (m: ToGcodeWorker) => void handle(m), terminate: () => {} };
+  workers.push(entry);
+  return entry.w;
+}
+
 describe('freshness', () => {
   it('a late result from a replaced load never replaces the newer file’s', async () => {
     const workers: { w: WorkerLike; held: FromGcodeWorker[] }[] = [];
-    const client = createGcodePreviewClient(() => {
-      const entry = { w: null as unknown as WorkerLike, held: [] as FromGcodeWorker[] };
-      const handle = createGcodeHandler((m) => { entry.held.push(m); });
-      entry.w = { onmessage: null, onerror: null, postMessage: (m: ToGcodeWorker) => void handle(m), terminate: () => {} };
-      workers.push(entry);
-      return entry.w;
-    });
+    const client = createGcodePreviewClient(() => heldWorker(workers));
     const first = client.load(new Blob(['G21 G90\nG1 X1 F100\nM30\n']), { dialect: 'tinyg-en', mode: 'full' });
     const second = client.load(new Blob(['(01 Newer)\nG21 G90\nG1 X2 F200\nM30\n']), { dialect: 'tinyg-en', mode: 'full' });
     await expect(first).rejects.toMatchObject({ name: 'AbortError' });
