@@ -323,3 +323,8 @@ describe('Phase 1 control allowlist', () => {
     expect(count).toBeGreaterThan(20);
   });
 });
+
+it('prerenders exactly one workspace machine strip stop action for each command', () => {
+  const html = renderToString(h(Fragment, null, h(AppShell, { build })));
+  expect(html.match(/data-machine-control="stop"/g)).toHaveLength(2);
+});
