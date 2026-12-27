@@ -210,9 +210,6 @@
     "apps/web/src/workspace/resumeAction.ts": {
       "complexity $/FunctionDeclaration:resumeAction#1": 18
     },
-    "apps/web/src/workspace/reviewExits.ts": {
-      "complexity $/FunctionDeclaration:ReviewExits#1": 16
-    },
     "apps/web/src/workspace/run/readyModel.ts": {
       "complexity $/FunctionDeclaration:readyModel#1": 24
     },
