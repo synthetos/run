@@ -247,7 +247,6 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip status')[1]#1": 91
     },
     "packages/advisor/src/checks.ts": {
-      "max-params $/FunctionDeclaration:check#1": 5,
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },
     "packages/advisor/test/placeholder.test.ts": {

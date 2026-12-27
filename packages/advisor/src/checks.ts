@@ -32,7 +32,7 @@ export interface Check {
   readonly reason: CheckReason;
 }
 
-function check(kind: CheckKind, status: CheckStatus, code: string, message: string, values: Record<string, number> = {}): Check {
+function check(kind: CheckKind, status: CheckStatus, { code, message, values = {} }: { code: string; message: string; values?: Record<string, number> }): Check {
   return Object.freeze({ kind, status, reason: Object.freeze({ code, message, values: Object.freeze(values) }) });
 }
 
@@ -57,20 +57,20 @@ export function toolDeflectionMm(forceN: number, stickout: number, effectiveDiam
 }
 
 export function checkPower(i: { readonly ap: number; readonly ae: number; readonly vf: number; readonly kc: number | undefined; readonly powerKw: number }): Check {
-  if (i.kc === undefined) return check('spindle-power', 'unknown', 'no-kc', 'The material has no specific cutting force, so the power needed is unknown.');
+  if (i.kc === undefined) return check('spindle-power', 'unknown', { code: 'no-kc', message: 'The material has no specific cutting force, so the power needed is unknown.' });
   const kw = cuttingPowerKw(i.ap, i.ae, i.vf, i.kc);
   const values = { kw, ratedKw: i.powerKw };
-  if (kw > i.powerKw) return check('spindle-power', 'fail', 'over-power', `Needs about ${n2(kw)} kW; the spindle is rated ${n2(i.powerKw)} kW.`, values);
+  if (kw > i.powerKw) return check('spindle-power', 'fail', { code: 'over-power', message: `Needs about ${n2(kw)} kW; the spindle is rated ${n2(i.powerKw)} kW.`, values });
   if (kw > THRESHOLDS.powerWarnFraction * i.powerKw) {
-    return check('spindle-power', 'warn', 'near-power', `Needs about ${n2(kw)} kW, close to the spindle's ${n2(i.powerKw)} kW.`, values);
+    return check('spindle-power', 'warn', { code: 'near-power', message: `Needs about ${n2(kw)} kW, close to the spindle's ${n2(i.powerKw)} kW.`, values });
   }
-  return check('spindle-power', 'ok', 'power-ok', `Needs about ${n2(kw)} kW of ${n2(i.powerKw)} kW.`, values);
+  return check('spindle-power', 'ok', { code: 'power-ok', message: `Needs about ${n2(kw)} kW of ${n2(i.powerKw)} kW.`, values });
 }
 
 export function checkAxisMax(feed: number, maxFeed: number): Check {
   const values = { feed, maxFeed };
-  if (feed > maxFeed) return check('axis-max', 'fail', 'over-axis-max', `${int(feed)} mm/min is above the axis maximum of ${int(maxFeed)} mm/min.`, values);
-  return check('axis-max', 'ok', 'axis-ok', `${int(feed)} mm/min is within the axis maximum of ${int(maxFeed)} mm/min.`, values);
+  if (feed > maxFeed) return check('axis-max', 'fail', { code: 'over-axis-max', message: `${int(feed)} mm/min is above the axis maximum of ${int(maxFeed)} mm/min.`, values });
+  return check('axis-max', 'ok', { code: 'axis-ok', message: `${int(feed)} mm/min is within the axis maximum of ${int(maxFeed)} mm/min.`, values });
 }
 
 export function checkFrameLimits(ap: number, ae: number, diameter: number, limit: EngagementLimit): readonly [Check, Check] {
@@ -78,47 +78,47 @@ export function checkFrameLimits(ap: number, ae: number, diameter: number, limit
   const aeMax = limit.ae * diameter;
   const apCheck =
     ap > apMax
-      ? check('frame-ap', 'fail', 'ap-over', `${n2(ap)} mm deep is more than this frame class takes (${n2(apMax)} mm).`, { ap, apMax })
-      : check('frame-ap', 'ok', 'ap-ok', `${n2(ap)} mm deep is within ${n2(apMax)} mm.`, { ap, apMax });
+      ? check('frame-ap', 'fail', { code: 'ap-over', message: `${n2(ap)} mm deep is more than this frame class takes (${n2(apMax)} mm).`, values: { ap, apMax } })
+      : check('frame-ap', 'ok', { code: 'ap-ok', message: `${n2(ap)} mm deep is within ${n2(apMax)} mm.`, values: { ap, apMax } });
   const aeCheck =
     ae > aeMax
-      ? check('frame-ae', 'fail', 'ae-over', `A ${n2(ae)} mm stepover is more than this frame class takes (${n2(aeMax)} mm).`, { ae, aeMax })
-      : check('frame-ae', 'ok', 'ae-ok', `A ${n2(ae)} mm stepover is within ${n2(aeMax)} mm.`, { ae, aeMax });
+      ? check('frame-ae', 'fail', { code: 'ae-over', message: `A ${n2(ae)} mm stepover is more than this frame class takes (${n2(aeMax)} mm).`, values: { ae, aeMax } })
+      : check('frame-ae', 'ok', { code: 'ae-ok', message: `A ${n2(ae)} mm stepover is within ${n2(aeMax)} mm.`, values: { ae, aeMax } });
   return [apCheck, aeCheck];
 }
 
 export function checkDeflection(deflectionMm: number | null, finishing: boolean): Check {
-  if (deflectionMm === null) return check('deflection', 'unknown', 'no-deflection', 'Deflection is unknown: the stickout or the cutting force is missing.');
+  if (deflectionMm === null) return check('deflection', 'unknown', { code: 'no-deflection', message: 'Deflection is unknown: the stickout or the cutting force is missing.' });
   const limitMm = finishing ? THRESHOLDS.deflectionFinishMm : THRESHOLDS.deflectionRoughMm;
   const values = { deflectionMm, limitMm };
   if (deflectionMm > limitMm) {
-    return check('deflection', 'fail', 'over-deflection', `The tool deflects about ${n3(deflectionMm)} mm, above ${n3(limitMm)} mm for ${finishing ? 'finishing' : 'roughing'}.`, values);
+    return check('deflection', 'fail', { code: 'over-deflection', message: `The tool deflects about ${n3(deflectionMm)} mm, above ${n3(limitMm)} mm for ${finishing ? 'finishing' : 'roughing'}.`, values });
   }
-  return check('deflection', 'ok', 'deflection-ok', `The tool deflects about ${n3(deflectionMm)} mm.`, values);
+  return check('deflection', 'ok', { code: 'deflection-ok', message: `The tool deflects about ${n3(deflectionMm)} mm.`, values });
 }
 
 export function checkRubbing(fz: number, targetFz: number): Check {
   const floor = THRESHOLDS.rubbingFloorFraction * targetFz;
   const values = { fz, targetFz, floor };
   if (fz < floor) {
-    return check('rubbing', 'fail', 'rubbing', `Rubbing: ${n3(fz)} mm chipload is below the ${n3(floor)} mm floor (target ${n3(targetFz)} mm).`, values);
+    return check('rubbing', 'fail', { code: 'rubbing', message: `Rubbing: ${n3(fz)} mm chipload is below the ${n3(floor)} mm floor (target ${n3(targetFz)} mm).`, values });
   }
-  return check('rubbing', 'ok', 'chip-ok', `${n3(fz)} mm chipload is above the ${n3(floor)} mm floor.`, values);
+  return check('rubbing', 'ok', { code: 'chip-ok', message: `${n3(fz)} mm chipload is above the ${n3(floor)} mm floor.`, values });
 }
 
 export function checkCoolant(need: CoolantNeed, reason: string, available: Coolant): Check {
   const why = reason === '' ? '' : ` ${reason}`;
-  if (need === 'required' && available === 'none') return check('coolant', 'fail', 'coolant-required', `This material needs coolant or air.${why}`);
-  if (need === 'recommended' && available === 'none') return check('coolant', 'warn', 'coolant-recommended', `Coolant or air is recommended.${why}`);
-  if (need === 'avoid' && (available === 'mist' || available === 'flood')) return check('coolant', 'warn', 'coolant-avoid', `Avoid ${available} with this material.${why}`);
-  return check('coolant', 'ok', 'coolant-ok', 'Coolant suits the material.');
+  if (need === 'required' && available === 'none') return check('coolant', 'fail', { code: 'coolant-required', message: `This material needs coolant or air.${why}` });
+  if (need === 'recommended' && available === 'none') return check('coolant', 'warn', { code: 'coolant-recommended', message: `Coolant or air is recommended.${why}` });
+  if (need === 'avoid' && (available === 'mist' || available === 'flood')) return check('coolant', 'warn', { code: 'coolant-avoid', message: `Avoid ${available} with this material.${why}` });
+  return check('coolant', 'ok', { code: 'coolant-ok', message: 'Coolant suits the material.' });
 }
 
 export function checkSpindleRange(rpm: number, minRpm: number, maxRpm: number, toolMaxRpm: number | undefined): Check {
   const values: Record<string, number> = { rpm, minRpm, maxRpm };
   if (toolMaxRpm !== undefined) values['toolMaxRpm'] = toolMaxRpm;
-  if (toolMaxRpm !== undefined && rpm > toolMaxRpm) return check('spindle-range', 'fail', 'over-tool-max', `${int(rpm)} rpm is above the tool's maximum of ${int(toolMaxRpm)} rpm.`, values);
-  if (rpm > maxRpm) return check('spindle-range', 'fail', 'over-spindle-max', `${int(rpm)} rpm is above the spindle's maximum of ${int(maxRpm)} rpm.`, values);
-  if (rpm < minRpm) return check('spindle-range', 'warn', 'under-spindle-min', `${int(rpm)} rpm is below the spindle's minimum of ${int(minRpm)} rpm.`, values);
-  return check('spindle-range', 'ok', 'spindle-ok', `${int(rpm)} rpm is within the spindle's range.`, values);
+  if (toolMaxRpm !== undefined && rpm > toolMaxRpm) return check('spindle-range', 'fail', { code: 'over-tool-max', message: `${int(rpm)} rpm is above the tool's maximum of ${int(toolMaxRpm)} rpm.`, values });
+  if (rpm > maxRpm) return check('spindle-range', 'fail', { code: 'over-spindle-max', message: `${int(rpm)} rpm is above the spindle's maximum of ${int(maxRpm)} rpm.`, values });
+  if (rpm < minRpm) return check('spindle-range', 'warn', { code: 'under-spindle-min', message: `${int(rpm)} rpm is below the spindle's minimum of ${int(minRpm)} rpm.`, values });
+  return check('spindle-range', 'ok', { code: 'spindle-ok', message: `${int(rpm)} rpm is within the spindle's range.`, values });
 }
