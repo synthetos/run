@@ -75,6 +75,7 @@ test('disconnected, no inputs: a lower bound, what to fix with links, one operat
   const view = await analyze(page);
   const summary = view.locator('[data-analyze="summary"]');
   await expect(summary).toBeVisible({ timeout: 15_000 });
+  for (const field of ['time', 'connect']) await expect(summary.locator(`[data-analyze="${field}"]`)).toBeVisible();
   await expect(summary.locator('[data-analyze="time"]')).toHaveText(/^At least \d+ s$/);
   await expect(summary.locator('[data-analyze="connect"]')).toHaveText('Connect to get a closer time.');
   await expect(summary.locator('[data-analyze="help-line"]')).toHaveText(['Real time is longer.', 'Rapids aren’t timed yet.', 'The machine slows for short moves and corners.', '1 dwell adds 1 s.']);
