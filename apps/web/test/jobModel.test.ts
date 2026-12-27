@@ -292,3 +292,10 @@ describe('Use in Job: roles and the drawing import', () => {
     machineStore.value.value = [];
   });
 });
+
+it('scales an imported outline and its holes together', () => {
+  const svg = '<svg><rect x="0" y="0" width="20" height="10"/><circle cx="5" cy="5" r="1"/></svg>';
+  const check = checkDrawing({ name: 'drill.svg', size: svg.length }, svg);
+  if (!check.ok) throw new Error('refused');
+  expect(scaled(check.parsed, 'mm', 2)).toMatchObject({ width: 40, depth: 20, holes: [[10, 10, 2]] });
+});
