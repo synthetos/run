@@ -75,13 +75,34 @@ export type ParsedDiagram = { readonly ok: true; readonly diagram: Diagram } | {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Validates untrusted JSON as a diagram for `board`. Unknown fields are refused. */
-export function parseDiagram(json: unknown, board: WiringBoard): ParsedDiagram {
-  const errors: string[] = [];
-  if (!isRecord(json)) return { ok: false, errors: ['not an object'] };
-  for (const k of Object.keys(json)) if (!['format', 'boardId', 'parts', 'wires'].includes(k)) errors.push(`unknown field ${k}`);
-  if (json['format'] !== DIAGRAM_FORMAT) errors.push(`format must be ${DIAGRAM_FORMAT}`);
-  if (json['boardId'] !== board.id) errors.push(`boardId must be ${board.id}`);
+function checkPartId(id: unknown, parts: Part[], at: string, errors: string[]): void {
+  if (typeof id !== 'string' || !ID.test(id) || id === 'board') errors.push(`${at}.id invalid`);
+  else if (parts.some((x) => x.id === id)) errors.push(`${at}.id duplicate ${id}`);
+}
+
+function parseProps(kind: PartKind, props: unknown, at: string, errors: string[]): Record<string, PropValue> {
+  const def = COMPONENTS[kind];
+  const merged: Record<string, PropValue> = defaultProps(kind);
+  if (props !== undefined && !isRecord(props)) errors.push(`${at}.props not an object`);
+  for (const [name, value] of Object.entries(isRecord(props) ? props : {})) {
+    const d = def.props.find((x) => x.name === name);
+    if (d === undefined) {
+      errors.push(`${at}.props.${name} unknown`);
+      continue;
+    }
+    const ok =
+      d.type === 'number'
+        ? typeof value === 'number' && Number.isFinite(value) && value >= d.min && value <= d.max
+        : d.type === 'boolean'
+          ? typeof value === 'boolean'
+          : typeof value === 'string' && d.options.includes(value);
+    if (!ok) errors.push(`${at}.props.${name} out of range`);
+    else merged[name] = value as PropValue;
+  }
+  return merged;
+}
+
+function parseParts(json: Record<string, unknown>, errors: string[]): Part[] {
   const parts: Part[] = [];
   const rawParts = Array.isArray(json['parts']) ? json['parts'] : (errors.push('parts must be an array'), []);
   for (const [i, raw] of rawParts.entries()) {
@@ -92,35 +113,36 @@ export function parseDiagram(json: unknown, board: WiringBoard): ParsedDiagram {
     }
     for (const k of Object.keys(raw)) if (!['id', 'kind', 'label', 'props'].includes(k)) errors.push(`${at} unknown field ${k}`);
     const { id, kind, label, props } = raw;
-    if (typeof id !== 'string' || !ID.test(id) || id === 'board') errors.push(`${at}.id invalid`);
-    else if (parts.some((x) => x.id === id)) errors.push(`${at}.id duplicate ${id}`);
+    checkPartId(id, parts, at, errors);
     if (typeof kind !== 'string' || !PART_KINDS.includes(kind as PartKind)) {
       errors.push(`${at}.kind invalid`);
       continue;
     }
     if (typeof label !== 'string' || label.length > MAX_LABEL) errors.push(`${at}.label must be a string of at most ${MAX_LABEL} characters`);
-    const def = COMPONENTS[kind as PartKind];
-    const merged: Record<string, PropValue> = defaultProps(kind as PartKind);
-    if (props !== undefined && !isRecord(props)) errors.push(`${at}.props not an object`);
-    for (const [name, value] of Object.entries(isRecord(props) ? props : {})) {
-      const d = def.props.find((x) => x.name === name);
-      if (d === undefined) {
-        errors.push(`${at}.props.${name} unknown`);
-        continue;
-      }
-      const ok =
-        d.type === 'number'
-          ? typeof value === 'number' && Number.isFinite(value) && value >= d.min && value <= d.max
-          : d.type === 'boolean'
-            ? typeof value === 'boolean'
-            : typeof value === 'string' && d.options.includes(value);
-      if (!ok) errors.push(`${at}.props.${name} out of range`);
-      else merged[name] = value as PropValue;
-    }
+    const merged = parseProps(kind as PartKind, props, at, errors);
     if (typeof id === 'string' && typeof label === 'string') parts.push({ id, kind: kind as PartKind, label, props: merged });
   }
-  const shell: Diagram = { format: DIAGRAM_FORMAT, boardId: board.id, parts, wires: [] };
-  const pins = boardPins(board);
+  return parts;
+}
+
+function checkEndpoints(raw: Record<string, unknown>, at: string, resolve: (ep: string) => Endpoint | undefined, errors: string[]): void {
+  const { from, to } = raw;
+  for (const [name, ep] of [
+    ['from', from],
+    ['to', to],
+  ] as const) {
+    if (typeof ep !== 'string' || resolve(ep) === undefined) errors.push(`${at}.${name} names no pin`);
+  }
+  if (from === to) errors.push(`${at} connects a pin to itself`);
+}
+
+function checkWireOptions(raw: Record<string, unknown>, at: string, errors: string[]): void {
+  for (const k of ['color', 'gauge'] as const) if (raw[k] !== undefined && (typeof raw[k] !== 'string' || (raw[k] as string).length > MAX_LABEL)) errors.push(`${at}.${k} invalid`);
+  for (const k of ['shielded', 'twisted'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') errors.push(`${at}.${k} invalid`);
+  if (raw['shieldGroundEnd'] !== undefined && raw['shieldGroundEnd'] !== 'one' && raw['shieldGroundEnd'] !== 'both') errors.push(`${at}.shieldGroundEnd invalid`);
+}
+
+function parseWires(json: Record<string, unknown>, shell: Diagram, pins: readonly BoardPinInfo[], errors: string[]): Wire[] {
   const wires: Wire[] = [];
   const rawWires = Array.isArray(json['wires']) ? json['wires'] : (errors.push('wires must be an array'), []);
   for (const [i, raw] of rawWires.entries()) {
@@ -133,18 +155,24 @@ export function parseDiagram(json: unknown, board: WiringBoard): ParsedDiagram {
     const { id, from, to } = raw;
     if (typeof id !== 'string' || !ID.test(id)) errors.push(`${at}.id invalid`);
     else if (wires.some((w) => w.id === id)) errors.push(`${at}.id duplicate ${id}`);
-    for (const [name, ep] of [
-      ['from', from],
-      ['to', to],
-    ] as const) {
-      if (typeof ep !== 'string' || resolveEndpoint(ep, shell, pins) === undefined) errors.push(`${at}.${name} names no pin`);
-    }
-    if (from === to) errors.push(`${at} connects a pin to itself`);
-    for (const k of ['color', 'gauge'] as const) if (raw[k] !== undefined && (typeof raw[k] !== 'string' || (raw[k] as string).length > MAX_LABEL)) errors.push(`${at}.${k} invalid`);
-    for (const k of ['shielded', 'twisted'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') errors.push(`${at}.${k} invalid`);
-    if (raw['shieldGroundEnd'] !== undefined && raw['shieldGroundEnd'] !== 'one' && raw['shieldGroundEnd'] !== 'both') errors.push(`${at}.shieldGroundEnd invalid`);
+    checkEndpoints({ from, to }, at, ep => resolveEndpoint(ep, shell, pins), errors);
+    checkWireOptions(raw, at, errors);
     if (typeof id === 'string' && typeof from === 'string' && typeof to === 'string') wires.push({ ...(raw as unknown as Wire) });
   }
+  return wires;
+}
+
+/** Validates untrusted JSON as a diagram for `board`. Unknown fields are refused. */
+export function parseDiagram(json: unknown, board: WiringBoard): ParsedDiagram {
+  const errors: string[] = [];
+  if (!isRecord(json)) return { ok: false, errors: ['not an object'] };
+  for (const k of Object.keys(json)) if (!['format', 'boardId', 'parts', 'wires'].includes(k)) errors.push(`unknown field ${k}`);
+  if (json['format'] !== DIAGRAM_FORMAT) errors.push(`format must be ${DIAGRAM_FORMAT}`);
+  if (json['boardId'] !== board.id) errors.push(`boardId must be ${board.id}`);
+  const parts = parseParts(json, errors);
+  const shell: Diagram = { format: DIAGRAM_FORMAT, boardId: board.id, parts, wires: [] };
+  const pins = boardPins(board);
+  const wires = parseWires(json, shell, pins, errors);
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, diagram: { ...shell, wires } };
 }

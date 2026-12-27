@@ -867,9 +867,6 @@
     "packages/wiring/src/board.ts": {
       "complexity $/FunctionDeclaration:boardPins#1": 26
     },
-    "packages/wiring/src/diagram.ts": {
-      "complexity $/FunctionDeclaration:parseDiagram#1": 59
-    },
     "packages/wiring/src/expectedSettings.ts": {
       "complexity $/FunctionDeclaration:expectedSettings#1": 17
     },
