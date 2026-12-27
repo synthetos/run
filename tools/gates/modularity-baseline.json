@@ -196,10 +196,6 @@
     "apps/web/src/workspace/notes/notes.ts": {
       "complexity $/FunctionDeclaration:sameNote#1": 16
     },
-    "apps/web/src/workspace/probe/ProbeZ.ts": {
-      "complexity $/FunctionDeclaration:probeZBody#1": 36,
-      "max-lines-per-function $/FunctionDeclaration:probeZBody#1": 86
-    },
     "apps/web/src/workspace/probe/probeCopy.ts": {
       "complexity $/FunctionDeclaration:outcomeCopy#1": 17
     },
