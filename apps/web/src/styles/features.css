@@ -498,7 +498,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .tool-file-title { margin: 0 0 6px; font-size: 1.05rem; }
 
 /* Tool edits are a local draft in a compact dialog, with the full table behind it. */
-.tool-modal-wrap { position: fixed; }
+.dialog-wrap.tool-modal-wrap { padding-block: 8px; }
 .dialog.tool-modal { width: 1020px; height: 560px; padding: 16px 20px; display: flex; flex-direction: column; overflow: hidden; }
 .tool-modal > .dialog-head, .tool-modal > .utabs, .tool-modal > .dialog-actions { flex-shrink: 0; }
 .tool-modal .tool-modal-pane { flex: 1; min-height: 0; padding-top: 10px; overflow: auto; }
@@ -513,7 +513,11 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .tool-modal .dialog-actions > :first-child { margin-right: auto; }
 .tool-modal .tool-life { display: flex; align-items: center; gap: 8px; }
 .tool-modal .purchases { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
-@media (max-width: 760px) { .tool-modal .tool-editor { grid-template-columns: 1fr; } .dialog.tool-modal { overflow: auto; } }
+@media (max-width: 760px) {
+  .tool-modal .tool-editor { grid-template-columns: 1fr; }
+  .tool-modal .dialog-actions { flex-wrap: wrap; }
+  .tool-modal .dialog-actions > small { order: -1; flex-basis: 100%; }
+}
 .cutting-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cutting-row-form > .field { display: block; margin: 10px 0; }
 .cutting-row-form h3 { margin: 0 0 6px; }
@@ -528,6 +532,9 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .tool-modal .cutting-note { display: block; margin-top: 4px; font-family: var(--sans); }
 
 .cutting-row-form > .cutting-row-actions { margin-bottom: 8px; }
+/* Keep row actions visible while longer forms scroll inside the pane. */
+.tool-modal .cutting-row-form > .cutting-row-actions:last-child { position: sticky; bottom: 0; padding-top: 4px; background: var(--sheet); }
+#tool-pane-cutting { scroll-padding-bottom: 44px; }
 .cutting-row-actions [aria-pressed="true"] { background: var(--blue-wash); border-color: var(--blue); color: var(--blue); }
 
 /* The library list hides optional columns on narrow screens; cutting actions must stay available. */

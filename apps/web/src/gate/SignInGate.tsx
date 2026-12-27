@@ -58,8 +58,7 @@ function gateBody(kind: GateKind, href: string, message?: string | null): Compon
     message ? h('p', { class: 'gate-fine', role: 'alert' }, message) : null,
     kind === 'unavailable' ? h('p', { class: 'gate-fine', role: 'alert' }, GATE_DOWN) : null,
     kind === 'not-offered' ? h('p', { class: 'gate-fine', 'data-gate-note': 'soon' }, GATE_SOON) : null,
-    // "What we store" joins this line when accounts publishes its privacy page (spec §5.2 item 5).
-    offered ? h('p', { class: 'gate-fine' }, GATE_NEW) : null,
+    offered ? h('p', { class: 'gate-fine' }, GATE_NEW, ' ', h('a', { href: '/privacy/' }, 'Privacy')) : null,
     h('hr', { class: 'gate-rule' }),
     h('a', { class: 'gate-learn', href: OVERVIEW_HREF, rel: 'noopener', target: '_blank' }, Icon('book', 15), GATE_OVERVIEW),
   ];

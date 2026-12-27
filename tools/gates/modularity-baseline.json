@@ -70,9 +70,6 @@
     "apps/web/src/machine-worker/workspaceRole.ts": {
       "complexity $/FunctionDeclaration:motion#1": 24
     },
-    "apps/web/src/pages/safety/SafetyPage.ts": {
-      "max-lines-per-function $/FunctionDeclaration:SafetyPage#1": 139
-    },
     "apps/web/src/preview/carveTools.ts": {
       "complexity $/FunctionDeclaration:carvePlan#1": 18,
       "max-params $/FunctionDeclaration:carvePlan#1": 5

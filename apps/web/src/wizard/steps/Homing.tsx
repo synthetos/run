@@ -1,8 +1,7 @@
 /**
  * Step 4 (spec §6.3; owner 2026-11-17: choice only; owner 2026-11-18, picture 152: and the coolant output). Two radio
  * cards decide how the machine finds its zero; the choice goes on the setup record, never on the board. Homing
- * itself moves the machine, and Pause and Stop sit in the machine strip under the wizard's lock (SAFETY §4.1: never
- * a modal over the stop controls), so the wizard never offers "Home": with switches it points to the Job page.
+ * itself moves the machine, so the wizard never offers "Home": with switches it points to the Job page.
  * Without switches it shows the existing "Set machine zero" control (workspace/homing.ts HomeQuick, G28.3: no
  * motion), its own confirmation included; wizard.css hides HomeQuick's Home button beside it. The homing controls
  * need a connected board. Below them, one compact question (CoolantQuestion.ts): what is wired to the coolant

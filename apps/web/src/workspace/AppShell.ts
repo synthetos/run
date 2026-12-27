@@ -22,7 +22,8 @@ import { useShellLock } from '../gate/useShellLock.ts';
 import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.tsx';
 import { LibrarySyncNotice } from './cloud/SyncNotice.tsx';
 import { Fragment, h, type ComponentChild } from 'preact';
-import type { ReadonlySignal } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
+import { computed, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -96,13 +97,14 @@ export interface AppShellProps {
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
 }
 
-function Strip(props: AppShellProps): ComponentChild {
+function Strip(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   const resume = resumeAction(props.model);
   const status = stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
+    stopsOnly: props.stopsOnly,
     connection,
     // While no port is open the Connect flow sits here, beside the state (owner, 2026-11-03), not in the machine pane.
     ...(connection === null ? { connect: h(ConnectNotice, { model: props.model ?? null, compact: true }) } : {}),
@@ -161,11 +163,11 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
 }
 
 /** The top bar: brand, breadcrumb, level switch, theme toggle and the account menu. */
-function TopBar(p: { readonly model: WorkspaceModel | undefined; readonly label: string; readonly onView: (v: string) => void }): ComponentChild {
+function TopBar(p: { readonly locked: boolean; readonly model: WorkspaceModel | undefined; readonly label: string; readonly onView: (v: string) => void }): ComponentChild {
   const machineName = selectedMachine.value?.name ?? 'Workshop';
   return h(
     'header',
-    { class: 'topbar' },
+    { class: 'topbar', inert: p.locked },
     h(BrandLockup, null),
     h(
       'nav',
@@ -225,6 +227,15 @@ function useShortcutFocus(current: ViewId) {
   return { request, focus };
 }
 
+// The gate still locks the full root. Setup leaves only Pause and Stop job interactive when available.
+function useWorkspaceLock(stop: AppShellProps['stop']) {
+  const setup = wizardShowing.value;
+  const available = useMemo(() => computed(() => stop?.value.available === true), [stop]);
+  const stopsOnly = setup && available.value;
+  const { ref, lock } = useShellLock(setup && !stopsOnly);
+  return { ref, lock, stopsOnly };
+}
+
 export function AppShell(props: AppShellProps): ComponentChild {
   const [current, setCurrent] = useState<ViewId>('job');
   const focusShortcut = useShortcutFocus(current);
@@ -259,9 +270,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       h('span', null, v.label),
     );
   const pane = (id: ViewId, child: ComponentChild): ComponentChild => h('section', { class: 'view', 'data-screen': id, hidden: current !== id, 'aria-label': VIEWS.find((v) => v.id === id)?.label, key: id }, child);
-  // The sign-in front door (gate/) and the setup wizard (wizard/): the whole app is inert while either shows; both
-  // are siblings of the app root, never inside it.
-  const { ref: appRoot, lock } = useShellLock(wizardShowing.value);
+  const { ref: appRoot, lock, stopsOnly } = useWorkspaceLock(props.stop);
   return h(
     Fragment,
     null,
@@ -269,11 +278,11 @@ export function AppShell(props: AppShellProps): ComponentChild {
     'div',
     { class: 'app', 'data-shell': 'workspace', 'data-level': uiLevel.value.value, ref: appRoot, ...lock },
     h(SafetyBar, { build: props.build, variant: 'workspace' }),
-    h(TopBar, { model: props.model, label, onView }),
-    h(Strip, props),
+    h(TopBar, { locked: stopsOnly, model: props.model, label, onView }),
+    h(Strip, { ...props, stopsOnly }),
     h(
       'div',
-      { class: 'body' },
+      { class: 'body', inert: stopsOnly },
       h('nav', { class: 'rail', 'data-region': 'rail', 'aria-label': 'Workspace' }, VIEWS.map(rail)),
       h(
         'div',
@@ -299,12 +308,12 @@ export function AppShell(props: AppShellProps): ComponentChild {
     ),
     h(
       'footer',
-      { class: 'footer' },
+      { class: 'footer', inert: stopsOnly },
       h('span', { class: 'mono', 'data-version': '', title: `Version ${props.build.version}, commit ${props.build.sha}` }, versionLabel(props.build)),
     ),
     ),
     h(SignInGate, { model }),
-    h(SetupWizard, { model, onView }),
+    h(SetupWizard, { model, onView, stopsOnly }),
   );
 }
 
