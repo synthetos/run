@@ -49,6 +49,17 @@ function copied(cache: CloudCache, key: string): boolean {
 }
 const keyOf = async (row: BrowserWorkRow) => row.kind + '/' + await contentHash(row.content);
 
+/** Tools and materials stay behind the account overlay for this session. Hash them once, outside the save loop. */
+export function browserLibraryCheck(rows: BrowserWorkRow[], cache: CloudCache, ready: () => void): () => boolean {
+  if (!rows.length) return () => false;
+  let keys: string[] | undefined;
+  void Promise.all(rows.map(keyOf)).then(values => {
+    keys = values;
+    ready();
+  }, () => { /* Keep the shortcut available so the dialog can report a storage error. */ });
+  return () => keys === undefined || keys.some(key => !copied(cache, key));
+}
+
 export async function openBrowserWork(): Promise<void> {
   const current = session;
   if (!current || !supportsAccountSync() || browserWork.peek()?.busy) return;

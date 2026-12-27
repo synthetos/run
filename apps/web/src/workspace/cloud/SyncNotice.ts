@@ -8,7 +8,7 @@ export function librarySavedLine(saved: boolean): ComponentChild {
   const view = librarySyncView.value;
   const label = librarySavedText(saved);
   return view.mode === 'account' && view.browserOnly && supportsAccountSync()
-    ? h('button', { class: 'work-link', type: 'button', title: 'Work in this browser', onClick: openBrowserWork }, label)
+    ? h('button', { class: 'work-link', type: 'button', title: 'Work in this browser', onClick: openBrowserWork }, view.status === 'saved' ? 'Work in this browser' : label)
     : label;
 }
 
