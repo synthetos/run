@@ -56,7 +56,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .report-words .field { margin: 0 0 12px; }
 .report-words label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
 .report-words .req { color: var(--tan); font-size: 11px; }
-.report-words input, .report-words textarea { width: 100%; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; padding: 7px 10px; }
+.report-words input, .report-words textarea { width: 100%; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; padding: 7px 10px; }
 .report-words input { height: 34px; }
 .report-words textarea { resize: vertical; line-height: 1.5; min-height: 52px; }
 .report-collected > .fine { margin: -2px 0 10px; }
@@ -162,7 +162,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .cl-suggest li[aria-selected="true"] code { color: var(--blue); }
 .cl-form { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 0 12px; border-top: 1px solid var(--rule); }
 .cl-prompt { font: 600 15px/1 var(--mono); color: var(--tan); }
-.cl-form input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); padding: 0 10px; font: 12.5px var(--mono); color: var(--ink); }
+.cl-form input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--sheet); padding: 0 10px; font: 12.5px var(--mono); color: var(--ink); }
 .cl-form input:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 2px var(--blue-wash); }
 .cl-preview { flex: none; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); background: var(--raise); }
 .cl-preview.kind-read { color: var(--blue); background: var(--blue-wash); }
@@ -262,7 +262,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .guided-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
 .guided-settings .field { min-width: 0; }
 .guided-settings input, .guided-settings select { width: 100%; min-width: 0; }
-.guided-settings .field > input { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); }
+.guided-settings .field > input { height: 34px; padding: 0 10px; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--paper); }
 .machine-settings-details { margin-bottom: 14px; }
 .machine-settings-details > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
 .machine-settings .configure-grid { display: grid; grid-template-columns: minmax(0, 1fr); overflow: visible; }
@@ -292,7 +292,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .description-view ul { list-style: disc; }
 .description-view ol { list-style: decimal; }
 .description-view a { color: var(--blue); }
-.description-edit textarea { width: 100%; min-height: 120px; border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 8px 10px; font: 13px/1.55 var(--sans); background: var(--sheet); color: var(--ink); resize: vertical; }
+.description-edit textarea { width: 100%; min-height: 120px; border: 1px solid var(--muted); border-radius: var(--r-sm); padding: 8px 10px; font: 13px/1.55 var(--sans); background: var(--sheet); color: var(--ink); resize: vertical; }
 .description-edit .fine { margin: 4px 0 8px; }
 .edit-actions { display: flex; gap: 8px; }
 
@@ -315,9 +315,9 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .file-row .file-name { min-width: 0; }
 .file-row .file-name strong { display: block; font: 500 12.5px/1.3 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-row .file-name small { font-size: 11px; color: var(--muted); }
-.file-row .note-input { width: 100%; height: 28px; border: 1px solid var(--line-soft); border-radius: 3px; padding: 0 6px; font-size: 12px; background: transparent; color: var(--ink); }
+.file-row .note-input { width: 100%; height: 28px; border: 1px solid var(--muted); border-radius: 3px; padding: 0 6px; font-size: 12px; background: transparent; color: var(--ink); }
 .file-row .note-input:focus { border-color: var(--blue); background: var(--sheet); outline: none; }
-.file-row select { height: 28px; border: 1px solid var(--rule); border-radius: 3px; background: var(--sheet); font-size: 12px; color: var(--ink); padding: 0 4px; width: 100%; }
+.file-row select { height: 28px; border: 1px solid var(--muted); border-radius: 3px; background: var(--sheet); font-size: 12px; color: var(--ink); padding: 0 4px; width: 100%; }
 .file-row .row-actions { display: flex; gap: 4px; }
 .file-row[data-role="gcode"] .file-icon { color: var(--blue); }
 
@@ -333,7 +333,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .link-list a { color: var(--blue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-list small { color: var(--muted); }
 .link-form { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 6px; margin-top: 8px; }
-.link-form input, .setup-refs select { height: 30px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); padding: 0 8px; font-size: 12.5px; color: var(--ink); min-width: 0; }
+.link-form input, .setup-refs select { height: 30px; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--sheet); padding: 0 8px; font-size: 12.5px; color: var(--ink); min-width: 0; }
 .setup-refs { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 10px; align-items: center; font-size: 12.5px; }
 .setup-refs > span { color: var(--muted); }
 .setup-refs .tool-picks { display: flex; flex-wrap: wrap; gap: 4px; }
