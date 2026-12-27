@@ -375,8 +375,6 @@
       "max-params $/ObjectExpression:workspaceRuntime#1/ArrowFunctionExpression:checkRealtime#1": 5
     },
     "packages/machine/src/session/writePolicy.ts": {
-      "complexity $/FunctionDeclaration:checkWrite#1": 29,
-      "complexity $/FunctionDeclaration:phase1WriteVerdict#1": 63,
       "max-params $/FunctionDeclaration:checkWrite#1": 7
     },
     "packages/machine/src/transport.ts": {

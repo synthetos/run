@@ -110,24 +110,16 @@ const MAX_JOB_LINE_BYTES = 256;
 const LINE_MODE_SHAPE = /^\{"rxm":[01]\}$/;
 const JOB_RUNTIME_SHAPE = /^\{"rt":\{"(?:(?:job|fg)":[01]|fi":\d{1,2})\}\}$/;
 
-/** Decide one write. Pure; never throws. */
-export function phase1WriteVerdict(bytes: Uint8Array, context: WriteContext): WriteVerdict {
-  if (bytes.length === 1) {
-    const b = bytes[0];
-    if (b === BYTE.FEEDHOLD) return { ok: true, kind: 'feedhold' };
-    if (b === BYTE.ENQ) return context.enqAllowed ? { ok: true, kind: 'enq' } : { ok: false, reason: 'ENQ is not allowed now (classified edge-next after a rev-2/3 footer only)' };
-    if (context.motion === true && b === BYTE.FLUSH) return { ok: true, kind: 'flush' };
-    if (context.motion === true && b === BYTE.RESUME) return { ok: true, kind: 'resume' };
-    if (context.motion === true && context.kill === true && b === BYTE.KILL) return { ok: true, kind: 'kill' };
-    return { ok: false, reason: `realtime byte 0x${(b as number).toString(16).padStart(2, '0')} is never written in this release` };
-  }
-  const longest = Math.max(MAX_SETTING_LINE_BYTES, context.motion === true ? MAX_MOTION_LINE_BYTES : MAX_GET_LINE_BYTES, context.reportWritable === undefined ? 0 : MAX_REPORT_LINE_BYTES, context.jobLine === undefined ? 0 : MAX_JOB_LINE_BYTES);
-  if (bytes.length === 0 || bytes.length > longest) return { ok: false, reason: `a ${bytes.length}-byte write is not a GET, settings, report, motion or job line` };
-  let text = '';
-  for (const b of bytes) {
-    if (b > 0x7e || (b < 0x20 && b !== 0x0a)) return { ok: false, reason: 'a GET line is printable ASCII ending in LF' };
-    text += String.fromCharCode(b);
-  }
+function realtimeVerdict(b: number, context: WriteContext): WriteVerdict {
+  if (b === BYTE.FEEDHOLD) return { ok: true, kind: 'feedhold' };
+  if (b === BYTE.ENQ) return context.enqAllowed ? { ok: true, kind: 'enq' } : { ok: false, reason: 'ENQ is not allowed now (classified edge-next after a rev-2/3 footer only)' };
+  if (context.motion === true && b === BYTE.FLUSH) return { ok: true, kind: 'flush' };
+  if (context.motion === true && b === BYTE.RESUME) return { ok: true, kind: 'resume' };
+  if (context.motion === true && context.kill === true && b === BYTE.KILL) return { ok: true, kind: 'kill' };
+  return { ok: false, reason: `realtime byte 0x${b.toString(16).padStart(2, '0')} is never written in this release` };
+}
+
+function bootOrJobVerdict(text: string, context: WriteContext): WriteVerdict | undefined {
   // The firmware update: exactly `{"boot":1}`, and only while the session's bootloader entry is writing it.
   if (text === '{"boot":1}\n') {
     if (context.bootWritable === undefined || !context.bootWritable()) return { ok: false, reason: '{"boot":1} is written only by the firmware update, after its idle gate' };
@@ -146,6 +138,10 @@ export function phase1WriteVerdict(bytes: Uint8Array, context: WriteContext): Wr
     if (context.jobRuntimeWritable === undefined || !context.jobRuntimeWritable(text.slice(0, -1))) return { ok: false, reason: `${JSON.stringify(text.slice(0, -1))} is not a job rt line the session is sending now` };
     return { ok: true, kind: 'jobRuntime' };
   }
+  return undefined;
+}
+
+function configurationVerdict(text: string, context: WriteContext): WriteVerdict | undefined {
   // The report-configuration kind: one of its exact shapes, and exactly the step in progress.
   if (text.endsWith('\n') && reportLineShape(text.slice(0, -1))) {
     if (context.reportWritable === undefined) return { ok: false, reason: 'report configuration is not allowed in this release' };
@@ -160,6 +156,25 @@ export function phase1WriteVerdict(bytes: Uint8Array, context: WriteContext): Wr
     if (!context.settingWritable(token, value)) return { ok: false, reason: `"${token}" = ${setting[2]} is not the settings write the session is making now` };
     return { ok: true, kind: 'setting', token };
   }
+  return undefined;
+}
+
+function motionVerdict(bytes: Uint8Array, text: string, context: WriteContext): WriteVerdict | undefined {
+  // H91: a typed move is exactly the line the session is sending now, within the motion cap.
+  if (context.motion === true && context.typedLine !== undefined && bytes.length <= MAX_MOTION_LINE_BYTES && text.endsWith('\n') && context.typedLine(text.slice(0, -1))) {
+    return { ok: true, kind: 'motion', lineKind: 'typed' };
+  }
+  // The motion command kind: exactly one line of the closed grammar, within the motion cap, and only with a motion
+  // release (`{"clear":null}` has a GET's shape but is the motion grammar's own line).
+  const lineKind = context.motion === true && bytes.length <= MAX_MOTION_LINE_BYTES && text.endsWith('\n') ? motionLineKind(text.slice(0, -1)) : undefined;
+  if ((lineKind === 'probe' || lineKind === 'probeZero') && (context.probeLine === undefined || !context.probeLine(text.slice(0, -1)))) {
+    return { ok: false, reason: `${JSON.stringify(text.slice(0, -1))} is not the probe's own line in the step that sends it` };
+  }
+  if (lineKind !== undefined) return { ok: true, kind: 'motion', lineKind };
+  return undefined;
+}
+
+function readOrMotionVerdict(bytes: Uint8Array, text: string, context: WriteContext): WriteVerdict {
   // The GET kind, within its own cap. (The motion kind has its own, larger cap below: a three-axis jog piece is
   // longer than a GET; independent review 2026-11-03, R8.)
   let getToken: string | undefined;
@@ -173,20 +188,25 @@ export function phase1WriteVerdict(bytes: Uint8Array, context: WriteContext): Wr
       if (context.readable(getToken)) return { ok: true, kind: 'get', token: getToken };
     }
   }
-  // H91: a typed move is exactly the line the session is sending now, within the motion cap.
-  if (context.motion === true && context.typedLine !== undefined && bytes.length <= MAX_MOTION_LINE_BYTES && text.endsWith('\n') && context.typedLine(text.slice(0, -1))) {
-    return { ok: true, kind: 'motion', lineKind: 'typed' };
-  }
-  // The motion command kind: exactly one line of the closed grammar, within the motion cap, and only with a motion
-  // release (`{"clear":null}` has a GET's shape but is the motion grammar's own line).
-  const lineKind = context.motion === true && bytes.length <= MAX_MOTION_LINE_BYTES && text.endsWith('\n') ? motionLineKind(text.slice(0, -1)) : undefined;
-  if ((lineKind === 'probe' || lineKind === 'probeZero') && (context.probeLine === undefined || !context.probeLine(text.slice(0, -1)))) {
-    return { ok: false, reason: `${JSON.stringify(text.slice(0, -1))} is not the probe's own line in the step that sends it` };
-  }
-  if (lineKind !== undefined) return { ok: true, kind: 'motion', lineKind };
+  const motion = motionVerdict(bytes, text, context);
+  if (motion !== undefined) return motion;
   if (getToken !== undefined) return { ok: false, reason: `"${getToken}" is not readable now (not on the probe list or the dialect's read allowlist)` };
   if (bytes.length > MAX_GET_LINE_BYTES) return { ok: false, reason: `a ${bytes.length}-byte write is not a GET line${context.motion === true ? ' or a motion line' : ''}` };
   return { ok: false, reason: `not a single-token GET: ${JSON.stringify(text.slice(0, 32))}` };
+}
+
+/** Decide one write. Pure; never throws. */
+export function phase1WriteVerdict(bytes: Uint8Array, context: WriteContext): WriteVerdict {
+  if (bytes.length === 1) return realtimeVerdict(bytes[0] as number, context);
+  const longest = Math.max(MAX_SETTING_LINE_BYTES, context.motion === true ? MAX_MOTION_LINE_BYTES : MAX_GET_LINE_BYTES, context.reportWritable === undefined ? 0 : MAX_REPORT_LINE_BYTES, context.jobLine === undefined ? 0 : MAX_JOB_LINE_BYTES);
+  if (bytes.length === 0 || bytes.length > longest) return { ok: false, reason: `a ${bytes.length}-byte write is not a GET, settings, report, motion or job line` };
+  let text = '';
+  for (const b of bytes) {
+    if (b > 0x7e || (b < 0x20 && b !== 0x0a)) return { ok: false, reason: 'a GET line is printable ASCII ending in LF' };
+    text += String.fromCharCode(b);
+  }
+  // Only a nonmatch falls through. A refusal from any matching grammar is final.
+  return bootOrJobVerdict(text, context) ?? configurationVerdict(text, context) ?? readOrMotionVerdict(bytes, text, context);
 }
 
 /**
@@ -249,6 +269,29 @@ export function settingWritableIn(state: SessionState, token: string, value: num
   return settingRefusal(dialect.id, token, value, state.values, state.identity?.fb) === null;
 }
 
+function matrixIntentFor(intent: WriteIntent, issuedBy: Intent | undefined): Intent | undefined {
+  const ownKind = intent === 'read' || intent === 'feedhold' || intent === 'enq' || intent === 'settingsWrite' || intent === 'configureReports' || intent === 'jobLine' || intent === 'lineMode' || intent === 'jobRuntime' || intent === 'flash';
+  return ownKind ? intent : issuedBy;
+}
+
+function writeDenial(current: SessionState, release: Release, intent: WriteIntent, matrixIntent: Intent): { kind: 'denied'; reason: string } | undefined {
+  // Probe Z: after Pause or Stop job, or once its run has ended, no probe line goes out (held back, never a FAULT).
+  if (matrixIntent === 'probeZ' && intent === 'motion' && !probeLineAllowed(current)) return { kind: 'denied', reason: 'not written: the probe was stopped or has ended' };
+  // H91: after Pause or Stop job, or once the typed move has ended, its line does not go out (held back, never a FAULT).
+  if (matrixIntent === 'typedMove' && !typedSendingIn(current)) return { kind: 'denied', reason: 'not written: the typed move was stopped or has ended' };
+  const decision = allowed(matrixSnapshot(current), matrixIntent, release);
+  if (!decision.allowed) return { kind: 'denied', reason: `not written: the allow-matrix denies ${matrixIntent} now (${decision.reason})` };
+  return undefined;
+}
+
+function verdictRefusal(verdict: WriteVerdict, intent: WriteIntent, matrixIntent: Intent): { kind: 'refused'; reason: string } | undefined {
+  if (!verdict.ok) return { kind: 'refused', reason: verdict.reason };
+  if (verdict.kind !== VERDICT_FOR[intent]) return { kind: 'refused', reason: `a ${verdict.kind} write was issued as ${intent}` };
+  // A motion line only from an intent that may send its kind (amendment 2026-11-02, T-S94).
+  if (verdict.lineKind !== undefined && !LINE_INTENTS[verdict.lineKind].includes(matrixIntent)) return { kind: 'refused', reason: `a ${verdict.lineKind} line was issued by ${matrixIntent}` };
+  return undefined;
+}
+
 /**
  * The last check before the transport, in two parts:
  * - `denied`: the allow-matrix no longer allows `intent` in `current` (the
@@ -269,15 +312,10 @@ export function checkWrite(
   issuedBy?: Intent,
   index?: number,
 ): { readonly kind: 'denied' | 'refused'; readonly reason: string } | undefined {
-  const ownKind = intent === 'read' || intent === 'feedhold' || intent === 'enq' || intent === 'settingsWrite' || intent === 'configureReports' || intent === 'jobLine' || intent === 'lineMode' || intent === 'jobRuntime' || intent === 'flash';
-  const matrixIntent: Intent | undefined = ownKind ? intent : issuedBy;
+  const matrixIntent = matrixIntentFor(intent, issuedBy);
   if (matrixIntent === undefined) return { kind: 'refused', reason: `a ${intent} write names no issuing intent` };
-  // Probe Z: after Pause or Stop job, or once its run has ended, no probe line goes out (held back, never a FAULT).
-  if (matrixIntent === 'probeZ' && intent === 'motion' && !probeLineAllowed(current)) return { kind: 'denied', reason: 'not written: the probe was stopped or has ended' };
-  // H91: after Pause or Stop job, or once the typed move has ended, its line does not go out (held back, never a FAULT).
-  if (matrixIntent === 'typedMove' && !typedSendingIn(current)) return { kind: 'denied', reason: 'not written: the typed move was stopped or has ended' };
-  const decision = allowed(matrixSnapshot(current), matrixIntent, release);
-  if (!decision.allowed) return { kind: 'denied', reason: `not written: the allow-matrix denies ${matrixIntent} now (${decision.reason})` };
+  const denied = writeDenial(current, release, intent, matrixIntent);
+  if (denied !== undefined) return denied;
   const verdict = phase1WriteVerdict(bytes, {
     readable: (token) => readableNow(emitted, token),
     enqAllowed: enqAllowedNow(current),
@@ -289,10 +327,8 @@ export function checkWrite(
     ...(release.flash === true ? { bootWritable: () => current.bootEntry?.phase === 'writing' } : {}),
     ...(release.motion ? { probeLine: (line: string) => probeLineWritable(current, line), kill: probeKillWritable(current), typedLine: (line: string) => matrixIntent === 'typedMove' && typedLineWritableIn(current, line) } : {}),
   });
-  if (!verdict.ok) return { kind: 'refused', reason: verdict.reason };
-  if (verdict.kind !== VERDICT_FOR[intent]) return { kind: 'refused', reason: `a ${verdict.kind} write was issued as ${intent}` };
-  // A motion line only from an intent that may send its kind (amendment 2026-11-02, T-S94).
-  if (verdict.lineKind !== undefined && !LINE_INTENTS[verdict.lineKind].includes(matrixIntent)) return { kind: 'refused', reason: `a ${verdict.lineKind} line was issued by ${matrixIntent}` };
+  const refused = verdictRefusal(verdict, intent, matrixIntent);
+  if (refused !== undefined) return refused;
   // OD-19: the two session-issued mode lines, each only as the exact line the session planned.
   const own = ownModeLineRefusal(current, matrixIntent, bytes);
   if (own !== undefined) return { kind: 'refused', reason: own };
