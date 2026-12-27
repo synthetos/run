@@ -39,7 +39,7 @@ export function Done(p: { readonly projectName: string | null; readonly hasFile?
     'div',
     { class: 'wizard-done' },
     h('p', { class: 'wizard-headline', 'data-wizard': 'headline' }, doneHeadline(p.projectName, p.hasFile ?? true)),
-    h('p', { class: 'wizard-line' }, DONE_NEXT),
+    h('p', { class: 'wizard-line' }, p.projectName === null || p.hasFile === false ? 'Open a file in Job or choose a project in Projects.' : DONE_NEXT),
     h('h3', { class: 'wizard-more' }, MORE_TITLE),
     h('ul', { class: 'wizard-topics' }, MORE_TOPICS.map((topic) => h(TopicRow, { key: topic.id, topic, onView: p.onView }))),
   );

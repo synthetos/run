@@ -1837,3 +1837,5 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--rule
   .library-view .catalog-filters { gap: 8px; }
   .library-view .catalog-filters > input { flex-basis: 100%; }
 }
+
+.pending-projects { max-height: 7em; overflow: auto; overflow-wrap: anywhere; margin: 4px 0; padding-left: 18px; }
