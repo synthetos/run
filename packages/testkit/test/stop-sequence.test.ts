@@ -24,7 +24,7 @@ interface Outcome {
 
 const POLL_MS = 50;
 
-function runStop(sim: AnySim, dialect: Dialect): Outcome {
+function stopSession(sim: AnySim, dialect: Dialect) {
   const events: ClassifiedLine[] = [];
   const wrote: string[] = [];
   let lastStat: number | null = null;
@@ -61,18 +61,54 @@ function runStop(sim: AnySim, dialect: Dialect): Outcome {
     return ok();
   };
 
+  return { events, wrote, pump, send, get, until, get lastStat() { return lastStat; } };
+}
+
+type Session = ReturnType<typeof stopSession>;
+
+function waitForStop(
+  session: Session,
+  dialect: Dialect,
+  step: Extract<StopStep, { kind: 'awaitHeld' | 'awaitAlarm' | 'verifyDrained' }>,
+): boolean {
+  const { lastStat, get, until, events } = session;
+  switch (step.kind) {
+    case 'awaitHeld': {
+      const moving = lastStat !== null && mapStat(dialect, lastStat) === 'running';
+      if (!moving && step.skipIfNotMoving) return true;
+      return until(step.timeoutMs, () => {
+        const s = get('stat');
+        return typeof s === 'number' && mapStat(dialect, s) === 'held';
+      });
+    }
+    case 'awaitAlarm': {
+      const before = lastStat;
+      return (before !== null && step.alreadyAlarmedStat.includes(before)) ||
+        until(step.timeoutMs, () => events.some((e) => e.kind === 'Exception' && e.st === step.status));
+    }
+    case 'verifyDrained': {
+      let streak = 0;
+      return until(step.timeoutMs, () => {
+        const stat = get('stat');
+        const hold = step.holdZero ? get('hold') : 0;
+        const vel = step.velZero ? get('vel') : 0;
+        const good = typeof stat === 'number' && step.stat.includes(stat) && hold === 0 && vel === 0;
+        streak = good ? streak + 1 : 0;
+        return streak >= step.consecutive;
+      });
+    }
+  }
+}
+
+function runStop(sim: AnySim, dialect: Dialect): Outcome {
+  const session = stopSession(sim, dialect);
+  const { events, wrote, pump, send, get, until } = session;
   pump();
   get('stat');
   for (const step of dialect.stopJob.steps) {
     switch (step.kind) {
-      case 'awaitInFlightWrite':
-      case 'stopFeeding':
-      case 'confirm':
-      case 'requireRehomeIfUnhomed':
-      case 'resetCounters':
-        break;
       case 'haltIfStat':
-        if (lastStat !== null && step.stat.includes(lastStat)) return { end: 'halted', events, wrote };
+        if (session.lastStat !== null && step.stat.includes(session.lastStat)) return { end: 'halted', events, wrote };
         break;
       case 'writeRealtime':
         wrote.push(String.fromCharCode(step.byte));
@@ -80,24 +116,11 @@ function runStop(sim: AnySim, dialect: Dialect): Outcome {
         sim.clock.advance(5);
         pump();
         break;
-      case 'awaitHeld': {
-        const moving = lastStat !== null && mapStat(dialect, lastStat) === 'running';
-        if (!moving && step.skipIfNotMoving) break;
-        const ok = until(step.timeoutMs, () => {
-          const s = get('stat');
-          return typeof s === 'number' && mapStat(dialect, s) === 'held';
-        });
-        if (!ok) return { end: 'timeout', failedStep: step.kind, events, wrote };
+      case 'awaitHeld':
+      case 'awaitAlarm':
+      case 'verifyDrained':
+        if (!waitForStop(session, dialect, step)) return { end: 'timeout', failedStep: step.kind, events, wrote };
         break;
-      }
-      case 'awaitAlarm': {
-        const before = lastStat;
-        const ok =
-          (before !== null && step.alreadyAlarmedStat.includes(before)) ||
-          until(step.timeoutMs, () => events.some((e) => e.kind === 'Exception' && e.st === step.status));
-        if (!ok) return { end: 'timeout', failedStep: step.kind, events, wrote };
-        break;
-      }
       case 'clearAlarm':
         get('clear');
         break;
@@ -109,23 +132,11 @@ function runStop(sim: AnySim, dialect: Dialect): Outcome {
         }
         break;
       }
-      case 'verifyDrained': {
-        let streak = 0;
-        const ok = until(step.timeoutMs, () => {
-          const stat = get('stat');
-          const hold = step.holdZero ? get('hold') : 0;
-          const vel = step.velZero ? get('vel') : 0;
-          const good = typeof stat === 'number' && step.stat.includes(stat) && hold === 0 && vel === 0;
-          streak = good ? streak + 1 : 0;
-          return streak >= step.consecutive;
-        });
-        if (!ok) return { end: 'timeout', failedStep: step.kind, events, wrote };
-        break;
-      }
-      case 'adviseEstop':
-        break;
       case 'done':
         return { end: 'done', events, wrote };
+      default:
+        // Host-side bookkeeping and operator prompts require no simulated I/O.
+        break;
     }
   }
   return { end: 'timeout', events, wrote };

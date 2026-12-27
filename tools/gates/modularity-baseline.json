@@ -737,10 +737,6 @@
     "packages/testkit/test/replay.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('ReplayTransport')[1]#1": 85
     },
-    "packages/testkit/test/stop-sequence.test.ts": {
-      "complexity $/FunctionDeclaration:runStop#1": 27,
-      "max-lines-per-function $/FunctionDeclaration:runStop#1": 103
-    },
     "packages/testkit/test/tg-model.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('TinyG440Model: P0-11 acceptance')[1]#1": 94,
       "max-lines-per-function $/ArrowFunctionExpression:describe('TinyG440Model: receive path and realtime bytes')[1]#1": 95,
