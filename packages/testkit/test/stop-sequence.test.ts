@@ -194,3 +194,22 @@ describe('Stop job sequences against the models (SAFETY §4.4)', () => {
     expect(sim.device.snapshot().spindle).toBe('off');
   });
 });
+
+const stat = '{"stat":null}';
+const drain = [stat, '{"hold":null}', '{"vel":null}'];
+it.each([
+  { name: 'TG', makeSim: tgSim, dialect: TINYG_440, time: 720, count: 13,
+    commands: [stat, '!', stat, '%', stat, stat, stat, stat, 'M5', 'M9'] },
+  { name: 'EN', makeSim: enSim, dialect: TINYG_EN, time: 665, count: 16,
+    commands: [stat, '\x04', '{"clear":null}', ...drain, ...drain, ...drain] },
+])('$name Stop preserves command ordering and polling time during motion', ({ makeSim, dialect, time, count, commands }) => {
+  const sim = makeSim();
+  sim.host.sendLine('M3');
+  sim.host.sendLine('G1 X50 F600');
+  sim.clock.advance(400);
+  const { end, wrote, events } = runStop(sim, dialect);
+  expect(end).toBe('done');
+  expect(wrote).toEqual(commands);
+  expect(sim.clock.now()).toBe(time);
+  expect(events).toHaveLength(count);
+});
