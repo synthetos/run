@@ -20,3 +20,13 @@ export function entryName(name: string): string {
 }
 export const filePath = (file: { id: string; name: string }): string => entryName(`files/${component(file.id)}/${component(file.name)}`);
 export const imagePath = (image: { id: string }): string => entryName(`images/${component(image.id)}.webp`);
+
+/** Outer ZIPs hold only an index and numbered, independently usable project ZIPs.
+ * Leave room for every header and the directory below ZIP32's offset ceiling. */
+export type ZipKind = 'project' | 'bundle';
+export const MAX_BUNDLE = 0xffffffff - (MAX_ARCHIVE - LIMITS.project);
+export function zipName(name: string, kind: ZipKind): string {
+  if (kind === 'project') return entryName(name);
+  if (name === 'index.json' || /^projects\/[1-9]\d{0,2}\.zip$/.test(name)) return name;
+  throw new Error('Unexpected file in the projects backup.');
+}

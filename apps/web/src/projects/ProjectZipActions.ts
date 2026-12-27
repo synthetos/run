@@ -1,3 +1,4 @@
+import { exportProjects, importProjects } from './zip/projects.ts';
 import { h, type ComponentChild } from 'preact';
 import { useRef } from 'preact/hooks';
 import { projectDownload } from '../workspace/cloud/projectSyncState.ts';
@@ -43,4 +44,35 @@ export function ImportProject({ onImported, disabled }: { onImported(id: string)
       const field = event.currentTarget as HTMLInputElement; const file = field.files?.[0]; field.value = '';
       if (file) void load(file);
     } }), h(Notice, action));
+}
+
+export function AllProjectsZip({ disabled, empty }: { disabled: boolean; empty: boolean }): ComponentChild {
+  const input = useRef<HTMLInputElement>(null);
+  const action = useZipAction();
+  const download = () => action.run(async (store, progress) => {
+    progress('Preparing all projects…');
+    const blob = await exportProjects(store, { progress, download: projectDownload.open, active: () => isActiveProjectStore(store) });
+    if (!isActiveProjectStore(store)) throw new Error('The account changed. Download again.');
+    saveZip(blob, 'run-projects-' + new Date().toISOString().slice(0, 10));
+    return 'Projects ZIP ready.';
+  });
+  const load = (file: File) => action.run(async (store, progress) => {
+    progress('Checking projects…');
+    try {
+      const count = await importProjects(store, file, { progress, active: () => isActiveProjectStore(store) });
+      return count === 1 ? 'Imported 1 project.' : `Imported ${count} projects.`;
+    } finally { publishProjects(store); }
+  });
+  return h('div', { class: 'project-zip-action' },
+    h('div', { class: 'view-actions' },
+      h('button', { type: 'button', class: 'small', disabled: disabled || empty || action.busy, 'data-action': 'project-download-all', onClick: () => void download() }, 'Download all projects'),
+      h('button', { type: 'button', class: 'small', disabled: disabled || action.busy, 'data-action': 'project-import-all', onClick: () => input.current?.click() }, 'Import all'),
+    ),
+    h('input', { ref: input, hidden: true, type: 'file', accept: '.zip,application/zip', 'data-project': 'all-zip-input', onChange: (event: Event) => {
+      const field = event.currentTarget as HTMLInputElement;
+      const file = field.files?.[0];
+      field.value = '';
+      if (file) void load(file);
+    } }),
+    h(Notice, action));
 }
