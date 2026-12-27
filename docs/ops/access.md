@@ -6,26 +6,18 @@ ROADMAP P0-04, RUN_PLAN §5.2, SAFETY H45, DECISIONS D31 (superseded), OD-40
 Until 2026-11-18 `staging.run.synthetos.com` and `staging.accounts.synthetos.com`
 sat behind a Cloudflare Access application (D31): staging served bench builds
 with a serial grant and no sign-in in front of them, so only the owner and the
-bench machines could reach it. Both are gone now, by the owner's decision
-OD-40. What gates staging is what gates production: the run sign-in dialog
-(signed-out visitors see the dimmed workspace under it), the accounts
-allowlist (D37), and a Web Serial grant that the Worker gives only to a
-document with a validated `run.connect` session (`grantsSerial`,
-workers/run/src/headers.ts). Staging and production deploy the same attested
-artifact; staging simply gets it hours earlier, after the owner's approval.
+bench machines could reach it. OD-40 superseded D31. Both staging hosts are
+public. Run shows its sign-in dialog over the dimmed workspace. Accounts
+admits users by role with open signup disabled (OD-38). Run promotes the same
+attested artifact from staging to production after the staging job passes
+and the production environment's approvals are satisfied.
 
 ## 1. The one-time removal (owner)
 
-In the current account (D39): Zero Trust → Access → Applications. Delete
-`run-staging` (staging.run.synthetos.com) and `accounts-staging`
-(staging.accounts.synthetos.com). Nothing else changes: the deploy token
-keeps **Access: Apps and Policies Read**, because the deploy gates still read
-the application list to prove the two are gone.
-
-Do this after the gate changes of OD-40 are on `main` in both repositories and
-before approving the next staging deploy. While an application still exists,
-the staging deploy is refused before anything is deployed (below), with the
-application's name in the log.
+OD-40 retired the `run-staging` and `accounts-staging` Access applications.
+Each repository still needs **Access: Apps and Policies Read** on its CI
+deploy token. If a covering application reappears, stop and have the owner
+investigate before retrying. The deploy gates cannot edit Access.
 
 ## 2. What the gates check now
 
@@ -37,30 +29,32 @@ application's name in the log.
    deploy step, so nothing is deployed or deleted. When the host already
    answers, an anonymous request must reach the Worker rather than a
    `*.cloudflareaccess.com` login. A host that does not resolve yet passes the
-   probe only after the API check passed; "unreachable" alone never passes.
-2. **After every staging deploy**, the smoke test runs production's HTTP
-   checks against staging (the shell, its entry script, the 404 page and
-   `/api/health` with the exact fail-closed headers: an anonymous document
-   carries `serial=()`), then the same two Access checks, then the shared
-   infrastructure checks (workers.dev off, DNSSEC, CAA, certificate issuer).
-3. **A smoke failure after a successful deploy rolls staging back** to the
-   previous version (`deploy/rollback-cli.ts`, `wrangler rollback --env
-   staging`), exactly as production. Staging used to be deleted instead,
-   because older code could not restore a removed Access application; with
-   Access gone the deletion went too, and a failed staging deploy no longer
-   drops the Worker's secrets. A failed deploy step is not rolled back: the
-   previous version is still the live one. Production is never deployed after
-   a failed staging job.
+   pre-deploy probe only if the API check passed.
+2. **After deployment**, each repository repeats its Access checks. An
+   unreachable host now fails. Accounts checks public reachability, which
+   can pass even with an HTTP 503. Run also checks the shell, entry script,
+   404, `/api/health`, security headers, workers.dev, preview settings, DNSSEC,
+   CAA and certificate issuer. Test sign-in separately.
+3. **On a failed site smoke after a successful staging deploy**, the affected
+   repository attempts to roll back its public Worker. Check the rollback
+   outcome. The rollback does not undo migrations or private Worker changes.
+   A failed deploy step or later backup failure does not trigger that rollback.
+   A failed staging job blocks production in that repository.
 
-## 3. Manual check (owner, after the first deploy under OD-40)
+## 3. Manual check (owner)
 
-From a private window (no cookies):
-- [ ] `https://staging.run.synthetos.com/` shows the dimmed workspace under the
-      run sign-in dialog, with no Cloudflare login page first.
-- [ ] DevTools → Network → the document: `Permissions-Policy` starts with
-      `serial=()`; every other RUN_PLAN §6.4 header matches docs/ops/worker.md.
-- [ ] **Continue with GitHub** signs in through staging accounts and lands
-      back on staging run with no dialog; the document now carries
-      `serial=(self)`, `Cache-Control: no-store` and `Vary: Cookie`.
+Use a fresh private window and authorized test accounts. Check the document
+headers in DevTools on each navigation.
+
+- [ ] `https://staging.run.synthetos.com/` shows **Sign in to use Run** without
+      a Cloudflare login. The anonymous workspace has `serial=()`. HTML has
+      `Cache-Control: no-store` and `Vary: Cookie`.
+- [ ] **Continue with GitHub** returns an admitted user via staging Accounts.
+      A member can use account storage and still gets `serial=()`. A tester,
+      moderator or admin with validated `run.connect` gets `serial=(self)`.
+      An uninvited GitHub account stays signed out.
+- [ ] On the matching Run HTTPS host, successful HTML at exactly `/update/`
+      gets `serial=(self)` even when signed out (SAFETY §4.8). Check the
+      header only. No device connection or firmware change is needed.
 - [ ] `https://run-staging.<workers.dev subdomain>.workers.dev/` does not serve
       the app (workers.dev is off).
