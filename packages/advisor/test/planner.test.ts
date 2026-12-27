@@ -113,3 +113,12 @@ describe('the planner model against TinyG 450.02', () => {
     expect(Math.abs(row.errorPct ?? 100)).toBeLessThan(2);
   });
 });
+
+it.each(['01_long_straight_x.nc', '02_long_straight_z.nc'])('matches each straight move exit against the bench profile for %s', (name) => {
+  const results = JSON.parse(readFileSync(`${DIR}results/450.02-bench1.json`, 'utf8')) as Results;
+  const file = results.files.find(f => f.name === name)!;
+  const row = compare(file, results.profile.name, readFileSync(`${DIR}nc/${name}`, 'utf8'), profileOf(results.profile));
+  expect(row.exitAgree).toBe(1);
+  expect(row.model).toBeGreaterThan(0);
+  expect(row.note).toBe('');
+});
