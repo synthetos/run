@@ -4,8 +4,10 @@
 [database recovery workflow](../../.github/workflows/database-restore.yml)
 targets whole production databases. Neither mode accepts a staging account.
 Do not dispatch it for this drill. Use [Restore one staging account](../../.github/workflows/restore-staging-account.yml)
-from protected main. Provision both environments first. No local Wrangler, credentials,
-database downloads or manual bucket edits are needed or permitted for this drill.
+from protected main. Provision both environments first. Run the drill through CI only.
+Do not run Wrangler locally, use local credentials, download databases or edit
+buckets manually. The sole exception for manual bucket edits is the trusted
+publisher filling the staging-only mirror in step 3.
 
 ## What can be recovered
 
@@ -44,22 +46,26 @@ are D1 and R2. No Durable Object holds this library.
    prefix. Never empty an account to satisfy this check.
 2. Protect GitHub environments `restore-staging-preview` and
    `restore-staging-promote` separately. Restrict both to protected main.
-   Require owner review, prevent self-review and disable bypass. Use
-   environment secrets only. Do not dispatch until these controls are verified.
+   Require owner review and disable bypass in both. While the owner is the
+   only maintainer, leave “Prevent self-review” **off**. The owner dispatches
+   and approves preview and, if requested, promotion separately. Turn it **on**
+   in both environments when a second maintainer joins. Then have the other
+   maintainer dispatch for owner approval. Verify these controls before use.
 3. Provision a private staging mirror named `run-restore-source-staging`.
    A trusted publisher must copy the selected staging SQL pair and A's
    `staging/files/u/<user_id>/<sha256>-<token>` objects with unchanged keys.
    Enforce seven-day expiry or earlier removal. Neither job needs access to
    the shared backup bucket. Mirror publication is an external prerequisite.
-4. In both environments set `CLOUDFLARE_ACCOUNT_ID` and the bucket-only
-   read secret `STAGING_MIRROR_READ`. Supply identical `RESTORE_CATALOG`
-   secrets as JSON arrays. Each entry has a non-identifying `alias`, `ticket`
+4. Set the environment variable `CLOUDFLARE_ACCOUNT_ID` in both restore
+   environments. Give each the bucket-only read secret `STAGING_MIRROR_READ`
+   and the secret `RESTORE_CATALOG`. Use the same JSON array in both.
+   Each entry has a non-identifying `alias`, `ticket`
    (e.g. `OPS-123`), A's `subject`, B's `control`, the approved compressed
    SHA-256 hex `digest`, and `sql` and `files` objects copied from the
    successful staging backup logs. Require one exact match. Check SQL
    `rows`, `key`, `database`, `status` and `consistency` against the selected
    snapshot. Require single-batch SQL and both file scans complete.
-5. Only promotion gets the variable `RUN_DATA_STAGING_DATABASE_ID` and
+5. Only promotion gets the environment variable `RUN_DATA_STAGING_DATABASE_ID` and
    secret `STAGING_RESTORE_TOKEN`. The pinned Wrangler remote bindings need
    database discovery and a remote preview session with D1 and R2 access
    to `run-data-staging` and `run-files-staging`. Verify the token cannot
@@ -69,10 +75,16 @@ are D1 and R2. No Durable Object holds this library.
 
 ## Run and verify
 
-Dispatch with the alias, ticket and exact UTC snapshot minute in the form
-`YYYY-MM-DDTHH:MM:00.000Z`. Leave promotion off for the first drill. Check
-the plan and commit before approving preview. No SQL, private IDs, file
-paths, credentials or payloads belong in inputs, summaries or artifacts.
+Use a non-identifying alias matching `^[a-z][a-z0-9-]{0,39}$` (e.g. `drill-a`)
+and a ticket matching `^[A-Z]+-[0-9]{1,10}$` (e.g. `OPS-123`). Enter the
+snapshot's exact UTC minute as `YYYY-MM-DDTHH:MM:00.000Z`. It must be less
+than seven days old and cannot be in the future. Leave promotion off for
+the first drill. Check the plan and commit before approving preview.
+
+The workflow intentionally suppresses stdout and stderr for all three CLI
+steps, including failures. Use the job status and step summaries. Keep SQL,
+private IDs, file paths, credentials and payloads out of inputs, logs,
+summaries and artifacts.
 
 - CI checks the archive age, digest, sidecar and table counts. It parses
   data without executing archive SQL. It selects A independently in
@@ -81,6 +93,12 @@ paths, credentials or payloads belong in inputs, summaries or artifacts.
   head (including archived heads), matching content hashes and sizes, valid
   references, ready objects and exact quota usage. Run uses revision 1 for
   creation time and tool ordering.
+- Before any R2 writes in preview or promotion, CI checks the entire D1
+  batch. Allow at most 100 statements including six trigger statements
+  (three drops and three creates), leaving room for 94 row inserts. The JSON
+  array of `{sql, params}` objects must encode to at most 1 MiB in UTF-8.
+  These conservative local limits do not guarantee Cloudflare will accept
+  the batch. An oversized batch fails without splitting the transaction.
 - Each rehearsal uses fresh runner-local Miniflare D1 and R2 with the
   checked-in migrations. No remote preview resources persist. CI verifies
   every file before copying, reads it back and lists the whole preview bucket.
@@ -116,6 +134,23 @@ from the original browser. Test the imports in a fresh, isolated profile.
 These files cannot restore account revision history or pending queues.
 
 ## Local evidence
+
+From the repository root, install the pinned toolchain and run the synthetic
+account tests. Without the toolchain, `account-preview.test.mjs` skips the
+Miniflare rehearsal. Check the skip count before recording a pass.
+The CLI keeps logs silent on purpose to protect private data. Check the exit
+status and the job summary. Never print the catalog or credentials.
+
+```sh
+corepack pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts
+node --test tools/backups/test/account-source.test.mjs \
+  tools/backups/test/account-stage.test.mjs \
+  tools/backups/test/account-preview.test.mjs \
+  tools/backups/test/account-command.test.mjs
+```
+
+These tests cover source selection, account isolation, the Miniflare restore,
+the CLI and the staging adapter. They cannot verify live permissions or bindings.
 
 Run `node --test tools/backups/test/worker.test.mjs` with the repository's
 Node version. The library fixture uses real migrations, SQLite, synthetic

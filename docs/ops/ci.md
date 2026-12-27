@@ -17,7 +17,7 @@ ROADMAP P0-03, RUN_PLAN §6.2, SAFETY H12 and H46. The workflow is
 | `deploy-staging` | push to `main` and `vars.RUN_DEPLOY_ENABLED == 'true'` | `staging`, deploy credentials below, `actions: read` for asset retention | Installs pinned Wrangler without install scripts, verifies provenance and manifests, checks that staging is public, provisions data resources and merges retained assets. Applies migrations, deploys the data and site Workers, checks the site, saves deployment state and prepares the private backup Worker |
 | `deploy-production` | same gate after staging succeeds | `production` (owner review), same credential names and asset access | Promotes the same attested bytes using reviewed production identifiers and data preflight. See [Worker deployment and rollback](worker.md#a-deploy-step-by-step) |
 
-Each environment supplies `CLOUDFLARE_API_TOKEN` and the separate
+Each deploy environment supplies `CLOUDFLARE_API_TOKEN` and the separate
 `CLOUDFLARE_D1_API_TOKEN`. The optional `RUN_GITHUB_RELEASES_TOKEN` is confined
 to the site deploy step. See [environment settings](branch-protection.md#2-environments).
 
@@ -25,6 +25,19 @@ Two other workflows use the protected production environment on manual dispatch
 from `main`. `production-provision.yml` prints resource identifiers for review.
 `database-restore.yml` runs the [database restore procedure](database-backups.md).
 Both run independently of the CI deploy switch.
+
+[Restore one staging account](../../.github/workflows/restore-staging-account.yml)
+also runs by manual dispatch from `main` independently of `RUN_DEPLOY_ENABLED`.
+The secret-free `plan` checks the inputs. The owner approves a disposable
+`preview` in `restore-staging-preview`. Only a request with `promote` selected,
+a successful preview and a nonempty receipt can reach the separate owner
+approval in `restore-staging-promote`. Promotion repeats the rehearsal and
+checks the receipt before restoring an empty staging account. Both environments
+set the variable `CLOUDFLARE_ACCOUNT_ID` and secrets `STAGING_MIRROR_READ`
+and `RESTORE_CATALOG`. Only promote has the secret `STAGING_RESTORE_TOKEN`
+and variable `RUN_DATA_STAGING_DATABASE_ID`. Follow the
+[drill procedure](account-data-restore.md) and
+[environment settings](branch-protection.md#2-environments).
 
 Every action is pinned to a full commit SHA. No job uses `pull_request_target` or `workflow_run`, so pull
 requests from forks run only the secret-free jobs.
@@ -75,7 +88,7 @@ References: [Stryker incremental mode](https://stryker-mutator.io/docs/stryker-j
   request contexts.
 - The first step of each deploy job checks `GITHUB_EVENT_NAME` and
   `GITHUB_REF` again at run time and fails if either is wrong.
-- Both GitHub environments should allow only `main` (owner settings in
+- Both deploy environments should allow only `main` (owner settings in
   branch-protection.md). Keep deployment credentials in those environments.
 - `pnpm ci-policy` fails the `verify` job if any of this changes:
   - a deploy condition loses a term or gains `||`, `!` or a function;
@@ -140,7 +153,7 @@ it, runs both suites in artifact mode and runs the canary.
 
 ## The CI policy (`pnpm ci-policy`)
 
-`tools/gates/src/workflow/policy.ts` checks the two manual operations workflows
+`tools/gates/src/workflow/policy.ts` checks the three manual operations workflows
 against their reviewed definitions. For the other workflows it accepts a
 restricted subset of YAML and rejects anchors, aliases, merge keys and tabs.
 
