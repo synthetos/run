@@ -84,7 +84,9 @@ describe('FrameBudget', () => {
     budget.setJobRunning(true);
     expect(budget.intervalMs).toBe(1000 / LIGHT_JOB_FPS);
   });
+});
 
+describe('FrameBudget: slow frames and disposal', () => {
   it('two slow frames in a row turn light mode on; more slow frames step the resolution down to the floor', () => {
     const clock = fakeClock();
     const seen: BudgetState[] = [];
