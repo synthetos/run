@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@preact/signals';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { AppShell } from '../src/workspace/AppShell.ts';
@@ -22,6 +23,17 @@ describe('AppShell under the sign-in gate', () => {
     expect(after).toContain('data-gate="sign-in"');
     expect(after).toContain('role="dialog"');
     expect(app).not.toContain('data-account="first-visit"');
+  });
+  it('keeps observer stops and sign-in available without unlocking account views', () => {
+    vi.stubGlobal('location', { origin: 'https://run.synthetos.com', pathname: '/' });
+    accountState.value = { status: 'signed-out', signIn: true, display: null, message: null };
+    const stop = signal({ available: true, prominent: true, band: null, outcome: null });
+    const { app, after } = split(renderToString(h(AppShell, { build, stop, onPause: vi.fn(), onStopJob: vi.fn() })));
+    expect(app).not.toMatch(/^<div class="app"[^>]* inert/);
+    expect(app).toContain('class="body" inert');
+    expect(app).toContain('data-region="strip-connection" inert');
+    expect(after).toContain('aria-modal="false"');
+    expect(after).toContain('data-action="sign-in"');
   });
   it('shows the scrim alone, with the app inert, while the session is still being read on a hosted origin', () => {
     vi.stubGlobal('location', { origin: 'https://run.synthetos.com', pathname: '/' });
