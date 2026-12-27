@@ -16,6 +16,7 @@ import { stopJobSafetyText } from '../stopJobText.ts';
 import { Dismissable } from '../notes/Dismissable.ts';
 import { AccountPanel } from '../../live/AccountPanel.ts';
 import { accountState, signOut } from '../../live/account.ts';
+import { requestSignOut } from '../cloud/PendingProjects.ts';
 import { setupView } from '../cloud/setupSync.ts';
 import { restartSetup } from '../../wizard/setupActions.ts';
 
@@ -52,7 +53,7 @@ export function PreferencesView({ build, model = null, backupActive = true }: { 
     h(
       'div',
       { tabindex: 0, role: 'region', 'aria-label': 'Preference controls', class: 'scroll-region' },
-      h(AccountPanel, { state: accountState.value, live, onSignOut: () => void signOut(() => liveNow(model)) }),
+      h(AccountPanel, { state: accountState.value, live, onSignOut: () => requestSignOut(() => void signOut(() => liveNow(model))) }),
       h(SetupPanel, null),
       h(LibraryBackup, { live, active: backupActive }),
       h(

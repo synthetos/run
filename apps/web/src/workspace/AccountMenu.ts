@@ -5,6 +5,7 @@
  * refused while a machine is connected (T-S58), and the button says why instead of hiding.
  */
 import { browserWorkReady, openBrowserWork } from './cloud/browserWork.ts';
+import { PendingNames, requestSignOut } from './cloud/PendingProjects.ts';
 import { librarySyncView } from './cloud/librarySync.ts';
 import { setupView } from './cloud/setupSync.ts';
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
@@ -82,7 +83,7 @@ export interface AccountMenuViewProps {
 
 function entry(p: AccountMenuViewProps): ComponentChild {
   if (p.state.status === 'signed-in') {
-    return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-out', disabled: p.live, title: p.live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: p.onSignOut }, Icon('cloud', 15), 'Sign out of Run');
+    return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-out', disabled: p.live, title: p.live ? SIGN_OUT_WHILE_LIVE : undefined, onClick: () => requestSignOut(p.onSignOut) }, Icon('cloud', 15), 'Sign out of Run');
   }
   if (!p.state.signIn) return h('p', { class: 'menu-foot', 'data-account': 'not-offered' }, NOT_OFFERED);
   if (p.live) return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-in', disabled: true, title: SIGN_IN_WHILE_LIVE }, Icon('cloud', 15), 'Sign in');
@@ -112,6 +113,7 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
           { class: 'account-menu', id: 'account-menu', role: 'menu' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), summary.label && summary.note ? h('small', null, summary.note) : null)),
           syncRow(summary),
+          p.state.status === 'signed-in' ? h(PendingNames, null) : null,
           p.state.status === 'signed-in' && supportsAccountSync() ? h('button', { disabled: !browserWorkReady.value, class: 'menu-item', type: 'button', role: 'menuitem',
             onClick: () => { p.onToggle(); void openBrowserWork(); } }, Icon('projects', 15), 'Work in this browser') : null,
           p.state.status === 'signed-in' ? h(ManageSessions, { live: p.live, menu: true }) : null,
