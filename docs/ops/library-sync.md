@@ -80,6 +80,17 @@ can remain visible for that account. A project download failure on open has
 its own notice. For a 401, sign in again and reopen the project. For a 503,
 reopen it when the service returns.
 
+### Edits in two tabs
+
+Within one browser profile, Run rereads the account cache before saving
+and listens for storage changes from other tabs. If it sees two different
+pending edits to the same tool, material, machine or project, it can queue
+the earlier edit as a separate “(from this browser)” copy. Setup progress
+has no second record. The read and write are separate operations, so avoid
+simultaneous edits while offline. Check both versions before deleting either.
+
+### Server conflicts
+
 Writes carry `parent_rev`. On a 409, matching active content can confirm a
 previous successful write. For conflicting valid edits to tools, materials,
 machines or projects, Run keeps the account version and queues a new copy
@@ -94,7 +105,8 @@ are not copied on sign-in.
 
 ## Local validation
 
-Under `apps/web/test/`, see `cloudLibrary.test.ts`, `setupSync.test.ts`,
+Under `apps/web/test/`, see `cloudLibrary.test.ts`, `cloudLibraryLifecycle.test.ts`,
+`mergeTabEdits.test.ts`, `setupSync.test.ts`,
 `projectSync.test.ts`, `browserWork.test.ts`, `browserWorkRows.test.ts` and
 `copyLocalProject.test.ts`. The mocked browser test
 `tools/e2e/specs/library-sync.fake-serial.ts` checks that the account tool

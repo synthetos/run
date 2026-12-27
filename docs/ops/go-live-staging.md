@@ -130,8 +130,9 @@ selected Worker already exists before either secrets workflow.
 2. Choose **Continue with GitHub**. Confirm staging Accounts returns an
    invited user to staging Run. Check `/api/identity`, a Secure, HttpOnly,
    SameSite=Lax `__Host-run_sid` and no remaining `__Host-run_oauth`.
-3. Check separate authorized test identities. Members get account storage
-   with `serial=()`. Testers, moderators and admins get `serial=(self)` on a
+3. Check separate authorized test identities. Members get `serial=()`.
+   On staging, also verify members can sync work. Testers, moderators
+   and admins get `serial=(self)` on a
    new workspace navigation with validated `run.connect`. An uninvited
    GitHub account receives the invitation refusal and stays signed out.
 4. On the matching HTTPS Run host, verify successful HTML at exactly
@@ -240,7 +241,9 @@ Production workspace sync is off. With the machine disconnected, make a
 test edit in a dedicated browser profile. Reload in that profile and check
 that the edit persists locally. Verify the workspace sends no account
 record or file writes. The signed-out probe checks the service binding.
-It does not establish that the workspace syncs. See [library sync](library-sync.md).
+Before enabling sync, review [library sync](library-sync.md) and complete
+the [staging restore drill](account-data-restore.md). Its protected job
+is still missing.
 
 Check nightly `run-backup` and `accounts-backup` results. Verify the
 separate `component: files` log and completed scan counts when `SOURCE_FILES`
