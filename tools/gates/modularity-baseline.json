@@ -184,10 +184,6 @@
     "apps/web/test/settingsWrite.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the apply sequencer')[1]#1": 81
     },
-    "apps/web/test/shell.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('Phase 1 control allowlist')[1]#1/FunctionDeclaration:controls#1": 20,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 1 control allowlist')[1]#1": 145
-    },
     "apps/web/test/workspace.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip status')[1]#1": 91
     },
