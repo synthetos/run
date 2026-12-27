@@ -68,7 +68,7 @@ test('nothing depends on display-mode, so an installed window shows the same saf
       }
     };
     for (const sheet of document.styleSheets) walk(sheet.cssRules);
-    const scripts = await Promise.all([...document.querySelectorAll('script[src]')].map((s) => fetch((s as HTMLScriptElement).src).then((r) => r.text())));
+    const scripts = await Promise.all([...document.querySelectorAll('script[src]')].map(async (s) => (await fetch((s as HTMLScriptElement).src)).text()));
     return { css: rules.filter((r) => r.includes('display-mode')), js: scripts.filter((t) => t.includes('display-mode')).length };
   });
   expect(dependsOnDisplayMode).toEqual({ css: [], js: 0 });

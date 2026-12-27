@@ -834,9 +834,6 @@
     "tools/e2e/specs/g92-frame.fake-serial.ts": {
       "max-params $/FunctionDeclaration:midSegment#1": 5
     },
-    "tools/e2e/specs/install.e2e.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:test('nothing depends on display-mode, so an installed window shows the same safety bar and version chip')[1]#1/ArrowFunctionExpression:page.evaluate()[0]#1/ArrowFunctionExpression:[...document.querySelectorAll('script[src]')].map()[0]#1/ArrowFunctionExpression:fetch((s as HTMLScriptElement).src).then()[0]#1": 4
-    },
     "tools/e2e/specs/job-layout.fake-serial.ts": {
       "complexity $/ArrowFunctionExpression:test()[1]#1": 16
     },
