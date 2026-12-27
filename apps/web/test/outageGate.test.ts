@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fetchAccount } from '../src/cloud/account.ts';
-import { SignInGate } from '../src/gate/SignInGate.ts';
+import { SignInGate } from '../src/gate/SignInGate.tsx';
 import { accountState, CHECKING, refreshAccount } from '../src/live/account.ts';
 import type { WorkspaceModel } from '../src/workspace/model.ts';
 import { all, byAttr, one, root, text } from './tree.ts';

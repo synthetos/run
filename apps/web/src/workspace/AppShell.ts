@@ -1,4 +1,4 @@
-import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.ts';
+import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
 /**
  * The workspace shell (Stage 1; WORKSPACE_TENETS 1, WORKSPACE_SPEC): one
  * page that never reloads or scrolls.
@@ -16,49 +16,50 @@ import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.ts';
  * Prerendered into index.html (no model, no worker: Pause and Stop job are
  * disabled and say why) and hydrated by the workspace entry.
  */
-import { BrandLockup } from '../brand/BrandLockup.ts';
-import { SignInGate } from '../gate/SignInGate.ts';
+import { BrandLockup } from '../brand/BrandLockup.tsx';
+import { SignInGate } from '../gate/SignInGate.tsx';
 import { useShellLock } from '../gate/useShellLock.ts';
-import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.ts';
-import { LibrarySyncNotice } from './cloud/SyncNotice.ts';
+import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.tsx';
+import { LibrarySyncNotice } from './cloud/SyncNotice.tsx';
 import { Fragment, h, type ComponentChild } from 'preact';
-import type { ReadonlySignal } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
+import { computed, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
 import type { WorkerLike } from '../gcode-worker/client.ts';
 import type { CarveWorkerLike } from '@synthetos/gcode-view';
-import { OverlayBanners } from '../machine-ui/OverlayBanners.ts';
-import type { LiveMarkerView } from '../preview/PreviewPanel.ts';
-import { machineLabel, SafetyBar, type StopBarView } from '../shell/SafetyBar.ts';
-import { signalText } from '../shell/signal.ts';
-import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.ts';
+import { OverlayBanners } from '../machine-ui/OverlayBanners.tsx';
+import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
+import { machineLabel, SafetyBar, type StopBarView } from '../shell/SafetyBar.tsx';
+import { signalText } from '../shell/signal.tsx';
+import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
 import { Icon, type IconName } from './icons.ts';
-import { AccountMenu, accountMenuProps } from './AccountMenu.ts';
+import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { selectedCoolant, selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
 import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
 import { FirmwareOffer } from './FirmwareOffer.ts';
-import { BoardView } from './views/BoardView.ts';
+import { BoardView } from './views/BoardView.tsx';
 import { boardTab, viewRequest } from './boardNavigation.ts';
 import { observingElsewhere } from './tabControl.ts';
 import { UnknownModal } from './unknownModal.ts';
-import { lazyView } from './lazyView.ts';
+import { lazyView } from './lazyView.tsx';
 import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
-import { SafetyView } from './views/OtherViews.ts';
+import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
 import { eventNotice } from '../report/notice.ts';
-import { ReportDialog } from '../report/ReportDialog.ts';
+import { ReportDialog } from '../report/ReportDialog.tsx';
 import { openReport } from '../report/state.ts';
 import { ReviewExits } from './reviewExits.ts';
 import { belowStrip } from './ui.ts';
-import { LevelSwitch } from './LevelSwitch.ts';
+import { LevelSwitch } from './LevelSwitch.tsx';
 import { readStored, writeStored } from './storage.ts';
-import { ConnectNotice } from './views/RunView.ts';
+import { ConnectNotice } from './views/RunView.tsx';
 import { pressHandlers } from './pressAction.ts';
 
 export type ViewId = 'job' | 'library' | 'board' | 'projects' | 'analyze' | 'settings' | 'safety';
@@ -96,13 +97,14 @@ export interface AppShellProps {
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
 }
 
-function Strip(props: AppShellProps): ComponentChild {
+function Strip(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   const resume = resumeAction(props.model);
   const status = stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
+    stopsOnly: props.stopsOnly,
     connection,
     // While no port is open the Connect flow sits here, beside the state (owner, 2026-11-03), not in the machine pane.
     ...(connection === null ? { connect: h(ConnectNotice, { model: props.model ?? null, compact: true }) } : {}),
@@ -161,11 +163,11 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
 }
 
 /** The top bar: brand, breadcrumb, level switch, theme toggle and the account menu. */
-function TopBar(p: { readonly model: WorkspaceModel | undefined; readonly label: string; readonly onView: (v: string) => void }): ComponentChild {
+function TopBar(p: { readonly locked: boolean; readonly model: WorkspaceModel | undefined; readonly label: string; readonly onView: (v: string) => void }): ComponentChild {
   const machineName = selectedMachine.value?.name ?? 'Workshop';
   return h(
     'header',
-    { class: 'topbar' },
+    { class: 'topbar', inert: p.locked },
     h(BrandLockup, null),
     h(
       'nav',
@@ -184,10 +186,10 @@ function TopBar(p: { readonly model: WorkspaceModel | undefined; readonly label:
   );
 }
 
-const LibraryView = lazyView('Library', () => import('./views/LibraryView.ts').then(m => m.LibraryView));
-const ProjectsView = lazyView('Projects', () => import('../projects/ProjectsView.ts').then(m => m.ProjectsView));
-const AnalyzeView = lazyView('Analyze', () => import('./views/AnalyzeView.ts').then(m => m.AnalyzeView));
-const PreferencesView = lazyView('Preferences', () => import('./views/PreferencesView.ts').then(m => m.PreferencesView));
+const LibraryView = lazyView('Library', () => import('./views/LibraryView.tsx').then(m => m.LibraryView));
+const ProjectsView = lazyView('Projects', () => import('../projects/ProjectsView.tsx').then(m => m.ProjectsView));
+const AnalyzeView = lazyView('Analyze', () => import('./views/AnalyzeView.tsx').then(m => m.AnalyzeView));
+const PreferencesView = lazyView('Preferences', () => import('./views/PreferencesView.tsx').then(m => m.PreferencesView));
 
 function AnalysisPane({ active, model, onView, onReady }: { active: boolean; onReady: () => void; model: WorkspaceModel | null; onView: (view: string) => void }) {
   const analysis = useAnalysis(model);
@@ -225,6 +227,15 @@ function useShortcutFocus(current: ViewId) {
   return { request, focus };
 }
 
+// The gate still locks the full root. Setup leaves only Pause and Stop job interactive when available.
+function useWorkspaceLock(stop: AppShellProps['stop']) {
+  const setup = wizardShowing.value;
+  const available = useMemo(() => computed(() => stop?.value.available === true), [stop]);
+  const stopsOnly = setup && available.value;
+  const { ref, lock } = useShellLock(setup && !stopsOnly);
+  return { ref, lock, stopsOnly };
+}
+
 export function AppShell(props: AppShellProps): ComponentChild {
   const [current, setCurrent] = useState<ViewId>('job');
   const focusShortcut = useShortcutFocus(current);
@@ -259,9 +270,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       h('span', null, v.label),
     );
   const pane = (id: ViewId, child: ComponentChild): ComponentChild => h('section', { class: 'view', 'data-screen': id, hidden: current !== id, 'aria-label': VIEWS.find((v) => v.id === id)?.label, key: id }, child);
-  // The sign-in front door (gate/) and the setup wizard (wizard/): the whole app is inert while either shows; both
-  // are siblings of the app root, never inside it.
-  const { ref: appRoot, lock } = useShellLock(wizardShowing.value);
+  const { ref: appRoot, lock, stopsOnly } = useWorkspaceLock(props.stop);
   return h(
     Fragment,
     null,
@@ -269,11 +278,11 @@ export function AppShell(props: AppShellProps): ComponentChild {
     'div',
     { class: 'app', 'data-shell': 'workspace', 'data-level': uiLevel.value.value, ref: appRoot, ...lock },
     h(SafetyBar, { build: props.build, variant: 'workspace' }),
-    h(TopBar, { model: props.model, label, onView }),
-    h(Strip, props),
+    h(TopBar, { locked: stopsOnly, model: props.model, label, onView }),
+    h(Strip, { ...props, stopsOnly }),
     h(
       'div',
-      { class: 'body' },
+      { class: 'body', inert: stopsOnly },
       h('nav', { class: 'rail', 'data-region': 'rail', 'aria-label': 'Workspace' }, VIEWS.map(rail)),
       h(
         'div',
@@ -299,12 +308,12 @@ export function AppShell(props: AppShellProps): ComponentChild {
     ),
     h(
       'footer',
-      { class: 'footer' },
+      { class: 'footer', inert: stopsOnly },
       h('span', { class: 'mono', 'data-version': '', title: `Version ${props.build.version}, commit ${props.build.sha}` }, versionLabel(props.build)),
     ),
     ),
     h(SignInGate, { model }),
-    h(SetupWizard, { model, onView }),
+    h(SetupWizard, { model, onView, stopsOnly }),
   );
 }
 

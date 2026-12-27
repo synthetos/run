@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { MOTION_STATES, playAllowedFor, playRapidOf } from '../src/preview/playAllowed.ts';
-import { PLAY_NOTICE, PlayControls, PlayNotice } from '../src/preview/PlayControls.ts';
+import { PLAY_NOTICE, PlayControls, PlayNotice } from '../src/preview/PlayControls.tsx';
 import type { PlayView } from '../src/preview/usePlay.ts';
 
 describe('playAllowedFor', () => {

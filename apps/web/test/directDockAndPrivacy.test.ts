@@ -1,11 +1,11 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, expectTypeOf, it, vi } from 'vitest';
-import { PrivacyPage } from '../src/pages/privacy/PrivacyPage.ts';
-import { PreviewPanel } from '../src/preview/PreviewPanel.ts';
-import { DockResizer } from '../src/workspace/dock/DockResizer.ts';
+import { PrivacyPage } from '../src/pages/privacy/PrivacyPage.tsx';
+import { PreviewPanel } from '../src/preview/PreviewPanel.tsx';
+import { DockResizer } from '../src/workspace/dock/DockResizer.tsx';
 import type { DockContext, DockTab } from '../src/workspace/dock/dockTab.ts';
-import { notesTab } from '../src/workspace/dock/tabs/notesTab.ts';
+import { notesTab } from '../src/workspace/dock/tabs/notesTab.tsx';
 import { root } from './tree.ts';
 
 it('handles arrow steps, Shift and limits without swallowing other keys', () => {

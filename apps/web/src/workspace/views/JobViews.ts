@@ -13,7 +13,7 @@ import { toolDisplayName } from '../tools/displayName.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { STOP_TEXT, c33, c34, c35, w17, w37 } from '@synthetos/safety';
-import { signalText } from '../../shell/signal.ts';
+import { signalText } from '../../shell/signal.tsx';
 import { toolStore } from '../library.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { ConfirmCard } from '../ui.ts';

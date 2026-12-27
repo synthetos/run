@@ -26,8 +26,8 @@
  * - `continue-on-error`: refused, so a failing gate always fails the run.
  * - `mutation-job` (ci.yml): the reviewed secret-free job and cache scope,
  *   incremental/full triggers and attestation dependency cannot be bypassed.
- * - `verify-job` (ci.yml): a `verify` job with no `if:` runs the tests on
- *   every pull request.
+ * - `verify-job` (ci.yml): static checks and all unit groups run unconditionally.
+ *   The required verify aggregate accepts only success from both.
  * - `e2e-job` (ci.yml, P0-06): the `e2e` job is unconditional, needs
  *   `build`, points RUN_E2E_SITE and RUN_E2E_WORKER at the extracted
  *   artifact for every step (and nothing else in the job names them),

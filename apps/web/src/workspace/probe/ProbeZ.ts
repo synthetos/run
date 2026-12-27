@@ -13,19 +13,15 @@ import type { MotionCommand } from '../../machine-worker/rpc.ts';
 import { Icon } from '../icons.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { WorkspaceModel } from '../model.ts';
-import { JOG_FEED, motionUi } from '../motion.ts';
+import { motionUi } from '../motion.ts';
 import { ConfirmCard } from '../ui.ts';
-import { ProbeBlocked } from './ProbeBlocked.ts';
-import { ProbeCard } from './ProbeCard.ts';
+import { ProbeBlocked } from './ProbeBlocked.tsx';
 import { alarmMeaning, BLOCK_COPY } from './probeCopy.ts';
 import { initialForm, type ProbeForm } from './probeForm.ts';
 import { lastThickness, rememberThickness } from './probeMemory.ts';
-import { ProbeReady } from './ProbeReady.ts';
-import { ProbeResult } from './ProbeResult.ts';
-import { ProbeRunning } from './ProbeRunning.ts';
-import { ProbeSetup, type ProbeSetupPlan } from './ProbeSetup.ts';
-import { ProbeTouch, touchPassed } from './ProbeTouch.ts';
-import { LIFT_MM, probeView } from './probeView.ts';
+import { ProbeSetup, type ProbeSetupPlan } from './ProbeSetup.tsx';
+import { probeView, type ProbeView } from './probeView.ts';
+import { sessionCard } from './sessionCard.ts';
 
 type Send = (command: MotionCommand) => Promise<string | null>;
 
@@ -45,7 +41,6 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const send: Send | undefined = model?.actions.value?.motion;
   const pv = probeView(view);
   const probe = pv.probe;
-  const step = probe?.step ?? 'closed';
   const ui = motionUi(view);
   const advanced = uiLevel.value.value === 'advanced';
   const system = probe?.system ?? 'G54';
@@ -77,7 +72,6 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
     setPlateOn(false);
     run({ op: 'probeTouch', ...plan });
   };
-  const cancel = (): void => run({ op: 'probeCancel' });
   const plateOff = (): void => {
     setDone(probe?.outcome?.kind === 'contactZeroSet' ? `${system} Z zero set from the touch plate.` : null);
     setOpen(false);
@@ -85,49 +79,52 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
     run({ op: 'probePlateOff' });
   };
 
-  let card: ComponentChild = null;
-  if (probe === null || step === 'closed') {
-    if (open)
-      card =
-        pv.block !== null
-          ? h(ProbeBlocked, { block: pv.block, label: 'Close', onClose: () => setOpen(false) })
-          : h(ProbeSetup, { form: current, zjh: pv.probe.zjh, system, remembered: remembered !== null && current.thickness === String(remembered), advanced, onChange: setForm, onNext: touch, onCancel: () => setOpen(false) });
-  } else if ((step === 'touch' || step === 'ready') && pv.block !== null) {
-    card = h(ProbeBlocked, { block: pv.block, label: 'Cancel', onClose: cancel });
-  } else if (step === 'touch' && !(continued && touchPassed(probe.touch))) {
-    card = h(ProbeTouch, { input: probe.input, touch: probe.touch, advanced, onContinue: () => setContinued(true), onRetest: () => run({ op: 'probeRetest' }), onCancel: cancel });
-  } else if (step === 'touch' || step === 'ready') {
-    card = h(ProbeReady, { plan: probe.plan, system, input: probe.input, homed: ui.homed, advanced, plateOn, onPlate: setPlateOn, onStart: () => run({ op: 'probeStart', confirm: true }), onCancel: cancel });
-  } else if (step === 'result') {
-    card =
-      probe.outcome === null
-        ? h(ProbeCard, { title: 'Probe Z', stage: null, step: 'result' }, h('p', { role: 'status' }, 'Waiting for the board.'))
-        : h(ProbeResult, { outcome: probe.outcome, system, alarm: ui.alarm, liftBlocked: ui.enabled ? null : ui.reason, advanced, onLift: () => run({ op: 'jog', axes: { z: 1 }, distanceMm: LIFT_MM, feed: JOG_FEED.default }), onClear: () => setAsking(alarmMeaning(probe.outcome, view?.message?.snapshot.live.stat)), onPlateOff: plateOff });
-  } else {
-    card = h(ProbeRunning, { step, plan: probe.plan, input: probe.input, advanced });
-  }
+  const setup = (): ComponentChild => {
+    if (!open) return null;
+    const close = (): void => setOpen(false);
+    if (pv.block !== null) return h(ProbeBlocked, { block: pv.block, label: 'Close', onClose: close });
+    return h(ProbeSetup, {
+      form: current, zjh: pv.probe.zjh, system, advanced,
+      remembered: remembered !== null && current.thickness === String(remembered),
+      onChange: setForm, onNext: touch, onCancel: close,
+    });
+  };
+  const card = sessionCard(pv, {
+    setup, ui, advanced, system, continued, plateOn, setPlateOn, run, plateOff,
+    onContinue: () => setContinued(true),
+    onClear: () => setAsking(alarmMeaning(probe?.outcome ?? null, view?.message?.snapshot.live.stat)),
+  });
 
-  const reason = pv.block === null ? null : BLOCK_COPY[pv.block].reason;
   return h(
     'div',
     { class: 'probe-z', 'data-region': 'probe-z' },
-    card !== null
-      ? card
-      : h(
-          'div',
-          { class: 'probe-row' },
-          h('button', { type: 'button', class: `small probe-open${reason === null ? '' : ' muted'}`, 'data-action': 'probe-open', title: reason ?? 'Set Z zero from a touch plate', onClick: begin }, Icon('probe', 16), h('span', null, 'Probe Z')),
-          probe?.plateOut === true
-            ? h('span', { class: 'probe-plate-out', role: 'status' }, h('span', null, 'Touch plate still out'), h('button', { type: 'button', class: 'small', 'data-action': 'probe-plate-off', onClick: plateOff }, 'The plate is off'))
-            : done === null
-              ? null
-              : h('span', { class: 'fine', 'data-probe': 'done' }, done),
-        ),
-    asking !== null && ui.alarm ? h(ConfirmCard, { text: c13({ meaning: asking }), confirm: 'Clear alarm', safety: 'C13', onCancel: () => setAsking(null), onConfirm: () => {
-          setAsking(null);
-          run({ op: 'clearAlarm' });
-        } }) : null,
+    card !== null ? card : probeRow(pv, done, begin, plateOff),
+    asking !== null && ui.alarm
+      ? h(ConfirmCard, {
+          text: c13({ meaning: asking }), confirm: 'Clear alarm', safety: 'C13',
+          onCancel: () => setAsking(null),
+          onConfirm: () => {
+            setAsking(null);
+            run({ op: 'clearAlarm' });
+          },
+        })
+      : null,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-probe': 'note' }, note),
+  );
+}
+
+function probeRow(pv: ProbeView, done: string | null, begin: () => void, plateOff: () => void): ComponentChild {
+  const reason = pv.block === null ? null : BLOCK_COPY[pv.block].reason;
+  const probe = pv.probe;
+  return h(
+    'div',
+    { class: 'probe-row' },
+    h('button', { type: 'button', class: `small probe-open${reason === null ? '' : ' muted'}`, 'data-action': 'probe-open', title: reason ?? 'Set Z zero from a touch plate', onClick: begin }, Icon('probe', 16), h('span', null, 'Probe Z')),
+    probe?.plateOut === true
+      ? h('span', { class: 'probe-plate-out', role: 'status' }, h('span', null, 'Touch plate still out'), h('button', { type: 'button', class: 'small', 'data-action': 'probe-plate-off', onClick: plateOff }, 'The plate is off'))
+      : done === null
+        ? null
+        : h('span', { class: 'fine', 'data-probe': 'done' }, done),
   );
 }
 

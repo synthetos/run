@@ -95,6 +95,6 @@ it('keeps the matrix expression out of the shard shell', () => {
 });
 
 it('does not allow the matrix expression in another job', () => {
-  const changed = change('verify', 'pnpm lint', 'pnpm --filter @synthetos/e2e e2e:fake-serial --shard=${{ matrix.shard }}/4');
+  const changed = change('verify-static', 'pnpm lint', 'pnpm --filter @synthetos/e2e e2e:fake-serial --shard=${{ matrix.shard }}/4');
   expect(checkWorkflow('ci.yml', changed).map(f => f.rule)).toContain('expression-in-run');
 });

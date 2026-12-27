@@ -9,8 +9,8 @@ import { renderToString } from 'preact-render-to-string';
 import { addTool, deleteTool, toolsByNumber, toolStore, updateTool } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { setToolNumber } from '../src/workspace/toolNumbers.ts';
-import { ToolDelete } from '../src/workspace/views/ToolDelete.ts';
-import { ToolNameField } from '../src/workspace/views/ToolNameField.ts';
+import { ToolDelete } from '../src/workspace/views/ToolDelete.tsx';
+import { ToolNameField } from '../src/workspace/views/ToolNameField.tsx';
 
 afterEach(() => toolStore.set(SEED_TOOLS));
 

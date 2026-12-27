@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { emptyCache, type CloudCache } from '../src/workspace/cloud/cloudCache.ts';
-import { projectChoice, projectName } from '../src/wizard/steps/FirstProject.ts';
+import { projectChoice, projectName } from '../src/wizard/steps/FirstProject.tsx';
 import { connectSetup, saveSetup } from '../src/workspace/cloud/setupSync.ts';
 import { closeSetup, finishStep, restartSetup, skipStep } from '../src/wizard/setupActions.ts';
 import { record } from './syncFixtures.ts';

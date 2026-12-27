@@ -34,7 +34,7 @@ import { mountLiveEntry } from '../live/mount.ts';
 import { readBenchConsoleText } from '../live/transcriptDownload.ts';
 import { renderGuarded, startStopPaths } from '../live/stopBoot.ts';
 import type { Timers } from '../live/tabStop.ts';
-import type { LiveMarkerView } from '../preview/PreviewPanel.ts';
+import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { AppShell } from '../workspace/AppShell.ts';
 import { createWorkspaceModel } from '../workspace/model.ts';

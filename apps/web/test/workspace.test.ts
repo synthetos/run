@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { one, root, text } from './tree.ts';
-import { SpindleSection } from '../src/workspace/views/RunView.ts';
+import { SpindleSection } from '../src/workspace/views/RunView.tsx';
 import { backupBlocked, backupFileName, BACKUP_CONTEXT_TOKENS, SettingsBackup } from '../src/live/backup.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
 import { OutlineError, parseDxfOutline, parseSvgOutline } from '../src/workspace/outline.ts';

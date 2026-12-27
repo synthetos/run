@@ -3,7 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { feedLimitWindow, foldFeedLimit } from '@synthetos/machine';
 import type { DockContext } from '../src/workspace/dock/dockTab.ts';
-import { liveJobTab } from '../src/workspace/dock/tabs/liveJobTab.ts';
+import { liveJobTab } from '../src/workspace/dock/tabs/liveJobTab.tsx';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
 
 function render(model: DockContext['model']): string {

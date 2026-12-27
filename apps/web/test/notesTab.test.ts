@@ -6,9 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { notesTab } from '../src/workspace/dock/tabs/notesTab.ts';
+import { notesTab } from '../src/workspace/dock/tabs/notesTab.tsx';
 import { noteKey, publishNotes, resetNotes, visibleNotes } from '../src/workspace/notes/notes.ts';
-import { dismiss, resetDismissed } from '../src/workspace/notes/Dismissable.ts';
+import { dismiss, resetDismissed } from '../src/workspace/notes/Dismissable.tsx';
 import { zeroNote } from '../src/workspace/run/zeroNote.ts';
 import type { DockContext } from '../src/workspace/dock/dockTab.ts';
 import type { RunZeroCheck } from '../src/workspace/zeroPlan.ts';

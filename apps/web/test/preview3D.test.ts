@@ -1,7 +1,7 @@
 /** Exercise the preview's renderer effects with a controllable canvas and clock. */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CarveFeed } from '@synthetos/gcode-view';
-import { Preview3D, type Preview3DProps } from '../src/preview/Preview3D.ts';
+import { Preview3D, type Preview3DProps } from '../src/preview/Preview3D.tsx';
 
 const hooks = vi.hoisted(() => ({
   refs: [] as { current: unknown }[],

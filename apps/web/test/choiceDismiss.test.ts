@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { ChoiceModal } from '../src/workspace/run/ChoiceModal.ts';
-import { DialogWrap } from '../src/workspace/dialogs/DialogWrap.ts';
+import { DialogWrap } from '../src/workspace/dialogs/DialogWrap.tsx';
 
 it('blockers and OK-only choices have no shared Escape/backdrop handler, even if given a callback', () => {
   const onDismiss = vi.fn();

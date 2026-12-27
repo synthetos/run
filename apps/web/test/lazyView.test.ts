@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { lazyView } from '../src/workspace/lazyView.ts';
+import { lazyView } from '../src/workspace/lazyView.tsx';
 import { all, one, root, text } from './tree.ts';
 
 const state = vi.hoisted(() => ({ failed: false, retry: vi.fn() }));

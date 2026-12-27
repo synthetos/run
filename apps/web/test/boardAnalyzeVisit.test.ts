@@ -2,8 +2,8 @@ import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it } from 'vitest';
-import { OverviewTab } from '../src/workspace/views/board/overview.ts';
-import { AnalyzeView } from '../src/workspace/views/AnalyzeView.ts';
+import { OverviewTab } from '../src/workspace/views/board/overview.tsx';
+import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 
 it('offers a path past the drawing before its first terminal and names the visible Connect control', () => {
   const page = renderToString(h(OverviewTab, { view: null }));

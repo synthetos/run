@@ -7,7 +7,7 @@
  */
 import { signal } from '@preact/signals';
 import type { BoardTab } from '../boardNavigation.ts';
-import { dismissed } from './Dismissable.ts';
+import { dismissed } from './Dismissable.tsx';
 
 /** Where a note applies: a line in the G-code list, a Job step, a Board tab, or another view. */
 export type NoteLink =

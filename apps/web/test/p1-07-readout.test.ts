@@ -8,10 +8,10 @@ import { h } from 'preact';
 import { settingsReadGroups } from '@synthetos/schema';
 import { LiveReadout, referenceKey, type ReadoutDeps } from '../src/live/readout.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
-import { Dro, formatAge, formatAxis, lagAt } from '../src/machine-ui/Dro.ts';
-import { SettingsView, valueText } from '../src/machine-ui/SettingsView.ts';
-import { PreviewSvg, markerRadius } from '../src/preview/PreviewSvg.ts';
-import { markerText } from '../src/preview/PreviewPanel.ts';
+import { Dro, formatAge, formatAxis, lagAt } from '../src/machine-ui/Dro.tsx';
+import { SettingsView, valueText } from '../src/machine-ui/SettingsView.tsx';
+import { PreviewSvg, markerRadius } from '../src/preview/PreviewSvg.tsx';
+import { markerText } from '../src/preview/PreviewPanel.tsx';
 import type { SnapshotMessage, WorkerStatus } from '../src/machine-worker/rpc.ts';
 import { all, one, root, text } from './tree.ts';
 

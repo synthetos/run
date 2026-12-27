@@ -15,10 +15,10 @@ import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/w
 import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
 import { pendingPlan, settingsWriteBlocked, writableKey } from '../src/workspace/settings/pending.ts';
 import { editBlocked } from '../src/workspace/settings/editGate.ts';
-import { ReviewPanel } from '../src/workspace/settings/ReviewPanel.ts';
+import { ReviewPanel } from '../src/workspace/settings/ReviewPanel.tsx';
 import { reviewOpen } from '../src/workspace/settings/reviewState.ts';
-import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.ts';
-import { ApplyConfirm } from '../src/workspace/settings/SettingsUi.ts';
+import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.tsx';
+import { ApplyConfirm } from '../src/workspace/settings/SettingsUi.tsx';
 
 type Snapshot = NonNullable<LiveView['message']>['snapshot'];
 type SettingWrite = NonNullable<Snapshot['settingWrite']>;

@@ -1,0 +1,22 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { expect, it, vi } from 'vitest';
+import { HomeQuick, HomeSection } from '../src/workspace/homing.ts';
+import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
+import { snap, view } from './runMotionHarness.ts';
+
+it('keeps quick and per-axis controls disabled before a connection', () => {
+  expect(renderToString(h(HomeQuick, { model: null }))).toMatchSnapshot();
+  expect(renderToString(h(HomeSection, { model: null }))).toMatchSnapshot();
+});
+
+it('shows the configured axes and their actions without sending motion', () => {
+  const settings = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2, yam: 1, ysn: 1, ysx: 0, ysv: 500 };
+  const model = createWorkspaceModel();
+  const motion = vi.fn();
+  model.live.value = { ...view(snap(), true), readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings } } as LiveView;
+  model.actions.value = { ...({} as LiveActions), motion };
+  expect(renderToString(h(HomeQuick, { model }))).toMatchSnapshot();
+  expect(renderToString(h(HomeSection, { model }))).toMatchSnapshot();
+  expect(motion).not.toHaveBeenCalled();
+});

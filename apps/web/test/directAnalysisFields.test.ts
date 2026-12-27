@@ -1,11 +1,11 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
-import { QuestionField } from '../src/workspace/views/analyze/QuestionField.ts';
+import { QuestionField } from '../src/workspace/views/analyze/QuestionField.tsx';
 import { analysisNotes } from '../src/workspace/views/analyze/analysisNotes.ts';
 import type { Fix } from '../src/workspace/views/analyze/fix.ts';
 import { field } from '../src/workspace/views/numberField.ts';
-import { LengthField } from '../src/workspace/views/tools/LengthField.ts';
+import { LengthField } from '../src/workspace/views/tools/LengthField.tsx';
 import { byAttr, one, root, type El } from './tree.ts';
 
 function enter(input: El, value: string, handler = 'onChange') {
@@ -25,7 +25,7 @@ it('labels the dial as text and passes its exact answer back with the question k
 
 it('accepts the configured lower limit and rejects smaller or nonfinite numbers', () => {
   const change = vi.fn();
-  const input = one(root(field('X', 1, change, 'mm', 0.5, -2)), el => el.tag === 'input');
+  const input = one(root(field('X', 1, change, { step: 0.5, min: -2 })), el => el.tag === 'input');
   for (const value of ['-2.1', '', 'Infinity', '-2', '0.5']) enter(input, value);
   expect(change.mock.calls).toEqual([[-2], [0.5]]);
 });

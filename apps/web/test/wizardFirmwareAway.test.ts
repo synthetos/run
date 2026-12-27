@@ -7,7 +7,7 @@ import { accountState, CHECKING } from '../src/live/account.ts';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';
 import { boardTab, firmwareSubTab, releaseRequest, updateRequest, viewRequest } from '../src/workspace/boardNavigation.ts';
 import { backToSetup, leaveSetupForFirmware, restartSetup, setupAway } from '../src/wizard/setupActions.ts';
-import { BackToSetup, FLASHING_TITLE } from '../src/wizard/BackToSetup.ts';
+import { BackToSetup, FLASHING_TITLE } from '../src/wizard/BackToSetup.tsx';
 
 const build = { version: '1.2.3', sha: '0123456789abcdef0123456789abcdef01234567' };
 const signedIn = (): void => {

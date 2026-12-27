@@ -9,10 +9,10 @@ import { signal } from '@preact/signals';
 import type { FirmwareRelease, FirmwareReleases } from '@synthetos/protocol';
 import { boardTab, firmwareSubTab, releaseRequest, updateRequest, viewRequest } from '../src/workspace/boardNavigation.ts';
 import type { LiveView, WorkspaceModel } from '../src/workspace/model.ts';
-import { BoardNotices } from '../src/workspace/settings/BoardNotices.ts';
+import { BoardNotices } from '../src/workspace/settings/BoardNotices.tsx';
 import { goToUpdate, updateStart } from '../src/workspace/updateStart.ts';
-import { blockAction } from '../src/workspace/ControlBlockCard.ts';
-import { confirmsOpen } from '../src/firmware/FlashViews.ts';
+import { blockAction } from '../src/workspace/ControlBlockCard.tsx';
+import { confirmsOpen } from '../src/firmware/FlashViews.tsx';
 import { all, byAttr, root } from './tree.ts';
 import { boardView, OWNER_449 } from './boardViews.ts';
 
