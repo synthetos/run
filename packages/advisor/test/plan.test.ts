@@ -259,3 +259,15 @@ describe('refusals', () => {
     }
   });
 });
+
+it.each([
+  ['pocket', 90, 150, 90, ['axis-max', 'spindle-min']],
+  ['drill', 90, 150, 150, ['axis-max', 'spindle-min']],
+  ['pocket', 400, 90, 400, ['axis-max']],
+] as const)('uses the correct feed ceiling for %s with XY %i and Z %i', (kind, xy, z, feed, limits) => {
+  const p = planned(context({ machine: machine({ maxFeed: { xy, z } }), operation: { kind, ap: 1, ae: 1.2, programmed: { feed: 420, rpm: 12000 } } }));
+  expect(p.levels.balanced.feed).toBe(feed);
+  expect(p.levels.balanced.limitedBy).toEqual(limits);
+  expect(p.comparison?.verdict).toBe('too-aggressive');
+  expect(p.provenance.sources).toEqual(['Test handbook, 1st ed., table 1']);
+});
