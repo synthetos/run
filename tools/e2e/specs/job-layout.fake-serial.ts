@@ -63,6 +63,13 @@ function overlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 }
 
+test('overlay tolerance allows half a pixel but detects larger intersections', () => {
+  const a = { x: 100, y: 100, w: 80, h: 60 };
+  for (const [x, y, expected] of [[179.5, 110, false], [179, 110, true], [110, 159.5, false], [110, 159, true]] as const) {
+    expect(overlap(a, { ...a, x, y })).toBe(expected);
+  }
+});
+
 async function openSample(page: Page, width: number, height: number): Promise<Worker> {
   await page.setViewportSize({ width, height });
   const worker = await machineWorker(page);
