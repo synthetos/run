@@ -17,7 +17,7 @@ import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
  * disabled and say why) and hydrated by the workspace entry.
  */
 import { BrandLockup } from '../brand/BrandLockup.tsx';
-import { SignInGate } from '../gate/SignInGate.tsx';
+import { SignInGate, pageGate } from '../gate/SignInGate.tsx';
 import { useShellLock } from '../gate/useShellLock.ts';
 import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.tsx';
 import { LibrarySyncNotice } from './cloud/SyncNotice.tsx';
@@ -97,14 +97,14 @@ export interface AppShellProps {
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
 }
 
-function Strip(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
+function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   const resume = resumeAction(props.model);
   const status = stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
-    stopsOnly: props.stopsOnly,
+    stopsOnly: props.stopsOnly, gatedStop: props.gatedStop,
     connection,
     // While no port is open the Connect flow sits here, beside the state (owner, 2026-11-03), not in the machine pane.
     ...(connection === null ? { connect: h(ConnectNotice, { model: props.model ?? null, compact: true }) } : {}),
@@ -227,13 +227,16 @@ function useShortcutFocus(current: ViewId) {
   return { request, focus };
 }
 
-// The gate still locks the full root. Setup leaves only Pause and Stop job interactive when available.
-function useWorkspaceLock(stop: AppShellProps['stop']) {
+// A sign-out can finish after a port opens. Keep the workspace locked but leave the stop path accessible.
+function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | null) {
   const setup = wizardShowing.value;
   const available = useMemo(() => computed(() => stop?.value.available === true), [stop]);
-  const stopsOnly = setup && available.value;
-  const { ref, lock } = useShellLock(setup && !stopsOnly);
-  return { ref, lock, stopsOnly };
+  const gate = pageGate();
+  const port = useMemo(() => computed(() => model !== null && portOpen(model.live.value)), [model]);
+  const gatedStop = gate !== 'open' && (available.value || port.value);
+  const stopsOnly = gatedStop || (setup && available.value);
+  const { ref, lock } = useShellLock(stopsOnly ? 'open' : setup ? 'checking' : gate);
+  return { ref, lock, stopsOnly, gatedStop };
 }
 
 export function AppShell(props: AppShellProps): ComponentChild {
@@ -270,7 +273,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       h('span', null, v.label),
     );
   const pane = (id: ViewId, child: ComponentChild): ComponentChild => h('section', { class: 'view', 'data-screen': id, hidden: current !== id, 'aria-label': VIEWS.find((v) => v.id === id)?.label, key: id }, child);
-  const { ref: appRoot, lock, stopsOnly } = useWorkspaceLock(props.stop);
+  const { ref: appRoot, lock, stopsOnly, gatedStop } = useWorkspaceLock(props.stop, model);
   return h(
     Fragment,
     null,
@@ -279,7 +282,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
     { class: 'app', 'data-shell': 'workspace', 'data-level': uiLevel.value.value, ref: appRoot, ...lock },
     h(SafetyBar, { build: props.build, variant: 'workspace' }),
     h(TopBar, { locked: stopsOnly, model: props.model, label, onView }),
-    h(Strip, { ...props, stopsOnly }),
+    h(Strip, { ...props, stopsOnly, gatedStop }),
     h(
       'div',
       { class: 'body', inert: stopsOnly },
@@ -312,7 +315,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       h('span', { class: 'mono', 'data-version': '', title: `Version ${props.build.version}, commit ${props.build.sha}` }, versionLabel(props.build)),
     ),
     ),
-    h(SignInGate, { model }),
+    h(SignInGate, { model, gatedStop }),
     h(SetupWizard, { model, onView, stopsOnly }),
   );
 }

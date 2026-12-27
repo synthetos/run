@@ -12,6 +12,7 @@ import { signal } from '@preact/signals';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { liveNow } from '../workspace/liveNow.ts';
 import { accountState, signInHref, signOut } from '../live/account.ts';
+import { trackMachineStrip } from '../wizard/safetyBarOffset.ts';
 import { Icon } from '../workspace/icons.ts';
 import { gateState, hostedOrigin, type GateKind } from './gateState.ts';
 import { OVERVIEW_HREF } from './links.ts';
@@ -65,18 +66,23 @@ function gateBody(kind: GateKind, href: string, message?: string | null): Compon
 }
 
 /** Pure: null when open, the scrim alone while checking, the scrim and the dialog for the locked kinds. */
-export function SignInGateView(p: { readonly kind: GateKind; readonly href: string; readonly message?: string | null; readonly outageModel?: WorkspaceModel | null }): ComponentChild {
+export function SignInGateView(p: { readonly kind: GateKind; readonly stops?: 'local' | 'observer' | undefined; readonly href: string; readonly message?: string | null; readonly outageModel?: WorkspaceModel | null }): ComponentChild {
   if (p.kind === 'open') return null;
   const scrim = h('div', { class: 'gate-scrim', 'aria-hidden': 'true' });
   if (p.kind === 'checking') return scrim;
+  const body = p.stops === 'local' ? [
+    h('h2', { id: 'gate-title' }, GATE_TITLE),
+    h('p', { role: 'status' }, 'Disconnect the machine first.'),
+    p.message ? h('p', { role: 'alert' }, p.message) : null,
+  ] : p.kind === 'unavailable' && p.outageModel !== undefined ? outageBody(p.outageModel, p.message) : gateBody(p.kind, p.href, p.message);
   return h(
     'div',
-    null,
+    p.stops ? { ref: trackMachineStrip, class: 'gate-with-stops' } : null,
     scrim,
     h(
       'div',
-      { class: 'gate', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gate-title', 'data-gate': p.kind, tabindex: -1 },
-      h('div', { class: 'dialog gate-dialog' }, ...(p.kind === 'unavailable' && p.outageModel !== undefined ? outageBody(p.outageModel, p.message) : gateBody(p.kind, p.href, p.message))),
+      { class: 'gate', role: 'dialog', 'aria-modal': p.stops ? 'false' : 'true', 'aria-labelledby': 'gate-title', 'data-gate': p.kind, tabindex: -1 },
+      h('div', { class: 'dialog gate-dialog' }, ...body),
     ),
   );
 }
@@ -86,6 +92,7 @@ export function pageGate(): GateKind {
   return gateState(accountState.value, typeof location === 'undefined' ? false : hostedOrigin(location.origin));
 }
 
-export function SignInGate({ model = null }: { model?: WorkspaceModel | null } = {}): ComponentChild {
-  return SignInGateView({ kind: pageGate(), ...(accountState.value.signIn ? { outageModel: model } : {}), message: accountState.value.message, href: signInHref(typeof location === 'undefined' ? '/' : location.pathname) });
+export function SignInGate({ model = null, gatedStop = false }: { model?: WorkspaceModel | null; gatedStop?: boolean } = {}): ComponentChild {
+  const stops = gatedStop ? (liveNow(model) ? 'local' : 'observer') : undefined;
+  return SignInGateView({ kind: pageGate(), stops, ...(accountState.value.signIn ? { outageModel: model } : {}), message: accountState.value.message, href: signInHref(typeof location === 'undefined' ? '/' : location.pathname) });
 }
