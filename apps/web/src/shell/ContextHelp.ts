@@ -2,6 +2,9 @@
 import { h, type ComponentChild } from 'preact';
 import { helpPosition } from './helpPosition.ts';
 
+// Preact replaces callback refs on rerender. The leave deadline belongs to the DOM node.
+const closing = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
 export interface ContextHelpProps {
   readonly id: string;
   readonly label: string;
@@ -37,10 +40,16 @@ export function ContextHelp({ id, label, safety, below = false, end = false, tri
     copy.style.top = `${small ? Math.max(8, window.innerHeight - box.height - 16) : pos.top}px`;
   };
   let detach: (() => void) | undefined;
-  let closing: ReturnType<typeof setTimeout> | undefined;
+  const leave = (event: MouseEvent): void => {
+    const root = event.currentTarget as HTMLElement;
+    clearTimeout(closing.get(root));
+    closing.set(root, setTimeout(() => {
+      closing.delete(root);
+      if (root.isConnected && !root.matches(':hover') && !root.contains(document.activeElement)) hide(root);
+    }, 120));
+  };
   const attach = (root: HTMLSpanElement | null): void => {
     detach?.();
-    if (closing !== undefined) clearTimeout(closing);
     if (root === null) return;
     const reposition = (): void => {
       const button = root.querySelector<HTMLElement>('.help-trigger');
@@ -51,7 +60,7 @@ export function ContextHelp({ id, label, safety, below = false, end = false, tri
     document.addEventListener('scroll', reposition, true);
     detach = () => { window.removeEventListener('resize', reposition); document.removeEventListener('scroll', reposition, true); };
   };
-  return h('span', { ref: attach, class: `context-help${below ? ' help-below' : ''}${end ? ' help-end' : ''}`, onMouseLeave: (e: MouseEvent) => { const root = e.currentTarget as HTMLElement; if (closing !== undefined) clearTimeout(closing); closing = setTimeout(() => { if (!root.matches(':hover') && !root.contains(document.activeElement)) hide(root); }, 120); }, onFocusOut: (e: FocusEvent) => { const root = e.currentTarget as HTMLElement; if (!root.contains(e.relatedTarget as Node | null)) hide(root); } },
+  return h('span', { ref: attach, class: `context-help${below ? ' help-below' : ''}${end ? ' help-end' : ''}`, onMouseLeave: leave, onFocusOut: (e: FocusEvent) => { const root = e.currentTarget as HTMLElement; if (!root.contains(e.relatedTarget as Node | null)) hide(root); } },
     h('button', {
       type: 'button', class: trigger === undefined ? 'help-trigger' : 'help-trigger help-words', 'data-action': 'context-help', 'aria-label': label, 'aria-describedby': id,
       onFocus: show, onMouseEnter: show,
