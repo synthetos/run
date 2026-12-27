@@ -451,3 +451,13 @@ describe('ProbeZ: the mount under Position', () => {
     expect(text(one(t.render(), byAttr('data-probe', 'note')))).toBe('Connect a machine to use these controls.');
   });
 });
+
+it('a block that arrives after the touch sequence suppresses Continue and Start', () => {
+  const { model, sent } = liveModel(probeSnap({ step: 'touch', block: 'moving',
+    touch: { sawClear: true, sawTouching: true, sawReleased: true, problem: null } }));
+  const el = harness(model).render();
+  expect(buttons(el, 'probe-continue')).toHaveLength(0);
+  expect(buttons(el, 'probe-start')).toHaveLength(0);
+  click(button(el, 'probe-close'));
+  expect(sent).toEqual([{ op: 'probeCancel' }]);
+});
