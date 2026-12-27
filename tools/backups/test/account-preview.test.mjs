@@ -10,7 +10,9 @@ import { readRows, insertRows, planRows, schema } from '../account/database.mjs'
 import { sha, fileKey, selectAccount, fingerprint } from '../account/verify.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 
-const options = { skip: !existsSync(pinned) && 'Install ci/deploy-toolchain dependencies for Miniflare' };
+const missing = !existsSync(pinned) && 'Install ci/deploy-toolchain dependencies for Miniflare';
+if (missing && process.env.CI === 'true') throw Error(missing);
+const options = { skip: missing };
 const bytes = Buffer.from('shared object');
 async function seed({ db, bucket }, user) {
   await db.prepare('INSERT INTO account_storage VALUES(?,0,10000)').bind(user).run();

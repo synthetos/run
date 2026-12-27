@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkWorkflow } from '../src/workflow/policy.ts';
+import { checkWorkflow, readJobs, readLines } from '../src/workflow/policy.ts';
 import { REPO_ROOT } from './scratch.ts';
 it('manual restore is independently byte-pinned, with no scheduled restore', () => {
   const source = readFileSync(join(REPO_ROOT, '.github/workflows/database-restore.yml'), 'utf8');
@@ -48,4 +48,48 @@ it('isolates write credentials behind the staging promotion approval', () => {
     STAGING_DATABASE_ID: '${{ vars.RUN_DATA_STAGING_DATABASE_ID }}',
     APPROVED_RECEIPT: '${{ needs.preview.outputs.receipt }}',
   });
+});
+
+it('installs the pinned restore runtime in verify before backup tests', () => {
+  const ci = readFileSync(join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const verify = readJobs(readLines(ci)).find(job => job.name === 'verify')!;
+  const commands = verify.lines.map(line => line.text.trim());
+  const install = commands.indexOf('run: pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts');
+  expect(install).toBeGreaterThan(-1);
+  expect(commands.indexOf('run: pnpm -r test')).toBeGreaterThan(install);
+});
+
+type RestoreJob = { steps: { env?: Record<string, string> }[] };
+function checkContexts(workflow: { jobs: Record<string, RestoreJob> }) {
+  const { jobs, ...global } = workflow;
+  const contexts = /\b(?:secrets|vars)\b/i;
+  expect(JSON.stringify(global)).not.toMatch(contexts);
+  for (const [name, job] of Object.entries(jobs)) {
+    const { steps, ...settings } = job;
+    expect(JSON.stringify(settings)).not.toMatch(contexts);
+    for (const [index, step] of steps.entries()) {
+      const { env, ...rest } = step;
+      expect(JSON.stringify(rest)).not.toMatch(contexts);
+      const allowed = index === steps.length - 1 && ['preview', 'promote'].includes(name) ? {
+        RESTORE_CATALOG: '${{ secrets.RESTORE_CATALOG }}',
+        MIRROR_TOKEN: '${{ secrets.STAGING_MIRROR_READ }}',
+        CLOUDFLARE_ACCOUNT_ID: '${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
+        ...(name === 'promote' ? {
+          CLOUDFLARE_API_TOKEN: '${{ secrets.STAGING_RESTORE_TOKEN }}',
+          STAGING_DATABASE_ID: '${{ vars.RUN_DATA_STAGING_DATABASE_ID }}',
+        } : {}),
+      } : {};
+      const actual = Object.entries(env ?? {}).filter(pair => contexts.test(JSON.stringify(pair)));
+      expect(Object.fromEntries(actual)).toEqual(allowed);
+    }
+  }
+}
+
+it('allows only specific credential references on the intended step', () => {
+  const source = readFileSync(join(REPO_ROOT, '.github/workflows/restore-staging-account.yml'), 'utf8');
+  checkContexts(JSON.parse(source));
+  for (const extra of ['toJSON(secrets)', 'secrets.OTHER', 'vars.OTHER', "secrets['RESTORE_CATALOG']"]) {
+    const changed = source.replace('secrets.STAGING_MIRROR_READ', extra);
+    expect(() => checkContexts(JSON.parse(changed))).toThrow();
+  }
 });

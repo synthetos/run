@@ -102,6 +102,8 @@ jobs:
         run: pnpm licence
       - name: CI policy (workflows, CODEOWNERS, PR template)
         run: pnpm ci-policy
+      - name: Install pinned Wrangler for the account restore tests
+        run: pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts
       - name: Unit tests
         run: pnpm -r test
 
