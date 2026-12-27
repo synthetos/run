@@ -50,7 +50,7 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
     head('Preferences', ''),
     h(
       'div',
-      { tabindex: 0, role: 'region', 'aria-label': 'Preferences', class: 'scroll-region' },
+      { tabindex: 0, role: 'region', 'aria-label': 'Preference controls', class: 'scroll-region' },
       h(AccountPanel, { state: accountState.value, live, onSignOut: () => void signOut(() => liveNow(model)) }),
       h(SetupPanel, null),
       h(

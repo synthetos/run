@@ -62,7 +62,8 @@ export async function drainQueue(cache: CloudCache, client: RecordsClient, allow
   while (cache.pending.length > 0) {
     if (!allowed() || signal.aborted) return 'saving';
     if (!hooks.persist()) return 'retry';
-    const pending = cache.pending[0]!;
+    const pending = cache.pending[0];
+    if (!pending) break; // Another tab acknowledged the last write.
     try { await writeOne(run, pending); }
     catch (error) { const status = await failure(error, run, pending); if (status !== null) return status; }
     if (signal.aborted || !allowed()) return 'saving';

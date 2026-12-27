@@ -38,7 +38,9 @@ export function OverviewTab({ view }: { readonly view: LiveView | null }): Compo
     h(
       'div',
       { class: 'viewer board-canvas' },
-      h('div', { class: 'viewer-top' }, h('span', { class: 'viewer-label' }, 'TinyG v8 · choose any terminal')),
+      h('div', { class: 'viewer-top' }, h('span', { class: 'viewer-label' }, 'TinyG v8 · choose any terminal'),
+        h('button', { type: 'button', class: 'small', 'data-action': 'board-skip-drawing',
+          onClick: () => document.getElementById(`bside-tab-${side}`)?.focus() }, 'Skip to board details')),
       h(BoardIllustration, { selected, onSelect: select, settings }),
       h('div', { class: 'viewer-foot' }, h(Dismissable, { id: 'board/drawing-source', label: 'where the drawing comes from', inNotes: false }, 'Drawn from public information about the board · pin names from the board definition · check your board’s revision')),
     ),

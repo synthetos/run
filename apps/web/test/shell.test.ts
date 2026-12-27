@@ -172,7 +172,7 @@ describe('Phase 1 control allowlist', () => {
     /^action:preview-detail$/,
     /^action:cutting-row-(add|edit|remove|copy|apply|cancel|direct|rpm)$/,
     /^action:bed-grid-(mm|in|measured|save)$/,
-    /^action:job-open-file$/,
+    /^action:(job-open-file|board-skip-drawing|analyze-open-job)$/,
     // NEEDS_REVIEW's ways out, in its banner (OD-13 §5): keep the board's settings (C23, writes nothing) or open the review.
     /^action:review-(keep|open|cancel)$/,
     // The interface level (OD-13) and the All settings pages (owner walk 2026-11-19): presentation only.

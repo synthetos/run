@@ -252,7 +252,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
           pane('library', h(OnFirstVisit, { active: current === 'library' }, h(LibraryView, { model, onView }))),
           pane('board', h(BoardView, { model })),
           pane('projects', h(OnFirstVisit, { active: current === 'projects' }, h(ProjectsView, { onView }))),
-          pane('analyze', h(AnalyzeView, { model })),
+          pane('analyze', h(AnalyzeView, { model, onView })),
           pane('settings', h(PreferencesView, { build: props.build, model: props.model ?? null })),
           pane('safety', h(SafetyView, { model: props.model ?? null })),
         ),
