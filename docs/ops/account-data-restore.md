@@ -59,13 +59,10 @@ are D1 and R2. No Durable Object holds this library.
    `staging/files/u/<user_id>/<sha256>-<token>` objects with unchanged keys.
    Enforce seven-day expiry or earlier removal. Neither job needs access to
    the shared backup bucket. Mirror publication is an external prerequisite.
-   This is a small-account drill. Before dispatch, have the publisher count
-   A's rows in the chosen snapshot inside the protected publication process.
-   Sum rows for A across `account_storage`, `records`, `record_revisions`,
-   `changes` and `files`. Include archived records and all revisions.
-   Use only the aggregate count. The catalog totals cover the whole database.
-   Stop if the count is unknown or exceeds 94. Preview also checks the encoded
-   batch size before writing objects.
+   The plan job has no credentials and cannot count rows. Preview checks
+   the selected account, including archived records and all revisions.
+   More than 94 rows or a batch over 1 MiB fails with
+   `PREVIEW:BATCH_PLAN` before copying any files or inserting account rows.
 4. Set the environment variable `CLOUDFLARE_ACCOUNT_ID` in both restore
    environments. Give each the bucket-only read secret `STAGING_MIRROR_READ`
    and the secret `RESTORE_CATALOG`. Use the same JSON array in both.
@@ -94,9 +91,11 @@ select the run and open **Summary**. Read the **plan** job summary before
 approving preview. Check the alias, ticket, snapshot and commit.
 
 The workflow intentionally suppresses stdout and stderr for all three CLI
-steps, including failures. Use the job status and step summaries. Keep SQL,
-private IDs, file paths, credentials and payloads out of inputs, logs,
-summaries and artifacts.
+steps, including failures. Use the job status and step summaries.
+GitHub prints step environment values in the log. The Cloudflare account ID,
+staging database ID, alias, ticket and snapshot name are visible. None is a
+credential. GitHub variables are unmasked. Keep user IDs, SQL, object paths,
+credentials and payloads out of dispatch inputs, logs, summaries and artifacts.
 
 - CI checks the archive age, digest, sidecar and table counts. It parses
   data without executing archive SQL. It selects A independently in
@@ -151,22 +150,34 @@ may leave no code. Check the failed job and step before investigating.
 | `INPUT` | Alias, ticket, snapshot time and mode |
 | `CATALOG` | Exactly one matching catalog entry |
 | `ARCHIVE` | Mirror read, archive validation and account selection |
-| `PREVIEW` | Isolated runtime setup |
-| `RECEIPT` | Rebuilt preview matches the approved receipt |
-| `STAGING` | Staging database and bucket setup |
-| `ACCOUNT` | Selected account and distinct control |
-| `SCHEMA` | Database schema and triggers |
-| `BATCH_PLAN` | Column mapping, statement count and encoded size |
-| `TARGET_EMPTY` | Empty destination rows and object prefix |
-| `CONTROL_BEFORE` | Control inventory and initial hashes |
-| `SOURCE_BYTES` | Source file read and hash |
-| `R2_CREATE` | Create-only object write |
-| `R2_READBACK` | Stored file read and hash |
-| `D1_INSERT` | Transactional row insertion |
-| `VERIFY_ACCOUNT` | Restored schema, rows and files |
-| `VERIFY_CONTROL` | Unchanged control account |
-| `DISPOSE` | Runtime cleanup |
-| `OUTPUT` | Receipt output or step summary |
+| `RECEIPT` | Rebuilt preview differs from the approved receipt |
+| `OUTPUT` | Plan summary |
+
+These codes precede staging. A missing summary path stops the CLI without
+output. A `PREVIEW:` prefix always means the failure was in the disposable
+preview, even during promotion. For example, `PREVIEW:D1_INSERT` leaves
+staging untouched. Preview uses the checks below except `VERIFY_CONTROL`.
+Its `OUTPUT` step writes the receipt and summary.
+
+For a `STAGING:` prefix, use the last column to guide reconciliation.
+It describes writes by this attempt only.
+
+| Code | Check | Possible staging state |
+| --- | --- | --- |
+| `STAGING:SETUP` | Database identity and proxy setup | No writes |
+| `STAGING:ACCOUNT` | Selected account and distinct control | No writes |
+| `STAGING:SCHEMA` | Migrations, tables and triggers | No writes |
+| `STAGING:BATCH_PLAN` | Column mapping and batch limits | No writes |
+| `STAGING:TARGET_EMPTY` | Destination rows and object prefix | No writes |
+| `STAGING:CONTROL_BEFORE` | Control inventory and hashes | No writes |
+| `STAGING:SOURCE_BYTES` | Source file read and hash | Earlier objects may remain. No rows inserted. |
+| `STAGING:R2_CREATE` | Create-only write | Earlier objects and possibly this object remain. No rows inserted. |
+| `STAGING:R2_READBACK` | Stored file read and hash | Earlier objects and the current unverified object may remain. No rows inserted. |
+| `STAGING:D1_INSERT` | Transactional insert | All objects copied. Check whether the batch committed. |
+| `STAGING:VERIFY_ACCOUNT` | Restored schema, rows and files | Objects copied and batch returned success. Account verification incomplete. |
+| `STAGING:VERIFY_CONTROL` | Unchanged control | Restored account verified. Control state uncertain. |
+| `STAGING:DISPOSE` | Proxy cleanup | Restored account and control verified. Check cleanup. |
+| `STAGING:OUTPUT` | Step summary | Verified restore remains in place. |
 
 ## Browser recovery
 
@@ -178,7 +189,7 @@ These files cannot restore account revision history or pending queues.
 
 From the repository root, install the pinned toolchain and run the synthetic
 account tests. Without the toolchain, `account-preview.test.mjs` skips the
-Miniflare rehearsal locally and fails when `CI=true`. Check the skip count before recording a pass.
+Miniflare rehearsal locally and fails for any nonempty `CI` value. Check the skip count before recording a pass.
 The CLI keeps logs silent on purpose to protect private data. Check the exit
 status and the job summary. Never print the catalog or credentials.
 

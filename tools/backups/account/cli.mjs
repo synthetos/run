@@ -7,6 +7,7 @@ import { restore } from './restore.mjs';
 import { staging } from './staging.mjs';
 
 export async function main(env, mode, services = {}) {
+  if (!env.GITHUB_STEP_SUMMARY) throw Error('Missing step summary path');
   let code = 'DISPATCH';
   const mark = phase => { code = phase; };
   const summary = text => appendFileSync(env.GITHUB_STEP_SUMMARY, text + '\n');
@@ -41,21 +42,32 @@ async function execute(env, mode, services, { mark, summary }) {
   const receipt = sha(JSON.stringify([env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.GITHUB_SHA,
     env.TICKET, env.ALIAS, key, entry.digest, entry.control, fingerprint(data)]));
   // Rebuild on the second runner. Nothing private passes between jobs.
-  mark('PREVIEW');
-  await preview(pinned, target => restore({ ...target, mark }, source, data));
-  mark('OUTPUT');
+  const phase = name => check => mark(name + ':' + check);
+  mark('PREVIEW:SETUP');
+  await preview(pinned, target => restore({ ...target, mark: phase('PREVIEW') }, source, data));
+  mark('PREVIEW:OUTPUT');
   if (mode === 'preview') {
     appendFileSync(env.GITHUB_OUTPUT, 'receipt=' + receipt + '\n');
   } else {
     mark('RECEIPT');
     requireOk(receipt === env.APPROVED_RECEIPT);
-    mark('STAGING');
-    await promote(env, target => restore({ ...target, mark }, source, data, entry.control));
-    mark('OUTPUT');
+    mark('STAGING:SETUP');
+    await promote(env, target => restore({ ...target, mark: phase('STAGING') }, source, data, entry.control));
+    mark('STAGING:OUTPUT');
   }
   summary(mode + ' verified. ' + Object.entries(data).map(([k, rows]) => k + ' ' + rows.length).join(', ') +
     '. All file hashes matched. Preview disposed.');
 }
-if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
+function isEntry(path) {
+  if (!path) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(path);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+
+if (isEntry(process.argv[1])) {
   main(process.env, process.argv[2]).catch(() => { process.exitCode = 1; });
 }

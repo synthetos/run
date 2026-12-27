@@ -1,3 +1,5 @@
+import { main } from '../account/cli.mjs';
+import { fixture as commandEnv } from './restore-fixture.mjs';
 import { dumpDatabase } from '../../../workers/backup/src/dump.ts';
 import { checksumText } from '../../../workers/backup/src/format.ts';
 import { gzipSync } from 'node:zlib';
@@ -8,10 +10,10 @@ import { pinned, isolated } from '../account/preview.mjs';
 import { restore, inspect } from '../account/restore.mjs';
 import { readRows, insertRows, planRows, schema } from '../account/database.mjs';
 import { sha, fileKey, selectAccount, fingerprint } from '../account/verify.mjs';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 const missing = !existsSync(pinned) && 'Install ci/deploy-toolchain dependencies for Miniflare';
-if (missing && process.env.CI === 'true') throw Error(missing);
+if (missing && process.env.CI) throw Error(missing);
 const options = { skip: missing };
 const bytes = Buffer.from('shared object');
 async function seed({ db, bucket }, user) {
@@ -218,3 +220,45 @@ stagingCase('control fingerprint catches a valid quota change after insertion', 
   assert.equal(await inspect(target, 'usr_a'), fingerprint(data));
   assert.notEqual(await inspect(target, 'usr_b'), before);
 });
+
+stagingCase('a row with a different primary key blocks all writes at TARGET_EMPTY', async (target, data) => {
+  await target.db.prepare("INSERT INTO changes VALUES('other','usr_a',1,'app',NULL,'Run','tool','other',NULL,1,'old',NULL)").run();
+  const before = await readRows(target.db);
+  const control = await inspect(target, 'usr_b');
+  let last;
+  let reads = 0;
+  const source = () => { reads++; return bytes; };
+  await assert.rejects(restore({ ...target, mark: code => { last = code; } }, source, data, 'usr_b'));
+  assert.equal(last, 'TARGET_EMPTY');
+  assert.equal(reads, 0);
+  assert.deepEqual(await readRows(target.db), before);
+  assert.deepEqual((await target.bucket.list({ prefix: 'u/usr_a/' })).objects, []);
+  assert.equal(await inspect(target, 'usr_b'), control);
+});
+
+for (const phase of ['PREVIEW', 'STAGING']) {
+  test('promotion reports ' + phase + ':D1_INSERT at the failing target', options, async t => {
+    const env = commandEnv(t);
+    const data = await fixture();
+    const services = { load: async () => ({ data, source: () => bytes }), isolated, staging: () => assert.fail('unexpected staging call') };
+    await main(env, 'preview', services);
+    env.APPROVED_RECEIPT = readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('=')[1];
+    services[phase === 'PREVIEW' ? 'isolated' : 'staging'] = (_, run) => isolated(pinned, async target => {
+      if (phase === 'STAGING') {
+        await ledger(target.db);
+        await seed(target, 'usr_b');
+      }
+      const db = {
+        prepare(sql) {
+          if (sql.startsWith('DROP TRIGGER')) throw Error('simulated insert failure');
+          return target.db.prepare(sql);
+        },
+        batch: statements => target.db.batch(statements),
+      };
+      return run({ db, bucket: target.bucket });
+    });
+    await assert.rejects(main(env, 'promote', services), /simulated insert failure/);
+    const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8');
+    assert.equal(summary.trim().split('\n').at(-1), 'Restore failed: ' + phase + ':D1_INSERT (demo).');
+  });
+}

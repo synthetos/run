@@ -1,31 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { symlinkSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { symlinkSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { main } from '../account/cli.mjs';
 import { staging } from '../account/staging.mjs';
-import { request } from '../account/source.mjs';
+import { fixture, id } from './restore-fixture.mjs';
 import { tables } from '../account-data.mjs';
 
-const id = '11111111-1111-1111-1111-111111111111';
 const api = async () => ({ result: [{ name: 'run-data-staging', uuid: id }] });
-function fixture(t) {
-  const root = mkdtempSync(fileURLToPath(new URL('./.restore-', import.meta.url)));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const snapshot = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString();
-  const entry = { alias: 'demo', ticket: 'OPS-1', subject: 'usr_a', control: 'usr_b', digest: 'a'.repeat(64),
-    sql: { key: request('demo', snapshot, 'OPS-1') } };
-  return {
-    ALIAS: entry.alias, SNAPSHOT: snapshot, TICKET: entry.ticket, RESTORE_CATALOG: JSON.stringify([entry]),
-    GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: '1234',
-    GITHUB_RUN_ID: '100', GITHUB_RUN_ATTEMPT: '1', GITHUB_OUTPUT: join(root, 'output'),
-    GITHUB_STEP_SUMMARY: join(root, 'summary'), RUNNER_TEMP: root, STAGING_DATABASE_ID: id,
-    CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), MIRROR_TOKEN: 'fake',
-  };
-}
-
 test('staging refuses an unexpected database before starting the proxy', async t => {
   const env = { ...fixture(t), STAGING_DATABASE_ID: '22222222-2222-2222-2222-222222222222' };
   const proxy = t.mock.fn();
@@ -145,7 +129,7 @@ test('failure summaries name only the check and a validated alias', async t => {
   for (const [code, patch, deps] of [
     ['CATALOG', { RESTORE_CATALOG: '[]' }, {}],
     ['ARCHIVE', {}, { load: fail }],
-    ['PREVIEW', {}, { isolated: fail }],
+    ['PREVIEW:SETUP', {}, { isolated: fail }],
     ['RECEIPT', { APPROVED_RECEIPT: 'wrong' }, {}],
   ]) {
     const env = { ...fixture(t), ...patch };
@@ -165,5 +149,23 @@ test('a bad snapshot reports the fixed account check without exposing row conten
     load: async () => ({ data }),
     isolated: async (_, run) => run({}),
   }));
-  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: ACCOUNT (demo).\n');
+  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: PREVIEW:ACCOUNT (demo).\n');
+});
+
+test('a missing summary path deliberately refuses even a valid dispatch without writing', async t => {
+  const env = fixture(t);
+  delete env.GITHUB_STEP_SUMMARY;
+  await assert.rejects(main(env, 'plan'), /Missing step summary path/);
+  const entry = fileURLToPath(new URL('../account/cli.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [entry, 'plan'], { cwd: env.RUNNER_TEMP, env: {}, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout + result.stderr, '');
+  assert.deepEqual(readdirSync(env.RUNNER_TEMP), []);
+});
+
+test('import does not require an existing argv path', () => {
+  const url = new URL('../account/cli.mjs', import.meta.url).href;
+  const script = "process.argv[1] = 'no-such-entry.mjs'; await import(" + JSON.stringify(url) + ')';
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: {}, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
 });

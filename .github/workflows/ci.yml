@@ -1,9 +1,10 @@
 # CI for synthetos/run (ROADMAP P0-03, RUN_PLAN §6.2, SAFETY H12, H46).
 #
 # Jobs and what they may hold:
-#   verify             secret-free. Installs every devDependency and runs the
+#   verify             secret-free. Installs dev dependencies and the pinned
+#                      deploy toolchain for local restore tests. Runs the
 #                      typecheck, lint, boundary, licence, CI-policy and unit
-#                      test gates. Runs on pull requests and pushes to main.
+#                      test gates on PRs, main pushes, schedules and manual runs.
 #   mutation           secret-free, contents: read. Incremental on pushes/PRs;
 #                      full weekly/manual runs. The 90% gate blocks attest
 #                      and both deploys. Only main runs save the cache.
