@@ -181,11 +181,6 @@
     "apps/web/test/dialogDismiss.test.ts": {
       "max-classes-per-file $file": 2
     },
-    "apps/web/test/firmware.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('the firmware update in the worker')[1]#1/ArrowFunctionExpression:it('updates across an EEPROM layout change, then locks jobs, jog and writes until the restore and the switch check')[1]#1": 16,
-      "complexity $/FunctionDeclaration:rig#1/ArrowFunctionExpression:until#1": 18,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the firmware update in the worker')[1]#1": 239
-    },
     "apps/web/test/firmwareHub.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('firmware hub: downloading a listed release (OD-10)')[1]#1": 101,
       "max-nested-callbacks $/ArrowFunctionExpression:describe('firmware hub: downloading a listed release (OD-10)')[1]#1/ArrowFunctionExpression:it('the open page waits for the backup decision, and cancellation never reaches boot entry')[1]#1/ArrowFunctionExpression:hub()[1]#1/ArrowFunctionExpression:Promise()[0]#1": 4
