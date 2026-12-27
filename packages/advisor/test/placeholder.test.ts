@@ -77,3 +77,12 @@ describe('no placeholder is returned as advice without its flag', () => {
     }
   });
 });
+
+it.each(FRAME_CLASSES)('keeps the cited %s frame free of placeholder warnings', async (frameClass) => {
+  const { recommendations } = await new GuardedEngine(new RulesEngine()).plan(context({ machine: machine({ frameClass }) }));
+  expect(recommendations).toHaveLength(3);
+  for (const rec of recommendations) {
+    expect(rec.placeholder).toBe(false);
+    expect(rec.reasons.join(' ')).not.toContain('Placeholder data');
+  }
+});
