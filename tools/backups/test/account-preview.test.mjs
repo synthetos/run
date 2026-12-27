@@ -1,3 +1,7 @@
+import { dumpDatabase } from '../../../workers/backup/src/dump.ts';
+import { checksumText } from '../../../workers/backup/src/format.ts';
+import { gzipSync } from 'node:zlib';
+import { load } from '../account/source.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isolated } from '../account/preview.mjs';
@@ -30,7 +34,19 @@ test('isolated and staging-shaped D1/R2 preserve revision 1, audit IDs, quotas a
   const a = await isolated(pinned, async source => {
     await seed(source, 'usr_a');
     await seed(source, 'usr_b');
-    return selectAccount(await readRows(source.db), 'usr_a');
+    await ledger(source.db);
+    const dump = await dumpDatabase(source.db);
+    const compressed = gzipSync(dump.sql);
+    const key = 'staging/run/run-data-staging/2026-12-20/run-data-staging-2026-12-20T0735Z.sql.gz';
+    const entry = { subject: 'usr_a', control: 'usr_b', digest: sha(compressed),
+      sql: { key, database: 'run-data-staging', consistency: 'single-batch', status: 'ok', rows: dump.counts },
+      files: { status: 'ok', sourceComplete: true, backupComplete: true } };
+    const get = path => path === key ? compressed : Buffer.from(checksumText(entry.digest, key));
+    const { data } = await load(entry, key, get);
+    assert.equal(fingerprint(data), fingerprint(selectAccount(await readRows(source.db), 'usr_a')));
+    entry.sql.rows.files++;
+    await assert.rejects(load(entry, key, get));
+    return data;
   });
   await isolated(pinned, async target => {
     await assert.rejects(restore(target, () => Buffer.from('wrong'), a));
