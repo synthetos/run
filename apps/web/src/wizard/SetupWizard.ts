@@ -157,8 +157,8 @@ function projectStepView(): StepView {
       const made = await makeProject(choice);
       if (made.ok) finishStep(6, { projectId: made.projectId });
       else {
-        // The project exists even when its file could not open: remember it so a retry opens it instead.
-        if (made.projectId !== null) saveSetup({ projectId: made.projectId });
+        // Reuse a refused project. Clear a missing one so the next press can create it.
+        saveSetup({ projectId: made.projectId });
         projectError.value = made.reason;
       }
     } catch (error) {
@@ -189,7 +189,9 @@ function stepView(step: StepId, ctx: WizardContext): StepView {
 
 /** Step 7: the project the wizard made, by the record's id. */
 function doneStepView(ctx: WizardContext): StepView {
-  const id = setupView.value.record?.projectId ?? null;
+  // A refused demo keeps its ID for retry even when the user skips step 6.
+  const record = setupView.value.record;
+  const id = record?.done.includes(6) ? record.projectId : null;
   const made = id === null ? null : projectsState.value.list.find((p) => p.id === id) ?? null;
   const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: ctx.onView });
   const pending = pendingStatus();
