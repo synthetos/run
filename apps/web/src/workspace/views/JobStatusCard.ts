@@ -16,7 +16,8 @@ import { STOP_TEXT, w2Label } from '@synthetos/safety';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
-import { duration, jobUi, PHASE_TEXT, type JobSnapshot } from '../jobUi.ts';
+import { duration, jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
+import { feedText, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
 import { pressHandlers } from '../pressAction.ts';
 
 /** Pause and Stop job: the same calls as the machine strip's buttons (never gated; absent in the prerendered page). */
@@ -40,6 +41,43 @@ function resumeRow(spindleOn: boolean, onResume: () => void): ComponentChild {
   );
 }
 
+function jobHeading(job: JobSnapshot, { stopped, pct }: JobProgress): ComponentChild {
+  return h(
+    'div',
+    { class: 'job-status-head' },
+    h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase),
+    h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
+  );
+}
+
+function progressBar({ stopped, pct }: JobProgress): ComponentChild {
+  return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
+}
+
+function jobFacts(job: JobSnapshot, ui: JobUi, line: string): ComponentChild {
+  return h(
+    'dl',
+    { class: 'job-facts' },
+    h('div', null, h('dt', null, 'Line'), h('dd', { 'data-job': 'line' }, line)),
+    h('div', null, h('dt', null, 'Elapsed'), h('dd', { 'data-job': 'elapsed' }, ui.elapsedMs === null ? 'Not started' : duration(ui.elapsedMs / 1000))),
+    h('div', null, h('dt', null, 'Remaining'), h('dd', { 'data-job': 'remaining' }, jobActive(job) ? `about ${duration(job.remainingSeconds)} (estimate)` : 'Not running')),
+    h('div', null, h('dt', null, 'Feed, actual / programmed'), h('dd', { 'data-job': 'feed' }, feedText(ui.snapshot))),
+  );
+}
+
+function jobMessage(job: JobSnapshot): ComponentChild {
+  return job.message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(job.message));
+}
+
+function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {
+  return h(
+    'div',
+    { class: 'job-controls' },
+    h('button', { type: 'button', class: 'small', 'data-machine-control': 'job-pause', title: 'Feedhold: decelerates and pauses motion', ...(onPause === undefined ? { disabled: true } : pressHandlers('job-pause', onPause)) }, w2Label()),
+    h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob),
+  );
+}
+
 /** Progress, time, the line, the feed, and Pause / Resume / Stop job (never gated). */
 export function JobStatus({ model, onPause, onStopJob }: { readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
@@ -48,13 +86,7 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
   const actions = model?.actions.value ?? null;
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;
-  // A job that ended early holds where it ended: the board's later reports never move the card (S7).
-  const stopped = (job.phase === 'stopped' || job.phase === 'failed') && job.stoppedAt !== null ? job.stoppedAt : null;
-  const at = stopped ?? job.executing;
-  const done = at === null ? job.acked : at.n;
-  const pct = job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
-  const feed = s?.live.feed;
-  const vel = s?.live.vel;
+  const progress = jobProgress(job);
   const resume = job.phase === 'paused' && actions?.job !== undefined ? () => void actions.job?.({ op: 'resume', skip: false, spindleRestart: false }) : null;
   return h(
     'section',
@@ -63,27 +95,13 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
     h(
       'div',
       { class: 'job-status-grid' },
-      h('div', { class: 'job-status-head' }, h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase), h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped === null ? `${pct}%` : `stopped at ${pct}%`)),
+      jobHeading(job, progress),
       resume === null ? null : resumeRow(s?.live.spe === 1, resume),
-      h('div', { class: `job-progress${stopped === null ? '' : ' stopped'}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped === null ? {} : { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' }) }, h('i', { style: { width: `${pct}%` } })),
-      h(
-        'dl',
-        { class: 'job-facts' },
-        h('div', null, h('dt', null, 'Line'), h('dd', { 'data-job': 'line' }, stopped !== null ? `stopped at file line ${stopped.line}` : at === null ? (job.acked === 0 ? 'Starting' : 'Waiting for the board’s report') : `file line ${at.line}`)),
-        h('div', null, h('dt', null, 'Elapsed'), h('dd', { 'data-job': 'elapsed' }, ui.elapsedMs === null ? 'Not started' : duration(ui.elapsedMs / 1000))),
-        h('div', null, h('dt', null, 'Remaining'), h('dd', { 'data-job': 'remaining' }, jobActive(job) ? `about ${duration(job.remainingSeconds)} (estimate)` : 'Not running')),
-        h('div', null, h('dt', null, 'Feed, actual / programmed'), h('dd', { 'data-job': 'feed' }, `${typeof vel === 'number' ? Math.round(vel) : 'unknown'} / ${typeof feed === 'number' ? Math.round(feed) : 'unknown'} mm/min`)),
-      ),
-      (job.phase === 'paused' || (job.phase === 'running' && (s?.live.hold ?? 0) !== 0)) && s?.classification?.dialectId === 'tinyg-en' && (s.identity?.fb ?? 0) >= 450.04 ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
-      job.message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(job.message)),
-      jobActive(job)
-        ? h(
-            'div',
-            { class: 'job-controls' },
-            h('button', { type: 'button', class: 'small', 'data-machine-control': 'job-pause', title: 'Feedhold: decelerates and pauses motion', ...(onPause === undefined ? { disabled: true } : pressHandlers('job-pause', onPause)) }, w2Label()),
-            h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'job-stop', ...(onStopJob === undefined ? { disabled: true } : pressHandlers('job-stop', onStopJob)) }, STOP_TEXT.stopJob),
-          )
-        : null,
+      progressBar(progress),
+      jobFacts(job, ui, progress.line),
+      showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
+      jobMessage(job),
+      jobActive(job) ? jobControls(onPause, onStopJob) : null,
     ),
   );
 }

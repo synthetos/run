@@ -1,7 +1,9 @@
 /** A labelled number input with a unit, as the Setup and Place panels use it. It only reports finite values at or above `min`. */
 import { h, type ComponentChild } from 'preact';
 
-export function field(label: string, value: number, onChange: (n: number) => void, unit = 'mm', step = 0.5, min = 0): ComponentChild {
+export function field(label: string, value: number, onChange: (n: number) => void, {
+  unit = 'mm', step = 0.5, min = 0,
+}: { readonly unit?: string; readonly step?: number; readonly min?: number } = {}): ComponentChild {
   return h(
     'label',
     { class: 'field', key: label },

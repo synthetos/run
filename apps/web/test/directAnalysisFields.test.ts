@@ -25,7 +25,7 @@ it('labels the dial as text and passes its exact answer back with the question k
 
 it('accepts the configured lower limit and rejects smaller or nonfinite numbers', () => {
   const change = vi.fn();
-  const input = one(root(field('X', 1, change, 'mm', 0.5, -2)), el => el.tag === 'input');
+  const input = one(root(field('X', 1, change, { step: 0.5, min: -2 })), el => el.tag === 'input');
   for (const value of ['-2.1', '', 'Infinity', '-2', '0.5']) enter(input, value);
   expect(change.mock.calls).toEqual([[-2], [0.5]]);
 });

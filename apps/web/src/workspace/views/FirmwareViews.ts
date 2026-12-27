@@ -1,4 +1,4 @@
-import { ConfirmFlash, Progress, DownloadCard, type Target } from '../../firmware/FlashViews.tsx';
+import { ConfirmFlash, Progress, DownloadCard } from '../../firmware/FlashViews.tsx';
 /**
  * The Board view's Firmware tab (the Update panel, then the firmware image backups, custom firmware and trusted
  * builds) and its Backups tab (settings backups); until 2026-11-09 these were the Firmware and Firmware & Backups
@@ -15,46 +15,32 @@ import { ConfirmFlash, Progress, DownloadCard, type Target } from '../../firmwar
  * Everything from the board, a file name or a record renders as text.
  */
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { bootloaderHardwareVersions } from '../../firmware/bootloaderHardware.ts';
-import { releaseRequest } from '../boardNavigation.ts';
 import { boardText, c38, w11, w45, w46, w48, w50 } from '@synthetos/safety';
 import { signalText } from '../../shell/signal.tsx';
-import { uiLevel } from '../jobWorkflow.ts';
 import { reviewOpen } from '../settings/reviewState.ts';
 import { Icon } from '../icons.ts';
 import { trustOffered } from '../trustOffer.ts';
-import { connected, type FirmwareActions, type FirmwareHubView, type LiveView, type WorkspaceModel } from '../model.ts';
-import { shownBoard } from './firmwareBoard.ts';
+import { type FirmwareActions, type FirmwareHubView, type LiveView, type WorkspaceModel } from '../model.ts';
 import { BootloaderMarkNote } from './BootloaderMarkNote.tsx';
-import { FlashDoneCard, FlashFailedCard, RecoveryCard, shownFlash } from './flashCards.tsx';
+import { FlashDoneCard, FlashFailedCard, RecoveryCard } from './flashCards.tsx';
 import { Dismissable } from '../notes/Dismissable.tsx';
 import { FirmwareReleaseList } from './FirmwareReleaseList.tsx';
-import { useReleasePick } from './releasePick.ts';
+import { flashBlocked, useFirmwareUpdate, type InspectorPanels, type BoardSummary, type FlashProgress, type BootloaderControls, type HardwarePicker, type UpdatePlan } from './firmwareUpdate.ts';
+import type { FlashView } from '../../machine-worker/flashService.ts';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 
 const fbText = (fb: number | null | undefined): string => (typeof fb === 'number' ? fb.toFixed(2) : 'unknown');
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 
-/** Why flashing is not possible right now, or null. */
+export { flashBlocked };
 
 /**
  * The first firmware build whose fb identifies the N66 fix: 450.02 (firmware maintainer, 2026-11-05). edge-next still
  * reports 450.01 after the fix merges, so only the 450.02 tag can be told apart; every build below it shows the note.
  */
 const N66_FIXED_FB = 450.02;
-export function flashBlocked(view: LiveView | null): string | null {
-  const m = view?.message ?? null;
-  if (view === null || m === null) return 'Connect a board first.';
-  if (m.flasher !== true) return 'Firmware updates are not available on this site.';
-  if (m.flash !== null && m.flash !== undefined && m.flash.phase !== 'done' && m.flash.phase !== 'failed') return 'An update is in progress.';
-  if (m.flash?.bootloader !== undefined && m.flash.board?.hv !== null && m.flash.board?.hv !== undefined) return null;
-  if (!connected(view)) return 'Connect the board first.';
-  const s = m.snapshot;
-  if (s.classification === null) return 'Wait until the board is identified.';
-  if (s.classification.dialectId === null) return 'This board was not identified as a TinyG. Use recovery if it has no working firmware.';
-  return null;
-}
 
 function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: FirmwareHubView | null }): ComponentChild {
   const m = view.message;
@@ -174,16 +160,108 @@ function TrustOffer({ view, hub }: { readonly view: LiveView; readonly hub: Firm
   );
 }
 
-/** The release asked for by the update offer or the setup wizard (boardNavigation.ts): kept marked while this view is open. */
-function useAskedRelease(): string | null {
-  const [focusRelease, setFocusRelease] = useState<string | null>(null);
-  const asked = releaseRequest.value;
-  useEffect(() => {
-    if (asked === null) return;
-    setFocusRelease(asked);
-    releaseRequest.value = null;
-  }, [asked]);
-  return focusRelease;
+function releasePanel({ shown, trusted, on, id, old }: BoardSummary, releases: Parameters<typeof FirmwareReleaseList>[0]): ComponentChild {
+  return h(
+    'div',
+    { tabindex: 0, class: 'list-panel releases-panel', 'data-region': 'firmware-releases' },
+    h(
+      'div',
+      { class: 'fw-current' },
+      h('div', { class: 'fw-chip' }, Icon('chip', 26)),
+      h(
+        'div',
+        { class: 'grow' },
+        h('span', { class: 'kicker' }, 'On this board'),
+        h('h2', { 'data-board-firmware': shown.kind === 'live' && shown.fb !== null ? fbText(shown.fb) : '', 'data-board-shown': shown.kind }, shown.heading),
+        h('p', null, shown.detail),
+      ),
+      trusted ? h('span', { class: 'tag warn', 'data-safety': 'W48' }, w48()) : null,
+    ),
+    // N66 (firmware maintainer, 2026-11-05): every shipped TinyG build; an accuracy limit, not a block (SAFETY H78).
+    on && typeof id?.fb === 'number' && Math.round(id.fb * 100) < Math.round(N66_FIXED_FB * 100)
+      ? h('p', { class: 'fine pad', 'data-known-issue': 'n66' }, 'Known issue in this firmware: after long jobs, especially with pauses, the position may end a step or two off. Check it before a job that needs it exact. The fix is coming in a later release.')
+      : null,
+    old === null ? null : h('p', { class: 'flash-warn pad', role: 'alert', 'data-safety': 'W50', 'data-old-firmware': 'true' }, w50({ fb: fbText(old.fb), minimum: fbText(old.minimumFb) })),
+    h(FirmwareReleaseList, releases),
+  );
+}
+
+function updateProgress({ flash, running, cancel }: FlashProgress): ComponentChild {
+  return flash !== null && running && flash.phase !== 'recovery'
+    ? h(
+        'section',
+        { class: 'insp', 'data-region': 'firmware-update' },
+        h('header', null, h('h2', null, 'Updating'), h('span', { class: 'tag warn' }, 'Do not unplug')),
+        h('p', { class: 'flash-danger', 'data-safety': 'W11' }, ...signalText(w11())),
+        h(Progress, { flash }),
+        flash.wrote ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel (nothing written yet)'),
+      )
+    : null;
+}
+
+function hardwarePicker({ chooseHardware, hardwareChoice, setHardwareChoice, hub, confirm }: HardwarePicker): ComponentChild {
+  return chooseHardware ? h('div', null,
+    h('label', null, 'Hardware version printed on the board', h('select', { value: hardwareChoice, onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
+      h('option', { value: '' }, 'Choose the printed version…'),
+      ...(hub?.releases.ok === true ? bootloaderHardwareVersions(hub.releases.list).map(hv => h('option', { value: String(hv) }, String(hv))) : []))),
+    h('p', null, 'Look for “TinyG v8” on the silkscreen; check your board’s printed version. Run cannot read it in the bootloader.'),
+    h('button', { type: 'button', disabled: hardwareChoice === '', onClick: confirm }, 'Confirm hardware version'),
+  ) : null;
+}
+
+function bootloaderPanel({ flash, flasher, startFirmware, setChooseHardware }: BootloaderControls, hardware: HardwarePicker): ComponentChild {
+  return flash?.bootloader !== undefined && !flash.recoveryOffered ? h('section', { class: 'insp', 'data-region': 'bootloader-found' },
+    h('h2', null, 'The board is in its bootloader.'),
+    flash.message === null ? null : h('p', { role: 'alert' }, flash.message),
+    flash.bootloader.startAllowed ? h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: startFirmware }, 'Start firmware') : null,
+    h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: !flasher, onClick: () => setChooseHardware(true) }, 'Update firmware'),
+    hardwarePicker(hardware),
+  ) : null;
+}
+
+function updatePlan({ target, running, flash, flasher, blocked }: UpdatePlan): ComponentChild {
+  return target === null && !running && (flash === null || flash.phase === 'done' || (flash.phase === 'failed' && !flash.recoveryOffered))
+    ? h(
+        'section',
+        { class: 'insp', 'data-region': 'firmware-plan' },
+        h('header', null, h('h2', null, 'Update'), h('span', { class: 'tag' }, flasher ? 'Bench and staging' : 'Not on this site')),
+        h('ol', { class: 'fw-plan' }, ['Back up every setting', 'Restart into the bootloader; back up the current firmware', 'Write, then read back to verify', 'Reconnect and check the version', 'Compare and restore your settings; check the switches'].map((t, i) => h('li', { key: t }, h('span', null, String(i + 1)), t))),
+        blocked === null
+          ? h(Dismissable, { id: 'firmware/update-hint', label: 'the update hint', inNotes: false }, h('p', { class: 'fine', 'data-flash-blocked': 'no' }, 'Choose a release on the left, or below: put a firmware backup back, or flash your own build.'))
+          : h('p', { class: 'fine', 'data-flash-blocked': 'yes' }, blocked),
+      )
+    : null;
+}
+
+function recoveryCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  return flash !== null && (flash.phase === 'recovery' || (flash.phase === 'failed' && flash.recoveryOffered)) ? h(RecoveryCard, { flash, actions }) : null;
+}
+
+function failedCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  return flash !== null && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
+    ? h(FlashFailedCard, { flash, actions })
+    : null;
+}
+
+function updateInspector(panels: InspectorPanels, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
+  const { progress, bootloader, hardware, plan, feedback, download, hub, mark } = panels;
+  const { msg, setMsg } = feedback;
+  const { flash } = progress;
+  return h(
+    'aside',
+    { tabindex: 0, class: 'inspector', 'aria-label': 'Firmware update' },
+    download !== null && plan.target === null && !progress.running ? h(DownloadCard, { download }) : null,
+    updateProgress(progress),
+    bootloaderPanel(bootloader, hardware),
+    h(BootloaderMarkNote, { flash: mark }),
+    recoveryCard(flash, actions),
+    failedCard(flash, actions),
+    flash !== null && flash.phase === 'done' ? h(FlashDoneCard, { flash, actions, onMessage: setMsg }) : null,
+    view !== null ? h(PostFlash, { view, hub }) : null,
+    view !== null && hub !== null ? h(TrustOffer, { view, hub }) : null,
+    updatePlan(plan),
+    msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert', 'data-flash-message': 'true' }, msg),
+  );
 }
 
 export function FirmwareTab({ model, view: viewProp }: { readonly model?: WorkspaceModel | null; readonly view?: LiveView | null }): ComponentChild {
@@ -191,111 +269,15 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
   const actions = model?.actions.value ?? null;
   FIRMWARE_ACTIONS.current = actions?.firmware ?? null;
   MOTION.current = actions?.motion ?? null;
-  const hub = view?.firmware ?? null;
-  const [target, setTarget] = useState<Target | null>(null);
-  const [chooseHardware, setChooseHardware] = useState(false);
-  const [hardwareChoice, setHardwareChoice] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
-  const m = view?.message ?? null;
-  const s = m?.snapshot ?? null;
-  const on = view !== null && connected(view);
-  const id = s?.identity ?? null;
-  const blocked = flashBlocked(view);
-  const flash = shownFlash(m?.flash);
-  // During an update the session is closed: the board as last read, from the flash view (firmwareBoard.ts).
-  const shown = shownBoard(on, id, flash, boardText);
-  const running = flash !== null && flash.phase !== 'done' && flash.phase !== 'failed';
-  const advanced = uiLevel.value.value === 'advanced';
-  const focusRelease = useAskedRelease();
-  const trusted = s?.classification?.approvalSource === 'trusted';
-  const old = m?.oldFirmware ?? null;
-  const start = (): void => {
-    const t = target;
-    const fw = actions?.firmware;
-    setTarget(null);
-    if (t === null || fw === undefined) return;
-    const run = t.kind === 'release' ? fw.updateRelease(t.image) : t.kind === 'backup' ? fw.putBack(t.id) : fw.flashCustom(t.name, t.text);
-    void run.then(setMsg);
-  };
-  const download = hub?.download ?? null;
-  const fetching = download !== null && (download.phase === 'fetching' || download.phase === 'checking');
-  const { pick, pickLocal } = useReleasePick({ actions, hub, setMsg, setTarget, blocked, running, fetching });
+  const { confirmation, board, releases, inspector } = useFirmwareUpdate(view, actions);
+  const { target, setTarget, start } = confirmation;
   // C6 takes the Update part's whole area while it is open, the releases and the side column set aside, so every
   // warning, box and button fits without scrolling (owner 167).
   if (view !== null && target !== null) return h(ConfirmFlash, { view, target, wide: true, onCancel: () => setTarget(null), onConfirm: start });
   return h(
     'div',
     { class: 'configure-grid' },
-    h(
-      'div',
-      { tabindex: 0, class: 'list-panel releases-panel', 'data-region': 'firmware-releases' },
-      h(
-        'div',
-        { class: 'fw-current' },
-        h('div', { class: 'fw-chip' }, Icon('chip', 26)),
-        h(
-          'div',
-          { class: 'grow' },
-          h('span', { class: 'kicker' }, 'On this board'),
-          h('h2', { 'data-board-firmware': shown.kind === 'live' && shown.fb !== null ? fbText(shown.fb) : '', 'data-board-shown': shown.kind }, shown.heading),
-          h('p', null, shown.detail),
-        ),
-        trusted ? h('span', { class: 'tag warn', 'data-safety': 'W48' }, w48()) : null,
-      ),
-      // N66 (firmware maintainer, 2026-11-05): every shipped TinyG build; an accuracy limit, not a block (SAFETY H78).
-      on && typeof id?.fb === 'number' && Math.round(id.fb * 100) < Math.round(N66_FIXED_FB * 100)
-        ? h('p', { class: 'fine pad', 'data-known-issue': 'n66' }, 'Known issue in this firmware: after long jobs, especially with pauses, the position may end a step or two off. Check it before a job that needs it exact. The fix is coming in a later release.')
-        : null,
-      old === null ? null : h('p', { class: 'flash-warn pad', role: 'alert', 'data-safety': 'W50', 'data-old-firmware': 'true' }, w50({ fb: fbText(old.fb), minimum: fbText(old.minimumFb) })),
-      h(FirmwareReleaseList, { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal }),
-    ),
-    h(
-      'aside',
-      { tabindex: 0, class: 'inspector', 'aria-label': 'Firmware update' },
-      download !== null && target === null && !running ? h(DownloadCard, { download }) : null,
-      flash !== null && running && flash.phase !== 'recovery'
-        ? h(
-            'section',
-            { class: 'insp', 'data-region': 'firmware-update' },
-            h('header', null, h('h2', null, 'Updating'), h('span', { class: 'tag warn' }, 'Do not unplug')),
-            h('p', { class: 'flash-danger', 'data-safety': 'W11' }, ...signalText(w11())),
-            h(Progress, { flash }),
-            flash.wrote ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: () => void actions?.firmware?.cancel().then(setMsg) }, 'Cancel (nothing written yet)'),
-          )
-        : null,
-      flash?.bootloader !== undefined && !flash.recoveryOffered ? h('section', { class: 'insp', 'data-region': 'bootloader-found' },
-        h('h2', null, 'The board is in its bootloader.'),
-        flash.message === null ? null : h('p', { role: 'alert' }, flash.message),
-        flash.bootloader.startAllowed ? h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: () => void actions?.firmware?.startFirmware().then(setMsg) }, 'Start firmware') : null,
-        h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: m?.flasher !== true, onClick: () => setChooseHardware(true) }, 'Update firmware'),
-        chooseHardware ? h('div', null,
-          h('label', null, 'Hardware version printed on the board', h('select', { value: hardwareChoice, onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
-            h('option', { value: '' }, 'Choose the printed version…'),
-            ...(hub?.releases.ok === true ? bootloaderHardwareVersions(hub.releases.list).map(hv => h('option', { value: String(hv) }, String(hv))) : []))),
-          h('p', null, 'Look for “TinyG v8” on the silkscreen; check your board’s printed version. Run cannot read it in the bootloader.'),
-          h('button', { type: 'button', disabled: hardwareChoice === '', onClick: () => void actions?.firmware?.bootloaderHardware(Number(hardwareChoice)).then(setMsg) }, 'Confirm hardware version'),
-        ) : null,
-      ) : null,
-      h(BootloaderMarkNote, { flash: m?.flash ?? null }),
-      flash !== null && (flash.phase === 'recovery' || (flash.phase === 'failed' && flash.recoveryOffered)) ? h(RecoveryCard, { flash, actions }) : null,
-      flash !== null && flash.phase === 'failed' && !flash.recoveryOffered && flash.bootloader === undefined
-        ? h(FlashFailedCard, { flash, actions })
-        : null,
-      flash !== null && flash.phase === 'done' ? h(FlashDoneCard, { flash, actions, onMessage: setMsg }) : null,
-      view !== null ? h(PostFlash, { view, hub }) : null,
-      view !== null && hub !== null ? h(TrustOffer, { view, hub }) : null,
-      target === null && !running && (flash === null || flash.phase === 'done' || (flash.phase === 'failed' && !flash.recoveryOffered))
-        ? h(
-            'section',
-            { class: 'insp', 'data-region': 'firmware-plan' },
-            h('header', null, h('h2', null, 'Update'), h('span', { class: 'tag' }, m?.flasher === true ? 'Bench and staging' : 'Not on this site')),
-            h('ol', { class: 'fw-plan' }, ['Back up every setting', 'Restart into the bootloader; back up the current firmware', 'Write, then read back to verify', 'Reconnect and check the version', 'Compare and restore your settings; check the switches'].map((t, i) => h('li', { key: t }, h('span', null, String(i + 1)), t))),
-            blocked === null
-              ? h(Dismissable, { id: 'firmware/update-hint', label: 'the update hint', inNotes: false }, h('p', { class: 'fine', 'data-flash-blocked': 'no' }, 'Choose a release on the left, or below: put a firmware backup back, or flash your own build.'))
-              : h('p', { class: 'fine', 'data-flash-blocked': 'yes' }, blocked),
-          )
-        : null,
-      msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert', 'data-flash-message': 'true' }, msg),
-    ),
+    releasePanel(board, releases),
+    updateInspector(inspector, view, actions),
   );
 }

@@ -47,7 +47,7 @@ export function PlaceOffset({ job, edit }: { readonly job: Job; readonly edit: E
     'div',
     { class: 'place-offset', 'data-setup': 'place-offset' },
     h('span', { class: 'place-offset-label' }, 'Move it on the stock'),
-    h('div', { class: 'field-grid' }, field('X', o.x, (x) => set({ x }), 'mm', 0.5, -10000), field('Y', o.y, (y) => set({ y }), 'mm', 0.5, -10000)),
+    h('div', { class: 'field-grid' }, field('X', o.x, (x) => set({ x }), { step: 0.5, min: -10000 }), field('Y', o.y, (y) => set({ y }), { step: 0.5, min: -10000 })),
     h('p', { class: 'fine' }, centre ? 'X and Y move it in the machine’s directions.' : 'Positive moves the job in, toward the middle of the stock.'),
     h(ZeroDepth, { job, edit }),
   );
