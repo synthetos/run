@@ -64,7 +64,7 @@ function Levels({ row }: { readonly row: AdvisorRow }): ComponentChild {
 function Check({ row, gate, advanced }: { readonly row: AdvisorRow; readonly gate: boolean; readonly advanced: boolean }): ComponentChild {
   const op = row.operation;
   const question = operationQuestion(op.tool, operationFields(op.id), toolStore.value.value);
-  const field = question === null ? null : h(QuestionField, { question, value: operationFields(op.id)[question.key] ?? '', onChange: (k, v) => setOperationField(op.id, k, v) });
+  const field = question === null ? null : h(QuestionField, { question, operationId: op.id, value: operationFields(op.id)[question.key] ?? '', onChange: (k, v) => setOperationField(op.id, k, v) });
   // The tool in the spindle is asked at once: the preview carves with it too (preview/carveTools.ts).
   if (gate) return question?.key === 'tool' ? field : null;
   const plan = row.plan;
