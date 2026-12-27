@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 import { mkdir } from 'node:fs/promises';
@@ -18,13 +19,7 @@ for (const theme of ['light', 'dark'] as const) {
     await catalog.getByRole('button', { name: 'in', exact: true }).click();
     const dir = resolve('../../logs'); await mkdir(dir, { recursive: true });
     expect(await catalog.locator('.tool-table-wrap').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
-    for (const index of [0, 1]) {
-      const stripe = catalog.locator('tbody tr').nth(index);
-      await page.mouse.move(0, 0);
-      const before = await stripe.evaluate(el => getComputedStyle(el).backgroundColor);
-      await stripe.hover();
-      expect(await stripe.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(before);
-    }
+    await checkRowHover(page, catalog);
     for (const query of ['52-280', ' 52-280 ']) {
       await catalog.getByLabel('Search catalog').fill(query);
       await expect(catalog.locator('[data-catalog-part="52-280"]')).toBeVisible();
@@ -89,18 +84,7 @@ for (const theme of ['light', 'dark'] as const) {
     await modal.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(modal).toHaveCount(0); await expect(row).toBeFocused();
 
-    await page.locator('#library-tab-tools').click(); await page.locator('[data-action="add-tool"]').click();
-    const blank = page.locator('.tools-view').getByRole('dialog'); await expect(blank.locator('.catalog-banner')).toHaveCount(0);
-    await blank.locator('#tool-tab-buy').click(); await expect(blank.getByRole('link', { name: /Onsrud/ })).toHaveCount(0);
-    // A press beginning inside cannot dismiss when released outside.
-    const bounds = await blank.boundingBox(); const shade = await page.locator('.tools-view .dialog-wrap').boundingBox();
-    if (bounds === null || shade === null) throw new Error('missing tool window');
-    await page.mouse.move(bounds.x + 15, bounds.y + 15); await page.mouse.down();
-    await page.mouse.move(shade.x + 20, shade.y + shade.height / 2); await page.mouse.up(); await expect(blank).toBeVisible();
-    await page.mouse.click(shade.x + 20, shade.y + shade.height / 2); await expect(blank).toHaveCount(0);
-    await page.locator('[data-action="add-tool"]').click();
-    await blank.locator('[data-tool-field="number"]').fill('12'); await page.keyboard.press('Escape');
-    await expect(blank).toContainText('Discard your changes?'); await blank.getByRole('button', { name: 'Discard', exact: true }).click();
+    await checkBlankTool(page);
 
   });
 }
@@ -121,3 +105,28 @@ test('offline catalog retry leaves My tools available and uses only its same-ori
   await expect(page.locator('.tools-view').getByRole('dialog')).toBeVisible();
   await page.locator('[data-action="cancel-tool"]').click();
 });
+
+async function checkBlankTool(page: Page): Promise<void> {
+  await page.locator('#library-tab-tools').click(); await page.locator('[data-action="add-tool"]').click();
+  const blank = page.locator('.tools-view').getByRole('dialog'); await expect(blank.locator('.catalog-banner')).toHaveCount(0);
+  await blank.locator('#tool-tab-buy').click(); await expect(blank.getByRole('link', { name: /Onsrud/ })).toHaveCount(0);
+  // A press beginning inside cannot dismiss when released outside.
+  const bounds = await blank.boundingBox(); const shade = await page.locator('.tools-view .dialog-wrap').boundingBox();
+  if (bounds === null || shade === null) throw new Error('missing tool window');
+  await page.mouse.move(bounds.x + 15, bounds.y + 15); await page.mouse.down();
+  await page.mouse.move(shade.x + 20, shade.y + shade.height / 2); await page.mouse.up(); await expect(blank).toBeVisible();
+  await page.mouse.click(shade.x + 20, shade.y + shade.height / 2); await expect(blank).toHaveCount(0);
+  await page.locator('[data-action="add-tool"]').click();
+  await blank.locator('[data-tool-field="number"]').fill('12'); await page.keyboard.press('Escape');
+  await expect(blank).toContainText('Discard your changes?'); await blank.getByRole('button', { name: 'Discard', exact: true }).click();
+}
+
+async function checkRowHover(page: Page, catalog: Locator): Promise<void> {
+  for (const index of [0, 1]) {
+    const stripe = catalog.locator('tbody tr').nth(index);
+    await page.mouse.move(0, 0);
+    const before = await stripe.evaluate(el => getComputedStyle(el).backgroundColor);
+    await stripe.hover();
+    expect(await stripe.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(before);
+  }
+}
