@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { activateProjectStore, makeProjectStore } from '../src/projects/browserStore.ts';
+import { activateProjectStore, makeProjectStore, withProjects } from '../src/projects/browserStore.ts';
 import { ProjectDetail } from '../src/projects/ProjectDetail.ts';
 import { FileRow } from '../src/projects/projectMedia.ts';
 import { DescriptionSection, LinksSection, SetupSection } from '../src/projects/projectSections.ts';
@@ -170,4 +170,50 @@ it('shows a storage failure without a success notice and allows a retry', async 
   drop();
   await vi.waitFor(() => expect(notice()).toBe('Added notes.pdf.'));
   expect((await reload())?.files).toHaveLength(1);
+});
+
+it('rejects oversized descriptions without losing the draft or truncating saved notes', async () => {
+  const { render, reload } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  const draft = 'x'.repeat(20_001);
+  input(editor(), draft);
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('20,000'));
+  expect(editor().props['value']).toBe(draft);
+  expect((await reload())?.description).toBe('');
+  input(editor(), draft.slice(1));
+  click(notes(), 'save-description');
+  await vi.waitFor(async () => expect((await reload())?.description).toBe(draft.slice(1)));
+});
+
+it('keeps notes editable after a failed write and reloads the current project on edit', async () => {
+  const { render, reload, records } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  input(editor(), 'Keep this');
+  vi.spyOn(records, 'put').mockRejectedValueOnce(new Error('Storage full'));
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('save'));
+  expect(editor().props['value']).toBe('Keep this');
+  expect((await reload())?.description).toBe('');
+  click(notes(), 'cancel-description');
+  await withProjects(s => s.describe(s.list[0]!.id, 'New from sync'));
+  click(notes(), 'edit-description');
+  expect(editor().props['value']).toBe('New from sync');
+});
+
+it('does not overwrite a description changed while the editor was open', async () => {
+  const { render, reload } = await fixture();
+  const notes = () => render('description');
+  const editor = () => one(notes(), byAttr('data-project', 'description-input'));
+  click(notes(), 'edit-description');
+  input(editor(), 'My pending change');
+  await withProjects(s => s.describe(s.list[0]!.id, 'Remote edit'));
+  click(notes(), 'save-description');
+  await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('changed'));
+  expect(editor().props['value']).toBe('My pending change');
+  expect((await reload())?.description).toBe('Remote edit');
 });

@@ -1,32 +1,52 @@
 import { toolDisplayName } from '../workspace/tools/displayName.ts';
 /** Project descriptions, links and setup references. */
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
 import { activeJob, stockFootprint } from '../workspace/jobModel.ts';
 import { allMaterials, hostOf, machineRevision, machineStore, safeExternalLink, toolStore } from '../workspace/library.ts';
 import { Dismissable } from '../workspace/notes/Dismissable.ts';
 import { withProjects as act } from './browserStore.ts';
 import { Description } from './description.ts';
+import { DescriptionError } from './descriptionError.ts';
 import { type Project, type ProjectSetup } from './store.ts';
 
 export function DescriptionSection({ project }: { readonly project: Project }): ComponentChild {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(project.description);
-  useEffect(() => setText(project.description), [project.id]);
+  const [original, setOriginal] = useState(project.description);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const begin = (): void => {
+    setText(project.description);
+    setOriginal(project.description);
+    setError(null);
+    setEditing(true);
+  };
+  const save = async (): Promise<void> => {
+    setSaving(true);
+    setError(null);
+    try {
+      await act(s => s.describe(project.id, text, original));
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof DescriptionError ? e.message : 'Could not save your description. Keep this tab open and try again.');
+    } finally { setSaving(false); }
+  };
   if (!editing) {
     return h(
       'div',
       null,
       project.description.trim() === '' ? h('p', { class: 'fine' }, 'Add notes about this project.') : h(Description, { text: project.description }),
-      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-edit-description', onClick: () => setEditing(true) }, Icon('edit', 13), project.description.trim() === '' ? 'Write a description' : 'Edit'),
+      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-edit-description', onClick: begin }, Icon('edit', 13), project.description.trim() === '' ? 'Write a description' : 'Edit'),
     );
   }
   return h(
     'div',
     { class: 'description-edit' },
     h('label', { class: 'sr-only', for: 'project-description' }, 'Description'),
-    h('textarea', { id: 'project-description', value: text, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => setText((e.currentTarget as HTMLTextAreaElement).value) }),
+    h('textarea', { id: 'project-description', value: text, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => setText((e.currentTarget as HTMLTextAreaElement).value) }),
+    error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error),
     h(Dismissable, { id: 'projects/description-format', label: 'the formatting help', inNotes: false }, h('p', { class: 'fine' }, 'Leave a blank line between paragraphs. Start lists with - or 1. Use **bold** or [title](web address).')),
     h(
       'div',
@@ -37,10 +57,8 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
           type: 'button',
           class: 'small primary',
           'data-action': 'project-save-description',
-          onClick: () =>
-            void act((s) => s.describe(project.id, text)).then(() => {
-              setEditing(false);
-            }),
+          disabled: saving,
+          onClick: () => void save(),
         },
         'Save description',
       ),
@@ -49,7 +67,7 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
         {
           type: 'button',
           class: 'small',
-          'data-action': 'project-cancel-description',
+          'data-action': 'project-cancel-description', disabled: saving,
           onClick: () => {
             setText(project.description);
             setEditing(false);
