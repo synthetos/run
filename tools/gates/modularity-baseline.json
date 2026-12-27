@@ -181,10 +181,6 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
       "max-lines-per-function $/ArrowFunctionExpression:describe('advisory gate (H27, T-S31, T-S75)')[1]#1": 88
     },
-    "apps/web/test/p1-07-readout.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('LiveReadout: the connect-time read and the drift check')[1]#1": 94,
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('Dro panel')[1]#1/ArrowFunctionExpression:it('T-S85: a hostile board id renders as text with its bidi and control characters replaced')[1]#1/ArrowFunctionExpression:all()[1]#2/ArrowFunctionExpression:Object.keys(e.props).some()[0]#1": 4
-    },
     "apps/web/test/placeZero.test.ts": {
       "max-params $/ArrowFunctionExpression:box#1": 6
     },
