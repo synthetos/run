@@ -257,9 +257,6 @@
     "packages/advisor/src/engine.ts": {
       "max-classes-per-file $file": 3
     },
-    "packages/advisor/src/live.ts": {
-      "complexity $/FunctionDeclaration:estimateLiveChipload#1": 20
-    },
     "packages/advisor/src/planner/block.ts": {
       "max-params $/FunctionDeclaration:makeBlock#1": 6
     },
