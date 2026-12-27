@@ -324,3 +324,12 @@ describe('LiveEntry', () => {
     expect(t.calls.filter((c) => c.startsWith('open:'))).toHaveLength(1);
   });
 });
+
+it('a second signed-out Connect attempt never opens the port chooser', async () => {
+  const t = harness();
+  t.identity = null;
+  await t.entry.begin();
+  await t.entry.begin();
+  expect(t.calls).not.toContain('choosePort');
+  expect(t.entry.state).toMatchObject({ step: 'refused', refusal: { kind: 'signed-out' } });
+});
