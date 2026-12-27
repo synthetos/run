@@ -227,7 +227,11 @@ export async function saveDraftToProject(projectId: string, deps: OpenDeps = BRO
   if (project === null) return { ok: false, reason: 'That project no longer exists.' };
   let fileId = storedFileId(project, job);
   if (fileId === null) {
-    const r = await projects.add(projectId, [new File([open.bytes.slice()], job.file.name, { type: 'text/plain' })]);
+    const bytes = open.bytes.slice();
+    if (await deps.hash(bytes.buffer) !== job.file.hash) {
+      return { ok: false, reason: 'The preview does not match this draft. Reopen the file and try again.' };
+    }
+    const r = await projects.add(projectId, [new File([bytes], job.file.name, { type: 'text/plain' })]);
     const refused = r.refused[0];
     if (refused !== undefined) return { ok: false, reason: refused };
     fileId = storedFileId(projects.find(projectId), job);
@@ -239,7 +243,11 @@ export async function saveDraftToProject(projectId: string, deps: OpenDeps = BRO
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : 'The job could not be saved.' };
   }
-  draftJobStore.set(newDraftJob(deps.clock));
-  setActiveJob(saved);
+  // The saved snapshot belongs to the project. A later draft or edit still
+  // belongs to the user, even when the storage write completes out of order.
+  if (activeJobStore.value.peek() === job) {
+    draftJobStore.set(newDraftJob(deps.clock));
+    setActiveJob(saved);
+  }
   return { ok: true, job: saved };
 }

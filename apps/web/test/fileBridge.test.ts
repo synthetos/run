@@ -127,3 +127,27 @@ it.each([true, false])('moves a draft only after file and job writes succeed (ex
     expect(events).toEqual(['fresh draft', 'active']);
   } finally { stop(); }
 });
+
+it('keeps a newer draft active when a previous project save finishes late', async () => {
+  const { local, deps, id } = await bench();
+  await openJob(file(), { kind: 'sample' }, deps);
+  currentFile.value = { name: 'plate.nc', bytes: new TextEncoder().encode('G0 X1') };
+  const save = local.saveJob.bind(local);
+  vi.spyOn(local, 'saveJob').mockImplementationOnce(async job => {
+    await openJob(new File(['G0 X2'], 'next.nc'), { kind: 'sample' }, deps);
+    return save(job);
+  });
+  const result = await saveDraftToProject(id, deps);
+  expect(local.find(id)?.jobs).toHaveLength(1);
+  expect(activeJobStore.value.peek()?.file?.name).toBe('next.nc');
+  expect(draftJobStore.value.peek()?.file?.name).toBe('next.nc');
+  expect(result).toMatchObject({ ok: true, job: { projectId: id } });
+});
+
+it('does not attach stale preview bytes from an identically named draft', async () => {
+  const { local, deps, id } = await bench();
+  await openJob(file(), { kind: 'sample' }, deps);
+  currentFile.value = { name: 'plate.nc', bytes: new TextEncoder().encode('G0 X2') };
+  expect(await saveDraftToProject(id, deps)).toMatchObject({ ok: false });
+  expect(local.find(id)?.files).toHaveLength(0);
+});
