@@ -43,30 +43,43 @@ export interface SceneKeyProps {
   readonly spin?: SpinDirection;
 }
 
+function stockColor(scene: JobScene | null) {
+  return scene?.layers.solids.find((s) => s.tag === 'stock')?.color ?? null;
+}
 
+function missingTool(tool: ActiveTool | null, onAddTool: SceneKeyProps['onAddTool']) {
+  const toolNote = tool?.note == null ? null : h(ToolNote, { tool, ...(onAddTool === undefined ? {} : { onAddTool }) });
+  return toolNote === null ? null : h(Dismissable, { id: `tool-note/${tool?.missing ?? 'first'}`, label: 'the tool note', class: 'viewer-key scene-notes' }, h('div', { role: 'status', 'data-scene': 'notes' }, toolNote));
+}
 
+function colorLegend(tools: ToolColorView | null) {
+  return tools === null || tools.entries.length < 2 ? null : h(ToolLegend, { entries: tools.entries, palette: tools.palette, focus: tools.focus, onFocus: tools.setFocus });
+}
 
+function markerLabel(tool: ActiveTool | null, markerPreview: boolean) {
+  return h('span', { class: 'sr-only' }, tool === null ? null : h(ToolLabel, { tool }), markerPreview ? h('span', { 'data-scene': 'tool-preview' }, ` ${PREVIEW_MARKER_NOTE}`) : null);
+}
 
 export function SceneKey({ scene = null, tool = null, onAddTool, markerPreview = false, carve = null, tools = null, planner = false }: SceneKeyProps): ComponentChild {
-  const stock = scene?.layers.solids.find((s) => s.tag === 'stock')?.color ?? null;
-  const toolNote = tool?.note == null ? null : h(ToolNote, { tool, ...(onAddTool === undefined ? {} : { onAddTool }) });
+  const stock = stockColor(scene);
+  const toolNote = missingTool(tool, onAddTool);
   const failed = carve !== null && carve.status.value.failed !== null;
   return h(
     'div',
     { class: 'scene-key', 'data-key-level': 'simple' },
     // A missing tool keeps its link to the tool table, and can be hidden (its text is a note too).
-    toolNote === null ? null : h(Dismissable, { id: `tool-note/${tool?.missing ?? 'first'}`, label: 'the tool note', class: 'viewer-key scene-notes' }, h('div', { role: 'status', 'data-scene': 'notes' }, toolNote)),
+    toolNote,
     h(
       'div',
       { class: 'viewer-key scene-key-line' },
       // The colour legend is the key (owner, 2026-11-09): compact, over the drawing.
-      tools === null || tools.entries.length < 2 ? null : h(ToolLegend, { entries: tools.entries, palette: tools.palette, focus: tools.focus, onFocus: tools.setFocus }),
+      colorLegend(tools),
       // While a job runs, what the lines' looks mean (done, executing, in the planner, waiting, not sent).
       planner ? h(PlannerLegend, null) : null,
       // The carved stock's colours: stock, cut, and below the stock when it goes there.
       carve === null ? null : h(CarveLegend, { carve, stock }),
       // For screen readers and tests: the tool the marker shows, and that it is the planned position. Not drawn.
-      h('span', { class: 'sr-only' }, tool === null ? null : h(ToolLabel, { tool }), markerPreview ? h('span', { 'data-scene': 'tool-preview' }, ` ${PREVIEW_MARKER_NOTE}`) : null),
+      markerLabel(tool, markerPreview),
       // The carve's test hooks, hidden; a stopped carve says so.
       carve !== null ? h(CarveLabel, { carve, simple: !failed }) : null,
     ),
