@@ -4,7 +4,7 @@ import { check, tables } from '../account-data.mjs';
 export function requireOk(value) {
   if (!value) throw Error('Restore check failed');
 }
-export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+export const sha = bytes => createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 export const fileKey = f => 'u/' + f.user_id + '/' + f.sha256 + '-' + f.token;
 export function verifyBytes(file, bytes) {
   requireOk(bytes.byteLength === file.bytes && sha(bytes) === file.sha256);
