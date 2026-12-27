@@ -141,6 +141,9 @@ describe('createCarveClient', () => {
     expect(client.progress).toMatchObject({ session: 2, through: 50, done: true });
   });
 
+});
+
+describe('createCarveClient scheduling and failures', () => {
   it('coalesces targets: at most one seek per interval, the latest wins', () => {
     const posted: ToCarveWorker[] = [];
     let t = 0;

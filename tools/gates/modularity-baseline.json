@@ -354,9 +354,6 @@
       "max-params $/FunctionDeclaration:fitOrbit#1": 5,
       "max-params $/FunctionDeclaration:zoomToward#1": 6
     },
-    "packages/gcode-view/src/carve/client.ts": {
-      "max-lines-per-function $/FunctionDeclaration:createCarveClient#1": 109
-    },
     "packages/gcode-view/src/carve/heightmap.ts": {
       "max-params $/FunctionDeclaration:cellSizeFor#1": 5
     },
@@ -381,9 +378,6 @@
     },
     "packages/gcode-view/test/carveSweep.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('sweepSegment')[1]#1": 100
-    },
-    "packages/gcode-view/test/carveWorker.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('createCarveClient')[1]#1": 108
     },
     "packages/gcode-view/test/framing.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('zoomToward (C19)')[1]#1/ArrowFunctionExpression:it('keeps the point under the cursor where it was (property)')[1]#1/ArrowFunctionExpression:fc.property()[3]#1/ArrowFunctionExpression:[0, 1, 2].map()[0]#1": 4
