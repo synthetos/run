@@ -108,10 +108,7 @@ function stripDialog({ actions, panel }: { readonly actions: LiveActions | null;
       role: 'presentation',
       // In the strip the dialog would be cut to the strip's height: it covers the page below the strip instead,
       // never the stop controls (SAFETY §4.1 UI rules).
-      setup: (el: HTMLElement | null) => {
-        const bottom = el?.closest('.statebar')?.getBoundingClientRect().bottom;
-        if (el !== null && bottom !== undefined) el.style.setProperty('--strip-bottom', `${Math.round(bottom)}px`);
-      },
+      setup: belowStrip,
     },
     h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'c1-title' }, h('div', { class: 'dialog-head' }, h('h2', { id: 'c1-title' }, 'Before you connect')), panel)
   );

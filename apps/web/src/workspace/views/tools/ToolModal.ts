@@ -39,6 +39,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
   useLayoutEffect(() => {
     belowStrip(root.current);
     root.current?.querySelector<HTMLElement>(readOnly ? '#tool-tab-shape' : '[data-tool-field="number"]')?.focus();
+    return () => belowStrip(null);
   }, []);
   const save = (): void => {
     if (cuttingPending) { setTab('cutting'); return; }

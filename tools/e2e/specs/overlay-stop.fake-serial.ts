@@ -2,7 +2,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { machineWorker, request } from './machineWorker.ts';
-import { PORT } from './jobFlow.ts';
+import { PORT, open as openJob, start, session, zigzag } from './jobFlow.ts';
 import { connect } from './wizardPage.ts';
 
 async function pending(page: Page) {
@@ -137,9 +137,10 @@ async function openOverlay(page: Page, worker: Worker, which: string) {
     await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
     return page.locator('.confirm-modal:has([data-safety="C16"])');
   }
-  await page.locator('[data-tab="jog"]').click();
-  await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^100$/ }).click();
-  await page.getByRole('button', { name: 'X+', exact: true }).click();
+  await expect.poll(async () => (await session(worker)).reports.phase).toBe('done');
+  await openJob(page, zigzag(60));
+  await start(page);
+  await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
   await page.locator('[data-region="rail"] [data-view="library"]').click();
   await page.locator('#library-tab-tools').click();
   await page.locator('[data-action="add-tool"]').click();
@@ -155,7 +156,10 @@ for (const which of ['banner', 'ConfirmCard', 'tool editor']) {
     const strip = page.locator('.statebar');
     const edge = () => strip.evaluate(el => el.getBoundingClientRect().bottom);
     const original = await edge();
+    const warning = page.locator('[data-region="safety-bar"]');
+    const barHeight = (await warning.boundingBox())!.height;
     await page.setViewportSize({ width: 390, height: 844 });
+    expect((await warning.boundingBox())!.height).toBeGreaterThan(barHeight);
     await expect.poll(edge).toBeGreaterThan(original);
     for (const action of ['Pause', 'Stop job']) {
       await expect(overlay).toBeVisible();
