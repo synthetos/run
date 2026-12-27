@@ -141,3 +141,11 @@ describe('the renderer kind and the light chip', () => {
     expect(lightText({ light: 'slow', scale: 0.5, costMs: 80 })).toBe('Light preview: 3D drawing is slow on this computer');
   });
 });
+
+it('a disposed budget ignores a new redraw request', () => {
+  const clock = fakeClock();
+  const budget = new FrameBudget(clock, { software: false });
+  budget.dispose();
+  budget.requestFrame(() => { throw new Error('draw after dispose'); });
+  expect(clock.frames).toHaveLength(0);
+});
