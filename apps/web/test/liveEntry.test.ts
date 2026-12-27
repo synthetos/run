@@ -80,7 +80,9 @@ describe('advisory gate (H27, T-S31, T-S75)', () => {
     const revoked = memoryDeviceSafety({ [ADVISORY_CACHE_KEY]: { file: await s.advisory([{ sha: SHA, reason: 'r' }]), fetchedAt: DAY1.getTime() } });
     expect(await checkAdvisory(advisoryDeps({ fetchAdvisory: offline, store: revoked }))).toMatchObject({ ok: false, reason: 'revoked' });
   });
+});
 
+describe('Live advisory polling', () => {
   it('T-S75: a revocation while LIVE (15-minute poll) denies Arm/Start and jog, never Pause, Stop or Disconnect, and sends the worker nothing', async () => {
     const s = await signer();
     let body: unknown = await s.advisory();
@@ -240,7 +242,9 @@ describe('LiveEntry', () => {
     expect(t.calls).toEqual(['unlockAlarm', 'auth', 'advisory', 'choosePort', 'leaveFullscreen', 'auth', `open:${PORT.usbVendorId}`, 'onLive']);
     expect(t.store.data.get(LIVE_MARKER_KEY)).toEqual({ since: DAY1.toISOString() });
   });
+});
 
+describe('LiveEntry: reconnect and chooser cancellation', () => {
   it('after the first acceptance reconnect checks identity, then offers Choose port with no repeated checklist', async () => {
     const store = memoryDeviceSafety();
     let now = DAY1;
@@ -308,7 +312,9 @@ describe('LiveEntry', () => {
       if (outcome === 'refused') expect(t.entry.state).toMatchObject({ step: 'refused', refusal: { kind: 'open-failed' } });
     }
   });
+});
 
+describe('LiveEntry: identity loss', () => {
   it('mid-session loss of the identity changes nothing in the machine path: no worker call, stops still allowed, only new G requests refused', async () => {
     const t = harness();
     await t.entry.begin();
