@@ -13,7 +13,7 @@ export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved'
 export const librarySyncActions = { dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
   const v = librarySyncView.value;
-  if (v.mode === 'local') return saved ? 'Saved in this browser' : 'This browser blocks storage. Allow storage for this site and try again.';
+  if (v.mode === 'local') return saved ? 'Saved in this browser' : 'Not saved. Keep this tab open. Free up space or allow storage, then save again.';
   if (v.status === 'quota') return 'Not saved to your account. Free up space and try again.';
   if (v.status === 'refused') return 'Upload failed. Check the project files and try again.';
   if (v.browserOnly && v.status === 'saved') return 'Saved in this browser';

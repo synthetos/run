@@ -2,7 +2,7 @@ import { entryName, MAX_ARCHIVE, MAX_ENTRIES, MAX_NAME } from './paths.ts';
 import { LIMITS } from '../limits.ts';
 
 export interface ZipHeader { name: string; size: number; crc: number; offset: number; flags: number }
-const invalid = (): never => { throw new Error('This file is not a supported project zip.'); };
+const invalid = (): never => { throw new Error('Run could not read this ZIP. Choose a ZIP saved with Download project in Run.'); };
 export async function view(blob: Blob, at: number, size: number): Promise<DataView> {
   if (at < 0 || size < 0 || at + size > blob.size) return invalid();
   return new DataView(await blob.slice(at, at + size).arrayBuffer());

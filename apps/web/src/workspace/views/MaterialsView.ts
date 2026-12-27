@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { librarySavedLine } from '../cloud/SyncNotice.ts';
 import { Icon } from '../icons.ts';
 import { MATERIAL_FAMILIES } from '@synthetos/library';
-import { allMaterials, createMaterial, FAMILIES, materialView, myMaterialCount, myMaterialStore, NOT_OFFERED, updateMaterial, type MaterialView } from '../library.ts';
+import { allMaterials, createMaterial, FAMILIES, materialView, myMaterialCount, myMaterialStore, ownMaterialStore, NOT_OFFERED, updateMaterial, type MaterialView } from '../library.ts';
 import { MaterialForm } from './MaterialForm.ts';
 import { MaterialFlags, MaterialInspector, swatch } from './MaterialInspector.ts';
 
@@ -76,7 +76,7 @@ export function MaterialsView(): ComponentChild {
               ['mine', `Mine (${myMaterialCount.value})`],
             ] as const
           ).map(([id, label]) => h('button', { type: 'button', key: id, class: `chip${filter === id ? ' selected' : ''}`, 'aria-pressed': filter === id ? 'true' : 'false', onClick: () => setFilter(id) }, label)),
-          h('span', { class: 'sync-line' }, librarySavedLine(myMaterialStore.saved.value)),
+          h('span', { class: 'sync-line', role: 'status' }, librarySavedLine(myMaterialStore.saved.value && ownMaterialStore.saved.value)),
         ),
         shown.length === 0
           ? h('div', { class: 'pad' },
