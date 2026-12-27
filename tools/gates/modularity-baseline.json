@@ -825,9 +825,6 @@
     "tools/backups/worker-config.mjs": {
       "complexity $/FunctionDeclaration:workerConfig#1": 16
     },
-    "tools/e2e/specs/tool-library.e2e.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:test()[1]#3": 120
-    },
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
     },
