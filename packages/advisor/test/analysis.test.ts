@@ -224,3 +224,14 @@ it.each([
   expect(r.coverage).toEqual({ events: 2, supported, reasons });
   expect(r.knownFeedSeconds).toBe(reasons.length ? 1 : 1.5);
 });
+
+it.each([
+  [4, 1, 2],
+  [5, 2, 1],
+] as const)('groups repeated pocket headings by tool %i', (lastTool, pockets, spans) => {
+  const t = tape([cut(1, [10, 0, 0], 600, { tool: 4 }), cut(3, [0, 2, 0], 300, { tool: 4 }), cut(7, [5, 0, 0], 600, { tool: lastTool })]);
+  const { operations } = analyzeProgram(t, { headings: [{ line: 7, name: 'Pocket' }, { line: 1, name: 'Pocket' }, { line: 3, name: 'Finish' }] });
+  expect(operations.filter(op => op.name === 'Pocket')).toHaveLength(pockets);
+  expect(operations[0]?.spans).toHaveLength(spans);
+  expect(operations[0]?.regimes[0]?.moves).toBe(spans);
+});
