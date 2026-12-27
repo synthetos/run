@@ -203,10 +203,6 @@
     "apps/web/src/workspace/probe/probeCopy.ts": {
       "complexity $/FunctionDeclaration:outcomeCopy#1": 17
     },
-    "apps/web/src/workspace/reportsNotice.ts": {
-      "complexity $/FunctionDeclaration:reportsNotes#1": 20,
-      "complexity $/FunctionDeclaration:reportsNotice#1": 21
-    },
     "apps/web/src/workspace/resumeAction.ts": {
       "complexity $/FunctionDeclaration:resumeAction#1": 18
     },
