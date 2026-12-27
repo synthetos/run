@@ -27,6 +27,16 @@ function materialFork(material: Material): LibraryFork | null {
   const edits = Object.fromEntries(Object.entries(material).filter(([key, value]) => !['id', 'version', 'forkOf'].includes(key) && canonical(value) !== canonical(parent[key as keyof Material])));
   return { kind: 'material', id: material.id, version: material.version, forkOf: material.forkOf, edits };
 }
+// For tied first revisions match the account list's ORDER BY id. Accepting
+// a save moves that record to the end of the cache. Pending rows have no
+// creation time yet and keep their queue order.
+function creationOrder(a: LibraryRecord, b: LibraryRecord): number {
+  if (a.createdAt === undefined) return b.createdAt === undefined ? 0 : 1;
+  if (b.createdAt === undefined) return -1;
+  if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 export function fromRecords(name: string, records: readonly LibraryRecord[], local: unknown = []): unknown {
   if (name === 'machines') {
     const machines = records.filter(r => r.kind === 'machine').map(r => r.content as MachineProfile);
@@ -37,9 +47,9 @@ export function fromRecords(name: string, records: readonly LibraryRecord[], loc
   if (name === 'materials.own.v1') return materials.filter(material => materialFork(material) === null);
   // Store SKU stays browser-only; a later slice can carry it once the record schema allows it.
   // Revisions count edits per record. Only the first revision time orders
-  // different records. Keep input order for equal or unavailable timestamps.
+  // different records.
   const ordered = records.filter(r => r.kind === 'tool' && !r.archived)
-    .sort((a, b) => (a.createdAt ?? Infinity) - (b.createdAt ?? Infinity))
+    .sort(creationOrder)
     .map(r => r.content as Tool);
   const starters = SEED_TOOLS.filter(e => !records.some(r => r.kind === 'tool' && r.id === e.tool.id));
   const entries = ordered.map(tool => ({ tool, number: tool.firmwareSlot?.t ?? 0, store: null }));
