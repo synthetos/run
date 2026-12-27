@@ -122,7 +122,7 @@ describe('virtualised list', () => {
     const data = { bytes: full.bytes, spans: full.spans, verdicts: full.verdicts };
     const win = listWindow({ count: full.fileLines, rowHeight: 22, scrollTop: 0, viewportHeight: 330 });
     const worst = worstByLine([{ line: 5, n: null, severity: 'block', rule: 'x', message: 'refused', source: 'sanitizer' }]);
-    const rows = listRows(data, win, 2, worst).map((r) => root(r));
+    const rows = listRows(data, win, 2, { worst }).map((r) => root(r));
     expect(rows.map((r) => r.props['data-line'])).toEqual([1, 2, 3, 4, 5, 6]);
     expect(text(one(rows[1] as El, (e) => e.tag === 'code'))).toBe('G0 X10 Y10');
     expect(rows.map((r) => r.props['data-highlight'])).toEqual(['true', 'true', undefined, undefined, undefined, undefined]);
