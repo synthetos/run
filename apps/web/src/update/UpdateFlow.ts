@@ -12,6 +12,11 @@ import type { ReleaseImage } from '../workspace/model.ts';
 import { backupBlocked } from '../live/backup.ts';
 import { initialUpdateState, type UpdateController } from './controller.ts';
 
+function browserAdvice(failure: string | null): ComponentChild {
+  if (failure !== null) return null;
+  return h('section', { class: 'update-card', 'data-step': 'unsupported' }, h('h2', null, 'Use Chrome or Edge on a desktop computer'), h('p', null, 'This browser cannot connect to a USB serial board. Open this page in Chrome or Edge.'));
+}
+
 export function UpdateFlow({ controller, supported, failure }: { readonly controller: UpdateController | null; readonly supported: boolean; readonly failure: string | null }): ComponentChild {
   const state = controller?.state.value ?? initialUpdateState();
   const [image, setImage] = useState<ReleaseImage | null>(null);
@@ -46,7 +51,7 @@ export function UpdateFlow({ controller, supported, failure }: { readonly contro
   }, [done]);
   return h('div', { class: 'update-flow', 'data-region': 'open-update' },
     failure || state.error ? h('p', { role: 'alert', class: 'update-error' }, failure ?? state.error) : null,
-    !supported ? h('section', { class: 'update-card', 'data-step': 'unsupported' }, h('h2', null, 'Use Chrome or Edge on a desktop computer'), h('p', null, 'This browser cannot connect to a USB serial board. Open this page in Chrome or Edge.')) : null,
+    !supported ? browserAdvice(failure) : null,
     supported && !connected && !flash ? h('section', { class: 'update-card', 'data-step': 'connect' },
       h('h2', null, '1. Connect your board'),
       h('p', null, 'Run will identify your TinyG, save a backup here, install a GitHub release and restore your settings. It will not move the machine.'),

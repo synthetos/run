@@ -80,5 +80,7 @@ it('terminates the worker and explains how to recover when local backup storage 
   await vi.waitFor(() => expect(boot.terminate).toHaveBeenCalledOnce());
   const html = renderToString(boot.render.mock.calls.at(-1)![0]);
   expect(html).toContain('Allow this site to store data, then reload.');
+  expect(html).not.toContain('Use Chrome or Edge');
+  expect(html).not.toContain('data-step="unsupported"');
   expect(html).not.toContain('data-action="update-connect"');
 });
