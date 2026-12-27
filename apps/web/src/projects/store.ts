@@ -25,6 +25,7 @@ import {
   type ProjectSetup,
   type RecordRef,
 } from '@synthetos/library';
+import { DescriptionError } from './descriptionError.ts';
 import { signal } from '@preact/signals';
 import { safeExternalLink } from '../workspace/library.ts';
 import { putProjectBlob, readStoredBlob, type ProjectRecordStore } from './blobStore.ts';
@@ -164,9 +165,14 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  describe(id: string, description: string): Promise<Project> {
+  describe(id: string, description: string, original?: string): Promise<Project> {
     return this.#serial(async () => {
-      return this.#save({ ...this.#need(id), description: description.slice(0, 20_000) });
+      const project = this.#need(id);
+      if (description.length > 20_000) throw new DescriptionError('Shorten the description to 20,000 characters or fewer.');
+      if (original !== undefined && project.description !== original) {
+        throw new DescriptionError('The description changed. Copy your draft, then cancel and reopen the editor.');
+      }
+      return this.#save({ ...project, description });
     });
   }
 
