@@ -100,6 +100,7 @@ function machineCards(list: readonly MachineTemplate[], mine: readonly MachinePr
                   machineStore.set([...mine, copy]);
                   selectedMachineStore.set(copy.id);
                   setTab('mine');
+                  document.getElementById('mach-tab-mine')?.focus();
                 },
               },
               'Make a copy',

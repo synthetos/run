@@ -50,12 +50,18 @@ export function UsageMeter({ used }: { readonly used: number }): ComponentChild 
 export function Dropzone({ project, onResult }: { readonly project: Project; readonly onResult: (added: readonly string[], refused: readonly string[]) => void }): ComponentChild {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const add = (files: readonly File[]): void => {
+  const add = (files: readonly File[], picker?: HTMLInputElement): void => {
     if (files.length === 0) return;
     setBusy(true);
     void act((s) => s.add(project.id, files))
       .then((r) => onResult(r.added, r.refused), (e: unknown) => onResult([], [e instanceof Error ? e.message : String(e)]))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setBusy(false);
+        // Disabling the picker moves focus to the body. Never take it back from another control.
+        if (picker) requestAnimationFrame(() => {
+          if (picker.isConnected && document.activeElement === document.body) picker.focus();
+        });
+      });
   };
   return h(
     'div',
@@ -85,7 +91,7 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
         'data-project': 'file-input',
         onChange: (e: Event) => {
           const input = e.currentTarget as HTMLInputElement;
-          add([...(input.files ?? [])]);
+          add([...(input.files ?? [])], input === input.ownerDocument?.activeElement ? input : undefined);
           input.value = '';
         },
       }),
