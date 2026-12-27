@@ -1,3 +1,7 @@
+import { hostAccess } from './hostAccess.ts';
+import { update } from './hostFlash.ts';
+import { openReply, missingPort, denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
+export { denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
 import type { SessionExecutor } from '@synthetos/machine';
 import type { HostRole } from './hostRole.ts';
 /**
@@ -37,25 +41,15 @@ import { browserBootloaderMarks, memoryBootloaderMarks, type BootloaderMarks } f
 import { boundedMarks } from './boundedMarks.ts';
 import { droView, lagThresholds, liveControlPlatform, type PortSelector, type Transport, type PlatformInfo, type SessionClock, type TransportSource } from '@synthetos/machine';
 import { PHASE_1_RELEASE, type Release } from '@synthetos/safety';
-import { belowMinimum, type FirmwareReleases } from '@synthetos/protocol';
-import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type ApprovalOutcome, type TrustedBuild } from './approval.ts';
-import { flashAttachment } from './transcriptRpc.ts';
+import type { FirmwareReleases } from '@synthetos/protocol';
+import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type WorkerApproval, type TrustedBuild } from './approval.ts';
 import { FlashService, type FlashBackupsMessage } from './flashService.ts';
-import { RPC_VERSION, refusal, type FlashBackupsPost, type MachineReply, type SnapshotMessage } from './rpc.ts';
+import { RPC_VERSION, refusal, type FlashBackupsPost, type MachineReply, type MachineRequest } from './rpc.ts';
 
-/** Snapshots are posted at most 20 times per second (OLD-TP §4.2). */
-export const SNAPSHOT_INTERVAL_MS = 50;
-
-/** Where a subscriber's snapshots go (a MessagePort in the worker). */
-export interface SnapshotPort {
-  postMessage(message: SnapshotMessage): void;
-}
-
-import { flashCommand } from './hostFlash.ts';
 import { realClock, workerPlatform } from './hostPlatform.ts';
-import { denied, workerState } from './hostReplies.ts';
+import { flashAttachment } from './transcriptRpc.ts';
 
-export { realClock, workerPlatform, denied, workerState };
+export { realClock, workerPlatform };
 
 interface PreparedPort {
   readonly id: number;
@@ -65,17 +59,9 @@ interface PreparedPort {
 }
 const PREPARATION_MS = 15_000;
 
-/** The signed approved-builds file the worker verifies before each connect, and the worker's origin. */
-export interface WorkerApproval {
-  readonly file: unknown;
-  readonly origin: string;
-  /** Tests only: verify with these instead of the compiled-in release keys. */
-  readonly verify?: (file: unknown, origin: string, now: Date) => Promise<ApprovalOutcome>;
-  /** The signed firmware release list, bundled (SAFETY §4.8 as amended 2026-11-03). */
-  readonly releasesFile?: unknown;
-  /** Tests only: the verified release list. */
-  readonly releases?: (now: Date) => Promise<FirmwareReleases | null>;
-}
+export type { WorkerApproval } from './approval.ts';
+
+type OpenRequest = Extract<MachineRequest, { kind: 'open' }>;
 
 export class MachineWorkerCore {
   readonly #source: TransportSource;
@@ -97,6 +83,7 @@ export class MachineWorkerCore {
   flashListener: (() => void) | null = null;
   #releases: FirmwareReleases | null = null;
   readonly #flash: FlashService;
+  readonly #access: ReturnType<typeof hostAccess>;
 
   /** `platform` is the worker's user agent (`workerPlatform`) unless a test passes one. */
   /**
@@ -142,6 +129,7 @@ export class MachineWorkerCore {
         this.#approved = { id: 0, port, transport, expires: clock.now() + PREPARATION_MS };
       },
     });
+    this.#access = hostAccess(role, this.#session, this.#flash, () => this.#releases);
     void this.#loadReleases();
     // Push-driven state (SAFETY §4.2 as amended 2026-11-02): nothing here polls the board. The session reads the
     // full state once at connect, sets the status report list it needs, turns on the heartbeat, and from then on
@@ -163,66 +151,91 @@ export class MachineWorkerCore {
    * Answers one message. Never rejects: every failure is a refusal reply.
    * `port` is the reply port, kept for `subscribe`.
    */
-  async handle(data: unknown, port?: SnapshotPort): Promise<MachineReply> {
-    const request = this.#role.parse(data);
-    if (request === null) return refusal('invalid', 'invalid-request', this.#role.invalidReason);
-    const extra = this.#role.extra(request, this.#session, (kind) => this.#locked(kind));
-    if (extra !== null) return extra;
+  handle(data: unknown, port?: SnapshotPort): Promise<MachineReply> {
+    try {
+      const request = this.#role.parse(data);
+      if (request === null) return Promise.resolve(refusal('invalid', 'invalid-request', this.#role.invalidReason));
+      const extra = this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));
+      if (extra !== null) return Promise.resolve(extra);
+      switch (request.kind) {
+        case 'prepare': return this.#prepare(request.port);
+        case 'open': return this.#open(request);
+        case 'flash': return update(this.#role, this.#flash, this.#session, request.command);
+        default: return this.#sessionRequest(request, port);
+      }
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  async #prepare(port: PortSelector): Promise<MachineReply> {
+    if (this.#opening) return refusal('prepare', 'unavailable', 'A connection is opening.');
+    const platform = liveControlPlatform(this.#platform);
+    if (!platform.allowed) return refusal('prepare', 'platform', platform.reason);
+    if (this.#session.snapshot.base !== 'NOT_CONNECTED') return refusal('prepare', 'unavailable', 'disconnect before choosing another port');
+    const id = ++this.#preparationId;
+    this.#prepared = null;
+    const expires = this.#clock.now() + PREPARATION_MS;
+    try {
+      const transport = await this.#source.request(port);
+      if (transport === null || id !== this.#preparationId || this.#clock.now() >= expires || this.#session.snapshot.base !== 'NOT_CONNECTED') return refusal('prepare', 'unavailable', 'the granted ports changed or the selection expired');
+      this.#prepared = { id, port, transport, expires };
+      return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'prepare', preparation: id });
+    } catch {
+      return refusal('prepare', 'unavailable', 'the granted ports could not be verified');
+    }
+  }
+
+  #openRefusal(request: OpenRequest): MachineReply | null {
+    const reason = this.#role.openReason(request);
+    if (reason !== null) return refusal('open', 'denied', reason);
+    const platform = liveControlPlatform(this.#platform);
+    if (!platform.allowed) return refusal('open', 'platform', platform.reason);
+    if (this.#opening || this.#session.snapshot.base !== 'NOT_CONNECTED') return denied('open', { allowed: false, reason: 'Already connected.', remedy: 'Disconnect first.', citation: 'SAFETY §3, one session per port; proposed H92' });
+    return null;
+  }
+
+  #confirmSelection(request: OpenRequest, prepared: PreparedPort | null): MachineReply | null {
+    if (this.#source.kind === 'serial' || request.preparation !== undefined) {
+      if (prepared === null || request.preparation !== prepared.id || this.#clock.now() >= prepared.expires || JSON.stringify(prepared.port) !== JSON.stringify(request.port)) return refusal('open', 'unavailable', 'no confirmed port selection');
+      this.#prepared = null;
+      this.#approved = prepared;
+    }
+    if (this.#flash.busy) return refusal('open', 'unavailable', 'A firmware update is using the port.');
+    return null;
+  }
+
+  async #open(request: OpenRequest): Promise<MachineReply> {
+    const blocked = this.#openRefusal(request);
+    if (blocked !== null) return blocked;
+    this.#opening = true;
+    const attempt = this.#preparationId;
+    try {
+      const prepared = this.#prepared;
+      const refusalReason = this.#confirmSelection(request, prepared);
+      if (refusalReason !== null) return refusalReason;
+      try {
+        const raw = this.#approved?.transport ?? await this.#source.request(request.port);
+        this.#approved = null;
+        if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
+        if (raw === null) return missingPort(this.#source.kind);
+        const checked = await this.#flash.guardConnect(request.port, raw, request.boardId ?? undefined);
+        if (typeof checked === 'string') return refusal('open', 'unavailable', checked);
+        if (attempt !== this.#preparationId) { await checked.close(); return refusal('open', 'unavailable', 'Connection cancelled.'); }
+        this.#approved = { id: 0, port: request.port, transport: checked, expires: this.#clock.now() + PREPARATION_MS };
+      } catch { return refusal('open', 'unavailable', 'Run could not read the board safety record.'); }
+      this.#trusted = request.trusted ?? [];
+      await this.#loadApprovals();
+      if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
+      if (this.#approved !== null) this.#approved = { ...this.#approved, expires: this.#clock.now() + PREPARATION_MS };
+      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded });
+      if (this.#approved === prepared) this.#approved = null;
+      return openReply(outcome);
+    } finally { this.#opening = false; }
+  }
+
+  async #sessionRequest(request: MachineRequest, port?: SnapshotPort): Promise<MachineReply> {
     switch (request.kind) {
-      case 'prepare': {
-        if (this.#opening) return refusal('prepare', 'unavailable', 'A connection is opening.');
-        const platform = liveControlPlatform(this.#platform);
-        if (!platform.allowed) return refusal('prepare', 'platform', platform.reason);
-        if (this.#session.snapshot.base !== 'NOT_CONNECTED') return refusal('prepare', 'unavailable', 'disconnect before choosing another port');
-        const id = ++this.#preparationId;
-        this.#prepared = null;
-        const expires = this.#clock.now() + PREPARATION_MS;
-        try {
-          const transport = await this.#source.request(request.port);
-          if (transport === null || id !== this.#preparationId || this.#clock.now() >= expires || this.#session.snapshot.base !== 'NOT_CONNECTED') return refusal('prepare', 'unavailable', 'the granted ports changed or the selection expired');
-          this.#prepared = { id, port: request.port, transport, expires };
-          return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'prepare', preparation: id });
-        } catch {
-          return refusal('prepare', 'unavailable', 'the granted ports could not be verified');
-        }
-      }
-      case 'open': {
-        const reason = this.#role.openReason(request);
-        if (reason !== null) return refusal('open', 'denied', reason);
-        const platform = liveControlPlatform(this.#platform);
-        if (!platform.allowed) return refusal('open', 'platform', platform.reason);
-        if (this.#opening || this.#session.snapshot.base !== 'NOT_CONNECTED') return denied('open', { allowed: false, reason: 'Already connected.', remedy: 'Disconnect first.', citation: 'SAFETY §3, one session per port; proposed H92' });
-        this.#opening = true;
-        const attempt = this.#preparationId;
-        try {
-          const prepared = this.#prepared;
-          if (this.#source.kind === 'serial' || request.preparation !== undefined) {
-            if (prepared === null || request.preparation !== prepared.id || this.#clock.now() >= prepared.expires || JSON.stringify(prepared.port) !== JSON.stringify(request.port)) return refusal('open', 'unavailable', 'no confirmed port selection');
-            this.#prepared = null;
-            this.#approved = prepared;
-          }
-          if (this.#flash.busy) return refusal('open', 'unavailable', 'A firmware update is using the port.');
-          try {
-            const raw = this.#approved?.transport ?? await this.#source.request(request.port);
-            this.#approved = null;
-            if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
-            if (raw === null) return refusal('open', 'unavailable', this.#source.kind === 'none' ? 'this build cannot connect to a controller' : 'no port was chosen');
-            const checked = await this.#flash.guardConnect(request.port, raw, request.boardId ?? undefined);
-            if (typeof checked === 'string') return refusal('open', 'unavailable', checked);
-            if (attempt !== this.#preparationId) { await checked.close(); return refusal('open', 'unavailable', 'Connection cancelled.'); }
-            this.#approved = { id: 0, port: request.port, transport: checked, expires: this.#clock.now() + PREPARATION_MS };
-          } catch { return refusal('open', 'unavailable', 'Run could not read the board safety record.'); }
-          this.#trusted = request.trusted ?? [];
-          await this.#loadApprovals();
-          if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
-          if (this.#approved !== null) this.#approved = { ...this.#approved, expires: this.#clock.now() + PREPARATION_MS };
-          const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded });
-          if (this.#approved === prepared) this.#approved = null;
-          if (outcome.ok) return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'open', info: outcome.info });
-          if (outcome.code === 'denied') return denied('open', outcome.decision);
-          return refusal('open', outcome.code, outcome.reason);
-        } finally { this.#opening = false; }
-      }
       case 'close':
         return this.#close();
       case 'intent': {
@@ -233,21 +246,7 @@ export class MachineWorkerCore {
         const decision = this.#session.read(request.tokens);
         return decision.allowed ? Object.freeze({ v: RPC_VERSION, ok: true, kind: 'read' }) : denied('read', decision);
       }
-      case 'settingWrite': {
-        const reason = this.#role.settingReason(this.#flash, this.#session);
-        if (reason !== null) return refusal('settingWrite', 'denied', reason);
-        const locked = this.#locked('setting', { key: request.key, value: request.value });
-        if (locked !== null) return locked;
-        const decision = this.#session.writeSetting(request.key, request.value);
-        if (!decision.allowed) return denied('settingWrite', decision);
-        return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'settingWrite', id: this.#session.snapshot.settingWrite?.id ?? 0 });
-      }
-      case 'flash': {
-        const reason = this.#role.flashReason(request.command);
-        if (reason !== null) return refusal('flash', 'denied', reason);
-        const reply = await flashCommand(this.#flash, this.#session, request.command);
-        return reply.ok ? Object.freeze({ v: RPC_VERSION, ok: true, kind: 'flash' }) : refusal('flash', 'denied', reply.message);
-      }
+      case 'settingWrite': return this.#access.writeSetting(request);
       case 'drift':
         if (request.resolved === true) this.#session.resolveDrift(request.epoch);
         else this.#session.reportDrift(request.epoch);
@@ -316,22 +315,6 @@ export class MachineWorkerCore {
     return releases;
   }
 
-  /** The old-firmware gate: a board below the signed list's minimum build for its hardware (WORKSPACE_FEATURES). */
-  #oldFirmware(): { fb: number; minimumFb: number } | null {
-    const id = this.#session.snapshot.identity;
-    if (id === null || typeof id.fb !== 'number' || typeof id.hv !== 'number') return null;
-    const gate = belowMinimum(this.#releases, id.hv, id.fb);
-    return gate.below && gate.minimumFb !== null ? { fb: id.fb, minimumFb: gate.minimumFb } : null;
-  }
-
-  /** A refusal when the post-flash lock or the old-firmware gate holds this request back, else null. */
-  #locked(kind: 'motion' | 'job' | 'setting', setting?: { readonly key: string; readonly value: number }): MachineReply | null {
-    const old = this.#oldFirmware();
-    if (old !== null) return refusal(kind === 'setting' ? 'settingWrite' : kind, 'denied', `This board runs firmware ${old.fb.toFixed(2)}, older than the minimum ${old.minimumFb.toFixed(2)} for its hardware. Update it first: jobs, jogging and settings changes stay locked until then.`);
-    const why = this.#flash.lockReason(kind, setting);
-    return why === null ? null : refusal(kind === 'setting' ? 'settingWrite' : kind, 'denied', why);
-  }
-
   #postBackups(backups: FlashBackupsMessage): void {
     try {
       // The same reply port as the snapshots; the page tells the two apart by `kind`.
@@ -386,7 +369,7 @@ export class MachineWorkerCore {
           flasher: this.#release.flash === true,
           flash: this.#flash.view,
           postFlash: this.#flash.postFlash,
-          oldFirmware: snapshot.base === 'NOT_CONNECTED' ? null : this.#oldFirmware(),
+          oldFirmware: snapshot.base === 'NOT_CONNECTED' ? null : this.#access.oldFirmware(),
           simulated: this.#source.kind === 'fake',
         }),
       );
