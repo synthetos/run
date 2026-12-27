@@ -367,9 +367,6 @@
     "packages/gcode-view/src/pick.ts": {
       "max-params $/FunctionDeclaration:rayThrough#1": 5
     },
-    "packages/gcode-view/src/svg.ts": {
-      "complexity $/FunctionDeclaration:svgPaths#1": 25
-    },
     "packages/gcode-view/test/camera.test.ts": {
       "max-params $/ArrowFunctionExpression:describe('orbit camera')[1]#1/ArrowFunctionExpression:it('fitting a box puts its centre at the middle of the view and every corner inside it (property)')[1]#1/ArrowFunctionExpression:fc.property()[5]#1": 5
     },
