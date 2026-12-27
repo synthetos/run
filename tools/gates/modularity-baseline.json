@@ -263,9 +263,6 @@
     "packages/advisor/src/engine.ts": {
       "max-classes-per-file $file": 3
     },
-    "packages/advisor/src/envelope.ts": {
-      "complexity $/FunctionDeclaration:decideOverride#1": 37
-    },
     "packages/advisor/src/live.ts": {
       "complexity $/FunctionDeclaration:estimateLiveChipload#1": 20
     },

@@ -234,6 +234,18 @@ export function decideOverride(input: EnvelopeInput, proposal: OverrideProposal)
   if (!finite(now) || !validState(state, now)) return reset('invalid-state', now);
   const current = state.scale;
 
+  const problem = programmedProblem(programmed, limits, current);
+  if (problem !== null) return problem;
+  const minScale = limits.spindleMinRpm / programmed.rpm;
+  if (current < minScale - EPSILON) return reset('invalid-state', now);
+  const ratios = proposedRatios(proposal, programmed);
+  if (ratios === null) return refuse(current, 'invalid-proposal', 'A proposal is a positive scale, feed or spindle speed.');
+
+  const { target, clampedBy } = boundedTarget(ratios, minScale);
+  return stepDecision({ programmed, limits, state, now, cutStartedAt: input.cutStartedAt }, target, minScale, clampedBy);
+}
+
+function programmedProblem(programmed: Programmed, limits: EnvelopeLimits, current: number): EnvelopeDecision | null {
   // 2. Refusals.
   if (typeof programmed !== 'object' || programmed === null || !finitePositive(programmed.feed) || !finitePositive(programmed.rpm)) {
     return refuse(current, 'invalid-programmed', 'The programmed feed and spindle speed must be positive numbers.');
@@ -249,11 +261,10 @@ export function decideOverride(input: EnvelopeInput, proposal: OverrideProposal)
   if (limits.axisMaxFeed !== undefined && programmed.feed > limits.axisMaxFeed) {
     return refuse(current, 'programmed-feed-above-axis-max', `F${programmed.feed} is above the ${limits.axisMaxFeed} mm/min axis maximum: fix the program.`);
   }
-  const minScale = limits.spindleMinRpm / programmed.rpm;
-  if (current < minScale - EPSILON) return reset('invalid-state', now);
-  const ratios = proposedRatios(proposal, programmed);
-  if (ratios === null) return refuse(current, 'invalid-proposal', 'A proposal is a positive scale, feed or spindle speed.');
+  return null;
+}
 
+function boundedTarget(ratios: number[], minScale: number) {
   // 3-5. One scale, never above programmed, never below the spindle minimum.
   const clampedBy: Clamp[] = [];
   let target = Math.min(...ratios);
@@ -266,6 +277,14 @@ export function decideOverride(input: EnvelopeInput, proposal: OverrideProposal)
     target = minScale;
     clampedBy.push('spindle-minimum');
   }
+  return { target, clampedBy };
+}
+
+type StepInput = Pick<EnvelopeInput, 'programmed' | 'limits' | 'state' | 'now'> & { readonly cutStartedAt: number | undefined };
+
+function stepDecision(input: StepInput, target: number, minScale: number, clampedBy: Clamp[]): EnvelopeDecision {
+  const { state, now } = input;
+  const current = state.scale;
   /** A hold reports whether the scale in effect is already at the spindle minimum. */
   const currentAtMinimum = current <= minScale + EPSILON;
 
@@ -289,6 +308,14 @@ export function decideOverride(input: EnvelopeInput, proposal: OverrideProposal)
   if (state.changedAt !== null && now - state.changedAt < ENVELOPE.periodMs) {
     return hold(current, 'rate-limited', currentAtMinimum, 'At most one change every 2 s.');
   }
+  return applyStep(input, target, minScale, clampedBy);
+}
+
+function applyStep(input: StepInput, target: number, minScale: number, clampedBy: Clamp[]): EnvelopeDecision {
+  const { programmed, limits, state, now } = input;
+  const current = state.scale;
+  const delta = target - current;
+  const magnitude = Math.abs(delta);
   let step = delta;
   if (magnitude > ENVELOPE.maxStep) {
     step = Math.sign(delta) * ENVELOPE.maxStep;
