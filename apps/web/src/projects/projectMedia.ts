@@ -40,7 +40,7 @@ export function UsageMeter({ used }: { readonly used: number }): ComponentChild 
   return h(
     'div',
     { class: 'usage', 'data-project': 'usage' },
-    h('span', null, `${formatBytes(used)} of ${formatBytes(LIMITS.project)} used in this project`),
+    h('span', null, `${formatBytes(used)} of ${formatBytes(LIMITS.project)} used`),
     h('div', { class: 'usage-bar', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': LIMITS.project, 'aria-valuenow': used, 'aria-label': 'Project storage used', 'data-level': share > 0.85 ? 'high' : 'ok' }, h('span', { style: { width: `${(share * 100).toFixed(1)}%` } })),
   );
 }
@@ -207,7 +207,7 @@ function FileNote({ project, file }: { project: Project; file: ProjectFile }): C
         type: 'text',
         value: note,
         maxLength: 500,
-        placeholder: 'Add a note: what it is, which version',
+        placeholder: 'Add a note or version number',
         'aria-label': `Note for ${file.name}`,
         'data-project': 'file-note',
         onInput: (e: Event) => setNote((e.currentTarget as HTMLInputElement).value),
