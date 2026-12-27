@@ -1270,9 +1270,6 @@
     "workers/run/src/authCallback.ts": {
       "max-params $/FunctionDeclaration:acceptable#1": 5
     },
-    "workers/run/src/catalogData.ts": {
-      "max-lines $file": 2870
-    },
     "workers/run/src/routes.ts": {
       "complexity $/FunctionDeclaration:route#1": 22
     },
