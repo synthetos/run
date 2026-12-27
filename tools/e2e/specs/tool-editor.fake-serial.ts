@@ -39,6 +39,8 @@ for (const [width, height] of [[1280, 720], [1280, 800], [390, 844]] as const) {
         await inside(pane.locator('[data-action="cutting-row-apply"]'), pane);
         await inside(pane.locator('[data-action="cutting-row-cancel"]'), pane);
       }
+      const shots = process.env['RUN_SCREENSHOTS_DIR'];
+      if (shots) await page.screenshot({ path: `${shots}/editor-${width}-${height}-${id}.png`, animations: 'disabled' });
       await inside(actions, modal);
       await inside(actions.locator('[data-action="cancel-tool"]'), actions);
       await inside(actions.locator('[data-action="save-tool"]'), actions);
