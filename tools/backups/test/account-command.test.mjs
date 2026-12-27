@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { symlinkSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { main } from '../account/cli.mjs';
@@ -60,7 +61,7 @@ test('only dispatches from main can even produce a plan', async t => {
   const env = fixture(t);
   await assert.rejects(main({ ...env, GITHUB_REF: 'refs/heads/topic' }, 'plan'));
   await assert.rejects(main({ ...env, GITHUB_EVENT_NAME: 'push' }, 'plan'));
-  assert.equal(existsSync(env.GITHUB_STEP_SUMMARY), false);
+  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: DISPATCH (demo).\n'.repeat(2));
   await main(env, 'plan');
   assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /Staging only/);
 });
@@ -90,4 +91,79 @@ test('the exact verified receipt must match before opening staging', async t => 
   assert.equal(services.staging.mock.callCount(), 0);
   await main({ ...env, APPROVED_RECEIPT: receipt }, 'promote', services);
   assert.equal(services.staging.mock.callCount(), 1);
+});
+
+test('the CLI runs through a symlink and fails closed on an invalid dispatch', t => {
+  const env = fixture(t);
+  const link = join(env.RUNNER_TEMP, 'linked-cli.mjs');
+  symlinkSync(fileURLToPath(new URL('../account/cli.mjs', import.meta.url)), link);
+  const run = (mode, values) => spawnSync(process.execPath, [link, mode], { env: values, encoding: 'utf8' });
+  const refused = run('promote', { ...env, GITHUB_REF: 'refs/heads/topic' });
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stdout + refused.stderr, '');
+  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: DISPATCH (demo).\n');
+  assert.equal(run('plan', env).status, 0);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /Staging only/);
+});
+
+function emptyData() {
+  return Object.fromEntries(tables.map(name => [name, []]));
+}
+
+test('exactly one alias, ticket and snapshot match is required before loading', async t => {
+  const env = fixture(t);
+  const [entry] = JSON.parse(env.RESTORE_CATALOG);
+  const load = t.mock.fn(async () => ({ data: emptyData() }));
+  for (const entries of [[entry, entry], [{ ...entry, ticket: 'OPS-2' }],
+    [{ ...entry, alias: 'other' }], [{ ...entry, sql: { key: 'other' } }]]) {
+    await assert.rejects(main({ ...env, RESTORE_CATALOG: JSON.stringify(entries) }, 'preview', { load, isolated: async () => {} }));
+  }
+  assert.equal(load.mock.callCount(), 0);
+  assert.equal(existsSync(env.GITHUB_OUTPUT), false);
+});
+
+test('receipt binds control, selected rows, compressed digest and commit independently', async t => {
+  const env = fixture(t);
+  const [entry] = JSON.parse(env.RESTORE_CATALOG);
+  async function receipt(changes = {}, data = emptyData(), commit = env.GITHUB_SHA) {
+    const run = { ...env, GITHUB_SHA: commit, RESTORE_CATALOG: JSON.stringify([{ ...entry, ...changes }]) };
+    await main(run, 'preview', { load: async () => ({ data }), isolated: async () => {} });
+    return readFileSync(run.GITHUB_OUTPUT, 'utf8').trim().split('\n').at(-1).split('=')[1];
+  }
+  const original = await receipt();
+  assert.equal(await receipt(), original);
+  const changed = emptyData();
+  changed.records.push({ user_id: 'usr_a', id: 'one' });
+  assert.notEqual(await receipt({ control: 'usr_c' }), original);
+  assert.notEqual(await receipt({}, changed), original);
+  assert.notEqual(await receipt({ digest: 'b'.repeat(64) }), original);
+  assert.notEqual(await receipt({}, emptyData(), '9999'), original);
+});
+
+test('failure summaries name only the check and a validated alias', async t => {
+  const fail = () => { throw Error('private-id secret-token'); };
+  for (const [code, patch, deps] of [
+    ['CATALOG', { RESTORE_CATALOG: '[]' }, {}],
+    ['ARCHIVE', {}, { load: fail }],
+    ['PREVIEW', {}, { isolated: fail }],
+    ['RECEIPT', { APPROVED_RECEIPT: 'wrong' }, {}],
+  ]) {
+    const env = { ...fixture(t), ...patch };
+    await assert.rejects(main(env, 'promote', { load: async () => ({ data: emptyData() }), isolated: async () => {}, ...deps }));
+    assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: ' + code + ' (demo).\n');
+  }
+  const env = { ...fixture(t), ALIAS: 'private\n### untrusted' };
+  await assert.rejects(main(env, 'plan'));
+  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: INPUT.\n');
+});
+
+test('a bad snapshot reports the fixed account check without exposing row contents', async t => {
+  const env = fixture(t);
+  const data = emptyData();
+  data.account_storage.push({ user_id: 'private-id' });
+  await assert.rejects(main(env, 'preview', {
+    load: async () => ({ data }),
+    isolated: async (_, run) => run({}),
+  }));
+  assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), 'Restore failed: ACCOUNT (demo).\n');
 });

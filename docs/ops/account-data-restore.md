@@ -56,6 +56,13 @@ are D1 and R2. No Durable Object holds this library.
    `staging/files/u/<user_id>/<sha256>-<token>` objects with unchanged keys.
    Enforce seven-day expiry or earlier removal. Neither job needs access to
    the shared backup bucket. Mirror publication is an external prerequisite.
+   This is a small-account drill. Before dispatch, have the publisher count
+   A's rows in the chosen snapshot inside the protected publication process.
+   Sum rows for A across `account_storage`, `records`, `record_revisions`,
+   `changes` and `files`. Include archived records and all revisions.
+   Use only the aggregate count. The catalog totals cover the whole database.
+   Stop if the count is unknown or exceeds 94. Preview also checks the encoded
+   batch size before writing objects.
 4. Set the environment variable `CLOUDFLARE_ACCOUNT_ID` in both restore
    environments. Give each the bucket-only read secret `STAGING_MIRROR_READ`
    and the secret `RESTORE_CATALOG`. Use the same JSON array in both.
@@ -79,7 +86,9 @@ Use a non-identifying alias matching `^[a-z][a-z0-9-]{0,39}$` (e.g. `drill-a`)
 and a ticket matching `^[A-Z]+-[0-9]{1,10}$` (e.g. `OPS-123`). Enter the
 snapshot's exact UTC minute as `YYYY-MM-DDTHH:MM:00.000Z`. It must be less
 than seven days old and cannot be in the future. Leave promotion off for
-the first drill. Check the plan and commit before approving preview.
+the first drill. In Actions, open **Restore one staging account**,
+select the run and open **Summary**. Read the **plan** job summary before
+approving preview. Check the alias, ticket, snapshot and commit.
 
 The workflow intentionally suppresses stdout and stderr for all three CLI
 steps, including failures. Use the job status and step summaries. Keep SQL,
@@ -127,6 +136,35 @@ against A and B through protected CI before resuming. Never blindly retry,
 delete a prefix or roll back the whole database. Existing rows or objects
 block another promotion. There is no automatic live rollback.
 
+## Failure codes
+
+When the CLI catches a failure and can write the step summary, it reports
+the last checkpoint and a valid alias only. A cancellation or setup failure
+may leave no code. Check the failed job and step before investigating.
+
+| Code | Check |
+| --- | --- |
+| `DISPATCH` | Manual dispatch on main |
+| `INPUT` | Alias, ticket, snapshot time and mode |
+| `CATALOG` | Exactly one matching catalog entry |
+| `ARCHIVE` | Mirror read, archive validation and account selection |
+| `PREVIEW` | Isolated runtime setup |
+| `RECEIPT` | Rebuilt preview matches the approved receipt |
+| `STAGING` | Staging database and bucket setup |
+| `ACCOUNT` | Selected account and distinct control |
+| `SCHEMA` | Database schema and triggers |
+| `BATCH_PLAN` | Column mapping, statement count and encoded size |
+| `TARGET_EMPTY` | Empty destination rows and object prefix |
+| `CONTROL_BEFORE` | Control inventory and initial hashes |
+| `SOURCE_BYTES` | Source file read and hash |
+| `R2_CREATE` | Create-only object write |
+| `R2_READBACK` | Stored file read and hash |
+| `D1_INSERT` | Transactional row insertion |
+| `VERIFY_ACCOUNT` | Restored schema, rows and files |
+| `VERIFY_CONTROL` | Unchanged control account |
+| `DISPOSE` | Runtime cleanup |
+| `OUTPUT` | Receipt output or step summary |
+
 ## Browser recovery
 
 For work that never synced, use the [library and project backups](../help/projects-zip.md)
@@ -137,7 +175,7 @@ These files cannot restore account revision history or pending queues.
 
 From the repository root, install the pinned toolchain and run the synthetic
 account tests. Without the toolchain, `account-preview.test.mjs` skips the
-Miniflare rehearsal. Check the skip count before recording a pass.
+Miniflare rehearsal locally and fails when `CI=true`. Check the skip count before recording a pass.
 The CLI keeps logs silent on purpose to protect private data. Check the exit
 status and the job summary. Never print the catalog or credentials.
 
