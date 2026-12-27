@@ -17,19 +17,19 @@ function Notice({ text, error }: { text: string; error: boolean }): ComponentChi
 export function DownloadProject({ project }: { project: Project }): ComponentChild {
   const action = useZipAction();
   const download = () => action.run(async (store, progress) => {
-    progress('Preparing project zip…');
+    progress('Preparing project ZIP…');
     const blob = await exportProjectZip(store, project.id, { progress, download: projectDownload.open });
     if (!isActiveProjectStore(store)) throw new Error('The account changed; download the project again.');
-    saveZip(blob, project.name); return 'Project zip downloaded.';
+    saveZip(blob, project.name); return 'Project ZIP ready.';
   });
   return h('div', { class: 'project-zip-action' },
-    h('button', { type: 'button', class: 'small', disabled: action.busy, 'data-action': 'project-download', onClick: () => void download() }, action.busy ? 'Preparing zip…' : 'Download project'),
+    h('button', { type: 'button', class: 'small', disabled: action.busy, 'data-action': 'project-download', onClick: () => void download() }, action.busy ? 'Preparing ZIP…' : 'Download project'),
     h(Notice, action));
 }
 export function ImportProject({ onImported, disabled }: { onImported(id: string): void; disabled: boolean }): ComponentChild {
   const input = useRef<HTMLInputElement>(null); const action = useZipAction();
   const load = (file: File) => action.run(async (store, progress) => {
-    progress('Reading project zip…');
+    progress('Reading project ZIP…');
     try {
       if (!file.name.toLowerCase().endsWith('.zip')) throw new Error('Choose a project zip file.');
       const project = await store.importZip(file, { progress });

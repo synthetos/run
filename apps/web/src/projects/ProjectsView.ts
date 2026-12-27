@@ -38,7 +38,7 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
     h(
       'div',
       { class: 'view-head' },
-      h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup, kept together.')),
+      h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup.')),
       h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, librarySavedLine(state.persistent)),
       h('div', { class: 'view-actions' }, h(ImportProject, { onImported: setOpenId, disabled: !state.loaded }), h('button', { type: 'button', class: 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
     ),
@@ -50,7 +50,7 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
         { class: 'project-list-panel', 'aria-label': 'Projects' },
         h('div', { class: 'project-list-head' }, h('strong', null, !state.loaded ? 'Projects' : state.list.length === 0 ? 'No projects' : `${state.list.length} ${state.list.length === 1 ? 'project' : 'projects'}`), h('span', { class: 'fine' }, librarySyncView.value.mode === 'account' ? 'Your projects' : 'In this browser')),
         state.list.length === 0
-          ? h('div', { class: 'project-empty' }, state.loaded ? 'Your projects will appear here.' : 'Loading projects…')
+          ? h('div', { class: 'project-empty' }, state.loaded ? 'Create or import a project.' : 'Loading projects…')
           : h(
               'div',
               { class: 'project-list' },
@@ -67,8 +67,8 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
       open === null
         ? h('div', { class: 'panel empty-panel project-detail-empty' }, state.loaded ? [
             h('h2', { key: 'title' }, 'Start a project'),
-            h('p', { key: 'new' }, 'Choose New project to add files, photos and notes.'),
-            h('p', { key: 'import' }, 'Have a Run ZIP file? Choose Import project.'),
+            h('p', { key: 'new' }, 'Choose New project to add files.'),
+            h('p', { key: 'import' }, 'Choose Import project for a Run ZIP.'),
           ] : null)
         : remote.includes(open.id) ? h(AccountProject, { key: open.id, project: open }) : h(ProjectDetail, { key: open.id, project: open, onView, onDeleted: () => setOpenId(null) }),
     ),

@@ -103,7 +103,7 @@ export function JobRow({ project, job, onView }: { readonly project: Project; re
     h(
       'div',
       { class: 'row-actions' },
-      h('button', { type: 'button', class: 'small', 'data-action': 'project-open-job', disabled: file === undefined || executionLock.value !== null, onClick: () => void openProjectJob(project.id, job.id).then((r) => { if (r.ok) onView('job'); else setError(r.reason); }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The job could not be opened.')) }, Icon('run', 14), 'Open job'),
+      h('button', { type: 'button', class: 'small', 'data-action': 'project-open-job', disabled: file === undefined || executionLock.value !== null, onClick: () => void openProjectJob(project.id, job.id).then((r) => { if (r.ok) onView('job'); else setError(r.reason); }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The job could not be opened.')) }, Icon('run', 14), 'Open in Job'),
       h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove the job ${job.name}`, 'data-action': 'project-remove-job', onClick: () => void act((s) => s.removeJob(project.id, job.id)) }, Icon('trash', 15)),
     ),
   );
