@@ -11,6 +11,7 @@ import { setupView } from './cloud/setupSync.ts';
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
+import { belowStrip } from './ui.ts';
 import { Icon } from './icons.ts';
 import { ManageSessions } from '../live/ManageSessions.ts';
 import { accountState, SIGN_OUT_WHILE_LIVE, signInHref, signOut, type AccountState } from '../live/account.ts';
@@ -114,7 +115,7 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
     p.open
       ? h(
           'div',
-          { class: 'account-menu', id: 'account-menu', role: 'group', 'aria-label': 'Account' },
+          { class: 'account-menu', ref: belowStrip, id: 'account-menu', role: 'group', 'aria-label': 'Account' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), summary.label && summary.note ? h('small', null, summary.note) : null)),
           syncRow(summary),
           p.state.status === 'signed-in' ? h(PendingNames, null) : null,
