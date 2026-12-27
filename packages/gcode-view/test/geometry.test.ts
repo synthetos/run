@@ -74,3 +74,14 @@ it('coarse scans yield even when no segments are drawable', () => {
   expect(steps.length).toBeGreaterThan(10);
   expect(steps.every(c => c.segments === 0)).toBe(true);
 });
+
+it('preserves the next drawn boundary across a break and chunk flush', () => {
+  const list = listOf([SEGMENT.FEED, SEGMENT.FEED, SEGMENT.BREAK, SEGMENT.ARC, SEGMENT.FEED, SEGMENT.FEED]
+    .map((kind, i) => [[kind, i + 1, 0, 0] as const]));
+  const parts = [...chunks(list, 1, { stride: 20, keepVertices: [3] })];
+  expect(parts.map(c => [c.vertexEnd, ...c.positions])).toEqual([
+    [2, 0, 0, 0, 1, 0, 0],
+    [5, 3, 0, 0, 4, 0, 0],
+    [7, 5, 0, 0, 6, 0, 0],
+  ]);
+});
