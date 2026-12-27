@@ -7,7 +7,7 @@ import { placementOffset, SEED_JOB, type Job } from '../src/workspace/jobModel.t
 import { liveWorkZero } from '../src/workspace/liveZero.ts';
 import { field } from '../src/workspace/views/numberField.ts';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
-import { JobSetupPanel } from '../src/workspace/views/SetupView.ts';
+import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 function change(el: El, value: string) {
