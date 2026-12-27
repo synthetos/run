@@ -38,6 +38,8 @@ describe('AppShell with the setup wizard', () => {
     expect(app).toMatch(/<div class="body" inert/);
     expect(app).toMatch(/data-region="strip-connection" inert/);
     expect(app).not.toMatch(/data-region="(?:machine-strip|stop-controls)"[^>]* inert/);
+    expect(app).not.toMatch(/<div class="state-meta" inert/);
+    expect(app).toMatch(/class="sr-only" data-safety="W7">NOT CONNECTED/);
     expect(app.match(/data-machine-control="stop"/g)).toHaveLength(2);
     expect(after).toContain('aria-modal="false"');
   });

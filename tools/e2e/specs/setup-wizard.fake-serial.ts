@@ -5,7 +5,7 @@
  * `needed` state is the simulated unapproved board (firmware-offer.fake-serial.ts). RUN_SCREENSHOTS=1 writes the
  * walkthrough pictures to docs/design/screenshots/setup-wizard/.
  */
-import type { Page } from '@playwright/test';
+import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect as connectJob, open as openJob, phase, session, start, zigzag } from './jobFlow.ts';
 import { request } from './machineWorker.ts';
@@ -206,36 +206,100 @@ test('"Run setup again" brings the wizard back for an account that already has a
   await expect(page.locator('.app')).toHaveAttribute('inert', '');
 });
 
-for (const action of ['Pause', 'Stop job', 'Escape'] as const) {
-  test(`${action} reaches a running job while setup is open`, async ({ page }) => {
-    test.setTimeout(120_000);
-    await stubAccount(page);
-    await fakeRecords(page, [machineRecord(), setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
-    const worker = await connectJob(page);
+type Motion = 'job' | 'jog';
+
+async function reopenWhileMoving(page: Page, motion: Motion, width: number): Promise<Worker> {
+  await stubAccount(page);
+  await fakeRecords(page, [machineRecord(), setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+  const worker = await connectJob(page);
+  if (motion === 'job') {
     await openJob(page, zigzag(60));
     await start(page);
     await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
-    await page.locator('[data-region="rail"] [data-view="settings"]').click();
-    await page.locator('[data-action="run-setup-again"]').click();
-    await expect(step(page, 1)).toBeVisible();
-    expect(await phase(worker)).toBe('running');
+  } else {
+    await page.locator('[data-tab="jog"]').click();
+    await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^100$/ }).click();
+    await page.getByRole('button', { name: 'X+', exact: true }).click();
+    await expect.poll(() => base(worker)).toBe('JOGGING');
+  }
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+  await page.locator('[data-region="rail"] [data-view="settings"]').click();
+  await page.locator('[data-action="run-setup-again"]').click();
+  await expect(step(page, 1)).toBeVisible();
+  await expect(page.locator('#wizard-title')).toBeFocused();
+  if (motion === 'job') expect(await phase(worker)).toBe('running');
+  else expect(await base(worker)).toBe('JOGGING');
+  return worker;
+}
 
-    const strip = page.locator('[data-region="machine-strip"]');
-    await expect(page.locator('.app > .topbar')).toHaveAttribute('inert', '');
-    await expect(page.locator('.app > .body')).toHaveAttribute('inert', '');
-    await expect(strip.locator('[data-region="strip-connection"]')).toHaveAttribute('inert', '');
-    if (action === 'Stop job') await page.setViewportSize({ width: 390, height: 844 });
-    if (action === 'Escape') await page.keyboard.press('Escape');
-    else await strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]').click({ timeout: 3000 });
-    await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(action === 'Stop job' ? 'stopped' : 'paused');
-    if (action === 'Pause') {
-      const resume = strip.locator('[data-machine-control="resume"]');
-      await expect(resume).toHaveAttribute('inert', '');
-      await page.locator('[data-action="wizard-close"]').click();
-      await expect(resume).not.toHaveAttribute('inert', '');
-      await expect(page.locator('.app [inert]')).toHaveCount(0);
-    }
+async function checkWizardFocus(page: Page, width: number): Promise<void> {
+  await page.keyboard.press('Tab');
+  await expect(next(page)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.statebar [data-action="stop-job"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(next(page)).toBeFocused();
+  if (width === 1280) {
+    // The full-screen layout on a phone has no exposed backdrop.
+    await wizard(page).click({ position: { x: 5, y: 5 } });
+    await expect(step(page, 1)).toBeVisible();
+    await next(page).focus();
+  }
+}
+
+function stopWrites(worker: Worker): Promise<string[]> {
+  return worker.evaluate(() => {
+    type Entry = { readonly kind: string; readonly data: Uint8Array };
+    type Port = { endpoint: { transcript: { entries(): readonly Entry[] } } };
+    const port = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__.ports.at(-1);
+    if (port === undefined) throw new Error('Missing fake serial port');
+    return port.endpoint.transcript.entries()
+      .filter(e => e.kind === 'host-write')
+      .map(e => String.fromCharCode(...e.data))
+      .filter(write => ['!', '%', 'M5\n', 'M9\n', 'G90\n', '~'].includes(write));
   });
+}
+
+async function checkWorkspaceLock(page: Page): Promise<void> {
+  for (const selector of ['.app > .topbar', '.app > .body', '.app > .footer', '[data-region="strip-connection"]']) {
+    expect(await page.locator(selector).evaluate(el => el.closest('[inert]') !== null)).toBe(true);
+  }
+  const otherButtons = page.locator('.app button:visible:enabled:not([inert], [inert] *, [data-machine-control="stop"])');
+  await expect(otherButtons).toHaveCount(0);
+}
+
+for (const motion of ['job', 'jog'] as const) {
+  for (const width of [1280, 390]) {
+    for (const action of ['Pause', 'Stop job', 'Escape'] as const) {
+      test(`${action} reaches a running ${motion} while setup is open at ${width}px`, async ({ page }) => {
+        test.setTimeout(120_000);
+        const worker = await reopenWhileMoving(page, motion, width);
+        const strip = page.locator('[data-region="machine-strip"]');
+        if (action === 'Escape') await checkWizardFocus(page, width);
+        const from = (await stopWrites(worker)).length;
+        if (action === 'Escape') await page.keyboard.press('Escape');
+        else await strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]').click({ timeout: 3000 });
+        const stop = action === 'Stop job';
+        if (motion === 'job') await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(stop ? 'stopped' : 'paused');
+        else await expect.poll(() => base(worker), { timeout: 15_000 }).toMatch(stop ? /^IDLE_/ : /^HELD$/);
+        // Direct and broadcast requests both feedhold. Job polls may repeat ! until the board holds (job/polls.ts).
+        const expected = stop ? /^!{2,}%M5\nM9\nG90\n$/ : /^!{2,}$/;
+        await expect.poll(async () => (await stopWrites(worker)).slice(from).join('')).toMatch(expected);
+        await expect(step(page, 1)).toBeVisible();
+        await checkWorkspaceLock(page);
+        const resume = strip.locator('[data-machine-control="resume"]');
+        if (!stop) {
+          await expect(resume).toBeDisabled();
+          await expect(resume).toHaveAttribute('title', 'Close setup to resume');
+        }
+        await page.locator('[data-action="wizard-close"]').click();
+        await expect(wizard(page)).toHaveCount(0);
+        await expect(page.locator('.app[inert], .app [inert]')).toHaveCount(0);
+        await expect(page.locator('body')).toBeFocused();
+        if (!stop) await expect(resume).toBeEnabled();
+      });
+    }
+  }
 }
 
 test('resumes on the record step; Close setup dismisses it and Preferences brings it back', async ({ page }) => {
@@ -263,3 +327,55 @@ test('keyboard: focus starts on the heading, Tab reaches the primary and never t
     expect(await page.evaluate(() => document.activeElement?.closest('.app') ?? null)).toBeNull();
   }
 });
+
+test('keyboard Stop job from setup writes to the port', async ({ page }) => {
+  const worker = await reopenWhileMoving(page, 'job', 1280);
+  const from = (await stopWrites(worker)).length;
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.statebar [data-action="stop-job"]')).toBeFocused({ timeout: 1000 });
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.statebar .stop-button.pause')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await stopWrites(worker)).slice(from).join('')).toMatch(/^!{2,}%M5\nM9\nG90\n$/);
+});
+
+test('setup switches the workspace lock when the fake board connects and disconnects on step 2', async ({ page }) => {
+  const { worker } = await open(page, [setupRecord({ step: 2, done: [1] })], 2);
+  await connectBoard(worker);
+  await expect(page.locator('.app')).not.toHaveAttribute('inert', '');
+  await expect(page.locator('.app > .body')).toHaveAttribute('inert', '');
+  await page.locator('.statebar .stop-button.pause').click({ trial: true });
+  expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
+  await expect(page.locator('.app')).toHaveAttribute('inert', '');
+  await expect(wizard(page)).toBeVisible();
+});
+
+for (const [width, height] of [[1280, 800], [1280, 720], [390, 844]] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`setup keeps the stop result exposed at ${width}x${height} in ${theme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await reopenWhileMoving(page, 'job', width);
+      await page.setViewportSize({ width, height });
+      const dir = process.env['RUN_SCREENSHOTS_DIR'];
+      const capture = async (when: string) => {
+        if (dir) await page.screenshot({ path: `${dir}/${width}x${height}-${theme}-${when}.png` });
+      };
+      await capture('before');
+      await page.locator('.statebar [data-action="stop-job"]').click();
+      const result = page.locator('.stop-outcome');
+      await expect(result).toBeVisible();
+      await expect(result).not.toBeEmpty();
+      await expect.poll(() => result.evaluate(el => {
+        const { x, y, width: w, height: h } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(x + w / 2, y + h / 2));
+      }), { timeout: 1200 }).toBe(true);
+      await expect(wizard(page)).toBeVisible();
+      await capture('after');
+      const scrim = page.locator('.wizard-root .gate-scrim');
+      const warning = page.locator('[data-region="safety-bar"]');
+      expect((await scrim.boundingBox())!.y).toBeCloseTo((await warning.boundingBox())!.y + (await warning.boundingBox())!.height, 0);
+      await expect(page.locator('.strip-disconnect')).toHaveCSS('opacity', '0.5');
+    });
+  }
+}
