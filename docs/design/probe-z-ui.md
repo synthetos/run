@@ -1,6 +1,6 @@
 # Probe Z: UI design for v1
 
-Baseline: run at `d7b2ef6`, firmware facts in `firmware-facts.md`. Design only; nothing in the repository was changed.
+Baseline: run at `d7b2ef6`, see [firmware facts](probe-z-firmware.md). Design only; nothing in the repository was changed.
 
 v1 is one owner-started, single-stage, Z-only touch plate probe on approved edge-next builds. It is not offered on TG or read-only sessions, or inside a job (including the manual tool-change stop).
 

@@ -5,7 +5,7 @@ import { saveToolDraft } from '../src/workspace/tools/saveTool.ts';
 import { ToolsView } from '../src/workspace/views/tools/ToolsView.ts';
 import { ToolModal } from '../src/workspace/views/tools/ToolModal.ts';
 import { ToolDrawing } from '../src/workspace/toolDrawing/ToolDrawing.ts';
-import { one, rootUntil } from './tree.ts';
+import { all, one, rootUntil, text } from './tree.ts';
 
 const hooks = vi.hoisted(() => ({ index: 0, values: [] as unknown[] }));
 vi.mock('preact/hooks', async original => ({
@@ -52,4 +52,23 @@ it('still saves after a refresh that only replaces object references', () => {
   toolStore.value.value = structuredClone(SEED_TOOLS);
   expect(saveToolDraft(entry(), { ...original.tool, notes: 'Local edit' }, original.number)).toBeNull();
   expect(toolStore.value.value[0]?.tool.notes).toBe('Local edit');
+});
+
+it('filters My tools by displayed name or part number within the selected type', () => {
+  const search = (value: string): void => {
+    const field = one(view(), el => el.props['aria-label'] === 'Search my tools');
+    (field.props['onInput'] as (event: unknown) => void)({ currentTarget: { value } });
+  };
+  const numbers = () => all(view(), el => el.tag === 'tr' && 'data-tool-row' in el.props).map(row => row.props['data-tool-row']);
+  search('  nl-3f-6  ');
+  expect(numbers()).toEqual([2]);
+  search('BALL NOSE');
+  expect(numbers()).toEqual([3]);
+  (one(view(), el => el.tag === 'button' && text(el) === 'End mills').props['onClick'] as () => void)();
+  expect(numbers()).toEqual([]);
+  expect(text(view())).toContain('No matching tools');
+  search('');
+  expect(numbers()).toContain(1);
+  expect(numbers()).not.toContain(3);
+  expect(toolStore.value.value).toEqual(SEED_TOOLS);
 });
