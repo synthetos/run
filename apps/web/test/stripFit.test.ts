@@ -50,3 +50,16 @@ describe('the name line (review 2026-11-18, minor 8: like the owner 149, never c
     expect(html).toContain('<span class="name-part">No machine profile</span><span class="name-part">· TinyG v8</span><span class="name-part">· firmware 450.90</span><span class="name-part">· SIM-EN-0001</span>');
   });
 });
+
+it('gives every pause band priority over readouts while keeping both stop controls available', () => {
+  for (const band of ['held', 'pausing', 'pause-no-answer', 'paused-idle'] as const) {
+    const html = renderToString(h(MachineStrip, {
+      status: STATUS, previousSession: false, onPause: () => undefined, onStopJob: () => undefined,
+      stop: { available: true, prominent: true, band, outcome: null },
+    }));
+    expect(html).toContain(`data-state="${band}"`);
+    expect(html).not.toContain('aria-label="Live readouts"');
+    expect(html.match(/data-machine-control="stop"/g)).toHaveLength(2);
+    expect(html).not.toContain('disabled');
+  }
+});
