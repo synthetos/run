@@ -1166,3 +1166,9 @@ describe('Phase 3: job commands through the worker (SAFETY §4.4a, T-S117)', () 
     expect(parseRequest({ v: 3, kind: 'job', command: { op: 'unload' }, extra: 1 })).toBeNull();
   });
 });
+
+it.each(['motion', 'job'] as const)('rejects a %s envelope with a second request field', kind => {
+  const command = kind === 'motion' ? { op: 'resume' } : { op: 'resume', skip: false, spindleRestart: false };
+  expect(parseRequest({ v: 3, kind, command })).not.toBeNull();
+  expect(parseRequest({ v: 3, kind, command, port: PORT })).toBeNull();
+});
