@@ -51,3 +51,9 @@ describe('zoomToward (C19)', () => {
     expect(z.distance).toBeCloseTo(o.distance / 2);
   });
 });
+
+it('preserves a corner anchor through reciprocal wheel zooms', () => {
+  const o = fitOrbit({ min: [0, 0, 0], max: [20, 10, 2] });
+  const z = zoomToward(zoomToward(o, 0.5, -1, 1, 2), 2, -1, 1, 2);
+  for (const axis of [0, 1, 2] as const) expect(z.target[axis]).toBeCloseTo(o.target[axis], 8);
+});
