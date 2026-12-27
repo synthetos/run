@@ -627,10 +627,6 @@
       "max-params $/FunctionDeclaration:checkArray#1": 5,
       "max-params $/FunctionDeclaration:checkObject#1": 5
     },
-    "packages/schema/src/profile/migrate.ts": {
-      "complexity $/FunctionDeclaration:migrateV1#1": 56,
-      "max-lines-per-function $/FunctionDeclaration:migrateV1#1": 87
-    },
     "packages/schema/src/profile/semantics.ts": {
       "complexity $/FunctionDeclaration:profileSemanticIssues#1": 28
     },

@@ -19,7 +19,7 @@ import type { SchemaError } from '../jsonSchema.ts';
 import { DEFAULT_HOST_GATE_VALUES } from './fieldClasses.ts';
 import { PROFILE_V1_SCHEMA, PROFILE_V2_SCHEMA } from './schema.ts';
 import { familyOfDialect, profileSemanticIssues } from './semantics.ts';
-import type { BoundDevice, Drive, MachineProfileV2, ProfileAxis, ProfileAxisDef, ProfileMachine, SpindleDrive } from './types.ts';
+import type { BoundDevice, ControllerFamily, Drive, MachineProfileV2, ProfileAxis, ProfileAxisDef, ProfileMachine, SpindleDrive } from './types.ts';
 import { PROFILE_AXES } from './types.ts';
 import type { DialectId } from '@synthetos/protocol';
 
@@ -156,49 +156,12 @@ function migrateV1(value: Record<string, unknown>): ProfileResult {
   if (shape.length > 0) return profileError('InvalidProfile', 'The version 1 machine profile is not valid.', shape);
   const v1 = value as unknown as V1;
   const notes: string[] = [];
-  const dropped: string[] = (['facts', 'overrides', 'confirmations'] as const).filter((k) => v1[k] !== undefined);
-  if (v1.settings?.device !== undefined) dropped.push('settings.device');
-  if (v1.firmware?.fv !== undefined) dropped.push('firmware.fv');
-
-  const firmware = v1.firmware ?? null;
-  const family = v1.boundDevice?.family ?? (firmware === null ? null : familyOfDialect(firmware.dialectId));
-
-  let boundDevice: BoundDevice | null = null;
-  if (v1.boundDevice != null && firmware !== null && familyOfDialect(firmware.dialectId) === v1.boundDevice.family) {
-    boundDevice = { family: v1.boundDevice.family, id: v1.boundDevice.id, fb: v1.boundDevice.fb, dialectId: firmware.dialectId };
-  } else if (v1.boundDevice != null) {
-    notes.push('The board binding could not be carried over; the board is bound again on the next connect.');
-  }
-
-  const axes: Partial<Record<ProfileAxis, ProfileAxisDef>> = {};
-  for (const axis of PROFILE_AXES) {
-    const a = v1.machine.axes[axis];
-    if (a === undefined) continue;
-    axes[axis] = { motors: [...a.motors], drive: migrateDrive(a.drive), measuredTravelMm: a.travelMm ?? null, homeEnd: a.homeEnd ?? 'none' };
-  }
-  const homingOrder = V1_HOMING_ORDER.filter((axis) => axes[axis] !== undefined && axes[axis].homeEnd !== 'none');
-
-  const drive = v1.machine.spindle.kind;
-  const type = v1.machine.type;
-  const spindleKind = drive === 'none' ? 'none' : type === 'laser' ? 'laser' : type === 'plasma' ? 'plasma' : 'spindle';
-
-  let hostLossPolicy = v1.machine.hostLossPolicy ?? DEFAULT_HOST_GATE_VALUES.hostLossPolicy;
-  if (family === 'tinyg' && hostLossPolicy !== 'drain') {
-    hostLossPolicy = 'drain';
-    notes.push('The host-loss policy was set to "drain": TinyG cannot pause the spindle when the computer is lost.');
-  }
-  notes.push(
-    `Homing order, queued-motion ceiling (${DEFAULT_HOST_GATE_VALUES.queuedMotionCeilingS} s), jog caps and hold timeout ` +
-      `(${DEFAULT_HOST_GATE_VALUES.holdTimeoutS} s) were not in version 1; they start at their safe defaults.`,
-  );
-
-  const schemaKey = v1.settings?.schemaKey ?? null;
-  if (schemaKey !== null && !SCHEMA_KEY.test(schemaKey)) {
-    notes.push(`The settings draft's schema "${schemaKey}" is not one this app knows; the draft is compared with the board on connect.`);
-  }
-  const deviceHash = v1.settings?.deviceHash ?? null;
-  const sha = v1.createdWith?.sha ?? null;
-
+  const dropped = droppedFields(v1);
+  const { firmware, family, boundDevice } = migrateBinding(v1, notes);
+  const { axes, homingOrder } = migrateAxes(v1);
+  const spindle = migrateSpindle(v1.machine);
+  const hostLossPolicy = migratePolicy(v1.machine, family, notes);
+  const settings = migrateSettings(v1, notes);
   const profile: MachineProfileV2 = {
     schemaVersion: 2,
     id: v1.id,
@@ -210,10 +173,10 @@ function migrateV1(value: Record<string, unknown>): ProfileResult {
         ? null
         : { dialectId: firmware.dialectId, fb: firmware.fb, ...(firmware.imageSha256 === undefined ? {} : { imageSha256: firmware.imageSha256 }) },
     machine: {
-      type,
+      type: v1.machine.type,
       axes,
       homingOrder,
-      spindle: { kind: spindleKind, drive, activeLow: v1.machine.spindle.activeLow ?? false },
+      spindle,
       psu: v1.machine.psu ?? null,
       estop: v1.machine.estop == null ? { kind: 'unknown', auxInput: null } : { kind: v1.machine.estop.kind, auxInput: v1.machine.estop.auxInput ?? null },
       hostLossPolicy,
@@ -221,17 +184,9 @@ function migrateV1(value: Record<string, unknown>): ProfileResult {
       jogCaps: { ...DEFAULT_HOST_GATE_VALUES.jogCaps },
       holdTimeoutS: DEFAULT_HOST_GATE_VALUES.holdTimeoutS,
     },
-    settings: {
-      draft: { ...(v1.settings?.draft ?? {}) },
-      schemaKey: schemaKey !== null && SCHEMA_KEY.test(schemaKey) ? schemaKey : null,
-      deviceHash: deviceHash !== null && SHA256.test(deviceHash) ? deviceHash : null,
-    },
+    settings,
     wiringRef: null,
-    createdWith: {
-      tool: v1.createdWith?.tool ?? 'unknown',
-      version: v1.createdWith?.version ?? '0',
-      sha: sha !== null && GIT_SHA.test(sha) ? sha : null,
-    },
+    createdWith: migrateCreator(v1),
   };
 
   const issues = v2Issues(profile);
@@ -245,4 +200,77 @@ function migrateV1(value: Record<string, unknown>): ProfileResult {
     legacyWiring: v1.wiring ?? null,
     notes: Object.freeze(notes),
   });
+}
+
+function migrateBinding(v1: V1, notes: string[]) {
+  const firmware = v1.firmware ?? null;
+  const family = v1.boundDevice?.family ?? (firmware === null ? null : familyOfDialect(firmware.dialectId));
+
+  let boundDevice: BoundDevice | null = null;
+  if (v1.boundDevice != null && firmware !== null && familyOfDialect(firmware.dialectId) === v1.boundDevice.family) {
+    boundDevice = { family: v1.boundDevice.family, id: v1.boundDevice.id, fb: v1.boundDevice.fb, dialectId: firmware.dialectId };
+  } else if (v1.boundDevice != null) {
+    notes.push('The board binding could not be carried over; the board is bound again on the next connect.');
+  }
+  return { firmware, family, boundDevice };
+}
+
+function migrateAxes(v1: V1) {
+  const axes: Partial<Record<ProfileAxis, ProfileAxisDef>> = {};
+  for (const axis of PROFILE_AXES) {
+    const a = v1.machine.axes[axis];
+    if (a === undefined) continue;
+    axes[axis] = { motors: [...a.motors], drive: migrateDrive(a.drive), measuredTravelMm: a.travelMm ?? null, homeEnd: a.homeEnd ?? 'none' };
+  }
+  const homingOrder = V1_HOMING_ORDER.filter((axis) => axes[axis] !== undefined && axes[axis].homeEnd !== 'none');
+  return { axes, homingOrder };
+}
+
+function migrateSpindle(machine: V1['machine']): ProfileMachine['spindle'] {
+  const drive = machine.spindle.kind;
+  const type = machine.type;
+  const spindleKind = drive === 'none' ? 'none' : type === 'laser' ? 'laser' : type === 'plasma' ? 'plasma' : 'spindle';
+  return { kind: spindleKind, drive, activeLow: machine.spindle.activeLow ?? false };
+}
+
+function migratePolicy(machine: V1['machine'], family: ControllerFamily | null, notes: string[]): ProfileMachine['hostLossPolicy'] {
+  let hostLossPolicy = machine.hostLossPolicy ?? DEFAULT_HOST_GATE_VALUES.hostLossPolicy;
+  if (family === 'tinyg' && hostLossPolicy !== 'drain') {
+    hostLossPolicy = 'drain';
+    notes.push('The host-loss policy was set to "drain": TinyG cannot pause the spindle when the computer is lost.');
+  }
+  notes.push(
+    `Homing order, queued-motion ceiling (${DEFAULT_HOST_GATE_VALUES.queuedMotionCeilingS} s), jog caps and hold timeout ` +
+      `(${DEFAULT_HOST_GATE_VALUES.holdTimeoutS} s) were not in version 1; they start at their safe defaults.`,
+  );
+  return hostLossPolicy;
+}
+
+function migrateSettings(v1: V1, notes: string[]): MachineProfileV2['settings'] {
+  const schemaKey = v1.settings?.schemaKey ?? null;
+  if (schemaKey !== null && !SCHEMA_KEY.test(schemaKey)) {
+    notes.push(`The settings draft's schema "${schemaKey}" is not one this app knows; the draft is compared with the board on connect.`);
+  }
+  const deviceHash = v1.settings?.deviceHash ?? null;
+  return {
+    draft: { ...(v1.settings?.draft ?? {}) },
+    schemaKey: schemaKey !== null && SCHEMA_KEY.test(schemaKey) ? schemaKey : null,
+    deviceHash: deviceHash !== null && SHA256.test(deviceHash) ? deviceHash : null,
+  };
+}
+
+function droppedFields(v1: V1): string[] {
+  const dropped: string[] = (['facts', 'overrides', 'confirmations'] as const).filter((k) => v1[k] !== undefined);
+  if (v1.settings?.device !== undefined) dropped.push('settings.device');
+  if (v1.firmware?.fv !== undefined) dropped.push('firmware.fv');
+  return dropped;
+}
+
+function migrateCreator(v1: V1): MachineProfileV2['createdWith'] {
+  const sha = v1.createdWith?.sha ?? null;
+  return {
+    tool: v1.createdWith?.tool ?? 'unknown',
+    version: v1.createdWith?.version ?? '0',
+    sha: sha !== null && GIT_SHA.test(sha) ? sha : null,
+  };
 }
