@@ -46,7 +46,7 @@ const RETURN_PATH = /^\/(?![/\\])[a-z0-9/_-]*$/;
 
 /** The sign-in link, coming back to `path` when the Worker would accept it (else to `/`). */
 export function signInHref(path: string): string {
-  return RETURN_PATH.test(path) && path !== '/' ? `/auth/login?return_to=${encodeURIComponent(path)}` : '/auth/login';
+  return path.length <= 512 && RETURN_PATH.test(path) && path !== '/' ? `/auth/login?return_to=${encodeURIComponent(path)}` : '/auth/login';
 }
 
 export const SIGN_OUT_WHILE_LIVE = 'Disconnect the machine first. Signing out is refused while connected.';
