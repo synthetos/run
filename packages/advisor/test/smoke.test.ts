@@ -39,3 +39,13 @@ describe('@synthetos/advisor', () => {
     }
   });
 });
+
+it.each([
+  ['analysis/report.ts', './density.ts'],
+  ['planner/simulate.ts', '../analysis/types.ts'],
+  ['engine.ts', '@synthetos/schema/json-schema'],
+])('checks the real dependency from %s to %s', (file, dependency) => {
+  const text = readFileSync(SRC + file, 'utf8');
+  const imports = Array.from(text.matchAll(/\bfrom\s+'([^']+)'/g), m => m[1]);
+  expect(imports).toContain(dependency);
+});
