@@ -60,7 +60,13 @@ export async function downloadAllProjects(store: ProjectStore, progress: (messag
 export function AllProjectsZip({ disabled, empty }: { disabled: boolean; empty: boolean }): ComponentChild {
   const input = useRef<HTMLInputElement>(null);
   const action = useZipAction();
-  const download = () => action.run(downloadAllProjects);
+  const download = async (button: HTMLButtonElement): Promise<void> => {
+    await action.run(downloadAllProjects);
+    // Wait for the button to re-enable. Keep focus on any control the user moved to.
+    requestAnimationFrame(() => {
+      if (button.isConnected && !button.disabled && document.activeElement === document.body) button.focus();
+    });
+  };
   const load = (file: File) => action.run(async (store, progress) => {
     progress('Checking projects…');
     try {
@@ -70,8 +76,8 @@ export function AllProjectsZip({ disabled, empty }: { disabled: boolean; empty: 
   });
   return h('div', { class: 'project-zip-action' },
     h('div', { class: 'view-actions' },
-      h('button', { type: 'button', class: 'small', disabled: disabled || empty || action.busy, 'data-action': 'project-download-all', onClick: () => void download() }, 'Download all projects'),
-      h('button', { type: 'button', class: 'small', disabled: disabled || action.busy, 'data-action': 'project-import-all', onClick: () => input.current?.click() }, 'Import all'),
+      h('button', { type: 'button', class: 'small', disabled: disabled || empty || action.busy, 'data-action': 'project-download-all', onClick: (event: MouseEvent) => void download(event.currentTarget as HTMLButtonElement) }, 'Download all projects'),
+      h('button', { type: 'button', class: 'small', disabled: disabled || action.busy, 'data-action': 'project-import-all', onClick: () => input.current?.click() }, 'Import all projects'),
     ),
     h('input', { ref: input, hidden: true, type: 'file', accept: '.zip,application/zip', 'data-project': 'all-zip-input', onChange: (event: Event) => {
       const field = event.currentTarget as HTMLInputElement;

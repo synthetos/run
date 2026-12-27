@@ -107,15 +107,23 @@ function ExportActions({ enabled, libraryDate, projectsDate }: {
   useEffect(() => {
     if (enabled && !projectsState.peek().loaded) void projectStore();
   }, [enabled]);
-  const items = enabled ? itemCount.value : 0;
+  const [empty, setEmpty] = useState(false);
+  const items = itemCount.value;
+  function exportItems(): void {
+    const nothing = itemCount.peek() === 0;
+    setEmpty(nothing);
+    if (!nothing) download();
+  }
   const projects = enabled ? projectsState.value.list.length : 0;
-  const libraryDue = backupDue(items, projects, libraryDate);
-  const projectsDue = backupDue(projects, items, projectsDate);
+  const libraryDue = enabled && backupDue(items, projects, libraryDate);
+  const projectsDue = enabled && backupDue(projects, items, projectsDate);
   return h('div', { class: 'view-actions backup-actions' },
     libraryDue || projectsDue ? h('span', { class: 'fine', 'data-backup-reminder': '' }, 'Back up your work.') : null,
     projectsDue ? h('button', { type: 'button', class: 'link', disabled: action.busy,
       onClick: () => void action.run(downloadAllProjects) }, 'Download all projects') : null,
-    h('button', { type: 'button', class: libraryDue ? 'link' : 'small', onClick: download }, 'Export library'),
+    h('button', { type: 'button', class: libraryDue ? 'link' : 'small', onClick: exportItems, 'aria-describedby': 'library-export-count' }, 'Export library'),
+    h('span', { id: 'library-export-count', class: 'fine' }, items === 1 ? '1 personal item' : `${items} personal items`),
+    empty && items === 0 ? h('span', { class: 'fine', role: 'status' }, 'Nothing to back up yet. Starter tools are built in.') : null,
     projectsDue && action.text ? h('span', { role: 'status', class: 'fine' }, action.text) : null);
 }
 

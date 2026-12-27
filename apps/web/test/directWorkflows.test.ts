@@ -3,6 +3,7 @@ import { BUILTIN_MATERIALS } from '@synthetos/library';
 import { ReportDialog } from '../src/report/ReportDialog.ts';
 import { closeReport, openReport, reportRequest } from '../src/report/state.ts';
 import { myMaterialStore, ownMaterialStore } from '../src/workspace/library.ts';
+import { lastExport } from '../src/workspace/backupHistory.ts';
 import { exportLibrary } from '../src/workspace/libraryBackup.ts';
 import {
   createMaterial, deleteMaterial, doNotMachine, editMyMaterial, forkMaterial,
@@ -178,4 +179,14 @@ it('can retry the file chooser after invalid JSON', async () => {
   await choose(file);
   expect(text(backup())).toContain('Review library import');
   expect(text(one(backup(), byAttr('role', 'status')))).toBe('');
+});
+
+it('explains an empty library export without downloading or dating a backup', () => {
+  const click = vi.fn();
+  vi.stubGlobal('document', { createElement: () => ({ click }) });
+  fire(button(backup(), 'Export library'));
+  expect(click).not.toHaveBeenCalled();
+  expect(lastExport('library', 'browser')).toBeNull();
+  expect(text(backup())).toContain('Never exported');
+  expect(text(backup())).toContain('Nothing to back up yet. Starter tools are built in.');
 });

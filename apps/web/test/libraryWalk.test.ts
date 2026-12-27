@@ -31,7 +31,11 @@ it('offers both ways to start only after projects load', () => {
     expect(render()).not.toContain('No projects');
     projectsState.value = { ...projectsState.value, loaded: true };
     expect(render()).toContain('Choose New project to add files.');
-    expect(render()).toContain('Choose Import project for a Run ZIP.');
+    const html = render();
+    expect(html).toContain('>Import project</button>');
+    expect(html).toContain('>Import all projects</button>');
+    expect(html).toContain('Choose Import project for a ZIP from Download project.');
+    expect(html).toContain('Choose Import all projects for a ZIP from Download all projects.');
   } finally { projectsState.value = previous; }
 });
 
