@@ -25,7 +25,7 @@ export function showBindings(bindings: readonly StoredBinding[], cache: CloudCac
     const { rows, unassigned } = accountTools(records);
     b.show(rows);
     for (const tool of unassigned) {
-      notices.push(`${toolDisplayName(tool)} needs a tool number. All 999 numbers are taken. This edit is outside the tool table.`);
+      notices.push(`${toolDisplayName(tool)} — No free tool number (T1–T999). Free one to use this tool.`);
     }
     for (const { number, tool } of rows) {
       const requested = tool.firmwareSlot?.t;

@@ -96,7 +96,7 @@ it('keeps an overflow conflict in the account queue, outside the numbered table,
   const notices = f.show();
   expect(f.rows()).toHaveLength(999);
   expect(Math.max(...f.rows().map(e => e.number))).toBe(999);
-  expect(notices.join(' ')).toMatch(/My edit.*needs a tool number/);
+  expect(notices).toEqual(['My edit (from this browser) — No free tool number (T1–T999). Free one to use this tool.']);
   expect(f.cache.pending[0]?.content).toMatchObject({ name: 'My edit (from this browser)' });
   const pending = f.cache.pending[0]!;
   expect(pending.content).not.toHaveProperty('firmwareSlot');
@@ -105,4 +105,7 @@ it('keeps an overflow conflict in the account queue, outside the numbered table,
   expect(f.show()).toEqual(notices);
   expect(f.cache.records.some(row => row.id === pending.id)).toBe(true);
   expect(f.rows().some(row => row.tool.id === pending.id)).toBe(false);
+  f.cache.records = f.cache.records.filter(row => row.id !== 'tool.7');
+  expect(f.show()).toEqual([]);
+  expect(f.rows().find(row => row.tool.id === pending.id)?.number).toBe(14);
 });
