@@ -249,9 +249,6 @@
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },
-    "packages/advisor/test/smoke.test.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('@synthetos/advisor')[1]#1/ArrowFunctionExpression:it('imports only its own modules, library and the JSON Schema validator (no network, no machine, no clock)')[1]#1/ArrowFunctionExpression:['analysis', 'planner'].flatMap()[0]#1/ArrowFunctionExpression:readdirSync(`${SRC}${d}`).map()[0]#1": 4
-    },
     "packages/flasher/src/authorize.ts": {
       "complexity $/FunctionDeclaration:authorizeFlash#1": 21,
       "max-params $/ClassDeclaration:FlashAuthorization#1/FunctionExpression:constructor#1": 5
