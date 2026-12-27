@@ -18,55 +18,56 @@ import { placeWords, runZeroCheck, setupPlan } from '../src/workspace/zeroPlan.t
 
 const clock: JobClock = { now: () => new Date('2026-11-09T12:00:00Z'), newId: () => 'job-1' };
 const base = (): Job => jobFromSetup(SEED_SETUP, 'place', clock);
-const box = (minX: number, maxX: number, minY: number, maxY: number, minZ = -3, maxZ = 0): CutBox => ({ minX, maxX, minY, maxY, minZ, maxZ });
+type Range = readonly [number, number];
+const box = ([minX, maxX]: Range, [minY, maxY]: Range, [minZ, maxZ]: Range = [-3, 0]): CutBox => ({ minX, maxX, minY, maxY, minZ, maxZ });
 const file = (hash: string): NonNullable<Job['file']> => ({ projectId: null, fileId: null, name: `${hash}.nc`, hash: hash.padEnd(64, '0'), size: 10 });
 const withFile = (j: Job, hash: string): Job => reviseJob(j, { file: file(hash) }, clock);
 
 describe('the file’s zero, read from its cutting moves', () => {
   it('sees the centre of a docklight-like part (X −90…+90, Y −40…+40) at the stock top', () => {
-    const g = guessFileZero(box(-90, 90, -40, 40));
+    const g = guessFileZero(box([-90, 90], [-40, 40]));
     expect(g).toMatchObject({ corner: 'center', height: 'top', confidence: 'clear' });
     expect(g.note).toBe('Zero in this file looks like the centre of the part, at the stock top (X −90…+90, Y −40…+40).');
   });
 
   it('sees each corner by the signs of the cut', () => {
-    expect(guessFileZero(box(0, 120, 0, 60)).corner).toBe('front-left');
-    expect(guessFileZero(box(-120, 0, 0, 60)).corner).toBe('front-right');
-    expect(guessFileZero(box(0, 120, -60, 0)).corner).toBe('back-left');
-    expect(guessFileZero(box(-120, 0, -60, 0)).corner).toBe('back-right');
+    expect(guessFileZero(box([0, 120], [0, 60])).corner).toBe('front-left');
+    expect(guessFileZero(box([-120, 0], [0, 60])).corner).toBe('front-right');
+    expect(guessFileZero(box([0, 120], [-60, 0])).corner).toBe('back-left');
+    expect(guessFileZero(box([-120, 0], [-60, 0])).corner).toBe('back-right');
   });
 
   it('allows a tool radius of slack at the corner, and calls a roughly symmetric cut likely, not clear', () => {
-    expect(guessFileZero(box(-1.5, 118, -1.5, 58))).toMatchObject({ corner: 'front-left', confidence: 'likely' });
-    const lop = guessFileZero(box(-80, 92, -40, 40));
+    expect(guessFileZero(box([-1.5, 118], [-1.5, 58]))).toMatchObject({ corner: 'front-left', confidence: 'likely' });
+    const lop = guessFileZero(box([-80, 92], [-40, 40]));
     expect(lop).toMatchObject({ corner: 'center', confidence: 'likely' });
     expect(lop.note).toContain('may be the centre');
   });
 
   it('reads Z: the top when the cuts go down from 0, the bottom when the job sits on 0 and above', () => {
-    expect(guessFileZero(box(0, 50, 0, 50, -6, 0)).height).toBe('top');
-    expect(guessFileZero(box(0, 50, 0, 50, 0, 12)).height).toBe('bottom');
-    expect(guessFileZero(box(0, 50, 0, 50, 0, 12)).note).toContain('at the stock bottom');
+    expect(guessFileZero(box([0, 50], [0, 50], [-6, 0])).height).toBe('top');
+    expect(guessFileZero(box([0, 50], [0, 50], [0, 12])).height).toBe('bottom');
+    expect(guessFileZero(box([0, 50], [0, 50], [0, 12])).note).toContain('at the stock bottom');
     // A plunge from Z 5 counts as cutting: still the top.
-    expect(guessFileZero(box(0, 50, 0, 50, -2, 5)).height).toBe('top');
+    expect(guessFileZero(box([0, 50], [0, 50], [-2, 5])).height).toBe('top');
     // Flat at 0: not known.
-    expect(guessFileZero(box(0, 50, 0, 50, 0, 0)).height).toBeNull();
+    expect(guessFileZero(box([0, 50], [0, 50], [0, 0])).height).toBeNull();
   });
 
   it('says when it is not clear, and the note keeps the user’s pick', () => {
-    const odd = guessFileZero(box(30, 150, 20, 80));
+    const odd = guessFileZero(box([30, 150], [20, 80]));
     expect(odd).toMatchObject({ corner: null, confidence: 'unclear' });
     expect(odd.note).toBe('Zero in this file is not clear (X +30…+150, Y +20…+80). It is not at a corner or the centre. Keep your pick.');
     // X centred with Y at the front is not one of the five points.
-    expect(guessFileZero(box(-50, 50, 0, 60)).corner).toBeNull();
+    expect(guessFileZero(box([-50, 50], [0, 60])).corner).toBeNull();
   });
 
   it('reads plain CAM header notes, uses them to back a loose guess, and calls a disagreement unclear', () => {
     expect(headerHints('(Fusion 360)\n(WCS: G54, origin at stock top, centre of part)\nG21')).toEqual({ corner: 'center', height: 'top' });
     expect(headerHints('; zero = front left corner, bottom of stock')).toEqual({ corner: 'front-left', height: 'bottom' });
     expect(headerHints('(Made by a post)\nG21 G90')).toEqual({ corner: null, height: null });
-    expect(guessFileZero(box(-80, 92, -40, 40), '(Zero: stock top, centre)').confidence).toBe('clear');
-    const clash = guessFileZero(box(0, 100, 0, 50), '(Origin: centre of stock)');
+    expect(guessFileZero(box([-80, 92], [-40, 40]), '(Zero: stock top, centre)').confidence).toBe('clear');
+    const clash = guessFileZero(box([0, 100], [0, 50]), '(Origin: centre of stock)');
     expect(clash).toMatchObject({ corner: null, confidence: 'unclear' });
     expect(clash.note).toContain('The file’s notes and its moves disagree.');
   });
@@ -237,5 +238,5 @@ describe('C30’s work zero in plain words (lead, 2026-11-10)', () => {
 });
 
 it('recognizes a centred part cut upwards from stock bottom', () => {
-  expect(guessFileZero(box(-40, 40, -20, 20, 0, 4))).toMatchObject({ corner: 'center', height: 'bottom' });
+  expect(guessFileZero(box([-40, 40], [-20, 20], [0, 4]))).toMatchObject({ corner: 'center', height: 'bottom' });
 });
