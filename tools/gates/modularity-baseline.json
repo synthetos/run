@@ -219,9 +219,6 @@
     "apps/web/src/workspace/views/firmwareBoard.ts": {
       "complexity $/FunctionDeclaration:shownBoard#1": 16
     },
-    "apps/web/src/workspace/views/numberField.ts": {
-      "max-params $/FunctionDeclaration:field#1": 6
-    },
     "apps/web/src/workspace/views/tools/CuttingRowForm.ts": {
       "complexity $/FunctionDeclaration:CuttingRowForm#1": 27
     },
