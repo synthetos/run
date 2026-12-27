@@ -196,3 +196,23 @@ describe('createCarveClient', () => {
     expect(client.progress?.error).toBe('the carve worker failed: boom');
   });
 });
+
+it('cancels a pending seek on disposal even if its timer subsequently fires', () => {
+  const posted: ToCarveWorker[] = [];
+  const timers: (() => void)[] = [];
+  const cancelled: unknown[] = [];
+  const client = createCarveClient(() => ({
+    onmessage: null, onerror: null, postMessage: m => { posted.push(m); }, terminate: () => undefined,
+  }), {
+    now: () => 0,
+    setTimer: fn => timers.push(fn),
+    clearTimer: id => { cancelled.push(id); },
+  });
+  client.setup(SPEC, TOOLS);
+  client.seek(1);
+  client.seek(2);
+  client.dispose();
+  expect(cancelled).toEqual([1]);
+  timers[0]?.();
+  expect(posted.filter(m => m.type === 'seek')).toEqual([{ type: 'seek', session: 1, target: 1 }]);
+});
