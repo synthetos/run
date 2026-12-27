@@ -48,6 +48,9 @@ for (const theme of ['light', 'dark'] as const) {
     const card = page.locator('.viewer-file-prompt .empty-prompt');
     const light = page.locator('[data-preview="light"]');
     await expect(light).toBeVisible();
+    for (const action of ['ui-level-simple', 'ui-level-advanced']) {
+      await expect(page.locator(`[data-action="${action}"]`)).toBeVisible();
+    }
     const cardBox = (await card.boundingBox())!;
     for (const notice of [light, page.getByRole('button', { name: 'About the preview', exact: true })]) {
       const box = (await notice.boundingBox())!;
