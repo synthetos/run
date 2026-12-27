@@ -99,3 +99,17 @@ it('recognises a new tool assigned a free T number on the first import', () => {
   expect(repeat.counts.same).toBe(4);
   expect(repeat.next.tools).toEqual(first.next.tools);
 });
+
+it('recognizes the default slot added by sync without ignoring actual offset changes', async () => {
+  const { fromRecords, toRecords } = await import('../src/workspace/cloud/libraryRecords.ts');
+  const text = exportLibrary({ ...fresh, tools: [{ ...tool, store: null }] });
+  for (const initial of [fresh, { ...fresh, tools: [...SEED_TOOLS, { ...tool, store: null, tool: { ...tool.tool, name: 'Different' } }] }]) {
+    const first = previewLibrary(text, initial).next;
+    const tools = fromRecords('tools.v2', toRecords('tools.v2', first.tools)) as Library['tools'];
+    const again = previewLibrary(text, { ...first, tools });
+    expect(again.counts.same).toBe(1);
+    expect(again.next.tools).toEqual(tools);
+    const changed = tools.map(e => ({ ...e, tool: { ...e.tool, firmwareSlot: { t: e.number, lengthOffset: 1 } } }));
+    expect(previewLibrary(text, { ...first, tools: changed }).counts.different).toBe(1);
+  }
+});

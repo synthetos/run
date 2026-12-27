@@ -121,6 +121,9 @@ function alreadyCopied(item: Item, current: Library): boolean {
         if (number !== item.entry.number && expected.firmwareSlot) {
           expected.firmwareSlot = { ...expected.firmwareSlot, t: number };
         }
+        // Sync adds this slot to browser tools that had none. Compare the
+        // full slot so a different number or length offset still conflicts.
+        if (!expected.firmwareSlot && tool.firmwareSlot) expected.firmwareSlot = { t: number, lengthOffset: 0 };
         return canonical(tool) === canonical(expected);
       });
     }
