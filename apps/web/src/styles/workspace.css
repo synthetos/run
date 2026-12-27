@@ -905,6 +905,14 @@ body { background-image: none; }
 .account { position: relative; }
 .account .avatar svg { width: 16px; height: 16px; }
 .account-menu { top: 46px; right: 0; }
+/* An observer can send stops even when another tab owns the machine. */
+.app:has(.statebar [data-machine-control="stop"]:enabled) #account-menu {
+  position: fixed;
+  top: var(--strip-bottom, 142px);
+  right: 6px;
+  max-height: calc(100vh - var(--strip-bottom, 142px));
+  overflow: auto;
+}
 .sync-badge[data-sync="local"] { background: var(--field); }
 
 /* Machine strip */

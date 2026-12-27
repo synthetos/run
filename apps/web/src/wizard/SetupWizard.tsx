@@ -1,7 +1,7 @@
 /**
  * The setup wizard's mount (spec §6): decides from the page's gate and the account's setup record whether the
  * wizard shows (wizardState.ts R1), which step is current, and renders that step inside the frame. It is a
- * sibling of the sign-in gate in AppShell, never inside the inert app root; the two never show at once because
+ * sibling of the sign-in gate in AppShell, outside the workspace; the two never show at once because
  * the wizard needs a signed-in account and the gate is open then.
  */
 import { computed } from '@preact/signals';
@@ -214,7 +214,7 @@ function resetStepState(entering: boolean): void {
   toolsBefore.value = entering ? toolStore.value.peek() : null;
 }
 
-export function SetupWizard(p: WizardContext): ComponentChild {
+export function SetupWizard(p: WizardContext & { readonly stopsOnly?: boolean }): ComponentChild {
   const showing = wizardShowing.value;
   const record = setupView.value.record;
   const step = currentStep(record);
@@ -232,6 +232,7 @@ export function SetupWizard(p: WizardContext): ComponentChild {
     WizardFrame,
     {
       step,
+      stopsOnly: p.stopsOnly === true,
       marks: railMarks(record),
       title: view.title,
       lead: view.lead,

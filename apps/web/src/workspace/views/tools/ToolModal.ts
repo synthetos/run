@@ -8,7 +8,7 @@ import { customToolName, toolDisplayName } from '../../tools/displayName.ts';
 import { saveToolDraft, toolUnchanged } from '../../tools/saveTool.ts';
 import { toolNumberIssue } from '../../toolNumbers.ts';
 import { toolUnits } from '../../tools/preferences.ts';
-import { TabBar, TabPane } from '../../ui.ts';
+import { belowStrip, TabBar, TabPane } from '../../ui.ts';
 import { ToolDelete } from '../ToolDelete.tsx';
 import { ToolBuyTab, ToolCuttingTab } from './ToolRecordsTabs.tsx';
 import { ToolShapeTab } from './ToolShapeTab.tsx';
@@ -37,7 +37,9 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
   const set = (patch: Readonly<Record<string, unknown>>): void => { if (!readOnly) setTool(t => ({ ...t, ...patch })); };
   const validity = (field: string, valid: boolean): void => { if (valid) invalid.current.delete(field); else invalid.current.add(field); };
   useLayoutEffect(() => {
+    belowStrip(root.current);
     root.current?.querySelector<HTMLElement>(readOnly ? '#tool-tab-shape' : '[data-tool-field="number"]')?.focus();
+    return () => belowStrip(null);
   }, []);
   const save = (): void => {
     if (cuttingPending) { setTab('cutting'); return; }
@@ -52,7 +54,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { r
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
   };
-  return h('div', { class: 'dialog-wrap tool-modal-wrap', onKeyDown: key, ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
+  return h('div', { class: 'dialog-wrap confirm-modal tool-modal-wrap', onKeyDown: key, ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
     h('header', { class: 'dialog-head' }, h('h2', { id: 'tool-modal-title' }, preview === undefined ? (entry === null ? 'Add a tool' : `Edit T${number} · ${toolDisplayName(tool)}`) : `${tool.manufacturer ?? ''} ${tool.partNumber ?? ''} · ${catalogDescription(tool, unit)}`), h('div', { class: 'seg', role: 'group', 'aria-label': 'Length units' }, ...(['mm', 'in'] as const).map(u => h('button', { type: 'button', 'data-action': `tool-units-${u}`, class: u === unit ? 'selected' : undefined, 'aria-pressed': u === unit ? 'true' : 'false', onClick: () => toolUnits.set(u) }, u)))),
     catalog === undefined ? null : h('p', { class: 'catalog-banner' }, `From the Onsrud catalog: ${catalog.partNumber}, ${catalogDescription(catalog, unit)}. It becomes T${number}. Change anything before you add it.`),
     h(TabBar<Tab>, { label: 'Tool', prefix: 'tool', variant: 'underline', current: tab, onSelect: setTab, tabs: [ { id: 'shape', label: 'Shape' }, { id: 'details', label: 'Details' }, { id: 'buy', label: 'Where to buy' }, { id: 'cutting', label: 'Cutting data' }] }),
