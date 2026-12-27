@@ -1,5 +1,9 @@
 # TinyG 450.04 readiness proposal
 
+> Historical engineering record. The candidate status, signing assumptions and
+> test results below describe this milestone only. For current support and
+> deployment checks use [Firmware releases](firmware-releases.md).
+
 Prepared 2026-11-11. This is a proposal, not approval to control a machine or publish firmware.
 The firmware pin, signed and unsigned approved-builds files, registered safety strings and SAFETY.md are unchanged.
 450.04 remains read-only with the shipped manifest. Tests use an explicit test-only approval.
