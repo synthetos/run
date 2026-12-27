@@ -10,7 +10,7 @@ import { refusal } from './recordReaders.ts';
 export interface ProjectRecordsOptions {
   subject: string; records: RecordStore; cache: CloudCache;
   offline?(): boolean;
-  active(): boolean; change(): void; notice(message: string): void; persist(): boolean;
+  active(): boolean; change(): void; notice(message: string): void; persist(): boolean | Promise<boolean>;
 }
 /** Keep revisions for later writes, but only display this subject's drafts during fallback. */
 function projectView(cache: CloudCache, offline = false) {
@@ -59,10 +59,11 @@ export function projectRecords(options: ProjectRecordsOptions): ProjectRecordSto
       active();
       if (read.ok) {
         enqueue(cache, 'project', id, read.value);
-        options.persist();
+        await options.persist();
+        active();
         await records.put('projects', downloadKey(options.subject, id), fileSignature(read.value));
         active();
-        if (options.persist()) await records.delete('projects', key(id));
+        if (await options.persist()) await records.delete('projects', key(id));
       }
     }
     active();
@@ -100,7 +101,7 @@ export function projectRecords(options: ProjectRecordsOptions): ProjectRecordSto
       active();
       // Blobs can be shared by the local original and a conflict copy. Account GC runs after archive.
       if (kind === 'blobs') return;
-      if (accountIds().has(id)) { enqueue(cache, 'project', id, null); options.persist(); }
+      if (accountIds().has(id)) { enqueue(cache, 'project', id, null); await options.persist(); }
       else if (isBrowserKey(id)) await records.delete('projects', id);
       active(); await records.delete('projects', key(id));
       active(); options.change();

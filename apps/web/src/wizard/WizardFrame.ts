@@ -1,3 +1,4 @@
+import { cycleTab } from '../workspace/dialogs/cycleTab.ts';
 /**
  * The setup wizard's frame (spec §6.2): one 960 × 520 dialog over the front door's scrim, the rail on the left,
  * the step's heading, lead and body in the content area, and a footer with "Skip for now" (skippable steps only)
@@ -42,7 +43,7 @@ export function WizardFrame(p: FrameProps): ComponentChild {
         'div',
         // Not the shared `.dialog`: its `p` and field rules would reach the step content, and a hosted dialog's own
         // `.dialog` rules would be matched by the frame.
-        { class: 'wizard-dialog', ...(p.inertFrame === true ? { inert: true } : {}) },
+        { class: 'wizard-dialog', onKeyDown: cycleTab, ...(p.inertFrame === true ? { inert: true } : {}) },
         h(WizardRail, { marks: p.marks, current: p.step }),
         h(
           'section',

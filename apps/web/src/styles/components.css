@@ -240,7 +240,7 @@ input, select, textarea {
   font: inherit;
   color: var(--ink);
   background: var(--sheet);
-  border: 1.5px solid var(--field);
+  border: 1.5px solid var(--muted);
   border-radius: 2px;
   padding: 9px 12px;
   width: 100%;
@@ -528,4 +528,8 @@ button.danger-quiet { margin-top: 10px; color: var(--danger); }
 .context-help .help-copy[popover]:popover-open { display: block; }
 @media (max-width: 600px) {
   .context-help .help-copy[popover] { width: calc(100vw - 32px); max-height: 40dvh; }
+}
+
+@media (max-width: 650px) {
+  .site-nav a { min-height: 44px; }
 }

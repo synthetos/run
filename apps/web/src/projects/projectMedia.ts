@@ -40,7 +40,7 @@ export function UsageMeter({ used }: { readonly used: number }): ComponentChild 
   return h(
     'div',
     { class: 'usage', 'data-project': 'usage' },
-    h('span', null, `${formatBytes(used)} of ${formatBytes(LIMITS.project)} used in this project`),
+    h('span', null, `${formatBytes(used)} of ${formatBytes(LIMITS.project)} used`),
     h('div', { class: 'usage-bar', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': LIMITS.project, 'aria-valuenow': used, 'aria-label': 'Project storage used', 'data-level': share > 0.85 ? 'high' : 'ok' }, h('span', { style: { width: `${(share * 100).toFixed(1)}%` } })),
   );
 }
@@ -50,12 +50,18 @@ export function UsageMeter({ used }: { readonly used: number }): ComponentChild 
 export function Dropzone({ project, onResult }: { readonly project: Project; readonly onResult: (added: readonly string[], refused: readonly string[]) => void }): ComponentChild {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const add = (files: readonly File[]): void => {
+  const add = (files: readonly File[], picker?: HTMLInputElement): void => {
     if (files.length === 0) return;
     setBusy(true);
     void act((s) => s.add(project.id, files))
       .then((r) => onResult(r.added, r.refused), (e: unknown) => onResult([], [e instanceof Error ? e.message : String(e)]))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setBusy(false);
+        // Disabling the picker moves focus to the body. Never take it back from another control.
+        if (picker) requestAnimationFrame(() => {
+          if (picker.isConnected && document.activeElement === document.body) picker.focus();
+        });
+      });
   };
   return h(
     'div',
@@ -85,7 +91,7 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
         'data-project': 'file-input',
         onChange: (e: Event) => {
           const input = e.currentTarget as HTMLInputElement;
-          add([...(input.files ?? [])]);
+          add([...(input.files ?? [])], input === input.ownerDocument?.activeElement ? input : undefined);
           input.value = '';
         },
       }),
@@ -107,9 +113,14 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
   const [menu, setMenu] = useState(false);
   const open = (): void => {
     setError(null);
+    const opener = document.activeElement;
     void openProjectFile(project.id, file.id).then((r) => {
-      if (r.ok) onView('job');
-      else setError(r.reason);
+      if (r.ok) {
+        onView('job');
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body || document.activeElement === opener) document.querySelector<HTMLElement>('[data-job-step][aria-current="step"]')?.focus();
+        });
+      } else setError(r.reason);
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The file could not be opened.'));
   };
   const use = (role: JobRole): void => {
@@ -207,7 +218,7 @@ function FileNote({ project, file }: { project: Project; file: ProjectFile }): C
         type: 'text',
         value: note,
         maxLength: 500,
-        placeholder: 'Add a note: what it is, which version',
+        placeholder: 'Add a note or version number',
         'aria-label': `Note for ${file.name}`,
         'data-project': 'file-note',
         onInput: (e: Event) => setNote((e.currentTarget as HTMLInputElement).value),

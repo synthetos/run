@@ -84,8 +84,9 @@ const BROWSER_DEPS: OpenDeps = { projects: projectStore, hash: sha256Hex, machin
 
 let openRequest = 0;
 
-function openRefusal(request: number): Extract<OpenResult, { ok: false }> | null {
+function openRefusal(request: number, file?: File): Extract<OpenResult, { ok: false }> | null {
   if (executionLock.value !== null) return { ok: false, reason: `${executionLock.value} Stop the current job before opening another file.` };
+  if (file?.size === 0) return { ok: false, reason: `${file.name} is empty. Choose a file with G-code.` };
   return request === openRequest ? null : { ok: false, reason: 'The file request was cancelled.' };
 }
 
@@ -116,7 +117,7 @@ export async function openJob(file: File, source: OpenSource, deps: OpenDeps = B
 }
 
 async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, request: number): Promise<OpenResult> {
-  const refused = openRefusal(request);
+  const refused = openRefusal(request, file);
   if (refused !== null) return refused;
   const bytes = await file.arrayBuffer();
   const hash = await deps.hash(bytes);

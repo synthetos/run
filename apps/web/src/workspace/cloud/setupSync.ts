@@ -26,7 +26,7 @@ export type SetupPatch = Partial<Omit<SetupRecord, 'v' | 'id' | 'updatedAt'>>;
 type Writer = (patch: SetupPatch, now: () => Date) => boolean;
 let writer: Writer | null = null;
 
-export interface SetupHooks { persist(): boolean; change(): void }
+export interface SetupHooks { persist(): boolean | Promise<boolean>; change(): void }
 
 /** Binds the view and the writer to one account's cache; `show` after every cache change, `refreshed` after the first read. */
 export function connectSetup(cache: CloudCache, hooks: SetupHooks): { show(): void; refreshed(): void; stop(): void } {

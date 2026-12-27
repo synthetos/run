@@ -35,7 +35,7 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
   const open = state.fileName !== null;
   return h(
     'section',
-    { class: 'job-file-block', hidden: !here && !open, 'data-job-panel': 'file', 'data-region': 'job' },
+    { class: 'job-file-block', hidden: !here && !open && note === null, 'data-job-panel': 'file', 'data-region': 'job' },
     here ? h('h2', null, 'File') : null,
     fileLine({ state, loading, result }),
     h(

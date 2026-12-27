@@ -389,9 +389,15 @@ for these identifiers. CI applies RUN_DATA_DB migrations, deploys the attested
 Workflow checks enforce this order, readiness conditions and credential confinement.
 A data migration/deploy failure prevents the site step and cannot roll back an unchanged site.
 Run's existing site-smoke rollback remains; it never deletes data or reverses migrations.
-Signed-out production smoke checks `/api/records/tool` for 401 (bound) or 503 (not yet bound),
-with security headers and no-store. Staging smoke is unchanged. Both hosts enforce session
-and same-origin checks when storage is bound; an absent binding answers 503.
+Production smoke checks signed-out `/api/records/tool` against the binding
+reported by preflight. With the committed production bindings, expect 401
+and `no-store`. A 503 fails that check. Without a binding, expect 503.
+CI sets `RUN_STORAGE_ENABLED` from preflight’s final `run_data` output.
+Local production smoke also requires this variable (`true` or `false`).
+A missing or invalid value fails the check. Preflight rejects a ready production
+configuration with only ACCOUNTS in its service list. The probe checks binding
+presence before authentication. It exercises no storage reads or writes.
+Production [browser sync](library-sync.md) remains off.
 
 After site smoke and asset-state upload, CI provisions private backup resources
 and deploys the backup Worker when ready. Its scheduled handler runs the D1
@@ -399,22 +405,30 @@ backup cycle and separately attempts file backup in a `finally` block. Files
 copy incrementally when `SOURCE_FILES` is bound. Check the database and
 file logs separately as described in [database backups](database-backups.md).
 
-Records use `/api/records/<kind>` for `tool`, `material`, `machine` and `project`
-(GET list, optional `after` cursor, 100 records per page) and
+### Records and files API
+
+Records use `/api/records/<kind>` for `tool`, `material`, `machine`, `project` and
+`setup` (GET up to 100 records, optional `after` cursor and `include_archived=1`) and
 `/api/records/<kind>/<id>` (GET, PUT, DELETE). A project record can contain
 up to 512 KiB of encoded JSON and the other kinds up to 64 KiB.
-Account files use `/api/files` (GET list) and `/api/files/<sha256>`
+
+List account files with `GET /api/files` (up to 1,000 rows). Pass the
+response’s `next` value as `after` until the response omits `next`.
+For one file use `/api/files/<sha256>`
 (PUT with declared `Content-Length` up to 50 MiB, GET as a download,
-DELETE when no live project names the file).
+DELETE when no live project names the file). Missing or invalid lengths
+return 400. For nonempty files the data Worker restores the reserved length
+after RPC before streaming to R2. A new file returns 201 and an existing
+file returns 200. See [file tests](../../workers/run-data/test/files.test.ts).
 
 Record PUT takes `{parent_rev: null|number, content: record}`; DELETE takes `{parent_rev: number}`.
 Unknown envelope fields are refused. Only a validated run-session subject supplies user_id;
 Access identity cannot grant records access. Mutations use the existing same-origin CSRF
-headers. 401 means signed out, 409 carries the caller's current head, 413 means quota.
+headers. A 401 means signed out. A 413 means quota. A record conflict
+returns 409 with the current head. For files, 409 means busy or in use.
+A file mismatch returns 422. A failed bucket operation can return 502.
 
 The shared constant `ACCOUNT_STORAGE_BYTES` is 1,000,000,000 bytes (decimal 1 GB).
 Every retained revision's UTF-8 content counts, including archived records.
 D1 triggers enforce CAS, quota accounting, head updates and audit writes in
 one transaction. File uploads reserve bytes in the same account ledger.
-
-Production storage smoke receives `RUN_STORAGE_ENABLED` from Run preflight’s final `run_data` output, after data-readiness and auth-placeholder stripping. It requires exactly 401 when the binding is present and exactly 503 when absent; a missing or invalid expectation fails. A ready production source with an ACCOUNTS-only service list is refused. Local production-mode smoke also requires this explicit environment variable.

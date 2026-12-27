@@ -9,7 +9,7 @@
 .gcode-list { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sheet .gcode-list { height: 380px; }
 .gcode-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--line-soft, var(--rule)); font-size: 12px; min-width: 0; }
-.gcode-jump input { width: 104px; height: 26px; font-size: 12px; font-family: var(--mono); padding: 0 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); color: var(--ink); }
+.gcode-jump input { width: 104px; height: 26px; font-size: 12px; font-family: var(--mono); padding: 0 8px; border: 1px solid var(--muted); border-radius: 4px; background: var(--sheet); color: var(--ink); }
 .gcode-jump input[aria-invalid="true"] { border-color: var(--danger); }
 .gcode-follow { min-height: 26px; padding: 0 10px; font-size: 12px; }
 .gcode-bp-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

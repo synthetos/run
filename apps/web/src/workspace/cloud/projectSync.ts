@@ -16,7 +16,7 @@ import { visibleRecords } from './syncQueue.ts';
 export interface ProjectContext { records: RecordStore; local: ProjectStore; files: FilesClient }
 export interface ProjectSyncOptions {
   subject: string; context: ProjectContext; cache: CloudCache; allowed(): boolean;
-  persist(): boolean; change(): void; notice(message: string): void;
+  persist(): boolean | Promise<boolean>; change(): void; notice(message: string): void;
 }
 /** Shares the library queue and lifetime. No project listing starts a file download. */
 export function startProjectSync(options: ProjectSyncOptions) {
@@ -53,7 +53,8 @@ export function startProjectSync(options: ProjectSyncOptions) {
     if (!cache.pending.some(p => p.token === pending.token)) return pending;
     const next = { ...pending, content: project };
     cache.pending = cache.pending.map(p => p.token === pending.token ? next : p);
-    if (!live || !options.persist()) throw new Error('The project queue could not be saved');
+    if (!live || !(await options.persist())) throw new Error('The project queue could not be saved');
+    if (!live || signal.aborted || !cache.pending.some(p => p.token === pending.token)) return next;
     const available = await uploadProjectFiles(project, access, signal);
     if (live && available) await context.records.put('projects', downloadKey(options.subject, project.id), fileSignature(project));
     return next;
@@ -121,7 +122,7 @@ async function cleanupFiles(options: ProjectSyncOptions, active: () => boolean, 
     await context.files.remove(hash, signal);
     if (!active() || signal.aborted) return;
     cache.fileDeletes.shift();
-    if (!options.persist()) throw new Error('The file cleanup queue could not be saved');
+    if (!(await options.persist())) throw new Error('The file cleanup queue could not be saved');
   }
 }
 

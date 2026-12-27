@@ -30,10 +30,10 @@ export function BrowserWorkTable(view: BrowserWorkView): ComponentChild {
   return h('section', { class: 'browser-work', role: 'dialog', tabIndex: -1, ref: focusOnOpen, 'aria-labelledby': 'work-title' },
     h('header', null, h('h2', { id: 'work-title' }, 'Work in this browser'),
       h('button', { class: 'button', type: 'button', disabled: view.busy, onClick: close }, 'Close')),
-    h('p', null, 'Copy to ', h('bdi', null, view.display), '. Projects include their files. Originals stay here. Nothing is overwritten.'),
+    h('p', null, 'Copy to ', h('bdi', null, view.display), '. Copies include project files. No items are replaced.'),
     view.rows.length ? h('div', { class: 'work-scroll' }, h('table', null,
       h('thead', null, h('tr', null, ['Name', 'Kind', 'Last change', 'Action'].map(label => h('th', { key: label, scope: 'col',
-        title: label === 'Last change' ? 'A dash means this browser has no date for this item.' : undefined }, label)))),
+        title: label === 'Last change' ? 'A dash means no date was recorded.' : undefined }, label)))),
       h('tbody', null, view.rows.map(item => row(view, item))))) : null,
     actions(view));
 }

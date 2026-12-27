@@ -31,7 +31,7 @@ function ProjectOpen({ project, onView }: { readonly project: Project; readonly 
   return h('div', { class: 'project-open' },
     h('div', { class: 'project-open-controls' },
       h('label', { class: 'field' }, h('span', null, 'G-code file'), h('select', { 'data-project': 'open-file', value: file?.id ?? '', disabled: busy || files.length === 0, onChange: (e: Event) => setSelected((e.currentTarget as HTMLSelectElement).value) },
-        files.length === 0 ? h('option', { value: '' }, 'Add a G-code file to this project') : files.map((f) => h('option', { key: f.id, value: f.id }, f.name)))),
+        files.length === 0 ? h('option', { value: '' }, 'Add G-code with Choose files') : files.map((f) => h('option', { key: f.id, value: f.id }, f.name)))),
       h('button', { type: 'button', class: 'small primary', 'data-action': 'project-open', disabled: file === undefined || busy || executionLock.value !== null, onClick: open }, Icon('run', 14), busy ? 'Opening…' : 'Open in Job'),
       executionLock.value === null ? null : h(ContextHelp, { id: `project-open-locked-${project.id}`, label: 'Why opening another job is unavailable' }, `${executionLock.value} Stop the current job before opening another file.`)),
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error));
@@ -61,7 +61,7 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
       h(
         'div',
         { class: 'project-cover' },
-        cover === null ? h('div', { class: 'cover-empty' }, Icon('image', 28), 'Add a photo: the first one becomes the cover') : h('img', { src: cover, alt: `Cover of ${project.name}` }),
+        cover === null ? h('div', { class: 'cover-empty' }, Icon('image', 28), 'Your first photo becomes the cover.') : h('img', { src: cover, alt: `Cover of ${project.name}` }),
       ),
       h(
         'div',
@@ -96,7 +96,7 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
             : [
                 h(DownloadProject, { key: 'zip', project }),
                 h('button', { key: 's', type: 'button', class: 'small', disabled: true, 'aria-describedby': 'share-later', 'data-action': 'project-share' }, 'Share to forum'),
-                h('span', { key: 'sn', class: 'share-note', id: 'share-later' }, 'Sharing arrives with your Synthetos account'),
+                h('span', { key: 'sn', class: 'share-note', id: 'share-later' }, 'Forum sharing is not available yet.'),
                 h('button', { key: 'd', type: 'button', class: 'small quiet-link', 'data-action': 'project-delete', onClick: () => setConfirming(true) }, Icon('trash', 13), 'Delete'),
               ],
         ),
@@ -132,9 +132,9 @@ export function ProjectDetail({ project, onView, onDeleted }: { readonly project
         importing === null ? null : h(DrawingImport, { key: `${importing.file.id}:${importing.role}`, request: importing, onDone: (text) => { setImporting(null); setImported(text); } }),
         imported === null ? null : h('p', { class: 'fine', role: 'status', 'data-project': 'import-result' }, imported),
         project.images.length === 0 ? null : [h('h2', { key: 'h', class: 'tan-label' }, 'Photos'), h('ul', { key: 'l', class: 'image-strip' }, project.images.map((i) => h(ImageTile, { key: i.id, project, image: i })))],
-        gcode === 0 ? null : h('p', { class: 'fine' }, 'Open a saved job or start one from a file. ', h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-run', onClick: () => onView('job') }, 'Back to Job')),
+        gcode === 0 ? null : h('p', { class: 'fine' }, 'Open a job or choose a G-code file. ', h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-run', onClick: () => onView('job') }, 'Back to Job')),
         h('h2', { class: 'tan-label' }, 'Jobs'),
-        project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'No jobs yet. “Open in Job” on a G-code file starts one; “Save to project” in Job brings a draft here.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
+        project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, choose Save to project in Job.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
       ),
       h(
         'section',

@@ -5,7 +5,8 @@ import { h, type ComponentChild } from 'preact';
 import { CANNOT_GUARANTEE, w1 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../../build-info/buildInfo.ts';
 import { signalText } from '../../shell/signal.ts';
-import { machineStore, myMaterialStore, toolStore } from '../library.ts';
+import { LibraryBackup } from './LibraryBackup.ts';
+import { machineStore, myMaterialStore, ownMaterialStore, toolStore } from '../library.ts';
 import { jobSaved } from '../jobModel.ts';
 import { Icon } from '../icons.ts';
 import { openReport } from '../../report/state.ts';
@@ -15,6 +16,7 @@ import { stopJobSafetyText } from '../stopJobText.ts';
 import { Dismissable } from '../notes/Dismissable.ts';
 import { AccountPanel } from '../../live/AccountPanel.ts';
 import { accountState, signOut } from '../../live/account.ts';
+import { requestSignOut } from '../cloud/PendingProjects.ts';
 import { setupView } from '../cloud/setupSync.ts';
 import { restartSetup } from '../../wizard/setupActions.ts';
 
@@ -41,7 +43,7 @@ function SetupPanel(): ComponentChild {
 
 /** True while a machine is connected or connecting (any LIVE step): sign-out is refused then (T-S58). */
 
-export function PreferencesView({ build, model = null }: { readonly build: BuildInfo; readonly model?: WorkspaceModel | null }): ComponentChild {
+export function PreferencesView({ build, model = null, backupActive = true }: { readonly backupActive?: boolean; readonly build: BuildInfo; readonly model?: WorkspaceModel | null }): ComponentChild {
   const saved = toolStore.saved.value && jobSaved.value;
   const live = liveNow(model);
   return h(
@@ -50,15 +52,16 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
     head('Preferences', ''),
     h(
       'div',
-      { tabindex: 0, class: 'scroll-region' },
-      h(AccountPanel, { state: accountState.value, live, onSignOut: () => void signOut(() => liveNow(model)) }),
+      { tabindex: 0, role: 'region', 'aria-label': 'Preference controls', class: 'scroll-region' },
+      h(AccountPanel, { state: accountState.value, live, onSignOut: () => requestSignOut(() => void signOut(() => liveNow(model))) }),
       h(SetupPanel, null),
+      h(LibraryBackup, { live, active: backupActive }),
       h(
         'div',
         { class: 'panel' },
         h('div', { class: 'panel-head' }, h('h2', null, 'Theme')),
-        h(Dismissable, { id: 'preferences/theme-hint', label: 'the theme note', inNotes: false }, h('p', { class: 'fine' }, 'Follows your system until you choose.')),
-        h('button', { type: 'button', class: 'small', 'data-theme-toggle': '', 'aria-label': 'Toggle day/night mode' }, 'Switch light or dark'),
+        h(Dismissable, { id: 'preferences/theme-hint', label: 'the theme note', inNotes: false }, h('p', { class: 'fine' }, 'Run follows your system theme until you switch.')),
+        h('button', { type: 'button', class: 'small', 'data-theme-toggle': '', 'aria-label': 'Toggle day/night mode' }, 'Toggle day/night mode'),
       ),
       h(
         'div',
@@ -69,7 +72,7 @@ export function PreferencesView({ build, model = null }: { readonly build: Build
           { class: 'facts' },
           h('div', null, h('dt', null, 'Machines'), h('dd', null, String(machineStore.value.value.length))),
           h('div', null, h('dt', null, 'Tools'), h('dd', null, String(toolStore.value.value.length))),
-          h('div', null, h('dt', null, 'My materials'), h('dd', null, String(myMaterialStore.value.value.length))),
+          h('div', null, h('dt', null, 'My materials'), h('dd', null, String(myMaterialStore.value.value.length + ownMaterialStore.value.value.length))),
           h('div', null, h('dt', null, 'Storage'), h('dd', null, saved ? 'Available' : 'Blocked: changes last for this page only')),
         ),
         h(Dismissable, { id: 'preferences/storage', label: 'the storage note', inNotes: false }, h('p', { class: 'fine' }, 'Stored on this device. Safety records are never synced.')),

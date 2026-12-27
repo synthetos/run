@@ -124,14 +124,20 @@ selected Worker already exists before either secrets workflow.
 
 ### 5.3 Check the whole sign-in
 
+After deployment, the optional [signed-out smoke checker](../../tools/smoke/README.md)
+checks both staging hosts. It uses public GET requests only. Run the fixture
+tests locally with `node --test tools/smoke/staging.test.mjs`. The checker
+cannot confirm a signed-in session or a successful upload.
+
 1. In a fresh private window open `https://staging.run.synthetos.com/`.
    Check the dimmed workspace, **Sign in to use Run** and `serial=()`.
    Verify HTML has `Cache-Control: no-store` and `Vary: Cookie`.
 2. Choose **Continue with GitHub**. Confirm staging Accounts returns an
    invited user to staging Run. Check `/api/identity`, a Secure, HttpOnly,
    SameSite=Lax `__Host-run_sid` and no remaining `__Host-run_oauth`.
-3. Check separate authorized test identities. Members get account storage
-   with `serial=()`. Testers, moderators and admins get `serial=(self)` on a
+3. Check separate authorized test identities. Members get `serial=()`.
+   On staging, also verify members can sync work. Testers, moderators
+   and admins get `serial=(self)` on a
    new workspace navigation with validated `run.connect`. An uninvited
    GitHub account receives the invitation refusal and stays signed out.
 4. On the matching HTTPS Run host, verify successful HTML at exactly
@@ -142,9 +148,12 @@ selected Worker already exists before either secrets workflow.
    revocation uncertain. Record it as a failed check. With a revoked test
    session, verify a fresh workspace navigation gets no serial grant.
 
-On staging only, use a designated test account to save a library edit and a
-project with a test file. Verify both in a second browser signed in to the
-same account. Open the project to check the file. See [library sync](library-sync.md).
+On staging only, save a library edit and a project with a new test file.
+Check the file PUT (201 for new content, 200 for an existing file) and the
+project PUT (200). If the account menu lists pending projects, keep the
+profile intact and follow [library sync](library-sync.md). Once saved, open
+the same account in a fresh profile. Verify the edit and compare the downloaded
+file with the original. A project listing alone checks only metadata.
 
 If a check fails, hold promotion and follow the [Worker runbook](worker.md).
 Pause and Stop job remain independent of sign-in (D1).
@@ -239,8 +248,12 @@ and does not pass this launch check.
 Production workspace sync is off. With the machine disconnected, make a
 test edit in a dedicated browser profile. Reload in that profile and check
 that the edit persists locally. Verify the workspace sends no account
-record or file writes. The signed-out probe checks the service binding.
-It does not establish that the workspace syncs. See [library sync](library-sync.md).
+record or file writes. Follow [Back up your work](../help/projects-zip.md)
+and verify both downloads in a fresh disposable profile. The signed-out probe
+only checks that the binding is present.
+Before enabling sync, review [library sync](library-sync.md) and complete
+the [staging restore drill](account-data-restore.md). Its protected job
+is still missing.
 
 Check nightly `run-backup` and `accounts-backup` results. Verify the
 separate `component: files` log and completed scan counts when `SOURCE_FILES`

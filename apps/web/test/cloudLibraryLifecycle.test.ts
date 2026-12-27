@@ -64,7 +64,7 @@ describe('storage backend lifetime', () => {
     expect(r.local.value.value.map(e => e.tool.id)).toContain('acct.one'); expect(r.local.value.value.map(e => e.tool.id)).not.toContain(tool.id);
     expect(storedBinding('tools.v2')?.local()).toEqual([{ tool, number: 8, store: null }]);
     expect(librarySavedText(true)).toBe('Saved in this browser'); r.sync.stop(); expect(r.local.value.value[0]?.tool.name).toBe('My tool');
-    expect(librarySavedText(true)).toBe('Saved in this browser'); expect(librarySavedText(false)).toContain('blocks storage');
+    expect(librarySavedText(true)).toBe('Saved in this browser'); expect(librarySavedText(false)).toContain('Free up space or allow storage');
   });
   it('says "Saved in this browser" while a local-only machine is listed beside the account records', async () => {
     const storage = memory();

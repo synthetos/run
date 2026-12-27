@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { contentHash, type CloudCache } from './cloudCache.ts';
+import { withCacheLock, contentHash, type CloudCache } from './cloudCache.ts';
 import type { BrowserWorkRow } from './browserWorkRows.ts';
 import type { ProjectContext } from './projectSync.ts';
 import { copyLocalProject } from './copyLocalProject.ts';
@@ -123,10 +123,20 @@ async function copyRows(current: Session, rows: BrowserWorkRow[]): Promise<void>
   browserWork.value = { ...view, busy: true, confirm: false, message: 'Preparing copies…' };
   const blobs: string[] = [];
   try {
-    const staged = [];
+    const staged: Awaited<ReturnType<typeof prepare>>[] = [];
     for (const row of rows) staged.push(await prepare(current, row, blobs));
     check(current);
-    commitBatch(current, staged);
+    // Stage and roll back inside the same lock. Other edits may arrive
+    // while waiting, so take the rollback snapshot only after acquisition.
+    let failure: unknown;
+    const saved = await withCacheLock(current.subject, () => {
+      try {
+        check(current);
+        commitBatch(current, staged);
+        return true;
+      } catch (error) { failure = error; return false; }
+    });
+    if (!saved) throw failure ?? new Error('Could not save the queue. Check browser storage and try again.');
   } catch (error) {
     await Promise.allSettled(blobs.map(key => current.projects?.records.delete('blobs', key)));
     if (browserWork.peek()?.copy === view.copy) browserWork.value = { ...view, confirm: false,
@@ -135,5 +145,5 @@ async function copyRows(current: Session, rows: BrowserWorkRow[]): Promise<void>
   }
   current.change();
   if (browserWork.peek()?.copy === view.copy) browserWork.value = { ...view, confirm: false,
-    rows: view.rows.filter(r => !rows.includes(r)), message: 'Queued for account sync. Originals stay in this browser.' };
+    rows: view.rows.filter(r => !rows.includes(r)), message: 'Queued for sync. Originals stay here.' };
 }

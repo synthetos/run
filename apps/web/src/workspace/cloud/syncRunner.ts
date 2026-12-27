@@ -33,7 +33,9 @@ export function syncRunner(options: RunnerOptions) {
     }
     if (signal.aborted || !options.allowed()) return;
     options.cache.records = records; queueSeedCleanup(options.cache); refresh = false;
-    options.hooks.persist(); options.hooks.change();
+    const saved = options.hooks.persist();
+    if (typeof saved !== 'boolean') await saved;
+    if (!stopped && !signal.aborted) options.hooks.change();
   }
   const cancelled = () => stopped || abort?.signal.aborted === true;
   const idle = () => !stopped && !busy && !paused && !waitingForWrites && options.allowed();
