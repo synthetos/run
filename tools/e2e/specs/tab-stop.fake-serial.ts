@@ -183,40 +183,77 @@ test('Escape before the page observes its machine lock pauses by broadcast alone
 
 // Tell Playwright from inside the result task. Calling keyboard.press from Node lets
 // Chromium queue the key even while the page is still handling that same message.
-async function signalResult(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+const offsets = ['arrival', 'frame1', 'frame2', '50ms', '150ms', 'firstDraw'] as const;
+type Offset = typeof offsets[number];
+
+async function signalResult(page: Page, offset: Offset): Promise<void> {
+  await page.addInitScript(offset => {
+    const signal = () => console.debug('T-S19 preview result arrived');
+    const next = () => requestAnimationFrame(signal);
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         if (options?.name !== 'gcode') return;
         this.addEventListener('message', (event) => {
-          if (event.data?.type === 'result') console.debug('T-S19 preview result arrived');
+          if (event.data?.type !== 'result') return;
+          performance.mark('result-arrival');
+          if (offset === 'frame1') next();
+          else if (offset === 'frame2') requestAnimationFrame(next);
+          else if (offset === 'firstDraw') {
+            const observer = new MutationObserver(() => {
+              observer.disconnect();
+              signal();
+            });
+            observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-first-draw-at'] });
+          } else signal();
         });
       }
     };
-  });
+  }, offset);
 }
 
-test('Escape reaches the wire in under 100 ms as the 1M preview result arrives (T-S19)', async ({ page }) => {
-  test.setTimeout(240_000);
-  await tracePage(page);
-  await signalResult(page);
-  const worker = await connectedTab(page);
-  const sheet = page.locator('[data-region="preview"]');
-  await page.locator('[data-action="ui-level-advanced"]').click();
-  await expect(sheet.locator('[data-action="preview-detail"]')).toHaveText('Fine');
-  await traceWorker(worker);
-  await expectOwnPause(page, worker, BOARD);
-  const million = Buffer.from('G21 G90 G17\n' + 'G1 X10 Y5 F800\nG1 X0 Y0\n'.repeat(500_000));
-  const [trace] = await Promise.all([
-    page.waitForEvent('console', { predicate: m => m.type() === 'debug' && m.text() === 'T-S19 preview result arrived', timeout: 180_000 })
-      .then(() => traceEscape(page, worker)),
-    sheet.locator('[data-preview="file"]').setInputFiles({ name: 'million.nc', mimeType: 'text/plain', buffer: million })
-      .then(() => sheet.locator('[data-job-step="check"]').click()),
-  ]);
-  const [first, second] = trace.writes;
-  expect(first).toBeGreaterThanOrEqual(0);
-  expect(first).toBeLessThan(100);
-  expect(trace.writes).toHaveLength(2);
-  expect(second).toBeLessThan(5000);
-});
+for (const offset of offsets) {
+  test(`Escape reaches the wire in under 100 ms during the 1M preview at ${offset} (T-S19)`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await tracePage(page);
+    await signalResult(page, offset);
+    const worker = await connectedTab(page);
+    const sheet = page.locator('[data-region="preview"]');
+    await page.locator('[data-action="ui-level-advanced"]').click();
+    await expect(sheet.locator('[data-action="preview-detail"]')).toHaveText('Fine');
+    await traceWorker(worker);
+    await expectOwnPause(page, worker, BOARD);
+    const million = Buffer.from('G21 G90 G17\n' + 'G1 X10 Y5 F800\nG1 X0 Y0\n'.repeat(500_000));
+    const [trace] = await Promise.all([
+      page.waitForEvent('console', { predicate: m => m.type() === 'debug' && m.text() === 'T-S19 preview result arrived', timeout: 180_000 })
+        .then(async () => {
+          // Delay outside the renderer so a busy main thread cannot postpone the press.
+          if (offset === '50ms' || offset === '150ms') await new Promise(resolve => setTimeout(resolve, parseInt(offset, 10)));
+          return traceEscape(page, worker);
+        }),
+      sheet.locator('[data-preview="file"]').setInputFiles({ name: 'million.nc', mimeType: 'text/plain', buffer: million })
+        .then(() => sheet.locator('[data-job-step="check"]').click()),
+    ]);
+    await sheet.locator('[data-first-draw-at]').waitFor({ state: 'attached', timeout: 180_000 });
+    const timing = await page.evaluate(() => {
+      const arrival = performance.getEntriesByName('result-arrival')[0]!.startTime;
+      const draw = Number(document.querySelector<HTMLElement>('[data-first-draw-at]')!.dataset['firstDrawAt']);
+      const key = (window as unknown as { escapeTrace: { event: number } }).escapeTrace.event - performance.timeOrigin;
+      return { key: key - arrival, firstDraw: draw - arrival, beforeDraw: key < draw };
+    });
+    process.stdout.write(offset + ' from result (ms): ' + JSON.stringify(timing) + '\n');
+    expect(timing.key).toBeGreaterThanOrEqual(0);
+    if (offset === 'firstDraw') expect(timing.beforeDraw).toBe(false);
+    else if (offset === '50ms' || offset === '150ms') {
+      // Fixed deadlines can fall on either side of draw. Verify against the measured draw, never shift the press.
+      const delay = parseInt(offset, 10);
+      expect(timing.key).toBeGreaterThanOrEqual(delay - 1);
+      if (timing.firstDraw <= delay - 1) expect(timing.beforeDraw).toBe(false);
+    } else expect(timing.beforeDraw).toBe(true);
+    const [first, second] = trace.writes;
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThan(100);
+    expect(trace.writes).toHaveLength(2);
+    expect(second).toBeLessThan(5000);
+  });
+}

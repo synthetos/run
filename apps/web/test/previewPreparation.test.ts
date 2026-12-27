@@ -1,10 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildTimeline, programmedTiming, prepareTimeline } from '@synthetos/gcode-view';
+import { buildTimeline, prepareTimeline, SEGMENT, type SegmentList } from '@synthetos/gcode-view';
 import { describe, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { fileKey } from '../src/preview/gcodeList.ts';
-import { cutBounds } from '../src/workspace/placeMargins.ts';
 import { bytesText, textHash } from '../src/workspace/jobUi.ts';
 import { type FileFacts, SAMPLES } from '../src/workspace/samples.ts';
 
@@ -28,6 +27,42 @@ const fixtures = [
   { name: 'all-bytes.nc', bytes: Uint8Array.from({ length: 256 }, (_, i) => i) },
 ];
 
+// Independent reference from 3f3ba08a. In particular arcs always use F.
+function oldTimeline(list: SegmentList, feeds: Float32Array, rapid: number) {
+  const { vertices: v, kinds, lineToVertex: lines } = list;
+  const durations = new Float32Array(kinds.length);
+  for (let i = 0; i < lines.length - 1; i++) {
+    const f = feeds[i] ?? 0;
+    const feed = Number.isFinite(f) && f > 0 ? f : 1000;
+    for (let k = Math.max(1, lines[i]!); k < lines[i + 1]!; k++) {
+      const kind = kinds[k]! & 0x7f;
+      if (kind === SEGMENT.BREAK) continue;
+      const b = 3 * k;
+      const length = Math.hypot(v[b]! - v[b - 3]!, v[b + 1]! - v[b - 2]!, v[b + 2]! - v[b - 1]!);
+      durations[k] = length / (kind === SEGMENT.RAPID ? rapid : feed) * 60;
+    }
+  }
+  return buildTimeline(durations);
+}
+
+it('times an arc at the programmed feed even when the rapid rate is much faster', async () => {
+  const list = {
+    vertices: Float32Array.of(0, 0, 0, 3, 4, 0),
+    kinds: Uint8Array.of(SEGMENT.BREAK, SEGMENT.ARC),
+    lineToVertex: Uint32Array.of(0, 2),
+  };
+  expect((await prepareTimeline(list, Float32Array.of(60), 600)).total).toBe(5);
+});
+
+it.each([
+  ['G0 X9 Y3 Z4', null],
+  ['G0 X9 Y3 Z4\nG1 X2 Y5 Z-1 F90', { minX: 2, maxX: 9, minY: 3, maxY: 5, minZ: -1, maxZ: 4 }],
+  ['G0 X-5 Y8\nG1 X3 Y2 F90\nG1 X1 Y4\nG0 X50', { minX: -5, maxX: 3, minY: 2, maxY: 8, minZ: 0, maxZ: 0 }],
+] as const)('pins the worker cut bounds for %s', (text, bounds) => {
+  const { result } = analyseBytes(new TextEncoder().encode(text), { dialect: 'tinyg-en', mode: 'full' });
+  expect(result.segments!.cut).toEqual(bounds);
+});
+
 describe('preview result carries the values previously computed by the page', () => {
   it.each(fixtures)('$name', async ({ name, bytes }) => {
     const { result } = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' });
@@ -37,9 +72,8 @@ describe('preview result carries the values previously computed by the page', ()
     expect(fileKey(name, bytes, result.hash)).toBe(fileKey(name, bytes));
     expect(result.facts).toEqual(original[name] ?? empty);
     const segments = result.segments!;
-    expect(segments.cut).toEqual(cutBounds({ vertices: segments.vertices, kinds: segments.kinds }));
     const timeline = await prepareTimeline(segments, result.feeds, 1240);
-    expect(timeline).toEqual(buildTimeline(programmedTiming(result.feeds, 1240).durations(segments)));
+    expect(timeline).toEqual(oldTimeline(segments, result.feeds, 1240));
   });
 });
 
@@ -54,7 +88,7 @@ it('yields inside a long move and preserves every cumulative duration', async ()
   let turns = 0;
   const timeline = await prepareTimeline(list, feeds, 1297, { budgetMs: 0, yieldToHost: async () => { turns++; } });
   expect(turns).toBeGreaterThan(1);
-  expect(timeline).toEqual(buildTimeline(programmedTiming(feeds, 1297).durations(list)));
+  expect(timeline).toEqual(oldTimeline(list, feeds, 1297));
 });
 
 it('cancels during a run of empty lines without publishing a partial timeline', async () => {
