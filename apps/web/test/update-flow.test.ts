@@ -66,3 +66,46 @@ it('does not guess numeric hardware from an unrecognized board identity string',
   expect(out).not.toContain('Install 450.06');
   expect(out).toContain('No release is listed for this hardware yet.');
 });
+
+it('blocks restore while position is unknown or a backup is underway', () => {
+  const m = message({ boardId: 'board', phase: 'restoreRequired', differences: [{ key: 'xvm', backup: 500, board: null }], inputs: [], switchesChanged: false, baselineKeys: 1 });
+  const disabled = /<button[^>]*disabled[^>]*>Restore my settings/;
+  const ready = { ...m, snapshot: { ...m.snapshot, overlays: [] } };
+  expect(html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['UNKNOWN'] } } })).toMatch(disabled);
+  expect(html({ message: ready, apply: { kind: 'backingUp', done: 0, of: 1 } })).toMatch(disabled);
+  const out = html({ message: ready });
+  expect(out).toContain('<td>xvm</td><td>500</td><td>not read</td>');
+  expect(out).toContain('data-safety="W45"');
+  expect(out).not.toMatch(disabled);
+});
+
+it('requires both switch states for each configured input', () => {
+  const switches = (seenOpen: boolean) => html({ mainsConfirmed: true, message: message({
+    boardId: 'board', phase: 'switchCheck', differences: [], switchesChanged: true, baselineKeys: 1,
+    inputs: [{ input: 1, label: 'X', seenOpen: true, seenClosed: true }, { input: 2, label: 'Y', seenOpen, seenClosed: true }],
+  }) });
+  const disabled = /<button[^>]*disabled[^>]*>All switches checked/;
+  expect(switches(false)).toMatch(disabled);
+  expect(switches(false)).toContain('Y: release it');
+  expect(switches(true)).toContain('Y: pressed and released');
+  expect(switches(true)).not.toMatch(disabled);
+});
+
+it('locks disconnect during recovery and gates the bootloader and retry controls after failure', () => {
+  const flash: NonNullable<SnapshotMessage['flash']> = {
+    id: 1, phase: 'recovery', done: 0, of: 1, note: null, source: 'release', bootloader: { startAllowed: false },
+    target: { fb: 450.06, label: 'release', sha256: 'a'.repeat(64) }, boardId: 'board', board: null,
+    countdown: 3, wrote: true, message: null, recoveryOffered: false, versionCheck: null, result: null,
+  };
+  const { postFlash: _post, ...base } = message({ boardId: 'board', phase: 'clear', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
+  const busy = html({ message: { ...base, flash } });
+  expect(busy).toMatch(/<button[^>]*disabled[^>]*>Disconnect/);
+  expect(busy).toContain('data-safety="W49"');
+  expect(busy).not.toContain('Confirm hardware version');
+  const failed = (allowed: boolean) => html({ message: { ...base, flash: { ...flash, phase: 'failed', bootloader: { startAllowed: allowed }, recoveryOffered: allowed } } });
+  expect(failed(false)).toContain('data-safety="W28"');
+  expect(failed(false)).not.toContain('Start firmware');
+  expect(failed(false)).not.toContain('Try the update again');
+  expect(failed(true)).toContain('Start firmware');
+  expect(failed(true)).toContain('Try the update again');
+});
