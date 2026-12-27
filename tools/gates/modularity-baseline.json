@@ -253,9 +253,6 @@
     "packages/advisor/src/planner/block.ts": {
       "max-params $/FunctionDeclaration:makeBlock#1": 6
     },
-    "packages/advisor/src/planner/simulate.ts": {
-      "complexity $/FunctionDeclaration:simulate#1": 18
-    },
     "packages/advisor/test/placeholder.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('no placeholder is returned as advice without its flag')[1]#1/ArrowFunctionExpression:it('fully cited inputs give recommendations without the flag')[1]#1/ArrowFunctionExpression:recs.every()[0]#1/ArrowFunctionExpression:r.reasons.some()[0]#1": 4
     },

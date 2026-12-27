@@ -14,6 +14,10 @@ import type { PlanResult, PlannerProfile } from './types.ts';
 
 export type Simulation = { readonly ok: true; readonly result: PlanResult } | { readonly ok: false; readonly reason: string };
 
+function queuedCommand(kind: number, flags: number): boolean {
+  return kind === TAPE_KIND.BARRIER || kind === TAPE_KIND.TOOL_CHANGE || (kind === TAPE_KIND.COMMAND && (flags & TAPE_FLAG.SYNC) !== 0);
+}
+
 export function simulate(tape: ProgramTape, profile: PlannerProfile): Simulation {
   const q = new PlannerQueue();
   const cache: JerkCache = { jerk: 0, recipJerk: 0, cbrtJerk: 0 };
@@ -37,6 +41,16 @@ export function simulate(tape: ProgramTape, profile: PlannerProfile): Simulation
     planned = target;
     q.addMove(block);
   };
+  const addArc = (e: number, n: number, feed: number, exactStop: boolean): void => {
+    const arc = tape.arcIndex[e] as number;
+    const a = tape.arcs;
+    const shape = { plane: a[arc * 5] as number, radius: a[arc * 5 + 1] as number, theta: a[arc * 5 + 2] as number, travel: a[arc * 5 + 3] as number, linear: a[arc * 5 + 4] as number };
+    for (const d of arcSegments(profile, shape, feed)) {
+      room(QUEUE_BATCH - 1);
+      room(PLANNER_BUFFER_POOL_SIZE - PLANNER_BUFFER_HEADROOM);
+      add({ n, kind: 'arc-seg', delta: d, feed, exactStop });
+    }
+  };
   for (let e = 0; e < tape.count; e++) {
     const kind = tape.kinds[e];
     const flags = tape.flags[e] as number;
@@ -48,7 +62,7 @@ export function simulate(tape: ProgramTape, profile: PlannerProfile): Simulation
     }
     const n = tape.source[e] as number;
     if (kind === TAPE_KIND.DWELL) q.addOther({ type: 'dwell', n, seconds: tape.seconds[e] as number });
-    else if (kind === TAPE_KIND.BARRIER || kind === TAPE_KIND.TOOL_CHANGE || (kind === TAPE_KIND.COMMAND && (flags & TAPE_FLAG.SYNC) !== 0)) q.addOther({ type: 'command', n, seconds: 0 });
+    else if (queuedCommand(kind as number, flags)) q.addOther({ type: 'command', n, seconds: 0 });
     else if (kind === TAPE_KIND.LINE || kind === TAPE_KIND.ARC) {
       if ((flags & TAPE_FLAG.ROTARY) !== 0) return { ok: false, reason: `line ${n} turns a rotary axis` };
       const rapid = (flags & TAPE_FLAG.RAPID) !== 0;
@@ -57,13 +71,7 @@ export function simulate(tape: ProgramTape, profile: PlannerProfile): Simulation
       const exactStop = (flags & TAPE_FLAG.EXACT_STOP) !== 0;
       const arc = tape.arcIndex[e] as number;
       if (kind === TAPE_KIND.ARC && arc >= 0) {
-        const a = tape.arcs;
-        const shape = { plane: a[arc * 5] as number, radius: a[arc * 5 + 1] as number, theta: a[arc * 5 + 2] as number, travel: a[arc * 5 + 3] as number, linear: a[arc * 5 + 4] as number };
-        for (const d of arcSegments(profile, shape, feed)) {
-          room(QUEUE_BATCH - 1);
-          room(PLANNER_BUFFER_POOL_SIZE - PLANNER_BUFFER_HEADROOM);
-          add({ n, kind: 'arc-seg', delta: d, feed, exactStop });
-        }
+        addArc(e, n, feed, exactStop);
       } else {
         add({ n, kind: rapid ? 'rapid' : 'feed', delta: [tape.delta[e * 3] as number, tape.delta[e * 3 + 1] as number, tape.delta[e * 3 + 2] as number], feed, exactStop });
       }
