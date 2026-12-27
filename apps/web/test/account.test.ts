@@ -3,10 +3,10 @@
  * refused while LIVE (T-S58), the Account panel, and production's "coming soon" notice with a beta sign-in link
  * (owner, 2026-11-09: staging first, only the owner's GitHub account for now).
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { fetchAccount, postSignOut } from '../src/cloud/account.ts';
-import { accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
+import { accountIdentity, accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
 import { AccountPanel, NOT_OFFERED, SIGNED_OUT, SIGN_IN_WHILE_LIVE, UNAVAILABLE } from '../src/live/AccountPanel.ts';
 import { ACCOUNT_TEXT, BETA_SIGN_IN } from '../src/live/accountNotice.ts';
 import { AuthGate, providersFor, runSessionProvider, signInAvailable } from '../src/live/authGate.ts';
@@ -78,6 +78,16 @@ describe('the account state', () => {
     expect(accountState.value).toEqual({ status: 'signed-out', display: null, signIn: true, message: null });
   });
 
+  it('distinguishes a local logout from an unrelated service failure', async () => {
+    await refreshAccount(async () => ({ signedIn: { subject: 'user', display: '@user' }, signIn: true, failed: false }));
+    expect(await postSignOut(replying(503, { error: 'unavailable' }))).toBe(false);
+    const ok = await signOut(() => false, () => postSignOut(replying(503, { error: 'revoke_unconfirmed' })));
+    expect(ok).toBe(false);
+    expect(accountIdentity.value).toBeNull();
+    expect(accountState.value).toMatchObject({ status: 'signed-out', display: null, signIn: true });
+    expect(accountState.value.message).toContain('Sign out everywhere');
+  });
+
   it('T-S58: sign-out is refused while connected, and says why; a failure is said too', async () => {
     accountState.value = { status: 'signed-in', display: '@ril3y', signIn: true, message: null };
     let posted = 0;
@@ -112,6 +122,16 @@ describe('the Account panel (Preferences)', () => {
     const live = panel(signedIn, true);
     expect(all(live, byAttr('data-action', 'sign-out'))[0]?.props['disabled']).toBe(true);
     expect(text(live)).toContain(SIGN_OUT_WHILE_LIVE);
+  });
+
+  it('signs back in at the current path without forwarding query or fragment', () => {
+    vi.stubGlobal('location', { pathname: '/library', search: '?name=value', hash: '#private' });
+    try {
+      const offered = panel({ status: 'signed-out', display: null, signIn: true, message: null });
+      expect(all(offered, byAttr('data-action', 'sign-in'))[0]?.props['href']).toBe('/auth/login?return_to=%2Flibrary');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('T-S58: a connected signed-out page cannot navigate into sign-in', () => {

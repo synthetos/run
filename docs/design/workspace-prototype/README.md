@@ -28,7 +28,13 @@ are in [WORKSPACE_FEATURES.md](../WORKSPACE_FEATURES.md).
 | --- | --- |
 | `index.template.html` → `index.html` | Markup. `prepare.mjs` fills W1, the W2 tooltip and W13 from `packages/safety/src/strings.ts`; `--check` detects stale copy. |
 | `prototype.css` | Layout and components on the app's theme and safety tokens and self-hosted IBM Plex. |
-| `prototype.mjs` | Interactions, built with DOM APIs only (no HTML sinks). |
+| `prototype.mjs` | Boots the study and coordinates navigation, playback, job checks and dialogs. |
+| `prototypeState.mjs` | Shared preview state, scenes, scenarios and DOM helpers. |
+| `prototypeMachine.mjs` | Machine strip, position, spindle and overrides. |
+| `prototypeJob.mjs` | Timeline, G-code, transcript and live job console. |
+| `prototypePanels.mjs` | Setup, tool library and advisor interactions. |
+| `prototypeFixtures.mjs` | DXF and SVG fixture parsers. |
+| `prototypeBoard.mjs` | Wiring drafts, firmware list and backups. |
 | `telemetry.mjs` | **The seam.** Every live value comes from here. Mocked firmware features (spindle report, overrides, tool table) are tagged `mock: 'firmware pending'`. |
 | `job.mjs` | Sample setup, materials, tools, the three-operation file, the advisor rules. |
 | `library.mjs` | Increment 3 data, not yet wired into the views: tool and material records in the MACHINING_ASSISTANT.md §2-§3 shape (purchases, datasheets, per-material cutting data with sources, tool life, safety notes, stock forms, forks), and the http(s)-only link sanitiser. Placeholder values, not advice. |
@@ -42,6 +48,9 @@ Spindle speeds are always the commanded S: TinyG has no spindle speed sensor
 Labels follow OD-6: "Pause" and "Stop job", W1 on top, and the paused state
 reads "Paused · spindle still on". SAFETY.md W2 is not yet amended, so the
 button label is set in the template while the tooltip stays canonical.
+
+With the loopback server running, check SVG import, tool changes and simulated
+update recovery with `node docs/design/workspace-prototype/interactions.test.mjs`.
 
 Capture the review set (152 screenshots: 19 views, 1280, 1440, 1920 and 390
 wide, light and dark) while the server runs:

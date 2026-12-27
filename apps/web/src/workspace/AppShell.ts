@@ -38,7 +38,7 @@ import { Icon, type IconName } from './icons.ts';
 import { AccountMenu, accountMenuProps } from './AccountMenu.ts';
 import { selectedCoolant, selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
-import { INITIAL_LIVE_VIEW, portOpen, type WorkspaceModel } from './model.ts';
+import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
 import { FirmwareOffer } from './FirmwareOffer.ts';
@@ -107,14 +107,7 @@ function Strip(props: AppShellProps): ComponentChild {
     // While no port is open the Connect flow sits here, beside the state (owner, 2026-11-03), not in the machine pane.
     ...(connection === null ? { connect: h(ConnectNotice, { model: props.model ?? null, compact: true }) } : {}),
     status,
-    stop: props.stop?.value ?? null,
-    previousSession: props.previousSession?.value === true,
-    ...(props.onPause === undefined ? {} : { onPause: props.onPause }),
-    ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }),
-    // Resume (`~`): a hold of this session's motion (SAFETY §4.5b) or a paused job (§4.4a); the terminal's `~` uses the same.
-    ...(resume === null ? {} : { onResume: resume }),
-    motion: view.message?.motion === true,
-    holdOutputs: view.message?.snapshot.classification?.dialectId === 'tinyg-en' && (view.message.snapshot.identity?.fb ?? 0) >= 450.04,
+    ...stripControls(props, view, resume),
   });
 }
 
@@ -135,7 +128,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const noticeKey = notice === null ? null : `${notice.kind}:${notice.title}:${notice.detail}`;
   // Owner, 2026-11-04 (OD-16): messages that ask for action are one modal below the strip, not full-width bars.
   // W1, the strip and Pause and Stop job stay uncovered; the modal hides itself when it has nothing to say.
-  const modal = h(
+  const modal = () => h(
     'div',
     { class: 'dialog-wrap confirm-modal banner-modal', role: 'presentation', ref: belowStrip },
     h(
@@ -156,36 +149,14 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
             h('p', null, h('strong', null, notice.title), ' ', notice.detail),
             h('div', { class: 'notice-actions' }, h('button', { type: 'button', class: 'small', 'data-action': 'report-event', onClick: () => openReport({ origin: 'notice', event: notice.event }) }, Icon('flag', 14), 'Report this'), h('label', { class: 'check notice-hide' }, h('input', { type: 'checkbox', 'data-action': 'hide-notice', onChange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) hide(notice.kind); } }), ' Don’t show this again'), h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-notice', onClick: () => setSeen(noticeKey) }, 'OK')),
           ),
-      role !== null && !live && role.released.length > 0
-        ? h(
-            'div',
-            { class: 'overlay-banner overlay-banner-warn', 'data-safety': 'W29', role: 'alert' },
-            h('p', null, ...signalText(w29())),
-            h('p', { 'data-machines': '' }, role.released.map(machineLabel).join(', ')),
-            h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-w29', onClick: props.onDismissReleased }, 'OK'),
-          )
-        : null,
+      releasedBanner(role, live, props),
     ),
   );
   return h(
     'div',
     { class: 'banners', 'data-region': 'overlay-banners' },
-    modal,
-    role === null || live || (!role.observing && role.released.length === 0)
-      ? null
-      : h(
-          'div',
-          { class: 'observer', 'data-region': 'observer' },
-          role.observing
-            ? h(
-                'div',
-                { class: 'observer-controls', 'data-observer': 'controlled' },
-                h('p', { role: 'status' }, `${STOP_TEXT.controlledElsewhere}: ${role.held.map(machineLabel).join(', ')}`),
-                h('button', { type: 'button', class: 'small', 'data-action': 'pause-request', ...(props.onPauseRequest === undefined ? {} : pressHandlers('pause-request', props.onPauseRequest)) }, 'Pause request'),
-                h('button', { type: 'button', class: 'small', 'data-action': 'stop-job-request', ...(props.onStopJobRequest === undefined ? {} : pressHandlers('stop-job-request', props.onStopJobRequest)) }, 'Stop job request'),
-              )
-            : null,
-        ),
+    modal(),
+    observerBanner(role, live, props),
   );
 }
 
@@ -270,7 +241,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
           h(Banners, { ...props, view: current, onReview: () => { boardTab.value = 'settings'; onView('board'); } }),
           // After a connect: a newer signed release for this board (firmware/updateOffer.ts decides when).
           h(FirmwareOffer, { model: props.model ?? null, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
-          pane('job', h(JobView, { model, spawn: props.spawn ?? null, spawnCarve: props.spawnCarve ?? null, ...(props.marker === undefined ? {} : { marker: props.marker }), onView, ...(props.onPause === undefined ? {} : { onPause: props.onPause }), ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }) })),
+          pane('job', jobPane(props, model, onView)),
           pane('library', h(LibraryView, { model, onView })),
           pane('board', h(BoardView, { model })),
           pane('projects', h(ProjectsView, { onView })),
@@ -292,4 +263,51 @@ export function AppShell(props: AppShellProps): ComponentChild {
     h(SignInGate, null),
     h(SetupWizard, { model, onView }),
   );
+}
+
+function stripControls(props: AppShellProps, view: LiveView, resume: ReturnType<typeof resumeAction>) {
+  return {
+    stop: props.stop?.value ?? null,
+    previousSession: props.previousSession?.value === true,
+    ...(props.onPause === undefined ? {} : { onPause: props.onPause }),
+    ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }),
+    // Resume (`~`): a hold of this session's motion (SAFETY §4.5b) or a paused job (§4.4a); the terminal's `~` uses the same.
+    ...(resume === null ? {} : { onResume: resume }),
+    motion: view.message?.motion === true,
+    holdOutputs: view.message?.snapshot.classification?.dialectId === 'tinyg-en' && (view.message.snapshot.identity?.fb ?? 0) >= 450.04,
+  };
+}
+
+function observerBanner(role: TabRole | null, live: boolean, props: AppShellProps): ComponentChild {
+  return role === null || live || (!role.observing && role.released.length === 0)
+    ? null
+    : h(
+        'div',
+        { class: 'observer', 'data-region': 'observer' },
+        role.observing
+          ? h(
+              'div',
+              { class: 'observer-controls', 'data-observer': 'controlled' },
+              h('p', { role: 'status' }, `${STOP_TEXT.controlledElsewhere}: ${role.held.map(machineLabel).join(', ')}`),
+              h('button', { type: 'button', class: 'small', 'data-action': 'pause-request', ...(props.onPauseRequest === undefined ? {} : pressHandlers('pause-request', props.onPauseRequest)) }, 'Pause request'),
+              h('button', { type: 'button', class: 'small', 'data-action': 'stop-job-request', ...(props.onStopJobRequest === undefined ? {} : pressHandlers('stop-job-request', props.onStopJobRequest)) }, 'Stop job request'),
+            )
+          : null,
+      );
+}
+
+function releasedBanner(role: TabRole | null, live: boolean, props: AppShellProps): ComponentChild {
+  return role !== null && !live && role.released.length > 0
+    ? h(
+        'div',
+        { class: 'overlay-banner overlay-banner-warn', 'data-safety': 'W29', role: 'alert' },
+        h('p', null, ...signalText(w29())),
+        h('p', { 'data-machines': '' }, role.released.map(machineLabel).join(', ')),
+        h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-w29', onClick: props.onDismissReleased }, 'OK'),
+      )
+    : null;
+}
+
+function jobPane(props: AppShellProps, model: WorkspaceModel | null, onView: (v: string) => void): ComponentChild {
+  return h(JobView, { model, spawn: props.spawn ?? null, spawnCarve: props.spawnCarve ?? null, ...(props.marker === undefined ? {} : { marker: props.marker }), onView, ...(props.onPause === undefined ? {} : { onPause: props.onPause }), ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }) });
 }

@@ -32,6 +32,9 @@ for (const reduced of [false, true]) {
     await expect.poll(async () => (await phase(worker)) ?? '', { timeout: 10_000 }).toMatch(/^(running|ending)$/);
     await expect(legend).toBeVisible();
     await expect(legend).toContainText('In the planner');
+    const waiting = legend.locator('[data-planner-legend="waiting"]');
+    await waiting.hover();
+    await expect(waiting).toHaveAttribute('title', /not acknowledged/);
     // The tests' renderer is software, so the bit does not turn and the badge shows, reduced motion or not.
     await expect(badge).toHaveText('↻ Spindle on', { timeout: 10_000 });
     if (SHOTS !== undefined) await page.locator('[data-region="preview"]').screenshot({ path: `${SHOTS}/view-live-${reduced ? 'reduced' : 'spin'}.png` });

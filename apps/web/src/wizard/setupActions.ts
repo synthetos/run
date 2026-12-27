@@ -7,6 +7,7 @@ import { signal } from '@preact/signals';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { openFirmwareUpdate, releaseRequest, startFirmwareUpdate, viewRequest } from '../workspace/boardNavigation.ts';
 import { saveSetup, setupView, type SetupPatch } from '../workspace/cloud/setupSync.ts';
+import { projectChoice, projectName } from './steps/FirstProject.ts';
 import { markDone, skip, type StepId } from './wizardState.ts';
 
 /**
@@ -49,5 +50,10 @@ export function closeSetup(): void {
 
 export function restartSetup(): void {
   setupAway.value = false;
-  saveSetup({ dismissed: false, step: 1, done: [] });
+  projectChoice.value = 'demo';
+  projectName.value = '';
+  // Only a refused demo needs its project id for a retry. A completed choice belongs to the last run.
+  const previous = record();
+  const projectId = previous.done.includes(6) ? null : previous.projectId;
+  saveSetup({ dismissed: false, step: 1, done: [], projectId });
 }

@@ -14,7 +14,7 @@ import { createReducer, initialState, type EditorAction, type EditorState } from
 import { DEFAULT_FORM, WiringEditorView } from '../src/wiring/WiringEditor.ts';
 import { WIRING_BOARDS } from '../src/pages/wiring/WiringPage.ts';
 import { brandSvgExport } from '../src/security/tt.ts';
-import { all, byAttr, root, text } from './tree.ts';
+import { all, byAttr, one, root, text } from './tree.ts';
 
 const V8: WiringBoard = BOARD_DEFINITIONS.find((b) => b.id === 'tinyg-v8@8') as WiringBoard;
 const reduce = createReducer(V8);
@@ -171,4 +171,20 @@ describe('export', () => {
   it('offers only boards with connector data, plus the diagram-only Due + gShield', () => {
     expect(WIRING_BOARDS.map((b) => b.id)).toEqual(['tinyg-v8@8', 'arduino-due-gshield@v5']);
   });
+});
+
+it('filters only the source pin and clears the destination after dispatching Connect', () => {
+  const calls: unknown[] = [];
+  const form = { ...DEFAULT_FORM, from: 'board:J1.2', to: 'board:J1.1' };
+  const tree = root(h(WiringEditorView, {
+    board: V8, dialect: 'tinyg-en', state: run([]), form, canvas: null,
+    dispatch: action => calls.push(action), setForm: patch => calls.push(patch),
+  }));
+  const values = (name: string) => all(one(tree, byAttr('id', name)), e => e.tag === 'option').map(e => e.props['value']);
+  expect(values('wiring-from')).toContain(form.from);
+  expect(values('wiring-to')).toEqual(values('wiring-from').filter(v => v !== form.from));
+  expect(values('wiring-to')[0]).toBe('');
+  const click = one(tree, byAttr('data-action', 'connect')).props['onClick'] as () => void;
+  click();
+  expect(calls).toEqual([{ type: 'connect', from: form.from, to: form.to }, { to: '' }]);
 });

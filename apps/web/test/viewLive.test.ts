@@ -27,6 +27,18 @@ describe('spinDirection', () => {
 });
 
 describe('the planner legend and the live chips', () => {
+  it('explains all five stages on hover in the job key', () => {
+    const html = renderToString(h(SceneKey, { scene: null, planner: true }));
+    for (const [kind, words] of [
+      ['done', 'passed this line'], ['exec', 'current line'], ['planner', 'queued'],
+      ['waiting', 'acknowledged'], ['unsent', 'yet to send'],
+    ] as const) {
+      const entry = html.split(`data-planner-legend="${kind}"`)[1]?.split('>')[0];
+      expect(entry).toContain('title="');
+      expect(entry).toContain(words);
+    }
+  });
+
   it('names each state, drawn by strength and pattern', () => {
     const html = renderToString(h(PlannerLegend, null));
     for (const t of ['Done', 'Executing', 'In the planner', 'Waiting for the board', 'Not sent']) expect(html).toContain(`>${t}<`);

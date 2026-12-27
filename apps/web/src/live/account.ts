@@ -10,7 +10,7 @@
  *   show the wrong words, never let a request through.
  */
 import { signal } from '@preact/signals';
-import { fetchAccount, postSignOut, type AccountRead } from '../cloud/account.ts';
+import { fetchAccount, postSignOut, type AccountRead, type SignOutResult } from '../cloud/account.ts';
 
 export interface AccountState {
   readonly status: 'checking' | 'signed-in' | 'signed-out' | 'unavailable';
@@ -53,13 +53,20 @@ export const SIGN_OUT_WHILE_LIVE = 'Disconnect the machine first. Signing out is
 export const SIGN_OUT_FAILED = 'Signing out did not complete. Check the connection and try again.';
 
 /** Signs out, unless a machine is connected. */
-export async function signOut(isLive: () => boolean, post: () => Promise<boolean> = () => postSignOut()): Promise<boolean> {
+export async function signOut(isLive: () => boolean, post: () => Promise<SignOutResult> = () => postSignOut()): Promise<boolean> {
   if (isLive()) {
     accountState.value = { ...accountState.value, message: SIGN_OUT_WHILE_LIVE };
     return false;
   }
-  const ok = await post();
-  if (ok) accountIdentity.value = null;
-  accountState.value = ok ? { status: 'signed-out', display: null, signIn: accountState.value.signIn, message: null } : { ...accountState.value, message: SIGN_OUT_FAILED };
-  return ok;
+  const result = await post();
+  if (result === false) {
+    accountState.value = { ...accountState.value, message: SIGN_OUT_FAILED };
+    return false;
+  }
+  accountIdentity.value = null;
+  const message = result === 'local-only'
+    ? 'Run cleared this browser’s session. We could not confirm that the session ended on the server. When Accounts is available, choose “Sign out everywhere” there.'
+    : null;
+  accountState.value = { status: 'signed-out', display: null, signIn: accountState.value.signIn, message };
+  return result === true;
 }

@@ -14,17 +14,17 @@ function Stroke({ kind }: { readonly kind: 'done' | 'exec' | 'planner' | 'waitin
 }
 
 const ENTRIES = [
-  ['done', 'Done'],
-  ['exec', 'Executing'],
-  ['planner', 'In the planner'],
-  ['waiting', 'Waiting for the board'],
-  ['unsent', 'Not sent'],
+  ['done', 'Done', 'The board has passed this line.'],
+  ['exec', 'Executing', 'The board reports this as its current line.'],
+  ['planner', 'In the planner', 'The board has queued this line for execution. Amber means the queue is running low.'],
+  ['waiting', 'Waiting for the board', 'Run sent this line. The board has not acknowledged it yet.'],
+  ['unsent', 'Not sent', 'Run has yet to send this line to the board.'],
 ] as const;
 
 export function PlannerLegend(): ComponentChild {
   return h(
     'span',
     { class: 'tool-legend planner-legend', role: 'group', 'aria-label': 'Job progress', 'data-scene': 'planner-legend' },
-    ENTRIES.map(([kind, text]) => h('span', { key: kind, class: 'tool-legend-entry', 'data-planner-legend': kind }, h(Stroke, { kind }), h('span', null, text))),
+    ENTRIES.map(([kind, text, title]) => h('span', { key: kind, class: 'tool-legend-entry', 'data-planner-legend': kind, title }, h(Stroke, { kind }), h('span', null, text))),
   );
 }

@@ -4,7 +4,7 @@
  * and Sign out, refused while a machine is connected (T-S58). Elsewhere: one plain line. The stop controls never
  * depend on any of this (D1).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { CHECKING, SIGN_OUT_WHILE_LIVE, type AccountState } from '../src/live/account.ts';
 import { AccountMenuView, accountSummary, AVATAR_SRC, NOT_OFFERED, SIGN_IN_WHILE_LIVE } from '../src/workspace/AccountMenu.ts';
@@ -35,6 +35,18 @@ describe('the account menu', () => {
     expect(all(open, byAttr('data-action', 'report-problem'))).toHaveLength(1);
     // The sync row is state; the stop-controls reassurance line went with the text sweep (spec §7).
     expect(text(open)).not.toContain('never need');
+  });
+
+  it.each([
+    ['/projects/one', '/auth/login?return_to=%2Fprojects%2Fone'],
+    ['//outside', '/auth/login'],
+  ])('passes %s through the existing return-path check', (pathname, expected) => {
+    vi.stubGlobal('location', { pathname, search: '?name=value', hash: '#private' });
+    try {
+      expect(all(menu(signedOut), byAttr('data-action', 'sign-in'))[0]?.props['href']).toBe(expected);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('T-S58: while a machine is connected, Sign in is disabled with the reason', () => {

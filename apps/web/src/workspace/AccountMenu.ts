@@ -62,7 +62,7 @@ function entry(p: AccountMenuViewProps): ComponentChild {
   }
   if (!p.state.signIn) return h('p', { class: 'menu-foot', 'data-account': 'not-offered' }, NOT_OFFERED);
   if (p.live) return h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'data-action': 'sign-in', disabled: true, title: SIGN_IN_WHILE_LIVE }, Icon('cloud', 15), 'Sign in');
-  return h('a', { class: 'menu-item', role: 'menuitem', href: signInHref('/'), 'data-action': 'sign-in' }, Icon('cloud', 15), 'Sign in');
+  return h('a', { class: 'menu-item', role: 'menuitem', href: signInHref(typeof location === 'undefined' ? '/' : location.pathname), 'data-action': 'sign-in' }, Icon('cloud', 15), 'Sign in');
 }
 
 function syncRow(sync: AccountSummary['sync']): ComponentChild {
@@ -104,7 +104,7 @@ export function AccountMenu(props: AccountMenuProps): ComponentChild {
     open,
     live: isLive(),
     onToggle: () => setOpen((v) => !v),
-    onSignOut: () => { setOpen(false); void signOut(isLive); },
+    onSignOut: () => { void signOut(isLive).then(ok => { if (ok) setOpen(false); }); },
     onReport: () => { setOpen(false); openReport({ origin: 'menu' }); },
   });
 }
