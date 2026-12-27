@@ -16,7 +16,8 @@ it('describes access without promising automatic enrolment', () => {
 });
 
 it('explains recovery when local storage is blocked or account space runs out', () => {
-  expect(librarySavedText(false)).toContain('Allow storage');
+  expect(librarySavedText(false)).toContain('allow storage');
+  expect(librarySavedText(false)).toContain('Not saved');
   librarySyncView.value = { ...initial, mode: 'account', status: 'quota' };
   expect(librarySavedText(true)).toContain('Free up space');
 });

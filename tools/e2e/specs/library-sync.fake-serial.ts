@@ -31,11 +31,16 @@ for (const theme of ['light', 'dark']) test(`account library shows account recor
   await expect(page.locator('[data-dialog="library-import"]')).toHaveCount(0);
   await page.locator('[data-region="rail"] [data-view="library"]').click();
   await page.locator('#library-tab-tools').click();
-  await expect(page.locator('.tools-view .sync-line')).toHaveText('Saved to your account');
+  const browserWork = page.locator('.tools-view .sync-line').getByRole('button', { name: 'Work in this browser' });
+  await expect(browserWork).toBeVisible();
   await expect(page.locator('.tools-view')).toContainText('Account end mill');
   await expect(page.locator('.tools-view')).not.toContainText('Browser end mill');
   const screens = resolve('../../screens'); await mkdir(screens, { recursive: true });
   await page.screenshot({ path: `${screens}/library-saved-${theme}.png` });
+  await browserWork.click();
+  const dialog = page.getByRole('dialog', { name: 'Work in this browser' });
+  await expect(dialog).toContainText('Browser end mill');
+  await dialog.getByRole('button', { name: 'Close' }).click();
   expect(writes).toBe(0);
   const local = await page.evaluate(() => localStorage.getItem('run.ws.tools.v2'));
   expect(JSON.parse(local!).value[0].tool.name).toBe('Browser end mill');

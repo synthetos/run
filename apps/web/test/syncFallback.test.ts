@@ -37,6 +37,9 @@ async function heldRefresh(status: number) {
 const contents = 'G21 G90\nG0 X12 Y8\nM2\n';
 const plate = () => new File([contents], 'plate.nc');
 for (const status of [401, 503]) {
+  const expected = status === 401
+    ? 'Your sign-in expired. Pending account edits remain in this browser. Sign in again with the same account.'
+    : 'Account sync is unavailable. Pending account edits remain in this browser. Reload Run when the service returns.';
   it(`keeps a new project and its bytes visible across ${status} until sign-out`, async () => {
     const { sync, fail, client, local, storage } = await heldRefresh(status);
     try {
@@ -46,6 +49,7 @@ for (const status of [401, 503]) {
       expect(file.name).toBe('plate.nc');
       await fail();
       expect(librarySyncView.value.unavailable).toBe(status);
+      expect(librarySyncView.value.notice).toBe(expected);
       await vi.waitFor(() => expect(projectsState.value.list.map(value => value.id)).toEqual([p.id]));
       expect(projectsState.value.list[0]?.files).toEqual([file]);
       const blob = await (await projectStore()).blob(file.id);
@@ -74,6 +78,7 @@ for (const status of [401, 503]) {
       resume.resolve();
       expect((await adding).added).toEqual(['plate.nc']);
       await renaming;
+      expect(librarySyncView.value.notice).toBe(expected);
       await vi.waitFor(() => expect(projectsState.value.list).toMatchObject([{ id: 'editing', name: 'Still editing', files: [{ name: 'plate.nc' }] }]));
       expect(readCache(storage, 'usr_zip').pending).toMatchObject([{ id: 'editing', parent: 1 }]);
     } finally { resume.resolve(); sync.stop(); }

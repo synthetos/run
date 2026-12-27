@@ -102,6 +102,12 @@ describe('the account state', () => {
     expect(accountState.value).toEqual({ status: 'signed-out', display: null, signIn: true, message: null });
   });
 
+  it('keeps a 512-character return path and falls back to root at 513', () => {
+    const path = '/' + 'a'.repeat(511);
+    expect(signInHref(path)).toBe('/auth/login?return_to=' + encodeURIComponent(path));
+    expect(signInHref(path + 'a')).toBe('/auth/login');
+  });
+
   it('the sign-in link comes back only to a path the Worker accepts (T-S82)', () => {
     expect(signInHref('/')).toBe('/auth/login');
     expect(signInHref('/library')).toBe('/auth/login?return_to=%2Flibrary');

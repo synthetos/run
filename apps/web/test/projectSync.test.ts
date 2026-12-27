@@ -95,15 +95,18 @@ describe('account project downloads', () => {
     bob.show(); await vi.waitFor(async () => expect((await projectStore()).list).toEqual([]));
     expect(await (await projectStore()).blob('remote.file')).toBeNull();
   });
-  it('asks for sign-in and a fresh open when a download session expires', async () => {
+  it.each([
+    [401, 'Your sign-in expired. Sign in again and reopen the project.'],
+    [503, 'Account sync is unavailable. Reopen the project when the service returns.'],
+  ] as const)('explains how to recover from a %i download failure', async (status, message) => {
     const h = await harness();
     const remote = { ...h.p, id: 'remote.project', files: h.p.files.map(f => ({ ...f, id: 'remote.file' })) };
     h.cache.records = [record('project', remote)];
-    vi.mocked(h.context.files.get).mockRejectedValue(new FilesError(401, 'expired'));
+    vi.mocked(h.context.files.get).mockRejectedValue(new FilesError(status, 'failed'));
     h.sync.show();
     await vi.waitFor(() => expect(accountProjects.value).toContain(remote.id));
-    await expect(projectDownload.open(remote.id)).rejects.toMatchObject({ status: 401 });
-    expect(h.notice).toHaveBeenCalledWith('Your sign-in expired. Sign in again and reopen the project.');
+    await expect(projectDownload.open(remote.id)).rejects.toMatchObject({ status });
+    expect(h.notice).toHaveBeenCalledWith(message);
   });
   it('rejects mismatching downloaded bytes before writing them', async () => {
     const h = await harness(); const remote = { ...h.p, id: 'remote.project', files: h.p.files.map(f => ({ ...f, id: 'remote.file' })) };

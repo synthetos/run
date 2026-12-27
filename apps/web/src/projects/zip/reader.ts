@@ -1,18 +1,20 @@
+import { MAX_BUNDLE, type ZipKind } from './paths.ts';
 import { LIMITS } from '../limits.ts';
 import { crc32 } from './crc32.ts';
 import { directory, central, localData } from './headers.ts';
 
 export interface ZipEntry { name: string; blob: Blob; crc: number }
 /** Read bounded headers only; content stays in slices of the selected File. */
-export async function readZip(blob: Blob): Promise<Map<string, ZipEntry>> {
-  const dir = await directory(blob); const entries = new Map<string, ZipEntry>();
+export async function readZip(blob: Blob, kind: ZipKind = 'project'): Promise<Map<string, ZipEntry>> {
+  const dir = await directory(blob, kind); const entries = new Map<string, ZipEntry>();
   let at = dir.at; let total = 0; const spans: { start: number; end: number }[] = [];
   for (let i = 0; i < dir.count; i++) {
-    const { header, end } = await central(blob, at);
+    const { header, end } = await central(blob, at, kind);
     if (end > dir.end || entries.has(header.name)) throw new Error('The zip has duplicate or invalid entries.');
     total += header.size;
-    if (total > LIMITS.project) throw new Error('The zip exceeds the 500 MB project limit.');
-    const data = await localData(blob, header, dir.at);
+    if (kind === 'bundle' && total > MAX_BUNDLE) throw new Error('The projects backup is too large.');
+    if (kind === 'project' && total > LIMITS.project) throw new Error('The zip exceeds the 500 MB project limit.');
+    const data = await localData(blob, header, dir.at, kind);
     spans.push({ start: header.offset, end: data.end });
     entries.set(header.name, { name: header.name, blob: data.blob, crc: header.crc }); at = end;
   }

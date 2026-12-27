@@ -2,216 +2,190 @@
 
 ROADMAP A1-06, A1-07; OD-26 (owner, 2026-11-09: "yes staging first, just my github account for now"); DECISIONS D1, D31, D37, D39.
 
-This page is for the owner. Every step here is a deploy, a DNS or Cloudflare change, a GitHub setting or a secret, so nobody else does it. Do the steps in order. Each step says how to check it.
-
-**Rules for the whole page.**
-- Never paste a secret into a chat, an issue, a commit or a terminal that echoes it. The commands below copy each secret straight to the clipboard (`pbcopy`). Paste it into the one field it belongs in, then clear the clipboard at once: `pbcopy < /dev/null`. If you use a clipboard manager that keeps history, pause it for these steps or delete those entries afterwards.
-- Never use `wrangler login` on a laptop for run or accounts (D39). Cloudflare changes are made in the dashboard, signed in with the hardware key.
-- Staging only. Production comes later (§7) and needs its own go-ahead.
-
-**What you end up with.** `staging.accounts.synthetos.com` and `staging.run.synthetos.com`. (They sat behind Cloudflare Access at the time; OD-40 took that off on 2026-11-18, docs/ops/access.md.) The staging run app has a Sign in link. Signing in with GitHub as `ril3y` gives "Signed in as @ril3y", and Connect then passes the sign-in gate with the run session. Any other GitHub account is refused by accounts with "Sign-in opens with the public beta."
+OD-26 described the first owner-only staging rollout. The current release
+uses roles (OD-38), account storage (OD-39) and public staging hosts (OD-40).
+Use this runbook to verify an approved release. The checked-in settings do
+not establish what is live. Only the owner authorizes operational changes.
 
 ## 0. Before you start (checks only)
 
-1. The D39 lockdown in docs/ops/account.md §2 is done (hardware key, minimal members, the CI token, audit alerts). `workers/run/wrangler.jsonc` already carries the account id.
-2. The run repository deploys to staging today, or is ready to (docs/ops/worker.md, docs/ops/access.md).
-3. You have the `accounts` repository locally at `/Volumes/External/projects/accounts` with the A1-07 commit on `main`.
+Review [D39 account controls](account.md), the proposed commits and the
+environment approvals. Use CI only. Never use a local `wrangler login` for
+Run or Accounts. Keep secret values out of terminals, logs, issues and PRs.
+Keep production approval separate from staging.
 
 ## 1. GitHub
 
-### 1.1 Publish the accounts repository
+### 1.1 Verify both repositories
 
-1. On github.com, create the repository `synthetos/accounts`. Private, no README, no licence (the repository already has its Apache-2.0 licence, D3).
-2. From your own terminal:
-   ```sh
-   cd /Volumes/External/projects/accounts
-   git remote add origin git@github.com:synthetos/accounts.git
-   git push -u origin main
-   ```
-3. Repository settings, as the accounts README says under "CI and release controls":
-   - branch protection on `main`, with the required checks verify, build, e2e and browser;
-   - environments `staging` and `production`, with `production` requiring your approval.
-4. Repository variable `CLOUDFLARE_ACCOUNT_ID`: the same account id as in run (`79866c4d48cb424b8cb3ac3b9955d46b`).
-5. In both environments, the secret `CLOUDFLARE_API_TOKEN`: the D39 CI token (the one run uses; docs/ops/account.md §2 step 4). Paste it from your password manager.
-6. Do **not** set `ACCOUNTS_DEPLOY_ENABLED` yet (step 4.1 does).
+Check protected `main` branches, required checks, protected `staging` and
+`production` environments and owner approval for production in both
+repositories. Both use `CLOUDFLARE_ACCOUNT_ID`. Run also uses
+`RUN_WORKERS_DEV_SUBDOMAIN` for smoke checks.
 
-**Check.** The first push runs the `accounts-ci` workflow: verify, build, e2e, browser and attest pass. The deploy jobs are skipped (no `ACCOUNTS_DEPLOY_ENABLED`).
+The deploy jobs require a push to `main` and the corresponding repository
+variable set to `true` (`ACCOUNTS_DEPLOY_ENABLED` or `RUN_DEPLOY_ENABLED`).
+Changing a variable alone does not trigger a deploy. Each production job
+depends on its own staging job. Coordinate the two repositories manually.
 
-### 1.2 Add staging to the existing GitHub App (OD-37)
+### 1.2 Verify the existing GitHub App (OD-37)
 
-Use **Synthetos**, App ID `5562809`, Client ID `Iv23liIlkNxE7f3oEyX4`. Do not create another app.
+Use **Synthetos**, App ID `5562809`, Client ID `Iv23liIlkNxE7f3oEyX4`.
+Verify both callbacks on that app.
 
-GitHub → Settings → Developer settings → GitHub Apps → Synthetos → Callback URLs: add `https://staging.accounts.synthetos.com/auth/github/callback`. Keep the production callback `https://accounts.synthetos.com/auth/github/callback` and the production webhook unchanged. Keep the app's zero permissions.
+- `https://staging.accounts.synthetos.com/auth/github/callback`
+- `https://accounts.synthetos.com/auth/github/callback`
 
-Use this same app's client ID and client secret for staging accounts. Read the secret from the password manager; never put it in a repository. No new private key is needed.
-
-**Check.** Both callback URLs appear on Synthetos. The production webhook is still active at its existing URL. This does not add a second webhook destination.
+Keep the existing production webhook and zero app permissions. Use the
+approved client secret for each environment. Keep production credentials
+separate from staging.
 
 ## 2. Cloudflare (dashboard, hardware key)
 
 ### 2.1 Separate deploy and database credentials
 
-Keep `CLOUDFLARE_API_TOKEN` for Workers Scripts → Edit and Access: Apps and Policies → Read only. Remove D1 Edit from it. Record the actual scope in docs/ops/account.md §2 step 4.
+Verify both repositories' protected environment secrets against
+[account.md §2](account.md). `CLOUDFLARE_API_TOKEN` covers Workers Scripts
+Edit, Workers R2 Storage Edit and Access Apps and Policies Read. Keep D1
+permission off it. `CLOUDFLARE_D1_API_TOKEN` has only D1 Edit, which can
+reach every database in the account (H46). CI uses it for migrations,
+registration and provisioning. Backup provisioning uses both credentials.
+Keep both out of repository secrets and local tools.
 
-Create a second token with only Account → D1 → Edit on this account. Store it as `CLOUDFLARE_D1_API_TOKEN` in the `staging` and `production` GitHub environments of both repositories. Only the reviewed migration and client-registration steps receive it; deploy and Access checks use the deploy token. Merge the accounts companion workflow change before enabling its deploy jobs.
+### 2.2 Check existing staging resources
 
-D1 Edit may reach every database in the account. The separate credential limits exposure to the database steps; it does not make database access harmless or guarantee that individual writes appear in Cloudflare audit logs (SAFETY H46).
-
-**Check.** The deploy token has no D1 permission. The D1 token has no Worker, Access or DNS permission. Both repositories reference the D1 secret only in database steps. Keep both tokens out of repository secrets and local deploy tools.
-
-### 2.2 Create the two staging D1 databases
-
-Storage & Databases → D1 → Create, twice:
-- `identity-staging` (accounts' users, sessions and the run client);
-- `run-auth-staging` (run's pending sign-ins and device rows).
-
-Note both database ids (each a UUID). They are not secret.
-
-**Check.** Both databases exist, empty. Do not run anything in them: the deploy jobs apply the reviewed migrations.
+Verify `identity-staging` and `run-auth-staging` against the reviewed D1 IDs.
+Run CI resolves or provisions `run-data-staging` and `run-files-staging` by
+name. The staging data ID placeholder is intentional in source.
 
 ### 2.3 No Cloudflare Access on staging (OD-40)
 
-Since 2026-11-18 staging is public (docs/ops/access.md). Zero Trust → Access → Applications must list **no** application covering `staging.accounts.synthetos.com` or `staging.run.synthetos.com`; delete `accounts-staging` and `run-staging` if they still exist. The deploy jobs check this through the Cloudflare API before anything else and refuse, before the deploy step, while one still covers the host.
-
-**Check.** From your terminal:
-
-```sh
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://staging.accounts.synthetos.com/login
-```
-
-- Before step 4 the name may not resolve yet (`curl` reports a DNS error). That is fine.
-- After step 4 it must print a status below 500 and no `cloudflareaccess.com` address. A `302` to `https://…cloudflareaccess.com/…` means an Access application is still in front: delete it and re-run the deploy.
+Both hosts are public. Check each repository's [Access checks](access.md)
+before and after deployment. A green public check does not prove sign-in.
 
 ### 2.4 DNS
 
-There are **no DNS records to add by hand**. Both hostnames are Workers custom domains: the deploy creates their records (docs/ops/account.md §2 step 6).
+Verify the custom domains in §3, DNSSEC, CAA, registrar lock and certificate
+monitoring. Check the registrar lock separately from Run smoke. Private
+data and backup Workers must have no public routes.
 
-Check that nothing else already holds the two names:
-- DNS → Records: there is no A, AAAA or CNAME record for `staging.accounts` (a custom domain refuses an existing record). `staging.run` already has its record if run-staging has been deployed before: that one is expected, it belongs to the run-staging Worker.
-- The CAA records on `synthetos.com` stay as they are: they already cover these names.
-- Add `staging.accounts.synthetos.com` to your Certificate Transparency monitoring if it is not there yet (docs/ops/account.md §2 step 7).
+## 3. Compare reviewed configuration
 
-## 3. Put in the non-secret values (one PR per repository)
-
-Send the four values to the agent working on accounts, or edit them yourself:
-
-| Value | File | Field |
+| Source | Staging | Production |
 |---|---|---|
-| Synthetos App ID `5562809` | accounts `workers/accounts/wrangler.json` | `env.staging.vars.GITHUB_APP_ID` (replaces `STAGING_GITHUB_APP_ID_PLACEHOLDER`) |
-| Synthetos Client ID `Iv23liIlkNxE7f3oEyX4` | same file | `env.staging.vars.GITHUB_CLIENT_ID` (replaces `STAGING_GITHUB_CLIENT_ID_PLACEHOLDER`) |
-| `identity-staging` id | same file | `env.staging.d1_databases[0].database_id` (replaces `IDENTITY_STAGING_DATABASE_ID_PLACEHOLDER`) |
-| `run-auth-staging` id | run `workers/run/wrangler.jsonc` | `env.staging.d1_databases[0].database_id` (replaces `RUN_AUTH_STAGING_DATABASE_ID_PLACEHOLDER`) |
+| Accounts `workers/accounts/wrangler.json` | `staging.accounts.synthetos.com`, `IDENTITY` → `identity-staging` | `accounts.synthetos.com`, `IDENTITY` → `identity` |
+| Run `workers/run/wrangler.jsonc` | `staging.run.synthetos.com`, `RUN_AUTH` → `run-auth-staging` | `run.synthetos.com`, `RUN_AUTH` → `run-auth` |
+| Run service bindings | `ACCOUNTS` → `accounts-staging`, `RUN_DATA` → `run-data-staging` | `ACCOUNTS` → `accounts`, `RUN_DATA` → `run-data` |
+| Run `workers/run-data/wrangler.jsonc` | `RUN_DATA_DB` → `run-data-staging`, `RUN_FILES` → `run-files-staging` | `RUN_DATA_DB` → `run-data`, `RUN_FILES` → `run-files` |
 
-The allowlist is already in the accounts file: `GITHUB_ALLOWED_IDS` is `["231731"]`, your numeric GitHub id (`ril3y`). Admission is by numeric id, never by login.
-
-**Check.** Each repository's deploy preflight passes for staging:
-- accounts: `node tools/deploy-preflight.mjs workers/accounts/wrangler.json staging` prints "configuration accepted";
-- run: the `deploy-staging` job's preflight step passes (it deploys sign-in off while the database id is a placeholder or the D1 credential is absent).
-
-The production placeholders stay until §7.
+Verify `RunEntrypoint` on Accounts and `AppEntrypoint` on the data Worker.
+Both Accounts environments configure `AUTH_ENABLED=true`, `OPEN_SIGNUP=false`
+and `GITHUB_ALLOWED_IDS=["231731"]`. The list seeds the first admin. Existing
+roles control admission and a previous removal prevents automatic reseeding.
+Review any configuration change through a PR.
 
 ## 4. Deploy accounts-staging first
 
-run's staging Worker binds `accounts-staging`, so accounts must exist first.
-
 ### 4.1 Deploy
 
-1. In `synthetos/accounts`, set the repository variable `ACCOUNTS_DEPLOY_ENABLED` to `true`.
-2. Merge the PR from step 3 to `main` (or push `main`).
-3. The `deploy-staging` job runs, in this order:
-   - verify the artifact's attestation;
-   - the staging public check (OD-40: it refuses while an Access application still covers staging accounts);
-   - preflight;
-   - apply the migrations to `identity-staging`;
-   - register run's client (`clients/staging.sql`);
-   - deploy;
-   - the public check again (anonymous `/` and `/login` must reach the Worker, not an Access login; the Worker's own 503 before its secrets counts as reached); if it fails after a successful deploy, the job rolls staging back to the previous version.
-4. The `deploy-production` job then waits for your approval. **Do not approve it.** Reject it (its preflight would refuse the production placeholders anyway).
+Review the Accounts `deploy-staging` job. Check attestation, public Access
+precheck, preflight, `IDENTITY` migrations and Run client registration before
+the Worker deploy. Verify the post-deploy public check and backup job steps.
+A fresh Worker can pass the public check with a 503 before secret setup.
 
-**Check.** The `deploy-staging` job is green, and `staging.accounts.synthetos.com` shows in Workers & Pages → `accounts-staging` → Domains. Until step 4.2 the Worker answers every request with a 503: without its secrets it fails closed.
+### 4.2 Verify accounts-staging secrets
 
-### 4.2 Set the accounts-staging secrets
-
-Workers & Pages → `accounts-staging` → Settings → Variables and Secrets → Add → type **Secret**, one at a time. Each command below puts the value on your clipboard only.
-
-| Secret | Value |
-|---|---|
-| `GITHUB_CLIENT_SECRET` | the existing Synthetos app's client secret from step 1.2 (from your password manager) |
-| `OAUTH_STATE_KEY` | `openssl rand 32 \| base64 \| tr '+/' '-_' \| tr -d '=\n' \| pbcopy` |
-| `FORM_KEY` | the same command again (a new value) |
-| `RATE_KEY` | the same command again (a new value) |
-| `GITHUB_WEBHOOK_SECRET` | the same command again (staging has no active webhook, but accounts requires the value) |
-| `ID_TOKEN_PRIVATE_JWK` | `node -e 'const c=require("node:crypto");const k=c.generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey;process.stdout.write(JSON.stringify(k.export({format:"jwk"})))' \| pbcopy` |
-
-Only the GitHub app client credentials are shared (OD-37). Generate separate session, signing, rate-limit and webhook keys for staging. You do not need to keep the generated keys anywhere else: a new one can always replace a lost one (all sessions then end).
-
-Saving a secret makes a new Worker version outside CI, so the D39 audit-log alert fires. That is expected: note it in the release audit (docs/ops/account.md §3).
-
-**Check.**
-1. Open `https://staging.accounts.synthetos.com/login`. It shows the sign-in form, not "not enabled".
-2. Sign in with GitHub as `ril3y`. You land on the account page with your login.
-3. If you have a second GitHub account: signing in with it shows "Sign-in opens with the public beta." and creates no account.
+For authorized setup or synchronization, use **staging-secrets** on `main` in
+**synthetos/accounts**, target `accounts-staging`. Check the protected staging
+environment has `APP_CLIENT_SECRET` and `APP_WEBHOOK_SECRET`. The latter must
+be at least 32 UTF-8 bytes. The workflow sets a missing `GITHUB_CLIENT_SECRET`
+and **writes `GITHUB_WEBHOOK_SECRET` on every run** from the protected input.
+It generates missing `OAUTH_STATE_KEY`, `FORM_KEY`, `RATE_KEY` and
+`ID_TOKEN_PRIVATE_JWK` on the runner. Existing client and generated keys are
+kept. Check reported names and failures without exposing values.
 
 ## 5. Deploy run-staging
 
 ### 5.1 Deploy
 
-Merge the `accounts-live` branch (with the database id from step 3) to run's `main`. The `deploy-staging` job runs:
-- preflight (it strips unconfigured sign-in bindings);
-- the staging public pre-check (OD-40);
-- the `RUN_AUTH` migrations on `run-auth-staging`;
-- the deploy (it binds `accounts-staging`'s `RunEntrypoint`);
-- the smoke test.
+Check Run's `deploy-staging` preflight and public Access check. Verify data
+provisioning, `RUN_AUTH` and `RUN_DATA_DB` migrations and private data Worker
+deployment before Run. Verify site smoke and inspect the backup steps.
+A failed site smoke after successful deployment triggers a rollback attempt
+for Run. It leaves migrations and private Workers in place. A later backup
+failure is reported separately. See [access.md](access.md).
 
-run's `deploy-production` is not affected: production carries no sign-in bindings yet (`workers/run/wrangler.jsonc`), so it deploys exactly as before, with sign-in off, until §7.
+### 5.2 Verify run-staging secrets
 
-**Check.** The job is green. Sign-in is still off until step 5.2: `/auth/login` is a 404, and the app's Preferences → Account says signing in is not available.
-
-### 5.2 Set the run-staging secrets
-
-Workers & Pages → `run-staging` → Settings → Variables and Secrets → Add → type **Secret**:
-
-| Secret | Value |
-|---|---|
-| `RUN_STATE_KEY` | `openssl rand 32 \| base64 \| tr '+/' '-_' \| tr -d '=\n' \| pbcopy` |
-| `RUN_RATE_KEY` | the same command again (a new value) |
-
-The same audit-log note applies as in 4.2.
+For initial setup or missing keys, use **staging-secrets** on `main` in
+**synthetos/accounts**, target `run-staging`. The Run plan generates missing
+`RUN_STATE_KEY` and `RUN_RATE_KEY` and keeps existing keys. Check the
+selected Worker already exists before either secrets workflow.
 
 ### 5.3 Check the whole sign-in
 
-At `https://staging.run.synthetos.com` (no Access login since OD-40; the run sign-in dialog is in front):
+After deployment, the optional [signed-out smoke checker](../../tools/smoke/README.md)
+checks both staging hosts. It uses public GET requests only. Run the fixture
+tests locally with `node --test tools/smoke/staging.test.mjs`. The checker
+cannot confirm a signed-in session or a successful upload.
 
-1. **Preferences → Account** says "Not signed in" with a **Sign in** link.
-2. **Sign in.** The address bar goes to staging.accounts, then GitHub (the existing Synthetos app; approve it if needed), and back to run.
-3. **Preferences → Account** says "Signed in as @ril3y", with **Sign out**.
-4. DevTools → Application → Cookies → `https://staging.run.synthetos.com`: one `__Host-run_sid`, HttpOnly, Secure, SameSite Lax. No `__Host-run_oauth` remains.
-5. DevTools → Network → `/api/identity` answers `{"identity":{"provider":"run-session",…,"display":"@ril3y"},"signIn":true}`.
-6. **Connect** passes the sign-in step (C1 appears). With a machine connected, Preferences → Account shows Sign out disabled, with "Disconnect the machine first."
-7. Disconnect, then **Sign out**. `/api/identity` now answers `identity: null`, and the cookie is gone. `__Host-acct_sid` on staging.accounts is untouched (sign-out of run only).
-8. Optional: with a second GitHub account, Sign in ends at accounts with "Sign-in opens with the public beta."; run stays signed out.
+1. In a fresh private window open `https://staging.run.synthetos.com/`.
+   Check the dimmed workspace, **Sign in to use Run** and `serial=()`.
+   Verify HTML has `Cache-Control: no-store` and `Vary: Cookie`.
+2. Choose **Continue with GitHub**. Confirm staging Accounts returns an
+   invited user to staging Run. Check `/api/identity`, a Secure, HttpOnly,
+   SameSite=Lax `__Host-run_sid` and no remaining `__Host-run_oauth`.
+3. Check separate authorized test identities. Members get `serial=()`.
+   On staging, also verify members can sync work. Testers, moderators
+   and admins get `serial=(self)` on a
+   new workspace navigation with validated `run.connect`. An uninvited
+   GitHub account receives the invitation refusal and stays signed out.
+4. On the matching HTTPS Run host, verify successful HTML at exactly
+   `/update/` gets `serial=(self)` even signed out. Inspect headers only.
+5. With the machine disconnected, sign out of Run. Verify the Run cookie
+   is cleared and identity is null. Accounts may still be signed in.
+   A `503 revoke_unconfirmed` clears the Run cookie but leaves server
+   revocation uncertain. Record it as a failed check. With a revoked test
+   session, verify a fresh workspace navigation gets no serial grant.
 
-If a check fails, nothing on the machine path depends on sign-in: Pause, Stop job and the stop controls never need it (D1). Roll back by removing the two run secrets (sign-in goes off at once), or with `wrangler rollback` from the dashboard as docs/ops/worker.md says.
+On staging only, save a library edit and a project with a new test file.
+Check the file PUT (201 for new content, 200 for an existing file) and the
+project PUT (200). If the account menu lists pending projects, keep the
+profile intact and follow [library sync](library-sync.md). Once saved, open
+the same account in a fresh profile. Verify the edit and compare the downloaded
+file with the original. A project listing alone checks only metadata.
+
+If a check fails, hold promotion and follow the [Worker runbook](worker.md).
+Pause and Stop job remain independent of sign-in (D1).
 
 ## 6. Record it
 
-- In run's `RELEASES.md` (the next entry) and in accounts' README: the staging go-live date, the two `deploy-staging` run URLs, and that §5.3 passed.
-- docs/ops/account.md §3 audit: the token change (2.1) and the expected secret-change alerts (4.2, 5.2).
+Record reviewed commits, job URLs, environment, date and test results in
+the release record. Include any secret-change events in the [account
+audit](account.md). Never record cookie or secret values.
 
 ## 7. Production: run active for the users we allow (OD-29)
 
-The owner, 2026-11-09: "yes we want run to be active for certain users we allow asap the real site real storage real auth". Production grants Web Serial only on HTML requests with a valid run session, after accounts validates it. Sign-in must be fully configured first. Signed-out visitors get serial=(); their document cannot use Web Serial even through DevTools. HTML is no-store and varies by Cookie. The serial asset directory is session-gated and private/no-store. Accounts owns allowlist admission. Production stays read-only (Phase 1): motion, settings writes, jobs and the flasher are each a separate owner decision (T-S93).
+The owner, 2026-11-09: "yes we want run to be active for certain users we allow asap the real site real storage real auth".
 
-### 7.1 Before production opens: three checks
+OD-29's original read-only phase has been superseded by OD-38 and OD-39.
+Authorized Connect users have staging's machine capabilities in production.
+Treat the production origin as safety-critical (H46).
 
-All three must be done and recorded in `RELEASES.md` before the production deploy of §7.3 is approved.
+### 7.1 Role-gated and public opening
 
-**(a) The D39/H46 production deploy controls, verified** (docs/ops/account.md §2 and §3). Since OD-29 the production origin holds the serial grant for admitted users, so a deploy, DNS or account compromise is the S4 case of H46 there too.
-- [ ] Deploys only from CI: no local `wrangler login` used for run or accounts; the release audit (account.md §3) shows every change to `run`, `accounts` and their staging copies made by the CI token.
-- [ ] The CI token is scoped as recorded (Workers Scripts Edit, Workers R2 Storage Edit, D1 Edit, Access Read), and lives only in the `staging` and `production` environment secrets of both repositories. The D1 residual has its chosen option (§2.1).
-- [ ] The audit-log alerts are active for `run`, `run-staging`, `accounts` and `accounts-staging` (and the D1 alert if you chose option A), and fire on a test.
-- [ ] Your Cloudflare login, registrar login and GitHub login use a hardware key, with no TOTP or SMS fallback; account members are the minimum.
-- [ ] DNSSEC, CAA, the registrar lock and CT monitoring are on (the smoke test checks the first three on each deploy).
+OD-38 keeps the bench and protection sign-offs for **public opening**, along
+with D25 legal review and published privacy text. They are not additional
+approval gates for the role-gated opening. Standing D39 controls still
+apply. Record the applicable evidence in `RELEASES.md`.
+
+**(a) D39/H46 production controls**
+
+- [ ] Match public and private Worker changes to approved CI jobs.
+- [ ] Verify separate deploy and D1 credentials (§2.1) and audit alerts.
+- [ ] Check hardware keys for Cloudflare, registrar and GitHub, no TOTP or
+      SMS fallback, and minimal account membership.
+- [ ] Verify DNSSEC, CAA, registrar lock and CT monitoring (§2.4).
 
 **(b) The §9 HIL items for connect, stop and pause/resume, run on staging against a bench board.** TG-Firmware runs the benches (SAFETY §9.1: the bench rig with the hardwired E-stop, staging running the exact attested artifact that production will run). Ask them for exactly these, signed in `RELEASES.md` with the evidence §9 names:
 
@@ -223,11 +197,10 @@ All three must be done and recorded in `RELEASES.md` before the production deplo
 | Sign-in (new with OD-26) | HIL-3.8 (session expiry, sign-out in another tab and a network loss during a job change nothing on the machine path) |
 | Production equals staging | HIL-6.4 (the production deployment is the staging artifact by code hash; production rejects bench manifest entries; headers verified) |
 
-Production itself is read-only (Phase 1), so on production only connect, Pause and the stop class apply today; the motion and job items above are what the owner will need when motion or jobs are turned on for production.
-
-**(c) The allowlist holds only `ril3y`.** In accounts' `workers/accounts/wrangler.json`, production `vars.GITHUB_ALLOWED_IDS` is exactly `["231731"]`. The deploy preflight refuses an empty or malformed list; check the value by eye too.
-
-**Not needed for this opening:** the public-launch items stay for the public opening: the D25 legal review (E-stop wording, privacy text, product liability) and the published privacy text (RUN_PLAN §9.1). The allowlist keeps production closed to the public until then (D37).
+**(c) Admission for the role-gated opening.** Verify the bootstrap setting in
+§3, closed signup and the authorized role assignments. Check role removal
+with a revoked test session (§5.3). The bootstrap ID alone cannot establish
+who has access.
 
 ### 7.2 Firmware sources and advisory
 
@@ -235,38 +208,55 @@ Owner decision 2026-11-15 removes release-key and signing steps. The deployed
 production advisory and compiled supported-version list are reviewed with the
 code. Firmware images use GitHub's asset digests; see [Firmware sources](firmware-sources.md).
 
+The optional read-only `RUN_GITHUB_RELEASES_TOKEN` is separate from signing.
+Run CI passes it to the public Worker deploy when present and otherwise
+keeps the Worker's existing release token.
+
 ### 7.3 Accounts production and run production, in order
 
-The prerequisites in §7.1 (including the TG-Firmware HIL sign-off and allowlist) and §7.2 (deployed firmware policy and advisory) are unchanged. Do not run wrangler locally or create resources in the dashboard. CI does the provisioning and deployment; the owner approves the protected `production` jobs. Every manual workflow below selects **main**. None is dispatched by this implementation.
+The production IDs and bucket name are already reviewed in §3. Both
+repositories have **production-provision** for separately approved resource
+setup on `main`. Accounts looks up or creates `identity`. Run does the same
+for `run-auth`, `run-data` and `run-files`. Review changed identifiers in a
+PR before deployment. Provisioning does not migrate or deploy.
 
-**One owner credential step before the secrets job:** on the existing Synthetos GitHub App, create a new client secret and save it as **APP_CLIENT_SECRET** in the accounts repository's protected **production** environment. Do not copy the staging value. CI generates all other missing keys, including the webhook secret as staging does, and writes them straight to Worker secrets; no additional webhook-secret input is needed. Never paste any secret into a log, issue or review.
-
-1. In **accounts**, choose **production-provision → Run workflow**, then approve its `production` job. CI lists D1 using `CLOUDFLARE_D1_API_TOKEN`, reuses `identity` if present, or creates it. Only its database id is printed; no deployment or migration runs.
-2. Review and merge the PR replacing accounts' `IDENTITY_DATABASE_ID_PLACEHOLDER` with that printed id. The production allowlist stays exactly `["231731"]`.
-3. Approve accounts' **deploy-production** for the reviewed commit. The existing preflight, IDENTITY migrations and run client registration must pass before the attested code deploys. Production uses the existing GitHub App **Synthetos (5562809)** and callback `https://accounts.synthetos.com/auth/github/callback`; no new app is created.
-4. In **accounts**, choose **production-secrets**, Worker **accounts**, then approve. CI reads only APP_CLIENT_SECRET from the protected production environment, generates fresh missing random/signing keys on the runner, and keeps existing Worker secret values. No values are printed. This does not reuse staging keys or alter staging.
-5. In **run**, choose **production-provision → Run workflow**, then approve. CI looks up or creates `run-auth` with the separate D1 credential and prints its public id for review. The account must match the reviewed Worker configuration.
-
-**5a. Data provisioning (same approval).** In that same run **production-provision** job, the next step looks up or creates production D1 **run-data** and R2 **run-files** with the existing D1 and deploy credentials. Expand **Provision run-data and run-files and print their identifiers for review** and record its database id and bucket name. It does not deploy or change configuration. A retry reuses both resources by name.
-
-6. Review and merge the PR replacing run's `RUN_AUTH_DATABASE_ID_PLACEHOLDER` with the printed id. The reviewed production bindings are exactly ACCOUNTS → accounts / RunEntrypoint and RUN_AUTH → run-auth. The production RUN_DATA service targets run-data / AppEntrypoint, but preflight strips it until the data resources below are ready.
-
-**6a. Review data identifiers.** Review and merge the PR replacing `RUN_DATA_PRODUCTION_DATABASE_ID_PLACEHOLDER` and `RUN_FILES_PRODUCTION_PLACEHOLDER` in `workers/run-data/wrangler.jsonc` with that job's database id and `run-files`. Confirm the account matches run-auth and the data Worker has no public route, workers.dev or preview URL. No tokens belong in the PR.
-
-7. Approve run's **deploy-production** for that reviewed commit. While the database id is a placeholder, preflight strips both sign-in bindings and production still deploys with sign-in off. Once real bindings are enabled, the conditional RUN_AUTH migration step must succeed before deploy; a missing migration credential still strips sign-in bindings, never deploys an unmigrated enabled binding.
-
-   Data preflight keeps RUN_DATA out of Run while either data placeholder remains. Once both identifiers are reviewed, it requires the D1 migration credential, writes the private production data configuration, then CI applies RUN_DATA_DB migrations and deploys the attested `worker/data/index.mjs` before Run. These production commands have no `--env`. A failed data migration/deploy prevents the site deploy and never triggers its rollback; a failed site smoke rolls back Run as before. Data migrations are additive and are not undone. After site smoke, the backup deploy includes run-data when present; backup failure reports separately and does not roll back the site.
-
-8. In **accounts**, choose **production-secrets**, Worker **run**, then approve. CI installs its two production sign-in secrets without exposing their values. The same generation plan as staging creates fresh RUN_STATE_KEY and RUN_RATE_KEY directly on the runner; no GitHub environment key inputs are needed for run. Generated values are never printed or written anywhere except the selected Worker's secret store. Existing values are kept on reruns. The accounts job maps the owner's production APP_CLIENT_SECRET to GITHUB_CLIENT_SECRET.
-9. Perform §7.4's checks. The first signed-out visit additionally shows the non-blocking sign-in card; **Continue without an account** hides it for this browser. The existing Connect notice remains, and the document's server-issued serial policy remains the gate.
-
-The two provisioning workflows are idempotent and share each repo's production deploy concurrency group. A retry finds the same database by name. Resource ids enter configuration only through a reviewed PR. Apart from the single GitHub App client-secret step above, the owner only selects the workflow and approves; no generated key contents are handled by the owner.
+1. After staging passes, review Accounts **deploy-production**. Verify the
+   `IDENTITY` migration, Run client registration, attested deploy and backup
+   steps. Confirm sign-in separately.
+2. For authorized setup or synchronization, use **production-secrets** in
+   **synthetos/accounts** on `main`, target `accounts`. Apply §4.2 with the
+   protected production inputs. Verify `APP_WEBHOOK_SECRET` matches the
+   existing production webhook before running. Reruns overwrite that Worker
+   secret and keep existing client and generated keys.
+3. Review Run **deploy-production**. Verify effective auth and data bindings.
+   Missing migration credentials can strip auth bindings at auth preflight.
+   With the configured production data IDs, data preflight requires the D1
+   credential. Check both migrations and private data deployment before Run,
+   then site smoke and backup steps. The rollback scope in §5.1 applies.
+4. For missing Run keys use **production-secrets** in **synthetos/accounts**
+   on `main`, target `run`. The Run plan in §5.2 generates independent
+   production keys. It requires no GitHub App secret inputs.
+5. Complete §7.4 and record results (§6). Stop on any failed check.
 
 ### 7.4 Check production
 
-After the deployment approval, check Actions → **ci** → **deploy-production**: data migrations and data deploy succeeded before the Run deploy and smoke. Signed out, `/api/records/tool` answers **401** with security headers when storage is bound, or **503** before go-live; never 200. Signed in, Library shows **Saved to your account** after an edit. Open another signed-in browser and confirm the edit and a project's file/image arrive. Check Cloudflare → Workers & Pages → **run-backup** → **Observability / Logs** after the nightly cron for a successful `run-data` backup (see database-backups.md). File bytes are backed up nightly from the first night after go-live when SOURCE_FILES is bound. Check the separate `component: files` log and completed scan counts too; a missing bucket is skipped and a large backlog can span nights. SQL success alone does not prove all referenced bytes were copied. See database-backups.md for budgets, production file retention, sampled restore checks, and the Zeus script update.
+Repeat the five numbered checks in §5.3 on `https://run.synthetos.com/` through `accounts.synthetos.com`
+with approved identities. Verify signed-out `/api/records/tool` returns 401
+and `no-store` with storage bound. A 503 indicates storage is unavailable
+and does not pass this launch check.
 
-1. In a private window (signed out), `https://run.synthetos.com`: Connect shows "Connecting needs a Synthetos account" with "Synthetos accounts are coming soon", and a small "Beta testers can sign in" link.
-2. Signed out, DevTools → Network → the document: `Permissions-Policy` starts with `serial=()`. The page still loads fully, with the sign-in link. Sign in and navigate again: the document has `serial=(self)`, `Cache-Control: no-store` and `Vary: Cookie`. Every other header matches docs/ops/worker.md.
-3. Sign in as `ril3y`: Preferences → Account says "Signed in as @ril3y". Connect goes on to C1 and the port chooser, and the board identifies, read-only.
-4. With a second GitHub account: accounts says "Sign-in opens with the public beta.", and Connect stays refused.
+Production workspace sync is off. With the machine disconnected, make a
+test edit in a dedicated browser profile. Reload in that profile and check
+that the edit persists locally. Verify the workspace sends no account
+record or file writes. Follow [Back up your work](../help/projects-zip.md)
+and verify both downloads in a fresh disposable profile. The signed-out probe
+only checks that the binding is present.
+Before enabling sync, review [library sync](library-sync.md) and complete
+the [staging restore drill](account-data-restore.md). Its protected job
+is still missing.
+
+Check nightly `run-backup` and `accounts-backup` results. Verify the
+separate `component: files` log and completed scan counts when `SOURCE_FILES`
+is bound. A missing bucket skips copying and a backlog can span nights.
+SQL success alone cannot confirm file coverage. See [database backups](database-backups.md)
+for retention and sampled restore checks.

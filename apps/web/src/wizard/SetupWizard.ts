@@ -7,6 +7,7 @@
 import { computed } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { accountIdentity } from '../live/account.ts';
 import { pageGate } from '../gate/SignInGate.ts';
 import { setupView } from '../workspace/cloud/setupSync.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
@@ -20,6 +21,7 @@ import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts
 import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, saveDraft, type MachineDraft } from './machineDraft.ts';
 import { firmwareGate, firmwareState } from './firmwareStep.ts';
 import { closeSetup, finishStep, setupAway, skipStep } from './setupActions.ts';
+import { pendingStatus } from '../workspace/cloud/PendingProjects.ts';
 import { Done, DONE_LEAD, DONE_TITLE } from './steps/Done.ts';
 import { Firmware, FIRMWARE_LEAD, FIRMWARE_TITLE, firmwareUpdating, startUpdate } from './steps/Firmware.ts';
 import { boardMismatch } from './homingStep.ts';
@@ -170,7 +172,12 @@ function projectStepView(): StepView {
 /** The step's content; each step module fills its own case. */
 function stepView(step: StepId, ctx: WizardContext): StepView {
   switch (step) {
-    case 1: return { title: WELCOME_TITLE, lead: WELCOME_LEAD, body: h(Welcome, null) };
+    case 1: {
+      const body = h(Welcome, accountIdentity.value?.canConnect === false ? {
+        onOpen: (view) => { resetStepState(false); closeSetup(); ctx.onView(view); },
+      } : null);
+      return { title: WELCOME_TITLE, lead: WELCOME_LEAD, body };
+    }
     case 2: return machineStep(ctx);
     case 3: return firmwareStepView(ctx);
     case 4: return homingStepView(ctx);
@@ -185,7 +192,11 @@ function doneStepView(ctx: WizardContext): StepView {
   const id = setupView.value.record?.projectId ?? null;
   const made = id === null ? null : projectsState.value.list.find((p) => p.id === id) ?? null;
   const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: ctx.onView });
-  return { title: DONE_TITLE, lead: DONE_LEAD, body, next: () => finishWizard(ctx) };
+  const pending = pendingStatus();
+  const ready = (made?.files.length ?? 0) > 0;
+  const title = pending ? 'Project sync pending' : ready ? DONE_TITLE : 'Setup complete';
+  const lead = pending ?? (ready ? DONE_LEAD : 'Choose a project to continue.');
+  return { title, lead, body, next: () => finishWizard(ctx) };
 }
 
 /**

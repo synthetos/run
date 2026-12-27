@@ -12,6 +12,10 @@ import { projectContext } from './syncFixtures.ts';
 import { projectZip, zipFixture } from './zipFixtures.ts';
 
 const options = () => ({ validateImage: vi.fn(async () => {}), progress: vi.fn() });
+it('suggests a fresh Run export for an unreadable archive', async () => {
+  await expect(readProjectArchive(new Blob(['broken']), options())).rejects.toThrow('Choose a ZIP saved with Download project in Run.');
+});
+
 it('refuses unreadable jobs in the actual stored record instead of silently dropping them', async () => {
   const { p } = await zipFixture(); const context = projectContext();
   await context.records.put('projects', p.id, { ...p, jobs: [{}] }); await context.local.load();

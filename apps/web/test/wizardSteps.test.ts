@@ -45,7 +45,7 @@ describe('step 1 Welcome', () => {
     expect(items[0]).toBe('Run saves your work in this browser for now. Account sync is coming.');
     expect(items[1]).toMatch(/^The forum: /);
     expect(items[2]).toMatch(/^Bug reports: /);
-    expect(text(el)).toContain('Setup takes about five minutes. Every step can be skipped and finished later from Preferences.');
+    expect(text(el)).toContain('Setup takes about five minutes. You can reopen setup from Preferences.');
     expect(text(el)).not.toMatch(FILLER);
   });
 });

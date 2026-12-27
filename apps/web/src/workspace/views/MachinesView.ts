@@ -20,7 +20,7 @@ import { executionLock } from '../fileBridge.ts';
 import { Icon } from '../icons.ts';
 import { updateActiveJob, withMachine } from '../jobModel.ts';
 import { jobStep, machinesTab, uiLevel, type MachinesTab } from '../jobWorkflow.ts';
-import { librarySavedText } from '../cloud/librarySync.ts';
+import { librarySavedLine } from '../cloud/SyncNotice.ts';
 import { machineStore, selectedMachine, selectedMachineStore, type MachineProfile } from '../library.ts';
 import { CATALOGUE, type MachineTemplate } from '../machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../model.ts';
@@ -100,6 +100,7 @@ function machineCards(list: readonly MachineTemplate[], mine: readonly MachinePr
                   machineStore.set([...mine, copy]);
                   selectedMachineStore.set(copy.id);
                   setTab('mine');
+                  document.getElementById('mach-tab-mine')?.focus();
                 },
               },
               'Make a copy',
@@ -124,7 +125,7 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
     h(
       'div',
       { class: 'view-head' },
-      h('div', { class: 'title-block' }, h('h1', null, 'Machines'), h('p', { class: 'sync-line', 'data-machine-saved': '', role: 'status' }, librarySavedText(machineStore.saved.value))),
+      h('div', { class: 'title-block' }, h('h1', null, 'Machines'), h('p', { class: 'sync-line', 'data-machine-saved': '', role: 'status' }, librarySavedLine(machineStore.saved.value))),
       h('div', { class: 'view-actions' }, h(UseInJob, { onView }), h(TabBar<MachinesTab>, { label: 'Machines', prefix: 'mach', current: tab, onSelect: setTab, tabs: [{ id: 'mine', label: 'Your machine' }, { id: 'settings', label: 'TinyG settings' }, { id: 'catalogue', label: 'Start from a machine' }] })),
     ),
     h(
@@ -171,7 +172,9 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
           ),
           h('span', { class: 'search-wrap' }, Icon('search', 15), h('input', { class: 'search', placeholder: 'Find a machine', 'aria-label': 'Find a machine', value: query, onInput: (e: Event) => setQuery((e.currentTarget as HTMLInputElement).value) })),
         ),
-        machineCards(list, mine, setTab),
+        list.length === 0
+          ? h('p', { role: 'status' }, 'No matching machines. Clear the search or choose All.')
+          : machineCards(list, mine, setTab),
         h('div', { class: 'catalogue-help' }, h(ContextHelp, { id: 'machine-catalogue-help', label: 'About template specifications', end: true }, 'Example templates: verify specifications and controller compatibility.')),
       ),
     ),

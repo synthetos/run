@@ -27,7 +27,7 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
     { class: 'description-edit' },
     h('label', { class: 'sr-only', for: 'project-description' }, 'Description'),
     h('textarea', { id: 'project-description', value: text, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => setText((e.currentTarget as HTMLTextAreaElement).value) }),
-    h(Dismissable, { id: 'projects/description-format', label: 'the formatting help', inNotes: false }, h('p', { class: 'fine' }, 'Blank lines start a paragraph. Lines starting with - make a list, 1. a numbered list. **bold**, and [title](web address) for a link.')),
+    h(Dismissable, { id: 'projects/description-format', label: 'the formatting help', inNotes: false }, h('p', { class: 'fine' }, 'Leave a blank line between paragraphs. Start lists with - or 1. Use **bold** or [title](web address).')),
     h(
       'div',
       { class: 'edit-actions' },
@@ -139,7 +139,7 @@ export function SetupSection({ project }: { readonly project: Project }): Compon
           save({ ...setup, machine: m === undefined ? null : { id: m.id, name: m.name, version: machineRevision(m) } });
         },
       },
-      h('option', { value: '' }, machines.length === 0 ? 'No machine profiles yet (Machines view)' : 'Not recorded'),
+      h('option', { value: '' }, machines.length === 0 ? 'Add a machine in Library → Machines' : 'Not recorded'),
       machines.map((m) => h('option', { key: m.id, value: m.id }, m.name)),
     ),
     h('span', null, 'Stock'),

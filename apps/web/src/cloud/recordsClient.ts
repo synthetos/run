@@ -4,7 +4,13 @@ import type { FetchLike } from './live.ts';
 export class RecordsError extends Error {
   readonly status: number;
   readonly current: CloudRecord | null;
-  constructor(status: number, current: CloudRecord | null = null) { super(`Records request failed (${status})`); this.status = status; this.current = current; }
+  readonly writesPaused: boolean;
+  constructor(status: number, current: CloudRecord | null = null, code?: unknown) {
+    super(`Records request failed (${status})`);
+    this.status = status;
+    this.current = current;
+    this.writesPaused = status === 503 && code === 'writes_paused';
+  }
 }
 function record(value: unknown, kind: RecordKind): CloudRecord {
   const r = value as Partial<CloudRecord> | null;
@@ -18,18 +24,19 @@ export interface RecordsClient {
 }
 /** Only same-origin requests, with the session cookie and the mutation CSRF header. */
 export function recordsClient(fetchFn: FetchLike = (i, o) => fetch(i, o)): RecordsClient {
-  async function request(kind: RecordKind, suffix: string, signal: AbortSignal, method = 'GET', body?: unknown): Promise<Record<string, unknown>> {
+  async function request(kind: RecordKind, suffix: string, signal: AbortSignal, mutation?: { method: 'PUT' | 'DELETE'; body: unknown }): Promise<Record<string, unknown>> {
+    const { method = 'GET', body } = mutation ?? {};
     const response = await fetchFn(`/api/records/${kind}${suffix}`, { method, signal, credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json', 'x-synthetos-request': '1' }, body: JSON.stringify(body) }) });
     if (!response.ok) {
-      const error = await response.json().catch(() => null) as { current?: unknown } | null;
-      throw new RecordsError(response.status, error?.current == null ? null : record(error.current, kind));
+      const error = await response.json().catch(() => null) as { current?: unknown; error?: unknown } | null;
+      throw new RecordsError(response.status, error?.current == null ? null : record(error.current, kind), error?.error);
     }
     const data = await response.json() as Record<string, unknown> | null;
     if (data === null || typeof data !== 'object') throw new RecordsError(502);
     return data;
   }
-  async function write(kind: RecordKind, id: string, parent: number | null, signal: AbortSignal, method: string, content?: unknown): Promise<CloudRecord> {
-    return record((await request(kind, `/${encodeURIComponent(id)}`, signal, method, { parent_rev: parent, ...(method === 'PUT' ? { content } : {}) }))['record'], kind);
+  async function write(kind: RecordKind, id: string, signal: AbortSignal, mutation: { method: 'PUT' | 'DELETE'; body: unknown }): Promise<CloudRecord> {
+    return record((await request(kind, `/${encodeURIComponent(id)}`, signal, mutation))['record'], kind);
   }
   return {
     async list(kind, signal) {
@@ -42,7 +49,7 @@ export function recordsClient(fetchFn: FetchLike = (i, o) => fetch(i, o)): Recor
         if (rows.length < 100) return all;
       }
     },
-    put: (kind, id, parent, content, signal) => write(kind, id, parent, signal, 'PUT', content),
-    archive: (kind, id, parent, signal) => write(kind, id, parent, signal, 'DELETE'),
+    put: (...[kind, id, parent, content, signal]) => write(kind, id, signal, { method: 'PUT', body: { parent_rev: parent, content } }),
+    archive: (kind, id, parent, signal) => write(kind, id, signal, { method: 'DELETE', body: { parent_rev: parent } }),
   };
 }

@@ -8,9 +8,9 @@ const READERS: Readonly<Record<RecordKind, (value: unknown) => LibraryResult<{ r
 function valid(actor: RecordActor, kind: RecordKind, id = 'x'): boolean {
   return /^usr_[A-Za-z0-9_-]{1,100}$/.test(actor.userId) && typeof actor.label === 'string' && actor.label.length <= 120 && kindOk(kind) && ID.test(id);
 }
-interface Row { id: string; kind: RecordKind; head_rev: number; archived_at: number | null; content_json: string; content_sha256: string }
-const record = (r: Row): CloudRecord => ({ id: r.id, kind: r.kind, rev: r.head_rev, archivedAt: r.archived_at, content: JSON.parse(r.content_json) as unknown, sha256: r.content_sha256 });
-const SELECT = 'SELECT r.id,r.kind,r.head_rev,r.archived_at,v.content_json,v.content_sha256 FROM records r JOIN record_revisions v ON v.user_id=r.user_id AND v.kind=r.kind AND v.id=r.id AND v.rev=r.head_rev WHERE r.user_id=?1 AND r.kind=?2';
+interface Row { created_at: number; id: string; kind: RecordKind; head_rev: number; archived_at: number | null; content_json: string; content_sha256: string }
+const record = (r: Row): CloudRecord => ({ createdAt: r.created_at, id: r.id, kind: r.kind, rev: r.head_rev, archivedAt: r.archived_at, content: JSON.parse(r.content_json) as unknown, sha256: r.content_sha256 });
+const SELECT = 'SELECT first_rev.created_at,r.id,r.kind,r.head_rev,r.archived_at,v.content_json,v.content_sha256 FROM records r JOIN record_revisions v ON v.user_id=r.user_id AND v.kind=r.kind AND v.id=r.id AND v.rev=r.head_rev JOIN record_revisions first_rev ON first_rev.user_id=r.user_id AND first_rev.kind=r.kind AND first_rev.id=r.id AND first_rev.rev=1 WHERE r.user_id=?1 AND r.kind=?2';
 /** Every request query binds the authenticated account as ?1. Triggers enforce CAS even across concurrent isolates. */
 export class RecordStore {
   readonly #db: Database;

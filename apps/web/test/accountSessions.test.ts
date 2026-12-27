@@ -22,7 +22,7 @@ for (const [name, view] of Object.entries(views)) {
     expect(text(link)).toBe('Manage sessions');
     expect(link.props['href']).toBe('/auth/sessions');
     expect(link.props['target']).toBeUndefined();
-    if (name === 'menu') expect(link.props['role']).toBe('menuitem');
+    expect(link.props['role']).toBeUndefined();
   });
 
   it(`keeps the ${name} from navigating away during a live connection`, () => {
@@ -38,3 +38,9 @@ for (const [name, view] of Object.entries(views)) {
     expect(actions({ ...CHECKING, status: 'unavailable' })).toEqual([]);
   });
 }
+
+it('groups account details and native actions without imposing a menu widget on the pending list', () => {
+  const account = views.menu(signedIn, false);
+  expect(all(account, byAttr('role', 'menuitem'))).toHaveLength(0);
+  expect(all(account, byAttr('id', 'account-menu'))[0]?.props['role']).toBe('group');
+});

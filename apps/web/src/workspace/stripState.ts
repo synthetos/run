@@ -1,0 +1,108 @@
+import { STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import type { LiveView } from './model.ts';
+import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
+import { readOnlyWhy } from './readOnlyWhy.ts';
+import type { Readout } from './spindleReadout.ts';
+
+export type StripTone = 'off' | 'live' | 'run' | 'hold' | 'alarm' | 'warn';
+
+export interface StripStatus {
+  readonly connected: boolean;
+  readonly title: string;
+  readonly name: string;
+  readonly tone: StripTone;
+  /** `help`: the pill's words open the details on demand; the strip then shows `text` only when it fits whole. */
+  readonly pill: { readonly text: string; readonly tone: 'live' | 'warn' | 'danger' | 'ok'; readonly help?: string } | null;
+  readonly text: string | null;
+  readonly readouts: readonly Readout[];
+  /** The board reports the spindle on (`spe` 1): only picks the held wording "Paused · spindle still on". */
+  readonly spindleOn: boolean;
+}
+
+type Snapshot = NonNullable<LiveView['message']>['snapshot'];
+type Base = Pick<StripStatus, 'connected' | 'name' | 'readouts' | 'spindleOn'>;
+
+const MOVING = new Set(['running', 'jogging', 'homing', 'probing']);
+const ALARM = new Set(['alarm', 'shutdown', 'panic', 'softAlarm', 'interlock']);
+
+/**
+ * "Update required" is a warning; other read-only pills keep the live tone. The pill opens the strip text and the
+ * long reason on demand, so nothing is lost when the strip has no room for its text at 1280 (owner 149).
+ */
+function readOnlyStripPill(s: NonNullable<LiveView['message']>['snapshot'], text: string): StripStatus['pill'] {
+  return { text: readOnlyPill(s), tone: updateFixes(s) ? 'warn' : 'live', help: `${text}. ${readOnlyWhy(s)}` };
+}
+
+/** A board below the minimum: "Update required" with W50 behind it; the strip shows W50 only when it fits whole. */
+function oldFirmwareWords(words: string): Pick<StripStatus, 'pill' | 'text'> {
+  return { pill: { text: 'Update required', tone: 'warn', help: words }, text: words };
+}
+
+/** The verified release list, when the firmware hub has loaded it (it names the update target). */
+function readOnlyReleases(view: LiveView): import('@synthetos/protocol').FirmwareReleases | null {
+  const releases = view.firmware?.releases ?? null;
+  return releases !== null && releases.ok ? releases.list : null;
+}
+
+function linkStatus(s: Snapshot, base: Base): StripStatus | null {
+  const o = s.overlays;
+  if (o.includes('LOST')) return { ...base, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
+  if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.fault?.detail ?? 'The session stopped trusting the link.' };
+  if (o.includes('ORPHANED_MOTION')) return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. To clear them, reset or power-cycle the controller, then reload this page and connect again." };
+  if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
+  if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
+  if (s.base === 'BLOCKED') return { ...base, title: 'Not the selected board', tone: 'alarm', pill: { text: 'Blocked', tone: 'danger' }, text: 'Nothing is sent to this board.' };
+  // Push-driven (amendment 2026-11-02): neither a report nor a heartbeat for the silence window. The link is suspect.
+  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
+  return null;
+}
+
+function motionStatus(s: Snapshot, base: Base): StripStatus | null {
+  // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
+  if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
+  if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
+  const cls = s.live.machineClass;
+  if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
+  // A hold reported by the board is never "Machine idle" (first-time walk 2026-11-08, S3). A LIVE tab's own Pause
+  // band says the same (MachineStrip); this covers any view of a held machine without that band.
+  if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: s.notices.motion?.text ?? null };
+  if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: w6Strip() };
+  return null;
+}
+
+function updateStatus(view: LiveView, s: Snapshot, base: Base): StripStatus | null {
+  // The post-flash lock and the old-firmware gate, decided by the worker (it refuses jobs, jog and settings writes).
+  const post = view.message?.postFlash ?? null;
+  if (post !== null && post.phase !== 'clear' && post.boardId === s.identity?.id) {
+    const text = post.phase === 'switchCheck' ? 'Check your limit switches. The update changed the switch settings.' : post.phase === 'restoreRequired' ? 'Restore your settings: the update changed them. Jobs, jog and settings changes are locked.' : 'Reading the settings after the update.';
+    return { ...base, title: 'Updated · checks pending', tone: 'warn', pill: { text: 'Locked', tone: 'warn' }, text };
+  }
+  const old = view.message?.oldFirmware ?? null;
+  // The same two words as the Position card (review 2026-11-18); W50 itself unchanged, whole or hidden, and in the pill's help.
+  if (old !== null) return { ...base, title: 'Firmware update needed', tone: 'warn', ...oldFirmwareWords(w50({ fb: old.fb.toFixed(2), minimum: old.minimumFb.toFixed(2) })) };
+  return null;
+}
+
+function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
+  const o = s.overlays;
+  // A custom build the user trusted on this board (SAFETY H87): the banner stays whatever else the strip says (W48).
+  const trusted = s.classification?.approvalSource === 'trusted';
+  if (trusted && o.includes('NEEDS_REVIEW')) return { ...base, title: 'Connected · settings to review', tone: 'live', pill: { text: w48(), tone: 'warn' }, text: 'The board’s settings differ from this computer’s reference.' };
+  if (o.includes('NEEDS_REVIEW')) return { ...base, title: 'Connected · read only', tone: 'live', pill: { text: 'Needs review', tone: 'warn' }, text: 'The board’s settings differ from this computer’s reference.' };
+  // The real reason, never a generic "Phase 1" line (owner's bench 2026-11-09: a board left on RTS/CTS flow control),
+  // in words that fit beside the pill (owner 2026-11-18, picture 149); the Position card has the rest.
+  if (o.includes('READ_ONLY')) return { ...base, title: 'Connected · read only', tone: 'live', pill: readOnlyStripPill(s, readOnlyStrip(s, readOnlyReleases(view))), text: readOnlyStrip(s, readOnlyReleases(view)) };
+  // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
+  if (trusted) return { ...base, title: 'Machine idle', tone: 'live', pill: { text: w48(), tone: 'warn' }, text: s.notices.motion?.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
+  // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
+  return { ...base, title: 'Machine idle', tone: 'live', pill: null, text: s.notices.motion?.text ?? null };
+}
+
+/** Return the first matching state. Link warnings take precedence even when motion is also reported. */
+export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
+  return linkStatus(s, base)
+    ?? motionStatus(s, base)
+    ?? updateStatus(view, s, base)
+    ?? idleStatus(view, s, base);
+}

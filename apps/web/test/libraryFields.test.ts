@@ -1,0 +1,136 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { AccountProject } from '../src/projects/AccountProject.ts';
+import { DownloadProject } from '../src/projects/ProjectZipActions.ts';
+import { ContextHelp } from '../src/shell/ContextHelp.ts';
+import { projectDownload } from '../src/workspace/cloud/projectSyncState.ts';
+import { uiLevel } from '../src/workspace/jobWorkflow.ts';
+import { machineStore, toolStore } from '../src/workspace/library.ts';
+import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
+import { BedGridForm } from '../src/workspace/views/BedGridForm.ts';
+import { BedSection } from '../src/workspace/views/BedSection.ts';
+import { AddLink, PurchaseLine } from '../src/workspace/views/PurchaseLinks.ts';
+import { ToolNumberField } from '../src/workspace/views/ToolNumberField.ts';
+import { machine, project } from './syncFixtures.ts';
+import { all, byAttr, one, root, rootUntil, text, type El } from './tree.ts';
+
+// Replay one component per test, retaining its local fields between input events.
+const state = vi.hoisted(() => ({ index: 0, fields: [] as unknown[] }));
+vi.mock('preact/hooks', async importOriginal => ({
+  ...await importOriginal<typeof import('preact/hooks')>(),
+  useState(initial: unknown) {
+    const slot = state.index++;
+    if (!(slot in state.fields)) state.fields[slot] = initial;
+    return [state.fields[slot], (value: unknown) => { state.fields[slot] = value; }];
+  },
+}));
+
+const previous = { machines: machineStore.value.peek(), tools: toolStore.value.peek(), level: uiLevel.value.peek() };
+afterEach(() => {
+  vi.restoreAllMocks();
+  state.fields = [];
+  machineStore.set(previous.machines);
+  toolStore.set(previous.tools);
+  uiLevel.set(previous.level);
+});
+
+function replay(render: () => El) {
+  return () => { state.index = 0; return render(); };
+}
+function fire(el: El, event: string, value = '') {
+  const handler = el.props[event] as (e: object) => void;
+  handler({ preventDefault: vi.fn(), currentTarget: { value } });
+}
+
+it('shows purchase metadata, the destination and a named remove action', () => {
+  const onRemove = vi.fn();
+  const line = root(PurchaseLine({ p: { kind: 'link', vendor: '', url: 'https://www.example.com/tool',
+    price: 5, sku: 'ABC', boughtAt: '2026-12-10' }, onRemove }));
+  const link = one(line, e => e.tag === 'a');
+  expect(link.props).toMatchObject({ href: 'https://www.example.com/tool', target: '_blank', rel: 'noopener noreferrer nofollow' });
+  expect(text(link)).toBe('example.com (opens in a new tab)');
+  expect(text(one(line, e => e.tag === 'small'))).toBe('ABC · $5.00 · bought 2026-12-10');
+  fire(one(line, byAttr('aria-label', 'Remove the link to example.com')), 'onClick');
+  expect(onRemove).toHaveBeenCalledOnce();
+});
+
+it('leaves a non-web purchase address as plain text', () => {
+  const line = root(PurchaseLine({ p: { kind: 'link', vendor: '', url: 'file:///catalog' } }));
+  expect(text(line)).toBe('file:///catalog');
+  expect(all(line, e => e.tag === 'a' || e.tag === 'button')).toHaveLength(0);
+});
+
+it('keeps refused purchase details for correction and clears them on save', () => {
+  const onAdd = vi.fn().mockReturnValueOnce('Already in this list').mockReturnValue(null);
+  const form = replay(() => root(AddLink({ onAdd })));
+  const field = (label: string) => one(form(), byAttr('aria-label', label));
+  fire(field('Link'), 'onInput', 'invalid');
+  fire(form(), 'onSubmit');
+  expect(text(one(form(), byAttr('role', 'alert')))).toContain('full web address');
+  expect(onAdd).not.toHaveBeenCalled();
+  fire(one(form(), byAttr('data-action', 'more-link')), 'onClick');
+  fire(field('Shop'), 'onInput', '  Parts  ');
+  fire(field('Price in US dollars'), 'onInput', '12.50');
+  fire(field('Link'), 'onInput', 'https://example.com/one');
+  fire(form(), 'onSubmit');
+  expect(text(one(form(), byAttr('role', 'alert')))).toBe('Already in this list');
+  expect(field('Link').props['value']).toBe('https://example.com/one');
+  fire(field('Link'), 'onInput', 'https://example.com/two');
+  fire(form(), 'onSubmit');
+  expect(onAdd).toHaveBeenLastCalledWith({ kind: 'link', url: 'https://example.com/two', vendor: 'Parts', price: 12.5, currency: 'USD' });
+  for (const label of ['Link', 'Shop', 'Price in US dollars']) expect(field(label).props['value']).toBe('');
+  expect(all(form(), byAttr('role', 'alert'))).toHaveLength(0);
+});
+
+it('restores the saved T number after a clash and clears the warning on a free number', () => {
+  toolStore.set(SEED_TOOLS);
+  const render = replay(() => root(ToolNumberField({ id: 'seed.t1', number: toolStore.value.peek()[0]!.number })));
+  const field = () => one(render(), byAttr('data-tool-field', 'number'));
+  fire(field(), 'onInput', '3');
+  expect(field().props['value']).toBe('3');
+  fire(field(), 'onChange', '3');
+  expect(field().props).toMatchObject({ value: '1', 'aria-invalid': 'true' });
+  expect(text(one(render(), byAttr('role', 'alert')))).toContain('T3 is already');
+  fire(field(), 'onChange', '12');
+  expect(field().props['value']).toBe('12');
+  expect(field().props['aria-invalid']).toBeUndefined();
+  expect(all(render(), byAttr('role', 'alert'))).toHaveLength(0);
+});
+
+it.each(['simple', 'advanced'] as const)('saves valid bed measurements and reports progress in %s mode', level => {
+  machineStore.set([machine]);
+  uiLevel.set(level);
+  const current = () => machineStore.value.peek()[0]!;
+  const render = replay(() => rootUntil(BedSection({ machine: current() }), [ContextHelp, BedGridForm]));
+  const change = (label: string, value: string) => fire(one(render(), byAttr('aria-label', label + ', bed')), 'onChange', value);
+  expect(render().props['data-bed']).toBe('placeholder');
+  change('Thickness', '0');
+  change('Width', '');
+  expect(current().bed).toBeUndefined();
+  expect(all(render(), byAttr('role', 'status'))).toHaveLength(0);
+  change('Width', '350');
+  change('Depth', '250');
+  change('Thickness', '12.5');
+  change('Bed top, machine Z', '-15.2');
+  expect(current().bed).toMatchObject({ width: 350, depth: 250, thickness: 12.5, toMachine: { z: -15.2 }, revision: 4 });
+  expect(render().props['data-bed']).toBe('measured');
+  expect(text(one(render(), byAttr('role', 'status')))).toBe(level === 'advanced' ? 'Saved · bed revision 4' : 'Saved');
+});
+
+it('requests an account project only on open, reports failure and retries', async () => {
+  const open = vi.spyOn(projectDownload, 'open').mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
+  const item = project();
+  const render = replay(() => rootUntil(AccountProject({ project: item }), [DownloadProject]));
+  const button = () => one(render(), e => e.tag === 'button');
+  expect(text(render())).toContain(item.name);
+  expect(open).not.toHaveBeenCalled();
+  fire(button(), 'onClick');
+  expect(open).toHaveBeenCalledWith(item.id);
+  expect(button().props['disabled']).toBe(true);
+  expect(text(button())).toBe('Downloading…');
+  await vi.waitFor(() => expect(button().props['disabled']).toBe(false));
+  expect(text(one(render(), byAttr('role', 'status')))).toContain('try again');
+  fire(button(), 'onClick');
+  expect(all(render(), byAttr('role', 'status'))).toHaveLength(0);
+  await vi.waitFor(() => expect(text(button())).toBe('Open project'));
+  expect(open).toHaveBeenCalledTimes(2);
+});

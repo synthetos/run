@@ -93,14 +93,14 @@ function headerPins({ target }: { readonly target: PinTarget }) {
     const pins = connectorPins(id);
     return [
       h('rect', { key: `${id}-body`, x, y: 58, width: 138, height: 35, class: 'connector' }),
-      ...pins.map((p, i) => target({ pin: p, ref: p.ref, cx: x + 14 + i * 22, cy: 75, w: 22, hgt: 62, r: 6.5, extra: [h('text', { x: x + 14 + i * 22, y: 104, class: 'pin-print', 'text-anchor': 'middle' }, p.label.replace('3.3v', '3V3').replace('Spindle', 'Spin').replace('SpinDir', 'Dir').replace('SpinPWM', 'PWM').replace('Coolant', 'Cool').toUpperCase())] })),
+      ...pins.map((p, i) => target({ pin: p, ref: p.ref, cx: x + 14 + i * 22, cy: 75, w: 22, hgt: 62, r: 6.5, legend: p.label.replace('3.3v', '3V3').replace('Spindle', 'Spin').replace('SpinDir', 'Dir').replace('SpinPWM', 'PWM').replace('Coolant', 'Cool').toUpperCase() })),
       h('text', { key: `${id}-label`, x, y: 124, class: 'board-print' }, connectorLabel(id).toUpperCase()),
     ];
   };
 }
 
 function pinTarget({ selected, onSelect, setHover }: { readonly selected: string | null; readonly onSelect: (ref: string) => void; readonly setHover: Dispatch<StateUpdater<string | null>> }) {
-  return ({ pin, ref, cx, cy, w, hgt, r, extra = [] }: { readonly pin: PinInfo | null; readonly ref: string; readonly cx: number; readonly cy: number; readonly w: number; readonly hgt: number; readonly r: number; readonly extra?: ComponentChild[]; }): ComponentChild => {
+  return ({ pin, ref, cx, cy, w, hgt, r, legend }: { readonly pin: PinInfo | null; readonly ref: string; readonly cx: number; readonly cy: number; readonly w: number; readonly hgt: number; readonly r: number; readonly legend?: string; }): ComponentChild => {
     const label = pin === null ? ref : `${pin.ref} ${pin.label}: ${pin.function}`;
     return h(
       'g',
@@ -109,7 +109,7 @@ function pinTarget({ selected, onSelect, setHover }: { readonly selected: string
         class: `pin-target${selected === ref ? ' selected' : ''}${pin?.role === 'motor' && selected !== null && selected.startsWith(`${pin.connector}.`) ? ' sibling' : ''}`,
         role: 'button',
         tabindex: 0,
-        'aria-label': label,
+        'aria-label': legend !== undefined && legend !== pin?.label.toUpperCase() ? `${legend} — ${label}` : label,
         'aria-pressed': selected === ref ? 'true' : 'false',
         'data-pin': ref,
         onClick: () => onSelect(ref),
@@ -129,7 +129,7 @@ function pinTarget({ selected, onSelect, setHover }: { readonly selected: string
       h('circle', { cx, cy, r, class: 'contact' }),
       h('path', { d: `m${cx - r / 2} ${cy}h${r}`, class: 'contact-slot' }),
       h('circle', { cx, cy, r: r + 3.5, class: 'ring' }),
-      ...extra
+      legend === undefined ? null : h('text', { x: cx, y: 104, class: 'pin-print', 'text-anchor': 'middle' }, legend)
     );
   };
 }

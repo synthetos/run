@@ -222,12 +222,21 @@ function checkScope(scope: Json, where: string, env: DeployEnvironment, findings
   const routes = scope['routes'];
   const expected = [{ pattern: ENVIRONMENTS[env].host, custom_domain: true }];
   if (!same(routes, expected)) add(`routes must be exactly ${JSON.stringify(expected)}`);
-  const vars = scope['vars'];
-  if (!isObject(vars) || vars['RUN_ENV'] !== env) add(`vars.RUN_ENV must be '${env}'`);
-  if (isObject(vars) && Object.keys(vars).some((k) => k !== 'RUN_ENV')) {
-    findings.push({ where: where === '.' ? 'vars' : `${where}.vars`, message: 'vars may hold RUN_ENV only' });
-  }
+  checkVars(scope['vars'], where, env, findings);
   checkAuthBindings(scope, env, add);
+}
+
+function checkVars(vars: unknown, where: string, env: DeployEnvironment, findings: ConfigFinding[]): void {
+  if (!isObject(vars) || vars['RUN_ENV'] !== env) findings.push({ where, message: `vars.RUN_ENV must be '${env}'` });
+  if (isObject(vars) && !validVars(vars)) {
+    findings.push({ where: where === '.' ? 'vars' : `${where}.vars`, message: 'only RUN_ENV and optional PAUSE_ACCOUNT_WRITES (true or false strings) are permitted' });
+  }
+}
+
+function validVars(vars: Record<string, unknown>): boolean {
+  const pause = vars['PAUSE_ACCOUNT_WRITES'];
+  return (pause === undefined || pause === 'true' || pause === 'false') &&
+    Object.keys(vars).every(k => k === 'RUN_ENV' || k === 'PAUSE_ACCOUNT_WRITES');
 }
 
 /** What the deploy preflight requires on top of the repository check. */
