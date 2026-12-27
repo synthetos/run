@@ -1,4 +1,3 @@
-import { uiLevel } from '../workspace/jobWorkflow.ts';
 /**
  * The G-code list (ROADMAP TB-03): virtualised, so a million-line file
  * renders only the rows in view (measured from the panel, not a fixed
@@ -14,169 +13,29 @@ import { uiLevel } from '../workspace/jobWorkflow.ts';
  *   running jobs arrives. They never gate Pause or Stop job.
  */
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import type { Finding } from '@synthetos/gcode';
-import { listWindow, scrollTopFor } from '@synthetos/gcode-view';
-import { w41 } from '@synthetos/safety';
-import { listRows, worstByLine, type ListData } from './lineRows.ts';
+import { uiLevel } from '../workspace/jobWorkflow.ts';
+import { MANUAL_SCROLL_KEYS } from './gcodeList.ts';
+import { listRows } from './lineRows.ts';
+import { lineTools } from './LineTools.ts';
+import { useLineWindow, type LineListProps } from './useLineWindow.ts';
+
 export { listRows, worstByLine, VERDICT_WORD, type ListData, type RowOptions } from './lineRows.ts';
-import {
-  followReducer,
-  followScrollTop,
-  loadBreakpoints,
-  MANUAL_SCROLL_KEYS,
-  parseJumpLine,
-  queuedBreakpoints,
-  saveBreakpoints,
-  showJumpToCurrent,
-  toggleBreakpoint,
-} from './gcodeList.ts';
+export { LIST_HEIGHT, ROW_HEIGHT, type LineListProps } from './useLineWindow.ts';
 
-export const ROW_HEIGHT = 22;
-/** The viewport height assumed until the panel has been measured (and in the prerendered page). */
-export const LIST_HEIGHT = 330;
-
-export interface LineListProps {
-  readonly data: ListData;
-  readonly highlightLine: number;
-  /** Bring this 1-based file line into view when it changes. */
-  readonly revealLine: number;
-  readonly fetchFindings: (from: number, to: number) => Promise<readonly Finding[]>;
-  /** The key breakpoints are stored under (gcodeList `fileKey`); null keeps them for this page only. */
-  readonly fileKey?: string | null;
-  /** The file line the controller reports executing (from the status report `line`), or null. */
-  readonly executingLine?: number | null;
-  /** The last file line already sent to the planner (jobs, Phase 3), or null. */
-  readonly sentThrough?: number | null;
-  /** Each row's "Report a problem with this line" action; absent, rows have none. */
-  readonly onReportLine?: (line: number) => void;
-  /** Phase 3: told the breakpoints whenever they change (a running job takes them at once). */
-  readonly onBreakpoints?: (lines: readonly number[]) => void;
-}
-
-function reducedMotion(): boolean {
-  try {
-    return globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
-}
-
-export function LineList({ data, highlightLine, revealLine, fetchFindings, fileKey = null, executingLine = null, sentThrough = null, onReportLine, onBreakpoints }: LineListProps): ComponentChild {
-  const count = data.spans.length / 2;
-  const box = useRef<HTMLDivElement>(null);
-  const [explained, setExplained] = useState<number | null>(null);
-  useEffect(() => setExplained(revealLine), [revealLine]);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [height, setHeight] = useState(LIST_HEIGHT);
-  const [worst, setWorst] = useState<ReadonlyMap<number, Finding>>(new Map());
-  const [follow, dispatch] = useReducer(followReducer, { follow: true });
-  const [breakpoints, setBreakpoints] = useState<readonly number[]>([]);
-  const [jump, setJump] = useState('');
-  const [jumpError, setJumpError] = useState(false);
-  const win = listWindow({ count, rowHeight: ROW_HEIGHT, scrollTop, viewportHeight: height, overscan: 20 });
-  const bpSet = useMemo(() => new Set(breakpoints), [breakpoints]);
-
-  useEffect(() => { setBreakpoints(fileKey === null ? [] : loadBreakpoints(fileKey)); }, [fileKey]);
-
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el === null || typeof ResizeObserver === 'undefined') return;
-    const measure = (): void => { setHeight(el.clientHeight); };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => { observer.disconnect(); };
-  }, []);
-
-  const scrollTo = (top: number, smooth: boolean): void => {
-    const el = box.current;
-    if (el === null) return;
-    if (smooth && !reducedMotion() && typeof el.scrollTo === 'function') el.scrollTo({ top, behavior: 'smooth' });
-    else el.scrollTop = top;
-  };
-
-  useEffect(() => {
-    if (revealLine < 1 || box.current === null || height === 0) return;
-    const top = scrollTopFor(revealLine - 1, { count, rowHeight: ROW_HEIGHT, viewportHeight: height });
-    if (Math.abs(box.current.scrollTop - top) > height / 2) scrollTo(top, false);
-  }, [revealLine, count, height]);
-
-  useEffect(() => {
-    if (!follow.follow || box.current === null) return;
-    const top = followScrollTop(executingLine, { scrollTop: box.current.scrollTop, viewportHeight: height, rowHeight: ROW_HEIGHT, count });
-    if (top !== null) scrollTo(top, false);
-  }, [executingLine, follow.follow, height, count]);
-
-  useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      void fetchFindings(win.first + 1, win.end).then((f) => { if (live) setWorst(worstByLine(f)); }, () => {});
-    }, 60);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [win.first, win.end, fetchFindings]);
-
-  const onToggle = (line: number): void => {
-    const next = toggleBreakpoint(breakpoints, line);
-    setBreakpoints(next);
-    if (fileKey !== null) saveBreakpoints(fileKey, next);
-    onBreakpoints?.(next);
-  };
-  const manual = (): void => { dispatch({ kind: 'manual-scroll' }); };
-  const queued = queuedBreakpoints(breakpoints, executingLine, sentThrough);
-  const jumpBack = showJumpToCurrent(follow, executingLine);
+export function LineList(props: LineListProps): ComponentChild {
+  const { data, highlightLine, onReportLine } = props;
+  const {
+    count, box, explained, setExplained, setScrollTop, worst, dispatch, win, bpSet,
+    onToggle, manual, jumpBack, executingLine, tools,
+  } = useLineWindow(props);
 
   return h(
     'div',
     { class: 'gcode-list', 'data-gcode': 'panel' },
-    h(
-      'div',
-      { class: 'gcode-tools' },
-      h(
-        'form',
-        {
-          class: 'gcode-jump',
-          onSubmit: (e: Event) => {
-            e.preventDefault();
-            const line = parseJumpLine(jump, count);
-            setJumpError(line === null);
-            if (line === null) return;
-            dispatch({ kind: 'manual-scroll' });
-            scrollTo(Math.max(0, (line - 1) * ROW_HEIGHT - Math.floor(height / 3)), true);
-          },
-        },
-        h('label', { class: 'sr-only', for: 'gcode-jump-line' }, `Go to line, 1 to ${count.toLocaleString('en-US')}`),
-        h('input', {
-          id: 'gcode-jump-line',
-          type: 'text',
-          inputMode: 'numeric',
-          autoComplete: 'off',
-          placeholder: 'Go to line',
-          value: jump,
-          'aria-invalid': jumpError ? 'true' : undefined,
-          'data-gcode': 'jump',
-          onInput: (e: Event) => {
-            setJump((e.currentTarget as HTMLInputElement).value);
-            setJumpError(false);
-          },
-        }),
-      ),
-      h(
-        'button',
-        { type: 'button', class: 'toggle gcode-follow', 'aria-pressed': follow.follow ? 'true' : 'false', 'data-gcode': 'follow', title: 'Keep the line the controller reports executing in view', onClick: () => { dispatch({ kind: 'toggle' }); } },
-        'Follow',
-      ),
-      breakpoints.length === 0
-        ? h('span', { class: 'gcode-bp-note', title: 'A job stops before a breakpoint, with the queue drained.' }, 'Click the margin to add a breakpoint.')
-        : h('span', { class: 'gcode-bp-note', 'data-gcode': 'breakpoints' }, h('span', { class: 'bp-dot', 'aria-hidden': 'true' }), `${String(breakpoints.length)} breakpoint${breakpoints.length === 1 ? '' : 's'}`),
-      queued.length === 0 ? null : h('span', { class: 'gcode-bp-note warn', role: 'status', 'data-safety': 'W41' }, queued.map((line) => w41({ line })).join(' ')),
-    ),
-      explained === null || !worst.has(explained) ? null : h('div', { class: 'gcode-finding-detail', 'data-gcode': 'finding-detail', tabIndex: 0, role: 'region', 'aria-label': `Finding for line ${explained}` },
-        h('strong', null, `Line ${explained}: `), worst.get(explained)?.message,
-        uiLevel.value.value === 'advanced' ? h('small', null, worst.get(explained)?.rule === 'mid-file-program-end' ? ' H35' : ` ${worst.get(explained)?.rule}`) : null),
+    lineTools(tools),
+    explained === null || !worst.has(explained) ? null : h('div', { class: 'gcode-finding-detail', 'data-gcode': 'finding-detail', tabIndex: 0, role: 'region', 'aria-label': `Finding for line ${explained}` },
+      h('strong', null, `Line ${explained}: `), worst.get(explained)?.message,
+      uiLevel.value.value === 'advanced' ? h('small', null, worst.get(explained)?.rule === 'mid-file-program-end' ? ' H35' : ` ${worst.get(explained)?.rule}`) : null),
     h(
       'div',
       { class: 'gcode-scroll' },

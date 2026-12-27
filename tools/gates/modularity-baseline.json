@@ -78,12 +78,6 @@
     "apps/web/src/pages/safety/SafetyPage.ts": {
       "max-lines-per-function $/FunctionDeclaration:SafetyPage#1": 139
     },
-    "apps/web/src/preview/LineList.ts": {
-      "complexity $/FunctionDeclaration:LineList#1": 18,
-      "complexity $/FunctionDeclaration:listRows#1": 17,
-      "max-lines-per-function $/FunctionDeclaration:LineList#1": 138,
-      "max-params $/FunctionDeclaration:listRows#1": 5
-    },
     "apps/web/src/preview/SceneKey.ts": {
       "complexity $/FunctionDeclaration:SceneKey#1": 24
     },
