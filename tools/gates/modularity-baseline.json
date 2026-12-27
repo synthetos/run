@@ -210,9 +210,6 @@
       "complexity $/FunctionDeclaration:flashBlocked#1": 19,
       "max-lines-per-function $/FunctionDeclaration:FirmwareTab#1": 109
     },
-    "apps/web/src/workspace/views/PlacePanel.ts": {
-      "complexity $/FunctionDeclaration:PlacePanel#1": 21
-    },
     "apps/web/src/workspace/views/analyze/speedFix.ts": {
       "complexity $/FunctionDeclaration:speedFix#1": 22
     },

@@ -56,7 +56,7 @@ function ZeroSource({ job, edit, live }: { readonly job: Job; readonly edit: Edi
   );
 }
 
-export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job; readonly edit: Edit; readonly advanced: boolean; readonly travel: string | null }): ComponentChild {
+function placementFacts(job: Job) {
   const file = currentFile.value;
   const live = liveWorkZero.value;
   const onMachine = job.placement.zeroFrom === 'machine' && live !== null;
@@ -68,6 +68,11 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
   const guess = fileZeroOf(file);
   // At the machine's work zero there is no point on the stock to pick, so no "Use …": the margins say where the cut goes.
   const fit = cut === null || onMachine ? null : fitSuggestion(job, cut, zero, guess?.corner ?? null);
+  return { live, onMachine, zero, preview, margins, guess, fit };
+}
+
+export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job; readonly edit: Edit; readonly advanced: boolean; readonly travel: string | null }): ComponentChild {
+  const { live, onMachine, zero, preview, margins, guess, fit } = placementFacts(job);
   const top = job.setup.bed.toMachine.z + fixtureTop(job);
   const st = job.setup.stock;
   return h(
