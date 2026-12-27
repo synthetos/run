@@ -1,3 +1,4 @@
+import { delayedLogout } from './logoutFixture.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
@@ -86,7 +87,13 @@ async function report(page: Page, worker: Worker) {
   return '[data-region="report"]';
 }
 
-// The open account menu, setup and tool editor have dedicated fake-serial specs.
+async function accountMenu(page: Page, worker: Worker) {
+  await connect(worker);
+  await page.locator('.account-button').click();
+  return '#account-menu';
+}
+
+// Setup and the tool editor have dedicated fake-serial specs.
 for (const width of [1280, 390]) {
   test.describe('overlay at ' + width, () => {
     test.use({ viewport: { width, height: width === 390 ? 844 : 800 } });
@@ -98,7 +105,7 @@ for (const width of [1280, 390]) {
       await expect(page.locator('.stop-button.pause')).toBeDisabled();
       await expect(page.locator('[data-action="stop-job"]')).toBeDisabled();
     });
-    for (const show of [material, browserWork, banner, firmware, beforeConnect, checklistLayout, pending, review, coolantHelp, report]) {
+    for (const show of [material, browserWork, banner, firmware, beforeConnect, checklistLayout, pending, review, coolantHelp, report, delayedLogout, accountMenu]) {
       test(show.name + ' leaves the stop controls clear', async ({ page }) => {
         await stubAccount(page);
         await fakeRecords(page, [setupRecord({ dismissed: true })]);
