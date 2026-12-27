@@ -93,3 +93,67 @@ test('the deployed cron backs up both auth and data through the same restore-tes
     assert.equal(data.db.prepare('SELECT id FROM files_test').get().id, 2);
   } finally { console.log = original; auth.db.close(); data.db.close(); scratch.db.close(); }
 });
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { restoreStatement } from '../../../workers/backup/src/statement.ts';
+import { filesScheduled } from '../../../workers/backup/src/files-scheduled.ts';
+import { FakeFiles, sha, virtualClock } from './files-fixture.mjs';
+
+function seedLibrary(db, files) {
+  const migrations = new URL('../../../workers/run-data/migrations/', import.meta.url);
+  for (const file of readdirSync(migrations).filter(name => name.endsWith('.sql')).sort()) {
+    db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
+  const save = db.prepare("INSERT INTO record_revisions VALUES(?,?,?,?,?,?,?,?, 'app',NULL,'Run',123)");
+  for (const user of ['usr_a', 'usr_b']) {
+    db.prepare('INSERT INTO account_storage(user_id,limit_bytes) VALUES(?,1000000)').run(user);
+    const hashes = [Buffer.from('G1 X1\n'), Buffer.from([0, 255, 128])].map((bytes, i) => {
+      const hash = sha(bytes), token = user.at(-1).repeat(31) + i;
+      files.seed(`u/${user}/${hash}-${token}`, bytes);
+      db.prepare("INSERT INTO files VALUES(?,?,?,'ready',?,123,'Run')").run(user, hash, bytes.length, token);
+      return hash;
+    });
+    for (const kind of ['tool', 'material', 'machine', 'project', 'setup']) {
+      for (const rev of [1, 2]) {
+        const json = JSON.stringify({ name: `${user}'s Ø ½;\n${rev}`, ...(kind === 'project' && { files: hashes }) });
+        save.run(user, kind, kind, rev, rev === 1 ? null : 1, json, sha(json), Buffer.byteLength(json));
+      }
+    }
+    db.prepare("UPDATE records SET archived_at=456 WHERE user_id=? AND kind='tool'").run(user);
+  }
+}
+
+test('staging archive round trip preserves two account libraries and exact token-keyed file bytes', async () => {
+  const source = local(), target = local(), archives = bucket();
+  const files = new FakeFiles(), copies = new FakeFiles();
+  try {
+    seedLibrary(source.db, files);
+    const dump = await dumpDatabase(source);
+    assert.deepEqual(dump.counts, { account_storage: 2, changes: 20, files: 4, records: 10, record_revisions: 20 });
+    const key = 'staging/run/run-data-staging/2026-11-02/run-data-staging-2026-11-02T0735Z.sql.gz';
+    await upload(archives, key, dump.sql);
+    const sql = await download(archives, key);
+    await restoreScratch(target, sql, dump.counts);
+    // Scratch cleans itself. Repeat its import to inspect every column before disposal.
+    await target.batch(splitSql(sql).map(statement => restoreStatement(target, statement)));
+    for (const table of Object.keys(dump.counts)) {
+      const rows = db => db.prepare(`SELECT * FROM "${table}" ORDER BY user_id, 2, 3, rowid`).all();
+      assert.deepEqual(rows(target.db), rows(source.db), table);
+    }
+    const clock = virtualClock();
+    await filesScheduled({ source: files, backup: copies, environment: 'staging',
+      date: new Date('2026-11-02T07:35:00Z'), log: () => {} }, { now: clock.now, sleep: clock.sleep });
+    const restored = new FakeFiles();
+    for (const row of target.db.prepare("SELECT * FROM files WHERE state='ready'").all()) {
+      const path = `u/${row.user_id}/${row.sha256}-${row.token}`;
+      const object = await copies.get(`staging/files/${path}`);
+      assert.ok(object);
+      await restored.put(path, object.body, { sha256: row.sha256 });
+      const bytes = Buffer.from(await new Response((await restored.get(path)).body).arrayBuffer());
+      assert.equal(bytes.length, row.bytes);
+      assert.equal(sha(bytes), row.sha256);
+      assert.deepEqual(bytes, files.values.get(path).bytes);
+    }
+    assert.deepEqual([...restored.values.keys()].sort(), [...files.values.keys()].sort());
+  } finally { source.db.close(); target.db.close(); }
+});
