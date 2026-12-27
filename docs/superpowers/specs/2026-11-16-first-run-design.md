@@ -255,7 +255,7 @@ machine name about 300 px; the board picker about 200 px). Options are radio car
    - **available** (supported, newer released): the offer text, one or two lines on what changes, "Update firmware" as
      the primary and "Next: homing" enabled. Skippable; a skipped update is offered again on the Board page as today.
    - **no offer** (up to date, or no listed release applies): one line, "Next: homing".
-   **Amended (owner, 2026-11-18, picture 146 in docs/design/WIZARD_FIXES.md):** the step judges the board against the
+   **Amended (owner, 2026-11-18, [picture 146](../../design/screenshots/wizard-fixes/owner/146.png)):** the step judges the board against the
    release list itself; the offer only decides whether the update can run now. "Current" only when the list is loaded
    and names nothing newer for this hardware; while it loads, "checking"; if it fails, one line. A newer release the
    offer withholds (busy, read-only, no updater on this site) shows the facts and why, never "current".
@@ -291,9 +291,8 @@ machine name about 300 px; the board picker about 200 px). Options are radio car
    link to the place in Run where it is done **(owner, 2026-11-17: "more topics at the end of the wizard that we can
    expand on")**. The topic list is data (one file), starts with what Run supports today (materials and feeds, work
    zero and probing, feed override, firmware backups, projects and zip export, reporting a problem) and grows as TinyG
-   firmware capabilities and Run features are reviewed. Each row is the seed of a future help-system article; the
-   help system itself is documented separately (`docs/design/HELP_SYSTEM.md`, written with this work, built as we go)
-   and is not part of these slices.
+   firmware capabilities and Run features are reviewed. The [topic list](../../../apps/web/src/wizard/moreTopics.ts)
+   supplies the rows. The full help system is outside this scope.
 
 ### 6.4 The demo project **(call, open to the owner)**
 

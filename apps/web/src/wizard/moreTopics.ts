@@ -1,7 +1,7 @@
 /**
  * The "More to set up" list on the wizard's last step (spec §6.3 step 7, owner 2026-11-17): the topics the wizard
  * did not cover, each a collapsed row that expands to two or three lines and a link to the place in Run where it is
- * done. Data only, one file; each row is the seed of a future help article (docs/design/HELP_SYSTEM.md). Grows as
+ * done. Data only, one file; each row is the seed of a future help article. Grows as
  * TinyG firmware capabilities and Run features are reviewed.
  */
 import type { BoardTab } from '../workspace/boardNavigation.ts';
