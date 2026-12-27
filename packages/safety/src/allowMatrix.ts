@@ -19,8 +19,8 @@
  *
  * Account and cloud state are not part of the statechart (SAFETY §3): the
  * cloud intents appear here only so that "denied while LIVE" is decided in
- * the same table and generated test (RUN_PLAN §5.5, T-S58). A change to this
- * file needs owner review (SAFETY §8, CODEOWNERS).
+ * the same table and generated test (RUN_PLAN §5.5, T-S58). Changes to allowMatrix.ts,
+ * matrixPolicy.ts and matrixStates.ts need owner review (CODEOWNERS).
  */
 
 import { BASE_STATES, CURRENT_RELEASE, OVERLAYS, PORT_OPEN_STATES, type BaseState, type Decision, type Intent, type IntentKind, type MatrixSnapshot, type Overlay, type Release } from './matrixStates.ts';
