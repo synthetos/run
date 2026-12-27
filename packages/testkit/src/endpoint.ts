@@ -20,6 +20,7 @@ import type { SimDevice } from './device.ts';
 import { ByteFaults, NO_FAULTS, validateFaultPlan, type FaultPlan } from './faults.ts';
 import { SeededRng } from './rng.ts';
 import { Transcript } from './transcript.ts';
+import { HostDelivery } from './hostDelivery.ts';
 
 export interface LinkOptions {
   /** Line rate of the UART on both ends. Default: the device's own rate. */
@@ -61,7 +62,7 @@ export class SimEndpoint {
   readonly #latencyMs: number;
   readonly #coalesceMs: number;
   readonly #toDevice: ByteFaults;
-  readonly #toHost: ByteFaults;
+  readonly #hostDelivery: HostDelivery;
   #connected = true;
   #hostBaud: number;
   #toDeviceWireFree = 0;
@@ -70,9 +71,6 @@ export class SimEndpoint {
   #toDevicePending: { byte: number; arrival: number; overrun: boolean; disconnect: boolean }[] = [];
   #toDeviceTimer: number | undefined;
   #toHostWireFree = 0;
-  #toHostPending: { byte: number; readyAt: number }[] = [];
-  #toHostFlushTimer: number | undefined;
-  readonly #dataListeners = new Set<DataListener>();
   readonly #disconnectListeners = new Set<DisconnectListener>();
   readonly #reconnectListeners = new Set<ReconnectListener>();
 
@@ -82,7 +80,7 @@ export class SimEndpoint {
     this.plan = validateFaultPlan(options.faults ?? NO_FAULTS);
     const rng = new SeededRng(options.seed ?? 1);
     this.#toDevice = new ByteFaults(this.plan, 'toDevice', rng);
-    this.#toHost = new ByteFaults(this.plan, 'toHost', rng);
+    const toHost = new ByteFaults(this.plan, 'toHost', rng);
     const baud = options.link?.baudRate ?? options.device.baudRate;
     if (!(Number.isFinite(baud) && baud > 0)) throw new RangeError(`baud rate must be > 0, got ${baud}`);
     this.#byteMs = 10_000 / baud;
@@ -92,6 +90,7 @@ export class SimEndpoint {
     this.#coalesceMs = options.link?.coalesceMs ?? 0;
     this.#hostBaud = options.device.baudRate;
     this.#origin = this.clock.now();
+    this.#hostDelivery = new HostDelivery(this, toHost, this.#origin, latency);
     this.device.attach({
       clock: this.clock,
       transmit: (data) => this.#deviceTransmit(data),
@@ -188,8 +187,7 @@ export class SimEndpoint {
 
   /** Subscribe to bytes delivered to the host. Returns an unsubscribe function. */
   onHostData(listener: DataListener): () => void {
-    this.#dataListeners.add(listener);
-    return () => this.#dataListeners.delete(listener);
+    return this.#hostDelivery.onHostData(listener);
   }
 
   onDisconnect(listener: DisconnectListener): () => void {
@@ -201,9 +199,7 @@ export class SimEndpoint {
   disconnect(reason = 'unplugged'): void {
     if (!this.#connected) return;
     this.#connected = false;
-    this.#toHostPending = [];
-    if (this.#toHostFlushTimer !== undefined) this.clock.clearTimeout(this.#toHostFlushTimer);
-    this.#toHostFlushTimer = undefined;
+    this.#hostDelivery.cancel();
     this.#toDevicePending = [];
     if (this.#toDeviceTimer !== undefined) this.clock.clearTimeout(this.#toDeviceTimer);
     this.#toDeviceTimer = undefined;
@@ -250,52 +246,11 @@ export class SimEndpoint {
     let wire = Math.max(now, this.#toHostWireFree);
     for (const b of data) {
       wire += this.#byteMs;
-      this.#queueToHost(this.#garble(b), wire);
+      this.#hostDelivery.queue(this.#garble(b), wire);
     }
     this.#toHostWireFree = wire;
   }
 
-  #queueToHost(byte: number, leftUartAt: number): void {
-    const readyAt = leftUartAt + this.#toHost.latencyAt(leftUartAt - this.#origin);
-    this.#toHostPending.push({ byte, readyAt });
-    if (this.#toHostFlushTimer === undefined) this.#armFlush();
-  }
-
-  /** As `#armToDevice`: one timer for the oldest byte on its way to the host; at least a millisecond after an early fire. */
-  #armFlush(firedEarly = false): void {
-    const first = this.#toHostPending[0];
-    if (first === undefined) return;
-    const at = first.readyAt + this.#latencyMs;
-    const wait = Math.max(0, at - this.clock.now());
-    this.#toHostFlushTimer = this.clock.setTimeout(() => this.#flushToHost(), firedEarly && wait < 1 ? 1 : wait);
-  }
-
-  #flushToHost(): void {
-    this.#toHostFlushTimer = undefined;
-    if (!this.#connected) return;
-    const now = this.clock.now();
-    const out: number[] = [];
-    while (this.#toHostPending.length > 0 && (this.#toHostPending[0] as { readyAt: number }).readyAt <= now) {
-      const { byte } = this.#toHostPending.shift() as { byte: number };
-      const fate = this.#toHost.next(byte);
-      for (const note of fate.notes) this.transcript.record({ t: this.#rel(), kind: 'fault', note });
-      if (fate.disconnect) {
-        this.#deliver(out);
-        this.disconnect('fault plan: disconnect');
-        return;
-      }
-      out.push(...fate.deliver);
-    }
-    this.#deliver(out);
-    if (this.#toHostPending.length > 0) this.#armFlush(out.length === 0);
-  }
-
-  #deliver(out: number[]): void {
-    if (out.length === 0) return;
-    const chunk = Uint8Array.from(out);
-    this.transcript.record({ t: this.#rel(), kind: 'host-read', data: chunk.slice() });
-    for (const l of [...this.#dataListeners]) l(chunk.slice());
-  }
 
   #scheduleDeviceFaults(): void {
     for (const f of this.plan.faults) {

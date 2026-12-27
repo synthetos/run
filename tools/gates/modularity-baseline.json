@@ -692,9 +692,6 @@
       "max-nested-callbacks $/ArrowFunctionExpression:describe('forbidden keys never appear in a write plan')[1]#1/ArrowFunctionExpression:it('fast-check: whatever the draft, an accepted plan holds no forbidden key and only reviewed keys')[1]#1/ArrowFunctionExpression:fc.property()[3]#1/ArrowFunctionExpression:plan.some()[0]#1": 4,
       "max-nested-callbacks $/ArrowFunctionExpression:describe('forbidden keys never appear in a write plan')[1]#1/ArrowFunctionExpression:it('fast-check: whatever the draft, an accepted plan holds no forbidden key and only reviewed keys')[1]#1/ArrowFunctionExpression:fc.property()[3]#1/ArrowFunctionExpression:result.writes.map()[0]#1": 4
     },
-    "packages/testkit/src/endpoint.ts": {
-      "max-methods $/ClassDeclaration:SimEndpoint#1": 19
-    },
     "packages/testkit/src/firmware/edgeNext.ts": {
       "max-params $/FunctionDeclaration:arcPath#1": 5
     },
