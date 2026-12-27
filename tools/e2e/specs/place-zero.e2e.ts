@@ -16,6 +16,12 @@ export const CENTRE_FILE = rect(-70, 70, -40, 40, ['(housing_top)', '(T1 D=3.175
 export const CORNER_FILE = rect(0, 100, 0, 60);
 const UNCLEAR_FILE = rect(30, 150, 20, 80);
 
+test('fixture rectangles close at the requested file zero offsets', () => {
+  for (const [file, start, farX, farY] of [[CENTRE_FILE, 'G0 X-70 Y-40', 'G1 X70', 'G1 Y40'], [CORNER_FILE, 'G0 X0 Y0', 'G1 X100', 'G1 Y60'], [UNCLEAR_FILE, 'G0 X30 Y20', 'G1 X150', 'G1 Y80']] as const) {
+    expect(file.split('\n').slice(-8, -4)).toEqual([start, 'G1 Z-2 F300', farX, farY]);
+  }
+});
+
 async function openFile(page: Page, name: string, text: string): Promise<void> {
   await page.locator('[data-region="preview"] [data-preview="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
   await expect(page.locator('[data-preview="file-name"]')).toHaveText(name);
