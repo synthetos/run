@@ -105,7 +105,7 @@ button.link:hover { background: none; text-decoration-color: var(--blue); }
 .field > span:first-child { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
 .field .static { display: block; font-weight: 500; padding-top: 5px; }
 .select-wrap, .unit-input { position: relative; display: flex; align-items: center; }
-.select-wrap select, .unit-input input, .search { width: 100%; min-width: 0; height: 34px; border: 1px solid var(--rule); background: var(--sheet); border-radius: var(--r-sm); padding: 0 10px; font-size: 13px; }
+.select-wrap select, .unit-input input, .search { width: 100%; min-width: 0; height: 34px; border: 1px solid var(--muted); background: var(--sheet); border-radius: var(--r-sm); padding: 0 10px; font-size: 13px; }
 .select-wrap select { appearance: none; padding-right: 30px; cursor: pointer; }
 .select-wrap::after { content: ''; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); pointer-events: none; }
 .select-wrap.swatched select { padding-left: 32px; }
@@ -729,7 +729,7 @@ a.menu-item:hover { background: var(--blue-wash); }
 .dialog-head h2 { font-size: 20px; }
 .dialog p { font-size: 13px; line-height: 1.6; margin: 10px 0; }
 .dialog .field { margin-top: 12px; }
-.dialog .field input { width: 100%; height: 34px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); padding: 0 10px; }
+.dialog .field input { width: 100%; height: 34px; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--sheet); padding: 0 10px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .toast { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); max-width: min(560px, calc(100% - 28px)); background: var(--ink); color: var(--sheet); padding: 10px 16px; border-radius: var(--r); font-size: 12.5px; line-height: 1.5; z-index: var(--z-notice); box-shadow: var(--pop); }
 .toast:empty { display: none; }
@@ -873,7 +873,7 @@ body { background-image: none; }
 /* The setup wizard mounts beside `.app`, not inside it, and hosts app parts (Connect and C1, the tool catalog and
    editor, the Board tab's update flow): it takes the same base rules, or the global `input { width: 100% }` stretches
    every checkbox and radio across its row (owner 145, 148). */
-.app input, .app select, .app textarea, .wizard input, .wizard select, .wizard textarea { padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); color: var(--ink); }
+.app input, .app select, .app textarea, .wizard input, .wizard select, .wizard textarea { padding: 0 10px; border: 1px solid var(--muted); border-radius: var(--r-sm); background: var(--sheet); color: var(--ink); }
 .app input[type="checkbox"], .app input[type="radio"], .wizard input[type="checkbox"], .wizard input[type="radio"] { width: auto; height: auto; padding: 0; accent-color: var(--blue); }
 .app input[type="range"], .wizard input[type="range"] { padding: 0; border: 0; background: transparent; }
 .app textarea.text-area, .wizard textarea.text-area { width: 100%; padding: 8px 10px; min-height: 64px; resize: vertical; font: inherit; line-height: 1.45; }
