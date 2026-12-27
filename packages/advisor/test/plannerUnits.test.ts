@@ -68,25 +68,25 @@ describe('the move time and the block', () => {
 
   it('drops a move with no length, or too short in time (its travel joins the next), and reuses near-equal jerk terms', () => {
     const c = cache();
-    expect(makeBlock(PROFILE, move([0, 0, 0]), c, [0, 0, 0], false, 0)).toBeNull();
-    const first = makeBlock(PROFILE, move([10, 0, 0]), c, [0, 0, 0], false, 0);
+    expect(makeBlock(PROFILE, move([0, 0, 0]), c, { previousUnit: [0, 0, 0], afterMove: false, runEntry: 0 })).toBeNull();
+    const first = makeBlock(PROFILE, move([10, 0, 0]), c, { previousUnit: [0, 0, 0], afterMove: false, runEntry: 0 });
     expect(first?.jerk).toBe(50e6);
-    expect(makeBlock(PROFILE, move([0.00001, 0, 0], 3000), c, [1, 0, 0], true, 0)).toBeNull();
+    expect(makeBlock(PROFILE, move([0.00001, 0, 0], 3000), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 0 })).toBeNull();
     // A tiny move is kept when, from the run entry, it would still last a segment; from a fast entry it is dropped.
-    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, [1, 0, 0], true, 0)).not.toBeNull();
-    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, [1, 0, 0], true, 3000)).toBeNull();
+    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 0 })).not.toBeNull();
+    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 3000 })).toBeNull();
     const before = { ...c };
-    makeBlock(PROFILE, move([10, 0.0000001, 0]), c, [1, 0, 0], true, 0);
+    makeBlock(PROFILE, move([10, 0.0000001, 0]), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 0 });
     expect(c).toEqual(before);
   });
 
   it('tags axis caps, corners after a move and exact stops; an exact stop enters and leaves at rest', () => {
     const c = cache();
-    const z = makeBlock(PROFILE, move([0, 0, 10], 3000), c, [1, 0, 0], true, 0);
+    const z = makeBlock(PROFILE, move([0, 0, 10], 3000), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 0 });
     expect(z?.tags).toBe(0x01 | 0x02);
-    const exact = makeBlock(PROFILE, move([10, 0, 0], 1200, { exactStop: true }), c, [1, 0, 0], true, 0);
+    const exact = makeBlock(PROFILE, move([10, 0, 0], 1200, { exactStop: true }), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 0 });
     expect(exact).toMatchObject({ tags: 0x04, entryVmax: 0, exitVmax: 0, replannable: false });
-    expect(makeBlock(PROFILE, move([0, 10, 0]), c, [1, 0, 0], false, 0)?.tags).toBe(0);
+    expect(makeBlock(PROFILE, move([0, 10, 0]), c, { previousUnit: [1, 0, 0], afterMove: false, runEntry: 0 })?.tags).toBe(0);
   });
 });
 
@@ -157,7 +157,7 @@ describe('the queue and the exit limit', () => {
     expect(q.done).toEqual([]);
     const c = cache();
     // A 0.1 mm piece between two long moves at speed: one segment, at least the minimum.
-    for (const d of [[50, 0, 0], [0.1, 0, 0], [50, 0, 0]] as const) q.addMove(makeBlock(PROFILE, move(d, 3000), c, [1, 0, 0], true, 0) as never);
+    for (const d of [[50, 0, 0], [0.1, 0, 0], [50, 0, 0]] as const) q.addMove(makeBlock(PROFILE, move(d, 3000), c, { previousUnit: [1, 0, 0], afterMove: true, runEntry: 0 }) as never);
     q.drainAll();
     expect(q.done[1]?.seconds).toBeGreaterThanOrEqual(MIN_SEGMENT_TIME * 60);
     expect(q.done[1]?.causes).toContain('min_segment');
@@ -238,7 +238,7 @@ it.each([
   [true, false, 2],
   [true, true, 6],
 ] as const)('records corner tags after a move (%s) and at exact stop (%s)', (afterMove, exactStop, tags) => {
-  const block = makeBlock(PROFILE, move([0, 12, 0], 1200, { exactStop }), cache(), [1, 0, 0], afterMove, 0);
+  const block = makeBlock(PROFILE, move([0, 12, 0], 1200, { exactStop }), cache(), { previousUnit: [1, 0, 0], afterMove, runEntry: 0 });
   expect(block?.tags).toBe(tags);
   expect(block?.replannable).toBe(!exactStop);
 });

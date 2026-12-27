@@ -36,7 +36,7 @@ export function simulate(tape: ProgramTape, profile: PlannerProfile): Simulation
     const previousUnit: Vec3 = prev === undefined ? q.runUnit : prev.type === 'aline' ? prev.unit : [0, 0, 0];
     const run = q.queue[0];
     const runEntry = run === undefined ? 0 : run.type !== 'aline' ? 0 : run.replannable ? run.entryVelocity + run.deltaVmax : run.exitVelocity;
-    const block = makeBlock(profile, { ...move, delta }, cache, previousUnit, prev?.type === 'aline', runEntry);
+    const block = makeBlock(profile, { ...move, delta }, cache, { previousUnit, afterMove: prev?.type === 'aline', runEntry });
     if (block === null) return; // too short in time: the firmware keeps its position and the travel joins the next move
     planned = target;
     q.addMove(block);

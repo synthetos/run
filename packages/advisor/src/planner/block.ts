@@ -101,13 +101,19 @@ export function geometry(delta: Vec3): { readonly length: number; readonly unit:
   return { length, unit: [f32(delta[0] / length), f32(delta[1] / length), f32(delta[2] / length)] };
 }
 
+interface BlockEntry {
+  readonly previousUnit: Vec3;
+  readonly afterMove: boolean;
+  readonly runEntry: number;
+}
+
 /**
  * The block for `move`, or null when the firmware drops it as too short in time (STAT_MINIMUM_TIME_MOVE; the
  * position is not advanced, so its travel joins the next move). `previousUnit` is the direction the new block
  * corners from, `afterMove` whether a queued move precedes it (the junction tag), `runEntry` the speed the
  * minimum-time check assumes at entry (the oldest queued block's, as the firmware reads it).
  */
-export function makeBlock(profile: PlannerProfile, move: MoveInput, cache: JerkCache, previousUnit: Vec3, afterMove: boolean, runEntry: number): MoveBlock | null {
+export function makeBlock(profile: PlannerProfile, move: MoveInput, cache: JerkCache, { previousUnit, afterMove, runEntry }: BlockEntry): MoveBlock | null {
   const { length, unit } = geometry(move.delta);
   if (length < EPSILON) return null;
   const time = moveTime(profile, move);
