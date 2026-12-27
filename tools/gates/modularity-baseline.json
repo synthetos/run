@@ -703,14 +703,6 @@
     "packages/safety/src/sanitize/lex.ts": {
       "complexity $/FunctionDeclaration:lexLine#1": 16
     },
-    "packages/safety/src/sanitize/sanitize.ts": {
-      "complexity $/FunctionDeclaration:checkOptions#1": 28,
-      "complexity $/FunctionDeclaration:sanitizeJob#1": 22,
-      "complexity $/FunctionDeclaration:sanitizeJob#1/ArrowFunctionExpression:splitLines(lines).forEach()[0]#1": 37,
-      "max-lines-per-function $/FunctionDeclaration:sanitizeJob#1": 214,
-      "max-lines-per-function $/FunctionDeclaration:sanitizeJob#1/ArrowFunctionExpression:splitLines(lines).forEach()[0]#1": 118,
-      "max-params $/FunctionDeclaration:inserted#1": 5
-    },
     "packages/safety/src/strings.ts": {
       "max-lines $file": 622
     },
