@@ -143,6 +143,9 @@ test('a subscribed port receives the session snapshots, at most 20 per second', 
   expect(seen.bases[0]).toBe('NOT_CONNECTED');
   expect(seen.bases).toContain('IDENTIFYING');
   expect(seen.bases.at(-1)).toBe('IDLE_UNHOMED');
+  for (const [from, to] of [['NOT_CONNECTED', 'IDENTIFYING'], ['IDENTIFYING', 'IDLE_UNHOMED']] as const) {
+    expect(seen.bases.indexOf(from)).toBeLessThan(seen.bases.indexOf(to));
+  }
   // The worker posts at most one snapshot per 50 ms. Arrival times in the page carry delivery jitter (a delayed message
   // shortens the next gap), so check the rate over the run and allow single gaps to be compressed, never to bunch up.
   const gaps = seen.times.slice(2).map((t, i) => t - (seen.times[i + 1] as number));
