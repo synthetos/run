@@ -1,0 +1,156 @@
+{
+  "name": "Restore one staging account",
+  "on": {
+    "workflow_dispatch": {
+      "inputs": {
+        "alias": {
+          "type": "string",
+          "description": "Approved staging alias",
+          "required": true
+        },
+        "snapshot": {
+          "type": "string",
+          "description": "UTC minute YYYY-MM-DDTHH:MM:00.000Z",
+          "required": true
+        },
+        "ticket": {
+          "type": "string",
+          "description": "Recovery ticket e.g. OPS-123",
+          "required": true
+        },
+        "promote": {
+          "type": "boolean",
+          "description": "Request owner approval for an empty staging account after rehearsal",
+          "default": false
+        }
+      }
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "restore-one-staging",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "plan": {
+      "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.22.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "plan",
+          "run": "node tools/backups/account/cli.mjs plan >/dev/null 2>&1",
+          "env": {
+            "ALIAS": "${{ inputs.alias }}",
+            "SNAPSHOT": "${{ inputs.snapshot }}",
+            "TICKET": "${{ inputs.ticket }}"
+          }
+        }
+      ]
+    },
+    "preview": {
+      "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      "environment": "restore-staging-preview",
+      "needs": "plan",
+      "outputs": {
+        "receipt": "${{ steps.verify.outputs.receipt }}"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.22.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "corepack enable"
+        },
+        {
+          "run": "pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "preview",
+          "run": "node tools/backups/account/cli.mjs preview >/dev/null 2>&1",
+          "env": {
+            "ALIAS": "${{ inputs.alias }}",
+            "SNAPSHOT": "${{ inputs.snapshot }}",
+            "TICKET": "${{ inputs.ticket }}",
+            "RESTORE_CATALOG": "${{ secrets.RESTORE_CATALOG }}",
+            "MIRROR_TOKEN": "${{ secrets.STAGING_MIRROR_READ }}",
+            "CLOUDFLARE_ACCOUNT_ID": "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
+            "WRANGLER_SEND_METRICS": "false"
+          },
+          "id": "verify"
+        }
+      ]
+    },
+    "promote": {
+      "if": "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.promote && needs.preview.result == 'success' && needs.preview.outputs.receipt != ''",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      "environment": "restore-staging-promote",
+      "needs": "preview",
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.22.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "corepack enable"
+        },
+        {
+          "run": "pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "promote",
+          "run": "node tools/backups/account/cli.mjs promote >/dev/null 2>&1",
+          "env": {
+            "ALIAS": "${{ inputs.alias }}",
+            "SNAPSHOT": "${{ inputs.snapshot }}",
+            "TICKET": "${{ inputs.ticket }}",
+            "RESTORE_CATALOG": "${{ secrets.RESTORE_CATALOG }}",
+            "MIRROR_TOKEN": "${{ secrets.STAGING_MIRROR_READ }}",
+            "CLOUDFLARE_ACCOUNT_ID": "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
+            "WRANGLER_SEND_METRICS": "false",
+            "APPROVED_RECEIPT": "${{ needs.preview.outputs.receipt }}",
+            "CLOUDFLARE_API_TOKEN": "${{ secrets.STAGING_RESTORE_TOKEN }}",
+            "STAGING_DATABASE_ID": "${{ vars.RUN_DATA_STAGING_DATABASE_ID }}"
+          }
+        }
+      ]
+    }
+  }
+}

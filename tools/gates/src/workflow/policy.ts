@@ -111,7 +111,7 @@ export { BENCH_REFERENCES, BENCH_REFERENCE_PATTERNS } from './lineRules.ts';
 export function checkWorkflow(file: string, source: string): PolicyFinding[] {
   // Rules are chosen by the file's name, however the caller spells its path.
   const name = file.split(/[\\/]/).pop() ?? file;
-  if (name === 'database-restore.yml') return reviewedBackupWorkflow(name, source) ? [] : [{ file, line: 1, rule: 'secret-outside-deploy', message: 'Backups must match the exact reviewed main-only, protected workflow' }];
+  if (name === 'database-restore.yml' || name === 'restore-staging-account.yml') return reviewedBackupWorkflow(name, source) ? [] : [{ file, line: 1, rule: 'secret-outside-deploy', message: 'Backups must match the exact reviewed main-only, protected workflow' }];
   if (name === 'production-provision.yml') return source.trim() === AUTH_PROVISION_WORKFLOW.trim() ? [] : [{ file, line: 1, rule: 'secret-outside-deploy', message: 'Production provisioning must match the exact reviewed main-only, protected workflow' }];
   const findings: PolicyFinding[] = [];
   const add = (line: number, rule: PolicyRule, message: string): void => {
