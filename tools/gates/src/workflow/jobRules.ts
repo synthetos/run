@@ -1,3 +1,4 @@
+import { checkSerialJobs } from './serialJobs.ts';
 import { MUTATION_JOB } from './mutationJob.ts';
 import type { AddFinding, Flag } from './policyTypes.ts';
 import { jobBlock, jobScalar, listValue, readLines, type Job, type Line } from './workflowSyntax.ts';
@@ -15,14 +16,6 @@ export const E2E_STEPS: readonly string[] = [
   'run: pnpm --filter @synthetos/e2e e2e',
   'run: pnpm --filter @synthetos/e2e e2e:staging',
   'run: pnpm --filter @synthetos/e2e canary',
-];
-
-/** The e2e-fake-serial job's steps that must appear, in this order (each a whole line of the job). */
-export const FAKE_SERIAL_STEPS: readonly string[] = [
-  'run: pnpm build:fake-serial',
-  'node tools/gates/src/repro/cli.ts verify site artifact/run-web.sha256',
-  'run: node tools/gates/src/artifact/diff-cli.ts site apps/web/dist-fake-serial',
-  'run: pnpm --filter @synthetos/e2e e2e:fake-serial',
 ];
 
 /** The only `write` permission scopes any job may hold, by workflow file and job. */
@@ -81,8 +74,7 @@ export function checkTestJobs(lines: readonly Line[], jobs: readonly Job[], add:
   checkVerify(jobs, add);
   const e2e = jobs.find((j) => j.name === 'e2e');
   if (e2e !== undefined) checkE2E(e2e, add);
-  const fake = jobs.find((j) => j.name === 'e2e-fake-serial');
-  if (fake !== undefined) checkFakeSerial(fake, add);
+  checkSerialJobs(jobs, add);
 }
 
 function checkVerify(jobs: readonly Job[], add: AddFinding): void {
@@ -115,22 +107,6 @@ function checkE2E(e2e: Job, add: AddFinding): void {
     }
   }
   checkStepOrder(e2e, E2E_STEPS, (line, message) => add(line, 'e2e-job', message));
-}
-
-function checkFakeSerial(fake: Job, add: AddFinding): void {
-  const flag = (line: number, message: string): void => add(line, 'fake-serial-job', message);
-  if (jobScalar(fake, 'if') !== undefined) flag(fake.line, 'the e2e-fake-serial job must not be conditional');
-  if (!listValue(fake, 'needs').includes('build')) flag(fake.line, 'the e2e-fake-serial job must need build (it compares against the uploaded artifact)');
-  for (const l of fake.lines) {
-    if (Object.keys(E2E_ENV).some((key) => l.text.includes(key))) flag(l.no, 'the e2e-fake-serial job may not name RUN_E2E_SITE or RUN_E2E_WORKER');
-    if (/uses:\s*actions\/upload-artifact@/.test(l.text)) flag(l.no, 'the e2e-fake-serial job may not upload anything: the test build is never an artifact');
-  }
-  checkStepOrder(fake, FAKE_SERIAL_STEPS, flag);
-  const build = fake.lines.find((l) => l.text.replace(/^-\s+/, '') === FAKE_SERIAL_STEPS[0]);
-  const download = fake.lines.find((l) => /uses:\s*actions\/download-artifact@/.test(l.text));
-  if (build !== undefined && download !== undefined && download.no < build.no) {
-    flag(download.no, 'the e2e-fake-serial job must build the test artifact before it downloads anything into the checkout');
-  }
 }
 
 function checkStepOrder(job: Job, steps: readonly string[], flag: Flag): void {

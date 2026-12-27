@@ -30,7 +30,7 @@ export const DIGEST_CHECK = 'sha256sum --check --strict artifact-digests.txt';
 /** Jobs that download the artifact, and the first line after which the check would be too late. */
 export const ARTIFACT_CONSUMERS: Readonly<Record<string, RegExp>> = {
   e2e: /tar -xf artifact\//,
-  'e2e-fake-serial': /tar -xf artifact\//,
+  'e2e-fake-serial-shard': /tar -xf artifact\//,
   attest: /uses:\s*actions\/attest-build-provenance@/,
   'deploy-staging': /gh attestation verify|tar -xf artifact\//,
   'deploy-production': /gh attestation verify|tar -xf artifact\//,
