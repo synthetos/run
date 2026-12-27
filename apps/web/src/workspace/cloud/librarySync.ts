@@ -38,8 +38,13 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const cache = readCache(options.storage, options.subject);
   const bindings = LIBRARY_NAMES.map(name => storedBinding(name)).filter(b => b !== undefined);
   let stopped = false;
-  let offline = false;
-  const pendingNotice = () => cache.pending.length ? 'Account sync is unavailable. Pending account edits remain in this browser.' : null;
+  let offline: 401 | 503 | undefined;
+  const pendingNotice = () => {
+    if (!cache.pending.length) return null;
+    return offline === 401
+      ? 'Your sign-in expired. Pending account edits remain in this browser. Sign in again with the same account.'
+      : 'Account sync is unavailable. Pending account edits remain in this browser. Reload Run when the service returns.';
+  };
   const update = (patch: Partial<SyncView>) => { if (!stopped) librarySyncView.value = { ...librarySyncView.peek(), ...patch }; };
   const persist = () => !stopped && saveCache(options.storage, options.subject, cache);
   const notice = (message: string) => update({ notice: message });
@@ -64,7 +69,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const detach = () => { uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };
   const runner = syncRunner({ ...options, cache, hooks: { persist, change: () => { show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
     ...(projects ? { cleanup: projects.cleanup } : {}), unavailable(code) {
-      offline = true;
+      offline = code;
       detach();
       projects?.fallback();
       librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: pendingNotice(), remaining: [], unavailable: code };
