@@ -270,10 +270,6 @@
       "max-params $/FunctionDeclaration:recoverEntry#1": 5,
       "max-params $/FunctionDeclaration:verifyPages#1": 6
     },
-    "packages/flasher/src/targets/xboot-xmega/ihex.ts": {
-      "complexity $/FunctionDeclaration:parseIntelHex#1": 47,
-      "max-lines-per-function $/FunctionDeclaration:parseIntelHex#1": 87
-    },
     "packages/flasher/test/avr109.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('FrameGuard')[1]#1": 100
     },

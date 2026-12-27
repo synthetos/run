@@ -75,7 +75,9 @@ export interface HexImage {
 
 export type HexParse = { readonly ok: true; readonly image: HexImage } | { readonly ok: false; readonly error: HexError };
 
-function fail(code: HexErrorCode, message: string, line?: number): HexParse {
+type HexFailure = Extract<HexParse, { ok: false }>;
+
+function fail(code: HexErrorCode, message: string, line?: number): HexFailure {
   return { ok: false, error: Object.freeze({ code, message, ...(line === undefined ? {} : { line }) }) };
 }
 
@@ -98,6 +100,24 @@ export function installMarkerAt(part: Part): number {
   return part.appBytes - 6;
 }
 
+interface ImageState {
+  readonly part: Part;
+  readonly bytes: Uint8Array;
+  readonly given: Uint8Array;
+  readonly used: boolean[];
+  base: number;
+  ended: boolean;
+  dataBytes: number;
+  end: number;
+}
+
+interface DecodedRecord {
+  readonly ok: true;
+  readonly offset: number;
+  readonly type: number;
+  readonly data: Uint8Array;
+}
+
 /** Parse and validate `text` as an application image for `part`. */
 export function parseIntelHex(text: string, part: Part): HexParse {
   if (typeof text !== 'string') return fail('empty', 'The file is not text.');
@@ -107,10 +127,7 @@ export function parseIntelHex(text: string, part: Part): HexParse {
   const bytes = new Uint8Array(part.appBytes).fill(0xff);
   const given = new Uint8Array(part.appBytes);
   const used: boolean[] = Array.from({ length: appPages(part) }, () => false);
-  let base = 0;
-  let ended = false;
-  let dataBytes = 0;
-  let end = 0;
+  const state: ImageState = { part, bytes, given, used, base: 0, ended: false, dataBytes: 0, end: 0 };
   let records = 0;
   for (let i = 0; i < lines.length; i++) {
     const lineNo = i + 1;
@@ -118,63 +135,87 @@ export function parseIntelHex(text: string, part: Part): HexParse {
     if (raw.endsWith('\r')) raw = raw.slice(0, -1);
     if (raw === '') {
       // Blank lines only after the end record (the final newline makes one).
-      if (ended || i === lines.length - 1) continue;
+      if (state.ended || i === lines.length - 1) continue;
       return fail('bad-record', 'A blank line before the end record.', lineNo);
     }
-    if (ended) return fail('data-after-end', 'A record after the end-of-file record.', lineNo);
-    if (!RECORD.test(raw)) {
-      return /^:/.test(raw) ? fail('bad-record', 'A record with an odd number of hex digits or a non-hex character.', lineNo) : fail('bad-character', 'A line that is not an Intel HEX record. Is this really a .hex file?', lineNo);
-    }
-    const rec = new Uint8Array((raw.length - 1) / 2);
-    for (let k = 0; k < rec.length; k++) rec[k] = parseInt(raw.slice(1 + 2 * k, 3 + 2 * k), 16);
-    if (rec.length < 5) return fail('bad-length', 'A record shorter than its header.', lineNo);
-    const count = rec[0] as number;
-    if (rec.length !== count + 5) return fail('bad-length', `The record says ${count} data bytes but carries ${rec.length - 5}.`, lineNo);
-    let sum = 0;
-    for (const b of rec) sum = (sum + b) & 0xff;
-    if (sum !== 0) return fail('bad-checksum', 'A record checksum does not match: the file is damaged.', lineNo);
+    if (state.ended) return fail('data-after-end', 'A record after the end-of-file record.', lineNo);
+    const record = decodeRecord(raw, lineNo);
+    if (!record.ok) return record;
     records++;
-    const offset = ((rec[1] as number) << 8) | (rec[2] as number);
-    const type = rec[3] as number;
-    const data = rec.subarray(4, 4 + count);
-    switch (type) {
-      case 0x00: {
-        if (offset + count > 0x10000) return fail('address-wrap', 'A data record runs past the end of its 64 KB block.', lineNo);
-        for (let k = 0; k < count; k++) {
-          const at = base + offset + k;
-          if (at >= part.bootStart && at < part.bootStart + part.bootBytes) {
-            return fail('boot-section', `The image writes address 0x${at.toString(16)}, inside the bootloader section (0x${part.bootStart.toString(16)} and above). Run never writes the bootloader.`, lineNo);
-          }
-          if (at >= part.appBytes) return fail('out-of-range', `The image writes address 0x${at.toString(16)}, beyond this board's flash.`, lineNo);
-          if (given[at] === 1) return fail('overlap', `Address 0x${at.toString(16)} is given twice.`, lineNo);
-          given[at] = 1;
-          bytes[at] = data[k] as number;
-          used[Math.floor(at / part.pageBytes)] = true;
-          dataBytes++;
-          end = Math.max(end, at + 1);
-        }
-        break;
-      }
-      case 0x01:
-        if (count !== 0 || offset !== 0) return fail('bad-record', 'A malformed end-of-file record.', lineNo);
-        ended = true;
-        break;
-      case 0x02:
-        if (count !== 2 || offset !== 0) return fail('bad-address-record', 'A malformed extended segment address record.', lineNo);
-        base = (((data[0] as number) << 8) | (data[1] as number)) << 4;
-        break;
-      case 0x04:
-        if (count !== 2 || offset !== 0) return fail('bad-address-record', 'A malformed extended linear address record.', lineNo);
-        base = (((data[0] as number) << 8) | (data[1] as number)) * 0x10000;
-        break;
-      case 0x03:
-      case 0x05:
-        if (count !== 4 || offset !== 0) return fail('bad-address-record', 'A malformed start address record.', lineNo);
-        break;
-      default:
-        return fail('unknown-record-type', `Record type ${type} is not one a firmware image uses.`, lineNo);
-    }
+    const failure = applyRecord(state, record, lineNo);
+    if (failure) return failure;
   }
+  return finishImage(state, records);
+}
+
+function decodeRecord(raw: string, lineNo: number): DecodedRecord | HexFailure {
+  if (!RECORD.test(raw)) {
+    return /^:/.test(raw) ? fail('bad-record', 'A record with an odd number of hex digits or a non-hex character.', lineNo) : fail('bad-character', 'A line that is not an Intel HEX record. Is this really a .hex file?', lineNo);
+  }
+  const rec = new Uint8Array((raw.length - 1) / 2);
+  for (let k = 0; k < rec.length; k++) rec[k] = parseInt(raw.slice(1 + 2 * k, 3 + 2 * k), 16);
+  if (rec.length < 5) return fail('bad-length', 'A record shorter than its header.', lineNo);
+  const count = rec[0] as number;
+  if (rec.length !== count + 5) return fail('bad-length', `The record says ${count} data bytes but carries ${rec.length - 5}.`, lineNo);
+  let sum = 0;
+  for (const b of rec) sum = (sum + b) & 0xff;
+  if (sum !== 0) return fail('bad-checksum', 'A record checksum does not match: the file is damaged.', lineNo);
+  const offset = ((rec[1] as number) << 8) | (rec[2] as number);
+  const type = rec[3] as number;
+  const data = rec.subarray(4, 4 + count);
+  return { ok: true, offset, type, data };
+}
+
+function applyRecord(state: ImageState, record: DecodedRecord, lineNo: number): HexFailure | null {
+  const { offset, type, data } = record;
+  const count = data.length;
+  switch (type) {
+    case 0x00:
+      return writeData(state, offset, data, lineNo);
+    case 0x01:
+      if (count !== 0 || offset !== 0) return fail('bad-record', 'A malformed end-of-file record.', lineNo);
+      state.ended = true;
+      break;
+    case 0x02:
+      if (count !== 2 || offset !== 0) return fail('bad-address-record', 'A malformed extended segment address record.', lineNo);
+      state.base = (((data[0] as number) << 8) | (data[1] as number)) << 4;
+      break;
+    case 0x04:
+      if (count !== 2 || offset !== 0) return fail('bad-address-record', 'A malformed extended linear address record.', lineNo);
+      state.base = (((data[0] as number) << 8) | (data[1] as number)) * 0x10000;
+      break;
+    case 0x03:
+    case 0x05:
+      if (count !== 4 || offset !== 0) return fail('bad-address-record', 'A malformed start address record.', lineNo);
+      break;
+    default:
+      return fail('unknown-record-type', `Record type ${type} is not one a firmware image uses.`, lineNo);
+  }
+  return null;
+}
+
+function writeData(state: ImageState, offset: number, data: Uint8Array, lineNo: number): HexFailure | null {
+  const { base, part, given, bytes, used } = state;
+  const count = data.length;
+  if (offset + count > 0x10000) return fail('address-wrap', 'A data record runs past the end of its 64 KB block.', lineNo);
+  for (let k = 0; k < count; k++) {
+    const at = base + offset + k;
+    if (at >= part.bootStart && at < part.bootStart + part.bootBytes) {
+      return fail('boot-section', `The image writes address 0x${at.toString(16)}, inside the bootloader section (0x${part.bootStart.toString(16)} and above). Run never writes the bootloader.`, lineNo);
+    }
+    if (at >= part.appBytes) return fail('out-of-range', `The image writes address 0x${at.toString(16)}, beyond this board's flash.`, lineNo);
+    if (given[at] === 1) return fail('overlap', `Address 0x${at.toString(16)} is given twice.`, lineNo);
+    given[at] = 1;
+    bytes[at] = data[k] as number;
+    used[Math.floor(at / part.pageBytes)] = true;
+    state.dataBytes++;
+    state.end = Math.max(state.end, at + 1);
+  }
+  return null;
+}
+
+function finishImage(state: ImageState, records: number): HexParse {
+  const { part, bytes, given, used, ended, dataBytes, end } = state;
   if (records === 0) return fail('empty', 'The file has no records.');
   if (!ended) return fail('missing-end', 'The file has no end-of-file record: it may be cut short.');
   if (dataBytes === 0) return fail('no-data', 'The file holds no data.');
