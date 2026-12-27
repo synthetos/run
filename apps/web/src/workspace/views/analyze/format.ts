@@ -1,5 +1,4 @@
 /** Number and source words for the Analyze view (docs/design/ANALYZE.md slice 1). Short sentences. */
-import type { Evidence } from '@synthetos/advisor';
 import { duration } from '../../jobUi.ts';
 
 export const whole = (v: number): string => Math.round(v).toLocaleString('en-US');
@@ -16,11 +15,6 @@ export function shortMm(v: number): string {
 
 export function time(seconds: number): string {
   return duration(seconds);
-}
-
-/** "From the file", "Board settings", "Last read 9 Nov, 14:02", "Machine profile (…)", "Not known". */
-export function sourceText(e: Evidence<unknown>): string {
-  return e.label;
 }
 
 export function plural(n: number, one: string, many: string): string {

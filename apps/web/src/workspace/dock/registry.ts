@@ -27,4 +27,4 @@ export function registerDockTab(tab: DockTab, { after }: { readonly after?: stri
   tabs.value = at === -1 ? [...rest, tab] : [...rest.slice(0, at + 1), tab, ...rest.slice(at + 1)];
 }
 
-export { dockTabRequest, openDockTab } from './dockRequest.ts';
+export { dockTabRequest } from './dockRequest.ts';

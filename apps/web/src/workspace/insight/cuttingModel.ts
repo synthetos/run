@@ -6,7 +6,7 @@
 import { chipLoad, rubbingRisk, surfaceSpeedMpm, usesFullDiameterNote, verdict, type Range, type Reference, type Verdict } from './chipLoad.ts';
 import { activeTool, cuttingReference, feedInput, spindleInput, type CuttingInput, type Missing } from './cuttingInputs.ts';
 
-export { MM_PER_IN, type CuttingInput, type Fix, type Missing } from './cuttingInputs.ts';
+export { type CuttingInput, type Fix, type Missing } from './cuttingInputs.ts';
 
 export interface CuttingRows {
   readonly tool: { readonly number: number; readonly name: string; readonly diameter: number; readonly flutes: number; readonly from: 'board' | 'file' } | null;

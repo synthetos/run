@@ -71,11 +71,6 @@ export function CheckRow(props: { readonly tone: CheckTone; readonly label: stri
   );
 }
 
-/** A value in plain words with its raw key as secondary text. */
-export function Keyed(props: { readonly value: string; readonly raw: string; readonly title?: string }): ComponentChild {
-  return h('span', { class: 'keyed', ...(props.title === undefined ? {} : { title: props.title }) }, h('span', null, props.value), h('code', { class: 'raw-key' }, props.raw));
-}
-
 /** Focuses an element once, when it mounts (a stable callback ref, so later renders never steal the focus back). */
 export function focusOnMount(el: HTMLElement | null): void {
   if (el === null || el.dataset['focused'] === '1') return;

@@ -17,23 +17,6 @@ export function WarningIcon(): ComponentChild {
   ]);
 }
 
-/** A crossed-out plug: no machine connected. */
-export function DisconnectedIcon(): ComponentChild {
-  return svg('icon-disconnected', [
-    h('path', { d: 'M8 3v4M16 3v4M6 7h12v4a6 6 0 0 1-12 0zM12 17v4', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }),
-    h('path', { d: 'M3 3l18 18', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.4' }),
-  ]);
-}
-
-/** Two bars: pause (feedhold). */
-export function PauseIcon(): ComponentChild {
-  return svg('icon-pause', [
-    h('rect', { x: '1', y: '1', width: '22', height: '22', class: 'icon-pause-bg' }),
-    h('rect', { x: '7', y: '6', width: '3.5', height: '12', class: 'icon-pause-bar' }),
-    h('rect', { x: '13.5', y: '6', width: '3.5', height: '12', class: 'icon-pause-bar' }),
-  ]);
-}
-
 /** Sun and moon for the theme toggle (the synthetos.com icons). */
 export function SunIcon(): ComponentChild {
   return svg('icon-sun', [
