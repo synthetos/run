@@ -627,3 +627,7 @@ it('Start firmware on a board found in its bootloader: a banner 18 s after E con
   expect(await r.call({ v: 3, kind: 'flash', command: { op: 'startFirmware' } })).toMatchObject({ ok: true });
   expect(await r.marks.find(PORT)).toBeNull();
 }, 60_000);
+
+it.each([ORIGIN, 'https://run.synthetos.com'])('the dedicated updater on %s cannot enable jobs or motion', origin => {
+  expect(firmwareReleaseFor(origin)).toMatchObject({ flash: true, settings: true, jobs: false, motion: false });
+});
