@@ -48,9 +48,9 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
       h(
         'nav',
         { class: 'project-list-panel', 'aria-label': 'Projects' },
-        h('div', { class: 'project-list-head' }, h('strong', null, state.list.length === 0 ? 'No projects' : `${state.list.length} ${state.list.length === 1 ? 'project' : 'projects'}`), h('span', { class: 'fine' }, librarySyncView.value.mode === 'account' ? 'Your projects' : 'In this browser')),
+        h('div', { class: 'project-list-head' }, h('strong', null, !state.loaded ? 'Projects' : state.list.length === 0 ? 'No projects' : `${state.list.length} ${state.list.length === 1 ? 'project' : 'projects'}`), h('span', { class: 'fine' }, librarySyncView.value.mode === 'account' ? 'Your projects' : 'In this browser')),
         state.list.length === 0
-          ? h('div', { class: 'project-empty' }, h('strong', null, state.loaded ? 'Start a project' : 'Loading projects…'), 'Keep the G-code, photos, notes and the setup of a job together, so next time you know exactly how it was cut.')
+          ? h('div', { class: 'project-empty' }, state.loaded ? 'Your projects will appear here.' : 'Loading projects…')
           : h(
               'div',
               { class: 'project-list' },
@@ -65,7 +65,11 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
             ),
       ),
       open === null
-        ? h('div', { class: 'panel empty-panel project-detail-empty' }, h('h2', null, 'No project open'), h('p', null, 'Create a project and add files or photos.'))
+        ? h('div', { class: 'panel empty-panel project-detail-empty' }, state.loaded ? [
+            h('h2', { key: 'title' }, 'Start a project'),
+            h('p', { key: 'new' }, 'Choose New project to add files, photos and notes.'),
+            h('p', { key: 'import' }, 'Have a Run ZIP file? Choose Import project.'),
+          ] : null)
         : remote.includes(open.id) ? h(AccountProject, { key: open.id, project: open }) : h(ProjectDetail, { key: open.id, project: open, onView, onDeleted: () => setOpenId(null) }),
     ),
   );
