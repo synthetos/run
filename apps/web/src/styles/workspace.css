@@ -6,8 +6,8 @@
  * except the board illustration's own fixed colours (OD-5) and the
  * operation colours checked with the dataviz validator.
  *
- * The safety bar keeps its tokens (signal orange, black stripes); Pause and
- * Stop job use the stop tokens only while prominent. Nothing else uses them.
+ * Pause and Stop job use the stop tokens only while prominent.
+ * Nothing else uses them.
  * Imported by the workspace entry only.
  */
 @import './settings.css';
@@ -24,7 +24,7 @@
      notice can always be read;
    - menu: the account menu;
    - dialog: modal dialogs (C1 and the others): above notices;
-   - safety: W1, the safety bar. Nothing ever covers it. */
+   - safety: contextual help above dialogs. */
 :root {
   --z-raised: 1;
   --z-panel: 2;
@@ -32,6 +32,8 @@
   --z-menu: 5;
   --z-dialog: 6;
   --z-safety: 7;
+  /* Desktop top bar plus machine strip until the first measurement. */
+  --strip-bottom: calc(52px + 62px);
 }
 
 /* Local layout tokens for the study. Colour comes only from the theme and
@@ -71,7 +73,7 @@ h3 { font-size: 13px; font-weight: 600; }
 
 /* Buttons */
 button { cursor: pointer; border: 1px solid var(--rule); background: var(--sheet); border-radius: var(--r-sm); padding: 0 14px; min-height: 36px; font-weight: 500; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
-button:hover:not(:disabled) { border-color: var(--field); background: var(--raise); }
+button:hover:not(:disabled, :where(.stop-group button)) { border-color: var(--field); background: var(--raise); }
 button:disabled { cursor: not-allowed; color: color-mix(in srgb, var(--ink) 42%, var(--sheet)); background: color-mix(in srgb, var(--paper) 60%, var(--sheet)); border-color: var(--line-soft); }
 button.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
 button.primary:hover:not(:disabled) { background: var(--blue-dk); border-color: var(--blue-dk); }
@@ -881,12 +883,6 @@ body { background-image: none; }
 .app .lede, .wizard .lede { max-width: none; }
 .app .label, .wizard .label { all: unset; }
 
-/* W1: one line at the top, safety-bar tokens only, stripes as the left edge. */
-.app .safety-bar-workspace { position: relative; flex: none; display: flex; border-bottom: 1px solid var(--hazard-dark); z-index: var(--z-safety); }
-.app .safety-bar-workspace::before { width: 12px; height: auto; flex: none; }
-.app .safety-bar-workspace .safety-bar-inner { flex: 1; padding: 5px 16px 5px 12px; }
-.app .safety-bar-workspace .safety-w1 { flex: 1 1 auto; align-items: center; gap: 8px; font: 500 12px/1.4 var(--sans); }
-.app .safety-bar-workspace .icon { width: 16px; height: 16px; }
 
 /* Top bar */
 .app .brand { text-decoration: none; color: var(--ink); gap: 8px; }
@@ -908,9 +904,9 @@ body { background-image: none; }
 /* An observer can send stops even when another tab owns the machine. */
 .app:has(.statebar [data-machine-control="stop"]:enabled) #account-menu {
   position: fixed;
-  top: var(--strip-bottom, 142px);
+  top: var(--strip-bottom);
   right: 6px;
-  max-height: calc(100vh - var(--strip-bottom, 142px));
+  max-height: calc(100vh - var(--strip-bottom));
   overflow: auto;
 }
 .sync-badge[data-sync="local"] { background: var(--field); }
@@ -1654,8 +1650,8 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .feed-notes { margin: 6px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.45; color: var(--ink); }
 .feed-notes li + li { margin-top: 4px; }
 
-/* C1 from the strip: fixed below the strip (the safety bar, the strip and Pause/Stop stay visible and usable). */
-.statebar .dialog-wrap.strip-dialog { position: fixed; inset: var(--strip-bottom, 142px) 0 0 0; }
+/* C1 from the strip: fixed below the strip (the strip and Pause/Stop stay visible and usable). */
+.statebar .dialog-wrap.strip-dialog { position: fixed; inset: var(--strip-bottom) 0 0 0; }
 /* The strip lays its Connect flow out in a row; inside the dialog C1 stacks as it always did. */
 .statebar .strip-dialog .live-entry, .statebar .strip-dialog .dialog .live-entry.c1 { display: block; }
 .statebar .strip-dialog .live-entry > p { max-width: none; font-size: 13px; margin: 0 0 10px; }
@@ -1673,7 +1669,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-view > .run-inspector { margin-bottom: 14px; }
 
 /* Every confirmation is a modal below the machine strip (OD-16): readable on any background, never over Pause and Stop job. */
-.dialog-wrap.confirm-modal { position: fixed; inset: var(--strip-bottom, 142px) 0 0 0; }
+.dialog-wrap.confirm-modal { position: fixed; inset: var(--strip-bottom) 0 0 0; }
 .confirm-modal .motion-confirm { margin: 0; width: 480px; padding: 18px 20px; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); font-size: 13.5px; line-height: 1.55; }
 .confirm-modal .motion-confirm p { margin: 0 0 14px; color: var(--ink); }
 .confirm-modal .motion-confirm .check { color: var(--muted); }
@@ -1779,7 +1775,7 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--rule
 .place-z .unit-input { width: 7.5em; }
 
 /* Account sync notices stay below the machine strip, even when a quota leaves many records local. */
-.library-sync-notice { max-height: min(280px, calc(100vh - var(--strip-bottom, 142px) - 60px)); overflow: auto; }
+.library-sync-notice { max-height: min(280px, calc(100vh - var(--strip-bottom) - 60px)); overflow: auto; }
 
 .tool-modal .slot-table td { vertical-align: top; }
 .catalog-filters { display: flex; align-items: end; gap: 16px; padding: 14px 0; flex-wrap: wrap; }
@@ -1841,7 +1837,10 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--rule
   .library-view .mat-flags { flex-wrap: wrap; gap: 4px; }
   .library-view .catalog-table td:last-child { width: 64px; }
   .library-view .catalog-table button { white-space: normal; padding-inline: 5px; }
-  .library-view .catalog-view > .list-panel { margin-inline: 12px; }
+  .library-view .catalog-view > .list-panel { flex: none; margin-inline: 12px; }
+  .library-view .catalog-view .tool-table-wrap { flex: none; overflow: visible; padding-bottom: 12px; }
+  .library-view .catalog-table :is(th, td) { padding-inline: 2px; }
+  .library-view .catalog-table td:nth-child(2) { overflow-wrap: anywhere; }
   .library-view .catalog-filters { gap: 8px; }
   .library-view .catalog-filters > input { flex-basis: 100%; }
 }

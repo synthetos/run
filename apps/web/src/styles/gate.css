@@ -16,5 +16,4 @@ a.button.gate-button svg { width: 18px; height: 18px; }
 .gate-learn:hover { text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 480px) { .gate { padding: 12px; } .gate-dialog { padding: 22px 18px 18px; } }
 
-.gate-with-stops .gate-scrim { top: var(--wizard-scrim-top); }
 .gate-with-stops .gate { top: var(--wizard-top); overflow: auto; }

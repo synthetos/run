@@ -1,7 +1,7 @@
 /**
  * The workspace page's stop controls (ROADMAP P1-06): the W2 Pause button,
  * Escape, and the observer tab's Pause-request and Stop-job-request
- * buttons, with what the safety bar shows for them.
+ * buttons, with what the machine strip shows for them.
  *
  * Started by the workspace entry right after hydration and before LIVE
  * entry is mounted, so Escape and the requests work whatever happens to
@@ -26,7 +26,7 @@ import { NO_ROLE, type StopOutcome, type TabRole, type Timers } from './tabStop.
 /** The worker's snapshot, typed through the worker RPC (T-S39: no page module imports @synthetos/machine). */
 type SessionSnapshot = SnapshotMessage['snapshot'];
 
-/** How long a "delivered" line stays in the safety bar. A STOP NOT DELIVERED stays until the next request. */
+/** How long a "delivered" line stays in the machine strip. A STOP NOT DELIVERED stays until the next request. */
 export const DELIVERED_SHOWN_MS = 5000;
 /** How long "Pausing…" waits for a report of the hold before it says the board has not answered (SAFETY §4.4 step 4). */
 export const PAUSE_ANSWER_MS = 2000;

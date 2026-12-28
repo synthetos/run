@@ -59,6 +59,25 @@ describe('PROBE_STEPS', () => {
   });
 });
 
+it('orders transaction, identity, banner, capability and build hash conflicts together', () => {
+  const obs = observations(
+    { ...tinygIdentity('450.01'), ...EN_CAPABILITIES, id: { body: '"id":7', status: 0 },
+      spep: { body: '"spep":99', status: 0 }, fbs: { body: '"fbs":"450.01-3-g222a45c"', status: 0 } },
+    3,
+    '{"sr":{"fv":0.97,"fb":449.01,"hp":1,"msg":"SYSTEM READY"}}',
+  );
+  const answers = new Map(obs.answers);
+  answers.set('hp', toResponse('{"r":{"hp":1},"tid":9,"f":[3,0,11]}'));
+  const out = buildProbeResult({ ...obs, answers });
+  expect(out.ok && out.result.conflicts).toEqual([
+    'hp: unexpected tid',
+    'id: unexpected type',
+    'fb: banner says 449.01, GET says 450.01',
+    'spep: status 0 with a value edge-next never reports (99)',
+    'fbs: banner says none, GET says 450.01-3-g222a45c',
+  ]);
+});
+
 describe('buildProbeResult', () => {
   it('edge-next: footer rev 3, identity, all tokens answer, spph stubbed', () => {
     const out = buildProbeResult(EN_450());

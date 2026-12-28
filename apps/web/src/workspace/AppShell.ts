@@ -3,7 +3,7 @@ import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
  * The workspace shell (Stage 1; WORKSPACE_TENETS 1, WORKSPACE_SPEC): one
  * page that never reloads or scrolls.
  *
- * - Top: W1 (the safety bar, safety tokens only), the top bar (brand,
+ * - Top: the top bar (brand,
  *   breadcrumb, theme toggle, account menu with its sync badge), and the
  *   machine strip (state, readouts, Pause and Stop job in a fixed place).
  * - Left rail: Job, Library, Board, Projects,
@@ -32,7 +32,7 @@ import type { WorkerLike } from '../gcode-worker/client.ts';
 import type { CarveWorkerLike } from '@synthetos/gcode-view';
 import { OverlayBanners } from '../machine-ui/OverlayBanners.tsx';
 import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
-import { machineLabel, SafetyBar, type StopBarView } from '../shell/SafetyBar.tsx';
+import { machineLabel, type StopBarView } from '../shell/SafetyBar.tsx';
 import { signalText } from '../shell/signal.tsx';
 import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
@@ -132,7 +132,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   };
   const noticeKey = notice === null ? null : `${notice.kind}:${notice.title}:${notice.detail}`;
   // Owner, 2026-11-04 (OD-16): messages that ask for action are one modal below the strip, not full-width bars.
-  // W1, the strip and Pause and Stop job stay uncovered; the modal hides itself when it has nothing to say.
+  // The strip and Pause and Stop job stay uncovered; the modal hides itself when it has nothing to say.
   const modal = () => h(
     'div',
     { class: 'dialog-wrap confirm-modal banner-modal', role: 'presentation', ref: belowStrip },
@@ -283,7 +283,6 @@ export function AppShell(props: AppShellProps): ComponentChild {
     h(
     'div',
     { class: 'app', 'data-shell': 'workspace', 'data-level': uiLevel.value.value, ref: appRoot, ...lock },
-    h(SafetyBar, { build: props.build, variant: 'workspace' }),
     h(TopBar, { locked: stopsOnly, model: props.model, label, onView }),
     h(Strip, { ...props, stopsOnly, gatedStop }),
     h(

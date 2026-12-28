@@ -23,7 +23,7 @@
 .update-flow .flash-bar { margin: 16px 0; height: 12px; background: var(--rule); }
 .update-flow .flash-bar span { display: block; height: 100%; background: var(--blue); }
 .update-flow .fine { font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
-.update-flow .dialog-wrap { position: fixed; inset: var(--update-safety-height, 160px) 0 0; background: color-mix(in srgb, var(--ink) 30%, transparent); z-index: 90; display: grid; place-items: center; padding: 16px; }
+.update-flow .dialog-wrap { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 30%, transparent); z-index: 90; display: grid; place-items: center; padding: 16px; }
 .update-flow .dialog { max-width: 720px; width: 100%; max-height: 100%; overflow: auto; background: var(--sheet); padding: 24px; border: 1px solid var(--rule); }
 .update-flow .dialog-actions { display: flex; gap: 12px; justify-content: flex-end; }
 .update-flow .risk-list { padding-left: 20px; }

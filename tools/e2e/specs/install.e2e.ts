@@ -2,11 +2,11 @@
  * ROADMAP P0-05 acceptance (D38): "Chrome reports the app as installable
  * (Playwright reads the manifest and checks the installability fields and
  * icons; a manual check of the Install prompt on desktop Chrome and Edge is
- * recorded), and the installed window shows the same safety bar and version
+ * recorded), and the installed window shows the same machine strip and version
  * chip." The manual record is docs/ops/install-check.md.
  */
 import { expect, test } from './fixtures.ts';
-import { w1, w2Label, w7 } from '../../../packages/safety/src/strings.ts';
+import { w2Label, w7 } from '../../../packages/safety/src/strings.ts';
 import { PAGES, ready } from './helpers.ts';
 
 interface Icon { src: string; sizes: string; type: string; purpose: string }
@@ -50,15 +50,13 @@ test('Chrome parses the manifest without errors and reports no installability er
  * Chromium cannot emulate `display-mode: standalone` (CDP has no such media
  * feature), so the installed window is covered in two parts: here, proof that
  * nothing on the page can render differently in standalone mode (no
- * stylesheet rule and no script depends on display-mode, and the bar shows);
+ * stylesheet rule and no script depends on display-mode, and the strip shows);
  * and the manual check recorded in docs/ops/install-check.md.
  */
-test('nothing depends on display-mode, so an installed window shows the same safety bar and version chip', async ({ page }) => {
+test('nothing depends on display-mode, so an installed window shows the same machine strip and version chip', async ({ page }) => {
   await page.goto('/');
   await ready(page);
-  for (const region of ['safety-bar', 'machine-strip']) {
-    await expect(page.locator(`[data-region="${region}"]`)).toHaveCount(1);
-  }
+  await expect(page.locator('[data-region="machine-strip"]')).toHaveCount(1);
   const dependsOnDisplayMode = await page.evaluate(async () => {
     const rules: string[] = [];
     const walk = (list: CSSRuleList): void => {
@@ -73,7 +71,7 @@ test('nothing depends on display-mode, so an installed window shows the same saf
   });
   expect(dependsOnDisplayMode).toEqual({ css: [], js: 0 });
   const bar = page.locator('[data-region="safety-bar"]');
-  await expect(bar.locator('[data-safety="W1"]')).toHaveText(w1());
+  await expect(bar).toHaveCount(0);
   const strip = page.locator('[data-region="machine-strip"]');
   await expect(strip.locator('[data-safety="W7"]')).toHaveText(w7());
   await expect(page.locator('[data-version]')).toBeAttached();

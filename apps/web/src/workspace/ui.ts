@@ -85,7 +85,7 @@ export function ConfirmCard(props: {
   readonly children?: ComponentChild;
 }): ComponentChild {
   // A modal centred over the page below the machine strip (owner, 2026-11-04, OD-16): readable wherever it is asked
-  // from, and never over W1, the strip or Pause and Stop job (SAFETY §4.1 UI rules).
+  // from, and never over the strip or Pause and Stop job (SAFETY §4.1 UI rules).
   return h(
     DialogWrap,
     { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, onDismiss: props.onCancel },

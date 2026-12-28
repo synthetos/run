@@ -166,7 +166,7 @@ test('Disconnect is in the machine strip in every view: disconnecting from a non
   await expect(strip.locator('[data-disconnect="refused"]')).toHaveCount(0);
 });
 
-test('the notice raised after Stop job sits above the panels and the 3D canvas: its centre point hits it, and W1 stays visible', async ({ page }) => {
+test('the notice raised after Stop job sits above the panels and the 3D canvas: its centre point hits it', async ({ page }) => {
   await connectedTab(page);
   const tabB = await page.context().newPage();
   await tabB.setViewportSize({ width: 1280, height: 720 });
@@ -210,7 +210,7 @@ test('the notice raised after Stop job sits above the panels and the 3D canvas: 
   // The notice lies over the job card or the machine pane (the panels that used to cover it), so the hit test means something.
   expect(n.overCard).toBeGreaterThan(n.points / 3);
   expect(n.hidden).toEqual([]);
-  expect((await covered('[data-region="safety-bar"] [data-safety="W1"]')).hidden).toEqual([]);
+  await expect(page.locator('[data-region="safety-bar"]')).toHaveCount(0);
 });
 
 test('the document never scrolls at 1280 × 720, in any view', async ({ page }) => {

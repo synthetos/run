@@ -143,13 +143,12 @@ test('dark: the first and the last step', async ({ page }) => {
   await shot(page, 'step-7-dark-1280');
 });
 
-test('below 1024 px the frame fills the page below the W1 safety bar, with the dots strip', async ({ page }) => {
+test('below 1024 px the frame fills the page, with the dots strip', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 700 });
   await open(page, [setupRecord({ step: 2, done: [1] })], 2);
   const box = await page.locator('.wizard-dialog').boundingBox();
-  const bar = await page.locator('[data-region="safety-bar"]').evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
-  expect(bar).toBeGreaterThan(0);
-  expect(box, JSON.stringify({ box, bar })).toEqual({ x: 0, y: bar, width: 960, height: 700 - bar });
+  await expect(page.locator('[data-region="safety-bar"]')).toHaveCount(0);
+  expect(box, JSON.stringify({ box })).toEqual({ x: 0, y: 0, width: 960, height: 700 });
   await expect(page.locator('.wizard-dot-name')).toHaveText('Machine');
   await shot(page, 'step-2-light-960');
 });
@@ -379,8 +378,7 @@ for (const [width, height] of [[1280, 800], [1280, 720], [390, 844]] as const) {
       await page.locator('.wizard-close').click({ trial: true, timeout: 1500 });
       await capture('after');
       const scrim = page.locator('.wizard-root .gate-scrim');
-      const warning = page.locator('[data-region="safety-bar"]');
-      expect((await scrim.boundingBox())!.y, JSON.stringify({ viewport: page.viewportSize() })).toBeCloseTo((await warning.boundingBox())!.y + (await warning.boundingBox())!.height, 0);
+      expect((await scrim.boundingBox())!.y, JSON.stringify({ viewport: page.viewportSize() })).toBeCloseTo(0, 0);
       await expect(page.locator('.strip-disconnect')).toHaveCSS('opacity', '0.5');
     });
   }

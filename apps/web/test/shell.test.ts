@@ -1,5 +1,5 @@
 /**
- * The workspace shell (Stage 1) and the safety bar: W1 first, the top bar,
+ * The workspace shell (Stage 1) starts with the top bar,
  * the machine strip with W7 NOT CONNECTED and the disabled Pause (W2) and
  * Stop job, the ten-view rail with only Run shown, W13 on the preview, and
  * the version in the footer. The browser-level checks (no document scroll,
@@ -17,7 +17,7 @@ import { JogSection, OverridesSection, SpindleSection, ZeroSection } from '../sr
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { AccountPanel } from '../src/live/AccountPanel.tsx';
 import { FirmwareTab } from '../src/workspace/views/BoardView.tsx';
-import { SafetyBar, STOP_UNAVAILABLE } from '../src/shell/SafetyBar.tsx';
+import { STOP_UNAVAILABLE } from '../src/shell/SafetyBar.tsx';
 import { versionLabel } from '../src/build-info/buildInfo.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
 
@@ -30,10 +30,12 @@ function escaped(s: string): string {
 describe('workspace AppShell (prerendered)', () => {
   const html = renderToString(h(Fragment, null, h(AppShell, { build })));
 
-  it('renders W1 first, then the top bar, the machine strip, the rail and views, and the footer', () => {
-    const order = ['data-region="safety-bar"', 'class="topbar"', 'data-region="machine-strip"', 'data-region="rail"', 'data-region="centre"', 'class="footer"'].map((m) => html.indexOf(m));
+  it('starts with the top bar, the machine strip, the rail and views, and the footer', () => {
+    const order = ['class="topbar"', 'data-region="machine-strip"', 'data-region="rail"', 'data-region="centre"', 'class="footer"'].map((m) => html.indexOf(m));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).not.toContain('data-region="safety-bar"');
+    expect(html).toContain('class="safety-repeat"');
     expect(html).toContain(escaped(w1().slice(w1().indexOf(' — ') + 3)));
   });
 
@@ -98,25 +100,6 @@ describe('workspace AppShell (prerendered)', () => {
     const start = html.indexOf('data-region="preview"');
     const region = html.slice(start, html.indexOf('data-screen="setup"'));
     expect(region.replace(/<[^>]*>/g, ' ')).not.toMatch(/\b(play|simulat|animat)/i);
-  });
-});
-
-describe('SafetyBar', () => {
-  it('page variant: W1 and the version chip, and no machine controls', () => {
-    const bar = root(h(SafetyBar, { build, variant: 'page' }));
-    expect(text(one(bar, byAttr('data-safety', 'W1')))).toBe(w1());
-    expect(text(one(bar, byAttr('data-version')))).toBe(versionLabel(build));
-    expect(all(bar, byAttr('data-safety', 'W7'))).toEqual([]);
-    expect(all(bar, (e) => e.tag === 'button').every((e) => e.props['data-action'] === 'context-help')).toBe(true);
-  });
-
-  it('workspace variant: W1 only, as a labelled region', () => {
-    const bar = root(h(SafetyBar, { build, variant: 'workspace' }));
-    expect(bar.props['role']).toBe('region');
-    expect(bar.props['aria-label']).toBe('Safety');
-    expect(text(one(bar, byAttr('data-safety', 'W1')))).toBe(w1());
-    expect(all(bar, byAttr('data-version'))).toEqual([]);
-    expect(all(bar, (e) => e.tag === 'button').every((e) => e.props['data-action'] === 'context-help')).toBe(true);
   });
 });
 

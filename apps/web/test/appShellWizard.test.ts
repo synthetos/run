@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { signal } from '@preact/signals';
 import { renderToString } from 'preact-render-to-string';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
-import { trackSafetyBar, trackMachineStrip } from '../src/wizard/safetyBarOffset.ts';
+import { clearStripOffset, trackMachineStrip } from '../src/wizard/safetyBarOffset.ts';
 import { AppShell } from '../src/workspace/AppShell.ts';
 import { accountState, CHECKING } from '../src/live/account.ts';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';
@@ -68,12 +68,11 @@ describe('AppShell with the setup wizard', () => {
 it('fits the frame below changing strip messages and restores the rounded warning offset', () => {
   const styles = new Map<string, string>();
   const root = { style: { setProperty: styles.set.bind(styles) } } as unknown as HTMLElement;
-  const bar = { getBoundingClientRect: () => ({ bottom: 28.3 }) };
   const lines: { getBoundingClientRect: () => { bottom: number } }[] = [];
   const strip = { getBoundingClientRect: () => ({ bottom: 142.2 }), querySelectorAll: () => lines };
   let resize = () => {}, change = () => {};
   const unobserve = vi.fn(), disconnect = vi.fn();
-  vi.stubGlobal('document', { querySelector: (selector: string) => selector.includes('safety-bar') ? bar : strip });
+  vi.stubGlobal('document', { querySelector: () => strip });
   vi.stubGlobal('ResizeObserver', class {
     constructor(fn: () => void) { resize = fn; }
     observe = vi.fn();
@@ -87,7 +86,6 @@ it('fits the frame below changing strip messages and restores the rounded warnin
   try {
     trackMachineStrip(root);
     expect(styles.get('--wizard-top')).toBe('143px');
-    expect(styles.get('--wizard-scrim-top')).toBe('28px');
     let bottom = 183;
     lines.push({ getBoundingClientRect: () => ({ bottom }) });
     change();
@@ -99,11 +97,11 @@ it('fits the frame below changing strip messages and restores the rounded warnin
     change();
     expect(unobserve).toHaveBeenCalledWith(removed);
     expect(styles.get('--wizard-top')).toBe('143px');
-    trackSafetyBar(root);
+    clearStripOffset(root);
     expect(disconnect).toHaveBeenCalledOnce();
-    expect(styles.get('--wizard-top')).toBe('28px');
+    expect(styles.get('--wizard-top')).toBe('0px');
   } finally {
-    trackSafetyBar(null);
+    clearStripOffset(null);
     vi.unstubAllGlobals();
   }
 });

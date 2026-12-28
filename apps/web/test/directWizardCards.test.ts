@@ -2,11 +2,11 @@ import { h } from 'preact';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CoolantQuestion } from '../src/wizard/CoolantQuestion.tsx';
 import { PickCard } from '../src/wizard/PickCard.tsx';
-import { trackSafetyBar } from '../src/wizard/safetyBarOffset.ts';
+import { trackMachineStrip } from '../src/wizard/safetyBarOffset.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
 
 afterEach(() => {
-  trackSafetyBar(null);
+  trackMachineStrip(null);
   vi.unstubAllGlobals();
 });
 
@@ -39,30 +39,31 @@ it('keeps the pick description and optional field inside the same label', () => 
   expect(one(card, byAttr('type', 'text'))).toBeDefined();
 });
 
-it('follows the warning when it wraps and disconnects on replacement and unmount', () => {
+it('follows the machine strip when it wraps and disconnects on replacement and unmount', () => {
   let bottom = 54.6;
-  const bar = { getBoundingClientRect: () => ({ bottom }) };
+  const bar = { querySelectorAll: () => [], getBoundingClientRect: () => ({ bottom }) };
   const setProperty = vi.fn(), observe = vi.fn(), disconnect = vi.fn();
   const frame = { style: { setProperty } } as unknown as HTMLElement;
   let resize = () => {};
-  vi.stubGlobal('document', { querySelector: (selector: string) => selector === '[data-region="safety-bar"]' ? bar : null });
+  vi.stubGlobal('document', { querySelector: (selector: string) => selector === '[data-region="machine-strip"]' ? bar : null });
+  vi.stubGlobal('MutationObserver', function Messages() { return { observe: vi.fn(), disconnect: vi.fn() }; });
   vi.stubGlobal('ResizeObserver', class {
     constructor(fn: () => void) { resize = fn; }
     observe = observe;
     disconnect = disconnect;
   });
-  trackSafetyBar(frame);
+  trackMachineStrip(frame);
   expect(observe).toHaveBeenCalledWith(bar);
   expect(setProperty).toHaveBeenLastCalledWith('--wizard-top', '55px');
   bottom = 90;
   resize();
   expect(setProperty).toHaveBeenLastCalledWith('--wizard-top', '90px');
-  trackSafetyBar(frame);
+  trackMachineStrip(frame);
   expect(disconnect).toHaveBeenCalledOnce();
-  trackSafetyBar(null);
+  trackMachineStrip(null);
   expect(disconnect).toHaveBeenCalledTimes(2);
   vi.stubGlobal('ResizeObserver', undefined);
   bottom = -3;
-  trackSafetyBar(frame);
+  trackMachineStrip(frame);
   expect(setProperty).toHaveBeenLastCalledWith('--wizard-top', '0px');
 });

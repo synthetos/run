@@ -84,9 +84,27 @@ describe('compareArtifacts', () => {
     expect(rules([...PROD, serial], [...TEST, chooser])).toEqual(['test-web-serial assets/serial/web-serial-chooser.js']);
   });
 
-  it('refuses two files with one logical name (name-collision)', () => {
-    const prod = [...PROD, file('assets/workspace-ZZZZZZZZ.js', 'other')];
-    expect(rules(prod, TEST)).toContain('name-collision assets/workspace-ZZZZZZZZ.js');
+  it('reports production then test name collisions before file differences', () => {
+    const prod = [...PROD, file('assets/workspace-ZZZZZZZZ.js', 'other'), file('extra.txt', 'only in production')];
+    const test = [...TEST, file('assets/workspace-YYYYYYYY.js', 'other')];
+    expect(rules(prod, test)).toEqual([
+      'name-collision assets/workspace-ZZZZZZZZ.js',
+      'name-collision assets/workspace-YYYYYYYY.js',
+      'file-set extra.txt',
+    ]);
+  });
+
+  it('reports a production testkit marker before a missing test seam marker', () => {
+    const marked = file('index.html', TESTKIT_MARKER);
+    const prod = PROD.map(f => f.path === marked.path ? marked : f);
+    const test = TEST.map(f => {
+      if (f.path === marked.path) return marked;
+      return f.path.includes('machine-transport-') ? file(f.path, 'export const t = 1;') : f;
+    });
+    expect(rules(prod, test)).toEqual([
+      'production-testkit index.html',
+      'test-seam-not-testkit assets/machine-transport-Test0001.js',
+    ]);
   });
 
   it('refuses a test build that swapped nothing (seam-unchanged)', () => {
