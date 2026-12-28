@@ -10,7 +10,7 @@ const text = 'G21 G90 G17\n' + 'G1 X10 Y5 F800\nG1 X0 Y0\n'.repeat(50_000);
 let startMs: number;
 let resumeMs: number;
 
-
+// The 100 ms limit applies to each slice, not the total drain time over 100,001 lines.
 beforeAll(async () => {
   const s = await ready();
   const { t } = tx(withJob({ ...s, base: 'PREAMBLE' }, { phase: 'checking', source: { text, c22: false } }));
@@ -39,7 +39,7 @@ beforeAll(async () => {
   resumeMs = Math.max(resumeMs, checkTasks(paused.t).drain());
   expect(paused.t.s.job?.phase).toBe('running');
   expect(paused.fx).toContainEqual({ kind: 'decision', intent: 'resume', decision: { allowed: true } });
-});
+}, 60_000);
 
 it('Start recheck leaves room for Pause under 100 ms (1M previously measured 5019 ms)', () => {
   expect(startMs).toBeLessThan(100);
