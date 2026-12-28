@@ -7,7 +7,9 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { connect as connectBoard } from './boardSetup.ts';
+import { machineWorker, request } from './machineWorker.ts';
+import { PORT, connect, open, phase, session, start, zigzag } from './jobFlow.ts';
 
 const STOP = '[data-region="machine-strip"] [data-action="stop-job"]';
 const PAUSE = '[data-region="machine-strip"] [data-safety="W2"]';
@@ -78,3 +80,100 @@ test('while a job runs with the spindle on, Pause and Stop job are whole and unc
   await expect(page.locator('[data-region="machine-strip"] [data-readout="Spindle"]')).toHaveAttribute('title', /rpm/);
   expect((await session(worker)).job?.phase).toBe('running');
 });
+
+const readOnly = { build: { fb: 450.9, fv: 0.97, hv: 8, layout: 10002 } };
+
+async function orphaned(page: Page, locked: boolean): Promise<void> {
+  const worker = await machineWorker(page);
+  await worker.evaluate(next => {
+    type Feed = (bytes: Uint8Array) => void;
+    type Port = { endpoint: { onHostData(listener: Feed): () => void; hostWrite: Feed } };
+    const ports: Port[] = [];
+    ports.push = port => {
+      const endpoint = port.endpoint;
+      const subscribe = endpoint.onHostData.bind(endpoint);
+      endpoint.onHostData = receive => {
+        const send = endpoint.hostWrite.bind(endpoint);
+        endpoint.hostWrite = bytes => {
+          // The simulated board reports motion just before the last probe answer.
+          if (new TextDecoder().decode(bytes).includes('spph')) receive(new TextEncoder().encode('{"sr":{"vel":12}}\n'));
+          send(bytes);
+        };
+        return subscribe(receive);
+      };
+      ports[ports.length] = port;
+      return ports.length;
+    };
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[]; next: unknown } }).__RUN_FAKE_SERIAL__ = { ports, next };
+  }, locked ? readOnly : null);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect(page.locator('[data-strip="state"]')).toHaveText("Moves this page didn't send");
+  if (locked) await expect.poll(async () => (await session(worker)).overlays).toContain('READ_ONLY');
+}
+
+const longName = 'NorthwesternWorkshop PrecisionFabricator';
+async function prepare(page: Page, scenario: string): Promise<void> {
+  const locked = scenario.startsWith('locked');
+  const state = scenario.replace(/^locked-/, '');
+  if (state === 'orphan') return orphaned(page, locked);
+  if (state === 'long') {
+    const content = { id: 'm-1', name: longName, templateId: 'custom', drive: 'any', travel: { x: 300, y: 300, z: 80 }, spindle: '', createdAt: '2026-11-18T00:00:00.000Z' };
+    await page.addInitScript(machine => {
+      localStorage.setItem('run.ws.machines', JSON.stringify({ v: 1, value: [machine] }));
+      localStorage.setItem('run.ws.machine-selected', JSON.stringify({ v: 1, value: machine.id }));
+    }, content);
+  }
+  const worker = state === 'running' ? await connect(page) : await connectBoard(page, locked
+    ? readOnly
+    : { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+  if (state === 'running') {
+    await open(page, zigzag(300, [], ['M3 S16000', 'M8']));
+    await start(page);
+    await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
+    await expect(page.locator('[data-strip="state"]')).toHaveText('Moving');
+    await page.locator('[data-region="rail"] [data-view="board"]').click();
+  }
+  if (locked) await expect(page.locator('.statebar .meta-text')).toHaveText('Firmware 450.90 → 450.06');
+  if (state === 'long') await expect(page.locator('.statebar .name-parts')).toContainText(longName);
+  if (state === 'lost' || state === 'fault') {
+    await worker.evaluate(mode => {
+      const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: {
+        ports: { endpoint: { device: { resetBoard(): void }; disconnect(reason: string): void } }[];
+      } }).__RUN_FAKE_SERIAL__;
+      const endpoint = registry.ports.at(-1)?.endpoint;
+      if (mode === 'lost') endpoint?.disconnect('USB pulled');
+      if (mode === 'fault') endpoint?.device.resetBoard();
+    }, state);
+    const title = state === 'lost' ? 'Connection lost' : 'Fault';
+    await expect(page.locator('[data-strip="state"]')).toHaveText(title);
+  }
+  await page.evaluate(() => document.fonts.ready);
+}
+
+const phones = [[320, 568], [320, 640], [340, 640], [360, 640], [375, 667], [390, 844]] as const;
+
+for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'running', 'locked-long', 'locked-orphan', 'locked-lost', 'locked-fault']) {
+  test(`Pause and Stop job fit on short phones with the machine state ${state}`, async ({ page }) => {
+    await prepare(page, state);
+    for (const [width, height] of phones) {
+      const viewport = { width, height };
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => document.fonts.ready);
+      const strip = await page.locator('.statebar').boundingBox();
+      const title = await page.locator('.statebar .state-title').boundingBox();
+      expect(title?.width, JSON.stringify({ title, strip, viewport })).toBeGreaterThanOrEqual(150);
+      for (const selector of [PAUSE, STOP]) {
+        const { box, uncovered } = await measure(page, selector);
+        const spare = height - box.y - box.height;
+        const detail = `${selector} ${JSON.stringify({ box, strip, viewport, spare })}`;
+        if (selector === STOP) expect(spare, detail).toBeGreaterThanOrEqual(16);
+        expect(box.y, detail).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, detail).toBeLessThanOrEqual(height);
+        expect(box.height, detail).toBe(44);
+        expect(box.x, detail).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, detail).toBeLessThanOrEqual(width);
+        expect(uncovered, detail).toBe(true);
+      }
+    }
+  });
+}
