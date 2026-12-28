@@ -92,9 +92,14 @@ describe('InputsTab', () => {
     expect(all(el, byAttr('data-action', 'toggle-edit'))).toEqual([]);
   });
 
-  it('a pending change shows its consequence under the homing summary', () => {
+  it('a pending change shows its consequence only beside the affected axis', () => {
     setDraft('xsx', 0);
-    expect(text(one(homing(), byAttr('data-region', 'input-consequences')))).toContain('X max switch is no longer a limit. Only soft limits stop X at the far end.');
+    const rows = all(homing(), byAttr('data-region', 'homing-row'));
+    expect(rows).toHaveLength(4);
+    const affected = rows.filter(row => all(row, byAttr('data-region', 'input-consequences')).length);
+    expect(affected).toHaveLength(1);
+    expect(one(affected[0]!, byAttr('data-axis-link')).props['data-axis-link']).toBe('x');
+    expect(text(affected[0]!)).toContain('X max switch is no longer a limit. Only soft limits stop X at the far end.');
     expect(one(render(), byAttr('data-setting-control', 'xsx')).props['data-pending']).toBe('true');
   });
 
