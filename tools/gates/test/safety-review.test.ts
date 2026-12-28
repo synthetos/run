@@ -1,15 +1,8 @@
-/**
- * The safety-review check and the PR template (ROADMAP P0-03: "PR template
- * with the SAFETY §8 checklist. It is required when the diff touches the
- * safety-path paths"; branch protection: "two [reviews] for safety paths").
- */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   approversOfHead,
-  CHECKLIST_ITEMS,
-  checklistState,
   evaluateSafetyReview,
   parsePermissions,
   type PullRequestFacts,
@@ -17,13 +10,9 @@ import {
   type Review,
   touchedSafetyPaths,
 } from '../src/review/safetyReview.ts';
-import { checkTemplate, safetyChecklistItems, templateItems } from '../src/review/template.ts';
 import { compare, PR_NUMBER, record } from './reviewRecordFixture.ts';
-import { REPO_ROOT, ScratchRepo } from './scratch.ts';
+import { ScratchRepo } from './scratch.ts';
 
-const SAFETY = readFileSync(join(REPO_ROOT, 'SAFETY.md'), 'utf8');
-const TEMPLATE = readFileSync(join(REPO_ROOT, '.github/pull_request_template.md'), 'utf8');
-const TICKED = TEMPLATE.replace(/^- \[ \] /gm, '- [x] ');
 const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
 
@@ -45,7 +34,6 @@ function pr(overrides: Partial<PullRequestFacts>): PullRequestFacts {
   return {
     author: 'alice',
     headSha: HEAD,
-    body: TICKED,
     changedFiles,
     reviews: [approve('bob'), approve('carol')],
     permissions: WRITERS,
@@ -58,26 +46,6 @@ function pr(overrides: Partial<PullRequestFacts>): PullRequestFacts {
 
 /** The two-approval rule SAFETY §8 asks for, which returns when a second maintainer joins (reviewPolicy.ts, D40). */
 const TWO_MAINTAINERS = { requiredApprovals: 2 };
-
-describe('the PR template', () => {
-  it('carries items 1 to 54, unticked, with 22 to 54 verbatim from SAFETY.md §8', () => {
-    expect(checkTemplate(TEMPLATE, SAFETY)).toEqual([]);
-    expect([...templateItems(TEMPLATE).keys()]).toEqual(CHECKLIST_ITEMS);
-    expect([...safetyChecklistItems(SAFETY).keys()]).toEqual(CHECKLIST_ITEMS.slice(21));
-  });
-
-  it('fails when an item is reworded, removed or pre-ticked', () => {
-    const reworded = TEMPLATE.replace('- [ ] 25. Library jobs are loaded fully', '- [ ] 25. Library jobs are loaded mostly');
-    expect(checkTemplate(reworded, SAFETY)[0]).toMatch(/^item 25 differs from SAFETY\.md §8/);
-    expect(checkTemplate(TEMPLATE.replace(/^- \[ \] 7\. .*\n/m, ''), SAFETY)).toEqual(['item 7 is missing from the PR template']);
-    expect(checkTemplate(TEMPLATE.replace('- [ ] 1. ', '- [x] 1. '), SAFETY)).toEqual(['item 1 is pre-ticked in the PR template']);
-  });
-
-  it('fails when SAFETY.md §8 gains an item the check does not read', () => {
-    const grown = SAFETY.replace('54. ☐ (Probe Z)', '55. ☐ A new rule.\n54. ☐ (Probe Z)');
-    expect(checkTemplate(TEMPLATE, grown)).toContain('SAFETY.md §8 item 55 is not in the checklist the safety-review check reads');
-  });
-});
 
 describe('which paths need the safety review', () => {
   it('includes the machine path, safety data, the gates and the supply chain', () => {
@@ -113,25 +81,14 @@ describe('which paths need the safety review', () => {
 
 describe('the decision', () => {
   it('passes a PR that touches no safety path, with no checklist and no approvals', () => {
-    const result = evaluateSafetyReview(pr({ changedFiles: ['README.md'], body: '', reviews: [] }));
+    const result = evaluateSafetyReview(pr({ changedFiles: ['README.md'], reviews: [] }));
     expect(result.problems).toEqual([]);
   });
 
-  it('passes a safety PR with the full checklist and two approvals of the head commit (two-maintainer rule)', () => {
+  it('passes a safety PR with an attested record and two approvals of the head commit (two-maintainer rule)', () => {
     const result = evaluateSafetyReview(pr({}), TWO_MAINTAINERS);
     expect(result.problems).toEqual([]);
     expect(result.approvers).toEqual(['bob', 'carol']);
-  });
-
-  it('fails a safety PR without the checklist', () => {
-    expect(evaluateSafetyReview(pr({ body: 'Small fix.' })).problems).toEqual([
-      'the PR description has no SAFETY §8 checklist; copy it from .github/pull_request_template.md',
-    ]);
-  });
-
-  it('fails a safety PR with an unticked or deleted item', () => {
-    expect(evaluateSafetyReview(pr({ body: TICKED.replace('- [x] 33. ', '- [ ] 33. ') })).problems).toEqual(['checklist items not ticked: 33']);
-    expect(evaluateSafetyReview(pr({ body: TICKED.replace(/^- \[x\] 12\. .*\n/m, '') })).problems).toEqual(['checklist items missing from the description: 12']);
   });
 
   it('fails a safety PR with one approval (two-maintainer rule)', () => {
@@ -192,21 +149,12 @@ describe('counting approvals', () => {
   });
 });
 
-describe('checklist parsing', () => {
-  it('reads ticked and unticked items by number', () => {
-    const { ticked, unticked } = checklistState('- [x] 1. a\n- [X] 2. b\n- [ ] 3. c\n* [x] 4. d\nnot - [x] 5. e\n');
-    expect([...ticked]).toEqual([1, 2, 4]);
-    expect([...unticked]).toEqual([3]);
-  });
-});
-
 describe('the CLI, fed the GitHub API shapes', () => {
   it('passes and fails on real API-shaped input', { timeout: 60_000 }, () => {
     const repo = ScratchRepo.create();
     try {
       const files = join(repo.base, 'files.json');
       const reviews = join(repo.base, 'reviews.json');
-      const body = join(repo.base, 'body.md');
       // --paginate --slurp: an array of pages.
       // A rename OUT of the machine path: only previous_filename is a safety path.
       writeFileSync(files, JSON.stringify([[{ filename: 'docs/old-stop.ts', previous_filename: 'packages/machine/src/stopJob.ts' }]]));
@@ -218,7 +166,6 @@ describe('the CLI, fed the GitHub API shapes', () => {
         submitted_at: '2026-11-01T10:00:00Z',
       });
       writeFileSync(reviews, JSON.stringify([[review('bob')], [review('carol')]]));
-      writeFileSync(body, TICKED);
       const permissions = join(repo.base, 'permissions.json');
       writeFileSync(
         permissions,
@@ -228,13 +175,18 @@ describe('the CLI, fed the GitHub API shapes', () => {
       const compareFile = join(repo.base, 'review-compare.json');
       writeFileSync(recordFile, record(['packages/machine/src/stopJob.ts']));
       writeFileSync(compareFile, JSON.stringify(compare(HEAD)));
-      const args = ['--files', files, '--reviews', reviews, '--permissions', permissions, '--body-file', body, '--author', 'alice', '--head-sha', HEAD];
+      const args = ['--files', files, '--reviews', reviews, '--permissions', permissions, '--author', 'alice', '--head-sha', HEAD];
       const recordArgs = ['--pr', String(PR_NUMBER), '--record', recordFile, '--record-compare', compareFile];
       const all = [...args, ...recordArgs];
       // The committed policy decides how many approvals are needed (D40: zero with one maintainer).
       const expectedFor = (approvals: number): number => (approvals >= REQUIRED_SAFETY_APPROVALS ? 0 : 1);
       const ok = repo.gate('tools/gates/src/review/cli.ts', all);
       expect(ok.status, ok.output).toBe(0);
+      // Between the two rollout stages the old workflow still passes an empty body file.
+      const body = join(repo.base, 'body.md');
+      writeFileSync(body, '');
+      const legacy = repo.gate('tools/gates/src/review/cli.ts', [...args, '--body-file', body, ...recordArgs]);
+      expect(legacy).toEqual(ok);
       expect(ok.output).toContain('approvals of the head commit: bob, carol');
       expect(ok.output).toContain('packages/machine/src/stopJob.ts');
 

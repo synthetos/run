@@ -38,7 +38,7 @@ const STATIC = [
   "        run: pnpm deps",
   "      - name: Licences",
   "        run: pnpm licence",
-  "      - name: CI policy (workflows, CODEOWNERS, PR template)",
+  "      - name: CI policy (workflows, CODEOWNERS, bindings)",
   "        run: pnpm ci-policy",
 ];
 

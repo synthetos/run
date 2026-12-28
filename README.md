@@ -66,7 +66,7 @@ corepack pnpm --dir apps/web build
    reproducible builds, bundle scans and browser tests.
 2. Under the [single-maintainer policy](docs/ops/branch-protection.md),
    GitHub requires zero PR approvals. Changes to [safety paths](tools/gates/src/shared/safetyPaths.ts)
-   still require independent review. Complete the PR checklist and commit
+   still require independent review. Complete the SAFETY §8 checklist and commit
    the [review record](docs/safety/reviews/README.md) as the only change
    after the reviewed commit. The owner merges these PRs.
 3. On a push to `main`, CI attests the build. When `RUN_DEPLOY_ENABLED`

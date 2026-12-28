@@ -7,8 +7,8 @@
  * or any code that moves data between `cloud` and the machine path", and a
  * second reviewer signs the "Safety review" approval.
  *
- * A PR touching any of these paths must carry the completed checklist from
- * `.github/pull_request_template.md` and a recorded independent review, plus
+ * A PR touching any of these paths must record an independent review
+ * confirming completion of the SAFETY §8 checklist, plus
  * the approvals tools/gates/src/review/reviewPolicy.ts requires (D40: none
  * while there is a single maintainer, two once a second one joins).
  * The list is deliberately broad: a false positive costs a checklist, a

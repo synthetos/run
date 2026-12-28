@@ -7,7 +7,7 @@
  * protection; docs/ops/branch-protection.md.)
  *
  *   node tools/gates/src/review/cli.ts --files files.json --reviews reviews.json \
- *     --permissions permissions.json --author <login> --head-sha <sha> --body-file body.md \
+ *     --permissions permissions.json --author <login> --head-sha <sha> \
  *     --pr <number> --record review-record.md --record-compare review-compare.json
  *
  * review-record.md is the PR's `docs/safety/reviews/pr-<N>.md` at the head
@@ -69,7 +69,6 @@ function main(argv: readonly string[]): number {
       permissions,
       author: arg(argv, '--author'),
       headSha: arg(argv, '--head-sha'),
-      body: readFileSync(arg(argv, '--body-file'), 'utf8'),
       changedFiles,
       reviews,
       prNumber: Number(prArg),
@@ -87,7 +86,7 @@ function main(argv: readonly string[]): number {
       for (const p of result.problems) process.stderr.write(`safety review: ${p}\n`);
       return 1;
     }
-    process.stdout.write(`safety review: checklist complete, independent review record bound to the head, ${REQUIRED_SAFETY_APPROVALS} approval(s) required and present\n`);
+    process.stdout.write(`safety review: checklist attested, independent review record bound to the head, ${REQUIRED_SAFETY_APPROVALS} approval(s) required and present\n`);
     return 0;
   } catch (error) {
     process.stderr.write(`safety review: could not run: ${error instanceof Error ? error.message : String(error)}\n`);

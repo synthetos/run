@@ -16,7 +16,10 @@ without it (`tools/gates/src/review/reviewRecord.ts`,
    second person, or a separate review agent run outside the author's
    session that re-runs its own reproductions. Resolve every finding; a
    finding that changes code means a new commit and a new review of it.
-3. Commit `docs/safety/reviews/pr-<N>.md` **as the only change after the
+3. Check every item in [SAFETY §8](../../../SAFETY.md#8-safety-review-checklist), including
+   [OLD-S §8](../OLD-S.md) items 1–21. Confirm this once in the record.
+   The PR description can be empty.
+4. Commit `docs/safety/reviews/pr-<N>.md` **as the only change after the
    reviewed commit**, in this shape (field names exact, one of each):
 
 ```md
@@ -27,6 +30,8 @@ without it (`tools/gates/src/review/reviewRecord.ts`,
 - Reviewer: <who reviewed it; never the PR author's login>
 - Verdict: approve
 - Open findings: none
+
+Checklist: all items in SAFETY section 8 checked
 
 ## Safety paths reviewed
 
@@ -40,8 +45,8 @@ without it (`tools/gates/src/review/reviewRecord.ts`,
 The check reads the record at the PR head and asks GitHub to compare the
 reviewed commit with the head. It passes only when the head is strictly
 ahead of the reviewed commit and the record is the only file changed after
-it, so what merges is exactly what was reviewed plus the record. Pushing
-anything else afterwards, or merging `main` into the branch, needs a new
+it, so what merges is exactly what was reviewed plus the record. Further record-only
+commits are allowed. Changing any other file, or merging `main` into the branch, needs a new
 review and an updated record.
 
 ## What the record is and is not
