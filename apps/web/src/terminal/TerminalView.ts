@@ -163,8 +163,8 @@ function suggestions({ choices, pick, text, setText, setChoices }: TerminalState
 
 function commandForm(
   { search, choices, pick, isConnected, text, setSearch, setText, setChoices }: TerminalState,
-  { submit, onPaste }: ReturnType<typeof terminalCommands>,
-  { onKey, searchHit }: ReturnType<typeof terminalKeys>,
+  { onPaste }: ReturnType<typeof terminalCommands>,
+  { onKey, searchHit, submit }: ReturnType<typeof terminalKeys>,
   preview: string | null,
 ) {
   return h(
@@ -173,7 +173,8 @@ function commandForm(
       class: 'cl-form',
       onSubmit: (e: Event) => {
         e.preventDefault();
-        submit();
+        const field = (e.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>('#terminal-input');
+        if (field) submit(field.value);
       },
     },
     h('label', { class: 'sr-only', for: 'terminal-input' }, 'Command: G-code, a setting name, ? or JSON'),
