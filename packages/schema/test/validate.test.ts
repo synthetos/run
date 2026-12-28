@@ -139,6 +139,29 @@ describe('per-key checks', () => {
   });
 });
 
+it('explains the missing travel end, unsupported rules and each firmware limit exactly', () => {
+  const unknown = { ...EN, dialectId: 'g2core' } as unknown as typeof EN;
+  const cases = [
+    [validate({ ytn: 0 }, EN), 'crossFieldUnknown', 'Y travel cannot be checked: "ytm" is neither in the draft nor read from the board'],
+    [validate({ xtm: 300 }, unknown, { base: BOARD }), 'travelSemanticsUnknown', 'X travel cannot be checked: the soft-limit rules of g2core are not transcribed'],
+    [validate({ xtm: 150 }, EN, { base: { xtn: -1_000_000 } }), 'travelEndDisabled', 'X travel minimum (-1000000) is at or below -1000000: the firmware does not test that end, so soft limits would not hold it'],
+    [validate({ xtm: 0.000001 }, EN, { base: BOARD }), 'travelFirmwareEqual', 'X travel 0..0.000001 is one value to the firmware (float32 ends within 0.000009999999747378752): it would skip soft limits on X entirely'],
+    [validate({ xtm: 0.0001 }, EN, { base: BOARD }), 'travelTooNarrow', 'X travel 0..0.0001 must span at least 0.01, so the read-back can confirm the firmware sees a range'],
+  ] as const;
+  for (const [issues, code, message] of cases) expect(issues, code).toMatchObject([{ code, message }]);
+});
+
+it('names the switch, homing, rotary probe and declared contact type in each warning', () => {
+  const cases = [
+    [validate({ xsn: 1 }, EN, { base: { ...BOARD, asx: NaN } }), 'switchesIncomplete', 'all 8 switch modes must be known when any is changed; "asx" is neither in the draft nor read from the board'],
+    [validate({ xsx: 1 }, EN, { base: BOARD }), 'multipleHomingSwitches', 'X has a homing switch on both ends; homing refuses that axis (EN cycle_homing.c:265, status 246)'],
+    [validate({ asn: 4 }, EN, { base: BOARD }), 'probeOnRotary', 'the probe input cannot be on the A axis (EN switch.c:303-306, status 254)'],
+    [validate({ st: 0 }, EN, { declaredSwitchType: 'NC' }), 'switchTypeMismatch', 'the machine declares NC switches, so the switch type must be 1 (normally closed)'],
+    [validate({ st: 1 }, EN, { declaredSwitchType: 'NO' }), 'switchTypeMismatch', 'the machine declares NO switches, so the switch type must be 0 (normally open)'],
+  ] as const;
+  for (const [issues, code, message] of cases) expect(issues, message).toMatchObject([{ code, message }]);
+});
+
 describe('travel: tn < tm', () => {
   it('refuses a minimum at or above the maximum, on the keys the draft sets', () => {
     expect(codes(validate({ xtn: 10, xtm: 5 }, EN))).toEqual([

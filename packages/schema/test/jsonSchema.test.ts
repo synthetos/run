@@ -8,6 +8,22 @@ import type { Schema } from '../src/index.ts';
 
 const v = (schema: Schema, value: unknown) => validateSchema(schema, value).map((e) => `${e.path}: ${e.message}`);
 
+it('matches a single astral character as one Unicode code point', () => {
+  expect(v({ pattern: '^.$' }, '🙂')).toEqual([]);
+});
+
+it('rejects an identity escape that is invalid in a Unicode pattern', () => {
+  expect(() => validateSchema({ pattern: '\\q' }, 'q')).toThrow(SyntaxError);
+});
+
+it('reports numeric and string constraints at the nested values', () => {
+  const schema = { properties: { rows: { items: { properties: { count: { minimum: 1 }, label: { minLength: 2 } } } } } };
+  expect(v(schema, { rows: [{ count: 0, label: 'a' }] })).toEqual([
+    '/rows/0/count: below minimum 1',
+    '/rows/0/label: shorter than 2',
+  ]);
+});
+
 describe('validateSchema', () => {
   it('throws on a keyword it does not implement, instead of ignoring it', () => {
     expect(() => validateSchema({ oneOf: [{ type: 'string' }] }, 'x')).toThrow(/unsupported keyword "oneOf"/);
