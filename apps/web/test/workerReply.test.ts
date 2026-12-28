@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RPC_VERSION } from '../src/machine-worker/rpc.ts';
 
-const handle = vi.hoisted(() => vi.fn());
+const { handle, Lock } = vi.hoisted(() => ({ handle: vi.fn(), Lock: vi.fn() }));
 vi.mock('../src/machine-worker/hostCore.ts', () => ({
   realClock: vi.fn(), workerPlatform: vi.fn(), MachineWorkerCore: class { handle = handle; },
 }));
-vi.mock('../src/machine-worker/machineLock.ts', () => ({ MachineLock: class {} }));
-vi.mock('../src/machine-worker/stopService.ts', () => ({ MachineStopService: class {} }));
+vi.mock('../src/machine-worker/machineLock.ts', () => ({ MachineLock: Lock }));
+vi.mock('../src/machine-worker/stopService.ts', () => ({ MachineStopService: Lock }));
 vi.mock('../src/machine-worker/transport.ts', () => ({ createTransportSource: vi.fn() }));
 vi.mock('../src/machine-worker/stopChannel.ts', () => ({ browserLocks: vi.fn(), openStopChannel: vi.fn() }));
 

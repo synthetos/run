@@ -1,4 +1,5 @@
 /** The open updater's dedicated worker. Its role is fixed by this build entry. */
+import { sendReply } from './reply.ts';
 import { releaseSource } from './releaseSource.ts';
 import { MachineLock } from './machineLock.ts';
 import { browserLocks } from './stopChannel.ts';
@@ -13,8 +14,5 @@ host.flashListener = () => lock.sync();
 (globalThis as unknown as { addEventListener(type: 'message', listener: (event: MessageEvent) => void): void }).addEventListener('message', event => {
   const reply = event.ports[0];
   if (reply === undefined) return;
-  void host.handle(event.data, reply).then(answer => {
-    reply.postMessage(answer);
-    if (!(answer.ok && answer.kind === 'subscribe')) reply.close();
-  });
+  sendReply(host.handle(event.data, reply), reply, event.data);
 });
