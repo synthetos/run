@@ -322,6 +322,10 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .file-row .note-input:focus { border-color: var(--blue); background: var(--sheet); outline: none; }
 .file-row select { height: 28px; border: 1px solid var(--muted); border-radius: 3px; background: var(--sheet); font-size: 12px; color: var(--ink); padding: 0 4px; width: 100%; }
 .file-row .row-actions { display: flex; gap: 4px; }
+@media (max-width: 650px) {
+  .file-row { grid-template-columns: 24px minmax(0, 1fr); row-gap: 8px; }
+  .file-row .row-actions, .file-row .file-edit { grid-column: 1 / -1; margin-top: 0; }
+}
 .file-row[data-role="gcode"] .file-icon { color: var(--blue); }
 
 .image-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 8px; }
