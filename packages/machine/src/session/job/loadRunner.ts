@@ -1,8 +1,8 @@
 import type { SessionClock } from '../sessionExecutor.ts';
-import type { SessionState } from '../types.ts';
+import type { SessionState, LoadFinished } from '../types.ts';
 import { startNeedsSteps } from '../jobModes.ts';
 import { prepare } from './prepare.ts';
-import type { LoadFinished, LoadTicket } from './loadTicket.ts';
+import type { LoadTicket } from './loadTicket.ts';
 
 export function ownsCheck(s: SessionState, ticket: LoadTicket): boolean {
   return ticket.purpose === 'load' && s.epoch === ticket.epoch && s.job?.phase === 'loading'

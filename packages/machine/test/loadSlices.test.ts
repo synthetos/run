@@ -3,7 +3,8 @@ import { ready, tx, withJob } from './jobLayerHarness.ts';
 import { complete } from '../src/session/steps.ts';
 import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { LoadRunner, checkFile } from '../src/session/job/loadRunner.ts';
-import type { LoadFinished, LoadTicket } from '../src/session/job/loadTicket.ts';
+import type { LoadFinished } from '../src/session/types.ts';
+import type { LoadTicket } from '../src/session/job/loadTicket.ts';
 import { onLoadJob, onJobPrepAnswer } from '../src/session/job/load.ts';
 
 async function pending(lines = 12) {

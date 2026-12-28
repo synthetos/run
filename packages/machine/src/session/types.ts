@@ -1,4 +1,4 @@
-import type { LoadSource, LoadFinished } from './job/loadTicket.ts';
+import type { LoadSource, LoadResult } from './job/loadTicket.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -564,13 +564,10 @@ export interface JobReportSummary {
   readonly travel?: TravelCheck;
 }
 
+export type LoadFinished = LoadResult<Pick<JobState, 'lines' | 'secondsFrom' | 'startModes'> & { report: NonNullable<JobState['report']> }>;
+
 export interface JobState extends LoadSource {
   readonly phase: JobPhase;
-  /**
-   * The file text and the C22 answer, kept for the job's life: Start sanitises it again with the board's current
-   * values (independent review 2026-11-03, R3). Never posted to the page (the snapshot carries a summary).
-   */
-  readonly source: { readonly text: string; readonly c22: boolean };
   /** The sanitised lines, frozen (SAFETY §4.7 single source of truth). Empty until sanitised. */
   readonly lines: readonly SentLine[];
   /** Modelled seconds still to run from each line to the end (suffix sums), for the remaining-time estimate. */

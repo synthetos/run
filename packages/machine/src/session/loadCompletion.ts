@@ -4,9 +4,8 @@ import { abandonLoad, checkedText } from './job/load.ts';
 import { ownsCheck } from './job/loadRunner.ts';
 import { JOB_PREP_TOKENS } from './job/limits.ts';
 import { sessionSettings } from './settingWrite.ts';
-import type { LoadFinished } from './job/loadTicket.ts';
 import { patchJob, jobEvent } from './jobState.ts';
-import type { SessionConfig, SessionState, SessionEvent, Transition } from './types.ts';
+import type { LoadFinished, SessionConfig, SessionState, SessionEvent, Transition } from './types.ts';
 
 function completeLoad(config: SessionConfig, state: SessionState, event: LoadFinished): Transition {
   if (!ownsCheck(state, event.ticket)) return { state, effects: [] };

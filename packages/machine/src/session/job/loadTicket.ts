@@ -1,7 +1,10 @@
-import type { JobState } from '../types.ts';
-
 /** Each new load has its own source, even after unload resets the numeric job id. */
 export interface LoadSource {
+  /**
+   * The file text and the C22 answer, kept for the job's life: Start sanitises it again with the board's current
+   * values (independent review 2026-11-03, R3). Never posted to the page (the snapshot carries a summary).
+   */
+  readonly source: { readonly text: string; readonly c22: boolean };
   readonly id: number;
   readonly name: string;
   /** FNV-1a of the file text, hex: the page checks it is the file it previewed. */
@@ -14,12 +17,12 @@ export interface LoadSource {
 export interface LoadTicket {
   readonly purpose: 'load';
   readonly epoch: number;
-  readonly source: JobState['source'];
+  readonly source: LoadSource['source'];
 }
 
-export interface LoadFinished {
+export interface LoadResult<Plan> {
   readonly type: 'loadFinished';
   readonly at: number;
   readonly ticket: LoadTicket;
-  readonly plan: Pick<JobState, 'lines' | 'secondsFrom' | 'startModes'> & { report: NonNullable<JobState['report']> } | null;
+  readonly plan: Plan | null;
 }
