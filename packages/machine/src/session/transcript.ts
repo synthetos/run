@@ -1,3 +1,4 @@
+import { describe } from './describe.ts';
 import { EventLogTruncatedError, type EventLog } from '../eventLog.ts';
 import type { SessionClock } from './sessionOptions.ts';
 export type TranscriptExport =
@@ -18,6 +19,16 @@ export class TranscriptReader {
   constructor(clock: SessionClock, current: () => EventLog | null) {
     this.#clock = clock;
     this.#current = current;
+  }
+
+  exportTranscript(): TranscriptExport {
+    const wire = this.#current();
+    if (wire === null) return Object.freeze({ ok: false, reason: 'no port has been opened in this session' });
+    try {
+      return Object.freeze({ ok: true, jsonl: wire.toJsonl(), events: wire.count });
+    } catch (error) {
+      return Object.freeze({ ok: false, reason: describe(error) });
+    }
   }
 
   interrupt(): void {

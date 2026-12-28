@@ -15,6 +15,8 @@ it('rejects extra fields even with a valid report cursor', () => {
 
 it('passes count and cursor through the host without a full or flash export', async () => {
   const host = new MachineWorkerHost({ kind: 'fake', request: async () => null });
+  const flash = { jsonl: 'firmware', events: 1, entryJson: null };
+  const download = vi.spyOn(host.flash, 'flashTranscript').mockReturnValue(flash);
   const read = vi.spyOn(host.session.transcript, 'read')
     .mockResolvedValueOnce({ ok: true, cursor: 7, events: 400, jsonl: '' })
     .mockResolvedValueOnce({ ok: true, events: 200, jsonl: 'tail' });
@@ -25,6 +27,10 @@ it('passes count and cursor through the host without a full or flash export', as
     ...transcript, ok: true, events: 200, jsonl: 'tail',
   });
   expect(read.mock.calls).toEqual([['count'], [7]]);
+  expect(download).not.toHaveBeenCalled();
+  read.mockResolvedValueOnce({ ok: true, events: 400, jsonl: 'full' });
+  expect(await host.handle(transcript)).toEqual({ ...transcript, ok: true, events: 400, jsonl: 'full', flash });
+  expect(download).toHaveBeenCalledOnce();
 });
 
 it.each(['job', 'motion'] as const)('waits for the final %s Resume decision and forwards its refusal', async kind => {

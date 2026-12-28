@@ -1,20 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { OpenFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { background, type Spawn, type Tail } from './background.ts';
-import { gcodeFacts, type GcodeScope } from './items.ts';
-import { programInput, type Prepared } from './preparation.ts';
+import { gcodeFacts } from './items.ts';
+import type { programInput, Prepared } from './preparation.ts';
 
-interface Source {
-  file: OpenFile | null;
-  line: number | null;
-  scope: GcodeScope;
-  id: string | undefined;
-}
-
-export function useProgram(spawn: Spawn, { file, line, scope, id }: Source) {
+export function useProgram(spawn: Spawn, program: ReturnType<typeof programInput> | null) {
   const [attempt, setAttempt] = useState(0);
-  const input = useMemo(() => file && spawn ? programInput(file, line, scope, id) : null, [file, line, scope, id, spawn, attempt]);
+  const input = useMemo(() => program && spawn ? { ...program } : null, [program, spawn, attempt]);
   const [result, set] = useState<{ input: typeof input; data?: Prepared; error?: string } | null>(null);
   useEffect(() => {
     if (!input) return;
@@ -27,8 +19,8 @@ export function useProgram(spawn: Spawn, { file, line, scope, id }: Source) {
   }, [input, spawn]);
   const current = result?.input === input ? result : null;
   // Static rendering has no Worker and no live port.
-  const facts = useMemo(() => spawn ? current?.data?.facts ?? null : gcodeFacts(file, line, scope, [id]),
-    [spawn, current, file, line, scope, id]);
+  const facts = useMemo(() => spawn || !program ? current?.data?.facts ?? null : gcodeFacts(program, program.line, program.scope, [program.id]),
+    [spawn, current, program]);
   const retryFile = current?.error === undefined ? null : () => setAttempt(n => n + 1);
   return { retryFile, facts, whole: current?.data?.whole, pending: input !== null && current === null, error: current?.error };
 }

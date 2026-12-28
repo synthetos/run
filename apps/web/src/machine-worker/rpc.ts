@@ -36,8 +36,9 @@ import { parseJobCommand, type JobCommand } from './jobRpc.ts';
  */
 import { isPortSelector, type DroView, type PortSelector, type SessionSnapshot, type TransportInfo, type TransportSource } from '@synthetos/machine';
 import type { Decision } from '@synthetos/safety';
+import { parseTranscript } from './transcriptRpc.ts';
 import { MAX_TRUSTED_BUILDS, parseTrustedBuild, type TrustedBuild } from './approval.ts';
-import type { FlashBackupsMessage, FlashSourceRequest, FlashView, PostFlashView } from './flashService.ts';
+import type { FlashBackupsMessage, FlashView, PostFlashView } from './flashService.ts';
 
 export const RPC_VERSION = 3;
 
@@ -48,35 +49,8 @@ export type RequestKind = (typeof REQUEST_KINDS)[number];
 export const WINDOW_INTENTS = ['feedhold', 'stopJob', 'spindleOffNow', 'ackFault', 'acknowledgeLost'] as const;
 export type WindowIntent = (typeof WINDOW_INTENTS)[number];
 
-/** Axes a motion command may name (SAFETY §4.5b). */
-export const MOTION_AXES = ['x', 'y', 'z', 'a'] as const;
-export type MotionAxis = (typeof MOTION_AXES)[number];
-
-/**
- * Phase 2 motion commands (additive; owner 2026-11-02, SAFETY §4.5b). The worker hands each to the session,
- * which decides it through the allow-matrix and the motion preconditions; under a release without motion
- * every one is denied. `jogRelease`, `spindleOff` and `coolantOff` are stop-class and never gated.
- */
-export type MotionCommand =
-  | { readonly op: 'jog'; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
-  | { readonly op: 'jogRenew' | 'jogRelease' | 'spindleOff' | 'coolantOff' | 'resume' | 'clearAlarm' | 'positionVerify' }
-  | { readonly op: 'goToZero'; readonly axes: readonly MotionAxis[]; readonly safeZ: number }
-  | { readonly op: 'setZero'; readonly axes: readonly MotionAxis[] }
-  /** Amendment 2026-11-02: G28.2 homing, G28.3 set machine position, G92 / G92.1 temporary offset, G54..G59. */
-  | { readonly op: 'home' | 'setPosition' | 'tempOffset'; readonly axes: readonly MotionAxis[] }
-  | { readonly op: 'clearTempOffset' }
-  | { readonly op: 'selectCoord'; readonly system: number }
-  | { readonly op: 'spindleOn'; readonly direction: 'cw' | 'ccw'; readonly rpm: number }
-  | { readonly op: 'coolantOn'; readonly which: 'mist' | 'flood' }
-  /**
-   * H91, OD-31: one typed G0..G4 line from the terminal, with the travel finding the user confirmed ("Move anyway")
-   * and the answer to "Z is low. Raise Z first?". The session parses, checks and decides it again.
-   */
-  | { readonly op: 'typedMove'; readonly line: string; readonly travel: string | null; readonly lowZ: 'raise' | 'asTyped' | null }
-  /** Probe Z (SAFETY §4.5c, H90): start the touch test with the owner's plan; start the probe after C39 (the session uses the plan it holds); and the steps around it. */
-  | { readonly op: 'probeTouch'; readonly thicknessMm: number; readonly depthMm: number; readonly feed: number }
-  | { readonly op: 'probeStart'; readonly confirm: true }
-  | { readonly op: 'probeRetest' | 'probeCancel' | 'probePlateOff' };
+import { parseMotionCommand, type MotionCommand } from './motionRpc.ts';
+export type { MotionAxis, MotionCommand } from './motionRpc.ts';
 
 /**
  * Phase 3 job commands (additive; owner 2026-11-02, SAFETY §4.4a). The worker hands each to the session, which
@@ -90,45 +64,12 @@ export type MotionCommand =
  */
 export type { JobCommand } from './jobRpc.ts';
 
-/**
- * The firmware update (SAFETY §4.8 as amended 2026-11-03; additive). The worker's flash service decides every one:
- * - `begin`: the image text and what it is (a signed release by hv/fb/file, a firmware backup of this board, or
- *   confirmed custom firmware), with the settings backup's tokens as the post-flash baseline;
- * - `backupsSaved`: the page stored the backups the worker posted (`flashBackups`), with the image backup's SHA-256;
- * - `cancel` (before the first page only), `recover` (the same image through the reset window), `reconnect`,
- *   `compare` (the live settings against the baseline), `switchCheckDone`, `dismiss`;
- * - `lock`: the page remembers an unfinished update of this board (a reload): the worker re-arms its lock.
- */
-export type FlashCommand =
-  | {
-      readonly op: 'begin';
-      readonly source: FlashSourceRequest;
-      readonly hex: string;
-      readonly sha256: string;
-      readonly settingsBackup: 'saved' | 'unreadable';
-      readonly baseline: Readonly<Record<string, number | string>> | null;
-      readonly recovery: boolean;
-    }
-  | { readonly op: 'bootloaderHardware'; readonly hv: number }
-  | { readonly op: 'backupsSaved'; readonly sha256: string }
-  | { readonly op: 'cancel' | 'recover' | 'reconnect' | 'startFirmware' | 'compare' | 'restorePositionVerify' | 'switchCheckDone' | 'dismiss' }
-  | { readonly op: 'lock'; readonly boardId: string; readonly baseline: Readonly<Record<string, number | string>> };
-
-/** Largest `.hex` text, and most baseline tokens, the window may send. */
-export const MAX_HEX_TEXT = 2 * 1024 * 1024;
-export const MAX_BASELINE_TOKENS = 1000;
-
-/** Largest job text the window may send (RUN_PLAN §4: 50 MB), and most breakpoints. */
-
-
-
+import { parseFlashCommand, MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
+export { MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
 
 /** Most tokens one `read` may name, and the longest token. */
 export const MAX_READ_TOKENS = 32;
 export const MAX_TOKEN_LENGTH = 16;
-/** Longest board id the window may name as the selected machine's. */
-export const MAX_BOARD_ID_LENGTH = 64;
-
 export type MachineRequest =
   | { readonly v: typeof RPC_VERSION; readonly kind: 'prepare'; readonly port: PortSelector }
   /** `previousSessionEnded`: a reload or discard ended a LIVE session (W6), so the connect starts UNKNOWN (SAFETY §3). */
@@ -267,63 +208,93 @@ function parseTrusted(value: unknown): readonly TrustedBuild[] | null {
 
 /** The request in `data`, or null when it is not exactly a valid request. */
 export function parseBaseRequest(data: unknown): MachineRequest | null {
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
-  if (Object.getPrototypeOf(data) !== Object.prototype) return null;
-  const keys = Object.keys(data).sort().join(',');
-  const { v, kind, port, boardId, previousSessionEnded, intent, tokens, epoch, preparation, command, key, value, trusted } = data as Record<string, unknown>;
+  const keys = plainKeys(data);
+  if (keys === null) return null;
+  const { v, kind, intent, tokens, epoch, command, key, value } = data as Record<string, unknown>;
   if (v !== RPC_VERSION || !isRequestKind(kind) || kind === 'motion' || kind === 'job') return null;
   switch (kind) {
     case 'prepare':
-      if (keys !== 'kind,port,v' || !isPortSelector(port)) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, port: copySelector(port) });
-    case 'open': {
-      if (!OPEN_KEYS.has(Object.keys(data).filter((key) => key !== 'preparation' && key !== 'trusted').sort().join(',')) || !isPortSelector(port)) return null;
-      const trustedBuilds = parseTrusted(trusted);
-      if (trustedBuilds === null) return null;
-      const id = boardId ?? null;
-      if (id !== null && (typeof id !== 'string' || id.length === 0 || id.length > MAX_BOARD_ID_LENGTH)) return null;
-      if (previousSessionEnded !== undefined && typeof previousSessionEnded !== 'boolean') return null;
-      if ('preparation' in data && (typeof preparation !== 'number' || !Number.isSafeInteger(preparation) || preparation < 1)) return null;
-      const selector = copySelector(port);
-      return Object.freeze({
-        v: RPC_VERSION,
-        kind,
-        port: selector,
-        ...(preparation === undefined ? {} : { preparation: preparation as number }),
-        boardId: id,
-        previousSessionEnded: previousSessionEnded === true,
-        ...(trustedBuilds.length === 0 ? {} : { trusted: trustedBuilds }),
-      });
-    }
+      return preparePort(keys, (data as Fields)['port']);
+    case 'open': return parseOpen(data as Fields);
     case 'intent':
-      if (keys !== 'intent,kind,v' || !isWindowIntent(intent)) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, intent });
-    case 'read': {
-      if (keys !== 'kind,tokens,v' || !Array.isArray(tokens) || Object.getPrototypeOf(tokens) !== Array.prototype) return null;
-      const list: unknown[] = tokens;
-      if (list.length === 0 || list.length > MAX_READ_TOKENS) return null;
-      if (!list.every((t) => typeof t === 'string' && t.length > 0 && t.length <= MAX_TOKEN_LENGTH)) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, tokens: Object.freeze([...(list as string[])]) });
-    }
-    case 'settingWrite':
-      if (keys !== 'key,kind,v,value' || typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
-      if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, key, value });
-    case 'flash': {
-      if (keys !== 'command,kind,v') return null;
-      const parsed = parseFlashCommand(command);
-      return parsed === null ? null : Object.freeze({ v: RPC_VERSION, kind, command: parsed });
-    }
-    case 'drift': {
-      // `resolved: true` is "Keep the board's settings" (C23): the review is done for this link (OD-13 §5).
-      const resolved = (data as Record<string, unknown>)['resolved'];
-      if ((keys !== 'epoch,kind,v' && (keys !== 'epoch,kind,resolved,v' || resolved !== true)) || typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, epoch, ...(resolved === true ? { resolved: true as const } : {}) });
-    }
+      return parseIntent(keys, intent);
+    case 'read': return parseRead(keys, tokens);
+    case 'settingWrite': return parseSettingWrite(keys, key, value);
+    case 'flash': return parseFlash(keys, command);
+    case 'drift': return parseDrift(data as Fields, keys, epoch);
     default:
       if (keys !== 'kind,v') return null;
       return Object.freeze({ v: RPC_VERSION, kind });
   }
+}
+
+type Fields = Record<string, unknown>;
+
+function validPreparation(ticket: unknown): ticket is number {
+  return typeof ticket === 'number' && Number.isSafeInteger(ticket) && ticket >= 1;
+}
+
+function parseOpen(data: Fields): MachineRequest | null {
+  const kind = 'open';
+  const { port, trusted, boardId, previousSessionEnded, preparation } = data;
+  if (!OPEN_KEYS.has(Object.keys(data).filter((key) => key !== 'preparation' && key !== 'trusted').sort().join(',')) || !isPortSelector(port)) return null;
+  const trustedBuilds = parseTrusted(trusted);
+  if (trustedBuilds === null) return null;
+  const id = boardId ?? null;
+  if (id !== null && (typeof id !== 'string' || id.length === 0 || id.length > MAX_BOARD_ID_LENGTH)) return null;
+  if (previousSessionEnded !== undefined && typeof previousSessionEnded !== 'boolean') return null;
+  if ('preparation' in data && !validPreparation(preparation)) return null;
+  const selector = copySelector(port);
+  return Object.freeze({
+    v: RPC_VERSION,
+    kind,
+    port: selector,
+    ...(preparation === undefined ? {} : { preparation: preparation as number }),
+    boardId: id,
+    previousSessionEnded: previousSessionEnded === true,
+    ...(trustedBuilds.length === 0 ? {} : { trusted: trustedBuilds }),
+  });
+}
+
+function parseRead(keys: string, tokens: unknown): MachineRequest | null {
+  const kind = 'read';
+  if (keys !== 'kind,tokens,v' || !Array.isArray(tokens) || Object.getPrototypeOf(tokens) !== Array.prototype) return null;
+  const list: unknown[] = tokens;
+  if (list.length === 0 || list.length > MAX_READ_TOKENS) return null;
+  if (!list.every((t) => typeof t === 'string' && t.length > 0 && t.length <= MAX_TOKEN_LENGTH)) return null;
+  return Object.freeze({ v: RPC_VERSION, kind, tokens: Object.freeze([...(list as string[])]) });
+}
+
+function parseSettingWrite(keys: string, key: unknown, value: unknown): MachineRequest | null {
+  const kind = 'settingWrite';
+  if (keys !== 'key,kind,v,value' || typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Object.freeze({ v: RPC_VERSION, kind, key, value });
+}
+
+function parseFlash(keys: string, command: unknown): MachineRequest | null {
+  const kind = 'flash';
+  if (keys !== 'command,kind,v') return null;
+  const parsed = parseFlashCommand(command);
+  return parsed === null ? null : Object.freeze({ v: RPC_VERSION, kind, command: parsed });
+}
+
+function parseDrift(data: Fields, keys: string, epoch: unknown): MachineRequest | null {
+  const kind = 'drift';
+  // `resolved: true` is "Keep the board's settings" (C23): the review is done for this link (OD-13 §5).
+  const resolved = data['resolved'];
+  if ((keys !== 'epoch,kind,v' && (keys !== 'epoch,kind,resolved,v' || resolved !== true)) || typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) return null;
+  return Object.freeze({ v: RPC_VERSION, kind, epoch, ...(resolved === true ? { resolved: true as const } : {}) });
+}
+
+function preparePort(keys: string, port: unknown): MachineRequest | null {
+  if (keys !== 'kind,port,v' || !isPortSelector(port)) return null;
+  return Object.freeze({ v: RPC_VERSION, kind: 'prepare', port: copySelector(port) });
+}
+
+function parseIntent(keys: string, intent: unknown): MachineRequest | null {
+  if (keys !== 'intent,kind,v' || !isWindowIntent(intent)) return null;
+  return Object.freeze({ v: RPC_VERSION, kind: 'intent', intent });
 }
 
 /** A refusal reply. */
@@ -341,172 +312,6 @@ function copySelector(port: PortSelector): PortSelector {
   });
 }
 
-
-
-function finite(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-function axisList(value: unknown): readonly MotionAxis[] | null {
-  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length === 0 || value.length > MOTION_AXES.length) return null;
-  const list: unknown[] = value;
-  if (!list.every((a) => typeof a === 'string' && (MOTION_AXES as readonly string[]).includes(a)) || new Set(list).size !== list.length) return null;
-  return Object.freeze([...(list as MotionAxis[])]);
-}
-
-/** A motion command, strictly: exactly its keys, known values, finite numbers. Ranges are the session's. */
-export function parseMotionCommand(value: unknown): MotionCommand | null {
-  const keys = plainKeys(value);
-  if (keys === null) return null;
-  const c = value as Record<string, unknown>;
-  switch (c['op']) {
-    case 'jog': {
-      if (keys !== 'axes,distanceMm,feed,op' || !finite(c['feed']) || (c['distanceMm'] !== null && !finite(c['distanceMm']))) return null;
-      const axesKeys = plainKeys(c['axes']);
-      if (axesKeys === null || axesKeys === '') return null;
-      const axes = c['axes'] as Record<string, unknown>;
-      const out: Partial<Record<MotionAxis, 1 | -1>> = {};
-      for (const [k, d] of Object.entries(axes)) {
-        if (!(MOTION_AXES as readonly string[]).includes(k) || (d !== 1 && d !== -1)) return null;
-        out[k as MotionAxis] = d;
-      }
-      return Object.freeze({ op: 'jog', axes: Object.freeze(out), distanceMm: c['distanceMm'] as number | null, feed: c['feed'] });
-    }
-    case 'jogRenew':
-    case 'jogRelease':
-    case 'spindleOff':
-    case 'coolantOff':
-    case 'resume':
-    case 'clearAlarm':
-    case 'positionVerify':
-    case 'clearTempOffset':
-      return keys === 'op' ? Object.freeze({ op: c['op'] }) : null;
-    case 'home':
-    case 'setPosition':
-    case 'tempOffset': {
-      const axes = axisList(c['axes']);
-      return keys === 'axes,op' && axes !== null ? Object.freeze({ op: c['op'], axes }) : null;
-    }
-    case 'selectCoord':
-      if (keys !== 'op,system' || typeof c['system'] !== 'number' || !Number.isInteger(c['system']) || c['system'] < 1 || c['system'] > 6) return null;
-      return Object.freeze({ op: 'selectCoord', system: c['system'] });
-    case 'goToZero': {
-      const axes = axisList(c['axes']);
-      if (keys !== 'axes,op,safeZ' || axes === null || !finite(c['safeZ'])) return null;
-      return Object.freeze({ op: 'goToZero', axes, safeZ: c['safeZ'] });
-    }
-    case 'setZero': {
-      const axes = axisList(c['axes']);
-      return keys === 'axes,op' && axes !== null ? Object.freeze({ op: 'setZero', axes }) : null;
-    }
-    case 'spindleOn':
-      if (keys !== 'direction,op,rpm' || (c['direction'] !== 'cw' && c['direction'] !== 'ccw') || !finite(c['rpm'])) return null;
-      return Object.freeze({ op: 'spindleOn', direction: c['direction'], rpm: c['rpm'] });
-    case 'coolantOn':
-      if (keys !== 'op,which' || (c['which'] !== 'mist' && c['which'] !== 'flood')) return null;
-      return Object.freeze({ op: 'coolantOn', which: c['which'] });
-    // H91: the line and the finding are bounded strings; the session's grammar decides the rest.
-    case 'typedMove': {
-      const line = c['line'];
-      const travel = c['travel'];
-      const lowZ = c['lowZ'];
-      if (keys !== 'line,lowZ,op,travel' || typeof line !== 'string' || line.length > 254) return null;
-      if (travel !== null && (typeof travel !== 'string' || travel.length > 1000)) return null;
-      if (lowZ !== null && lowZ !== 'raise' && lowZ !== 'asTyped') return null;
-      return Object.freeze({ op: 'typedMove', line, travel, lowZ });
-    }
-    // Probe Z (SAFETY §4.5c): the plan is mm and mm/min; the session checks every limit.
-    case 'probeTouch':
-      if (keys !== 'depthMm,feed,op,thicknessMm' || !finite(c['thicknessMm']) || !finite(c['depthMm']) || !finite(c['feed'])) return null;
-      return Object.freeze({ op: 'probeTouch', thicknessMm: c['thicknessMm'], depthMm: c['depthMm'], feed: c['feed'] });
-    case 'probeStart':
-      return keys === 'confirm,op' && c['confirm'] === true ? Object.freeze({ op: 'probeStart', confirm: true }) : null;
-    case 'probeRetest':
-    case 'probeCancel':
-    case 'probePlateOff':
-      return keys === 'op' ? Object.freeze({ op: c['op'] }) : null;
-    default:
-      return null;
-  }
-}
-
-
-function parseBaseline(value: unknown): Readonly<Record<string, number | string>> | null {
-  if (plainKeys(value) === null) return null;
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length > MAX_BASELINE_TOKENS) return null;
-  const out: Record<string, number | string> = {};
-  for (const [k, v] of entries) {
-    if (!/^[a-z0-9_]{1,8}$/.test(k)) return null;
-    if (typeof v === 'number') {
-      if (!Number.isFinite(v)) return null;
-      out[k] = v;
-    } else if (typeof v === 'string' && v.length <= 64) out[k] = v;
-    else return null;
-  }
-  return Object.freeze(out);
-}
-
-function parseFlashSource(value: unknown): FlashSourceRequest | null {
-  const keys = plainKeys(value);
-  if (keys === null) return null;
-  const c = value as Record<string, unknown>;
-  switch (c['kind']) {
-    case 'release':
-      if (keys !== 'fb,file,hv,kind' || !finite(c['hv']) || !finite(c['fb']) || typeof c['file'] !== 'string' || c['file'].length === 0 || c['file'].length > 100) return null;
-      return Object.freeze({ kind: 'release', hv: c['hv'], fb: c['fb'], file: c['file'] });
-    case 'backup':
-      if (keys !== 'boardId,fb,kind' || typeof c['boardId'] !== 'string' || c['boardId'].length === 0 || c['boardId'].length > MAX_BOARD_ID_LENGTH || (c['fb'] !== null && !finite(c['fb']))) return null;
-      return Object.freeze({ kind: 'backup', boardId: c['boardId'], fb: c['fb'] as number | null });
-    case 'custom':
-      if (keys !== 'confirmed,kind,name' || typeof c['name'] !== 'string' || c['name'].length === 0 || c['name'].length > 200 || typeof c['confirmed'] !== 'boolean') return null;
-      return Object.freeze({ kind: 'custom', name: c['name'], confirmed: c['confirmed'] });
-    default:
-      return null;
-  }
-}
-
-/** A flash command, strictly. The flash service and the flasher decide the rest. */
-export function parseFlashCommand(value: unknown): FlashCommand | null {
-  const keys = plainKeys(value);
-  if (keys === null) return null;
-  const c = value as Record<string, unknown>;
-  switch (c['op']) {
-    case 'begin': {
-      if (keys !== 'baseline,hex,op,recovery,settingsBackup,sha256,source') return null;
-      const source = parseFlashSource(c['source']);
-      const baseline = c['baseline'] === null ? null : parseBaseline(c['baseline']);
-      if (source === null || (c['baseline'] !== null && baseline === null)) return null;
-      if (typeof c['hex'] !== 'string' || c['hex'].length === 0 || c['hex'].length > MAX_HEX_TEXT) return null;
-      if (typeof c['sha256'] !== 'string' || !/^[0-9a-f]{64}$/.test(c['sha256'])) return null;
-      if (c['settingsBackup'] !== 'saved' && c['settingsBackup'] !== 'unreadable') return null;
-      if (typeof c['recovery'] !== 'boolean') return null;
-      return Object.freeze({ op: 'begin', source, hex: c['hex'], sha256: c['sha256'], settingsBackup: c['settingsBackup'], baseline, recovery: c['recovery'] });
-    }
-    case 'bootloaderHardware':
-      return keys === 'hv,op' && typeof c['hv'] === 'number' && Number.isInteger(c['hv']) && c['hv'] > 0 ? Object.freeze({ op: c['op'], hv: c['hv'] }) : null;
-    case 'backupsSaved':
-      if (keys !== 'op,sha256' || typeof c['sha256'] !== 'string' || !/^[0-9a-f]{64}$/.test(c['sha256'])) return null;
-      return Object.freeze({ op: 'backupsSaved', sha256: c['sha256'] });
-    case 'cancel':
-    case 'recover':
-    case 'reconnect':
-    case 'startFirmware':
-    case 'compare':
-    case 'restorePositionVerify':
-    case 'switchCheckDone':
-    case 'dismiss':
-      return keys === 'op' ? Object.freeze({ op: c['op'] }) : null;
-    case 'lock': {
-      const baseline = parseBaseline(c['baseline']);
-      if (keys !== 'baseline,boardId,op' || typeof c['boardId'] !== 'string' || c['boardId'].length === 0 || c['boardId'].length > MAX_BOARD_ID_LENGTH || baseline === null) return null;
-      return Object.freeze({ op: 'lock', boardId: c['boardId'], baseline });
-    }
-    default:
-      return null;
-  }
-}
-
 /** The workspace adds control requests; the open updater imports only the base parser. */
 export function parseRequest(data: unknown): MachineRequest | null {
   const basic = parseBaseRequest(data);
@@ -516,11 +321,7 @@ export function parseRequest(data: unknown): MachineRequest | null {
   const keys = Object.keys(data).sort().join(',');
   if (v !== RPC_VERSION) return null;
   switch (kind) {
-    case 'transcript': {
-      const { report } = data as Record<string, unknown>;
-      if (keys !== 'kind,report,v' || !reportCursor(report)) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, report });
-    }
+    case 'transcript': return parseTranscript(data, keys, v);
     case 'motion': {
       if (keys !== 'command,kind,v') return null;
       const parsed = parseMotionCommand(command);
@@ -533,8 +334,4 @@ export function parseRequest(data: unknown): MachineRequest | null {
     }
     default: return null;
   }
-}
-
-function reportCursor(value: unknown): value is 'count' | number {
-  return value === 'count' || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
 }

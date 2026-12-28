@@ -56,16 +56,9 @@
       "complexity $/FunctionDeclaration:parseTrustedBuild#1": 23
     },
     "apps/web/src/machine-worker/hostCore.ts": {
-      "complexity $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:flashCommand#1": 18,
       "complexity $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:handle#1": 61,
       "max-lines-per-function $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:handle#1": 110,
       "max-params $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:constructor#1": 7
-    },
-    "apps/web/src/machine-worker/rpc.ts": {
-      "complexity $/FunctionDeclaration:parseBaseRequest#1": 58,
-      "complexity $/FunctionDeclaration:parseFlashCommand#1": 40,
-      "complexity $/FunctionDeclaration:parseFlashSource#1": 22,
-      "complexity $/FunctionDeclaration:parseMotionCommand#1": 71
     },
     "apps/web/src/machine-worker/workspaceRole.ts": {
       "complexity $/FunctionDeclaration:motion#1": 24
@@ -95,10 +88,6 @@
     },
     "apps/web/src/report/collect.ts": {
       "complexity $/FunctionDeclaration:boardText#1": 17
-    },
-    "apps/web/src/report/items.ts": {
-      "complexity $/FunctionDeclaration:reportItems#1": 28,
-      "max-lines-per-function $/FunctionDeclaration:reportItems#1": 89
     },
     "apps/web/src/report/notice.ts": {
       "complexity $/FunctionDeclaration:eventNotice#1": 19
@@ -492,7 +481,7 @@
       "complexity $/FunctionDeclaration:onProbeStop#1": 18
     },
     "packages/machine/src/session/sessionExecutor.ts": {
-      "max-methods $/ClassDeclaration:SessionExecutor#1": 32
+      "max-methods $/ClassDeclaration:SessionExecutor#1": 19
     },
     "packages/machine/src/session/settingWrite.ts": {
       "max-params $/FunctionDeclaration:settingRefusal#1": 5

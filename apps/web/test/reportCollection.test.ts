@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { WorkspaceModel } from '../src/workspace/model.ts';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ReportDialog } from '../src/report/ReportDialog.tsx';
 import { closeReport, openReport } from '../src/report/state.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
+import { programInput } from '../src/report/preparation.ts';
 import { useProgram, useWireTail } from '../src/report/useCollected.ts';
 import { byAttr, one, root, type El } from './tree.ts';
 import { text } from './tree.ts';
@@ -94,7 +95,7 @@ async function mount(Probe: () => null) {
 it('settles failed file preparation without leaving the report pending', async () => {
   let state: ReturnType<typeof useProgram> | undefined;
   await mount(() => {
-    state = useProgram(spawn, { file, scope: 'excerpt', line: null, id: undefined });
+    state = useProgram(spawn, useMemo(() => programInput(file, null, 'excerpt'), []));
     return null;
   });
   expect(state).toMatchObject({ facts: null, pending: false, error: 'Error: worker failed' });
@@ -130,7 +131,7 @@ it('hides the previous program result while the new scope is pending', async () 
   function Probe() {
     const [scope, set] = useState<'whole' | 'excerpt'>('excerpt');
     change = () => set('whole');
-    state = useProgram(worker, { file, scope, line: null, id: undefined });
+    state = useProgram(worker, useMemo(() => programInput(file, null, scope), [scope]));
     return null;
   }
   await mount(Probe);
