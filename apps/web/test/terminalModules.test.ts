@@ -69,15 +69,15 @@ describe('history', () => {
     expect(h.up('draft')).toBe('xvm');
     expect(h.up('xvm')).toBe('G0 X1');
     expect(h.up('G0 X1')).toBe('G0 X1');
-    expect(h.down()).toBe('xvm');
-    expect(h.down()).toBe('draft');
-    expect(h.down()).toBe('draft');
+    expect(h.down('G0 X1')).toBe('xvm');
+    expect(h.down('xvm')).toBe('draft');
+    expect(h.down('draft')).toBe('draft');
   });
 
   it('empty history: up keeps what is typed', () => {
     const h = new History('m1', { storage: memory() });
     expect(h.up('abc')).toBe('abc');
-    expect(h.down()).toBe('abc');
+    expect(h.down('abc')).toBe('abc');
   });
 
   it('per machine, kept in storage, oldest first past the maximum', () => {
@@ -179,7 +179,7 @@ describe('format', () => {
   it('symbols are for the screen only, and each kind has a class', () => {
     expect(Object.values(SYMBOL)).toEqual(['✓', '⚠', '✕', '⏸', '▶']);
     expect(KIND_CLASS.error).toBe('term-error');
-    expect(FIRST_MOVE_NOTICE).toBe('Typed moves run straight on the machine. Stop is the red button or Esc.');
+    expect(FIRST_MOVE_NOTICE).toBe('Typed moves run straight on the machine. Esc pauses. The red Stop job button stops the job.');
   });
 
   it('status codes in plain words', () => {

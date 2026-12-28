@@ -26,7 +26,7 @@ export const KIND_CLASS: Readonly<Record<EntryKind, string>> = Object.freeze({
 });
 
 /** Shown once per session, the first time a move is typed (design doc, "Notice"). */
-export const FIRST_MOVE_NOTICE = 'Typed moves run straight on the machine. Stop is the red button or Esc.';
+export const FIRST_MOVE_NOTICE = 'Typed moves run straight on the machine. Esc pauses. The red Stop job button stops the job.';
 
 /** A status code in plain words: "OK", or "Status 22: floating point error." Never the firmware's constant name. */
 export function statusWords(status: number): string {

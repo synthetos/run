@@ -86,8 +86,8 @@ export class History {
   }
 
   /** The newer line (Arrow Down); past the newest, the draft that was being typed. */
-  down(): string {
-    if (this.#cursor >= this.#lines.length) return this.#draft;
+  down(current: string): string {
+    if (this.#cursor >= this.#lines.length) return current;
     this.#cursor += 1;
     return this.#cursor === this.#lines.length ? this.#draft : (this.#lines[this.#cursor] as string);
   }
