@@ -441,7 +441,6 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .probe-field .fine, .probe-field .probe-error { flex-basis: 100%; margin: 0; }
 .probe-error { color: var(--danger); }
 .probe-ok { color: var(--ok); }
-.probe-warn { border-left: 3px solid var(--warn); padding-left: 8px; }
 .probe-raw { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .probe-check { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 10px; }
 .probe-check input { margin: 3px 0 0; accent-color: var(--blue); }

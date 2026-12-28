@@ -126,13 +126,13 @@ describe('ProbeZ: probe sequence and refusals', () => {
     click(button(t.render(), 'probe-continue'));
     el = t.render();
     expect(one(el, byAttr('data-probe-step', 'ready'))).toBeDefined();
-    (one(el, (e) => e.props['data-action'] === 'probe-plate').props['onChange'] as (e: unknown) => void)({ currentTarget: { checked: true } });
+    expect(all(el, byAttr('data-action', 'probe-plate'))).toHaveLength(0);
     click(button(t.render(), 'probe-start'));
     expect(sent.at(-1)).toEqual({ op: 'probeStart', confirm: true });
 
     set(probeSnap({ step: 'probing', plateOut: true, plan: PLAN }), { base: 'JOGGING' });
     el = t.render();
-    expect(all(el, (e) => e.tag === 'button')).toHaveLength(0);
+    expect(all(el, (e) => e.tag === 'button').map(e => e.props['data-action'])).toEqual(['context-help']);
 
     set(probeSnap({ step: 'result', plateOut: true, plan: PLAN, outcome: { kind: 'contactZeroSet', zeroZ: 12.683, travelMm: 6.3, stopMm: 0.017 } }));
     click(button(t.render(), 'probe-lift'));

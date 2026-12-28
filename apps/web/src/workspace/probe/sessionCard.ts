@@ -15,8 +15,6 @@ interface SessionCardProps {
   readonly advanced: boolean;
   readonly system: string;
   readonly continued: boolean;
-  readonly plateOn: boolean;
-  readonly setPlateOn: (on: boolean) => void;
   readonly run: (command: MotionCommand) => void;
   readonly plateOff: () => void;
   readonly onContinue: () => void;
@@ -27,7 +25,7 @@ interface SessionCardProps {
 export function sessionCard({ probe, block }: ProbeView, props: SessionCardProps): ComponentChild {
   if (probe === null || probe.step === 'closed') return props.setup();
   const { step, plan, input, touch, outcome } = probe;
-  const { ui, advanced, system, continued, plateOn, setPlateOn, run, plateOff, onContinue, onClear } = props;
+  const { ui, advanced, system, continued, run, plateOff, onContinue, onClear } = props;
   const cancel = (): void => run({ op: 'probeCancel' });
   if (step === 'touch' || step === 'ready') {
     if (block !== null) return h(ProbeBlocked, { block, label: 'Cancel', onClose: cancel });
@@ -38,7 +36,7 @@ export function sessionCard({ probe, block }: ProbeView, props: SessionCardProps
       });
     }
     return h(ProbeReady, {
-      plan, system, input, homed: ui.homed, advanced, plateOn, onPlate: setPlateOn,
+      plan, system, input, homed: ui.homed, advanced,
       onStart: () => run({ op: 'probeStart', confirm: true }), onCancel: cancel,
     });
   }

@@ -146,31 +146,31 @@ describe('ProbeTouch', () => {
 
 describe('ProbeReady', () => {
   function render(extra: Partial<ProbeReadyProps> = {}): El {
-    return root(h(ProbeReady, { plan: PLAN, system: 'G54', input: probeSnap().input, homed: true, advanced: false, plateOn: false, onPlate: noop, onStart: noop, onCancel: noop, ...extra }));
+    return root(h(ProbeReady, { plan: PLAN, system: 'G54', input: probeSnap().input, homed: true, advanced: false, onStart: noop, onCancel: noop, ...extra }));
   }
 
-  it('C39 with W51 and W52, Cancel focused, Start waits for the plate checkbox', () => {
+  it('C39 keeps Cancel focused and both warnings in help, with one Start and no plate tick', () => {
     const el = render();
     expect(text(one(el, byAttr('data-probe', 'c39')))).toBe('Probe Z? Z will move down at 25 mm/min until the board reports contact, up to 5 mm. On contact Run sets G54 Z so the tool reads 12.683 mm above the work (plate 12.7 mm, less 0.017 mm calculated stop distance). This is saved on the controller.');
-    expect(text(one(el, byAttr('data-safety', 'W51')))).toBe(w51());
-    expect(text(one(el, byAttr('data-safety', 'W52')))).toBe(w52());
+    const help = one(el, byAttr('role', 'tooltip'));
+    expect(text(one(help, byAttr('data-safety', 'W51')))).toBe(w51());
+    expect(text(one(help, byAttr('data-safety', 'W52')))).toBe(w52());
     expect(text(el)).toContain('about 12 s');
-    expect(focused(h(ProbeReady, { plan: PLAN, system: 'G54', input: null, homed: true, advanced: false, plateOn: true, onPlate: noop, onStart: noop, onCancel: noop }))).toEqual(['button:probe-cancel']);
-    expect(enabled(button(el, 'probe-start'))).toBe(false);
+    expect(focused(h(ProbeReady, { plan: PLAN, system: 'G54', input: null, homed: true, advanced: false, onStart: noop, onCancel: noop }))).toEqual(['button:probe-cancel']);
+    expect(all(el, (e) => e.tag === 'input')).toHaveLength(0);
+    expect(enabled(button(el, 'probe-start'))).toBe(true);
     let started = 0;
-    let plate: boolean | null = null;
-    const ready = render({ plateOn: true, onStart: () => started++, onPlate: (on) => (plate = on) });
+    const ready = render({ onStart: () => started++ });
     click(button(ready, 'probe-start'));
-    (one(ready, (e) => e.tag === 'input').props['onChange'] as (e: unknown) => void)({ currentTarget: { checked: false } });
-    expect([started, plate]).toEqual([1, false]);
+    expect(started).toBe(1);
     expect(text(button(ready, 'probe-start'))).toBe('Start probe');
   });
 
   it('refuses to start while the input reads touching or without a plan; notes unhomed; Advanced shows the lines', () => {
-    const touching = render({ plateOn: true, input: { label: 'Z min', token: 'in5', reading: 'touching', activeLow: true } });
+    const touching = render({ input: { label: 'Z min', token: 'in5', reading: 'touching', activeLow: true } });
     expect(enabled(button(touching, 'probe-start'))).toBe(false);
     expect(text(touching)).toContain('The input reads touching.');
-    const waiting = render({ plan: null, plateOn: true });
+    const waiting = render({ plan: null });
     expect(enabled(button(waiting, 'probe-start'))).toBe(false);
     expect(text(waiting)).toContain('Waiting for the board.');
     expect(all(render(), byAttr('data-probe', 'unhomed'))).toHaveLength(0);
@@ -181,11 +181,11 @@ describe('ProbeReady', () => {
 });
 
 describe('ProbeRunning', () => {
-  it('no buttons at all; W51 says what to use; no contact claimed before the report', () => {
+  it('only a help button; W51 says what to use; no contact claimed before the report', () => {
     for (const step of ['starting', 'probing', 'zeroing'] as const) {
       const el = root(h(ProbeRunning, { step, plan: PLAN, input: probeSnap().input, advanced: false }));
-      expect(all(el, (e) => e.tag === 'button')).toHaveLength(0);
-      expect(text(one(el, byAttr('data-safety', 'W51')))).toBe(w51());
+      expect(all(el, (e) => e.tag === 'button').map(e => e.props['data-action'])).toEqual(['context-help']);
+      expect(text(one(el, byAttr('role', 'tooltip')))).toBe(w51());
       expect(focused(h(ProbeRunning, { step, plan: PLAN, input: null, advanced: false }))).toEqual(['h3']);
     }
     expect(text(root(h(ProbeRunning, { step: 'probing', plan: PLAN, input: null, advanced: false })))).toContain('up to 5 mm (about 12 s)');
