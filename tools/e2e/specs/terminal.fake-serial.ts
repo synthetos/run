@@ -132,7 +132,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-terminal="preview"]')).toHaveText('Rapid: moves X to 10 mm (absolute, G54)');
     let from = (await writes(worker)).length;
     await input.press('Enter');
-    await expect(page.locator('[data-terminal="log"]')).toContainText('Typed moves run straight on the machine. Stop is the red button or Esc.');
+    await expect(page.locator('[data-terminal="log"]')).toContainText('Typed moves run straight on the machine. Esc pauses. The red Stop job button stops the job.');
     const lowZ = page.locator('[data-region="terminal-low-z"]');
     await expect(lowZ).toBeVisible({ timeout: 10_000 });
     await expect(lowZ).toContainText("Z wasn't homed in this connection");

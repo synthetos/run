@@ -179,7 +179,7 @@ describe('format', () => {
   it('symbols are for the screen only, and each kind has a class', () => {
     expect(Object.values(SYMBOL)).toEqual(['✓', '⚠', '✕', '⏸', '▶']);
     expect(KIND_CLASS.error).toBe('term-error');
-    expect(FIRST_MOVE_NOTICE).toBe('Typed moves run straight on the machine. Stop is the red button or Esc.');
+    expect(FIRST_MOVE_NOTICE).toBe('Typed moves run straight on the machine. Esc pauses. The red Stop job button stops the job.');
   });
 
   it('status codes in plain words', () => {
