@@ -37,7 +37,7 @@ function travelAskOf(job: JobSnapshot | null, homeable: (axis: string) => boolea
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
 
-type Modal = null | 'travel' | 'start' | 'alarm' | { readonly home: Asking } | { readonly refused: string };
+type Modal = null | 'travel' | 'start' | { readonly home: Asking } | { readonly refused: string };
 
 
 function useSession(parts: PreviewParts, model: WorkspaceModel | null) {

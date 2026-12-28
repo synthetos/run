@@ -1,7 +1,7 @@
 /**
  * Probe Z's result (SAFETY §4.5c, H90): what the board reported, whether Z zero changed, and what to do next. It
  * stays until the owner says the plate is off. Lift Z is the ordinary jog, on the owner's press only; an alarm is
- * cleared only through C13. Nothing retries.
+ * cleared only with Clear alarm. Nothing retries.
  */
 import { h, type ComponentChild } from 'preact';
 import type { ProbeOutcome } from '../../machine-worker/probeShared.ts';
@@ -38,7 +38,7 @@ export function ProbeResult(props: ProbeResultProps): ComponentChild {
     h(
       'div',
       { class: 'probe-actions' },
-      props.alarm ? h('button', { type: 'button', class: 'small', 'data-action': 'probe-clear-alarm', onClick: props.onClear }, 'Clear alarm…') : null,
+      props.alarm ? h('button', { type: 'button', class: 'small', 'data-action': 'probe-clear-alarm', onClick: props.onClear }, 'Clear alarm') : null,
       showLift ? h('button', { type: 'button', class: 'small', 'data-action': 'probe-lift', ...(props.liftBlocked === null ? { onClick: props.onLift } : { disabled: true, title: props.liftBlocked }) }, `Lift Z ${LIFT_MM} mm`) : null,
       h('button', { type: 'button', class: 'small primary', 'data-action': 'probe-plate-off', onClick: props.onPlateOff }, 'The plate is off'),
     ),

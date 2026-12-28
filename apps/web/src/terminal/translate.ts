@@ -10,7 +10,7 @@
  * | `G0`..`G4` with G17–G19, G20/G21, G90/G91, G53, G54–G59, F | `move`: the session's `typedMove` (typedLine.ts decides again) |
  * | `M3 S…`, `M4 S…`, `M5` | `spindle`: the Spindle button's command (C24 for on) |
  * | `M7`, `M8`, `M9` | `coolant`: the Coolant buttons' command |
- * | `G10 L20 P… X0`, `G92 X0`, `G92.1`, `G28.3 X0`, `G54`..`G59` | `offset`: the zero and offset buttons (C16, C27, C28, C26, C29) |
+ * | `G10 L20 P… X0`, `G92 X0`, `G92.1`, `G28.3 X0`, `G54`..`G59` | `offset`: the zero and offset buttons (only G28.3 asks C26) |
  * | `G28.2 X0 …` | `home`: the Home button (C4) |
  * | `!` `~` `%` Ctrl-X | `realtime`: the Pause, Resume and Stop job handlers |
  * | more than one line | `paste`: the view offers "Open as a job" |
@@ -26,7 +26,7 @@ import { pastedLines } from './paste.ts';
 import { typoHelp } from './typo.ts';
 
 /** The confirmation the matching button asks first (SAFETY §6). */
-export type ConfirmId = 'C4' | 'C16' | 'C24' | 'C26' | 'C27' | 'C28' | 'C29';
+export type ConfirmId = 'C4' | 'C24' | 'C26';
 
 export type TerminalCommand =
   | { readonly kind: 'empty' }
@@ -154,7 +154,7 @@ function setZero(ws: readonly Word[], line: string, ctx: TerminalContext): Termi
   if (axes === null) return refused(`G10 L20 ${TERMINAL_TEXT.zeroOnly}`, TERMINAL_TEXT.zeroHow);
   if (ctx.activeSystem === null) return refused(TERMINAL_TEXT.noSystem, TERMINAL_TEXT.noSystemHow);
   if (p.value !== 0 && p.value !== ctx.activeSystem) return refused(TERMINAL_TEXT.otherSystem, `Type G${53 + p.value} first, or use P${ctx.activeSystem}.`);
-  return { kind: 'offset', command: { op: 'setZero', axes }, confirm: 'C16', line };
+  return { kind: 'offset', command: { op: 'setZero', axes }, confirm: null, line };
 }
 
 /** A line with G codes that are not a move: offsets, homing, a coordinate system, or a refusal. */
@@ -162,10 +162,10 @@ function gNonMove(gs: readonly number[], others: readonly Word[], line: string, 
   const [g] = gs;
   if (gs.length === 1 && g === 10) return setZero([...others], line, ctx);
   if (gs.length === 1 && (g === 28 || g === 30)) return refused(TERMINAL_TEXT.storedPosition, TERMINAL_TEXT.storedHow);
-  if (gs.length === 1 && g === 92.1 && others.length === 0) return { kind: 'offset', command: { op: 'clearTempOffset' }, confirm: 'C28', line };
-  if (gs.length === 1 && g !== undefined && g >= 54 && g <= 59 && Number.isInteger(g) && others.length === 0) return { kind: 'offset', command: { op: 'selectCoord', system: g - 53 }, confirm: 'C29', line };
-  const axisCommand: Readonly<Record<number, { readonly op: 'tempOffset' | 'setPosition' | 'home'; readonly kind: 'offset' | 'home'; readonly confirm: ConfirmId }>> = {
-    92: { op: 'tempOffset', kind: 'offset', confirm: 'C27' },
+  if (gs.length === 1 && g === 92.1 && others.length === 0) return { kind: 'offset', command: { op: 'clearTempOffset' }, confirm: null, line };
+  if (gs.length === 1 && g !== undefined && g >= 54 && g <= 59 && Number.isInteger(g) && others.length === 0) return { kind: 'offset', command: { op: 'selectCoord', system: g - 53 }, confirm: null, line };
+  const axisCommand: Readonly<Record<number, { readonly op: 'tempOffset' | 'setPosition' | 'home'; readonly kind: 'offset' | 'home'; readonly confirm: ConfirmId | null }>> = {
+    92: { op: 'tempOffset', kind: 'offset', confirm: null },
     28.3: { op: 'setPosition', kind: 'offset', confirm: 'C26' },
     28.2: { op: 'home', kind: 'home', confirm: 'C4' },
   };

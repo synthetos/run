@@ -105,8 +105,8 @@ describe('spindle and coolant take the buttons path', () => {
 });
 
 describe('offsets, zero and homing take the buttons path', () => {
-  it('G10 L20 in the active system with axes at 0: Set zero with C16', () => {
-    expect(c('G10 L20 P1 X0 Y0')).toEqual({ kind: 'offset', command: { op: 'setZero', axes: ['x', 'y'] }, confirm: 'C16', line: 'G10 L20 P1 X0 Y0' });
+  it('G10 L20 in the active system with axes at 0: Set zero directly', () => {
+    expect(c('G10 L20 P1 X0 Y0')).toEqual({ kind: 'offset', command: { op: 'setZero', axes: ['x', 'y'] }, confirm: null, line: 'G10 L20 P1 X0 Y0' });
     expect(c('G10 L20 P0 Z0')).toMatchObject({ command: { op: 'setZero', axes: ['z'] } });
   });
 
@@ -122,11 +122,11 @@ describe('offsets, zero and homing take the buttons path', () => {
   });
 
   it('G92, G92.1, G28.3, G28.2 and G54..G59: their buttons and confirmations', () => {
-    expect(c('G92 X0 Y0')).toEqual({ kind: 'offset', command: { op: 'tempOffset', axes: ['x', 'y'] }, confirm: 'C27', line: 'G92 X0 Y0' });
-    expect(c('G92.1')).toEqual({ kind: 'offset', command: { op: 'clearTempOffset' }, confirm: 'C28', line: 'G92.1' });
+    expect(c('G92 X0 Y0')).toEqual({ kind: 'offset', command: { op: 'tempOffset', axes: ['x', 'y'] }, confirm: null, line: 'G92 X0 Y0' });
+    expect(c('G92.1')).toEqual({ kind: 'offset', command: { op: 'clearTempOffset' }, confirm: null, line: 'G92.1' });
     expect(c('G28.3 Z0')).toEqual({ kind: 'offset', command: { op: 'setPosition', axes: ['z'] }, confirm: 'C26', line: 'G28.3 Z0' });
     expect(c('G28.2 X0 Y0 Z0')).toEqual({ kind: 'home', command: { op: 'home', axes: ['x', 'y', 'z'] }, confirm: 'C4', line: 'G28.2 X0 Y0 Z0' });
-    expect(c('G55')).toEqual({ kind: 'offset', command: { op: 'selectCoord', system: 2 }, confirm: 'C29', line: 'G55' });
+    expect(c('G55')).toEqual({ kind: 'offset', command: { op: 'selectCoord', system: 2 }, confirm: null, line: 'G55' });
   });
 
   it('their refusals: no axes, values other than 0, stored positions, other G codes', () => {

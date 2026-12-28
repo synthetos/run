@@ -135,7 +135,7 @@ it('loads once before starting, asks travel before C30 and sends exactly one con
   expect(text(root(draw()))).toContain('Check the board.');
 });
 
-it('preserves the delayed refusal, fallback refusal and alarm confirmation order', async () => {
+it('preserves start refusals and clears an alarm directly', async () => {
   const failed = panel('IDLE_HOMED', 'failed', true);
   failed();
   for (const effect of hooks.effects) effect();
@@ -143,9 +143,7 @@ it('preserves the delayed refusal, fallback refusal and alarm confirmation order
   expect(text(root(panel('IDLE_HOMED', 'plain', true, { refused: '' })()))).toContain('Run stopped before the first line.');
   const alarm = panel('ALARM', 'plain', false);
   click(alarm(), 'ready-clear-alarm');
-  expect(hooks.events).toEqual([[1, 'alarm']]);
-  click(alarm(), 'motion-confirm');
-  expect(hooks.events).toEqual([[1, 'alarm'], [1, null], { op: 'clearAlarm' }]);
+  expect(hooks.events).toEqual([ { op: 'clearAlarm' }]);
   await Promise.resolve();
 });
 
@@ -161,7 +159,7 @@ it('asks before homing and sends only the requested travel axis', async () => {
 
 it('pins the questions, safety details and refusal dialogs', () => {
   const dialogs = [
-    ['past', 'travel'], ['unchecked', 'travel'], ['spindle', 'start'], ['plain', 'alarm'],
+    ['past', 'travel'], ['unchecked', 'travel'], ['spindle', 'start'],
     ['plain', { refused: 'The job did not start. check zero.' }], ['plain', { home: { kind: 'home', axes: ['x'] } }],
   ] as const;
   const html = dialogs.map(([flag, modal]) => renderToString(h('div', null, panel('IDLE_UNHOMED', flag, true, modal)())));
@@ -170,7 +168,6 @@ it('pins the questions, safety details and refusal dialogs', () => {
       "6b765959a8d67aa706f8086d336c3fe7fe592eb20f181e8252d71076e8df2b20",
       "56276cd87f8500846ecea44615b39aa103a2b9bb7bfeab6dd26c6f69f3e9bf96",
       "778779926e06ede346b37e24a8159833506f3a28498fe695aa6c082fd9aa700c",
-      "4084fe5165d57cafb95fdc9146fc7ede5213d90109c504d6e9441793497b0150",
       "8625aaf40094130697bab4b320448dc6f2092afb81dc0d6526fd7db98c939d5d",
       "4673bc41eacdbe3a56ea2dc79c28c03b9009ce6ca0558207d4a1245c4f4018e0",
     ]
@@ -194,7 +191,7 @@ it('pins the state × flag × tick matrix', async () => {
   }
   expect(sums).toMatchInlineSnapshot(`
     {
-      "ALARM": "d1d705c29f8164b8aa9a582e4bc507a57f778b9489a07c15111f67f77c7ed9ff",
+      "ALARM": "ea4fd471bce4ccec349f8439723804f32e602ec527bf3d8280fdfcd7e1df2a8f",
       "ARMED": "3900965d8a4416601f168cb8fc53058ab950652ea85911804a2ef0c1da6429f7",
       "BARRIER_DRAINING": "2b42643459cf33869ef007789b263769ed5ba90e9423a36026d0dcc46c542dc9",
       "BLOCKED": "d601c6e5f67afb5b602ef38ad4f1d092357ff5ceaea591e14db43a2445a25fa0",

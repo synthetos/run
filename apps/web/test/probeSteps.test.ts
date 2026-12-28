@@ -18,7 +18,7 @@ import { w51, w52 } from '../src/workspace/probe/probeStrings.ts';
 /**
  * Probe Z's cards (SAFETY §4.5c, H90): each step renders what the session reports and sends only its narrow
  * commands; the flow through the mount from Setup to "The plate is off"; and the rules around it (in flow, never a
- * dialog over the stop controls except C13's existing card; Cancel holds the focus; no button in the probe itself).
+ * dialog over the stop controls; Cancel holds the focus; no button in the probe itself).
  */
 
 // tree.ts calls components without mounting them. Stub only the shared DOM lifecycle;

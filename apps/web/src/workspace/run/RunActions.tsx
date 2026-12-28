@@ -1,6 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
-import { blockAction, ClearAlarmConfirm } from '../ControlBlockCard.tsx';
+import { blockAction } from '../ControlBlockCard.tsx';
 import { confirmFor } from '../homing.ts';
 import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
@@ -69,7 +69,7 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
       case 'save-zero':
         return localAction(id, panel);
       default:
-        if (blockAction(id, model) === 'ask-clear-alarm') setModal('alarm');
+        blockAction(id, model);
     }
   };
   const begin = (): void => {
@@ -175,7 +175,7 @@ function startDialog(panel: PanelState): ComponentChild {
 }
 
 export function runActions(panel: PanelState, onAnalyze?: () => void): ComponentChild {
-  const { ready, modal, model, setModal, hv, motion, setNote, ui } = panel;
+  const { ready, modal, setModal, hv, motion, setNote, ui } = panel;
   const { act, begin } = actions(panel, onAnalyze);
   if (ui.active) return null;
   return h(
@@ -186,7 +186,6 @@ export function runActions(panel: PanelState, onAnalyze?: () => void): Component
     footer(panel, begin),
     travelDialog(panel, act),
     startDialog(panel),
-    modal === 'alarm' ? h(ClearAlarmConfirm, { model, onDone: () => setModal(null) }) : null,
     modal !== null && typeof modal === 'object' && 'refused' in modal
       ? h(ChoiceModal, { title: 'The job didn’t start.', body: refusedBody(modal.refused), choices: [{ id: 'refused-ok', label: 'OK', primary: true, onClick: () => setModal(null) }] })
       : null,

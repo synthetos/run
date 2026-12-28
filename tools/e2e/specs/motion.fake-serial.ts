@@ -4,7 +4,7 @@
  *
  * - a jog step from the jog panel, and a press-and-hold jog that stops on release with `!` then `%`;
  * - keyboard jog while the panel has focus, and a held key released by the window losing focus;
- * - Set zero (C16, G10 L20 P1) and Go to zero (C25, Z first in machine coordinates);
+ * - Set zero (G10 L20 P1) and Go to zero (C25, Z first in machine coordinates);
  * - spindle on (C24) and off, coolant;
  * - Pause and Resume of this session's jog; Stop job clears the queue, then spindle and coolant off.
  *
@@ -153,7 +153,7 @@ test('keyboard jog only while the panel has focus; a held key is released when t
   expect(w).toContain('%');
 });
 
-test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), each confirmed', async ({ page }) => {
+test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only Go confirmed', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
   await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^10$/ }).click();
@@ -163,11 +163,7 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), each
   const from = (await writes(worker)).length;
   // Zero all lives on the Position readout (OD-13); the Offsets tab keeps the per-axis rows.
   await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
-  // C16 (owner, 2026-11-09): one question for the axes set; Advanced lists each axis's machine position and new offset.
-  await expect(page.locator('[data-safety="C16"]')).toContainText("Set X, Y and Z zero at the tool's current position? The board saves it (as G54), so it stays until you set zero again.");
-  await expect(page.locator('[data-safety="C16"] [data-confirm="work-zero-details"] li')).toHaveCount(3);
-  await expect(page.locator('[data-action="motion-cancel"]')).toBeFocused();
-  await page.locator('[data-action="motion-confirm"]').click();
+  await expect(page.locator('[data-safety="C16"]')).toHaveCount(0);
   await expect.poll(async () => motionWrites(worker, from)).toEqual(['G10 L20 P1 X0 Y0 Z0\n']);
   await expect(page.locator('[data-zero-offset="x"]')).not.toHaveText('—', { timeout: 5000 });
 

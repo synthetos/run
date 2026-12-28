@@ -240,11 +240,9 @@ function inputHint({ choices, pick, waiting, snapshot }: TerminalState) {
 export function TerminalView({
   model,
   stops,
-  advanced,
 }: {
   readonly model: WorkspaceModel | null;
   readonly stops: StopHooks;
-  readonly advanced: boolean;
 }): ComponentChild {
   const state = useTerminalState(model);
   const { ask, snapshot, search, text } = state;
@@ -262,6 +260,6 @@ export function TerminalView({
     suggestions(state),
     commandForm(state, commands, keys, preview),
     inputHint(state),
-    h(TerminalAsk, { ask, model, advanced, onResult: commands.onAsk }),
+    h(TerminalAsk, { ask, model, onResult: commands.onAsk }),
   );
 }
