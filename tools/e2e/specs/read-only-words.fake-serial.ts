@@ -34,7 +34,7 @@ function nameFit(page: Page): Promise<string> {
       const whole = r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.right <= box.right + 1;
       return !whole && r.top < box.bottom;
     });
-    return bad.length === 0 ? 'whole-or-hidden' : `cut: ${bad.map((b) => JSON.stringify({ part: b.getBoundingClientRect(), box })).join(' | ')}`;
+    return bad.length === 0 ? 'whole-or-hidden' : `cut: ${bad.map((b) => JSON.stringify({ text: b.textContent, part: b.getBoundingClientRect(), box })).join(' | ')}`;
   });
 }
 
