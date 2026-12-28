@@ -239,3 +239,20 @@ it('accepts only reviewed write pause values in either environment', () => {
     vars['PAUSE_ACCOUNT_WRITES'] = 'false';
   }
 });
+it('preserves whitespace around removed comments and quoted closing brackets', () => {
+  expect(stripJsonc('["a,]", /* x */ 1, // y\n]')).toBe('["a,]",  1 \n]');
+  expect(() => stripJsonc('"a')).toThrow('unterminated string');
+  expect(() => stripJsonc('/*')).toThrow('unterminated block comment');
+});
+
+it('reports identity, service, database and environment errors in order', () => {
+  const config = { ...load(), name: '', account_id: 'A', services: [], d1_databases: [], env: { extra: {} } };
+  expect(checkWorkerConfig(config, { requireRealAccount: true })).toEqual([
+    { where: 'name', message: "must be 'run'" },
+    { where: 'account_id', message: 'must be a 32-character lower-case hex Cloudflare account id' },
+    { where: '.', message: `services must be exactly ${JSON.stringify(EXPECTED_SERVICES.production)} (A1-06; D39: only accounts' RunEntrypoint)` },
+    { where: '.', message: "d1_databases must be exactly one RUN_AUTH database named 'run-auth' with migrations_dir 'migrations' (A1-06)" },
+    { where: 'env.extra', message: 'unknown environment: only staging is allowed' },
+    { where: 'env.staging', message: 'missing' },
+  ]);
+});

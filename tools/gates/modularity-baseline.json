@@ -528,11 +528,6 @@
       "complexity $/FunctionDeclaration:mergeRetained#1": 18,
       "complexity $/FunctionDeclaration:parseState#1": 19
     },
-    "tools/gates/src/deploy/wranglerConfig.ts": {
-      "complexity $/FunctionDeclaration:checkAuthBindings#1": 16,
-      "complexity $/FunctionDeclaration:checkWorkerConfig#1": 22,
-      "complexity $/FunctionDeclaration:stripJsonc#1": 21
-    },
     "tools/gates/src/eslint/rules/noCapabilityLookup.ts": {
       "complexity $/ObjectExpression:noCapabilityLookup#1/FunctionExpression:create#1/ArrowFunctionExpression:isReference#1": 17,
       "max-lines-per-function $/ObjectExpression:noCapabilityLookup#1/FunctionExpression:create#1": 100

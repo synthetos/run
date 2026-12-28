@@ -30,6 +30,10 @@ export function stripJsonc(text: string): string {
       i += 1;
     }
   }
+  return withoutTrailingCommas(out);
+}
+
+function withoutTrailingCommas(out: string): string {
   // Trailing commas: a comma followed only by whitespace and a closing bracket.
   // Strings were copied verbatim above, so rebuild with the same scanner.
   let result = '';
@@ -189,6 +193,10 @@ function checkDataServices(config: Json, options: CheckOptions, findings: Config
 function checkAuthBindings(scope: Json, env: DeployEnvironment, add: (message: string) => void): void {
   if (!('services' in scope) && !('d1_databases' in scope)) return;
   if (!validServices(scope['services'], env)) add(`services must be exactly ${JSON.stringify(EXPECTED_SERVICES[env])} (A1-06; D39: only accounts' RunEntrypoint)`);
+  checkAuthDatabase(scope, env, add);
+}
+
+function checkAuthDatabase(scope: Json, env: DeployEnvironment, add: (message: string) => void): void {
   const db = RUN_AUTH_DATABASES[env];
   const list = scope['d1_databases'];
   const entry = Array.isArray(list) && list.length === 1 && isObject(list[0]) ? list[0] : null;
@@ -251,13 +259,7 @@ export interface CheckOptions {
   readonly deploying?: DeployEnvironment;
 }
 
-/** Checks the whole configuration. The deploy preflight sets both options. */
-export function checkWorkerConfig(config: unknown, options: CheckOptions): ConfigFinding[] {
-  const findings: ConfigFinding[] = [];
-  if (!isObject(config)) return [{ where: '.', message: 'not a JSON object' }];
-  const add = (where: string, message: string): void => {
-    findings.push({ where, message });
-  };
+function checkWorkerIdentity(config: Json, options: CheckOptions, add: (where: string, message: string) => void): void {
   if (config['name'] !== ENVIRONMENTS.production.script) add('name', `must be '${ENVIRONMENTS.production.script}'`);
   const account = config['account_id'];
   if (typeof account !== 'string') add('account_id', 'must be set (the current Cloudflare account, locked down, D39)');
@@ -271,6 +273,16 @@ export function checkWorkerConfig(config: unknown, options: CheckOptions): Confi
   if (config['find_additional_modules'] !== true) add('find_additional_modules', 'must be true (the artifact Worker is several modules)');
   if (!same(config['rules'], EXPECTED_RULES)) add('rules', `must be exactly ${JSON.stringify(EXPECTED_RULES)}`);
   if ('$schema' in config && typeof config['$schema'] !== 'string') add('$schema', 'must be a string');
+}
+
+/** Checks the whole configuration. The deploy preflight sets both options. */
+export function checkWorkerConfig(config: unknown, options: CheckOptions): ConfigFinding[] {
+  const findings: ConfigFinding[] = [];
+  if (!isObject(config)) return [{ where: '.', message: 'not a JSON object' }];
+  const add = (where: string, message: string): void => {
+    findings.push({ where, message });
+  };
+  checkWorkerIdentity(config, options, add);
   checkScope(config, '.', 'production', findings);
   checkDataServices(config, options, findings);
   const envs = config['env'];
