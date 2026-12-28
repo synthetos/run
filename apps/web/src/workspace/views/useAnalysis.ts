@@ -14,7 +14,7 @@ import { fixesFor } from './analyze/findings.ts';
 function useAnalysisInputs(model: WorkspaceModel | null) {
   const live = model?.live.value ?? null;
   // A connected board's settings are kept as "Last read …" for when it is not connected.
-  useEffect(() => rememberReading(boardReading(live, Date.now())), [live?.readout.settings, live?.message?.snapshot?.live.unit]);
+  useEffect(() => rememberReading(boardReading(live, Date.now())), [live?.readout.settings, live?.readout.settingsUnit]);
   const file = currentFile.value;
   const report = programReport.value;
   const advanced = uiLevel.value.value === 'advanced';

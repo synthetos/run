@@ -74,7 +74,7 @@ export function boardReading(view: LiveView | null, now: number): BoardReading |
   const vm = axisValues(settings, 'vm');
   if (Object.keys(vm).length === 0) return null;
   const s = snapshotOf(view);
-  const unit = s?.live.unit;
+  const unit = view.readout.settingsUnit;
   const id = s?.identity?.id;
   const num = (k: string): number | undefined => (typeof settings[k] === 'number' && Number.isFinite(settings[k]) ? (settings[k] as number) : undefined);
   const ja = num('ja');

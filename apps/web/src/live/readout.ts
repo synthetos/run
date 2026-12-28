@@ -81,6 +81,7 @@ export class LiveReadout {
   #boardId: string | null = null;
   /** The link whose drift is being reviewed, for the resolution. */
   #driftEpoch: number | null = null;
+  #settingsUnit: number | null = null;
   #settings: BoardSettings = {};
   #checking = false;
   /** Set by `reread`: the group answers seen before it (a fresh read must differ), and that the result becomes the reference. */
@@ -99,6 +100,8 @@ export class LiveReadout {
   get settings(): BoardSettings {
     return this.#settings;
   }
+
+  get settingsUnit(): number | null { return this.#settingsUnit; }
 
   get dialectId(): string | null {
     return this.#dialectId;
@@ -125,6 +128,7 @@ export class LiveReadout {
       this.#dialectId = dialectId;
       this.#boardId = typeof s.identity?.id === 'string' && s.identity.id.length > 0 ? s.identity.id : null;
       this.#settings = {};
+      this.#settingsUnit = null;
       this.#set({ kind: 'reading' });
       void this.#requestAll(dialectId);
       return;
@@ -152,15 +156,16 @@ export class LiveReadout {
       return;
     }
     this.#checking = true;
-    void this.#check(s.epoch, dialectId, read.settings).finally(() => {
+    void this.#check(s.epoch, dialectId, read.settings, s.live.unit ?? null).finally(() => {
       this.#checking = false;
     });
   }
 
-  async #check(epoch: number, dialectId: string, settings: BoardSettings): Promise<void> {
+  async #check(epoch: number, dialectId: string, settings: BoardSettings, unit: number | null): Promise<void> {
     const hash = await deviceHash(dialectId, settings);
     if (epoch !== this.#epoch) return;
     this.#settings = settings;
+    this.#settingsUnit = unit;
     if (this.#rereadFrom !== null) {
       // A re-read after this browser's own settings writes: the board now holds what was written (each
       // value was read back), so the read becomes this computer's reference. Nothing is written here.
