@@ -226,6 +226,27 @@ function closeRaceCases(): void {
     executionLock.value = null;
   });
 
+  it('keeps the active file when the next draft cannot be stored', async () => {
+    const { deps: d, store } = deps();
+    expect((await openJob(new File(['X91'], 'first.nc'), { kind: 'picker' }, d)).ok).toBe(true);
+    const previous = activeJobStore.value.value;
+    vi.spyOn(store, 'keepAside').mockResolvedValue(false);
+    expect(await openJob(new File(['X12'], 'second.nc'), { kind: 'picker' }, d)).toEqual({ ok: false, reason: 'The job could not be saved.' });
+    expect(activeJobStore.value.value).toBe(previous);
+    expect(pendingOpen.value?.file.name).toBe('first.nc');
+  });
+
+  it('never reopens bytes left over from a different draft under the current name', async () => {
+    const { deps: base, store } = deps();
+    const d: OpenDeps = { ...base, hash: async (bytes) => String(new Uint8Array(bytes)[1]).padEnd(64, '0') };
+    expect((await openJob(new File(['X12'], 'second.nc'), { kind: 'picker' }, d)).ok).toBe(true);
+    await store.keepAside(DRAFT_FILE_KEY, new Blob(['X91']));
+    resetReopen();
+    pendingOpen.value = null;
+    expect((await reopenActiveJob(d))?.ok).not.toBe(true);
+    expect(pendingOpen.value).toBeNull();
+  });
+
   it('a delayed draft cleanup cannot erase the next opened file', async () => {
     const { deps: d, store } = deps();
     executionLock.value = null;

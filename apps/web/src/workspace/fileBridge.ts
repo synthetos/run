@@ -22,6 +22,7 @@ import type { Estimate, PlannerProfile } from '@synthetos/advisor';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
 import type { Box3, SegmentList } from '@synthetos/gcode-view';
 import { projectStore } from '../projects/browserStore.ts';
+import type { ProjectStore } from '../projects/store.ts';
 import { sha256Hex } from '../projects/image.ts';
 import { activeJobStore, BROWSER_CLOCK, cloneJob, DRAFT_NAME, draftJobStore, newDraftJob, setActiveJob, type Job } from './jobModel.ts';
 import { selectedMachine, machineStore, allMaterials } from './library.ts';
@@ -99,6 +100,12 @@ export async function openJob(file: File, source: OpenSource, deps: OpenDeps = B
   return resolveJob(file, source, deps, ++openRequest);
 }
 
+async function saveProjectJob(projects: ProjectStore, job: Job, existing: Job | undefined): Promise<string | null> {
+  if (job === existing) return null;
+  try { await projects.saveJob(job); return null; }
+  catch (e) { return e instanceof Error ? e.message : 'The job could not be saved to the project.'; }
+}
+
 async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, request: number): Promise<OpenResult> {
   const refused = openRefusal(request, file);
   if (refused !== null) return refused;
@@ -125,13 +132,11 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
       job = applied.job;
       projectNote = applied.note;
     }
-    if (job !== existing) {
-      try { await projects.saveJob(job); }
-      catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'The job could not be saved to the project.' }; }
-    }
+    const reason = await saveProjectJob(projects, job, existing);
+    if (reason !== null) return { ok: false, reason };
   } else {
     job = draftForFile(ref, deps.clock);
-    void projects.keepAside(DRAFT_FILE_KEY, file);
+    if (source.kind !== 'reopen' && !await projects.keepAside(DRAFT_FILE_KEY, file)) return { ok: false, reason: 'The job could not be saved.' };
   }
   const late = openRefusal(request);
   if (late !== null) return late;
@@ -201,7 +206,7 @@ export async function reopenActiveJob(deps: OpenDeps = BROWSER_DEPS): Promise<Op
     const projects = await deps.projects();
     const blob = await projects.aside(DRAFT_FILE_KEY);
     if (blob === null) return null;
-    return await resolveJob(new File([blob], job.file.name, { type: 'text/plain' }), { kind: 'reopen' }, deps, request);
+    return await resolveJob(new File([blob], job.file.name, { type: 'text/plain' }), { kind: 'reopen', hash: job.file.hash }, deps, request);
   } finally {
     reopening.value = false;
   }
