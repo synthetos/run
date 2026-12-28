@@ -1,23 +1,22 @@
 import { createContext } from 'preact';
 import type { WorkerLike } from './client.ts';
 import { OutlineError, parseOutline } from '../workspace/outline.ts';
-import type { DrawingRequest, DrawingResult, OutlineReply } from './drawing.ts';
+import { topView, type TopView, type DrawingRequest, type DrawingResult, type OutlineReply } from './drawing.ts';
 
 type Spawn = (() => WorkerLike) | null;
 export const DrawingWorker = createContext<Spawn>(null);
 
 /** Isolate drawing work from the live file and its outstanding preview requests. */
-export function requestDrawing(spawn: Spawn, request: Extract<DrawingRequest, { type: 'topView' }>, signal: AbortSignal): Promise<DrawingResult>;
-export function requestDrawing(spawn: Spawn, request: Extract<DrawingRequest, { type: 'outline' }>, signal: AbortSignal): Promise<OutlineReply>;
-export function requestDrawing(spawn: Spawn, request: DrawingRequest, signal: AbortSignal): Promise<DrawingResult | OutlineReply> {
+function requestDrawing(worker: Worker, request: Extract<DrawingRequest, { type: 'topView' }>, signal: AbortSignal): Promise<DrawingResult>;
+function requestDrawing(worker: Worker, request: Extract<DrawingRequest, { type: 'outline' }>, signal: AbortSignal): Promise<OutlineReply>;
+function requestDrawing(worker: Worker, request: DrawingRequest, signal: AbortSignal): Promise<DrawingResult | OutlineReply> {
   return new Promise((resolve, reject) => {
-    if (!spawn || signal.aborted) throw new Error('Drawing unavailable');
-    const worker = spawn() as unknown as Worker;
+    if (signal.aborted) throw new Error('Drawing unavailable');
     const channel = new MessageChannel();
     function close() {
       signal.removeEventListener('abort', fail);
       channel.port1.close();
-      worker.terminate();
+      worker.onerror = null;
     }
     function fail() {
       close();
@@ -42,8 +41,62 @@ export function requestDrawing(spawn: Spawn, request: DrawingRequest, signal: Ab
 export async function readOutline(spawn: Spawn, name: string, file: Blob, signal = new AbortController().signal) {
   // A browser without the trusted worker factory cannot own a live port.
   if (!spawn) return parseOutline(name, await file.text());
-  const reply = await requestDrawing(spawn, { type: 'outline', name, file }, signal);
-  if ('parsed' in reply) return reply.parsed;
-  if (reply.error === null) throw new Error('Drawing unavailable');
-  throw new OutlineError(reply.error);
+  const worker = spawn() as unknown as Worker;
+  try {
+    const reply = await requestDrawing(worker, { type: 'outline', name, file }, signal);
+    if ('parsed' in reply) return reply.parsed;
+    if (reply.error === null) throw new Error('Drawing unavailable');
+    throw new OutlineError(reply.error);
+  } finally {
+    worker.terminate();
+  }
+}
+
+/** One in-flight request and at most one pending replacement per figure. */
+export function drawingQueue(spawn: Spawn) {
+  const lifetime = new AbortController();
+  let worker: Worker | undefined;
+  let running = false;
+  let pending: (() => Promise<void>) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let version = 0;
+
+  function drain() {
+    if (running || !pending || timer !== undefined) return;
+    const run = pending;
+    pending = undefined;
+    running = true;
+    void run().finally(() => {
+      running = false;
+      drain();
+    });
+  }
+
+  async function compute(input: TopView) {
+    if (!spawn) return topView(input);
+    worker ??= spawn() as unknown as Worker;
+    return requestDrawing(worker, { type: 'topView', input }, lifetime.signal);
+  }
+
+  return {
+    replace(input: TopView, finish: (data: DrawingResult | null) => void) {
+      const ticket = ++version;
+      pending = async () => {
+        const result = await compute(input).catch(() => null);
+        if (version === ticket) finish(result);
+      };
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        drain();
+      }, ticket === 1 ? 0 : 60);
+    },
+    close() {
+      version++;
+      clearTimeout(timer);
+      pending = undefined;
+      lifetime.abort();
+      worker?.terminate();
+    },
+  };
 }

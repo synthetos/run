@@ -8,7 +8,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
-import { DrawingWorker, requestDrawing } from '../gcode-worker/drawingClient.ts';
+import { DrawingWorker, drawingQueue } from '../gcode-worker/drawingClient.ts';
 import { topView, type DrawingResult, type TopView } from '../gcode-worker/drawing.ts';
 import { svgEnvelope, svgScene, type Box3, type SceneLayers, type SegmentList, type SvgSolid, type Vec3 } from '@synthetos/gcode-view';
 
@@ -58,21 +58,23 @@ function LargeDrawing(props: PreviewSvgProps): ComponentChild {
   // Scene bounds and offsets may be fresh tuples on every position update.
   const key = JSON.stringify(options);
   const input = useMemo(() => ({ list, options }), [list, key]);
+  const queue = useMemo(() => drawingQueue(spawn), [spawn]);
   const [result, set] = useState<{ input: TopView; data: DrawingResult | null }>();
+  useEffect(() => () => queue.close(), [queue]);
   useEffect(() => {
-    const controller = new AbortController();
-    const finish = (data: DrawingResult | null) => {
-      if (!controller.signal.aborted) set({ input, data });
-    };
-    void requestDrawing(spawn, { type: 'topView', input }, controller.signal).then(finish, () => finish(null));
-    return () => controller.abort();
-  }, [spawn, input]);
-  if (result?.input !== input) return h('figure', { class: 'preview-svg', 'aria-busy': 'true' });
+    queue.replace(input, data => set({ input, data }));
+  }, [queue, input]);
+  if (!result || !sameGeometry(result.input, input)) return h('figure', { class: 'preview-svg', 'aria-busy': 'true' });
   if (!result.data) return h('figure', { class: 'preview-svg', role: 'status' }, 'Drawing unavailable.');
-  return figure(props, result.data);
+  return figure(props, result.data, result.input !== input);
 }
 
-function figure({ envelope, marker = null, scene = null, pathOffset = [0, 0, 0], zero, label, onPick, pickLabel }: PreviewSvgProps, { p, grid }: DrawingResult): ComponentChild {
+function sameGeometry(previous: TopView, next: TopView): boolean {
+  const key = ({ options }: TopView) => JSON.stringify([options.envelope, options.offset, options.extent]);
+  return previous.list === next.list && key(previous) === key(next);
+}
+
+function figure({ envelope, marker = null, scene = null, pathOffset = [0, 0, 0], zero, label, onPick, pickLabel }: PreviewSvgProps, { p, grid }: DrawingResult, busy = false): ComponentChild {
   const sc = svgScene(scene);
   const translate = `translate(${fmt(pathOffset[0])} ${fmt(-pathOffset[1])})`;
   const beds = sc.solids.filter((s) => s.tag === 'bed');
@@ -85,7 +87,7 @@ function figure({ envelope, marker = null, scene = null, pathOffset = [0, 0, 0],
   };
   return h(
     'figure',
-    { class: 'preview-svg', 'data-preview': 'svg' },
+    { class: 'preview-svg', 'data-preview': 'svg', ...(busy ? { 'aria-busy': 'true' } : {}) },
     h(
       'svg',
       { viewBox: p.viewBox ?? '0 0 1 1', role: 'img', 'aria-label': label ?? 'Toolpath preview, top view (X right, Y up)', preserveAspectRatio: 'xMidYMid meet' },
