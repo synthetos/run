@@ -15,7 +15,7 @@ interface GcodeWorkerScope {
 
 const handle = createGcodeHandler((message, transfer) => { (globalThis as unknown as GcodeWorkerScope).postMessage(message, transfer ?? []); });
 (globalThis as unknown as GcodeWorkerScope).addEventListener('message', (event) => {
-  if (event.data.type === 'topView') {
+  if (event.data.type === 'topView' || event.data.type === 'outline') {
     const port = event.ports[0]!;
     void draw(event.data).then(data => port.postMessage(data), () => port.postMessage(null));
     return;

@@ -39,10 +39,11 @@ export type ImportCheck =
   | { readonly ok: false; readonly reason: string };
 
 /** Reads a drawing's text with the outline reader. The stored file is untouched whatever the outcome. */
-export function checkDrawing(file: Pick<ProjectFile, 'name' | 'size'>, text: string): ImportCheck {
+export function checkDrawing(file: Pick<ProjectFile, 'name' | 'size'>, text: string | ParsedOutline | Error): ImportCheck {
   if (file.size > MAX_OUTLINE_BYTES) return { ok: false, reason: `${file.name} is ${formatBytes(file.size)}; drawings up to ${formatBytes(MAX_OUTLINE_BYTES)} can be read here. The file stays in the project.` };
   try {
-    return { ok: true, parsed: parseOutline(file.name, text), kind: /\.dxf$/i.test(file.name) ? 'dxf' : 'svg' };
+    if (text instanceof Error) throw text;
+    return { ok: true, parsed: typeof text === 'string' ? parseOutline(file.name, text) : text, kind: /\.dxf$/i.test(file.name) ? 'dxf' : 'svg' };
   } catch (e) {
     return { ok: false, reason: `${e instanceof OutlineError ? e.message : 'The file could not be read as a drawing.'} The file stays in the project.` };
   }

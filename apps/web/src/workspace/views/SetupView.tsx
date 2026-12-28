@@ -10,11 +10,12 @@
 import { outsideBedHoleNote } from '../bedHoles.ts';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { h, type ComponentChild } from 'preact';
-import { useState } from 'preact/hooks';
+import { DrawingWorker, readOutline } from '../../gcode-worker/drawingClient.ts';
+import { useContext, useState } from 'preact/hooks';
 import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, material, SAMPLE_HASH, sampleFixture, saveMachineBed, selectedMachineStore, type MachineBed } from '../library.ts';
 import { SafetyNotes } from './LibraryViews.ts';
 import { Icon } from '../icons.ts';
-import { OutlineError, parseOutline, MAX_OUTLINE_BYTES } from '../outline.ts';
+import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
 import { field } from './numberField.ts';
 import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockCorner, stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
@@ -44,6 +45,7 @@ function bedSourceText(bed: MachineBed): string {
 }
 
 function useSetup() {
+  const spawn = useContext(DrawingWorker);
   const job = activeJob.value ?? SEED_JOB;
   const [status, setStatus] = useState('');
   const [bedNote, setBedNote] = useState<string | null>(null);
@@ -69,7 +71,7 @@ function useSetup() {
     setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
   };
   return {
-    job, edit, setup, advanced,
+    spawn, job, edit, setup, advanced,
     machines, machine, behind, bed, setBed, bedNote, setBedNote,
     st, fx, fits, mat, setStock, status, setStatus,
   };
@@ -208,7 +210,7 @@ function stockSection(state: Setup): ComponentChild {
   );
 }
 
-function uploadFixture(e: Event, { fx, setup, setStatus }: Setup): void {
+function uploadFixture(e: Event, { spawn, fx, setup, setStatus }: Setup): void {
   const input = e.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
   if (file === undefined) return;
@@ -219,8 +221,7 @@ function uploadFixture(e: Event, { fx, setup, setStatus }: Setup): void {
   void file.arrayBuffer().then(
     async (bytes) => {
       try {
-        const text = new TextDecoder().decode(bytes);
-        const parsed = parseOutline(file.name, text);
+        const parsed = await readOutline(spawn, file.name, file);
         const hash = await sha256Hex(bytes);
         const added: Fixture = {
           id: `fixture.${hash.slice(0, 16)}`,
