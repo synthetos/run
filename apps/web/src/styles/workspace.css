@@ -1840,6 +1840,7 @@ button.tool-legend-entry[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--rule
   .library-view .catalog-view > .list-panel { flex: none; margin-inline: 12px; }
   .library-view .catalog-view .tool-table-wrap { flex: none; overflow: visible; padding-bottom: 12px; }
   .library-view .catalog-table :is(th, td) { padding-inline: 2px; }
+  .library-view .catalog-table td:nth-child(2) { overflow-wrap: anywhere; }
   .library-view .catalog-filters { gap: 8px; }
   .library-view .catalog-filters > input { flex-basis: 100%; }
 }

@@ -72,7 +72,7 @@ test('the tool catalog filters and rows stay reachable on a short phone with an 
   const catalog = page.locator('.library-view .catalog-view');
   const actions = catalog.locator('tbody button');
   await expect(actions.first()).toBeAttached();
-  for (const [width, height] of sizes) {
+  for (const [width, height] of [[300, 568], ...sizes] as const) {
     await page.setViewportSize({ width, height });
     const table = catalog.locator('.tool-table-wrap');
     const bounds = await table.evaluate(el => ({ height: el.clientHeight, width: el.clientWidth, content: el.scrollWidth }));
