@@ -1,10 +1,11 @@
 /**
- * Probe Z while it runs: starting, probing, setting Z (SAFETY §4.5c). No buttons: the only stop is Stop job in the
+ * Probe Z while it runs: starting, probing, setting Z (SAFETY §4.5c). Help only: the only stop is Stop job in the
  * machine strip, and a second stop here that isn't the real one would be worse than none. Nothing claims contact
  * or a zero until the board reports it.
  */
 import { h, type ComponentChild } from 'preact';
 import type { ProbePlan, ProbeSnapshot } from '../../machine-worker/probeShared.ts';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { InputReading } from './InputReading.tsx';
 import { ProbeCard } from './ProbeCard.tsx';
 import { probeSeconds } from './probeForm.ts';
@@ -23,6 +24,6 @@ export function ProbeRunning({ step, plan, input, advanced }: { readonly step: '
     { title, stage: null, step, focusHeading: true },
     h('p', { role: 'status', 'data-probe': 'running' }, what),
     step === 'zeroing' ? null : h(InputReading, { input, advanced }),
-    h('p', { class: 'probe-warn', 'data-safety': 'W51' }, w51()),
+    h(ContextHelp, { id: 'probe-running-help', label: 'Pause during a probe', safety: 'W51' }, w51()),
   );
 }
