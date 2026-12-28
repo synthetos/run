@@ -3,7 +3,7 @@ import { G2CORE_EDGE, TINYG_440, TINYG_449_STOCK, TINYG_EN } from '@synthetos/pr
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { parseTypedLine as previousTypedLine } from '../../../test-fixtures/safety/a16f520d/typedLine.ts';
-import { DEFAULT_K as previousK, sanitizeJob as previousSanitize } from '../../../test-fixtures/safety/a16f520d/sanitize/sanitize.ts';
+import { DEFAULT_K as previousK, sanitizeJob as previousSanitize } from '../../../test-fixtures/safety/a16f520d/sanitize/index.ts';
 import { DEFAULT_K, parseTypedLine, sanitizeJob, type MotionModel } from '../src/index.ts';
 import { MOTION, START, runs } from './sanitizeHelpers.ts';
 
@@ -17,6 +17,11 @@ function outcome(run: () => unknown) {
 }
 
 const coordinate = fc.integer({ min: -50, max: 50 });
+
+it.each(['X1.2.3', 'X1-2', 'X--5'])('matches the frozen numeric lexer on %s', input => {
+  const options = { start: START, motion: MOTION };
+  expect(sanitizeJob(input, TINYG_EN, options)).toStrictEqual(previousSanitize(input, TINYG_EN, options));
+});
 const axis = fc.constantFrom('X', 'Y', 'Z', 'A', 'B', 'C');
 const typedNumber = fc.oneof(
   coordinate.map(String),
