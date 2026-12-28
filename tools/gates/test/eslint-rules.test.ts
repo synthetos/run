@@ -134,6 +134,11 @@ tester.run('run/no-signal-word-literal', rule('no-signal-word-literal'), {
 // reviewed data property; window aliases only with a static key.
 tester.run('run/no-capability-lookup', rule('no-capability-lookup'), {
   valid: [
+    'navigator: for (;;) { break navigator; }',
+    'class Keys { navigator = 1; Reflect() {} }',
+    'const obj = { navigator: 1, Reflect: 2 };',
+    "import { navigator as nav } from 'sample';",
+    'type Browser = typeof navigator;',
     'const lang = navigator.language;',
     'const ua = globalThis.navigator.userAgent;',
     'const online = self.navigator.onLine;',
@@ -152,6 +157,9 @@ tester.run('run/no-capability-lookup', rule('no-capability-lookup'), {
     'const { a } = obj; const b = rect.top;',
   ],
   invalid: [
+    { code: 'const a = { navigator };', errors: [{ messageId: 'navigator' }] },
+    { code: 'const a = { [navigator]: true };', errors: [{ messageId: 'navigator' }] },
+    { code: 'const a = { Reflect, navigator };', errors: [{ messageId: 'reflect' }, { messageId: 'navigator' }] },
     // The reviewer probe, verbatim: navigator passed to Reflect.get, and Reflect itself (three uses).
     {
       code: "const s = Reflect.get(navigator, ['ser', 'ial'].join(''));\nvoid Reflect.apply(Reflect.get(s, ['get', 'Ports'].join('')), s, []);",

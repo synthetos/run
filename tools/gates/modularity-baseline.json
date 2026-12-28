@@ -511,10 +511,6 @@
     "tools/gates/src/build/worker.ts": {
       "max-params $/FunctionDeclaration:buildModule#1/ArrowFunctionExpression:code.replace()[1]#1": 5
     },
-    "tools/gates/src/eslint/rules/noCapabilityLookup.ts": {
-      "complexity $/ObjectExpression:noCapabilityLookup#1/FunctionExpression:create#1/ArrowFunctionExpression:isReference#1": 17,
-      "max-lines-per-function $/ObjectExpression:noCapabilityLookup#1/FunctionExpression:create#1": 100
-    },
     "tools/gates/src/icons/draw.ts": {
       "max-depth $/FunctionDeclaration:drawIcon#1": 6
     },

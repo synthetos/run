@@ -85,6 +85,35 @@ function isAmbient(def: Scope.Definition): boolean {
   return false;
 }
 
+/** True when an identifier reference resolves to a runtime local binding. */
+function isLocal(node: AnyNode, sourceCode: Rule.RuleContext['sourceCode']): boolean {
+  let scope: Scope.Scope | null = sourceCode.getScope(node as unknown as Rule.Node);
+  const name = node['name'] as string;
+  for (; scope !== null; scope = scope.upper) {
+    const variable = scope.set.get(name);
+    if (variable !== undefined && variable.defs.length > 0) return variable.defs.some((d) => !isAmbient(d));
+  }
+  return false;
+}
+
+/** Identifier positions that are names, not references: `a.name`, `{ name: v }` keys, declarations of other names. */
+function isReference(node: AnyNode): boolean {
+  const parent = node.parent;
+  if (!isNode(parent)) return true;
+  if (parent.type === 'MemberExpression' && parent['property'] === node && parent['computed'] !== true) return false;
+  if ((parent.type === 'Property' || parent.type === 'PropertyDefinition' || parent.type === 'MethodDefinition') && parent['key'] === node && parent['computed'] !== true) {
+    // A shorthand `{ navigator }` is also a reference (value side); a key in a pattern is handled by Property.
+    return parent['shorthand'] === true;
+  }
+  return !isSpecifierOrLabel(parent) && !inTypePosition(node);
+}
+
+function isSpecifierOrLabel(parent: AnyNode): boolean {
+  if (parent.type === 'ImportSpecifier' || parent.type === 'ExportSpecifier' || parent.type === 'ImportDefaultSpecifier' || parent.type === 'ImportNamespaceSpecifier') return true;
+  if (parent.type === 'LabeledStatement' || parent.type === 'BreakStatement' || parent.type === 'ContinueStatement') return true;
+  return false;
+}
+
 /**
  * Refuses computed or reflective access to the browser's capability objects
  * (P0 review fix pass, P0-13). See tools/gates/src/shared/capabilities.ts for
@@ -155,31 +184,6 @@ export const noCapabilityLookup: Rule.RuleModule = {
       report(use?.member ?? node, 'global', name);
     };
 
-    /** True when an identifier reference resolves to a runtime local binding. */
-    const isLocal = (node: AnyNode): boolean => {
-      let scope: Scope.Scope | null = sourceCode.getScope(node as unknown as Rule.Node);
-      const name = node['name'] as string;
-      for (; scope !== null; scope = scope.upper) {
-        const variable = scope.set.get(name);
-        if (variable !== undefined && variable.defs.length > 0) return variable.defs.some((d) => !isAmbient(d));
-      }
-      return false;
-    };
-
-    /** Identifier positions that are names, not references: `a.name`, `{ name: v }` keys, declarations of other names. */
-    const isReference = (node: AnyNode): boolean => {
-      const parent = node.parent;
-      if (!isNode(parent)) return true;
-      if (parent.type === 'MemberExpression' && parent['property'] === node && parent['computed'] !== true) return false;
-      if ((parent.type === 'Property' || parent.type === 'PropertyDefinition' || parent.type === 'MethodDefinition') && parent['key'] === node && parent['computed'] !== true) {
-        // A shorthand `{ navigator }` is also a reference (value side); a key in a pattern is handled by Property.
-        return parent['shorthand'] === true;
-      }
-      if (parent.type === 'ImportSpecifier' || parent.type === 'ExportSpecifier' || parent.type === 'ImportDefaultSpecifier' || parent.type === 'ImportNamespaceSpecifier') return false;
-      if (parent.type === 'LabeledStatement' || parent.type === 'BreakStatement' || parent.type === 'ContinueStatement') return false;
-      return !inTypePosition(node);
-    };
-
     return {
       Identifier(node: Rule.Node) {
         const n = node as unknown as AnyNode;
@@ -192,7 +196,7 @@ export const noCapabilityLookup: Rule.RuleModule = {
           checkNavigator(n);
         } else if (GLOBALS.has(name)) {
           if (SHADOWABLE.has(name) || name === 'window' || name === 'self') {
-            if (isLocal(n)) return;
+            if (isLocal(n, sourceCode)) return;
           }
           checkWindow(n, name);
         }
