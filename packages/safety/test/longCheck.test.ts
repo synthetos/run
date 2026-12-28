@@ -1,8 +1,36 @@
 import { expect, it } from 'vitest';
-import { TINYG_EN } from '@synthetos/protocol';
+import { TINYG_EN, TINYG_440 } from '@synthetos/protocol';
+import { physicalLines } from '../src/sanitize/stages.ts';
 import { sanitizeSteps, sanitizeJob } from '../src/index.ts';
 import { linearSteps } from '../src/sanitize/geometry.ts';
 import { MOTION, START } from './sanitizeHelpers.ts';
+
+it('keeps checkpoints distinct from empty physical lines and source numbers', () => {
+  const long = ';' + 'x'.repeat(8192);
+  expect([...physicalLines(long + '\r\n\nA\n\rB\r')]).toEqual([undefined, undefined, long, '', 'A', 'B']);
+  expect([...physicalLines(['', 'A\rB', 'C\n'])]).toEqual(['', 'A', 'B', 'C']);
+  const job = sanitizeJob(long + '\r\nG38.2 Z-1', TINYG_EN, { motion: MOTION, start: START });
+  expect(job.report.entries).toContainEqual(expect.objectContaining({ line: 2, rule: 'probe' }));
+});
+
+it.each([4095, 4096, 8191])('detects control bytes at offset %s', offset => {
+  const job = sanitizeJob('X'.repeat(offset) + '\x18Z', TINYG_EN, { motion: MOTION, start: START });
+  expect(job.report.entries[0]?.rule).toBe('control-byte');
+});
+
+it('counts repeated TG commands above 64 for E088', () => {
+  const job = sanitizeJob('M9 '.repeat(65), TINYG_440, { motion: MOTION, start: START });
+  expect(job.report.entries.map(e => e.rule)).toContain('e088-queued-per-line');
+});
+
+it('checks the next line again after the last segment rejects a whole group', () => {
+  const board = { ...TINYG_EN, limits: { ...TINYG_EN.limits, maxLineBytes: 11 } };
+  // N2 G1 X1.5 fits. N3 G1 X3.0000 does not. The following oversized line becomes N2.
+  const job = sanitizeJob('F60\nG1 X3.0000\nG1 X3.1000\nG1 X3.2', board, { motion: MOTION, start: START });
+  expect(job.report.entries.filter(e => e.severity === 'block').map(e => [e.line, e.rule]))
+    .toEqual([[2, 'split-impossible'], [3, 'too-long']]);
+  expect(job.lines.map(l => l.text)).toEqual(['N1 F60', 'N2 G1 X3.2']);
+});
 
 it('keeps both disabled-axis findings in a block over 64 words', () => {
   const input = 'G1 X1 X2 ' + 'M9 '.repeat(61) + 'F600';
