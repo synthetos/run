@@ -31,6 +31,30 @@ test('the pending bar keeps the risk and both actions in reach on a phone', asyn
   await expect(page.locator('[data-region=pending-changes]')).toBeVisible();
 });
 
+async function reachableRows(rows: Locator) {
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) {
+    await row.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    const clear = await row.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      const bar = document.querySelector('[data-region=pending-bar]')!;
+      return el.contains(hit) && box.bottom <= bar.getBoundingClientRect().top + 1;
+    });
+    expect.soft(clear, await row.innerText()).toBe(true);
+  }
+}
+
+test('pending switch changes leave every switch and Homing row reachable', async ({ page }) => {
+  await phone(page);
+  await page.locator('[data-board-tab=inputs]').click();
+  await page.locator('[data-setting-control=xsx] [data-value="0"]').click();
+  await expect(page.locator('[data-region=pending-bar]')).toBeVisible();
+  await reachableRows(page.locator('.inputs-table tbody tr'));
+  await page.locator('[data-subtab=homing]').click();
+  await reachableRows(page.locator('[data-region=homing-summary] [data-axis-link]'));
+});
+
 for (const level of ['simple', 'advanced']) {
   test(`phone firmware pages keep the title, installed note and actions inside each ${level} row`, async ({ page }) => {
     await phone(page);
