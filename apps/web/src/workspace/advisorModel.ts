@@ -55,29 +55,52 @@ export function advisorMachine(profile: MachineProfile | null, fields: AdvisorFi
   if (frameClass !== 'hobby' && frameClass !== 'medium' && frameClass !== 'rigid') return missing('Choose the machine’s frame class.');
   const kind = fields['spindle'];
   if (kind !== 'vfd' && kind !== 'pwm' && kind !== 'dial-router') return missing('Choose the spindle control type.');
-  const minRpm = nonnegative(fields['minRpm']);
-  const maxRpm = positive(fields['maxRpm']);
-  const powerKw = positive(fields['powerKw']);
-  if (minRpm === null || maxRpm === null || powerKw === null || minRpm > maxRpm) return missing('Enter a valid spindle range and rated power.');
-  const x = profile.axes?.x?.maxFeed;
-  const y = profile.axes?.y?.maxFeed;
-  const z = profile.axes?.z?.maxFeed;
-  const xy = x !== undefined && y !== undefined ? Math.min(x, y) : positive(fields['xy']);
-  const zFeed = z ?? positive(fields['z']);
-  if (xy === null || zFeed === null || !Number.isFinite(xy) || !Number.isFinite(zFeed) || xy <= 0 || zFeed <= 0) return missing('Enter maximum XY and Z feeds, or set them in the machine profile.');
-  const dial = (fields['dial'] ?? '').split(',').filter((v) => v.trim() !== '').map((pair) => {
-    const [setting, speed] = pair.split('=');
-    return { setting: setting?.trim() ?? '', rpm: Number(speed) };
-  });
+  const range = spindleRange(fields);
+  if (!range) return missing('Enter a valid spindle range and rated power.');
+  const { minRpm, maxRpm, powerKw } = range;
+  const maxFeed = feedLimits(profile, fields);
+  if (!maxFeed) return missing('Enter maximum XY and Z feeds, or set them in the machine profile.');
+  const dial = routerDial(fields);
   if (kind === 'dial-router' && (dial.length === 0 || dial.some((d) => d.setting === '' || !Number.isFinite(d.rpm) || d.rpm < minRpm || d.rpm > maxRpm || d.rpm <= 0) || new Set(dial.map((d) => d.setting)).size !== dial.length)) return missing('Enter the router’s dial table as setting=rpm pairs within its speed range.');
+  return { problem: null, machine: {
+    frameClass, spindle: { kind, minRpm, maxRpm, powerKw, sControlled: kind !== 'dial-router', ...(kind === 'dial-router' ? { dial } : {}) }, maxFeed, ...motionLimits(profile, fields),
+  } };
+}
+
+function motionLimits(profile: MachineProfile, fields: AdvisorFields) {
   const accel = positive(fields['accel']);
   const junctionDeviation = nonnegative(fields['junction']);
   const drive = profile.drive === 'belt' || profile.drive === 'rack' ? profile.drive : undefined;
-  return { problem: null, machine: {
-    frameClass, spindle: { kind, minRpm, maxRpm, powerKw, sControlled: kind !== 'dial-router', ...(kind === 'dial-router' ? { dial } : {}) }, maxFeed: { xy, z: zFeed },
+  return {
     ...(accel !== null && junctionDeviation !== null ? { motion: { accel, junctionDeviation } } : {}),
     ...(drive === undefined ? {} : { drive: { x: drive, y: drive, z: drive } }),
-  } };
+  };
+}
+
+function spindleRange(fields: AdvisorFields) {
+  const minRpm = nonnegative(fields['minRpm']);
+  const maxRpm = positive(fields['maxRpm']);
+  const powerKw = positive(fields['powerKw']);
+  if (minRpm === null || maxRpm === null || powerKw === null || minRpm > maxRpm) return null;
+  return { minRpm, maxRpm, powerKw };
+}
+
+function feedLimits(profile: MachineProfile, fields: AdvisorFields) {
+  const axes = profile.axes ?? {};
+  const x = axes.x?.maxFeed;
+  const y = axes.y?.maxFeed;
+  const z = axes.z?.maxFeed;
+  const xy = x !== undefined && y !== undefined ? Math.min(x, y) : positive(fields['xy']);
+  const zFeed = z ?? positive(fields['z']);
+  if (xy === null || zFeed === null || !Number.isFinite(xy) || !Number.isFinite(zFeed) || xy <= 0 || zFeed <= 0) return null;
+  return { xy, z: zFeed };
+}
+
+function routerDial(fields: AdvisorFields) {
+  return (fields['dial'] ?? '').split(',').filter((v) => v.trim() !== '').map((pair) => {
+    const [setting, speed] = pair.split('=');
+    return { setting: setting?.trim() ?? '', rpm: Number(speed) };
+  });
 }
 
 export interface AdvisorRow {
@@ -87,6 +110,17 @@ export interface AdvisorRow {
   readonly problem: string | null;
 }
 
+function operationSettings(fields: AdvisorFields) {
+  const kind = fields['kind'];
+  if (!['slot', 'pocket', 'adaptive', 'profile', 'finish', 'drill', 'v-carve'].includes(kind ?? '')) return 'Choose the operation type.';
+  const ap = positive(fields['ap']);
+  const ae = positive(fields['ae']);
+  if (ap === null || ae === null) return 'Enter depth of cut and stepover from the CAM setup.';
+  const coolant = fields['coolant'];
+  if (coolant !== 'none' && coolant !== 'air' && coolant !== 'mist' && coolant !== 'flood') return 'Choose the coolant available for this operation.';
+  return { kind, ap, ae, coolant } as const;
+}
+
 export function advisorRow(operation: FileOperation, fields: AdvisorFields, machine: MachineCaps | null, stock: Material | null, tools: readonly ToolEntry[], fileProblem: string | null, machineProblem: string | null): AdvisorRow {
   const empty = (problem: string): AdvisorRow => ({ operation, context: null, plan: null, problem });
   if (fileProblem !== null) return empty(fileProblem);
@@ -94,13 +128,9 @@ export function advisorRow(operation: FileOperation, fields: AdvisorFields, mach
   if (machine === null) return empty(machineProblem ?? 'Complete the machine inputs.');
   const tool = tools.find((t) => t.number === (operation.tool ?? positive(fields['tool'])));
   if (tool === undefined) return empty(operation.tool === null ? 'Select the tool already in the spindle.' : `Add T${operation.tool} to the tool library.`);
-  const kind = fields['kind'];
-  if (!['slot', 'pocket', 'adaptive', 'profile', 'finish', 'drill', 'v-carve'].includes(kind ?? '')) return empty('Choose the operation type.');
-  const ap = positive(fields['ap']);
-  const ae = positive(fields['ae']);
-  if (ap === null || ae === null) return empty('Enter depth of cut and stepover from the CAM setup.');
-  const coolant = fields['coolant'];
-  if (coolant !== 'none' && coolant !== 'air' && coolant !== 'mist' && coolant !== 'flood') return empty('Choose the coolant available for this operation.');
+  const settings = operationSettings(fields);
+  if (typeof settings === 'string') return empty(settings);
+  const { coolant, kind, ap, ae } = settings;
   if (operation.feed === null || operation.rpm === null || operation.feed <= 0 || operation.rpm <= 0) return empty('The file needs explicit positive feed and spindle speed for comparison.');
   const context: AdvisorContext = { machine, tool: tool.tool, material: stock, coolant, operation: { id: operation.id, kind: kind as OperationKind, ap, ae, programmed: { feed: operation.feed, rpm: operation.rpm } } };
   const plan = planOperation(context);
