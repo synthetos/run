@@ -72,9 +72,6 @@
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
     },
-    "apps/web/src/workspace/notes/notes.ts": {
-      "complexity $/FunctionDeclaration:sameNote#1": 16
-    },
     "apps/web/src/workspace/samples.ts": {
       "max-params $/FunctionDeclaration:mountingPlate#1/ArrowFunctionExpression:edge#1": 5
     },
