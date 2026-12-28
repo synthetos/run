@@ -8,7 +8,7 @@
  * Nothing here reaches the board: changes are written only by the apply
  * pipeline (live/settingsApply.ts) after Review and apply and C5.
  */
-import { BOARD_DEFINITIONS, type BoardDefinition, type SettingValue } from '@synthetos/schema';
+import { BOARD_DEFINITIONS, type BoardConnector, type BoardDefinition, type SettingValue } from '@synthetos/schema';
 import { boardElectrical } from '@synthetos/wiring';
 import { connected, type LiveView } from './model.ts';
 import { isObject, stored } from './storage.ts';
@@ -130,24 +130,35 @@ export function v8Pins(board: BoardDefinition | null = tinygV8()): readonly PinI
   const mcu = new Map((board.pins ?? []).map((p) => [p.signal, p.mcu]));
   const supply = boardElectrical(board).supply;
   const out: PinInfo[] = [];
-  for (const c of board.connectors ?? []) {
-    for (const p of c.pins) {
-      const base = { ref: `${c.id}.${p.n}`, connector: c.id, n: p.n, label: p.label, src: c.src };
-      if (p.signal?.startsWith('in.') === true) {
-        const f = inputFunction(p.signal);
-        out.push({ ...base, role: 'input', function: f.text, signal: p.signal, ...(mcu.get(p.signal) === undefined ? {} : { mcu: mcu.get(p.signal) as string }), keys: f.keys });
-      } else if (p.signal?.startsWith('out.') === true) {
-        const f = OUTPUT_FUNCTION[p.signal] ?? { text: 'Output', keys: [] };
-        out.push({ ...base, role: 'output', function: f.text, signal: p.signal, ...(mcu.get(p.signal) === undefined ? {} : { mcu: mcu.get(p.signal) as string }), keys: f.keys, ...(f.note === undefined ? {} : { note: f.note }) });
-      } else if (p.net === 'GND') {
-        out.push({ ...base, role: 'ground', function: 'Ground', keys: [] });
-      } else if (p.net === '3V3') {
-        out.push({ ...base, role: 'logic-supply', function: '3.3 V from the board, for switches', keys: [], note: 'Signal pins on this connector are 3.3 V logic and not 5 V tolerant.' });
-      } else if (p.net === 'VMOT') {
-        out.push({ ...base, role: 'motor-supply', function: 'Motor supply input (Vmot)', keys: [], ...(supply === undefined ? {} : { note: `${supply.min}–${supply.max} V DC, ${supply.recommend} V recommended. The board's logic runs from this supply.` }) });
-      }
+  for (const connector of board.connectors ?? []) {
+    for (const pin of connector.pins) {
+      const info = connectorPin(connector, pin, mcu, supply);
+      if (info !== null) out.push(info);
     }
   }
+  return out.concat(motorTerminals(board));
+}
+
+function connectorPin(c: BoardConnector, p: BoardConnector['pins'][number], mcu: ReadonlyMap<string, string>, supply: ReturnType<typeof boardElectrical>['supply']): PinInfo | null {
+  const base = { ref: `${c.id}.${p.n}`, connector: c.id, n: p.n, label: p.label, src: c.src };
+  if (p.signal?.startsWith('in.') === true) {
+    const f = inputFunction(p.signal);
+    return { ...base, role: 'input', function: f.text, signal: p.signal, ...(mcu.get(p.signal) === undefined ? {} : { mcu: mcu.get(p.signal) as string }), keys: f.keys };
+  } else if (p.signal?.startsWith('out.') === true) {
+    const f = OUTPUT_FUNCTION[p.signal] ?? { text: 'Output', keys: [] };
+    return { ...base, role: 'output', function: f.text, signal: p.signal, ...(mcu.get(p.signal) === undefined ? {} : { mcu: mcu.get(p.signal) as string }), keys: f.keys, ...(f.note === undefined ? {} : { note: f.note }) };
+  } else if (p.net === 'GND') {
+    return { ...base, role: 'ground', function: 'Ground', keys: [] };
+  } else if (p.net === '3V3') {
+    return { ...base, role: 'logic-supply', function: '3.3 V from the board, for switches', keys: [], note: 'Signal pins on this connector are 3.3 V logic and not 5 V tolerant.' };
+  } else if (p.net === 'VMOT') {
+    return { ...base, role: 'motor-supply', function: 'Motor supply input (Vmot)', keys: [], ...(supply === undefined ? {} : { note: `${supply.min}–${supply.max} V DC, ${supply.recommend} V recommended. The board's logic runs from this supply.` }) };
+  }
+  return null;
+}
+
+function motorTerminals(board: BoardDefinition): PinInfo[] {
+  const out: PinInfo[] = [];
   const driver = board.motors.driver?.value;
   for (const m of MOTORS) {
     for (let k = 1; k <= 4; k++) {
