@@ -133,3 +133,53 @@ it('embedded blocked-file reason has no list repair or capitalized continuation'
   expect(summary).toBe('Line 2: the axis mode is unknown');
   expect(summary).not.toMatch(/\.\.|: [A-Z]|Fix:/);
 });
+
+describe('competing Start checks', () => {
+  const blocks = [
+    { kind: 'observer', title: 'Another tab.', lines: ['Use it.'], actions: [] },
+    { kind: 'unknown', title: 'Unknown', lines: [], actions: [] },
+    { kind: 'alarm', title: 'Alarm.', lines: [], actions: [] },
+  ] as const;
+  const off = 'Running jobs isn’t on in this build.';
+  const check = { state: 'checking' } as const;
+  const cases: [Partial<ReadyInput>, string][] = [
+    [{ connected: false, jobsOn: false }, 'Not connected.'],
+    [{ connected: false, wait: 'Busy' }, 'Not connected.'],
+    [{ jobsOn: false, wait: 'Busy' }, off],
+  ];
+  for (const block of blocks) {
+    cases.push([{ connected: false, block }, block.kind === 'observer' ? 'Another tab. Use it.' : 'Not connected.']);
+    cases.push([{ jobsOn: false, block }, off]);
+    cases.push([{ block, wait: 'Busy' }, block.kind === 'unknown' ? 'Position not verified.' : block.title]);
+  }
+  it.each(cases)('shows the leading machine reason for %j before the file', (over, summary) => {
+    for (const file of [READY, { ...READY, check }, { ...READY, fileName: null }, { ...READY, zero: null, travel: null }]) {
+      const model = readyModel({ ...file, ...over });
+      expect(model.items[0]).toMatchObject({ id: 'machine', summary });
+      expect(model.items[1]?.id).toBe('file');
+      expect(model.blocked).toBe(true);
+      expect(model.tick).toEqual([]);
+    }
+  });
+
+  it.each(['none', 'checking'] as const)('a missing file leads a %s check, then connection precedes jobs and approval', state => {
+    const blocked = { ...READY, jobsOn: false, block: blocks[2], check: { state } };
+    const file = (input: ReadyInput) => readyModel(input).items.find(i => i.id === 'file')?.summary;
+    expect(file({ ...blocked, fileName: null, connected: false })).toBe('Open a G-code file.');
+    expect(file({ ...blocked, connected: false })).toBe('Checked when you connect.');
+    expect(file(blocked)).toBe('Checked once the board can run jobs.');
+  });
+
+  it('keeps confirmations in order and shows a mismatch ahead of the change count', () => {
+    const model = readyModel({ ...READY, homed: false, zero: { state: 'differs', comparable: true },
+      toolMismatch: { number: 4, summary: 'Different tool.' }, spindle: { starts: true, speeds: '5000 rpm' } });
+    expect(model.items.filter(i => i.id === 'tool').map(i => i.summary)).toEqual(['Different tool.']);
+    expect(model.tick).toEqual(['workZero', 'unhomed', 'spindle', 'attended']);
+  });
+
+  it.each([[0, undefined], [1, '1 tool change. Run stops for each.'], [2, '2 tool changes. Run stops for each.']] as const)(
+    'names %i changes with no mismatch', (toolChanges, summary) => {
+      const model = readyModel({ ...READY, check: { state: 'done', toolChanges, lines: 5, seconds: null } });
+      expect(model.items.find(i => i.id === 'tool')?.summary).toBe(summary);
+    });
+});

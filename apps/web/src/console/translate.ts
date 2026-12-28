@@ -112,6 +112,10 @@ function fromJson(text: string, ctx: TranslateContext): Translation {
     if (line === null) return { kind: 'refused', reason: 'That G-code line could not be read.' };
     return ctx.jobStreaming ? { kind: 'refused', reason: JOB_STREAMING } : { kind: 'motion', wire: JSON.stringify({ gc: line }) };
   }
+  return jsonSetting(key, value, ctx);
+}
+
+function jsonSetting(key: string, value: unknown, ctx: TranslateContext): Translation {
   const token = key.toLowerCase();
   if (!TOKEN.test(token)) return { kind: 'refused', reason: `${JSON.stringify(key)} is not a setting name.` };
   if (value === null || value === '') return read(token, ctx);
@@ -127,24 +131,30 @@ export function translate(input: string, ctx: TranslateContext): Translation {
   if (REALTIME.has(text.toLowerCase()) || /^[!~%\u0018]+$/.test(text) || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)) return { kind: 'refused', reason: REALTIME_REFUSED };
   if (text === '?') return read('sr', ctx);
   if (text.startsWith('{')) return fromJson(text, ctx);
-  if (text.startsWith('$')) {
-    const lower = text.toLowerCase().replace(/\s+/g, '');
-    const eq = lower.indexOf('=');
-    const name = eq === -1 ? lower : lower.slice(0, eq);
-    const mapped = TEXT_MODE[name];
-    if (mapped?.reason !== undefined) return { kind: 'refused', reason: mapped.reason };
-    const token = mapped?.token ?? name.slice(1);
-    if (!TOKEN.test(token)) return { kind: 'refused', reason: `${JSON.stringify(text)} is not a setting name. Setting names are letters and digits, such as $xvm or $1ma.` };
-    if (eq === -1) return read(token, ctx);
-    const value = parseValue(text.slice(text.indexOf('=') + 1));
-    if (value === null) return read(token, ctx);
-    return write(token, value, ctx);
-  }
+  if (text.startsWith('$')) return dollarCommand(text, ctx);
   const gcode = normaliseGcode(text);
   if (gcode !== null) {
     const wire = JSON.stringify({ gc: gcode });
     return ctx.jobStreaming ? { kind: 'refused', reason: JOB_STREAMING, wire } : { kind: 'motion', wire };
   }
+  return bareSetting(text, ctx);
+}
+
+function dollarCommand(text: string, ctx: TranslateContext): Translation {
+  const lower = text.toLowerCase().replace(/\s+/g, '');
+  const eq = lower.indexOf('=');
+  const name = eq === -1 ? lower : lower.slice(0, eq);
+  const mapped = TEXT_MODE[name];
+  if (mapped?.reason !== undefined) return { kind: 'refused', reason: mapped.reason };
+  const token = mapped?.token ?? name.slice(1);
+  if (!TOKEN.test(token)) return { kind: 'refused', reason: `${JSON.stringify(text)} is not a setting name. Setting names are letters and digits, such as $xvm or $1ma.` };
+  if (eq === -1) return read(token, ctx);
+  const value = parseValue(text.slice(text.indexOf('=') + 1));
+  if (value === null) return read(token, ctx);
+  return write(token, value, ctx);
+}
+
+function bareSetting(text: string, ctx: TranslateContext): Translation {
   const bare = text.toLowerCase().replace(/\s+/g, '');
   const eq = bare.indexOf('=');
   const name = eq === -1 ? bare : bare.slice(0, eq);

@@ -240,3 +240,18 @@ describe('C30’s work zero in plain words (lead, 2026-11-10)', () => {
 it('recognizes a centred part cut upwards from stock bottom', () => {
   expect(guessFileZero(box([-40, 40], [-20, 20], [0, 4]))).toMatchObject({ corner: 'center', height: 'bottom' });
 });
+
+it.each([
+  [-0.3, 0.3, null, 'clear'],
+  [-0.31, 0.3, 'top', 'likely'],
+  [-0.3, 0.31, 'bottom', 'likely'],
+  [-1, 19, 'bottom', 'likely'],
+] as const)('uses the depth tolerance for Z from %s to %s', (low, high, height, confidence) => {
+  expect(guessFileZero(box([0, 20], [1, 50], [low, high]))).toMatchObject({ corner: 'front-left', height, confidence });
+});
+
+it('a conflicting height overrides a matching corner in mixed-case notes', () => {
+  const origin = guessFileZero(box([0, 30], [0, 30]), '(DaTuM: FrOnt-left, Stock Bottom)');
+  expect(origin).toMatchObject({ corner: null, height: 'top', confidence: 'unclear' });
+  expect(origin.note).toContain('notes and its moves disagree');
+});

@@ -31,10 +31,18 @@ export function machineQuestion(profile: MachineProfile | null, fields: AdvisorF
   if (profile === null) return { scope: 'machines', key: 'profile', label: 'Choose your machine in Machines.' };
   if (!['hobby', 'medium', 'rigid'].includes(fields['frame'] ?? '')) return { scope: 'machine', key: 'frame', label: 'How stiff is the machine?', options: [['hobby', 'Hobby'], ['medium', 'Medium'], ['rigid', 'Rigid']] };
   if (!['vfd', 'pwm', 'dial-router'].includes(fields['spindle'] ?? '')) return { scope: 'machine', key: 'spindle', label: 'How is the spindle speed set?', options: [['dial-router', 'Router dial'], ['pwm', 'PWM'], ['vfd', 'VFD']] };
+  return spindleQuestion(fields) ?? feedQuestion(profile, fields);
+}
+
+function spindleQuestion(fields: AdvisorFields): Question | null {
   if (!isNumber(fields['minRpm'], 0, false)) return { scope: 'machine', key: 'minRpm', label: 'Lowest spindle speed (rpm)?' };
   if (!isNumber(fields['maxRpm']) || Number(fields['maxRpm']) < Number(fields['minRpm'])) return { scope: 'machine', key: 'maxRpm', label: 'Highest spindle speed (rpm)?', hint: 'At least the lowest speed.' };
   if (!isNumber(fields['powerKw'])) return { scope: 'machine', key: 'powerKw', label: 'Spindle power (kW)?' };
   if (fields['spindle'] === 'dial-router' && (fields['dial'] ?? '').trim() === '') return { scope: 'machine', key: 'dial', label: 'Router dial table?', hint: 'Setting=rpm pairs, such as 1=10000, 2=12000.' };
+  return null;
+}
+
+function feedQuestion(profile: MachineProfile, fields: AdvisorFields): Question | null {
   const axes = profile.axes;
   if ((axes?.x?.maxFeed === undefined || axes.y?.maxFeed === undefined) && !isNumber(fields['xy'])) return { scope: 'machine', key: 'xy', label: 'Fastest XY feed (mm/min)?', hint: 'Or set it in the machine profile.' };
   if (axes?.z?.maxFeed === undefined && !isNumber(fields['z'])) return { scope: 'machine', key: 'z', label: 'Fastest Z feed (mm/min)?', hint: 'Or set it in the machine profile.' };
