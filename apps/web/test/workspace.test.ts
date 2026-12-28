@@ -109,7 +109,9 @@ describe('machine strip status', () => {
     expect(spindleText(displayReadouts(none))).toBe(NOT_REPORTED);
     expect(displayReadouts(null)).toBeUndefined();
   });
+});
 
+describe('Machine strip: spindle and connection warnings', () => {
   it('the Run spindle card shows plain commanded readouts without pin wiring', () => {
     const card = (liveExtra: Record<string, unknown> | null) => {
       const model = createWorkspaceModel();
@@ -256,4 +258,10 @@ describe('storage and library adapter', () => {
     expect(facts.toolChanges.map((t) => t.tool)).toEqual([5, 1]);
     expect(facts.operations.map((o) => o.name)).toEqual(['Drill mounting holes', 'Clear the centre pocket', 'Cut out with tabs']);
   });
+});
+
+it('connection loss takes priority over a stale readout regardless of overlay order', () => {
+  for (const overlays of [['STALE', 'LOST'], ['LOST', 'STALE']] as const) {
+    expect(stripStatus(view(snap({ overlays })), null).title).toBe('Connection lost');
+  }
 });

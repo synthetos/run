@@ -56,6 +56,20 @@ function deps(): { deps: OpenDeps; store: ProjectStore } {
   return { store, deps: { projects: () => Promise.resolve(store), hash: (b) => Promise.resolve(`h${b.byteLength}`.padEnd(64, '0')), machine: () => machine(), clock: clock() } };
 }
 
+function expectPlateJob(job: Job, p: { id: string }, file: { id: string; hash: string }): void {
+  expect(job.projectId).toBe(p.id);
+  expect(job.machine?.id).toBe('m1');
+  expect(job.setup.fixture?.height).toBe(33);
+  expect(job.revision).toBe(1);
+  expect(job.file).toEqual({ projectId: p.id, fileId: file.id, name: 'plate.nc', hash: file.hash, size: 12 });
+}
+
+function expectMachineBedRevision(): void {
+  expect(activeJobStore.value.value?.setup.bed.revision).toBe(2);
+  expect(activeJobStore.value.value?.setup.bedFrom).toBe('machine');
+  expect(activeJobStore.value.value?.machine?.revision).toBe(3);
+}
+
 describe('the one job opener', () => {
   it('asks before replacing a planned material and applies only the chosen setup', async () => {
     const { deps: d, store } = deps();
@@ -90,11 +104,7 @@ describe('the one job opener', () => {
     const fromProject = await openJob(new File(['G0 X1\nG1 X2\n'], 'plate.nc'), { kind: 'project', projectId: p.id, fileId: file.id }, d);
     if (!fromProject.ok) throw new Error(fromProject.reason);
     const job: Job = fromProject.job;
-    expect(job.projectId).toBe(p.id);
-    expect(job.machine?.id).toBe('m1');
-    expect(job.setup.fixture?.height).toBe(33);
-    expect(job.revision).toBe(1);
-    expect(job.file).toEqual({ projectId: p.id, fileId: file.id, name: 'plate.nc', hash: file.hash, size: 12 });
+    expectPlateJob(job, p, file);
     expect(store.find(p.id)?.jobs.map((j) => j.id)).toEqual([job.id]);
     expect(peek(pendingOpen)?.job.id).toBe(job.id);
     const fromPicker = await openJob(new File(['G0 X1\nG1 X2\n'], 'plate.nc'), { kind: 'picker' }, d);
@@ -285,10 +295,15 @@ describe('Use in Job: roles and the drawing import', () => {
     expect(m?.bed?.holeGrid).toBeUndefined();
     expect(m?.bed?.holes).toEqual(scaled(check.parsed, 'in', 1).holes);
     expect(m?.bed).toMatchObject({ revision: 2, width: 7620, depth: 5080, thickness: 19, toMachine: { x: 0, y: 0, z: -60 }, source: { kind: 'drawing', file: 'plate.svg', hash: 'a'.repeat(64), units: 'in', scale: 1 } });
-    expect(activeJobStore.value.value?.setup.bed.revision).toBe(2);
-    expect(activeJobStore.value.value?.setup.bedFrom).toBe('machine');
-    expect(activeJobStore.value.value?.machine?.revision).toBe(3);
+    expectMachineBedRevision();
     activeJobStore.value.value = null;
     machineStore.value.value = [];
   });
+});
+
+it('scales an imported outline and its holes together', () => {
+  const svg = '<svg><rect x="0" y="0" width="20" height="10"/><circle cx="5" cy="5" r="1"/></svg>';
+  const check = checkDrawing({ name: 'drill.svg', size: svg.length }, svg);
+  if (!check.ok) throw new Error('refused');
+  expect(scaled(check.parsed, 'mm', 2)).toMatchObject({ width: 40, depth: 20, holes: [[10, 10, 2]] });
 });

@@ -84,7 +84,9 @@ describe('FrameBudget', () => {
     budget.setJobRunning(true);
     expect(budget.intervalMs).toBe(1000 / LIGHT_JOB_FPS);
   });
+});
 
+describe('FrameBudget: slow frames and disposal', () => {
   it('two slow frames in a row turn light mode on; more slow frames step the resolution down to the floor', () => {
     const clock = fakeClock();
     const seen: BudgetState[] = [];
@@ -140,4 +142,12 @@ describe('the renderer kind and the light chip', () => {
     expect(lightText({ light: 'software', scale: 0.5, costMs: null })).toBe('Light preview: this computer has no 3D acceleration');
     expect(lightText({ light: 'slow', scale: 0.5, costMs: 80 })).toBe('Light preview: 3D drawing is slow on this computer');
   });
+});
+
+it('a disposed budget ignores a new redraw request', () => {
+  const clock = fakeClock();
+  const budget = new FrameBudget(clock, { software: false });
+  budget.dispose();
+  budget.requestFrame(() => { throw new Error('draw after dispose'); });
+  expect(clock.frames).toHaveLength(0);
 });
