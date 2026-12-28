@@ -36,18 +36,22 @@ it('executed M30 and kill restore board factors, and reset never reuses the prio
     session: { manifest: { ...EN_APPROVED, builds: EN_APPROVED.builds.map(b => ({ ...b, fb: 450.06 })) } },
   });
   await h.run(1500);
-  await start(h, zigzag(20));
+  await start(h, zigzag(12));
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
   await h.run(1200); // the next full set of factor/permission reads
   expect(h.session.setOverride({ channel: 'feed', percent: 130 })).toEqual({ allowed: true });
+  await h.run(500);
+  expect(h.session.snapshot.overrides?.feed.requested).toBe(130);
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60000)).toBe(true);
   await h.run(1500);
   expect(h.session.snapshot.overrides?.feed.requested).toBe(100);
-  await start(h, zigzag(200));
+  await start(h, zigzag(24));
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
   await h.run(1200); // the next full set of factor/permission reads
   expect(h.session.setOverride({ channel: 'feed', percent: 140 }).allowed).toBe(true);
   await h.run(1200);
+  expect(h.session.snapshot.job?.phase).toBe('running');
+  expect(h.session.snapshot.overrides?.feed.requested).toBe(140);
   h.device.receive(4, false); // external physical kill, never a UI shortcut
   await h.run(1500);
   expect(h.session.snapshot.overrides?.feed.requested).toBeNull(); // never display the pre-kill factor in FAULT
