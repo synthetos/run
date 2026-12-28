@@ -157,3 +157,20 @@ test('staging archive round trip preserves two account libraries and exact token
     assert.deepEqual([...restored.values.keys()].sort(), [...files.values.keys()].sort());
   } finally { source.db.close(); target.db.close(); }
 });
+
+test('restore keeps quoted delimiters and comments attached to their statements', () => {
+  const first = 'SELECT [x;y], "a"";b", `c``;d`, \'it\'\';s\'';
+  assert.deepEqual(splitSql(' ;; ' + first + '; /* ; */ SELECT 2; -- end'), [first, '/* ; */ SELECT 2']);
+  assert.deepEqual(splitSql('SELECT 1-- ;\n; SELECT 2'), ['SELECT 1-- ;', 'SELECT 2']);
+  assert.throws(() => splitSql('-- only\n -- tail'), /Empty SQL dump/);
+  assert.deepEqual(splitSql('SELECT [x]]; SELECT 2'), ['SELECT [x]]', 'SELECT 2']);
+  assert.throws(() => splitSql('SELECT [x;'), /Incomplete SQL statement/);
+});
+
+for (const prefix of ['CREATE', 'create TEMP', 'Create TEMPORARY']) {
+  test(prefix + ' trigger ends after both CASE and BEGIN close', () => {
+    const trigger = prefix + ' TRIGGER t AFTER INSERT ON x BEGIN SELECT CASE WHEN 1 THEN 2 END; SELECT 3; END';
+    assert.deepEqual(splitSql(trigger + '; SELECT 4;'), [trigger, 'SELECT 4']);
+    assert.deepEqual(splitSql(trigger), [trigger]);
+  });
+}

@@ -32,8 +32,8 @@ async function shots(page: Page, name: string): Promise<void> {
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
     const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, ih: innerHeight, iw: innerWidth }));
-    expect(size.h, `${name} ${theme}: page height`).toBeLessThanOrEqual(size.ih);
-    expect(size.w, `${name} ${theme}: page width`).toBeLessThanOrEqual(size.iw);
+    expect(size.h, `${name} ${theme}: page height ${JSON.stringify({ size })}`).toBeLessThanOrEqual(size.ih);
+    expect(size.w, `${name} ${theme}: page width ${JSON.stringify({ size })}`).toBeLessThanOrEqual(size.iw);
     if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`), fullPage: false });
   }
   await page.emulateMedia({ colorScheme: 'light' });
@@ -178,7 +178,7 @@ test('a marked board: press Reset during the countdown; the wait runs out, Try a
   await shots(page, 'firmware-update-1280');
   await page.setViewportSize({ width: 1600, height: 1000 });
   const row = await page.locator('[data-release="sim-edge-next-451.00.hex"]').boundingBox();
-  expect(row?.width ?? 0, 'release rows stop at a readable width').toBeLessThanOrEqual(900);
+  expect(row?.width ?? 0, 'release rows stop at a readable width ' + JSON.stringify({ row })).toBeLessThanOrEqual(900);
   await shots(page, 'firmware-update-1600');
   await page.setViewportSize({ width: 1280, height: 800 });
   await next.click();

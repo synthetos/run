@@ -1,4 +1,5 @@
 /** The empty state and the order of the Analyze sections in both UI levels. */
+import { pageSize } from './layoutEvidence.ts';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
@@ -33,8 +34,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(sections).toHaveCount(expected.length);
       expect(await sections.evaluateAll(nodes => nodes.map(n => n.getAttribute('data-analyze')))).toEqual(expected);
       await expect(view.locator('[data-analyze="connect"]')).toHaveText('Connect to get a closer time.');
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight);
-      expect(overflow).toBe(false);
+      const dimensions = await pageSize(page);
+      expect(dimensions.scrollWidth > dimensions.innerWidth || dimensions.scrollHeight > dimensions.innerHeight, JSON.stringify(dimensions)).toBe(false);
       const dir = process.env['RUN_VIEW_SHOTS'];
       if (dir) {
         await page.evaluate(() => document.fonts.ready);

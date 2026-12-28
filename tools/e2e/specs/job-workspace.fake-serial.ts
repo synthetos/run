@@ -50,7 +50,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await expect(page.locator('[data-project-row="Project 2"]')).toHaveAttribute('aria-current', 'true');
   await rail.locator('[data-view="job"]').click();
   await expect(canvas).toHaveAttribute('data-retained', 'yes');
-  expect(await page.locator('[data-region="stop-controls"]').boundingBox()).toEqual(stopBox);
+  expect(await page.locator('[data-region="stop-controls"]').boundingBox(), JSON.stringify({ stopBox })).toEqual(stopBox);
   await page.locator('[data-job-step="stock"]').click();
   await expect(stock.getByLabel('Width X')).toHaveValue('240');
   for (const theme of ['dark', 'light']) {
@@ -64,8 +64,8 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
     const size = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, iw: innerWidth, ih: innerHeight }));
-    expect(size.w).toBeLessThanOrEqual(size.iw);
-    expect(size.h).toBeLessThanOrEqual(size.ih);
+    expect(size.w, JSON.stringify({ size })).toBeLessThanOrEqual(size.iw);
+    expect(size.h, JSON.stringify({ size })).toBeLessThanOrEqual(size.ih);
     await expect(page.locator('[data-region="stop-controls"]')).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`job-${width}.png`) });
   }

@@ -52,19 +52,19 @@ async function checkCard(page: Page, label: string): Promise<number> {
   const facts = await card.locator('.job-facts dt, .job-facts dd').all();
   expect(facts).toHaveLength(8);
   const factBoxes = await Promise.all(facts.map(box));
-  for (const f of factBoxes) expect(inside(f, cardBox), `${label}: a fact runs out of the card`).toBe(true);
+  for (const f of factBoxes) expect(inside(f, cardBox), `${label}: a fact runs out of the card ${JSON.stringify({ f, cardBox })}`).toBe(true);
   for (const button of await controls.all()) {
     const b = await box(button);
     const name = await button.textContent();
-    expect(inside(b, cardBox), `${label}: ${name} is not fully inside the card`).toBe(true);
-    expect(b.height, `${label}: ${name} is too small to hit`).toBeGreaterThanOrEqual(36);
+    expect(inside(b, cardBox), `${label}: ${name} is not fully inside the card ${JSON.stringify({ b, cardBox })}`).toBe(true);
+    expect(b.height, `${label}: ${name} is too small to hit ${JSON.stringify({ b })}`).toBeGreaterThanOrEqual(36);
     expect(b.width, `${label}: ${name} is stretched`).toBeLessThan(160);
     for (const f of factBoxes) expect(intersects(b, f), `${label}: ${name} overlaps a fact`).toBe(false);
   }
   // Nothing in the card is clipped by the panel's scroll box.
   const scroller = await box(page.locator('.job-panel-scroll'));
-  expect(cardBox.x).toBeGreaterThanOrEqual(scroller.x - 0.5);
-  expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(scroller.x + scroller.width + 0.5);
+  expect(cardBox.x, JSON.stringify({ cardBox, scroller })).toBeGreaterThanOrEqual(scroller.x - 0.5);
+  expect(cardBox.x + cardBox.width, JSON.stringify({ cardBox, scroller })).toBeLessThanOrEqual(scroller.x + scroller.width + 0.5);
   if (SHOTS !== undefined) {
     await card.screenshot({ path: `${SHOTS}/job-card-${label}.png` });
     await page.locator('#job-work-panel').screenshot({ path: `${SHOTS}/job-panel-${label}.png` });

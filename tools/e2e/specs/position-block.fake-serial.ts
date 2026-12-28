@@ -86,5 +86,5 @@ test('a normal board: no card, one plain status line, and the X, Y and Z actions
   // The all-axes buttons line up with the per-axis buttons' column.
   const perAxis = await page.locator('[data-position-axis="x"] .dro-actions').boundingBox();
   const all = await row.locator('.dro-actions').boundingBox();
-  expect(Math.abs((perAxis?.x ?? 0) + (perAxis?.width ?? 0) - ((all?.x ?? 0) + (all?.width ?? 0)))).toBeLessThan(1);
+  expect(Math.abs((perAxis?.x ?? 0) + (perAxis?.width ?? 0) - ((all?.x ?? 0) + (all?.width ?? 0))), JSON.stringify({ perAxis, all })).toBeLessThan(1);
 });
