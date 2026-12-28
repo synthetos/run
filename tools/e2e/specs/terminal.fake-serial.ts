@@ -115,6 +115,18 @@ test('Send and Enter take a search match before sending only the visible command
   await transmit('Enter');
 });
 
+test('Tab moves to Send after completing G0', async ({ page }) => {
+  await connected(page);
+  await page.locator('[data-tab="terminal"]').click();
+  const input = page.locator('#terminal-input');
+  await input.fill('G');
+  await input.press('Tab');
+  await input.press('Tab');
+  await expect(input).toHaveValue('G0');
+  await input.press('Tab');
+  await expect(page.locator('[data-action="terminal-send"]')).toBeFocused();
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`typed moves, Pause and Resume, and M3 take the buttons' paths (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
