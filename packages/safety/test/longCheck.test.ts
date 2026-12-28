@@ -4,6 +4,14 @@ import { sanitizeSteps, sanitizeJob } from '../src/index.ts';
 import { linearSteps } from '../src/sanitize/geometry.ts';
 import { MOTION, START } from './sanitizeHelpers.ts';
 
+it('keeps both disabled-axis findings in a block over 64 words', () => {
+  const input = 'G1 X1 X2 ' + 'M9 '.repeat(61) + 'F600';
+  const motion = { ...MOTION, linear: { X: 0, Y: 1, Z: 1 } } as const;
+  const { report } = sanitizeJob(input, TINYG_EN, { motion, start: START });
+  expect(report.entries.filter(e => e.rule === 'axis-mode')).toHaveLength(2);
+  expect(report.entries).toHaveLength(63);
+});
+
 function drain<T>(steps: Generator<void, T>) {
   let checkpoints = 0;
   for (;;) {
