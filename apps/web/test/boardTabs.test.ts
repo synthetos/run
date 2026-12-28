@@ -54,6 +54,17 @@ describe('Spindle and coolant', () => {
     expect(cols).toEqual(['General', 'Clockwise', 'Counter-clockwise']);
   });
 
+  it('explains output limits in help and keeps a missing status list visible', () => {
+    const view = boardView({ settings: IO });
+    const render = () => root(h(OutputsTab, { view }));
+    const note = 'Display only: never rely on them for safety.';
+    expect(text(one(render(), byAttr('id', 'board-output-help')))).toContain(note);
+    Object.assign(view.message?.snapshot.live ?? {}, { srList: ['stat'] });
+    const stale = render();
+    expect(text(one(stale, byAttr('id', 'board-output-help')))).toBe(note);
+    expect(text(one(stale, byAttr('data-output-source')))).toContain('read once at connect');
+  });
+
   it('the coolant row shows what is wired to the output, from the machine record', () => {
     expect(text(one(root(h(OutputsTab, { view: boardView({ settings: IO }) })), byAttr('data-coolant-wired')))).toContain('Choose a machine on the Job page first.');
   });
