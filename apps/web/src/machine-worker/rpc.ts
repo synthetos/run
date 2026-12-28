@@ -36,6 +36,7 @@ import { parseJobCommand, type JobCommand } from './jobRpc.ts';
  */
 import { isPortSelector, type DroView, type PortSelector, type SessionSnapshot, type TransportInfo, type TransportSource } from '@synthetos/machine';
 import type { Decision } from '@synthetos/safety';
+import { parseTranscript } from './transcriptRpc.ts';
 import { MAX_TRUSTED_BUILDS, parseTrustedBuild, type TrustedBuild } from './approval.ts';
 import type { FlashBackupsMessage, FlashSourceRequest, FlashView, PostFlashView } from './flashService.ts';
 
@@ -516,11 +517,7 @@ export function parseRequest(data: unknown): MachineRequest | null {
   const keys = Object.keys(data).sort().join(',');
   if (v !== RPC_VERSION) return null;
   switch (kind) {
-    case 'transcript': {
-      const { report } = data as Record<string, unknown>;
-      if (keys !== 'kind,report,v' || !reportCursor(report)) return null;
-      return Object.freeze({ v: RPC_VERSION, kind, report });
-    }
+    case 'transcript': return parseTranscript(data, keys, v);
     case 'motion': {
       if (keys !== 'command,kind,v') return null;
       const parsed = parseMotionCommand(command);
@@ -533,8 +530,4 @@ export function parseRequest(data: unknown): MachineRequest | null {
     }
     default: return null;
   }
-}
-
-function reportCursor(value: unknown): value is 'count' | number {
-  return value === 'count' || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
 }
