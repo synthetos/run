@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
-import { writes } from './jobHarness.ts';
+import { confirmFor, writes } from './jobHarness.ts';
 import { passTouch, probeHarness, START } from './probeHarness.ts';
 import { PORT } from './simTransport.ts';
 
@@ -11,6 +11,7 @@ const moves: [string, SessionIntent][] = [
   ['zero Z', { intent: 'goToZero', axes: ['z'], safeZ: 0 }],
   ['step jog', jog],
   ['hold jog', { ...jog, distanceMm: null }],
+  ['hold renewal', { intent: 'jog', renew: true }],
   ['typed move', { intent: 'typedMove', line: 'G1 X1 F100' }],
   ['probe start', START],
 ];
@@ -41,6 +42,16 @@ async function load(probe = false, text = 'G21 G90\nG1 X1 F100\n') {
 }
 
 for (const stage of ['prep', 'check']) {
+  it(`cannot Start or Resume a partial plan during ${stage}`, async () => {
+    const { h, s, from, check, finish } = await load();
+    if (stage === 'check') await check();
+    expect(s.startJob([], confirmFor(h))).toMatchObject({ allowed: false });
+    expect(await s.resumeChecked({ intent: 'resume' })).toMatchObject({ allowed: false });
+    if (stage === 'prep') await check();
+    await finish();
+    expect(writes(h).slice(from).filter(line => !line.includes('null'))).toEqual([]);
+  });
+
   it(`keeps spindle output available during ${stage}`, async () => {
     const { h, s, from, check, finish } = await load();
     if (stage === 'check') await check();
