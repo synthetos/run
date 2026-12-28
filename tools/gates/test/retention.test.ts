@@ -394,3 +394,20 @@ describe('finding the attested build of a commit', () => {
     expect(() => selectBuildRun({}, C, REPO)).toThrow(/workflow_runs/);
   });
 });
+it('checks the path before the digest, then the timestamp before the commit', () => {
+  const parse = (path: string, entry: unknown) => parseState(JSON.stringify({ version: 1, env: 'production', assets: { [path]: entry } }));
+  expect(() => parse('bad', null)).toThrow("retention.json: 'bad' is not a hashed asset path");
+  expect(() => parse(OLD_JS.path, {})).toThrow(`retention.json: '${OLD_JS.path}' has no valid sha256`);
+  const asset = { sha256: sha256(OLD_JS.bytes) };
+  expect(() => parse(OLD_JS.path, asset)).toThrow(`retention.json: '${OLD_JS.path}' has no valid lastCurrent`);
+  expect(() => parse(OLD_JS.path, { ...asset, lastCurrent: T0.toISOString() })).toThrow(`retention.json: '${OLD_JS.path}' has no valid commit`);
+});
+
+it('rejects altered bytes before future dates and dates before expiration', () => {
+  const state = deploy([OLD_JS], T0, COMMIT_A, null).state;
+  const previous = { state, files: [f(OLD_JS.path, 'bad')] };
+  expect(() => deploy([], later(-1), COMMIT_B, previous)).toThrow(`previous '${OLD_JS.path}' does not match its recorded sha256`);
+  expect(() => deploy([], later(-1), COMMIT_B, { state, files: [OLD_JS] })).toThrow(`previous '${OLD_JS.path}' has lastCurrent in the future (${T0.toISOString()})`);
+  expect(deploy([], T0, COMMIT_B, { state, files: [OLD_JS] }).retained).toEqual([OLD_JS]);
+  expect(deploy([], later(RETENTION_MS), COMMIT_B, { state, files: [OLD_JS] }).expired).toEqual([OLD_JS.path]);
+});

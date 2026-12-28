@@ -90,6 +90,17 @@ export function isHashedAsset(path: string): boolean {
   return HASHED_ASSET_RE.test(path) && !path.split('/').includes('..');
 }
 
+function parseAsset(path: string, value: unknown): RetainedAsset {
+  const v = value as { sha256?: unknown; lastCurrent?: unknown; commit?: unknown };
+  if (!isHashedAsset(path)) throw new RetentionError(`${STATE_FILE}: '${path}' is not a hashed asset path`);
+  if (typeof v !== 'object' || v === null || typeof v.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(v.sha256)) {
+    throw new RetentionError(`${STATE_FILE}: '${path}' has no valid sha256`);
+  }
+  if (typeof v.lastCurrent !== 'string' || Number.isNaN(Date.parse(v.lastCurrent))) throw new RetentionError(`${STATE_FILE}: '${path}' has no valid lastCurrent`);
+  if (typeof v.commit !== 'string' || !/^[0-9a-f]{7,64}$/.test(v.commit)) throw new RetentionError(`${STATE_FILE}: '${path}' has no valid commit`);
+  return { sha256: v.sha256, lastCurrent: v.lastCurrent, commit: v.commit };
+}
+
 /** Validates an untrusted `retention.json`. */
 export function parseState(text: string): RetentionState {
   let raw: unknown;
@@ -104,14 +115,7 @@ export function parseState(text: string): RetentionState {
   if (typeof obj.assets !== 'object' || obj.assets === null || Array.isArray(obj.assets)) throw new RetentionError(`${STATE_FILE}: assets missing`);
   const assets: Record<string, RetainedAsset> = {};
   for (const [path, value] of Object.entries(obj.assets as Record<string, unknown>)) {
-    const v = value as { sha256?: unknown; lastCurrent?: unknown; commit?: unknown };
-    if (!isHashedAsset(path)) throw new RetentionError(`${STATE_FILE}: '${path}' is not a hashed asset path`);
-    if (typeof v !== 'object' || v === null || typeof v.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(v.sha256)) {
-      throw new RetentionError(`${STATE_FILE}: '${path}' has no valid sha256`);
-    }
-    if (typeof v.lastCurrent !== 'string' || Number.isNaN(Date.parse(v.lastCurrent))) throw new RetentionError(`${STATE_FILE}: '${path}' has no valid lastCurrent`);
-    if (typeof v.commit !== 'string' || !/^[0-9a-f]{7,64}$/.test(v.commit)) throw new RetentionError(`${STATE_FILE}: '${path}' has no valid commit`);
-    assets[path] = { sha256: v.sha256, lastCurrent: v.lastCurrent, commit: v.commit };
+    assets[path] = parseAsset(path, value);
   }
   return { version: STATE_VERSION, env: obj.env, assets };
 }
@@ -140,6 +144,14 @@ export interface MergeResult {
   readonly state: RetentionState;
 }
 
+function verifiedPrevious(path: string, entry: RetainedAsset, file: FileBytes | undefined, nowMs: number) {
+  if (file === undefined) throw new RetentionError(`previous state lists '${path}' but its file is missing`);
+  if (sha256(file.bytes) !== entry.sha256) throw new RetentionError(`previous '${path}' does not match its recorded sha256`);
+  const lastMs = Date.parse(entry.lastCurrent);
+  if (lastMs > nowMs) throw new RetentionError(`previous '${path}' has lastCurrent in the future (${entry.lastCurrent})`);
+  return { file, lastMs };
+}
+
 export function mergeRetained(input: MergeInput): MergeResult {
   const nowMs = input.now.getTime();
   const nowIso = input.now.toISOString();
@@ -159,11 +171,7 @@ export function mergeRetained(input: MergeInput): MergeResult {
     }
     const previousByPath = new Map(files.map((f) => [f.path, f]));
     for (const [path, entry] of Object.entries(state.assets).sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const file = previousByPath.get(path);
-      if (file === undefined) throw new RetentionError(`previous state lists '${path}' but its file is missing`);
-      if (sha256(file.bytes) !== entry.sha256) throw new RetentionError(`previous '${path}' does not match its recorded sha256`);
-      const lastMs = Date.parse(entry.lastCurrent);
-      if (lastMs > nowMs) throw new RetentionError(`previous '${path}' has lastCurrent in the future (${entry.lastCurrent})`);
+      const { file, lastMs } = verifiedPrevious(path, entry, previousByPath.get(path), nowMs);
       const current = siteByPath.get(path);
       if (current !== undefined) {
         if (sha256(current.bytes) !== entry.sha256) throw new RetentionError(`'${path}' exists in the new build with different bytes`);
