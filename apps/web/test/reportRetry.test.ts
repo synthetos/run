@@ -56,6 +56,8 @@ async function failedWhole(kind: 'run' | 'question') {
   await fire(props('data-action', 'consent-whole')['onClick']);
   await vi.waitFor(() => expect(text(tree)).toContain('Report preparation interrupted.'));
   for (const name of ['copy', 'download', 'open']) expect(action(name)['disabled']).toBe(true);
+  expect(text(tree)).toContain('Retry or untick G-code to continue.');
+  expect(text(one(tree, byAttr('data-action', 'report-retry-file')))).toBe('Retry');
   const choice = props('id', 'report-item-gcode');
   expect(choice['checked']).toBe(true);
   expect(choice['disabled']).toBeFalsy();
@@ -63,16 +65,18 @@ async function failedWhole(kind: 'run' | 'question') {
     await fire(action('download')['onClick']);
     return entries;
   };
-  return { props, action, fire, choice, scopes, spawn, attachments };
+  const status = () => text(one(tree, byAttr('data-report', 'status')));
+  return { props, action, fire, choice, scopes, spawn, attachments, status };
 }
 
 for (const kind of ['run', 'question'] as const) {
   it(kind + ' lets the user omit a failed whole file without mentioning it', async () => {
-    const { props, action, fire, choice, attachments } = await failedWhole(kind);
+    const { props, action, fire, choice, attachments, status } = await failedWhole(kind);
     await fire(choice['onChange'], { currentTarget: { checked: false } });
     expect(action('copy')['disabled']).toBe(false);
     expect(props('data-report', 'open')['href']).toBeTruthy();
     await fire(action('copy')['onClick']);
+    expect(status()).toBe('Report copied as Markdown.');
     const text = vi.mocked(copyText).mock.calls[0]![1];
     expect(text).toContain('Report detail');
     expect(text).not.toMatch(/sample\.nc|G1 X123|whole file/);
