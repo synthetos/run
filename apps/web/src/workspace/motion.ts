@@ -68,6 +68,10 @@ function snapshotOf(view: LiveView | null): Snapshot | null {
 function why(s: Snapshot | null, flag: boolean): string | null {
   if (s === null) return 'Connect a machine to use these controls.';
   if (!flag) return 'Motion control is not enabled in this build. Positions and settings are read only.';
+  return connectionRefusal(s) ?? statusRefusal(s) ?? activityRefusal(s);
+}
+
+function connectionRefusal(s: Snapshot): string | null {
   const o = s.overlays;
   if (o.includes('LOST')) return 'The connection is lost.';
   if (o.includes('FAULT')) return 'A fault is latched. Use Stop job if needed, then acknowledge the fault.';
@@ -75,13 +79,26 @@ function why(s: Snapshot | null, flag: boolean): string | null {
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING' || s.base === 'OPENING' || s.base === 'PORT_REQUEST') return 'Identifying the board.';
   if (s.classification.dialectId === null) return readOnlyRefusal(s);
   if (o.includes('READ_ONLY') || s.classification.mode !== 'full') return readOnlyRefusal(s);
+  return null;
+}
+
+function statusRefusal(s: Snapshot): string | null {
+  const o = s.overlays;
   if (o.includes('STALE')) return 'No status from the machine. Wait for it to answer.';
   if (o.includes('UNKNOWN')) return 'The previous session ended while connected. Check the machine, then confirm below.';
   if (o.includes('NEEDS_REVIEW')) return 'The board’s settings differ from the reference. Review them first.';
   if (s.base === 'BLOCKED') return 'This is not the selected board.';
+  return null;
+}
+
+function activityRefusal(s: Snapshot): string | null {
   // Phase 3 (H74): at a manual tool change the jog and the Z re-zero are offered (the session allows only those).
   if (s.base === 'PROGRAM_PAUSED' && s.job?.phase === 'toolChange' && s.motion === null) return null;
   if (JOB_STATES.has(s.base) || (s.base === 'HELD' && s.job?.phase === 'paused')) return 'Not available while a job is in progress.';
+  return idleRefusal(s);
+}
+
+function idleRefusal(s: Snapshot): string | null {
   if (s.base === 'ALARM') return 'The controller is in alarm. Clear the alarm first.';
   if (s.base === 'HELD') return 'Paused. Resume, or use Stop job.';
   if (s.base === 'STOPPING_JOB') return 'Stopping.';
@@ -89,6 +106,10 @@ function why(s: Snapshot | null, flag: boolean): string | null {
   if (s.base === 'JOGGING' || (s.motion ?? null) !== null) return 'A move is running.';
   if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED') return 'Only available while the machine is idle.';
   return null;
+}
+
+function unknownSession(s: Snapshot | null, flag: boolean): boolean {
+  return flag && s !== null && s.base === 'CONNECTED_UNKNOWN' && s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN' && s.classification?.mode === 'full';
 }
 
 export function motionUi(view: LiveView | null): MotionUi {
@@ -107,7 +128,7 @@ export function motionUi(view: LiveView | null): MotionUi {
     holdJog: m?.hold === true,
     held: m?.held === true,
     alarm: s?.base === 'ALARM',
-    unknown: flag && s !== null && s.base === 'CONNECTED_UNKNOWN' && s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN' && s.classification?.mode === 'full',
+    unknown: unknownSession(s, flag),
     notice: s?.notices.motion?.text ?? null,
   });
 }
@@ -281,15 +302,19 @@ export function homingView(view: LiveView | null, settings: Readonly<Record<stri
   const read = Object.keys(settings).length > 0;
   const searches = configured.map((a) => axes[a].searchMm).filter((v): v is number => v !== null);
   const searchMm = searches.length === 0 ? null : Math.max(...searches);
-  let reason: string | null = null;
-  if (s === null) reason = 'Connect a machine to home it.';
-  else if (!flag) reason = 'Motion control is not enabled in this build.';
-  else if (s.base === 'HOMING') reason = 'Homing. Pause or Stop job ends it.';
-  else if (s.classification?.mode !== 'full' || s.overlays.includes('READ_ONLY')) reason = readOnlyRefusal(s);
-  else if (s.overlays.some((o) => o !== 'UNKNOWN')) reason = why(s, flag) ?? 'Not available now.';
-  else if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED' && s.base !== 'CONNECTED_UNKNOWN') reason = why(s, flag) ?? 'Only available while the machine is idle.';
-  else if ((s.motion ?? null) !== null) reason = 'A move is running.';
+  const reason = homeRefusal(s, flag);
   return Object.freeze({ enabled: reason === null, reason, axes, configured, read, homing: s?.base === 'HOMING', searchMm });
+}
+
+function homeRefusal(s: Snapshot | null, flag: boolean): string | null {
+  if (s === null) return 'Connect a machine to home it.';
+  if (!flag) return 'Motion control is not enabled in this build.';
+  if (s.base === 'HOMING') return 'Homing. Pause or Stop job ends it.';
+  if (s.classification?.mode !== 'full' || s.overlays.includes('READ_ONLY')) return readOnlyRefusal(s);
+  if (s.overlays.some((o) => o !== 'UNKNOWN')) return why(s, flag) ?? 'Not available now.';
+  if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED' && s.base !== 'CONNECTED_UNKNOWN') return why(s, flag) ?? 'Only available while the machine is idle.';
+  if ((s.motion ?? null) !== null) return 'A move is running.';
+  return null;
 }
 
 /** `G54`..`G59` for the active system (`coor` 1..6), or null. */

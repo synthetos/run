@@ -112,3 +112,35 @@ describe('T-S89: the jog controller (press, hold, release)', () => {
     expect(jogKey(' ')).toBeNull();
   });
 });
+
+describe('motion refusal precedence', () => {
+  it.each(['PORT_REQUEST', 'OPENING', 'READING', 'IDENTIFYING'])('identifies before checking stale status in %s', (base) => {
+    expect(motionUi(view(snap({ base, overlays: ['STALE'] }))).reason).toBe('Identifying the board.');
+  });
+
+  it.each([
+    [['ORPHANED_MOTION', 'FAULT', 'LOST'], 'The connection is lost.'],
+    [['ORPHANED_MOTION', 'FAULT'], 'A fault is latched. Use Stop job if needed, then acknowledge the fault.'],
+    [['UNKNOWN', 'STALE'], 'No status from the machine. Wait for it to answer.'],
+    [['NEEDS_REVIEW', 'UNKNOWN'], 'The previous session ended while connected. Check the machine, then confirm below.'],
+  ] as const)('checks %j before the job state', (overlays, reason) => {
+    expect(motionUi(view(snap({ base: 'RUNNING', overlays }))).reason).toBe(reason);
+  });
+
+  it.each([
+    [{ classification: { dialectId: null, mode: 'full', reason: 'conflict' } }, 'Read only: firmware not identified.'],
+    [{ classification: { dialectId: 'tinyg-en', mode: 'readOnly' } }, 'Read only: firmware 450.01 is not approved.'],
+    [{ overlays: ['READ_ONLY'] }, 'Read only: firmware 450.01 is not approved.'],
+    [{ classification: null }, 'Identifying the board.'],
+    [{ base: 'HOMING' }, 'Homing. Pause or Stop job ends it.'],
+    [{ base: 'JOGGING' }, 'A move is running.'],
+    [{ motion: { op: 'jog' } }, 'A move is running.'],
+    [{ base: 'HELD', job: { phase: 'paused' } }, 'Not available while a job is in progress.'],
+    [{ base: 'PROGRAM_PAUSED', job: { phase: 'toolChange' }, motion: {} }, 'Not available while a job is in progress.'],
+    [{ base: 'PROGRAM_PAUSED', job: { phase: 'paused' } }, 'Not available while a job is in progress.'],
+    [{ base: 'PROGRAM_PAUSED', job: { phase: 'toolChange' } }, null],
+    [{ base: 'IDLE_HOMED' }, null],
+  ] as const)('explains the active state %j', (state, reason) => {
+    expect(motionUi(view(snap(state))).reason).toBe(reason);
+  });
+});
