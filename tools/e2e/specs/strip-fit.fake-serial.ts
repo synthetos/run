@@ -81,9 +81,11 @@ test('while a job runs with the spindle on, Pause and Stop job are whole and unc
   expect((await session(worker)).job?.phase).toBe('running');
 });
 
-async function orphaned(page: Page): Promise<void> {
+const readOnly = { build: { fb: 450.9, fv: 0.97, hv: 8, layout: 10002 } };
+
+async function orphaned(page: Page, locked: boolean): Promise<void> {
   const worker = await machineWorker(page);
-  await worker.evaluate(() => {
+  await worker.evaluate(next => {
     type Feed = (bytes: Uint8Array) => void;
     type Port = { endpoint: { onHostData(listener: Feed): () => void; hostWrite: Feed } };
     const ports: Port[] = [];
@@ -102,15 +104,18 @@ async function orphaned(page: Page): Promise<void> {
       ports[ports.length] = port;
       return ports.length;
     };
-    (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__ = { ports };
-  });
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[]; next: unknown } }).__RUN_FAKE_SERIAL__ = { ports, next };
+  }, locked ? readOnly : null);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect(page.locator('[data-strip="state"]')).toHaveText("Moves this page didn't send");
+  if (locked) await expect.poll(async () => (await session(worker)).overlays).toContain('READ_ONLY');
 }
 
 const longName = 'NorthwesternWorkshop PrecisionFabricator';
-async function prepare(page: Page, state: string): Promise<void> {
-  if (state === 'orphan') return orphaned(page);
+async function prepare(page: Page, scenario: string): Promise<void> {
+  const locked = scenario.startsWith('locked');
+  const state = scenario.replace(/^locked-/, '');
+  if (state === 'orphan') return orphaned(page, locked);
   if (state === 'long') {
     const content = { id: 'm-1', name: longName, templateId: 'custom', drive: 'any', travel: { x: 300, y: 300, z: 80 }, spindle: '', createdAt: '2026-11-18T00:00:00.000Z' };
     await page.addInitScript(machine => {
@@ -118,8 +123,8 @@ async function prepare(page: Page, state: string): Promise<void> {
       localStorage.setItem('run.ws.machine-selected', JSON.stringify({ v: 1, value: machine.id }));
     }, content);
   }
-  const worker = state === 'running' ? await connect(page) : await connectBoard(page, state === 'locked'
-    ? { build: { fb: 450.9, fv: 0.97, hv: 8, layout: 10002 } }
+  const worker = state === 'running' ? await connect(page) : await connectBoard(page, locked
+    ? readOnly
     : { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
   if (state === 'running') {
     await open(page, zigzag(300, [], ['M3 S16000', 'M8']));
@@ -128,7 +133,7 @@ async function prepare(page: Page, state: string): Promise<void> {
     await expect(page.locator('[data-strip="state"]')).toHaveText('Moving');
     await page.locator('[data-region="rail"] [data-view="board"]').click();
   }
-  if (state === 'locked') await expect(page.locator('.statebar .meta-text')).toHaveText('Firmware 450.90 → 450.06');
+  if (locked) await expect(page.locator('.statebar .meta-text')).toHaveText('Firmware 450.90 → 450.06');
   if (state === 'long') await expect(page.locator('.statebar .name-parts')).toContainText(longName);
   if (state === 'lost' || state === 'fault') {
     await worker.evaluate(mode => {
@@ -147,7 +152,7 @@ async function prepare(page: Page, state: string): Promise<void> {
 
 const phones = [[320, 568], [320, 640], [340, 640], [360, 640], [375, 667], [390, 844]] as const;
 
-for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'running']) {
+for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'running', 'locked-long', 'locked-orphan', 'locked-lost', 'locked-fault']) {
   test(`Pause and Stop job fit on short phones with the machine state ${state}`, async ({ page }) => {
     await prepare(page, state);
     for (const [width, height] of phones) {
@@ -157,7 +162,8 @@ for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'runni
       const strip = await page.locator('.statebar').boundingBox();
       for (const selector of [PAUSE, STOP]) {
         const { box, uncovered } = await measure(page, selector);
-        const detail = `${selector} ${JSON.stringify({ box, strip, viewport })}`;
+        const spare = height - box.y - box.height;
+        const detail = `${selector} ${JSON.stringify({ box, strip, viewport, spare })}`;
         expect(box.y, detail).toBeGreaterThanOrEqual(0);
         expect(box.y + box.height, detail).toBeLessThanOrEqual(height);
         expect(box.height, detail).toBe(44);
