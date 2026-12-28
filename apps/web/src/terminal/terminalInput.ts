@@ -59,7 +59,7 @@ export function terminalKeys(state: TerminalState, send: (value: string) => void
         setPick((p) => (up ? (p - 1 + choices.length) % choices.length : (p + 1) % choices.length));
         return;
       }
-      setText(up ? history.up(text) : history.down());
+      setText(up ? history.up(text) : history.down(text));
     }
   };
   return { searchHit, onKey, submit };
