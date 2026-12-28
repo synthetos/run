@@ -19,10 +19,6 @@
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 24,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
-    "apps/web/src/gcode-worker/camTools.ts": {
-      "complexity $/FunctionDeclaration:fileToolsFromLines#1": 21,
-      "complexity $/FunctionDeclaration:toolOfComment#1": 36
-    },
     "apps/web/src/live/backup.ts": {
       "complexity $/ClassDeclaration:SettingsBackup#1/FunctionExpression:run#1": 34
     },
