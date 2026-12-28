@@ -201,7 +201,7 @@ it('accepts exact image, typed line, travel, read and setting limits', () => {
 it.each([NaN, Infinity, -Infinity])('refuses nonfinite motion fields (%s)', bad => {
   const probe = { op: 'probeTouch', thicknessMm: 2, depthMm: 1, feed: 80 };
   for (const command of [{ op: 'goToZero', axes: ['a'], safeZ: bad }, { op: 'spindleOn', direction: 'cw', rpm: bad },
-    { ...probe, thicknessMm: bad }, { ...probe, feed: bad }]) {
+    { ...probe, thicknessMm: bad }, { ...probe, depthMm: bad }, { ...probe, feed: bad }]) {
     expect(parseRequest({ v: 3, kind: 'motion', command })).toBeNull();
   }
 });
