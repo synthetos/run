@@ -590,9 +590,6 @@
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
     },
-    "tools/gates/src/artifact/diff.ts": {
-      "complexity $/FunctionDeclaration:compareArtifacts#1": 24
-    },
     "tools/gates/src/bindings/check.ts": {
       "complexity $/FunctionDeclaration:checkWranglerFile#1": 20
     },
