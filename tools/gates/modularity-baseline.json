@@ -100,9 +100,6 @@
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
     },
-    "apps/web/src/workspace/fileZero.ts": {
-      "complexity $/FunctionDeclaration:guessFileZero#1": 23
-    },
     "apps/web/src/workspace/jobUi.ts": {
       "complexity $/FunctionDeclaration:feedReport#1": 16,
       "complexity $/FunctionDeclaration:jobUi#1": 16
