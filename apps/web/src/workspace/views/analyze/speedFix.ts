@@ -52,12 +52,18 @@ export function speedFix(estimate: Estimate, report: ProgramReport, cam: string 
     meaning: [why?.because ?? 'Moves rarely reach feed.'],
     todo: [why?.todo(cam) ?? 'Use longer moves and gentler corners in your CAM.'],
     details: [...listed.map(([k, v]) => `${WHY[k].name}: ${pct(v, s.motionS)} of the time.`), ...(listed.length > 1 ? ['A move can have more than one cause.'] : []), ...(why?.more ?? [])],
+    ...speedLocation(region, top),
+    regions: [],
+    weight: s.changingS,
+  };
+}
+
+function speedLocation(region: ProgramReport['density']['regions'][number] | null, top: SpeedCause | null) {
+  return {
     fromSent: region?.fromSent ?? 0,
     toSent: region?.toSent ?? 0,
     line: region?.fromLine ?? 0,
     lineSent: region?.fromSent ?? 0,
     linked: region !== null && top === 'short',
-    regions: [],
-    weight: s.changingS,
   };
 }
