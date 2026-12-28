@@ -84,13 +84,7 @@ interface Hit {
 
 const short = (path: TinyGSourceFile): string => path.replace(/^firmware\/tinyg\//, '');
 
-/**
- * Extract the TinyG board facts. `read` returns a file's text at the pinned
- * commit (from `git show <commit>:<path>` or a test's synthetic sources).
- */
-export function extractTinyG(read: (path: TinyGSourceFile) => string, tag: string, commit: string): TinyGFacts {
-  if (!/^[A-Z0-9]+$/.test(tag)) throw new Error(`gen-boards: bad firmware tag ${tag}`);
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`gen-boards: commit must be a full 40-hex sha, got ${commit}`);
+function sourceReader(read: (path: TinyGSourceFile) => string, tag: string) {
   const texts = new Map<TinyGSourceFile, string[]>();
   const lines = (path: TinyGSourceFile): string[] => {
     let l = texts.get(path);
@@ -126,7 +120,12 @@ export function extractTinyG(read: (path: TinyGSourceFile) => string, tag: strin
     if (g === undefined) throw new Error(`gen-boards: pattern group ${n} missing`);
     return g;
   };
+  return { lines, cite, all, one, group };
+}
 
+type SourceReader = ReturnType<typeof sourceReader>;
+
+function hardwareVersions({ one, all, lines, group, cite }: SourceReader) {
   // Platform: the TINYG_HARDWARE_PLATFORM constant's position in the hwPlatform enum.
   const platformDef = one('firmware/tinyg/tinyg.h', /^#define\s+TINYG_HARDWARE_PLATFORM\s+(HW_PLATFORM_\w+)/);
   const platformName = group(platformDef, 1);
@@ -168,7 +167,10 @@ export function extractTinyG(read: (path: TinyGSourceFile) => string, tag: strin
     .filter((h) => Number(group(h, 3)) <= hvMaxValue)
     .map((h) => ({ value: Number(group(h, 3)), src: cite('firmware/tinyg/hardware.h', h.line) }));
   if (revisions.length === 0) throw new Error('gen-boards: no TinyG hardware versions found');
+  return { platform, hvMax, revisions };
+}
 
+function hardwarePorts({ one, all, group, cite }: SourceReader) {
   // Output port mapping switch in _port_bindings.
   const threshold = one('firmware/tinyg/hardware.c', /^\s*if \(hw_version > (\d+(?:\.\d+)?)\) \{/);
   const outputMapThreshold = { value: Number(group(threshold, 1)), src: cite('firmware/tinyg/hardware.c', threshold.line) };
@@ -231,6 +233,20 @@ export function extractTinyG(read: (path: TinyGSourceFile) => string, tag: strin
   for (const m of Object.values(outputMasks.value)) {
     if (maskToOutPort.value[`0x${m.toString(16).padStart(2, '0')}`] === undefined) throw new Error(`gen-boards: mask 0x${m.toString(16)} drives no out_port`);
   }
+  return { outputMapThreshold, motorPorts, switchPorts, outputPortsV7, outputPortsV6, portBits, outputMasks, maskToOutPort };
+}
+
+/**
+ * Extract the TinyG board facts. `read` returns a file's text at the pinned
+ * commit (from `git show <commit>:<path>` or a test's synthetic sources).
+ */
+export function extractTinyG(read: (path: TinyGSourceFile) => string, tag: string, commit: string): TinyGFacts {
+  if (!/^[A-Z0-9]+$/.test(tag)) throw new Error(`gen-boards: bad firmware tag ${tag}`);
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`gen-boards: commit must be a full 40-hex sha, got ${commit}`);
+  const source = sourceReader(read, tag);
+  const { platform, hvMax, revisions } = hardwareVersions(source);
+  const { outputMapThreshold, motorPorts, switchPorts, outputPortsV7, outputPortsV6, portBits, outputMasks, maskToOutPort } = hardwarePorts(source);
+  const { one, all, group, cite } = source;
 
   // The spindle PWM timer and its compare channel (TIMER_PWM1, PWM1_CTRLB).
   const pwmTimer = one('firmware/tinyg/hardware.h', /^#define\s+TIMER_PWM1\s+TC([C-F])([01])\b/);

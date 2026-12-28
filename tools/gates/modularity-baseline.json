@@ -505,10 +505,6 @@
     "tools/gates/src/boards/render.ts": {
       "max-lines-per-function $/FunctionDeclaration:tinygBoard#1": 96
     },
-    "tools/gates/src/boards/tinyg.ts": {
-      "complexity $/FunctionDeclaration:extractTinyG#1": 22,
-      "max-lines-per-function $/FunctionDeclaration:extractTinyG#1": 187
-    },
     "tools/gates/src/build/data-worker.ts": {
       "max-params $/FunctionDeclaration:buildDataWorker#1/FunctionDeclaration:build#1/ArrowFunctionExpression:erased.replace(/\\b(from|import)(\\s*)(['\"])([^'\"\\n]*)\\3/g)[1]#1": 5
     },

@@ -228,3 +228,22 @@ describe('overlays', () => {
     expect(() => tinygBoard(facts, 9)).toThrow(/not a TinyG revision/);
   });
 });
+it('reads each source once and keeps the published order of TinyG facts', () => {
+  const files = sources();
+  const calls: string[] = [];
+  const facts = extractTinyG(p => { calls.push(p); return files[p]; }, 'EN', COMMIT);
+  expect(calls.map(p => p.split('/').pop())).toEqual(['tinyg.h', 'hardware.h', 'hardware.c', 'gpio.c', 'pwm.c', 'switch.h', 'stepper.c', 'config_app.c', 'settings.h']);
+  expect(Object.keys(facts)).toEqual([
+    'format', 'firmware', 'commit', 'platform', 'hvMax', 'revisions', 'outputMapThreshold',
+    'motorPorts', 'switchPorts', 'outputPortsV7', 'outputPortsV6', 'portBits', 'outputMasks',
+    'maskToOutPort', 'spindlePwmTimer', 'motors', 'switches', 'microsteps', 'polarityTokens',
+    'switchTypeToken', 'bootloader', 'defaults',
+  ]);
+});
+
+it('checks the tag before the commit and the platform before the motor count', () => {
+  expect(() => extractTinyG(() => '', 'bad', 'bad')).toThrow('gen-boards: bad firmware tag bad');
+  const files = edit('firmware/tinyg/tinyg.h', 'MOTORS\t\t4', 'MOTORS\t\t5');
+  files['firmware/tinyg/tinyg.h'] = files['firmware/tinyg/tinyg.h'].replace('HW_PLATFORM_TINYG_XMEGA', 'HW_PLATFORM_UNKNOWN');
+  expect(() => extract(files)).toThrow('gen-boards: HW_PLATFORM_UNKNOWN is not in the hwPlatform enum');
+});
