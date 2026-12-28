@@ -22,6 +22,7 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
     await press('Enter');
   };
   await enter('button[data-view="library"]');
+  await expect(page.locator('#library-tab-tools')).toBeVisible();
   await enter('#library-tab-tools');
   await enter('[data-action="add-tool"]');
   await press('Escape');
