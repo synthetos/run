@@ -74,25 +74,37 @@ export function parseVendoredTable(name: TableName, text: string): VendoredTable
   if (typeof commit !== 'string' || !SHORT_SHA_RE.test(commit)) fail(name, 'commit is not a hex SHA');
   if (typeof ref !== 'string' || !REF_RE.test(ref)) fail(name, `ref ${JSON.stringify(ref)}`);
   if (typeof fb !== 'number' || !Number.isFinite(fb)) fail(name, 'fb is not a number');
+  checkStatus(name, status);
+  checkTokens(name, tokens);
+  return json as unknown as VendoredTable;
+}
+
+function checkStatus(name: TableName, status: unknown): void {
   if (!isRecord(status) || Object.keys(status).length === 0) fail(name, 'status is not a non-empty object');
   for (const [sym, code] of Object.entries(status)) {
     if (!STATUS_NAME_RE.test(sym)) fail(name, `status name ${JSON.stringify(sym)}`);
     if (typeof code !== 'number' || !Number.isInteger(code) || code < 0 || code > 255) fail(name, `status ${sym} = ${String(code)}`);
   }
+}
+
+function checkTokens(name: TableName, tokens: unknown): void {
   if (!isRecord(tokens) || Object.keys(tokens).length === 0) fail(name, 'tokens is not a non-empty object');
   for (const [token, def] of Object.entries(tokens)) {
     if (!TOKEN_RE.test(token)) fail(name, `token ${JSON.stringify(token)}`);
     if (!isRecord(def)) fail(name, `token ${token} is not an object`);
     exactKeys(name, `token ${token}`, def, ['get', 'group', 'persist', 'precision', 'set', 'type']);
-    if (typeof def['group'] !== 'string' || !GROUP_RE.test(def['group'])) fail(name, `token ${token}: group`);
-    if (typeof def['type'] !== 'string' || !TOKEN_TYPES.has(def['type'])) fail(name, `token ${token}: type ${String(def['type'])}`);
-    const precision = def['precision'];
-    if (typeof precision !== 'number' || !Number.isInteger(precision) || precision < 0 || precision > 9) fail(name, `token ${token}: precision`);
-    if (typeof def['persist'] !== 'boolean') fail(name, `token ${token}: persist`);
-    if (typeof def['get'] !== 'string' || !FUNCTION_RE.test(def['get'])) fail(name, `token ${token}: get`);
-    if (typeof def['set'] !== 'string' || !FUNCTION_RE.test(def['set'])) fail(name, `token ${token}: set`);
+    checkTokenFields(name, token, def);
   }
-  return json as unknown as VendoredTable;
+}
+
+function checkTokenFields(name: TableName, token: string, def: Record<string, unknown>): void {
+  if (typeof def['group'] !== 'string' || !GROUP_RE.test(def['group'])) fail(name, `token ${token}: group`);
+  if (typeof def['type'] !== 'string' || !TOKEN_TYPES.has(def['type'])) fail(name, `token ${token}: type ${String(def['type'])}`);
+  const precision = def['precision'];
+  if (typeof precision !== 'number' || !Number.isInteger(precision) || precision < 0 || precision > 9) fail(name, `token ${token}: precision`);
+  if (typeof def['persist'] !== 'boolean') fail(name, `token ${token}: persist`);
+  if (typeof def['get'] !== 'string' || !FUNCTION_RE.test(def['get'])) fail(name, `token ${token}: get`);
+  if (typeof def['set'] !== 'string' || !FUNCTION_RE.test(def['set'])) fail(name, `token ${token}: set`);
 }
 
 /** Checks that the table and its SOURCES.json entry agree. */
