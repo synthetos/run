@@ -35,13 +35,13 @@ import type { HostRole } from './hostRole.ts';
  */
 import { browserBootloaderMarks, memoryBootloaderMarks, type BootloaderMarks } from './bootloaderMark.ts';
 import { boundedMarks } from './boundedMarks.ts';
-import { droView, lagThresholds, liveControlPlatform, type PortSelector, type Transport, type PlatformInfo, type SessionClock, type SessionSnapshot, type TransportSource } from '@synthetos/machine';
+import { droView, lagThresholds, liveControlPlatform, type PortSelector, type Transport, type PlatformInfo, type SessionClock, type TransportSource } from '@synthetos/machine';
 import { PHASE_1_RELEASE, type Release } from '@synthetos/safety';
 import { belowMinimum, type FirmwareReleases } from '@synthetos/protocol';
 import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type ApprovalOutcome, type TrustedBuild } from './approval.ts';
 import { flashAttachment } from './transcriptRpc.ts';
-import { FlashService, type FlashBackupsMessage, type FlashReply } from './flashService.ts';
-import { RPC_VERSION, refusal, type Denial, type FlashBackupsPost, type FlashCommand, type MachineReply, type SnapshotMessage, type WorkerState } from './rpc.ts';
+import { FlashService, type FlashBackupsMessage } from './flashService.ts';
+import { RPC_VERSION, refusal, type FlashBackupsPost, type MachineReply, type SnapshotMessage } from './rpc.ts';
 
 /** Snapshots are posted at most 20 times per second (OLD-TP §4.2). */
 export const SNAPSHOT_INTERVAL_MS = 50;
@@ -51,34 +51,11 @@ export interface SnapshotPort {
   postMessage(message: SnapshotMessage): void;
 }
 
-/** The worker's clock: performance.now and the worker's own timers. */
-export function realClock(): SessionClock {
-  return {
-    now: () => performance.now(),
-    // A fresh task per slice avoids the nested-timer clamp. Never drain a chain of microtasks.
-    postTask(callback) {
-      const { port1, port2 } = new MessageChannel();
-      port1.onmessage = () => {
-        port1.close();
-        port2.close();
-        callback();
-      };
-      port2.postMessage(null);
-    },
-    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs) as unknown as number,
-    clearTimeout: (id) => clearTimeout(id),
-  };
-}
+import { flashCommand } from './hostFlash.ts';
+import { realClock, workerPlatform } from './hostPlatform.ts';
+import { denied, workerState } from './hostReplies.ts';
 
-/**
- * What the platform rule reads in the worker: `navigator.userAgent` only,
- * the one reviewed navigator property it needs (run/no-capability-lookup).
- * `userAgentData` and `maxTouchPoints` would also catch Android's "desktop
- * site" mode and a touch iPad; reading them is a gate change for review.
- */
-export function workerPlatform(): PlatformInfo | undefined {
-  return typeof navigator === 'undefined' ? undefined : { userAgent: navigator.userAgent };
-}
+export { realClock, workerPlatform, denied, workerState };
 
 interface PreparedPort {
   readonly id: number;
@@ -268,7 +245,7 @@ export class MachineWorkerCore {
       case 'flash': {
         const reason = this.#role.flashReason(request.command);
         if (reason !== null) return refusal('flash', 'denied', reason);
-        const reply = await this.#flashCommand(request.command);
+        const reply = await flashCommand(this.#flash, this.#session, request.command);
         return reply.ok ? Object.freeze({ v: RPC_VERSION, ok: true, kind: 'flash' }) : refusal('flash', 'denied', reply.message);
       }
       case 'drift':
@@ -355,40 +332,6 @@ export class MachineWorkerCore {
     return why === null ? null : refusal(kind === 'setting' ? 'settingWrite' : kind, 'denied', why);
   }
 
-  #flashCommand(c: FlashCommand): Promise<FlashReply> | FlashReply {
-    switch (c.op) {
-      case 'begin':
-        return this.#flash.begin({ source: c.source, hex: c.hex, sha256: c.sha256, settingsBackup: c.settingsBackup, baseline: c.baseline, recovery: c.recovery });
-      case 'backupsSaved':
-        return this.#flash.backupsSaved(c.sha256);
-      case 'cancel':
-        return this.#flash.cancel();
-      case 'recover':
-        return this.#flash.recover();
-      case 'reconnect':
-        return this.#flash.reconnect();
-      case 'startFirmware':
-        return this.#flash.startFirmware();
-      case 'bootloaderHardware':
-        return this.#flash.bootloaderHardware(c.hv);
-      case 'compare':
-        return this.#flash.compare();
-      case 'restorePositionVerify': {
-        const post = this.#flash.postFlash;
-        if (post?.phase !== 'restoreRequired' || post.boardId !== this.#session.snapshot.identity?.id) return { ok: false, message: 'Restore confirmation is offered only for this board’s required restore.' };
-        const decision = this.#session.request({ intent: 'positionVerify' });
-        return decision.allowed ? { ok: true } : { ok: false, message: decision.reason };
-      }
-      case 'switchCheckDone':
-        return this.#flash.switchCheckDone();
-      case 'dismiss':
-        return this.#flash.dismiss();
-      case 'lock':
-        this.#flash.restoreLock(c.boardId, c.baseline);
-        return { ok: true };
-    }
-  }
-
   #postBackups(backups: FlashBackupsMessage): void {
     try {
       // The same reply port as the snapshots; the page tells the two apart by `kind`.
@@ -452,16 +395,4 @@ export class MachineWorkerCore {
       this.#subscriber = null;
     }
   }
-}
-
-export function denied(kind: 'open' | 'close' | 'intent' | 'read' | 'motion' | 'settingWrite' | 'job' | 'flash', decision: Denial): MachineReply {
-  return refusal(kind, 'denied', decision.reason, decision);
-}
-
-/** The Phase 0 link words, from the session snapshot. */
-export function workerState(snapshot: SessionSnapshot): WorkerState {
-  if (snapshot.overlays.includes('LOST')) return 'lost';
-  if (snapshot.base === 'NOT_CONNECTED') return 'idle';
-  if (snapshot.base === 'PORT_REQUEST' || snapshot.base === 'OPENING') return 'opening';
-  return 'open';
 }

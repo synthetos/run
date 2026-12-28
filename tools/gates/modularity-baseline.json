@@ -56,7 +56,6 @@
       "complexity $/FunctionDeclaration:parseTrustedBuild#1": 23
     },
     "apps/web/src/machine-worker/hostCore.ts": {
-      "complexity $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:flashCommand#1": 18,
       "complexity $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:handle#1": 61,
       "max-lines-per-function $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:handle#1": 110,
       "max-params $/ClassDeclaration:MachineWorkerCore#1/FunctionExpression:constructor#1": 7
