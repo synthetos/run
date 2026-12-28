@@ -11,7 +11,7 @@ import { w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
-import { confirmFor, unknownApplies, type Asking } from './homing.ts';
+import { confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
@@ -56,9 +56,9 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     h(
       'div',
       { class: 'notice-actions' },
-      canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => setAsking({ kind: 'home', axes: hv.configured }) }, 'Home') : null,
+      canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
       h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => setAsking({ kind: 'position', axes: POSITION_AXES }) }, 'Set position…') : null,
+      hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );

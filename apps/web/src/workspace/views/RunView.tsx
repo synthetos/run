@@ -66,7 +66,6 @@ export function RunView({ model, spawn, spawnCarve = null, marker, onView, onPau
 
 
 
-export { resetSpindleConfirm } from '../spindleConfirm.ts';
 export { ConnectNotice } from './run/connect.tsx';
 export { JogSection } from './run/jog.tsx';
 export { ZeroSection } from './run/offsets.tsx';

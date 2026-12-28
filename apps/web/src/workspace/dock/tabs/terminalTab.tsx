@@ -8,7 +8,7 @@ import { TerminalView } from '../../../terminal/TerminalView.ts';
 import type { DockContext, DockTab } from '../dockTab.ts';
 
 function TerminalPane({ ctx, active }: { readonly ctx: DockContext; readonly active: boolean }): ComponentChild {
-  return h('div', { class: 'console-pane' }, h(TerminalView, { model: ctx.model, stops: ctx.stops, advanced: ctx.advanced }), h(WireTranscript, { model: ctx.model, active }));
+  return h('div', { class: 'console-pane' }, h(TerminalView, { model: ctx.model, stops: ctx.stops }), h(WireTranscript, { model: ctx.model, active }));
 }
 
 export const terminalTab: DockTab = {

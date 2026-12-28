@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { outputsOff } from '../../controlBlock.ts';
 import { currentBlock } from '../../ControlBlockCard.tsx';
@@ -19,7 +19,7 @@ type InspTab = 'jog' | 'home' | 'zero' | 'spindle';
 /** The Run inspector: position always on top, the rest as tabs so nothing needs a long scroll. */
 export function RunInspector({ model, stops, fileTool = null }: { readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly fileTool?: number | null }): ComponentChild {
   const [tab, setTab] = useState<InspTab>('jog');
-  const [ask, setAsk] = useState<{ readonly axes: readonly MotionAxis[]; readonly at: number } | null>(null);
+  const go = useRef<((axes: readonly MotionAxis[]) => void) | null>(null);
   const simple = uiLevel.value.value !== 'advanced';
   // While a block holds, the Position panel's card says why and nothing that cannot work is drawn (owner, 2026-11-09):
   // no jog, home or offsets. The spindle shows only while it or the coolant may be on, for its Off (never gated).
@@ -39,8 +39,8 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
       { class: 'inspector run-inspector simple', 'aria-label': 'Machine', 'data-ui-level': 'simple' },
       h(JobStopCard, { model, ...stops }),
       h(PositionPanel, { model }),
-      h('div', { class: 'simple-pane' }, h(JogSection, { model, onGoToZero: (axes) => setAsk({ axes, at: Date.now() }) }), h(HomeQuick, { model }), h(SpindleSection, { model, compact: true })),
-      ask === null ? null : h(ZeroSection, { model, ask, goOnly: true }),
+      h('div', { class: 'simple-pane' }, h(JogSection, { model, onGoToZero: (axes) => go.current?.(axes) }), h(HomeQuick, { model }), h(SpindleSection, { model, compact: true })),
+      h(ZeroSection, { model, go, goOnly: true }),
     );
   }
   return h(
@@ -72,13 +72,13 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
       h(JogSection, {
         model,
         onGoToZero: (axes) => {
-          setAsk({ axes, at: Date.now() });
+          go.current?.(axes);
           setTab('zero');
         },
       }),
     ),
     h(TabPane, { prefix: 'insp', id: 'home', current: tab, class: 'tpane insp-pane' }, h(HomeSection, { model })),
-    h(TabPane, { prefix: 'insp', id: 'zero', current: tab, class: 'tpane insp-pane' }, h(ZeroSection, { model, ask })),
+    h(TabPane, { prefix: 'insp', id: 'zero', current: tab, class: 'tpane insp-pane' }, h(ZeroSection, { model, go })),
     // Advanced only (owner, 2026-11-09): the planner and the cutting numbers, read only, under the controls.
     h(MachineInsight, { model, fileTool }),
   );

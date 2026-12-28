@@ -1,3 +1,4 @@
+import { homeFromRun } from './RunActions.tsx';
 import { useCallback } from 'preact/hooks';
 import { duration } from '../jobUi.ts';
 import { useNoteAction } from '../notes/noteActions.ts';
@@ -26,7 +27,7 @@ function travelNotes({ report }: PanelState, notes: Note[]): void {
 }
 
 export function useRunWarnings(panel: PanelState): void {
-  const { s, state, zero, established, canHome, mine, job, setModal, hv } = panel;
+  const { s, state, zero, established, canHome, mine, job, hv } = panel;
   // The explanations, as notes (Notes tab; owner, 2026-11-09): a short title, one plain sentence that says what it
   // means (no coordinate dumps), the full detail behind More.
   const notes: Note[] = [];
@@ -34,8 +35,7 @@ export function useRunWarnings(panel: PanelState): void {
   if (s !== null && state.fileName !== null) notes.push(zeroNote(zero, established, canHome));
   if (s !== null && mine && job !== null && job.startModes !== null && job.startModes !== undefined) notes.push({ id: 'modes', topic: 'Board', title: `Board modes: ${s.boardModes.text}.`, body: job.startModes, tone: 'info' });
   travelNotes(panel, notes);
-  // A note's Home button opens Home's own confirmation (C4) here.
-  const homeAll = useCallback(() => setModal({ home: { kind: 'home', axes: hv.configured } }), [hv.configured.join(',')]);
+  const homeAll = useCallback(() => homeFromRun(panel, hv.configured), [hv.configured.join(','), panel.motion]);
   useNoteAction('home', canHome ? homeAll : null);
   usePublishNotes('run-step', notes);
 }

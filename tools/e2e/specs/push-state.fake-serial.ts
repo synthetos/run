@@ -131,16 +131,16 @@ test('the UNKNOWN question\'s Home homes the configured axes and clears UNKNOWN 
   expect((await writes(worker)).filter((x) => x.startsWith('G28.2'))).toEqual(['G28.2 X0 Y0 Z0\n']);
 });
 
-test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear, each confirmed and read back', async ({ page }) => {
+test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear, each sent directly and read back', async ({ page }) => {
   const worker = await connect(page);
   await tab(page, 'zero');
   await page.locator('.sec-zero [data-machine-control="offset"]', { hasText: /^G55$/ }).click();
-  await confirm(page, 'C29');
+  await expect(page.locator('[data-safety="C29"]')).toHaveCount(0);
   await expect.poll(async () => (await session(worker)).live.coor).toBe(2);
   await expect(page.locator('.sec-zero')).toContainText('G10 L20, saved on the controller');
   await expect(page.locator('.sec-zero [data-offsets="system"]')).toHaveText('G55');
   await page.getByRole('button', { name: 'Set work zero for X here, saved in G55' }).click();
-  await confirm(page, 'C16');
+  await expect(page.locator('[data-safety="C16"]')).toHaveCount(0);
   await expect.poll(async () => (await writes(worker)).includes('G10 L20 P2 X0\n')).toBe(true);
   await expect.poll(async () => (await writes(worker)).includes('{"g55":null}\n')).toBe(true);
   await expect.poll(async () => (await session(worker)).motion).toBeNull();
@@ -149,12 +149,11 @@ test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Temporary offset: Y reads 0 here' }).click();
-  await expect(page.locator('.motion-confirm[data-safety="C27"]')).toContainText('It is not saved on the controller');
-  await confirm(page, 'C27');
+  await expect(page.locator('[data-safety="C27"]')).toHaveCount(0);
   await expect.poll(async () => (await writes(worker)).includes('G92 Y0\n')).toBe(true);
   await expect.poll(async () => (await writes(worker)).includes('{"g92":null}\n')).toBe(true);
   await expect(page.locator('[data-offsets="temporary"]')).toContainText('in force, not saved');
   await page.getByRole('button', { name: 'Clear the temporary offset (G92.1)' }).click();
-  await confirm(page, 'C28');
+  await expect(page.locator('[data-safety="C28"]')).toHaveCount(0);
   await expect.poll(async () => (await writes(worker)).includes('G92.1\n')).toBe(true);
 });

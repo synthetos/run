@@ -4,7 +4,7 @@
  *
  * - a jog step from the jog panel, and a press-and-hold jog that stops on release with `!` then `%`;
  * - keyboard jog while the panel has focus, and a held key released by the window losing focus;
- * - Set zero (C16, G10 L20 P1) and Go to zero (C25, Z first in machine coordinates);
+ * - Set zero (G10 L20 P1) and Go to zero (C25, Z first in machine coordinates);
  * - spindle on (C24) and off, coolant;
  * - Pause and Resume of this session's jog; Stop job clears the queue, then spindle and coolant off.
  *
@@ -153,7 +153,7 @@ test('keyboard jog only while the panel has focus; a held key is released when t
   expect(w).toContain('%');
 });
 
-test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), each confirmed', async ({ page }) => {
+test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only Go confirmed', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
   await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^10$/ }).click();
@@ -163,11 +163,7 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), each
   const from = (await writes(worker)).length;
   // Zero all lives on the Position readout (OD-13); the Offsets tab keeps the per-axis rows.
   await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
-  // C16 (owner, 2026-11-09): one question for the axes set; Advanced lists each axis's machine position and new offset.
-  await expect(page.locator('[data-safety="C16"]')).toContainText("Set X, Y and Z zero at the tool's current position? The board saves it (as G54), so it stays until you set zero again.");
-  await expect(page.locator('[data-safety="C16"] [data-confirm="work-zero-details"] li')).toHaveCount(3);
-  await expect(page.locator('[data-action="motion-cancel"]')).toBeFocused();
-  await page.locator('[data-action="motion-confirm"]').click();
+  await expect(page.locator('[data-safety="C16"]')).toHaveCount(0);
   await expect.poll(async () => motionWrites(worker, from)).toEqual(['G10 L20 P1 X0 Y0 Z0\n']);
   await expect(page.locator('[data-zero-offset="x"]')).not.toHaveText('—', { timeout: 5000 });
 
@@ -189,6 +185,10 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), each
   const p = (await board(worker)).position;
   expect(p[0]).toBeCloseTo(10, 3);
   expect(p[1]).toBeCloseTo(10, 3);
+  const again = (await writes(worker)).length;
+  await page.getByRole('button', { name: 'Go to X, Y and Z zero' }).click();
+  await expect(page.locator('[data-safety="C25"]')).toHaveCount(0);
+  await expect.poll(async () => (await motionWrites(worker, again))[0]).toBe('G90 G21\n');
 });
 
 test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off M9', async ({ page }) => {
@@ -197,6 +197,7 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   const from = (await writes(worker)).length;
   await page.getByRole('button', { name: 'CW', exact: true }).click();
   await expect(page.locator('[data-safety="C24"]')).toContainText('Spindle will start (CW, S10000). Hands clear?');
+  await expect(page.locator('[data-safety="C24"] input')).toHaveCount(0);
   if (SHOTS !== undefined) await shot(page, '.sec-spindle', 'spindle-card');
   await page.locator('[data-action="motion-confirm"]').click();
   await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
@@ -211,6 +212,10 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
   expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
   await expect(page.locator('.sec-spindle .tag')).toHaveText('Commanded');
+  await page.getByRole('button', { name: 'CW', exact: true }).click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
 });
 
 test('Pause holds this session\'s jog and Resume continues it; Stop job clears the queue, then spindle and coolant off', async ({ page }) => {

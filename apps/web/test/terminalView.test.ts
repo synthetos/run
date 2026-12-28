@@ -30,7 +30,7 @@ async function mount() {
   function Probe() {
     const [, setVersion] = useState(0);
     refresh = () => setVersion(v => v + 1);
-    tree = rootUntil(h(TerminalView, { model, stops, advanced: false }), [TerminalAsk]);
+    tree = rootUntil(h(TerminalView, { model, stops }), [TerminalAsk]);
     return null;
   }
   const update = async (notices: Partial<typeof snapshot.notices>, connected = true) => {
@@ -241,4 +241,16 @@ it.each(['lowZ', 'travel'] as const)('keeps both typed move answers when %s is a
   await choose(lowFirst ? 'terminal-travel-move' : 'terminal-lowz-raise');
   expect(t.motion).toHaveBeenCalledTimes(3);
   expect(t.motion).toHaveBeenNthCalledWith(3, { ...move, lowZ: 'raise', travel: travel.text });
+});
+
+it.each([
+  ['G92 X0', { op: 'tempOffset', axes: ['x'] }],
+  ['G92.1', { op: 'clearTempOffset' }],
+  ['G55', { op: 'selectCoord', system: 2 }],
+] as const)('submitting %s sends exactly one command without a dialog', async (line, command) => {
+  const t = await mount();
+  await t.type(line);
+  await t.key('Enter');
+  expect(t.ask()['ask']).toBeNull();
+  expect(t.motion.mock.calls).toEqual([[command]]);
 });

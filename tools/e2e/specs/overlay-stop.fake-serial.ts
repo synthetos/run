@@ -142,8 +142,8 @@ async function openOverlay(page: Page, worker: Worker, which: string) {
   await page.locator('[data-action="ui-level-advanced"]').click();
   if (which === 'ConfirmCard') {
     await page.locator('[data-tab="zero"]').click();
-    await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
-    return page.locator('.confirm-modal:has([data-safety="C16"])');
+    await page.getByRole('button', { name: 'Go to X, Y and Z zero' }).click();
+    return page.locator('.confirm-modal:has([data-safety="C25"])');
   }
   await expect.poll(async () => (await session(worker)).reports.phase).toBe('done');
   await openJob(page, zigzag(60));

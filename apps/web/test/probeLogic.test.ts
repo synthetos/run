@@ -11,7 +11,7 @@ import { INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
 import { probeSnapshotOf, probeView } from '../src/workspace/probe/probeView.ts';
 import { checkForm, initialForm, parseNumber, probeSeconds } from '../src/workspace/probe/probeForm.ts';
 import { lastThickness, rememberThickness } from '../src/workspace/probe/probeMemory.ts';
-import { alarmMeaning, BLOCK_COPY, outcomeCopy, outcomeStatus } from '../src/workspace/probe/probeCopy.ts';
+import { BLOCK_COPY, outcomeCopy, outcomeStatus } from '../src/workspace/probe/probeCopy.ts';
 import { c39, mm, w51, w52 } from '../src/workspace/probe/probeStrings.ts';
 import type { StorageLike } from '../src/workspace/storage.ts';
 
@@ -154,13 +154,9 @@ describe('probeCopy: plain words', () => {
     expect(outcomeCopy({ kind: 'paused' }, 'G54').headline).toBe('Pause ended the probe. Z zero is unchanged.');
   });
 
-  it('the status for Advanced, and the meaning C13 names', () => {
+  it('the status for Advanced', () => {
     expect(outcomeStatus({ kind: 'softLimit', status: 220 })).toBe(220);
     expect(outcomeStatus({ kind: 'paused' })).toBeNull();
-    for (const o of OUTCOMES) expect(alarmMeaning(o, 2).length).toBeGreaterThan(10);
-    expect(alarmMeaning(null, 2)).toContain('state 2');
-    expect(alarmMeaning(null, undefined)).toContain('state unknown');
-    expect(alarmMeaning({ kind: 'limit', status: 203 }, 2)).toContain('203');
   });
 });
 

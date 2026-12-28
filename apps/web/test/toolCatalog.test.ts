@@ -68,6 +68,18 @@ it('catalog controls filter, select and show no matches', () => {
   expect(renderToString(h(CatalogChoices, { ...props, query: 'absent' }))).toContain('No matching tools.');
 });
 
+it('takes filter choices from the whole catalog in display order, even when a search finds nothing', () => {
+  const choices = (tools: readonly Tool[]) => {
+    const noop = () => undefined;
+    const el = root(h(CatalogChoices, { tools, query: 'absent', size: '', maker: '', type: '', unit: 'mm', entries: [],
+      setQuery: noop, setMaker: noop, setSize: noop, setType: noop, onPick: noop, onPreview: noop }));
+    return all(el, e => e.tag === 'button' || e.tag === 'option').map(e => e.children.join(''));
+  };
+  expect(choices(ONSRUD_CATALOG)).toEqual(['All makers', 'Onsrud', 'All sizes', '1/8"', '1/4"', 'All types', 'End mill', 'Ball nose', 'O-flute']);
+  const drill = { ...template, manufacturer: 'Example', type: 'drill' as const, geometry: { ...template.geometry, diameter: 12.7 } };
+  expect(choices([drill, drill])).toEqual(['All makers', 'Example', 'All sizes', '1/2"', 'All types', 'Drill']);
+});
+
 it('matches distinct maker and type filters and formats catalog sizes', () => {
   expect(matchesCatalog(template, '', '', 'Onsrud', 'flat')).toBe(true);
   expect(matchesCatalog(template, '', '', 'Other', '')).toBe(false);
@@ -138,6 +150,22 @@ describe('catalog search without a part number (owner 147)', () => {
     expect(find('52-280').map((t) => t.partNumber)).toContain('52-280');
     expect(find('52-280').every((t) => t.partNumber?.startsWith('52-280'))).toBe(true);
   });
+  it('matches the displayed cut names and both spellings of aluminum', () => {
+    for (const [word, variants] of [
+      ['upcut', ['up-cut', 'up cut', 'Up-Cut']],
+      ['downcut', ['down-cut', 'down cut']],
+      ['o-flute', ['O flute', 'oflute']],
+      ['aluminum', ['aluminium', 'Aluminium']],
+    ] as const) {
+      const expected = find(word);
+      expect(expected.length).toBeGreaterThan(0);
+      for (const variant of variants) expect(find(variant).map(t => t.id), variant).toEqual(expected.map(t => t.id));
+    }
+    expect(find('O-f')).toEqual(find('O-flute'));
+    expect(find('up-cut 2 flute')).toEqual(find('upcut 2 flute'));
+    expect(find('52-280')).toEqual(ONSRUD_CATALOG.filter(t => t.partNumber?.includes('52-280')));
+  });
+
   it('the search box says what it searches', () => {
     const props = { tools: ONSRUD_CATALOG, query: '', size: '', maker: '', type: '', entries: [], unit: 'mm' as const, setQuery: () => undefined, setSize: () => undefined, setMaker: () => undefined, setType: () => undefined, onPreview: () => undefined, onPick: () => undefined };
     expect(one(root(h(CatalogChoices, props)), (e) => e.tag === 'input').props['placeholder']).toBe('Search name, size, flutes or part');

@@ -1,12 +1,34 @@
+import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
+import { restoreMotionAnswers, answered, remember } from '../src/live/motionAnswers.ts';
 import { c4, c23, c26 } from '@synthetos/safety';
 import { h, render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { HomeQuick, HomeSection } from '../src/workspace/homing.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { ReviewExits } from '../src/workspace/reviewExits.ts';
 import { snap, view } from './runMotionHarness.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
+
+beforeEach(() => restoreMotionAnswers(memoryDeviceSafety()));
+
+it('remembers only accepted actions in the same device store and asks again for unreadable answers', async () => {
+  const store = memoryDeviceSafety();
+  await restoreMotionAnswers(store);
+  remember('C4');
+  remember('C24');
+  await restoreMotionAnswers(memoryDeviceSafety());
+  expect(answered('C4')).toBe(false);
+  await restoreMotionAnswers(store);
+  expect(answered('C4')).toBe(true);
+  expect(answered('C24')).toBe(true);
+  expect(answered('C25')).toBe(false);
+  expect(answered('C26')).toBe(false);
+  await restoreMotionAnswers({ ...store, get: async () => 'true' });
+  expect(answered('C4')).toBe(false);
+  await restoreMotionAnswers({ ...store, get: async () => { throw new Error('offline'); } });
+  expect(answered('C24')).toBe(false);
+});
 
 // Preact owns the hook state. Capture the inspector tree without mounting DOM nodes.
 async function mount(panel: () => ComponentChild) {
@@ -77,8 +99,14 @@ it('Home X confirms only X even with Y configured, and hides C4 if motion become
   expect(all(tree(), byAttr('data-safety', 'C4'))).toHaveLength(0);
   await enable(true);
   expect(motion).not.toHaveBeenCalled();
+  await click(one(tree(), byAttr('data-action', 'motion-cancel')));
+  expect(answered('C4')).toBe(false);
+  await click(one(tree(), byAttr('aria-label', 'Home X')));
   await confirm(tree(), 'C4', c4({ axes: 'X', searchMm: 102 }));
   expect(motion).toHaveBeenCalledExactlyOnceWith({ op: 'home', axes: ['x'] });
+  await click(one(tree(), byAttr('aria-label', 'Home Y')));
+  expect(motion).toHaveBeenCalledTimes(2);
+  expect(motion).toHaveBeenLastCalledWith({ op: 'home', axes: ['y'] });
 });
 
 it.each([['HomeSection', HomeSection], ['HomeQuick', HomeQuick]] as const)('%s confirms setting XYZ zero with C26', async (_, panel) => {
@@ -90,4 +118,6 @@ it.each([['HomeSection', HomeSection], ['HomeQuick', HomeQuick]] as const)('%s c
   expect(motion).not.toHaveBeenCalled();
   await confirm(tree(), 'C26', c26());
   expect(motion).toHaveBeenCalledExactlyOnceWith({ op: 'setPosition', axes: ['x', 'y', 'z'] });
+  await click(one(tree(), byAttr('aria-label', 'Set machine zero here, without homing')));
+  expect(motion).toHaveBeenCalledTimes(2);
 });

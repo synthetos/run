@@ -1,7 +1,7 @@
 import type { MotionCommand } from '../machine-worker/rpc.ts';
 import { openJob } from '../workspace/fileBridge.ts';
 import { resumeAction } from '../workspace/resumeAction.ts';
-import { spindleConfirmSkipped } from '../workspace/spindleConfirm.ts';
+import { answered } from '../live/motionAnswers.ts';
 import type { StopHooks } from '../workspace/views/JobStatusCard.ts';
 import { FIRST_MOVE_NOTICE, SYMBOL } from './format.ts';
 import { asProgram } from './paste.ts';
@@ -100,9 +100,7 @@ export function terminalCommands(state: TerminalState, stops: StopHooks) {
         note('error', command.remedy === '' ? command.reason : `${command.reason} ${command.remedy}`);
         return;
       default: {
-        // A button's command: its confirmation first, as the button asks (none for coolant and the offs).
-        const skipC24 = command.confirm === 'C24' && spindleConfirmSkipped();
-        if (command.confirm === null || skipC24) void send(command.command, command.line);
+        if (command.confirm === null || answered(command.confirm)) void send(command.command, command.line);
         else setAsk({ kind: 'button', command });
       }
     }
@@ -132,7 +130,7 @@ export function terminalCommands(state: TerminalState, stops: StopHooks) {
         void sendMove(result.line, result.travel, result.lowZ);
         return;
       case 'home':
-        setAsk({ kind: 'button', command: { kind: 'home', command: { op: 'home', axes: [result.axis] }, confirm: 'C4', line: `G28.2 ${result.axis.toUpperCase()}0` } });
+        run({ kind: 'home', command: { op: 'home', axes: [result.axis] }, confirm: 'C4', line: `G28.2 ${result.axis.toUpperCase()}0` });
         return;
     }
   };

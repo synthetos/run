@@ -115,23 +115,3 @@ function lostCopy(outcome: Extract<ProbeOutcome, { kind: 'lost' }>): OutcomeCopy
 export function outcomeStatus(outcome: ProbeOutcome): number | null {
   return 'status' in outcome ? outcome.status : null;
 }
-
-/** The meaning C13 names when the owner clears the alarm a probe ended in. */
-export function alarmMeaning(outcome: ProbeOutcome | null, stat: number | undefined): string {
-  switch (outcome?.kind) {
-    case 'noContact':
-      return 'The probe ended without contact (alarm 250) and Z stopped at the depth limit';
-    case 'alreadyTripped':
-      return 'The probe input was already touching (alarm 250) and Z didn’t move';
-    case 'softLimit':
-      return 'The probe move would have passed a soft limit (alarm 220) and Z didn’t move';
-    case 'limit':
-      return 'A limit switch tripped during the probe (alarm 203) and Z stopped fast';
-    case 'stopJob':
-      return 'Stop job ended the probe (alarm 207)';
-    case 'paused':
-      return 'Pause ended the probe in an alarm';
-    default:
-      return `The controller reports an alarm (state ${stat ?? 'unknown'}) and stopped any motion`;
-  }
-}

@@ -8,15 +8,13 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { c13 } from '@synthetos/safety';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 import { Icon } from '../icons.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { motionUi } from '../motion.ts';
-import { ConfirmCard } from '../ui.ts';
 import { ProbeBlocked } from './ProbeBlocked.tsx';
-import { alarmMeaning, BLOCK_COPY } from './probeCopy.ts';
+import { BLOCK_COPY } from './probeCopy.ts';
 import { initialForm, type ProbeForm } from './probeForm.ts';
 import { lastThickness, rememberThickness } from './probeMemory.ts';
 import { ProbeSetup, type ProbeSetupPlan } from './ProbeSetup.tsx';
@@ -48,8 +46,6 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const [form, setForm] = hk.state<ProbeForm | null>(null);
   const [continued, setContinued] = hk.state(false);
   const [plateOn, setPlateOn] = hk.state(false);
-  /** The C13 meaning while Clear alarm is being asked, or null. */
-  const [asking, setAsking] = hk.state<string | null>(null);
   const [note, setNote] = hk.state<string | null>(null);
   const [done, setDone] = hk.state<string | null>(null);
   const remembered = lastThickness(pv.boardId);
@@ -92,23 +88,13 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const card = sessionCard(pv, {
     setup, ui, advanced, system, continued, plateOn, setPlateOn, run, plateOff,
     onContinue: () => setContinued(true),
-    onClear: () => setAsking(alarmMeaning(probe?.outcome ?? null, view?.message?.snapshot.live.stat)),
+    onClear: () => run({ op: 'clearAlarm' }),
   });
 
   return h(
     'div',
     { class: 'probe-z', 'data-region': 'probe-z' },
     card !== null ? card : probeRow(pv, done, begin, plateOff),
-    asking !== null && ui.alarm
-      ? h(ConfirmCard, {
-          text: c13({ meaning: asking }), confirm: 'Clear alarm', safety: 'C13',
-          onCancel: () => setAsking(null),
-          onConfirm: () => {
-            setAsking(null);
-            run({ op: 'clearAlarm' });
-          },
-        })
-      : null,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-probe': 'note' }, note),
   );
 }
