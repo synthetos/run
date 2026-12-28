@@ -7,12 +7,40 @@
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 
+/** Phone rows wrap to their natural height rather than a fixed pitch. */
+export function useStackedRows(): boolean {
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const phone = matchMedia('(max-width: 650px)');
+    const update = () => setStacked(phone.matches);
+    update();
+    phone.addEventListener('change', update);
+    return () => phone.removeEventListener('change', update);
+  }, []);
+  return stacked;
+}
+
+/** The real distance between two rendered list rows (spacing included); `fallback` with fewer than two rows. */
+function rowPitch(el: HTMLElement, fallback: number): number {
+  const rows = el.querySelectorAll<HTMLElement>(':scope > ul > li');
+  const first = rows[0];
+  const second = rows[1];
+  if (first === undefined || second === undefined) return fallback;
+  const pitch = second.offsetTop - first.offsetTop;
+  return pitch > 0 ? pitch : fallback;
+}
+
 export function usePageSize(box: { readonly current: HTMLElement | null }, linePx: number): number {
   const [size, setSize] = useState(Number.POSITIVE_INFINITY);
   useLayoutEffect(() => {
     const el = box.current;
     if (el === null || typeof ResizeObserver === 'undefined') return undefined;
-    const measure = (): void => setSize(Math.max(1, Math.floor(el.clientHeight / linePx)));
+    let pitch = linePx;
+    const measure = (): void => {
+      pitch = rowPitch(el, pitch);
+      setSize(Math.max(1, Math.floor(el.clientHeight / pitch)));
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);

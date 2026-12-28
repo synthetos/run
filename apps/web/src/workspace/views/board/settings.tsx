@@ -12,7 +12,7 @@ export function SettingsTab({ model }: { readonly model: WorkspaceModel | null }
     'div',
     { tabindex: 0, class: 'scroll-region settings-tab' },
     settingsRead(view?.readout.phase ?? { kind: 'idle' }, () => model?.actions.value?.keepBoardSettings()),
-    h(AllSettings, { view }),
+    h(AllSettings, { view, pagePerSetting: true }),
   );
 }
 

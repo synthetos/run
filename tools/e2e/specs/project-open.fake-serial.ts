@@ -1,5 +1,32 @@
 import { expect, test } from './fixtures.ts';
 
+test('phone project files give the name and date room above the actions at both levels', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+  await page.locator('[data-region=rail] [data-view=projects]').click();
+  const projects = page.locator('[data-screen=projects]');
+  await projects.locator('[data-action=project-new]').click();
+  await projects.locator('[data-project=file-input]').setInputFiles({
+    name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n'),
+  });
+  const row = projects.locator('[data-project-file="plate.nc"]');
+  await expect(row).toBeVisible();
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action=ui-level-${level}]`).click();
+    const name = row.locator('.file-name strong');
+    const meta = row.locator('.file-name small').first();
+    await expect(name).toHaveText('plate.nc');
+    expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(meta).toContainText('21 B · added');
+    expect(await meta.evaluate(el => el.getClientRects().length)).toBe(1);
+    const info = (await row.locator('.file-name').boundingBox())!;
+    const actions = (await row.locator('.row-actions').boundingBox())!;
+    expect(actions.y).toBeGreaterThanOrEqual(info.y + info.height);
+    expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
 test('create project, load demo, close it, open project G-code from Projects, then reverse the order', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');

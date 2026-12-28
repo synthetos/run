@@ -1,0 +1,7 @@
+/* Shared by the workspace, standalone update flow and safety page. */
+:root {
+  --row-stripe: color-mix(in srgb, var(--ink) 5%, transparent);
+  --row-hover: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+:where(.wizard-topics, .update-list, .update-card .flash-boxes) > li:nth-child(even),
+:where(.spec-table, .update-card table) > tbody > tr:nth-child(even) { background: var(--row-stripe); }
