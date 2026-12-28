@@ -8,58 +8,61 @@ import type { TerminalState } from './useTerminalState.ts';
 function complete(e: KeyboardEvent, { choices, text, ctx, pick, setText, setChoices, setPick }: TerminalState): void {
   const list = choices.length > 0 ? choices : completions(text, ctx.dialect);
   if (list.length === 0) return;
-  e.preventDefault();
-  if (choices.length > 0) {
-    setText(applyCompletion(text, list[Math.min(pick, list.length - 1)] as Completion));
+  if (choices.length > 0 || list.length === 1) {
+    const selection = choices.length > 0 ? Math.min(pick, list.length - 1) : 0;
+    const next = applyCompletion(text, list[selection] as Completion);
     setChoices([]);
+    if (next === text) return;
+    e.preventDefault();
+    setText(next);
     return;
   }
-  if (list.length === 1) {
-    setText(applyCompletion(text, list[0] as Completion));
-    return;
-  }
+  e.preventDefault();
   const prefix = commonPrefix(list);
   setText(applyCompletion(text, { text: prefix, meaning: '' }));
   setChoices(list);
   setPick(0);
 }
 
-export function terminalKeys(state: TerminalState, submit: () => void) {
+export function terminalKeys(state: TerminalState, send: (value: string) => void) {
   const { search, history, text, setText, setSearch, choices, setPick } = state;
   const searchHit = search === null ? null : history.search(search.query, search.index ?? undefined);
+
+  // Both Enter and Send first put the search result in the field for review.
+  const submit = (value: string): void => {
+    if (search === null) return send(value);
+    setText(searchHit?.line ?? text);
+    setSearch(null);
+  };
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'r' && e.ctrlKey) {
       e.preventDefault();
+      state.setChoices([]);
       setSearch((s) => (s === null ? { query: '', index: null } : { query: s.query, index: searchHit?.index ?? s.index }));
       return;
     }
-    if (e.key === 'Enter') {
+    const historyArrow = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    if (e.key === 'Enter' || (search !== null && historyArrow)) {
       e.preventDefault();
-      if (search !== null) {
-        setText(searchHit?.line ?? text);
-        setSearch(null);
-        return;
-      }
-      submit();
+      submit((e.currentTarget as HTMLInputElement).value);
       return;
     }
-    if (e.key === 'Tab' && !e.shiftKey) {
+    if (e.key === 'Tab' && !e.shiftKey && search === null) {
       complete(e, state);
       return;
     }
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (historyArrow) {
       e.preventDefault();
       const up = e.key === 'ArrowUp';
       if (choices.length > 1) {
         setPick((p) => (up ? (p - 1 + choices.length) % choices.length : (p + 1) % choices.length));
         return;
       }
-      setSearch(null);
-      setText(up ? history.up(text) : history.down());
+      setText(up ? history.up(text) : history.down(text));
     }
   };
-  return { searchHit, onKey };
+  return { searchHit, onKey, submit };
 }
 
 function describeCommand(c: TerminalCommand, snapshot: TerminalState['snapshot']) {

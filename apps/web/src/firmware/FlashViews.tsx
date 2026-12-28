@@ -79,7 +79,10 @@ function Boxes({ boxes, ticked, setTicked }: { readonly boxes: readonly string[]
             checked: ticked[i],
             disabled: i > 0 && !(ticked[i - 1] ?? false),
             'aria-label': `C6 step ${i + 1}`,
-            onChange: (e: Event) => setTicked(ticked.map((t, k) => (k === i ? (e.currentTarget as HTMLInputElement).checked : t))),
+            onChange: (e: Event) => {
+              const checked = (e.currentTarget as HTMLInputElement).checked;
+              setTicked(ticked.map((t, k) => k < i ? t : k === i && checked));
+            },
           }),
           ` ${/^\d+\. /.test(b) ? '' : `${i + 1}. `}${b}`,
         ),

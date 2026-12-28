@@ -49,6 +49,26 @@ async function checklist(page: Page) {
   await page.locator('[data-action=confirm-flash]').click();
   await expect(page.locator('[data-step=backup]')).toBeVisible({ timeout: 30_000 });
 }
+test('clearing a firmware prerequisite requires every later step again in order', async ({ page }) => {
+  await board(await open(page));
+  await page.locator('[data-release="sim-edge-next-451.00.hex"] button').click({ timeout: 20_000 });
+  const boxes = page.locator('[data-region=flash-confirm] input[type=checkbox]');
+  await expect(boxes).toHaveCount(8);
+  for (const box of await boxes.all()) await box.check();
+  for (const cleared of [3, 0]) {
+    await boxes.nth(cleared).uncheck();
+    for (const [index, box] of (await boxes.all()).entries()) {
+      await expect(box).toBeChecked({ checked: index < cleared });
+      await expect(box).toBeEnabled({ enabled: index <= cleared });
+    }
+    for (const box of (await boxes.all()).slice(cleared)) {
+      await expect(page.locator('[data-action=confirm-flash]')).toBeDisabled();
+      await box.check();
+    }
+    await expect(page.locator('[data-action=confirm-flash]')).toBeEnabled();
+  }
+});
+
 test('open update completes with local backups, required restore and switch check', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));

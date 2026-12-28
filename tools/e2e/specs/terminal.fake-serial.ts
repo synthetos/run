@@ -75,6 +75,58 @@ async function shot(page: Page, name: string, theme: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/terminal-${name}-1440-${theme}.png` });
 }
 
+test('Send and Enter take a search match before sending only the visible command', async ({ page }) => {
+  const worker = await connected(page);
+  await page.locator('[data-tab="terminal"]').click();
+  const input = page.locator('#terminal-input');
+  const send = page.locator('[data-action="terminal-send"]');
+  const from = (await writes(worker)).length;
+  const expected: string[] = [];
+  const submit = async (key: 'Send' | 'Enter') => {
+    if (key === 'Send') await send.click();
+    else await input.press('Enter');
+  };
+  const transmit = async (key: 'Send' | 'Enter') => {
+    expected.push((await input.inputValue()) + '\n');
+    await submit(key);
+    await expect.poll(() => motionWrites(worker, from)).toEqual(expected);
+  };
+  await input.fill('M9');
+  await transmit('Enter');
+  for (const key of ['Send', 'Enter'] as const) {
+    await input.fill('M8');
+    await input.press('Control+r');
+    await input.fill('9');
+    await expect(page.locator('[data-terminal="search-hit"]')).toHaveText('M9');
+    await submit(key);
+    await expect(input).toHaveValue('M9');
+    expect(await motionWrites(worker, from)).toEqual(expected);
+    await transmit(key);
+  }
+  await input.fill('M8');
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('M9');
+  await input.press('ArrowDown');
+  await expect(input).toHaveValue('M8');
+  await transmit('Send');
+  await input.press('ArrowUp');
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('M9');
+  await transmit('Enter');
+});
+
+test('Tab moves to Send after completing G0', async ({ page }) => {
+  await connected(page);
+  await page.locator('[data-tab="terminal"]').click();
+  const input = page.locator('#terminal-input');
+  await input.fill('G');
+  await input.press('Tab');
+  await input.press('Tab');
+  await expect(input).toHaveValue('G0');
+  await input.press('Tab');
+  await expect(page.locator('[data-action="terminal-send"]')).toBeFocused();
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`typed moves, Pause and Resume, and M3 take the buttons' paths (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -92,7 +144,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-terminal="preview"]')).toHaveText('Rapid: moves X to 10 mm (absolute, G54)');
     let from = (await writes(worker)).length;
     await input.press('Enter');
-    await expect(page.locator('[data-terminal="log"]')).toContainText('Typed moves run straight on the machine. Stop is the red button or Esc.');
+    await expect(page.locator('[data-terminal="log"]')).toContainText('Typed moves run straight on the machine. Esc pauses. The red Stop job button stops the job.');
     const lowZ = page.locator('[data-region="terminal-low-z"]');
     await expect(lowZ).toBeVisible({ timeout: 10_000 });
     await expect(lowZ).toContainText("Z wasn't homed in this connection");

@@ -43,8 +43,9 @@ async function mount() {
     line: text(one(e, byAttr('class', 'term-text'))),
   }));
   const send = () => one(tree, byAttr('data-action', 'terminal-send')).props;
-  const submit = () => act(async () => {
-    (one(tree, e => e.tag === 'form').props['onSubmit'] as (e: object) => void)({ preventDefault: vi.fn() });
+  const submit = (value = input()['value']) => act(async () => {
+    const currentTarget = { querySelector: () => ({ value }) };
+    (one(tree, e => e.tag === 'form').props['onSubmit'] as (e: object) => void)({ preventDefault: vi.fn(), currentTarget });
   });
   const showStatus = () => act(async () => {
     (one(tree, byAttr('data-terminal-filter', 'status')).props['onChange'] as (e: object) => void)({ currentTarget: { checked: true } });
@@ -54,9 +55,47 @@ async function mount() {
     (input()[name] as (event: object) => void)({ preventDefault: vi.fn(), ...data });
   });
   const type = (value: string) => event('onInput', { currentTarget: { value } });
-  const key = (key: string, ctrlKey = false) => event('onKeyDown', { key, ctrlKey });
+  const key = (key: string, ctrlKey = false) => event('onKeyDown', { key, ctrlKey, currentTarget: input() });
   return { motion, update, entries, send, submit, showStatus, stops, input, type, key, event, output: () => text(tree), ask: () => one(tree, e => e.tag === 'TerminalAsk').props };
 }
+
+it('takes the current field value even when the previous draft has not rerendered', async () => {
+  const t = await mount();
+  await t.type('M8');
+  await t.submit('M9');
+  await t.type('M8');
+  await t.event('onKeyDown', { key: 'Enter', currentTarget: { value: 'M5' } });
+  expect(t.entries().filter(e => e.kind === 'sent').map(e => e.line)).toEqual(['M9', 'M5']);
+});
+
+it('leaving search with either history arrow first takes the visible match without sending', async () => {
+  const t = await mount();
+  await t.type('M9');
+  await t.key('Enter');
+  await t.type('M5');
+  await t.key('Enter');
+  for (const arrow of ['ArrowUp', 'ArrowDown']) {
+    await t.type('M8');
+    await t.key('r', true);
+    await t.type('9');
+    await t.key(arrow);
+    expect(t.input()['value']).toBe('M9');
+  }
+  expect(t.motion).toHaveBeenCalledTimes(2);
+});
+
+it('Down at the end keeps a replacement draft', async () => {
+  const t = await mount();
+  await t.type('M9');
+  await t.key('Enter');
+  await t.type('G1 X23 F100');
+  await t.key('ArrowUp');
+  await t.key('ArrowDown');
+  expect(t.input()['value']).toBe('G1 X23 F100');
+  await t.type('M5');
+  await t.key('ArrowDown');
+  expect(t.input()['value']).toBe('M5');
+});
 
 it('routes realtime keys through the stop hooks only on submit and restores history without resending', async () => {
   const t = await mount();
