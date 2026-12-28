@@ -249,8 +249,9 @@ function isStringLiteral(text: string, at: number, url: string): boolean {
   return (before === '"' || before === "'" || before === '`') && text[at + url.length] === before;
 }
 
-function checkOrigins(file: { path: string; cloud: boolean; ext: string }, text: string, findings: ScanFinding[]): void {
-  const { path, cloud, ext } = file;
+function checkOrigins(path: string, text: string, findings: ScanFinding[]): void {
+  const cloud = isCloudAsset(path);
+  const ext = extension(path);
   for (const match of text.matchAll(ORIGIN_RE)) {
     const url = match[0];
     if (NAMESPACE_URIS.includes(url)) continue;
@@ -268,7 +269,7 @@ export function scanText(path: string, text: string, target: ScanTarget): ScanFi
   const cloud = isCloudAsset(path);
   const ext = extension(path);
 
-  checkOrigins({ path, cloud, ext }, text, findings);
+  checkOrigins(path, text, findings);
   for (const match of text.matchAll(SCRIPT_URL_RE)) {
     findings.push({ file: path, rule: 'script-url', match: clip(match[0]) });
   }
