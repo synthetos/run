@@ -71,7 +71,7 @@ h3 { font-size: 13px; font-weight: 600; }
 
 /* Buttons */
 button { cursor: pointer; border: 1px solid var(--rule); background: var(--sheet); border-radius: var(--r-sm); padding: 0 14px; min-height: 36px; font-weight: 500; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
-button:hover:not(:disabled) { border-color: var(--field); background: var(--raise); }
+button:hover:not(:disabled, :where(.stop-group button)) { border-color: var(--field); background: var(--raise); }
 button:disabled { cursor: not-allowed; color: color-mix(in srgb, var(--ink) 42%, var(--sheet)); background: color-mix(in srgb, var(--paper) 60%, var(--sheet)); border-color: var(--line-soft); }
 button.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
 button.primary:hover:not(:disabled) { background: var(--blue-dk); border-color: var(--blue-dk); }
