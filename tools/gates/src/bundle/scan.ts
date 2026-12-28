@@ -31,7 +31,7 @@
  *   link from them that the user opens in a new tab; nothing is fetched. A
  *   longer or different URL, or the same URL in markup or CSS, is still an
  *   `origin-literal` finding. The sign-in front door's links
- *   (apps/web/src/gate/links.ts, `GATE_URLS`) are admitted the same way.
+ *   (apps/web/src/gate/links.ts, `GATE_URLS`) also admit the exact contact address.
  * - `headers-file` (P0-04): the static-assets `_headers` file at the dist
  *   root is missing or differs from `renderHeadersFile()` in
  *   workers/run/src/headers.ts. Cloudflare applies that file to every asset
@@ -188,10 +188,11 @@ export { REPORT_URLS };
 
 /**
  * The sign-in front door's links (apps/web/src/gate/links.ts), admitted exactly like the report URLs: a whole
- * string literal in a JavaScript chunk, under the same reviewed prefixes. The dialog is rendered by the page, so
+ * string literal under a reviewed prefix or the exact contact URL. The dialog is rendered by the page, so
  * its links cannot be the prerendered `<a href>` the outbound rule allows.
  */
-export const ADMITTED_GATE_URLS: readonly string[] = Object.freeze(GATE_URLS.filter((u) => REPORT_URL_PREFIXES.some((p) => u.startsWith(p) && u.length > p.length)));
+export const ADMITTED_GATE_URLS: readonly string[] = Object.freeze(GATE_URLS.filter((u) =>
+  u === 'https://synthetos.com/contact/' || REPORT_URL_PREFIXES.some((p) => u.startsWith(p) && u.length > p.length)));
 
 export { GATE_URLS };
 

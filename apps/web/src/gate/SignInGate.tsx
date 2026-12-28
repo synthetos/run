@@ -15,7 +15,7 @@ import { accountState, signInHref, signOut } from '../live/account.ts';
 import { trackMachineStrip } from '../wizard/safetyBarOffset.ts';
 import { Icon } from '../workspace/icons.ts';
 import { gateState, hostedOrigin, type GateKind } from './gateState.ts';
-import { OVERVIEW_HREF } from './links.ts';
+import { CONTACT_HREF, OVERVIEW_HREF } from './links.ts';
 
 export const GATE_TITLE = 'Sign in to use Run';
 export const GATE_TEXT = 'Run keeps your machines, tools, materials and projects in your Synthetos account. Use your GitHub account to sign in.';
@@ -59,7 +59,9 @@ function gateBody(kind: GateKind, href: string, message?: string | null): Compon
     message ? h('p', { class: 'gate-fine', role: 'alert' }, message) : null,
     kind === 'unavailable' ? h('p', { class: 'gate-fine', role: 'alert' }, GATE_DOWN) : null,
     kind === 'not-offered' ? h('p', { class: 'gate-fine', 'data-gate-note': 'soon' }, GATE_SOON) : null,
-    offered ? h('p', { class: 'gate-fine' }, GATE_NEW, ' ', h('a', { href: '/privacy/' }, 'Privacy')) : null,
+    offered ? h('p', { class: 'gate-fine' }, GATE_NEW, ' ',
+      h('a', { href: CONTACT_HREF, rel: 'noopener', target: '_blank' }, 'Ask for access to Run.'), ' ',
+      h('a', { href: '/privacy/' }, 'Privacy')) : null,
     h('hr', { class: 'gate-rule' }),
     h('a', { class: 'gate-learn', href: OVERVIEW_HREF, rel: 'noopener', target: '_blank' }, Icon('book', 15), GATE_OVERVIEW),
   ];

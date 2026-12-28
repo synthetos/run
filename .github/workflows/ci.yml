@@ -4,9 +4,11 @@
 #   verify-static      Typecheck, lint, boundaries, licences and CI policy.
 #   verify-unit        Workspace and gate tests with pinned local Wrangler.
 #   verify             Required check for both secret-free jobs on all triggers.
-#   mutation           secret-free, contents: read. Incremental on pushes/PRs;
-#                      full weekly/manual runs. The 90% gate blocks attest
-#                      and both deploys. Only main runs save the cache.
+#   mutation           Secret-free, contents: read. PRs check the diff first
+#                      and skip mutation work only for unrelated changes.
+#                      Incremental on main pushes and in-scope PRs, full
+#                      weekly/manual runs. The 90% gate blocks attest and
+#                      both deploys. Only main runs save the cache.
 #   build              secret-free, no write permission. Installs ONLY the
 #                      production build toolchain from a lockfile subset,
 #                      builds the web bundle and the Worker script twice from
@@ -183,16 +185,36 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check mutation inputs
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          run=true
+          if git fetch --depth=1 origin "$BASE_SHA" &&
+             changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- \
+               packages/safety/ packages/protocol/ packages/testkit/ SAFETY.md \
+               docs/safety/OLD-S.md .nvmrc package.json test-fixtures/ pnpm-lock.yaml .github/workflows/ci.yml) &&
+             [ -z "$changed" ]; then
+            run=false
+            echo "Skipping mutation because this pull request changed no mutation inputs."
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Set up Node.js
+        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Enable pnpm through Corepack (version and hash from packageManager)
+        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
         run: corepack enable
       - name: Install (frozen lockfile, no install scripts)
+        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Restore mutation results (read-only)
+        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: packages/safety/reports/stryker-incremental.json
@@ -200,6 +222,7 @@ jobs:
           restore-keys: |
             mutation-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts', 'SAFETY.md', 'test-fixtures/**') }}-
       - name: Mutation testing (safety, whole-score 90% gate)
+        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -209,7 +232,7 @@ jobs:
             pnpm --filter @synthetos/safety mutation --incremental --incrementalFile reports/stryker-incremental.json
           fi
       - name: Save successful main mutation results
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || steps.scope.outputs.run == 'true')
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: packages/safety/reports/stryker-incremental.json
