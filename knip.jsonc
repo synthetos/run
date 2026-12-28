@@ -1,0 +1,29 @@
+{
+  // Local helpers used in their own module are live code.
+  "ignoreExportsUsedInFile": true,
+  // Standalone design fixture documented as unwired in the prototype README.
+  "ignoreFiles": ["docs/design/workspace-prototype/library.mjs"],
+  "workspaces": {
+    ".": {
+      // HTML scripts, manual tooling, and companion declarations loaded by TypeScript.
+      "entry": ["docs/design/workspace-prototype/{capture,prototype,prepare}.mjs", "tools/catalog/generate-onsrud.mjs", "tools/backups/worker-config.d.mts"],
+      // The local D1 test resolves Wrangler from workers/run's pinned install.
+      "ignoreDependencies": ["wrangler"]
+    },
+    "packages/contracts": {
+      // The dependency contract is asserted in test/smoke.test.ts.
+      "ignoreDependencies": ["valibot"]
+    },
+    "packages/protocol": { "entry": ["test/fixtures/extractForumJson.ts"] },
+    "apps/web": {
+      // Only production, bench and fake-serial builds can load the Vite config.
+      "vite": false,
+      "entry": ["vite.config.ts", "src/entries/*.ts"]
+    },
+    "tools/e2e": {
+      // Each Playwright config refuses the other suite's mode.
+      "playwright": false,
+      "entry": ["global-setup.ts", "playwright*.ts", "specs/*.{e2e,fake-serial,staging}.ts"]
+    }
+  }
+}

@@ -1,5 +1,4 @@
 /** Shared fixtures for the planner model tests: TG's results and the fixtures through run's own sanitiser and interpreter. */
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { interpretJob } from '@synthetos/gcode';
 import { TINYG_EN } from '@synthetos/protocol';
@@ -52,9 +51,4 @@ export function planFixture(text: string, profile: PlannerProfile): { ok: true; 
   const analysis = interpretJob(sanitized, TINYG_EN, { start: START });
   if (analysis.blocked) return { ok: false, reason: `run blocks it: ${analysis.findings.filter((f) => f.severity === 'block').map((f) => f.rule).slice(0, 2).join(', ')}` };
   return simulate(analysis.events, profile);
-}
-
-/** One profile's results file. */
-export function results(name: string): Results {
-  return JSON.parse(readFileSync(`${DIR}results/${name}`, 'utf8')) as Results;
 }

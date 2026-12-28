@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expectFailure, fresh, TIMEOUT } from './acceptanceSupport.ts';
 import { writeLintStub } from './lintStub.ts';
+import { WEB_SERIAL_CHOOSER_IMPORTER } from '../src/shared/webSerialNames.ts';
 
 describe('ROADMAP P0-12 rules', () => {
   it('machine source importing the bootloader capability mint fails dependency-cruiser', { timeout: TIMEOUT }, () => {
@@ -91,7 +92,7 @@ describe('P1-00: Web Serial is allowed in packages/machine/src/webSerialTranspor
 
 describe("OD-3: the window's port chooser is the second and last Web Serial module, with exactly one main-thread importer", () => {
   const CHOOSER = 'packages/machine/src/webSerialChooser.ts';
-  const IMPORTER = 'apps/web/src/live/portChooser.ts';
+  const IMPORTER = WEB_SERIAL_CHOOSER_IMPORTER;
   const IMPORT_LINE = "export { request } from '../../../../packages/machine/src/webSerialChooser.ts';\n";
 
   it('the chooser may read navigator.serial: lint and the source check pass', { timeout: TIMEOUT }, () => {

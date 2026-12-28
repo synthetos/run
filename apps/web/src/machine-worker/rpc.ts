@@ -1,6 +1,5 @@
 import { plainKeys } from './plainKeys.ts';
 import { parseJobCommand, type JobCommand } from './jobRpc.ts';
-export { parseJobCommand, MAX_JOB_TEXT, MAX_JOB_NAME, MAX_BREAKPOINTS } from './jobRpc.ts';
 /**
  * The messages between the main thread and `machine.worker` (ROADMAP P0-14,
  * P1-02; RUN_PLAN §5.4).

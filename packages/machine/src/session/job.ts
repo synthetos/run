@@ -37,7 +37,7 @@
  * just completed, and only when all four were answered with status 0 (independent review 2026-11-03, R5), never
  * the last status report; the reported `line` drives progress and the planner view only.
  */
-export { feedLimitWindow, foldFeedLimit, parseFeedMove, parseFeedSummary } from './feedLimit.ts';
+export { feedLimitWindow, foldFeedLimit } from './feedLimit.ts';
 export { type JobDeps, type JobLayerTx } from './job/contract.ts';
 export { onJobFault, onJobLinkLost, onJobReset, onJobStop } from './job/endings.ts';
 export { JOB_DIALECTS, JOB_LIMITS, JOB_PREP_TOKENS } from './job/limits.ts';

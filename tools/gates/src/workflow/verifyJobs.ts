@@ -32,6 +32,8 @@ const STATIC = [
   "        run: pnpm -r typecheck",
   "      - name: Lint",
   "        run: pnpm lint",
+  "      - name: Unused files, exports and dependencies",
+  "        run: pnpm unused",
   "      - name: Dependency boundaries",
   "        run: pnpm deps",
   "      - name: Licences",

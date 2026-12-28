@@ -55,5 +55,5 @@ export { sendTypedPiece } from './motion/jog.ts';
 export { MOTION_LIMITS, POLL_TOKENS, TOOL_CHANGE_JOG_A, TOOL_CHANGE_ZERO } from './motion/limits.ts';
 export { activeSystem, atRestPolled, completedPoll, heldPolled, idleBase, motionCapable, returnBase } from './motion/model.ts';
 export { onPollDone } from './motion/polls.ts';
-export { beginHold, motionStopApplies, onMotionStop } from './motion/stops.ts';
+export { beginHold, onMotionStop } from './motion/stops.ts';
 export { onMotionTimer } from './motion/timer.ts';
