@@ -21,7 +21,8 @@ import { SignInGate, pageGate } from '../gate/SignInGate.tsx';
 import { useShellLock } from '../gate/useShellLock.ts';
 import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.tsx';
 import { LibrarySyncNotice } from './cloud/SyncNotice.tsx';
-import { Fragment, h, type ComponentChild } from 'preact';
+import { DrawingWorker } from '../gcode-worker/drawingClient.ts';
+import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -277,8 +278,8 @@ export function AppShell(props: AppShellProps): ComponentChild {
   const pane = (id: ViewId, child: ComponentChild): ComponentChild => h('section', { class: 'view', 'data-screen': id, hidden: current !== id, 'aria-label': VIEWS.find((v) => v.id === id)?.label, key: id }, child);
   const { ref: appRoot, lock, stopsOnly, gatedStop } = useWorkspaceLock(props.stop, model);
   return h(
-    Fragment,
-    null,
+    DrawingWorker.Provider,
+    { value: props.spawn ?? null },
     h(
     'div',
     { class: 'app', 'data-shell': 'workspace', 'data-level': uiLevel.value.value, ref: appRoot, ...lock },

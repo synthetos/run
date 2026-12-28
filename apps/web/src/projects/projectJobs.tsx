@@ -1,6 +1,8 @@
 /** Project jobs and explicit drawing import into the active job. */
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { DrawingWorker, readOutline } from '../gcode-worker/drawingClient.ts';
+import { MAX_OUTLINE_BYTES } from '../workspace/outline.ts';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import { executionLock, openProjectJob } from '../workspace/fileBridge.ts';
 import { Icon } from '../workspace/icons.ts';
 import { activeJob, type Job } from '../workspace/jobModel.ts';
@@ -12,8 +14,21 @@ import { type Project } from './store.ts';
 import { applyImport, checkDrawing, JOB_ROLE_LABEL, scaled, skippedText, type ImportCheck, type Units } from './useInJob.ts';
 
 import { dateText, type ImportRequest } from './projectMedia.tsx';
+async function inspectFile(file: ImportRequest['file'], spawn: Parameters<typeof readOutline>[0], signal: AbortSignal): Promise<ImportCheck> {
+  if (file.size > MAX_OUTLINE_BYTES) return checkDrawing(file, '');
+  try {
+    const blob = await (await projectStore()).blob(file.id);
+    if (!blob) return { ok: false, reason: 'The file is no longer stored in this browser.' };
+    return checkDrawing(file, await readOutline(spawn, file.name, blob, signal));
+  } catch (error) {
+    return checkDrawing(file, error instanceof Error ? error : new Error());
+  }
+}
+
 export function DrawingImport({ request, onDone }: { readonly request: ImportRequest; readonly onDone: (text: string | null) => void }): ComponentChild {
   const { file, role } = request;
+  const spawn = useContext(DrawingWorker);
+  const [jobId] = useState(() => activeJob.peek()?.id);
   const [check, setCheck] = useState<ImportCheck | null>(null);
   const [units, setUnits] = useState<Units>('mm');
   const [scale, setScale] = useState(1);
@@ -21,18 +36,12 @@ export function DrawingImport({ request, onDone }: { readonly request: ImportReq
   const [bedTopZ, setBedTopZ] = useState(() => activeJob.value?.setup.bed.toMachine.z ?? 0);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    let live = true;
-    void projectStore()
-      .then((s) => s.blob(file.id))
-      .then(async (b) => {
-        if (!live) return;
-        if (b === null) setCheck({ ok: false, reason: 'The file is no longer stored in this browser.' });
-        else setCheck(checkDrawing(file, new TextDecoder().decode(await b.arrayBuffer())));
-      });
-    return () => {
-      live = false;
-    };
-  }, [file.id]);
+    const controller = new AbortController();
+    void inspectFile(file, spawn, controller.signal).then(result => {
+      if (!controller.signal.aborted) setCheck(result);
+    });
+    return () => controller.abort();
+  }, [file.id, spawn]);
   const parsed = check?.ok === true ? scaled(check.parsed, units, scale) : null;
   const num = (e: Event, min: number): number | null => {
     const n = Number.parseFloat((e.currentTarget as HTMLInputElement).value);
@@ -74,6 +83,7 @@ export function DrawingImport({ request, onDone }: { readonly request: ImportReq
           disabled: check === null || !check.ok,
           onClick: () => {
             if (check === null || !check.ok) return;
+            if (activeJob.peek()?.id !== jobId) return setError('The active job changed. Open the drawing again.');
             const r = applyImport(role, file, check, { units, scale, height, bedTopZ });
             if (r.ok) onDone(r.text);
             else setError(r.reason);

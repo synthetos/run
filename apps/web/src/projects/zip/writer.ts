@@ -1,5 +1,5 @@
 import { LIMITS } from '../limits.ts';
-import { blobCrc, crc32 } from './crc32.ts';
+import { blobCrc } from './crc32.ts';
 import { zipName, type ZipKind, MAX_ARCHIVE, MAX_BUNDLE, MAX_ENTRIES } from './paths.ts';
 
 export interface ZipSource { name: string; blob: Blob }
@@ -25,7 +25,7 @@ function end(count: number, offset: number, size: number): Uint8Array<ArrayBuffe
 }
 async function header(source: ZipSource, offset: number, kind: ZipKind): Promise<Header> {
   const name = new TextEncoder().encode(zipName(source.name, kind));
-  const crc = kind === 'bundle' ? await blobCrc(source.blob) : crc32(new Uint8Array(await source.blob.arrayBuffer()));
+  const crc = await blobCrc(source.blob);
   return { name, size: source.blob.size, crc, offset };
 }
 /** Store-only ZIP (APPNOTE 4.3): retain Blob slices, never an array containing all file bytes. */

@@ -7,7 +7,10 @@
  * the path is moved to the planned work zero by a translated group.
  */
 import { h, type ComponentChild } from 'preact';
-import { svgEnvelope, svgGrid, svgPaths, svgScene, type Box3, type SceneLayers, type SegmentList, type SvgSolid, type Vec3 } from '@synthetos/gcode-view';
+import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
+import { DrawingWorker, drawingQueue } from '../gcode-worker/drawingClient.ts';
+import { topView, type DrawingResult, type TopView } from '../gcode-worker/drawing.ts';
+import { svgEnvelope, svgScene, type Box3, type SceneLayers, type SegmentList, type SvgSolid, type Vec3 } from '@synthetos/gcode-view';
 
 export interface PreviewSvgProps {
   /** The path, or null for a scene alone. */
@@ -37,11 +40,42 @@ const EMPTY: SegmentList = { vertices: new Float32Array(3), kinds: new Uint8Arra
 
 const fmt = (n: number): string => (Math.round(n * 1000) / 1000).toString();
 
-export function PreviewSvg({ segments, showRapids, highlight, envelope, marker = null, scene = null, pathOffset = [0, 0, 0], zero, label, onPick, pickLabel }: PreviewSvgProps): ComponentChild {
+function inputOf(props: PreviewSvgProps): TopView {
+  const { segments, showRapids, highlight, envelope, scene, pathOffset } = props;
+  const extent = svgScene(scene ?? null).bounds;
+  return { list: segments ?? EMPTY, options: { showRapids, highlightLine: highlight, envelope, offset: pathOffset ?? [0, 0, 0], extent } };
+}
+
+export function PreviewSvg(props: PreviewSvgProps): ComponentChild {
+  const list = props.segments;
+  if (list && Math.max(list.kinds.length, list.lineToVertex.length) > 8192) return h(LargeDrawing, props);
+  return figure(props, topView(inputOf(props)));
+}
+
+function LargeDrawing(props: PreviewSvgProps): ComponentChild {
+  const spawn = useContext(DrawingWorker);
+  const { list, options } = inputOf(props);
+  // Scene bounds and offsets may be fresh tuples on every position update.
+  const key = JSON.stringify(options);
+  const input = useMemo(() => ({ list, options }), [list, key]);
+  const queue = useMemo(() => drawingQueue(spawn), [spawn]);
+  const [result, set] = useState<{ input: TopView; data: DrawingResult | null }>();
+  useEffect(() => () => queue.close(), [queue]);
+  useEffect(() => {
+    queue.replace(input, data => set({ input, data }));
+  }, [queue, input]);
+  if (!result || !sameGeometry(result.input, input)) return h('figure', { class: 'preview-svg', 'aria-busy': 'true' });
+  if (!result.data) return h('figure', { class: 'preview-svg', role: 'status' }, 'Drawing unavailable.');
+  return figure(props, result.data, result.input !== input);
+}
+
+function sameGeometry(previous: TopView, next: TopView): boolean {
+  const key = ({ options }: TopView) => JSON.stringify([options.envelope, options.offset, options.extent]);
+  return previous.list === next.list && key(previous) === key(next);
+}
+
+function figure({ envelope, marker = null, scene = null, pathOffset = [0, 0, 0], zero, label, onPick, pickLabel }: PreviewSvgProps, { p, grid }: DrawingResult, busy = false): ComponentChild {
   const sc = svgScene(scene);
-  const list = segments ?? EMPTY;
-  const p = svgPaths(list, { showRapids, highlightLine: highlight, envelope, offset: pathOffset, extent: sc.bounds });
-  const grid = svgGrid(list, { showRapids, envelope, offset: pathOffset, extent: sc.bounds });
   const translate = `translate(${fmt(pathOffset[0])} ${fmt(-pathOffset[1])})`;
   const beds = sc.solids.filter((s) => s.tag === 'bed');
   const rest = sc.solids.filter((s) => s.tag !== 'bed');
@@ -53,7 +87,7 @@ export function PreviewSvg({ segments, showRapids, highlight, envelope, marker =
   };
   return h(
     'figure',
-    { class: 'preview-svg', 'data-preview': 'svg' },
+    { class: 'preview-svg', 'data-preview': 'svg', ...(busy ? { 'aria-busy': 'true' } : {}) },
     h(
       'svg',
       { viewBox: p.viewBox ?? '0 0 1 1', role: 'img', 'aria-label': label ?? 'Toolpath preview, top view (X right, Y up)', preserveAspectRatio: 'xMidYMid meet' },
