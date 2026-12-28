@@ -88,3 +88,43 @@ it('checkpoints between collecting repeated commands and reporting every modal c
   // Repeated commands must not collapse to one diagnostic or bypass the summary scan.
   expect(checkpoints).toBeGreaterThan(count + 4 * (count / 256));
 });
+
+// EN permits alternating M7 and M8. Repeating the pair reaches the 256-word
+// checkpoint without a modal conflict short-circuiting the later passes.
+const coolant = 'M7 M8 '.repeat(128);
+
+it('explains the broken code after a full batch of words', () => {
+  const { result, checkpoints } = drain(sanitizeSteps(coolant + 'G92 064', TINYG_EN, { motion: MOTION, start: START }));
+  expect(result.lines).toEqual([]);
+  expect(result.report.entries).toMatchObject([{
+    line: 1, severity: 'block', rule: 'unsupported-code', message: expect.stringContaining("'G92 064' reads as G92064"),
+  }]);
+  expect(checkpoints).toBeGreaterThanOrEqual(7);
+});
+
+it('keeps the C14 stop and accounts for outputs after a long tool change', () => {
+  const input = coolant + 'M6 M3';
+  const { result, checkpoints } = drain(sanitizeSteps(input, TINYG_EN, { motion: MOTION, start: START, c14: true }));
+  expect(result.lines.map(line => line.text)).toEqual(['N1 M5', 'N2 M9', 'N3 M0']);
+  expect(result.report.entries.map(e => e.rule)).toEqual(['c14-inserted', 'end-state', 'too-long']);
+  expect(result.report.entries[1]?.message).toContain('spindle on (M3) and mist coolant on (M7) and flood coolant on (M8)');
+  expect(checkpoints).toBeGreaterThanOrEqual(15);
+});
+
+it('rejects both segments when the split retains an oversized prefix', () => {
+  const input = coolant + 'G1 X3 F60\nM9';
+  const { result, checkpoints } = drain(sanitizeSteps(input, TINYG_EN, { motion: MOTION, start: START }));
+  expect(result.report.splits).toEqual([{ line: 1, segments: 2, seconds: 6 }]);
+  expect(result.report.entries.map(e => e.rule)).toEqual(['split', 'split-impossible']);
+  expect(result.lines.map(line => line.text)).toEqual(['N1 M9']);
+  expect(checkpoints).toBeGreaterThanOrEqual(21);
+});
+
+it('yields while trimming both ends and stripping a padded source line number', () => {
+  const gap = ' \t'.repeat(4096);
+  const input = gap + 'N77' + gap + 'G1 X1 F60' + gap;
+  const { result, checkpoints } = drain(sanitizeSteps(input, TINYG_EN, { motion: MOTION, start: START }));
+  expect(result.report.entries.map(e => e.rule)).toEqual(['n-word-stripped']);
+  expect(result.lines.map(line => line.text)).toEqual(['N1 G1 X1 F60']);
+  expect(checkpoints).toBeGreaterThanOrEqual(35);
+});
