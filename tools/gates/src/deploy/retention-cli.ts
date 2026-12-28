@@ -47,41 +47,45 @@ function readAttested(dir: string): AttestedManifests {
   return out;
 }
 
+function mergeOptions(argv: readonly string[]) {
+  const { positionals, values } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    options: {
+      env: { type: 'string' },
+      commit: { type: 'string' },
+      now: { type: 'string' },
+      site: { type: 'string' },
+      previous: { type: 'string' },
+      'no-previous': { type: 'boolean' },
+      attested: { type: 'string' },
+      out: { type: 'string' },
+      'state-out': { type: 'string' },
+    },
+  });
+  const { env, commit, now, site, previous, out } = values;
+  const stateOut = values['state-out'];
+  const noPrevious = values['no-previous'] === true;
+  if (positionals.join(' ') !== 'merge' || env === undefined || commit === undefined || now === undefined || site === undefined || out === undefined || stateOut === undefined) {
+    throw new Error('usage: retention-cli.ts merge --env --commit --now --site (--previous <dir> | --no-previous) --out --state-out');
+  }
+  if (!isDeployEnvironment(env)) throw new Error(`unknown environment '${env}'`);
+  if ((previous === undefined) === !noPrevious) throw new Error('give exactly one of --previous <dir> and --no-previous');
+  if ((previous === undefined) !== (values.attested === undefined)) throw new Error('--attested <dir> goes with --previous, and only with it');
+  const nowDate = new Date(now);
+  if (Number.isNaN(nowDate.getTime())) throw new Error(`--now '${now}' is not a time`);
+  for (const dir of [out, stateOut]) if (existsSync(dir)) throw new Error(`${dir} already exists`);
+  return { env, commit, nowDate, site, previous, attested: values.attested, out, stateOut };
+}
+
 function main(argv: readonly string[]): number {
   try {
-    const { positionals, values } = parseArgs({
-      args: [...argv],
-      allowPositionals: true,
-      options: {
-        env: { type: 'string' },
-        commit: { type: 'string' },
-        now: { type: 'string' },
-        site: { type: 'string' },
-        previous: { type: 'string' },
-        'no-previous': { type: 'boolean' },
-        attested: { type: 'string' },
-        out: { type: 'string' },
-        'state-out': { type: 'string' },
-      },
-    });
-    const { env, commit, now, site, previous, out } = values;
-    const stateOut = values['state-out'];
-    const noPrevious = values['no-previous'] === true;
-    if (positionals.join(' ') !== 'merge' || env === undefined || commit === undefined || now === undefined || site === undefined || out === undefined || stateOut === undefined) {
-      throw new Error('usage: retention-cli.ts merge --env --commit --now --site (--previous <dir> | --no-previous) --out --state-out');
-    }
-    if (!isDeployEnvironment(env)) throw new Error(`unknown environment '${env}'`);
-    if ((previous === undefined) === !noPrevious) throw new Error('give exactly one of --previous <dir> and --no-previous');
-    if ((previous === undefined) !== (values.attested === undefined)) throw new Error('--attested <dir> goes with --previous, and only with it');
-    const nowDate = new Date(now);
-    if (Number.isNaN(nowDate.getTime())) throw new Error(`--now '${now}' is not a time`);
-    for (const dir of [out, stateOut]) if (existsSync(dir)) throw new Error(`${dir} already exists`);
-
+    const { env, commit, nowDate, site, previous, attested, out, stateOut } = mergeOptions(argv);
     const siteFiles = readTree(site);
     let prev = null;
     if (previous !== undefined) {
       const files = readTree(previous).filter((f) => f.path !== STATE_FILE);
-      prev = { state: parseState(readFileSync(join(previous, STATE_FILE), 'utf8')), files, attested: readAttested(values.attested as string) };
+      prev = { state: parseState(readFileSync(join(previous, STATE_FILE), 'utf8')), files, attested: readAttested(attested as string) };
     }
     const result = mergeRetained({ env, commit, now: nowDate, site: siteFiles, previous: prev });
 

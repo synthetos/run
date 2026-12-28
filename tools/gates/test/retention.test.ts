@@ -212,6 +212,22 @@ describe('parseState', () => {
   });
 });
 
+it('checks usage, environment, previous state, time and output paths in that order', () => {
+  const usage = 'usage: retention-cli.ts merge --env --commit --now --site (--previous <dir> | --no-previous) --out --state-out';
+  const args = ['--env', 'bad', '--commit', COMMIT_A, '--site', '.', '--out', '.', '--state-out', '..', '--now', 'bad'];
+  const error = (flags: string[], reason: string): void => {
+    const result = spawnSync(process.execPath, [join(REPO_ROOT, 'tools/gates/src/deploy/retention-cli.ts'), 'merge', ...flags], { encoding: 'utf8' });
+    expect([result.status, result.stdout, result.stderr]).toEqual([2, '', `retention: could not run: ${reason}\n`]);
+  };
+  error(args.slice(0, -2), usage);
+  error(args, "unknown environment 'bad'");
+  args[1] = 'staging';
+  error(args, 'give exactly one of --previous <dir> and --no-previous');
+  error([...args, '--previous', '.'], '--attested <dir> goes with --previous, and only with it');
+  error([...args, '--no-previous'], "--now 'bad' is not a time");
+  error([...args.slice(0, -1), T0.toISOString(), '--no-previous'], '. already exists');
+});
+
 describe('retention CLI', () => {
   const dirs: string[] = [];
   afterEach(() => {
