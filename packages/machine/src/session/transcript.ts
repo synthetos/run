@@ -49,7 +49,8 @@ export class TranscriptReader {
     const parts = wire.parts(start, end);
     let jsonl = '';
     for (;;) {
-      if (generation !== this.#generation || this.#current() !== wire) return unavailable('Transcript export interrupted.');
+      if (generation !== this.#generation) return unavailable('Saving stopped because of Pause or Stop. Save again.');
+      if (this.#current() !== wire) return unavailable('The transcript is no longer available.');
       const until = this.#clock.now() + 5;
       for (let i = 0; i < 256; i++) {
         const part = parts.next();

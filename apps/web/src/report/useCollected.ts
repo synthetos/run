@@ -50,12 +50,12 @@ export function useWireTail(model: WorkspaceModel | null, spawn: Spawn, selected
     const controller = new AbortController();
     const load = async () => {
       const value = await model?.actions.peek()?.reportTranscript?.(request.capture.cursor);
-      if (!value) throw new Error('Transcript export interrupted.');
+      if (!value) throw new Error('The transcript is no longer available.');
       if (controller.signal.aborted) return;
       const tail = await background(spawn, { job: 'tail', jsonl: value.jsonl, id: request.id }, controller.signal);
       if (!controller.signal.aborted) save({ request, tail });
     };
-    void load().catch((e: unknown) => { if (!controller.signal.aborted) save({ request, error: String(e) }); });
+    void load().catch((e: unknown) => { if (!controller.signal.aborted) save({ request, error: e instanceof Error ? e.message : String(e) }); });
     return () => controller.abort();
   }, [request, model, spawn]);
   const current = result?.request === request ? result : undefined;
