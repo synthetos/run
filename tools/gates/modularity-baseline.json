@@ -87,9 +87,6 @@
     "apps/web/src/preview/useActiveTool.ts": {
       "max-params $/FunctionDeclaration:useActiveTool#1": 5
     },
-    "apps/web/src/preview/usePlay.ts": {
-      "max-lines-per-function $/FunctionDeclaration:usePlay#1": 127
-    },
     "apps/web/src/projects/store.ts": {
       "max-methods $/ClassDeclaration:ProjectStore#1": 25
     },
@@ -112,12 +109,6 @@
     },
     "apps/web/src/shell/helpPosition.ts": {
       "max-params $/FunctionDeclaration:helpPosition#1": 6
-    },
-    "apps/web/src/terminal/TerminalView.ts": {
-      "complexity $/FunctionDeclaration:TerminalView#1": 41,
-      "complexity $/FunctionDeclaration:TerminalView#1/ArrowFunctionExpression:onKey#1": 17,
-      "complexity $/FunctionDeclaration:TerminalView#1/ArrowFunctionExpression:useMemo()[0]#2": 16,
-      "max-lines-per-function $/FunctionDeclaration:TerminalView#1": 325
     },
     "apps/web/src/terminal/translate.ts": {
       "complexity $/FunctionDeclaration:classify#1": 18,

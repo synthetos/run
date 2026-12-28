@@ -6,7 +6,7 @@
  */
 import type { Estimate, PlannerProfile } from '@synthetos/advisor';
 import type { Finding } from '@synthetos/gcode';
-import type { PreviewProgress, PreviewRequest, PreviewResult } from './pipeline.ts';
+import { LITE_THRESHOLD_LINES, type PreviewProgress, type PreviewRequest, type PreviewResult } from './pipeline.ts';
 import type { FromGcodeWorker, ToGcodeWorker } from './protocol.ts';
 
 export const GCODE_WORKER_NAME = 'gcode';
@@ -40,6 +40,28 @@ interface Pending {
   readonly onProgress?: (p: PreviewProgress) => void;
 }
 
+/** Give input a rendering opportunity before scheduling the result render. A
+ * background task alone can start before Chromium dispatches queued key events.
+ * A hidden tab may never paint, including one hidden after we requested a frame. */
+function afterInputFrame(large: boolean, deliver: () => void): void {
+  // A normal task yields to queued input without depending on an idle
+  // background queue while machine status messages continue to arrive.
+  const post = (): void => { setTimeout(deliver, 0); };
+  if (!large || typeof requestAnimationFrame !== 'function' || document.hidden) return post();
+  // The first callback can be in the current frame. Wait across a paint, as
+  // the renderer does before refinement, then schedule outside the frame.
+  let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(resume); });
+  // Visibility and frame delivery can diverge (for example an occluded window).
+  const fallback = setTimeout(resume, 250);
+  document.addEventListener('visibilitychange', resume, { once: true });
+  function resume(): void {
+    clearTimeout(fallback);
+    document.removeEventListener('visibilitychange', resume);
+    cancelAnimationFrame(frame);
+    post();
+  }
+}
+
 export function createGcodePreviewClient(spawn: () => WorkerLike): GcodePreviewClient {
   let worker: WorkerLike | null = null;
   let nextId = 1;
@@ -63,9 +85,17 @@ export function createGcodePreviewClient(spawn: () => WorkerLike): GcodePreviewC
         p.onProgress?.(m.progress);
         return;
       }
+      if (m.type === 'result') {
+        // Give queued input a turn between deserialising the result and rendering it.
+        // Leave the request cancellable until that turn, even if a new file opens.
+        const deliver = (): void => {
+          if (pending.delete(m.id)) p.resolve(m.result as never);
+        };
+        afterInputFrame(m.result.fileLines > LITE_THRESHOLD_LINES, deliver);
+        return;
+      }
       pending.delete(m.id);
       if (m.type === 'error') p.reject(new Error(m.message));
-      else if (m.type === 'result') p.resolve(m.result as never);
       else if (m.type === 'estimate') p.resolve(m.estimate as never);
       else p.resolve(m.findings as never);
     };

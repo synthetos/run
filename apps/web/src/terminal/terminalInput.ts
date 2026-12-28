@@ -1,0 +1,83 @@
+import { parseTypedLine } from '@synthetos/safety';
+import { applyCompletion, commonPrefix, completions, type Completion } from './complete.ts';
+import { movePreview } from './preview.ts';
+import { boardModes } from './terminalSession.ts';
+import { classify, type TerminalCommand } from './translate.ts';
+import type { TerminalState } from './useTerminalState.ts';
+
+function complete(e: KeyboardEvent, { choices, text, ctx, pick, setText, setChoices, setPick }: TerminalState): void {
+  const list = choices.length > 0 ? choices : completions(text, ctx.dialect);
+  if (list.length === 0) return;
+  e.preventDefault();
+  if (choices.length > 0) {
+    setText(applyCompletion(text, list[Math.min(pick, list.length - 1)] as Completion));
+    setChoices([]);
+    return;
+  }
+  if (list.length === 1) {
+    setText(applyCompletion(text, list[0] as Completion));
+    return;
+  }
+  const prefix = commonPrefix(list);
+  setText(applyCompletion(text, { text: prefix, meaning: '' }));
+  setChoices(list);
+  setPick(0);
+}
+
+export function terminalKeys(state: TerminalState, submit: () => void) {
+  const { search, history, text, setText, setSearch, choices, setPick } = state;
+  const searchHit = search === null ? null : history.search(search.query, search.index ?? undefined);
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'r' && e.ctrlKey) {
+      e.preventDefault();
+      setSearch((s) => (s === null ? { query: '', index: null } : { query: s.query, index: searchHit?.index ?? s.index }));
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (search !== null) {
+        setText(searchHit?.line ?? text);
+        setSearch(null);
+        return;
+      }
+      submit();
+      return;
+    }
+    if (e.key === 'Tab' && !e.shiftKey) {
+      complete(e, state);
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const up = e.key === 'ArrowUp';
+      if (choices.length > 1) {
+        setPick((p) => (up ? (p - 1 + choices.length) % choices.length : (p + 1) % choices.length));
+        return;
+      }
+      setSearch(null);
+      setText(up ? history.up(text) : history.down());
+    }
+  };
+  return { searchHit, onKey };
+}
+
+function describeCommand(c: TerminalCommand, snapshot: TerminalState['snapshot']) {
+  if (c.kind === 'move') {
+    const parsed = parseTypedLine(c.line);
+    return parsed.ok ? movePreview(parsed.value, boardModes(snapshot)) : null;
+  }
+  if (c.kind === 'read') return `Reads ${c.token}`;
+  if (c.kind === 'spindle' || c.kind === 'coolant' || c.kind === 'offset' || c.kind === 'home')
+    return `Same as the ${c.kind === 'offset' ? 'zero and offset' : c.kind} button${c.confirm === null ? '' : `, after ${c.confirm}`}`;
+  if (c.kind === 'realtime') return c.action === 'pause' ? 'Presses Pause' : c.action === 'resume' ? 'Presses Resume' : 'Presses Stop job';
+  if (c.kind === 'refused') return 'Not sent: press Enter to see why';
+  return null;
+}
+
+export function terminalPreview({ text, search, ctx, snapshot }: TerminalState) {
+  const t = text.trim();
+  if (t === '' || search !== null) return null;
+  const c = classify(t, ctx);
+  return describeCommand(c, snapshot);
+}

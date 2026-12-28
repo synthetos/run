@@ -19,7 +19,6 @@ import { useMemo } from 'preact/hooks';
 import { nextG92Line, programToPath, type ProgramFrames } from '@synthetos/gcode';
 import type { Vec3 } from '@synthetos/gcode-view';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
-import { bytesHash } from './gcodeList.ts';
 
 /** What the frame needs of the worker's job (machine JobView). */
 export interface FrameJob {
@@ -51,7 +50,7 @@ export function livePathFrame(frames: ProgramFrames | null, line: number): LiveP
 
 /** The frame for the open file's preview and the worker's job. */
 export function useLivePathFrame(preview: PreviewResult | null, job: FrameJob | null): LivePathFrame {
-  const hash = useMemo(() => (preview === null ? null : bytesHash(preview.bytes)), [preview]);
+  const hash = preview?.hash ?? null;
   const line = frameLine(job, hash);
   return useMemo(() => livePathFrame(preview?.frameTable ?? null, line), [preview, line]);
 }

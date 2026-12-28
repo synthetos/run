@@ -88,3 +88,14 @@ describe('time slicing', () => {
   });
 
 });
+
+it('bounds queued uploads even when the clock sees no GPU work yet', async () => {
+  const slices: number[] = [];
+  await runSliced(costly(10, 0, { t: 0 }), {
+    now: () => 0,
+    maxStepsPerSlice: 4,
+    onSlice: done => slices.push(done),
+    yieldToHost: async () => {},
+  });
+  expect(slices).toEqual([4, 8, 10]);
+});

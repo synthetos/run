@@ -11,6 +11,8 @@ export const DEFAULT_SLICE_BUDGET_MS = 12;
 
 export interface SliceOptions {
   readonly budgetMs?: number;
+  /** Limit work queued to the GPU, which can finish well after the CPU clock check. */
+  readonly maxStepsPerSlice?: number;
   readonly signal?: AbortSignal;
   /** Clock in milliseconds (default `performance.now`). */
   readonly now?: () => number;
@@ -35,6 +37,7 @@ export async function runSliced(steps: Iterator<unknown>, options: SliceOptions 
   let done = 0;
   for (;;) {
     const start = now();
+    const end = done + (options.maxStepsPerSlice ?? Infinity);
     do {
       if (options.signal?.aborted === true) throw abortError();
       if (steps.next().done === true) {
@@ -42,7 +45,7 @@ export async function runSliced(steps: Iterator<unknown>, options: SliceOptions 
         return done;
       }
       done++;
-    } while (now() - start < budget);
+    } while (done < end && now() - start < budget);
     options.onSlice?.(done);
     await yieldToHost();
   }

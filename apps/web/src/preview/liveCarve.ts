@@ -7,8 +7,7 @@
  *
  * Pure apart from the hook at the bottom, which keeps the last answer between renders. Display only.
  */
-import { useMemo, useRef } from 'preact/hooks';
-import { bytesHash } from './gcodeList.ts';
+import { useRef } from 'preact/hooks';
 
 /** What the live carve needs of the worker's job. */
 export interface LiveCarveJob {
@@ -61,8 +60,7 @@ export function carveTarget(live: LiveCarve | null, scrub: number): number | nul
 }
 
 /** The live carve for the open file, kept between renders. */
-export function useLiveCarve(job: LiveCarveJob | null, bytes: Uint8Array | null, sourceLines: Uint32Array | null): LiveCarve | null {
-  const hash = useMemo(() => (bytes === null ? null : bytesHash(bytes)), [bytes]);
+export function useLiveCarve(job: LiveCarveJob | null, hash: string | null, sourceLines: Uint32Array | null): LiveCarve | null {
   const held = useRef<LiveCarve | null>(null);
   const next = sourceLines === null ? null : nextLiveCarve(held.current, job, hash, sourceLines);
   if (next === null || held.current === null || next.key !== held.current.key || next.target !== held.current.target || next.active !== held.current.active) held.current = next;

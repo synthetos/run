@@ -28,7 +28,9 @@ import {
 import { analyzeProgram, type ProgramReport } from '@synthetos/advisor';
 import { camName, operationHeadings } from './headings.ts';
 import { fileTools, type FileTool } from './camTools.ts';
-import { latin1, lineSpans } from './lines.ts';
+import { scanCutBounds, type CutBounds } from './cutBounds.ts';
+import { fileFacts, type FileFacts } from './fileFacts.ts';
+import { bytesHash, latin1, lineSpans } from './lines.ts';
 
 /** RUN_PLAN §4: a G-code file is at most 50 MB. */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -130,13 +132,17 @@ export interface PreviewSummary {
 }
 
 export interface PreviewResult {
+  /** Reuse the sanitiser's Latin-1 input. Its low bytes hash exactly like the source bytes. */
+  readonly text: string;
+  readonly hash: string;
+  readonly facts: FileFacts;
   /** Legacy result flags stay false: detail never removes the parsed geometry. */
   readonly lite: boolean;
   /** Kept for consumers of older preview results; always false for new analyses. */
   readonly liteBySize: boolean;
   readonly fileLines: number;
   /** Full geometry, retained for drawing, carving and Play at every detail level. */
-  readonly segments: PreviewSegments | null;
+  readonly segments: (PreviewSegments & { readonly cut?: CutBounds | null }) | null;
   /**
    * Verdict per file line (gcode `VERDICT`), as the G-code list shows it: the routine findings
    * (`ROUTINE_RULES`, Run renumbering N words) are left out, so a line whose only finding is its
@@ -219,7 +225,8 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   const liteBySize = false;
   const lite = false;
   onProgress?.({ phase: 'sanitise' });
-  const sanitized = sanitizeJob(latin1(bytes), dialect, { motion: OFFLINE_MOTION, start: OFFLINE_START });
+  const text = latin1(bytes);
+  const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start: OFFLINE_START });
   onProgress?.({ phase: 'interpret' });
   const analysis = interpretJob(sanitized, dialect, { start: OFFLINE_START });
   onProgress?.({ phase: 'pack' });
@@ -233,7 +240,10 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       lite,
       liteBySize,
       fileLines,
-      segments: previewSegments(analysis),
+      segments: { ...previewSegments(analysis), cut: scanCutBounds(analysis) },
+      text,
+      hash: bytesHash(bytes),
+      facts: fileFacts(bytes),
       verdicts: shown.verdicts,
       renumbered: shown.renumbered,
       routine: shown.routine,

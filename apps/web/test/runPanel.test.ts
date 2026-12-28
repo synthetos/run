@@ -54,7 +54,7 @@ function scenario(base: string, flag: string) {
     readout: { ...v.readout, settings: { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2 } } };
   const send = async (command: unknown) => { hooks.events.push(command); return 'The job did not start. check the board. Confirm C31 to start.'; };
   model.actions.value = flag === 'no-actions' ? null : { job: send, motion: send } as unknown as LiveActions;
-  const result = { bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
+  const result = { text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
     fileTools: flag === 'mismatch' ? [{ number: 1, diameterMm: 6, type: 'flat', line: 1, text: 'T1' }] : [] };
   const state = flag === 'no-file' ? { status: 'empty', fileName: null } : { status: 'ready', result, fileName: 'part.nc' };
   return { model, parts: { state } as unknown as PreviewParts };

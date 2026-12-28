@@ -121,12 +121,15 @@ export async function traceEscape(page: Page, worker: PlaywrightWorker) {
   const main = await page.evaluate(() => {
     const state = globalThis as unknown as TraceWindow;
     state.flushLongTasks();
-    return state.escapeTrace;
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-preview="canvas"]');
+    const at = (value: string | undefined): number | null => value === undefined ? null : performance.timeOrigin + Number(value);
+    return { ...state.escapeTrace, firstDraw: at(canvas?.dataset['firstDrawAt']), fullDraw: at(canvas?.dataset['fullDrawAt']) };
   });
   const end = wire.writes[1] ?? start + 5000;
   const tasks = main.tasks.filter(t => t.start <= end && t.start + t.duration >= start);
   const ms = (at: number | null): number | null => at === null ? null : at - start;
   const trace = {
+    firstDraw: ms(main.firstDraw), fullDraw: ms(main.fullDraw),
     capture: ms(main.capture), directPost: ms(main.directPost), broadcastPost: ms(main.broadcastPost),
     directReceive: ms(wire.directReceive), broadcastAck: ms(wire.broadcastAck),
     writes: wire.writes.map(at => at - start),

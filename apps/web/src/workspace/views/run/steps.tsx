@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
@@ -9,7 +9,7 @@ import { JOB_STEPS, jobStep } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
-import { fileFacts, type FileFacts } from '../../samples.ts';
+import type { FileFacts } from '../../samples.ts';
 import { JobStatus, type StopHooks } from '../JobViews.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
@@ -43,7 +43,7 @@ function placementStatus({ job }: { readonly job: Job | null }): string {
 export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly onView: (view: string) => void }): ComponentChild {
   const step = jobStep.value;
   const result = parts.state.status === 'ready' ? parts.state.result : null;
-  const facts = useMemo(() => result === null ? null : fileFacts(result.bytes), [result]);
+  const facts = result?.facts ?? null;
   const ui = jobUi(model?.live.value ?? null);
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const panel = useRef<HTMLDivElement>(null);

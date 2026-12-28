@@ -1,27 +1,9 @@
-import type { Page, Worker } from '@playwright/test';
+import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { machineWorker } from './machineWorker.ts';
 import { connect } from './wizardPage.ts';
-// Force the ordering at the worker boundary. Loopback cannot complete the hosted C1 flow.
-async function delayedLogout(page: Page, worker: Worker) {
-  let release!: () => void;
-  const wait = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/auth/logout', async route => {
-    await wait;
-    await route.fulfill({ status: 204 });
-  });
-  const posting = page.waitForRequest('**/auth/logout');
-  await page.locator('[data-region="rail"] [data-view="settings"]').click();
-  await page.locator('[data-screen="settings"] [data-action="sign-out"]').click();
-  await posting;
-  await connect(worker);
-  await expect(page.locator('.stop-button.pause')).toBeEnabled();
-  const response = page.waitForResponse('**/auth/logout');
-  release();
-  await response;
-  return '[data-gate="sign-in"]';
-}
+import { delayedLogout } from './logoutFixture.ts';
 
 for (const width of [1280, 390]) {
   test(`a port opening during sign-out keeps stops available at ${width}px until disconnect`, async ({ page }) => {
