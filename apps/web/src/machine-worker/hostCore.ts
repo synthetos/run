@@ -54,6 +54,16 @@ export interface SnapshotPort {
 export function realClock(): SessionClock {
   return {
     now: () => performance.now(),
+    // A fresh task per slice avoids the nested-timer clamp. Never drain a chain of microtasks.
+    postTask(callback) {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        port2.close();
+        callback();
+      };
+      port2.postMessage(null);
+    },
     setTimeout: (callback, delayMs) => setTimeout(callback, delayMs) as unknown as number,
     clearTimeout: (id) => clearTimeout(id),
   };

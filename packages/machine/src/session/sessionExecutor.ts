@@ -27,35 +27,17 @@ import { enqueueLine } from './lineQueue.ts';
  * (DECISIONS D1; RUN_PLAN §5.4 "It has no network code").
  */
 import { NO_APPROVED_BUILDS, createInboundDecoder, type ApprovedBuilds, type Inbound } from '@synthetos/protocol';
-import { PHASE_1_RELEASE, type Decision, type Intent, type Release } from '@synthetos/safety';
+import { PHASE_1_RELEASE, type Decision, type Intent } from '@synthetos/safety';
 import { GuardedTransport } from '../guardedTransport.ts';
 import { EventLog } from '../eventLog.ts';
 import { SESSION_OPEN_OPTIONS } from '../openPolicy.ts';
 import type { PortSelector, Transport, TransportInfo, TransportSource } from '../transport.ts';
 import type { SessionRuntime, QueuedLine } from './sessionRuntime.ts';
 import type { SessionSnapshot } from './snapshot.ts';
-import { DEFAULT_TIMINGS, type RealtimeName, type SessionConfig, type SessionEffect, type SessionEvent, type SessionIntent, type SessionState, type SessionTimings, type TimerId } from './types.ts';
+import { DEFAULT_TIMINGS, type RealtimeName, type SessionConfig, type SessionEffect, type SessionEvent, type SessionIntent, type SessionState, type TimerId } from './types.ts';
 
-/** The timer functions the session needs (a real clock in the worker, a virtual one in tests). */
-export interface SessionClock {
-  now(): number;
-  setTimeout(callback: () => void, delayMs: number): number;
-  clearTimeout(id: number): void;
-}
-
-export interface MachineSessionOptions {
-  readonly source: TransportSource;
-  readonly clock: SessionClock;
-  /** Default `NO_APPROVED_BUILDS`: every board is classified READ_ONLY. */
-  readonly manifest?: ApprovedBuilds;
-  /** Default `PHASE_1_RELEASE`. */
-  readonly release?: Release;
-  readonly timings?: Partial<SessionTimings>;
-  /** Entries kept in the TX/RX log. Default 2000. */
-  readonly logLimit?: number;
-  /** Bound of the wire transcript, in payload bytes. Default `EVENT_LOG_MAX_BYTES`. */
-  readonly transcriptMaxBytes?: number;
-}
+import type { MachineSessionOptions, SessionClock } from './sessionOptions.ts';
+export type { MachineSessionOptions, SessionClock } from './sessionOptions.ts';
 
 /** The wire transcript of the last link that opened, as JSONL (P1-08). */
 export type TranscriptExport =

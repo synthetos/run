@@ -59,3 +59,17 @@ for (const line of [1, 500_000, 1_000_000]) {
     expect(trace.writes[1]).toBeLessThan(5000);
   });
 }
+
+test('an uninterrupted million-line load eventually commits its whole plan', async ({ page }) => {
+  test.setTimeout(120_000);
+  const worker = await connect(page);
+  const command = { op: 'load', name: 'million.nc', text: million(1), c22: false };
+  expect(await request(worker, { v: 3, kind: 'job', command })).toMatchObject({ ok: true });
+  await expect.poll(async () => {
+    const reply = await request(worker, { v: 3, kind: 'status' }) as { status: { session: { job: { phase: string; total: number } } } };
+    const { phase, total } = reply.status.session.job;
+    if (phase !== 'loading') console.log({ phase, total });
+    return phase;
+  }, { timeout: 60_000 }).not.toBe('loading');
+  expect(await request(worker, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { job: { phase: 'ready', total: 1_000_000 } } } });
+});

@@ -36,6 +36,10 @@ export class LoadRunner {
     if (!ticket || !ownsCheck(state, ticket)) return;
     const work = checkFile(state);
     const current = () => this.#active === ticket && ownsCheck(this.#state(), ticket);
+    const schedule = () => {
+      if (this.#clock.postTask) this.#clock.postTask(run);
+      else this.#clock.setTimeout(run, 0);
+    };
     const run = () => {
       if (!current()) return;
       let plan: LoadFinished['plan'] | undefined;
@@ -45,14 +49,14 @@ export class LoadRunner {
         plan = null;
       }
       if (!current()) return;
-      if (plan === undefined) this.#clock.setTimeout(run, 0);
+      if (plan === undefined) schedule();
       else this.#dispatch({ type: 'loadFinished', ticket, at: this.#clock.now(), plan });
     };
-    this.#clock.setTimeout(run, 0);
+    schedule();
   }
 }
 
-/** Cap cheap stages too. Timers return to the worker event loop between slices. */
+/** Cap cheap stages too. Return to the worker event loop between slices. */
 function advance(work: ReturnType<typeof checkFile>, clock: SessionClock) {
   const deadline = clock.now() + 5;
   for (let i = 0; i < 4096; i++) {

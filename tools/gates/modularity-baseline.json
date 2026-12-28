@@ -501,7 +501,6 @@
       "complexity $/FunctionDeclaration:onProbeStop#1": 18
     },
     "packages/machine/src/session/sessionExecutor.ts": {
-      "max-lines $file": 406,
       "max-methods $/ClassDeclaration:SessionExecutor#1": 32
     },
     "packages/machine/src/session/settingWrite.ts": {
