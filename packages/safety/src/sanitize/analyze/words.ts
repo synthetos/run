@@ -5,7 +5,7 @@ import { type ModelContext } from './context.ts';
 import { block, type Finding } from './contract.ts';
 import { GROUP } from './tables.ts';
 
-export function collectWords(ctx: ModelContext, { words }: CollectWordsInput): { params: Map<string, Word>; findings: Finding[]; job: DialectJobGcode; has: (code: string) => boolean; codes: { word: Word; code: string; }[] } {
+export function* collectWords(ctx: ModelContext, { words }: CollectWordsInput): Generator<void, { params: Map<string, Word>; findings: Finding[]; job: DialectJobGcode; has: (code: string) => boolean; codes: { word: Word; code: string; }[] }> {
 
   const findings: Finding[] = [];
   ctx._extent = extentAt(ctx.machine);
@@ -13,7 +13,9 @@ export function collectWords(ctx: ModelContext, { words }: CollectWordsInput): {
   const params = new Map<string, Word>();
   const job = ctx._job;
 
+  let index = 0;
   for (const w of words) {
+    if (++index % 256 === 0) yield;
     if (w.letter === 'G' || w.letter === 'M') {
       const code = canonicalCode(w);
       const f = checkCode(ctx, w, code);
@@ -32,7 +34,7 @@ export function collectWords(ctx: ModelContext, { words }: CollectWordsInput): {
   }
 
   const has = (code: string): boolean => codes.some((c) => c.code === code);
-  checkGroups(codes.map((c) => c.code), findings);
+  yield* checkGroups(codes, findings);
   return { params, findings, job, has, codes };
 }
 
@@ -50,9 +52,11 @@ export function checkCode(ctx: ModelContext, word: Word, code: string | undefine
   return block('unsupported-code', `${code} is not supported in a job on this firmware${dotted}`);
 }
 
-export function checkGroups(codes: readonly string[], findings: Finding[]): void {
+export function* checkGroups(codes: readonly { code: string }[], findings: Finding[]): Generator<void, void> {
   const seen = new Map<string, string>();
-  for (const code of codes) {
+  let index = 0;
+  for (const { code } of codes) {
+    if (++index % 256 === 0) yield;
     const group = GROUP[code] ?? code;
     const prior = seen.get(group);
     seen.set(group, code);

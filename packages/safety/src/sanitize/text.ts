@@ -1,3 +1,4 @@
+import { complete } from './stages.ts';
 /**
  * Text-level steps of the sanitiser (SAFETY §4.7 steps 1–4): line endings,
  * comments and the byte checks that must run before anything is parsed.
@@ -70,35 +71,47 @@ export type CommentResult =
  * removed and the code around them is kept; an unclosed `(` is still rejected.
  */
 export function applyCommentRule(line: string, rejectTextAfterComment: boolean): CommentResult {
+  return complete(commentSteps(line, rejectTextAfterComment));
+}
+
+export function* commentSteps(line: string, rejectTextAfterComment: boolean): Generator<void, CommentResult> {
   let code = '';
-  let i = 0;
+  let start = 0;
+  let inside = false;
   let stripped = false;
-  let sawComment = false;
-  while (i < line.length) {
+  for (let i = 0; i < line.length; i++) {
+    if (i > 0 && i % 4096 === 0) yield;
     const c = line[i];
-    if (c === ';') {
-      stripped = true;
-      break;
-    }
-    if (c === '(') {
-      const close = line.indexOf(')', i + 1);
-      if (close < 0) return { kind: 'unclosed' };
-      stripped = true;
-      sawComment = true;
-      if (!rejectTextAfterComment) code += ' ';
-      i = close + 1;
+    if (inside) {
+      if (c === ')') { inside = false; start = i + 1; }
       continue;
     }
-    if (sawComment && rejectTextAfterComment && c !== ' ' && c !== '\t') return { kind: 'textAfterComment' };
-    code += c;
-    i += 1;
+    if (c === ';') return { kind: 'ok', code: code + line.slice(start, i), stripped: true };
+    if (c === '(') {
+      code += line.slice(start, i);
+      if (!rejectTextAfterComment) code += ' ';
+      inside = stripped = true;
+      continue;
+    }
+    if (stripped && rejectTextAfterComment && c !== ' ' && c !== '\t') return { kind: 'textAfterComment' };
   }
-  return { kind: 'ok', code, stripped };
+  if (inside) return { kind: 'unclosed' };
+  return { kind: 'ok', code: code + line.slice(start), stripped };
+}
+
+function gap(c: string | undefined): boolean { return c === ' ' || c === '\t'; }
+
+export function* trimSteps(line: string): Generator<void, string> {
+  let i = 0;
+  let j = line.length;
+  while (gap(line[i])) if (++i % 4096 === 0) yield;
+  while (j > i && gap(line[j - 1])) if (--j % 4096 === 0) yield;
+  return line.slice(i, j);
 }
 
 /** Spaces and tabs at both ends (SAFETY §4.7 step 3). */
 export function trimLine(line: string): string {
-  return line.replace(/^[ \t]+|[ \t]+$/g, '');
+  return complete(trimSteps(line));
 }
 
 /** A line that is only `%` tape markers (SAFETY §4.7 step 4). */

@@ -31,3 +31,15 @@ it('returns identical flags, findings and numbered groups after interruptions', 
   expect(checkpoints).toBeGreaterThan(500);
   expect(result).toStrictEqual(sanitizeJob(input, TINYG_EN, options));
 });
+
+it.each([
+  ['long comment', 'G1 X1 F50 (' + 'x'.repeat(100_000) + '!)', 'realtime-in-comment'],
+  ['embedded spaces', 'G1 X' + ' '.repeat(100_000) + '1 F50', 'too-long'],
+  ['many parameters', 'G1 ' + 'X1 '.repeat(6000), 'modal-conflict'],
+  ['very long number', 'G1 X' + '0'.repeat(100_000) + '1 F50', 'too-long'],
+  ['control byte at end', '(' + 'x'.repeat(100_000) + ')\x01', 'control-byte'],
+] as const)('returns to the caller inside one physical line with %s', (_, input, rule) => {
+  const { result, checkpoints } = drain(sanitizeSteps(input, TINYG_EN, { motion: MOTION, start: START }));
+  expect(checkpoints).toBeGreaterThan(40);
+  expect(result.report.entries.some(entry => entry.rule === rule)).toBe(true);
+});

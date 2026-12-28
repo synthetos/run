@@ -3,7 +3,7 @@ import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
 import { analyzeLine, JobModel, type LineAnalysis } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
-import { canonicalCode, removeWords, type Word } from './lex.ts';
+import { canonicalCode, removeSteps, type Word } from './lex.ts';
 import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange } from './types.ts';
 
 /** A line on its way out, before numbering. */
@@ -47,11 +47,14 @@ export class JobPlan {
     const options = this.#options;
     const before = { spindle: model.spindle, speed: model.speed, mist: model.mist, flood: model.flood };
     const analysis = yield* analyzeLine(model, words);
-    for (const f of analysis.findings) add(lineNo, spacedCode(f, code, words, lineNo));
+    for (const f of analysis.findings) {
+      yield;
+      add(lineNo, yield* spacedCode(f, code, words, lineNo));
+    }
     if (!analysis.ok) return;
     if (analysis.extent !== null) extents.push({ line: lineNo, extent: analysis.extent });
 
-    const { removals, barrier } = this.#stops(lineNo, analysis, nWords);
+    const { removals, barrier } = this.#stops(lineNo, analysis);
     if (analysis.toolChange && options.c14 === true) {
       insertC14(this.#candidates, lineNo, ++this.#group, add);
       applyToolStop(model, words);
@@ -87,7 +90,7 @@ export class JobPlan {
       }
       return yield* expand();
     }
-    const body = removeWords(code, removals);
+    const body = yield* removeSteps(code, nWords, removals);
     if (body === '') {
       add(lineNo, { severity: 'change', rule: 'dropped-empty', message: 'nothing left to send on this line' });
       return;
@@ -99,11 +102,11 @@ export class JobPlan {
     candidates.push({ sourceLine: lineNo, origin: 'file', body, barrier, programEnd: analysis.programEnd, outputsOn: analysis.outputsOn, motion, group, ...(startsSpindle ? { startsSpindle } : {}), ...(toolChange === undefined ? {} : { toolChange }) });
   }
 
-  #stops(lineNo: number, analysis: LineAnalysis, nWords: readonly Word[]) {
+  #stops(lineNo: number, analysis: LineAnalysis) {
     const options = this.#options;
     const job = this.#job;
     const add = this.#add;
-    const removals: Word[] = [...nWords];
+    const removals: Word[] = [];
     const m1 = analysis.optionalStop;
     const optionalStopOn = options.optionalStop === true;
     if (m1 !== null && !optionalStopOn && job.optionalStopOff === 'drop') {

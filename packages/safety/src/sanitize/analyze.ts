@@ -31,13 +31,12 @@ import { outputsOn, updateOutputs } from './analyze/outputs.ts';
 import { candidateMotion, candidateUnits, checkToolWords } from './analyze/toolWords.ts';
 import { collectWords } from './analyze/words.ts';
 import { type Word } from './lex.ts';
+import { complete } from './stages.ts';
 import type { Axis, SanitizeOptions } from './types.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
-import { complete } from './stages.ts';
-
 export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generator<void, LineAnalysis> {
-  const { params, findings, job, has, codes } = collectWords(ctx, { words });
+  const { params, findings, job, has, codes } = yield* collectWords(ctx, { words });
   const { F, toolChange, S, T } = checkToolWords(ctx, { params, findings, job, has });
   const { units, distance, plane, arcDistance } = candidateUnits(ctx, { has });
   const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes, has, words, params });

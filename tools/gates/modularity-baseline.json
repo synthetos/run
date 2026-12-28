@@ -694,9 +694,6 @@
       "max-params $/FunctionDeclaration:splitArc#1": 6,
       "max-params $/FunctionDeclaration:splitLinear#1": 5
     },
-    "packages/safety/src/sanitize/lex.ts": {
-      "complexity $/FunctionDeclaration:lexLine#1": 16
-    },
     "packages/safety/src/strings.ts": {
       "max-lines $file": 622
     },
