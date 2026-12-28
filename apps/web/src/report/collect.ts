@@ -10,7 +10,7 @@
  */
 import { D440, D449, DEN, type GeneratedTable } from '@synthetos/schema';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
-import { redactText, redactValue } from './redact.ts';
+import { redactText, redactValue, redactWire } from './redact.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
 
@@ -120,9 +120,22 @@ function hexText(hex: string): string {
   let s = '';
   for (let i = 0; i + 1 < hex.length; i += 2) {
     const c = Number.parseInt(hex.slice(i, i + 2), 16);
-    s += c === 10 || c === 13 ? '' : c < 32 || c === 127 ? `\\x${hex.slice(i, i + 2)}` : String.fromCharCode(c);
+    s += c < 32 && c !== 10 && c !== 13 || c === 127 ? `\\x${hex.slice(i, i + 2)}` : String.fromCharCode(c);
   }
   return s;
+}
+
+function redactRows(parsed: { dir: string; text: string }[], ids: readonly (string | undefined)[], first: number, clipped: boolean) {
+  for (let i = 0; i < parsed.length;) {
+    let end = i + 1;
+    while (end < parsed.length && parsed[end]!.dir === parsed[i]!.dir) end++;
+    if (end > first) {
+      const rows = parsed.slice(i, end).map(row => row.text);
+      const safe = redactWire(rows, ids, first - i, i === 0 && clipped);
+      for (let j = i; j < end; j++) parsed[j]!.text = safe[j - i]!.replace(/[\r\n]/g, '');
+    }
+    i = end;
+  }
 }
 
 /**
@@ -141,6 +154,7 @@ export function transcriptExcerpt(jsonl: string, ids: readonly (string | undefin
     }
   }
   const tail = parsed.slice(-max);
+  redactRows(parsed, ids, parsed.length - tail.length, parsed.length === max);
   const t0 = tail[0]?.t ?? 0;
   const text = tail.map((l) => `+${((l.t - t0) / 1000).toFixed(3)} ${l.dir === 'tx' ? '→' : '←'} ${l.text}`).join('\n');
   return { text: redactText(text, ids), lines: tail.length, total: parsed.length };
