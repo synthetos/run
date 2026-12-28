@@ -89,3 +89,15 @@ describe('amendment 2026-11-02: homing, offsets and the ways out of UNKNOWN (T-S
     expect(stripStatus(view(snap({ overlays: ['STALE'] })), null).title).toBe('No reports from the board');
   });
 });
+
+it('puts the available exits in order and keeps Later last even without homing', () => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN' });
+  const exits = (settings: Record<string, number>, enabled = true) => {
+    const html = renderToString(h(UnknownModal, { model: model(withSettings(s, settings, enabled)) }));
+    return [...html.matchAll(/data-action="unknown-([^"]+)"/g)].map(match => match[1]);
+  };
+  expect(exits(HOMING)).toEqual(['home', 'verify', 'position', 'later']);
+  expect(exits({ xam: 1, xsn: 0, xsx: 0 })).toEqual(['verify', 'position', 'later']);
+  expect(exits(HOMING, false)).toEqual(['verify', 'later']);
+  expect(renderToString(h(UnknownModal, { model: null }))).toBe('');
+});
