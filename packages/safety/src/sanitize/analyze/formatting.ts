@@ -17,7 +17,9 @@ export function* bodies(...[codes, params, segments, motionWords, perSegment, dr
 ): Generator<void, string[]> {
   const before: string[] = [];
   const after: string[] = [];
+  let index = 0;
   for (const { code } of codes) {
+    if (++index % 256 === 0) yield;
     if (MOTION_CODES.has(code) || code === 'G80' || perSegment.has(code)) continue;
     (AFTER_MOTION.has(code) ? after : before).push(code);
   }

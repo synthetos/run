@@ -43,3 +43,12 @@ it.each([
   expect(checkpoints).toBeGreaterThan(40);
   expect(result.report.entries.some(entry => entry.rule === rule)).toBe(true);
 });
+
+it('checkpoints between collecting repeated commands and reporting every modal conflict', () => {
+  const count = 8192;
+  const text = 'G1 '.repeat(count);
+  const { result, checkpoints } = drain(sanitizeSteps(text, TINYG_EN, { motion: MOTION, start: START }));
+  expect(result.report.entries.filter(e => e.rule === 'modal-conflict')).toHaveLength(count - 1);
+  // Repeated commands must not collapse to one diagnostic or bypass the summary scan.
+  expect(checkpoints).toBeGreaterThan(count + 4 * (count / 256));
+});

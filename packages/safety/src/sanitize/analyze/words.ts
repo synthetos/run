@@ -5,7 +5,7 @@ import { type ModelContext } from './context.ts';
 import { block, type Finding } from './contract.ts';
 import { GROUP } from './tables.ts';
 
-export function* collectWords(ctx: ModelContext, { words }: CollectWordsInput): Generator<void, { params: Map<string, Word>; findings: Finding[]; job: DialectJobGcode; has: (code: string) => boolean; codes: { word: Word; code: string; }[] }> {
+export function* collectWords(ctx: ModelContext, { words }: CollectWordsInput): Generator<void, { params: Map<string, Word>; findings: Finding[]; job: DialectJobGcode; first: CountedCode[]; has: (code: string) => boolean; codes: { word: Word; code: string; }[] }> {
 
   const findings: Finding[] = [];
   ctx._extent = extentAt(ctx.machine);
@@ -33,9 +33,10 @@ export function* collectWords(ctx: ModelContext, { words }: CollectWordsInput): 
     else if (!job.words.includes(w.letter)) findings.push(block('unsupported-word', `${w.letter} words are not supported by this firmware`));
   }
 
-  const has = (code: string): boolean => codes.some((c) => c.code === code);
+  const first = yield* firstCodes(codes);
+  const has = (code: string): boolean => first.some((c) => c.code === code);
   yield* checkGroups(codes, findings);
-  return { params, findings, job, has, codes };
+  return { params, findings, job, first, has, codes };
 }
 
 /** null when the code may be sent; otherwise the finding that blocks (or warns about) it. */
@@ -69,4 +70,21 @@ export function* checkGroups(codes: readonly { code: string }[], findings: Findi
 
 interface CollectWordsInput {
   words: readonly Word[]
+}
+
+type CountedCode = { word: Word; code: string; count?: number };
+
+/** Modal rules need the first spelling in source order. The queued-command rule
+ * also needs multiplicity. Group diagnostics and emission keep the full list. */
+function* firstCodes(codes: { word: Word; code: string }[]): Generator<void, CountedCode[]> {
+  if (codes.length <= 64) return codes;
+  const first = new Map<string, CountedCode>();
+  let index = 0;
+  for (const entry of codes) {
+    if (++index % 256 === 0) yield;
+    const known = first.get(entry.code);
+    if (known) known.count = (known.count ?? 1) + 1;
+    else first.set(entry.code, { ...entry });
+  }
+  return [...first.values()];
 }

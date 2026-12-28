@@ -22,10 +22,11 @@ export function checkModalRules(ctx: ModelContext, ...[codes, units, distance, p
 }
 
 /** TG E088: at most `max` queued commands per line besides motion. */
-export function checkQueued(ctx: ModelContext, codes: readonly string[], params: ReadonlyMap<string, Word>, findings: Finding[]): void {
+export function checkQueued(ctx: ModelContext, codes: readonly { code: string; count?: number }[], params: ReadonlyMap<string, Word>, findings: Finding[]): void {
   for (const rule of ctx._rules) {
     if (rule.kind !== 'queuedCommandsPerLine') continue;
-    let count = codes.filter((c) => rule.counted.includes(c)).length;
+    let count = 0;
+    for (const c of codes) if (rule.counted.includes(c.code)) count += c.count ?? 1;
     for (const letter of ['S', 'T']) if (params.has(letter) && rule.counted.includes(letter)) count++;
     if (count > rule.max) findings.push(block(rule.id, rule.reason));
   }
@@ -35,7 +36,7 @@ export function checkAxisActions(ctx: ModelContext, { codes, units, distance, pl
 
 
   checkModalRules(ctx, codes.map((c) => c.code), units, distance, plane, isArcMove, findings);
-  checkQueued(ctx, codes.map((c) => c.code), params, findings);
+  checkQueued(ctx, codes, params, findings);
 
   if (axisWords.length > 0 && action !== undefined && AXIS_ACTIONS.has(action) && explicitMotion !== undefined) {
     findings.push(block('modal-conflict', `${explicitMotion} and ${action} both use the axis words on this line (E152)`));
@@ -91,7 +92,7 @@ export function checkOffsetParameters(ctx: ModelContext, { params, action, findi
 }
 
 interface CheckAxisActionsInput {
-  codes: { word: Word; code: string; }[];
+  codes: { word: Word; code: string; count?: number }[];
   units: "G20" | "G21" | null;
   distance: "G90" | "G91" | null;
   plane: "G17" | "G18" | "G19" | null;

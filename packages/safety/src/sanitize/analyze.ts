@@ -36,18 +36,18 @@ import type { Axis, SanitizeOptions } from './types.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
 export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generator<void, LineAnalysis> {
-  const { params, findings, job, has, codes } = yield* collectWords(ctx, { words });
+  const { params, findings, job, has, first, codes } = yield* collectWords(ctx, { words });
   const { F, toolChange, S, T } = checkToolWords(ctx, { params, findings, job, has });
   const { units, distance, plane, arcDistance } = candidateUnits(ctx, { has });
-  const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes, has, words, params });
-  checkAxisActions(ctx, { codes, units, distance, plane, isArcMove, findings, params, axisWords, action, explicitMotion, g53, motionMode });
+  const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes: first, has, words: words.length > 64 ? [...params.values()] : words, params });
+  checkAxisActions(ctx, { codes: first, units, distance, plane, isArcMove, findings, params, axisWords, action, explicitMotion, g53, motionMode });
   checkAxisModeConflicts({ g53, action, distance, findings, axisWords, toolSet, motionMode });
   checkArcParameters(ctx, { arcWords, isArcMove, findings, params, action });
   const { feed } = deriveFeed(ctx, { F, isArcMove, isLinearMove, motionMode, findings });
   checkMoveModes(ctx, { isLinearMove, axisWords, findings, isArcMove });
   checkStoredAxes(ctx, { action, findings });
   checkJointRisk(ctx, { isLinearMove, isArcMove, action, findings });
-  const { programStop, optionalStop, programEnd, outputsOn } = flowFlags({ has, codes });
+  const { programStop, optionalStop, programEnd, outputsOn } = flowFlags({ has, codes: first });
   if (findings.some((f) => f.severity === 'block')) {
     // A rejected line is never sent, so it changes nothing: the rest of the file is analysed as it would
     // run without it, and its findings are not buried under consequences of this one.
