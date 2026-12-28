@@ -9,10 +9,6 @@
  * wash and left bar. Multi-column fact grids (.inline-facts) are not striped: by item they would checkerboard, and
  * each item already has its own rule line.
  */
-:root {
-  --row-stripe: color-mix(in srgb, var(--ink) 5%, transparent);
-  --row-hover: color-mix(in srgb, var(--ink) 10%, transparent);
-}
 ul.rows, ol.rows { list-style: none; margin: 0; padding: 0; }
 .rows > li:nth-child(even),
 .zero-table tbody tr:nth-child(even),
@@ -21,7 +17,7 @@ ul.rows, ol.rows { list-style: none; margin: 0; padding: 0; }
 
 /* Tables: Board (motors, axes, inputs, spindle, the motor draft), Library (tools, materials, cutting data), the
    machine mapping, backups, the restore compare, Analyze. Materials restart per family, after its heading row. */
-:where(.browser-work table, .cfg-table, .draft-table, .slot-table, .tool-table, .backup-table, .diff-table, .advisor-table, .spec-table) > tbody > tr:nth-child(even),
+:where(.browser-work table, .cfg-table, .draft-table, .slot-table, .tool-table, .backup-table, .diff-table, .advisor-table) > tbody > tr:nth-child(even),
 :where(.mat-table) > tbody > tr:not(.family-row):nth-child(odd),
 /* Lists: firmware releases, the backup and trust lists, project files, jobs and links, setting drafts, projects. */
 :where(.releases, .hub-list, .file-list, .link-list, .draft-list) > li:nth-child(even),

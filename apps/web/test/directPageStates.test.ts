@@ -3,6 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 import { motionView } from '../src/workspace/analysisState.ts';
+import { boardTab, viewRequest } from '../src/workspace/boardNavigation.ts';
 import { buildText, readOnlyWhy } from '../src/workspace/readOnlyWhy.ts';
 import { HeadlineStrip } from '../src/workspace/views/analyze/HeadlineStrip.tsx';
 import { boardSnapshot, OWNER_449 } from './boardViews.ts';
@@ -20,6 +21,24 @@ it('identifies stock firmware and abbreviates a supplied build id', () => {
   expect(readOnlyWhy(s)).toContain('stock TinyG firmware (449.01, no build id)');
   expect(buildText({ ...s, identity: { ...s.identity!, fb: 450.1, fbs: '123456789abc' } })).toBe('450.10, build 12345678');
   expect(buildText({ ...s, identity: null })).toBe('unknown build, no build id');
+});
+
+it('names missing settings and opens the Board settings tab from Analyze', () => {
+  const bytes = new TextEncoder().encode('G21 G90\nG1 X10 F60\nM30\n');
+  const report = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result.analysis;
+  const view = motionView(report, { live: null, saved: null, profile: null });
+  const el = rootUntil(HeadlineStrip({ view, connected: true, reading: true, missing: ['jerk'] }), [ContextHelp]);
+  expect(text(one(el, byAttr('data-analyze', 'settings')))).toBe('Missing: jerk.');
+  const originalTab = boardTab.value, originalRequest = viewRequest.value;
+  try {
+    boardTab.value = 'overview';
+    viewRequest.value = null;
+    (one(el, byAttr('data-action', 'open-board-settings')).props['onClick'] as () => void)();
+    expect([viewRequest.value, boardTab.value]).toEqual(['board', 'settings']);
+  } finally {
+    boardTab.value = originalTab;
+    viewRequest.value = originalRequest;
+  }
 });
 
 it('keeps the file lower bound and coverage warning visible while a closer estimate is pending', () => {
