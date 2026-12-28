@@ -49,7 +49,7 @@ function plungeFixes(report: ProgramReport): Fix[] {
     const r = f.regime;
     const seconds = r.seconds as number;
     return {
-      id: `plunge-${f.operation.id}`,
+      id: `plunge-${f.operation.id}-${r.firstSent}`,
       kind: 'plunge',
       title: `Slow plunges: ${whole(f.share * 100)}% of ${f.operation.name}`,
       meaning: [`${plural(r.moves, 'plunge', 'plunges')} at ${whole(r.feed as number)} mm/min: ${time(seconds)}.`, `Each starts ${shortMm(r.mm / r.moves)} up.`],

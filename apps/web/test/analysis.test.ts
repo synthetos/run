@@ -164,6 +164,17 @@ describe('plunge-heavy operations', () => {
     expect(fixesFor(preview('G21 G90\nG1 X10 F600\nM30\n').analysis, null)).toEqual([]);
     expect(plungeFindings({ ...r, operations: r.operations.map((o) => ({ ...o, seconds: null })) })).toEqual([]);
   });
+
+  it('give two plunge feeds in one operation their own ids', () => {
+    const lines = ['(Groove: T2 D3)', 'G21 G90', 'T2 M6', 'S16000 M3', 'G0 Z5'];
+    for (let i = 0; i < 40; i++) lines.push(`G0 X${i * 2} Y0 Z5`, `G1 Z-1 F${i < 20 ? 100 : 50}`, `G1 X${i * 2 + 1} F800`, 'G0 Z5');
+    lines.push('M5', 'M30');
+    const r = preview(lines.join('\n')).analysis;
+    expect(plungeFindings(r).map((f) => [f.operation.name, f.regime.feed])).toEqual([['Groove', 50], ['Groove', 100]]);
+    const ids = fixesFor(r, null).filter((f) => f.kind === 'plunge').map((f) => f.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
 });
 
 describe('the headline and labels', () => {

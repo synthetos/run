@@ -1,6 +1,7 @@
 import type { Finding } from '@synthetos/gcode';
 import { blockedLines } from '../../blockingFindings.ts';
 import { goToSourceLine } from '../../analysisState.ts';
+import { ResultList } from './ResultList.tsx';
 import { toolDisplayName } from '../../tools/displayName.ts';
 /**
  * Analyze → Operations (docs/design/ANALYZE.md §3, slice 1): one card per CAM operation, named as the file names it,
@@ -82,7 +83,7 @@ function Check({ row, gate, advanced }: { readonly row: AdvisorRow; readonly gat
   return h('p', { class: 'warn-text', 'data-advisor': 'needs-input' }, row.problem);
 }
 
-function OperationCard({ row, gate, advanced }: { readonly row: AdvisorRow; readonly gate: boolean; readonly advanced: boolean }): ComponentChild {
+function OperationCard({ row, gate, advanced, current }: { readonly row: AdvisorRow; readonly gate: boolean; readonly advanced: boolean; readonly current: boolean }): ComponentChild {
   const op = row.operation;
   const s = op.summary;
   const tool = toolLabel(s.tool, toolStore.value.value);
@@ -90,7 +91,7 @@ function OperationCard({ row, gate, advanced }: { readonly row: AdvisorRow; read
   const missingTool = s.tool !== null && !toolStore.value.value.some((t) => t.number === s.tool);
   return h(
     'li',
-    { class: 'analyze-op', 'data-advisor-operation': op.id },
+    { class: 'analyze-op', 'data-advisor-operation': op.id, 'data-result-current': String(current) },
     h('h3', null, derived ? tool : s.name),
     !derived && tool !== null ? h('p', { class: 'analyze-op-tool' }, tool, missingTool ? h('button', { type: 'button', class: 'small quiet', 'data-action': 'open-tools', onClick: () => { viewRequest.value = 'tools'; } }, 'Add it') : null) : null,
     derived && missingTool ? h('p', null, h('button', { type: 'button', class: 'small quiet', 'data-action': 'open-tools', onClick: () => { viewRequest.value = 'tools'; } }, 'Add it to the tool table')) : null,
@@ -128,6 +129,12 @@ export function OperationsCard({ rows, stock, problem, advanced, blocks = [] }: 
       shared === null ? null : h('p', { class: 'fine' }, 'To check cutting speeds:'),
       shared === null ? null : h(QuestionField, { question: shared, value: machineFields.value[shared.key] ?? '', onChange: setMachineField }),
     ),
-    rows.length === 0 ? h('p', { class: 'fine' }, 'No cutting moves.') : h('ul', { class: 'analyze-op-list' }, rows.map((row) => h(OperationCard, { row, gate: shared !== null || problem !== null, advanced, key: row.operation.id }))),
+    rows.length === 0 ? h('p', { class: 'fine' }, 'No cutting moves.') : h(ResultList, {
+      name: 'Operations', list: 'analyze-op-list',
+      items: rows.map(row => ({
+        id: row.operation.id, label: row.operation.summary.name,
+        card: (current: boolean) => h(OperationCard, { row, gate: shared !== null || problem !== null, advanced, current, key: row.operation.id }),
+      })),
+    }),
   );
 }
