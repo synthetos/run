@@ -511,7 +511,7 @@
       "complexity $/FunctionDeclaration:snapshotOf#1": 21
     },
     "packages/machine/src/session/types.ts": {
-      "max-lines $file": 608
+      "max-lines $file": 606
     },
     "packages/machine/src/session/workspaceReducerFeatures.ts": {
       "max-methods $/ObjectExpression:Object.freeze()[0]#1": 58

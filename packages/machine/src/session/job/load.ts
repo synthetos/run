@@ -4,7 +4,7 @@ import {
   type SanitizeResult
 } from '@synthetos/safety';
 import { noteModeRead } from '../boardModes.ts';
-import { startModesStep, startNeeds } from '../jobModes.ts';
+import { startModesStep } from '../jobModes.ts';
 import { jobActive, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { clearMotionNotice, idleBase } from '../motion.ts';
@@ -85,7 +85,9 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
   t.set({ values: { ...t.s.values, [e.token]: { value, status: r === null ? -1 : r.footer.status, at } } });
   noteModeRead(t, e.token, r === null ? -1 : r.footer.status, value);
   if (t.s.queue.some((q) => q.purpose === 'jobPrep')) return;
-  if (t.s.job?.phase === 'loading') finishLoad(t, at);
+  if (t.s.job?.phase === 'loading') {
+    patchJob(t, { check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });
+  }
   else if (t.s.job?.phase === 'checking') finishCheck(t, at);
 }
 
@@ -101,7 +103,7 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
     startFailed(t, at, `The job did not start: the file could not be checked again (${why}).`);
     return;
   }
-  patchJob(t, { phase: 'blocked', message: `The file could not be checked: ${why}.` });
+  patchJob(t, { phase: 'blocked', check: undefined, message: `The file could not be checked: ${why}.` });
   jobEvent(t, at, 'error', `The file could not be checked: ${why}.`);
 }
 
@@ -111,17 +113,10 @@ function sanitizeInto(t: JobLayerTx) {
   return { result, report: plan.report };
 }
 
-function checkedText(result: SanitizeResult, report: JobReportSummary): string {
+export function checkedText(result: Pick<SanitizeResult, 'lines'>, report: JobReportSummary): string {
   return report.blocked
     ? `Checked with this board's values: ${report.counts.block} ${report.counts.block === 1 ? 'finding stops' : 'findings stop'} this file.`
     : `Checked with this board's values: ${result.lines.length} lines to send${report.toolChanges.length > 0 ? `, ${report.toolChanges.length} tool ${report.toolChanges.length === 1 ? 'change' : 'changes'}` : ''}.`;
-}
-
-function finishLoad(t: JobLayerTx, at: number): void {
-  const { result, report } = sanitizeInto(t);
-  // OD-19: what Start will write for the modes the preview assumes, shown at the check (decided again at Start).
-  patchJob(t, { phase: report.blocked ? 'blocked' : 'ready', startModes: { needs: startNeeds(t.s, result.lines), modes: [], written: false } });
-  jobEvent(t, at, report.blocked ? 'error' : 'info', checkedText(result, report));
 }
 
 /**

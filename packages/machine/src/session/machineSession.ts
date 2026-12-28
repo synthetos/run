@@ -4,15 +4,23 @@ import { workspaceRuntime } from './workspaceRuntime.ts';
 import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
 import { workspaceReducerFeatures } from './workspaceReducerFeatures.ts';
 import type { OverrideRequest } from './overrides/model.ts';
-import type { SessionIntent } from './types.ts';
+import { LoadRunner } from './job/loadRunner.ts';
+import type { SessionIntent, SessionEvent } from './types.ts';
 import type { Decision } from '@synthetos/safety';
 export { escape } from './sessionExecutor.ts';
 export type { ConnectOutcome, LogEntry, MachineSessionOptions, SessionClock, TranscriptExport } from './sessionExecutor.ts';
 
 export class MachineSession extends SessionExecutor {
+  readonly #checks: LoadRunner;
   constructor(options: MachineSessionOptions) {
     assertWorkspaceFeatures(workspaceReducerFeatures);
     super(options, workspaceRuntime);
+    this.#checks = new LoadRunner(options.clock, () => this.state, event => this.dispatch(event));
+  }
+
+  protected override dispatch(event: SessionEvent): void {
+    super.dispatch(event);
+    this.#checks.observe();
   }
   setOverride(override: OverrideRequest): Decision {
     const request: SessionIntent & { readonly override: OverrideRequest } = { intent: 'jobRuntime', override };

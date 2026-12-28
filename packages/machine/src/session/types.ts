@@ -1,3 +1,4 @@
+import type { LoadSource, LoadFinished } from './job/loadTicket.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -563,12 +564,7 @@ export interface JobReportSummary {
   readonly travel?: TravelCheck;
 }
 
-export interface JobState {
-  readonly id: number;
-  readonly name: string;
-  /** FNV-1a of the file text, hex: the page checks it is the file it previewed. */
-  readonly hash: string;
-  readonly bytes: number;
+export interface JobState extends LoadSource {
   readonly phase: JobPhase;
   /**
    * The file text and the C22 answer, kept for the job's life: Start sanitises it again with the board's current
@@ -1002,6 +998,7 @@ export type SessionIntent =
 
 /** Everything that can happen to the session. */
 export type SessionEvent =
+  | LoadFinished
   | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }

@@ -1,0 +1,69 @@
+import { expect, it, vi } from 'vitest';
+import { ready, tx, withJob } from './jobLayerHarness.ts';
+import { complete } from '../src/session/steps.ts';
+import { reduceWorkspace } from '../src/session/loadCompletion.ts';
+import { LoadRunner, checkFile } from '../src/session/job/loadRunner.ts';
+import type { LoadFinished, LoadTicket } from '../src/session/job/loadTicket.ts';
+import { onLoadJob, onJobPrepAnswer } from '../src/session/job/load.ts';
+
+async function pending(lines = 12) {
+  const initial = await ready();
+  const { t } = tx(initial);
+  const text = 'G21 G90\n' + 'G1 X1 F120\nG1 X0\n'.repeat(lines);
+  expect(onLoadJob(t, { intent: 'loadJob', job: { name: 'test.nc', text } }, 100)).toEqual({ allowed: true });
+  t.set({ queue: [] });
+  onJobPrepAnswer(t, { purpose: 'jobPrep', token: 'unit' }, null, 101);
+  const ticket = t.s.job?.check;
+  if (!ticket) throw new Error('no pending load');
+  return { t, ticket };
+}
+
+it.each(['feedhold', 'stopJob', 'spindleOffNow'] as const)('keeps %s immediate and discards late completion', async intent => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  const next = reduceWorkspace(t.config, t.s, { type: 'intent', request: { intent }, at: 102 });
+  if (intent !== 'spindleOffNow') expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
+  expect(next.state.job?.phase).toBe('blocked');
+  expect(next.state.job?.lines).toHaveLength(0);
+  const late = reduceWorkspace(t.config, next.state, { type: 'loadFinished', at: 103, ticket, plan });
+  expect(late.state).toBe(next.state);
+  expect(late.effects).toEqual([]);
+});
+
+it('requires the same generation, epoch, source, phase and purpose at commit', async () => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  const event: LoadFinished = { type: 'loadFinished', at: 102, ticket, plan };
+  for (const stale of [
+    { ...t.s, epoch: t.s.epoch + 1 },
+    withJob(t.s, { check: { ...ticket } }),
+    withJob(t.s, { source: { ...ticket.source } }),
+    withJob(t.s, { phase: 'blocked' }),
+    { ...t.s, job: null },
+  ]) expect(reduceWorkspace(t.config, stale, event).state).toBe(stale);
+  const wrong = { ...ticket, purpose: 'start' } as unknown as LoadTicket;
+  const bad = withJob(t.s, { check: wrong });
+  expect(reduceWorkspace(t.config, bad, { ...event, ticket: wrong }).state).toBe(bad);
+  const done = reduceWorkspace(t.config, t.s, event).state;
+  expect(done.job?.lines.length).toBeGreaterThan(0);
+  expect(Object.isFrozen(done.job?.lines[0])).toBe(true);
+  expect(reduceWorkspace(t.config, done, event).state).toBe(done);
+});
+
+it('never exposes partial work and drops an outstanding task after reconnect', async () => {
+  const { t } = await pending(6000);
+  const tasks: Array<() => void> = [];
+  const dispatch = vi.fn();
+  const clock = { now: () => 10, setTimeout: (fn: () => void) => tasks.push(fn), clearTimeout: vi.fn() };
+  const runner = new LoadRunner(clock, () => t.s, dispatch);
+  runner.observe();
+  tasks.shift()!();
+  expect(tasks).toHaveLength(1);
+  expect(t.s.job?.lines).toHaveLength(0);
+  expect(t.s.job?.report).toBeNull();
+  expect(dispatch).not.toHaveBeenCalled();
+  t.set({ epoch: t.s.epoch + 1 });
+  tasks.shift()!();
+  expect(tasks).toHaveLength(0);
+  expect(dispatch).not.toHaveBeenCalled();
+});
