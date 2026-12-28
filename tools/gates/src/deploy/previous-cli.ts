@@ -24,31 +24,39 @@ function int(value: string | undefined, what: string): number {
   return Number(value);
 }
 
+function runCommand(command: string | undefined, file: string, third?: string, fourth?: string): number | null {
+  if (command === 'select') {
+    if (third === undefined || !isDeployEnvironment(third)) throw new Error('unknown environment');
+    const runId = selectPreviousRun(JSON.parse(readFileSync(file, 'utf8')), deployedArtifactName(third), int(fourth, 'repository id'));
+    if (runId !== null) process.stdout.write(`${runId}\n`);
+    return 0;
+  }
+  if (command === 'check-run') {
+    const problems = checkPreviousRun(JSON.parse(readFileSync(file, 'utf8')), int(third, 'run id'), int(fourth, 'repository id'));
+    if (problems.length > 0) {
+      process.stderr.write('previous deployment: refused\n');
+      for (const p of problems) process.stderr.write(`  ${p}\n`);
+      return 1;
+    }
+    return 0;
+  }
+  if (command === 'select-build' && third !== undefined) {
+    const runId = selectBuildRun(JSON.parse(readFileSync(file, 'utf8')), third, int(fourth, 'repository id'));
+    if (runId !== null) process.stdout.write(`${runId}\n`);
+    return 0;
+  }
+  return null;
+}
+
 function main(argv: readonly string[]): number {
   const [command, file, third, fourth] = argv;
   try {
-    if (command === 'select' && file !== undefined && argv.length === 4) {
-      if (third === undefined || !isDeployEnvironment(third)) throw new Error('unknown environment');
-      const runId = selectPreviousRun(JSON.parse(readFileSync(file, 'utf8')), deployedArtifactName(third), int(fourth, 'repository id'));
-      if (runId !== null) process.stdout.write(`${runId}\n`);
-      return 0;
-    }
-    if (command === 'check-run' && file !== undefined && argv.length === 4) {
-      const problems = checkPreviousRun(JSON.parse(readFileSync(file, 'utf8')), int(third, 'run id'), int(fourth, 'repository id'));
-      if (problems.length > 0) {
-        process.stderr.write('previous deployment: refused\n');
-        for (const p of problems) process.stderr.write(`  ${p}\n`);
-        return 1;
-      }
-      return 0;
+    if (file !== undefined && argv.length === 4) {
+      const result = runCommand(command, file, third, fourth);
+      if (result !== null) return result;
     }
     if (command === 'commits' && file !== undefined && argv.length === 2) {
       for (const c of stateCommits(parseState(readFileSync(file, 'utf8')))) process.stdout.write(`${c}\n`);
-      return 0;
-    }
-    if (command === 'select-build' && file !== undefined && third !== undefined && argv.length === 4) {
-      const runId = selectBuildRun(JSON.parse(readFileSync(file, 'utf8')), third, int(fourth, 'repository id'));
-      if (runId !== null) process.stdout.write(`${runId}\n`);
       return 0;
     }
     process.stderr.write(

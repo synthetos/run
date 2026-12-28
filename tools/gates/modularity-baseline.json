@@ -527,9 +527,6 @@
     "tools/gates/src/deploy/preflight.ts": {
       "complexity $/FunctionDeclaration:main#1": 18
     },
-    "tools/gates/src/deploy/previous-cli.ts": {
-      "complexity $/FunctionDeclaration:main#1": 23
-    },
     "tools/gates/src/deploy/retention.ts": {
       "complexity $/FunctionDeclaration:mergeRetained#1": 18,
       "complexity $/FunctionDeclaration:parseState#1": 19
