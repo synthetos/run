@@ -7,6 +7,11 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
+function startsMotionDuringLoad(request: SessionIntent): boolean {
+  return request.intent === 'home' || request.intent === 'jog' || request.intent === 'typedMove'
+    || (request.intent === 'probeZ' && request.step === 'start');
+}
+
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }, deps: ReducerDeps): void {
   const { request, at } = message;
@@ -15,6 +20,12 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   const matrix = allowed(matrixSnapshot(t.s), intent, t.config.release);
   if (!matrix.allowed) {
     t.decide(intent, matrix);
+    return;
+  }
+  // Loading covers both the settings reads and the sliced check. Never defer a move for later.
+  if (t.s.job?.phase === 'loading' && startsMotionDuringLoad(request)) {
+    const reason = 'Run is checking the file. Wait for the check to finish, then try again.';
+    t.decide(intent, deps.deny(reason, '', 'SAFETY §4.4a'));
     return;
   }
   // Probe Z (SAFETY §4.5c): nothing else moves the machine while it is open; no Start job or Spindle on with the plate out.
