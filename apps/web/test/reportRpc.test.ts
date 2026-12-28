@@ -1,0 +1,37 @@
+import { expect, it, vi } from 'vitest';
+import { MachineWorkerHost } from '../src/machine-worker/host.ts';
+import { parseRequest } from '../src/machine-worker/rpc.ts';
+import { workspaceRole } from '../src/machine-worker/workspaceRole.ts';
+
+const transcript = { v: 3, kind: 'transcript' } as const;
+
+it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN])('rejects transcript cursor %s', report => {
+  expect(parseRequest({ ...transcript, report })).toBeNull();
+});
+
+it('passes count and cursor through the host without a full or flash export', async () => {
+  const host = new MachineWorkerHost({ kind: 'fake', request: async () => null });
+  const read = vi.spyOn(host.session.transcript, 'read')
+    .mockResolvedValueOnce({ ok: true, cursor: 7, events: 400, jsonl: '' })
+    .mockResolvedValueOnce({ ok: true, events: 200, jsonl: 'tail' });
+  expect(await host.handle({ ...transcript, report: 'count' })).toEqual({
+    ...transcript, ok: true, cursor: 7, events: 400, jsonl: '',
+  });
+  expect(await host.handle({ ...transcript, report: 7 })).toEqual({
+    ...transcript, ok: true, events: 200, jsonl: 'tail',
+  });
+  expect(read.mock.calls).toEqual([['count'], [7]]);
+});
+
+it('waits for the final job Resume decision and forwards its refusal', async () => {
+  const decision = Promise.withResolvers<unknown>();
+  const resumeChecked = vi.fn(() => decision.promise);
+  const session = { resumeChecked, request: () => ({ allowed: true }) } as unknown as Parameters<typeof workspaceRole.extra>[1];
+  const reply = workspaceRole.extra({
+    v: 3, kind: 'job', command: { op: 'resume', skip: false, spindleRestart: true },
+  }, session, () => null);
+  expect(resumeChecked).toHaveBeenCalledExactlyOnceWith({ intent: 'resume', skip: false, spindleRestart: true });
+  expect(reply).toBeInstanceOf(Promise);
+  decision.resolve({ allowed: false, reason: 'Replay refused', remedy: 'Review', citation: 'test' });
+  await expect(reply).resolves.toMatchObject({ kind: 'job', ok: false, code: 'denied', message: 'Replay refused' });
+});
