@@ -561,14 +561,19 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .cfg-table.motor-table tbody th { width: auto; }
   .motor-table .setting-control .select-wrap,
   .motor-table .setting-control .select-wrap select { width: 100%; max-width: 100%; }
-  .cfg-table.motor-table, .cfg-table.inputs-table, .cfg-table.outputs-table { table-layout: fixed; }
-  .cfg-table.inputs-table th:first-child { width: 28%; }
-  .cfg-table.inputs-table th:last-child { width: 22%; }
-  .cfg-table.inputs-table th:nth-child(2):nth-last-child(3) { width: 12%; }
-  .inputs-table .segment { white-space: normal; }
-  .inputs-table .segmented, .outputs-table .segmented, .machine-settings-table .segmented { flex-wrap: wrap; }
-  .cfg-table.outputs-table :is(th, td) { overflow-wrap: anywhere; }
-  .outputs-table .segment { white-space: normal; }
+  .cfg-table.motor-table { table-layout: fixed; }
+  .inputs-table, .outputs-table { display: grid; grid-template-columns: minmax(0, 1fr); }
+  :is(.inputs-table, .outputs-table) thead tr { display: flex; }
+  :is(.inputs-table, .outputs-table) thead th { flex: auto; }
+  .inputs-table thead th:empty { display: none; }
+  :is(.inputs-table, .outputs-table) tbody tr { display: grid; align-items: center; border-bottom: 1px solid var(--line-soft); }
+  .inputs-table tbody tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .outputs-table tbody tr { grid-template-columns: minmax(110px, 35%) 1fr; }
+  .cfg-table:is(.inputs-table, .outputs-table) tbody :is(th, td) { height: auto; border: 0; }
+  .inputs-table td:nth-last-child(2), .outputs-table td:last-child { grid-column: 1 / -1; grid-row: 2; padding-inline: 0; }
+  .inputs-table .segment { padding-inline: 5px; }
+  .inputs-table .segment, .outputs-table .segment { white-space: normal; }
+  .machine-settings-table .segmented { flex-wrap: wrap; }
 
   .machine-settings-table .all-settings { min-width: 0; }
   .machine-settings-table .all-settings tr { display: grid; }

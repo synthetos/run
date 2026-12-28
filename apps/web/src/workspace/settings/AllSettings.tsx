@@ -71,13 +71,19 @@ function settingsSlice(shown: readonly SettingsGroupRows[], across: boolean, siz
   return { ...page, items: [{ kind: 'group' as const, group: match.group }, first] };
 }
 
-export function AllSettings({ view, id = 'all-settings-title' }: { readonly view: LiveView | null; readonly id?: string }): ComponentChild {
+interface AllSettingsProps {
+  readonly view: LiveView | null;
+  readonly id?: string;
+  readonly pagePerSetting?: boolean;
+}
+
+export function AllSettings({ view, id = 'all-settings-title', pagePerSetting = false }: AllSettingsProps): ComponentChild {
   const [text, setText] = useState('');
   const [pendingOnly, setPendingOnly] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const measured = usePageSize(box, LINE_PX);
-  const stacked = useStackedRows() && id === 'all-settings-title';
+  const stacked = useStackedRows() && pagePerSetting;
   const settings = view?.readout.settings ?? {};
   const defs = defsFor(view);
   const advanced = uiLevel.value.value === 'advanced';

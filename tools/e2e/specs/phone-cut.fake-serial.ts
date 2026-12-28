@@ -68,14 +68,28 @@ test('phone motor power management fits', async ({ page }) => {
   }
 });
 
+async function oneLine(group: Locator, count: number) {
+  await clear(group);
+  const choices = group.locator('.segment');
+  await expect(choices).toHaveCount(count);
+  for (const choice of await choices.all()) await clear(choice);
+  expect(await group.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const buttons = Array.from(el.querySelectorAll('.segment'), item => item.getBoundingClientRect());
+    return buttons.every(b => b.top === buttons[0]?.top && b.left >= box.left && b.right <= box.right);
+  })).toBe(true);
+}
+
 test('phone switches show Probe without horizontal scrolling', async ({ page }) => {
   await phone(page);
   await page.locator('[data-board-tab=inputs]').click();
   await clear(page.locator('.inputs-table'));
-  await clear(page.locator('.inputs-table .segmented').first());
-  const probes = page.locator('.inputs-table .segment').filter({ hasText: 'Probe' });
-  await expect(probes).toHaveCount(8);
-  for (const probe of await probes.all()) await clear(probe);
+  const groups = page.locator('.inputs-table .segmented');
+  await expect(groups).toHaveCount(8);
+  for (const group of await groups.all()) {
+    await clear(group.getByText('Probe', { exact: true }));
+    await oneLine(group, 5);
+  }
 });
 
 test('phone output polarity fits', async ({ page }) => {
@@ -83,6 +97,7 @@ test('phone output polarity fits', async ({ page }) => {
   await page.locator('[data-board-tab=io]').click();
   await expect.poll(() => page.locator('[data-screen=board]').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await clear(page.getByText('Clockwise when high', { exact: true }));
+  for (const group of await page.locator('.outputs-table .segmented').all()) await oneLine(group, 2);
 });
 
 test('phone Library advanced settings fit', async ({ page }) => {
