@@ -103,8 +103,6 @@
       "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
     },
     "apps/web/src/workspace/advisorModel.ts": {
-      "complexity $/FunctionDeclaration:advisorMachine#1": 38,
-      "complexity $/FunctionDeclaration:advisorRow#1": 21,
       "max-params $/FunctionDeclaration:advisorRow#1": 7
     },
     "apps/web/src/workspace/analysisInputs.ts": {
