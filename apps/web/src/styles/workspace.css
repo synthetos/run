@@ -1548,7 +1548,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-work-panel .job-tick { font-size: 12px; }
 /* Start sits after the checks it waits for, never floating over them (first-time walk 2026-11-08, S5): it is not
    sticky, and the checks are not squeezed into a short scroll box of their own above it (the short-screen rule
-   for the Run card): the Job panel scrolls as a whole, so every check, W5 and the attestation read in full. */
+   for the Run card): the Job panel scrolls as a whole, so all checks read in full. */
 .job-work-panel .job-prep { max-height: none; overflow: visible; padding-right: 0; }
 .job-work-panel .job-steps, .job-work-panel .job-steps > *, .job-work-panel .job-prep > * { flex-shrink: 0; }
 .job-work-panel .job-steps > [data-action="start-job"] { align-self: flex-start; }

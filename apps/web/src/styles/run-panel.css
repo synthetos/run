@@ -37,7 +37,6 @@
 .choice-details { margin: 6px 0 0; font-size: 12px; }
 .choice-details summary { cursor: pointer; color: var(--muted); }
 .choice-details p { margin: 6px 0 0; }
-.motion-confirm .start-w5 { font-size: 12.5px; }
 
 /* The Notes tab (owner, 2026-11-09): one zebra row per note, ⚠ or ℹ, a bold title and one sentence, its button,
    More in place and ×; Needs you first, then Good to know. No coloured bars. */

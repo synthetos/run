@@ -6,12 +6,11 @@ import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
 import type { ReadyActionId } from './readyModel.ts';
 import type { PanelState } from './runPanelState.ts';
-import { c30, c31, c32, c36, w5 } from '@synthetos/safety';
+import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { ConfirmCard } from '../ui.ts';
 import { jobStep } from '../jobWorkflow.ts';
-import { signalText } from '../../shell/signal.tsx';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
 import { ReadyList } from './ReadyList.tsx';
 import { refusedBody, tickText } from './runCopy.ts';
@@ -73,13 +72,17 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
         if (blockAction(id, model) === 'ask-clear-alarm') setModal('alarm');
     }
   };
-  const begin = (): void => setModal(ready.travelAsk !== null && travelOk !== travelText ? 'travel' : 'start');
+  const begin = (): void => {
+    if (ready.travelAsk !== null && travelOk !== travelText) setModal('travel');
+    else if (ready.tick.length > 0 || ready.travelAsk !== null) setModal('start');
+    else start(panel);
+  };
   return { act, begin };
 }
 
 function start(panel: PanelState): void {
   const { send, job, setModal, key, ready, travelOk, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
-  if (send === undefined || job === null) return;
+  if (send === undefined || job === null || panel.startLock.current) return;
   setModal(null);
   const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
   const travel = ready.travelAsk === null ? null : travelOk;
@@ -97,7 +100,7 @@ function start(panel: PanelState): void {
 
 type Actions = ReturnType<typeof actions>;
 
-function footer({ ready, ticked, setTicked, note, canStart }: PanelState, begin: Actions['begin']): ComponentChild {
+function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelState, begin: Actions['begin']): ComponentChild {
   return h(
     'div',
     { class: 'ready-footer' },
@@ -117,7 +120,7 @@ function footer({ ready, ticked, setTicked, note, canStart }: PanelState, begin:
           'data-action': 'start-job',
           'data-machine-control': 'start',
           ...(canStart ? { onClick: begin } : { disabled: true }),
-          title: canStart ? 'Start the job' : ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.',
+          title: canStart || starting ? 'Start the job' : ready.blocked ? 'Clear the items marked ✕ first.' : 'Tick the confirmation first.',
         },
         'Start job',
       ),
@@ -159,15 +162,12 @@ function startDialog(panel: PanelState): ComponentChild {
           onCancel: () => setModal(null),
           onConfirm: () => start(panel),
         },
-        // W5 is given before Start, here, at the moment of the decision.
-        h('p', { class: 'start-w5', 'data-safety': 'W5' }, ...signalText(w5({ distanceMm: Math.round(job.queuedBoundMm ?? 0) || 50, seconds: 5 }))),
         h(Details, {
           texts: [
             ...(zeroNumbers === null ? [] : [{ text: zeroNumbers }]),
             ...(ready.tick.includes('workZero') && board !== null ? [{ safety: 'C31', text: c31({ board: zeroText(board), plan: zero.planText }) }] : []),
             ...(ready.tick.includes('unhomed') ? [{ safety: 'C36', text: c36() }] : []),
             ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(job) }) }] : []),
-            { safety: 'attestation', text: 'Screen lock and sleep are disabled; I will stay at the machine.' },
           ],
         }),
       )

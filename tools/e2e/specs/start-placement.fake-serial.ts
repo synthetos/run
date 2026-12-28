@@ -1,7 +1,7 @@
 /**
  * Start never covers the checks it waits for (first-time walk 2026-11-08, S5), in the built app (fake-serial
  * TEST build): in the Job panel's Run step, at 1280 × 720 and on a phone, the Start button sits below the work
- * zero row, every confirmation, W5 and the attestation, and overlaps none of them, wherever the panel is scrolled.
+ * zero row and every applicable confirmation. It overlaps none of them, wherever the panel is scrolled.
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';

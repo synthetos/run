@@ -69,8 +69,8 @@ export async function open(page: Page, text: string, name = 'job.nc'): Promise<v
 }
 
 /**
- * The Run step's one tick (owner, 2026-11-09: it confirms what applies, C31, C36, C32 and the attestation), then
- * Start; the travel question (C40 or C41) answered with Start anyway when it is asked; then C30.
+ * The Run step's one tick (owner, 2026-11-09: it confirms what applies, C31, C36 and C32), then
+ * Start; the travel question (C40 or C41) answered with Start anyway when it is asked; then C30 if needed.
  */
 export async function start(page: Page): Promise<void> {
   const tick = page.locator('[data-job="confirm-start-box"]');
@@ -80,7 +80,9 @@ export async function start(page: Page): Promise<void> {
   await expect(button).toBeEnabled();
   await button.click();
   const travel = page.locator('[data-action="travel-start"]');
-  await expect(travel.or(page.locator('[data-safety="C30"]')).first()).toBeVisible();
+  const dialog = page.locator('[data-safety="C30"]');
+  await expect(travel.or(dialog).or(page.locator('[data-job="status"]')).first()).toBeVisible();
+  if (await page.locator('[data-job="status"]').isVisible() && !(await dialog.or(travel).isVisible())) return;
   if ((await travel.count()) > 0) await travel.click();
   await expect(page.locator('[data-safety="C30"]')).toBeVisible();
   await page.locator('[data-safety="C30"] [data-action="motion-confirm"]').click();

@@ -3,7 +3,7 @@
  * warnings everywhere"). One "Ready to start?" list (readyModel.ts), at most one tick for the confirmations that apply,
  * and Start job, the only primary button, enabled the moment nothing blocks. A blocker says the action that clears
  * it, as a button. What Start must still ask comes as a modal: the travel question (C40/C41), then the start
- * confirmation (C30) with W5. The explanations go to the Notes tab (notes/notes.ts).
+ * confirmation (C30) when a check needs an answer. The explanations go to the Notes tab (notes/notes.ts).
  *
  * The file goes to the worker to be checked with this board, and Start sends every confirmation the session requires
  * (unhomed, work zero, spindle, travel); the session decides again (SAFETY §4.4a, H73).
