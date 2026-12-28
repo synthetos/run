@@ -92,3 +92,27 @@ it('does not offer deletion through a stale editor after a sync update', () => {
   toolStore.value.value = [{ ...entry, tool: { ...entry.tool, notes: 'Remote' } }];
   expect(render()).not.toContain('data-action="tool-delete"');
 });
+
+it('renders the title, source and actions for new, catalog and existing tools', () => {
+  const entry = SEED_TOOLS[0]!;
+  const catalog = { ...entry.tool, partNumber: 'M42', manufacturer: 'Maker' };
+  const onClose = () => undefined;
+  const blank = renderToString(h(ToolModal, { entry: null, onClose }));
+  const draft = renderToString(h(ToolModal, { entry: null, catalog, onClose }));
+  const edit = renderToString(h(ToolModal, { entry, onClose }));
+  for (const html of [blank, draft, edit]) {
+    expect(html).toContain('<header class="dialog-head"><h2 id="tool-modal-title">');
+    expect(html).toContain('data-action="cancel-tool">Cancel</button>');
+    expect(html).toContain('aria-label="Length units"');
+  }
+  for (const html of [blank, draft]) {
+    expect(html).toContain('id="tool-modal-title">Add a tool</h2>');
+    expect(html).toContain('data-action="save-tool">Add a tool</button>');
+    expect(html).not.toContain('tool-delete');
+  }
+  expect(blank).not.toContain('catalog-banner');
+  expect(draft).toContain('<p class="catalog-banner">From the Onsrud catalog: M42,');
+  expect(draft).toContain('data-action="catalog-back">Back to catalog</button>');
+  expect(edit).toContain(`id="tool-modal-title">Edit T${entry.number} · ${toolDisplayName(entry.tool)}</h2>`);
+  expect(edit).toContain('data-action="save-tool">Save</button>');
+});

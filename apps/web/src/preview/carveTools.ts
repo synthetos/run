@@ -77,6 +77,11 @@ export function carvePlan(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceL
       reasons.push(reason);
     }
   }
+  const uncarved = uncarvedNotes(starts, reasons, sourceLines, segments);
+  return { tools: { starts: Uint32Array.from(starts), shapes }, uncarved };
+}
+
+function uncarvedNotes(starts: readonly number[], reasons: readonly (string | null)[], sourceLines: Uint32Array, segments: Pick<SegmentList, 'kinds' | 'lineToVertex'>): readonly string[] {
   const lines = segments.lineToVertex.length - 1;
   const runs: string[] = [];
   for (let s = 0; s < starts.length; s++) {
@@ -92,6 +97,5 @@ export function carvePlan(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceL
     while (!cuts(segments, last)) last--;
     runs.push(`${range(sourceLines[first] as number, sourceLines[last] as number)} not carved: ${reason}`);
   }
-  const uncarved = runs.length <= MAX_UNCARVED_NOTES ? runs : [...runs.slice(0, MAX_UNCARVED_NOTES), `${String(runs.length - MAX_UNCARVED_NOTES)} more runs of lines not carved`];
-  return { tools: { starts: Uint32Array.from(starts), shapes }, uncarved };
+  return runs.length <= MAX_UNCARVED_NOTES ? runs : [...runs.slice(0, MAX_UNCARVED_NOTES), `${String(runs.length - MAX_UNCARVED_NOTES)} more runs of lines not carved`];
 }

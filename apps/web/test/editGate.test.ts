@@ -108,3 +108,62 @@ describe('classification not known yet (review finding 8)', () => {
     expect(all(el, (e) => e.tag === 'button')).toEqual([]);
   });
 });
+
+describe('settings write refusal order', () => {
+  const wait = 'Wait until the board is identified and read.';
+  const locked = 'This board is read-only here: its firmware build is not approved for changes.';
+  const read = 'Wait for the settings read to finish.';
+  const cases: [string, string, string | number | boolean | null][] = [
+    ['Connect a board to change its settings.', 'base', 'NOT_CONNECTED'],
+    [SETTINGS_WRITES_UNAVAILABLE, 'settingsWrites', false],
+    ['The connection was lost. Reconnect to change settings.', 'overlay', 'LOST'],
+    ['A fault is latched. Settings stay locked until it is cleared.', 'overlay', 'FAULT'],
+    ['The board has motion left from a previous session. Stop it first; settings stay locked.', 'overlay', 'ORPHANED_MOTION'],
+    ['The last session ended without a clean disconnect, so the machine state is not trusted. Settings stay locked for this connection; disconnect and connect again.', 'overlay', 'UNKNOWN'],
+    ['The board has stopped answering. Settings stay locked until it answers again.', 'overlay', 'STALE'],
+    [wait, 'classification', null],
+    [wait, 'base', 'IDENTIFYING'],
+    [wait, 'base', 'READING'],
+    ['This board is not the machine you selected.', 'base', 'BLOCKED'],
+    [locked, 'overlay', 'READ_ONLY'],
+    [locked, 'mode', 'readOnly'],
+    ['Set the board to millimetres (G21) to change lengths.', 'unit', 0],
+    ['Settings are changed only while the machine is idle.', 'base', 'RUNNING'],
+    ['A move is in progress. Settings are changed only while the machine is idle.', 'motion', true],
+    ['The machine is alarm. Settings are changed only while it is idle.', 'machineClass', 'alarm'],
+    ['The machine is moving. Settings are changed only while it is idle.', 'vel', 1],
+    ['The machine is holding. Settings are changed only while it is idle.', 'hold', 1],
+    [read, 'phase', 'reading'],
+    [read, 'settings', null],
+  ];
+
+  function blocked(reasons: typeof cases) {
+    const view = boardView();
+    const m = view.message;
+    if (!m) throw new Error('Expected a connected board');
+    const s = m.snapshot;
+    const overlays = [];
+    for (const [, field, value] of reasons) {
+      if (field === 'overlay') overlays.push(value);
+      else if (field === 'settingsWrites') Object.assign(m, { settingsWrites: value });
+      else if (field === 'phase') Object.assign(view.readout, { phase: { kind: value } });
+      else if (field === 'settings') Object.assign(view.readout, { settings: {} });
+      else if (field === 'mode') Object.assign(s.classification ?? {}, { mode: value });
+      else if (['unit', 'machineClass', 'vel', 'hold'].includes(field)) Object.assign(s.live, { [field]: value });
+      else Object.assign(s, { [field]: value });
+    }
+    Object.assign(s, { overlays });
+    return settingsWriteBlocked(view);
+  }
+
+  for (const [i, first] of cases.entries()) {
+    it(`prioritises ${first[1]} ${String(first[2])} over later refusals`, () => {
+      expect(blocked([first])).toBe(first[0]);
+      for (const other of cases.slice(i + 1)) {
+        if (first[1] === 'base' && other[1] === 'base') continue;
+        if (first[1] === 'classification' && other[1] === 'mode') continue;
+        expect(blocked([other, first]), other[0]).toBe(first[0]);
+      }
+    });
+  }
+});
