@@ -36,6 +36,7 @@ interface Field {
 type Choices = Partial<Record<ItemId, boolean>>;
 interface WriteProps {
   readonly github: boolean;
+  readonly retryFile: (() => void) | null;
   readonly first: RefObject<HTMLElement | null>;
   readonly summary: ReportSummary;
   readonly setSummary: (next: ReportSummary) => void;
@@ -47,6 +48,21 @@ interface WriteProps {
   readonly scope: GcodeScope;
   readonly setScope: (scope: GcodeScope) => void;
   readonly setAsking: (asking: boolean) => void;
+}
+
+function failedFile(props: WriteProps, retry: () => void): ComponentChild {
+  const id = 'report-item-gcode';
+  const checked = props.included.gcode === true;
+  return h('li', { class: 'report-item', 'data-report-item': 'gcode' },
+    h('div', { class: 'report-item-head' },
+      h('input', {
+        type: 'checkbox', id, checked,
+        onChange: (event: Event) => props.setChosen({ ...props.chosen, gcode: (event.currentTarget as HTMLInputElement).checked }),
+      }),
+      h('label', { for: id }, h('strong', null, 'G-code'), h('small', null, checked ? 'Retry or untick G-code to continue.' : 'Report preparation interrupted.')),
+    ),
+    h('button', { type: 'button', 'data-action': 'report-retry-file', onClick: retry }, 'Retry'),
+  );
 }
 
 export function reportWrite(props: WriteProps): ComponentChild {
@@ -85,7 +101,8 @@ export function reportWrite(props: WriteProps): ComponentChild {
         'ul',
         { class: 'report-items' },
         githubFile ? githubChoice(props, facts) : null,
-        items.filter(item => !githubFile || item.id !== 'gcode').map((item) =>
+        props.retryFile ? failedFile(props, props.retryFile) : null,
+        items.filter(item => item.id !== 'gcode' || (!githubFile && !props.retryFile)).map((item) =>
           h(
             ItemRow,
             { key: item.id, item, on: included[item.id] === true, onToggle: (v: boolean) => setChosen({ ...chosen, [item.id]: v }) },

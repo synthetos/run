@@ -22,10 +22,16 @@ async function failedWhole(kind: 'run' | 'question') {
   vi.stubGlobal('requestAnimationFrame', vi.fn());
   vi.stubGlobal('document', { documentElement: { dataset: {} } });
   const scopes: string[] = [];
+  const entries: string[] = [];
   const spawn = vi.fn(() => ({
     onmessage: null, onerror: null, terminate() {},
     postMessage(message: unknown, ports?: MessagePort[]) {
       const { work } = message as { work: ReportWork };
+      if (work.job === 'zip') {
+        entries.push(...work.entries.map(entry => entry.name));
+        ports![0]!.postMessage(null); // Inspect the request without starting a browser download.
+        return;
+      }
       if (work.job !== 'file') throw Error('unexpected request');
       scopes.push(work.program.scope);
       ports![0]!.postMessage(scopes.length === 2 ? null : prepareFile(work.program));
@@ -53,12 +59,16 @@ async function failedWhole(kind: 'run' | 'question') {
   const choice = props('id', 'report-item-gcode');
   expect(choice['checked']).toBe(true);
   expect(choice['disabled']).toBeFalsy();
-  return { props, action, fire, choice, scopes, spawn };
+  const attachments = async () => {
+    await fire(action('download')['onClick']);
+    return entries;
+  };
+  return { props, action, fire, choice, scopes, spawn, attachments };
 }
 
 for (const kind of ['run', 'question'] as const) {
   it(kind + ' lets the user omit a failed whole file without mentioning it', async () => {
-    const { props, action, fire, choice } = await failedWhole(kind);
+    const { props, action, fire, choice, attachments } = await failedWhole(kind);
     await fire(choice['onChange'], { currentTarget: { checked: false } });
     expect(action('copy')['disabled']).toBe(false);
     expect(props('data-report', 'open')['href']).toBeTruthy();
@@ -66,10 +76,13 @@ for (const kind of ['run', 'question'] as const) {
     const text = vi.mocked(copyText).mock.calls[0]![1];
     expect(text).toContain('Report detail');
     expect(text).not.toMatch(/sample\.nc|G1 X123|whole file/);
+    expect(await attachments()).not.toContain('sample.nc');
+    await fire(props('id', 'report-item-gcode')['onChange'], { currentTarget: { checked: true } });
+    expect(action('open')['disabled']).toBe(true);
   });
 
   it(kind + ' retries the chosen scope with a fresh worker and restores the attachment', async () => {
-    const { props, action, fire, scopes, spawn } = await failedWhole(kind);
+    const { props, action, fire, scopes, spawn, attachments } = await failedWhole(kind);
     await fire(action('retry-file')['onClick']);
     await vi.waitFor(() => expect(props('data-report', 'open')['href']).toBeTruthy());
     expect(spawn).toHaveBeenCalledTimes(3);
@@ -77,5 +90,6 @@ for (const kind of ['run', 'question'] as const) {
     expect(props('data-report', 'scope-whole')['checked']).toBe(true);
     await fire(action('copy')['onClick']);
     expect(vi.mocked(copyText).mock.calls[0]![1]).toContain('sample.nc');
+    expect(await attachments()).toContain('sample.nc');
   });
 }

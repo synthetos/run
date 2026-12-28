@@ -105,7 +105,7 @@ function prepareReport(input: {
 }
 
 function preparationStatus(wire: ReturnType<typeof useWireTail>, program: ReturnType<typeof useProgram>, status: string | null, attach: boolean) {
-  return { blocked: program.pending || wire.pending || (attach && program.error !== undefined), status: wire.error ?? program.error ?? status };
+  return { blocked: program.pending || wire.pending || (attach && program.error !== undefined), status: wire.error ?? (attach ? program.error : undefined) ?? status };
 }
 
 function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
@@ -156,7 +156,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
   };
   const triage = reportTriage({ kind, setKind, firmware, setFirmware, dialect, first });
   const write = reportWrite({
-    first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking, github,
+    first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking, github, retryFile: program.retryFile,
   });
   const actions = reportActions({
     step, setStep: changeStep, kind, target, status: preparation.status, setStatus, ready: ready && !preparation.blocked, link, composeInput, items, included, spawn,
@@ -181,7 +181,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
         ? h(ConsentDialog, {
             onWhole: () => {
               setAsking(false);
-              if (github) setChosen({ ...chosen, gcode: true });
+              setChosen({ ...chosen, gcode: true });
               setScope('whole');
             },
             onExcerpt: () => {
