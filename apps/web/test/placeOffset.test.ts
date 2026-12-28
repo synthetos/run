@@ -72,6 +72,12 @@ describe('the margins', () => {
     kinds: Uint8Array.from([SEGMENT.BREAK, SEGMENT.RAPID, SEGMENT.RAPID, SEGMENT.FEED, SEGMENT.FEED, SEGMENT.ARC]),
     lineToVertex: Uint32Array.from([0, 6]),
   };
+  it('includes the first feed start even when every later point lies inside it', () => {
+    expect(cutBounds({
+      vertices: Float32Array.of(-9, 11, 4, 1, 2, -1, 3, 4, 0),
+      kinds: Uint8Array.of(SEGMENT.BREAK, SEGMENT.FEED, SEGMENT.FEED),
+    })).toEqual({ minX: -9, maxX: 3, minY: 2, maxY: 11, minZ: -1, maxZ: 4 });
+  });
   it('take the cutting moves only', () => {
     expect(cutBounds(list)).toEqual({ minX: 0, minY: 0, maxX: 20, maxY: 10, minZ: -1, maxZ: -1 });
   });

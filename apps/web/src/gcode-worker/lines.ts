@@ -55,3 +55,13 @@ export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string
 export function lineText(bytes: Uint8Array, spans: Uint32Array, index: number): string {
   return latin1(bytes, spans[index * 2] as number, spans[index * 2 + 1] as number);
 }
+
+/** A short, stable hash of the file bytes (FNV-1a). */
+export function bytesHash(bytes: Uint8Array): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i] as number;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}

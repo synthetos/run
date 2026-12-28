@@ -48,7 +48,7 @@ export interface PlannerOverlay {
   readonly starving: boolean;
 }
 
-export interface LoadOptions extends Pick<SliceOptions, 'signal' | 'budgetMs' | 'now' | 'yieldToHost'> {
+export interface LoadOptions extends Pick<SliceOptions, 'signal' | 'maxStepsPerSlice' | 'budgetMs' | 'now' | 'yieldToHost'> {
   readonly segmentsPerChunk?: number;
   /** Keep the current drawing until the replacement is complete; cancellation leaves it intact. */
   readonly retainUntilReady?: boolean;

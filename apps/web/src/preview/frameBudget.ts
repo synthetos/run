@@ -29,6 +29,8 @@ export const SCALES: readonly number[] = [1, 0.5, 0.35, 0.25];
 
 export interface FrameClock {
   now(): number;
+  /** Changes whenever the tab switches visibility. Null while hidden. */
+  visiblePeriod?(): number | null;
   /** Runs `cb` at the next frame (requestAnimationFrame). */
   frame(cb: () => void): void;
   setTimeout(cb: () => void, ms: number): unknown;
@@ -126,10 +128,13 @@ export class FrameBudget {
     const draw = this.#draw;
     if (this.#disposed || draw === null) return;
     const start = this.#clock.now();
+    const period = this.#clock.visiblePeriod?.();
     this.#lastStart = start;
     this.drawn++;
     draw();
-    this.#clock.afterFrame(() => { this.#measured(this.#clock.now() - start); });
+    this.#clock.afterFrame(() => {
+      if (period !== null && period === this.#clock.visiblePeriod?.()) this.#measured(this.#clock.now() - start);
+    });
   };
 
   #measured(cost: number): void {
@@ -154,10 +159,14 @@ export class FrameBudget {
 /** The browser's clock and frame hooks. */
 export function browserFrameClock(): FrameClock {
   const channel = new MessageChannel();
+  let period = 0;
+  const changed = () => { period++; };
+  globalThis.document?.addEventListener('visibilitychange', changed);
   const queue: (() => void)[] = [];
   channel.port1.onmessage = () => { queue.shift()?.(); };
   return {
     now: () => performance.now(),
+    visiblePeriod: () => globalThis.document?.hidden ? null : period,
     frame: (cb) => { requestAnimationFrame(() => cb()); },
     setTimeout: (cb, ms) => setTimeout(cb, ms),
     clearTimeout: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>); },
@@ -166,6 +175,7 @@ export function browserFrameClock(): FrameClock {
       channel.port2.postMessage(null);
     },
     dispose: () => {
+      globalThis.document?.removeEventListener('visibilitychange', changed);
       channel.port1.close();
       channel.port2.close();
       queue.length = 0;

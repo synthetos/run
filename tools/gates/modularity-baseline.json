@@ -87,9 +87,6 @@
     "apps/web/src/preview/useActiveTool.ts": {
       "max-params $/FunctionDeclaration:useActiveTool#1": 5
     },
-    "apps/web/src/preview/usePlay.ts": {
-      "max-lines-per-function $/FunctionDeclaration:usePlay#1": 127
-    },
     "apps/web/src/projects/store.ts": {
       "max-methods $/ClassDeclaration:ProjectStore#1": 25
     },

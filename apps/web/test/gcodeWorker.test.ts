@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KIND, PREVIEW_MARK, interpretJob } from '@synthetos/gcode';
 import { LINE_MARK, SEGMENT } from '@synthetos/gcode-view';
 import { TINYG_EN } from '@synthetos/protocol';
@@ -190,5 +190,44 @@ describe('page client', () => {
     const p = client.load(new Blob(['G0 X1']), { dialect: 'tinyg-en', mode: 'auto' });
     (w as unknown as WorkerLike).onerror?.({ message: 'boom', preventDefault: () => {} } as ErrorEvent);
     await expect(p).rejects.toThrow(/boom/);
+  });
+
+  it('a new load cancels a delivered result before the page renders it', async () => {
+    const worker: WorkerLike = { onmessage: null, onerror: null, postMessage() {}, terminate() {} };
+    const client = createGcodePreviewClient(() => worker);
+    const request = { dialect: 'tinyg-en', mode: 'auto' } as const;
+    const result = analyseBytes(bytesOf('G0 X1'), request).result;
+    const first = client.load(new Blob(['G0 X1']), request);
+    worker.onmessage?.(new MessageEvent('message', { data: { type: 'result', id: 1, result } }));
+    const second = client.load(new Blob(['G0 X2']), request);
+    worker.onmessage?.(new MessageEvent('message', { data: { type: 'result', id: 2, result: analyseBytes(bytesOf('G0 X2'), request).result } }));
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    expect((await second).text).toBe('G0 X2');
+  });
+
+  it('gives input a frame and releases the pending result if the tab hides', async () => {
+    const doc = Object.assign(new EventTarget(), { hidden: false });
+    const cancel = vi.fn();
+    const frame = vi.fn((_callback: FrameRequestCallback) => 7);
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('requestAnimationFrame', frame);
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+    try {
+      const worker: WorkerLike = { onmessage: null, onerror: null, postMessage() {}, terminate() {} };
+      const client = createGcodePreviewClient(() => worker);
+      const request = { dialect: 'tinyg-en', mode: 'auto' } as const;
+      const result = { ...analyseBytes(bytesOf('G0 X1'), request).result, fileLines: 1_000_000 };
+      const first = client.load(new Blob(['G0 X1']), request);
+      worker.onmessage?.(new MessageEvent('message', { data: { type: 'result', id: 1, result } }));
+      expect(frame).toHaveBeenCalledOnce();
+      frame.mock.calls[0]![0](1);
+      expect(frame).toHaveBeenCalledTimes(2);
+      doc.hidden = true;
+      doc.dispatchEvent(new Event('visibilitychange'));
+      expect(cancel).toHaveBeenCalledWith(7);
+      await expect(first).resolves.toBe(result);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

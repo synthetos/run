@@ -30,8 +30,29 @@ export interface DetailOptions {
   readonly painted: () => Promise<void>;
 }
 
+// Pace successive upload slices by the display. Let cancellation wake a hidden
+// tab too, so a superseded refinement can release its pending buffers.
+function nextUpload(signal: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    const frame = requestAnimationFrame(() => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    });
+    function cancel(): void {
+      cancelAnimationFrame(frame);
+      resolve();
+    }
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
 export async function loadDetail(renderer: Pick<PreviewRenderer, 'load'>, segments: SegmentList, options: DetailOptions): Promise<void> {
-  const base = { signal: options.signal, bounds: options.bounds, segmentsPerChunk: 8192, budgetMs: 8 };
+  const base = {
+    signal: options.signal, bounds: options.bounds,
+    segmentsPerChunk: 4096, maxStepsPerSlice: 4, budgetMs: 3,
+    yieldToHost: () => nextUpload(options.signal),
+  };
   const coarse = options.coarseFirst || options.stayCoarse;
   const stride = coarse ? Math.max(1, Math.ceil((segments.kinds.length - 1) / COARSE_SEGMENTS)) : 1;
   await renderer.load(segments, { ...base, retainUntilReady: options.retain, sampling: { stride, keepVertices: options.keepVertices } });
