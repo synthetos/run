@@ -85,7 +85,9 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
   it('redacts values deeply, and an "id" member whatever its contents', () => {
     expect(redactValue({ board: { id: 'whatever', fb: 450.01 }, notes: ['SIM-EN-0001'] }, ['SIM-EN-0001'])).toEqual({ board: { id: REDACTED_ID, fb: 450.01 }, notes: [REDACTED_ID] });
   });
+});
 
+describe('wire transcript redaction', () => {
   it('the transcript excerpt decodes the hex and redacts the id answer', () => {
     const jsonl = [
       JSON.stringify({ t: 1000, dir: 'tx', hex: hex('{"id":null}\n') }),

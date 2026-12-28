@@ -16,19 +16,43 @@ const ID_SHAPE = /\b[0-9A-Z]{2}[0-9A-F]{4}-[0-9A-Z]{3}\b/g;
 /** A JSON `"id"` member with a string value (`{"r":{"id":"…"}}`). */
 const JSON_ID = /("id"\s*:\s*)"(?:[^"\\]|\\.)*"/g;
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Search the original text one position past each start, so ABA in ABABA
+ * matches twice. Merge overlapping ranges before emitting any replacement.
+ * Keep just one cursor per ID even for a large file with many matches. */
+function* knownSpans(text: string, ids: readonly (string | null | undefined)[]): Generator<Span> {
+  const cursors = ids
+    .map(value => typeof value === 'string' ? value.trim() : '')
+    .filter(id => id.length >= 3 && id !== REDACTED_ID)
+    .map(id => ({ id, start: text.indexOf(id) }));
+  let current: Span | undefined;
+  for (;;) {
+    let next: (typeof cursors)[number] | undefined;
+    for (const cursor of cursors) {
+      if (cursor.start >= 0 && (!next || cursor.start < next.start)) next = cursor;
+    }
+    if (!next) break;
+    const start = next.start;
+    const end = start + next.id.length;
+    next.start = text.indexOf(next.id, start + 1);
+    if (current && start < current.end) {
+      current.end = Math.max(current.end, end);
+    } else {
+      if (current) yield current;
+      current = { start, end };
+    }
+  }
+  if (current) yield current;
 }
 
 /** `text` with every known id, every JSON `"id"` value and every id-shaped word replaced. */
 export function redactText(text: string, ids: readonly (string | null | undefined)[] = []): string {
-  let out = text;
-  for (const id of ids) {
-    if (typeof id !== 'string') continue;
-    const trimmed = id.trim();
-    if (trimmed.length < 3 || trimmed === REDACTED_ID) continue;
-    out = out.replace(new RegExp(escapeRegExp(trimmed), 'g'), REDACTED_ID);
+  let out = '';
+  let pos = 0;
+  for (const span of knownSpans(text, ids)) {
+    out += text.slice(pos, span.start) + REDACTED_ID;
+    pos = span.end;
   }
+  out += text.slice(pos);
   out = out.replace(JSON_ID, `$1"${REDACTED_ID}"`);
   return out.replace(ID_SHAPE, REDACTED_ID);
 }
@@ -50,7 +74,7 @@ interface Span { start: number; end: number }
 /** Match before adding timestamps. A worker-supplied tail can start partway
  * through a known ID, with no preceding bytes available to this worker. */
 function wireSpans(text: string, ids: readonly (string | undefined)[], clipped: boolean): Span[] {
-  const spans: Span[] = [];
+  const spans = [...knownSpans(text, ids)];
   for (const value of ids) {
     const id = value?.trim();
     if (!id || id.length < 3 || id === REDACTED_ID) continue;
@@ -60,9 +84,6 @@ function wireSpans(text: string, ids: readonly (string | undefined)[], clipped: 
         spans.push({ start: 0, end: id.length - i });
         break;
       }
-    }
-    for (const match of text.matchAll(new RegExp(escapeRegExp(id), 'g'))) {
-      spans.push({ start: match.index, end: match.index + id.length });
     }
   }
   for (const match of text.matchAll(JSON_ID)) {
