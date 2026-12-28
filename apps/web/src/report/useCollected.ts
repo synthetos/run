@@ -34,29 +34,32 @@ export function useProgram(spawn: Spawn, { file, line, scope, id }: Source) {
 }
 
 export function useWireTail(model: WorkspaceModel | null, spawn: Spawn, selected: boolean, id?: string) {
-  const [capture, set] = useState<{ cursor: number; count: number } | null>(null);
-  const [tail, setTail] = useState<Tail>();
-  const [error, fail] = useState<string>();
+  const [capture, set] = useState<{ cursor: number; count: number } | null>();
+  const [attempt, retry] = useState(0);
+  const request = useMemo(() => selected && capture ? { capture, attempt, id } : null, [selected, capture, attempt, id]);
+  const [result, save] = useState<{ request: typeof request; tail?: Tail; error?: string }>();
   useEffect(() => {
     let live = true;
-    void model?.actions.peek()?.reportTranscript?.('count').then(value => {
-      if (live && value?.cursor) set({ cursor: value.cursor, count: value.events });
-    }).catch(() => undefined);
+    void Promise.resolve(model?.actions.peek()?.reportTranscript?.('count')).then(value => {
+      if (live) set(value?.cursor && value.events ? { cursor: value.cursor, count: value.events } : null);
+    }).catch(() => { if (live) set(null); });
     return () => { live = false; };
   }, [model]);
   useEffect(() => {
-    setTail(undefined);
-    fail(undefined);
-    if (!capture || !selected) return;
+    if (!request) return;
     const controller = new AbortController();
     const load = async () => {
-      const value = await model?.actions.peek()?.reportTranscript?.(capture.cursor);
+      const value = await model?.actions.peek()?.reportTranscript?.(request.capture.cursor);
       if (!value) throw new Error('Transcript export interrupted.');
-      const result = await background(spawn, { job: 'tail', jsonl: value.jsonl, id }, controller.signal);
-      if (!controller.signal.aborted) setTail(result);
+      if (controller.signal.aborted) return;
+      const tail = await background(spawn, { job: 'tail', jsonl: value.jsonl, id: request.id }, controller.signal);
+      if (!controller.signal.aborted) save({ request, tail });
     };
-    void load().catch((e: unknown) => { if (!controller.signal.aborted) fail(String(e)); });
+    void load().catch((e: unknown) => { if (!controller.signal.aborted) save({ request, error: String(e) }); });
     return () => controller.abort();
-  }, [selected, capture, model, spawn, id]);
-  return { count: capture?.count ?? 0, tail: selected ? tail : undefined, pending: selected && !tail, error };
+  }, [request, model, spawn]);
+  const current = result?.request === request ? result : undefined;
+  const pending = selected && (capture === undefined ? !!model : !!capture && !current?.tail);
+  return { count: capture?.count ?? 0, tail: current?.tail, pending, error: current?.error,
+    retry: current?.error === undefined ? null : () => retry(n => n + 1) };
 }

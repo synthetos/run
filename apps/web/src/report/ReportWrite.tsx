@@ -25,6 +25,11 @@ function ItemRow({ item, on, onToggle, children }: { readonly item: ReportItem; 
   );
 }
 
+function transcriptStatus(props: WriteProps): ComponentChild {
+  if (props.retryTail) return h('button', { type: 'button', 'data-action': 'retry-transcript', onClick: props.retryTail }, 'Retry');
+  return props.loadingTail ? h('p', { role: 'status' }, 'Loading transcript…') : null;
+}
+
 interface Field {
   readonly key: keyof ReportSummary;
   readonly label: string;
@@ -35,6 +40,8 @@ interface Field {
 
 type Choices = Partial<Record<ItemId, boolean>>;
 interface WriteProps {
+  readonly retryTail: (() => void) | null;
+  readonly loadingTail: boolean;
   readonly github: boolean;
   readonly retryFile: (() => void) | null;
   readonly first: RefObject<HTMLElement | null>;
@@ -106,6 +113,7 @@ export function reportWrite(props: WriteProps): ComponentChild {
           h(
             ItemRow,
             { key: item.id, item, on: included[item.id] === true, onToggle: (v: boolean) => setChosen({ ...chosen, [item.id]: v }) },
+            item.id === 'transcript' ? transcriptStatus(props) : null,
             item.id === 'gcode' && facts !== null
               ? h(
                   'div',

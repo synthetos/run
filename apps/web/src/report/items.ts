@@ -145,7 +145,7 @@ export function reportItems(input: ItemsInput, prepared?: Collected): readonly R
       description: `The last ${transcript === null ? 200 : Math.min(200, transcript.lines)} lines run sent and received. May include G-code. The board id becomes 0X0000-XXX.`,
       available: transcript !== null && transcript.lines > 0,
       missing: 'There is no transcript: no board has been connected on this page.',
-      defaultOn: transcript !== null && !!transcript.text,
+      defaultOn: transcript !== null && transcript.lines > 0,
       text: transcript?.text ?? '',
       fence: 'text',
       file: transcript === null || !transcript.text ? null : { name: 'transcript.txt', data: `${transcript.text}\n` },

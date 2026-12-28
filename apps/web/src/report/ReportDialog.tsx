@@ -123,7 +123,8 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
   const first = useRef<HTMLElement>(null);
 
   const program = useProgram(spawn, { file, line: request.line ?? null, scope, id });
-  const wire = useWireTail(model, spawn, chosen.transcript === true, id);
+  const github = kind === 'run' || kind === 'firmware';
+  const wire = useWireTail(model, spawn, chosen.transcript ?? !github, id);
   const preparation = preparationStatus(wire, program, status, chosen.gcode === true);
   useEffect(() => first.current?.focus(), [step]);
 
@@ -141,7 +142,6 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
       }, { facts: program.facts, whole: program.whole, count: wire.count, tail: wire.tail }),
     [build, view, connectedSnap, request, program.facts, program.whole, wire.count, wire.tail, live?.readout.settings, file, scope],
   );
-  const github = kind === 'run' || kind === 'firmware';
   const defaults = defaultIncluded(items, github ? 'github' : 'forum');
   const included: Partial<Record<ItemId, boolean>> = { ...defaults, ...chosen };
 
@@ -156,6 +156,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
   };
   const triage = reportTriage({ kind, setKind, firmware, setFirmware, dialect, first });
   const write = reportWrite({
+    retryTail: wire.retry, loadingTail: wire.pending,
     first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking, github, retryFile: program.retryFile,
   });
   const actions = reportActions({
