@@ -35,3 +35,27 @@ it.each(['machine', 'firmware'])('%s worker replies once on host rejection witho
   expect(subscription.postMessage).toHaveBeenCalledExactlyOnceWith(answer);
   expect(subscription.close).not.toHaveBeenCalled();
 });
+
+it.each([
+  { ok: true, kind: 'status' },
+  { ok: false, kind: 'subscribe' },
+])('closes a resolved $kind reply after posting it', async answer => {
+  const { sendReply } = await import('../src/machine-worker/reply.ts');
+  const port = { postMessage: vi.fn(), close: vi.fn() };
+  sendReply(Promise.resolve(answer) as Parameters<typeof sendReply>[0], port as unknown as MessagePort, answer);
+  await Promise.resolve();
+  expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(answer);
+  expect(port.close).toHaveBeenCalledTimes(1);
+  expect(port.postMessage).toHaveBeenCalledBefore(port.close);
+});
+
+it.each([['read', 'read'], ['unknown', 'invalid']])('identifies rejected %s requests as %s', async (kind, expected) => {
+  const { sendReply } = await import('../src/machine-worker/reply.ts');
+  const port = { postMessage: vi.fn(), close: vi.fn() };
+  sendReply(Promise.reject(Error('private')), port as unknown as MessagePort, { v: RPC_VERSION, kind });
+  await Promise.resolve();
+  expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    kind: expected, ok: false, code: 'unavailable',
+  }));
+  expect(port.close).toHaveBeenCalledTimes(1);
+});
