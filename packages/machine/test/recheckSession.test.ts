@@ -1,3 +1,5 @@
+import { reduce } from '../src/index.ts';
+import { tx, withJob } from './jobLayerHarness.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as preparation from '../src/session/job/prepare.ts';
 import * as discovery from '../src/session/jobModes.ts';
@@ -166,4 +168,33 @@ it('Pause during mode discovery cannot reach the Start replay', async () => {
   expect(h.session.state.job?.phase).toBe('failed');
   expect(jobLines(h, from)).toEqual([]);
   expect(writes(h).slice(from)).toContain('!');
+});
+
+it('resumes after checking more than 64 line-number replacements with the new Z zero', async () => {
+  const file = 'N1 G21 G90 G17\nN2 G1 Z5 F600\nN3 T1 M6\n' + 'N4 G1 X1 F600\nN5 G1 X0\n'.repeat(3000) + 'M30';
+  const { s, tasks, reply, h, from } = await parked('resume', file);
+  while (tasks.length) tasks.shift()!();
+  expect(await reply).toEqual({ allowed: true });
+  expect(s.state.job?.check).toBeUndefined();
+  await h.run(500);
+  expect(jobLines(h, from)[0]).toContain('T1 M6');
+});
+
+it('rejects a stale travel receipt at the public reducer without resuming the replacement', async () => {
+  const { s } = await parked('resume');
+  const ticket = s.state.job!.check!;
+  if (ticket.purpose !== 'resume') throw new Error('missing resume check');
+  const request = replay.checkedRequest({ ...ticket }, { refusal: null, note: null });
+  const result = reduce(tx(s.state).t.config, s.state, { type: 'intent', request, at: 9000 });
+  expect(result.state.job?.check).toBe(ticket);
+  expect(result.effects).toMatchObject([{ kind: 'decision', decision: { allowed: false, reason: 'The check expired.' } }]);
+});
+
+it.each(['held', 'stopping'])('does not queue a changed-Z resume while %s', async kind => {
+  const { s } = await parked('resume');
+  const before = withJob(s.state, { check: undefined, stopping: kind === 'stopping' });
+  const state = kind === 'held' ? { ...before, base: 'HELD' as const } : before;
+  const result = reduce(tx(state).t.config, state, { type: 'intent', request: { intent: 'resume' }, at: 9000 });
+  expect(result.state.job?.check).toBeUndefined();
+  expect(result.effects).toMatchObject([{ kind: 'decision', decision: { allowed: false, reason: 'The job is not paused.' } }]);
 });

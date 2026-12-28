@@ -193,3 +193,57 @@ it('drops a queued jobModes write on Pause before the mode line leaves', async (
   expect(next.effects.some(e => e.kind === 'writeLine')).toBe(false);
   expect(next.effects.some(e => e.kind === 'writeRealtime' && e.name === 'feedhold')).toBe(true);
 });
+
+it('does not let a modes answer finish an ordinary file check', async () => {
+  const { t, ticket } = await pending();
+  const wrong = reduceWorkspace(t.config, t.s, { type: 'modesFinished', ticket, at: 102, needs: ['distance'] });
+  expect(wrong.state).toBe(t.s);
+  expect(wrong.effects).toEqual([]);
+  const done = reduceWorkspace(t.config, wrong.state, { type: 'loadFinished', ticket, at: 103, plan: complete(checkFile(t.s)) });
+  expect(done.state.job?.check).toBeUndefined();
+  expect(done.state.job?.lines.length).toBeGreaterThan(0);
+  expect(done.state.job?.report?.blocked).toBe(true);
+});
+
+it('blocks a pending file on untimed settings drift and ignores the late plan', async () => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'driftDetected', epoch: t.s.epoch });
+  expect(state.job?.phase).toBe('blocked');
+  expect(state.job?.events.at(-1)).toMatchObject({ kind: 'error', t: 0, text: expect.stringContaining('interrupted') });
+  const late = reduceWorkspace(t.config, state, { type: 'loadFinished', at: 103, ticket, plan });
+  expect(late.state).toBe(state);
+  expect(late.effects).toEqual([]);
+});
+
+it('drops a slice if Pause invalidates it during the clock check', async () => {
+  const { t } = await pending();
+  const tasks: (() => void)[] = [];
+  const dispatch = vi.fn();
+  const clock = {
+    now: vi.fn().mockReturnValueOnce(0).mockImplementation(() => {
+      t.s = reduceWorkspace(t.config, t.s, { type: 'intent', request: { intent: 'feedhold' }, at: 102 }).state;
+      return 6;
+    }),
+    postTask: (task: () => void) => tasks.push(task), setTimeout: vi.fn(), clearTimeout: vi.fn(),
+  };
+  new LoadRunner(clock, () => t.s, dispatch).observe();
+  tasks.shift()!();
+  expect(t.s.job?.phase).toBe('blocked');
+  expect(tasks).toHaveLength(0);
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('fails closed on a settings answer when the pending check has no dialect', async () => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  t.set({ dialect: null, expected: [{ purpose: 'request', token: 'xtm', late: false }] });
+  const event = classifyLine('{"r":{"xtm":42},"f":[2,0,8]}');
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'inbound', epoch: t.s.epoch, at: 102, event });
+  expect(state.values['xtm']?.value).toBe(42);
+  expect(state.job?.check).toBeUndefined();
+  expect(state.job?.phase).toBe('blocked');
+  const late = reduceWorkspace(t.config, state, { type: 'loadFinished', at: 103, ticket, plan });
+  expect(late.state).toBe(state);
+  expect(late.effects).toEqual([]);
+});

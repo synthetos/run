@@ -76,7 +76,8 @@ export function reduceWorkspace(config: SessionConfig, before: SessionState, eve
 
 function clearTicket(config: SessionConfig, result: Transition): Transition {
   const t = new Tx(config, result.state);
-  if (t.s.job) patchJob(t, { check: undefined });
+  // A matched Resume cannot unload its job. Interrupts already require the same job source.
+  patchJob(t, { check: undefined });
   return { ...result, state: t.done().state };
 }
 
@@ -89,7 +90,8 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   if (check?.purpose === 'resume') return clearTicket(config, result);
   const t = new Tx(config, s);
   patchJob(t, { check: undefined });
-  abandonLoad(t, 'at' in event ? event.at ?? 0 : 0, 'the check was interrupted');
+  const at = 'at' in event ? event.at : undefined;
+  abandonLoad(t, at ?? 0, 'the check was interrupted');
   return { state: t.done().state, effects: [...result.effects, ...t.fx] };
 }
 

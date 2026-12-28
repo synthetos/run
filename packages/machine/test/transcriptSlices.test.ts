@@ -81,3 +81,39 @@ it('drops an in-progress export when the wire changes between tasks', async () =
   expect(queue).toHaveLength(0);
   expect(await pending).toEqual({ ok: false, reason: 'The transcript is no longer available.' });
 });
+
+it('refuses a transcript count before the first port opens', async () => {
+  const { session } = harness('en');
+  expect(await session.transcript.read('count')).toEqual({ ok: false, reason: 'no port has been opened in this session' });
+});
+
+it('reports an encoding failure without exposing a partial transcript or the error detail', async () => {
+  const h = harness('en');
+  void h.session.connect(PORT);
+  await h.run(3000);
+  const parts = vi.spyOn(EventLog.prototype, 'parts').mockImplementationOnce(function* () {
+    yield 'partial';
+    throw new Error('private wire bytes');
+  });
+  try {
+    expect(await h.session.transcript.read()).toEqual({ ok: false, reason: 'Transcript export failed.' });
+  } finally {
+    parts.mockRestore();
+  }
+});
+
+it('yields at the transcript time budget even for a short log and lets Pause interrupt', async () => {
+  const h = harness('en');
+  void h.session.connect(PORT);
+  await h.run(3000);
+  const tasks: (() => void)[] = [];
+  Object.assign(h.clock, { postTask: (task: () => void) => tasks.push(task) });
+  const now = h.clock.now();
+  const time = vi.spyOn(h.clock, 'now').mockReturnValueOnce(now).mockReturnValueOnce(now + 5);
+  const pending = h.session.transcript.read();
+  time.mockRestore();
+  expect(tasks).toHaveLength(1);
+  h.session.feedhold();
+  tasks.shift()!();
+  expect(await pending).toEqual({ ok: false, reason: 'Saving stopped because of Pause or Stop. Save again.' });
+});
