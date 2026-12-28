@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { onJobPoll, onJobResume } from '../src/session/job.ts';
+import type { JobPhase } from '../src/session/types.ts';
 import { ready, tx, withJob } from './jobLayerHarness.ts';
 
 const moving = { stat: 5, hold: 0, vel: 300, qr: 20, failed: false };
@@ -11,8 +12,12 @@ it('an old moving poll after accepted Resume cannot retry the earlier Pause', as
     base: 'HELD', live: { ...s.live, ...held }, polled: held });
   expect(onJobResume(t, { intent: 'resume' }, 500).allowed).toBe(true);
   expect(fx).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'resume' }));
+  const afterResume = fx.length;
+  const queue = t.s.queue;
   t.set({ polled: moving });
   onJobPoll(t, 501);
+  expect(fx.slice(afterResume)).toEqual([]);
+  expect(t.s.queue).toEqual(queue);
   expect(t.s.job).toMatchObject({ phase: 'running', pauseAt: null });
   expect(fx.filter(e => e.kind === 'writeRealtime').map(e => e.name)).toEqual(['resume']);
 });
@@ -49,4 +54,32 @@ it('one held sample is not a latch if motion returns before confirmation', async
   onJobPoll(t, 20);
   expect(t.s.job).toMatchObject({ phase: 'pausing', confirmed: 0 });
   expect(fx).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
+});
+
+it('only pausing and refused retry, exactly once on one complete moving poll', async () => {
+  const s = await ready();
+  const counts: Record<JobPhase, 0 | 1> = {
+    loading: 0, ready: 0, blocked: 0, checking: 0, preparing: 0, running: 0, draining: 0, ending: 0,
+    pausing: 1, paused: 0, refused: 1, outputsOff: 0, toolChange: 0, breakpoint: 0, programStop: 0,
+    resuming: 0, done: 0, stopped: 0, failed: 0,
+  };
+  for (const phase of Object.keys(counts) as JobPhase[]) {
+    const stop = phase === 'ending' ? { kind: 'end' as const, index: 3 }
+      : phase === 'draining' ? { kind: 'barrier' as const, index: 1 } : null;
+    const { t, fx } = tx({ ...withJob(s, { phase, stop, confirmed: 0 }), polled: moving });
+    onJobPoll(t, 10);
+    const retries = fx.filter(e => e.kind === 'writeRealtime' && e.name === 'feedhold');
+    expect(retries, phase).toHaveLength(counts[phase]);
+  }
+});
+
+it.each(['pausing', 'refused'] as const)('%s never retries on hold, rest or an invalid cycle', async phase => {
+  const s = await ready();
+  const rest = { stat: 4, hold: 0, vel: 0, qr: 32, failed: false };
+  for (const polled of [{ ...moving, hold: 1 }, held, rest, { ...moving, failed: true }, null]) {
+    // The live view still shows motion. Only this completed poll can justify a retry.
+    const { t, fx } = tx({ ...withJob(s, { phase, confirmed: 0 }), polled, live: { ...s.live, ...moving } });
+    onJobPoll(t, 10);
+    expect(fx.filter(e => e.kind === 'writeRealtime'), JSON.stringify(polled)).toEqual([]);
+  }
 });
