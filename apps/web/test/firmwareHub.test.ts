@@ -250,6 +250,18 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     expect(h.view().settings.map((s) => [s.trigger, s.settingsCount]).sort()).toEqual([['before-update', 4], ['import', 4]]);
   });
 
+  it.each(['replacement', 'reread'])('invalidates a comparison after a %s', async change => {
+    const h = await mounted();
+    await h.actions.importSettings(file());
+    await settle();
+    const id = h.view().settings[0]!.id;
+    await h.actions.compareSettings(id);
+    expect(h.view().compare).not.toBeNull();
+    if (change === 'replacement') await h.actions.importSettings(file({ tokens: { xvm: 800 } }));
+    else h.onSnapshot(boardView({ settings: BOARD }).message as SnapshotMessage, true, 2);
+    expect(h.view().compare).toBeNull();
+  });
+
   it('compare lists each differing setting with its backup and board values', async () => {
     const h = await mounted();
     await h.actions.importSettings(file());

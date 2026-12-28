@@ -63,14 +63,17 @@ function compareView(c: { readonly id: string; readonly record: SettingsBackupRe
   return { id: c.id, changes: result.changes.length, same: result.same, skipped: result.skipped.length, keys: result.changes.map((ch) => ch.key), backupInches, diffs, notes };
 }
 
-export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub> {
-  let repo: BackupRepository;
+async function backupRepository(required: boolean): Promise<BackupRepository> {
   try {
-    repo = await openRepository(globalThis.indexedDB);
+    return await openRepository(globalThis.indexedDB);
   } catch (error) {
-    if (deps.requirePersistent === true) throw error;
-    repo = memoryRepository();
+    if (required) throw error;
+    return memoryRepository();
   }
+}
+
+export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub> {
+  const repo = await backupRepository(deps.requirePersistent === true);
   const environment = approvalEnvironment(location.origin);
   const releases = await loadFirmwareCatalog(environment);
   let message: SnapshotMessage | null = null;
@@ -79,6 +82,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
   let trust: FirmwareHubView['trust'] = [];
   let installed: InstalledRecord | null = null;
   let notice: FirmwareHubView['notice'] = null;
+  let readSequence = -1;
   let compare: FirmwareHubView['compare'] = null;
   let download: FirmwareDownload | null = null;
   let loadedRevision = -1;
@@ -124,6 +128,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     deps.onChange();
   };
   const changed = (): void => {
+    compare = null;
     updater.revision++;
     void reload();
   };
@@ -204,7 +209,9 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       changed();
     },
     compareSettings: async (id) => {
+      const revision = updater.revision;
       const r = (await repo.listSettings()).find((x) => x.id === id);
+      if (revision !== updater.revision) return null;
       const dialect = message?.snapshot.classification?.dialectId ?? null;
       if (r === undefined) return 'That backup is not on this computer.';
       if (dialect === null) return 'Connect the board to compare.';
@@ -256,6 +263,8 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     view: () => ({ releases, step: updater.step, settings, firmware, trust, installed, pollingSwitches: updater.pollingSwitches, notice, compare, download }),
     onSnapshot(m, readoutDone, readoutSeq) {
       const before = message?.snapshot.identity?.id;
+      if (!readoutDone || readSequence !== readoutSeq || before !== m.snapshot.identity?.id) compare = null;
+      readSequence = readoutSeq;
       message = m;
       updater.onSnapshot(m, readoutDone, String(readoutSeq));
       if (m.snapshot.identity?.id !== before || updater.revision !== loadedRevision) void reload();
