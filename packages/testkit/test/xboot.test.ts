@@ -6,6 +6,7 @@
  * that leaves the board without an application, and recovery through the
  * reset window. Chip erase is never sent.
  */
+import { deepStrictEqual } from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import { X192A3, XbootClient, crc16, parseIntelHex, planFlash, recoverEntry, runFlash } from '@synthetos/flasher';
 import { readSimBuild, simCrc16, simHex, simImage } from '../src/index.ts';
@@ -171,7 +172,7 @@ describe('the flash run against the fake xboot', () => {
     const { outcome } = await flash(r, 'update');
     expect(outcome).toMatchObject({ ok: true });
     if (outcome.ok) expect(outcome.resyncs).toBeGreaterThanOrEqual(1);
-    expect(r.board.memory.subarray(0, 0x30000)).toEqual(simImage('update'));
+    deepStrictEqual(r.board.memory.subarray(0, 0x30000), simImage('update'));
   });
 
   it('a dropped reply byte and a swallowed command (a timeout) are retried after a resync', async () => {
@@ -281,14 +282,14 @@ async function boardUpdate(): Promise<void> {
   });
   expect(outcome.ok ? 'ok' : `${outcome.code}: ${outcome.message}`).toBe('ok');
   expect(writesWhenSaved).toBe(0);
-  expect((saved as unknown as { flash: Uint8Array }).flash).toEqual(before);
+  deepStrictEqual((saved as unknown as { flash: Uint8Array }).flash, before);
   expect(r.board.xboot.pageWrites[0]).toBe(0);
   expect(r.board.xboot.pageWrites.at(-1)).toBe(0);
   expect(r.board.xboot.pageWrites[1]).toBe(0x2fe00);
   expect(r.board.xboot.commands).not.toContain(0x65);
   expect(r.board.xboot.eraseCount).toBe(0);
   expect(r.board.xboot.lockWrites).toBe(0);
-  expect(r.board.memory.subarray(0, 0x30000)).toEqual(simImage('update'));
+  deepStrictEqual(r.board.memory.subarray(0, 0x30000), simImage('update'));
   expect(progress.map((p) => p.phase).filter((p, i, a) => a.indexOf(p) === i)).toEqual(['enter', 'identify', 'backup', 'saving', 'write', 'verify', 'final', 'crc', 'exit', 'done']);
   r.clock.advance(200);
   expect(r.board.state).toBe('app');

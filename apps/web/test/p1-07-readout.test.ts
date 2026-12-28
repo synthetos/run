@@ -131,7 +131,9 @@ describe('LiveReadout: the connect-time read and the drift check', () => {
     expect(d.resolved).toEqual([]);
   });
 
+});
 
+describe('LiveReadout: incomplete reads and disconnects', () => {
   it('an errored group makes the read incomplete (no hash, no drift); a refused read says why', async () => {
     const d = deps();
     const r = new LiveReadout(d);
@@ -204,6 +206,8 @@ function message(over: Partial<SnapshotMessage['dro']> = {}, snapOver: Record<st
   };
 }
 
+const isMarkupProp = (key: string): boolean => key.startsWith('dangerously');
+
 describe('Dro panel', () => {
   it('shows work and machine coordinates, WCS, homed flags, with source, age and lag', () => {
     const el = root(h(Dro, { message: message(), elapsedMs: 100 }));
@@ -240,7 +244,7 @@ describe('Dro panel', () => {
     expect(shown).toBe('�EVIL<script>�x');
     // Rendered as a text child, never as markup.
     expect(all(el, (e) => e.tag === 'script')).toEqual([]);
-    expect(all(el, (e) => Object.keys(e.props).some((k) => k.startsWith('dangerously')))).toEqual([]);
+    expect(all(el, (e) => Object.keys(e.props).some(isMarkupProp))).toEqual([]);
     const noId = root(h(Dro, { message: message({}, { identity: null }), elapsedMs: 0 }));
     expect(text(one(noId, (e) => e.props['data-dro'] === 'identity'))).toBe('Board without an id');
   });
@@ -341,4 +345,8 @@ describe('the preview marker', () => {
     expect(markerText({ x: 1, y: 0.25, z: 0.1, units: 'in', g92: false, ageMs: 1500, lag: 'amber' })).toBe('Tool at X 1.000 Y 0.250 Z 0.100 in · 1.5 s old');
     expect(markerText({ x: 1, y: 2, z: 3, units: null, ageMs: 100, lag: 'fresh' })).toBe('Tool at X 1.000 Y 2.000 Z 3.000 · live');
   });
+});
+
+it('shows a zero coordinate distinctly from a missing axis', () => {
+  expect([formatAxis(0), formatAxis(null), formatAxis(0.0009)]).toEqual(['0.000', '-', '0.001']);
 });

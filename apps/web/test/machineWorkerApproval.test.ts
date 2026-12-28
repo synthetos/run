@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MachineWorkerHost } from '../src/machine-worker/host.ts';
+import { parseRequest } from '../src/machine-worker/rpc.ts';
+import { approvalEnvironment, approvedBuildsFor } from '../src/machine-worker/approval.ts';
+import { releaseFor } from '../src/machine-worker/motionFlag.ts';
+import { type Release } from '@synthetos/safety';
+import { classifyWith, BoardTransport, EN, source, settle, DESKTOP_NAVIGATOR, COMMITTED_MANIFEST, BENCH_ORIGIN, STAGING_ORIGIN, PRODUCTION_ORIGIN, VALID_NOW } from './machineWorkerFixtures.ts';
+import { TestClock } from './machineWorkerClock.ts';
+
+vi.stubGlobal('navigator', DESKTOP_NAVIGATOR);
+
+// ---------------------------------------------------------------- P1-03: the signed approved-builds manifest in the worker
+
+/** A host whose worker verifies `file` for `origin` at `VALID_NOW`, against the release keys. */
+function approvingHost(t: BoardTransport, file: unknown, origin: string, release?: Release): MachineWorkerHost {
+  return new MachineWorkerHost(
+    source('fake', () => t),
+    new TestClock(),
+    undefined,
+    {
+      file,
+      origin,
+      verify: (f, o) => approvedBuildsFor(f, { origin: o, now: VALID_NOW }),
+    },
+    release,
+  );
+}
+
+describe('the worker uses reviewed supported builds, not supplied release approvals', () => {
+  it('classifies supported versions on recognized origins and refuses unknown origins', async () => {
+    for (const origin of [BENCH_ORIGIN, STAGING_ORIGIN, PRODUCTION_ORIGIN]) {
+      const t = new BoardTransport();
+      expect((await classifyWith(t, approvingHost(t, null, origin))).mode).toBe('full');
+    }
+    const t = new BoardTransport();
+    expect((await classifyWith(t, approvingHost(t, { builds: [999] }, 'https://unknown.invalid'))).mode).toBe('readOnly');
+    expect(approvalEnvironment('http://run.synthetos.com')).toBeNull();
+  });
+  it('does not approve an unknown future build even if supplied metadata claims it', async () => {
+    const t = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.07},"f":[3,0,10]}' });
+    expect((await classifyWith(t, approvingHost(t, { builds: [450.07] }, BENCH_ORIGIN))).mode).toBe('readOnly');
+  });
+  it('stock 449: no manifest can lift stock edge-0.97 out of READ_ONLY', async () => {
+    const stock: Record<string, string> = {
+      ...EN,
+      fb: '{"r":{"fb":449.01},"f":[3,0,10]}',
+      fbs: '{"r":{},"f":[3,100,10]}',
+      spep: '{"r":{},"f":[3,100,10]}',
+      prbp: '{"r":{},"f":[3,100,10]}',
+      fstk: '{"r":{},"f":[3,100,10]}',
+      os: '{"r":{},"f":[3,100,10]}',
+      spph: '{"r":{},"f":[3,100,10]}',
+    };
+    const t = new BoardTransport(undefined, stock);
+    expect(await classifyWith(t, approvingHost(t, COMMITTED_MANIFEST, BENCH_ORIGIN))).toEqual({ mode: 'readOnly', reason: 'stock-449', dialectId: 'tinyg-449-stock' });
+  });
+
+  it('cannot replace approval after connection', async () => {
+    const t = new BoardTransport();
+    const host = approvingHost(t, null, BENCH_ORIGIN);
+    await classifyWith(t, host);
+    expect(host.session.useApprovedBuilds({ environment: 'staging', builds: [] })).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- settings writes through the worker (amendment 2026-11-02)
+
+describe('settingWrite: the phase switch and the worker request', () => {
+  it('parses exactly { v, kind: settingWrite, key, value } with a short key and a finite number', () => {
+    expect(parseRequest({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toEqual({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 });
+    for (const bad of [
+      { v: 3, kind: 'settingWrite', key: 'xvm' },
+      { v: 3, kind: 'settingWrite', key: '', value: 1 },
+      { v: 3, kind: 'settingWrite', key: 'x'.repeat(17), value: 1 },
+      { v: 3, kind: 'settingWrite', key: 'xvm', value: '1234' },
+      { v: 3, kind: 'settingWrite', key: 'xvm', value: Number.NaN },
+      { v: 3, kind: 'settingWrite', key: 'xvm', value: 1, extra: 1 },
+    ]) expect(parseRequest(bad)).toBeNull();
+  });
+
+  it('the worker enables settings on production, staging and loopback; unknown origins stay read-only', () => {
+    const at = (origin: string | null) => new MachineWorkerHost(source('fake', () => new BoardTransport()), new TestClock(), undefined, origin === null ? null : { file: COMMITTED_MANIFEST, origin }, origin === null ? undefined : releaseFor(origin));
+    expect(at(BENCH_ORIGIN).release.settings).toBe(true);
+    expect(at(STAGING_ORIGIN).release.settings).toBe(true);
+    expect(at(PRODUCTION_ORIGIN).release.settings).toBe(true);
+    expect(at('https://run-abc.workers.dev').release.settings).toBeUndefined();
+    expect(at(null).release.settings).toBeUndefined();
+  });
+
+  it('unknown origin: a settings write is denied with "Not available in this release" and nothing is written', async () => {
+    const t = new BoardTransport();
+    const host = approvingHost(t, COMMITTED_MANIFEST, 'https://unknown.example', releaseFor('https://unknown.example'));
+    await classifyWith(t, host);
+    expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied', message: 'Not available in this release.' });
+    expect(t.writes.some((w) => w.includes('1234'))).toBe(false);
+  });
+
+  it.each([BENCH_ORIGIN, PRODUCTION_ORIGIN])('%s: an approved idle board verifies settings writes', async origin => {
+    // The bench release is Phase 2 with settings writes, so READING also reads `home` (the board then rests in IDLE_UNHOMED).
+    const t = new BoardTransport(undefined, { ...EN, home: '{"r":{"home":0},"f":[3,0,10]}' });
+    const host = approvingHost(t, COMMITTED_MANIFEST, origin, releaseFor(origin));
+    await classifyWith(t, host);
+    expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toEqual({ v: 3, ok: true, kind: 'settingWrite', id: 1 });
+    await settle();
+    expect(host.session.snapshot.settingWrite).toMatchObject({ id: 1, key: 'xvm', outcome: 'verified' });
+    const after = t.writes.slice(t.writes.indexOf('{"stat":null}\n', t.writes.length - 8));
+    expect(after).toEqual(['{"stat":null}\n', '{"hold":null}\n', '{"vel":null}\n', '{"qr":null}\n', '{"unit":null}\n', '{"xvm":1234}\n', '{"xvm":null}\n']);
+    // An unapproved board (READ_ONLY) on the bench is not written.
+    const ro = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.07},"f":[3,0,10]}' });
+    const roHost = approvingHost(ro, COMMITTED_MANIFEST, BENCH_ORIGIN, releaseFor(BENCH_ORIGIN));
+    await classifyWith(ro, roHost);
+    expect(await roHost.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied' });
+  });
+});

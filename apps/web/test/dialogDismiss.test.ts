@@ -1,3 +1,4 @@
+import { Root } from './dialogRoot.ts';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { listenDialogDismiss, useDialogDismiss } from '../src/workspace/dialogs/useDialogDismiss.ts';
 import { installEscapeStop } from '../src/live/tabStop.ts';
@@ -9,18 +10,13 @@ vi.mock('preact/hooks', () => ({
   useLayoutEffect: (effect: () => (() => void) | undefined) => { hooks.effect = effect; },
 }));
 beforeEach(() => { vi.unstubAllGlobals(); hooks.refs = []; hooks.index = 0; hooks.asking = false; hooks.effect = null; });
+
 class Doc extends EventTarget {
   roots: Root[] = [];
   activeElement: { isConnected: boolean; focus: () => void; closest: () => null | object } | null = null;
   fallback = { focus: vi.fn() };
   querySelectorAll() { return this.roots; }
   querySelector() { return this.fallback; }
-}
-class Root extends EventTarget {
-  visible = true;
-  readonly ownerDocument: Doc;
-  constructor(ownerDocument: Doc) { super(); this.ownerDocument = ownerDocument; ownerDocument.roots.push(this); }
-  getClientRects() { return this.visible ? [{}] : []; }
 }
 function event(type: string, props: Record<string, unknown> = {}): Event {
   const e = new Event(type, { bubbles: true, cancelable: true });
@@ -99,4 +95,16 @@ it('a plain card does not steal clicks, focus, or Escape from pause or an open d
   const escape = event('keydown', { key: 'Escape' }); doc.dispatchEvent(escape);
   expect(close).toHaveBeenCalledOnce(); expect(pause).toHaveBeenCalledTimes(2); expect(escape.defaultPrevented).toBe(false);
   stop?.(); await Promise.resolve(); expect(doc.fallback.focus).not.toHaveBeenCalled();
+});
+
+it('a removed listener cannot dismiss a new dialog on the same document', () => {
+  const { doc, root, close } = setup();
+  const stop = listenDialogDismiss(root as unknown as HTMLElement, close);
+  stop();
+  const next = vi.fn();
+  const detach = listenDialogDismiss(new Root(doc) as unknown as HTMLElement, next);
+  doc.dispatchEvent(event('keydown', { key: 'Escape' }));
+  expect(close).not.toHaveBeenCalled();
+  expect(next).toHaveBeenCalledOnce();
+  detach();
 });

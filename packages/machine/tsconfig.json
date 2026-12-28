@@ -3,7 +3,7 @@
   "compilerOptions": {
     // Runtime source gets no DOM types, so nothing in machine/src can name a
     // browser API by accident. The Web Serial transport (P1-01) declares the
-    // few SerialPort members it uses itself (webSerialTransport.ts), so no
+    // few SerialPort members it uses itself (webSerialTypes.ts), so no
     // DOM types are added for it either. Node types are present only because
     // the protocol sources it compiles use TextEncoder/TextDecoder through
     // them, as protocol's own tsconfig does; dependency-cruiser's

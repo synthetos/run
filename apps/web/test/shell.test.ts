@@ -126,6 +126,123 @@ describe('SafetyBar', () => {
  * everything else must match the reviewed list of UI controls below. A new control fails this test until
  * it is classified here.
  */
+/** Must exist, and be disabled with no handler: they would move the machine or write to the board. */
+/**
+ * Amendment 2026-11-02: `home` (G28.2, and G28.3 where homing is not configured) and `offset` (G54..G59, G92,
+ * G92.1) are machine controls too, disabled in the prerendered page like the rest.
+ */
+/** H91: `terminal`, the terminal's Send (a typed line takes its button's path; disabled until a board is connected). */
+const MACHINE_DISABLED = new Set(['jog', 'zero', 'home', 'offset', 'spindle', 'coolant', 'override', 'start', 'terminal']);
+/**
+ * The firmware update (SAFETY §4.8 as amended 2026-11-03): every control that can lead to a flash or a trust. Disabled
+ * in the prerendered page (no board, no worker); enabled only with the worker's flasher switch on and a board
+ * identified, and the worker decides each request (firmware.test.ts).
+ */
+const FLASH = new Set(['flash']);
+/**
+ * Settings writes (SAFETY §4.6, amendment 2026-11-02): disabled in the prerendered page (no board), and
+ * enabled only when the phase switch is on and the machine is idle (the settings-write tests below).
+ */
+const SETTINGS_WRITE = new Set(['settings-write']);
+/** Enabled only while a machine is LIVE in this browser (never gated otherwise): Pause and Stop job. */
+const LIVE_ONLY = new Set(['stop']);
+/**
+ * Reads only (GETs through the read allowlist): Back up settings. Disabled until a board is read.
+ */
+const READ_ONLY = new Set(['read']);
+/** The Connect flow (live/ConnectPanel.ts): Connect, the C1 confirm and cancel, dismiss, Disconnect. Disconnect also sits in the machine strip, enabled while a port is open or opening (absent otherwise). */
+const CONNECT = new Set(['connect', 'disconnect', 'confirm', 'cancel', 'dismiss', 'ready-connect', 'ready-disconnect']);
+/** Controls that never reach the machine: views, tabs, the preview, and the local libraries. */
+const UI: readonly RegExp[] = [
+  // Account actions change identity only, never the machine (T-S58 separately refuses them while connected).
+  /^action:sign-(in|out)$/,
+  /^action:(create-account|continue-without-account)$/,
+  /^action:advisor-(open|engine|input)$/,
+  // The Run step's list (owner, 2026-11-09): views and notes only; its machine buttons carry data-machine-control.
+  /^action:ready-(analyze|save-zero|note|update|trust|review|machines)$/,
+  /^action:(open-notes|note-link)$/,
+  // The × on an informational notice (workspace/notes/Dismissable.ts, owner polish 2026-11-10): presentation only.
+  /^action:dismiss-notice-x$/,
+  /^action:context-help$/, /^action:coolant-set-wiring$/, // "Set what is wired" (owner 152) opens Board → the coolant pin.
+  /^action:preview-detail$/,
+  /^action:cutting-row-(add|edit|remove|copy|apply|cancel|direct|rpm)$/,
+  /^action:bed-grid-(mm|in|measured|save)$/,
+  /^action:(job-open-file|board-skip-drawing|analyze-open-job)$/,
+  // NEEDS_REVIEW's ways out, in its banner (OD-13 §5): keep the board's settings (C23, writes nothing) or open the review.
+  /^action:review-(keep|open|cancel)$/,
+  // The interface level (OD-13) and the All settings pages (owner walk 2026-11-19): presentation only.
+  /^action:ui-level-(simple|advanced)$/, /^action:settings-page-(back|next)$/,
+  // Probe Z (SAFETY §4.5c): opening the card moves nothing; each probe command is the session's, after the touch test and C39.
+  /^action:probe-open$/,
+  /^action:machine-(review-settings|backups)$/,
+  /^action:job-(step-(machine|stock|place|check|run|back|next)|close|library-machines|use-machine)$/,
+  /^view:(job|library|board|projects|analyze|settings|safety)$/,
+  /^tab:(machines|tools|materials|gcode|terminal|live|notes|spindle|jog|home|zero|overrides|details|buy|cutting|overview|links|basics|safety|stock|fixture|bed|board|pin|mine|tinyg|settings|catalogue|catalog)$/,
+  /^board-tab:(overview|motors|axes|inputs|io|settings|backups|firmware)$/, /^button:(Update|Firmware backups|Custom firmware)$/, // Firmware's sub-tabs: views only
+  // Length units in the tool catalog and tool window: display only, stored values stay in mm.
+  /^action:(catalog|tool)-units-(mm|in)$/,
+  // Catalog preview, opening a local tool, and draft dismissal are UI/library only; no machine access.
+  /^action:catalog-(preview|add|open-tool|back)$/,
+  /^action:dialog-(keep-editing|discard)$/,
+  /^action:(toggle-pending|discard-pending|remove-pending|clear-apply|cancel-apply|stage-profile|review-apply|close-review|notice-backup|notice-update|open-inputs|open-motors)$/,
+  // The Firmware and Backups tabs: records on this computer (export, import, compare, delete, download) and dialog controls.
+  /^action:(backup-compare|backup-export|backup-delete|backup-import|firmware-download|firmware-delete|trust-revoke|trust-cancel|cancel-flash|flash-cancel|flash-dismiss|flash-reconnect|switch-test-start)$/,
+  /^preview:(file|rapids|dialect|mode|scrubber|fit|cancel|view-iso|view-top|view-front)$/,
+  /^sample:(mounting-plate|test-square)$/,
+  // The tool library's records in this browser (first-time walk C1): delete a tool, behind an in-page confirm.
+  /^action:tool-delete(-cancel|-confirm)?$/,
+  // The 3D view's own presentation (first-time walk B4): Expand the drawing, hide or show its key. Never a board command.
+  /^action:(preview-expand|key-toggle)$/,
+  /^preview:key-notes-count$/,
+  /^action:(add-tool|fork-material|new-material|edit-material|ask-delete|delete-material|cancel-delete|save-material|cancel-material|close-material|add-safety|add-behaviour|remove-row|add-link|more-link|remove-link|clear-draft|clear-pin|fill-from-board|copy-machine|fixture-file|save-transcript|dismiss-w29|dismiss-notice|hide-notice|pause-request|stop-job-request)$/,
+  /^label:(Toggle day\/night mode|Account: .*|Dialect|Find a machine|back left|back right|center|front left|front right|Link|Shop|Price in US dollars|Close|TinyG v8 board drawing\..*|J\d\.\d .+|M\d\.\d .+|.+, draft|.+, your profile|Search settings|Only pending changes)$/,
+  // The Job model (FLOW_ANALYSIS §4 steps 1-4): the job's machine and bed, Save to project, Projects' "Use in Job"
+  // and the drawing import, the camera views. Records in this browser and the drawing only; never a board command.
+  /^label:(Machine for this job|Project for this draft|Drawing units|(Width|Depth|Thickness|Bed top, machine Z), bed)$/,
+  /^action:(job-take-bed|bed-save-machine|stock-outline-remove|job-save-to-project|project-use-in-job|project-open-job|project-remove-job|import-cancel|import-accept)$/,
+  // Place job (OD-28): the zero depth, "Use …" for a point that fits, and where zero goes. The plan and the
+  // drawing only: "Use the machine's work zero" reads the board's zero and never writes it.
+  /^label:(Zero depth below the stock top|Zero height above the stock bottom)$/,
+  /^action:(place-use-fit|place-machine-zero)$/,
+  /^button:A point on the stock$/,
+  /^button:(Export library|Import library|Workshop|Stock|Whole bed|3D|Top|Front|Block|Round|Sheet|Stock top|Stock bottom|\d+ clamps|No clamps|Remove the fixture|Use the sample plate|All|End mills|Ball nose|V-bits|Drills|O-flutes|Built-in|Mine \(\d+\)|Belt driven|Screw driven|Go to Run|T\d+ · .+|Motor \d|X|Y|Z|A)$/,
+  /^(input|select|textarea):/,
+  // Report a problem (REPORT_A_PROBLEM): opens the dialog and builds links, files and Markdown from data run
+  // already holds. Never a board command; the dialog covers the views only, so it never gates Pause or Stop.
+  /^action:report-(problem|board|console|event|cancel|next|back|close|copy|download|open)$/,
+  /^action:consent-(whole|excerpt)$/,
+  // Projects (local): records and files in this browser's IndexedDB. "Open in Run" only loads the preview.
+  /^action:project-(new|open|rename|save-name|cancel-rename|delete|confirm-delete|cancel-delete|share|edit-description|save-description|cancel-description|open-in-run|remove-file|set-cover|remove-image|add-link|remove-link|use-stock|go-run|download|import|download-all|import-all)$/,
+];
+
+function controlId(a: (name: string) => string | undefined, fallback: string): string {
+  return (
+    (a('data-action') !== undefined ? `action:${a('data-action')}` : undefined) ??
+    (a('data-view') !== undefined ? `view:${a('data-view')}` : undefined) ??
+    (a('data-tab') !== undefined ? `tab:${a('data-tab')}` : undefined) ??
+    (a('data-board-tab') !== undefined ? `board-tab:${a('data-board-tab')}` : undefined) ??
+    (a('data-sample') !== undefined ? `sample:${a('data-sample')}` : undefined) ??
+    (a('data-preview') !== undefined ? `preview:${a('data-preview')}` : undefined) ??
+    (a('aria-label') !== undefined ? `label:${a('aria-label')}` : undefined) ??
+    fallback
+  );
+}
+
+// Material and tool rows are plain buttons whose text is data: any other button must be in the list above.
+const LIST_ROW = /class="(material-row[^"]*|row-link)"/;
+
+function controls(html: string): { id: string; machine: string | null; disabled: boolean; attrs: string }[] {
+  const out: { id: string; machine: string | null; disabled: boolean; attrs: string }[] = [];
+  for (const m of html.matchAll(/<(button|input|select|textarea)\b([^>]*)>([\s\S]*?)(?=<\/button>|<(?:button|input|select|textarea)\b|$)/g)) {
+    const [, tag, attrs = '', inner = ''] = m;
+    const a = (n: string): string | undefined => new RegExp(`\\s${n}="([^"]*)"`).exec(attrs)?.[1];
+    const text = tag === 'button' ? inner.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim() : '';
+    const id = controlId(a, `${tag}:${text}`);
+    out.push({ id, machine: a('data-machine-control') ?? null, disabled: /\sdisabled(=|\s|$)/.test(attrs), attrs });
+  }
+  return out;
+}
+
 describe('Phase 1 control allowlist', () => {
   // Every machine control class must render: the Advanced pane has the tabs (Offsets, Overrides) that Simple hides (OD-13).
   uiLevel.set('advanced');
@@ -133,124 +250,13 @@ describe('Phase 1 control allowlist', () => {
     state: { status: 'signed-in', display: '@owner', signIn: true, message: null }, live: false, onSignOut: () => undefined,
   })));
   uiLevel.set('simple');
-  /** Must exist, and be disabled with no handler: they would move the machine or write to the board. */
-  /**
-   * Amendment 2026-11-02: `home` (G28.2, and G28.3 where homing is not configured) and `offset` (G54..G59, G92,
-   * G92.1) are machine controls too, disabled in the prerendered page like the rest.
-   */
-  /** H91: `terminal`, the terminal's Send (a typed line takes its button's path; disabled until a board is connected). */
-  const MACHINE_DISABLED = new Set(['jog', 'zero', 'home', 'offset', 'spindle', 'coolant', 'override', 'start', 'terminal']);
-  /**
-   * The firmware update (SAFETY §4.8 as amended 2026-11-03): every control that can lead to a flash or a trust. Disabled
-   * in the prerendered page (no board, no worker); enabled only with the worker's flasher switch on and a board
-   * identified, and the worker decides each request (firmware.test.ts).
-   */
-  const FLASH = new Set(['flash']);
-  /**
-   * Settings writes (SAFETY §4.6, amendment 2026-11-02): disabled in the prerendered page (no board), and
-   * enabled only when the phase switch is on and the machine is idle (the settings-write tests below).
-   */
-  const SETTINGS_WRITE = new Set(['settings-write']);
-  /** Enabled only while a machine is LIVE in this browser (never gated otherwise): Pause and Stop job. */
-  const LIVE_ONLY = new Set(['stop']);
-  /**
-   * Reads only (GETs through the read allowlist): Back up settings. Disabled until a board is read.
-   */
-  const READ_ONLY = new Set(['read']);
-  /** The Connect flow (live/ConnectPanel.ts): Connect, the C1 confirm and cancel, dismiss, Disconnect. Disconnect also sits in the machine strip, enabled while a port is open or opening (absent otherwise). */
-  const CONNECT = new Set(['connect', 'disconnect', 'confirm', 'cancel', 'dismiss', 'ready-connect', 'ready-disconnect']);
-  /** Controls that never reach the machine: views, tabs, the preview, and the local libraries. */
-  const UI: readonly RegExp[] = [
-    // Account actions change identity only, never the machine (T-S58 separately refuses them while connected).
-    /^action:sign-(in|out)$/,
-    /^action:(create-account|continue-without-account)$/,
-    /^action:advisor-(open|engine|input)$/,
-    // The Run step's list (owner, 2026-11-09): views and notes only; its machine buttons carry data-machine-control.
-    /^action:ready-(analyze|save-zero|note|update|trust|review|machines)$/,
-    /^action:(open-notes|note-link)$/,
-    // The × on an informational notice (workspace/notes/Dismissable.ts, owner polish 2026-11-10): presentation only.
-    /^action:dismiss-notice-x$/,
-    /^action:context-help$/, /^action:coolant-set-wiring$/, // "Set what is wired" (owner 152) opens Board → the coolant pin.
-    /^action:preview-detail$/,
-    /^action:cutting-row-(add|edit|remove|copy|apply|cancel|direct|rpm)$/,
-    /^action:bed-grid-(mm|in|measured|save)$/,
-    /^action:(job-open-file|board-skip-drawing|analyze-open-job)$/,
-    // NEEDS_REVIEW's ways out, in its banner (OD-13 §5): keep the board's settings (C23, writes nothing) or open the review.
-    /^action:review-(keep|open|cancel)$/,
-    // The interface level (OD-13) and the All settings pages (owner walk 2026-11-19): presentation only.
-    /^action:ui-level-(simple|advanced)$/, /^action:settings-page-(back|next)$/,
-    // Probe Z (SAFETY §4.5c): opening the card moves nothing; each probe command is the session's, after the touch test and C39.
-    /^action:probe-open$/,
-    /^action:machine-(review-settings|backups)$/,
-    /^action:job-(step-(machine|stock|place|check|run|back|next)|close|library-machines|use-machine)$/,
-    /^view:(job|library|board|projects|analyze|settings|safety)$/,
-    /^tab:(machines|tools|materials|gcode|terminal|live|notes|spindle|jog|home|zero|overrides|details|buy|cutting|overview|links|basics|safety|stock|fixture|bed|board|pin|mine|tinyg|settings|catalogue|catalog)$/,
-    /^board-tab:(overview|motors|axes|inputs|io|settings|backups|firmware)$/, /^button:(Update|Firmware backups|Custom firmware)$/, // Firmware's sub-tabs: views only
-    // Length units in the tool catalog and tool window: display only, stored values stay in mm.
-    /^action:(catalog|tool)-units-(mm|in)$/,
-    // Catalog preview, opening a local tool, and draft dismissal are UI/library only; no machine access.
-    /^action:catalog-(preview|add|open-tool|back)$/,
-    /^action:dialog-(keep-editing|discard)$/,
-    /^action:(toggle-pending|discard-pending|remove-pending|clear-apply|cancel-apply|stage-profile|review-apply|close-review|notice-backup|notice-update|open-inputs|open-motors)$/,
-    // The Firmware and Backups tabs: records on this computer (export, import, compare, delete, download) and dialog controls.
-    /^action:(backup-compare|backup-export|backup-delete|backup-import|firmware-download|firmware-delete|trust-revoke|trust-cancel|cancel-flash|flash-cancel|flash-dismiss|flash-reconnect|switch-test-start)$/,
-    /^preview:(file|rapids|dialect|mode|scrubber|fit|cancel|view-iso|view-top|view-front)$/,
-    /^sample:(mounting-plate|test-square)$/,
-    // The tool library's records in this browser (first-time walk C1): delete a tool, behind an in-page confirm.
-    /^action:tool-delete(-cancel|-confirm)?$/,
-    // The 3D view's own presentation (first-time walk B4): Expand the drawing, hide or show its key. Never a board command.
-    /^action:(preview-expand|key-toggle)$/,
-    /^preview:key-notes-count$/,
-    /^action:(add-tool|fork-material|new-material|edit-material|ask-delete|delete-material|cancel-delete|save-material|cancel-material|close-material|add-safety|add-behaviour|remove-row|add-link|more-link|remove-link|clear-draft|clear-pin|fill-from-board|copy-machine|fixture-file|save-transcript|dismiss-w29|dismiss-notice|hide-notice|pause-request|stop-job-request)$/,
-    /^label:(Toggle day\/night mode|Account: .*|Dialect|Find a machine|back left|back right|center|front left|front right|Link|Shop|Price in US dollars|Close|TinyG v8 board drawing\..*|J\d\.\d .+|M\d\.\d .+|.+, draft|.+, your profile|Search settings|Only pending changes)$/,
-    // The Job model (FLOW_ANALYSIS §4 steps 1-4): the job's machine and bed, Save to project, Projects' "Use in Job"
-    // and the drawing import, the camera views. Records in this browser and the drawing only; never a board command.
-    /^label:(Machine for this job|Project for this draft|Drawing units|(Width|Depth|Thickness|Bed top, machine Z), bed)$/,
-    /^action:(job-take-bed|bed-save-machine|stock-outline-remove|job-save-to-project|project-use-in-job|project-open-job|project-remove-job|import-cancel|import-accept)$/,
-    // Place job (OD-28): the zero depth, "Use …" for a point that fits, and where zero goes. The plan and the
-    // drawing only: "Use the machine's work zero" reads the board's zero and never writes it.
-    /^label:(Zero depth below the stock top|Zero height above the stock bottom)$/,
-    /^action:(place-use-fit|place-machine-zero)$/,
-    /^button:A point on the stock$/,
-    /^button:(Export library|Import library|Workshop|Stock|Whole bed|3D|Top|Front|Block|Round|Sheet|Stock top|Stock bottom|\d+ clamps|No clamps|Remove the fixture|Use the sample plate|All|End mills|Ball nose|V-bits|Drills|O-flutes|Built-in|Mine \(\d+\)|Belt driven|Screw driven|Go to Run|T\d+ · .+|Motor \d|X|Y|Z|A)$/,
-    /^(input|select|textarea):/,
-    // Report a problem (REPORT_A_PROBLEM): opens the dialog and builds links, files and Markdown from data run
-    // already holds. Never a board command; the dialog covers the views only, so it never gates Pause or Stop.
-    /^action:report-(problem|board|console|event|cancel|next|back|close|copy|download|open)$/,
-    /^action:consent-(whole|excerpt)$/,
-    // Projects (local): records and files in this browser's IndexedDB. "Open in Run" only loads the preview.
-    /^action:project-(new|open|rename|save-name|cancel-rename|delete|confirm-delete|cancel-delete|share|edit-description|save-description|cancel-description|open-in-run|remove-file|set-cover|remove-image|add-link|remove-link|use-stock|go-run|download|import|download-all|import-all)$/,
-  ];
   it('catalog preview and discard actions are UI only', () => {
     for (const action of ['catalog-preview', 'catalog-add', 'catalog-open-tool', 'catalog-back', 'dialog-keep-editing', 'dialog-discard']) {
       expect(UI.some(r => r.test(`action:${action}`)), action).toBe(true);
     }
   });
-  // Material and tool rows are plain buttons whose text is data: any other button must be in the list above.
-  const LIST_ROW = /class="(material-row[^"]*|row-link)"/;
-
-  function controls(): { id: string; machine: string | null; disabled: boolean; attrs: string }[] {
-    const out: { id: string; machine: string | null; disabled: boolean; attrs: string }[] = [];
-    for (const m of html.matchAll(/<(button|input|select|textarea)\b([^>]*)>([\s\S]*?)(?=<\/button>|<(?:button|input|select|textarea)\b|$)/g)) {
-      const [, tag, attrs = '', inner = ''] = m;
-      const a = (n: string): string | undefined => new RegExp(`\\s${n}="([^"]*)"`).exec(attrs)?.[1];
-      const text = tag === 'button' ? inner.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim() : '';
-      const id =
-        (a('data-action') !== undefined ? `action:${a('data-action')}` : undefined) ??
-        (a('data-view') !== undefined ? `view:${a('data-view')}` : undefined) ??
-        (a('data-tab') !== undefined ? `tab:${a('data-tab')}` : undefined) ??
-        (a('data-board-tab') !== undefined ? `board-tab:${a('data-board-tab')}` : undefined) ??
-        (a('data-sample') !== undefined ? `sample:${a('data-sample')}` : undefined) ??
-        (a('data-preview') !== undefined ? `preview:${a('data-preview')}` : undefined) ??
-        (a('aria-label') !== undefined ? `label:${a('aria-label')}` : undefined) ??
-        `${tag}:${text}`;
-      out.push({ id, machine: a('data-machine-control') ?? null, disabled: /\sdisabled(=|\s|$)/.test(attrs), attrs });
-    }
-    return out;
-  }
-
   it('every control is classified; machine-acting ones are disabled; only Connect, Pause, Stop job and Back up settings are machine-related', () => {
-    const list = controls();
+    const list = controls(html);
     expect(list.length).toBeGreaterThan(50);
     const seen = new Set<string>();
     for (const c of list) {
@@ -322,4 +328,9 @@ describe('Phase 1 control allowlist', () => {
     }
     expect(count).toBeGreaterThan(20);
   });
+});
+
+it('prerenders exactly one workspace machine strip stop action for each command', () => {
+  const html = renderToString(h(Fragment, null, h(AppShell, { build })));
+  expect(html.match(/data-machine-control="stop"/g)).toHaveLength(2);
 });

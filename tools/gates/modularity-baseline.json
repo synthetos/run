@@ -171,79 +171,6 @@
     "apps/web/src/workspace/views/tools/ToolModal.ts": {
       "complexity $/FunctionDeclaration:ToolModal#1": 23
     },
-    "apps/web/test/analysis.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('a dense CAM file')[1]#1/ArrowFunctionExpression:it('is one dense section across its passes, with short moves shown to the hundredth')[1]#1": 17,
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('freshness')[1]#1/ArrowFunctionExpression:it('a late result from a replaced load never replaces the newer file’s')[1]#1/ArrowFunctionExpression:createGcodePreviewClient()[0]#1/ArrowFunctionExpression:createGcodeHandler()[0]#1": 4
-    },
-    "apps/web/test/console.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('translate: what is typed becomes JSON')[1]#1": 86
-    },
-    "apps/web/test/dialogDismiss.test.ts": {
-      "max-classes-per-file $file": 2
-    },
-    "apps/web/test/firmware.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('the firmware update in the worker')[1]#1/ArrowFunctionExpression:it('updates across an EEPROM layout change, then locks jobs, jog and writes until the restore and the switch check')[1]#1": 16,
-      "complexity $/FunctionDeclaration:rig#1/ArrowFunctionExpression:until#1": 18,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the firmware update in the worker')[1]#1": 239
-    },
-    "apps/web/test/firmwareHub.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('firmware hub: downloading a listed release (OD-10)')[1]#1": 101,
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('firmware hub: downloading a listed release (OD-10)')[1]#1/ArrowFunctionExpression:it('the open page waits for the backup decision, and cancellation never reaches boot entry')[1]#1/ArrowFunctionExpression:hub()[1]#1/ArrowFunctionExpression:Promise()[0]#1": 4
-    },
-    "apps/web/test/frameBudget.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('FrameBudget')[1]#1": 81
-    },
-    "apps/web/test/gcodeWorker.test.ts": {
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('line spans')[1]#1/ArrowFunctionExpression:it('split exactly as the sanitiser does, for any mix of terminators (property)')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:Array.from()[1]#1": 4
-    },
-    "apps/web/test/jobModel.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('Use in Job: roles and the drawing import')[1]#1/ArrowFunctionExpression:it('accepting a fixture or stock outline changes the active job; a bed drawing needs the job’s machine and becomes its next bed revision')[1]#1": 16,
-      "complexity $/ArrowFunctionExpression:describe('the one job opener')[1]#1/ArrowFunctionExpression:it('a project file opened from Projects or the picker is the same job; other bytes go to the draft, which keeps its setup')[1]#1": 16
-    },
-    "apps/web/test/liveEntry.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('LiveEntry')[1]#1": 133,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('advisory gate (H27, T-S31, T-S75)')[1]#1": 88
-    },
-    "apps/web/test/machineWorker.test.ts": {
-      "max-classes-per-file $file": 2,
-      "max-lines $file": 1047,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('MachineWorkerHost')[1]#1": 242,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 2: motion commands through the worker (SAFETY §4.5b, T-S92, T-S93)')[1]#1": 173,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 3: job commands through the worker (SAFETY §4.4a, T-S117)')[1]#1": 83,
-      "max-params $/FunctionDeclaration:approvingHost#1": 6
-    },
-    "apps/web/test/overlayAlarm.test.ts": {
-      "max-classes-per-file $file": 2
-    },
-    "apps/web/test/p1-07-readout.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('LiveReadout: the connect-time read and the drift check')[1]#1": 94,
-      "max-nested-callbacks $/ArrowFunctionExpression:describe('Dro panel')[1]#1/ArrowFunctionExpression:it('T-S85: a hostile board id renders as text with its bidi and control characters replaced')[1]#1/ArrowFunctionExpression:all()[1]#2/ArrowFunctionExpression:Object.keys(e.props).some()[0]#1": 4
-    },
-    "apps/web/test/placeZero.test.ts": {
-      "max-params $/ArrowFunctionExpression:box#1": 6
-    },
-    "apps/web/test/probeSteps.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('ProbeZ: the mount under Position')[1]#1": 135
-    },
-    "apps/web/test/projects.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('the project store (IndexedDB through the storage module; in memory here)')[1]#1/ArrowFunctionExpression:it('re-encodes images (never storing the original), makes the first the cover, and refuses images over 10 MB')[1]#1": 17,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the project store (IndexedDB through the storage module; in memory here)')[1]#1": 115
-    },
-    "apps/web/test/settingsWrite.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('the apply sequencer')[1]#1": 81
-    },
-    "apps/web/test/shell.test.ts": {
-      "complexity $/ArrowFunctionExpression:describe('Phase 1 control allowlist')[1]#1/FunctionDeclaration:controls#1": 20,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('Phase 1 control allowlist')[1]#1": 145
-    },
-    "apps/web/test/tabStop.test.ts": {
-      "max-classes-per-file $file": 3,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('StopControls')[1]#1": 146,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip stop controls and observer panel')[1]#1": 95
-    },
-    "apps/web/test/workspace.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('machine strip status')[1]#1": 91
-    },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },
@@ -704,11 +631,6 @@
     },
     "tools/gates/src/build/worker.ts": {
       "max-params $/FunctionDeclaration:buildModule#1/ArrowFunctionExpression:code.replace()[1]#1": 5
-    },
-    "tools/gates/src/bundle/scan.ts": {
-      "complexity $/FunctionDeclaration:codeFindings#1": 17,
-      "complexity $/FunctionDeclaration:scanText#1": 24,
-      "complexity $/FunctionDeclaration:testkitAndSerialFindings#1": 27
     },
     "tools/gates/src/deploy/authProvision.ts": {
       "complexity $/FunctionDeclaration:provisionDatabase#1": 23

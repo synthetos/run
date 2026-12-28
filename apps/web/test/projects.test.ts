@@ -151,7 +151,17 @@ describe('the project store (IndexedDB through the storage module; in memory her
     expect(more.added).toEqual([]);
     expect(more.refused[0]).toContain('past 500 MB');
   });
+});
 
+function expectCover(saved: ReturnType<ProjectStore['find']>): void {
+  expect(saved?.images.map((i) => [i.size, i.width, i.height])).toEqual([
+    [1000, 2000, 1333],
+    [1000, 2000, 1333],
+  ]);
+  expect(saved?.cover).toBe(saved?.images[0]?.id);
+}
+
+describe('Project images and links', () => {
   it('re-encodes images (never storing the original), makes the first the cover, and refuses images over 10 MB', async () => {
     const seen: number[] = [];
     const { store, records } = harness((b) => {
@@ -164,11 +174,7 @@ describe('the project store (IndexedDB through the storage module; in memory her
     expect(r.refused[0]).toContain('images can be up to 10 MB');
     expect(seen).toEqual([4 * MB, 2 * MB]);
     const saved = store.find(p.id);
-    expect(saved?.images.map((i) => [i.size, i.width, i.height])).toEqual([
-      [1000, 2000, 1333],
-      [1000, 2000, 1333],
-    ]);
-    expect(saved?.cover).toBe(saved?.images[0]?.id);
+    expectCover(saved);
     const stored = (await records.get('blobs', saved?.images[0]?.id ?? '')) as Blob;
     expect(stored.type).toBe('image/webp');
     await store.setCover(p.id, saved?.images[1]?.id ?? '');
@@ -192,7 +198,9 @@ describe('the project store (IndexedDB through the storage module; in memory her
     await expect(store.addLink(p.id, 'Bad', 'data:text/html,x')).rejects.toThrow(/web addresses/);
     expect(store.find(p.id)?.links.map((l) => l.url)).toEqual(['https://example.com/drawing']);
   });
+});
 
+describe('Project metadata and concurrent updates', () => {
   it('records the machine, stock, material and tools used, by id and version', async () => {
     const { store } = harness();
     const p = await store.create('Setup');
@@ -242,4 +250,10 @@ describe('the description renders plain text with simple formatting, safely', ()
     expect(html).not.toContain('href="javascript');
     expect(html).toContain('[bad](javascript:alert(1))');
   });
+});
+
+it('classifies multi-dot project files by the final extension', () => {
+  expect(classify('part.NC.pdf')).toBe('other');
+  expect(classify('part.pdf.NC')).toBe('gcode');
+  expect(classify('plate.rev2.DXF')).toBe('drawing');
 });

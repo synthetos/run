@@ -367,3 +367,17 @@ it('accepts the exact chipload floor and 90 percent feed, and names the tool lim
   expect(r.findings[0]?.level).toBe('info');
   expect(checkSpindleRange(24001, 6000, 24000, 18000).reason.code).toBe('over-tool-max');
 });
+
+it('keeps original refusal indices and freezes bounded AI recommendations in input order', async () => {
+  const engine = scripted('ai', { plan: [null, REC, { ...REC, feed: 0 }, { ...REC, rpm: 100 }] });
+  const plan = await new GuardedEngine(engine).plan(context());
+  expect(plan.refused.map((r) => r.index)).toEqual([0, 2]);
+  const tagged = { ...REC, engine: 'scripted', preview: true, placeholder: true };
+  expect(plan.recommendations).toEqual([
+    { ...tagged, clampedBy: [] },
+    { ...tagged, rpm: 6000, clampedBy: ['spindle-min'] },
+  ]);
+  for (const value of [plan, plan.refused, plan.recommendations, ...plan.recommendations]) {
+    expect(Object.isFrozen(value)).toBe(true);
+  }
+});
