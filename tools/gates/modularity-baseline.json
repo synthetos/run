@@ -12,9 +12,6 @@
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 24,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
-    "apps/web/src/live/backup.ts": {
-      "complexity $/ClassDeclaration:SettingsBackup#1/FunctionExpression:run#1": 34
-    },
     "apps/web/src/live/firmwareHub.ts": {
       "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 192,
       "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 24
