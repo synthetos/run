@@ -138,3 +138,82 @@ describe('one question at a time', () => {
     expect(operationQuestion(99, {}, SEED_TOOLS)).toMatchObject({ scope: 'machines', key: 'tool-library', label: 'Add T99 to the tool library.' });
   });
 });
+
+describe('machine limits and optional advice inputs', () => {
+  it.each([
+    ['frame', 'Rigid', 'Choose the machine’s frame class.'],
+    ['spindle', 'unknown', 'Choose the spindle control type.'],
+    ['minRpm', '-1', 'Enter a valid spindle range and rated power.'],
+    ['maxRpm', '', 'Enter a valid spindle range and rated power.'],
+    ['powerKw', '0', 'Enter a valid spindle range and rated power.'],
+    ['xy', 'NaN', 'Enter maximum XY and Z feeds, or set them in the machine profile.'],
+    ['z', ' ', 'Enter maximum XY and Z feeds, or set them in the machine profile.'],
+  ])('reports an invalid %s of "%s"', (key, value, problem) => {
+    expect(advisorMachine(profile, { ...inputs, [key]: value })).toEqual({ machine: null, problem });
+  });
+
+  it.each(['', '=7000', 'a', 'a=Infinity', 'a=5999', 'a=6000, a =8000'])('rejects dial "%s"', (dial) => {
+    expect(advisorMachine(profile, { ...inputs, spindle: 'dial-router', dial }).problem)
+      .toBe('Enter the router’s dial table as setting=rpm pairs within its speed range.');
+  });
+
+  it('accepts inclusive endpoints and ignores empty dial entries', () => {
+    const fields = { ...inputs, spindle: 'dial-router', dial: ' A = 6000, ,b=24000', frame: 'rigid' };
+    expect(advisorMachine(profile, fields).machine?.spindle).toEqual({
+      kind: 'dial-router', minRpm: 6000, maxRpm: 24000, powerKw: 1.5, sControlled: false,
+      dial: [{ setting: 'A', rpm: 6000 }, { setting: 'b', rpm: 24000 }],
+    });
+    expect(advisorMachine(profile, { ...fields, minRpm: '0', dial: 'b=0' }).machine).toBeNull();
+  });
+
+  it.each(['belt', 'rack'] as const)('uses the %s drive and both motion inputs', (drive) => {
+    const fields = { ...inputs, spindle: 'pwm', frame: 'hobby', minRpm: inputs.maxRpm, accel: '12', junction: '0' };
+    expect(advisorMachine({ ...profile, drive, axes: { x: { maxFeed: 1 } } }, fields).machine).toEqual({
+      frameClass: 'hobby', maxFeed: { xy: 5000, z: 1000 }, drive: { x: drive, y: drive, z: drive },
+      spindle: { kind: 'pwm', minRpm: 24000, maxRpm: 24000, powerKw: 1.5, sControlled: true },
+      motion: { accel: 12, junctionDeviation: 0 },
+    });
+    const plain = advisorMachine(profile, { ...fields, junction: '-1' }).machine;
+    expect(plain).not.toHaveProperty('motion');
+    expect(plain).not.toHaveProperty('drive');
+  });
+
+  it.each([[0, 1], [Infinity, 1], [1, 0], [1, NaN]])('rejects profile feeds %s and %s', (x, z) => {
+    const axes = { x: { maxFeed: x }, y: { maxFeed: x }, z: { maxFeed: z } };
+    expect(advisorMachine({ ...profile, axes }, inputs).machine).toBeNull();
+  });
+});
+
+it.each([
+  ['kind', 'Pocket', 'Choose the operation type.'],
+  ['ap', '0', 'Enter depth of cut and stepover from the CAM setup.'],
+  ['ae', '', 'Enter depth of cut and stepover from the CAM setup.'],
+  ['coolant', 'water', 'Choose the coolant available for this operation.'],
+])('reports an invalid operation field %s', (field, value, problem) => {
+  const op = advisorFile(preview(gcode)).operations[0];
+  if (!op) throw new Error('operation missing');
+  const machine = advisorMachine(profile, inputs).machine;
+  expect(advisorRow(op, { ...cutting, [field]: value }, machine, stock, SEED_TOOLS, null, null).problem).toBe(problem);
+});
+
+it.each([
+  ['frame', 'HOBBY'], ['spindle', 'Vfd'], ['minRpm', '-1'], ['maxRpm', 'NaN'], ['powerKw', '0'],
+])('asks again for invalid %s', (key, value) => {
+  expect(machineQuestion(profile, { ...inputs, [key]: value })?.key).toBe(key);
+});
+
+it.each(['hobby', 'rigid'])('allows equal RPM limits and zero minimum on a %s machine', frame => {
+  const fields = { ...inputs, frame, spindle: 'pwm' };
+  expect(machineQuestion(profile, { ...fields, minRpm: '0' })).toBeNull();
+  expect(machineQuestion(profile, { ...fields, maxRpm: inputs.minRpm })).toBeNull();
+});
+
+it('asks about an empty dial before incomplete axis feeds', () => {
+  const fields = { ...inputs, spindle: 'dial-router', dial: ' ', xy: '', z: '' };
+  const x = { maxFeed: 10 };
+  const partial = { ...profile, axes: { x } };
+  expect(machineQuestion(partial, fields)?.key).toBe('dial');
+  const answered = { ...fields, dial: 'A=10000' };
+  expect(machineQuestion(partial, answered)?.key).toBe('xy');
+  expect(machineQuestion({ ...profile, axes: { x, y: x } }, answered)?.key).toBe('z');
+});

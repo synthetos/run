@@ -46,6 +46,27 @@ export function profileSemanticIssues(p: MachineProfileV2): SchemaError[] {
     add('/firmware/dialectId', `firmware dialect ${p.firmware.dialectId} does not belong to the bound ${p.boundDevice.family} board`);
   }
 
+  checkAxes(m, family, add);
+  checkHoming(m, add);
+
+  if ((m.spindle.kind === 'none') !== (m.spindle.drive === 'none')) {
+    add('/machine/spindle', 'spindle kind "none" and drive "none" go together');
+  }
+
+  // TinyG pauses nothing on host loss: only `drain` is honest (ROADMAP TB-04; PN capability spindlePauseOnHold).
+  if (family === 'tinyg' && m.hostLossPolicy !== 'drain') {
+    add('/machine/hostLossPolicy', 'TinyG supports only the "drain" host-loss policy');
+  }
+
+  if (p.settings.schemaKey !== null && p.firmware !== null && !p.settings.schemaKey.startsWith(`${p.firmware.dialectId}@`)) {
+    add('/settings/schemaKey', `the settings draft was made for ${p.settings.schemaKey}, not for ${p.firmware.dialectId}`);
+  }
+  return issues;
+}
+
+type AddIssue = (path: string, message: string) => void;
+
+function checkAxes(m: MachineProfileV2['machine'], family: ControllerFamily | null, add: AddIssue): void {
   const motorOwner = new Map<number, ProfileAxis>();
   for (const axis of PROFILE_AXES) {
     const def = m.axes[axis];
@@ -64,24 +85,12 @@ export function profileSemanticIssues(p: MachineProfileV2): SchemaError[] {
       if (!needed.includes(field) && present) add(`${at}/drive/${field}`, `a ${def.drive.kind} drive has no ${field}`);
     }
   }
+}
 
+function checkHoming(m: MachineProfileV2['machine'], add: AddIssue): void {
   for (const [i, axis] of m.homingOrder.entries()) {
     const def = m.axes[axis];
     if (def === undefined) add(`/machine/homingOrder/${i}`, `axis ${axis} is not defined`);
     else if (def.homeEnd === 'none') add(`/machine/homingOrder/${i}`, `axis ${axis} has no home switch end`);
   }
-
-  if ((m.spindle.kind === 'none') !== (m.spindle.drive === 'none')) {
-    add('/machine/spindle', 'spindle kind "none" and drive "none" go together');
-  }
-
-  // TinyG pauses nothing on host loss: only `drain` is honest (ROADMAP TB-04; PN capability spindlePauseOnHold).
-  if (family === 'tinyg' && m.hostLossPolicy !== 'drain') {
-    add('/machine/hostLossPolicy', 'TinyG supports only the "drain" host-loss policy');
-  }
-
-  if (p.settings.schemaKey !== null && p.firmware !== null && !p.settings.schemaKey.startsWith(`${p.firmware.dialectId}@`)) {
-    add('/settings/schemaKey', `the settings draft was made for ${p.settings.schemaKey}, not for ${p.firmware.dialectId}`);
-  }
-  return issues;
 }

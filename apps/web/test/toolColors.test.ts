@@ -79,3 +79,19 @@ describe('toolPalette', () => {
     for (const c of DARK_PALETTE.slice(1)) expect(ratio(c, [0.1, 0.11, 0.13])).toBeGreaterThanOrEqual(3);
   });
 });
+
+it.each([FEED, SEGMENT.ARC, SEGMENT.ARC | SEGMENT.UNCERTAIN])('the last change before a sent cut wins for kind %i', kind => {
+  const legend = toolLegend(changes([2, 3, 8], [1, 4, 2]), Uint32Array.of(4), segs([kind]), SEED_TOOLS, 3);
+  expect([...legend.lineSlots]).toEqual([1]);
+  expect(legend.entries).toEqual([{ number: 4, known: true, slot: 1, label: 'T4 · 90° V-bit' }]);
+});
+
+it('reserves the first colour on a rapid even when only the next tool cuts', () => {
+  const legend = toolLegend(changes([2], [4]), lines(2), segs([RAPID, FEED]), SEED_TOOLS, 1);
+  expect([...legend.lineSlots]).toEqual([1, 2]);
+  expect(legend.entries.map(entry => entry.slot)).toEqual([2]);
+});
+
+it('ignores changes beyond an empty tape', () => {
+  expect(toolLegend(changes([8], [1]), lines(0), segs([]), SEED_TOOLS)).toEqual({ entries: [], lineSlots: new Uint8Array() });
+});

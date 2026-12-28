@@ -370,3 +370,19 @@ describe('the store-only zip', () => {
     expect(zipName('a\\b.txt')).toBe('a/b.txt');
   });
 });
+
+it('reports the highest priority notice and preserves missing or zero readings', () => {
+  const read = (overlays: string[], fault?: object) => eventNotice({
+    base: 'CONNECTED_UNKNOWN', overlays, fault, live: { machineClass: 'panic', stat: 0 },
+    notices: { settingsDefaulted: { text: 'x' } },
+  } as never);
+  const both = ['ORPHANED_MOTION', 'FAULT'];
+  expect(read(both)?.event).toEqual({ code: 'FAULT unknown', message: 'The session stopped trusting the link.',
+    overlays: both, state: 'CONNECTED_UNKNOWN', stat: 0, line: null });
+  expect(read(both, { cause: 'writeFailed', detail: 'busy' })).toMatchObject({
+    title: 'Fault.', detail: 'Busy', event: { message: 'Writing to the port failed. (busy)' },
+  });
+  expect(read(both, { cause: 'resetLoop' })?.detail).toBe('The board kept resetting while it was being identified.');
+  expect(read(['ORPHANED_MOTION'])?.kind).toBe('orphaned-motion');
+  expect(read([])?.event.code).toBe('ALARM panic');
+});

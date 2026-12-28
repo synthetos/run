@@ -36,9 +36,13 @@ export interface BoardReading {
 }
 
 const numberMap = (v: unknown): v is Record<string, number> => isObject(v) && Object.values(v).every((x) => typeof x === 'number' && Number.isFinite(x));
+function validPlannerFields(v: Record<string, unknown>): boolean {
+  return (v['jd'] === undefined || numberMap(v['jd'])) && (v['spu'] === undefined || numberMap(v['spu'])) && (v['ja'] === undefined || typeof v['ja'] === 'number') && (v['ct'] === undefined || typeof v['ct'] === 'number');
+}
+
 const isReading = (v: unknown): v is BoardReading =>
   isObject(v) && typeof v['dialect'] === 'string' && (v['boardId'] === null || typeof v['boardId'] === 'string') && (v['unit'] === null || typeof v['unit'] === 'number') && numberMap(v['vm']) && numberMap(v['fr']) && numberMap(v['jm']) && typeof v['at'] === 'number' &&
-  (v['jd'] === undefined || numberMap(v['jd'])) && (v['spu'] === undefined || numberMap(v['spu'])) && (v['ja'] === undefined || typeof v['ja'] === 'number') && (v['ct'] === undefined || typeof v['ct'] === 'number');
+  validPlannerFields(v);
 
 /** The last board reading this browser saw, kept for when no board is connected ("Last read …"). */
 export const savedReading = stored<BoardReading | null>('analysis.board-reading.v1', null, (v): v is BoardReading | null => v === null || isReading(v));

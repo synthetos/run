@@ -165,27 +165,29 @@ async function firmware(request: Request, env: Env, pathname: string, deps: Firm
   return new Response(request.method === 'HEAD' ? null : result.bytes, { status: 200, headers: firmwareHeaders(result.bytes) });
 }
 
+function apiRoute(request: Request, env: Env, pathname: string, firmwareDeps?: FirmwareProxyDeps): Response | Promise<Response> {
+  const data = dataRoute(request, { pathname, env, releases: releasesFor(env, firmwareDeps) });
+  if (data !== null) return data;
+  if (pathname === '/api/identity') {
+    if (request.method === 'GET') return identity(request, env);
+    return json(405, { error: 'method_not_allowed' }, { allow: 'GET' });
+  }
+  if (pathname === '/api/session') {
+    if (request.method === 'GET') return session(request, env);
+    return json(405, { error: 'method_not_allowed' }, { allow: 'GET' });
+  }
+  if (pathname !== '/api/health') return notFound();
+  if (request.method === 'GET') return health(env);
+  if (request.method === 'HEAD') return withoutBody(health(env));
+  return json(405, { error: 'method_not_allowed' }, { allow: 'GET, HEAD' });
+}
+
 /** Routes one request. Exported for the tests; production goes through `fetch` below. */
 export async function route(request: Request, env: Env, firmwareDeps?: FirmwareProxyDeps, now: () => number = () => Math.floor(Date.now() / 1000)): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
   if (pathname === '/firmware' || pathname === '/firmware/') return new Response(null, { status: 302, headers: { location: '/update/', 'cache-control': 'no-store' } });
-  if (under(pathname, '/api')) {
-    const data = dataRoute(request, { pathname, env, releases: releasesFor(env, firmwareDeps) });
-    if (data !== null) return data;
-    if (pathname === '/api/identity') {
-      if (request.method === 'GET') return identity(request, env);
-      return json(405, { error: 'method_not_allowed' }, { allow: 'GET' });
-    }
-    if (pathname === '/api/session') {
-      if (request.method === 'GET') return session(request, env);
-      return json(405, { error: 'method_not_allowed' }, { allow: 'GET' });
-    }
-    if (pathname !== '/api/health') return notFound();
-    if (request.method === 'GET') return health(env);
-    if (request.method === 'HEAD') return withoutBody(health(env));
-    return json(405, { error: 'method_not_allowed' }, { allow: 'GET, HEAD' });
-  }
+  if (under(pathname, '/api')) return apiRoute(request, env, pathname, firmwareDeps);
   if (under(pathname, '/auth')) return authRoute(request, env, now());
   if (firmwareAssetPath(pathname) !== null) return firmware(request, env, pathname, { ...(firmwareDeps ?? liveFirmwareDeps(url.origin)), releases: releasesFor(env, firmwareDeps) });
   // Every other request (the Worker runs first for all of them: P1-00 on

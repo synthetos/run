@@ -54,6 +54,10 @@ export interface JobUi {
   readonly elapsedMs: number | null;
 }
 
+function elapsedTime(elapsed: number | null, running: boolean, view: LiveView | null): number | null {
+  return elapsed === null ? null : elapsed + (running && view !== null ? Math.max(0, view.now - view.receivedAt) : 0);
+}
+
 export function jobUi(view: LiveView | null): JobUi {
   const m = view?.message ?? null;
   const s = m === null || m.snapshot.base === 'NOT_CONNECTED' ? null : m.snapshot;
@@ -66,7 +70,7 @@ export function jobUi(view: LiveView | null): JobUi {
     job,
     active: job !== null && ACTIVE_JOB_PHASES.has(job.phase),
     snapshot: s,
-    elapsedMs: elapsed === null ? null : elapsed + (running && view !== null ? Math.max(0, view.now - view.receivedAt) : 0),
+    elapsedMs: elapsedTime(elapsed, running, view),
   };
 }
 
@@ -259,11 +263,15 @@ function shares(from: FeedSummary | null, to: FeedSummary): readonly FeedShare[]
 
 const pct = (f: number): string => `${Math.round(f * 100)}%`;
 
+function currentMove(fl: NonNullable<JobSnapshot['feedLimit']>): FeedReport['move'] {
+  return fl.move === null || fl.move.k !== 1 ? null : { pct: fl.move.p, causes: FEED_MOVE_CAUSES.filter(([bit]) => (fl.move?.m ?? 0) & bit).map(([, w]) => w).join(', ') };
+}
+
 export function feedReport(fl: JobSnapshot['feedLimit']): FeedReport | null {
   if (fl === null || fl === undefined) return null;
   const last = fl.last;
   const diagnosis = feedDiagnosis(fl) ?? (fl.gaps != null && (fl.gaps.g[1] ?? 0) > 0 ? "Run didn't send lines fast enough" : null);
-  const move = fl.move === null || fl.move.k !== 1 ? null : { pct: fl.move.p, causes: FEED_MOVE_CAUSES.filter(([bit]) => (fl.move?.m ?? 0) & bit).map(([, w]) => w).join(', ') };
+  const move = currentMove(fl);
   if (last === null) return { diagnosis, cuttingS: 0, cuttingMm: 0, job: [], recent: null, move, notes: [], short: fl.short, unsupported: fl.unsupported };
   const job = shares(null, last);
   const of = (i: number): number => (last.ct > 0 ? (last.c[i] ?? 0) / last.ct : 0);

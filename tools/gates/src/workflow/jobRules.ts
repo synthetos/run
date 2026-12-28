@@ -75,7 +75,7 @@ export function checkTestJobs(lines: readonly Line[], jobs: readonly Job[], add:
   checkVerify(jobs, add);
   const e2e = jobs.find((j) => j.name === 'e2e');
   if (e2e !== undefined) checkE2E(e2e, add);
-  checkSerialJobs(jobs, add);
+  checkSerialJobs(lines, jobs, add);
 }
 
 function checkE2E(e2e: Job, add: AddFinding): void {

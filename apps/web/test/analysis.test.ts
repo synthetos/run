@@ -14,7 +14,8 @@ import { MAX_HEADINGS, operationHeadings } from '../src/gcode-worker/headings.ts
 import { lineSpans } from '../src/gcode-worker/lines.ts';
 import { analyseBytes, type PreviewResult } from '../src/gcode-worker/pipeline.ts';
 import type { FromGcodeWorker, ToGcodeWorker } from '../src/gcode-worker/protocol.ts';
-import { axisSettings, boardReading, lastReadLabel, motionInputs, type BoardReading } from '../src/workspace/analysisInputs.ts';
+import { storedBinding } from '../src/workspace/storage.ts';
+import { savedReading, axisSettings, boardReading, lastReadLabel, motionInputs, type BoardReading } from '../src/workspace/analysisInputs.ts';
 import { motionView } from '../src/workspace/analysisState.ts';
 import { camTip, fixesFor } from '../src/workspace/views/analyze/findings.ts';
 import { analysisNotes } from '../src/workspace/views/analyze/analysisNotes.ts';
@@ -290,5 +291,31 @@ describe('performance', () => {
 it('a rapid-only program has no dense cutting regions in either preview mode', () => {
   for (const mode of ['lite', 'full'] as const) {
     expect(preview('G21 G90\nG0 X1\nG0 X2\nM30\n', mode).analysis.density.regions).toEqual([]);
+  }
+});
+
+it('accepts legacy readings and rejects invalid fields without replacing the last reading', () => {
+  const binding = storedBinding('analysis.board-reading.v1');
+  if (!binding) throw Error('missing reading store');
+  const before = savedReading.value.value;
+  const legacy = { dialect: 'tinyg-en', boardId: null, unit: null, vm: {}, fr: {}, jm: {}, at: 0 };
+  const full = { ...legacy, boardId: 'test', unit: 1, jd: { x: 1 }, spu: { y: 2 }, ja: 3, ct: 4 };
+  try {
+    for (const reading of [legacy, full]) {
+      binding.show(reading);
+      expect(savedReading.value.value).toBe(reading);
+    }
+    for (const key of Object.keys(full)) {
+      binding.show({ ...full, [key]: false });
+      expect(savedReading.value.value, key).toBe(full);
+    }
+    for (const key of ['vm', 'fr', 'jm', 'jd', 'spu']) {
+      binding.show({ ...full, [key]: { x: Infinity } });
+      expect(savedReading.value.value, key).toBe(full);
+    }
+    binding.show(null);
+    expect(savedReading.value.value).toBeNull();
+  } finally {
+    binding.show(before);
   }
 });

@@ -4,27 +4,10 @@
     "apps/web/src/cloud/live.ts": {
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
-    "apps/web/src/console/translate.ts": {
-      "complexity $/FunctionDeclaration:fromJson#1": 18,
-      "complexity $/FunctionDeclaration:translate#1": 23
-    },
-    "apps/web/src/console/words.ts": {
-      "complexity $/FunctionDeclaration:valueWords#1": 16
-    },
-    "apps/web/src/firmware/updateOffer.ts": {
-      "complexity $/FunctionDeclaration:updateOffer#1": 33
-    },
     "apps/web/src/firmware/updater.ts": {
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 32,
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 24,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
-    },
-    "apps/web/src/gcode-worker/camTools.ts": {
-      "complexity $/FunctionDeclaration:fileToolsFromLines#1": 21,
-      "complexity $/FunctionDeclaration:toolOfComment#1": 36
-    },
-    "apps/web/src/live/backup.ts": {
-      "complexity $/ClassDeclaration:SettingsBackup#1/FunctionExpression:run#1": 34
     },
     "apps/web/src/live/firmwareHub.ts": {
       "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 192,
@@ -49,17 +32,9 @@
       "complexity $/FunctionDeclaration:motion#1": 24
     },
     "apps/web/src/preview/carveTools.ts": {
-      "complexity $/FunctionDeclaration:carvePlan#1": 18,
       "max-params $/FunctionDeclaration:carvePlan#1": 5
     },
-    "apps/web/src/preview/previewNotes.ts": {
-      "complexity $/FunctionDeclaration:previewNotes#1": 18
-    },
-    "apps/web/src/preview/sceneModel.ts": {
-      "complexity $/FunctionDeclaration:jobScene#1": 20
-    },
     "apps/web/src/preview/toolSlots.ts": {
-      "complexity $/FunctionDeclaration:toolLegend#1": 25,
       "max-params $/FunctionDeclaration:toolLegend#1": 5
     },
     "apps/web/src/preview/useActiveTool.ts": {
@@ -70,12 +45,6 @@
     },
     "apps/web/src/projects/useInJob.ts": {
       "max-params $/FunctionDeclaration:applyImport#1": 5
-    },
-    "apps/web/src/report/collect.ts": {
-      "complexity $/FunctionDeclaration:boardText#1": 17
-    },
-    "apps/web/src/report/notice.ts": {
-      "complexity $/FunctionDeclaration:eventNotice#1": 19
     },
     "apps/web/src/security/tt.ts": {
       "complexity $/FunctionDeclaration:checkSvgAllowlist#1": 33,
@@ -93,83 +62,21 @@
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
-    "apps/web/src/wiring/editorState.ts": {
-      "complexity $/FunctionDeclaration:createReducer#1/ArrowFunctionExpression:return#1": 17
-    },
     "apps/web/src/wiring/export.ts": {
       "max-params $/FunctionDeclaration:downloadSvgExport#1": 6
     },
-    "apps/web/src/workspace/FirmwareOffer.ts": {
-      "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
-    },
     "apps/web/src/workspace/advisorModel.ts": {
-      "complexity $/FunctionDeclaration:advisorMachine#1": 38,
-      "complexity $/FunctionDeclaration:advisorRow#1": 21,
       "max-params $/FunctionDeclaration:advisorRow#1": 7
-    },
-    "apps/web/src/workspace/analysisInputs.ts": {
-      "complexity $/ArrowFunctionExpression:isReading#1": 18
-    },
-    "apps/web/src/workspace/boardFacts.ts": {
-      "complexity $/FunctionDeclaration:v8Pins#1": 25
     },
     "apps/web/src/workspace/cloud/syncQueue.ts": {
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
     },
-    "apps/web/src/workspace/controlBlock.ts": {
-      "complexity $/FunctionDeclaration:controlBlock#1": 27
-    },
-    "apps/web/src/workspace/cuttingQuestions.ts": {
-      "complexity $/FunctionDeclaration:machineQuestion#1": 23
-    },
-    "apps/web/src/workspace/fileZero.ts": {
-      "complexity $/FunctionDeclaration:guessFileZero#1": 23
-    },
-    "apps/web/src/workspace/jobUi.ts": {
-      "complexity $/FunctionDeclaration:feedReport#1": 16,
-      "complexity $/FunctionDeclaration:jobUi#1": 16
-    },
-    "apps/web/src/workspace/motion.ts": {
-      "complexity $/FunctionDeclaration:homingView#1": 19,
-      "complexity $/FunctionDeclaration:motionUi#1": 20,
-      "complexity $/FunctionDeclaration:why#1": 35
-    },
-    "apps/web/src/workspace/notes/notes.ts": {
-      "complexity $/FunctionDeclaration:sameNote#1": 16
-    },
-    "apps/web/src/workspace/probe/probeCopy.ts": {
-      "complexity $/FunctionDeclaration:outcomeCopy#1": 17
-    },
-    "apps/web/src/workspace/resumeAction.ts": {
-      "complexity $/FunctionDeclaration:resumeAction#1": 18
-    },
-    "apps/web/src/workspace/run/readyModel.ts": {
-      "complexity $/FunctionDeclaration:readyModel#1": 24
-    },
     "apps/web/src/workspace/samples.ts": {
       "max-params $/FunctionDeclaration:mountingPlate#1/ArrowFunctionExpression:edge#1": 5
     },
-    "apps/web/src/workspace/settings/pending.ts": {
-      "complexity $/FunctionDeclaration:settingsWriteBlocked#1": 19
-    },
     "apps/web/src/workspace/tools/catalog.ts": {
       "max-params $/FunctionDeclaration:matchesCatalog#1": 5
-    },
-    "apps/web/src/workspace/tools/cuttingData.ts": {
-      "complexity $/FunctionDeclaration:readCuttingDraft#1": 16
-    },
-    "apps/web/src/workspace/unknownModal.ts": {
-      "complexity $/FunctionDeclaration:UnknownModal#1": 18
-    },
-    "apps/web/src/workspace/views/analyze/speedFix.ts": {
-      "complexity $/FunctionDeclaration:speedFix#1": 22
-    },
-    "apps/web/src/workspace/views/firmwareBoard.ts": {
-      "complexity $/FunctionDeclaration:shownBoard#1": 16
-    },
-    "apps/web/src/workspace/views/tools/ToolModal.ts": {
-      "complexity $/FunctionDeclaration:ToolModal#1": 23
     },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
@@ -407,9 +314,6 @@
       "complexity $/FunctionDeclaration:classifyLine#1": 21,
       "complexity $/FunctionDeclaration:classifyResponse#1": 16
     },
-    "packages/protocol/src/probe.ts": {
-      "complexity $/FunctionDeclaration:buildProbeResult#1": 27
-    },
     "packages/protocol/test/capability.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('T-S55: classifier fixtures')[1]#1": 101,
       "max-lines-per-function $/ArrowFunctionExpression:describe('properties')[1]#1": 91,
@@ -531,16 +435,11 @@
       "max-lines $file": 707
     },
     "packages/schema/src/jsonSchema.ts": {
-      "complexity $/FunctionDeclaration:check#1": 29,
       "max-params $/FunctionDeclaration:check#1": 5,
       "max-params $/FunctionDeclaration:checkArray#1": 5,
       "max-params $/FunctionDeclaration:checkObject#1": 5
     },
-    "packages/schema/src/profile/semantics.ts": {
-      "complexity $/FunctionDeclaration:profileSemanticIssues#1": 28
-    },
     "packages/schema/src/settingsWrite.ts": {
-      "complexity $/FunctionDeclaration:categoryOf#1": 31,
       "complexity $/FunctionDeclaration:changeRisk#1": 17,
       "complexity $/FunctionDeclaration:restoreChanges#1": 20
     },
@@ -548,7 +447,6 @@
       "complexity $/FunctionDeclaration:confirmSoftLimits#1": 19
     },
     "packages/schema/src/validate.ts": {
-      "complexity $/FunctionDeclaration:checkCrossKey#1": 32,
       "complexity $/FunctionDeclaration:checkKey#1": 22
     },
     "packages/schema/test/allowlists.test.ts": {
@@ -598,23 +496,14 @@
     "packages/testkit/src/firmware/edgeNext.ts": {
       "max-params $/FunctionDeclaration:arcPath#1": 5
     },
-    "tools/backups/api.mjs": {
-      "complexity $/FunctionDeclaration:databaseId#1": 22
-    },
     "tools/backups/backup.mjs": {
       "max-params $/FunctionDeclaration:restoreCheck#1": 5
     },
     "tools/backups/provision-worker.mjs": {
       "max-params $/FunctionDeclaration:provisionWorker#1": 5
     },
-    "tools/backups/worker-config.mjs": {
-      "complexity $/FunctionDeclaration:workerConfig#1": 16
-    },
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
-    },
-    "tools/gates/src/artifact/diff.ts": {
-      "complexity $/FunctionDeclaration:compareArtifacts#1": 24
     },
     "tools/gates/src/bindings/check.ts": {
       "complexity $/FunctionDeclaration:checkWranglerFile#1": 20
@@ -666,9 +555,6 @@
     "tools/gates/src/review/reviewRecord.ts": {
       "complexity $/FunctionDeclaration:checkBinding#1": 18
     },
-    "tools/gates/src/schema/render.ts": {
-      "complexity $/FunctionDeclaration:parseVendoredTable#1": 35
-    },
     "tools/gates/test/acceptance.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the remaining P0-02 rules')[1]#1": 154
     },
@@ -714,9 +600,6 @@
     "workers/backup/src/scheduled.ts": {
       "max-params $/FunctionDeclaration:backupScheduled#1": 7
     },
-    "workers/backup/src/sql.ts": {
-      "complexity $/FunctionDeclaration:splitSql#1": 26
-    },
     "workers/run-data/src/index.ts": {
       "max-params $/ClassDeclaration:AppEntrypoint#1/FunctionExpression:put#1": 5
     },
@@ -725,9 +608,6 @@
     },
     "workers/run/src/authCallback.ts": {
       "max-params $/FunctionDeclaration:acceptable#1": 5
-    },
-    "workers/run/src/routes.ts": {
-      "complexity $/FunctionDeclaration:route#1": 22
     }
   }
 }

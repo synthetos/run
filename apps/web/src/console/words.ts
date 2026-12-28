@@ -135,8 +135,7 @@ function valueWords(key: string, value: unknown, dialect: string | null): string
   }
   const state = stateWords(key);
   if (state !== null && typeof value === 'number') {
-    const named = state.values?.[value];
-    return named === undefined ? (Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)))) : named;
+    return stateValue(value, state.values?.[value]);
   }
   if (typeof value === 'number' || typeof value === 'string') return plainValue(key, value as SettingValue, dialect) ?? String(value);
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
@@ -158,4 +157,9 @@ export function replyRows(token: string, value: unknown, dialect: string | null)
   }
   const label = stateWords(token)?.label ?? settingMeta(token, dialect).label;
   return [{ key: token, label: label === token ? '' : label, value: valueWords(token, value, dialect) }];
+}
+
+function stateValue(value: number, named: string | undefined): string {
+  if (named !== undefined) return named;
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)));
 }

@@ -1,3 +1,4 @@
+import { withBounds } from './layoutEvidence.ts';
 import { delayedLogout } from './logoutFixture.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
@@ -170,7 +171,7 @@ for (const which of ['banner', 'ConfirmCard', 'tool editor']) {
     await expect.poll(edge).toBeGreaterThan(original);
     for (const action of ['Pause', 'Stop job']) {
       await expect(overlay).toBeVisible();
-      await expect.poll(async () => Math.abs((await overlay.boundingBox())!.y - await edge())).toBeLessThanOrEqual(0.5);
+      await expect.poll(async () => Math.abs((await overlay.boundingBox())!.y - await edge())).toBeLessThanOrEqual(0.5).catch(withBounds(overlay, strip));
       const button = strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]');
       const from = (await writes(worker)).length;
       await button.click({ timeout: 3000 });

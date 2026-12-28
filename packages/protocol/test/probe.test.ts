@@ -216,3 +216,14 @@ describe('buildProbeResult', () => {
     expect(out.ok && out.result).toMatchObject({ footerRev: 3, fb: 449.01, spph: 'unrecognized', conflicts: [] });
   });
 });
+
+it('keeps transaction conflicts ahead of identity errors and reports the first missing reply', () => {
+  const answers = new Map(EN_450().answers);
+  answers.set('fb', toResponse('{"r":{"fb":"bad"},"tid":7,"f":[3,0,11]}'));
+  answers.set('hv', toResponse('{"r":{"hv":8},"tid":8,"f":[3,0,11]}'));
+  const out = buildProbeResult({ answers });
+  expect(out.ok && out.result.conflicts).toEqual(['fb: unexpected tid', 'hv: unexpected tid', 'fb: unexpected type']);
+  answers.delete('fb');
+  answers.delete('hv');
+  expect(buildProbeResult({ answers })).toEqual({ ok: false, reason: 'missing-answer', key: 'fb' });
+});

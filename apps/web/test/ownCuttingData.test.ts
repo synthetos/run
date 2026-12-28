@@ -58,3 +58,15 @@ describe('own cutting data', () => {
     expect(renderToString(h(ToolCuttingTab, { tool, unit: 'mm', set: () => undefined }))).toContain('Add a row');
   });
 });
+
+it('allows equal chiploads and 500 characters but keeps all local errors on an invalid row', () => {
+  const good = { ...ownCuttingRow(sourced), fzMax: sourced.fz, note: 'a'.repeat(500) };
+  expect(readCuttingDraft(cuttingDraft(good, 'mm'), tool)).toEqual({ row: good, errors: {} });
+  const bad = { ...good, materialRef: { id: ' ', version: 1 }, fzMax: 0.01, note: good.note + 'a', vc: 0 };
+  expect(readCuttingDraft(cuttingDraft(bad, 'mm'), tool).errors).toMatchObject({
+    material: 'Choose a material.',
+    vc: 'Enter a positive, finite number.',
+    fzMax: 'The upper chipload must be at least the lower chipload.',
+    note: 'Use at most 500 characters.',
+  });
+});

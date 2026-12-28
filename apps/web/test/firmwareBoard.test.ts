@@ -86,3 +86,15 @@ it('offers Start firmware only for an unmarked bootloader, with Update as a sepa
     expect(html).toContain('Update firmware');
   }
 });
+
+it('uses a partial live identity only while connected and formats the supplied fields', () => {
+  const live = { id: 'live', hv: 0, fb: 'unknown' };
+  expect(shownBoard(true, live, null, (s) => '[' + s + ']')).toEqual({
+    kind: 'live', heading: 'Firmware not read', detail: 'Hardware version [0] · board [live]',
+    fb: null, hv: 0, id: 'live',
+  });
+  expect(shownBoard(false, live, null, same)).toEqual({
+    kind: 'none', heading: 'Firmware not read', detail: 'Connect a board to read its firmware version.',
+    fb: null, hv: null, id: null,
+  });
+});

@@ -1,3 +1,7 @@
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { FirmwareOffer } from '../src/workspace/FirmwareOffer.ts';
+import type { WorkspaceModel } from '../src/workspace/model.ts';
 /**
  * "Firmware update available" (owner, 2026-11-09): only a newer supported release for this board's hardware, never
  * while anything moves or over the Run step with a job loaded; "Don't show again" per board and version.
@@ -158,4 +162,41 @@ it('does not recommend unavailable or unsupported GitHub releases for machine co
   expect(updateOffer(input({ releases }))?.release.fb).toBe(450.05);
   expect(updateOffer(input({ releases, snapshot: unapproved() }))?.release.fb).toBe(450.05);
   expect(fbText(451)).toBe('451.00');
+});
+
+describe('available offer boundaries', () => {
+  it.each([
+    ['blank ID', { identity: { id: '', hv: 8, fb: 450.02 } }],
+    ['unknown hardware', { identity: { id: 'B', hv: 'unknown', fb: 450.02 } }],
+    ['nonfinite build', { identity: { id: 'B', hv: 8, fb: Infinity } }],
+    ['mixed case dialect', { classification: { dialectId: 'TinyG-en', mode: 'full' } }],
+    ['flow control on an approved build', { classification: { dialectId: 'tinyg-en', mode: 'full', reason: 'flowControl' } }],
+    ['read-only mode without an overlay', { classification: { dialectId: 'tinyg-en', mode: 'readOnly', reason: 'conflict' } }],
+    ['read-only overlay alone', { overlays: ['READ_ONLY'] }],
+    ['unrecognised job phase', { job: { phase: 'unknown' } }],
+  ])('withholds a newer release for %s', (_name, change) => {
+    expect(updateOffer(input({ snapshot: snap(change) }))).toBeNull();
+  });
+
+  it.each(['failed', 'blocked', 'stopped'])('offers again after a %s job on the empty Run step', (phase) => {
+    const snapshot = snap({ base: 'IDLE_HOMED', job: { phase } });
+    expect(updateOffer(input({ snapshot, onRunStep: true }))?.kind).toBe('available');
+  });
+});
+
+function offerMarkup(snapshot: Snap | null, flashing = false): string {
+  const message = { flasher: true, snapshot, flash: flashing ? { phase: 'writing' } : null };
+  const model = { live: { value: { message, firmware: { releases: { ok: true, list: LIST } } } } } as unknown as WorkspaceModel;
+  return renderToString(h(FirmwareOffer, { model, role: null, live: true }));
+}
+
+it('renders no offer for missing, busy or current boards', () => {
+  expect(offerMarkup(null)).toBe('');
+  expect(offerMarkup(snap(), true)).toBe('');
+  expect(offerMarkup(snap({ identity: { id: 'B-1', hv: 8, fb: 450.06 } }))).toBe('');
+});
+
+it('renders the available and required updates with their respective actions', () => {
+  expect(offerMarkup(snap())).toBe('<div class="dialog-wrap confirm-modal" role="presentation"><div class="dialog motion-confirm firmware-offer" role="alertdialog" aria-modal="true" aria-labelledby="firmware-offer-title" data-region="firmware-offer"><h2 id="firmware-offer-title" class="firmware-offer-title">Firmware update available</h2><p data-firmware-offer="text">This board runs 450.02. 450.06 is released.</p><div class="motion-confirm-actions"><button type="button" class="small quiet-link" data-action="firmware-offer-never">Don’t show again for this version</button><button type="button" class="small" data-action="firmware-offer-later">Not now</button><button type="button" class="small primary" data-action="firmware-offer-go">Go to update</button></div></div></div>');
+  expect(offerMarkup(unapproved())).toBe('<div class="dialog-wrap confirm-modal" role="presentation"><div class="dialog motion-confirm firmware-offer" role="alertdialog" aria-modal="true" aria-labelledby="firmware-offer-title" data-region="firmware-offer"><h2 id="firmware-offer-title" class="firmware-offer-title">Firmware update needed</h2><p data-firmware-offer="text">Run can\'t control firmware 440.20. Install 450.06, the newest release Run supports.</p><div class="motion-confirm-actions"><button type="button" class="small" data-action="firmware-offer-later">Not now</button><button type="button" class="small primary" data-action="firmware-offer-go">Go to update</button></div></div></div>');
 });
