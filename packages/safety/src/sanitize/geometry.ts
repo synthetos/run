@@ -41,37 +41,17 @@
  * start on the real board is refused as ambiguous, never given the short path.
  */
 import type { Axis, MotionModel } from './types.ts';
+import { complete } from './stages.ts';
+import { MAX_SEGMENTS, MIN_SEGMENT_MM, splitTiming, type MoveTiming, type Segment, type SplitResult } from './split-timing.ts';
+import { decimalsIn, formatNumber, roundTo } from './duration.ts';
+
+export { type Segment, type SplitResult, SPLIT_BUDGET, MAX_SEGMENTS, MIN_SEGMENT_MM } from './split-timing.ts';
+export { formatNumber, moveSeconds, roundTo, noVelocityMessage, type DurationResult } from './duration.ts';
 
 /** Endpoint rounding (SAFETY §4.7 step 6a): 0.0001 mm, 0.00001 in, and 0.0001° for rotary axes. */
 export const DECIMALS = Object.freeze({ mm: 4, in: 5, rotary: 4 });
 
-/** Most sub-segments one line may become. Beyond this the move is a preflight block. */
-export const MAX_SEGMENTS = 10_000;
-
-/**
- * Shortest sub-segment (mm, chord in the arc plane for arcs). Far above the
- * rounding step, so a sub-arc can never round to coincident endpoints, which
- * EN would run as a full circle (@cite EN plan_arc.c:343-350).
- */
-export const MIN_SEGMENT_MM = 0.01;
-
-/** How far a sub-arc's end radius may differ from its start radius after rounding (mm). */
-export const ARC_CONTINUITY_MM = 0.001;
-
-/** How far a sub-arc's travel, as the firmware will compute it, may differ from the intended travel (radians). */
-export const ARC_TRAVEL_TOLERANCE_RAD = 1e-3;
-
 export const ROTARY: ReadonlySet<Axis> = new Set<Axis>(['A', 'B', 'C']);
-
-import { complete } from './stages.ts';
-import { decimalsIn, formatNumber, moveSeconds, roundTo } from './duration.ts';
-export { formatNumber, moveSeconds, roundTo, noVelocityMessage, type DurationResult } from './duration.ts';
-
-interface MoveTiming {
-  feedMmPerMin: number | null;
-  totalSeconds: number;
-  motion: MotionModel;
-}
 
 // ---------------------------------------------------------------------------
 // Straight moves
@@ -91,16 +71,6 @@ export interface LinearAxis {
   /** Physical mm of travel per model unit (see `travelBoundMm`); null when unknown. */
   readonly mmPerUnit: number | null;
   readonly decimals: number;
-}
-
-export interface Segment {
-  /** Axis (and, for arcs, offset) words of this sub-segment, e.g. `X10.5`. */
-  readonly words: readonly string[];
-  /** Firmware planner length (mm and degrees mixed); for the time estimate only. */
-  readonly plannerLength: number;
-  /** True upper bound on physical travel, mm, or null when it cannot be bounded. */
-  readonly boundMm: number | null;
-  readonly seconds: number;
 }
 
 /** One axis's share of a move, for `travelBoundMm`. */
@@ -133,42 +103,13 @@ export function travelBoundMm(parts: readonly TravelPart[]): number | null {
   return Math.hypot(...linear) + rotary;
 }
 
-export type SplitResult =
-  | { readonly kind: 'ok'; readonly segments: readonly Segment[] }
-  | { readonly kind: 'impossible'; readonly detail: string };
-
-
-/**
- * Sub-segments are sized against this fraction of the ceiling, so a line the
- * sanitiser wrote is never re-split when its own output is sanitised again
- * (T-S1 idempotence) however the floating-point arithmetic rounds.
- */
-export const SPLIT_BUDGET = 0.999;
-
-/**
- * Splits a straight move into the fewest sub-segments whose modelled
- * duration, recomputed from the rounded endpoints actually written, stays
- * within the ceiling. Straight moves are divided exactly; an incremental
- * move's sub-deltas are differences of rounded cumulative positions, so they
- * add up to the original delta (SAFETY §4.7 step 6a).
- */
-export function splitLinear(
-  axes: readonly LinearAxis[],
-  absolute: boolean,
-  feedMmPerMin: number | null,
-  totalSeconds: number,
-  motion: MotionModel,
-): SplitResult {
-  return complete(linearSteps(axes, absolute, { feedMmPerMin, totalSeconds, motion }));
-}
-
 export function* linearSteps(
-  axes: readonly LinearAxis[], absolute: boolean, { feedMmPerMin, totalSeconds, motion }: MoveTiming,
+  axes: readonly LinearAxis[], absolute: boolean, timing: MoveTiming,
 ): Generator<void, SplitResult> {
   const moving = axes.filter((a) => a.delta !== 0).map((a) => a.axis);
-  const budget = motion.ceilingSeconds * SPLIT_BUDGET;
+  const { budget, minimum, duration } = splitTiming(timing, moving);
   const totalMm = Math.hypot(...axes.map((a) => a.delta * a.scale));
-  let n = Math.max(2, Math.ceil(totalSeconds / budget));
+  let n = Math.max(2, minimum);
   for (; n <= MAX_SEGMENTS; n++) {
     if (totalMm / n < MIN_SEGMENT_MM) break;
     const segments: Segment[] = [];
@@ -190,7 +131,7 @@ export function* linearSteps(
       const step = axes.map((a, i) => ((position[i] as number) - (previous[i] as number)) * a.scale);
       const plannerLength = Math.hypot(...step);
       const boundMm = travelBoundMm(axes.map((a, i) => ({ axis: a.axis, delta: step[i] as number, mmPerUnit: a.mmPerUnit })));
-      const d = moveSeconds(moving, plannerLength, feedMmPerMin, motion);
+      const d = duration(plannerLength);
       /* c8 ignore next -- the caller has already modelled the whole move, so every moving axis has a velocity */
       if (d.kind !== 'ok') return { kind: 'impossible', detail: `no velocity for axis ${d.axis}` };
       if (d.seconds > budget) {
@@ -204,10 +145,22 @@ export function* linearSteps(
   }
   return { kind: 'impossible', detail: 'the move would need sub-segments shorter than the split tolerance allows' };
 }
-
-// ---------------------------------------------------------------------------
-// Arcs
-// ---------------------------------------------------------------------------
+/**
+ * Splits a straight move into the fewest sub-segments whose modelled
+ * duration, recomputed from the rounded endpoints actually written, stays
+ * within the ceiling. Straight moves are divided exactly; an incremental
+ * move's sub-deltas are differences of rounded cumulative positions, so they
+ * add up to the original delta (SAFETY §4.7 step 6a).
+ */
+export function splitLinear(
+  axes: readonly LinearAxis[],
+  absolute: boolean,
+  feedMmPerMin: number | null,
+  totalSeconds: number,
+  motion: MotionModel,
+): SplitResult {
+  return complete(linearSteps(axes, absolute, { feedMmPerMin, totalSeconds, motion }));
+}
 
 /** Plane axes in EN order (axis 0, axis 1, linear) and their offset letters. */
 export const PLANES = Object.freeze({
@@ -489,6 +442,12 @@ export function modelArc(input: ArcInput): ArcModelResult {
   return { kind: 'ok', arc: { radius, c0, c1, theta, travel, lengthMm, pathMagnitudeMm } };
 }
 
+/** How far a sub-arc's end radius may differ from its start radius after rounding (mm). */
+export const ARC_CONTINUITY_MM = 0.001;
+
+/** How far a sub-arc's travel, as the firmware will compute it, may differ from the intended travel (radians). */
+export const ARC_TRAVEL_TOLERANCE_RAD = 1e-3;
+
 /** How an arc's sub-segments are written. */
 export interface ArcWriting {
   readonly plane: Plane;
@@ -512,40 +471,15 @@ export interface ArcWriting {
   readonly linearMoves: boolean;
 }
 
-/**
- * Splits an arc into sub-arcs of at most a quarter turn each, with
- * recomputed I/J/K (an R-format arc is re-expressed as I/J/K), endpoints
- * rounded to the step in `DECIMALS`, and continuity re-checked: each
- * sub-arc's start and end radius must agree, and the travel the firmware
- * will compute from the written numbers, with the dialect's float32
- * coincidence rule (`arcTravel`), must equal the intended travel
- * (SAFETY §4.7 step 6a).
- *
- * The start is read only where it is written: on both plane axes of an
- * absolute move (and the linear axis when it moves), and for G90.1 centres.
- * The caller has refused the arc when such a start is unknown; it is never
- * assumed (finding P0-10#2).
- */
-export function splitArc(
-  arc: ArcModel,
-  input: ArcInput,
-  writing: ArcWriting,
-  feedMmPerMin: number,
-  totalSeconds: number,
-  motion: MotionModel,
-): SplitResult {
-  return complete(arcSteps(arc, input, writing, { feedMmPerMin, totalSeconds, motion }));
-}
-
 export function* arcSteps(
-  arc: ArcModel, input: ArcInput, writing: ArcWriting, { feedMmPerMin, totalSeconds, motion }: MoveTiming,
+  arc: ArcModel, input: ArcInput, writing: ArcWriting, timing: MoveTiming,
 ): Generator<void, SplitResult> {
   const p = PLANES[writing.plane];
   const moving: Axis[] = [p.a0, p.a1];
   if (input.dLin !== 0) moving.push(p.lin);
   const s = writing.scale;
   const dec = writing.decimals;
-  const budget = motion.ceilingSeconds * SPLIT_BUDGET;
+  const { budget, minimum, duration } = splitTiming(timing, moving);
   const lastPlaces = Math.max(dec, decimalsIn(writing.written.a0), decimalsIn(writing.written.a1), decimalsIn(writing.written.lin));
   const required = (v: number | null): number => {
     /* c8 ignore next -- the caller blocks an arc whose written start is unknown (finding P0-10#2) */
@@ -561,7 +495,7 @@ export function* arcSteps(
   const baseLin = writing.absolute && writing.linearMoves ? required(writing.startLin) : 0;
   const centre0 = base0 + arc.c0 / s;
   const centre1 = base1 + arc.c1 / s;
-  let n = Math.max(2, Math.ceil(totalSeconds / budget), Math.ceil(Math.abs(arc.travel) / (Math.PI / 2)));
+  let n = Math.max(2, minimum, Math.ceil(Math.abs(arc.travel) / (Math.PI / 2)));
   for (; n <= MAX_SEGMENTS; n++) {
     const chord = 2 * arc.radius * Math.sin(Math.abs(arc.travel) / n / 2);
     if (chord < MIN_SEGMENT_MM) break;
@@ -592,7 +526,7 @@ export function* arcSteps(
       });
       if (lengthMm === null) return { kind: 'impossible', detail: 'a sub-arc fails the continuity check after rounding' };
       // Arcs carry no rotary words (blocked by the caller), so the planner length is mm.
-      const d = moveSeconds(moving, lengthMm, feedMmPerMin, motion);
+      const d = duration(lengthMm);
       /* c8 ignore next -- the caller has already modelled the whole arc, so every moving axis has a velocity */
       if (d.kind !== 'ok') return { kind: 'impossible', detail: `no velocity for axis ${d.axis}` };
       if (d.seconds > budget) return undefined;
@@ -659,4 +593,29 @@ function arcLength(arc: ArcModel, input: ArcInput, n: number, segment: SubArc): 
     return null;
   }
   return Math.hypot(travel * rStart, (eLin - prevLin) * s);
+}
+
+/**
+ * Splits an arc into sub-arcs of at most a quarter turn each, with
+ * recomputed I/J/K (an R-format arc is re-expressed as I/J/K), endpoints
+ * rounded to the step in `DECIMALS`, and continuity re-checked: each
+ * sub-arc's start and end radius must agree, and the travel the firmware
+ * will compute from the written numbers, with the dialect's float32
+ * coincidence rule (`arcTravel`), must equal the intended travel
+ * (SAFETY §4.7 step 6a).
+ *
+ * The start is read only where it is written: on both plane axes of an
+ * absolute move (and the linear axis when it moves), and for G90.1 centres.
+ * The caller has refused the arc when such a start is unknown; it is never
+ * assumed (finding P0-10#2).
+ */
+export function splitArc(
+  arc: ArcModel,
+  input: ArcInput,
+  writing: ArcWriting,
+  feedMmPerMin: number,
+  totalSeconds: number,
+  motion: MotionModel,
+): SplitResult {
+  return complete(arcSteps(arc, input, writing, { feedMmPerMin, totalSeconds, motion }));
 }
