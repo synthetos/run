@@ -56,10 +56,14 @@ export function readCuttingDraft(draft: CuttingDraft, tool: Tool): { row: ToolCu
   }
   if (row.fzMax !== undefined && row.fzMax < row.fz) errors['fzMax'] = 'The upper chipload must be at least the lower chipload.';
   if (row.note.length > 500) errors['note'] = 'Use at most 500 characters.';
+  checkToolRow(tool, row, errors);
+  return { row: Object.keys(errors).length === 0 ? row : null, errors };
+}
+
+function checkToolRow(tool: Tool, row: ToolCuttingData, errors: Record<string, string>): void {
   const checked = readTool({ ...tool, cuttingData: [row] });
   if (!checked.ok) for (const issue of checked.issues) {
     const key = issue.path.replace(/^\/cuttingData\/0\//, '');
     if (issue.path.startsWith('/cuttingData/0/') && errors[key] === undefined) errors[key] = issue.message;
   }
-  return { row: Object.keys(errors).length === 0 ? row : null, errors };
 }
