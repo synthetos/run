@@ -17,7 +17,7 @@ export function toolNumberIssue(list: readonly ToolEntry[], id: string, value: n
 
 /** Sets the T number of tool `id`. Returns why it was refused, or null. */
 export function setToolNumber(id: string, value: number): string | null {
-  const list = toolStore.value.value;
+  const list = toolStore.current();
   if (!list.some((t) => t.tool.id === id)) return 'No such tool.';
   const issue = toolNumberIssue(list, id, value);
   if (issue !== null) return issue;
@@ -30,7 +30,7 @@ export const toolFocus = signal<string | null>(null);
 
 /** The tool numbered `number`, made when the table has none, selected in the tool table view. Returns its id. */
 export function openToolNumber(number: number): string {
-  const found = toolStore.value.value.find((t) => t.number === number);
+  const found = toolStore.current().find((t) => t.number === number);
   const id = found === undefined ? addTool(number) : found.tool.id;
   toolFocus.value = id;
   return id;

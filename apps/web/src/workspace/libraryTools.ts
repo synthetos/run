@@ -27,7 +27,7 @@ export const SOURCE_LABELS: Readonly<Record<string, string>> = { manufacturer: '
 
 /** Revises a tool (a new version, checked by the schema). Returns why it was refused, or null. */
 export function updateTool(id: string, patch: Readonly<Record<string, unknown>>): string | null {
-  const list = toolStore.value.value;
+  const list = toolStore.current();
   const entry = list.find((t) => t.tool.id === id);
   if (entry === undefined) return 'No such tool.';
   const next = reviseRecord('tool', entry.tool, patch);
@@ -38,7 +38,7 @@ export function updateTool(id: string, patch: Readonly<Record<string, unknown>>)
 
 /** Deletes a tool from the library (C1). Returns false when there is no such tool. */
 export function deleteTool(id: string): boolean {
-  const list = toolStore.value.value;
+  const list = toolStore.current();
   if (!list.some((t) => t.tool.id === id)) return false;
   toolStore.set(list.filter((t) => t.tool.id !== id));
   return true;
@@ -70,9 +70,9 @@ export function newTool(number: number): Tool {
 }
 
 /** Adds a tool at the first free number unless an explicit number was requested. */
-export function addTool(number = freeToolNumber(toolStore.value.value)): string {
+export function addTool(number = freeToolNumber(toolStore.current())): string {
   const tool = newTool(number);
-  toolStore.set([...toolStore.value.value, { number, store: null, tool }]);
+  toolStore.set([...toolStore.current(), { number, store: null, tool }]);
   return tool.id;
 }
 

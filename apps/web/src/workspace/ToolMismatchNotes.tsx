@@ -77,6 +77,11 @@ export function ToolMismatchNotes({ fileTools, onView }: { readonly fileTools: r
             class: 'small primary',
             'data-action': 'tool-file-confirm',
             onClick: () => {
+              const current = toolStore.current();
+              if (JSON.stringify(current) !== JSON.stringify(table)) {
+                toolStore.value.value = current;
+                return;
+              }
               toolStore.set(plan.next);
               setAsking(null);
             },

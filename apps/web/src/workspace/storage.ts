@@ -60,6 +60,8 @@ export function writeStored<T>(name: string, value: T, storage: StorageLike | nu
 /** A signal backed by storage: starts from `seed`, loads the stored value in `loadStoredLibraries`, saves on every `set`. */
 export interface Stored<T> {
   readonly value: Signal<T>;
+  /** Read immediately before editing. Account records and unsaved changes belong to this page. */
+  current(): T;
   set(next: T): void;
   /** False once a write was refused: the UI says changes are kept for this page only. */
   readonly saved: Signal<boolean>;
@@ -101,6 +103,10 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
   return {
     value,
     saved,
+    current() {
+      if (cloudSave !== null || !localSaved) return value.peek();
+      return readStored(name, valid, storage()) ?? value.peek();
+    },
     set(next: T) {
       const previous = value.value;
       value.value = next;
