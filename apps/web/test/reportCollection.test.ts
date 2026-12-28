@@ -1,10 +1,12 @@
+import { useState } from 'preact/hooks';
+import type { WorkspaceModel } from '../src/workspace/model.ts';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ReportDialog } from '../src/report/ReportDialog.tsx';
 import { closeReport, openReport } from '../src/report/state.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
-import { useProgram } from '../src/report/useCollected.ts';
+import { useProgram, useWireTail } from '../src/report/useCollected.ts';
 import { byAttr, one, root, type El } from './tree.ts';
 
 const host = { childNodes: [] } as unknown as HTMLElement;
@@ -47,4 +49,43 @@ it('allows filing without G-code after a file worker failure', async () => {
   }
   expect(one(tree, byAttr('data-action', 'report-copy')).props['disabled']).toBe(false);
   expect(one(tree, byAttr('data-report', 'open')).props['href']).toContain('github.com');
+});
+
+it('hides the previous program result while the new scope is pending', async () => {
+  let change!: () => void;
+  let first = true;
+  let state!: ReturnType<typeof useProgram>;
+  const worker = () => ({
+    onmessage: null, onerror: null, terminate() {},
+    postMessage(_: unknown, ports?: MessagePort[]) {
+      if (first) ports![0]!.postMessage({ facts: { scope: 'excerpt' } });
+      first = false;
+    },
+  });
+  function Probe() {
+    const [scope, set] = useState<'whole' | 'excerpt'>('excerpt');
+    change = () => set('whole');
+    state = useProgram(worker, { file, scope, line: null, id: undefined });
+    return null;
+  }
+  await mount(Probe);
+  await vi.waitFor(() => expect(state.facts?.scope).toBe('excerpt'));
+  await act(change);
+  expect(state).toMatchObject({ pending: true, facts: null, whole: undefined });
+});
+
+it('requests the cursor captured for this report only when selected', async () => {
+  const read = vi.fn(async () => ({ events: 1, cursor: 7, jsonl: '' }));
+  const model = { actions: { peek: () => ({ reportTranscript: read }) } } as unknown as WorkspaceModel;
+  let select!: () => void;
+  function Probe() {
+    const [selected, set] = useState(false);
+    select = () => set(true);
+    useWireTail(model, spawn, selected);
+    return null;
+  }
+  await mount(Probe);
+  expect(read.mock.calls).toEqual([['count']]);
+  await act(select);
+  expect(read.mock.calls).toEqual([['count'], [7]]);
 });

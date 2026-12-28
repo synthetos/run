@@ -48,3 +48,17 @@ it.each(['excerpt', 'whole'] as const)('preserves %s report text and ZIP bytes',
   const expected = makeZip(old.flatMap(i => i.file ? [{ name: i.file.name, data: i.file.data as string, date }] : []));
   expect(new Uint8Array(await zip.arrayBuffer())).toEqual(expected);
 });
+
+it('redacts a known nonstandard board ID in the stored whole file and transcript tail', async () => {
+  const id = 'custom-board-71';
+  const { whole } = prepareFile(programInput(source('G1 ; ' + id), null, 'whole', id));
+  const zip = await prepareReportWork({ job: 'zip', entries: [{ name: 'file.nc', data: whole! }], date: new Date() }) as Blob;
+  // Report ZIP entries are stored without compression.
+  const stored = await zip.text();
+  expect(stored).toContain('G1 ; 0X0000-XXX');
+  expect(stored).not.toContain(id);
+  const hex = Array.from(id, c => c.charCodeAt(0).toString(16)).join('');
+  const jsonl = JSON.stringify({ t: 0, dir: 'rx', hex });
+  const tail = await prepareReportWork({ job: 'tail', jsonl, id });
+  expect(tail).toMatchObject({ lines: 1, text: '+0.000 ← 0X0000-XXX' });
+});
