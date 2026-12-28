@@ -496,17 +496,11 @@
     "packages/testkit/src/firmware/edgeNext.ts": {
       "max-params $/FunctionDeclaration:arcPath#1": 5
     },
-    "tools/backups/api.mjs": {
-      "complexity $/FunctionDeclaration:databaseId#1": 22
-    },
     "tools/backups/backup.mjs": {
       "max-params $/FunctionDeclaration:restoreCheck#1": 5
     },
     "tools/backups/provision-worker.mjs": {
       "max-params $/FunctionDeclaration:provisionWorker#1": 5
-    },
-    "tools/backups/worker-config.mjs": {
-      "complexity $/FunctionDeclaration:workerConfig#1": 16
     },
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
