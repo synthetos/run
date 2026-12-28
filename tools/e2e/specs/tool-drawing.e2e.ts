@@ -5,6 +5,7 @@
  * focuses its field. With RUN_SCREENSHOTS_DIR set, an end mill, a ball nose, a V-bit and a drill are captured in
  * light and dark, at 1280 and at 390 px.
  */
+import { pageSize } from './layoutEvidence.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
@@ -79,7 +80,8 @@ for (const theme of ['light', 'dark'] as const) {
         // On a phone the page scrolls to the field: bring the drawing back into view (the field keeps focus).
         await figure.evaluate((el) => el.scrollIntoView({ block: 'start' }));
         // It fits: nothing sticks out sideways.
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+        const dimensions = await pageSize(page);
+        expect(dimensions.scrollWidth <= dimensions.innerWidth + 1, JSON.stringify(dimensions)).toBe(true);
         const box = await figure.boundingBox();
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width + 1);
         await page.waitForTimeout(150);

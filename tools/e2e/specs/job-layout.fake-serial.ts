@@ -9,6 +9,7 @@
  * - 390 × 844: the parts of the Job view stack in one scrolling column and none overlaps another; all five steps
  *   are wholly in view; the key and the readout sit under the drawing, not on it.
  */
+import { withBounds } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
@@ -88,10 +89,10 @@ for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 
     await page.locator(`[data-action="ui-level-${level}"]`).click();
     await overlaySettled(page);
     const doc = await page.evaluate(() => ({ scroll: document.scrollingElement?.scrollHeight ?? 0, inner: innerHeight, top: document.scrollingElement?.scrollTop ?? 0 }));
-    expect(doc.scroll, 'the page does not scroll').toBeLessThanOrEqual(doc.inner);
+    expect(doc.scroll, 'the page does not scroll ' + JSON.stringify({ doc })).toBeLessThanOrEqual(doc.inner);
     const overlaid = ['.scene-key-line', '.viewer-overlay-bar'];
     const [strip, bar, canvas, top, ...over] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]', '.job-view .viewer-top', ...overlaid]);
-    expect(bar?.y ?? 0, 'the step bar starts below the strip').toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
+    expect(bar?.y ?? 0, 'the step bar starts below the strip ' + JSON.stringify({ bar, strip })).toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
     expect(canvas?.h ?? 0, 'the 3D view keeps a usable height').toBeGreaterThanOrEqual(270);
     checkOverlays(overlaid, over, top as Rect, canvas);
   });
@@ -137,10 +138,10 @@ test('Expand gives the 3D view the Job area; Shrink puts the panels back', async
   await expect(page.locator('[data-region="machine-strip"] [data-action="stop-job"]')).toBeVisible();
   // Expanded, the drawing stays below the strip and its stop controls.
   const [drawing, strip] = await rects(page, ['[data-preview="drawing"]', '[data-region="machine-strip"]']);
-  expect(overlap(drawing as Rect, strip as Rect)).toBe(false);
+  expect(overlap(drawing as Rect, strip as Rect), JSON.stringify({ drawing, strip })).toBe(false);
   await page.locator('[data-action="preview-expand"]').click();
   await expect(page.locator('.job-work-panel')).toBeVisible();
-  await expect.poll(async () => (await rect(page, '[data-preview="drawing"]'))?.h ?? 0).toBeLessThan(before.h + 5);
+  await expect.poll(async () => (await rect(page, '[data-preview="drawing"]'))?.h ?? 0).toBeLessThan(before.h + 5).catch(withBounds(page.locator('[data-preview="drawing"]')));
 });
 
 for (const level of ['simple', 'advanced'] as const) {
@@ -152,20 +153,20 @@ for (const level of ['simple', 'advanced'] as const) {
     const boxes = await rects(page, parts);
     for (let i = 0; i < parts.length; i++) {
       expect(boxes[i], `${parts[i] as string} is shown`).not.toBeNull();
-      for (let j = i + 1; j < parts.length; j++) expect(overlap(boxes[i] as Rect, boxes[j] as Rect), `${parts[i] as string} and ${parts[j] as string} do not overlap`).toBe(false);
+      for (let j = i + 1; j < parts.length; j++) expect(overlap(boxes[i] as Rect, boxes[j] as Rect), `${parts[i] as string} and ${parts[j] as string} do not overlap ${JSON.stringify({ first: boxes[i], second: boxes[j] })}`).toBe(false);
     }
     const bar = (await rect(page, '.job-view .job-step-bar')) as Rect;
     const steps = await page.locator('.job-view .job-step-bar button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.left, w: r.width }; }));
     expect(steps).toHaveLength(5);
     for (const s of steps) {
-      expect(s.x).toBeGreaterThanOrEqual(bar.x - 0.5);
-      expect(s.x + s.w).toBeLessThanOrEqual(bar.x + bar.w + 0.5);
+      expect(s.x, JSON.stringify({ s, bar })).toBeGreaterThanOrEqual(bar.x - 0.5);
+      expect(s.x + s.w, JSON.stringify({ s, bar })).toBeLessThanOrEqual(bar.x + bar.w + 0.5);
     }
     const under = ['.viewer-overlay-bar [data-action="open-notes"]', '.scene-key-line'];
     const [drawing, ...below] = await rects(page, ['[data-preview="drawing"]', ...under]);
     under.forEach((s, i) => {
       const r = below[i] ?? null;
-      if (r !== null) expect(overlap(r, drawing as Rect), `${s} is under the drawing, not on it`).toBe(false);
+      if (r !== null) expect(overlap(r, drawing as Rect), `${s} is under the drawing, not on it ${JSON.stringify({ r, drawing })}`).toBe(false);
     });
   });
 }
@@ -176,6 +177,6 @@ function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, can
   for (const [s, r] of pieces) {
     expect(overlap(r, top), `${s} is clear of the toolbar`).toBe(false);
     expect(r.x + r.w, `${s} stays inside the drawing`).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.w ?? 0) + 0.5);
-    for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap`).toBe(false);
+    for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap ${JSON.stringify({ r, q })}`).toBe(false);
   }
 }

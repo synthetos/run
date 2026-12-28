@@ -13,19 +13,19 @@ function overflowing(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
     const root = document.scrollingElement;
-    if (root !== null && root.scrollHeight > window.innerHeight + 1) out.push(`page +${root.scrollHeight - window.innerHeight}px`);
-    if (root !== null && root.scrollWidth > window.innerWidth + 1) out.push(`page wider +${root.scrollWidth - window.innerWidth}px`);
+    if (root !== null && root.scrollHeight > window.innerHeight + 1) out.push(`page ${root.scrollHeight} vs ${window.innerHeight} +${root.scrollHeight - window.innerHeight}px`);
+    if (root !== null && root.scrollWidth > window.innerWidth + 1) out.push(`page wider ${root.scrollWidth} vs ${window.innerWidth} +${root.scrollWidth - window.innerWidth}px`);
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const s = getComputedStyle(el);
       if (!['auto', 'scroll'].includes(s.overflowY) || el.offsetParent === null) continue;
-      if (el.scrollHeight > el.clientHeight + 1) out.push(`${el.tagName.toLowerCase()}.${el.className.split(' ').join('.')} +${el.scrollHeight - el.clientHeight}px`);
+      if (el.scrollHeight > el.clientHeight + 1) out.push(`${el.tagName.toLowerCase()}.${el.className.split(' ').join('.')} ${el.scrollHeight} vs ${el.clientHeight} +${el.scrollHeight - el.clientHeight}px`);
     }
     // A fixed-height row hides its overflow, so a control cut off at its bottom edge would not scroll: check it fits.
     for (const row of Array.from(document.querySelectorAll<HTMLElement>('li[data-release]'))) {
       const bottom = row.getBoundingClientRect().bottom;
       for (const c of Array.from(row.querySelectorAll<HTMLElement>('button, label, .tag'))) {
         const cut = c.getBoundingClientRect().bottom - bottom;
-        if (c.offsetParent !== null && cut > 1) out.push(`release ${row.dataset['release'] ?? ''} cuts off "${c.textContent ?? ''}" by ${Math.round(cut)}px`);
+        if (c.offsetParent !== null && cut > 1) out.push(`release ${row.dataset['release'] ?? ''} cuts off "${c.textContent ?? ''}" by ${cut}px (control bottom ${bottom + cut}, row bottom ${bottom})`);
       }
     }
     return out;

@@ -42,8 +42,8 @@ for (const [width, height] of [[1280, 720], [390, 844]] as const) {
       }, at);
       await page.waitForTimeout(100);
       for (const c of await overlaps(page)) {
-        expect(c.overlap, `Start overlaps ${c.what} (scrolled to the ${at})`).toBe(false);
-        expect(c.bottom, `${c.what} ends above Start`).toBeLessThanOrEqual(c.startTop + 0.5);
+        expect(c.overlap, `Start overlaps ${c.what} (scrolled to the ${at}) ${JSON.stringify(c)}`).toBe(false);
+        expect(c.bottom, `${c.what} ends above Start ${JSON.stringify({ c })}`).toBeLessThanOrEqual(c.startTop + 0.5);
       }
     }
   });

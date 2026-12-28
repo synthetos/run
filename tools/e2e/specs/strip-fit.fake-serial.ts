@@ -43,11 +43,11 @@ async function expectStopsWhole(page: Page, width: number): Promise<void> {
   expect(viewport).not.toBeNull();
   for (const selector of [PAUSE, STOP]) {
     const { box, uncovered } = await measure(page, selector);
-    expect(box.x, `${selector} starts inside the window at ${width} px`).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width, `${selector} ends inside the window at ${width} px`).toBeLessThanOrEqual((viewport?.width ?? 0) + 0.5);
-    expect(box.height, `${selector} keeps its height at ${width} px`).toBeGreaterThanOrEqual(42);
+    expect(box.x, `${selector} starts inside the window at ${width} px ${JSON.stringify({ box, viewport })}`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${selector} ends inside the window at ${width} px ${JSON.stringify({ box, viewport })}`).toBeLessThanOrEqual((viewport?.width ?? 0) + 0.5);
+    expect(box.height, `${selector} keeps its height at ${width} px ${JSON.stringify({ box, viewport })}`).toBeGreaterThanOrEqual(42);
     expect(uncovered, `nothing covers ${selector} at ${width} px`).toBe(true);
-    if (width > 650) expect(box.width, `${selector} keeps its width at ${width} px`).toBeGreaterThanOrEqual(118);
+    if (width > 650) expect(box.width, `${selector} keeps its width at ${width} px ${JSON.stringify({ box, viewport })}`).toBeGreaterThanOrEqual(118);
   }
 }
 

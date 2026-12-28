@@ -9,6 +9,7 @@
  * Screenshots for the visual review (light and dark, 320 and 1280 px) are
  * written to docs/design/screenshots/p0-05/ when RUN_SCREENSHOTS=1.
  */
+import { pageSize } from './layoutEvidence.ts';
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
@@ -27,9 +28,9 @@ async function expectBarInView(page: Page): Promise<void> {
   await expect(bar.locator('[data-safety="W1"]')).toHaveText(w1());
   const box = await bar.boundingBox();
   expect(box).not.toBeNull();
-  expect(Math.abs(box?.y ?? 99)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box?.y ?? 99), JSON.stringify({ box })).toBeLessThanOrEqual(1);
   const viewport = page.viewportSize();
-  expect((box?.x ?? -1) >= 0 && (box?.width ?? 0) <= (viewport?.width ?? 0) + 0.5).toBe(true);
+  expect((box?.x ?? -1) >= 0 && (box?.width ?? 0) <= (viewport?.width ?? 0) + 0.5, JSON.stringify({ box, viewport })).toBe(true);
 }
 
 for (const width of WIDTHS) {
@@ -44,8 +45,8 @@ for (const width of WIDTHS) {
           await expectBarInView(page);
 
           // No horizontal page scroll at any width.
-          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-          expect(overflow).toBeLessThanOrEqual(0);
+          const dimensions = await pageSize(page);
+          expect(dimensions.scrollWidth - dimensions.innerWidth, JSON.stringify(dimensions)).toBeLessThanOrEqual(0);
 
           // The theme in effect is the one the OS asks for.
           const paper = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--paper').trim());

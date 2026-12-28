@@ -1,3 +1,4 @@
+import { expectPaneFit } from './layoutEvidence.ts';
 import type { Page } from '@playwright/test';
 import { LEGACY_SEED_TOOLS } from '../../../apps/web/test/legacySeedTools.ts';
 import { expect, test } from './fixtures.ts';
@@ -57,9 +58,13 @@ for (const theme of ['light', 'dark'] as const) {
     for (const tab of ['shape', 'details', 'buy', 'cutting']) {
       await modal.locator(`#tool-tab-${tab}`).click();
       await expect(modal.locator(`#tool-pane-${tab}`)).toBeVisible();
-      expect(await modal.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
-      expect(await modal.locator(`#tool-pane-${tab}`).evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
-      const box = await modal.boundingBox(); expect(box).toEqual(initialBox); expect(box!.y).toBeGreaterThanOrEqual(0); expect(box!.y + box!.height).toBeLessThanOrEqual(720);
+      await expectPaneFit(modal);
+      await expectPaneFit(modal.locator(`#tool-pane-${tab}`));
+      const box = await modal.boundingBox();
+      const geometry = JSON.stringify({ box, initialBox, tab });
+      expect(box, geometry).toEqual(initialBox);
+      expect(box!.y, geometry).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height, geometry).toBeLessThanOrEqual(720);
       await page.screenshot({ path: `${dir}/tool-${tab}-${theme}.png` });
     }
   });
@@ -105,7 +110,7 @@ for (const theme of ['light', 'dark'] as const) {
     await modal.locator('#tool-tab-details').click();
     await expect(modal.locator('.tool-life')).toHaveText('Not used in a job yet.');
     await expect(modal.getByRole('button', { name: 'Reset', exact: true })).toHaveCount(0);
-    expect(await modal.boundingBox()).toEqual(box);
+    expect(await modal.boundingBox(), JSON.stringify({ box })).toEqual(box);
     await page.screenshot({ path: `${dir}/tool-unused-${theme}.png` });
     await modal.locator('[data-action="cancel-tool"]').click();
     await page.locator('tr[data-tool-row="4"] .row-link').click();
@@ -160,7 +165,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(modal.locator('[data-action="save-tool"]')).toBeDisabled();
     const applyBox = (await modal.locator('[data-action="cutting-row-apply"]').boundingBox())!;
     const paneBox = (await modal.locator('#tool-pane-cutting').boundingBox())!;
-    expect(applyBox.y + applyBox.height).toBeLessThanOrEqual(paneBox.y + paneBox.height);
+    expect(applyBox.y + applyBox.height, JSON.stringify({ applyBox, paneBox })).toBeLessThanOrEqual(paneBox.y + paneBox.height);
     await page.screenshot({ animations: 'disabled', path: resolve(`../../logs/own-cutting-invalid-${theme}.png`) });
     await modal.locator('[data-action="tool-units-in"]').click();
     await modal.locator('[data-cutting-field="fz"]').fill('0.002');
@@ -251,7 +256,7 @@ async function copyCatalogCuttingRow(page: Page, theme: 'light' | 'dark') {
   await modal.getByRole('button', { name: 'Next', exact: true }).click();
   const addBox = (await modal.locator('[data-action="cutting-row-add"]').boundingBox())!;
   const pagerBox = (await modal.locator('.cutting-table-footer .tool-pages').boundingBox())!;
-  expect(Math.abs(addBox.y + addBox.height / 2 - pagerBox.y - pagerBox.height / 2)).toBeLessThan(1);
+  expect(Math.abs(addBox.y + addBox.height / 2 - pagerBox.y - pagerBox.height / 2), JSON.stringify({ addBox, pagerBox })).toBeLessThan(1);
   expect(pagerBox.x).toBeGreaterThan(addBox.x + addBox.width);
   await expect(modal.locator('.cutting-table tbody tr').last().locator('td').last()).toHaveCSS('display', 'table-cell');
   await expect(modal.locator('.cutting-table tbody tr').last().locator('td').last()).toHaveCSS('border-bottom-style', 'solid');

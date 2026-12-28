@@ -35,7 +35,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(brand.locator('strong')).toBeHidden();
         const account = await page.locator('.account-button').boundingBox();
         expect(account).not.toBeNull();
-        expect((account?.x ?? 0) + (account?.width ?? 0)).toBeLessThanOrEqual(320);
+        expect((account?.x ?? 0) + (account?.width ?? 0), JSON.stringify({ account, viewport: page.viewportSize() })).toBeLessThanOrEqual(320);
       }
       if (SCREENSHOTS) await page.locator('.topbar').screenshot({ path: `${SHOT_DIR}topbar-${theme}-${width}.png` });
     }

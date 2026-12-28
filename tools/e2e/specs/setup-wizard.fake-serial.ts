@@ -5,6 +5,7 @@
  * `needed` state is the simulated unapproved board (firmware-offer.fake-serial.ts). RUN_SCREENSHOTS=1 writes the
  * walkthrough pictures to docs/design/screenshots/setup-wizard/.
  */
+import { withBounds } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect as connectJob, open as openJob, phase, session, start, zigzag } from './jobFlow.ts';
@@ -148,7 +149,7 @@ test('below 1024 px the frame fills the page below the W1 safety bar, with the d
   const box = await page.locator('.wizard-dialog').boundingBox();
   const bar = await page.locator('[data-region="safety-bar"]').evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
   expect(bar).toBeGreaterThan(0);
-  expect(box).toEqual({ x: 0, y: bar, width: 960, height: 700 - bar });
+  expect(box, JSON.stringify({ box, bar })).toEqual({ x: 0, y: bar, width: 960, height: 700 - bar });
   await expect(page.locator('.wizard-dot-name')).toHaveText('Machine');
   await shot(page, 'step-2-light-960');
 });
@@ -374,12 +375,12 @@ for (const [width, height] of [[1280, 800], [1280, 720], [390, 844]] as const) {
       await expect.poll(async () => {
         const box = (await result.boundingBox())!;
         return (await page.locator('.wizard-dialog').boundingBox())!.y >= box.y + box.height;
-      }, { timeout: 1000 }).toBe(true);
+      }, { timeout: 1000 }).toBe(true).catch(withBounds(result, page.locator('.wizard-dialog')));
       await page.locator('.wizard-close').click({ trial: true, timeout: 1500 });
       await capture('after');
       const scrim = page.locator('.wizard-root .gate-scrim');
       const warning = page.locator('[data-region="safety-bar"]');
-      expect((await scrim.boundingBox())!.y).toBeCloseTo((await warning.boundingBox())!.y + (await warning.boundingBox())!.height, 0);
+      expect((await scrim.boundingBox())!.y, JSON.stringify({ viewport: page.viewportSize() })).toBeCloseTo((await warning.boundingBox())!.y + (await warning.boundingBox())!.height, 0);
       await expect(page.locator('.strip-disconnect')).toHaveCSS('opacity', '0.5');
     });
   }

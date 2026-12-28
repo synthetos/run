@@ -88,7 +88,7 @@ test('a project opens over the demo, closes without deleting files, and reopens 
   await page.setViewportSize({ width: 390, height: 844 });
   await open.scrollIntoViewIfNeeded();
   await expect(open).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), JSON.stringify({ viewport: page.viewportSize() })).toBeLessThanOrEqual(390);
   await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('project-open-390.png') });
   await open.click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('bracket.cnc');
