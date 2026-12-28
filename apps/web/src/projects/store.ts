@@ -74,11 +74,13 @@ export interface ProjectDeps {
 
 export type AddResult = { readonly added: readonly string[]; readonly refused: readonly string[] };
 
-function serialChanges() {
+function serialChanges(local: boolean) {
   let tail: Promise<unknown> = Promise.resolve();
   return {
     run<T>(fn: () => Promise<T>): Promise<T> {
-      const run = tail.then(fn, fn);
+      // Keep a local read/modify/write together across browser tabs as well as within this page.
+      const change = local && globalThis.navigator?.locks ? () => navigator.locks.request('run.projects', fn) : fn;
+      const run = tail.then(change, change);
       tail = run.catch(() => undefined);
       return run;
     },
@@ -98,8 +100,8 @@ export class ProjectStore extends ProjectDraftStore {
   readonly #deps: ProjectDeps;
   #projects: Project[] = [];
   /** Every change runs after the one before, each from the stored record as it is then: no lost updates. */
-  readonly #changes = serialChanges();
-  readonly #serial = this.#changes.run;
+  readonly #changes;
+  readonly #serial;
 
   whenIdle(done: () => void): Promise<void> {
     return this.#changes.whenIdle(done);
@@ -108,6 +110,8 @@ export class ProjectStore extends ProjectDraftStore {
   constructor(deps: ProjectDeps) {
     super(deps.records);
     this.#deps = deps;
+    this.#changes = serialChanges(deps.records.putBlob === undefined);
+    this.#serial = this.#changes.run;
   }
 
   /** Every project, most recently changed first. */
@@ -144,8 +148,9 @@ export class ProjectStore extends ProjectDraftStore {
     return next;
   }
 
-  #need(id: string): Project {
-    const p = this.find(id);
+  async #need(id: string): Promise<Project> {
+    const { records } = this.#deps;
+    const p = records.putBlob ? this.find(id) : readProject(await records.get('projects', id));
     if (p === null) throw new Error('That project no longer exists.');
     return p;
   }
@@ -162,13 +167,13 @@ export class ProjectStore extends ProjectDraftStore {
     return this.#serial(async () => {
       const clean = cleanName(name);
       if (clean === '') throw new Error('A project needs a name.');
-      return this.#save({ ...this.#need(id), name: clean });
+      return this.#save({ ...await this.#need(id), name: clean });
     });
   }
 
   describe(id: string, description: string, original?: string): Promise<Project> {
     return this.#serial(async () => {
-      const project = this.#need(id);
+      const project = await this.#need(id);
       if (description.length > 20_000) throw new DescriptionError('Shorten the description to 20,000 characters or fewer.');
       if (original !== undefined && project.description !== original) {
         throw new DescriptionError('The description changed. Copy your draft, then cancel and reopen the editor.');
@@ -179,14 +184,14 @@ export class ProjectStore extends ProjectDraftStore {
 
   setSetup(id: string, setup: ProjectSetup): Promise<Project> {
     return this.#serial(async () => {
-      return this.#save({ ...this.#need(id), setup });
+      return this.#save({ ...await this.#need(id), setup });
     });
   }
 
   /** Deletes the project and every file and image it holds. */
   remove(id: string): Promise<void> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       const remaining = this.#projects.filter(project => project.id !== id);
       for (const file of [...p.files, ...p.images]) await removeUnusedBlob(this.#deps.records, file, remaining);
       await this.#deps.records.delete('projects', id);
@@ -200,7 +205,7 @@ export class ProjectStore extends ProjectDraftStore {
       const added: string[] = [];
       const refused: string[] = [];
       for (const file of files) {
-        const p = this.#need(id);
+        const p = await this.#need(id);
         const used = projectUsage(p);
         const kind = classify(file.name, file.type);
         // Keep empty text attachments (for example notes.txt) valid.
@@ -251,7 +256,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   updateFile(id: string, fileId: string, patch: { readonly role?: FileRole; readonly note?: string }): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       const file = p.files.find((f) => f.id === fileId);
       if (file === undefined) throw new Error('That file is no longer in the project.');
       const role = patch.role ?? file.role;
@@ -265,7 +270,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   removeFile(id: string, fileId: string): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       const next = { ...p, files: p.files.filter((f) => f.id !== fileId) };
       const file = p.files.find(file => file.id === fileId);
       if (file) await removeUnusedBlob(this.#deps.records, file, this.#projects.map(project => project.id === id ? next : project));
@@ -275,7 +280,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   removeImage(id: string, imageId: string): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       const images = p.images.filter((i) => i.id !== imageId);
       const next = { ...p, images, cover: p.cover === imageId ? (images[0]?.id ?? null) : p.cover };
       const image = p.images.find(image => image.id === imageId);
@@ -286,7 +291,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   setCover(id: string, imageId: string): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       if (!p.images.some((i) => i.id === imageId)) throw new Error('That image is no longer in the project.');
       return this.#save({ ...p, cover: imageId });
     });
@@ -294,7 +299,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   addLink(id: string, title: string, url: string): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       const safe = safeExternalLink(url.trim());
       if (safe === null) throw new Error('Links must be web addresses (https or http).');
       const link: ProjectLink = { id: this.#deps.newId(), title: cleanName(title).slice(0, 120) || safe.href, url: safe.href };
@@ -304,7 +309,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   removeLink(id: string, linkId: string): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       return this.#save({ ...p, links: p.links.filter((l) => l.id !== linkId) });
     });
   }
@@ -316,7 +321,7 @@ export class ProjectStore extends ProjectDraftStore {
   saveJob(job: Job): Promise<Project> {
     return this.#serial(async () => {
       if (job.projectId === null) throw new Error('A draft job has no project.');
-      const p = this.#need(job.projectId);
+      const p = await this.#need(job.projectId);
       const jobs = p.jobs.some((j) => j.id === job.id) ? p.jobs.map((j) => (j.id === job.id ? job : j)) : [...p.jobs, job];
       return this.#save({ ...p, jobs });
     });
@@ -324,7 +329,7 @@ export class ProjectStore extends ProjectDraftStore {
 
   removeJob(id: string, jobId: string): Promise<Project> {
     return this.#serial(async () => {
-      const p = this.#need(id);
+      const p = await this.#need(id);
       return this.#save({ ...p, jobs: p.jobs.filter((j) => j.id !== jobId) });
     });
   }

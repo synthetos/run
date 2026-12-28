@@ -77,8 +77,20 @@ function harness(encode?: (b: Blob) => Promise<EncodedImage>) {
     hash: (bytes) => Promise.resolve(`h${bytes.byteLength}`),
     encodeImage: encode ?? ((b) => Promise.resolve({ blob: new Blob([new Uint8Array(Math.ceil(b.size / 4))], { type: 'image/webp' }), width: 2000, height: 1500 })),
   };
-  return { records, store: new ProjectStore(deps) };
+  return { records, store: new ProjectStore(deps), other: new ProjectStore(deps) };
 }
+
+it('renames the stored project without losing another tab’s file or reviving a deletion', async () => {
+  const { store, other } = harness();
+  const { id } = await store.create('Original');
+  await other.load();
+  await store.add(id, [new File(['G0 X1'], 'fixture.nc')]);
+  await other.rename(id, 'Clamps');
+  await store.load();
+  expect(store.find(id)).toMatchObject({ name: 'Clamps', files: [{ name: 'fixture.nc' }] });
+  await store.remove(id);
+  await expect(other.rename(id, 'Late')).rejects.toThrow('no longer exists');
+});
 
 /** A file whose `size` is what the limits see, without allocating it. */
 function sized(name: string, size: number, type = ''): File {
