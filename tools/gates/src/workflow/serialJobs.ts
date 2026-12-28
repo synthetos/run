@@ -91,7 +91,17 @@ function shape(lines: readonly Line[]): string {
   return JSON.stringify(lines.filter(l => l.text !== '').map(l => [l.indent, l.inBlock, l.text]));
 }
 
-export function checkSerialJobs(jobs: readonly Job[], add: AddFinding): void {
+function checkWeights(lines: readonly Line[], add: AddFinding): void {
+  // The exact job shape below fixes the location and values. Reject overrides elsewhere too.
+  const weights = lines.filter(line => line.text.includes('PWTEST_SHARD_WEIGHTS'));
+  const values = weights[0]?.text.match(/^PWTEST_SHARD_WEIGHTS: "([\d:]+)"$/)?.[1];
+  if (weights.length !== 1 || values?.split(':').length !== 5) {
+    add(weights[0]?.no ?? 1, 'fake-serial-job', "'e2e-fake-serial-shard' needs five weights on its test step only");
+  }
+}
+
+export function checkSerialJobs(lines: readonly Line[], jobs: readonly Job[], add: AddFinding): void {
+  checkWeights(lines, add);
   for (const [id, expected] of [['e2e-fake-serial-shard', SHARD], ['e2e-fake-serial', AGGREGATE]] as const) {
     const matches = jobs.filter(j => j.name === id);
     const job = matches[0];

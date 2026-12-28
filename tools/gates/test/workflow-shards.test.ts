@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkWorkflow, parseConjunction, readJobs, readLines } from '../src/workflow/policy.ts';
 import { jobScalar, listValue } from '../src/workflow/workflowSyntax.ts';
@@ -42,6 +43,8 @@ describe('fake serial gates', () => {
     ['denominator', '--shard="$SHARD/5"', '--shard="$SHARD/4"'],
     ['fixed shard', '--shard="$SHARD/5"', '--shard=1/5'],
     ['missing weights', 'PWTEST_SHARD_WEIGHTS: "2:2:4:5:5"', ''],
+    ['wrong weight count', '2:2:4:5:5', '2:2:4:5'],
+    ['longer timeout', 'timeout-minutes: 20', 'timeout-minutes: 21'],
     ['changed weights', '2:2:4:5:5', '1:1:1:1:1'],
     ['wrong env', 'SHARD: ${{ matrix.shard }}', 'SHARD: 1'],
     ['missing env', 'SHARD: ${{ matrix.shard }}', ''],
@@ -89,6 +92,26 @@ it.each(['failure', 'cancelled', 'skipped', 'success'])('checks the aggregate sh
       expect(checkWorkflow('ci.yml', change(name, from, to)).map(f => f.rule)).toContain('deploy-gate');
     }
   }
+});
+
+it('keeps weights confined to the fake-serial test step', () => {
+  const env = 'PWTEST_SHARD_WEIGHTS: "2:2:4:5:5"';
+  for (const source of [
+    `env:\n  ${env}\n${ci}`,
+    change('verify-static', 'run: pnpm lint', `env:\n          ${env}\n        run: pnpm lint`),
+  ]) {
+    expect(checkWorkflow('ci.yml', source).map(f => f.rule)).toContain('fake-serial-job');
+  }
+});
+
+it('checks the installed Playwright CLI still reads the shard weights', () => {
+  const e2e = createRequire(join(REPO_ROOT, 'tools/e2e/package.json'));
+  const runner = createRequire(e2e.resolve('@playwright/test/package.json'));
+  const root = dirname(runner.resolve('playwright/package.json'));
+  const help = 'Check Playwright shard support, then re-measure and rebalance the fake-serial suite.';
+  const cli = join(root, 'lib/cli/testActions.js');
+  expect(existsSync(cli), help).toBe(true);
+  expect(readFileSync(cli, 'utf8').includes('process.env.PWTEST_SHARD_WEIGHTS'), help).toBe(true);
 });
 
 it('keeps the matrix expression out of the shard shell', () => {
