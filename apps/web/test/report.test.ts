@@ -114,6 +114,22 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
     }
   });
 
+  it('keeps one marker and all non-id bytes at each possible cutoff', () => {
+    const id = '2X4D54-KRT';
+    for (let i = 1; i < id.length; i++) {
+      const rows = wire(['x=' + id.slice(0, i), id.slice(i) + ' end of answer\r\n']);
+      expect(transcriptExcerpt(rows, [], 1).text).toBe('+0.000 ← 0X0000-XXX end of answer');
+    }
+  });
+
+  it('keeps different directions and complete wire lines independent', () => {
+    const rows = [
+      { dir: 'rx', hex: hex('foo') }, { dir: 'tx', hex: hex('bar\n') },
+      { dir: 'tx', hex: hex('baz') },
+    ].map((row, t) => JSON.stringify({ t, ...row })).join('\n');
+    expect(transcriptExcerpt(rows, ['foobar', 'barbaz']).text).toBe('+0.000 ← foo\n+0.001 → bar\n+0.002 → baz');
+  });
+
   it('keeps only the last 200 transcript lines', () => {
     const rows = Array.from({ length: 450 }, (_, i) => JSON.stringify({ t: i, dir: 'rx', hex: hex(`line ${i}\n`) })).join('\n');
     const t = transcriptExcerpt(rows);

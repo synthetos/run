@@ -44,3 +44,56 @@ export function redactValue(value: unknown, ids: readonly (string | null | undef
   }
   return value;
 }
+
+interface Span { start: number; end: number }
+
+/** Match before adding timestamps. A worker-supplied tail can start partway
+ * through a known ID, with no preceding bytes available to this worker. */
+function wireSpans(text: string, ids: readonly (string | undefined)[], clipped: boolean): Span[] {
+  const spans: Span[] = [];
+  for (const value of ids) {
+    const id = value?.trim();
+    if (!id || id.length < 3 || id === REDACTED_ID) continue;
+    if (clipped) {
+      for (let i = 1; i < id.length; i++) {
+        if (!text.startsWith(id.slice(i))) continue;
+        spans.push({ start: 0, end: id.length - i });
+        break;
+      }
+    }
+    for (const match of text.matchAll(new RegExp(escapeRegExp(id), 'g'))) {
+      spans.push({ start: match.index, end: match.index + id.length });
+    }
+  }
+  for (const match of text.matchAll(JSON_ID)) {
+    spans.push({ start: match.index + match[1]!.length + 1, end: match.index + match[0].length - 1 });
+  }
+  for (const match of text.matchAll(ID_SHAPE)) {
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  }
+  return spans.sort((a, b) => a.start - b.start || b.end - a.end);
+}
+
+/** Keep row boundaries in original coordinates even when replacement lengths
+ * differ. Emit the marker only on the first visible row of each match. */
+export function redactWire(rows: string[], ids: readonly (string | undefined)[], skip: number, clipped: boolean): string[] {
+  const spans = wireSpans(rows.join(''), ids, clipped);
+  let offset = 0;
+  let index = 0;
+  let covered = -1;
+  return rows.map((row, i) => {
+    const start = offset;
+    offset += row.length;
+    if (i < skip) return '';
+    let pos = Math.max(start, covered);
+    let out = '';
+    while (index < spans.length && spans[index]!.start < offset) {
+      const span = spans[index++]!;
+      if (span.end <= start) continue;
+      if (span.start >= covered) out += row.slice(pos - start, Math.max(0, span.start - start)) + REDACTED_ID;
+      covered = Math.max(covered, span.end);
+      pos = Math.max(pos, covered);
+    }
+    return out + row.slice(pos - start);
+  });
+}
