@@ -65,22 +65,44 @@ export function boardAtRest(s: Snapshot): boolean {
   return AT_REST.has(s.base) && s.motion === null && !jobOn;
 }
 
-/** A listed release at a quiet moment: newest for an update-needed board, newer for an approved board. */
-export function updateOffer(input: OfferInput): UpdateOffer | null {
-  const s = input.snapshot;
-  if (s === null || input.releases === null || !input.flasher || input.flashing || input.messageUp) return null;
+function offerClassification(s: Snapshot): Snapshot['classification'] {
   const classification = s.classification;
   if (classification === null || !['tinyg-en', 'tinyg-440', 'tinyg-449-stock'].includes(classification.dialectId ?? '') || classification.reason === 'flowControl') return null;
+  return classification;
+}
+
+function jobDelaysOffer(s: Snapshot, input: OfferInput): boolean {
   const jobOn = s.job !== null && !JOB_OVER.has(s.job.phase);
   // A job in progress waits; so does the Run step with a file open or a job loaded (a start may be under way).
-  if ((jobOn && s.job?.phase !== 'ready') || (input.onRunStep && (input.fileOpen || jobOn))) return null;
+  return (jobOn && s.job?.phase !== 'ready') || (input.onRunStep && (input.fileOpen || jobOn));
+}
+
+function offerIdentity(s: Snapshot) {
   const id = s.identity?.id;
   const hv = numberOf(s.identity?.hv);
   const fb = numberOf(s.identity?.fb);
   if (typeof id !== 'string' || id === '' || hv === null || fb === null) return null;
-  const needed = firmwareNeeded(s, input.releases, hv, fb);
+  return { id, hv, fb };
+}
+
+function quietForOffer(s: Snapshot, input: OfferInput, needed: boolean): boolean {
   const overlays = s.overlays.filter(o => !(needed && o === 'READ_ONLY') && !(input.showing === true && !needed && o === 'STALE'));
-  if (!AT_REST.has(s.base) || s.motion !== null || overlays.length > 0 || (needed && !neededOfferAtRest(s))) return null;
+  if (!AT_REST.has(s.base) || s.motion !== null || overlays.length > 0 || (needed && !neededOfferAtRest(s))) return false;
+  return true;
+}
+
+/** A listed release at a quiet moment: newest for an update-needed board, newer for an approved board. */
+export function updateOffer(input: OfferInput): UpdateOffer | null {
+  const s = input.snapshot;
+  if (s === null || input.releases === null || !input.flasher || input.flashing || input.messageUp) return null;
+  const classification = offerClassification(s);
+  if (classification === null) return null;
+  if (jobDelaysOffer(s, input)) return null;
+  const board = offerIdentity(s);
+  if (board === null) return null;
+  const { id, hv, fb } = board;
+  const needed = firmwareNeeded(s, input.releases, hv, fb);
+  if (!quietForOffer(s, input, needed)) return null;
   if (!needed && classification.mode !== 'full') return null;
   const release = newestRelease(input.releases, hv, fb, needed);
   if (release === null) return null;

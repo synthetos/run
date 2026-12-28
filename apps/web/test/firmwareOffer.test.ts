@@ -159,3 +159,23 @@ it('does not recommend unavailable or unsupported GitHub releases for machine co
   expect(updateOffer(input({ releases, snapshot: unapproved() }))?.release.fb).toBe(450.05);
   expect(fbText(451)).toBe('451.00');
 });
+
+describe('available offer boundaries', () => {
+  it.each([
+    ['blank ID', { identity: { id: '', hv: 8, fb: 450.02 } }],
+    ['unknown hardware', { identity: { id: 'B', hv: 'unknown', fb: 450.02 } }],
+    ['nonfinite build', { identity: { id: 'B', hv: 8, fb: Infinity } }],
+    ['mixed case dialect', { classification: { dialectId: 'TinyG-en', mode: 'full' } }],
+    ['flow control on an approved build', { classification: { dialectId: 'tinyg-en', mode: 'full', reason: 'flowControl' } }],
+    ['read-only mode without an overlay', { classification: { dialectId: 'tinyg-en', mode: 'readOnly', reason: 'conflict' } }],
+    ['read-only overlay alone', { overlays: ['READ_ONLY'] }],
+    ['unrecognised job phase', { job: { phase: 'unknown' } }],
+  ])('withholds a newer release for %s', (_name, change) => {
+    expect(updateOffer(input({ snapshot: snap(change) }))).toBeNull();
+  });
+
+  it.each(['failed', 'blocked', 'stopped'])('offers again after a %s job on the empty Run step', (phase) => {
+    const snapshot = snap({ base: 'IDLE_HOMED', job: { phase } });
+    expect(updateOffer(input({ snapshot, onRunStep: true }))?.kind).toBe('available');
+  });
+});

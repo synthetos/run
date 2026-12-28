@@ -130,19 +130,38 @@ interface Raw {
 export function toolOfComment(comment: string, line: number, number: number | null = null): Raw | null {
   const text = comment.slice(0, 120);
   const carbide = CARBIDE.exec(comment);
-  if (carbide !== null) {
-    if (number === null) return null;
-    const d = Number(carbide[1]);
-    const r = Number(carbide[2]);
-    const angle = Number(carbide[4]);
-    const type: ToolType = angle > 0 ? 'v-bit' : r > 0 && Math.abs(r - d / 2) < 1e-3 ? 'ball' : r > 0 ? 'bull-nose' : 'flat';
-    return { number, diameter: { value: d, unit: null }, type, ...(r > 0 && type === 'bull-nose' ? { corner: { value: r, unit: null } } : {}), ...(angle > 0 ? { vAngle: angle } : {}), text, line };
-  }
+  if (carbide !== null) return carbideTool(carbide, number, text, line);
   const cambam = CAMBAM.exec(comment);
   if (cambam !== null) return { number: Number(cambam[1]), diameter: { value: Number(cambam[2]), unit: null }, type: null, text, line };
   const t = T_WORD.exec(comment);
   const tool = t !== null ? Number(t[1]) : number;
   if (tool === null) return null;
+  const { diameter, type, corner } = toolDescription(comment, t);
+  // Fusion's TAPER is the angle per side, so the included angle is twice it; "60°" or "60 deg" is the included angle.
+  const angle = /TAPER\s*=\s*(\d{1,3})/i.exec(comment) ?? /(\d{2,3})\s*(?:°|deg)/i.exec(comment);
+  if (diameter === null && type === null) return null;
+  const vAngle = includedAngle(angle, type);
+  return {
+    number: tool,
+    diameter,
+    type,
+    ...(corner > 0 && type === 'bull-nose' && diameter !== null ? { corner: { value: corner, unit: diameter.unit } } : {}),
+    ...(vAngle === undefined ? {} : { vAngle }),
+    text,
+    line,
+  };
+}
+
+function carbideTool(carbide: RegExpExecArray, number: number | null, text: string, line: number): Raw | null {
+  if (number === null) return null;
+  const d = Number(carbide[1]);
+  const r = Number(carbide[2]);
+  const angle = Number(carbide[4]);
+  const type: ToolType = angle > 0 ? 'v-bit' : r > 0 && Math.abs(r - d / 2) < 1e-3 ? 'ball' : r > 0 ? 'bull-nose' : 'flat';
+  return { number, diameter: { value: d, unit: null }, type, ...(r > 0 && type === 'bull-nose' ? { corner: { value: r, unit: null } } : {}), ...(angle > 0 ? { vAngle: angle } : {}), text, line };
+}
+
+function toolDescription(comment: string, t: RegExpExecArray | null) {
   // The rest of the comment after the T number, so "T1" itself is never read as a size.
   const rest = t === null ? comment : comment.slice(t.index + t[0].length);
   const before = t === null ? '' : comment.slice(0, t.index);
@@ -154,19 +173,11 @@ export function toolOfComment(comment: string, line: number, number: number | nu
   const cr = /\bCR\s*=\s*(\d*\.?\d+)/i.exec(comment);
   const corner = cr === null ? 0 : Number(cr[1]);
   if (diameter !== null && corner > 0 && (type === null || type === 'flat')) type = Math.abs(corner - diameter.value / 2) < 1e-3 ? 'ball' : 'bull-nose';
-  // Fusion's TAPER is the angle per side, so the included angle is twice it; "60°" or "60 deg" is the included angle.
-  const angle = /TAPER\s*=\s*(\d{1,3})/i.exec(comment) ?? /(\d{2,3})\s*(?:°|deg)/i.exec(comment);
-  if (diameter === null && type === null) return null;
-  const vAngle = angle !== null && (type === 'v-bit' || type === 'chamfer' || type === 'engraver') ? Number(angle[1]) * (/TAPER/i.test(angle[0]) ? 2 : 1) : undefined;
-  return {
-    number: tool,
-    diameter,
-    type,
-    ...(corner > 0 && type === 'bull-nose' && diameter !== null ? { corner: { value: corner, unit: diameter.unit } } : {}),
-    ...(vAngle === undefined ? {} : { vAngle }),
-    text,
-    line,
-  };
+  return { diameter, type, corner };
+}
+
+function includedAngle(angle: RegExpExecArray | null, type: ToolType | null): number | undefined {
+  return angle !== null && (type === 'v-bit' || type === 'chamfer' || type === 'engraver') ? Number(angle[1]) * (/TAPER/i.test(angle[0]) ? 2 : 1) : undefined;
 }
 
 function resolve(raw: Raw, fileUnit: 'mm' | 'in'): FileTool | null {
@@ -183,6 +194,20 @@ function resolve(raw: Raw, fileUnit: 'mm' | 'in'): FileTool | null {
   };
 }
 
+function codeOf(text: string): string {
+  return (text.split('(')[0] ?? '').split(';')[0] ?? '';
+}
+
+function programUnit(code: string): Unit {
+  const u = code.length > 0 ? UNITS.exec(code) : null;
+  return u === null ? null : u[1] === '20' ? 'in' : 'mm';
+}
+
+function changeTool(code: string): number | null {
+  const tc = code.length > 0 ? TOOL_CHANGE_T.exec(code) : null;
+  return tc === null ? null : Number(tc[1] ?? tc[2]);
+}
+
 /** The described tools of a file given as lines (tests, and the worker through `fileTools`). */
 export function fileToolsFromLines(lines: Iterable<string>): readonly FileTool[] {
   const raws: Raw[] = [];
@@ -193,13 +218,9 @@ export function fileToolsFromLines(lines: Iterable<string>): readonly FileTool[]
   for (const text of lines) {
     n++;
     const comments = commentsOf(text);
-    const code = (text.split('(')[0] ?? '').split(';')[0] ?? '';
-    if (unit === null && code.length > 0) {
-      const u = UNITS.exec(code);
-      if (u !== null) unit = u[1] === '20' ? 'in' : 'mm';
-    }
-    const tc = code.length > 0 ? TOOL_CHANGE_T.exec(code) : null;
-    const codeTool = tc === null ? null : Number(tc[1] ?? tc[2]);
+    const code = codeOf(text);
+    if (unit === null) unit = programUnit(code);
+    const codeTool = changeTool(code);
     if (carbide !== null && codeTool !== null) {
       const raw = toolOfComment(carbide.comment, carbide.line, codeTool);
       if (raw !== null && !seen.has(raw.number)) {
