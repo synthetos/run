@@ -11,7 +11,7 @@ async function pending(lines = 12) {
   const initial = await ready();
   const { t } = tx(initial);
   const text = 'G21 G90\n' + 'G1 X1 F120\nG1 X0\n'.repeat(lines);
-  expect(onLoadJob(t, { intent: 'loadJob', job: { name: 'test.nc', text } }, 100)).toEqual({ allowed: true });
+  expect(onLoadJob(t, { intent: 'loadJob', job: { name: 'test.nc', text, c22: false } }, 100)).toEqual({ allowed: true });
   t.set({ queue: [] });
   onJobPrepAnswer(t, { purpose: 'jobPrep', token: 'unit' }, null, 101);
   const ticket = t.s.job?.check;
@@ -19,11 +19,11 @@ async function pending(lines = 12) {
   return { t, ticket };
 }
 
-it.each(['feedhold', 'stopJob', 'spindleOffNow'] as const)('keeps %s immediate and discards late completion', async intent => {
+it.each([{ intent: 'feedhold' }, { intent: 'stopJob' }, { intent: 'spindleOffNow' }] as const)('keeps $intent immediate and discards late completion', async request => {
   const { t, ticket } = await pending();
   const plan = complete(checkFile(t.s));
-  const next = reduceWorkspace(t.config, t.s, { type: 'intent', request: { intent }, at: 102 });
-  if (intent !== 'spindleOffNow') expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
+  const next = reduceWorkspace(t.config, t.s, { type: 'intent', request, at: 102 });
+  if (request.intent !== 'spindleOffNow') expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
   expect(next.state.job?.phase).toBe('blocked');
   expect(next.state.job?.lines).toHaveLength(0);
   const late = reduceWorkspace(t.config, next.state, { type: 'loadFinished', at: 103, ticket, plan });
@@ -82,7 +82,7 @@ it('abandons the old computation across unload and a replacement with a repeated
   const plan = complete(checkFile(t.s));
   const old = { type: 'loadFinished', at: 106, ticket, plan } as const;
   expect(onLoadJob(t, { intent: 'loadJob', job: null }, 102)).toEqual({ allowed: true });
-  expect(onLoadJob(t, { intent: 'loadJob', job: { name: 'other.nc', text: 'M2' } }, 103)).toEqual({ allowed: true });
+  expect(onLoadJob(t, { intent: 'loadJob', job: { name: 'other.nc', text: 'M2', c22: false } }, 103)).toEqual({ allowed: true });
   t.set({ queue: [] });
   onJobPrepAnswer(t, { purpose: 'jobPrep', token: 'unit' }, null, 104);
   expect(t.s.job?.check).toBeDefined();

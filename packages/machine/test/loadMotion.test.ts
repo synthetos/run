@@ -89,7 +89,7 @@ it.each(['feedhold', 'stopJob', 'disconnect'] as const)('releases the check guar
     await h.run(3000);
     s.read(['x', 'y', 'z', 'a']);
   } else {
-    expect(s.request({ intent })).toEqual({ allowed: true });
+    expect(s.request(intent === 'feedhold' ? { intent: 'feedhold' } : { intent: 'stopJob' })).toEqual({ allowed: true });
   }
   await finish();
   expect(s.state.job?.phase).not.toBe('loading');
