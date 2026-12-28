@@ -189,7 +189,6 @@ async function closeBrowser(browser: BenchBrowser | null, deps: BenchDeps): Prom
       deps.log(`could not close Chrome: ${error instanceof Error ? error.message : String(error)}. Close it before the restore.`);
     }
   }
-  // The restore sends G21 and settings writes to whatever board is on the port now: ask first.
 }
 
 async function restoreSnapshot(options: BenchOptions, deps: BenchDeps, lock: HilLock, record: BenchRecord): Promise<void> {
@@ -198,6 +197,7 @@ async function restoreSnapshot(options: BenchOptions, deps: BenchDeps, lock: Hil
   if (options.noRestore === true) deps.log('--no-restore: the settings snapshot is not written back.');
   else {
     try {
+      // The restore sends G21 and settings writes to whatever board is on the port now: ask first.
       const answer = await deps.ask(
         `Restore the settings snapshot to the board on ${options.port} now? This sends G21 and settings writes; it is refused unless the same board (id, fb) is there, idle with an empty planner. [y/N]: `,
       );

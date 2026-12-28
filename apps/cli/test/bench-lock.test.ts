@@ -195,7 +195,7 @@ describe.skipIf(PYTHON === undefined)('bench contention and cleanup', () => {
   });
 });
 
-it.skipIf(PYTHON === undefined)('releases without restoring if the operator declines and lets the next session in', async () => {
+it.skipIf(PYTHON === undefined)('releasing the lock without a restore lets the next session take a snapshot', async () => {
   const s = setup();
   for (let n = 0; n < 2; n++) {
     const out = await acquireHilLock({ ...s.options, snapshotDir: join(s.dir, 'snapshot-' + n) });

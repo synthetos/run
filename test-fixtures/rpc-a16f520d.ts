@@ -102,7 +102,7 @@ export function parseBaseRequest(data: unknown): MachineRequest | null {
 }
 
 /** A refusal reply. */
-export function refusal(kind: RequestKind | 'invalid', code: RefusalCode, message: string, decision?: Denial): MachineReply {
+function _refusal(kind: RequestKind | 'invalid', code: RefusalCode, message: string, decision?: Denial): MachineReply {
   return Object.freeze({ v: RPC_VERSION, ok: false, kind, code, message, ...(decision === undefined ? {} : { decision: Object.freeze({ ...decision }) }) });
 }
 

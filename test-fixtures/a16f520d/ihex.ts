@@ -195,7 +195,7 @@ export function parseIntelHex(text: string, part: Part): HexParse {
  * backup read from the board; `parseIntelHex` reads it back to the same
  * bytes (0xFF where nothing is given).
  */
-export function toIntelHex(bytes: Uint8Array, part: Part): string {
+function _toIntelHex(bytes: Uint8Array, part: Part): string {
   const out: string[] = [];
   let block = -1;
   for (let page = 0; page < appPages(part); page++) {
