@@ -73,6 +73,15 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
     expect(redactText('a.b+c a-b-c', ['a.b+c'])).toBe('0X0000-XXX a-b-c');
   });
 
+  it('masks the union of overlapping literal ids in ordinary report text', () => {
+    expect(redactText('xABABA!', ['ABA'])).toBe('x0X0000-XXX!');
+    expect(redactText('xAAAAAA!', ['AAA'])).toBe('x0X0000-XXX!');
+    expect(redactText('xABAABA!', ['ABA'])).toBe('x0X0000-XXX0X0000-XXX!');
+    for (const ids of [['abcde', 'defg'], ['defg', 'abcde']]) {
+      expect(redactText('pabcdefg!', ids)).toBe('p0X0000-XXX!');
+    }
+  });
+
   it('redacts values deeply, and an "id" member whatever its contents', () => {
     expect(redactValue({ board: { id: 'whatever', fb: 450.01 }, notes: ['SIM-EN-0001'] }, ['SIM-EN-0001'])).toEqual({ board: { id: REDACTED_ID, fb: 450.01 }, notes: [REDACTED_ID] });
   });
@@ -92,6 +101,14 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
   function wire(parts: string[]) {
     return parts.map((part, i) => JSON.stringify({ t: i * 12, dir: 'rx', hex: hex(part) })).join('\n');
   }
+
+  it('masks self-overlapping ids on the wire even across a clipped row', () => {
+    const rows = wire(['xAB', 'ABA!']);
+    expect(transcriptExcerpt(rows, ['ABA']).text).toBe('+0.000 ← x0X0000-XXX\n+0.012 ← !');
+    expect(transcriptExcerpt(rows, ['ABA'], 1).text).toBe('+0.000 ← 0X0000-XXX!');
+    expect(transcriptExcerpt(wire(['xA', 'BAB', 'A!']), ['ABA']).text)
+      .toBe('+0.000 ← x0X0000-XXX\n+0.012 ← \n+0.024 ← !');
+  });
 
   it('redacts a board id across reads without moving the timestamp or surrounding text', () => {
     const rows = wire(['{"r":{"x":"2X4D', '54-KRT"}}\n']);
