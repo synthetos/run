@@ -40,7 +40,7 @@ it('bounds one huge event and cancels without returning a partial transcript', a
   const pending = reader.read(1);
   reader.interrupt();
   queue.shift()!();
-  expect(await pending).toEqual({ ok: false, reason: 'Transcript export interrupted.' });
+  expect(await pending).toEqual({ ok: false, reason: 'Saving stopped because of Pause or Stop. Save again.' });
 });
 
 it('refuses both count and export after truncation', async () => {
@@ -61,7 +61,7 @@ it.each(['feedhold', 'stopJob'] as const)('%s interrupts an in-flight full expor
   const pending = h.session.transcript.read();
   h.session[intent]();
   await h.run(50);
-  expect(await pending).toMatchObject({ ok: false, reason: 'Transcript export interrupted.' });
+  expect(await pending).toMatchObject({ ok: false, reason: 'Saving stopped because of Pause or Stop. Save again.' });
 });
 
 it('rejects the old cursor if a different wire exists at read time', async () => {
@@ -79,5 +79,5 @@ it('drops an in-progress export when the wire changes between tasks', async () =
   queue.shift()!();
   await Promise.resolve();
   expect(queue).toHaveLength(0);
-  expect(await pending).toEqual({ ok: false, reason: 'Transcript export interrupted.' });
+  expect(await pending).toEqual({ ok: false, reason: 'The transcript is no longer available.' });
 });
