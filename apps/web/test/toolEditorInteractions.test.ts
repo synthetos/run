@@ -45,19 +45,20 @@ const base = SEED_TOOLS[0]!.tool;
 const geometry = { ...base.geometry, vAngle: 60, tipWidth: 1, stickout: 30 };
 const tool = { ...base, type: 'v-bit' as const, geometry };
 
-it.each(['plain', 'inches'])('edits zero tip width and clears only optional lengths in the %s editor', editor => {
+it.each(['plain', 'mm', 'inches'])('edits zero tip width and clears only optional lengths in the %s editor', editor => {
   const set = vi.fn();
   const onValidity = vi.fn();
-  const inches = editor === 'inches';
-  const props = inches ? { tool, set, unit: 'in' as const, onValidity } : { tool, set };
+  const plain = editor === 'plain';
+  const unit = editor === 'inches' ? 'in' as const : 'mm' as const;
+  const props = plain ? { tool, set } : { tool, set, unit, onValidity };
   const fields = rendered(h('div', null, h(ToolShapeFields, props)));
-  const unit = inches ? 'in' : 'mm';
   const labels = all(fields, el => el.tag === 'label').slice(1);
-  expect(labels.map(text)).toEqual(['V angle (included)°', 'Tip width' + unit, 'Shank diameter' + unit, 'Stickout' + unit]);
+  const stickout = plain ? 'Stickoutmm' : `Stickout (optional)${unit}How far the bit sticks out of the collet.`;
+  expect(labels.map(text)).toEqual(['V angle (included)°', 'Tip width' + unit, 'Shank diameter' + unit, stickout]);
   const enter = (name: string, value: string) => {
     const input = one(fields, byAttr('data-tool-field', name));
-    if (!inches) expect(input.props.placeholder).toBe(name === 'shank' ? undefined : 'Not set');
-    const handler = inches ? input.props.onInput : input.props.onChange;
+    if (plain) expect(input.props.placeholder).toBe(name === 'shank' ? undefined : 'Not set');
+    const handler = plain ? input.props.onChange : input.props.onInput;
     (handler as (event: unknown) => void)({ currentTarget: { value } });
   };
   enter('tipWidth', '0');
@@ -66,5 +67,5 @@ it.each(['plain', 'inches'])('edits zero tip width and clears only optional leng
   enter('stickout', '');
   const { stickout: _stickout, ...cleared } = geometry;
   expect(set.mock.calls).toEqual([[{ geometry: { ...geometry, tipWidth: 0 } }], [{ geometry: cleared }]]);
-  if (inches) expect(onValidity.mock.calls).toEqual([['tipWidth', true], ['shank', false], ['shank', false], ['stickout', true]]);
+  if (!plain) expect(onValidity.mock.calls).toEqual([['tipWidth', true], ['shank', false], ['shank', false], ['stickout', true]]);
 });
