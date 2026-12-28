@@ -4,12 +4,12 @@ import { jobScalar, readLines, type Job, type Line } from './workflowSyntax.ts';
 // As with mutationJob, pin the executable shape. An extra step, shell override,
 // skipped check or matrix override could otherwise turn a partial run green.
 const SHARD = [
-  "    name: e2e-fake-serial-shard (${{ matrix.shard }}/4)",
+  "    name: e2e-fake-serial-shard (${{ matrix.shard }}/5)",
   "    needs: [build]",
   "    strategy:",
   "      fail-fast: false",
   "      matrix:",
-  "        shard: [1, 2, 3, 4]",
+  "        shard: [1, 2, 3, 4, 5]",
   "    runs-on: ubuntu-24.04",
   "    timeout-minutes: 20",
   "    permissions:",
@@ -68,7 +68,8 @@ const SHARD = [
   "      - name: Playwright fake-serial suite against wrangler dev serving the test artifact",
   "        env:",
   "          SHARD: ${{ matrix.shard }}",
-  '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/4"',
+  '          PWTEST_SHARD_WEIGHTS: "2:2:4:5:5"',
+  '        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/5"',
 ].join('\n');
 
 const AGGREGATE = [
@@ -95,7 +96,7 @@ export function checkSerialJobs(jobs: readonly Job[], add: AddFinding): void {
     const matches = jobs.filter(j => j.name === id);
     const job = matches[0];
     if (matches.length !== 1 || !job || shape(job.lines) !== shape(readLines(expected))) {
-      add(job?.line ?? 1, 'fake-serial-job', `'${id}' must match the reviewed four-shard workflow in serialJobs.ts`);
+      add(job?.line ?? 1, 'fake-serial-job', `'${id}' must match the reviewed five-shard workflow in serialJobs.ts`);
     }
   }
   // A status function such as always() would bypass the implicit success check.

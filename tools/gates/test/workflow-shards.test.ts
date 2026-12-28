@@ -34,13 +34,15 @@ describe('fake serial gates', () => {
     ['digest', 'sha256sum --check --strict', 'echo'],
     ['manifest', 'verify site', 'verify wrong'],
     ['seam', 'diff-cli.ts', 'other.ts'],
-    ['missing shard', '[1, 2, 3, 4]', '[1, 2, 4]'],
-    ['duplicate shard', '[1, 2, 3, 4]', '[1, 2, 3, 3]'],
+    ['missing shard', '[1, 2, 3, 4, 5]', '[1, 2, 4, 5]'],
+    ['duplicate shard', '[1, 2, 3, 4, 5]', '[1, 2, 3, 4, 4]'],
     ['exclude', 'matrix:', 'matrix:\n        exclude: [{shard: 2}]'],
-    ['include', 'matrix:', 'matrix:\n        include: [{shard: 5}]'],
+    ['include', 'matrix:', 'matrix:\n        include: [{shard: 6}]'],
     ['fail fast', 'fail-fast: false', 'fail-fast: true'],
-    ['denominator', '--shard="$SHARD/4"', '--shard="$SHARD/3"'],
-    ['fixed shard', '--shard="$SHARD/4"', '--shard=1/4'],
+    ['denominator', '--shard="$SHARD/5"', '--shard="$SHARD/4"'],
+    ['fixed shard', '--shard="$SHARD/5"', '--shard=1/5'],
+    ['missing weights', 'PWTEST_SHARD_WEIGHTS: "2:2:4:5:5"', ''],
+    ['changed weights', '2:2:4:5:5', '1:1:1:1:1'],
     ['wrong env', 'SHARD: ${{ matrix.shard }}', 'SHARD: 1'],
     ['missing env', 'SHARD: ${{ matrix.shard }}', ''],
     ['command', 'e2e:fake-serial --', 'e2e:other --'],
@@ -90,11 +92,11 @@ it.each(['failure', 'cancelled', 'skipped', 'success'])('checks the aggregate sh
 });
 
 it('keeps the matrix expression out of the shard shell', () => {
-  const changed = change(shard, '--shard="$SHARD/4"', '--shard=${{ matrix.shard }}/4');
+  const changed = change(shard, '--shard="$SHARD/5"', '--shard=${{ matrix.shard }}/5');
   expect(checkWorkflow('ci.yml', changed).map(f => f.rule)).toContain('expression-in-run');
 });
 
 it('does not allow the matrix expression in another job', () => {
-  const changed = change('verify-static', 'pnpm lint', 'pnpm --filter @synthetos/e2e e2e:fake-serial --shard=${{ matrix.shard }}/4');
+  const changed = change('verify-static', 'pnpm lint', 'pnpm --filter @synthetos/e2e e2e:fake-serial --shard=${{ matrix.shard }}/5');
   expect(checkWorkflow('ci.yml', changed).map(f => f.rule)).toContain('expression-in-run');
 });
