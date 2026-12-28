@@ -41,6 +41,16 @@ async function load(probe = false, text = 'G21 G90\nG1 X1 F100\n') {
 }
 
 for (const stage of ['prep', 'check']) {
+  it(`keeps spindle output available during ${stage}`, async () => {
+    const { h, s, from, check, finish } = await load();
+    if (stage === 'check') await check();
+    expect(s.request({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 10000 })).toEqual({ allowed: true });
+    if (stage === 'prep') await check();
+    await finish();
+    expect(writes(h).slice(from).join('')).toContain('M3 S10000');
+    expect(s.state.job?.phase).toBe('ready');
+  });
+
   it.each(moves)(`refuses %s during ${stage} without queuing it`, async (_, move) => {
     const { h, s, from, check, finish } = await load(move === START);
     if (stage === 'check') await check();
