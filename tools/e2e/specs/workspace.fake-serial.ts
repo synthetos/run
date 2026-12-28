@@ -223,8 +223,8 @@ test('the document never scrolls at 1280 × 720, in any view', async ({ page }) 
   for (const view of VIEWS) {
     await show(page, view);
     const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, ih: innerHeight, iw: innerWidth, y: scrollY }));
-    expect(size.h, view).toBeLessThanOrEqual(size.ih);
-    expect(size.w, view).toBeLessThanOrEqual(size.iw);
+    expect(size.h, `${view} ${JSON.stringify(size)}`).toBeLessThanOrEqual(size.ih);
+    expect(size.w, `${view} ${JSON.stringify(size)}`).toBeLessThanOrEqual(size.iw);
     expect(size.y, view).toBe(0);
   }
   // The 3D view keeps a usable height on a short screen.

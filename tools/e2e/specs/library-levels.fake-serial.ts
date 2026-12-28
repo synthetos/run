@@ -109,8 +109,8 @@ test('machine and settings share a centred page with a compact bed in both inter
     for (const level of ['simple', 'advanced']) {
       await page.locator(`[data-action="ui-level-${level}"]`).click();
       const bounds = await screen.locator('.machines-view').boundingBox();
-      expect(bounds?.width).toBeLessThanOrEqual(1000);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size);
+      expect(bounds?.width, JSON.stringify({ bounds, size })).toBeLessThanOrEqual(1000);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), JSON.stringify({ size, viewport: page.viewportSize() })).toBeLessThanOrEqual(size);
       await screen.locator('#mach-pane-mine > .scroll-region').evaluate((el) => { el.scrollTop = 0; });
       await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`library-${size}-${level}.png`) });
     }

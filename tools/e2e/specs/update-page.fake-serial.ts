@@ -1,4 +1,5 @@
 /** Open updater with the fake serial board only; no identity service or workspace mount. */
+import { pageSize } from './layoutEvidence.ts';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
@@ -16,7 +17,8 @@ async function shot(page: Page, name: string) {
     await page.evaluate(t => document.documentElement.dataset['theme'] = t, theme);
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: join(SHOTS, `${name}-${width}-${theme}.png`), fullPage: true });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const dimensions = await pageSize(page);
+    expect(dimensions.scrollWidth <= dimensions.innerWidth, JSON.stringify(dimensions)).toBe(true);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 }

@@ -1,3 +1,4 @@
+import { expectFullView } from './layoutEvidence.ts';
 import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
@@ -37,8 +38,8 @@ for (const width of [1280, 390]) {
       // Direct and broadcast requests both feedhold. Polls can repeat ! until the board holds.
       await expect.poll(async () => (await stopWrites(worker)).slice(from).join(''))
         .toMatch(stop ? /^!{2,}%M5\nM9\nG90\n$/ : /^!{2,}$/);
-      await expect(menu).toBeInViewport({ ratio: 1 });
-      await expect(menu.locator('.account-id')).toBeInViewport({ ratio: 1 });
+      await expectFullView(menu);
+      await expectFullView(menu.locator('.account-id'));
       await menu.locator('[data-action="report-problem"]').click({ trial: true });
     });
   }

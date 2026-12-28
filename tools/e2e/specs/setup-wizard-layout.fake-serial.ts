@@ -31,7 +31,7 @@ async function expectW1Visible(page: Page): Promise<void> {
     return { height: r.height, top: r.top, onTop: hit !== null && (bar.contains(hit) || hit.contains(bar)) && !(wizard?.contains(hit) ?? false) };
   });
   expect(g.height).toBeGreaterThan(0);
-  expect(g.top).toBe(0);
+  expect(g.top, JSON.stringify({ g })).toBe(0);
   expect(g.onTop).toBe(true);
 }
 
@@ -40,11 +40,11 @@ async function expectTidy(page: Page): Promise<void> {
   const g = await page.locator('.wizard-body').evaluate((body) => ({
     overflow: body.scrollWidth - body.clientWidth,
     centred: [...body.querySelectorAll('p, li, label, strong, h3, td, th, summary')].filter((el) => getComputedStyle(el).textAlign === 'center').map((el) => el.textContent?.slice(0, 40)),
-    wide: [...body.querySelectorAll('input[type="checkbox"], input[type="radio"]')].filter((el) => el.getBoundingClientRect().width > 20).length,
+    wide: [...body.querySelectorAll('input[type="checkbox"], input[type="radio"]')].filter((el) => el.getBoundingClientRect().width > 20).map(el => el.getBoundingClientRect().width),
   }));
-  expect(g.overflow).toBeLessThanOrEqual(1);
+  expect(g.overflow, JSON.stringify({ overflow: g.overflow, viewport: page.viewportSize() })).toBeLessThanOrEqual(1);
   expect(g.centred).toEqual([]);
-  expect(g.wide).toBe(0);
+  expect(g.wide.length, JSON.stringify({ widths: g.wide })).toBe(0);
 }
 
 const C1_LINES = [
@@ -102,11 +102,11 @@ function expectC1Layout(g: C1Geometry): void {
   const left = g.boxes[0]?.boxLeft ?? 0;
   const textLeft = g.boxes[0]?.textLeft ?? 0;
   for (const b of g.boxes) {
-    expect(b.boxWidth).toBeLessThanOrEqual(20);
-    expect(b.boxRight).toBeLessThan(b.textLeft);
-    expect(Math.abs(b.boxLeft - left)).toBeLessThanOrEqual(1);
-    expect(Math.abs(b.textLeft - textLeft)).toBeLessThanOrEqual(1);
-    expect(b.textLeft - b.boxRight).toBeLessThanOrEqual(16);
+    expect(b.boxWidth, JSON.stringify({ b, left, textLeft })).toBeLessThanOrEqual(20);
+    expect(b.boxRight, JSON.stringify({ b, left, textLeft })).toBeLessThan(b.textLeft);
+    expect(Math.abs(b.boxLeft - left), JSON.stringify({ b, left, textLeft })).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.textLeft - textLeft), JSON.stringify({ b, left, textLeft })).toBeLessThanOrEqual(1);
+    expect(b.textLeft - b.boxRight, JSON.stringify({ b, left, textLeft })).toBeLessThanOrEqual(16);
   }
   expect(g.dialog.left).toBeGreaterThanOrEqual(0);
   expect(g.dialog.top).toBeGreaterThanOrEqual(0);
@@ -153,11 +153,11 @@ for (const theme of ['light', 'dark'] as const) {
       }));
       expect(cards).toHaveLength(2);
       for (const c of cards) {
-        expect(c.radioRight).toBeLessThan(c.titleLeft);
-        expect(c.radioLeft - c.cardLeft).toBeLessThanOrEqual(20);
-        expect(Math.abs(c.radioMid - c.titleMid)).toBeLessThanOrEqual(4);
-        expect(Math.abs(c.textLeft - c.titleLeft)).toBeLessThanOrEqual(1);
-        expect(c.width).toBeLessThanOrEqual(440);
+        expect(c.radioRight, JSON.stringify({ c })).toBeLessThan(c.titleLeft);
+        expect(c.radioLeft - c.cardLeft, JSON.stringify({ c })).toBeLessThanOrEqual(20);
+        expect(Math.abs(c.radioMid - c.titleMid), JSON.stringify({ c })).toBeLessThanOrEqual(4);
+        expect(Math.abs(c.textLeft - c.titleLeft), JSON.stringify({ c })).toBeLessThanOrEqual(1);
+        expect(c.width, JSON.stringify({ c })).toBeLessThanOrEqual(440);
       }
       await shot(page, `step-6-${theme}-${width}`);
     });
@@ -174,7 +174,7 @@ for (const theme of ['light', 'dark'] as const) {
       // The whole page below the W1 safety bar, which stays visible and on top (review finding 4, OD-9).
       const barBottom = await w1Bottom(page);
       expect(barBottom).toBeGreaterThan(0);
-      expect(await catalog.boundingBox()).toEqual({ x: 0, y: barBottom, width, height: height - barBottom });
+      expect(await catalog.boundingBox(), JSON.stringify({ barBottom, width, height, viewport: page.viewportSize() })).toEqual({ x: 0, y: barBottom, width, height: height - barBottom });
       await expectW1Visible(page);
       expect(await catalog.locator('tbody tr').count()).toBeGreaterThan(10);
       await expect(catalog.getByLabel('Search catalog')).toHaveValue('');

@@ -1,3 +1,4 @@
+import { pageSize } from './layoutEvidence.ts';
 import { expect, guardContext, test } from './fixtures.ts';
 import { w1, w7, w13 } from '../../../packages/safety/src/strings.ts';
 
@@ -35,8 +36,8 @@ test('routine explanations stay in help, available by hover, focus and tap', asy
   await page.getByRole('button', { name: 'About spindle and coolant readouts' }).click();
   await expect(page.locator('#spindle-help')).toBeVisible();
   const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, ih: innerHeight, iw: innerWidth }));
-  expect(size.h).toBeLessThanOrEqual(size.ih);
-  expect(size.w).toBeLessThanOrEqual(size.iw);
+  expect(size.h, JSON.stringify({ size })).toBeLessThanOrEqual(size.ih);
+  expect(size.w, JSON.stringify({ size })).toBeLessThanOrEqual(size.iw);
 });
 
 test('context help works without JavaScript and stays within a narrow screen', async ({ browser, baseURL }) => {
@@ -49,8 +50,8 @@ test('context help works without JavaScript and stays within a narrow screen', a
     await expect(page.locator('[data-safety="W7"]')).toBeHidden();
     await page.getByRole('button', { name: 'About the disconnected state' }).focus();
     await expect(page.locator('[data-safety="W7"]')).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
+    const dimensions = await pageSize(page);
+    expect(dimensions.scrollWidth - dimensions.innerWidth, JSON.stringify(dimensions)).toBeLessThanOrEqual(0);
     await expect(page.locator('[data-region="stop-controls"] [data-action="stop-job"]')).toBeVisible();
     await guard.assertClean();
   } finally { await context.close(); }

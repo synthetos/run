@@ -12,6 +12,7 @@
  * directly, as in the other fake-serial specs), so Pause goes to the worker as a stop request, as from the strip.
  * With RUN_SCREENSHOTS_DIR set, the walkthrough is captured at 1440 px in light and dark.
  */
+import { pageSize, withBounds } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
@@ -168,7 +169,7 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       // At the default size the Terminal opens at about 40% of the Job view (never smaller than the default); on a short
       // laptop screen it takes what the 3D view has above its 160 px.
       const viewerHeight = async (): Promise<number> => Math.round((await page.locator('.job-view .canvas-column .viewer').first().boundingBox())?.height ?? 0);
-      await expect.poll(async () => (await panelHeight(page)) >= Math.round(view * 0.38) || (size.w > 650 && (await viewerHeight()) <= 175)).toBe(true);
+      await expect.poll(async () => (await panelHeight(page)) >= Math.round(view * 0.38) || (size.w > 650 && (await viewerHeight()) <= 175)).toBe(true).catch(withBounds(page.locator('.dock-panel'), page.locator('.job-view .canvas-column .viewer').first()));
       expect(await panelHeight(page)).toBeGreaterThan(before);
       await type(page, '?');
       await expect(page.locator('[data-terminal-entry="reply"]').last()).toBeVisible({ timeout: 10_000 });
@@ -178,7 +179,8 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       // The Run panel beside it keeps its height on a laptop (the panel takes room from the 3D view only).
       if (size.w > 650) expect((await page.locator('.job-work-panel').boundingBox())?.height ?? 0).toBeGreaterThan(300);
       // No sideways page scroll: a long reply wraps.
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      const dimensions = await pageSize(page);
+      expect(dimensions.scrollWidth <= dimensions.innerWidth + 1, JSON.stringify(dimensions)).toBe(true);
       const pane = await page.locator('[data-region="terminal"]').boundingBox();
       expect((pane?.x ?? 0) + (pane?.width ?? 0)).toBeLessThanOrEqual(size.w + 1);
       await shot(page, `room-${size.w}x${size.h}`, theme);
@@ -187,7 +189,7 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       await handle.focus();
       await handle.press('Home');
       const lowest = await panelHeight(page);
-      expect(lowest).toBeLessThanOrEqual(100);
+      expect(lowest, JSON.stringify({ lowest, view })).toBeLessThanOrEqual(100);
       await handle.press('ArrowUp');
       await expect.poll(() => panelHeight(page)).toBeGreaterThan(lowest);
       const up = await panelHeight(page);
@@ -195,7 +197,7 @@ for (const size of [{ w: 1280, h: 720 }, { w: 390, h: 844 }] as const) {
       await expect.poll(() => panelHeight(page)).toBeLessThan(up);
       await handle.press('End');
       const tallest = await panelHeight(page);
-      expect(tallest).toBeLessThanOrEqual(Math.round(view * 0.65) + 2);
+      expect(tallest, JSON.stringify({ tallest, view })).toBeLessThanOrEqual(Math.round(view * 0.65) + 2);
       if (size.w > 650) expect((await page.locator('.job-view .canvas-column .viewer').first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(159);
       await shot(page, `tallest-${size.w}x${size.h}`, theme);
       await page.reload();
