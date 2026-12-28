@@ -29,6 +29,7 @@ import { enqueueLine } from './lineQueue.ts';
 import { NO_APPROVED_BUILDS, createInboundDecoder, type ApprovedBuilds, type Inbound } from '@synthetos/protocol';
 import { PHASE_1_RELEASE, type Decision, type Intent } from '@synthetos/safety';
 import { GuardedTransport } from '../guardedTransport.ts';
+import { TranscriptReader } from './transcript.ts';
 import { EventLog } from '../eventLog.ts';
 import { SESSION_OPEN_OPTIONS } from '../openPolicy.ts';
 import type { PortSelector, Transport, TransportInfo, TransportSource } from '../transport.ts';
@@ -86,6 +87,7 @@ export class SessionExecutor {
   readonly #wireOptions: { readonly maxBytes?: number };
   /** The transcript of the most recent link that opened (it stays after a disconnect, for export). */
   #wire: EventLog | null = null;
+  readonly transcript: TranscriptReader;
   /** The board's XOFF, as the executor saw it in the byte stream (lines wait; realtime does not). */
   #xoff = false;
   #xonWaiters: (() => void)[] = [];
@@ -99,6 +101,7 @@ export class SessionExecutor {
     this.#snapshot = runtime.snapshotOf(this.#state);
     this.#source = options.source;
     this.#clock = options.clock;
+    this.transcript = new TranscriptReader(options.clock, () => this.#wire);
     this.#config = Object.freeze({
       release: options.release ?? PHASE_1_RELEASE,
       manifest: options.manifest ?? NO_APPROVED_BUILDS,
@@ -143,7 +146,7 @@ export class SessionExecutor {
     const wire = this.#wire;
     if (wire === null) return Object.freeze({ ok: false, reason: 'no port has been opened in this session' });
     try {
-      return Object.freeze({ ok: true, jsonl: wire.toJsonl(), events: wire.events().length });
+      return Object.freeze({ ok: true, jsonl: wire.toJsonl(), events: wire.count });
     } catch (error) {
       return Object.freeze({ ok: false, reason: describe(error) });
     }
@@ -259,6 +262,7 @@ export class SessionExecutor {
   }
 
   protected dispatch(event: SessionEvent): void {
+    if (event.type === 'intent' && (event.request.intent === 'feedhold' || event.request.intent === 'stopJob')) this.transcript.interrupt();
     this.#events.push(event);
     if (this.#processing) return;
     this.#processing = true;

@@ -62,6 +62,26 @@ export class EventLog {
     this.#record(at, 'rx', bytes);
   }
 
+  get count(): number {
+    if (this.#truncated) throw new EventLogTruncatedError(this.#maxBytes);
+    return this.#events.length;
+  }
+
+  /** Stable append-only prefix. Keep even a single large RX event interruptible. */
+  *parts(start: number, end: number): Generator<string> {
+    for (let i = start; i < end; i++) {
+      const event = this.#events[i]!;
+      const { t, dir, bytes } = event;
+      if (bytes.length <= 2048) {
+        yield wireEventsToJsonl([event]);
+        continue;
+      }
+      yield JSON.stringify({ t, dir }).slice(0, -1) + ',"hex":"';
+      for (let j = 0; j < bytes.length; j += 2048) yield toHex(bytes.subarray(j, j + 2048));
+      yield '"}\n';
+    }
+  }
+
   /** A copy of the events, oldest first. */
   events(): readonly WireEvent[] {
     return this.#events.map((e) => Object.freeze({ t: e.t, dir: e.dir, bytes: e.bytes.slice() }));
