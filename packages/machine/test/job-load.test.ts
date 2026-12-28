@@ -10,6 +10,15 @@ import {
 import { confirmFor, jobHarness, load, writes } from './jobHarness.ts';
 import { SMALL, ready, tx, value, withJob } from './jobLayerHarness.ts';
 
+it('summarizes only the first eight blocks and distinct spindle speeds in file order', async () => {
+  const speeds = [900, 200, 500, 300, 800, 400, 700, 600, 100];
+  const file = speeds.map(rpm => 'M3 S' + rpm + '\nG38.2').join('\n') + '\nM5\nM30';
+  const report = (await ready(file)).job!.report!;
+  expect(report.counts.block).toBe(9);
+  expect(report.blocks.map(b => b.line)).toEqual([2, 4, 6, 8, 10, 12, 14, 16]);
+  expect(report.speeds).toEqual(speeds.slice(0, 8));
+});
+
 describe('T-S108: loading a job sanitises it in the worker with the live board', () => {
   it('reads the board, sanitises, and summarises without sending a single job line', async () => {
     const h = await jobHarness();

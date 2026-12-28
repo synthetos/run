@@ -7,7 +7,7 @@ import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { LoadRunner, checkFile } from '../src/session/job/loadRunner.ts';
 import type { LoadFinished } from '../src/session/types.ts';
 import type { LoadTicket } from '../src/session/job/loadTicket.ts';
-import { onLoadJob, onJobPrepAnswer } from '../src/session/job/load.ts';
+import { finishModes, onLoadJob, onJobPrepAnswer } from '../src/session/job/load.ts';
 
 async function pending(lines = 12) {
   const initial = await ready();
@@ -155,4 +155,41 @@ it('a stale Resume receipt cannot clear a replacement check', async () => {
   const result = reduceWorkspace(t.config, state, { type: 'intent', request, at: 105 });
   expect(result.state.job?.check).toBe(replacement);
   expect(result.effects).toEqual([]);
+});
+
+it.each(['settingsWrite', 'xtm', 'position', 'motion'])('discards a late loadFinished after %s', async cause => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  if (cause === 'xtm') t.set({ expected: [{ purpose: 'request', token: 'xtm', late: false }] });
+  const { state } = reduceWorkspace(t.config, t.s, cause === 'settingsWrite' || cause === 'motion'
+    ? { type: 'intent', at: 102, request: cause === 'settingsWrite'
+      ? { intent: 'settingsWrite', key: 'xtm', value: 42 } : { intent: 'setWorkZero', axes: ['x'] } }
+    : { type: 'inbound', epoch: t.s.epoch, at: 102, event: classifyLine(cause === 'position'
+      ? '{"sr":{"mpox":42}}' : '{"r":{"xtm":42},"f":[2,0,8]}') });
+  if (cause === 'xtm') expect(state.values['xtm']?.value).toBe(42);
+  if (cause === 'motion') expect(state.motion).not.toBeNull();
+  if (cause === 'position') {
+    expect(state.live.mpo.x).toBe(42);
+    expect(state.motion).toBeNull();
+  }
+  expect(state.job?.phase).toBe('blocked');
+  expect(state.job?.check).toBeUndefined();
+  const late = reduceWorkspace(t.config, state, { type: 'loadFinished', ticket, plan, at: 103 });
+  expect(late.state).toBe(state);
+  expect(late.effects).toEqual([]);
+});
+
+it('drops a queued jobModes write on Pause before the mode line leaves', async () => {
+  const initial = await ready('G1 X1 F100');
+  const { t } = tx(withJob({ ...initial, base: 'PREAMBLE', values: {} }, { phase: 'checking' }));
+  // Hold the pump as it is when an earlier read still awaits its answer.
+  t.set({ expected: [{ purpose: 'request', token: 'unit', late: false }] });
+  finishModes(t, 10, ['distance']);
+  expect(t.s.job?.check).toBeUndefined();
+  expect(t.s.queue[0]).toMatchObject({ intent: 'jobModes', line: 'G90' });
+  const next = reduceWorkspace(t.config, t.s, { type: 'intent', request: { intent: 'feedhold' }, at: 11 });
+  expect(next.state.job?.phase).toBe('failed');
+  expect(next.state.queue.some(q => q.intent === 'jobModes')).toBe(false);
+  expect(next.effects.some(e => e.kind === 'writeLine')).toBe(false);
+  expect(next.effects.some(e => e.kind === 'writeRealtime' && e.name === 'feedhold')).toBe(true);
 });
