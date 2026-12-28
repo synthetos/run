@@ -35,23 +35,11 @@ function offerWaits(role: TabRole | null, live: boolean): boolean {
 
 export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): ComponentChild {
   const view = model?.live.value ?? null;
-  const message = view?.message ?? null;
-  const hub = view?.firmware ?? null;
-  const flash = message?.flash ?? null;
   const [later, setLater] = useState<readonly string[]>([]);
   const [, setDismissedNow] = useState(0);
   // Once shown, a passing STALE overlay does not unmount it (it flickered on a loaded computer, and a press could miss it).
   const showing = useRef(false);
-  const offer = updateOffer({
-    showing: showing.current,
-    flasher: message?.flasher === true,
-    snapshot: message?.snapshot ?? null,
-    flashing: flash !== null && flash.phase !== 'done' && flash.phase !== 'failed',
-    releases: hub !== null && hub.releases.ok ? hub.releases.list : null,
-    onRunStep: jobStep.value === 'run',
-    fileOpen: currentFile.value !== null,
-    messageUp: offerWaits(role, live),
-  });
+  const offer = currentOffer(view, showing.current, role, live);
   if (offer === null) {
     showing.current = false;
     return null;
@@ -107,4 +95,20 @@ export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): Compon
       ),
     ),
   );
+}
+
+function currentOffer(view: WorkspaceModel['live']['value'] | null, showing: boolean, role: TabRole | null, live: boolean) {
+  const message = view?.message ?? null;
+  const hub = view?.firmware ?? null;
+  const flash = message?.flash ?? null;
+  return updateOffer({
+    showing,
+    flasher: message?.flasher === true,
+    snapshot: message?.snapshot ?? null,
+    flashing: flash !== null && flash.phase !== 'done' && flash.phase !== 'failed',
+    releases: hub !== null && hub.releases.ok ? hub.releases.list : null,
+    onRunStep: jobStep.value === 'run',
+    fileOpen: currentFile.value !== null,
+    messageUp: offerWaits(role, live),
+  });
 }
