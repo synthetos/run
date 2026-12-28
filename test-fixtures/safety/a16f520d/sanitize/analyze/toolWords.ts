@@ -1,4 +1,4 @@
-import type { DialectJobGcode } from '@synthetos/protocol';
+import type { DialectJobGcode } from '../../../../../packages/protocol/src/index.ts';
 import {
   type Plane
 } from '../geometry.ts';

@@ -1,4 +1,4 @@
-import type { DialectJobGcode, GcodeRule } from '@synthetos/protocol';
+import type { DialectJobGcode, GcodeRule } from '../../../../../packages/protocol/src/index.ts';
 import { extentAt, type MoveExtent } from '../extent.ts';
 import {
   type Plane

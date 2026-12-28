@@ -16,7 +16,7 @@
  * dialect id. This is not the preview interpreter (TB-02): it only decides
  * what may be sent and how long moves are split.
  */
-import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
+import type { Dialect, DialectJobGcode } from '../../../../packages/protocol/src/index.ts';
 import { chargeJointResidual } from './analyze/axisModes.ts';
 import { commitModal } from './analyze/commit.ts';
 import { ModelState, type ModelContext } from './analyze/context.ts';

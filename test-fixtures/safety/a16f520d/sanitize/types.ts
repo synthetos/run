@@ -5,7 +5,7 @@
  * preflight and the streamer all use exactly `SanitizeResult.lines`
  * (SAFETY §4.7 "Single source of truth"), never the original file.
  */
-import type { DialectId } from '@synthetos/protocol';
+import type { DialectId } from '../../../../packages/protocol/src/index.ts';
 
 /** Axes TinyG knows. X, Y and Z are linear (mm); A, B and C are rotary (degrees). */
 export type Axis = 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C';

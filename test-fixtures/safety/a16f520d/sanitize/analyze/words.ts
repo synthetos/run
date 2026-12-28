@@ -1,4 +1,4 @@
-import type { DialectJobGcode, GcodeRule } from '@synthetos/protocol';
+import type { DialectJobGcode, GcodeRule } from '../../../../../packages/protocol/src/index.ts';
 import { extentAt } from '../extent.ts';
 import { canonicalCode, type Word } from '../lex.ts';
 import { type ModelContext } from './context.ts';

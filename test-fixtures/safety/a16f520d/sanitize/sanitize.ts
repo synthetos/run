@@ -1,3 +1,6 @@
+// This frozen sanitizer uses only types from the current protocol package.
+// Both sides receive the same dialect input. No runtime protocol code is
+// imported here, and the slicing change leaves the protocol types unchanged.
 import { blockFindingText } from './blockText.ts';
 /**
  * `sanitizeJob`: the job sanitiser (ROADMAP P0-10, SAFETY §4.7, T-S1, T-S2,
@@ -22,7 +25,7 @@ import { blockFindingText } from './blockText.ts';
  * the same result, and sanitising the output again changes nothing.
  */
 import { controllerLineMessage } from './controllerLine.ts';
-import type { Dialect } from '@synthetos/protocol';
+import type { Dialect } from '../../../../packages/protocol/src/index.ts';
 import { JobModel, type Finding } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { canonicalCode, lexLine, removeWords, type Word } from './lex.ts';

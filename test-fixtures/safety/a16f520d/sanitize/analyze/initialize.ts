@@ -1,4 +1,4 @@
-import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
+import type { Dialect, DialectJobGcode } from '../../../../../packages/protocol/src/index.ts';
 import {
   ROTARY,
   reportedErrorMm
