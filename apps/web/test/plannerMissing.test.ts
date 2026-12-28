@@ -6,7 +6,31 @@ import { subLine } from '../src/workspace/views/analyze/headlineText.ts';
 const axes = { X: 1, Y: 1, Z: 1 };
 const FULL: BoardReading = { dialect: 'tinyg', boardId: 'b', unit: 1, vm: { X: 800, Y: 800, Z: 800 }, fr: { X: 800, Y: 800, Z: 800 }, jm: { X: 20, Y: 20, Z: 20 }, jd: axes, ja: 200000, ct: 0.01, at: 1 };
 
+function incompleteReadings() {
+  const cases: [string, BoardReading, string][] = [['unit null', { ...FULL, unit: null }, 'units']];
+  for (const [key, name] of [['vm', 'max speed'], ['fr', 'max feed rate'], ['jm', 'jerk'], ['jd', 'junction deviation']] as const) {
+    for (const value of [undefined, 0, -1, NaN]) {
+      if (key === 'jd' && value === 0) continue;
+      const values = { ...FULL[key] };
+      if (value === undefined) delete values.Y;
+      else values.Y = value;
+      cases.push([`${key} Y ${value ?? 'missing'}`, { ...FULL, [key]: values }, name]);
+    }
+  }
+  for (const [key, name] of [['ja', 'junction acceleration'], ['ct', 'chordal tolerance']] as const) {
+    const reading = { ...FULL };
+    delete reading[key];
+    cases.push([`${key} missing`, reading, name]);
+    for (const value of [0, NaN]) cases.push([`${key} ${value}`, { ...FULL, [key]: value }, name]);
+  }
+  return cases;
+}
+
 describe('missingPlannerSettings', () => {
+  it.each(incompleteReadings())('matches the rejected planner group for %s', (_, reading, group) => {
+    expect(plannerProfile(reading)).toBeNull();
+    expect(missingPlannerSettings(reading)).toEqual([group]);
+  });
   it('names nothing for a complete reading and agrees with plannerProfile', () => {
     expect(missingPlannerSettings(FULL)).toEqual([]);
     expect(plannerProfile(FULL)).not.toBeNull();
