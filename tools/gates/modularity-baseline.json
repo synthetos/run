@@ -108,9 +108,6 @@
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
     },
-    "apps/web/src/workspace/controlBlock.ts": {
-      "complexity $/FunctionDeclaration:controlBlock#1": 27
-    },
     "apps/web/src/workspace/cuttingQuestions.ts": {
       "complexity $/FunctionDeclaration:machineQuestion#1": 23
     },
