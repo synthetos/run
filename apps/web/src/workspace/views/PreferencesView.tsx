@@ -35,7 +35,7 @@ function SetupPanel(): ComponentChild {
 /** True while a machine is connected or connecting (any LIVE step): sign-out is refused then (T-S58). */
 
 export function PreferencesView({ build, model = null, backupActive = true }: { readonly backupActive?: boolean; readonly build: BuildInfo; readonly model?: WorkspaceModel | null }): ComponentChild {
-  const saved = toolStore.saved.value && jobSaved.value;
+  const saved = jobSaved.value && [machineStore, toolStore, myMaterialStore, ownMaterialStore].every(store => store.saved.value);
   const live = liveNow(model);
   return h(
     'div',
@@ -61,9 +61,9 @@ export function PreferencesView({ build, model = null, backupActive = true }: { 
         h(
           'dl',
           { class: 'facts' },
-          h('div', null, h('dt', null, 'Machines'), h('dd', null, String(machineStore.value.value.length))),
-          h('div', null, h('dt', null, 'Tools'), h('dd', null, String(toolStore.value.value.length))),
-          h('div', null, h('dt', null, 'My materials'), h('dd', null, String(myMaterialStore.value.value.length + ownMaterialStore.value.value.length))),
+          h('div', null, h('dt', null, 'Machines'), h('dd', null, String(machineStore.kept().length))),
+          h('div', null, h('dt', null, 'Tools'), h('dd', null, String(toolStore.kept().length))),
+          h('div', null, h('dt', null, 'My materials'), h('dd', null, String(myMaterialStore.kept().length + ownMaterialStore.kept().length))),
           h('div', null, h('dt', null, 'Storage'), h('dd', null, saved ? 'Available' : 'Blocked: changes last for this page only')),
         ),
         h(Dismissable, { id: 'preferences/storage', label: 'the storage note', inNotes: false }, h('p', { class: 'fine' }, 'Stored on this device. Safety records are never synced.')),
