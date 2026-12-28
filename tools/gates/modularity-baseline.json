@@ -393,9 +393,6 @@
       "complexity $/FunctionDeclaration:classifyLine#1": 21,
       "complexity $/FunctionDeclaration:classifyResponse#1": 16
     },
-    "packages/protocol/src/probe.ts": {
-      "complexity $/FunctionDeclaration:buildProbeResult#1": 27
-    },
     "packages/protocol/test/capability.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('T-S55: classifier fixtures')[1]#1": 101,
       "max-lines-per-function $/ArrowFunctionExpression:describe('properties')[1]#1": 91,
