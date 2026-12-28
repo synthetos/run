@@ -526,7 +526,6 @@
       "complexity $/FunctionDeclaration:profileSemanticIssues#1": 28
     },
     "packages/schema/src/settingsWrite.ts": {
-      "complexity $/FunctionDeclaration:categoryOf#1": 31,
       "complexity $/FunctionDeclaration:changeRisk#1": 17,
       "complexity $/FunctionDeclaration:restoreChanges#1": 20
     },
