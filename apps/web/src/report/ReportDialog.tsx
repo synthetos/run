@@ -27,13 +27,17 @@ import { currentFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { reportActions } from './ReportActions.tsx';
 import { issueLink, type ReportSummary } from './compose.ts';
-import { composedItems, DEFAULT_GCODE_SCOPE, defaultIncluded, GCODE_CONSENT, gcodeFacts, reportItems, type GcodeScope, type ItemId } from './items.ts';
+import { composedItems, DEFAULT_GCODE_SCOPE, defaultIncluded, GCODE_CONSENT, reportItems, type GcodeScope, type ItemId } from './items.ts';
 import { closeReport, reportRequest, type ReportKind, type ReportRequest } from './state.ts';
 import { reportWrite } from './ReportWrite.tsx';
 import { destinationText, reportTriage, targetFor } from './ReportTriage.tsx';
 import { firmwareTarget, REPORT_TARGETS } from './targets.ts';
 
+import type { Spawn } from './background.ts';
+import { useProgram, useWireTail } from './useCollected.ts';
+
 export interface ReportDialogProps {
+  readonly spawn?: Spawn;
   readonly build: BuildInfo;
   readonly model: WorkspaceModel | null;
   /** The view the report was started from (for the environment item). */
@@ -68,11 +72,11 @@ function ConsentDialog({ onWhole, onExcerpt }: { readonly onWhole: () => void; r
   );
 }
 
-export function ReportDialog({ build, model, view }: ReportDialogProps): ComponentChild {
+export function ReportDialog({ build, model, view, spawn }: ReportDialogProps): ComponentChild {
   const request = reportRequest.value;
   if (request === null) return null;
   // Remounted per request (key), so nothing (the G-code scope above all) carries over between reports.
-  return h(ReportBody, { key: String(request.seq), build, model, view, request });
+  return h(ReportBody, { key: String(request.seq), build, model, view, spawn, request });
 }
 
 function reportContext(model: WorkspaceModel | null) {
@@ -80,23 +84,7 @@ function reportContext(model: WorkspaceModel | null) {
   const snapshot = live?.message?.snapshot ?? null;
   const connectedSnap = snapshot !== null && snapshot.base !== 'NOT_CONNECTED' ? snapshot : null;
   const dialect = connectedSnap?.classification?.dialectId ?? null;
-  return { live, connectedSnap, dialect };
-}
-
-function useTranscript(model: WorkspaceModel | null, setTranscript: (text: string | null) => void): void {
-  // The transcript the worker already keeps in memory (never a board read).
-  useEffect(() => {
-    let live = true;
-    void model?.actions.value
-      ?.transcriptText()
-      .then((t) => {
-        if (live) setTranscript(t);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [model]);
+  return { live, connectedSnap, dialect, id: connectedSnap?.identity?.id };
 }
 
 function prepareReport(input: {
@@ -116,8 +104,12 @@ function prepareReport(input: {
   return { target, composeInput, ready, link };
 }
 
-function ReportBody({ build, model, view, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
-  const { live, connectedSnap, dialect } = reportContext(model);
+function preparationStatus(wire: ReturnType<typeof useWireTail>, program: ReturnType<typeof useProgram>, status: string | null) {
+  return { pending: program.pending || wire.pending, status: wire.error ?? program.error ?? status };
+}
+
+function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
+  const { live, connectedSnap, dialect, id } = reportContext(model);
   // Scope and consent belong to this report's file, even if another preview finishes.
   const [file] = useState(() => currentFile.peek());
   const [step, setStep] = useState<'triage' | 'write'>(request.kind === undefined ? 'triage' : 'write');
@@ -126,11 +118,13 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
   const [summary, setSummary] = useState<ReportSummary>({ title: suggestedTitle(request), happened: '', steps: '', expected: '' });
   const [scope, setScope] = useState<GcodeScope>(DEFAULT_GCODE_SCOPE);
   const [asking, setAsking] = useState(false);
-  const [transcript, setTranscript] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Partial<Record<ItemId, boolean>>>({});
   const [status, setStatus] = useState<string | null>(null);
   const first = useRef<HTMLElement>(null);
 
-  useTranscript(model, setTranscript);
+  const program = useProgram(spawn, { file, line: request.line ?? null, scope, id });
+  const wire = useWireTail(model, spawn, chosen.transcript === true, id);
+  const preparation = preparationStatus(wire, program, status);
   useEffect(() => first.current?.focus(), [step]);
 
   const items = useMemo(
@@ -139,23 +133,20 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
         environment: { version: build.version, sha: build.sha, channel: typeof document !== 'undefined' && document.documentElement.dataset['channel'] === 'bench' ? 'bench' : 'release', userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent, view, snapshot: connectedSnap },
         snapshot: connectedSnap,
         event: request.event ?? null,
-        transcript,
+        transcript: null,
         settings: live?.readout.settings ?? {},
         file,
         line: request.line ?? null,
         gcodeScope: scope,
-      }),
-    [build, view, connectedSnap, request, transcript, live?.readout.settings, file, scope],
+      }, { facts: program.facts, whole: program.whole, count: wire.count, tail: wire.tail }),
+    [build, view, connectedSnap, request, program.facts, program.whole, wire.count, wire.tail, live?.readout.settings, file, scope],
   );
-  // Only the user's own choices are kept; an untouched item follows its default, so an item that becomes
-  // available after opening (the transcript arrives) starts with its default.
-  const [chosen, setChosen] = useState<Partial<Record<ItemId, boolean>>>({});
   const github = kind === 'run' || kind === 'firmware';
   const defaults = defaultIncluded(items, github ? 'github' : 'forum');
   const included: Partial<Record<ItemId, boolean>> = { ...defaults, ...chosen };
 
   const { target, composeInput, ready, link } = prepareReport({ kind, firmware, build, summary, items, included });
-  const facts = gcodeFacts(file, request.line ?? null, scope, [connectedSnap?.identity?.id]);
+  const { facts } = program;
 
   const changeStep = (next: typeof step): void => {
     setStep(next);
@@ -168,7 +159,7 @@ function ReportBody({ build, model, view, request }: ReportDialogProps & { reado
     first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking, github,
   });
   const actions = reportActions({
-    step, setStep: changeStep, kind, target, status, setStatus, ready, link, composeInput, items, included,
+    step, setStep: changeStep, kind, target, status: preparation.status, setStatus, ready: ready && !preparation.pending, link, composeInput, items, included, spawn,
   });
 
   return h(

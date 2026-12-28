@@ -63,51 +63,14 @@ export const ARC_TRAVEL_TOLERANCE_RAD = 1e-3;
 
 export const ROTARY: ReadonlySet<Axis> = new Set<Axis>(['A', 'B', 'C']);
 
-export type DurationResult =
-  | { readonly kind: 'ok'; readonly seconds: number }
-  /** No usable limit for `axis`: `vm` for a rapid, `fr` for a feed move. */
-  | { readonly kind: 'noVelocity'; readonly axis: Axis; readonly limit: 'vm' | 'fr' };
+import { complete } from './stages.ts';
+import { decimalsIn, formatNumber, moveSeconds, roundTo } from './duration.ts';
+export { formatNumber, moveSeconds, roundTo, noVelocityMessage, type DurationResult } from './duration.ts';
 
-/** The report text for a missing limit. */
-export function noVelocityMessage(d: Extract<DurationResult, { kind: 'noVelocity' }>): string {
-  return d.limit === 'vm'
-    ? `no maximum velocity (vm) is known for axis ${d.axis}`
-    : `no feed rate maximum (fr) is known for axis ${d.axis}`;
-}
-
-/**
- * Modelled duration of a move of `plannerLength` along `moving` axes: a feed move
- * at `min(feedMmPerMin, fr)`, or a rapid at `vm` when `feedMmPerMin` is null.
- */
-export function moveSeconds(
-  moving: readonly Axis[],
-  plannerLength: number,
-  feedMmPerMin: number | null,
-  motion: MotionModel,
-): DurationResult {
-  if (plannerLength === 0) return { kind: 'ok', seconds: 0 };
-  const rapid = feedMmPerMin === null;
-  const table = rapid ? motion.maxVelocity : motion.feedrateMax;
-  let limit = Infinity;
-  for (const axis of moving) {
-    const v = table[axis];
-    if (v === undefined || !(v > 0) || !Number.isFinite(v)) return { kind: 'noVelocity', axis, limit: rapid ? 'vm' : 'fr' };
-    limit = Math.min(limit, v);
-  }
-  const v = rapid ? limit : Math.min(feedMmPerMin, limit);
-  return { kind: 'ok', seconds: (plannerLength / (v * motion.k)) * 60 };
-}
-
-/** Formats a number with at most `decimals` places, no trailing zeros, no exponent and no `-0`. */
-export function formatNumber(value: number, decimals: number): string {
-  let s = value.toFixed(decimals);
-  if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-  return s === '-0' ? '0' : s;
-}
-
-/** Rounds to `decimals` places, the way `formatNumber` prints. */
-export function roundTo(value: number, decimals: number): number {
-  return Number(value.toFixed(decimals));
+interface MoveTiming {
+  feedMmPerMin: number | null;
+  totalSeconds: number;
+  motion: MotionModel;
 }
 
 // ---------------------------------------------------------------------------
@@ -174,9 +137,6 @@ export type SplitResult =
   | { readonly kind: 'ok'; readonly segments: readonly Segment[] }
   | { readonly kind: 'impossible'; readonly detail: string };
 
-function lengthOf(deltasMm: readonly number[]): number {
-  return Math.hypot(...deltasMm);
-}
 
 /**
  * Sub-segments are sized against this fraction of the ceiling, so a line the
@@ -199,9 +159,15 @@ export function splitLinear(
   totalSeconds: number,
   motion: MotionModel,
 ): SplitResult {
+  return complete(linearSteps(axes, absolute, { feedMmPerMin, totalSeconds, motion }));
+}
+
+export function* linearSteps(
+  axes: readonly LinearAxis[], absolute: boolean, { feedMmPerMin, totalSeconds, motion }: MoveTiming,
+): Generator<void, SplitResult> {
   const moving = axes.filter((a) => a.delta !== 0).map((a) => a.axis);
   const budget = motion.ceilingSeconds * SPLIT_BUDGET;
-  const totalMm = lengthOf(axes.map((a) => a.delta * a.scale));
+  const totalMm = Math.hypot(...axes.map((a) => a.delta * a.scale));
   let n = Math.max(2, Math.ceil(totalSeconds / budget));
   for (; n <= MAX_SEGMENTS; n++) {
     if (totalMm / n < MIN_SEGMENT_MM) break;
@@ -210,6 +176,7 @@ export function splitLinear(
     // Program-unit position after the previous sub-segment, as written.
     let previous = axes.map((a) => (absolute ? a.start : 0));
     for (let k = 1; k <= n; k++) {
+      yield;
       const last = k === n;
       const base = (a: LinearAxis): number => (absolute ? a.start : 0);
       const position = axes.map((a) => (last ? base(a) + a.delta : roundTo(base(a) + (a.delta * k) / n, a.decimals)));
@@ -221,7 +188,7 @@ export function splitLinear(
         return `${a.axis}${formatNumber(here - before, places)}`;
       });
       const step = axes.map((a, i) => ((position[i] as number) - (previous[i] as number)) * a.scale);
-      const plannerLength = lengthOf(step);
+      const plannerLength = Math.hypot(...step);
       const boundMm = travelBoundMm(axes.map((a, i) => ({ axis: a.axis, delta: step[i] as number, mmPerUnit: a.mmPerUnit })));
       const d = moveSeconds(moving, plannerLength, feedMmPerMin, motion);
       /* c8 ignore next -- the caller has already modelled the whole move, so every moving axis has a velocity */
@@ -236,11 +203,6 @@ export function splitLinear(
     if (ok) return { kind: 'ok', segments };
   }
   return { kind: 'impossible', detail: 'the move would need sub-segments shorter than the split tolerance allows' };
-}
-
-function decimalsIn(text: string): number {
-  const dot = text.indexOf('.');
-  return dot < 0 ? 0 : text.length - dot - 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -572,6 +534,12 @@ export function splitArc(
   totalSeconds: number,
   motion: MotionModel,
 ): SplitResult {
+  return complete(arcSteps(arc, input, writing, { feedMmPerMin, totalSeconds, motion }));
+}
+
+export function* arcSteps(
+  arc: ArcModel, input: ArcInput, writing: ArcWriting, { feedMmPerMin, totalSeconds, motion }: MoveTiming,
+): Generator<void, SplitResult> {
   const p = PLANES[writing.plane];
   const moving: Axis[] = [p.a0, p.a1];
   if (input.dLin !== 0) moving.push(p.lin);
@@ -597,12 +565,18 @@ export function splitArc(
   for (; n <= MAX_SEGMENTS; n++) {
     const chord = 2 * arc.radius * Math.sin(Math.abs(arc.travel) / n / 2);
     if (chord < MIN_SEGMENT_MM) break;
+    const result = yield* attempt(n);
+    if (result) return result;
+  }
+  return { kind: 'impossible', detail: 'the arc would need sub-arcs shorter than the split tolerance allows' };
+
+  function* attempt(n: number): Generator<void, SplitResult | undefined> {
     const segments: Segment[] = [];
-    let ok = true;
     let prev0 = base0;
     let prev1 = base1;
     let prevLin = baseLin;
     for (let k = 1; k <= n; k++) {
+      yield;
       const last = k === n;
       const angle = arc.theta + (arc.travel * k) / n;
       const e0 = last ? base0 + input.d0 / s : roundTo(centre0 + (Math.sin(angle) * arc.radius) / s, dec);
@@ -611,63 +585,78 @@ export function splitArc(
       // I/J/K as written: the centre in work coordinates (G90.1), or the offset from this sub-arc's start.
       const o0 = writing.absoluteCentre ? roundTo(start0 + arc.c0 / s, dec) : roundTo(centre0 - prev0, dec);
       const o1 = writing.absoluteCentre ? roundTo(start1 + arc.c1 / s, dec) : roundTo(centre1 - prev1, dec);
-      // The centre the firmware will use, in the same frame as the positions.
-      const k0 = writing.absoluteCentre ? o0 - start0 + base0 : prev0 + o0;
-      const k1 = writing.absoluteCentre ? o1 - start1 + base1 : prev1 + o1;
-      const rStart = Math.hypot(prev0 - k0, prev1 - k1) * s;
-      const rEnd = Math.hypot(e0 - k0, e1 - k1) * s;
-      const intendedErr = last ? Math.abs(Math.hypot(input.d0 - arc.c0, input.d1 - arc.c1) - arc.radius) : 0;
-      // The travel the firmware will compute for this sub-arc from the numbers written, with its float32 rules.
-      const firmware = arcTravel({
-        coincidence: input.coincidence,
-        clockwise: input.clockwise,
-        centreFormat: true,
-        d0: (e0 - prev0) * s,
-        d1: (e1 - prev1) * s,
-        c0: (k0 - prev0) * s,
-        c1: (k1 - prev1) * s,
-        radius: rStart,
-        rotations: 0,
-        // The start's uncertainty stays in every sub-arc's band: the first starts where the board really is,
-        // and incremental sub-arcs carry that start along.
-        positionErrorMm: positionErrorMm(arc.pathMagnitudeMm, 0, 0) + input.startUncertaintyMm,
+      const lengthMm = arcLength(arc, input, n, {
+        start: [prev0, prev1, prevLin], end: [e0, e1, eLin], scale: s, last,
+        centre: [writing.absoluteCentre ? o0 - start0 + base0 : prev0 + o0,
+          writing.absoluteCentre ? o1 - start1 + base1 : prev1 + o1],
       });
-      const travel = firmware.kind === 'ok' ? firmware.travel : NaN;
-      const chordWritten = Math.hypot(e0 - prev0, e1 - prev1) * s;
-      if (
-        !(Math.abs(travel - arc.travel / n) <= ARC_TRAVEL_TOLERANCE_RAD) ||
-        Math.abs(rEnd - rStart) > ARC_CONTINUITY_MM + intendedErr ||
-        chordWritten < MIN_SEGMENT_MM
-      ) {
-        return { kind: 'impossible', detail: 'a sub-arc fails the continuity check after rounding' };
-      }
+      if (lengthMm === null) return { kind: 'impossible', detail: 'a sub-arc fails the continuity check after rounding' };
       // Arcs carry no rotary words (blocked by the caller), so the planner length is mm.
-      const lengthMm = Math.hypot(travel * rStart, (eLin - prevLin) * s);
       const d = moveSeconds(moving, lengthMm, feedMmPerMin, motion);
       /* c8 ignore next -- the caller has already modelled the whole arc, so every moving axis has a velocity */
       if (d.kind !== 'ok') return { kind: 'impossible', detail: `no velocity for axis ${d.axis}` };
-      if (d.seconds > budget) {
-        ok = false;
-        break;
-      }
-      const words: string[] = [];
-      if (writing.absolute) {
-        words.push(last ? `${p.a0}${writing.written.a0}` : `${p.a0}${formatNumber(e0, dec)}`);
-        words.push(last ? `${p.a1}${writing.written.a1}` : `${p.a1}${formatNumber(e1, dec)}`);
-        if (writing.linearMoves) words.push(last ? `${p.lin}${writing.written.lin}` : `${p.lin}${formatNumber(eLin, dec)}`);
-      } else {
-        const places = last ? lastPlaces : dec;
-        words.push(`${p.a0}${formatNumber(e0 - prev0, places)}`);
-        words.push(`${p.a1}${formatNumber(e1 - prev1, places)}`);
-        if (writing.linearMoves) words.push(`${p.lin}${formatNumber(eLin - prevLin, places)}`);
-      }
-      words.push(`${p.o0}${formatNumber(o0, dec)}`, `${p.o1}${formatNumber(o1, dec)}`);
-      segments.push({ words, plannerLength: lengthMm, boundMm: lengthMm, seconds: d.seconds });
+      if (d.seconds > budget) return undefined;
+      segments.push({ words: segmentWords(), plannerLength: lengthMm, boundMm: lengthMm, seconds: d.seconds });
       prev0 = e0;
       prev1 = e1;
       prevLin = eLin;
+
+      function segmentWords(): string[] {
+        const words: string[] = [];
+        if (writing.absolute) {
+          words.push(last ? `${p.a0}${writing.written.a0}` : `${p.a0}${formatNumber(e0, dec)}`);
+          words.push(last ? `${p.a1}${writing.written.a1}` : `${p.a1}${formatNumber(e1, dec)}`);
+          if (writing.linearMoves) words.push(last ? `${p.lin}${writing.written.lin}` : `${p.lin}${formatNumber(eLin, dec)}`);
+        } else {
+          const places = last ? lastPlaces : dec;
+          words.push(`${p.a0}${formatNumber(e0 - prev0, places)}`);
+          words.push(`${p.a1}${formatNumber(e1 - prev1, places)}`);
+          if (writing.linearMoves) words.push(`${p.lin}${formatNumber(eLin - prevLin, places)}`);
+        }
+        words.push(`${p.o0}${formatNumber(o0, dec)}`, `${p.o1}${formatNumber(o1, dec)}`);
+        return words;
+      }
     }
-    if (ok) return { kind: 'ok', segments };
+    return { kind: 'ok', segments };
   }
-  return { kind: 'impossible', detail: 'the arc would need sub-arcs shorter than the split tolerance allows' };
+}
+
+interface SubArc {
+  start: [number, number, number];
+  end: [number, number, number];
+  centre: [number, number];
+  scale: number;
+  last: boolean;
+}
+
+function arcLength(arc: ArcModel, input: ArcInput, n: number, segment: SubArc): number | null {
+  const { start: [prev0, prev1, prevLin], end: [e0, e1, eLin], centre: [k0, k1], scale: s, last } = segment;
+  const rStart = Math.hypot(prev0 - k0, prev1 - k1) * s;
+  const rEnd = Math.hypot(e0 - k0, e1 - k1) * s;
+  const intendedErr = last ? Math.abs(Math.hypot(input.d0 - arc.c0, input.d1 - arc.c1) - arc.radius) : 0;
+  // The travel the firmware will compute for this sub-arc from the numbers written, with its float32 rules.
+  const firmware = arcTravel({
+    coincidence: input.coincidence,
+    clockwise: input.clockwise,
+    centreFormat: true,
+    d0: (e0 - prev0) * s,
+    d1: (e1 - prev1) * s,
+    c0: (k0 - prev0) * s,
+    c1: (k1 - prev1) * s,
+    radius: rStart,
+    rotations: 0,
+    // The start's uncertainty stays in every sub-arc's band: the first starts where the board really is,
+    // and incremental sub-arcs carry that start along.
+    positionErrorMm: positionErrorMm(arc.pathMagnitudeMm, 0, 0) + input.startUncertaintyMm,
+  });
+  const travel = firmware.kind === 'ok' ? firmware.travel : NaN;
+  const chordWritten = Math.hypot(e0 - prev0, e1 - prev1) * s;
+  if (
+    !(Math.abs(travel - arc.travel / n) <= ARC_TRAVEL_TOLERANCE_RAD) ||
+    Math.abs(rEnd - rStart) > ARC_CONTINUITY_MM + intendedErr ||
+    chordWritten < MIN_SEGMENT_MM
+  ) {
+    return null;
+  }
+  return Math.hypot(travel * rStart, (eLin - prevLin) * s);
 }

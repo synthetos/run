@@ -16,6 +16,9 @@ import {
   type SessionEvent,
   type SessionState,
 } from '../src/index.ts';
+import { checkFile } from '../src/session/job/loadRunner.ts';
+import { complete } from '../src/session/steps.ts';
+import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { checkAlarm } from '../src/session/motion.ts';
 import { DEFAULT_TIMINGS } from '../src/session/types.ts';
 import { EN_APPROVED, JOBS_RELEASE, jobHarness, load, runUntil, start, writes, zigzag } from './jobHarness.ts';
@@ -61,7 +64,13 @@ describe('reducer edges of the job layer', () => {
     const jobOwed: SessionState = { ...withJob(s, { phase: 'running' }), base: 'RUNNING', expected: [{ token: 'job', purpose: 'job', index: 0, late: false }] };
     expect(reduce(CONFIG, jobOwed, inbound(s, garbled)).state.overlays).toContain('FAULT');
     const prep: SessionState = { ...withJob(s, { phase: 'loading', source: { text: 'G21\nM30', c22: false } }), expected: [{ token: 'x', purpose: 'jobPrep', late: false }] };
-    expect(reduce(CONFIG, prep, inbound(s, garbled)).state.job?.phase).toBe('ready');
+    const pending = reduce(CONFIG, prep, inbound(s, garbled)).state;
+    expect(pending.job?.phase).toBe('loading');
+    const ticket = pending.job?.check;
+    if (!ticket) throw Error('missing board check');
+    const plan = complete(checkFile(pending));
+    const checked = reduceWorkspace(CONFIG, pending, { type: 'loadFinished', ticket, at: 2, plan });
+    expect(checked.state.job?.phase).toBe('ready');
     const mode: SessionState = { ...s, rxm: { ...s.rxm, step: { kind: 'readback', purpose: 'restore', value: 0 } }, expected: [{ token: 'rxm', purpose: 'lineMode', late: false }] };
     expect(reduce(CONFIG, mode, inbound(s, garbled)).state.rxm.step).toBeNull();
     const rt: SessionState = { ...s, expected: [{ token: 'rt', purpose: 'jobRuntime', line: '{"rt":{"fi":2}}', late: false }] };

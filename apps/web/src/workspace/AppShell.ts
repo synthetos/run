@@ -309,7 +309,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
       ),
       h(LibrarySyncNotice, null),
       h(ProjectSetupChoice, null),
-      h(ReportDialog, { build: props.build, model, view: current }),
+      h(ReportDialog, { build: props.build, model, view: current, spawn: props.spawn }),
     ),
     h(
       'footer',

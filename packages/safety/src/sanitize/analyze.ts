@@ -31,29 +31,30 @@ import { outputsOn, updateOutputs } from './analyze/outputs.ts';
 import { candidateMotion, candidateUnits, checkToolWords } from './analyze/toolWords.ts';
 import { collectWords } from './analyze/words.ts';
 import { type Word } from './lex.ts';
+import { complete } from './stages.ts';
 import type { Axis, SanitizeOptions } from './types.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
-function analyzeLine(ctx: ModelContext, words: readonly Word[]): LineAnalysis {
-  const { params, findings, job, has, codes } = collectWords(ctx, { words });
+export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generator<void, LineAnalysis> {
+  const { params, findings, job, has, first, codes } = yield* collectWords(ctx, { words });
   const { F, toolChange, S, T } = checkToolWords(ctx, { params, findings, job, has });
   const { units, distance, plane, arcDistance } = candidateUnits(ctx, { has });
-  const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes, has, words, params });
-  checkAxisActions(ctx, { codes, units, distance, plane, isArcMove, findings, params, axisWords, action, explicitMotion, g53, motionMode });
+  const { isArcMove, axisWords, action, explicitMotion, g53, motionMode, toolSet, arcWords, isLinearMove, toolCancel, wcs } = candidateMotion(ctx, { codes: first, has, words: words.length > 64 ? [...params.values()] : words, params });
+  checkAxisActions(ctx, { codes: first, units, distance, plane, isArcMove, findings, params, axisWords, action, explicitMotion, g53, motionMode });
   checkAxisModeConflicts({ g53, action, distance, findings, axisWords, toolSet, motionMode });
   checkArcParameters(ctx, { arcWords, isArcMove, findings, params, action });
   const { feed } = deriveFeed(ctx, { F, isArcMove, isLinearMove, motionMode, findings });
   checkMoveModes(ctx, { isLinearMove, axisWords, findings, isArcMove });
   checkStoredAxes(ctx, { action, findings });
   checkJointRisk(ctx, { isLinearMove, isArcMove, action, findings });
-  const { programStop, optionalStop, programEnd, outputsOn } = flowFlags({ has, codes });
+  const { programStop, optionalStop, programEnd, outputsOn } = flowFlags({ has, codes: first });
   if (findings.some((f) => f.severity === 'block')) {
     // A rejected line is never sent, so it changes nothing: the rest of the file is analysed as it would
     // run without it, and its findings are not buried under consequences of this one.
     return { findings, ok: false, motion: null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: null };
   }
   commitModal(ctx, { units, distance, arcDistance, plane, motionMode, feed, toolSet, axisWords, toolCancel, wcs });
-  const { motion } = dispatchMotion(ctx, { action, axisWords, units, distance, params, findings, isLinearMove, codes, motionMode, g53, isArcMove, arcDistance, plane });
+  const { motion } = yield* dispatchMotion(ctx, { action, axisWords, units, distance, params, findings, isLinearMove, codes, motionMode, g53, isArcMove, arcDistance, plane });
   updateOutputs(ctx, { S, T, has, programEnd });
 
   const ok = !findings.some((f) => f.severity === 'block');
@@ -65,7 +66,7 @@ export type { Finding, LineAnalysis } from './analyze/contract.ts';
 /** One mutable context per sanitiser run; steps receive this same instance. */
 export class JobModel extends ModelState {
   constructor(dialect: Dialect, job: DialectJobGcode, options: SanitizeOptions) { super(); initialize(this, dialect, job, options); }
-  analyze(words: readonly Word[]): LineAnalysis { return analyzeLine(this, words); }
+  analyze(words: readonly Word[]): LineAnalysis { return complete(analyzeLine(this, words)); }
   totalOffset(axis: Axis): number | null { return totalOffset(this, axis); }
   outputsOn(): boolean { return outputsOn(this); }
 }

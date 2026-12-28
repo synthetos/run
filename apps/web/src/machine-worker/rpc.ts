@@ -142,7 +142,8 @@ export type MachineRequest =
       /** Custom builds the user trusted, each for one board (SAFETY H87; the page's device-safety records). */
       readonly trusted?: readonly TrustedBuild[];
     }
-  | { readonly v: typeof RPC_VERSION; readonly kind: 'close' | 'status' | 'subscribe' | 'transcript' }
+  | { readonly v: typeof RPC_VERSION; readonly kind: 'close' | 'status' | 'subscribe' }
+  | { readonly v: typeof RPC_VERSION; readonly kind: 'transcript'; readonly report?: 'count' | number }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'intent'; readonly intent: WindowIntent }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'read'; readonly tokens: readonly string[] }
   /** P1-07: the window's settings drift check found a difference on link `epoch` (NEEDS_REVIEW; it can only add the overlay). */
@@ -192,7 +193,7 @@ export type MachineReply =
    * The wire transcript of the last link that opened, as `{t, dir, hex}` JSONL (P1-08). `flash`, after a firmware
    * update ran: the bootloader link's bytes in the same format, `t` in ms since that run asked for the bootloader.
    */
-  | { readonly v: typeof RPC_VERSION; readonly ok: true; readonly kind: 'transcript'; readonly jsonl: string; readonly events: number; readonly flash?: { readonly jsonl: string; readonly events: number; readonly entryJson?: string | null } }
+  | { readonly v: typeof RPC_VERSION; readonly ok: true; readonly kind: 'transcript'; readonly cursor?: number; readonly jsonl: string; readonly events: number; readonly flash?: { readonly jsonl: string; readonly events: number; readonly entryJson?: string | null } }
   | {
       readonly v: typeof RPC_VERSION;
       readonly ok: false;
@@ -515,6 +516,11 @@ export function parseRequest(data: unknown): MachineRequest | null {
   const keys = Object.keys(data).sort().join(',');
   if (v !== RPC_VERSION) return null;
   switch (kind) {
+    case 'transcript': {
+      const { report } = data as Record<string, unknown>;
+      if (keys !== 'kind,report,v' || !reportCursor(report)) return null;
+      return Object.freeze({ v: RPC_VERSION, kind, report });
+    }
     case 'motion': {
       if (keys !== 'command,kind,v') return null;
       const parsed = parseMotionCommand(command);
@@ -527,4 +533,8 @@ export function parseRequest(data: unknown): MachineRequest | null {
     }
     default: return null;
   }
+}
+
+function reportCursor(value: unknown): value is 'count' | number {
+  return value === 'count' || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
 }

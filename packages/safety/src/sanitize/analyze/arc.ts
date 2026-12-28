@@ -14,7 +14,7 @@ import { forgetLinear, modelDelta, planeMagnitude } from './motionPosition.ts';
 import { INCH_MM } from './tables.ts';
 
 /** G2/G3. */
-export function arc(ctx: ModelContext, ...[codes, params, axisWords, units, distance, arcDistance, plane, clockwise, findings]: [codes: readonly { word: Word; code: string }[], params: ReadonlyMap<string, Word>, axisWords: readonly Word[], units: 'G20' | 'G21' | null, distance: 'G90' | 'G91' | null, arcDistance: 'G90.1' | 'G91.1' | null, plane: Plane | null, clockwise: boolean, findings: Finding[]]): LineAnalysis['motion'] {
+export function* arc(ctx: ModelContext, ...[codes, params, axisWords, units, distance, arcDistance, plane, clockwise, findings]: [codes: readonly { word: Word; code: string }[], params: ReadonlyMap<string, Word>, axisWords: readonly Word[], units: 'G20' | 'G21' | null, distance: 'G90' | 'G91' | null, arcDistance: 'G90.1' | 'G91.1' | null, plane: Plane | null, clockwise: boolean, findings: Finding[]]): Generator<void, LineAnalysis['motion']> {
   const forget = (): null => {
     forgetLinear(ctx);
     return null;
@@ -33,10 +33,10 @@ export function arc(ctx: ModelContext, ...[codes, params, axisWords, units, dist
     findings.push(block('unknown-state', `this arc cannot be modelled; not known: ${unknown.join(', ')}`));
     return forget();
   }
-  return arcGeometry(ctx, { plane, units, params, distance, centreFormat, arcDistance, findings, forget, clockwise, codes });
+  return yield* arcGeometry(ctx, { plane, units, params, distance, centreFormat, arcDistance, findings, forget, clockwise, codes });
 }
 
-export function arcGeometry(ctx: ModelContext, { plane, units, params, distance, centreFormat, arcDistance, findings, forget, clockwise, codes }: ArcGeometryInput): LineAnalysis['motion'] {
+export function* arcGeometry(ctx: ModelContext, { plane, units, params, distance, centreFormat, arcDistance, findings, forget, clockwise, codes }: ArcGeometryInput): Generator<void, LineAnalysis['motion']> {
 
   const p = PLANES[plane as Plane];
   const s = units === 'G20' ? INCH_MM : 1;
@@ -57,7 +57,7 @@ export function arcGeometry(ctx: ModelContext, { plane, units, params, distance,
     findings.push(block('unknown-state', `this arc cannot be modelled: the start position of ${missing.join(', ')} is not known`));
     return forget();
   }
-  return arcModel(ctx, { p, findings, forget, params, s, absolute, absoluteCentre, clockwise, d0, d1, dLin, centreFormat, w0, w1, noPlaneEndpoint, plane, units, codes });
+  return yield* arcModel(ctx, { p, findings, forget, params, s, absolute, absoluteCentre, clockwise, d0, d1, dLin, centreFormat, w0, w1, noPlaneEndpoint, plane, units, codes });
 }
 
 export function arcMissing({ d0, p, d1, dLin, absoluteCentre, w0, w1, centreFormat, noPlaneEndpoint, absolute }: ArcMissingInput): { missing: string[] } {
@@ -72,7 +72,7 @@ export function arcMissing({ d0, p, d1, dLin, absoluteCentre, w0, w1, centreForm
   return { missing };
 }
 
-export function arcModel(ctx: ModelContext, { p, findings, forget, params, s, absolute, absoluteCentre, clockwise, d0, d1, dLin, centreFormat, w0, w1, noPlaneEndpoint, plane, units, codes }: ArcModelInput): LineAnalysis['motion'] {
+export function* arcModel(ctx: ModelContext, { p, findings, forget, params, s, absolute, absoluteCentre, clockwise, d0, d1, dLin, centreFormat, w0, w1, noPlaneEndpoint, plane, units, codes }: ArcModelInput): Generator<void, LineAnalysis['motion']> {
 
   // The firmware decides coincidence in float32 machine coordinates; their size bounds its rounding (independent review P0-10 #1).
   const magnitude = planeMagnitude(ctx, [p.a0, p.a1]);
@@ -114,7 +114,7 @@ export function arcModel(ctx: ModelContext, { p, findings, forget, params, s, ab
     findings.push(block('malformed', `the firmware would refuse this arc: ${model.detail}`));
     return forget();
   }
-  return arcMotion(ctx, { p, input, model, plane, params, absolute, findings, units, s, absoluteCentre, clockwise, codes });
+  return yield* arcMotion(ctx, { p, input, model, plane, params, absolute, findings, units, s, absoluteCentre, clockwise, codes });
 }
 
 interface ArcGeometryInput {

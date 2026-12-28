@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest';
+import { lineSpans } from '../src/gcode-worker/lines.ts';
+import type { PreviewResult } from '../src/gcode-worker/pipeline.ts';
+import { transcriptExcerpt } from '../src/report/collect.ts';
+import { gcodeFacts, reportItems, type ItemsInput } from '../src/report/items.ts';
+import { prepareFile, prepareReportWork, programInput } from '../src/report/preparation.ts';
+import { makeZip } from '../src/report/zip.ts';
+
+function source(text: string) {
+  const bytes = Uint8Array.from(text, c => c.charCodeAt(0));
+  return { name: 'SIM-EN-0001.nc', bytes, preview: { spans: lineSpans(bytes) } as PreviewResult };
+}
+
+it('matches the original full scan including redaction, mixed endings and empty lines', () => {
+  for (let n = 0; n < 130; n++) {
+    const file = source(Array.from({ length: n }, (_, i) =>
+      (i % 3 ? 'G1 X1 ; café SIM-EN-0001' : '') + ['\r', '\n', '\r\n', '\n\r'][i % 4]).join(''));
+    for (const line of [null, -3, n >> 1, n + 1]) {
+      for (const scope of ['excerpt', 'whole'] as const) {
+        const prepared = prepareFile(programInput(file, line, scope, 'SIM-EN-0001'));
+        expect(prepared.facts).toEqual(gcodeFacts(file, line, scope, ['SIM-EN-0001']));
+      }
+    }
+  }
+});
+
+it('clones only the selected lines for a million-line preview', () => {
+  const input = programInput(source('G1\n'.repeat(1_000_000)), 500_000, 'excerpt');
+  expect(input.bytes.buffer.byteLength).toBe(51 * 3);
+});
+
+it.each(['excerpt', 'whole'] as const)('preserves %s report text and ZIP bytes', async gcodeScope => {
+  const file = source('G1 X1 ; café\n'.repeat(120));
+  const rows = Array.from({ length: 310 }, (_, t) => JSON.stringify({ t, dir: 'rx', hex: '4142' }));
+  const input: ItemsInput = {
+    environment: { version: '0', sha: '0'.repeat(40), channel: 'release', userAgent: 'Chrome', view: 'run', snapshot: null },
+    snapshot: null, event: null, settings: {}, file, line: 66, gcodeScope, transcript: rows.join('\n'),
+  };
+  const old = reportItems(input);
+  const items = reportItems({ ...input, transcript: null }, {
+    ...prepareFile(programInput(file, 66, gcodeScope)), count: rows.length,
+    tail: transcriptExcerpt(rows.slice(-200).join('\n')),
+  });
+  const date = new Date('2026-05-01T00:00:00Z');
+  expect(items.map(i => i.text)).toEqual(old.map(i => i.text));
+  const entries = items.flatMap(i => i.file ? [i.file] : []);
+  const zip = await prepareReportWork({ job: 'zip', entries, date }) as Blob;
+  const expected = makeZip(old.flatMap(i => i.file ? [{ name: i.file.name, data: i.file.data as string, date }] : []));
+  expect(new Uint8Array(await zip.arrayBuffer())).toEqual(expected);
+});

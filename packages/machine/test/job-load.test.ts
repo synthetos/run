@@ -1,3 +1,6 @@
+import { complete } from '../src/session/steps.ts';
+import { checkFile } from '../src/session/job/loadRunner.ts';
+import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { JOB_LIMITS, liveStart } from '../src/index.ts';
@@ -76,6 +79,10 @@ describe('more of the job layer, through its edges', () => {
     expect(r.t.s.values['x']).toMatchObject({ value: null, status: -1 });
     r.t.s = { ...r.t.s, queue: [] };
     onJobPrepAnswer(r.t, { token: 'coor', purpose: 'jobPrep' }, { kind: 'Response', line: '', r: {}, footer: { rev: 3, status: 0, field3: 10, raw: [] } } as never, 0);
+    const ticket = r.t.s.job?.check;
+    if (!ticket) throw new Error('Missing board check');
+    const plan = complete(checkFile(r.t.s));
+    r.t.s = reduceWorkspace(r.t.config, r.t.s, { type: 'loadFinished', ticket, at: 1, plan }).state;
     expect(r.t.s.job?.report?.startsSpindle).toBe(true);
     expect(r.t.s.job?.report?.speeds).toEqual([]);
     expect(liveStart({ ...s, values: { unit: value(null) } }).units).toBeUndefined();

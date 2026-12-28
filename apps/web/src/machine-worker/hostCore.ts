@@ -54,6 +54,16 @@ export interface SnapshotPort {
 export function realClock(): SessionClock {
   return {
     now: () => performance.now(),
+    // A fresh task per slice avoids the nested-timer clamp. Never drain a chain of microtasks.
+    postTask(callback) {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        port2.close();
+        callback();
+      };
+      port2.postMessage(null);
+    },
     setTimeout: (callback, delayMs) => setTimeout(callback, delayMs) as unknown as number,
     clearTimeout: (id) => clearTimeout(id),
   };
@@ -270,10 +280,10 @@ export class MachineWorkerCore {
         this.#post();
         return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'subscribe' });
       case 'transcript': {
-        const out = this.#session.exportTranscript();
+        const out = await this.#session.transcript.read(request.report);
         if (!out.ok) return refusal('transcript', 'unavailable', out.reason);
-        const flash = this.#flash.flashTranscript();
-        return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'transcript', jsonl: out.jsonl, events: out.events, ...(flash === null ? {} : { flash }) });
+        const flash = flashAttachment(this.#flash, request.report);
+        return Object.freeze({ v: RPC_VERSION, kind: 'transcript', ...out, ...(flash === null ? {} : { flash }) });
       }
       case 'status':
         return Object.freeze({
@@ -453,4 +463,9 @@ export function workerState(snapshot: SessionSnapshot): WorkerState {
   if (snapshot.base === 'NOT_CONNECTED') return 'idle';
   if (snapshot.base === 'PORT_REQUEST' || snapshot.base === 'OPENING') return 'opening';
   return 'open';
+}
+
+/** Reports use the session tail only. Include firmware only in an explicit full download. */
+function flashAttachment(service: FlashService, report?: 'count' | number) {
+  return report === undefined ? service.flashTranscript() : null;
 }

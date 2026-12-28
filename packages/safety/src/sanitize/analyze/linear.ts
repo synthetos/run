@@ -2,7 +2,7 @@ import {
   DECIMALS,
   moveSeconds,
   noVelocityMessage,
-  splitLinear,
+  linearSteps,
   stepErrorMm,
   type LinearAxis
 } from '../geometry.ts';
@@ -17,7 +17,7 @@ import { settle, widen } from './uncertainty.ts';
 import { mmPerUnit, motionBound, needsUnits, scale } from './units.ts';
 
 /** G0/G1, optionally under G53. */
-export function linear(ctx: ModelContext, ...[codes, params, axisWords, units, distance, mode, g53, findings]: [codes: readonly { word: Word; code: string }[], params: ReadonlyMap<string, Word>, axisWords: readonly Word[], units: 'G20' | 'G21' | null, distance: 'G90' | 'G91' | null, mode: 'G0' | 'G1', g53: boolean, findings: Finding[]]): LineAnalysis['motion'] {
+export function* linear(ctx: ModelContext, ...[codes, params, axisWords, units, distance, mode, g53, findings]: [codes: readonly { word: Word; code: string }[], params: ReadonlyMap<string, Word>, axisWords: readonly Word[], units: 'G20' | 'G21' | null, distance: 'G90' | 'G91' | null, mode: 'G0' | 'G1', g53: boolean, findings: Finding[]]): Generator<void, LineAnalysis['motion']> {
   const delta: Partial<Record<Axis, number>> = {};
   const unknown: string[] = [];
   for (const w of axisWords) {
@@ -53,10 +53,10 @@ export function linear(ctx: ModelContext, ...[codes, params, axisWords, units, d
     return null;
   }
   if (d.seconds <= ctx._motion.ceilingSeconds) return { kind: 'single', plannerLength, boundMm, seconds: d.seconds };
-  return linearSplit(ctx, { g53, distance, axisWords, units, startMachine, start, feed, d, findings, delta, mode, codes, params });
+  return yield* linearSplit(ctx, { g53, distance, axisWords, units, startMachine, start, feed, d, findings, delta, mode, codes, params });
 }
 
-export function linearSplit(ctx: ModelContext, { g53, distance, axisWords, units, startMachine, start, feed, d, findings, delta, mode, codes, params }: LinearSplitInput): LineAnalysis['motion'] {
+export function* linearSplit(ctx: ModelContext, { g53, distance, axisWords, units, startMachine, start, feed, d, findings, delta, mode, codes, params }: LinearSplitInput): Generator<void, LineAnalysis['motion']> {
 
 
   const absolute = g53 || distance === 'G90';
@@ -74,7 +74,7 @@ export function linearSplit(ctx: ModelContext, { g53, distance, axisWords, units
       decimals: !needsUnits(ctx, a) ? DECIMALS.rotary : units === 'G20' ? DECIMALS.in : DECIMALS.mm,
     };
   });
-  const split = splitLinear(axes, absolute, feed, d.seconds, ctx._motion);
+  const split = yield* linearSteps(axes, absolute, { feedMmPerMin: feed, totalSeconds: d.seconds, motion: ctx._motion });
   if (split.kind !== 'ok') {
     findings.push(block('split-impossible', `this move cannot be split within the ceiling: ${split.detail}`));
     return null;
@@ -89,7 +89,7 @@ export function linearSplit(ctx: ModelContext, { g53, distance, axisWords, units
     }
   }
   const motionWords = g53 ? ['G53', mode] : [mode];
-  return { kind: 'split', bodies: bodies(codes, params, split.segments, motionWords, new Set(['G53']), []), segments: split.segments, seconds: d.seconds };
+  return { kind: 'split', bodies: yield* bodies(codes, params, split.segments, motionWords, new Set(['G53']), []), segments: split.segments, seconds: d.seconds };
 }
 
 export function unknownMessage(...[unitAxes, axes, units, distance, g53]: [unitAxes: readonly string[], axes: readonly string[], units: string | null, distance: string | null, g53: boolean]

@@ -11,7 +11,7 @@ export interface HostRole {
   createSession(options: MachineSessionOptions): SessionExecutor;
   parse(data: unknown): MachineRequest | null;
   intent(session: SessionExecutor, request: WindowIntent): Decision;
-  extra(request: MachineRequest, session: SessionExecutor, locked: (kind: 'motion' | 'job') => MachineReply | null): MachineReply | null;
+  extra(request: MachineRequest, session: SessionExecutor, locked: (kind: 'motion' | 'job') => MachineReply | null): MachineReply | Promise<MachineReply> | null;
   settingReason(flash: FlashService, session: SessionExecutor): string | null;
   openReason(request: Extract<MachineRequest, { kind: 'open' }>): string | null;
   flashReason(command: FlashCommand): string | null;

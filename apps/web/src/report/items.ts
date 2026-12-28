@@ -39,7 +39,7 @@ export interface ReportItem {
   readonly fence: string;
   readonly note?: string;
   /** The file it becomes in the report files. */
-  readonly file: { readonly name: string; readonly data: string | Uint8Array } | null;
+  readonly file: { readonly name: string; readonly data: string | Uint8Array | Blob } | null;
 }
 
 export interface ItemsInput {
@@ -74,13 +74,34 @@ function safeFileName(name: string): string {
   return name.replace(/[^\w.-]+/g, '_').replace(/^\.+/, '').slice(0, 80) || 'file.nc';
 }
 
-export function reportItems(input: ItemsInput): readonly ReportItem[] {
+interface Collected {
+  facts: GcodeFacts | null;
+  whole?: Blob | undefined;
+  tail?: ReturnType<typeof transcriptExcerpt> | undefined;
+  count: number;
+}
+
+function wireText(prepared?: Collected) {
+  if (!prepared) return null;
+  if (prepared.tail) return prepared.tail;
+  return prepared.count ? { lines: prepared.count, text: null } : null;
+}
+
+function programFacts(input: ItemsInput, ids: readonly (string | undefined)[], prepared?: Collected) {
+  return prepared ? prepared.facts : gcodeFacts(input.file, input.line, input.gcodeScope, ids);
+}
+
+function wholeFile(bytes: Uint8Array, ids: readonly (string | undefined)[], prepared?: Collected) {
+  return prepared?.whole ?? redactText(latin1Text(bytes), ids);
+}
+
+export function reportItems(input: ItemsInput, prepared?: Collected): readonly ReportItem[] {
   const ids = [input.snapshot?.identity?.id];
   const env = environmentText(input.environment);
   const board = boardText(input.snapshot);
-  const transcript = input.transcript === null ? null : transcriptExcerpt(input.transcript, ids);
+  const transcript = input.transcript === null ? wireText(prepared) : transcriptExcerpt(input.transcript, ids);
   const settings = settingsJson(input.settings, ids);
-  const gcode = gcodeFacts(input.file, input.line, input.gcodeScope, ids);
+  const gcode = programFacts(input, ids, prepared);
   // The issue body always carries the excerpt; the whole file, when agreed to, goes in the report files.
   const gcodeText = gcode === null ? '' : gcode.excerpt.text;
   const event = input.event === null ? null : eventText(input.event, ids);
@@ -124,10 +145,10 @@ export function reportItems(input: ItemsInput): readonly ReportItem[] {
       description: `The last ${transcript === null ? 200 : Math.min(200, transcript.lines)} lines run sent and received. May include G-code. The board id becomes 0X0000-XXX.`,
       available: transcript !== null && transcript.lines > 0,
       missing: 'There is no transcript: no board has been connected on this page.',
-      defaultOn: transcript !== null && transcript.lines > 0,
+      defaultOn: transcript !== null && !!transcript.text,
       text: transcript?.text ?? '',
       fence: 'text',
-      file: transcript === null || transcript.lines === 0 ? null : { name: 'transcript.txt', data: `${transcript.text}\n` },
+      file: transcript === null || !transcript.text ? null : { name: 'transcript.txt', data: `${transcript.text}\n` },
     },
     {
       id: 'settings',
@@ -159,7 +180,7 @@ export function reportItems(input: ItemsInput): readonly ReportItem[] {
         gcode === null || input.file === null
           ? null
           : input.gcodeScope === 'whole'
-            ? { name: safeFileName(gcode.name), data: redactText(latin1Text(input.file.bytes), ids) }
+            ? { name: safeFileName(gcode.name), data: wholeFile(input.file.bytes, ids, prepared) }
             : { name: `${safeFileName(gcode.name).replace(/\.[^.]+$/, '')}-lines-${gcode.excerpt.from}-${gcode.excerpt.to}.txt`, data: `${gcode.excerpt.text}\n` },
     },
   ];

@@ -5,13 +5,12 @@ import {
 } from '@synthetos/safety';
 import { forgetBoardModes } from '../boardModes.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
-import { resumeTravel } from '../jobTravel.ts';
-import { activeSystem, requestPoll } from '../motion.ts';
+import { receipt, resumeSteps } from './resumeCheck.ts';
+import { requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { sanitizeLive } from './model.ts';
 import { sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.ts';
 
@@ -84,12 +83,25 @@ function continueJob(t: JobLayerTx, at: number, text: string): void {
 function resumeToolChange(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const s = t.s;
   const j = s.job as JobState;
-  const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   // OD-24: offsets read again since the stop (the Z re-zero): the rest of the job is checked against the travel again,
   // from the values read at Start with only the re-zeroed Z offset changed (jobTravel.ts).
-  const travel = resumeTravel(s, j, activeSystem(s), (state) => sanitizeLive(state, j.source.text, j.source.c22));
+  const proof = receipt(request);
+  if (proof && proof.ticket !== j.check) return deny('The check expired.', 'Check the machine before resuming.');
+  if (!proof && j.check) return deny('Run is checking the file.', 'Wait for the check to finish, then try again.');
+  const travel = proof?.travel ?? immediateTravel(s);
+  if (!travel) {
+    if (s.base !== 'PROGRAM_PAUSED' || j.stopping) return deny('The job is not paused.', 'Wait for the pause to complete.');
+    patchJob(t, { check: { purpose: 'resume', source: j.source, epoch: s.epoch, spindleRestart: request.spindleRestart === true } });
+    return ALLOWED;
+  }
   if (travel.refusal !== null) return deny(travel.refusal, 'Use Stop job to end the job.');
   if (travel.note !== null) jobEvent(t, at, 'warn', travel.note);
+  return returnToJob(t, request, at);
+}
+
+function returnToJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
+  const s = t.s;
+  const tc = s.job!.toolChange!;
   const steps: { line: string; intent: Intent }[] = [];
   const here = s.live.mpo;
   const back = tc.at;
@@ -144,6 +156,19 @@ function appendSpindleSteps(steps: { line: string; intent: Intent }[], tc: NonNu
       return deny(tc.speed === null ? 'The spindle was on, but its speed is not known.' : c35({ direction: tc.spindle === 'cw' ? 'M3' : 'M4', rpm: tc.speed }), tc.speed === null ? 'Stop the job and restart it from a line that sets the speed.' : 'Confirm the spindle restart (C35).');
     }
     steps.push({ line: spindleLine(tc.spindle as 'cw', tc.speed), intent: 'resume' });
+  }
+  return null;
+}
+
+// Preserve immediate decisions for a short replay. A longer check restarts
+// from the same immutable inputs in the runner. No transaction escapes.
+function immediateTravel(s: SessionState) {
+  const steps = resumeSteps(s);
+  // Large files may answer immediately only when no replay is needed.
+  const limit = s.job!.source.text.length > 1024 ? 1 : 24;
+  for (let i = 0; i < limit; i++) {
+    const step = steps.next();
+    if (step.done) return step.value;
   }
   return null;
 }
