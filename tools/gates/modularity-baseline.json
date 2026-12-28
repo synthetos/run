@@ -59,9 +59,6 @@
     "apps/web/src/report/collect.ts": {
       "complexity $/FunctionDeclaration:boardText#1": 17
     },
-    "apps/web/src/report/notice.ts": {
-      "complexity $/FunctionDeclaration:eventNotice#1": 19
-    },
     "apps/web/src/security/tt.ts": {
       "complexity $/FunctionDeclaration:checkSvgAllowlist#1": 33,
       "max-depth $/FunctionDeclaration:checkSvgAllowlist#1": 5
