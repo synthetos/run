@@ -85,6 +85,14 @@ it('catalog preview reuses all tabs read-only, hides number/delete, and offers a
   expect(owned).toContain('In your tools as T9'); expect(owned).toContain('Open T9'); expect(owned).not.toContain('data-action="catalog-add"');
 });
 
+it('explains the tool number and marks stickout optional', () => {
+  const html = renderToString(h(ToolModal, { entry: null, onClose: () => undefined }));
+  expect(html).toContain('Pick any free number. Your tool changes use it.');
+  expect(html).toContain('Stickout (optional)');
+  expect(html).toContain('placeholder="Optional"');
+  expect(html).toContain('How far the bit sticks out of the collet.');
+});
+
 it('does not offer deletion through a stale editor after a sync update', () => {
   const entry = SEED_TOOLS[0]!;
   const render = () => renderToString(h(ToolModal, { entry, onClose: () => undefined }));

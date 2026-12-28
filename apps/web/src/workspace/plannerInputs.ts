@@ -11,8 +11,26 @@ import type { BoardReading } from './analysisInputs.ts';
 const MM = 25.4;
 const AXES = ['X', 'Y', 'Z'] as const;
 
+const positive = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v > 0;
+const allAxes = (m: Readonly<Partial<Record<(typeof AXES)[number], number>>> | undefined, ok: (v: number | undefined) => boolean): boolean => AXES.every((a) => ok(m?.[a]));
+
+/** Display names for the existing planner checks. A zero junction deviation is valid. */
+const CHECKS: readonly { readonly name: string; readonly ok: (r: BoardReading) => boolean }[] = [
+  { name: 'units', ok: (r) => r.unit !== null },
+  { name: 'max speed', ok: (r) => allAxes(r.vm, positive) },
+  { name: 'max feed rate', ok: (r) => allAxes(r.fr, positive) },
+  { name: 'jerk', ok: (r) => allAxes(r.jm, positive) },
+  { name: 'junction deviation', ok: (r) => allAxes(r.jd, (v) => v !== undefined && v >= 0) },
+  { name: 'junction acceleration', ok: (r) => positive(r.ja) },
+  { name: 'chordal tolerance', ok: (r) => positive(r.ct) },
+];
+
+/** Plain-word names of the planner settings a reading lacks (empty when complete, or when there is no reading). */
+export function missingPlannerSettings(r: BoardReading | null): string[] {
+  return r === null ? [] : CHECKS.filter((c) => !c.ok(r)).map((c) => c.name);
+}
+
 export function plannerProfile(r: BoardReading | null): PlannerProfile | null {
-  const positive = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v > 0;
   if (r === null || r.unit === null || !positive(r.ja) || !positive(r.ct)) return null;
   const k = r.unit === 0 ? MM : 1;
   const axes: Partial<Record<(typeof AXES)[number], PlannerAxis>> = {};

@@ -62,7 +62,8 @@ export function ToolShapeFields({ tool, set, unit, onValidity }: { readonly tool
   const input = (options: ShapeInput): ComponentChild => {
     if (unit === undefined || onValidity === undefined) return shapeInput(options);
     const { key, label, unit: suffix, value, allowZero, optional = false, onChange } = options;
-    return h(LengthField, { key, field: key, label, unit: suffix === 'mm' ? unit : '°', value, allowZero, optional, onChange, onValidity });
+    const hint = key === 'stickout' ? { placeholder: 'Optional', hint: 'How far the bit sticks out of the collet.' } : {};
+    return h(LengthField, { ...hint, key, field: key, label: key === 'stickout' ? 'Stickout (optional)' : label, unit: suffix === 'mm' ? unit : '°', value, allowZero, optional, onChange, onValidity });
   };
   return [
     h(
