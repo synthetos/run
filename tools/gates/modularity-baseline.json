@@ -128,9 +128,6 @@
     "apps/web/src/workspace/views/firmwareBoard.ts": {
       "complexity $/FunctionDeclaration:shownBoard#1": 16
     },
-    "apps/web/src/workspace/views/tools/ToolModal.ts": {
-      "complexity $/FunctionDeclaration:ToolModal#1": 23
-    },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
     },
