@@ -1,6 +1,8 @@
 import { EventLogTruncatedError, type EventLog } from '../eventLog.ts';
 import type { SessionClock } from './sessionOptions.ts';
-import type { TranscriptExport } from './sessionExecutor.ts';
+export type TranscriptExport =
+  | { readonly ok: true; readonly jsonl: string; readonly events: number }
+  | { readonly ok: false; readonly reason: string };
 
 type Result = TranscriptExport & { readonly cursor?: number };
 const unavailable = (reason: string): Result => ({ ok: false, reason });

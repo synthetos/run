@@ -6,9 +6,10 @@ import { reportMarkdown, type ComposeInput, type IssueLink } from './compose.ts'
 import type { ItemId, ReportItem } from './items.ts';
 import { closeReport, type ReportKind } from './state.ts';
 import { forumUrl, REPORT_TARGETS, type ReportTargetId } from './targets.ts';
-import { makeZip } from './zip.ts';
+import { background, type Spawn } from './background.ts';
 
 interface ActionProps {
+  readonly spawn?: Spawn;
   readonly step: 'triage' | 'write';
   readonly setStep: (step: 'triage' | 'write') => void;
   readonly kind: ReportKind | null;
@@ -34,11 +35,17 @@ function actionStatus(status: string | null, ready: boolean, link: IssueLink | n
 
 export function reportActions(props: ActionProps): ComponentChild {
   const { step, setStep, kind, target, status, setStatus, ready, link, composeInput, items, included } = props;
-  const download = (): void => {
+  const download = async (): Promise<void> => {
     const md = reportMarkdown(composeInput);
-    const entries = [{ name: 'report.md', data: `${md}\n` }, ...items.filter((i) => i.available && included[i.id] === true && i.file !== null).map((i) => i.file as { name: string; data: string | Uint8Array })];
+    const entries = [{ name: 'report.md', data: `${md}\n` }, ...items.filter((i) => i.available && included[i.id] === true && i.file !== null).map((i) => i.file as NonNullable<ReportItem['file']>)];
     const now = new Date();
-    downloadTranscript(document, makeZip(entries), reportFileName(now), 'application/zip');
+    try {
+      const blob = await background(props.spawn, { job: 'zip', entries, date: now });
+      downloadTranscript(document, blob, reportFileName(now), 'application/zip');
+    } catch (error) {
+      setStatus(String(error));
+      return;
+    }
     setStatus(`Saved ${reportFileName(now)}: ${entries.length} files. Drag them into the issue or post.`);
   };
   const copy = (): void => {
@@ -59,7 +66,7 @@ export function reportActions(props: ActionProps): ComponentChild {
           h('button', { type: 'button', class: 'quiet', 'data-action': 'report-back', onClick: () => setStep('triage') }, 'Back'),
           h('span', { class: 'report-status', role: 'status', 'data-report': 'status' }, link?.excerptOmitted ? 'The excerpt won’t fit. The GitHub link leaves it out. ' : '', actionStatus(status, ready, link?.excerptOmitted ? null : link)),
           h('button', { type: 'button', disabled: !ready, 'data-action': 'report-copy', onClick: copy }, Icon('lines', 15), 'Copy report'),
-          h('button', { type: 'button', disabled: !ready, 'data-action': 'report-download', onClick: download }, Icon('download', 15), 'Download report files'),
+          h('button', { type: 'button', disabled: !ready, 'data-action': 'report-download', onClick: () => void download() }, Icon('download', 15), 'Download report files'),
           !ready || target === null
             ? h('button', { type: 'button', class: 'primary', disabled: true, 'data-action': 'report-open' }, isForum ? 'Open the forum' : 'Open the issue')
             : isForum

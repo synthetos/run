@@ -29,7 +29,7 @@ import { enqueueLine } from './lineQueue.ts';
 import { NO_APPROVED_BUILDS, createInboundDecoder, type ApprovedBuilds, type Inbound } from '@synthetos/protocol';
 import { PHASE_1_RELEASE, type Decision, type Intent } from '@synthetos/safety';
 import { GuardedTransport } from '../guardedTransport.ts';
-import { TranscriptReader } from './transcript.ts';
+import { TranscriptReader, type TranscriptExport } from './transcript.ts';
 import { EventLog } from '../eventLog.ts';
 import { SESSION_OPEN_OPTIONS } from '../openPolicy.ts';
 import type { PortSelector, Transport, TransportInfo, TransportSource } from '../transport.ts';
@@ -41,9 +41,7 @@ import type { MachineSessionOptions, SessionClock } from './sessionOptions.ts';
 export type { MachineSessionOptions, SessionClock } from './sessionOptions.ts';
 
 /** The wire transcript of the last link that opened, as JSONL (P1-08). */
-export type TranscriptExport =
-  | { readonly ok: true; readonly jsonl: string; readonly events: number }
-  | { readonly ok: false; readonly reason: string };
+export type { TranscriptExport } from './transcript.ts';
 
 /** One line of the session log: bytes written (escaped) or a line received. */
 export interface LogEntry {

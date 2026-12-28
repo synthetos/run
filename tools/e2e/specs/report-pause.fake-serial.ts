@@ -60,12 +60,20 @@ for (const trigger of ['open', '50ms', '150ms', 'items']) {
       await page.locator('[data-action="report-next"]').click();
     });
     await signal;
-    if (trigger.endsWith('ms')) await new Promise(resolve => setTimeout(resolve, parseInt(trigger, 10)));
+    if (trigger === '50ms' || trigger === '150ms') await new Promise(resolve => setTimeout(resolve, parseInt(trigger, 10)));
     const trace = await traceEscape(page, worker);
     await opening;
     expect(trace.writes).toHaveLength(2);
     expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
     expect(trace.writes[0]).toBeLessThan(100);
     expect(trace.writes[1]).toBeLessThan(5000);
+    if (trigger === 'items') {
+      const attach = page.locator('#report-item-transcript');
+      await expect(attach).toBeEnabled();
+      await expect(attach).not.toBeChecked();
+      await attach.check();
+      await expect(page.locator('[data-report-preview=transcript]')).toContainText('+0.000');
+      await expect(page.locator('[data-report-preview=gcode]')).toContainText('(pass)');
+    }
   });
 }
