@@ -1,16 +1,4 @@
-/**
- * `MachineSession`: the single writer (ROADMAP P1-02; RUN_PLAN §5.1 rule 1,
- * §5.4; OLD-TP §4.2; SAFETY T-S39).
- *
- * It runs in `machine.worker` and is the only code that writes to the
- * serial port. It owns the reducer's state, carries out the effects the
- * reducer returns, and turns everything that happens (bytes read, writes
- * completing, timers, the link dropping) back into reducer events.
- *
- * Nothing here reads an account, a session cookie or the network
- * (DECISIONS D1; RUN_PLAN §5.4 "It has no network code").
- */
-
+/** Session commands, snapshot subscriptions and log access. */
 import type { Decision } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { SessionSnapshot } from './snapshot.ts';

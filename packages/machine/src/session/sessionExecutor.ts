@@ -1,8 +1,15 @@
-import { describe } from './describe.ts';
-import { enqueueLine } from './lineQueue.ts';
-import { SessionCommands, escape } from './sessionCommands.ts';
-export { escape, type ConnectOutcome, type LogEntry } from './sessionCommands.ts';
 /**
+ * `MachineSession`: the single writer (ROADMAP P1-02; RUN_PLAN §5.1 rule 1,
+ * §5.4; OLD-TP §4.2; SAFETY T-S39).
+ *
+ * It runs in `machine.worker` and is the only code that writes to the
+ * serial port. It owns the reducer's state, carries out the effects the
+ * reducer returns, and turns everything that happens (bytes read, writes
+ * completing, timers, the link dropping) back into reducer events.
+ *
+ * Nothing here reads an account, a session cookie or the network
+ * (DECISIONS D1; RUN_PLAN §5.4 "It has no network code").
+ *
  * Writing:
  * - Lines (GETs) go out one at a time, in order, through a queue that waits
  *   while the board has sent XOFF. Realtime bytes (`!`, ENQ) never wait for
@@ -18,6 +25,10 @@ export { escape, type ConnectOutcome, type LogEntry } from './sessionCommands.ts
  *   line after a failed write, writes serialised), opened with the session
  *   options from dialect data.
  */
+import { describe } from './describe.ts';
+import { enqueueLine } from './lineQueue.ts';
+import { SessionCommands, escape } from './sessionCommands.ts';
+export { escape, type ConnectOutcome, type LogEntry } from './sessionCommands.ts';
 import { NO_APPROVED_BUILDS, createInboundDecoder, type ApprovedBuilds, type Inbound } from '@synthetos/protocol';
 import { PHASE_1_RELEASE, type Decision, type Intent } from '@synthetos/safety';
 import { GuardedTransport } from '../guardedTransport.ts';
