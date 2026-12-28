@@ -24,14 +24,15 @@ it('passes count and cursor through the host without a full or flash export', as
 });
 
 it('waits for the final job Resume decision and forwards its refusal', async () => {
-  const decision = Promise.withResolvers<unknown>();
-  const resumeChecked = vi.fn(() => decision.promise);
+  let resolve!: (value: unknown) => void;
+  const decision = new Promise<unknown>(done => { resolve = done; });
+  const resumeChecked = vi.fn(() => decision);
   const session = { resumeChecked, request: () => ({ allowed: true }) } as unknown as Parameters<typeof workspaceRole.extra>[1];
   const reply = workspaceRole.extra({
     v: 3, kind: 'job', command: { op: 'resume', skip: false, spindleRestart: true },
   }, session, () => null);
   expect(resumeChecked).toHaveBeenCalledExactlyOnceWith({ intent: 'resume', skip: false, spindleRestart: true });
   expect(reply).toBeInstanceOf(Promise);
-  decision.resolve({ allowed: false, reason: 'Replay refused', remedy: 'Review', citation: 'test' });
+  resolve({ allowed: false, reason: 'Replay refused', remedy: 'Review', citation: 'test' });
   await expect(reply).resolves.toMatchObject({ kind: 'job', ok: false, code: 'denied', message: 'Replay refused' });
 });
