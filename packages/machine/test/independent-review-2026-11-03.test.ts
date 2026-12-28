@@ -313,7 +313,7 @@ describe('R3: Start reads the board again and checks the file again before anyth
     const s = h.session.state;
     // The file as the board must check it now: a probe (G38.2) the sanitiser stops. The reads are already in.
     const r = tx(withJob({ ...s, base: 'PREAMBLE', queue: [] }, { phase: 'checking', startedAt: 5, source: { text: 'G21 G90\nG38.2 Z-1 F10\nM30', c22: false } }));
-    answerFinalPrep(r.t, { token: 'unit', purpose: 'jobPrep' }, { kind: 'Response', line: '', r: { unit: 1 }, footer: { rev: 3, status: 0, field3: 10, raw: [] } } as Response, 7);
+    answerFinalPrep(r.t, { token: 'unit', purpose: 'jobPrep' }, { kind: 'Response', line: '', r: { unit: 1 }, footerPlacement: 'top', footer: { rev: 3, status: 0, field3: 10, raw: [] } } as Response, 7);
     expect(r.t.s.job?.phase).toBe('blocked');
     expect(r.t.s.job?.startedAt).toBeNull();
     expect(r.t.s.job?.report?.blocked).toBe(true);

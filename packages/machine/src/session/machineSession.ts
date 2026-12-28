@@ -4,6 +4,7 @@ import { workspaceRuntime } from './workspaceRuntime.ts';
 import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
 import { workspaceReducerFeatures } from './workspaceReducerFeatures.ts';
 import type { OverrideRequest } from './overrides/model.ts';
+import type { LoadTicket } from './job/loadTicket.ts';
 import { LoadRunner } from './job/loadRunner.ts';
 import type { SessionIntent, SessionEvent } from './types.ts';
 import type { Decision } from '@synthetos/safety';
@@ -12,16 +13,36 @@ export type { ConnectOutcome, LogEntry, MachineSessionOptions, SessionClock, Tra
 
 export class MachineSession extends SessionExecutor {
   readonly #checks: LoadRunner;
+  #reply?: { ticket: LoadTicket; resolve: (decision: Decision) => void } | undefined;
   constructor(options: MachineSessionOptions) {
     assertWorkspaceFeatures(workspaceReducerFeatures);
     super(options, workspaceRuntime);
-    this.#checks = new LoadRunner(options.clock, () => this.state, event => this.dispatch(event));
+    this.#checks = new LoadRunner(options.clock, () => this.state, event => {
+      if (event.type !== 'intent') return this.dispatch(event);
+      const reply = this.#reply;
+      this.#reply = undefined;
+      const decision = this.request(event.request);
+      reply?.resolve(decision);
+    });
   }
 
   protected override dispatch(event: SessionEvent): void {
     super.dispatch(event);
     this.#checks.observe();
+    if (this.#reply && this.#reply.ticket !== this.state.job?.check) {
+      this.#reply.resolve({ allowed: false, reason: 'The check was interrupted.', remedy: 'Check the machine before resuming.', citation: 'SAFETY §4.4a' });
+      this.#reply = undefined;
+    }
   }
+
+  /** The worker replies only after a changed-Z replay has made its final decision. */
+  resumeChecked(request: Extract<SessionIntent, { intent: 'resume' }>): Decision | Promise<Decision> {
+    const decision = this.request(request);
+    const ticket = this.state.job?.check;
+    if (!decision.allowed || ticket?.purpose !== 'resume') return decision;
+    return new Promise(resolve => { this.#reply = { ticket, resolve }; });
+  }
+
   setOverride(override: OverrideRequest): Decision {
     const request: SessionIntent & { readonly override: OverrideRequest } = { intent: 'jobRuntime', override };
     return this.request(request);

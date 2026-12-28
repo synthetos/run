@@ -9,10 +9,9 @@ import { startModesStep } from '../jobModes.ts';
 import { jobActive, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
 import { clearMotionNotice, idleBase } from '../motion.ts';
-import type { JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
+import type { LoadFinished, JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import type { LoadFinished } from '../types.ts';
 import { ALLOWED, deny, jobsCapable, prepReads, queue, startFailed } from './shared.ts';
 
 /** FNV-1a (32 bit) of the text, as 8 hex digits: an identity for the page to compare, not a security hash. */
@@ -100,7 +99,7 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
 export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   const j = t.s.job;
   if (j === null || (j.phase !== 'loading' && j.phase !== 'checking')) return;
-  t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep') });
+  t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep' && q.intent !== 'jobModes') });
   if (j.phase === 'checking') {
     patchJob(t, { check: undefined });
     startFailed(t, at, `The job did not start: the file could not be checked again (${why}).`);

@@ -1,3 +1,4 @@
+import { receipt } from './job/resumeCheck.ts';
 import type { ModesFinished } from './job/loadTicket.ts';
 import { reduceOverrides } from './overrides/reducer.ts';
 import { Tx } from './reducers/transaction.ts';
@@ -9,7 +10,7 @@ import { patchJob, jobEvent } from './jobState.ts';
 import type { LoadFinished, SessionConfig, SessionState, SessionEvent, Transition } from './types.ts';
 
 function completeLoad(config: SessionConfig, state: SessionState, event: LoadFinished | ModesFinished): Transition {
-  if (!ownsCheck(state, event.ticket)) return { state, effects: [] };
+  if (event.ticket.purpose === 'resume' || !ownsCheck(state, event.ticket)) return { state, effects: [] };
   if ((event.type === 'modesFinished') !== (event.ticket.purpose === 'modes')) return { state, effects: [] };
   const t = new Tx(config, state);
   patchJob(t, { check: undefined });
@@ -49,6 +50,11 @@ function changed(before: SessionState, after: SessionState) {
     || before.live.home !== after.live.home || settingsChanged(before, after);
 }
 
+function positionChanged(a: SessionState, b: SessionState) {
+  return a.live.coor !== b.live.coor || a.live.unit !== b.live.unit || a.live.dist !== b.live.dist
+    || (['x', 'y', 'z', 'a', 'b', 'c'] as const).some(axis => a.live.mpo[axis] !== b.live.mpo[axis]);
+}
+
 function interrupt(event: SessionEvent) {
   return event.type === 'intent' && ['feedhold', 'stopJob', 'spindleOffNow', 'settingsWrite'].includes(event.request.intent);
 }
@@ -56,8 +62,22 @@ function interrupt(event: SessionEvent) {
 /** A completion is a new transaction. Preserve the core's stop effects in their original order. */
 export function reduceWorkspace(config: SessionConfig, before: SessionState, event: SessionEvent): Transition {
   if (event.type === 'loadFinished' || event.type === 'modesFinished') return completeLoad(config, before, event);
+  if (event.type === 'intent' && event.request.intent === 'resume') {
+    const proof = receipt(event.request);
+    if (proof) {
+      if (!ownsCheck(before, proof.ticket)) return { state: before, effects: [] };
+      const done = reduceOverrides(config, before, event);
+      return clearTicket(config, done);
+    }
+  }
   const result = reduceOverrides(config, before, event);
   return cancelInterrupted(config, before, event, result);
+}
+
+function clearTicket(config: SessionConfig, result: Transition): Transition {
+  const t = new Tx(config, result.state);
+  if (t.s.job) patchJob(t, { check: undefined });
+  return { ...result, state: t.done().state };
 }
 
 function cancelInterrupted(config: SessionConfig, before: SessionState, event: SessionEvent, result: Transition) {
@@ -65,9 +85,16 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   const check = before.job?.check;
   if (!s.job || s.job.source !== before.job?.source) return result;
   if (!check && s.job.phase !== 'loading' && s.job.phase !== 'checking') return result;
-  if (!interrupt(event) && !(check && (!ownsCheck(s, check) || changed(before, s)))) return result;
+  if (!interrupt(event) && !(check && invalidated(before, s))) return result;
+  if (check?.purpose === 'resume') return clearTicket(config, result);
   const t = new Tx(config, s);
   patchJob(t, { check: undefined });
   abandonLoad(t, 'at' in event ? event.at ?? 0 : 0, 'the check was interrupted');
   return { state: t.done().state, effects: [...result.effects, ...t.fx] };
+}
+
+function invalidated(before: SessionState, after: SessionState) {
+  const check = before.job!.check!;
+  return !ownsCheck(after, check) || changed(before, after) || positionChanged(before, after)
+    || (check.purpose === 'resume' && before.job?.toolChange !== after.job?.toolChange);
 }

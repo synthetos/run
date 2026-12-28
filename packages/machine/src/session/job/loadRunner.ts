@@ -1,20 +1,33 @@
-import type { ModesFinished } from './loadTicket.ts';
+import { checkedRequest, resumeSteps } from './resumeCheck.ts';
 import type { SessionClock } from '../sessionExecutor.ts';
 import type { SessionState, LoadFinished } from '../types.ts';
 import { startNeedsSteps } from '../jobModes.ts';
 import { prepare } from './prepare.ts';
-import type { LoadTicket } from './loadTicket.ts';
+import type { LoadTicket, ModesFinished } from './loadTicket.ts';
 
 export function ownsCheck(s: SessionState, ticket: LoadTicket): boolean {
   const j = s.job;
   if (s.epoch !== ticket.epoch || j?.check !== ticket || j.source !== ticket.source) return false;
   if (ticket.purpose === 'load') return j.phase === 'loading';
+  if (ticket.purpose === 'resume') return j.phase === 'toolChange' && j.toolChange !== null
+    && s.base === 'PROGRAM_PAUSED' && s.motion === null && !j.stopping;
   return j.phase === 'checking' && s.base === 'PREAMBLE' && !j.stopping;
 }
 
-type Finished = LoadFinished | ModesFinished;
+type ResumeIntent = { type: 'intent'; at: number; request: ReturnType<typeof checkedRequest> };
+type Finished = LoadFinished | ModesFinished | ResumeIntent;
+type Outcome = Omit<LoadFinished, 'at'> | Omit<ModesFinished, 'at'> | Omit<ResumeIntent, 'at'>;
 
-function* checkSteps(s: SessionState, ticket: LoadTicket): Generator<void, Omit<LoadFinished, 'at'> | Omit<ModesFinished, 'at'>> {
+function failure(ticket: LoadTicket): Outcome {
+  if (ticket.purpose === 'resume') return { type: 'intent', request: checkedRequest(ticket, {
+    refusal: 'With the new Z zero the rest of the job could not be checked again.', note: null,
+  }) };
+  if (ticket.purpose === 'modes') return { type: 'modesFinished', ticket, needs: null };
+  return { type: 'loadFinished', ticket, plan: null };
+}
+
+function* checkSteps(s: SessionState, ticket: LoadTicket): Generator<void, Outcome> {
+  if (ticket.purpose === 'resume') return { type: 'intent', request: checkedRequest(ticket, yield* resumeSteps(s)) };
   if (ticket.purpose === 'modes') {
     return { type: 'modesFinished', ticket, needs: yield* startNeedsSteps(s, s.job!.lines) };
   }
@@ -59,9 +72,7 @@ export class LoadRunner {
       try {
         result = advance(work, this.#clock);
       } catch {
-        result = ticket.purpose === 'modes'
-          ? { type: 'modesFinished', ticket, needs: null } as const
-          : { type: 'loadFinished', ticket, plan: null } as const;
+        result = failure(ticket);
       }
       if (!current()) return;
       if (result === undefined) schedule();

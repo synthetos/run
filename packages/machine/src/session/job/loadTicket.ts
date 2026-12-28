@@ -16,8 +16,12 @@ export interface LoadSource {
   readonly check?: LoadTicket | undefined;
 }
 
-export interface LoadTicket {
-  readonly purpose: 'load' | 'modes' | 'start';
+export type LoadTicket = Ticket & ({ readonly purpose: 'load' | 'modes' | 'start' } | {
+  readonly purpose: 'resume';
+  readonly spindleRestart: boolean;
+});
+
+interface Ticket {
   readonly epoch: number;
   readonly source: LoadSource['source'];
 }

@@ -1,6 +1,6 @@
 import { MachineSession } from '@synthetos/machine';
 import type { Decision } from '@synthetos/safety';
-import { RPC_VERSION, parseRequest, type WindowIntent, type MotionCommand, type JobCommand } from './rpc.ts';
+import { RPC_VERSION, parseRequest, type WindowIntent, type MotionCommand, type JobCommand, type MachineReply } from './rpc.ts';
 import { denied } from './hostCore.ts';
 import type { HostRole } from './hostRole.ts';
 /** Motion commands that are stop-class or recovery and never locked by the post-flash lock. */
@@ -23,16 +23,14 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('motion');
           if (locked !== null) return locked;
         }
-        const decision = motion(s, request.command);
-        return decision.allowed ? Object.freeze({ v: RPC_VERSION, ok: true, kind: 'motion' }) : denied('motion', decision);
+        return respond('motion', motion(s, request.command));
       }
       case 'job': {
         if (request.command.op !== 'breakpoints' && request.command.op !== 'lineModeMemory' && request.command.op !== 'unload') {
           const locked = checkLock('job');
           if (locked !== null) return locked;
         }
-        const decision = job(s, request.command);
-        return decision.allowed ? Object.freeze({ v: RPC_VERSION, ok: true, kind: 'job' }) : denied('job', decision);
+        return respond('job', job(s, request.command));
       }
       default: return null;
     }
@@ -54,7 +52,7 @@ function intent(session: MachineSession, intent: WindowIntent): Decision {
   }
 
   /** A Phase 2 motion command, as the session intent it is (SAFETY §4.5b). The session decides it. */
-function motion(session: MachineSession, c: MotionCommand): Decision {
+function motion(session: MachineSession, c: MotionCommand): Decision | Promise<Decision> {
     const s = session;
     switch (c.op) {
       case 'jog':
@@ -99,7 +97,7 @@ function motion(session: MachineSession, c: MotionCommand): Decision {
       case 'coolantOff':
         return s.request({ intent: 'spindleOffNow', outputs: 'coolant' });
       case 'resume':
-        return s.request({ intent: 'resume' });
+        return s.resumeChecked({ intent: 'resume' });
       case 'clearAlarm':
         return s.request({ intent: 'clearAlarm' });
       case 'positionVerify':
@@ -108,7 +106,7 @@ function motion(session: MachineSession, c: MotionCommand): Decision {
   }
 
   /** A Phase 3 job command, as the session call it is (SAFETY §4.4a). The session decides it. */
-function job(session: MachineSession, c: JobCommand): Decision {
+function job(session: MachineSession, c: JobCommand): Decision | Promise<Decision> {
     const s = session;
     switch (c.op) {
       case 'override': return s.setOverride({ channel: c.channel, percent: c.percent });
@@ -119,7 +117,7 @@ function job(session: MachineSession, c: JobCommand): Decision {
       case 'start':
         return s.startJob(c.breakpoints, c.confirm);
       case 'resume':
-        return s.request({ intent: 'resume', skip: c.skip, spindleRestart: c.spindleRestart });
+        return s.resumeChecked({ intent: 'resume', skip: c.skip, spindleRestart: c.spindleRestart });
       case 'breakpoints':
         return s.setBreakpoints(c.lines);
       case 'lineModeMemory':
@@ -128,3 +126,9 @@ function job(session: MachineSession, c: JobCommand): Decision {
     }
   }
 
+
+function respond(kind: 'job' | 'motion', result: Decision | Promise<Decision>): MachineReply | Promise<MachineReply> {
+  const reply = (decision: Decision): MachineReply => decision.allowed
+    ? Object.freeze({ v: RPC_VERSION, ok: true, kind }) : denied(kind, decision);
+  return result instanceof Promise ? result.then(reply) : reply(result);
+}
