@@ -262,3 +262,15 @@ it('accepts exactly 254 characters and refuses a longer valid setting assignment
   expect(t(full).kind).toBe('write');
   expect(t(full + 'a')).toEqual({ kind: 'refused', reason: 'That line is longer than 254 characters, the board’s line limit.' });
 });
+
+it('names absent, boolean, fractional and structured values without losing unknown codes', () => {
+  const words = (key: string, value: unknown) => replyRows(key, value, null)[0]?.value;
+  expect(words('stat', 9999)).toBe('9999');
+  expect(words('posx', 1.23456)).toBe('1.2346');
+  expect(words('posx', 0)).toBe('0');
+  expect(words('unknown', null)).toBe('no value');
+  expect(words('unknown', undefined)).toBe('no value');
+  expect(words('unknown', false)).toBe('no');
+  expect(words('unknown', true)).toBe('yes');
+  expect(words('unknown', [1, 2])).toBe('[1,2]');
+});
