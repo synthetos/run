@@ -510,9 +510,6 @@
     "packages/machine/src/session/snapshotCore.ts": {
       "complexity $/FunctionDeclaration:snapshotOf#1": 21
     },
-    "packages/machine/src/session/travelCheck.ts": {
-      "complexity $/FunctionDeclaration:checkTravel#1": 21
-    },
     "packages/machine/src/session/types.ts": {
       "max-lines $file": 608
     },

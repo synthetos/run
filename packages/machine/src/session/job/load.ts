@@ -1,19 +1,19 @@
 import { type Response } from '@synthetos/protocol';
 import {
   type Decision,
-  type SanitizeResult,
-  type SentLine
+  type SanitizeResult
 } from '@synthetos/safety';
 import { noteModeRead } from '../boardModes.ts';
 import { startModesStep, startNeeds } from '../jobModes.ts';
 import { jobActive, jobEvent, patchJob } from '../jobState.ts';
-import { travelOf, travelStartRefusal, withTravel } from '../jobTravel.ts';
+import { travelStartRefusal } from '../jobTravel.ts';
 import { clearMotionNotice, idleBase } from '../motion.ts';
 import type { JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { sanitizeLive } from './model.ts';
-import { ALLOWED, deny, job, jobsCapable, prepReads, queue, startFailed } from './shared.ts';
+import { complete } from '../steps.ts';
+import { prepare } from './prepare.ts';
+import { ALLOWED, deny, jobsCapable, prepReads, queue, startFailed } from './shared.ts';
 
 /** FNV-1a (32 bit) of the text, as 8 hex digits: an identity for the page to compare, not a security hash. */
 export function textHash(text: string): string {
@@ -23,12 +23,6 @@ export function textHash(text: string): string {
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return h.toString(16).padStart(8, '0');
-}
-
-function freezeDeep<T>(value: T): T {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
-  for (const key of Object.keys(value)) freezeDeep((value as Record<string, unknown>)[key]);
-  return Object.freeze(value);
 }
 
 /** Load or unload a job (the matrix has allowed `loadJob`). */
@@ -111,41 +105,10 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   jobEvent(t, at, 'error', `The file could not be checked: ${why}.`);
 }
 
-function summary(result: SanitizeResult): JobReportSummary {
-  const counts = { block: 0, warn: 0, change: 0, info: 0 };
-  for (const e of result.report.entries) counts[e.severity]++;
-  const speeds = new Set<number>();
-  let startsSpindle = false;
-  for (const l of result.lines) {
-    if (!/\bM0*[34](?!\d|\.)/.test(l.body)) continue;
-    startsSpindle = true;
-    const m = /S\s*([0-9.]+)/i.exec(l.body);
-    if (m !== null) speeds.add(Number(m[1]));
-  }
-  return {
-    blocked: result.report.blocked,
-    counts,
-    blocks: result.report.entries.filter((e) => e.severity === 'block').slice(0, 8).map((e) => ({ line: e.line, message: e.message })),
-    splits: result.report.splits.length,
-    longestMoveSeconds: result.report.longestMoveSeconds,
-    endState: result.report.endState,
-    toolChanges: result.lines.filter((l) => l.toolChange !== undefined).map((l) => l.sourceLine),
-    startsSpindle,
-    speeds: [...speeds].slice(0, 8),
-    seconds: result.lines.reduce((sum, l) => sum + (l.motion?.seconds ?? 0), 0),
-  };
-}
-
-/** Sanitises the job's source with the values just read and stores the lines, the report and the time estimates. */
-function sanitizeInto(t: JobLayerTx): { readonly result: SanitizeResult; readonly report: JobReportSummary } {
-  const j = job(t.s);
-  const result = sanitizeLive(t.s, j.source.text, j.source.c22);
-  // OD-24: the travel check against the board's soft limits (travelCheck.ts).
-  const report = withTravel(summary(result), travelOf(t.s, result));
-  const secondsFrom: number[] = new Array<number>(result.lines.length + 1).fill(0);
-  for (let i = result.lines.length - 1; i >= 0; i--) secondsFrom[i] = (secondsFrom[i + 1] as number) + ((result.lines[i] as SentLine).motion?.seconds ?? 0);
-  patchJob(t, { lines: freezeDeep([...result.lines]), secondsFrom: Object.freeze(secondsFrom), report });
-  return { result, report };
+function sanitizeInto(t: JobLayerTx) {
+  const { result, plan } = complete(prepare(t.s));
+  patchJob(t, plan);
+  return { result, report: plan.report };
 }
 
 function checkedText(result: SanitizeResult, report: JobReportSummary): string {

@@ -1,0 +1,56 @@
+import { sanitizeSteps, type SanitizeResult, type SentLine } from '@synthetos/safety';
+import { withTravel } from '../jobTravel.ts';
+import { travelSteps } from '../travelCheck.ts';
+import type { JobReportSummary, SessionState } from '../types.ts';
+import { liveStart, liveMotion } from './model.ts';
+import { dialect, job } from './shared.ts';
+
+function freezeDeep<T>(value: T): T {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
+  for (const key of Object.keys(value)) freezeDeep((value as Record<string, unknown>)[key]);
+  return Object.freeze(value);
+}
+
+function* summary(result: SanitizeResult): Generator<void, JobReportSummary> {
+  const counts = { block: 0, warn: 0, change: 0, info: 0 };
+  const blocks: { line: number; message: string }[] = [];
+  for (const e of result.report.entries) {
+    yield;
+    counts[e.severity]++;
+    if (e.severity === 'block' && blocks.length < 8) blocks.push({ line: e.line, message: e.message });
+  }
+  const speeds = new Set<number>();
+  const toolChanges: number[] = [];
+  let seconds = 0;
+  let startsSpindle = false;
+  for (const l of result.lines) {
+    yield;
+    if (l.toolChange !== undefined) toolChanges.push(l.sourceLine);
+    seconds += l.motion?.seconds ?? 0;
+    if (!/\bM0*[34](?!\d|\.)/.test(l.body)) continue;
+    startsSpindle = true;
+    const m = /S\s*([0-9.]+)/i.exec(l.body);
+    if (m !== null && speeds.size < 8) speeds.add(Number(m[1]));
+  }
+  return {
+    blocked: result.report.blocked, counts, blocks, splits: result.report.splits.length,
+    longestMoveSeconds: result.report.longestMoveSeconds, endState: result.report.endState,
+    toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds,
+  };
+}
+
+/** Private until every check has finished. Freeze each line before freezing the arrays. */
+export function* prepare(s: SessionState) {
+  const { text, c22 } = job(s).source;
+  const result = yield* sanitizeSteps(text, dialect(s), { motion: liveMotion(s), start: liveStart(s), c22 });
+  const report = withTravel(yield* summary(result), yield* travelSteps(s, result.extents, 1));
+  const lines = result.lines;
+  const secondsFrom = new Array<number>(lines.length + 1);
+  secondsFrom[lines.length] = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    yield;
+    const line = freezeDeep(lines[i] as SentLine);
+    secondsFrom[i] = (secondsFrom[i + 1] as number) + (line.motion?.seconds ?? 0);
+  }
+  return { result, plan: { lines: Object.freeze(lines), secondsFrom: Object.freeze(secondsFrom), report } };
+}

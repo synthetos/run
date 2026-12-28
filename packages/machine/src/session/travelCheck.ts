@@ -1,3 +1,4 @@
+import { complete } from './steps.ts';
 /**
  * The travel check (OD-24, owner 2026-11-08: "Block when homed, warn when not"; SAFETY H3).
  *
@@ -80,9 +81,10 @@ function fmt(v: number): string {
 }
 
 /** The axes the lines from `fromLine` on move (or whose position is not known): limits not read matter only for these (review N4). */
-function movedAxes(extents: readonly LineExtent[], fromLine: number): ReadonlySet<Axis> {
+function* movedAxes(extents: readonly LineExtent[], fromLine: number): Generator<void, ReadonlySet<Axis>> {
   const out = new Set<Axis>();
   for (const { line, extent } of extents) {
+    yield;
     if (line < fromLine) continue;
     for (const A of AXES) {
       const r = extent[A];
@@ -98,15 +100,28 @@ function movedAxes(extents: readonly LineExtent[], fromLine: number): ReadonlySe
  * connection saw homed by a cycle blocks (review S2: per axis, homedAxes.ts); on any other axis it asks C40.
  */
 export function checkTravel(s: SessionState, extents: readonly LineExtent[], fromLine = 1): TravelCheck {
+  return complete(travelSteps(s, extents, fromLine));
+}
+
+function pastLimit(lim: Extract<Limits, { kind: 'set' }>, r: { min: number; max: number }) {
+  return lim.max !== null && r.max > lim.max + lim.slack ? { at: r.max, limit: lim.max } : lim.min !== null && r.min < lim.min - lim.slack ? { at: r.min, limit: lim.min } : null;
+}
+
+function unreadTravel(limits: Readonly<Record<Axis, Limits>>, moved: ReadonlySet<Axis>): TravelFinding | null {
+  const unread = AXES.filter((A) => limits[A].kind === 'unread' && moved.has(A));
+  if (unread.length > 0) return { kind: 'unchecked', line: null, text: `the travel limits of ${unread.join(', ')} were not read` };
+  return null;
+}
+
+export function* travelSteps(s: SessionState, extents: readonly LineExtent[], fromLine: number): Generator<void, TravelCheck> {
   const limits = travelLimits(s);
-  const moved = movedAxes(extents, fromLine);
+  const moved = yield* movedAxes(extents, fromLine);
   let block: TravelFinding | null = null;
   let outside: TravelFinding | null = null;
   let more = 0;
-  let unknown: TravelFinding | null = null;
-  const unread = AXES.filter((A) => limits[A].kind === 'unread' && moved.has(A));
-  if (unread.length > 0) unknown = { kind: 'unchecked', line: null, text: `the travel limits of ${unread.join(', ')} were not read` };
+  let unknown: TravelFinding | null = unreadTravel(limits, moved);
   for (const { line, extent } of extents) {
+    yield;
     if (line < fromLine) continue;
     for (const A of AXES) {
       const lim = limits[A];
@@ -117,7 +132,7 @@ export function checkTravel(s: SessionState, extents: readonly LineExtent[], fro
         unknown ??= { kind: 'unchecked', line, text: `line ${line}: the machine position of ${A} is not known` };
         continue;
       }
-      const past = lim.max !== null && r.max > lim.max + lim.slack ? { at: r.max, limit: lim.max } : lim.min !== null && r.min < lim.min - lim.slack ? { at: r.min, limit: lim.min } : null;
+      const past = pastLimit(lim, r);
       if (past === null) continue;
       const text = `line ${line}: ${A} would reach machine ${fmt(past.at)} ${unitWord}, beyond its travel limit of ${fmt(past.limit)} ${unitWord}`;
       if (axisHomedHere(s, A)) block ??= { kind: 'outside', line, text };

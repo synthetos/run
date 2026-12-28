@@ -1,3 +1,4 @@
+import { complete } from './steps.ts';
 /**
  * Which start modes a job file relies on (OD-19, 2026-11-08; SAFETY §4.4a Start).
  *
@@ -56,10 +57,15 @@ export function parseLine(body: string): Parsed {
 
 /** The start modes `lines` rely on, in `START_MODES` order. */
 export function fileStartNeeds(lines: readonly Pick<SentLine, 'body' | 'origin' | 'motion'>[]): readonly StartMode[] {
+  return complete(modeSteps(lines));
+}
+
+export function* modeSteps(lines: readonly Pick<SentLine, 'body' | 'origin' | 'motion'>[]): Generator<void, readonly StartMode[]> {
   const settled = new Set<StartMode>();
   const needed = new Set<StartMode>();
   let motionMode: string | null = null;
   for (const line of lines) {
+    yield;
     if (line.origin !== 'file' && line.origin !== 'split') continue;
     const { codes, letters } = parseLine(line.body);
     for (const code of codes) if (MOTION_MODES.has(code)) motionMode = code;

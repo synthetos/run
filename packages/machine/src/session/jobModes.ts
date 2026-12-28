@@ -15,8 +15,9 @@
  *
  * Pure functions over the reducer's transition; nothing here touches a port or a clock.
  */
+import { complete } from './steps.ts';
 import type { SentLine } from '@synthetos/safety';
-import { fileStartNeeds, type StartMode } from './fileModes.ts';
+import { modeSteps, type StartMode } from './fileModes.ts';
 import { jobEvent, patchJob, type JobTx } from './jobState.ts';
 import type { PendingRead, SessionState } from './types.ts';
 
@@ -42,8 +43,12 @@ function readValue(s: SessionState, token: string): number | undefined {
 
 /** The modes the file relies on that this dialect has (no arc distance mode where the dialect has none). */
 export function startNeeds(s: SessionState, lines: readonly SentLine[]): readonly StartMode[] {
+  return complete(startNeedsSteps(s, lines));
+}
+
+export function* startNeedsSteps(s: SessionState, lines: readonly SentLine[]): Generator<void, readonly StartMode[]> {
   const arcDistance = s.dialect?.gcode.job?.codes.includes('G90.1') === true;
-  return fileStartNeeds(lines).filter((m) => m !== 'arcDistance' || arcDistance);
+  return (yield* modeSteps(lines)).filter((m) => m !== 'arcDistance' || arcDistance);
 }
 
 /** What Start will write, from the values read last: relied on and not held (or not known). */
