@@ -73,3 +73,56 @@ test('an uninterrupted million-line load eventually commits its whole plan', asy
   }, { timeout: 60_000 }).not.toBe('loading');
   expect(await request(worker, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { job: { phase: 'ready', total: 1_000_000 } } } });
 });
+
+async function stateOf(worker: Worker) {
+  const reply = await request(worker, { v: 3, kind: 'status' }) as {
+    status: { session: { values: Record<string, { at: number }>; motion: unknown; job: { phase: string; report?: { travel?: { confirm?: { text: string } } } } } };
+  };
+  return reply.status.session;
+}
+
+async function begin(worker: Worker) {
+  const travel = (await stateOf(worker)).job.report?.travel?.confirm?.text ?? null;
+  const confirm = { unhomed: true, workZero: true, spindle: true, travel };
+  expect(await request(worker, { v: 3, kind: 'job', command: { op: 'start', breakpoints: [], confirm } })).toMatchObject({ ok: true });
+}
+
+async function changeZero(worker: Worker) {
+  await begin(worker);
+  await expect.poll(async () => (await stateOf(worker)).job.phase, { timeout: 60_000 }).toBe('toolChange');
+  const before = (await stateOf(worker)).values['g54']!.at;
+  const zero = { op: 'setZero', axes: ['z'] };
+  expect(await request(worker, { v: 3, kind: 'motion', command: zero })).toMatchObject({ ok: true });
+  // The motion ends before the three setZero read-backs arrive. Wait for the last one.
+  await expect.poll(async () => {
+    const { motion, values } = await stateOf(worker);
+    return motion === null && values['g54']!.at > before && (values['pos']?.at ?? 0) >= values['g54']!.at;
+  }, { timeout: 10_000 }).toBe(true);
+}
+
+for (const stage of ['Start', 'Resume']) {
+  test(`Escape during ${stage} replay reaches the wire under 100 ms`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const worker = await connect(page);
+    const text = million(10_000).replace('G1 X10 Y5 F800\nG1 X0 Y0\nG1 X10 Y5 F800', 'G21 G90 G17\nG1 Z5 F600\nT1 M6');
+    const command = { op: 'load', name: 'million.nc', text, c22: false };
+    expect(await request(worker, { v: 3, kind: 'job', command })).toMatchObject({ ok: true });
+    await expect.poll(async () => (await stateOf(worker)).job.phase, { timeout: 60_000 }).toBe('ready');
+    if (stage === 'Resume') await changeZero(worker);
+    await watchLine(worker);
+    const entered = page.waitForEvent('console', { predicate: msg => msg.text() === signal, timeout: 60_000 });
+    const action = stage === 'Start' ? begin(worker) : request(worker, {
+      v: 3, kind: 'job', command: { op: 'resume', skip: false, spindleRestart: false },
+    });
+    if (stage === 'Resume') await Promise.race([entered, action.then(result => { throw Error(JSON.stringify(result)); })]);
+    else await entered;
+    const trace = await traceEscape(page, worker);
+    expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
+    expect(trace.writes[0]).toBeLessThan(100);
+    expect(trace.writes).toHaveLength(2);
+    expect(trace.writes[1]).toBeLessThan(5000);
+    if (stage === 'Resume') expect(await action).toMatchObject({ ok: false });
+    else await action;
+    expect((await stateOf(worker)).job.phase).toBe(stage === 'Resume' ? 'toolChange' : 'failed');
+  });
+}
