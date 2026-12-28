@@ -351,9 +351,6 @@
       "complexity $/FunctionDeclaration:classifyLine#1": 21,
       "complexity $/FunctionDeclaration:classifyResponse#1": 16
     },
-    "packages/protocol/src/probe.ts": {
-      "complexity $/FunctionDeclaration:buildProbeResult#1": 27
-    },
     "packages/protocol/test/capability.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('T-S55: classifier fixtures')[1]#1": 101,
       "max-lines-per-function $/ArrowFunctionExpression:describe('properties')[1]#1": 91,
@@ -475,16 +472,11 @@
       "max-lines $file": 707
     },
     "packages/schema/src/jsonSchema.ts": {
-      "complexity $/FunctionDeclaration:check#1": 29,
       "max-params $/FunctionDeclaration:check#1": 5,
       "max-params $/FunctionDeclaration:checkArray#1": 5,
       "max-params $/FunctionDeclaration:checkObject#1": 5
     },
-    "packages/schema/src/profile/semantics.ts": {
-      "complexity $/FunctionDeclaration:profileSemanticIssues#1": 28
-    },
     "packages/schema/src/settingsWrite.ts": {
-      "complexity $/FunctionDeclaration:categoryOf#1": 31,
       "complexity $/FunctionDeclaration:changeRisk#1": 17,
       "complexity $/FunctionDeclaration:restoreChanges#1": 20
     },
@@ -492,7 +484,6 @@
       "complexity $/FunctionDeclaration:confirmSoftLimits#1": 19
     },
     "packages/schema/src/validate.ts": {
-      "complexity $/FunctionDeclaration:checkCrossKey#1": 32,
       "complexity $/FunctionDeclaration:checkKey#1": 22
     },
     "packages/schema/test/allowlists.test.ts": {
@@ -557,9 +548,6 @@
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
     },
-    "tools/gates/src/artifact/diff.ts": {
-      "complexity $/FunctionDeclaration:compareArtifacts#1": 24
-    },
     "tools/gates/src/bindings/check.ts": {
       "complexity $/FunctionDeclaration:checkWranglerFile#1": 20
     },
@@ -609,9 +597,6 @@
     },
     "tools/gates/src/review/reviewRecord.ts": {
       "complexity $/FunctionDeclaration:checkBinding#1": 18
-    },
-    "tools/gates/src/schema/render.ts": {
-      "complexity $/FunctionDeclaration:parseVendoredTable#1": 35
     },
     "tools/gates/test/acceptance.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the remaining P0-02 rules')[1]#1": 154

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+import { profileSemanticIssues } from '../src/profile/semantics.ts';
 import { readProfileValue } from '../src/index.ts';
-import { MACHINE_ID, v1File } from './fixtures/profiles.ts';
+import { MACHINE_ID, v1File, v2Router } from './fixtures/profiles.ts';
 
 const legacy = {
   schemaVersion: 1, id: MACHINE_ID, name: 'Router',
@@ -43,4 +44,38 @@ it('defaults a missing v1 host-loss policy to drain even for g2core', () => {
   if (!result.ok) throw Error(result.error.message);
   expect(result.profile.machine.hostLossPolicy).toBe('drain');
   expect(result.notes).toEqual([expect.stringMatching(/^Homing order,/), expect.stringMatching(/^The settings/)]);
+});
+
+it('reports the first motor owner and every later conflict before homing and spindle errors', () => {
+  const p = v2Router();
+  const axis = { measuredTravelMm: null, homeEnd: 'none', drive: { kind: 'unknown' } } as const;
+  const issues = profileSemanticIssues({
+    ...p,
+    machine: {
+      ...p.machine,
+      axes: {
+        x: { ...axis, motors: [4, 5] },
+        y: { ...axis, motors: [5], drive: { kind: 'belt', pitchMm: 2, starts: 1 } },
+        z: { ...axis, motors: [5] },
+      },
+      homingOrder: ['a', 'x'],
+      spindle: { ...p.machine.spindle, drive: 'none' },
+      hostLossPolicy: 'hold-and-spindle-pause',
+    },
+    settings: { ...p.settings, schemaKey: 'other@0' },
+  });
+  expect(issues.map(({ path, message }) => [path, message])).toEqual([
+    ['/machine/axes/x/motors', 'motor 5 does not exist on a tinyg board'],
+    ['/machine/axes/y/motors', 'motor 5 already drives axis x'],
+    ['/machine/axes/y/motors', 'motor 5 does not exist on a tinyg board'],
+    ['/machine/axes/y/drive/starts', 'a belt drive has no starts'],
+    ['/machine/axes/y/drive', 'a belt drive needs teeth'],
+    ['/machine/axes/z/motors', 'motor 5 already drives axis x'],
+    ['/machine/axes/z/motors', 'motor 5 does not exist on a tinyg board'],
+    ['/machine/homingOrder/0', 'axis a is not defined'],
+    ['/machine/homingOrder/1', 'axis x has no home switch end'],
+    ['/machine/spindle', 'spindle kind "none" and drive "none" go together'],
+    ['/machine/hostLossPolicy', 'TinyG supports only the "drain" host-loss policy'],
+    ['/settings/schemaKey', 'the settings draft was made for other@0, not for tinyg-en'],
+  ]);
 });

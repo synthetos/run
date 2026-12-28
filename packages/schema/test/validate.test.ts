@@ -208,3 +208,16 @@ it('the issue list is frozen', () => {
   const issues = validate({ hv: 1 }, EN);
   expect(Object.isFrozen(issues) && Object.isFrozen(issues[0])).toBe(true);
 });
+
+it('reports travel in axis order, then homing, probe and declared switch type', () => {
+  const changes = { st: 0, asx: 4, ysn: 4, zsn: 4, xsx: 1, ytm: 0, xtm: 1, xtn: 2 };
+  const issues = validate(changes, EN, { base: BOARD, declaredSwitchType: 'NC' });
+  expect(codes(issues)).toEqual([
+    ['xtn', 'travelOrder'], ['xtm', 'travelOrder'], ['ytm', 'travelOrder'],
+    ['xsn', 'multipleHomingSwitches'], ['zsn', 'multipleProbeInputs'],
+    ['asx', 'probeOnRotary'], ['st', 'switchTypeMismatch'],
+  ]);
+  expect(issues[0]?.message).toBe('X travel minimum (2) must be less than travel maximum (1)');
+  expect(issues[4]?.message).toBe('only one probe input is allowed; ysn and zsn are both set to probe (EN switch.c:309-323, status 253)');
+  expect(validate({ ysn: 4 }, EN, { base: BOARD })).toEqual([]);
+});

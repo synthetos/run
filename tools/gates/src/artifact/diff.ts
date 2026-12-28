@@ -128,14 +128,7 @@ function containsMarker(file: TreeFile): boolean {
   return new TextDecoder('utf-8', { fatal: false }).decode(file.bytes).includes(TESTKIT_MARKER);
 }
 
-/** Compares the production tree with the fake-serial test tree. */
-export function compareArtifacts(production: readonly TreeFile[], test: readonly TreeFile[]): { findings: DiffFinding[]; production: HashList; test: HashList } {
-  const prod = hashList(production, 'production');
-  const fake = hashList(test, 'test');
-  const findings: DiffFinding[] = [...prod.findings, ...fake.findings];
-  const prodBy = new Map(prod.entries.map((e) => [e.logical, e]));
-  const fakeBy = new Map(fake.entries.map((e) => [e.logical, e]));
-
+function compareFileSets(prodBy: ReadonlyMap<string, HashEntry>, fakeBy: ReadonlyMap<string, HashEntry>, findings: DiffFinding[]): void {
   for (const logical of prodBy.keys()) {
     if (fakeBy.has(logical) || (logical.startsWith(SERIAL_ASSET_DIR) && logical !== CHOOSER_CHUNK)) continue;
     findings.push({ rule: 'file-set', file: logical, message: `${logical} is in the production artifact but not in the test artifact` });
@@ -148,6 +141,9 @@ export function compareArtifacts(production: readonly TreeFile[], test: readonly
       findings.push({ rule: 'file-set', file: logical, message: `${logical} is in the test artifact but not in the production artifact` });
     }
   }
+}
+
+function compareContents(prodBy: ReadonlyMap<string, HashEntry>, fakeBy: ReadonlyMap<string, HashEntry>, findings: DiffFinding[]): void {
   for (const [logical, p] of prodBy) {
     const t = fakeBy.get(logical);
     if (t === undefined || logical === SEAM_CHUNK || t.sha256 === p.sha256 || logical.startsWith(SERIAL_ASSET_DIR)) continue;
@@ -157,6 +153,18 @@ export function compareArtifacts(production: readonly TreeFile[], test: readonly
       message: `${logical} differs (production ${p.file}, test ${t.file}); only ${SEAM_CHUNK} may differ`,
     });
   }
+}
+
+/** Compares the production tree with the fake-serial test tree. */
+export function compareArtifacts(production: readonly TreeFile[], test: readonly TreeFile[]): { findings: DiffFinding[]; production: HashList; test: HashList } {
+  const prod = hashList(production, 'production');
+  const fake = hashList(test, 'test');
+  const findings: DiffFinding[] = [...prod.findings, ...fake.findings];
+  const prodBy = new Map(prod.entries.map((e) => [e.logical, e]));
+  const fakeBy = new Map(fake.entries.map((e) => [e.logical, e]));
+
+  compareFileSets(prodBy, fakeBy, findings);
+  compareContents(prodBy, fakeBy, findings);
 
   const prodSeam = prodBy.get(SEAM_CHUNK);
   const fakeSeam = fakeBy.get(SEAM_CHUNK);

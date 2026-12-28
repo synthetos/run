@@ -71,23 +71,28 @@ export function categoryOf(key: string): RiskCategory {
   if (key === 'sl') return 'travel';
   if (key === 'spep' || key === 'spdp' || key === 'prbp') return 'polarity';
   const m = MOTOR.exec(key);
-  if (m !== null) {
-    const f = m[2] as string;
-    if (f === 'po' || f === 'pm' || f === 'pl') return 'motor';
-    if (f === 'ma') return 'motorMap';
-    if (f === 'sa' || f === 'tr' || f === 'mi') return 'scale';
-    return 'other';
-  }
+  if (m !== null) return motorCategory(m[2] as string);
   const a = AXIS.exec(key);
-  if (a !== null) {
-    const f = a[2] as string;
-    if (f === 'sn' || f === 'sx') return 'switch';
-    if (f === 'sv' || f === 'lv' || f === 'lb' || f === 'zb' || f === 'jh') return 'homing';
-    if (f === 'am') return 'axisMode';
-    if (f === 'tn' || f === 'tm') return 'travel';
-    if (f === 'vm' || f === 'fr' || f === 'jm' || f === 'jd' || f === 'ra') return 'motion';
-  }
+  return a === null ? 'other' : axisCategory(a[2] as string);
+}
+
+function motorCategory(f: string): RiskCategory {
+  if (f === 'po' || f === 'pm' || f === 'pl') return 'motor';
+  if (f === 'ma') return 'motorMap';
+  if (f === 'sa' || f === 'tr' || f === 'mi') return 'scale';
   return 'other';
+}
+
+function axisCategory(f: string): RiskCategory {
+  if (f === 'sn' || f === 'sx') return 'switch';
+  if (f === 'sv' || f === 'lv' || f === 'lb' || f === 'zb' || f === 'jh') return 'homing';
+  if (f === 'am') return 'axisMode';
+  if (f === 'tn' || f === 'tm') return 'travel';
+  return motionField(f) ? 'motion' : 'other';
+}
+
+function motionField(f: string): boolean {
+  return f === 'vm' || f === 'fr' || f === 'jm' || f === 'jd' || f === 'ra';
 }
 
 /** The categories that always need the high-risk confirmation (SAFETY §4.6 typed C5, H57-H63). */
