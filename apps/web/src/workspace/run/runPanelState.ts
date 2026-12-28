@@ -76,7 +76,7 @@ function useSessionEffects(session: Session) {
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
   useEffect(() => {
     if (send === undefined || !ui.enabled || !idle || text === null || hash === null || state.fileName === null || ui.active) return;
-    if (job !== null && job.hash === hash && job.phase !== 'blocked') return;
+    if (job?.hash === hash) return;
     if (job?.phase === 'loading') return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
   }, [send, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
@@ -125,11 +125,20 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
 
 type Facts = ReturnType<typeof useFacts>;
 
-function fileCheck({ job, state, result }: Session, { report }: Facts): ReadyInput['check'] {
+function blockedCheck(report: NonNullable<Facts['report']>): ReadyInput['check'] {
+  const first = report.blocks[0];
+  return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) };
+}
+
+function fileCheck({ job, state, result }: Session, { report, mine }: Facts): ReadyInput['check'] {
+  if (state.status === 'error') return { state: 'blocked', line: null, message: state.error ?? 'The file could not be checked', more: 0 };
+  if (mine && job?.phase === 'blocked' && report === null) {
+    return { state: 'blocked', line: null, message: job.message ?? 'The check stopped this file.', more: 0 };
+  }
   return job === null || job.phase === 'loading' || report === null
       ? { state: state.fileName === null ? 'none' : 'checking' }
       : report.blocked
-        ? { state: 'blocked', line: report.blocks[0]?.line ?? null, message: report.blocks[0]?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) }
+        ? blockedCheck(report)
         : { state: 'done', lines: result?.fileLines ?? job.total, toolChanges: report.toolChanges.length, seconds: report.seconds };
 }
 

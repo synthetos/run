@@ -40,12 +40,13 @@ function snapshot(base: string, flag: string) {
   const report = { ...job().report!, startsSpindle: flag === 'spindle', speeds: flag === 'spindle' ? [12000, 18000] : [],
     blocked: flag.startsWith('blocked'), blocks: flag === 'blocked' ? [{ line: 2, message: 'Unsupported command.' }] : [],
     travel: { confirm: flag === 'past' ? past : flag === 'unchecked' ? { kind: 'unknown', text: 'No limits', line: null } : null } };
-  const phase = ACTIVE_JOB_PHASES.has(flag) || ['loading', 'failed'].includes(flag) ? flag : 'ready';
+  const phase = ['blocked-load', 'refused-load'].includes(flag) ? 'blocked'
+    : ACTIVE_JOB_PHASES.has(flag) || ['loading', 'failed'].includes(flag) ? flag : 'ready';
   return snap({ base, boardModes: { text: 'Absolute, mm' }, overlays: OVERLAYS.filter(o => o === flag),
     live: { ...snap().live, home: flag === 'unhomed' || base === 'IDLE_UNHOMED' ? 0 : 1 },
     rxm: { busy: flag === 'busy' }, reports: { phase: flag === 'pending' ? 'pending' : 'done' },
     values: flag === 'no-zero' ? {} : snap().values,
-    job: flag === 'no-job' ? null : { ...job(), report, phase, message: 'Board refused.', hash: flag === 'other-file' ? 'other' : job().hash } });
+    job: flag === 'no-job' ? null : { ...job(), report: flag === 'refused-load' ? null : report, phase, message: 'Board refused.', hash: flag === 'other-file' ? 'other' : job().hash } });
 }
 
 function scenario(base: string, flag: string) {
@@ -61,7 +62,8 @@ function scenario(base: string, flag: string) {
   model.actions.value = flag === 'no-actions' ? null : { job: send, motion: send } as unknown as LiveActions;
   const result = { text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
     fileTools: flag === 'mismatch' ? [{ number: 1, diameterMm: 6, type: 'flat', line: 1, text: 'T1' }] : [] };
-  const state = flag === 'no-file' ? { status: 'empty', fileName: null } : { status: 'ready', result, fileName: 'part.nc' };
+  const state = flag === 'file-error' ? { status: 'error', fileName: 'part.nc', error: 'Bad file.' }
+    : flag === 'no-file' ? { status: 'empty', fileName: null } : { status: 'ready', result, fileName: 'part.nc' };
   return { model, parts: { state } as unknown as PreviewParts };
 }
 
@@ -87,6 +89,14 @@ function matchingPlan(flag: string) {
   onTestFinished(() => plan.mockRestore());
   return panel('IDLE_HOMED', flag, false);
 }
+
+it.each(['blocked-load', 'refused-load', 'file-error'])('keeps %s blocked without submitting another load', flag => {
+  const node = panel('IDLE_HOMED', flag, false)();
+  for (const effect of hooks.effects) effect();
+  expect(hooks.events).not.toContainEqual(expect.objectContaining({ op: 'load' }));
+  expect(one(root(node), byAttr('data-ready-item', 'file')).props['data-mark']).toBe('blocked');
+  expect(one(root(node), byAttr('data-action', 'start-job')).props['disabled']).toBe(true);
+});
 
 it.each([0, 50])('sends one start for two activations %i ms apart while the job is still ready', async delay => {
   const draw = matchingPlan('accepted');
