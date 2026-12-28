@@ -10,6 +10,18 @@ test.beforeEach(async ({ page }) => {
   await page.locator('[data-tab="terminal"]').click();
 });
 
+test('a form submission takes the displayed history match just like Enter', async ({ page }) => {
+  const field = page.locator('#terminal-input');
+  await field.fill('M8');
+  await field.press('Control+r');
+  await field.fill('9');
+  await expect(page.locator('[data-terminal="search-hit"]')).toHaveText('M9');
+  // Send is disabled offline. Exercise its form without enabling machine controls.
+  await field.evaluate(input => (input as HTMLInputElement).form?.requestSubmit());
+  await expect(field).toHaveValue('M9');
+  await expect(page.locator('[data-terminal="search-hit"]')).toHaveCount(0);
+});
+
 test('the workspace leaves navigation keys with the focused command field', async ({ page }) => {
   const field = page.locator('#terminal-input');
   await field.fill('M8');

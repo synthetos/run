@@ -77,7 +77,7 @@ function sessionActions({ model, note, isConnected, setWaiting, snapshot, add, c
 }
 
 export function terminalCommands(state: TerminalState, stops: StopHooks) {
-  const { ask, setAsk, setPaste, note, text, history, setText, setChoices, setSearch, ctx } = state;
+  const { ask, setAsk, setPaste, note, history, setText, setChoices, setSearch, ctx } = state;
   const { send, sendMove, read, realtime } = sessionActions(state, stops);
   const run = (command: TerminalCommand): void => {
     switch (command.kind) {
@@ -106,8 +106,8 @@ export function terminalCommands(state: TerminalState, stops: StopHooks) {
     }
   };
 
-  const submit = (): void => {
-    const line = text.trim();
+  const submit = (value: string): void => {
+    const line = value.trim();
     if (line === '') return;
     history.add(line);
     setText('');
