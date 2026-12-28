@@ -82,6 +82,13 @@ export function bindingsToAccounts(config: unknown): string[] {
   return out;
 }
 
+function checkDataExposure(file: string, config: unknown, findings: BindingFinding[]): void {
+  if (file.startsWith('workers/run-data/')) {
+    const scopes = isObject(config) ? [config, ...(isObject(config['env']) ? Object.values(config['env']).filter(isObject) : [])] : [];
+    if (scopes.length === 0 || scopes.some(scope => scope['workers_dev'] !== false || scope['preview_urls'] !== false || JSON.stringify(scope['routes']) !== '[]' || 'route' in scope)) findings.push({file,message:'run-data must have no hostname, workers.dev or preview URL'});
+  }
+}
+
 /** Checks one wrangler configuration file (path relative to the repository root, forward slashes). */
 export function checkWranglerFile(file: string, text: string): BindingFinding[] {
   const name = file.split('/').pop() ?? file;
@@ -110,9 +117,6 @@ export function checkWranglerFile(file: string, text: string): BindingFinding[] 
   if (isObject(config)) scan(config);
   const findings = bindingsToAccounts(config).map((where) => ({ file, message: `binds the accounts Worker (${where}); only workers/run/wrangler.jsonc may (D39, SAFETY H46)` }));
   for (const where of dataBindings) findings.push({file, message:`binds run-data (${where}); only workers/run/wrangler.jsonc may`});
-  if (file.startsWith('workers/run-data/')) {
-    const scopes = isObject(config) ? [config, ...(isObject(config['env']) ? Object.values(config['env']).filter(isObject) : [])] : [];
-    if (scopes.length === 0 || scopes.some(scope => scope['workers_dev'] !== false || scope['preview_urls'] !== false || JSON.stringify(scope['routes']) !== '[]' || 'route' in scope)) findings.push({file,message:'run-data must have no hostname, workers.dev or preview URL'});
-  }
+  checkDataExposure(file, config, findings);
   return findings;
 }

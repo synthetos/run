@@ -212,6 +212,22 @@ describe('parseState', () => {
   });
 });
 
+it('checks usage, environment, previous state, time and output paths in that order', () => {
+  const usage = 'usage: retention-cli.ts merge --env --commit --now --site (--previous <dir> | --no-previous) --out --state-out';
+  const args = ['--env', 'bad', '--commit', COMMIT_A, '--site', '.', '--out', '.', '--state-out', '..', '--now', 'bad'];
+  const error = (flags: string[], reason: string): void => {
+    const result = spawnSync(process.execPath, [join(REPO_ROOT, 'tools/gates/src/deploy/retention-cli.ts'), 'merge', ...flags], { encoding: 'utf8' });
+    expect([result.status, result.stdout, result.stderr]).toEqual([2, '', `retention: could not run: ${reason}\n`]);
+  };
+  error(args.slice(0, -2), usage);
+  error(args, "unknown environment 'bad'");
+  args[1] = 'staging';
+  error(args, 'give exactly one of --previous <dir> and --no-previous');
+  error([...args, '--previous', '.'], '--attested <dir> goes with --previous, and only with it');
+  error([...args, '--no-previous'], "--now 'bad' is not a time");
+  error([...args.slice(0, -1), T0.toISOString(), '--no-previous'], '. already exists');
+});
+
 describe('retention CLI', () => {
   const dirs: string[] = [];
   afterEach(() => {
@@ -377,4 +393,21 @@ describe('finding the attested build of a commit', () => {
     expect(() => selectBuildRun({ workflow_runs: [] }, 'abc', REPO)).toThrow(/40-character/);
     expect(() => selectBuildRun({}, C, REPO)).toThrow(/workflow_runs/);
   });
+});
+it('checks the path before the digest, then the timestamp before the commit', () => {
+  const parse = (path: string, entry: unknown) => parseState(JSON.stringify({ version: 1, env: 'production', assets: { [path]: entry } }));
+  expect(() => parse('bad', null)).toThrow("retention.json: 'bad' is not a hashed asset path");
+  expect(() => parse(OLD_JS.path, {})).toThrow(`retention.json: '${OLD_JS.path}' has no valid sha256`);
+  const asset = { sha256: sha256(OLD_JS.bytes) };
+  expect(() => parse(OLD_JS.path, asset)).toThrow(`retention.json: '${OLD_JS.path}' has no valid lastCurrent`);
+  expect(() => parse(OLD_JS.path, { ...asset, lastCurrent: T0.toISOString() })).toThrow(`retention.json: '${OLD_JS.path}' has no valid commit`);
+});
+
+it('rejects altered bytes before future dates and dates before expiration', () => {
+  const state = deploy([OLD_JS], T0, COMMIT_A, null).state;
+  const previous = { state, files: [f(OLD_JS.path, 'bad')] };
+  expect(() => deploy([], later(-1), COMMIT_B, previous)).toThrow(`previous '${OLD_JS.path}' does not match its recorded sha256`);
+  expect(() => deploy([], later(-1), COMMIT_B, { state, files: [OLD_JS] })).toThrow(`previous '${OLD_JS.path}' has lastCurrent in the future (${T0.toISOString()})`);
+  expect(deploy([], T0, COMMIT_B, { state, files: [OLD_JS] }).retained).toEqual([OLD_JS]);
+  expect(deploy([], later(RETENTION_MS), COMMIT_B, { state, files: [OLD_JS] }).expired).toEqual([OLD_JS.path]);
 });

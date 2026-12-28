@@ -239,3 +239,13 @@ describe('restoring two approvals is a one-line change', () => {
     }
   });
 });
+it('checks commit completeness and head identity before filenames and rename history', () => {
+  const refused = (extra: Record<string, unknown>, reason: string): void => {
+    expect(checkReviewRecord(facts({ compare: compare(HEAD, extra) }))).toEqual([`the review record is not bound to the head commit: ${reason}`]);
+  };
+  refused({ commits: [], total_commits: 0, files: [] }, 'the comparison does not list every commit after the reviewed one');
+  refused({ commits: [{}], files: [] }, 'the comparison does not end at the head commit');
+  refused({ files: [{ filename: 'z' }, {}] }, 'the comparison lists a file without a name');
+  refused({ files: [{ filename: 'z', previous_filename: 'a' }, { filename: 'a' }] },
+    `files changed after the reviewed commit ${REVIEWED}: a, z; review the current head and record that commit`);
+});

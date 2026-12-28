@@ -502,18 +502,8 @@
     "tools/backups/provision-worker.mjs": {
       "max-params $/FunctionDeclaration:provisionWorker#1": 5
     },
-    "tools/gates/src/artifact/bench.ts": {
-      "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
-    },
-    "tools/gates/src/bindings/check.ts": {
-      "complexity $/FunctionDeclaration:checkWranglerFile#1": 20
-    },
     "tools/gates/src/boards/render.ts": {
       "max-lines-per-function $/FunctionDeclaration:tinygBoard#1": 96
-    },
-    "tools/gates/src/boards/tinyg.ts": {
-      "complexity $/FunctionDeclaration:extractTinyG#1": 22,
-      "max-lines-per-function $/FunctionDeclaration:extractTinyG#1": 187
     },
     "tools/gates/src/build/data-worker.ts": {
       "max-params $/FunctionDeclaration:buildDataWorker#1/FunctionDeclaration:build#1/ArrowFunctionExpression:erased.replace(/\\b(from|import)(\\s*)(['\"])([^'\"\\n]*)\\3/g)[1]#1": 5
@@ -521,39 +511,8 @@
     "tools/gates/src/build/worker.ts": {
       "max-params $/FunctionDeclaration:buildModule#1/ArrowFunctionExpression:code.replace()[1]#1": 5
     },
-    "tools/gates/src/deploy/authProvision.ts": {
-      "complexity $/FunctionDeclaration:provisionDatabase#1": 23
-    },
-    "tools/gates/src/deploy/preflight.ts": {
-      "complexity $/FunctionDeclaration:main#1": 18
-    },
-    "tools/gates/src/deploy/previous-cli.ts": {
-      "complexity $/FunctionDeclaration:main#1": 23
-    },
-    "tools/gates/src/deploy/retention-cli.ts": {
-      "complexity $/FunctionDeclaration:main#1": 24
-    },
-    "tools/gates/src/deploy/retention.ts": {
-      "complexity $/FunctionDeclaration:mergeRetained#1": 18,
-      "complexity $/FunctionDeclaration:parseState#1": 19
-    },
-    "tools/gates/src/deploy/wranglerConfig.ts": {
-      "complexity $/FunctionDeclaration:checkAuthBindings#1": 16,
-      "complexity $/FunctionDeclaration:checkWorkerConfig#1": 22,
-      "complexity $/FunctionDeclaration:stripJsonc#1": 21
-    },
-    "tools/gates/src/eslint/rules/noCapabilityLookup.ts": {
-      "complexity $/ObjectExpression:noCapabilityLookup#1/FunctionExpression:create#1/ArrowFunctionExpression:isReference#1": 17,
-      "max-lines-per-function $/ObjectExpression:noCapabilityLookup#1/FunctionExpression:create#1": 100
-    },
     "tools/gates/src/icons/draw.ts": {
       "max-depth $/FunctionDeclaration:drawIcon#1": 6
-    },
-    "tools/gates/src/repro/cli.ts": {
-      "complexity $/FunctionDeclaration:main#1": 23
-    },
-    "tools/gates/src/review/reviewRecord.ts": {
-      "complexity $/FunctionDeclaration:checkBinding#1": 18
     },
     "tools/gates/test/acceptance.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the remaining P0-02 rules')[1]#1": 154

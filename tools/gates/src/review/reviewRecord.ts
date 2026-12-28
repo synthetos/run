@@ -149,7 +149,10 @@ function checkBinding(reviewed: string, facts: RecordFacts): string[] {
   }
   const last = commits[commits.length - 1] as unknown;
   if (!isObject(last) || last['sha'] !== facts.headSha) return unbound('the comparison does not end at the head commit');
-  const files = c['files'];
+  return checkRecordFiles(c['files'], reviewed, facts, unbound);
+}
+
+function checkRecordFiles(files: unknown, reviewed: string, facts: RecordFacts, unbound: (why: string) => string[]): string[] {
   if (!Array.isArray(files)) return unbound('the comparison lists no files');
   const changed = new Set<string>();
   for (const f of files as unknown[]) {

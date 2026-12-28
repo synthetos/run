@@ -60,3 +60,20 @@ describe('compareBenchArtifacts', () => {
     expect(renderBenchHashList(r.release, r.bench)).toMatch(/^channel +\w+ +\w+ +assets\/build-channel\.js$/m);
   });
 });
+it('orders file set and content differences before channel and marker findings', () => {
+  const a = [file('first', BENCH_MARKER), file('common', 'release')];
+  const b = [file('second', TESTKIT_MARKER), file('common', 'bench')];
+  expect(compareBenchArtifacts(a, b).findings).toEqual([
+    { rule: 'file-set', file: 'first', message: 'first is in the release artifact but not in the bench artifact' },
+    { rule: 'file-set', file: 'second', message: 'second is in the bench artifact but not in the release artifact' },
+    { rule: 'unexpected-difference', file: 'common', message: `common differs (release common, bench common); only ${CHANNEL_CHUNK} may differ` },
+    { rule: 'channel-missing', file: CHANNEL_CHUNK, message: `${CHANNEL_CHUNK} must exist in both artifacts (apps/web/build/bench.ts)` },
+    { rule: 'release-bench-marker', file: 'first', message: 'the release artifact contains the bench marker in first' },
+    { rule: 'bench-testkit', file: 'second', message: 'the bench artifact contains the test kit marker in second' },
+  ]);
+});
+it('requires a channel finding when only one tree has the channel', () => {
+  for (const [release, bench] of [[RELEASE, []], [[], BENCH]] as const) {
+    expect(compareBenchArtifacts(release, bench).findings.filter(f => f.rule === 'channel-missing')).toHaveLength(1);
+  }
+});

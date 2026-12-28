@@ -25,7 +25,7 @@ import type { TreeFile } from '../shared/files.ts';
 import { TESTKIT_MARKER } from '../../../../packages/testkit/src/marker.ts';
 import { BENCH_MARKER } from '../../../../apps/web/src/channel/benchMarker.ts';
 import { CHANNEL_CHUNK_NAME } from '../../../../apps/web/build/bench.ts';
-import { type HashList, hashList } from './diff.ts';
+import { type HashEntry, type HashList, hashList } from './diff.ts';
 
 /** The one file allowed to differ. */
 export const CHANNEL_CHUNK = `assets/${CHANNEL_CHUNK_NAME}.js`;
@@ -48,17 +48,7 @@ export interface BenchDiffFinding {
 
 const text = (f: TreeFile): string => new TextDecoder('utf-8', { fatal: false }).decode(f.bytes);
 
-/** Compares the release tree with the bench tree. */
-export function compareBenchArtifacts(
-  release: readonly TreeFile[],
-  bench: readonly TreeFile[],
-): { findings: BenchDiffFinding[]; release: HashList; bench: HashList } {
-  const rel = hashList(release, 'release');
-  const ben = hashList(bench, 'bench');
-  const findings: BenchDiffFinding[] = [...rel.findings, ...ben.findings].map((f) => ({ rule: 'name-collision' as const, file: f.file, message: f.message }));
-  const relBy = new Map(rel.entries.map((e) => [e.logical, e]));
-  const benBy = new Map(ben.entries.map((e) => [e.logical, e]));
-
+function compareFiles(relBy: ReadonlyMap<string, HashEntry>, benBy: ReadonlyMap<string, HashEntry>, findings: BenchDiffFinding[]): void {
   for (const logical of relBy.keys()) {
     if (!benBy.has(logical)) findings.push({ rule: 'file-set', file: logical, message: `${logical} is in the release artifact but not in the bench artifact` });
   }
@@ -70,7 +60,20 @@ export function compareBenchArtifacts(
     if (b === undefined || logical === CHANNEL_CHUNK || b.sha256 === r.sha256) continue;
     findings.push({ rule: 'unexpected-difference', file: logical, message: `${logical} differs (release ${r.file}, bench ${b.file}); only ${CHANNEL_CHUNK} may differ` });
   }
+}
 
+/** Compares the release tree with the bench tree. */
+export function compareBenchArtifacts(
+  release: readonly TreeFile[],
+  bench: readonly TreeFile[],
+): { findings: BenchDiffFinding[]; release: HashList; bench: HashList } {
+  const rel = hashList(release, 'release');
+  const ben = hashList(bench, 'bench');
+  const findings: BenchDiffFinding[] = [...rel.findings, ...ben.findings].map((f) => ({ rule: 'name-collision' as const, file: f.file, message: f.message }));
+  const relBy = new Map(rel.entries.map((e) => [e.logical, e]));
+  const benBy = new Map(ben.entries.map((e) => [e.logical, e]));
+
+  compareFiles(relBy, benBy, findings);
   const relChannel = relBy.get(CHANNEL_CHUNK);
   const benChannel = benBy.get(CHANNEL_CHUNK);
   if (relChannel === undefined || benChannel === undefined) {
