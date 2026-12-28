@@ -7,6 +7,20 @@
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 
+/** Phone rows wrap to their natural height rather than a fixed pitch. */
+export function useStackedRows(): boolean {
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const phone = matchMedia('(max-width: 650px)');
+    const update = () => setStacked(phone.matches);
+    update();
+    phone.addEventListener('change', update);
+    return () => phone.removeEventListener('change', update);
+  }, []);
+  return stacked;
+}
+
 /** The real distance between two rendered list rows (spacing included); `fallback` with fewer than two rows. */
 function rowPitch(el: HTMLElement, fallback: number): number {
   const rows = el.querySelectorAll<HTMLElement>(':scope > ul > li');

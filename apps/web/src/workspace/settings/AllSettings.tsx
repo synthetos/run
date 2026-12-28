@@ -12,7 +12,7 @@ import type { SettingsFile } from '@synthetos/schema';
 import { draftStore } from '../boardFacts.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { LiveView } from '../model.ts';
-import { Pager, pageOf, usePageSize } from '../paging.tsx';
+import { Pager, pageOf, usePageSize, useStackedRows } from '../paging.tsx';
 import { allSettingsRows, settingsItems, type SettingsGroupRows } from './allSettingsModel.ts';
 import { SettingsTable } from './allSettingsTable.tsx';
 import { defsFor } from './defs.ts';
@@ -60,12 +60,24 @@ function Tools({ text, setText, pendingOnly, setPendingOnly, total, id }: { read
   );
 }
 
+/** Keep a search result with its heading when a phone page holds a single setting. */
+function settingsSlice(shown: readonly SettingsGroupRows[], across: boolean, size: number, stacked: boolean) {
+  if (!stacked) return pageOf(settingsItems(shown, across), settingsPage.value, size);
+  const page = pageOf(settingsItems(shown, false), settingsPage.value, 1);
+  const first = page.items[0];
+  if (!across || first?.kind !== 'row') return page;
+  const match = shown.find((g) => g.group.id === first.group);
+  if (!match) return page;
+  return { ...page, items: [{ kind: 'group' as const, group: match.group }, first] };
+}
+
 export function AllSettings({ view, id = 'all-settings-title' }: { readonly view: LiveView | null; readonly id?: string }): ComponentChild {
   const [text, setText] = useState('');
   const [pendingOnly, setPendingOnly] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
-  const size = usePageSize(box, LINE_PX);
+  const measured = usePageSize(box, LINE_PX);
+  const stacked = useStackedRows() && id === 'all-settings-title';
   const settings = view?.readout.settings ?? {};
   const defs = defsFor(view);
   const advanced = uiLevel.value.value === 'advanced';
@@ -75,7 +87,7 @@ export function AllSettings({ view, id = 'all-settings-title' }: { readonly view
   const across = text.trim() !== '' || pendingOnly;
   const current = groups.some((g) => g.group.id === settingsGroup.value) ? settingsGroup.value : (groups[0]?.group.id ?? null);
   const shown = across ? allSettingsRows(defs, settings, drafts, { text, group: null, pendingOnly, level }) : groups.filter((g) => g.group.id === current);
-  const page = pageOf(settingsItems(shown, across), settingsPage.value, size);
+  const page = settingsSlice(shown, across, measured, stacked);
   return h(
     'section',
     { class: 'settings-table', 'data-region': 'all-settings', 'aria-labelledby': id },
