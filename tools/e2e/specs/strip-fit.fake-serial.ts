@@ -160,10 +160,13 @@ for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'runni
       await page.setViewportSize(viewport);
       await page.evaluate(() => document.fonts.ready);
       const strip = await page.locator('.statebar').boundingBox();
+      const title = await page.locator('.statebar .state-title').boundingBox();
+      expect(title?.width, JSON.stringify({ title, strip, viewport })).toBeGreaterThanOrEqual(150);
       for (const selector of [PAUSE, STOP]) {
         const { box, uncovered } = await measure(page, selector);
         const spare = height - box.y - box.height;
         const detail = `${selector} ${JSON.stringify({ box, strip, viewport, spare })}`;
+        if (selector === STOP) expect(spare, detail).toBeGreaterThanOrEqual(16);
         expect(box.y, detail).toBeGreaterThanOrEqual(0);
         expect(box.y + box.height, detail).toBeLessThanOrEqual(height);
         expect(box.height, detail).toBe(44);
