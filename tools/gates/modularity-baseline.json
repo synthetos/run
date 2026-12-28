@@ -65,9 +65,6 @@
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
-    "apps/web/src/wiring/editorState.ts": {
-      "complexity $/FunctionDeclaration:createReducer#1/ArrowFunctionExpression:return#1": 17
-    },
     "apps/web/src/wiring/export.ts": {
       "max-params $/FunctionDeclaration:downloadSvgExport#1": 6
     },
