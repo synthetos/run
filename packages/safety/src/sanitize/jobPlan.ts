@@ -41,7 +41,7 @@ export class JobPlan {
     this.#add = add;
   }
 
-  append({ lineNo, code, words, nWords }: ParsedLine): void {
+  *append({ lineNo, code, words, nWords }: ParsedLine): Generator<void, void> {
     const { model, extents } = this;
     const add = this.#add;
     const options = this.#options;
@@ -66,23 +66,26 @@ export class JobPlan {
       const { bodies, segments, seconds } = analysis.motion;
       this.splits.push({ line: lineNo, segments: bodies.length, seconds });
       add(lineNo, { severity: 'change', rule: 'split', message: `long move split into ${bodies.length} segments (about ${seconds.toFixed(1)} s modelled)` });
-      bodies.forEach((body, i) => {
-        const last = i === bodies.length - 1;
-        const seg = segments[i] as Segment;
-        candidates.push({
-          sourceLine: lineNo,
-          origin: 'split',
-          body: last && removals.includes(analysis.optionalStop as Word) ? removeCode(body, 'M1') : body,
-          barrier: last && barrier,
-          programEnd: last && analysis.programEnd,
-          outputsOn: i === 0 && analysis.outputsOn,
-          motion: { plannerLength: seg.plannerLength, boundMm: seg.boundMm, seconds: seg.seconds },
-          group,
-          ...(i === 0 && startsSpindle ? { startsSpindle } : {}),
-          ...(i === 0 && toolChange !== undefined ? { toolChange } : {}),
-        });
-      });
-      return;
+      function* expand(): Generator<void, void> {
+        for (const [i, body] of bodies.entries()) {
+          yield;
+          const last = i === bodies.length - 1;
+          const seg = segments[i] as Segment;
+          candidates.push({
+            sourceLine: lineNo,
+            origin: 'split',
+            body: last && removals.includes(analysis.optionalStop as Word) ? removeCode(body, 'M1') : body,
+            barrier: last && barrier,
+            programEnd: last && analysis.programEnd,
+            outputsOn: i === 0 && analysis.outputsOn,
+            motion: { plannerLength: seg.plannerLength, boundMm: seg.boundMm, seconds: seg.seconds },
+            group,
+            ...(i === 0 && startsSpindle ? { startsSpindle } : {}),
+            ...(i === 0 && toolChange !== undefined ? { toolChange } : {}),
+          });
+        }
+      }
+      return yield* expand();
     }
     const body = removeWords(code, removals);
     if (body === '') {
@@ -112,12 +115,13 @@ export class JobPlan {
   }
 
   // Step 8: program end.
-  checkProgramEnd(): boolean {
+  *checkProgramEnd(): Generator<void, boolean> {
     const candidates = this.#candidates;
     const job = this.#job;
     const add = this.#add;
     const lastIndex = candidates.length - 1;
-    candidates.forEach((c, i) => {
+    for (const [i, c] of candidates.entries()) {
+      yield;
       if (c.programEnd && i !== lastIndex) {
         const severity = job.midFileProgramEnd === 'block' ? 'block' : 'warn';
         add(c.sourceLine, {
@@ -129,7 +133,7 @@ export class JobPlan {
               : 'M2/M30 before the end of the file: the lines after it still run',
         });
       }
-    });
+    }
     return lastIndex >= 0 && (candidates[lastIndex] as Candidate).programEnd;
   }
 
@@ -166,33 +170,48 @@ export class JobPlan {
   }
 
   // Step 9: number, then refuse any line over the limit (numbering can shift, so repeat until stable).
-  numberLines(finalEnd: boolean, max: number): SentLine[] {
+  *numberLines(finalEnd: boolean, max: number): Generator<void, SentLine[]> {
     const candidates = this.#candidates;
     const add = this.#add;
-    for (;;) {
-      const tooLong = candidates.findIndex((c, i) => `N${i + 1} ${c.body}`.length > max);
-      if (tooLong < 0) break;
-      const c = candidates[tooLong] as Candidate;
+    let cursor = 0;
+    while (cursor < candidates.length) {
+      yield;
+      const c = candidates[cursor] as Candidate;
+      if (`N${cursor + 1} ${c.body}`.length <= max) {
+        cursor++;
+        continue;
+      }
       if (c.origin === 'split') {
         add(c.sourceLine, { severity: 'block', rule: 'split-impossible', message: `a sub-segment of this move would be longer than ${max} bytes` });
       } else {
         add(c.sourceLine, { severity: 'block', rule: 'too-long', message: `longer than ${max} bytes with its line number: TinyG would reject or truncate it` });
       }
-      for (let i = candidates.length - 1; i >= 0; i--) if ((candidates[i] as Candidate).group === c.group) candidates.splice(i, 1);
+      let kept = 0;
+      for (const item of candidates) {
+        yield;
+        if (item.group !== c.group) candidates[kept++] = item;
+      }
+      candidates.length = kept;
+      cursor = 0;
     }
 
     const holdbackIndex = finalEnd && (candidates[candidates.length - 1]?.programEnd ?? false) ? candidates.length - 1 : -1;
-    return candidates.map((c, i) => ({
-      n: i + 1,
-      text: `N${i + 1} ${c.body}`,
-      body: c.body,
-      sourceLine: c.sourceLine,
-      origin: c.origin,
-      barrier: c.barrier,
-      holdback: i === holdbackIndex,
-      motion: c.motion,
-      ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: restartsSpindle(candidates, i) } }),
-    }));
+    const sent: SentLine[] = [];
+    for (const [i, c] of candidates.entries()) {
+      yield;
+      sent.push({
+        n: i + 1,
+        text: `N${i + 1} ${c.body}`,
+        body: c.body,
+        sourceLine: c.sourceLine,
+        origin: c.origin,
+        barrier: c.barrier,
+        holdback: i === holdbackIndex,
+        motion: c.motion,
+        ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: yield* restartsSpindle(candidates, i) } }),
+      });
+    }
+    return sent;
   }
 }
 
@@ -211,8 +230,9 @@ function applyToolStop(model: JobModel, words: readonly Word[]): void {
 }
 
 /** H74: does the file turn the spindle on at or after the tool change at `index`, before its next move? */
-function restartsSpindle(candidates: readonly Candidate[], index: number): boolean {
+function* restartsSpindle(candidates: readonly Candidate[], index: number): Generator<void, boolean> {
   for (let j = index; j < candidates.length; j++) {
+    yield;
     const c = candidates[j] as Candidate;
     if (c.startsSpindle === true) return true;
     if (c.motion !== null) return false;

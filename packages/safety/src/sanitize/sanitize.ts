@@ -25,7 +25,7 @@ import type { Finding } from './analyze.ts';
 import { blockFindingText } from './blockText.ts';
 import { parseJobLine } from './jobInput.ts';
 import { JobPlan } from './jobPlan.ts';
-import { splitLines } from './text.ts';
+import { complete, physicalLines } from './stages.ts';
 import type { MotionModel, ReportEntry, SanitizeOptions, SanitizeResult } from './types.ts';
 
 /** SAFETY §4.3: the queued-motion ceiling's default and range, and the default `k`. */
@@ -72,9 +72,15 @@ function checkLinear(linear: MotionModel['linear']): void {
  * its `lines` are still returned so the preview can show what was kept.
  */
 export function sanitizeJob(lines: string | Iterable<string>, dialect: Dialect, options: SanitizeOptions): SanitizeResult {
+  return complete(sanitizeSteps(lines, dialect, options));
+}
+
+export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialect, options: SanitizeOptions): Generator<void, SanitizeResult> {
   checkOptions(options);
+  let blocked = false;
   const entries: ReportEntry[] = [];
   const add = (line: number, f: Finding): void => {
+    if (f.severity === 'block') blocked = true;
     entries.push({ line, severity: f.severity, rule: f.rule, message: f.severity === 'block' ? blockFindingText(f.rule, f.message, line) : f.message });
   };
   const job = dialect.gcode.job;
@@ -89,22 +95,29 @@ export function sanitizeJob(lines: string | Iterable<string>, dialect: Dialect, 
 
   const commentRule = dialect.gcode.blocked.find((r) => r.kind === 'textAfterComment');
   const plan = new JobPlan(dialect, job, options, add);
-  splitLines(lines).forEach((raw, index) => {
-    const line = parseJobLine(raw, index + 1, commentRule, add);
-    if (line !== undefined) plan.append(line);
-  });
+  let lineNo = 0;
+  for (const raw of physicalLines(lines)) {
+    yield;
+    if (raw === undefined) continue;
+    const line = parseJobLine(raw, ++lineNo, commentRule, add);
+    if (line !== undefined) yield* plan.append(line);
+  }
 
-  const finalEnd = plan.checkProgramEnd();
+  const finalEnd = yield* plan.checkProgramEnd();
   plan.checkEndState(finalEnd);
-  const sent = plan.numberLines(finalEnd, dialect.limits.maxLineBytes);
+  const sent = yield* plan.numberLines(finalEnd, dialect.limits.maxLineBytes);
   const { extents, splits, model } = plan;
-  const longestMoveSeconds = sent.reduce((m, l) => Math.max(m, l.motion?.seconds ?? 0), 0);
+  let longestMoveSeconds = 0;
+  for (const l of sent) {
+    yield;
+    longestMoveSeconds = Math.max(longestMoveSeconds, l.motion?.seconds ?? 0);
+  }
   return {
     lines: sent,
     extents,
     report: {
       dialect: dialect.id,
-      blocked: entries.some((e) => e.severity === 'block'),
+      blocked,
       entries,
       splits,
       longestMoveSeconds,
