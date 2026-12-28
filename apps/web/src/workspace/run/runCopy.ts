@@ -5,17 +5,17 @@
  *
  * Pure.
  */
-import { c31Tick, c32Tick, c36Tick, c40Body, c40Title, c41Body, c41Title, startAttestTick, startTick } from '@synthetos/safety';
+import { c31Tick, c32Tick, c36Tick, c40Body, c40Title, c41Body, c41Title, startTick } from '@synthetos/safety';
 /** The marks of the list: done, needs you, blocked, still checking. */
 export type Mark = 'done' | 'needs' | 'blocked' | 'waiting';
 
 export const MARK_TEXT: Readonly<Record<Mark, string>> = { done: '✓', needs: '!', blocked: '✕', waiting: '…' };
 export const MARK_WORDS: Readonly<Record<Mark, string>> = { done: 'Done', needs: 'Needs you', blocked: 'Blocked', waiting: 'Checking' };
 
-/** The confirmations the one start tick can carry: C31, C36, C32 and the attestation (§4.4). */
-export type TickPart = 'workZero' | 'unhomed' | 'spindle' | 'attended';
+/** The confirmations the one start tick can carry: C31, C36 and C32 (§4.4). */
+export type TickPart = 'workZero' | 'unhomed' | 'spindle';
 
-const PHRASE: Readonly<Record<TickPart, () => string>> = { workZero: c31Tick, unhomed: c36Tick, spindle: c32Tick, attended: startAttestTick };
+const PHRASE: Readonly<Record<TickPart, () => string>> = { workZero: c31Tick, unhomed: c36Tick, spindle: c32Tick };
 
 /** The one tick's words (OD-32): "I confirm: <phrase> · <phrase>." */
 export function tickText(parts: readonly TickPart[]): string {

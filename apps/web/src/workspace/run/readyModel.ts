@@ -66,7 +66,7 @@ export interface ReadyInput {
 
 export interface ReadyModel {
   readonly items: readonly ReadyItem[];
-  /** What the one tick confirms (always the attestation; the others when they apply). Empty before a file is ready. */
+  /** What the one tick confirms (only the checks that apply). Empty before a file is ready. */
   readonly tick: readonly TickPart[];
   /** A blocked or still-checking item: Start stays off. */
   readonly blocked: boolean;
@@ -169,7 +169,6 @@ export function readyModel(input: ReadyInput): ReadyModel {
         ...(input.zero?.state === 'differs' ? (['workZero'] as const) : []),
         ...(homedNo && !pastUnhomed ? (['unhomed'] as const) : []),
         ...(spindle?.starts === true ? (['spindle'] as const) : []),
-        'attended',
       ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');
   return { items, tick, blocked, travelAsk: travelQuestion(input.travel) };

@@ -4,7 +4,7 @@
  * job at the board's work zero and Run's zero check compares against it (so C31, shown for a difference, is not). It is display and plan only:
  * the board's work offsets are the same before and after.
  */
-import type { Worker } from '@playwright/test';
+import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
 import { PORT, session, zigzag } from './jobFlow.ts';
@@ -21,14 +21,13 @@ function writes(worker: Worker): Promise<string[]> {
   });
 }
 
-test('the machine’s work zero is offered once the position is set, and Run compares against it', async ({ page }) => {
-  test.setTimeout(90_000);
+async function placeJob(page: Page, program: string) {
   await page.setViewportSize({ width: 1280, height: 720 });
   const worker = await machineWorker(page);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
   await page.locator('[data-job-step="run"]').click();
-  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'job.nc', mimeType: 'text/plain', buffer: Buffer.from(zigzag(4)) });
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'job.nc', mimeType: 'text/plain', buffer: Buffer.from(program) });
   await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done', { timeout: 15_000 });
   // Not homed: not offered.
   await page.locator('[data-job-step="place"]').click();
@@ -56,6 +55,24 @@ test('the machine’s work zero is offered once the position is set, and Run com
   // The Run step's list (0.5.14): the work zero matches the plan; the full comparison is the work zero note.
   await expect(page.locator('[data-ready-summary="zero"]')).toHaveText('Matches your plan.');
   await expect(page.locator('[data-note="zero"]')).toContainText('The board’s work zero is where you planned it: the machine’s work zero');
+  return { worker, from, source, place };
+}
+
+for (const key of ['Enter', 'Space']) {
+  test(`a matching plan with no warnings starts directly from ${key}`, async ({ page }) => {
+    const { worker } = await placeJob(page, zigzag(24));
+    await expect(page.locator('[data-job="confirm-start"]')).toHaveCount(0);
+    const start = page.locator('[data-action="start-job"]');
+    await start.focus();
+    await page.keyboard.press(key);
+    await expect.poll(async () => (await session(worker)).job?.phase).toBe('running');
+    await expect(page.locator('[data-safety="C30"]')).toHaveCount(0);
+  });
+}
+
+test('a matching work zero is named without C31 when the spindle requires confirmation', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { worker, from, source, place } = await placeJob(page, zigzag(4, ['M5'], ['M3 S12000']));
   // The plan is the board's zero, so there is no difference to confirm: the one start tick carries no C31
   // ("the board's work zero"), and the start confirmation's Details have no C31 (OD-28, confirmed).
   await expect(page.locator('[data-job="confirm-start"]')).not.toContainText('the board\'s work zero');
@@ -67,6 +84,8 @@ test('the machine’s work zero is offered once the position is set, and Run com
   const c30 = page.locator('[data-safety="C30"]');
   await expect(travel.or(c30).first()).toBeVisible();
   if ((await travel.count()) > 0) await travel.click();
+  await expect(c30.locator('[data-safety="W5"], [data-full="attestation"]')).toHaveCount(0);
+  await expect(c30.locator('[data-full="C32"]')).toHaveCount(1);
   await expect(c30).toContainText('Work zero: the machine’s work zero.');
   await expect(c30.locator('[data-details]')).toContainText('Work zero on the board: X ');
   await expect(c30.locator('[data-full="C31"]')).toHaveCount(0);

@@ -1,7 +1,7 @@
 /**
  * T-S117 (as redesigned, owner 2026-11-09): the Run step's "Ready to start?" list. Start is enabled only when no item
  * is blocked or still checking and the one tick is given; the tick lists exactly the confirmations that apply (C31,
- * C36, C32 and the attestation); the travel question (C40, or C41 which also answers C36) is asked at Start; every
+ * C36 and C32); the travel question (C40, or C41 which also answers C36) is asked at Start; every
  * blocker says its real reason and the action that clears it.
  */
 import { describe, expect, it } from 'vitest';
@@ -30,27 +30,26 @@ const PAST = { kind: 'past', axis: 'Y', line: 34, reach: -1.6, limit: 0, unit: '
 const marks = (input: ReadyInput): Record<string, string> => Object.fromEntries(readyModel(input).items.map((i) => [i.id, i.mark]));
 
 describe('readyModel', () => {
-  it('a healthy, homed board with the file checked: nothing blocks, one tick (stay at the machine), Start asks nothing first', () => {
+  it('a healthy, homed board with the file checked: nothing blocks, no tick, Start asks nothing first', () => {
     const m = readyModel(READY);
     expect(m.blocked).toBe(false);
-    expect(m.tick).toEqual(['attended']);
+    expect(m.tick).toEqual([]);
     expect(m.travelAsk).toBeNull();
     expect(marks(READY)).toEqual({ file: 'done', zero: 'done', position: 'done', travel: 'done', modes: 'done', feeds: 'done', tool: 'done' });
     expect(m.items.find((i) => i.id === 'file')?.summary).toBe('Checked. 29,710 lines, about 6 h 00 min.');
-    expect(tickText(m.tick)).toBe("I confirm: I'll stay here, sleep off.");
   });
 
   it('not homed: Position needs you with Home, and the one tick adds C36', () => {
     const m = readyModel({ ...READY, homed: false });
     expect(m.items.find((i) => i.id === 'position')).toMatchObject({ mark: 'needs', summary: 'Not homed.', actions: [{ id: 'home', label: 'Home' }] });
-    expect(m.tick).toEqual(['unhomed', 'attended']);
+    expect(m.tick).toEqual(['unhomed']);
     expect(readyModel({ ...READY, homed: false, canHome: false }).items.find((i) => i.id === 'position')?.actions).toEqual([]);
   });
 
   it('a move past the travel of an axis that is not homed: asked at Start (C41), which also answers C36, so the tick leaves it out', () => {
     const m = readyModel({ ...READY, homed: false, travel: PAST });
     expect(m.travelAsk).toEqual(PAST);
-    expect(m.tick).toEqual(['attended']);
+    expect(m.tick).toEqual([]);
     expect(m.items.find((i) => i.id === 'travel')).toMatchObject({ mark: 'needs', summary: 'Line 34 goes past Y.', actions: [{ id: 'home', label: 'Home Y' }] });
     expect(travelPastText(PAST)).toEqual({ title: 'This job goes past the Y limit.', body: "Line 34 moves Y to -1.6 mm. Y stops at 0 mm. Y isn't homed, so its position may be off." });
     // `more` counts moves (split long ones), not lines: no number, only that others go past too.
@@ -61,18 +60,18 @@ describe('readyModel', () => {
     const unchecked = { kind: 'unchecked', why: 'the travel limits of X were not read', text: 'the travel limits of X were not read' } as const;
     const m = readyModel({ ...READY, homed: false, travel: unchecked });
     expect(m.travelAsk).toEqual(unchecked);
-    expect(m.tick).toEqual(['unhomed', 'attended']);
+    expect(m.tick).toEqual(['unhomed']);
     expect(travelUncheckedText(unchecked.why)).toEqual({ title: "Run can't check this job against the travel.", body: 'The travel limits of X were not read. Start only if every move fits.' });
   });
 
   it('work zero not the plan’s adds C31; not read yet blocks; the spindle adds C32', () => {
-    expect(readyModel({ ...READY, zero: { state: 'differs', comparable: true } }).tick).toEqual(['workZero', 'attended']);
+    expect(readyModel({ ...READY, zero: { state: 'differs', comparable: true } }).tick).toEqual(['workZero']);
     expect(readyModel({ ...READY, zero: { state: 'differs', comparable: false } }).items.find((i) => i.id === 'zero')?.summary).toBe('Can’t compare.');
     expect(readyModel({ ...READY, zero: { state: 'unknown', comparable: false } }).blocked).toBe(true);
     const spindle = readyModel({ ...READY, spindle: { starts: true, speeds: '12,000 rpm' } });
-    expect(spindle.tick).toEqual(['spindle', 'attended']);
+    expect(spindle.tick).toEqual(['spindle']);
     expect(spindle.items.find((i) => i.id === 'spindle')?.summary).toBe('12,000 rpm, on by itself.');
-    expect(tickText(['workZero', 'unhomed', 'spindle', 'attended'])).toBe("I confirm: the board's work zero · axes checked · hands clear · I'll stay here, sleep off.");
+    expect(tickText(['workZero', 'unhomed', 'spindle'])).toBe("I confirm: the board's work zero · axes checked · hands clear.");
   });
 
   it('blockers: each is ✕ with its real reason and the action that clears it; nothing to tick until it is gone', () => {
@@ -174,7 +173,7 @@ describe('competing Start checks', () => {
     const model = readyModel({ ...READY, homed: false, zero: { state: 'differs', comparable: true },
       toolMismatch: { number: 4, summary: 'Different tool.' }, spindle: { starts: true, speeds: '5000 rpm' } });
     expect(model.items.filter(i => i.id === 'tool').map(i => i.summary)).toEqual(['Different tool.']);
-    expect(model.tick).toEqual(['workZero', 'unhomed', 'spindle', 'attended']);
+    expect(model.tick).toEqual(['workZero', 'unhomed', 'spindle']);
   });
 
   it.each([[0, undefined], [1, '1 tool change. Run stops for each.'], [2, '2 tool changes. Run stops for each.']] as const)(

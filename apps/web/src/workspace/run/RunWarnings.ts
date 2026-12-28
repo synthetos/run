@@ -1,5 +1,4 @@
 import { useCallback } from 'preact/hooks';
-import { w5 } from '@synthetos/safety';
 import { duration } from '../jobUi.ts';
 import { useNoteAction } from '../notes/noteActions.ts';
 import type { PanelState } from './runPanelState.ts';
@@ -27,7 +26,7 @@ function travelNotes({ report }: PanelState, notes: Note[]): void {
 }
 
 export function useRunWarnings(panel: PanelState): void {
-  const { s, state, zero, established, canHome, mine, job, ui, setModal, hv } = panel;
+  const { s, state, zero, established, canHome, mine, job, setModal, hv } = panel;
   // The explanations, as notes (Notes tab; owner, 2026-11-09): a short title, one plain sentence that says what it
   // means (no coordinate dumps), the full detail behind More.
   const notes: Note[] = [];
@@ -35,8 +34,6 @@ export function useRunWarnings(panel: PanelState): void {
   if (s !== null && state.fileName !== null) notes.push(zeroNote(zero, established, canHome));
   if (s !== null && mine && job !== null && job.startModes !== null && job.startModes !== undefined) notes.push({ id: 'modes', topic: 'Board', title: `Board modes: ${s.boardModes.text}.`, body: job.startModes, tone: 'info' });
   travelNotes(panel, notes);
-  // W5 once, the approved short text with its fire risk (OD-32); the start confirmation shows it again at Start.
-  if (state.fileName !== null && ui.connected) notes.push({ id: 'stay', topic: 'Running a job', title: 'Stay at the machine.', body: w5({ distanceMm: Math.round(job?.queuedBoundMm ?? 0) || 50, seconds: 5 }).replace(/^WARNING — /, ''), tone: 'warn', safety: 'W5' });
   // A note's Home button opens Home's own confirmation (C4) here.
   const homeAll = useCallback(() => setModal({ home: { kind: 'home', axes: hv.configured } }), [hv.configured.join(',')]);
   useNoteAction('home', canHome ? homeAll : null);

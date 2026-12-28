@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fileKey } from '../../preview/gcodeList.ts';
 import { currentBlock } from '../ControlBlockCard.tsx';
 import type { Asking } from '../homing.ts';
@@ -55,12 +55,18 @@ function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const [travelOk, setTravelOk] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [planTick, setPlanTick] = useState(0);
-  const [starting, setStarting] = useState(false);
+  const [starting, showStarting] = useState(false);
+  // The button can be activated twice before Preact renders its disabled state.
+  const startLock = useRef<JobSnapshot | null>(null);
+  const setStarting = (value: boolean): void => {
+    startLock.current = value ? ui.job : null;
+    showStarting(value);
+  };
   const job = ui.job;
   const s = ui.snapshot;
   const idle = s !== null && (s.base === 'IDLE_HOMED' || s.base === 'IDLE_UNHOMED');
   return { state, result, view, ui, send, motion, text, hash, key, ticked, setTicked, modal, setModal,
-    travelOk, setTravelOk, note, setNote, planTick, setPlanTick, starting, setStarting, job, s, idle };
+    travelOk, setTravelOk, note, setNote, planTick, setPlanTick, starting, startLock, setStarting, job, s, idle };
 }
 
 type Session = ReturnType<typeof useSession>;
@@ -80,12 +86,15 @@ function useSessionEffects(session: Session) {
   useEffect(() => setTravelOk(null), [travelText, hash]);
   // After Start: a job that failed before streaming (startFailed in the session) is said in the modal.
   useEffect(() => {
-    if (!starting || job === null) return;
+    if (!starting) return;
+    if (job === null) return setStarting(false);
+    const previous = session.startLock.current;
+    if (previous?.phase === job.phase && previous.startedAt === job.startedAt && previous.endedAt === job.endedAt) return;
     if (job.phase === 'failed' && job.startedAt === null && job.message !== null) {
       setStarting(false);
       setModal({ refused: job.message });
-    } else if (job.startedAt !== null) setStarting(false);
-  }, [starting, job?.phase, job?.startedAt, job?.message]);
+    } else setStarting(false);
+  }, [starting, job?.phase, job?.startedAt, job?.endedAt, job?.message]);
   return travelText;
 }
 
@@ -165,7 +174,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const live = send !== undefined && ui.connected && ui.enabled;
-  const canStart = live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const canStart = !session.starting && live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
   return { ...session, ...facts, model, travelText, ready, startsSpindle, zeroDone, canStart };
 }
 
