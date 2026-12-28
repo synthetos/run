@@ -68,7 +68,7 @@ it('a strip resize moves every tracked overlay', () => {
   expect(b.el.style.setProperty).toHaveBeenLastCalledWith('--strip-bottom', '140px');
 });
 
-it('a window resize moves the overlay (W1 wrapping)', () => {
+it('a window resize moves the overlay (machine strip wrapping)', () => {
   const { strip, win, overlay } = page(80);
   const { el, ref } = overlay();
   refs.belowStrip(ref);

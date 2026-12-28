@@ -1,13 +1,12 @@
 import { pageSize } from './layoutEvidence.ts';
 import { expect, guardContext, test } from './fixtures.ts';
-import { w1, w7, w13 } from '../../../packages/safety/src/strings.ts';
+import { w7, w13 } from '../../../packages/safety/src/strings.ts';
 
 test('routine explanations stay in help, available by hover, focus and tap', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   const safety = page.locator('[data-region="safety-bar"] [data-safety="W1"]');
-  await expect(safety).toHaveText(w1());
-  await expect(safety).toBeVisible();
+  await expect(safety).toHaveCount(0);
   const connection = page.locator('[data-safety="W7"]');
   await expect(connection).toBeHidden();
   await page.getByRole('button', { name: 'About the disconnected state' }).hover();
@@ -23,7 +22,7 @@ test('routine explanations stay in help, available by hover, focus and tap', asy
   await page.getByRole('button', { name: 'About the preview', exact: true }).click();
   await expect(page.locator('[data-safety="W13"]')).toHaveText(w13());
   await expect(page.locator('[data-safety="W13"]')).toBeVisible();
-  await expect(safety).toBeVisible();
+  await expect(safety).toHaveCount(0);
   // The spindle tab is in Advanced; Simple (the default, OD-13) shows one screen without tabs.
   await page.locator('[data-action="ui-level-advanced"]').click();
   await page.locator('.run-view [data-tab="spindle"]').click();
@@ -46,7 +45,7 @@ test('context help works without JavaScript and stays within a narrow screen', a
   try {
     const page = await context.newPage();
     await page.goto(baseURL ?? '');
-    await expect(page.locator('[data-region="safety-bar"] [data-safety="W1"]')).toBeVisible();
+    await expect(page.locator('[data-region="safety-bar"] [data-safety="W1"]')).toHaveCount(0);
     await expect(page.locator('[data-safety="W7"]')).toBeHidden();
     await page.getByRole('button', { name: 'About the disconnected state' }).focus();
     await expect(page.locator('[data-safety="W7"]')).toBeVisible();

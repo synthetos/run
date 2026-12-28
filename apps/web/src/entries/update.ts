@@ -12,12 +12,6 @@ import '../styles/update.css';
 
 const trustedTypes = installTrustedTypes();
 startTheme();
-const safetyBar = document.querySelector<HTMLElement>('[data-region="safety-bar"]');
-if (safetyBar !== null) {
-  const measure = (): void => document.documentElement.style.setProperty('--update-safety-height', `${safetyBar.getBoundingClientRect().height}px`);
-  measure();
-  new ResizeObserver(measure).observe(safetyBar);
-}
 const root = document.getElementById('firmware-update');
 const supported = trustedTypes !== null && portChooserAvailable();
 if (root !== null) {

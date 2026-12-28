@@ -1,5 +1,5 @@
 /**
- * What the safety bar's version chip shows (ROADMAP P0-05: "the app version
+ * What the workspace footer shows (ROADMAP P0-05: "the app version
  * and SHA"). The values are fixed at build time (build/buildInfo.ts) and
  * reach the page twice: in the prerendered HTML and, for the client, through
  * the `__RUN_BUILD__` constant (src/env.d.ts). Pure.

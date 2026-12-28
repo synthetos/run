@@ -7,7 +7,7 @@ import { cycleTab } from '../workspace/dialogs/cycleTab.ts';
  */
 import { h, type ComponentChild, type ComponentChildren } from 'preact';
 import { Icon } from '../workspace/icons.ts';
-import { trackSafetyBar, trackMachineStrip } from './safetyBarOffset.ts';
+import { clearStripOffset, trackMachineStrip } from './safetyBarOffset.ts';
 import { WizardRail } from './WizardRail.tsx';
 import type { RailMark, StepId } from './wizardState.ts';
 
@@ -35,7 +35,7 @@ export function WizardFrame(p: FrameProps): ComponentChild {
   return h(
     'div',
     // The stop buttons are outside this dialog. Keep the strip visible and available to assistive technology.
-    { class: 'wizard-root', ref: p.stopsOnly ? trackMachineStrip : trackSafetyBar },
+    { class: 'wizard-root', ref: p.stopsOnly ? trackMachineStrip : clearStripOffset },
     h('div', { class: 'gate-scrim', 'aria-hidden': 'true' }),
     h(
       'div',
