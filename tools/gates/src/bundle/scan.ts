@@ -132,48 +132,22 @@
  * This module imports only dependency-free modules, so the secret-free
  * `build` CI job runs it without installing dev tooling.
  */
-import { CLOUD_ASSET_DIR, SERIAL_ASSET_DIR } from '../../../../apps/web/build/chunks.ts';
 import { NETWORK_IDENTIFIERS } from '../shared/networkIdentifiers.ts';
 import { renderHeadersFile } from '../../../../workers/run/src/headers.ts';
 import { OUTBOUND_URLS } from '../../../../apps/web/src/pages/outbound.ts';
 import { REPORT_URLS } from '../../../../apps/web/src/report/targets.ts';
 import { GATE_URLS } from '../../../../apps/web/src/gate/links.ts';
-import { TESTKIT_MARKER } from '../../../../packages/testkit/src/marker.ts';
-import { BENCH_MARKER } from '../../../../apps/web/src/channel/benchMarker.ts';
-import { WEB_SERIAL_METHODS, WEB_SERIAL_PROPERTY } from '../shared/webSerialNames.ts';
-import { NAVIGATOR_ALLOWED_PROPERTIES, NAVIGATOR_NAMES, REFLECTIVE_GLOBALS } from '../shared/capabilities.ts';
+import { BENCH_MARKER, TESTKIT_MARKER, checkWebSerial, transportFindings } from './transportScan.ts';
+import { checkUrlSchemes } from './markupScan.ts';
+import { codeFindings, inlineScripts } from './codeScan.ts';
 
-export { BENCH_MARKER, CLOUD_ASSET_DIR, SERIAL_ASSET_DIR, TESTKIT_MARKER };
+import { clip, extension, isCloudAsset, isScriptExtension, BINARY_EXTENSIONS, HEADERS_FILE, TEXT_EXTENSIONS } from './scanFiles.ts';
+import type { BundleFile, ScanFinding, ScanTarget } from './scanTypes.ts';
 
-/** What the scanned tree is for (P1-00). See the module comment. */
-export type ScanTarget = 'production' | 'staging' | 'bench';
-
-export const SCAN_TARGETS: readonly ScanTarget[] = ['production', 'staging', 'bench'];
-
-export function isScanTarget(value: string): value is ScanTarget {
-  return (SCAN_TARGETS as readonly string[]).includes(value);
-}
-
-/**
- * True when the target admits Web Serial in the serial chunk. Every target does since OD-29 (owner, 2026-11-09:
- * production connects for the users accounts admits); the rule still confines it to `assets/serial/`.
- */
-function admitsWebSerial(_target: ScanTarget): boolean {
-  return true;
-}
-
-/** URL schemes the bundle may use besides relative URLs (ROADMAP P0-13). */
-export const ALLOWED_URL_SCHEMES: readonly string[] = ['data', 'blob'];
-
-/**
- * Web Lock name prefixes (P1-06, SAFETY §4.3 `synthetos-machine:<board id>`,
- * and its tab owner lock `synthetos-tab:<token>:<machine lock>`, ownerLock.ts)
- * that look like a scheme to the JavaScript string-literal rule. Exempt in
- * JavaScript string literals only (never in markup or CSS), exact and
- * case-sensitive. Residual: the rule cannot tell such a literal used as a
- * lock name from one assigned to `href`; no handler is registered for it.
- */
-export const LOCK_NAME_PREFIXES: readonly string[] = ['synthetos-machine', 'synthetos-tab'];
+export { BENCH_MARKER, TESTKIT_MARKER };
+export { ALLOWED_URL_SCHEMES, LOCK_NAME_PREFIXES } from './markupScan.ts';
+export { CLOUD_ASSET_DIR, SERIAL_ASSET_DIR } from './scanFiles.ts';
+export { SCAN_TARGETS, isScanTarget, type BundleFile, type ScanFinding, type ScanRule, type ScanTarget } from './scanTypes.ts';
 
 /** run's own origins: the only origin literals allowed, and only in cloud chunks. */
 export const SELF_ORIGINS: readonly string[] = ['https://run.synthetos.com', 'https://staging.run.synthetos.com'];
@@ -241,51 +215,6 @@ function isAnchorHref(text: string, index: number, url: string): boolean {
 /** Where licence texts live in dist (apps/web/public/licenses/). */
 const LICENCE_TEXT_RE = /^licenses\/[^/]+\.txt$/;
 
-/** The static-assets headers file, at the dist root only (Cloudflare reads no other). */
-export const HEADERS_FILE = '_headers';
-
-/** Files the scan reads as text. */
-export const TEXT_EXTENSIONS: readonly string[] = ['.html', '.js', '.mjs', '.css', '.svg', '.json', '.webmanifest', '.txt', '.xml'];
-
-/**
- * Binary formats the bundle may ship (fonts and images, P0-04/P0-05). They
- * cannot carry script, and the CSP serves them from 'self' only.
- */
-export const BINARY_EXTENSIONS: readonly string[] = ['.woff2', '.png', '.ico', '.webp', '.avif', '.jpg', '.jpeg', '.gif'];
-
-export type ScanRule =
-  | 'origin-literal'
-  | 'protocol-relative-url'
-  | 'script-url'
-  | 'network-identifier'
-  | 'unknown-file-type'
-  | 'headers-file'
-  | 'empty-bundle'
-  | 'testkit-marker'
-  | 'mock-serial-port'
-  | 'transport-query'
-  | 'url-scheme'
-  | 'character-reference-in-url'
-  | 'web-serial'
-  | 'capability-lookup'
-  | 'dynamic-import'
-  | 'serial-chunk'
-  | 'bench-marker'
-  | 'bench-marker-missing';
-
-export interface BundleFile {
-  /** Path relative to the dist root, with forward slashes. */
-  readonly path: string;
-  readonly bytes: Uint8Array;
-}
-
-export interface ScanFinding {
-  readonly file: string;
-  readonly rule: ScanRule;
-  /** The offending text (truncated), or a short explanation. */
-  readonly match: string;
-}
-
 const ORIGIN_RE = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s"'`<>()\\]*/g;
 const SCRIPT_URL_RE = /\b(?:javascript|vbscript):/gi;
 /** `src="//host"`, `href='//host'`, `url(//host)`, `@import "//host"` in markup and CSS. */
@@ -294,206 +223,9 @@ const MARKUP_PROTOCOL_RELATIVE_RE = /(?:\b(?:src|href|action|formaction|poster|s
 const STRING_PROTOCOL_RELATIVE_RE = /["'`]\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*(?::\d+)?(?=[/"'`])[^"'`]*/g;
 const IDENTIFIER_RE = new RegExp(`(?<![A-Za-z0-9_$])(?:${NETWORK_IDENTIFIERS.join('|')})(?![A-Za-z0-9_$])`, 'g');
 
-/**
- * `transport=` as query text: after a URL delimiter, an opening quote, or
- * regex punctuation (`[?&]transport=`, `(^|&)transport=`). None of these can
- * precede a JavaScript assignment to a `transport` variable or property.
- */
-const TRANSPORT_QUERY_TEXT_RE = /[?&#;/"'`\\|()\]]transport\s*=/gi;
-/** `params.get("transport")` and friends: reading it from URLSearchParams. */
-const TRANSPORT_QUERY_LOOKUP_RE = /\.(?:get|getAll|has)\(\s*["'`]transport["'`]/gi;
-/** A URL scheme (RFC 3986 §3.1) followed by `:`. */
-const SCHEME = '[A-Za-z][A-Za-z0-9+.-]*';
-/** A JavaScript or JSON string literal that starts with `scheme:` and a non-space. */
-const LITERAL_SCHEME_RE = new RegExp(`["'\`](${SCHEME}):(?=[^\\s"'\`])`, 'g');
-/**
- * HTML attributes whose value is a URL. Other attributes (`style`, `title`,
- * `content`) hold prose or CSS, where `word:` is not a scheme; a URL in
- * `style` is caught by the CSS rule, and one in a meta refresh by `url=`.
- */
-const URL_ATTRIBUTES = 'href|src|srcset|action|formaction|poster|data|cite|background|manifest|ping|longdesc|codebase|archive|usemap|icon|xlink:href';
-/** A URL attribute value, or a meta-refresh `url=`, that starts with `scheme:`. */
-const MARKUP_SCHEME_RE = new RegExp(
-  `(?:(?<![A-Za-z0-9_:-])(?:${URL_ATTRIBUTES})\\s*=\\s*["']?|\\burl\\s*=\\s*["']?)\\s*(${SCHEME}):`,
-  'gi',
-);
-/** `url(scheme:...)` and `@import "scheme:..."` in CSS (also inside HTML). */
-const CSS_SCHEME_RE = new RegExp(`(?:\\burl\\(\\s*["']?|@import\\s+["'])\\s*(${SCHEME}):`, 'gi');
-const WEB_SERIAL_RE = new RegExp(
-  [
-    '\\bnavigator\\s*\\??\\.\\s*serial(?![A-Za-z0-9_$])',
-    '\\bnavigator\\s*(?:\\?\\.)?\\[\\s*["\'`]serial["\'`]\\s*\\]',
-    '["\'`]serial["\'`]\\s*in\\s*navigator\\b',
-    `(?<![A-Za-z0-9_$])(?:${WEB_SERIAL_METHODS.join('|')})(?![A-Za-z0-9_$])`,
-  ].join('|'),
-  'g',
-);
-
-/**
- * The window aliases the code rules check in built output. `top`, `parent`
- * and the like are not: a minifier may use them as local names, and a
- * lookup through them still needs `navigator` or `Reflect`, which are.
- */
-const BUNDLE_GLOBAL_NAMES: readonly string[] = ['globalThis', 'window', 'self'];
-const NAME_BOUNDARY_BEFORE = '(?<![A-Za-z0-9_$])';
-const NAME_BOUNDARY_AFTER = '(?![A-Za-z0-9_$])';
-const NAVIGATOR_TOKEN_RE = new RegExp(`${NAME_BOUNDARY_BEFORE}(?:${NAVIGATOR_NAMES.join('|')})${NAME_BOUNDARY_AFTER}`, 'g');
-const GLOBAL_TOKEN_RE = new RegExp(`${NAME_BOUNDARY_BEFORE}(?:${BUNDLE_GLOBAL_NAMES.join('|')})${NAME_BOUNDARY_AFTER}`, 'g');
-const REFLECT_TOKEN_RE = new RegExp(`${NAME_BOUNDARY_BEFORE}(?:${REFLECTIVE_GLOBALS.join('|')})${NAME_BOUNDARY_AFTER}`, 'g');
-/** A static read of a reviewed navigator property, right after the name. */
-const NAVIGATOR_ALLOWED_AFTER_RE = new RegExp(`^\\s*(?:\\?\\.|\\.)\\s*(?:${NAVIGATOR_ALLOWED_PROPERTIES.join('|')})${NAME_BOUNDARY_AFTER}`);
-/** The same, with the Web Serial property: in the serial chunk of a target that admits it. */
-const NAVIGATOR_SERIAL_ALLOWED_AFTER_RE = new RegExp(
-  `^\\s*(?:\\?\\.|\\.)\\s*(?:${[...NAVIGATOR_ALLOWED_PROPERTIES, WEB_SERIAL_PROPERTY].join('|')})${NAME_BOUNDARY_AFTER}`,
-);
-/** `typeof` right before the name. */
-const TYPEOF_BEFORE_RE = /(?<![A-Za-z0-9_$])typeof\s*\(?\s*$/;
-/** A static member right after a window alias: `.name`, `?.name`, `["name"]`, `?.[`name`]`. */
-const STATIC_MEMBER_AFTER_RE = /^\s*(?:(?:\?\.|\.)\s*[A-Za-z_$]|(?:\?\.)?\s*\[\s*(?:"[^"\\\n]*"|'[^'\\\n]*'|`[^`\\$]*`)\s*\])/;
-/** A `.` followed by something that cannot continue code (`window.` at the end of a sentence in a string). */
-const PROSE_DOT_AFTER_RE = /^\.(?![\s?.\[A-Za-z0-9_$\\])/;
-/** `'name' in` right before a window alias. */
-const STATIC_IN_BEFORE_RE = /(?:"[^"\\\n]*"|'[^'\\\n]*'|`[^`\\$]*`)\s*in\s+$/;
-/** `import(` as a call (not `.import(` and not a longer name). */
-const IMPORT_CALL_RE = /(?<![A-Za-z0-9_$.])import\s*\(/g;
-/** A single literal specifier, optionally followed by import attributes. */
-const LITERAL_IMPORT_ARGUMENT_RE = /^\s*(?:"[^"\\\n]*"|'[^'\\\n]*'|`[^`\\$]*`)\s*[,)]/;
-
-/**
- * The `capability-lookup` and `dynamic-import` rules on one piece of
- * JavaScript. `serialAdmitted`: a static `navigator.serial` read is allowed
- * (the serial chunk of a target that admits Web Serial).
- */
-function codeFindings(path: string, code: string, serialAdmitted: boolean): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  const near = (index: number, length: number): string => clip(code.slice(index, index + length + 40));
-  const navigatorAllowed = serialAdmitted ? NAVIGATOR_SERIAL_ALLOWED_AFTER_RE : NAVIGATOR_ALLOWED_AFTER_RE;
-  for (const match of code.matchAll(NAVIGATOR_TOKEN_RE)) {
-    const at = match.index ?? 0;
-    const after = code.slice(at + match[0].length, at + match[0].length + 40);
-    if (navigatorAllowed.test(after) || TYPEOF_BEFORE_RE.test(code.slice(Math.max(0, at - 12), at))) continue;
-    findings.push({ file: path, rule: 'capability-lookup', match: near(at, match[0].length) });
-  }
-  for (const match of code.matchAll(GLOBAL_TOKEN_RE)) {
-    const at = match.index ?? 0;
-    const after = code.slice(at + match[0].length, at + match[0].length + 200);
-    const before = code.slice(Math.max(0, at - 200), at);
-    if (STATIC_MEMBER_AFTER_RE.test(after) || PROSE_DOT_AFTER_RE.test(after) || TYPEOF_BEFORE_RE.test(before) || STATIC_IN_BEFORE_RE.test(before)) continue;
-    findings.push({ file: path, rule: 'capability-lookup', match: near(at, match[0].length) });
-  }
-  for (const match of code.matchAll(REFLECT_TOKEN_RE)) {
-    findings.push({ file: path, rule: 'capability-lookup', match: near(match.index ?? 0, match[0].length) });
-  }
-  for (const match of code.matchAll(IMPORT_CALL_RE)) {
-    const at = match.index ?? 0;
-    if (LITERAL_IMPORT_ARGUMENT_RE.test(code.slice(at + match[0].length, at + match[0].length + 300))) continue;
-    findings.push({ file: path, rule: 'dynamic-import', match: near(at, match[0].length) });
-  }
-  return findings;
-}
-
-/** The bodies of the inline `<script>` elements of a page (an external one has an empty body). */
-function inlineScripts(markup: string): string[] {
-  return [...markup.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map((m) => m[1] ?? '');
-}
-
-/** A URL attribute and its value (double-quoted, single-quoted or bare) in markup. */
-const URL_ATTRIBUTE_VALUE_RE = new RegExp(`(?<![A-Za-z0-9_:-])(${URL_ATTRIBUTES})\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'gi');
-/** A character reference other than `&amp;`: numeric, hex, or any other named one. */
-const CHARACTER_REFERENCE_RE = /&(?!amp;)(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*;)/;
-/** A CSS quoted string that starts with `//` or `scheme:` and a non-space. */
-const CSS_STRING_URL_RE = new RegExp(`["'](\\/\\/|${SCHEME}:(?=[^\\s"']))`, 'g');
-
-/** The URL-attribute rules for markup: character references in a URL, and every `srcset` candidate. */
-function markupAttributeFindings(path: string, text: string): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  for (const match of text.matchAll(URL_ATTRIBUTE_VALUE_RE)) {
-    const name = (match[1] as string).toLowerCase();
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    if (CHARACTER_REFERENCE_RE.test(value)) {
-      findings.push({ file: path, rule: 'character-reference-in-url', match: clip(match[0]) });
-    }
-    if (name !== 'srcset') continue;
-    // Each candidate is "URL [descriptor]"; the first is already checked by the attribute-start rules.
-    for (const candidate of value.split(',').slice(1)) {
-      const url = candidate.trim().split(/\s+/)[0] ?? '';
-      if (url.startsWith('//')) findings.push({ file: path, rule: 'protocol-relative-url', match: clip(`srcset … ${url}`) });
-      const scheme = new RegExp(`^(${SCHEME}):`).exec(url)?.[1]?.toLowerCase();
-      if (scheme !== undefined && !ALLOWED_URL_SCHEMES.includes(scheme) && !url.slice(scheme.length + 1).startsWith('//')) {
-        findings.push({ file: path, rule: 'url-scheme', match: clip(`srcset … ${url}`) });
-      }
-    }
-  }
-  return findings;
-}
-
-/** Every quoted string in CSS that starts with `//` or a scheme (image-set, custom properties, ...). */
-function cssStringFindings(path: string, text: string): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  for (const match of text.matchAll(CSS_STRING_URL_RE)) {
-    const lead = match[1] as string;
-    const at = (match.index ?? 0) + 1;
-    // url("...") and @import "..." are the url-scheme and protocol-relative rules' own; do not report twice.
-    if (/(?:url\(\s*|@import\s+)$/i.test(text.slice(Math.max(0, at - 16), at - 1))) continue;
-    if (lead === '//') {
-      findings.push({ file: path, rule: 'protocol-relative-url', match: clip(text.slice(at, at + 60)) });
-      continue;
-    }
-    const scheme = lead.slice(0, -1).toLowerCase();
-    if (ALLOWED_URL_SCHEMES.includes(scheme) || scheme === 'javascript' || scheme === 'vbscript' || text.startsWith('//', at + lead.length)) continue;
-    findings.push({ file: path, rule: 'url-scheme', match: clip(text.slice(at, at + 60)) });
-  }
-  return findings;
-}
-
-function extension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.slice(dot).toLowerCase();
-}
-
-function clip(text: string): string {
-  return text.length > 80 ? `${text.slice(0, 77)}...` : text;
-}
-
 /** True when `url` is exactly one of run's origins, optionally followed by a path. */
 function isSelfOrigin(url: string): boolean {
   return SELF_ORIGINS.some((origin) => url === origin || url.startsWith(`${origin}/`));
-}
-
-/** True when the file is a cloud-client chunk, by its location in dist. */
-export function isCloudAsset(path: string): boolean {
-  return path.startsWith(CLOUD_ASSET_DIR) && extension(path) === '.js';
-}
-
-/** True when the file is the Web Serial transport's chunk, by its location in dist (apps/web/build/chunks.ts). */
-export function isSerialAsset(path: string): boolean {
-  return path.startsWith(SERIAL_ASSET_DIR) && extension(path) === '.js';
-}
-
-/**
- * Reports a scheme the earlier rules have not: not `data:` or `blob:`, not
- * `scheme://` (origin-literal), not `javascript:`/`vbscript:` (script-url).
- */
-function schemeFindings(path: string, text: string, re: RegExp): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  for (const match of text.matchAll(re)) {
-    if (re === LITERAL_SCHEME_RE && LOCK_NAME_PREFIXES.includes(match[1] as string)) continue;
-    const scheme = (match[1] as string).toLowerCase();
-    const end = (match.index ?? 0) + match[0].length;
-    if (ALLOWED_URL_SCHEMES.includes(scheme) || scheme === 'javascript' || scheme === 'vbscript') continue;
-    if (text.startsWith('//', end)) continue;
-    findings.push({ file: path, rule: 'url-scheme', match: clip(text.slice(match.index ?? 0, end + 30)) });
-  }
-  return findings;
-}
-
-/** The contents of every `<style>` element and `style="..."` attribute of an HTML page, joined. */
-function styleText(html: string): string {
-  const parts: string[] = [];
-  for (const m of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) parts.push(m[1] ?? '');
-  for (const m of html.matchAll(/(?<![A-Za-z0-9_:-])style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) parts.push(m[1] ?? m[2] ?? '');
-  return parts.join('\n');
 }
 
 /**
@@ -502,35 +234,11 @@ function styleText(html: string): string {
  * only in the serial chunk of a target that admits it (P1-00).
  */
 function testkitAndSerialFindings(path: string, text: string, target: ScanTarget): ScanFinding[] {
-  const findings: ScanFinding[] = [];
-  const serialAdmitted = admitsWebSerial(target) && isSerialAsset(path);
+  const findings = transportFindings(path, text, target);
   const ext = extension(path);
-  if (text.includes(TESTKIT_MARKER)) {
-    findings.push({ file: path, rule: 'testkit-marker', match: `${TESTKIT_MARKER}: test-kit code is in the bundle` });
-  }
-  if (target !== 'bench' && text.includes(BENCH_MARKER)) {
-    findings.push({ file: path, rule: 'bench-marker', match: `${BENCH_MARKER}: the localhost bench build is never a ${target} artifact` });
-  }
-  for (const match of text.matchAll(/MockSerialPort/g)) {
-    const start = Math.max(0, (match.index ?? 0) - 20);
-    findings.push({ file: path, rule: 'mock-serial-port', match: `…${clip(text.slice(start, (match.index ?? 0) + 40))}…` });
-  }
-  for (const re of [TRANSPORT_QUERY_TEXT_RE, TRANSPORT_QUERY_LOOKUP_RE]) {
-    for (const match of text.matchAll(re)) findings.push({ file: path, rule: 'transport-query', match: clip(match[0]) });
-  }
-  if (ext === '.js' || ext === '.mjs' || ext === '.json' || ext === '.webmanifest') {
-    findings.push(...schemeFindings(path, text, LITERAL_SCHEME_RE));
-  } else if (ext === '.html' || ext === '.svg' || ext === '.xml') {
-    findings.push(...schemeFindings(path, text, MARKUP_SCHEME_RE), ...schemeFindings(path, text, CSS_SCHEME_RE));
-    findings.push(...markupAttributeFindings(path, text));
-    if (ext === '.html') findings.push(...cssStringFindings(path, styleText(text)));
-  } else if (ext === '.css') {
-    findings.push(...schemeFindings(path, text, CSS_SCHEME_RE), ...cssStringFindings(path, text));
-  }
-  if (!serialAdmitted) {
-    for (const match of text.matchAll(WEB_SERIAL_RE)) findings.push({ file: path, rule: 'web-serial', match: clip(match[0]) });
-  }
-  if (ext === '.js' || ext === '.mjs') findings.push(...codeFindings(path, text, serialAdmitted));
+  checkUrlSchemes(path, text, ext, findings);
+  const serialAdmitted = checkWebSerial(path, text, target, findings);
+  if (isScriptExtension(ext)) findings.push(...codeFindings(path, text, serialAdmitted));
   else if (ext === '.html' || ext === '.svg' || ext === '.xml') for (const script of inlineScripts(text)) findings.push(...codeFindings(path, script, false));
   return findings;
 }
@@ -541,25 +249,31 @@ function isStringLiteral(text: string, at: number, url: string): boolean {
   return (before === '"' || before === "'" || before === '`') && text[at + url.length] === before;
 }
 
-/** Scans one text file for a target. Exported for the tests. */
-export function scanText(path: string, text: string, target: ScanTarget): ScanFinding[] {
-  const findings: ScanFinding[] = [];
+function checkOrigins(path: string, text: string, findings: ScanFinding[]): void {
   const cloud = isCloudAsset(path);
   const ext = extension(path);
-
   for (const match of text.matchAll(ORIGIN_RE)) {
     const url = match[0];
     if (NAMESPACE_URIS.includes(url)) continue;
     if (LICENCE_TEXT_RE.test(path) && LICENCE_TEXT_URIS.includes(url)) continue;
     if (cloud && isSelfOrigin(url)) continue;
     if (ext === '.html' && OUTBOUND_URLS.includes(url) && isAnchorHref(text, match.index ?? 0, url)) continue;
-    if ((ext === '.js' || ext === '.mjs') && ADMITTED_CHUNK_URLS.includes(url) && isStringLiteral(text, match.index ?? 0, url)) continue;
+    if (isScriptExtension(ext) && ADMITTED_CHUNK_URLS.includes(url) && isStringLiteral(text, match.index ?? 0, url)) continue;
     findings.push({ file: path, rule: 'origin-literal', match: clip(url) });
   }
+}
+
+/** Scans one text file for a target. Exported for the tests. */
+export function scanText(path: string, text: string, target: ScanTarget): ScanFinding[] {
+  const findings: ScanFinding[] = [];
+  const cloud = isCloudAsset(path);
+  const ext = extension(path);
+
+  checkOrigins(path, text, findings);
   for (const match of text.matchAll(SCRIPT_URL_RE)) {
     findings.push({ file: path, rule: 'script-url', match: clip(match[0]) });
   }
-  const relative = ext === '.js' || ext === '.mjs' ? STRING_PROTOCOL_RELATIVE_RE : MARKUP_PROTOCOL_RELATIVE_RE;
+  const relative = isScriptExtension(ext) ? STRING_PROTOCOL_RELATIVE_RE : MARKUP_PROTOCOL_RELATIVE_RE;
   for (const match of text.matchAll(relative)) {
     findings.push({ file: path, rule: 'protocol-relative-url', match: clip(match[0]) });
   }
