@@ -28,8 +28,6 @@ import { JobPlan } from './jobPlan.ts';
 import { splitLines } from './text.ts';
 import type { MotionModel, ReportEntry, SanitizeOptions, SanitizeResult } from './types.ts';
 
-export { spacedCode } from './jobInput.ts';
-
 /** SAFETY §4.3: the queued-motion ceiling's default and range, and the default `k`. */
 export const CEILING_SECONDS = Object.freeze({ default: 5, min: 2, max: 20 });
 export const DEFAULT_K = 0.5;
