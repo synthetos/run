@@ -83,14 +83,15 @@ function ReleaseRow(props: Props & { readonly r: FirmwareRelease }): ComponentCh
 function Rows(props: Props & { readonly releases: readonly FirmwareRelease[] }): ComponentChild {
   const box = useRef<HTMLDivElement | null>(null);
   const measured = usePageSize(box, props.advanced ? ROW_PX.advanced : ROW_PX.simple);
-  const size = useStackedRows() ? 1 : measured;
+  const stacked = useStackedRows();
+  const size = stacked ? 1 : measured;
   const [page, setPage] = useState(0);
   const focus = props.releases.findIndex((r) => r.file === props.focusRelease);
   const shown = pageOf(props.releases, focus >= 0 && Number.isFinite(size) ? Math.floor(focus / size) : page, size);
-  return [
-    h('div', { key: 'rows', class: 'releases-page', ref: box }, h('ul', { class: `releases${props.advanced ? ' adv' : ''}` }, shown.items.map((r) => h(ReleaseRow, { ...props, r, key: r.file })))),
-    h(Pager, { key: 'pager', name: 'releases', page: shown.page, pages: shown.pages, onPage: setPage }),
-  ];
+  const rows = h('div', { key: 'rows', class: 'releases-page', ref: box },
+    h('ul', { class: `releases${props.advanced ? ' adv' : ''}` }, shown.items.map((r) => h(ReleaseRow, { ...props, r, key: r.file }))));
+  const pager = h(Pager, { key: 'pager', name: 'releases', page: shown.page, pages: shown.pages, onPage: setPage });
+  return stacked ? [pager, rows] : [rows, pager];
 }
 export function FirmwareReleaseList(props: Props): ComponentChild {
   const { hub, shown } = props;

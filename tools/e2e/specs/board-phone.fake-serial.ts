@@ -3,9 +3,9 @@ import { expect, test } from './fixtures.ts';
 import { connect } from './boardSetup.ts';
 import { FIRMWARE_CATALOG } from './firmwareCatalogFixture.ts';
 
-async function phone(page: Page) {
+async function phone(page: Page, width = 390, height = 844) {
   await connect(page, { eeprom: { __layout: 10002, xsx: 2 } });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width, height });
 }
 
 async function fits(child: Locator, parent: Locator) {
@@ -55,9 +55,9 @@ test('pending switch changes leave every switch and Homing row reachable', async
   await reachableRows(page.locator('[data-region=homing-summary] [data-axis-link]'));
 });
 
-for (const level of ['simple', 'advanced']) {
-  test(`phone firmware pages keep the title, installed note and actions inside each ${level} row`, async ({ page }) => {
-    await phone(page);
+for (const [width, height] of [[390, 844], [360, 740]] as const) for (const level of ['simple', 'advanced']) {
+  test(`phone firmware pages keep the title, installed note and actions inside each ${level} row at ${width}px`, async ({ page }) => {
+    await phone(page, width, height);
     await page.locator(`[data-action=ui-level-${level}]`).click();
     await page.locator('[data-board-tab=firmware]').click();
     const box = page.locator('.releases-page');
@@ -67,16 +67,18 @@ for (const level of ['simple', 'advanced']) {
       await expect(row).toHaveAttribute('data-release', release.file);
       await fits(row, box);
       await expect(row.locator('.row-actions > *')).toHaveCount(2);
-      await expect(row.locator('[data-release-title]')).toBeVisible();
+      await expect(row.locator('[data-release-title]')).toBeInViewport({ ratio: 1 });
       for (const item of await row.locator('[data-release-title], .row-actions > *, .installed').all()) {
         await fits(item, row);
         expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
       const pager = page.locator('.release-list .pager');
       await expect(pager).toBeInViewport({ ratio: 1 });
-      // Leave a line of spare room for differences in font metrics across platforms.
+      // Keep the pager above the release so longer notes cannot move the controls.
+      const bounds = (await pager.boundingBox())!;
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual((await row.boundingBox())!.y);
       const spare = await pager.evaluate(el =>
-        el.closest('.firmware-tab')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+        Math.min(innerHeight, el.closest('.firmware-tab')!.getBoundingClientRect().bottom) - el.getBoundingClientRect().bottom);
       expect(spare).toBeGreaterThanOrEqual(16);
       if (i + 1 < FIRMWARE_CATALOG.releases.length) await next.click();
     }
