@@ -23,7 +23,7 @@ import { h, type ComponentChild } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type BuildInfo, shortSha } from '../build-info/buildInfo.ts';
 import { Icon } from '../workspace/icons.ts';
-import { currentFile } from '../workspace/fileBridge.ts';
+import { currentFile, type OpenFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { reportActions } from './ReportActions.tsx';
 import { issueLink, type ReportSummary } from './compose.ts';
@@ -34,6 +34,7 @@ import { destinationText, reportTriage, targetFor } from './ReportTriage.tsx';
 import { firmwareTarget, REPORT_TARGETS } from './targets.ts';
 
 import type { Spawn } from './background.ts';
+import { programInput } from './preparation.ts';
 import { useProgram, useWireTail } from './useCollected.ts';
 
 export interface ReportDialogProps {
@@ -108,6 +109,11 @@ function preparationStatus(wire: ReturnType<typeof useWireTail>, program: Return
   return { blocked: program.pending || wire.pending || (attach && program.error !== undefined), status: wire.error ?? (attach ? program.error : undefined) ?? status };
 }
 
+// Static reports need all bytes because they compute the excerpt locally.
+function reportFile(file: OpenFile, spawn: ReportDialogProps['spawn']): OpenFile {
+  return spawn ? file : { name: file.name, bytes: file.bytes };
+}
+
 function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
   const { live, connectedSnap, dialect, id } = reportContext(model);
   // Scope and consent belong to this report's file, even if another preview finishes.
@@ -122,7 +128,8 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
   const [status, setStatus] = useState<string | null>(null);
   const first = useRef<HTMLElement>(null);
 
-  const program = useProgram(spawn, { file, line: request.line ?? null, scope, id });
+  const input = useMemo(() => file && programInput(reportFile(file, spawn), request.line ?? null, scope, id), [file, request.line, scope, id, spawn]);
+  const program = useProgram(spawn, input);
   const github = kind === 'run' || kind === 'firmware';
   const wire = useWireTail(model, spawn, chosen.transcript ?? !github, id);
   const preparation = preparationStatus(wire, program, status, chosen.gcode === true);
