@@ -700,9 +700,6 @@
     "workers/backup/src/scheduled.ts": {
       "max-params $/FunctionDeclaration:backupScheduled#1": 7
     },
-    "workers/backup/src/sql.ts": {
-      "complexity $/FunctionDeclaration:splitSql#1": 26
-    },
     "workers/run-data/src/index.ts": {
       "max-params $/ClassDeclaration:AppEntrypoint#1/FunctionExpression:put#1": 5
     },
