@@ -8,7 +8,7 @@ import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
 function startsMotionDuringLoad(request: SessionIntent): boolean {
-  return request.intent === 'home' || request.intent === 'jog' || request.intent === 'typedMove'
+  return request.intent === 'home' || request.intent === 'goToZero' || request.intent === 'jog' || request.intent === 'typedMove'
     || (request.intent === 'probeZ' && request.step === 'start');
 }
 
