@@ -517,7 +517,6 @@
       "max-lines $file": 707
     },
     "packages/schema/src/jsonSchema.ts": {
-      "complexity $/FunctionDeclaration:check#1": 29,
       "max-params $/FunctionDeclaration:check#1": 5,
       "max-params $/FunctionDeclaration:checkArray#1": 5,
       "max-params $/FunctionDeclaration:checkObject#1": 5
