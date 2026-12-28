@@ -32,3 +32,19 @@ it('permits only the exact reviewed main-only, production-protected provisioning
   for (const [before, after] of [['environment: production', 'environment: staging'], ["github.ref == 'refs/heads/main'", 'true'], ['workflow_dispatch:', 'push:'], ['CLOUDFLARE_D1_API_TOKEN', 'CLOUDFLARE_API_TOKEN'], ['persist-credentials: false', 'persist-credentials: true'], ['node tools/gates/src/deploy/auth-provision-cli.ts', 'echo secret']]) expect(checkWorkflow('production-provision.yml', source.replace(before!, after!))).not.toEqual([]);
   expect(checkWorkflow('other.yml', source)).not.toEqual([]);
 });
+it('checks the account first and refuses duplicate names across pages before checking pagination', async () => {
+  await expect(provisionDatabase('bad', '')).rejects.toThrow('CLOUDFLARE_ACCOUNT_ID is invalid');
+  const pages = [10000, 0];
+  const list = async () => Response.json({ success: true, result: [{ name: 'run-auth', uuid: id }], result_info: { total_pages: pages.shift() } });
+  await expect(provisionDatabase(account, 't', list)).rejects.toThrow('Ambiguous D1 database name');
+  expect(pages).toEqual([]);
+});
+
+it('rejects a bad page count, and checks the created id even for a successful response', async () => {
+  for (const total_pages of [0, 1.5, 10001]) {
+    const invalid = async () => Response.json({ success: true, result: [], result_info: { total_pages } });
+    await expect(provisionDatabase(account, 't', invalid)).rejects.toThrow('Invalid D1 pagination');
+  }
+  const create: typeof fetch = async (_, init) => Response.json({ success: true, result: init?.method === 'POST' ? { uuid: 'bad' } : [] });
+  await expect(provisionDatabase(account, 't', create)).rejects.toThrow('Invalid D1 database id');
+});

@@ -521,9 +521,6 @@
     "tools/gates/src/build/worker.ts": {
       "max-params $/FunctionDeclaration:buildModule#1/ArrowFunctionExpression:code.replace()[1]#1": 5
     },
-    "tools/gates/src/deploy/authProvision.ts": {
-      "complexity $/FunctionDeclaration:provisionDatabase#1": 23
-    },
     "tools/gates/src/deploy/preflight.ts": {
       "complexity $/FunctionDeclaration:main#1": 18
     },
