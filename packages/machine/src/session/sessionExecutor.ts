@@ -1,14 +1,8 @@
 import { describe } from './describe.ts';
 import { enqueueLine } from './lineQueue.ts';
+import { SessionCommands, escape } from './sessionCommands.ts';
+export { escape, type ConnectOutcome, type LogEntry } from './sessionCommands.ts';
 /**
- * `MachineSession`: the single writer (ROADMAP P1-02; RUN_PLAN §5.1 rule 1,
- * §5.4; OLD-TP §4.2; SAFETY T-S39).
- *
- * It runs in `machine.worker` and is the only code that writes to the
- * serial port. It owns the reducer's state, carries out the effects the
- * reducer returns, and turns everything that happens (bytes read, writes
- * completing, timers, the link dropping) back into reducer events.
- *
  * Writing:
  * - Lines (GETs) go out one at a time, in order, through a queue that waits
  *   while the board has sent XOFF. Realtime bytes (`!`, ENQ) never wait for
@@ -23,39 +17,21 @@ import { enqueueLine } from './lineQueue.ts';
  * - The transport is a `GuardedTransport` (no abort, nothing that ends a
  *   line after a failed write, writes serialised), opened with the session
  *   options from dialect data.
- *
- * Nothing here reads an account, a session cookie or the network
- * (DECISIONS D1; RUN_PLAN §5.4 "It has no network code").
  */
 import { NO_APPROVED_BUILDS, createInboundDecoder, type ApprovedBuilds, type Inbound } from '@synthetos/protocol';
 import { PHASE_1_RELEASE, type Decision, type Intent } from '@synthetos/safety';
 import { GuardedTransport } from '../guardedTransport.ts';
-import { TranscriptReader, type TranscriptExport } from './transcript.ts';
+import { TranscriptReader } from './transcript.ts';
 import { EventLog } from '../eventLog.ts';
 import { SESSION_OPEN_OPTIONS } from '../openPolicy.ts';
-import type { PortSelector, Transport, TransportInfo, TransportSource } from '../transport.ts';
+import type { PortSelector, Transport, TransportSource } from '../transport.ts';
 import type { SessionRuntime, QueuedLine } from './sessionRuntime.ts';
 import type { SessionSnapshot } from './snapshot.ts';
 import { DEFAULT_TIMINGS, type RealtimeName, type SessionConfig, type SessionEffect, type SessionEvent, type SessionIntent, type SessionState, type TimerId } from './types.ts';
-
 import type { MachineSessionOptions, SessionClock } from './sessionOptions.ts';
 export type { MachineSessionOptions, SessionClock } from './sessionOptions.ts';
-
 /** The wire transcript of the last link that opened, as JSONL (P1-08). */
 export type { TranscriptExport } from './transcript.ts';
-
-/** One line of the session log: bytes written (escaped) or a line received. */
-export interface LogEntry {
-  readonly t: number;
-  readonly dir: 'tx' | 'rx' | 'note';
-  readonly text: string;
-}
-
-export type ConnectOutcome =
-  | { readonly ok: true; readonly info: TransportInfo }
-  | { readonly ok: false; readonly code: 'denied'; readonly decision: Extract<Decision, { readonly allowed: false }> }
-  | { readonly ok: false; readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
-
 interface Link {
   readonly epoch: number;
   inner: Transport | null;
@@ -67,9 +43,7 @@ interface Link {
   wire: EventLog | null;
 }
 
-
-
-export class SessionExecutor {
+export class SessionExecutor extends SessionCommands {
   readonly #runtime: SessionRuntime;
   readonly #source: TransportSource;
   readonly #clock: SessionClock;
@@ -81,8 +55,6 @@ export class SessionExecutor {
   readonly #events: SessionEvent[] = [];
   #processing = false;
   readonly #timers = new Map<TimerId, number>();
-  readonly #listeners = new Set<(snapshot: SessionSnapshot) => void>();
-  readonly #log: LogEntry[] = [];
   readonly #wireOptions: { readonly maxBytes?: number };
   /** The transcript of the most recent link that opened (it stays after a disconnect, for export). */
   #wire: EventLog | null = null;
@@ -95,6 +67,7 @@ export class SessionExecutor {
   #lastDecision: { readonly intent: Intent; readonly decision: Decision } | null = null;
 
   constructor(options: MachineSessionOptions, runtime: SessionRuntime) {
+    super();
     this.#runtime = runtime;
     this.#state = runtime.initialState();
     this.#snapshot = runtime.snapshotOf(this.#state);
@@ -120,12 +93,6 @@ export class SessionExecutor {
     return this.#state;
   }
 
-  /** Calls `listener` with every new snapshot. Returns the unsubscribe function. */
-  subscribe(listener: (snapshot: SessionSnapshot) => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  }
-
   /**
    * Settles once the last link's port is closed (at once when no link is closing). The flasher waits for it before
    * it opens the same port in bootloader role: a port that is still closing cannot be opened again.
@@ -135,94 +102,13 @@ export class SessionExecutor {
     return link !== null && link.closing && link.closed !== null ? link.closed : Promise.resolve();
   }
 
-  /**
-   * The wire transcript (`{t, dir, hex}` JSONL) of the most recent link that
-   * opened, including one that has since disconnected. Refused when no port
-   * has opened yet, or when the transcript passed its bound (a partial one
-   * would not replay).
-   */
-  exportTranscript(): TranscriptExport {
-    return this.transcript.exportTranscript();
-  }
-
-  /** A copy of the TX/RX log, oldest first. */
-  log(): readonly LogEntry[] {
-    return this.#log.slice();
-  }
-
-  /**
-   * Connect to the port the window chose. Resolves when the port is open
-   * (the probe has started) or the attempt failed.
-   */
-  connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly unknown?: boolean } = {}): Promise<ConnectOutcome> {
-    const decision = this.#intent({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown === true });
-    if (!decision.allowed) return Promise.resolve({ ok: false, code: 'denied', decision });
-    const epoch = this.#state.epoch;
-    // Settles on the first snapshot that leaves PORT_REQUEST/OPENING for this epoch, or moves to another one.
-    return new Promise((resolve) => {
-      const unsubscribe = this.subscribe((s) => {
-        if (s.epoch === epoch && (s.base === 'PORT_REQUEST' || s.base === 'OPENING')) return;
-        unsubscribe();
-        const state = this.#state;
-        if (state.epoch === epoch && state.portInfo !== null) {
-          resolve({ ok: true, info: state.portInfo });
-          return;
-        }
-        const failed = state.notices.connectFailed ?? { code: 'open-failed' as const, reason: 'the connection attempt was abandoned' };
-        resolve({ ok: false, code: failed.code, reason: failed.reason });
-      });
-    });
-  }
-
   /** Disconnect. Resolves once the port is closed (or at once when the matrix denies it). */
   async disconnect(): Promise<Decision> {
     const link = this.#link;
-    const decision = this.#intent({ intent: 'disconnect' });
+    const decision = this.decide({ intent: 'disconnect' });
     // The close effect ran during the intent, so the link's close has started.
     if (decision.allowed && link !== null) await link.closed;
     return decision;
-  }
-
-  ackFault(): Decision {
-    return this.#intent({ intent: 'ackFault' });
-  }
-
-  acknowledgeLost(): Decision {
-    return this.#intent({ intent: 'acknowledgeLost' });
-  }
-
-  /** The EN liveness probe (used by the watchdog, P1-04). */
-  enq(): Decision {
-    return this.#intent({ intent: 'enq' });
-  }
-
-  /** Queue GETs of allowlisted tokens; values appear in `snapshot.values`. */
-  read(tokens: readonly string[]): Decision {
-    return this.#intent({ intent: 'read', tokens: [...tokens] });
-  }
-
-  /**
-   * The settings drift check found a difference for the link `epoch`
-   * (ROADMAP P1-07; RUN_PLAN §7.2 step 6): NEEDS_REVIEW. It only adds an
-   * overlay, so it can never loosen a gate; a report for an earlier link,
-   * or with the link down, is ignored by the reducer.
-   */
-  reportDrift(epoch: number): void {
-    this.dispatch({ type: 'driftDetected', epoch });
-  }
-
-  /** The user kept the board's settings as the reference (C23): NEEDS_REVIEW for the link `epoch` is resolved (OD-13 §5). */
-  resolveDrift(epoch: number): void {
-    this.dispatch({ type: 'driftResolved', epoch });
-  }
-
-  /**
-   * One settings write (SAFETY §4.6, amendment 2026-11-02): decided by the allow-matrix (the settings
-   * kind, idle, approved board), screened against the schema, then the idle gate reads, the write and a
-   * read-back, one line at a time. The result appears in `snapshot.settingWrite`.
-   */
-  writeSetting(key: string, value: number): Decision {
-    return this.#intent({ intent: 'settingsWrite', key, value });
   }
 
   /**
@@ -239,14 +125,9 @@ export class SessionExecutor {
     return true;
   }
 
-  /** Any other intent: decided by the matrix and the session (always denied in Phase 1). */
-  request(request: SessionIntent): Decision {
-    return this.#intent(request);
-  }
-
   // --- Event loop -----------------------------------------------------------
 
-  #intent(request: SessionIntent): Decision {
+  protected decide(request: SessionIntent): Decision {
     this.#lastDecision = null;
     this.dispatch({ type: 'intent', at: this.#clock.now(), request });
     const decided = this.#lastDecision as { readonly intent: Intent; readonly decision: Decision } | null;
@@ -271,13 +152,7 @@ export class SessionExecutor {
     }
     if (this.#state !== before) {
       this.#snapshot = this.#runtime.snapshotOf(this.#state);
-      for (const listener of [...this.#listeners]) {
-        try {
-          listener(this.#snapshot);
-        } catch {
-          // A listener's failure never reaches the machine path.
-        }
-      }
+      this.notify();
     }
   }
 
@@ -416,7 +291,7 @@ export class SessionExecutor {
       this.#xoff = event.signal === 'xoff';
       if (!this.#xoff) this.#releaseXon();
     } else {
-      this.#append({ t: this.#clock.now(), dir: 'rx', text: event.line });
+      this.append({ t: this.#clock.now(), dir: 'rx', text: event.line }, this.#logLimit);
       // A boot banner means the board restarted, and it always starts in XON without sending one
       // (@cite EN xio/xio_usart.c:128-130; TG xio/xio_usart.c:128-130): an XOFF from before the reset no longer holds.
       if (event.kind === 'Banner' && this.#xoff) {
@@ -467,7 +342,7 @@ export class SessionExecutor {
           this.dispatch(event);
           continue;
         }
-        this.#append({ t: this.#clock.now(), dir: 'tx', text: escape(item.bytes) });
+        this.append({ t: this.#clock.now(), dir: 'tx', text: escape(item.bytes) }, this.#logLimit);
         this.#wireTx(item.bytes);
         try {
           await guarded.writeLine(item.bytes);
@@ -494,7 +369,7 @@ export class SessionExecutor {
       return;
     }
     /* c8 ignore stop */
-    this.#append({ t: this.#clock.now(), dir: 'tx', text: escape(bytes) });
+    this.append({ t: this.#clock.now(), dir: 'tx', text: escape(bytes) }, this.#logLimit);
     this.#wireTx(bytes);
     try {
       await guarded.writeLine(bytes);
@@ -519,22 +394,6 @@ export class SessionExecutor {
   }
 
   #note(text: string): void {
-    this.#append({ t: this.#clock.now(), dir: 'note', text });
+    this.append({ t: this.#clock.now(), dir: 'note', text }, this.#logLimit);
   }
-
-  #append(entry: LogEntry): void {
-    this.#log.push(Object.freeze(entry));
-    if (this.#log.length > this.#logLimit) this.#log.splice(0, this.#log.length - this.#logLimit);
-  }
-}
-
-/** Printable ASCII as is; everything else as `\xNN`, `\n` as `\n`. */
-export function escape(bytes: Uint8Array): string {
-  let out = '';
-  for (const b of bytes) {
-    if (b === 0x0a) out += '\\n';
-    else if (b >= 0x20 && b <= 0x7e && b !== 0x5c) out += String.fromCharCode(b);
-    else out += `\\x${b.toString(16).padStart(2, '0')}`;
-  }
-  return out;
 }

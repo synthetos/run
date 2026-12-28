@@ -481,7 +481,7 @@
       "complexity $/FunctionDeclaration:onProbeStop#1": 18
     },
     "packages/machine/src/session/sessionExecutor.ts": {
-      "max-methods $/ClassDeclaration:SessionExecutor#1": 32
+      "max-methods $/ClassDeclaration:SessionExecutor#1": 19
     },
     "packages/machine/src/session/settingWrite.ts": {
       "max-params $/FunctionDeclaration:settingRefusal#1": 5
