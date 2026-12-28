@@ -189,3 +189,23 @@
 .review-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: -10px; background: var(--sheet); padding: 4px 0 8px; z-index: 1; }
 .review-head h2 { font-size: 15px; margin: 0; }
 .review-why { max-width: 56ch; }
+
+@media (max-width: 650px) {
+  .pending-bar { flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; }
+  .pending-bar .pending-one, .pending-bar .pending-why, .pending-bar .pending-refused { flex-basis: 100%; white-space: normal; }
+  .pending-bar .bar-actions { margin-left: auto; }
+  .pending-bar .bar-actions button { min-height: 44px; }
+
+  /* The phone pager shows one release. Let its notes and actions determine the height. */
+  .firmware-tab .releases-panel, .release-list, .release-list .releases-page { flex: none; }
+  .releases-panel .fw-current { padding: 5px 12px; gap: 8px; }
+  .releases-panel .fw-current h2 { display: inline; margin-left: 6px; font-size: 16px; }
+  .release-list .section-heading.tight { margin: 4px 14px 0; }
+  .release-list .releases li, .release-list .releases.adv li {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; gap: 4px; padding: 4px 8px;
+  }
+  .release-list .rel-ver small { margin-right: 0; }
+  .release-list .rel-notes > *, .release-list .rel-notes .changelog { white-space: normal; overflow-wrap: anywhere; }
+  .release-list .row-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .release-list .row-actions > button, .release-list .row-actions > .file-pick { min-height: 44px; }
+}
