@@ -19,6 +19,16 @@ function source(text: string) {
   return { name: 'SIM-EN-0001.nc', bytes, preview: { spans: lineSpans(bytes) } as PreviewResult };
 }
 
+it('redacts all three ID forms and keeps distant comments in the whole-file worker result', async () => {
+  const file = source('G0 ; first board-777\n' + 'G0 X0\n'.repeat(100) + 'G0 ; last 2X4D54-KRT {"id":"device"}');
+  const program = programInput(file, 51, 'whole', 'board-777');
+  const result = await prepareReportWork({ job: 'file', program });
+  if (!result || !('facts' in result)) throw Error('missing file result');
+  expect(result.facts.comments).toEqual(['first 0X0000-XXX', 'last 0X0000-XXX {"id":"0X0000-XXX"}']);
+  expect(result.facts.excerpt.text).not.toMatch(/first|last/);
+  expect(await result.whole!.text()).toBe('G0 ; first 0X0000-XXX\n' + 'G0 X0\n'.repeat(100) + 'G0 ; last 0X0000-XXX {"id":"0X0000-XXX"}');
+});
+
 it('matches the original full scan including redaction, mixed endings and empty lines', () => {
   for (let n = 0; n < 130; n++) {
     const file = source(Array.from({ length: n }, (_, i) =>

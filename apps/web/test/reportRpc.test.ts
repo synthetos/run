@@ -5,8 +5,12 @@ import { workspaceRole } from '../src/machine-worker/workspaceRole.ts';
 
 const transcript = { v: 3, kind: 'transcript' } as const;
 
-it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN])('rejects transcript cursor %s', report => {
+it.each([0, -1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1, Infinity, NaN])('rejects transcript cursor %s', report => {
   expect(parseRequest({ ...transcript, report })).toBeNull();
+});
+
+it('rejects extra fields even with a valid report cursor', () => {
+  expect(parseRequest({ ...transcript, report: 1, other: 0 })).toBeNull();
 });
 
 it('passes count and cursor through the host without a full or flash export', async () => {
@@ -23,16 +27,19 @@ it('passes count and cursor through the host without a full or flash export', as
   expect(read.mock.calls).toEqual([['count'], [7]]);
 });
 
-it('waits for the final job Resume decision and forwards its refusal', async () => {
+it.each(['job', 'motion'] as const)('waits for the final %s Resume decision and forwards its refusal', async kind => {
   let resolve!: (value: unknown) => void;
   const decision = new Promise<unknown>(done => { resolve = done; });
   const resumeChecked = vi.fn(() => decision);
   const session = { resumeChecked, request: () => ({ allowed: true }) } as unknown as Parameters<typeof workspaceRole.extra>[1];
-  const reply = workspaceRole.extra({
-    v: 3, kind: 'job', command: { op: 'resume', skip: false, spindleRestart: true },
+  const reply = workspaceRole.extra(kind === 'job' ? {
+    v: 3, kind, command: { op: 'resume', skip: false, spindleRestart: true },
+  } : {
+    v: 3, kind, command: { op: 'resume' },
   }, session, () => null);
-  expect(resumeChecked).toHaveBeenCalledExactlyOnceWith({ intent: 'resume', skip: false, spindleRestart: true });
+  expect(resumeChecked).toHaveBeenCalledExactlyOnceWith(kind === 'job'
+    ? { intent: 'resume', skip: false, spindleRestart: true } : { intent: 'resume' });
   expect(reply).toBeInstanceOf(Promise);
   resolve({ allowed: false, reason: 'Replay refused', remedy: 'Review', citation: 'test' });
-  await expect(reply).resolves.toMatchObject({ kind: 'job', ok: false, code: 'denied', message: 'Replay refused' });
+  await expect(reply).resolves.toMatchObject({ kind, ok: false, code: 'denied', message: 'Replay refused' });
 });
