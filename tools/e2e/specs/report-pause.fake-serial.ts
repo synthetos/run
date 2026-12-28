@@ -1,6 +1,6 @@
 import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { connect, phase, start } from './jobFlow.ts';
+import { connect, open as openJob, phase, start, zigzag } from './jobFlow.ts';
 import { expectOwnPause, traceEscape, tracePage, traceWorker } from './escapeTrace.ts';
 
 // Seed the EventLog's own event array on a real RX/TX append. Do not inject
@@ -33,6 +33,9 @@ for (const trigger of ['open', '50ms', '150ms', 'items']) {
       name: 'million.nc', mimeType: 'text/plain', buffer: Buffer.from(text),
     });
     await expect.poll(() => phase(worker), { timeout: 60_000 }).toBe('ready');
+    // Worker readiness can precede the page's confirmation. start() only
+    // ticks the box if it already exists, and this job requires the tick.
+    await expect(page.locator('[data-job="confirm-start-box"]')).toBeVisible();
     await start(page);
     await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('running');
     await seedHistory(worker);
@@ -62,11 +65,9 @@ for (const trigger of ['open', '50ms', '150ms', 'items']) {
     await signal;
     if (trigger === '50ms' || trigger === '150ms') await new Promise(resolve => setTimeout(resolve, parseInt(trigger, 10)));
     const trace = await traceEscape(page, worker);
+    process.stdout.write('Report window ' + JSON.stringify({ trigger, sources: trace.sources, writes: trace.writes }) + '\n');
     await opening;
-    expect(trace.writes).toHaveLength(2);
-    expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
-    expect(trace.writes[0]).toBeLessThan(100);
-    expect(trace.writes[1]).toBeLessThan(5000);
+    expectRoutes(trace);
     if (trigger === 'items') {
       const attach = page.locator('#report-item-transcript');
       await expect(attach).toBeEnabled();
@@ -77,3 +78,38 @@ for (const trigger of ['open', '50ms', '150ms', 'items']) {
     }
   });
 }
+
+function expectRoutes(trace: Awaited<ReturnType<typeof traceEscape>>): void {
+  for (const route of ['direct', 'broadcast']) {
+    expect(trace.sources.filter(s => s.route === route), route).toHaveLength(1);
+  }
+  for (const source of trace.sources) {
+    expect(source.route).not.toBe('unknown');
+    if (source.route === 'poll') {
+      expect(source.status).toMatchObject({ hold: 0, stat: 5, vel: expect.any(Number) });
+    }
+  }
+  expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
+  expect(trace.writes[0]).toBeLessThan(100);
+  expect(trace.writes.at(-1)).toBeLessThan(5000);
+}
+
+test('Escape on a held job sends only the two route writes over five seconds', async ({ page }) => {
+  await tracePage(page);
+  const worker = await connect(page);
+  await openJob(page, zigzag(40));
+  await start(page);
+  await expect.poll(() => phase(worker)).toBe('running');
+  await expectOwnPause(page, worker, 'SIM-EN-0001');
+  await page.locator('.stop-button.pause').click();
+  await expect.poll(() => phase(worker)).toBe('paused');
+  expect(await worker.evaluate(() => {
+    interface Port { endpoint: { device: { snapshot(): { hold: number } } } }
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__;
+    return registry.ports[0]?.endpoint.device.snapshot().hold;
+  })).toBe(6);
+  await traceWorker(worker);
+  const trace = await traceEscape(page, worker);
+  expectRoutes(trace);
+  expect(trace.writes).toHaveLength(2);
+});

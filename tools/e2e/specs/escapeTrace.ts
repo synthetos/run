@@ -1,5 +1,6 @@
 /** Test-only observations in the window and its fake machine worker, on a common clock. */
 import type { Page, Worker as PlaywrightWorker } from '@playwright/test';
+import { traceSources, type Source, type Sources } from './escapeSources.ts';
 import { expect } from './fixtures.ts';
 
 interface WindowTrace {
@@ -14,6 +15,7 @@ interface WorkerTrace {
   directReceive: number | null;
   broadcastAck: number | null;
   writes: number[];
+  sources: Source[];
 }
 interface TraceWindow { escapeTrace: WindowTrace; flushLongTasks: () => void }
 interface TraceWorker { escapeTrace: WorkerTrace }
@@ -79,12 +81,13 @@ export async function expectOwnPause(page: Page, worker: PlaywrightWorker, board
 }
 
 export async function traceWorker(worker: PlaywrightWorker): Promise<void> {
+  await traceSources(worker);
   await worker.evaluate(() => {
     interface Rec { record(entry: { kind: string; data?: Uint8Array }): void }
     const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: { endpoint: { transcript: Rec } }[] } }).__RUN_FAKE_SERIAL__;
     const transcript = registry?.ports[0]?.endpoint.transcript;
     if (transcript === undefined) throw new Error('no fake serial transcript');
-    const trace: WorkerTrace = { directReceive: null, broadcastAck: null, writes: [] };
+    const trace: WorkerTrace = { directReceive: null, broadcastAck: null, writes: [], sources: [] };
     (globalThis as unknown as TraceWorker).escapeTrace = trace;
     const now = (): number => performance.timeOrigin + performance.now();
     addEventListener('message', event => {
@@ -99,7 +102,10 @@ export async function traceWorker(worker: PlaywrightWorker): Promise<void> {
     };
     const original = transcript.record.bind(transcript);
     transcript.record = entry => {
-      if (entry.kind === 'host-write' && entry.data?.length === 1 && entry.data[0] === 0x21) trace.writes.push(now());
+      if (entry.kind === 'host-write' && entry.data?.length === 1 && entry.data[0] === 0x21) {
+        trace.writes.push(now());
+        trace.sources.push((globalThis as unknown as Sources).nextEscapeSource());
+      }
       original(entry);
     };
   });
@@ -109,11 +115,11 @@ export async function traceEscape(page: Page, worker: PlaywrightWorker) {
   await page.keyboard.press('Escape');
   const start = await page.evaluate(() => (globalThis as unknown as TraceWindow).escapeTrace.event);
   if (start === null) throw new Error('Escape keydown was not captured');
-  // A slow Playwright reply must not change either wire deadline. For early Escape
-  // keep observing for the full window to catch any unexpected second write.
+  // A slow Playwright reply must not change either wire deadline. For every Escape
+  // observe the full window, even after both routes have written.
   const wire = await worker.evaluate(async start => {
     const trace = (globalThis as unknown as TraceWorker).escapeTrace;
-    while (trace.writes.length < 2 && performance.timeOrigin + performance.now() < start + 5000) {
+    while (performance.timeOrigin + performance.now() < start + 5000) {
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     return trace;
@@ -132,7 +138,7 @@ export async function traceEscape(page: Page, worker: PlaywrightWorker) {
     firstDraw: ms(main.firstDraw), fullDraw: ms(main.fullDraw),
     capture: ms(main.capture), directPost: ms(main.directPost), broadcastPost: ms(main.broadcastPost),
     directReceive: ms(wire.directReceive), broadcastAck: ms(wire.broadcastAck),
-    writes: wire.writes.map(at => at - start),
+    sources: wire.sources, writes: wire.writes.map(at => at - start),
     longestOverlappingTaskMs: Math.max(0, ...tasks.map(t => t.duration)),
   };
   process.stdout.write('Escape trace (ms from keydown, long tasks >=50 ms): ' + JSON.stringify(trace) + '\n');
