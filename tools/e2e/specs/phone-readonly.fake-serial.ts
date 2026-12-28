@@ -1,0 +1,50 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { connect, TABS } from './boardSetup.ts';
+
+const sizes = [[320, 568], [360, 640], [390, 844]] as const;
+
+async function readOnly(page: Page) {
+  await connect(page, { build: { fb: 450.9, fv: 0.97, hv: 8, layout: 10002 } });
+  await expect(page.locator('[data-action=notice-backup]')).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+async function reachable(control: Locator) {
+  await control.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+  const result = await control.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const containers: DOMRect[] = [];
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(p).overflowY)) containers.push(p.getBoundingClientRect());
+    }
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    const spare = Math.min(innerHeight, ...containers.map(r => r.bottom)) - box.bottom;
+    return { box: box.toJSON(), containers: containers.map(r => r.toJSON()), viewport: [innerWidth, innerHeight], spare, clear: el.contains(hit) };
+  });
+  const detail = `${control} ${JSON.stringify(result)}`;
+  expect(result.spare, detail).toBeGreaterThanOrEqual(16);
+  expect(result.clear, detail).toBe(true);
+  await expect(control, detail).toBeInViewport({ ratio: 1 });
+  expect(result.box.left, detail).toBeGreaterThanOrEqual(0);
+  expect(result.box.right, detail).toBeLessThanOrEqual(result.viewport[0]!);
+  return result.box;
+}
+
+test('the read-only notice gives the text a full row above both actions', async ({ page }) => {
+  await readOnly(page);
+  const notice = page.locator('[data-region=read-only-notice]');
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const tab of TABS.filter(id => id !== 'backups')) {
+      await page.locator(`[data-board-tab="${tab}"]`).click();
+      const text = await notice.locator('p').boundingBox();
+      expect(text?.width, JSON.stringify({ text, width, height, tab })).toBeGreaterThanOrEqual(width - 72);
+      const buttons = notice.locator('button');
+      await expect(buttons).toHaveCount(2);
+      const first = await reachable(buttons.first());
+      const last = await reachable(buttons.last());
+      expect([first.height, last.height, first.y], JSON.stringify({ first, last })).toEqual([44, 44, last.y]);
+    }
+  }
+});

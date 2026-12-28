@@ -191,6 +191,10 @@
 .review-why { max-width: 56ch; }
 
 @media (max-width: 650px) {
+  [data-region="read-only-notice"] { flex-wrap: wrap; gap: 8px; }
+  [data-region="read-only-notice"] p { flex-basis: 100%; }
+  [data-region="read-only-notice"] button { height: 44px; }
+
   .settings-tab > .settings-table, .settings-tab .settings-page { flex: none; }
   .settings-tab .settings-desc { white-space: normal; }
   .settings-tab .all-settings tbody tr { display: grid; height: auto; }
