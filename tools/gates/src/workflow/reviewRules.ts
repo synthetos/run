@@ -53,7 +53,6 @@ export const SAFETY_REVIEW_GATE_BLOCK: readonly string[] = [
   '--files "$RUNNER_TEMP/files.json" \\',
   '--reviews "$RUNNER_TEMP/reviews.json" \\',
   '--permissions "$RUNNER_TEMP/permissions.json" \\',
-  '--body-file "$RUNNER_TEMP/body.md" \\',
   '--author "$PR_AUTHOR" \\',
   '--head-sha "$HEAD_SHA" \\',
   '--pr "$PR_NUMBER" \\',

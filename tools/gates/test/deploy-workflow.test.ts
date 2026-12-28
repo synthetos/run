@@ -152,6 +152,10 @@ describe('safety-review-job', () => {
     expect(rules(bad, 'safety-review.yml')).toContain('safety-review-job');
   });
 
+  it('runs the review without reading or passing the PR description', () => {
+    expect(REVIEW).not.toMatch(/pull_request\.body|PR_BODY|--body-file|body\.md/);
+  });
+
   it('fails when the gate runs from the PR head instead of the base commit', () => {
     const bad = mutate(REVIEW, 'ref: ${{ github.event.pull_request.base.sha }}', 'ref: ${{ github.event.pull_request.head.sha }}');
     expect(rules(bad, 'safety-review.yml')).toContain('safety-review-job');
@@ -180,7 +184,7 @@ describe('safety-review-job', () => {
   it('fails when the gate step is neutralised while every required line stays (D40 verifier reproductions)', () => {
     const gate = '          node tools/gates/src/review/cli.ts \\\n';
     const last = '            --record-compare "$RUNNER_TEMP/review-compare.json"\n';
-    const step = '      - name: Check the checklist, the review record and the approvals of reviewers with write access\n';
+    const step = '      - name: Check the review record and the approvals of reviewers with write access\n';
     const variants: Record<string, string> = {
       orTrue: mutate(REVIEW, last, '            --record-compare "$RUNNER_TEMP/review-compare.json" || true\n'),
       exitFirst: mutate(REVIEW, gate, `          exit 0\n${gate}`),

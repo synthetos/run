@@ -2,10 +2,8 @@
 #
 # A pull request that touches a safety-review path
 # (tools/gates/src/shared/safetyPaths.ts) passes only with:
-# - the SAFETY §8 checklist from .github/pull_request_template.md fully
-#   ticked;
 # - its recorded independent review, docs/safety/reviews/pr-<N>.md, read at
-#   the head commit: approving, with no open findings, listing every safety
+#   the head commit: attesting to SAFETY §8, approving, with no open findings, listing every safety
 #   path the PR touches, naming a reviewer other than the author, and bound
 #   to the head (GitHub's compare of the reviewed commit with the head shows
 #   only the record changed after it) (tools/gates/src/review/reviewRecord.ts);
@@ -25,8 +23,7 @@
 # protection: the required status checks, the protected deploy environment
 # and, once there is a second maintainer, required approvals and Code Owner
 # review of .github/ and tools/gates/ (docs/ops/branch-protection.md). The
-# check holds no secret and only read permissions; the PR body reaches the
-# script through env:.
+# check holds no secret and has only read permissions.
 
 name: safety-review
 
@@ -63,15 +60,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Fetch the changed files, the reviews and the description
+      - name: Fetch the changed files and reviews
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --slurp > "$RUNNER_TEMP/files.json"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" --paginate --slurp > "$RUNNER_TEMP/reviews.json"
-          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.md"
       - name: Fetch each reviewer's current permission on this repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,7 +109,7 @@ jobs:
               echo null > "$RUNNER_TEMP/review-compare.json"
             fi
           fi
-      - name: Check the checklist, the review record and the approvals of reviewers with write access
+      - name: Check the review record and the approvals of reviewers with write access
         env:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -124,7 +119,6 @@ jobs:
             --files "$RUNNER_TEMP/files.json" \
             --reviews "$RUNNER_TEMP/reviews.json" \
             --permissions "$RUNNER_TEMP/permissions.json" \
-            --body-file "$RUNNER_TEMP/body.md" \
             --author "$PR_AUTHOR" \
             --head-sha "$HEAD_SHA" \
             --pr "$PR_NUMBER" \
