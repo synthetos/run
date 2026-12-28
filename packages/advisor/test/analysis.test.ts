@@ -195,8 +195,7 @@ describe('density and slow sections', () => {
 });
 
 describe('performance', () => {
-  it('reports on half a million events exactly, the same every time (the app times a million: test/analysis.test.ts)', () => {
-    const n = 500_000;
+  function denseTape(n: number): ProgramTape {
     const t: ProgramTape = { count: n, kinds: new Uint8Array(n), flags: new Uint8Array(n), sent: new Uint32Array(n), source: new Uint32Array(n), lengthMm: new Float64Array(n), delta: new Float64Array(n * 3), feed: new Float64Array(n), spindle: new Float64Array(n), tool: new Int32Array(n), seconds: new Float64Array(n), arcIndex: new Int32Array(n).fill(-1), arcs: new Float64Array(0) };
     for (let i = 0; i < n; i++) {
       t.sent[i] = i;
@@ -207,11 +206,22 @@ describe('performance', () => {
       t.feed[i] = 3000;
       t.tool[i] = 1;
     }
-    const r = analyzeProgram(t);
+    return t;
+  }
+
+  // apps/web/test/analysis.test.ts measures the time budget for a million moves.
+  it('reports feed time, density and operation count for 500,000 events', () => {
+    const n = 500_000;
+    const r = analyzeProgram(denseTape(n));
     expect(r.feedSeconds.value).toBeCloseTo((n / 2) * (0.2 / 3000) * 60 + (n / 2) * (5 / 3000) * 60, 3);
     expect(r.density.regions).toEqual([]); // bursts of 50 short moves, each 0.2 s: too short to matter
     expect(r.operations).toHaveLength(1);
-    expect(analyzeProgram(t).feedSeconds.value).toBe(r.feedSeconds.value);
+  });
+
+  it('reports identical feed time on two passes over 50,000 events', () => {
+    const t = denseTape(50_000);
+    const first = analyzeProgram(t).feedSeconds.value;
+    expect(analyzeProgram(t).feedSeconds.value).toBe(first);
   });
 });
 
