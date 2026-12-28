@@ -28,7 +28,7 @@ export function useProgram(spawn: Spawn, { file, line, scope, id }: Source) {
   // Static rendering has no Worker and no live port.
   const facts = useMemo(() => spawn ? current?.data?.facts ?? null : gcodeFacts(file, line, scope, [id]),
     [spawn, current, file, line, scope, id]);
-  return { facts, whole: current?.data?.whole, pending: input !== null && !current?.data, error: current?.error };
+  return { facts, whole: current?.data?.whole, pending: input !== null && current === null, error: current?.error };
 }
 
 export function useWireTail(model: WorkspaceModel | null, spawn: Spawn, selected: boolean, id?: string) {

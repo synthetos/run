@@ -104,8 +104,8 @@ function prepareReport(input: {
   return { target, composeInput, ready, link };
 }
 
-function preparationStatus(wire: ReturnType<typeof useWireTail>, program: ReturnType<typeof useProgram>, status: string | null) {
-  return { pending: program.pending || wire.pending, status: wire.error ?? program.error ?? status };
+function preparationStatus(wire: ReturnType<typeof useWireTail>, program: ReturnType<typeof useProgram>, status: string | null, attach: boolean) {
+  return { blocked: program.pending || wire.pending || (attach && program.error !== undefined), status: wire.error ?? program.error ?? status };
 }
 
 function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & { readonly request: ReportRequest }): ComponentChild {
@@ -124,7 +124,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
 
   const program = useProgram(spawn, { file, line: request.line ?? null, scope, id });
   const wire = useWireTail(model, spawn, chosen.transcript === true, id);
-  const preparation = preparationStatus(wire, program, status);
+  const preparation = preparationStatus(wire, program, status, chosen.gcode === true);
   useEffect(() => first.current?.focus(), [step]);
 
   const items = useMemo(
@@ -159,7 +159,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
     first, summary, setSummary, items, included, chosen, setChosen, facts, scope, setScope, setAsking, github,
   });
   const actions = reportActions({
-    step, setStep: changeStep, kind, target, status: preparation.status, setStatus, ready: ready && !preparation.pending, link, composeInput, items, included, spawn,
+    step, setStep: changeStep, kind, target, status: preparation.status, setStatus, ready: ready && !preparation.blocked, link, composeInput, items, included, spawn,
   });
 
   return h(
