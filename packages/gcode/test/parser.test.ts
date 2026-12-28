@@ -73,6 +73,10 @@ describe('parseLine (cncjs fork)', () => {
   });
 });
 
+function rawLine(line: ReturnType<typeof parseLine>): string {
+  return line.raw;
+}
+
 describe('parseStream', () => {
   it('splits on CR, LF and CRLF, including a CRLF split across chunks', async () => {
     const lines = await collect(parseStream(chunks(['G0 X1\r', '\nG0 X2\rG0', ' X3\n', 'G0 X4'])));
@@ -85,8 +89,8 @@ describe('parseStream', () => {
         const text = parts.join('');
         const pieces: string[] = [];
         for (let i = 0; i < text.length; i += size) pieces.push(text.slice(i, i + size));
-        const streamed = (await collect(parseStream(chunks(pieces)))).map((l) => l.raw);
-        const whole = [...parseLines(text)].map((l) => l.raw);
+        const streamed = (await collect(parseStream(chunks(pieces)))).map(rawLine);
+        const whole = [...parseLines(text)].map(rawLine);
         // A terminator at the very end leaves an empty last line in split(); the stream does not emit it.
         if (whole.length > 0 && whole[whole.length - 1] === '' && /[\r\n]$/.test(text)) whole.pop();
         if (text === '') whole.pop();
@@ -113,4 +117,9 @@ it('retains zero line numbers, error order, nested comments and controller text'
 it('consumes CRLF only on adjacent chunks and excludes a final empty stream line', async () => {
   const parts = ['G0\r', '\nG1\r', '', '\nG2\r\n\rG3\r'];
   expect(await collect(parseStream(chunks(parts)))).toEqual([...parseLines(['G0', 'G1', '', 'G2', '', 'G3'])]);
+});
+
+it('preserves a split sign, line comment and empty line over mixed line endings', async () => {
+  const input = ['G1 X-', '0 ;a', 'bc\r', '\n\n', 'G2 I', '5\r'];
+  expect(await collect(parseStream(chunks(input)))).toEqual([...parseLines(['G1 X-0 ;abc', '', 'G2 I5'])]);
 });

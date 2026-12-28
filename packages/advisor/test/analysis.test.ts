@@ -214,3 +214,39 @@ describe('performance', () => {
     expect(analyzeProgram(t).feedSeconds.value).toBe(r.feedSeconds.value);
   });
 });
+
+it.each([
+  [TAPE_FLAG.ROTARY, 600, 1, ['1 move turns a rotary axis. These are not timed.']],
+  [TAPE_FLAG.UNCERTAIN, undefined, 2, ['1 feed move has no feed rate.', 'Positions from line 12 may not match the file.']],
+  [0, 600, 2, []],
+] as const)('keeps motion coverage and timing independent for flags %i', (f, feed, supported, reasons) => {
+  const r = analyzeProgram(tape([cut(11, [10, 0, 0], 600), cut(12, [0, 5, 0], feed, { f })]));
+  expect(r.coverage).toEqual({ events: 2, supported, reasons });
+  expect(r.knownFeedSeconds).toBe(reasons.length ? 1 : 1.5);
+});
+
+it.each([
+  [4, 1, 2],
+  [5, 2, 1],
+] as const)('groups repeated pocket headings by tool %i', (lastTool, pockets, spans) => {
+  const t = tape([cut(1, [10, 0, 0], 600, { tool: 4 }), cut(3, [0, 2, 0], 300, { tool: 4 }), cut(7, [5, 0, 0], 600, { tool: lastTool })]);
+  const { operations } = analyzeProgram(t, { headings: [{ line: 7, name: 'Pocket' }, { line: 1, name: 'Pocket' }, { line: 3, name: 'Finish' }] });
+  expect(operations.filter(op => op.name === 'Pocket')).toHaveLength(pockets);
+  expect(operations[0]?.spans).toHaveLength(spans);
+  expect(operations[0]?.regimes[0]?.moves).toBe(spans);
+});
+
+it.each([[12, 1], [13, 0]])('joins short cuts across a gap of %i rapid moves', (gap, regions) => {
+  const pass = (start: number) => Array.from({ length: 32 }, (_, i) => cut(start + i, [0.18, 0, 0], 600));
+  const lifts = Array.from({ length: gap }, (_, i) => rapid(33 + i, [0, 0, 1]));
+  const r = analyzeProgram(tape([...pass(1), ...lifts, ...pass(50)]));
+  expect(r.density.regions).toHaveLength(regions);
+  if (regions) expect(r.density.regions[0]).toMatchObject({ fromLine: 1, toLine: 81, lines: 64 });
+});
+
+it('keeps a one-line slow section and a dense run exactly one second long', () => {
+  const data = tape([cut(1, [1000, 0, 0], 1000), cut(2, [10, 0, 0], 100)]);
+  expect(analyzeProgram(data).slow).toMatchObject([{ lines: 1, seconds: 6 }]);
+  const run = Array.from({ length: 32 }, (_, i) => cut(i + 1, [1, 0, 0], 1920));
+  expect(analyzeProgram(tape(run), { denseLinesPerSecond: 30 }).density.regions).toMatchObject([{ lines: 32, seconds: 1 }]);
+});

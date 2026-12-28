@@ -68,7 +68,10 @@ describe('no placeholder is returned as advice without its flag', () => {
   it('fully cited inputs give recommendations without the flag', async () => {
     const recs = (await new GuardedEngine(new RulesEngine()).plan(context())).recommendations;
     expect(recs).toHaveLength(3);
-    expect(recs.every((r) => !r.placeholder && !r.reasons.some((x) => x.startsWith('Placeholder data')))).toBe(true);
+    for (const rec of recs) {
+      expect(rec.placeholder).toBe(false);
+      expect(rec.reasons.some((x) => x.startsWith('Placeholder data'))).toBe(false);
+    }
   });
 
   it('PVC is refused for every tool type and frame class', () => {
@@ -76,4 +79,13 @@ describe('no placeholder is returned as advice without its flag', () => {
       expect(planOperation(ctx)).toMatchObject({ ok: false, refusal: 'do-not-machine' });
     }
   });
+});
+
+it.each(FRAME_CLASSES)('keeps the cited %s frame free of placeholder warnings', async (frameClass) => {
+  const { recommendations } = await new GuardedEngine(new RulesEngine()).plan(context({ machine: machine({ frameClass }) }));
+  expect(recommendations).toHaveLength(3);
+  for (const rec of recommendations) {
+    expect(rec.placeholder).toBe(false);
+    expect(rec.reasons.join(' ')).not.toContain('Placeholder data');
+  }
 });

@@ -53,3 +53,11 @@ describe('the bench checklist', () => {
     expect(selectItems(items, []).length).toBe(3);
   });
 });
+
+it.each([
+  [['--port', 'a', '--port', 'b'], '--port given twice'],
+  [['--only', '--no-restore'], '--only needs a value'],
+  [['--python', '  '], '--port is required'],
+])('preserves first diagnostic for %j', (argv, message) => {
+  expect(parseBenchArgs(argv)).toEqual({ ok: false, message });
+});

@@ -80,21 +80,63 @@ export interface CarveClientOptions {
   readonly clearTimer?: (handle: unknown) => void;
 }
 
-export function createCarveClient(spawn: () => CarveWorkerLike, options: CarveClientOptions = {}): CarveClient {
+function seekQueue(options: CarveClientOptions, active: () => boolean, send: (target: number, tip: CarveTip | null) => void) {
   const interval = options.seekIntervalMs ?? 25;
   const now = options.now ?? (() => performance.now());
   const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((h: unknown) => { clearTimeout(h as ReturnType<typeof setTimeout>); });
-  let worker: CarveWorkerLike | null = null;
-  let session = 0;
-  let surface: CarveSurface | null = null;
-  let progress: CarveProgress | null = null;
   let lastTarget = -1;
   let lastTip: CarveTip | null = null;
   /** The target waiting for the next send, and when the last one went. */
   let queued: { readonly target: number; readonly tip: CarveTip | null } | null = null;
   let sentAt = -Infinity;
   let timer: unknown = null;
+
+  function flush(): void {
+    timer = null;
+    if (queued === null || !active()) return;
+    const { target, tip } = queued;
+    queued = null;
+    sentAt = now();
+    send(target, tip);
+  }
+
+  function cancelQueued(): void {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    queued = null;
+  }
+
+  return {
+    cancelQueued,
+    reset() {
+      lastTarget = -1;
+      lastTip = null;
+      cancelQueued();
+      sentAt = -Infinity;
+    },
+    seek(target: number, tip: CarveTip | null = null) {
+      if (!active() || (target === lastTarget && sameTip(tip, lastTip))) return;
+      lastTarget = target;
+      lastTip = tip;
+      queued = { target, tip };
+      const wait = sentAt + interval - now();
+      if (wait <= 0) {
+        if (timer !== null) clearTimer(timer);
+        flush();
+      } else if (timer === null) timer = setTimer(flush, wait);
+    },
+  };
+}
+
+export function createCarveClient(spawn: () => CarveWorkerLike, options: CarveClientOptions = {}): CarveClient {
+  let worker: CarveWorkerLike | null = null;
+  let session = 0;
+  let surface: CarveSurface | null = null;
+  let progress: CarveProgress | null = null;
+  const queue = seekQueue(options, () => surface !== null, (target, tip) => {
+    ensure().postMessage(tip === null ? { type: 'seek', session, target } : { type: 'seek', session, target, tip });
+  });
   const listeners = new Set<CarveListener>();
 
   const tell = (f: (l: CarveListener) => void): void => {
@@ -115,21 +157,6 @@ export function createCarveClient(spawn: () => CarveWorkerLike, options: CarveCl
     }
     progress = { session, through: m.through, target: m.target, done: m.done, lowest: m.lowest, below: m.below };
     tell((l) => l.progress?.(progress as CarveProgress));
-  }
-
-  function flush(): void {
-    timer = null;
-    if (queued === null || surface === null) return;
-    const { target, tip } = queued;
-    queued = null;
-    sentAt = now();
-    ensure().postMessage(tip === null ? { type: 'seek', session, target } : { type: 'seek', session, target, tip });
-  }
-
-  function cancelQueued(): void {
-    if (timer !== null) clearTimer(timer);
-    timer = null;
-    queued = null;
   }
 
   function ensure(): CarveWorkerLike {
@@ -155,10 +182,7 @@ export function createCarveClient(spawn: () => CarveWorkerLike, options: CarveCl
     },
     setup(spec, tools) {
       session++;
-      lastTarget = -1;
-      lastTip = null;
-      cancelQueued();
-      sentAt = -Infinity;
+      queue.reset();
       surface = spec === null ? null : { session, spec, z: createHeightmap(spec).z };
       progress = null;
       const s = surface;
@@ -166,17 +190,7 @@ export function createCarveClient(spawn: () => CarveWorkerLike, options: CarveCl
       if (spec === null && worker === null) return;
       ensure().postMessage({ type: 'setup', session, spec, tools });
     },
-    seek(target, tip = null) {
-      if (surface === null || (target === lastTarget && sameTip(tip, lastTip))) return;
-      lastTarget = target;
-      lastTip = tip;
-      queued = { target, tip };
-      const wait = sentAt + interval - now();
-      if (wait <= 0) {
-        if (timer !== null) clearTimer(timer);
-        flush();
-      } else if (timer === null) timer = setTimer(flush, wait);
-    },
+    seek: queue.seek,
     get surface() {
       return surface;
     },
@@ -189,7 +203,7 @@ export function createCarveClient(spawn: () => CarveWorkerLike, options: CarveCl
       return () => { listeners.delete(listener); };
     },
     dispose() {
-      cancelQueued();
+      queue.cancelQueued();
       worker?.terminate();
       worker = null;
       listeners.clear();

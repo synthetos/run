@@ -32,6 +32,10 @@ class FakeEl implements SvgElementLike {
     return [...(pred(this) ? [this] : []), ...this.children.flatMap((c) => c.all(pred))];
   }
 }
+function attributeContains(text: string): (element: FakeEl) => boolean {
+  return element => [...element.attrs.values()].some(value => value.includes(text));
+}
+
 const fakeDoc: SvgDocumentLike = { createElementNS: (ns, name) => new FakeEl(ns, name) };
 
 describe('renderString (export)', () => {
@@ -87,7 +91,7 @@ describe('renderDom', () => {
   it('puts labels in text nodes, never in attributes or markup', () => {
     const root = renderDom(fakeDoc, withParts(reference(), [part('evil', 'buffer', {}, XSS)]), V8, []) as FakeEl;
     expect(root.all((e) => e.textContent === XSS)).toHaveLength(1);
-    expect(root.all((e) => [...e.attrs.values()].some((v) => v.includes('<')))).toEqual([]);
+    expect(root.all(attributeContains('<'))).toEqual([]);
   });
 
   it('marks findings at their pins and shows the watermark when the E-stop rule fires', () => {
@@ -97,4 +101,12 @@ describe('renderDom', () => {
     const ok = renderDom(fakeDoc, reference(), V8, rules(reference(), V8, 'tinyg-en')) as FakeEl;
     expect(ok.all((e) => e.attrs.get('data-watermark') === 'w14')).toEqual([]);
   });
+});
+
+it.each(['Limit <X> & "Y"', 'Fixture <1>', "Z > X & 'Y'"])('keeps %s in a single part label text node', label => {
+  const d = withParts(reference(), [part('added', 'switch', {}, label)]);
+  const root = renderDom(fakeDoc, d, V8, []) as FakeEl;
+  const labels = root.all(e => e.textContent === label);
+  expect(labels.map(e => e.name)).toEqual(['text']);
+  expect(root.all(attributeContains(label))).toEqual([]);
 });

@@ -98,7 +98,7 @@ function checkSourced(v: Sourced<unknown> | undefined, path: string, add: Add): 
   if (cited && 'note' in v) add(`${path}/note`, 'only a placeholder carries a note');
 }
 
-function toolSemantics(t: Tool, add: Add): void {
+function checkToolGeometry(t: Tool, add: Add): void {
   const g: ToolGeometry = t.geometry;
   const spec = TOOL_TYPE_GEOMETRY[t.type];
   for (const field of TYPE_SPECIFIC_FIELDS) {
@@ -106,18 +106,26 @@ function toolSemantics(t: Tool, add: Add): void {
     if (spec.required.includes(field) && !present) add('/geometry', `a ${t.type} tool needs ${field}`);
     if (!spec.required.includes(field) && !spec.optional.includes(field) && present) add(`/geometry/${field}`, `a ${t.type} tool has no ${field}`);
   }
+  checkDimensions(g, add);
+}
+
+function checkDimensions(g: ToolGeometry, add: Add): void {
   if (g.cornerRadius !== undefined && g.cornerRadius > g.diameter / 2) add('/geometry/cornerRadius', 'the corner radius is larger than half the diameter');
   if (g.vAngle !== undefined && g.vAngle >= 180) add('/geometry/vAngle', 'the included angle must be below 180°');
   if (g.pointAngle !== undefined && g.pointAngle >= 180) add('/geometry/pointAngle', 'the point angle must be below 180°');
   if (g.tipWidth !== undefined && g.tipWidth >= g.diameter) add('/geometry/tipWidth', 'the tip is wider than the tool');
   if (g.fluteLength > g.overallLength) add('/geometry/fluteLength', 'the flutes are longer than the tool');
   if (g.stickout !== undefined && g.stickout > g.overallLength) add('/geometry/stickout', 'the stickout is longer than the tool');
+}
+
+function toolSemantics(t: Tool, add: Add): void {
+  checkToolGeometry(t, add);
   checkPurchase(t.purchase, '/purchase', add);
   if (t.datasheetUrl !== undefined) checkUrl(t.datasheetUrl, '/datasheetUrl', add);
   t.cuttingData.forEach((c, i) => {
     if (c.fzMax !== undefined && c.fzMax < c.fz) add(`/cuttingData/${i}/fzMax`, 'the chipload range is reversed');
     if (c.sourceUrl !== undefined) checkUrl(c.sourceUrl, `/cuttingData/${i}/sourceUrl`, add);
-    if (c.ae !== undefined && c.ae > g.diameter) add(`/cuttingData/${i}/ae`, 'the radial engagement is larger than the tool diameter');
+    if (c.ae !== undefined && c.ae > t.geometry.diameter) add(`/cuttingData/${i}/ae`, 'the radial engagement is larger than the tool diameter');
   });
   const seen = new Set<string>();
   t.life.byMaterial.forEach((m, i) => {

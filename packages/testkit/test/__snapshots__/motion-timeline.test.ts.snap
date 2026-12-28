@@ -1,0 +1,245 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`records exact motion hook times with early dwell release false 1`] = `
+{
+  "events": [
+    "start 10 @0",
+    "hold @200",
+    "free 10 @650 empty=false",
+    "start 11 @650",
+    "free 11 @750 empty=false",
+    "start 12 @750",
+    "command",
+    "free 12 @750 empty=true",
+  ],
+  "trace": [
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0,
+        0,
+      ],
+      "position": [
+        0,
+        0,
+      ],
+      "speed": 600,
+      "t": 0,
+    },
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0.6000000000000001,
+        0,
+      ],
+      "position": [
+        0.6000000000000001,
+        0.8,
+      ],
+      "speed": 600,
+      "t": 100,
+    },
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0.8250000000000001,
+        0,
+      ],
+      "position": [
+        0.8250000000000001,
+        1.1,
+      ],
+      "speed": 300,
+      "t": 150,
+    },
+    {
+      "free": 0,
+      "held": true,
+      "line": 10,
+      "motors": [
+        0.8999999999999999,
+        0,
+      ],
+      "position": [
+        0.8999999999999999,
+        1.2,
+      ],
+      "speed": 0,
+      "t": 200,
+    },
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0.8999999999999999,
+        0,
+      ],
+      "position": [
+        0.8999999999999999,
+        1.2,
+      ],
+      "speed": 600,
+      "t": 300,
+    },
+    {
+      "free": 1,
+      "held": false,
+      "line": 11,
+      "motors": [
+        3,
+        0,
+      ],
+      "position": [
+        3,
+        4,
+      ],
+      "speed": 0,
+      "t": 650,
+    },
+    {
+      "free": 3,
+      "held": false,
+      "line": 12,
+      "motors": [
+        3,
+        0,
+      ],
+      "position": [
+        3,
+        4,
+      ],
+      "speed": 0,
+      "t": 750,
+    },
+  ],
+}
+`;
+
+exports[`records exact motion hook times with early dwell release true 1`] = `
+{
+  "events": [
+    "start 10 @0",
+    "hold @200",
+    "free 10 @650 empty=false",
+    "start 11 @650",
+    "free 11 @650 empty=false",
+    "start 12 @750",
+    "command",
+    "free 12 @750 empty=true",
+  ],
+  "trace": [
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0,
+        0,
+      ],
+      "position": [
+        0,
+        0,
+      ],
+      "speed": 600,
+      "t": 0,
+    },
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0.6000000000000001,
+        0,
+      ],
+      "position": [
+        0.6000000000000001,
+        0.8,
+      ],
+      "speed": 600,
+      "t": 100,
+    },
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0.8250000000000001,
+        0,
+      ],
+      "position": [
+        0.8250000000000001,
+        1.1,
+      ],
+      "speed": 300,
+      "t": 150,
+    },
+    {
+      "free": 0,
+      "held": true,
+      "line": 10,
+      "motors": [
+        0.8999999999999999,
+        0,
+      ],
+      "position": [
+        0.8999999999999999,
+        1.2,
+      ],
+      "speed": 0,
+      "t": 200,
+    },
+    {
+      "free": 0,
+      "held": false,
+      "line": 10,
+      "motors": [
+        0.8999999999999999,
+        0,
+      ],
+      "position": [
+        0.8999999999999999,
+        1.2,
+      ],
+      "speed": 600,
+      "t": 300,
+    },
+    {
+      "free": 2,
+      "held": false,
+      "line": 11,
+      "motors": [
+        3,
+        0,
+      ],
+      "position": [
+        3,
+        4,
+      ],
+      "speed": 0,
+      "t": 650,
+    },
+    {
+      "free": 3,
+      "held": false,
+      "line": 12,
+      "motors": [
+        3,
+        0,
+      ],
+      "position": [
+        3,
+        4,
+      ],
+      "speed": 0,
+      "t": 750,
+    },
+  ],
+}
+`;

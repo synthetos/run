@@ -40,23 +40,23 @@ export function targetVelocity(vi: number, length: number, z: JerkTerms): number
   return length ** 0.66666666 * z.cbrtJerk + vi;
 }
 
+const minHead = (z: Zoid): number => MIN_SEGMENT_TIME_PLUS_MARGIN * (z.cruiseVelocity + z.entryVelocity);
+const minTail = (z: Zoid): number => MIN_SEGMENT_TIME_PLUS_MARGIN * (z.cruiseVelocity + z.exitVelocity);
+const minBody = (z: Zoid): number => MIN_SEGMENT_TIME_PLUS_MARGIN * z.cruiseVelocity;
+const body = (z: Zoid): void => {
+  z.bodyLength = z.length;
+  z.headLength = 0;
+  z.tailLength = 0;
+};
+
 /** Plans `z` in place from its entry, cruise (= cruise_vmax) and exit velocities. */
 export function calculateTrapezoid(z: Zoid): void {
   const tolerance = Math.max(2, z.entryVelocity / 100); // TRAPEZOID_VELOCITY_TOLERANCE
-  const minHead = (): number => MIN_SEGMENT_TIME_PLUS_MARGIN * (z.cruiseVelocity + z.entryVelocity);
-  const minTail = (): number => MIN_SEGMENT_TIME_PLUS_MARGIN * (z.cruiseVelocity + z.exitVelocity);
-  const minBody = (): number => MIN_SEGMENT_TIME_PLUS_MARGIN * z.cruiseVelocity;
-  const body = (): void => {
-    z.bodyLength = z.length;
-    z.headLength = 0;
-    z.tailLength = 0;
-  };
-
   z.naiiveMoveTime = (2 * z.length) / (z.entryVelocity + z.exitVelocity);
   if (z.naiiveMoveTime < MIN_SEGMENT_TIME_PLUS_MARGIN) {
     z.cruiseVelocity = z.length / MIN_SEGMENT_TIME_PLUS_MARGIN;
     z.exitVelocity = Math.max(0, Math.min(z.cruiseVelocity, z.entryVelocity - z.deltaVmax));
-    body();
+    body(z);
     return;
   }
   if (z.naiiveMoveTime <= NOM_SEGMENT_TIME) {
@@ -67,16 +67,20 @@ export function calculateTrapezoid(z: Zoid): void {
       z.cruiseVelocity = z.deltaVmax / 2;
       z.exitVelocity = z.deltaVmax;
     }
-    body();
+    body(z);
     return;
   }
   if (z.cruiseVelocity - z.entryVelocity < tolerance && z.cruiseVelocity - z.exitVelocity < tolerance) {
-    body();
+    body(z);
     return;
   }
+  planRamps(z, tolerance);
+}
+
+function planRamps(z: Zoid, tolerance: number): void {
   z.bodyLength = 0;
   const minimumLength = targetLength(z.entryVelocity, z.exitVelocity, z);
-  if (z.length <= minimumLength + minBody()) {
+  if (z.length <= minimumLength + minBody(z)) {
     if (z.entryVelocity > z.exitVelocity) {
       if (z.length < minimumLength) z.entryVelocity = targetVelocity(z.exitVelocity, z.length, z);
       z.cruiseVelocity = z.entryVelocity;
@@ -94,49 +98,18 @@ export function calculateTrapezoid(z: Zoid): void {
   }
   z.headLength = targetLength(z.entryVelocity, z.cruiseVelocity, z);
   z.tailLength = targetLength(z.exitVelocity, z.cruiseVelocity, z);
-  if (z.headLength < minHead()) z.headLength = 0;
-  if (z.tailLength < minTail()) z.tailLength = 0;
+  if (z.headLength < minHead(z)) z.headLength = 0;
+  if (z.tailLength < minTail(z)) z.tailLength = 0;
   if (z.length < z.headLength + z.tailLength) {
-    if (Math.abs(z.entryVelocity - z.exitVelocity) < tolerance) {
-      z.headLength = z.length / 2;
-      z.tailLength = z.headLength;
-      z.cruiseVelocity = Math.min(z.cruiseVmax, targetVelocity(z.entryVelocity, z.headLength, z));
-      if (z.headLength < minHead()) {
-        body();
-        z.cruiseVelocity = (z.entryVelocity + z.cruiseVelocity) / 2;
-        z.entryVelocity = z.cruiseVelocity;
-        z.exitVelocity = z.cruiseVelocity;
-      }
-      return;
-    }
-    let computed = z.cruiseVmax;
-    do {
-      z.cruiseVelocity = computed;
-      z.headLength = targetLength(z.entryVelocity, z.cruiseVelocity, z);
-      z.tailLength = targetLength(z.exitVelocity, z.cruiseVelocity, z);
-      if (z.headLength > z.tailLength) {
-        z.headLength = (z.headLength / (z.headLength + z.tailLength)) * z.length;
-        computed = targetVelocity(z.entryVelocity, z.headLength, z);
-      } else {
-        z.tailLength = (z.tailLength / (z.headLength + z.tailLength)) * z.length;
-        computed = targetVelocity(z.exitVelocity, z.tailLength, z);
-      }
-    } while (Math.abs(z.cruiseVelocity - computed) / computed > TRAPEZOID_ITERATION_ERROR_PERCENT);
-    z.cruiseVelocity = computed;
-    z.headLength = targetLength(z.entryVelocity, z.cruiseVelocity, z);
-    z.tailLength = z.length - z.headLength;
-    if (z.headLength < minHead()) {
-      z.tailLength = z.length;
-      z.headLength = 0;
-    }
-    if (z.tailLength < minTail()) {
-      z.headLength = z.length;
-      z.tailLength = 0;
-    }
+    fitShortBlock(z, tolerance);
     return;
   }
+  finishBody(z);
+}
+
+function finishBody(z: Zoid): void {
   z.bodyLength = z.length - z.headLength - z.tailLength;
-  if (z.bodyLength < minBody() && notZero(z.bodyLength)) {
+  if (z.bodyLength < minBody(z) && notZero(z.bodyLength)) {
     if (notZero(z.headLength)) {
       if (notZero(z.tailLength)) {
         z.headLength += z.bodyLength / 2;
@@ -146,5 +119,44 @@ export function calculateTrapezoid(z: Zoid): void {
     z.bodyLength = 0;
   } else if (isZero(z.headLength) && isZero(z.tailLength) && notZero(z.entryVelocity)) {
     z.cruiseVelocity = z.entryVelocity;
+  }
+}
+
+function fitShortBlock(z: Zoid, tolerance: number): void {
+  if (Math.abs(z.entryVelocity - z.exitVelocity) < tolerance) {
+    z.headLength = z.length / 2;
+    z.tailLength = z.headLength;
+    z.cruiseVelocity = Math.min(z.cruiseVmax, targetVelocity(z.entryVelocity, z.headLength, z));
+    if (z.headLength < minHead(z)) {
+      body(z);
+      z.cruiseVelocity = (z.entryVelocity + z.cruiseVelocity) / 2;
+      z.entryVelocity = z.cruiseVelocity;
+      z.exitVelocity = z.cruiseVelocity;
+    }
+    return;
+  }
+  let computed = z.cruiseVmax;
+  do {
+    z.cruiseVelocity = computed;
+    z.headLength = targetLength(z.entryVelocity, z.cruiseVelocity, z);
+    z.tailLength = targetLength(z.exitVelocity, z.cruiseVelocity, z);
+    if (z.headLength > z.tailLength) {
+      z.headLength = (z.headLength / (z.headLength + z.tailLength)) * z.length;
+      computed = targetVelocity(z.entryVelocity, z.headLength, z);
+    } else {
+      z.tailLength = (z.tailLength / (z.headLength + z.tailLength)) * z.length;
+      computed = targetVelocity(z.exitVelocity, z.tailLength, z);
+    }
+  } while (Math.abs(z.cruiseVelocity - computed) / computed > TRAPEZOID_ITERATION_ERROR_PERCENT);
+  z.cruiseVelocity = computed;
+  z.headLength = targetLength(z.entryVelocity, z.cruiseVelocity, z);
+  z.tailLength = z.length - z.headLength;
+  if (z.headLength < minHead(z)) {
+    z.tailLength = z.length;
+    z.headLength = 0;
+  }
+  if (z.tailLength < minTail(z)) {
+    z.headLength = z.length;
+    z.tailLength = 0;
   }
 }

@@ -63,6 +63,13 @@ function overlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 }
 
+test('overlay tolerance allows half a pixel but detects larger intersections', () => {
+  const a = { x: 100, y: 100, w: 80, h: 60 };
+  for (const [x, y, expected] of [[179.5, 110, false], [179, 110, true], [110, 159.5, false], [110, 159, true]] as const) {
+    expect(overlap(a, { ...a, x, y })).toBe(expected);
+  }
+});
+
 async function openSample(page: Page, width: number, height: number): Promise<Worker> {
   await page.setViewportSize({ width, height });
   const worker = await machineWorker(page);
@@ -86,13 +93,7 @@ for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 
     const [strip, bar, canvas, top, ...over] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]', '.job-view .viewer-top', ...overlaid]);
     expect(bar?.y ?? 0, 'the step bar starts below the strip').toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
     expect(canvas?.h ?? 0, 'the 3D view keeps a usable height').toBeGreaterThanOrEqual(270);
-    const pieces = overlaid.map((s, i) => [s, over[i] ?? null] as const).filter((p): p is readonly [string, Rect] => p[1] !== null);
-    expect(pieces.length).toBeGreaterThanOrEqual(2);
-    for (const [s, r] of pieces) {
-      expect(overlap(r, top as Rect), `${s} is clear of the toolbar`).toBe(false);
-      expect(r.x + r.w, `${s} stays inside the drawing`).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.w ?? 0) + 0.5);
-      for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap`).toBe(false);
-    }
+    checkOverlays(overlaid, over, top as Rect, canvas);
   });
 }
 
@@ -167,4 +168,14 @@ for (const level of ['simple', 'advanced'] as const) {
       if (r !== null) expect(overlap(r, drawing as Rect), `${s} is under the drawing, not on it`).toBe(false);
     });
   });
+}
+
+function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, canvas: Rect | null | undefined): void {
+  const pieces = overlaid.map((s, i) => [s, over[i] ?? null] as const).filter((p): p is readonly [string, Rect] => p[1] !== null);
+  expect(pieces.length).toBeGreaterThanOrEqual(2);
+  for (const [s, r] of pieces) {
+    expect(overlap(r, top), `${s} is clear of the toolbar`).toBe(false);
+    expect(r.x + r.w, `${s} stays inside the drawing`).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.w ?? 0) + 0.5);
+    for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap`).toBe(false);
+  }
 }

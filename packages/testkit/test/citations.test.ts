@@ -23,7 +23,7 @@ describe('citations', () => {
     expect(pins['EN']?.commit).toMatch(/^a7489b79/);
     expect(pins['EN3']?.commit).toBe('c7f9b7e2b7d7e61dec304497d15ebbd56588d238');
     expect(pins['TG']?.commit).toMatch(/^d0418390/);
-    const sources = new Set(BEHAVIOURS.flatMap((b) => b.cites.map((c) => c.src)));
+    const sources = new Set(BEHAVIOURS.flatMap((b) => b.cites).map((c) => c.src));
     expect([...sources].sort()).toEqual(['EN', 'EN-HIL', 'EN3', 'EN45004', 'EN45005', 'EN45006', 'TG']);
   });
 

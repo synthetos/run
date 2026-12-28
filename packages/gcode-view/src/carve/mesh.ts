@@ -89,25 +89,13 @@ export function defaultMeshMax(gl: WebGL2RenderingContext): number {
   }
 }
 
-export function createCarveLayer(gl: WebGL2RenderingContext, options: CarveLayerOptions = {}): CarveLayer {
-  const meshMax = options.meshMax ?? defaultMeshMax(gl);
-  const top = link(gl, TOP_VERTEX, TOP_FRAGMENT, []);
-  const wall = link(gl, WALL_VERTEX, WALL_FRAGMENT, ['a_wall', 'a_shade']);
-  const loc = (p: WebGLProgram, names: readonly string[]): Record<string, WebGLUniformLocation | null> => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, `u_${n}`)]));
-  const shared = ['height', 'mvp', 'offset', 'grid', 'size', 'z', 'color'];
-  const tu = loc(top, [...shared, 'mesh', 'stride', 'below', 'belowEps', 'cut', 'cutEps']);
-  const wu = loc(wall, shared);
-  const gridVao = gl.createVertexArray();
+function surfaceBuffers(gl: WebGL2RenderingContext) {
   let texture: WebGLTexture | null = null;
   let wallVao: WebGLVertexArrayObject | null = null;
   let wallBuffer: WebGLBuffer | null = null;
   let wallCount = 0;
   let surface: CarveSurface | null = null;
   let pending: CellRect[] = [];
-  let color: Rgba = [0.75, 0.75, 0.75, 1];
-  let belowColor: Rgba = [0.8, 0.1, 0.1, 1];
-  let cutColor: Rgba = DEFAULT_CUT_COLOR;
-
   function releaseSurface(): void {
     if (texture !== null) gl.deleteTexture(texture);
     if (wallVao !== null) gl.deleteVertexArray(wallVao);
@@ -134,18 +122,8 @@ export function createCarveLayer(gl: WebGL2RenderingContext, options: CarveLayer
     pending = [];
   }
 
-  function uniforms(u: Record<string, WebGLUniformLocation | null>, spec: GridSpec, mvp: Float32Array, offset: Vec3): void {
-    gl.uniform1i(u['height'] ?? null, 0);
-    gl.uniformMatrix4fv(u['mvp'] ?? null, false, mvp);
-    gl.uniform3f(u['offset'] ?? null, offset[0], offset[1], offset[2]);
-    gl.uniform3f(u['grid'] ?? null, spec.x0, spec.y0, spec.cell);
-    gl.uniform2i(u['size'] ?? null, spec.nx, spec.ny);
-    gl.uniform2f(u['z'] ?? null, spec.top, spec.bottom);
-    gl.uniform4f(u['color'] ?? null, color[0], color[1], color[2], color[3]);
-  }
-
   return {
-    set(next) {
+    set(next: CarveSurface | null) {
       releaseSurface();
       surface = next;
       if (next === null) return;
@@ -170,17 +148,8 @@ export function createCarveLayer(gl: WebGL2RenderingContext, options: CarveLayer
       gl.bindVertexArray(null);
       wallCount = walls.length / 4;
     },
-    update(rect) {
+    update(rect: CellRect) {
       if (surface !== null) pending.push(rect);
-    },
-    setColor(next) {
-      color = next;
-    },
-    setBelowColor(next) {
-      belowColor = next;
-    },
-    setCutColor(next) {
-      cutColor = next;
     },
     get active() {
       return surface !== null;
@@ -190,11 +159,58 @@ export function createCarveLayer(gl: WebGL2RenderingContext, options: CarveLayer
       const g = surface.spec;
       return [g.x0, g.y0, g.x0 + g.nx * g.cell, g.y0 + g.ny * g.cell] as const;
     },
+    flush,
+    get surface() { return surface; },
+    get texture() { return texture; },
+    get wallVao() { return wallVao; },
+    get wallCount() { return wallCount; },
+  };
+}
+
+export function createCarveLayer(gl: WebGL2RenderingContext, options: CarveLayerOptions = {}): CarveLayer {
+  const meshMax = options.meshMax ?? defaultMeshMax(gl);
+  const top = link(gl, TOP_VERTEX, TOP_FRAGMENT, []);
+  const wall = link(gl, WALL_VERTEX, WALL_FRAGMENT, ['a_wall', 'a_shade']);
+  const loc = (p: WebGLProgram, names: readonly string[]): Record<string, WebGLUniformLocation | null> => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, `u_${n}`)]));
+  const shared = ['height', 'mvp', 'offset', 'grid', 'size', 'z', 'color'];
+  const tu = loc(top, [...shared, 'mesh', 'stride', 'below', 'belowEps', 'cut', 'cutEps']);
+  const wu = loc(wall, shared);
+  const gridVao = gl.createVertexArray();
+  const buffers = surfaceBuffers(gl);
+  let color: Rgba = [0.75, 0.75, 0.75, 1];
+  let belowColor: Rgba = [0.8, 0.1, 0.1, 1];
+  let cutColor: Rgba = DEFAULT_CUT_COLOR;
+
+  function uniforms(u: Record<string, WebGLUniformLocation | null>, spec: GridSpec, mvp: Float32Array, offset: Vec3): void {
+    gl.uniform1i(u['height'] ?? null, 0);
+    gl.uniformMatrix4fv(u['mvp'] ?? null, false, mvp);
+    gl.uniform3f(u['offset'] ?? null, offset[0], offset[1], offset[2]);
+    gl.uniform3f(u['grid'] ?? null, spec.x0, spec.y0, spec.cell);
+    gl.uniform2i(u['size'] ?? null, spec.nx, spec.ny);
+    gl.uniform2f(u['z'] ?? null, spec.top, spec.bottom);
+    gl.uniform4f(u['color'] ?? null, color[0], color[1], color[2], color[3]);
+  }
+
+  return {
+    set: buffers.set,
+    update: buffers.update,
+    setColor(next) {
+      color = next;
+    },
+    setBelowColor(next) {
+      belowColor = next;
+    },
+    setCutColor(next) {
+      cutColor = next;
+    },
+    get active() { return buffers.active; },
+    get footprint() { return buffers.footprint; },
     draw(mvp, offset) {
+      const { surface, texture, wallVao, wallCount } = buffers;
       if (surface === null || texture === null) return;
       const spec = surface.spec;
       gl.activeTexture(gl.TEXTURE0);
-      flush();
+      buffers.flush();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.enable(gl.DEPTH_TEST);
       const m = meshLayout(spec, meshMax);
@@ -221,8 +237,7 @@ export function createCarveLayer(gl: WebGL2RenderingContext, options: CarveLayer
       gl.bindVertexArray(null);
     },
     dispose() {
-      releaseSurface();
-      surface = null;
+      buffers.set(null);
       gl.deleteVertexArray(gridVao);
       gl.deleteProgram(top);
       gl.deleteProgram(wall);

@@ -46,15 +46,11 @@
 import '../marker.ts';
 import { simCrc16 } from './simFirmware.ts';
 
-export const XB_PAGE = 512;
-export const XB_APP_BYTES = 0x30000;
-export const XB_BOOT_BYTES = 0x2000;
-export const XB_EEPROM_BYTES = 0x800;
+import { ACK, ERR, XB_APP_BYTES, XB_BOOT_BYTES, XB_EEPROM_BYTES, XB_PAGE, XbootMemory } from './xbootMemory.ts';
+export { XB_APP_BYTES, XB_BOOT_BYTES, XB_EEPROM_BYTES, XB_PAGE };
 export const XB_SIGNATURE = Object.freeze([0x44, 0x97, 0x1e]);
 
 const ESC = 0x1b;
-const ACK = 0x0d;
-const ERR = 0x3f;
 
 export { XBOOT_TIMINGS } from './xbootTypes.ts';
 export type { XbootTimings, XbootFaults, XbootHost, XbootOptions } from './xbootTypes.ts';
@@ -79,7 +75,7 @@ export class XbootModel {
   readonly pageWrites: number[] = [];
   #host: XbootHost | null = null;
   #mode: 'off' | 'window' | 'command' = 'off';
-  #address = 0;
+  readonly #memory: XbootMemory;
   #pending: Pending | null = null;
   #rx: number[] = [];
   #busyUntil = 0;
@@ -88,8 +84,6 @@ export class XbootModel {
   #busyTimer: number | null = null;
   #rxCount = 0;
   #txCount = 0;
-  #blockLoads = 0;
-  #pageBuffer = new Uint8Array(XB_PAGE).fill(0xff);
   #byteWord = 0;
   readonly #hardening: XbootHardening;
   #badReset = false;
@@ -100,6 +94,12 @@ export class XbootModel {
     this.eeprom = eeprom;
     this.timings = Object.freeze({ ...XBOOT_TIMINGS, ...timings });
     this.faults = faults;
+    this.#memory = new XbootMemory(this, {
+      send: bytes => this.#send(bytes),
+      busy: ms => this.#busy(ms),
+      event: note => (this.#host as XbootHost).event(note),
+      reset: () => this.start(this.#host as XbootHost, false),
+    });
   }
 
   get mode(): 'off' | 'window' | 'command' {
@@ -107,7 +107,7 @@ export class XbootModel {
   }
 
   get address(): number {
-    return this.#address;
+    return this.#memory.address;
   }
 
   /** The chip resets into the bootloader. `softwareReset`: the application asked ({"boot":1}). */
@@ -119,7 +119,7 @@ export class XbootModel {
     this.#badReset = false;
     this.#pending = null;
     this.#rx = [];
-    this.#address = 0;
+    this.#memory.address = 0;
     this.#busyUntil = 0;
     const ms = softwareReset ? this.timings.windowSwResetMs : this.timings.windowMs;
     host.event(`xboot: entry window ${ms} ms (${softwareReset ? 'software reset' : 'reset'})`);
@@ -278,16 +278,16 @@ export class XbootModel {
 
       },
       readWord: () => {
-        const at = (this.#address << 1) % (XB_APP_BYTES + XB_BOOT_BYTES);
-        this.#address++;
+        const at = (this.#memory.address << 1) % (XB_APP_BYTES + XB_BOOT_BYTES);
+        this.#memory.address++;
         return [this.flash[at + 1] ?? 0xff, this.flash[at] ?? 0xff];
       },
       writeBuffer: () => {
-        if (this.#address >= XB_APP_BYTES >> 1) { this.#send([ERR]); return; }
-        this.#program((this.#address << 1) & ~(XB_PAGE - 1), this.#pageBuffer);
+        if (this.#memory.address >= XB_APP_BYTES >> 1) { this.#send([ERR]); return; }
+        this.#memory.program((this.#memory.address << 1) & ~(XB_PAGE - 1), this.#memory.pageBuffer);
         this.#send([ACK]);
       },
-      readEeprom: () => this.eeprom[this.#address++ % XB_EEPROM_BYTES] as number,
+      readEeprom: () => this.eeprom[this.#memory.address++ % XB_EEPROM_BYTES] as number,
       signature: this.faults.signature ?? XB_SIGNATURE,
       leave: () => this.#leaveAfterSend(),
     });
@@ -299,11 +299,11 @@ export class XbootModel {
       case -1: // a swallowed command's parameters (fault injection)
         return;
       case 0x41:
-        this.#address = (b0 << 8) | b1;
+        this.#memory.address = (b0 << 8) | b1;
         this.#send([ACK]);
         return;
       case 0x48:
-        this.#address = (b0 << 16) | (b1 << 8) | b2;
+        this.#memory.address = (b0 << 16) | (b1 << 8) | b2;
         this.#send([ACK]);
         return;
       case 0x42: {
@@ -316,35 +316,42 @@ export class XbootModel {
             this.#pending = { op: 0x142, need: 3 + n, bytes: [b0, b1, b2] };
             return;
           }
-          this.#blockLoad(size, b2, []);
+          this.#memory.blockLoad(size, b2, []);
           return;
         }
         return;
       }
       case 0x142: {
         const [h0 = 0, h1 = 0, mem = 0, ...data] = p.bytes;
-        this.#blockLoad((h0 << 8) | h1, mem, data);
+        this.#memory.blockLoad((h0 << 8) | h1, mem, data);
         return;
       }
       case 0x67:
-        this.#blockRead((b0 << 8) | b1, b2);
+        this.#memory.blockRead((b0 << 8) | b1, b2);
         return;
+      default:
+        this.#finishSingle(p.op, b0);
+    }
+  }
+
+  #finishSingle(op: number, b0: number): void {
+    switch (op) {
       case 0x63:
         this.#byteWord = b0;
         this.#send([ACK]);
         return;
       case 0x43: {
         const word = this.#byteWord | (b0 << 8);
-        const at = (this.#address << 1) % XB_PAGE;
-        this.#pageBuffer[at] = word & 0xff;
-        this.#pageBuffer[at + 1] = word >> 8;
-        this.#address++;
+        const at = (this.#memory.address << 1) % XB_PAGE;
+        this.#memory.pageBuffer[at] = word & 0xff;
+        this.#memory.pageBuffer[at + 1] = word >> 8;
+        this.#memory.address++;
         this.#send([ACK]);
         return;
       }
       case 0x44:
-        this.eeprom[this.#address % XB_EEPROM_BYTES] = b0;
-        this.#address++;
+        this.eeprom[this.#memory.address % XB_EEPROM_BYTES] = b0;
+        this.#memory.address++;
         this.#send([ACK]);
         return;
       case 0x6c:
@@ -372,74 +379,6 @@ export class XbootModel {
         return;
       }
     }
-  }
-
-  #blockLoad(size: number, mem: number, data: readonly number[]): void {
-    const buffer = new Uint8Array(XB_PAGE).fill(0xff);
-    buffer.set(data.slice(0, XB_PAGE));
-    this.#blockLoads++;
-    if (this.faults.refuseBlockLoadFrom !== undefined && this.#blockLoads >= this.faults.refuseBlockLoadFrom) {
-      this.#send([ERR]);
-      return;
-    }
-    if (mem === 0x45) {
-      // EEPROM block write (src/xboot.c:1155-1161).
-      for (let i = 0; i < size; i++) this.eeprom[(this.#address + i) % XB_EEPROM_BYTES] = buffer[i] as number;
-      this.#address += size;
-      this.#send([ACK]);
-      return;
-    }
-    if (mem === 0x46 || mem === 0x55) {
-      const byteAddress = this.#address << 1;
-      this.#address += size >> 1;
-      if (mem === 0x46) this.#program(byteAddress & ~(XB_PAGE - 1), buffer);
-      this.#send([ACK]);
-      return;
-    }
-    this.#send([ERR]);
-  }
-
-  #program(page: number, buffer: Uint8Array): void {
-    const h = this.#host as XbootHost;
-    this.#busy(this.timings.pageWriteMs);
-    // Model limit: the application-page command cannot write the boot section.
-    if (page >= XB_APP_BYTES) {
-      h.event(`xboot: page write at 0x${page.toString(16)} (boot section) has no effect`);
-      return;
-    }
-    this.flash.set(buffer, page);
-    this.pageWrites.push(page);
-    const c = this.faults.corruptPage;
-    if (c !== undefined && c.count > 0 && c.byteAddress === page) {
-      c.count--;
-      this.flash[page + 17] = (this.flash[page + 17] as number) ^ 0x40;
-      h.event(`xboot fault: page 0x${page.toString(16)} written with a flipped bit`);
-    }
-  }
-
-  #blockRead(size: number, mem: number): void {
-    if (size > XB_PAGE) {
-      // The read overruns xboot's page buffer: undefined; the model resets the chip.
-      (this.#host as XbootHost).event('xboot: block read larger than the page buffer: the board resets');
-      this.start(this.#host as XbootHost, false);
-      return;
-    }
-    if (mem === 0x45) {
-      const out: number[] = [];
-      for (let i = 0; i < size; i++) out.push(this.eeprom[(this.#address + i) % XB_EEPROM_BYTES] as number);
-      this.#address += size;
-      this.#send(out);
-      return;
-    }
-    if (mem === 0x46 || mem === 0x55 || mem === 0x50) {
-      const start = this.#address << 1;
-      const out: number[] = [];
-      for (let i = 0; i < size; i++) out.push(mem === 0x46 ? (this.flash[start + i] ?? 0xff) : 0xff);
-      this.#address = (start + size) >> 1;
-      this.#send(out);
-      return;
-    }
-    // A bad memory type sends nothing at all (src/xboot.c:1236-1240).
   }
 
   #leaveAfterSend(): void {

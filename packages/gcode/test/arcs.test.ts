@@ -58,23 +58,7 @@ describe('arcs', () => {
   it('the exact box contains every tessellated point and touches the arc', () => {
     fc.assert(
       fc.property(arcArb, (arc) => {
-        const box = arcBox(arc);
-        const pts = tessellateArc(arc, arcSegments(arc, 0.01));
-        // One assertion per property run (per-point expect() calls made this test slow enough to time out cold).
-        const outside = pts.filter(
-          ([p0, p1]) => p0 < box.min[0] - 1e-9 || p0 > box.max[0] + 1e-9 || p1 < box.min[1] - 1e-9 || p1 > box.max[1] + 1e-9,
-        );
-        expect(outside).toEqual([]);
-        // Tight on all four sides: the box is no larger than the tessellation (start point included) by more than the chord tolerance.
-        let [x0, x1, y0, y1] = [0, 0, 0, 0];
-        for (const [p0, p1] of pts) {
-          x0 = Math.min(x0, p0);
-          x1 = Math.max(x1, p0);
-          y0 = Math.min(y0, p1);
-          y1 = Math.max(y1, p1);
-        }
-        const slack = [x0 - box.min[0], box.max[0] - x1, y0 - box.min[1], box.max[1] - y1];
-        expect(slack.every((d) => d <= 0.01 + 1e-9)).toBe(true);
+        checkArcBounds(arc);
       }),
       { numRuns: 500 },
     );
@@ -94,12 +78,40 @@ describe('arcs', () => {
         const base = analyse(text, TINYG_EN).analysis;
         const moved = analyse(text, TINYG_EN, { start: start({ X: x, Y: y, Z: z }) }).analysis;
         expect(moved.blocked).toBe(false);
-        [x, y, z].forEach((d, k) => {
+        for (const [k, d] of [x, y, z].entries()) {
           expect(moved.bounds!.min[k]).toBeCloseTo(base.bounds!.min[k]! + d, 9);
           expect(moved.bounds!.max[k]).toBeCloseTo(base.bounds!.max[k]! + d, 9);
-        });
+        }
       }),
       { numRuns: 50 },
     );
   });
 });
+
+it('keeps the bounds of a translated semicircle with a linear Z move', () => {
+  const moved = analyse('G21 G91 G17\nG2 X10 Y0 I5 J0 Z-2 F500', TINYG_EN,
+    { start: start({ X: -2, Y: 3, Z: 7 }) }).analysis;
+  expect(moved.blocked).toBe(false);
+  expect(moved.bounds?.min).toEqual([-2, expect.closeTo(3, 8), 5]);
+  expect(moved.bounds?.max).toEqual([8, 8, 7]);
+});
+
+function checkArcBounds(arc: ArcModel): void {
+  const box = arcBox(arc);
+  const pts = tessellateArc(arc, arcSegments(arc, 0.01));
+  // One assertion per property run (per-point expect() calls made this test slow enough to time out cold).
+  const outside = pts.filter(
+    ([p0, p1]) => p0 < box.min[0] - 1e-9 || p0 > box.max[0] + 1e-9 || p1 < box.min[1] - 1e-9 || p1 > box.max[1] + 1e-9,
+  );
+  expect(outside).toEqual([]);
+  // Tight on all four sides: the box is no larger than the tessellation (start point included) by more than the chord tolerance.
+  let [x0, x1, y0, y1] = [0, 0, 0, 0];
+  for (const [p0, p1] of pts) {
+    x0 = Math.min(x0, p0);
+    x1 = Math.max(x1, p0);
+    y0 = Math.min(y0, p1);
+    y1 = Math.max(y1, p1);
+  }
+  const slack = [x0 - box.min[0], box.max[0] - x1, y0 - box.min[1], box.max[1] - y1];
+  expect(slack.every((d) => d <= 0.01 + 1e-9)).toBe(true);
+}

@@ -110,6 +110,24 @@ export function driverRating(board: WiringBoard): (typeof DRIVER_RATINGS)[number
 
 const LOGIC_ASSUMED = 'no logic-level rating in the board data: treated as a 3.3 V input that is not 5 V tolerant';
 
+function pinRole(p: WiringConnectorPin): BoardPinRole {
+  if (p.signal?.startsWith('in.') === true) return 'input';
+  if (p.signal?.startsWith('out.') === true) return 'output';
+  if (p.net === 'GND') return 'ground';
+  if (p.net === '3V3') return 'logic-supply';
+  if (p.net === 'VMOT') return 'motor-supply';
+  return 'other';
+}
+
+function usesLogicLevel(role: BoardPinRole): boolean {
+  return role === 'input' || role === 'output' || role === 'logic-supply';
+}
+
+function pinVoltage(board: WiringBoard, role: BoardPinRole): number {
+  if (role === 'motor-supply') return boardElectrical(board).supply?.max ?? 0;
+  return usesLogicLevel(role) ? 3.3 : 0;
+}
+
 /** Every connector pin of the board with its role and level. */
 export function boardPins(board: WiringBoard): readonly BoardPinInfo[] {
   const logic = board.ratings?.find((r) => r.id === 'logicLevel');
@@ -118,19 +136,8 @@ export function boardPins(board: WiringBoard): readonly BoardPinInfo[] {
   const out: BoardPinInfo[] = [];
   for (const c of board.connectors ?? []) {
     for (const p of c.pins) {
-      const role: BoardPinRole =
-        p.signal?.startsWith('in.') === true
-          ? 'input'
-          : p.signal?.startsWith('out.') === true
-            ? 'output'
-            : p.net === 'GND'
-              ? 'ground'
-              : p.net === '3V3'
-                ? 'logic-supply'
-                : p.net === 'VMOT'
-                  ? 'motor-supply'
-                  : 'other';
-      const signalPin = role === 'input' || role === 'output' || role === 'logic-supply';
+      const role = pinRole(p);
+      const signalPin = usesLogicLevel(role);
       out.push({
         ref: `${c.id}.${p.n}`,
         connector: c.id,
@@ -139,7 +146,7 @@ export function boardPins(board: WiringBoard): readonly BoardPinInfo[] {
         role,
         ...(p.signal === undefined ? {} : { signal: p.signal }),
         ...(p.net === undefined ? {} : { net: p.net }),
-        maxV: role === 'motor-supply' ? (boardElectrical(board).supply?.max ?? 0) : signalPin ? 3.3 : 0,
+        maxV: pinVoltage(board, role),
         tolerant5v: false,
         src: signalPin ? levelSrc : c.src,
         verified: signalPin ? levelVerified : c.verified,

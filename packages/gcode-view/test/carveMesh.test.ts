@@ -129,3 +129,20 @@ describe('the path over a carved stock', () => {
   });
 });
 
+
+it('drops pending rectangles on replacement and releases each surface once', () => {
+  const { gl, calls } = fakeGl();
+  const layer = createCarveLayer(gl);
+  layer.set(surface());
+  layer.update({ x: 1, y: 1, w: 4, h: 2 });
+  layer.set(surface({ ...SPEC, x0: -8, y0: 3 }));
+  expect(layer.footprint).toEqual([-8, 3, 12, 13]);
+  layer.draw(MVP, [0, 0, 0]);
+  expect(calls.get('texSubImage2D')).toBe(1);
+  layer.dispose();
+  expect(layer.active).toBe(false);
+  expect(layer.footprint).toBeNull();
+  expect(calls.get('deleteTexture')).toBe(2);
+  expect(calls.get('deleteBuffer')).toBe(2);
+  expect(calls.get('deleteVertexArray')).toBe(3);
+});

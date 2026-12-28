@@ -50,7 +50,7 @@ function moveLengths(t: ProgramTape): MoveLengths {
   return { moves: sorted.length, under01, median: at(0.5), quarter: at(0.25) };
 }
 
-export function analyzeProgram(t: ProgramTape, options: ReportOptions = {}): ProgramReport {
+function motionTotals(t: ProgramTape) {
   let feedMm = 0;
   let rapidMm = 0;
   let arcs = 0;
@@ -88,6 +88,11 @@ export function analyzeProgram(t: ProgramTape, options: ReportOptions = {}): Pro
       else known += s;
     }
   }
+  return { feedMm, rapidMm, arcs, known, untimed, rotaryFeed, rotaryRapid, unmodelled, uncertainFrom, dwell, dwells, rapids, stops, changes };
+}
+
+export function analyzeProgram(t: ProgramTape, options: ReportOptions = {}): ProgramReport {
+  const { feedMm, rapidMm, arcs, known, untimed, rotaryFeed, rotaryRapid, unmodelled, uncertainFrom, dwell, dwells, rapids, stops, changes } = motionTotals(t);
   const reasons: string[] = [];
   const rotary = rotaryFeed + rotaryRapid;
   if (untimed > rotaryFeed) reasons.push(`${plural(untimed - rotaryFeed, 'feed move has', 'feed moves have')} no feed rate.`);
@@ -97,7 +102,7 @@ export function analyzeProgram(t: ProgramTape, options: ReportOptions = {}): Pro
   const threshold = options.denseLinesPerSecond ?? DENSE_LINES_PER_SECOND;
   const main = mainFeed(t);
   const slowLimit = main === null ? 0 : main * SLOW_SHARE;
-  const slow: Region[] = main === null ? [] : runsOf(t, 'slow', (e) => (t.feed[e] as number) < slowLimit, SLOW_RULES, 1, Math.max(SLOW_MIN_SECONDS, known * SLOW_MIN_SHARE));
+  const slow: Region[] = main === null ? [] : runsOf(t, { ...SLOW_RULES, kind: 'slow', minLines: 1, minSeconds: Math.max(SLOW_MIN_SECONDS, known * SLOW_MIN_SHARE) }, (e) => (t.feed[e] as number) < slowLimit);
   return {
     lines: t.count === 0 ? 0 : (t.sent[t.count - 1] as number) + 1,
     coverage: { events: t.count, supported: t.count - unmodelled - rotary, reasons },

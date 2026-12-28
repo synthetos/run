@@ -70,12 +70,7 @@ function pageScript(binding: string): void {
   document.addEventListener('securitypolicyviolation', (e) => {
     void report({ type: 'csp', directive: e.effectiveDirective, blocked: e.blockedURI, sample: e.sample, document: document.URL });
   });
-  const scan = (): void => {
-    const refs: { tag: string; attr: string; value: string; baseURI: string }[] = [];
-    const add = (el: Element, attr: string): void => {
-      const value = el.getAttribute(attr);
-      if (value !== null) refs.push({ tag: el.localName.toLowerCase(), attr, value, baseURI: document.baseURI });
-    };
+  const scanResources = (add: (el: Element, attr: string) => void): void => {
     for (const el of document.querySelectorAll('[src]')) add(el, 'src');
     for (const el of document.querySelectorAll('[srcset]')) add(el, 'srcset');
     for (const el of document.querySelectorAll('link[imagesrcset]')) add(el, 'imagesrcset');
@@ -85,6 +80,14 @@ function pageScript(binding: string): void {
     for (const el of document.querySelectorAll('form[action]')) add(el, 'action');
     for (const el of document.querySelectorAll('[formaction]')) add(el, 'formaction');
     for (const el of document.querySelectorAll('[background]')) add(el, 'background');
+  };
+  const scan = (): void => {
+    const refs: { tag: string; attr: string; value: string; baseURI: string }[] = [];
+    const add = (el: Element, attr: string): void => {
+      const value = el.getAttribute(attr);
+      if (value !== null) refs.push({ tag: el.localName.toLowerCase(), attr, value, baseURI: document.baseURI });
+    };
+    scanResources(add);
     for (const el of document.querySelectorAll('meta[http-equiv]')) {
       if ((el.getAttribute('http-equiv') ?? '').toLowerCase() === 'refresh') add(el, 'content');
     }
@@ -151,7 +154,7 @@ export function guardRequestContext(context: APIRequestContext, origin: string):
       url = requested;
     }
     if (classifyUrl(url, origin) !== 'same-origin') refuse({ kind: 'request', url, detail: 'API request' });
-    let currentMethod = (method ?? options.method ?? (typeof target === 'string' ? 'GET' : target.method())).toUpperCase();
+    let currentMethod = initialMethod(target, options, method);
     const limit = Math.min(options.maxRedirects ?? MAX_REDIRECT_HOPS, MAX_REDIRECT_HOPS);
     let current: RequestOptions = { ...options };
     for (let hop = 0; ; hop++) {
@@ -180,21 +183,13 @@ export function guardRequestContext(context: APIRequestContext, origin: string):
   });
 }
 
+function initialMethod(target: string | Request, options: RequestOptions, method?: string): string {
+  return (method ?? options.method ?? (typeof target === 'string' ? 'GET' : target.method())).toUpperCase();
+}
+
 type RequestOptions = NonNullable<Parameters<APIRequestContext['fetch']>[1]>;
 
-/** Installs the guard on a context. Call before the context's first navigation. */
-export async function installOriginGuard(context: BrowserContext, origin: string): Promise<OriginGuard> {
-  const findings: GuardFinding[] = [];
-  const violations: ReportedViolation[] = [];
-  const seen = new Set<string>();
-  const add = (finding: GuardFinding): void => {
-    const key = `${finding.kind} ${finding.url} ${finding.detail}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    findings.push(finding);
-  };
-  const external = (url: string): boolean => classifyUrl(url, origin) === 'external';
-
+async function guardNetwork(context: BrowserContext, external: (url: string) => boolean, add: (finding: GuardFinding) => void): Promise<void> {
   // Record every request the context makes, whoever routes it (a page-level
   // route in a spec still raises this event).
   context.on('request', (r: Request) => {
@@ -253,7 +248,22 @@ export async function installOriginGuard(context: BrowserContext, origin: string
   };
   context.pages().forEach(watchPage);
   context.on('page', watchPage);
+}
 
+/** Installs the guard on a context. Call before the context's first navigation. */
+export async function installOriginGuard(context: BrowserContext, origin: string): Promise<OriginGuard> {
+  const findings: GuardFinding[] = [];
+  const violations: ReportedViolation[] = [];
+  const seen = new Set<string>();
+  const add = (finding: GuardFinding): void => {
+    const key = `${finding.kind} ${finding.url} ${finding.detail}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    findings.push(finding);
+  };
+  const external = (url: string): boolean => classifyUrl(url, origin) === 'external';
+
+  await guardNetwork(context, external, add);
   await context.exposeBinding(BINDING, (_source, report: Report) => {
     if (report.type === 'csp') {
       violations.push({ directive: report.directive, blocked: report.blocked, sample: report.sample, document: report.document });

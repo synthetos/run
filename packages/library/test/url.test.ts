@@ -98,6 +98,9 @@ describe('checkExternalUrl refuses everything else, and says why', () => {
     }
   });
 
+});
+
+describe('URL limits and generated inputs', () => {
   it('enforces the length limit', () => {
     const base = 'https://example.com/';
     const atLimit = base + 'a'.repeat(URL_MAX_LENGTH - base.length);
@@ -152,4 +155,12 @@ describe('safeExternalLink', () => {
       expect(safeExternalLink(bad)).toBeNull();
     }
   });
+});
+
+it.each([
+  ['https://bad@local:0', 'credentials', 'Links may not contain a user name or password.'],
+  ['http://local:0', 'host', 'The host must be a full domain name.'],
+  ['http://host.example:0?q=@', 'port', 'The port must be a number from 1 to 65535.'],
+])('preserves the first problem in %s', (input, problem, message) => {
+  expect(checkExternalUrl(input)).toEqual({ ok: false, problem, message });
 });

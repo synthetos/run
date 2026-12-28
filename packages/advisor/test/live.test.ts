@@ -111,3 +111,13 @@ describe('LiveChiploadWindow', () => {
     expect(w.size).toBe(LIVE_MAX_SAMPLES);
   });
 });
+
+it.each([
+  [149, 'insufficient', 5, 0],
+  [150, 'ok', 0, 0],
+  [1530, 'ok', 0, 0],
+  [1531, 'insufficient', 0, 5],
+] as const)('classifies %i mm/min at the ramp and rapid boundaries for F1500', (vel, status, ramp, rapid) => {
+  const result = estimateLiveChipload(reports(5, { vel }), OPTIONS);
+  expect(result).toMatchObject({ status, excluded: { ramp, rapid } });
+});

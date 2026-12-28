@@ -87,6 +87,9 @@ describe('readTool', () => {
     expectIssue(readTool([]), '');
   });
 
+});
+
+describe('tool geometry and metadata', () => {
   it('checks per-type geometry for every tool type', () => {
     const base = { diameter: 6, shank: 6, flutes: 2, fluteLength: 20, overallLength: 50 };
     const values = { cornerRadius: 1, vAngle: 60, tipWidth: 0.2, pointAngle: 118 } as const;
@@ -285,4 +288,16 @@ it('validates partial sourced cutting rows and optional chipload ranges', () => 
   expect(readTool({ ...base, cuttingData: [row] }).ok).toBe(true);
   for (const patch of [{ fzMax: 0.01 }, { fzMax: 0 }, { fzMax: 11 }, { sourceUrl: 'javascript:bad' }, { sourcePage: 0 }]) expect(readTool({ ...base, cuttingData: [{ ...row, ...patch }] }).ok).toBe(false);
   expect(readTool({ ...base, cuttingData: [{ ...row, fzMax: row.fz }] }).ok).toBe(true);
+});
+
+it('reports tool dimensions before the purchase and datasheet fields', () => {
+  const geometry = { ...tool().geometry, fluteLength: 80, overallLength: 40, stickout: 60 };
+  const purchase = [{ ...tool().purchase[0], url: 'broken' }];
+  expect(issuesOf(readTool(tool({ geometry, purchase, datasheetUrl: 'invalid' }))).map(issue => issue.path))
+    .toEqual(['/geometry/fluteLength', '/geometry/stickout', '/purchase/0/url', '/datasheetUrl']);
+});
+
+it('accepts a stepover equal to the cutter diameter', () => {
+  const t = tool();
+  expect(readTool({ ...t, cuttingData: [{ ...t.cuttingData[0], ae: t.geometry.diameter }] }).ok).toBe(true);
 });

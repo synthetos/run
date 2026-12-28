@@ -162,3 +162,13 @@ describe('envelope checks (§5.2.4)', () => {
     expect(checkSpindleRange(5000, 6000, 24_000, undefined)).toMatchObject({ status: 'warn', reason: { code: 'under-spindle-min' } });
   });
 });
+
+it.each([
+  [500, 'ok', 'power-ok'],
+  [950, 'warn', 'near-power'],
+  [1050, 'fail', 'over-power'],
+] as const)('preserves structured spindle power evidence at F%i', (vf, status, code) => {
+  const result = checkPower({ ap: 3, ae: 5, vf, kc: 1000, powerKw: 0.25 });
+  expect(result).toMatchObject({ kind: 'spindle-power', status, reason: { code, values: { kw: vf / 4000, ratedKw: 0.25 } } });
+  expect(Object.isFrozen(result.reason.values)).toBe(true);
+});

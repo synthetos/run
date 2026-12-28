@@ -58,6 +58,9 @@ describe('levels', () => {
     expect(both.levels.conservative.limitedBy).toEqual(['spindle-min', 'axis-max']);
   });
 
+});
+
+describe('cutting data and operation-specific levels', () => {
   it('uses manufacturer cutting data over the generic range, then Synthetos data; user and AI entries are not targets', () => {
     const entry = { materialRef: { id: 'mine.al', version: 1 }, vc: 150, fz: 0.02, ap: 1, ae: 1, coolant: 'air', note: 'catalogue p. 12' };
     const t = tool({ cuttingData: [{ ...entry, source: 'user', vc: 999 }, { ...entry, source: 'synthetos', vc: 120 }, { ...entry, source: 'manufacturer' }] });
@@ -258,4 +261,23 @@ describe('refusals', () => {
       }
     }
   });
+});
+
+it.each([
+  ['pocket', { xy: 90, z: 150 }, 90, ['axis-max', 'spindle-min']],
+  ['drill', { xy: 90, z: 150 }, 150, ['axis-max', 'spindle-min']],
+  ['pocket', { xy: 400, z: 90 }, 400, ['axis-max']],
+] as const)('uses the correct feed ceiling for %s with %j', (kind, maxFeed, feed, limits) => {
+  const p = planned(context({ machine: machine({ maxFeed }), operation: { kind, ap: 1, ae: 1.2, programmed: { feed: 420, rpm: 12000 } } }));
+  expect(p.levels.balanced.feed).toBe(feed);
+  expect(p.levels.balanced.limitedBy).toEqual(limits);
+  expect(p.comparison?.verdict).toBe('too-aggressive');
+  expect(p.provenance.sources).toEqual(['Test handbook, 1st ed., table 1']);
+});
+
+it('reports the machine problem before the invalid cut and accepts the exact spindle minimum', () => {
+  const { machine: m, operation } = context();
+  const bad = context({ machine: { ...m, spindle: { ...m.spindle, powerKw: 0 } }, operation: { ...operation, ap: 0 } });
+  expect(planOperation(bad)).toMatchObject({ ok: false, message: 'The spindle needs a speed range (minimum at or below maximum) and a rated power.' });
+  expect(planOperation(context({ toolMaxRpm: m.spindle.minRpm })).ok).toBe(true);
 });

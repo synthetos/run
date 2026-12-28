@@ -243,6 +243,9 @@ describe('GuardedEngine: whatever an engine returns is refused or bounded', () =
     expect(asked).toBe(1);
   });
 
+});
+
+describe('GuardedEngine: invalid responses and identity', () => {
   it('refuses a result that is not a list, a throwing engine, and more than the item limit', async () => {
     expect((await new GuardedEngine(scripted('ai', { plan: { rpm: 1 } })).plan(context())).refused).toEqual([{ index: -1, reason: 'The engine did not return a list.' }]);
     const broken = new GuardedEngine(throwing());
@@ -269,6 +272,9 @@ describe('GuardedEngine: whatever an engine returns is refused or bounded', () =
     expect((await honestRules.plan(context())).recommendations[0]).toMatchObject({ preview: false, placeholder: false, engine: 'my-rules' });
   });
 
+});
+
+describe('GuardedEngine: live decisions and review', () => {
   it('live suggestions go through the envelope: raise feed, raise spindle, NaN, Infinity and negatives never get out', async () => {
     const coach: unknown[] = [
       { scale: 1.5, reason: 'go faster', preview: false, engine: 'x' },
@@ -337,4 +343,27 @@ describe('GuardedEngine: whatever an engine returns is refused or bounded', () =
     expect(plan.recommendations.map(({ clampedBy: _c, ...r }) => r)).toEqual(direct);
     expect(plan.recommendations.every((r) => r.clampedBy.length === 0)).toBe(true);
   });
+});
+
+it.each([
+  [new RulesEngine(), 3, false],
+  [new MockAiEngine(), 1, true],
+] as const)('preserves engine provenance through guarded plans for %j', async (engine, count, preview) => {
+  const result = await new GuardedEngine(engine).plan(context({ toolMaxRpm: 15000 }));
+  expect(result.recommendations).toHaveLength(count);
+  for (const rec of result.recommendations) {
+    expect(rec.rpm).toBeLessThanOrEqual(15000);
+    expect(rec).toMatchObject({ engine: engine.id, preview, placeholder: preview });
+  }
+});
+
+it('accepts the exact chipload floor and 90 percent feed, and names the tool limit first', async () => {
+  const { checkSpindleRange } = await import('../src/index.ts');
+  const rules = new RulesEngine();
+  const s = summary(1110);
+  expect(await rules.coach({ ...s, floorChipload: s.estimate.fzLive! })).toEqual([]);
+  const programmed = { feed: 1000, rpm: 18000 };
+  const r = await rules.review({ operations: [{ id: 'a', kind: 'pocket', programmed, achievedFeed: 900, seconds: 60 }] });
+  expect(r.findings[0]?.level).toBe('info');
+  expect(checkSpindleRange(24001, 6000, 24000, 18000).reason.code).toBe('over-tool-max');
 });

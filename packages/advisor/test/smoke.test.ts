@@ -6,6 +6,11 @@ import * as mod from '../src/index.ts';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 
+function sourceFiles(): string[] {
+  // Top-level modules, the analysis/ folder (only its own modules) and planner/ (its own and the tape's types).
+  return [...readdirSync(SRC).filter((f) => f.endsWith('.ts')), ...['analysis', 'planner'].flatMap((d) => readdirSync(`${SRC}${d}`).map((f) => `${d}/${f}`))];
+}
+
 describe('@synthetos/advisor', () => {
   it('exports VERSION equal to the package.json version', () => {
     expect(mod.VERSION).toBe(pkg.version);
@@ -26,9 +31,7 @@ describe('@synthetos/advisor', () => {
   });
 
   it('imports only its own modules, library and the JSON Schema validator (no network, no machine, no clock)', () => {
-    // Top-level modules, the analysis/ folder (only its own modules) and planner/ (its own and the tape's types).
-    const files = [...readdirSync(SRC).filter((f) => f.endsWith('.ts')), ...['analysis', 'planner'].flatMap((d) => readdirSync(`${SRC}${d}`).map((f) => `${d}/${f}`))];
-    for (const file of files) {
+    for (const file of sourceFiles()) {
       const text = readFileSync(SRC + file, 'utf8');
       for (const m of text.matchAll(/\bfrom\s+'([^']+)'|\bimport\s*\(\s*'([^']+)'/g)) {
         const spec = m[1] ?? m[2] ?? '';
@@ -38,4 +41,14 @@ describe('@synthetos/advisor', () => {
       expect(text, file).not.toMatch(/\bDate\.now\b|\bMath\.random\b|\bperformance\.now\b|\bsetTimeout\b|\bsetInterval\b/);
     }
   });
+});
+
+it.each([
+  ['analysis/report.ts', './density.ts'],
+  ['planner/simulate.ts', '../analysis/types.ts'],
+  ['engine.ts', '@synthetos/schema/json-schema'],
+])('checks the real dependency from %s to %s', (file, dependency) => {
+  const text = readFileSync(SRC + file, 'utf8');
+  const imports = Array.from(text.matchAll(/\bfrom\s+'([^']+)'/g), m => m[1]);
+  expect(imports).toContain(dependency);
 });

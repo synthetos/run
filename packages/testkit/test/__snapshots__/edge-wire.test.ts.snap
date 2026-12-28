@@ -1,0 +1,330 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`edge-next wire replies and state for identity and status 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "{"fb":null,"fv":null,"hv":null,"tid":77}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"fb":450.01,"fv":0.970,"hv":8},"tid":77,"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"sr":null}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"sr":{"line":0,"posx":0.000,"posy":0.000,"posz":0.000,"posa":0.000,"feed":0.00,"vel":0.00,"unit":1,"coor":1,"dist":0,"admo":1,"frmo":1,"momo":4,"stat":1}},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"rt":null}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"rt":{"hb":0,"qt":"","up":0}},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+]
+`;
+
+exports[`edge-next wire replies and state for offsets and center arcs 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "G0 X1",
+    "plannerAvailable": 32,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+      "{"sr":{"posx":1.000,"momo":0,"stat":3}}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "G3 X0 Y1 I-1 J0 F600",
+    "plannerAvailable": 32,
+    "position": "0, 1, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+      "{"sr":{"posx":0.000,"posy":1.000,"feed":600.00,"momo":3}}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "G92 X2",
+    "plannerAvailable": 32,
+    "position": "0, 1, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+      "{"sr":{"posx":2.000}}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "{"posx":null,"mpoy":null}",
+    "plannerAvailable": 32,
+    "position": "0, 1, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"posx":2.000,"mpoy":1.000},"f":[3,0,10]}",
+    ],
+    "stat": 3,
+  },
+]
+`;
+
+exports[`edge-next wire replies and state for realtime hold and flush 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "G1 X30 F600",
+    "plannerAvailable": 31,
+    "position": "3.9795833333333337, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+      "{"sr":{"posx":2.000,"feed":600.00,"vel":600.00,"momo":1,"stat":5}}",
+    ],
+    "stat": 5,
+  },
+  {
+    "hold": 6,
+    "line": "!",
+    "plannerAvailable": 31,
+    "position": "4.5, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"sr":{"posx":4.380,"vel":294.00,"stat":6}}",
+      "{"sr":{"posx":4.500,"vel":0.00}}",
+    ],
+    "stat": 6,
+  },
+  {
+    "hold": 0,
+    "line": "%",
+    "plannerAvailable": 32,
+    "position": "4.5, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"sr":{"stat":3}}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "~",
+    "plannerAvailable": 32,
+    "position": "4.5, 0, 0, 0, 0, 0",
+    "replies": [],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "{"qr":null}",
+    "plannerAvailable": 32,
+    "position": "4.5, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"qr":32},"f":[3,0,10]}",
+    ],
+    "stat": 3,
+  },
+]
+`;
+
+exports[`edge-next wire replies and state for runtime and report configuration 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "{"rt":{"hb":-1}}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,110,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"rt":{"hb":2}}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"rt":{"hb":2}},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"sr":{"posx":true,"stat":true}}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"sr":{"posx":0.000,"stat":1}},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"sr":null}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"sr":{"posx":0.000,"stat":1}},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+]
+`;
+
+exports[`edge-next wire replies and state for setting gates and alarm 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "{"xam":7}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"xam":7},"f":[3,109,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"si":10}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"si":100},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"alrm":null}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,100,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"xvm":400}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"xvm":400},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"clr":null}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"clr":null},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+]
+`;
+
+exports[`edge-next wire replies and state for tool and coolant 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "T3 M6",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "S1200 M3 M8",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "{"tool":null,"spe":null,"cof":null}",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"tool":3,"spe":1,"cof":1},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+  {
+    "hold": 0,
+    "line": "M5 M9",
+    "plannerAvailable": 32,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+    ],
+    "stat": 1,
+  },
+]
+`;
+
+exports[`edge-next wire replies and state for units, modal conflict and queue drain 1`] = `
+[
+  {
+    "hold": 0,
+    "line": "G21 G90 G1 X1 F600",
+    "plannerAvailable": 32,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,0,10]}",
+      "{"sr":{"posx":1.000,"feed":600.00,"momo":1,"stat":3}}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "G90 G91",
+    "plannerAvailable": 32,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[3,133,10]}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "M400",
+    "plannerAvailable": 32,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"gc":"M400"},"f":[3,0,11]}",
+    ],
+    "stat": 3,
+  },
+  {
+    "hold": 0,
+    "line": "{"posx":null,"feed":null}",
+    "plannerAvailable": 32,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"posx":1.000,"feed":600.00},"f":[3,0,10]}",
+    ],
+    "stat": 3,
+  },
+]
+`;

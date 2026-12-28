@@ -1,0 +1,376 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`440.21 wire replies and outputs for axis and motor controls 1`] = `
+[
+  {
+    "command": "{"xam":7}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,109,10,6235]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+  {
+    "command": "{"md":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"md":null},"f":[1,0,12,8699]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+  {
+    "command": "{"me":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"me":null},"f":[1,0,12,3588]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+  {
+    "command": "{"xvm":600}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"xvm":600},"f":[1,0,12,925]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+]
+`;
+
+exports[`440.21 wire replies and outputs for center-format arc 1`] = `
+[
+  {
+    "command": "G0 X1",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,6,4399]}",
+      "{"sr":{"vel":800.00,"stat":5}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "G3 X0 Y1 I-1 J0 F600",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 1, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,21,101]}",
+      "{"sr":{"posx":0.887,"posy":0.462,"feed":600.00,"vel":600.00}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "{"mpoy":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 1, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"mpoy":1.000},"f":[1,0,14,6484]}",
+      "{"sr":{"posx":0.000,"posy":1.000,"vel":0.00,"stat":3}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+]
+`;
+
+exports[`440.21 wire replies and outputs for coordinates and modes 1`] = `
+[
+  {
+    "command": "G21 G90 G1 X1 F600",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,19,78]}",
+      "{"sr":{"feed":600.00,"vel":600.00,"stat":5}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "G91 X1",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "2, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,7,4400]}",
+      "{"sr":{"posx":1.510,"dist":1}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "G59.1",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "2, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,6,4399]}",
+      "{"sr":{"posx":2.000,"vel":0.00,"coor":6,"stat":3}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "{"posx":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "2, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"posx":2.000},"f":[1,0,14,3078]}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+]
+`;
+
+exports[`440.21 wire replies and outputs for hold, flush and resume 1`] = `
+[
+  {
+    "command": "G1 X30 F600",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "4.479583333333333, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,12,71]}",
+      "{"sr":{"feed":600.00,"vel":600.00,"stat":5}}",
+    ],
+    "spindle": "off",
+    "stat": 5,
+  },
+  {
+    "command": "!",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 4,
+    "position": "5, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"sr":{"posx":4.875,"vel":300.00,"stat":6}}",
+    ],
+    "spindle": "off",
+    "stat": 6,
+  },
+  {
+    "command": "%",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "5, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"rx":254}",
+      "{"sr":{"posx":5.000,"vel":0.00,"stat":3}}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "~",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "5, 0, 0, 0, 0, 0",
+    "replies": [],
+    "spindle": "off",
+    "stat": 3,
+  },
+  {
+    "command": "{"qr":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "5, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"qr":32},"f":[1,0,12,9619]}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+]
+`;
+
+exports[`440.21 wire replies and outputs for identification 1`] = `
+[
+  {
+    "command": "{"fb":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"fb":440.21},"f":[1,0,12,2459]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+  {
+    "command": "{"hv":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"hv":8},"f":[1,0,12,4099]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+  {
+    "command": "{"sr":null}",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{"sr":{"posx":0.000,"posy":0.000,"posz":0.000,"posa":0.000,"feed":0.00,"vel":0.00,"unit":1,"coor":1,"dist":0,"frmo":1,"stat":1}},"f":[1,0,12,1192]}",
+    ],
+    "spindle": "off",
+    "stat": 1,
+  },
+]
+`;
+
+exports[`440.21 wire replies and outputs for spindle, coolant and stop 1`] = `
+[
+  {
+    "command": "M3.1 M8",
+    "coolant": {
+      "flood": true,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "0, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,8,4401]}",
+    ],
+    "spindle": "cw",
+    "stat": 1,
+  },
+  {
+    "command": "G1 X1 F600",
+    "coolant": {
+      "flood": true,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,11,70]}",
+      "{"sr":{"feed":600.00,"vel":600.00,"stat":5}}",
+    ],
+    "spindle": "cw",
+    "stat": 3,
+  },
+  {
+    "command": "M0",
+    "coolant": {
+      "flood": true,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "1, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,3,4396]}",
+      "{"sr":{"posx":1.000,"vel":0.00,"stat":3}}",
+    ],
+    "spindle": "cw",
+    "stat": 3,
+  },
+  {
+    "command": "X2",
+    "coolant": {
+      "flood": true,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "2, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,3,4396]}",
+      "{"sr":{"posx":2.000}}",
+    ],
+    "spindle": "cw",
+    "stat": 3,
+  },
+  {
+    "command": "M5 M9",
+    "coolant": {
+      "flood": false,
+      "mist": false,
+    },
+    "hold": 0,
+    "position": "2, 0, 0, 0, 0, 0",
+    "replies": [
+      "{"r":{},"f":[1,0,6,4399]}",
+    ],
+    "spindle": "off",
+    "stat": 3,
+  },
+]
+`;

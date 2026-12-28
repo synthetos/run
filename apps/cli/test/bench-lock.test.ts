@@ -124,6 +124,9 @@ describe.skipIf(PYTHON === undefined)('P1-08 bench runner and the EN-HIL board l
     expect(lockIsFree(s.port)).toBe(true);
   });
 
+});
+
+describe.skipIf(PYTHON === undefined)('bench contention and cleanup', () => {
   it('refuses at once when the lock is held: busy, with the holder, and tinyg_hil is never run', async () => {
     const s = setup();
     await holdLock(s.port);
@@ -190,4 +193,15 @@ describe.skipIf(PYTHON === undefined)('P1-08 bench runner and the EN-HIL board l
     expect(await acquireHilLock({ ...s.options, python: ['/nonexistent/python'] })).toMatchObject({ ok: false, code: 'error' });
     expect(await acquireHilLock({ ...s.options, python: [] })).toEqual({ ok: false, code: 'error', message: 'no Python command' });
   });
+});
+
+it.skipIf(PYTHON === undefined)('releasing the lock without a restore lets the next session take a snapshot', async () => {
+  const s = setup();
+  for (let n = 0; n < 2; n++) {
+    const out = await acquireHilLock({ ...s.options, snapshotDir: join(s.dir, 'snapshot-' + n) });
+    if (!out.ok) throw new Error(out.message);
+    await out.lock.release();
+    expect(lockIsFree(s.port)).toBe(true);
+  }
+  expect(s.readCalls().map(line => line.split(' ')[0])).toEqual(['snapshot', 'snapshot']);
 });

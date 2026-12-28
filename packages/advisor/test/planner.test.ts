@@ -35,6 +35,20 @@ function byLine<T>(blocks: readonly T[], n: (b: T) => number): Map<number, T[]> 
   return out;
 }
 
+function matchingExits(a: readonly ResultBlock[], b: readonly PlannedBlock[]): number {
+  let agree = 0;
+  const counts = new Map<string, number>();
+  for (const x of a) counts.set(x.exit_limit ?? '', (counts.get(x.exit_limit ?? '') ?? 0) + 1);
+  for (const y of b) {
+    const left = counts.get(y.exitLimit ?? '') ?? 0;
+    if (left > 0) {
+      agree++;
+      counts.set(y.exitLimit ?? '', left - 1);
+    }
+  }
+  return agree;
+}
+
 function compare(file: ResultFile, profileName: string, text: string, profile: PlannerProfile): Row {
   const truth = file.host.duration_s;
   const plan = planFixture(text, profile);
@@ -48,15 +62,7 @@ function compare(file: ResultFile, profileName: string, text: string, profile: P
   for (const n of new Set([...t.keys(), ...m.keys()])) {
     const a = t.get(n) ?? [];
     const b = m.get(n) ?? [];
-    const counts = new Map<string, number>();
-    for (const x of a) counts.set(x.exit_limit ?? '', (counts.get(x.exit_limit ?? '') ?? 0) + 1);
-    for (const y of b) {
-      const left = counts.get(y.exitLimit ?? '') ?? 0;
-      if (left > 0) {
-        agree++;
-        counts.set(y.exitLimit ?? '', left - 1);
-      }
-    }
+    agree += matchingExits(a, b);
     total += Math.max(a.length, b.length);
     const sum = (xs: readonly number[]): number => xs.reduce((p, v) => p + v, 0);
     split += Math.abs(sum(a.map((x) => x.head_s ?? 0)) - sum(b.map((y) => y.headS))) + Math.abs(sum(a.map((x) => x.body_s ?? 0)) - sum(b.map((y) => y.bodyS))) + Math.abs(sum(a.map((x) => x.tail_s ?? 0)) - sum(b.map((y) => y.tailS)));
@@ -112,4 +118,13 @@ describe('the planner model against TinyG 450.02', () => {
     if (out !== undefined) writeFileSync(out, `${table([row])}\n`);
     expect(Math.abs(row.errorPct ?? 100)).toBeLessThan(2);
   });
+});
+
+it.each(['01_long_straight_x.nc', '02_long_straight_z.nc'])('matches each straight move exit against the bench profile for %s', (name) => {
+  const results = JSON.parse(readFileSync(`${DIR}results/450.02-bench1.json`, 'utf8')) as Results;
+  const file = results.files.find(f => f.name === name)!;
+  const row = compare(file, results.profile.name, readFileSync(`${DIR}nc/${name}`, 'utf8'), profileOf(results.profile));
+  expect(row.exitAgree).toBe(1);
+  expect(row.model).toBeGreaterThan(0);
+  expect(row.note).toBe('');
 });

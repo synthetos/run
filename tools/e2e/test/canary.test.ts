@@ -79,3 +79,12 @@ describe('judgeCanary', () => {
     expect(judgeCanary(1, report(coloured), MARKERS).ok).toBe(true);
   });
 });
+
+it.each(['error', 'errors'] as const)('reads nested suite failures from the %s field', (key) => {
+  const message = ALL_CAUGHT[0]!;
+  const result = key === 'error' ? { error: { message } } : { errors: [{ message }] };
+  const nested = { suites: [{ specs: [{ tests: [{ results: [result] }] }] }] };
+  const tree = { stats: { unexpected: 1 }, suites: [{ suites: [nested] }] };
+  expect(judgeCanary(1, tree, [MARKERS[0]!])).toEqual({ ok: true, problems: [] });
+  expect(judgeCanary(1, tree, MARKERS).problems).toEqual(MARKERS.slice(1).map(marker => 'the origin guard never reported ' + marker));
+});

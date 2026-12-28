@@ -1,0 +1,131 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`preserves the complete migration, warnings and dropped fields 1`] = `
+{
+  "droppedFields": [
+    "facts",
+    "overrides",
+    "confirmations",
+    "settings.device",
+    "firmware.fv",
+  ],
+  "fromVersion": 1,
+  "legacyWiring": {
+    "hash": "h",
+    "parts": [
+      {
+        "id": "p1",
+      },
+    ],
+    "wires": [],
+  },
+  "notes": [
+    "The host-loss policy was set to "drain": TinyG cannot pause the spindle when the computer is lost.",
+    "Homing order, queued-motion ceiling (5 s), jog caps and hold timeout (60 s) were not in version 1; they start at their safe defaults.",
+    "The settings draft's schema "tinyg@440.21" is not one this app knows; the draft is compared with the board on connect.",
+  ],
+  "ok": true,
+  "profile": {
+    "board": {
+      "hv": 8,
+      "id": "tinyg-v8",
+      "rev": "v8h",
+    },
+    "boundDevice": {
+      "dialectId": "tinyg-440",
+      "family": "tinyg",
+      "fb": 440.21,
+      "id": "9H0000-AAA",
+    },
+    "createdWith": {
+      "sha": null,
+      "tool": "machine-tools",
+      "version": "0.3.0",
+    },
+    "firmware": {
+      "dialectId": "tinyg-440",
+      "fb": 440.21,
+      "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    },
+    "id": "3f1c2a9e-8b7d-4c6e-9a1f-0b2c3d4e5f60",
+    "machine": {
+      "axes": {
+        "x": {
+          "drive": {
+            "kind": "screw",
+            "pitchMm": 2,
+            "starts": 1,
+          },
+          "homeEnd": "min",
+          "measuredTravelMm": 300,
+          "motors": [
+            1,
+          ],
+        },
+        "y": {
+          "drive": {
+            "kind": "unknown",
+          },
+          "homeEnd": "none",
+          "measuredTravelMm": null,
+          "motors": [
+            2,
+          ],
+        },
+        "z": {
+          "drive": {
+            "kind": "screw",
+            "pitchMm": 2,
+            "starts": 1,
+          },
+          "homeEnd": "max",
+          "measuredTravelMm": null,
+          "motors": [
+            3,
+          ],
+        },
+      },
+      "estop": {
+        "auxInput": "amax",
+        "kind": "mushroom-nc+contactor",
+      },
+      "holdTimeoutS": 60,
+      "homingOrder": [
+        "z",
+        "x",
+      ],
+      "hostLossPolicy": "drain",
+      "jogCaps": {
+        "maxFeedMmPerMin": 1000,
+        "maxStepMm": 10,
+      },
+      "psu": {
+        "amps": 10,
+        "earthed": true,
+        "volts": 24,
+      },
+      "queuedMotionCeilingS": 5,
+      "spindle": {
+        "activeLow": true,
+        "drive": "relay",
+        "kind": "spindle",
+      },
+      "type": "router",
+    },
+    "name": "Shop router",
+    "schemaVersion": 2,
+    "settings": {
+      "deviceHash": null,
+      "draft": {
+        "xvm": 12000,
+      },
+      "schemaKey": null,
+    },
+    "wiringRef": null,
+  },
+  "reverifyFactKeys": [
+    "dir.x.verified",
+    "switch.xmin",
+  ],
+}
+`;

@@ -209,35 +209,24 @@ const PAPER_SIZE: Readonly<Record<Paper, { w: string; h: string; vw: number; vh:
 /** Ends a string at `max` characters so one long label cannot run off the page. */
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-/**
- * The export SVG. Every user-entered string passes through `escapeXml`; the
- * output uses only elements and presentation attributes the web app's export
- * allowlist accepts (apps/web security/tt.ts `brandSvgExport`).
- */
-export function renderString(diagram: Diagram, board: WiringBoard, findings: readonly Finding[], opts: { readonly paper: Paper }): string {
-  const L = layoutDiagram(diagram, board);
-  const P = PAPER_SIZE[opts.paper];
-  const flags = exportFlags(findings);
-  const margin = 25;
-  const scale = Math.min((P.vw - 2 * margin) / L.width, 600 / L.height);
-  const parts: string[] = [];
-  const t = (x: number, y: number, s: string, attrs = ''): string => `<text x="${x}" y="${y}" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="${INK}"${attrs}>${escapeXml(s)}</text>`;
+const margin = 25;
+const svgText = (x: number, y: number, s: string, attrs = ''): string => `<text x="${x}" y="${y}" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="${INK}"${attrs}>${escapeXml(s)}</text>`;
 
-  // Diagram, scaled into the top of the page.
+function diagramSvg(L: Layout, board: WiringBoard, findings: readonly Finding[]): string {
   const d: string[] = [];
   d.push(`<rect x="${L.board.x}" y="${L.board.y}" width="${L.board.w}" height="${L.board.h}" rx="6" fill="${PAPER}" stroke="${INK}" stroke-width="2"/>`);
   d.push(`<text x="${L.board.x + L.board.w / 2}" y="${L.board.y + 22}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="${INK}">${escapeXml(board.name)}</text>`);
   for (const p of L.boardPins) {
     d.push(`<circle cx="${p.x}" cy="${p.y}" r="4" fill="${PAPER}" stroke="${INK}"/>`);
-    d.push(t(p.side === 'left' ? p.x + 8 : p.x - 8, p.y + 3, `${p.ref} ${p.label}`, p.side === 'left' ? '' : ' text-anchor="end"'));
+    d.push(svgText(p.side === 'left' ? p.x + 8 : p.x - 8, p.y + 3, `${p.ref} ${p.label}`, p.side === 'left' ? '' : ' text-anchor="end"'));
   }
   for (const pp of L.parts) {
     d.push(`<rect x="${pp.x}" y="${pp.y}" width="${pp.w}" height="${pp.h}" rx="4" fill="${PAPER}" stroke="${INK}"/>`);
-    d.push(t(pp.x + 8, pp.y + 18, clip(pp.part.label || pp.part.id, 24), ' font-weight="bold"'));
+    d.push(svgText(pp.x + 8, pp.y + 18, clip(pp.part.label || pp.part.id, 24), ' font-weight="bold"'));
     for (const def of COMPONENTS[pp.part.kind].pins) {
       const at = L.pins.get(`${pp.part.id}:${def.id}`) as Point;
       d.push(`<circle cx="${at.x}" cy="${at.y}" r="3.5" fill="${PAPER}" stroke="${INK}"/>`);
-      d.push(t(pp.pinsRight ? at.x - 6 : at.x + 6, at.y + 3, def.label, pp.pinsRight ? ' text-anchor="end"' : ''));
+      d.push(svgText(pp.pinsRight ? at.x - 6 : at.x + 6, at.y + 3, def.label, pp.pinsRight ? ' text-anchor="end"' : ''));
     }
   }
   for (const w of L.wires) {
@@ -249,15 +238,10 @@ export function renderString(diagram: Diagram, board: WiringBoard, findings: rea
       if (at !== undefined) d.push(`<circle cx="${at.x}" cy="${at.y}" r="9" fill="none" stroke="${SEVERITY_COLOUR[f.severity]}" stroke-width="2"/>`);
     }
   }
-  parts.push(`<g transform="translate(${margin} ${margin + 20}) scale(${scale.toFixed(4)})">${d.join('')}</g>`);
-  parts.push(t(margin, margin + 8, `Wiring diagram: ${board.name}`, ' font-size="12" font-weight="bold"'));
+  return d.join('');
+}
 
-  // Tables below the diagram.
-  let y = margin + 20 + L.height * scale + 24;
-  const line = (s: string, attrs = ''): void => {
-    parts.push(t(margin, y, clip(s, 150), attrs));
-    y += 12;
-  };
+function wireTable(diagram: Diagram, line: (text: string, attrs?: string) => void): void {
   const endpointLabel = (e: string): string => {
     const [owner, pin] = [e.slice(0, e.indexOf(':')), e.slice(e.indexOf(':') + 1)];
     if (owner === 'board') return `board ${pin}`;
@@ -267,6 +251,16 @@ export function renderString(diagram: Diagram, board: WiringBoard, findings: rea
   line('Wire table', ' font-weight="bold"');
   for (const w of diagram.wires) line(`${w.id}: ${endpointLabel(w.from)} → ${endpointLabel(w.to)}${w.color === undefined ? '' : `, ${w.color}`}${w.gauge === undefined ? '' : `, ${w.gauge}`}${w.shielded === true ? `, shielded (shield grounded at ${w.shieldGroundEnd ?? 'one'} end)` : ''}`);
   if (diagram.wires.length === 0) line('(no wires)');
+}
+
+function exportTables(diagram: Diagram, board: WiringBoard, findings: readonly Finding[], start: number) {
+  const parts: string[] = [];
+  let y = start;
+  const line = (s: string, attrs = ''): void => {
+    parts.push(svgText(margin, y, clip(s, 150), attrs));
+    y += 12;
+  };
+  wireTable(diagram, line);
   y += 6;
   line('Bill of materials', ' font-weight="bold"');
   for (const p of diagram.parts) line(`${p.label || p.id}: ${COMPONENTS[p.kind].title} (${Object.entries(p.props).map(([k, v]) => `${k} ${String(v)}`).join(', ')})`);
@@ -279,8 +273,29 @@ export function renderString(diagram: Diagram, board: WiringBoard, findings: rea
   line('Checklist', ' font-weight="bold"');
   for (const [i, c] of checklist(diagram, board).entries()) line(`${i + 1}. [ ] ${c.text}`);
   y += 18;
-  const height = Math.max(P.vh, y + 30);
-  parts.push(t(margin, height - margin, W14_FOOTER, ' font-size="8"'));
+  return { svg: parts.join(''), bottom: y };
+}
+
+/**
+ * The export SVG. Every user-entered string passes through `escapeXml`; the
+ * output uses only elements and presentation attributes the web app's export
+ * allowlist accepts (apps/web security/tt.ts `brandSvgExport`).
+ */
+export function renderString(diagram: Diagram, board: WiringBoard, findings: readonly Finding[], opts: { readonly paper: Paper }): string {
+  const L = layoutDiagram(diagram, board);
+  const P = PAPER_SIZE[opts.paper];
+  const flags = exportFlags(findings);
+  const scale = Math.min((P.vw - 2 * margin) / L.width, 600 / L.height);
+  const parts: string[] = [];
+  // Diagram, scaled into the top of the page.
+  parts.push(`<g transform="translate(${margin} ${margin + 20}) scale(${scale.toFixed(4)})">${diagramSvg(L, board, findings)}</g>`);
+  parts.push(svgText(margin, margin + 8, `Wiring diagram: ${board.name}`, ' font-size="12" font-weight="bold"'));
+
+  // Tables below the diagram.
+  const tables = exportTables(diagram, board, findings, margin + 20 + L.height * scale + 24);
+  parts.push(tables.svg);
+  const height = Math.max(P.vh, tables.bottom + 30);
+  parts.push(svgText(margin, height - margin, W14_FOOTER, ' font-size="8"'));
   if (flags.watermark) {
     parts.push(
       `<text x="${P.vw / 2}" y="${height / 2}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="44" font-weight="bold" fill="${SEVERITY_COLOUR.estop}" fill-opacity="0.35" transform="rotate(-30 ${P.vw / 2} ${height / 2})">${escapeXml(W14_WATERMARK)}</text>`,

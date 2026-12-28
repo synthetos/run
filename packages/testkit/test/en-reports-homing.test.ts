@@ -168,48 +168,7 @@ describe('rt family and heartbeat', () => {
     expect(o.r).toEqual({});
   });
 
-  it('hb lines arrive every hb seconds while the link and the machine are quiet; 0 and ^X turn it off', () => {
-    const sim = enSim();
-    sim.host.sendLine('{"rt":{"hb":1}}');
-    sim.clock.advance(3500);
-    const idle = hbLines(sim.host.take());
-    expect(idle.length).toBe(3);
-    expect(idle[0]).toMatchObject({ stat: 1, hold: 0, qt: '' });
-    const ups = idle.map((b) => b['up'] as number);
-    expect(ups.every((u) => Number.isInteger(u))).toBe(true);
-    expect((ups[2] as number) - (ups[0] as number)).toBe(2);
-    // A longer interval: one beat in 2.5 s at hb 2.
-    sim.host.sendLine('{"rt":{"hb":2}}');
-    sim.clock.advance(2500);
-    expect(hbLines(sim.host.take()).length).toBe(1);
-    sim.host.sendLine('{"rt":{"hb":1}}');
-    sim.clock.advance(30);
-    sim.host.take();
-    // While the machine moves (reports flow or not) no beat is sent.
-    sim.host.sendLine('{sv:0}');
-    sim.clock.advance(30);
-    sim.host.sendLine('G1 X30 F600');
-    sim.clock.advance(2500);
-    expect(hbLines(sim.host.take())).toEqual([]);
-    // Host bytes restart the interval: a byte (XON, a no-op here) every 600 ms keeps the link busy.
-    sim.clock.advance(2000);
-    sim.host.take();
-    for (let i = 0; i < 5; i++) {
-      sim.host.send('\x11');
-      sim.clock.advance(600);
-    }
-    expect(hbLines(sim.host.take())).toEqual([]);
-    sim.clock.advance(1100);
-    expect(hbLines(sim.host.take()).length).toBe(1);
-    sim.host.sendLine('{"rt":{"hb":0}}');
-    sim.clock.advance(5000);
-    expect(hbLines(sim.host.take())).toEqual([]);
-    sim.host.sendLine('{"rt":{"hb":1}}');
-    sim.clock.advance(30);
-    sim.host.send('\x18');
-    sim.clock.advance(5000);
-    expect(hbLines(sim.host.take())).toEqual([]);
-  });
+  it('hb lines arrive every hb seconds while the link and the machine are quiet; 0 and ^X turn it off', heartbeatTiming);
 });
 
 describe('G28.2 homing and G28.3', () => {
@@ -381,3 +340,46 @@ describe('RAM-only writes (proposed capability, option ramWrites)', () => {
     expect(sim.device.settings.num('si')).toBe(400);
   });
 });
+
+function heartbeatTiming(): void {
+  const sim = enSim();
+  sim.host.sendLine('{"rt":{"hb":1}}');
+  sim.clock.advance(3500);
+  const idle = hbLines(sim.host.take());
+  expect(idle.length).toBe(3);
+  expect(idle[0]).toMatchObject({ stat: 1, hold: 0, qt: '' });
+  const ups = idle.map((b) => b['up'] as number);
+  expect(ups.every((u) => Number.isInteger(u))).toBe(true);
+  expect((ups[2] as number) - (ups[0] as number)).toBe(2);
+  // A longer interval: one beat in 2.5 s at hb 2.
+  sim.host.sendLine('{"rt":{"hb":2}}');
+  sim.clock.advance(2500);
+  expect(hbLines(sim.host.take()).length).toBe(1);
+  sim.host.sendLine('{"rt":{"hb":1}}');
+  sim.clock.advance(30);
+  sim.host.take();
+  // While the machine moves (reports flow or not) no beat is sent.
+  sim.host.sendLine('{sv:0}');
+  sim.clock.advance(30);
+  sim.host.sendLine('G1 X30 F600');
+  sim.clock.advance(2500);
+  expect(hbLines(sim.host.take())).toEqual([]);
+  // Host bytes restart the interval: a byte (XON, a no-op here) every 600 ms keeps the link busy.
+  sim.clock.advance(2000);
+  sim.host.take();
+  for (let i = 0; i < 5; i++) {
+    sim.host.send('\x11');
+    sim.clock.advance(600);
+  }
+  expect(hbLines(sim.host.take())).toEqual([]);
+  sim.clock.advance(1100);
+  expect(hbLines(sim.host.take()).length).toBe(1);
+  sim.host.sendLine('{"rt":{"hb":0}}');
+  sim.clock.advance(5000);
+  expect(hbLines(sim.host.take())).toEqual([]);
+  sim.host.sendLine('{"rt":{"hb":1}}');
+  sim.clock.advance(30);
+  sim.host.send('\x18');
+  sim.clock.advance(5000);
+  expect(hbLines(sim.host.take())).toEqual([]);
+}

@@ -15,6 +15,16 @@ const PROFILE: PlannerProfile = { axes: { X: { ...axis, stepsPerUnit: 80 }, Y: a
 const cache = (): JerkCache => ({ jerk: 0, recipJerk: 0, cbrtJerk: 0 });
 const move = (delta: readonly [number, number, number], feed = 1200, extra: Partial<MoveInput> = {}): MoveInput => ({ n: 1, kind: 'feed', delta, feed, exactStop: false, ...extra });
 
+function afterX(speed: number | null = 0) {
+  const q = new PlannerQueue();
+  q.runUnit = [1, 0, 0];
+  if (speed !== null) {
+    const block = makeBlock(PROFILE, move([10, 0, 0]), cache(), q)!;
+    q.queue.push({ ...block, replannable: false, exitVelocity: speed });
+  }
+  return q;
+}
+
 interface Ev {
   readonly k: number;
   readonly f?: number;
@@ -68,25 +78,25 @@ describe('the move time and the block', () => {
 
   it('drops a move with no length, or too short in time (its travel joins the next), and reuses near-equal jerk terms', () => {
     const c = cache();
-    expect(makeBlock(PROFILE, move([0, 0, 0]), c, [0, 0, 0], false, 0)).toBeNull();
-    const first = makeBlock(PROFILE, move([10, 0, 0]), c, [0, 0, 0], false, 0);
+    expect(makeBlock(PROFILE, move([0, 0, 0]), c, new PlannerQueue())).toBeNull();
+    const first = makeBlock(PROFILE, move([10, 0, 0]), c, new PlannerQueue());
     expect(first?.jerk).toBe(50e6);
-    expect(makeBlock(PROFILE, move([0.00001, 0, 0], 3000), c, [1, 0, 0], true, 0)).toBeNull();
+    expect(makeBlock(PROFILE, move([0.00001, 0, 0], 3000), c, afterX())).toBeNull();
     // A tiny move is kept when, from the run entry, it would still last a segment; from a fast entry it is dropped.
-    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, [1, 0, 0], true, 0)).not.toBeNull();
-    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, [1, 0, 0], true, 3000)).toBeNull();
+    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, afterX())).not.toBeNull();
+    expect(makeBlock(PROFILE, move([0.02, 0, 0], 3000), c, afterX(3000))).toBeNull();
     const before = { ...c };
-    makeBlock(PROFILE, move([10, 0.0000001, 0]), c, [1, 0, 0], true, 0);
+    makeBlock(PROFILE, move([10, 0.0000001, 0]), c, afterX());
     expect(c).toEqual(before);
   });
 
   it('tags axis caps, corners after a move and exact stops; an exact stop enters and leaves at rest', () => {
     const c = cache();
-    const z = makeBlock(PROFILE, move([0, 0, 10], 3000), c, [1, 0, 0], true, 0);
+    const z = makeBlock(PROFILE, move([0, 0, 10], 3000), c, afterX());
     expect(z?.tags).toBe(0x01 | 0x02);
-    const exact = makeBlock(PROFILE, move([10, 0, 0], 1200, { exactStop: true }), c, [1, 0, 0], true, 0);
+    const exact = makeBlock(PROFILE, move([10, 0, 0], 1200, { exactStop: true }), c, afterX());
     expect(exact).toMatchObject({ tags: 0x04, entryVmax: 0, exitVmax: 0, replannable: false });
-    expect(makeBlock(PROFILE, move([0, 10, 0]), c, [1, 0, 0], false, 0)?.tags).toBe(0);
+    expect(makeBlock(PROFILE, move([0, 10, 0]), c, afterX(null))?.tags).toBe(0);
   });
 });
 
@@ -97,6 +107,16 @@ describe('the trapezoid', () => {
     calculateTrapezoid(z);
     return z;
   };
+
+  it.each([
+    [0.5, 0, 1200, [0.5, 0, 0]],
+    [0.5, 1200, 0, [0, 0, 0.5]],
+    [4, 0, 0, [2, 0, 2]],
+    [4, 3000, 3000, [0, 4, 0]],
+  ] as const)('splits %i mm from %i to %i mm/min', (length, entry, exit, expected) => {
+    const z = zoid(length, entry, exit);
+    expect([z.headLength, z.bodyLength, z.tailLength]).toEqual(expected);
+  });
 
   it('a move shorter than a minimum segment is all body at the speed that fills one', () => {
     const z = zoid(0.05, 1500, 1500); // 2 ms at its average speed
@@ -147,7 +167,7 @@ describe('the queue and the exit limit', () => {
     expect(q.done).toEqual([]);
     const c = cache();
     // A 0.1 mm piece between two long moves at speed: one segment, at least the minimum.
-    for (const d of [[50, 0, 0], [0.1, 0, 0], [50, 0, 0]] as const) q.addMove(makeBlock(PROFILE, move(d, 3000), c, [1, 0, 0], true, 0) as never);
+    for (const d of [[50, 0, 0], [0.1, 0, 0], [50, 0, 0]] as const) q.addMove(makeBlock(PROFILE, move(d, 3000), c, afterX()) as never);
     q.drainAll();
     expect(q.done[1]?.seconds).toBeGreaterThanOrEqual(MIN_SEGMENT_TIME * 60);
     expect(q.done[1]?.causes).toContain('min_segment');
@@ -212,4 +232,39 @@ describe('where the time goes', () => {
     expect(estimateOf({ ok: false, reason: 'line 3 turns a rotary axis' })).toEqual({ ok: false, reason: 'line 3 turns a rotary axis' });
     expect(estimateOf({ ok: true, result: { ...sim.result, seconds: Number.POSITIVE_INFINITY } })).toEqual({ ok: false, reason: 'the machine settings give no finite time' });
   });
+});
+
+it.each([
+  [TAPE_FLAG.ROTARY | TAPE_FLAG.RAPID, 'turns a rotary axis'],
+  [TAPE_FLAG.ROTARY, 'turns a rotary axis'],
+  [TAPE_FLAG.EXACT_STOP, 'has no feed rate'],
+] as const)('reports the first unplannable line after a dwell for flags %i', (f, problem) => {
+  const events = [{ k: TAPE_KIND.DWELL, sec: 1 }, { k: TAPE_KIND.LINE, f, sent: 8 }, { k: TAPE_KIND.UNMODELLED }];
+  expect(simulate(tape(events), PROFILE)).toEqual({ ok: false, reason: 'line 9 ' + problem });
+});
+
+it.each([
+  [false, false, 0],
+  [true, false, 2],
+  [true, true, 6],
+] as const)('records corner tags after a move (%s) and at exact stop (%s)', (afterMove, exactStop, tags) => {
+  const block = makeBlock(PROFILE, move([0, 12, 0], 1200, { exactStop }), cache(), afterX(afterMove ? 0 : null));
+  expect(block?.tags).toBe(tags);
+  expect(block?.replannable).toBe(!exactStop);
+});
+
+it('uses the second arc geometry at five scalars per record', () => {
+  const t = tape([5, 10].map(radius => ({ k: TAPE_KIND.ARC, d: [0, 0, 0], feed: 600, arc: [0, radius, 0, Math.PI, 0] })));
+  expect(t.arcIndex[1]).toBe(1);
+  const r = simulate(t, PROFILE);
+  if (!r.ok) throw new Error(r.reason);
+  const length = r.result.blocks.filter(b => b.n === 2).reduce((sum, b) => sum + b.lengthMm, 0);
+  expect(length).toBeCloseTo(10 * Math.PI, 1);
+});
+
+it('queues a tool change alone as a stop between collinear moves', () => {
+  const move: Ev = { k: TAPE_KIND.LINE, d: [10, 0, 0], feed: 600 };
+  const r = simulate(tape([move, { k: TAPE_KIND.TOOL_CHANGE }, move]), PROFILE);
+  if (!r.ok) throw new Error(r.reason);
+  expect(r.result.blocks[0]?.exitLimit).toBe('stop');
 });

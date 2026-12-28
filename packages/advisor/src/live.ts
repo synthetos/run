@@ -113,16 +113,7 @@ function rpmOf(o: LiveChiploadOptions): { rpm: number; rpmSource: 'commanded' | 
   return { rpm: o.commandedRpm, rpmSource: 'commanded' };
 }
 
-export function estimateLiveChipload(samples: readonly StatusSample[], options: LiveChiploadOptions): LiveEstimate {
-  const windowMs = Math.min(LIVE_DEFAULTS.maxWindowMs, Math.max(LIVE_DEFAULTS.minWindowMs, finite(options.windowMs) ? options.windowMs : LIVE_DEFAULTS.windowMs));
-  const { rpm, rpmSource } = rpmOf(options);
-  const excluded = { invalid: 0, notRunning: 0, rapid: 0, ramp: 0 };
-  const base = { fzLive: null, meanVel: null, meanFeed: null, feedRatio: null, meanQr: null, cause: null, rpm, rpmSource, windowMs } as const;
-  if (!(Number.isInteger(options.flutes) && options.flutes >= 1)) {
-    return Object.freeze({ ...base, status: 'invalid-options', samples: 0, excluded: Object.freeze(excluded) });
-  }
-  if (!(finite(rpm) && rpm > 0)) return Object.freeze({ ...base, status: 'no-spindle', samples: 0, excluded: Object.freeze(excluded) });
-
+function cuttingSamples(samples: readonly StatusSample[], windowMs: number, excluded: { invalid: number; notRunning: number; rapid: number; ramp: number }): StatusSample[] {
   const valid = samples.filter((s) => finite(s.t) && finite(s.vel) && finite(s.feed) && finite(s.qr) && s.feed > 0 && s.vel >= 0);
   excluded.invalid = samples.length - valid.length;
   const newest = valid.reduce((m, s) => Math.max(m, s.t), Number.NEGATIVE_INFINITY);
@@ -134,6 +125,20 @@ export function estimateLiveChipload(samples: readonly StatusSample[], options: 
     else if (s.vel < s.feed * LIVE_DEFAULTS.rampFraction) excluded.ramp++;
     else used.push(s);
   }
+  return used;
+}
+
+export function estimateLiveChipload(samples: readonly StatusSample[], options: LiveChiploadOptions): LiveEstimate {
+  const windowMs = Math.min(LIVE_DEFAULTS.maxWindowMs, Math.max(LIVE_DEFAULTS.minWindowMs, finite(options.windowMs) ? options.windowMs : LIVE_DEFAULTS.windowMs));
+  const { rpm, rpmSource } = rpmOf(options);
+  const excluded = { invalid: 0, notRunning: 0, rapid: 0, ramp: 0 };
+  const base = { fzLive: null, meanVel: null, meanFeed: null, feedRatio: null, meanQr: null, cause: null, rpm, rpmSource, windowMs } as const;
+  if (!(Number.isInteger(options.flutes) && options.flutes >= 1)) {
+    return Object.freeze({ ...base, status: 'invalid-options', samples: 0, excluded: Object.freeze(excluded) });
+  }
+  if (!(finite(rpm) && rpm > 0)) return Object.freeze({ ...base, status: 'no-spindle', samples: 0, excluded: Object.freeze(excluded) });
+
+  const used = cuttingSamples(samples, windowMs, excluded);
   const minSamples = finite(options.minSamples) && options.minSamples >= 1 ? options.minSamples : LIVE_DEFAULTS.minSamples;
   if (used.length < minSamples) return Object.freeze({ ...base, status: 'insufficient', samples: used.length, excluded: Object.freeze(excluded) });
 

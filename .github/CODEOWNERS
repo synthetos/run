@@ -16,6 +16,8 @@
 /SAFETY.md                          @ril3y
 /packages/safety/src/strings.ts     @ril3y
 /packages/safety/src/allowMatrix.ts @ril3y
+/packages/safety/src/matrixPolicy.ts @ril3y
+/packages/safety/src/matrixStates.ts @ril3y
 /packages/protocol/src/dialects/**  @ril3y
 /packages/schema/allowlists/**      @ril3y
 /packages/machine/src/stop*.ts      @ril3y

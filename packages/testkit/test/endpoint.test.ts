@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VirtualClock } from '../src/clock.ts';
+import { TruncatingClock } from './truncatingClock.ts';
 import type { DeviceIo, SimDevice } from '../src/device.ts';
 import { SimEndpoint } from '../src/endpoint.ts';
 import type { FaultPlan } from '../src/faults.ts';
@@ -63,21 +64,7 @@ describe('SimEndpoint', () => {
     expect(ep.transcript.render()).toMatch(/H< hello\\n$/);
   });
 
-  it('applies byte faults in both directions and records them', () => {
-    const { clock, probe, ep, got } = link({
-      faults: [
-        { kind: 'drop', direction: 'toDevice', select: { at: [1] } },
-        { kind: 'corrupt', direction: 'toHost', select: { at: [0] }, xor: 0x20 },
-      ],
-    });
-    ep.hostWrite(bytes('xyz'));
-    probe.io.transmit(bytes('ok\n'));
-    clock.advance(10);
-    expect(text(probe.received.map((r) => r.byte))).toBe('xz');
-    expect(got.join('')).toBe('Ok\n');
-    const notes = ep.transcript.entries().filter((e) => e.kind === 'fault').map((e) => e.note);
-    expect(notes).toEqual(['drop toDevice byte 1 (0x79)', 'corrupt toHost byte 0 0x6f -> 0x4f']);
-  });
+  it('applies byte faults in both directions and records them', bidirectionalFaults);
 
   it('marks forced ring-overrun bytes for the device', () => {
     const { clock, probe, ep } = link({ faults: [{ kind: 'ringOverrun', atByte: 1 }] });
@@ -86,22 +73,7 @@ describe('SimEndpoint', () => {
     expect(probe.received.map((r) => r.overrun)).toEqual([false, true]);
   });
 
-  it('disconnects before the chosen byte: the device keeps the earlier bytes, later writes throw', () => {
-    const { clock, probe, ep } = link({ faults: [{ kind: 'disconnect', direction: 'toDevice', atByte: 2 }] });
-    const reasons: string[] = [];
-    ep.onDisconnect((r) => reasons.push(r));
-    ep.hostWrite(bytes('abcd'));
-    clock.advance(5);
-    expect(text(probe.received.map((r) => r.byte))).toBe('ab');
-    expect(ep.connected).toBe(false);
-    expect(reasons).toEqual(['fault plan: disconnect']);
-    expect(() => ep.hostWrite(bytes('x'))).toThrow(/disconnected/);
-    probe.io.transmit(bytes('lost'));
-    clock.advance(5);
-    expect(ep.transcript.bytesOf('host-read')).toHaveLength(0);
-    ep.disconnect('again'); // idempotent
-    expect(reasons).toHaveLength(1);
-  });
+  it('disconnects before the chosen byte: the device keeps the earlier bytes, later writes throw', disconnectAtByte);
 
   it('a toHost disconnect delivers what came before it and nothing after', () => {
     const { clock, probe, ep, got } = link({ faults: [{ kind: 'disconnect', direction: 'toHost', atByte: 3 }] });
@@ -152,17 +124,6 @@ describe('SimEndpoint', () => {
   });
 });
 
-/**
- * A clock whose timers fire by whole milliseconds, as Node and Chromium do with a fractional `setTimeout` delay
- * (the fake-serial build runs the endpoint on the host's real timers): the delay is truncated, the order of two
- * timers whose due times are under a millisecond apart is then the order of their truncated due times.
- */
-class TruncatingClock extends VirtualClock {
-  override setTimeout(callback: () => void, delayMs: number): number {
-    return super.setTimeout(callback, Math.trunc(delayMs));
-  }
-}
-
 describe('SimEndpoint: host bytes reach the device in wire order on a clock with whole-millisecond timers (independent review 2026-11-03, R9)', () => {
   it('two writes under a millisecond apart arrive as written, not shuffled into each other', () => {
     const clock = new TruncatingClock();
@@ -195,3 +156,36 @@ describe('SimEndpoint: host bytes reach the device in wire order on a clock with
     expect(again.probe.received).toEqual([]);
   });
 });
+
+function bidirectionalFaults(): void {
+  const { clock, probe, ep, got } = link({
+    faults: [
+      { kind: 'drop', direction: 'toDevice', select: { at: [1] } },
+      { kind: 'corrupt', direction: 'toHost', select: { at: [0] }, xor: 0x20 },
+    ],
+  });
+  ep.hostWrite(bytes('xyz'));
+  probe.io.transmit(bytes('ok\n'));
+  clock.advance(10);
+  expect(text(probe.received.map((r) => r.byte))).toBe('xz');
+  expect(got.join('')).toBe('Ok\n');
+  const notes = ep.transcript.entries().filter((e) => e.kind === 'fault').map((e) => e.note);
+  expect(notes).toEqual(['drop toDevice byte 1 (0x79)', 'corrupt toHost byte 0 0x6f -> 0x4f']);
+}
+
+function disconnectAtByte(): void {
+  const { clock, probe, ep } = link({ faults: [{ kind: 'disconnect', direction: 'toDevice', atByte: 2 }] });
+  const reasons: string[] = [];
+  ep.onDisconnect((r) => reasons.push(r));
+  ep.hostWrite(bytes('abcd'));
+  clock.advance(5);
+  expect(text(probe.received.map((r) => r.byte))).toBe('ab');
+  expect(ep.connected).toBe(false);
+  expect(reasons).toEqual(['fault plan: disconnect']);
+  expect(() => ep.hostWrite(bytes('x'))).toThrow(/disconnected/);
+  probe.io.transmit(bytes('lost'));
+  clock.advance(5);
+  expect(ep.transcript.bytesOf('host-read')).toHaveLength(0);
+  ep.disconnect('again'); // idempotent
+  expect(reasons).toHaveLength(1);
+}

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { LEGACY_SEED_TOOLS } from '../../../apps/web/test/legacySeedTools.ts';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
@@ -143,44 +144,16 @@ test('saved starter copies lose invented data while custom notes, rows and usage
 
 for (const theme of ['light', 'dark'] as const) {
   test(`own cutting rows are drafts, validated, editable and survive reload in ${theme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: theme }); await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/'); await ready(page);
-    await page.locator('[data-region="rail"] [data-view="library"]').click();
-    await page.locator('#library-tab-catalog').click();
-    const catalog = page.locator('.catalog-view');
-    await catalog.getByLabel('Search catalog').fill('52-280');
-    await catalog.locator('[data-catalog-part="52-280"] td').first().click();
-    const modal = page.locator('.tool-modal');
-    await modal.locator('#tool-tab-cutting').click();
-    await expect(modal.locator('[data-action^="cutting-row-"]')).toHaveCount(0);
-    await modal.locator('[data-action="catalog-add"]').click();
-    await modal.locator('#tool-tab-cutting').click();
-    await expect(modal.locator('[data-action="cutting-row-edit"]')).toHaveCount(0);
-    await modal.locator('[data-action="cutting-row-copy"]').first().click();
-    await modal.locator('[data-cutting-field="note"]').fill('My tested finish');
-    await modal.locator('[data-action="cutting-row-apply"]').click();
-    await expect(modal.locator('#tool-pane-cutting')).toContainText('Your own numbers');
-    await expect(modal.locator('#tool-pane-cutting')).toContainText('Onsrud 2025 catalog');
-    await modal.locator('[data-action="save-tool"]').click();
-    await page.locator('#library-tab-tools').click();
-    const row = page.locator('tr[data-tool-row="7"]');
-    await row.locator('.row-link').click(); await modal.locator('#tool-tab-cutting').click();
-    await modal.getByRole('button', { name: 'Next', exact: true }).click();
-    const addBox = (await modal.locator('[data-action="cutting-row-add"]').boundingBox())!;
-    const pagerBox = (await modal.locator('.cutting-table-footer .tool-pages').boundingBox())!;
-    expect(Math.abs(addBox.y + addBox.height / 2 - pagerBox.y - pagerBox.height / 2)).toBeLessThan(1);
-    expect(pagerBox.x).toBeGreaterThan(addBox.x + addBox.width);
-    await expect(modal.locator('.cutting-table tbody tr').last().locator('td').last()).toHaveCSS('display', 'table-cell');
-    await expect(modal.locator('.cutting-table tbody tr').last().locator('td').last()).toHaveCSS('border-bottom-style', 'solid');
-    const uiFont = await modal.locator('[data-action="cutting-row-add"]').evaluate(el => getComputedStyle(el).fontFamily);
-    await expect(modal.locator('[data-action="cutting-row-copy"]').first()).toHaveCSS('font-family', uiFont);
-    await page.screenshot({ animations: 'disabled', path: resolve(`../../logs/own-cutting-${theme}.png`) });
-    await modal.locator('[data-action="cutting-row-add"]').click();
-    await modal.locator('[data-action="cutting-row-cancel"]').click();
+    const { row, modal } = await copyCatalogCuttingRow(page, theme);
     // Add, cancel, and validation do not change storage until the tool is saved.
     const before = await page.evaluate(() => localStorage.getItem('run.ws.tools.v2'));
     await modal.locator('[data-action="cutting-row-add"]').click();
     await modal.locator('[data-cutting-field="material"]').selectOption('builtin.mdf');
+    for (const invalid of ['0', '1e309']) {
+      await modal.locator('[data-cutting-field="fz"]').fill(invalid);
+      await expect(modal.locator('[data-action="cutting-row-apply"]')).toBeDisabled();
+      expect(await page.evaluate(() => localStorage.getItem('run.ws.tools.v2'))).toBe(before);
+    }
     await modal.locator('[data-cutting-field="fz"]').fill('-1');
     await expect(modal.locator('[role="alert"]')).toContainText('positive');
     await expect(modal.locator('[data-action="cutting-row-apply"]')).toBeDisabled();
@@ -248,20 +221,62 @@ for (const theme of ['light', 'dark'] as const) {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('run.ws.tools.v2')!).value.find((e: { number: number }) => e.number === 7).tool.cuttingData);
     expect(saved).toHaveLength(7); expect(saved.filter((c: { source: string }) => c.source === 'manufacturer')).toHaveLength(6);
     expect(saved.find((c: { source: string }) => c.source === 'user').note).toBe('My tested finish');
-    // Bed grid: stored measurements are unchanged, out-of-bed centres are noted and not drawn.
-    await page.locator('#library-tab-machines').click(); await page.locator('[data-tab="catalogue"]').click();
-    await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
-    await page.locator('[data-bed="hole-grid"] summary').click();
-    await expect(page.locator('[data-bed="hole-grid"] [data-bed="outside-holes"]')).toHaveText("35 holes fall outside the bed size. Check the bed's width and depth.");
-    await page.locator('[data-action="bed-grid-save"]').click();
-    await page.locator('[data-action="job-use-machine"]').click();
-    await page.locator('[data-action="ui-level-advanced"]').click();
-    await page.locator('[data-job-step="machine"]').click();
-    const bed = page.locator('[data-setup="bed"]');
-    await expect(bed.locator('.fixture-thumb')).toHaveCount(0);
-    await expect(bed.locator('[data-bed="outside-holes"]')).toContainText('35 holes');
-    await bed.locator('[data-action="bed-save-machine"]').scrollIntoViewIfNeeded();
-    await expect(bed.locator('[data-action="bed-save-machine"]')).toHaveText('Save as bed revision 2');
-    await page.screenshot({ animations: 'disabled', path: resolve(`../../logs/own-cutting-bed-${theme}.png`) });
+    await checkStoredBedGrid(page, theme);
   });
+}
+
+async function copyCatalogCuttingRow(page: Page, theme: 'light' | 'dark') {
+  await page.emulateMedia({ colorScheme: theme }); await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/'); await ready(page);
+  await page.locator('[data-region="rail"] [data-view="library"]').click();
+  await page.locator('#library-tab-catalog').click();
+  const catalog = page.locator('.catalog-view');
+  await catalog.getByLabel('Search catalog').fill('52-280');
+  await catalog.locator('[data-catalog-part="52-280"] td').first().click();
+  const modal = page.locator('.tool-modal');
+  await modal.locator('#tool-tab-cutting').click();
+  await expect(modal.locator('[data-action^="cutting-row-"]')).toHaveCount(0);
+  await modal.locator('[data-action="catalog-add"]').click();
+  await modal.locator('#tool-tab-cutting').click();
+  await expect(modal.locator('[data-action="cutting-row-edit"]')).toHaveCount(0);
+  await modal.locator('[data-action="cutting-row-copy"]').first().click();
+  await modal.locator('[data-cutting-field="note"]').fill('My tested finish');
+  await modal.locator('[data-action="cutting-row-apply"]').click();
+  await expect(modal.locator('#tool-pane-cutting')).toContainText('Your own numbers');
+  await expect(modal.locator('#tool-pane-cutting')).toContainText('Onsrud 2025 catalog');
+  await modal.locator('[data-action="save-tool"]').click();
+  await page.locator('#library-tab-tools').click();
+  const row = page.locator('tr[data-tool-row="7"]');
+  await row.locator('.row-link').click(); await modal.locator('#tool-tab-cutting').click();
+  await modal.getByRole('button', { name: 'Next', exact: true }).click();
+  const addBox = (await modal.locator('[data-action="cutting-row-add"]').boundingBox())!;
+  const pagerBox = (await modal.locator('.cutting-table-footer .tool-pages').boundingBox())!;
+  expect(Math.abs(addBox.y + addBox.height / 2 - pagerBox.y - pagerBox.height / 2)).toBeLessThan(1);
+  expect(pagerBox.x).toBeGreaterThan(addBox.x + addBox.width);
+  await expect(modal.locator('.cutting-table tbody tr').last().locator('td').last()).toHaveCSS('display', 'table-cell');
+  await expect(modal.locator('.cutting-table tbody tr').last().locator('td').last()).toHaveCSS('border-bottom-style', 'solid');
+  const uiFont = await modal.locator('[data-action="cutting-row-add"]').evaluate(el => getComputedStyle(el).fontFamily);
+  await expect(modal.locator('[data-action="cutting-row-copy"]').first()).toHaveCSS('font-family', uiFont);
+  await page.screenshot({ animations: 'disabled', path: resolve(`../../logs/own-cutting-${theme}.png`) });
+  await modal.locator('[data-action="cutting-row-add"]').click();
+  await modal.locator('[data-action="cutting-row-cancel"]').click();
+  return { row, modal };
+}
+
+async function checkStoredBedGrid(page: Page, theme: string): Promise<void> {
+  // Bed grid: stored measurements are unchanged, out-of-bed centres are noted and not drawn.
+  await page.locator('#library-tab-machines').click(); await page.locator('[data-tab="catalogue"]').click();
+  await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
+  await page.locator('[data-bed="hole-grid"] summary').click();
+  await expect(page.locator('[data-bed="hole-grid"] [data-bed="outside-holes"]')).toHaveText("35 holes fall outside the bed size. Check the bed's width and depth.");
+  await page.locator('[data-action="bed-grid-save"]').click();
+  await page.locator('[data-action="job-use-machine"]').click();
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('[data-job-step="machine"]').click();
+  const bed = page.locator('[data-setup="bed"]');
+  await expect(bed.locator('.fixture-thumb')).toHaveCount(0);
+  await expect(bed.locator('[data-bed="outside-holes"]')).toContainText('35 holes');
+  await bed.locator('[data-action="bed-save-machine"]').scrollIntoViewIfNeeded();
+  await expect(bed.locator('[data-action="bed-save-machine"]')).toHaveText('Save as bed revision 2');
+  await page.screenshot({ animations: 'disabled', path: resolve(`../../logs/own-cutting-bed-${theme}.png`) });
 }

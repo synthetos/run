@@ -94,3 +94,15 @@ export async function releasesFor(file: unknown, origin: string, now: Date): Pro
   const verdict = await verifyFirmwareReleases(file, { environment, now }).catch(() => null);
   return verdict !== null && verdict.ok ? verdict.releases : null;
 }
+
+/** The signed approved-builds file the worker verifies before each connect, and the worker's origin. */
+export interface WorkerApproval {
+  readonly file: unknown;
+  readonly origin: string;
+  /** Tests only: verify with these instead of the compiled-in release keys. */
+  readonly verify?: (file: unknown, origin: string, now: Date) => Promise<ApprovalOutcome>;
+  /** The signed firmware release list, bundled (SAFETY §4.8 as amended 2026-11-03). */
+  readonly releasesFile?: unknown;
+  /** Tests only: the verified release list. */
+  readonly releases?: (now: Date) => Promise<FirmwareReleases | null>;
+}

@@ -14,24 +14,30 @@ export function validateBehaviours(behaviours: readonly Behaviour[]): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const b of behaviours) {
-    if (!/^(EN|TG)-[A-Z0-9-]+$/.test(b.id)) problems.push(`${b.id}: id must look like EN-... or TG-...`);
-    if (seen.has(b.id)) problems.push(`${b.id}: duplicate id`);
-    seen.add(b.id);
-    if ((b.id.startsWith('EN-') ? 'tinyg-en' : 'tinyg-440') !== b.model) problems.push(`${b.id}: id prefix does not match model ${b.model}`);
-    if (b.summary.trim().length < 10) problems.push(`${b.id}: summary too short`);
-    if (b.cites.length === 0) problems.push(`${b.id}: no citation (every behaviour cites the firmware, even UNVERIFIED ones)`);
-    if (b.status === 'UNVERIFIED' && (b.bench === undefined || b.bench.trim() === '')) problems.push(`${b.id}: UNVERIFIED needs the bench task that closes it`);
-    if (b.status === 'verified-bench' && (b.bench === undefined || !/record/i.test(b.bench))) problems.push(`${b.id}: verified-bench needs the bench record`);
-    for (const c of b.cites) {
-      const [from, to] = c.lines;
-      if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from)) problems.push(`${b.id}: bad line range ${from}-${to} in ${c.file}`);
-      if (c.quote.trim() === '') problems.push(`${b.id}: empty quote for ${c.file}`);
-      if (c.src === 'EN-HIL' ? !c.file.startsWith('tests/hil/') : c.file.startsWith('/') || c.file.includes('..')) problems.push(`${b.id}: bad path ${c.file}`);
-      if (b.model === 'tinyg-440' && (['EN', 'EN3', 'EN45004', 'EN45005', 'EN45006'].includes(c.src))) problems.push(`${b.id}: a 440.21 behaviour cites edge-next source`);
-      if (b.model === 'tinyg-en' && c.src === 'TG') problems.push(`${b.id}: an edge-next behaviour cites 440.21 source`);
-    }
+    checkEntry(b, seen, problems);
+    for (const c of b.cites) checkCitation(b, c, problems);
   }
   return problems;
+}
+
+function checkEntry(b: Behaviour, seen: Set<string>, problems: string[]): void {
+  if (!/^(EN|TG)-[A-Z0-9-]+$/.test(b.id)) problems.push(`${b.id}: id must look like EN-... or TG-...`);
+  if (seen.has(b.id)) problems.push(`${b.id}: duplicate id`);
+  seen.add(b.id);
+  if ((b.id.startsWith('EN-') ? 'tinyg-en' : 'tinyg-440') !== b.model) problems.push(`${b.id}: id prefix does not match model ${b.model}`);
+  if (b.summary.trim().length < 10) problems.push(`${b.id}: summary too short`);
+  if (b.cites.length === 0) problems.push(`${b.id}: no citation (every behaviour cites the firmware, even UNVERIFIED ones)`);
+  if (b.status === 'UNVERIFIED' && (b.bench === undefined || b.bench.trim() === '')) problems.push(`${b.id}: UNVERIFIED needs the bench task that closes it`);
+  if (b.status === 'verified-bench' && (b.bench === undefined || !/record/i.test(b.bench))) problems.push(`${b.id}: verified-bench needs the bench record`);
+}
+
+function checkCitation(b: Behaviour, c: Behaviour['cites'][number], problems: string[]): void {
+  const [from, to] = c.lines;
+  if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from)) problems.push(`${b.id}: bad line range ${from}-${to} in ${c.file}`);
+  if (c.quote.trim() === '') problems.push(`${b.id}: empty quote for ${c.file}`);
+  if (c.src === 'EN-HIL' ? !c.file.startsWith('tests/hil/') : c.file.startsWith('/') || c.file.includes('..')) problems.push(`${b.id}: bad path ${c.file}`);
+  if (b.model === 'tinyg-440' && (['EN', 'EN3', 'EN45004', 'EN45005', 'EN45006'].includes(c.src))) problems.push(`${b.id}: a 440.21 behaviour cites edge-next source`);
+  if (b.model === 'tinyg-en' && c.src === 'TG') problems.push(`${b.id}: an edge-next behaviour cites 440.21 source`);
 }
 
 const STATUS_ORDER = ['UNVERIFIED', 'verified-source', 'verified-bench'] as const;

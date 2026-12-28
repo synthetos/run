@@ -56,6 +56,10 @@ export function parseBenchArgs(argv: readonly string[]): { readonly ok: true; re
     else if (flag in values) return { ok: false, message: `${flag} given twice` };
     else values[flag] = value;
   }
+  return benchOptions(values, only, noRestore);
+}
+
+function benchOptions(values: Record<string, string>, only: string[], noRestore: boolean): ReturnType<typeof parseBenchArgs> {
   const port = values['--port'];
   const hilDir = values['--hil-dir'];
   if (port === undefined) return { ok: false, message: '--port is required' };

@@ -53,3 +53,12 @@ describe('2D SVG fallback', () => {
     expect(svgPaths(list, { envelope: env }).viewBox).toBe('-110 -60 220 120');
   });
 });
+
+it('counts hidden rapid moves for sampling and keeps marked cuts when decimating', () => {
+  const list = listOf([[[RAPID, 1, 1, 0]], [[FEED, 2, 2, 0]], [[ARC, 3, 3, 0]], [[FEED, 4, 4, 0]]],
+    [0, 0, LINE_MARK.UNCERTAIN, LINE_MARK.OUT_OF_BOUNDS]);
+  expect(svgPaths(list, { showRapids: false, maxSegments: 2, highlightLine: 3 })).toMatchObject({
+    decimated: true, rapid: '', feed: '', uncertain: 'M2 -2L3 -3', outOfBounds: 'M3 -3L4 -4',
+    highlight: 'M2 -2L3 -3M3 -3L4 -4',
+  });
+});

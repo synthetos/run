@@ -5,7 +5,7 @@ import { fitOrbit, project, rotate, viewProjection, zoom } from '../src/index.ts
 describe('orbit camera', () => {
   it('fitting a box puts its centre at the middle of the view and every corner inside it (property)', () => {
     const coord = fc.double({ min: -2000, max: 2000, noNaN: true });
-    fc.assert(fc.property(coord, coord, coord, fc.double({ min: 1, max: 1500, noNaN: true }), fc.double({ min: 0.5, max: 2.5, noNaN: true }), (x, y, z, size, aspect) => {
+    fc.assert(fc.property(fc.tuple(coord, coord, coord), fc.double({ min: 1, max: 1500, noNaN: true }), fc.double({ min: 0.5, max: 2.5, noNaN: true }), ([x, y, z], size, aspect) => {
       const box = { min: [x, y, z] as const, max: [x + size, y + size * 0.6, z + size * 0.2] as const };
       const o = fitOrbit(box);
       const m = viewProjection(o, aspect);
@@ -51,4 +51,12 @@ describe('orbit camera', () => {
     expect(zoom(o, 1e-12).distance).toBeGreaterThan(0);
     expect(zoom(o, -1)).toBe(o);
   });
+});
+
+it('centres a translated box for a portrait view', () => {
+  const orbit = fitOrbit({ min: [-11, 3, 2], max: [7, 9, 8] }, Math.PI / 4, 0.6);
+  expect(orbit.target).toEqual([-2, 6, 5]);
+  const [x, y] = project(viewProjection(orbit, 0.6), orbit.target);
+  expect(x).toBeCloseTo(0, 5);
+  expect(y).toBeCloseTo(0, 5);
 });

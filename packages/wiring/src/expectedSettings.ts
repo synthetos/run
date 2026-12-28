@@ -6,7 +6,7 @@
  * "apply all", and keys in the polarity or switch class need a typed
  * confirmation (`keyClass`). Nothing here writes anything.
  */
-import { boardPins, type WiringBoard } from './board.ts';
+import { boardPins, type BoardPinInfo, type WiringBoard } from './board.ts';
 import { Netlist, boardEp, type Diagram, type Part } from './diagram.ts';
 import type { Dialect } from './rules.ts';
 
@@ -65,21 +65,24 @@ export function expectedSettings(diagram: Diagram, board: WiringBoard, dialect: 
     out.unshift({ key: 'st', value: nc ? 1 : 0, keyClass: 'switch', why: `every switch is normally ${nc ? 'closed' : 'open'}`, src: SRC_ST(dialect) });
   }
   if (dialect === 'tinyg-en') {
-    const enable = pins.find((b) => b.signal === 'out.spindleEnable');
-    const token = board.outputs.find((o) => o.id === 'spindleEnable')?.polarityToken;
-    if (enable !== undefined && token !== undefined) {
-      const at = boardEp(enable.ref);
-      const relays = diagram.parts.filter(
-        (r) =>
-          r.kind === 'relay' &&
-          (nl.same(`${r.id}:sig`, at) || diagram.parts.some((b) => b.kind === 'buffer' && nl.same(`${b.id}:out`, `${r.id}:sig`) && nl.same(`${b.id}:in`, at))),
-      );
-      const levels = new Set(relays.map((r) => r.props['activeLow'] === true));
-      if (levels.size === 1) {
-        const low = levels.has(true);
-        out.push({ key: token, value: low ? 0 : 1, keyClass: 'polarity', why: `${relays.map((r) => r.label || r.id).join(', ')} on ${enable.label} switches on when the input is ${low ? 'low' : 'high'}`, src: SRC_SPEP });
-      }
-    }
+    const polarity = spindlePolarity(diagram, board, pins, nl);
+    if (polarity !== undefined) out.push(polarity);
   }
   return out;
+}
+
+function spindlePolarity(diagram: Diagram, board: WiringBoard, pins: readonly BoardPinInfo[], nl: Netlist): ExpectedSetting | undefined {
+  const enable = pins.find((b) => b.signal === 'out.spindleEnable');
+  const token = board.outputs.find((o) => o.id === 'spindleEnable')?.polarityToken;
+  if (enable === undefined || token === undefined) return undefined;
+  const at = boardEp(enable.ref);
+  const relays = diagram.parts.filter(
+    (r) =>
+      r.kind === 'relay' &&
+      (nl.same(`${r.id}:sig`, at) || diagram.parts.some((b) => b.kind === 'buffer' && nl.same(`${b.id}:out`, `${r.id}:sig`) && nl.same(`${b.id}:in`, at))),
+  );
+  const levels = new Set(relays.map((r) => r.props['activeLow'] === true));
+  if (levels.size !== 1) return undefined;
+  const low = levels.has(true);
+  return { key: token, value: low ? 0 : 1, keyClass: 'polarity', why: `${relays.map((r) => r.label || r.id).join(', ')} on ${enable.label} switches on when the input is ${low ? 'low' : 'high'}`, src: SRC_SPEP };
 }

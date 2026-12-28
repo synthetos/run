@@ -36,7 +36,8 @@ describe('zoomToward (C19)', () => {
       const halfH = o.distance * Math.tan(Math.PI / 8);
       const right = [-Math.sin(o.azimuth), Math.cos(o.azimuth), 0];
       const up = [-Math.sin(o.elevation) * Math.cos(o.azimuth), -Math.sin(o.elevation) * Math.sin(o.azimuth), Math.cos(o.elevation)];
-      const pt = [0, 1, 2].map((i) => (o.target[i] as number) + (right[i] as number) * nx * halfH * 1.6 + (up[i] as number) * ny * halfH) as [number, number, number];
+      const coordinate = (i: number): number => (o.target[i] as number) + (right[i] as number) * nx * halfH * 1.6 + (up[i] as number) * ny * halfH;
+      const pt = [coordinate(0), coordinate(1), coordinate(2)] as const;
       const z = zoomToward(o, f, nx, ny, 1.6);
       const p = project(viewProjection(z, 1.6), pt);
       expect(p[0]).toBeCloseTo(nx, 4);
@@ -50,4 +51,10 @@ describe('zoomToward (C19)', () => {
     expect(z.target).toEqual(o.target);
     expect(z.distance).toBeCloseTo(o.distance / 2);
   });
+});
+
+it('preserves a corner anchor through reciprocal wheel zooms', () => {
+  const o = fitOrbit({ min: [0, 0, 0], max: [20, 10, 2] });
+  const z = zoomToward(zoomToward(o, 0.5, -1, 1, 2), 2, -1, 1, 2);
+  for (const axis of [0, 1, 2] as const) expect(z.target[axis]).toBeCloseTo(o.target[axis], 8);
 });

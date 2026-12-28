@@ -1,0 +1,381 @@
+/** TinyG 440.21 behaviour register. */
+import '../marker.ts';
+import type { Behaviour } from './types.ts';
+
+const TG = 'tinyg-440';
+
+export const TG_BEHAVIOURS: readonly Behaviour[] = Object.freeze([
+  // ------------------------------------------------------------------ 440.21
+  {
+    id: 'TG-RX-RING',
+    model: TG,
+    summary: '254-byte receive ring (252 usable); a byte arriving at a full ring is tossed silently (no record of the loss).',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'xio/xio_usart.h', lines: [53, 54], quote: 'RX_BUFFER_SIZE (buffer_t)254' },
+      { src: 'TG', file: 'xio/xio_usb.c', lines: [178, 191], quote: 'buffer-full - toss the incoming character' },
+    ],
+  },
+  {
+    id: 'TG-OVERRUN-SPLICE',
+    model: TG,
+    summary: 'After an overrun the reader joins the head of one line to the tail of another, and the spliced line runs if it parses.',
+    status: 'UNVERIFIED',
+    cites: [{ src: 'TG', file: 'xio/xio_usb.c', lines: [186, 191], quote: 'toss the incoming character' }],
+    bench: 'B-FC-1',
+    issues: ['E162'],
+  },
+  {
+    id: 'TG-RX-XOFF',
+    model: TG,
+    summary: 'With ex=1 the board sends XOFF above 80 % of the ring and XON below 10 %.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'xio/xio_usart.h', lines: [68, 69], quote: 'RX_BUFFER_SIZE * 0.8' }],
+  },
+  {
+    id: 'TG-RT-TRAP',
+    model: TG,
+    summary: 'The RX ISR traps ^X, !, % and ~ anywhere in the stream, even inside a line or a comment.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'xio/xio_usb.c', lines: [145, 161], quote: 'trap async commands' }],
+  },
+  {
+    id: 'TG-NO-KILL-ENQ',
+    model: TG,
+    summary: '^D (0x04) and ENQ (0x05) are not trapped: they enter the ring as data and corrupt the next line.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'xio/xio_usb.c', lines: [145, 161], quote: 'CHAR_CYCLE_START' }],
+  },
+  {
+    id: 'TG-RT-FLUSH-LATCHED',
+    model: TG,
+    summary:
+      '% is latched wherever it appears (a comment like "(50%)" included) and runs once motion stops or a hold completes: it drops all RX input and the planner, and finalizes the program.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'xio/xio_usb.c', lines: [154, 157], quote: 'CHAR_QUEUE_FLUSH' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [1272, 1279], quote: 'queue_flush_requested' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [1293, 1313], quote: 'xio_reset_usb_rx_buffers' },
+    ],
+  },
+  {
+    id: 'TG-RT-FEEDHOLD',
+    model: TG,
+    summary: '! is honoured only in MOTION_RUN with no hold in progress.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'canonical_machine.c', lines: [1265, 1271], quote: 'MOTION_RUN' }],
+    bench: 'B-FH-1',
+  },
+  {
+    id: 'TG-RESET-DEFERRED',
+    model: TG,
+    summary: '^X only sets a flag the main loop services; a main loop blocked on a full transmit buffer never resets.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'xio/xio_usb.c', lines: [146, 149], quote: 'hw_request_hard_reset' },
+      { src: 'TG', file: 'hardware.c', lines: [169, 175], quote: 'hard_reset_requested' },
+    ],
+    issues: ['E128'],
+  },
+  {
+    id: 'TG-HOST-XON-DEADLOCK',
+    model: TG,
+    summary: 'An XON from the host turns the transmit interrupt off: the board stops sending (and, once its TX buffer fills, stops running its main loop).',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'xio/xio_usb.c', lines: [162, 172], quote: 'CTRLA_RXON_TXOFF' }],
+    issues: ['E142'],
+  },
+  {
+    id: 'TG-FOOTER',
+    model: TG,
+    summary: 'Footer [1,status,line length + 1,checksum]; the checksum is a 31x rolling hash mod 9999 of the output up to the last comma.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'json_parser.c', lines: [528, 551], quote: 'compute_checksum' },
+      { src: 'TG', file: 'util.c', lines: [255, 266], quote: 'h = 31 * h' },
+      { src: 'TG', file: 'controller.c', lines: [251, 251], quote: 'cs.linelen = strlen(cs.in_buf)+1' },
+    ],
+  },
+  {
+    id: 'TG-BANNER',
+    model: TG,
+    summary:
+      'Boot prints {"r":{fv,fb,hp,hv,id,msg},"f":[1,...]} responses through json_print_response; "Initializing" (status 15) only after a fresh EEPROM, never "Loading configs" (printed while jv is still 0 in RAM), then SYSTEM READY status 0.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'report.c', lines: [88, 118], quote: 'json_print_response(status)' },
+      { src: 'TG', file: 'config.c', lines: [134, 134], quote: 'rpt_print_loading_configs_message()' },
+      { src: 'TG', file: 'json_parser.c', lines: [485, 485], quote: 'JV_SILENT) return' },
+    ],
+    bench: 'B-PROBE-1',
+  },
+  {
+    id: 'TG-BANNER-JV',
+    model: TG,
+    summary:
+      'SYSTEM READY is printed after the machine is READY, so the jv filter applies: at jv=1 the banner has no msg (only fv, fb, hp, hv, id); at jv=0 there is no banner at all.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'main.c', lines: [131, 143], quote: 'rpt_print_system_ready_message()' },
+      { src: 'TG', file: 'json_parser.c', lines: [490, 511], quote: 'js.echo_json_messages == false' },
+      { src: 'TG', file: 'json_parser.c', lines: [576, 576], quote: 'JV_MESSAGES)	{ js.echo_json_messages = true;}' },
+    ],
+    bench: 'B-PROBE-1',
+  },
+  {
+    id: 'TG-FLUSH-REPORTS',
+    model: TG,
+    summary: 'A queue flush (%) requests a queue report (printed only when qv is not 0) and an rx report, printed as {"rx":n} whatever jv, js or qv.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [1302, 1303], quote: 'rx_request_rx_report();' },
+      { src: 'TG', file: 'report.c', lines: [541, 548], quote: 'fprintf(stderr, "{\\"rx\\":%d}\\n", rx.space_available);' },
+      { src: 'TG', file: 'controller.c', lines: [173, 174], quote: 'DISPATCH(rx_report_callback());' },
+    ],
+    bench: 'B-FH-1',
+  },
+  {
+    id: 'TG-PLANNER',
+    model: TG,
+    summary: 'Planner pool of 32 with a headroom of 4; no line (JSON included) is read without it.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'planner.h', lines: [103, 104], quote: 'PLANNER_BUFFER_HEADROOM 4' },
+      { src: 'TG', file: 'controller.c', lines: [183, 188], quote: '_sync_to_planner' },
+    ],
+    bench: 'B-QR-1',
+  },
+  {
+    id: 'TG-STAT',
+    model: TG,
+    summary: 'stat: with no cycle the machine state (2 = soft alarm); in a cycle 5 or 6, and the previous value while motion is stopped; 11 SHUTDOWN.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'canonical_machine.c', lines: [150, 163], quote: 'cm.combined_state' }],
+  },
+  {
+    id: 'TG-M0-NO-PAUSE',
+    model: TG,
+    summary: 'M0/M1/M60 only queue a program finalize; the next queued move runs without ~.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [1396, 1406], quote: 'mp_queue_command(_exec_program_finalize' },
+      { src: 'EN-HIL', file: 'tests/hil/tests/bugs/test_e020_m0_does_not_pause.py', lines: [1, 40], quote: 'd440' },
+    ],
+    bench: 'B-M0-1',
+    issues: ['E020'],
+  },
+  {
+    id: 'TG-ARC-ANGULAR',
+    model: TG,
+    summary:
+      'G17 center-format arcs as cm_arc_feed()/_compute_arc(): start and end ANGLES fp_EQ (float32) are zero angular travel (not a full circle as on edge-next); otherwise the end angle is wrapped above the start and G3 subtracts a turn; floor(|P|) turns are added by direction; no X/Y word is a full circle (one turn when P is 0); a zero-length result is refused with 201 and nothing moves. Every block in G2/G3 mode with no next action reaches the arc code, so an M5 alone in G2 mode is answered 201.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'plan_arc.c', lines: [158, 161], quote: 'arc.rotations = floor(fabs(cm.gn.parameter))' },
+      { src: 'TG', file: 'plan_arc.c', lines: [166, 168], quote: 'STAT_MINIMUM_LENGTH_MOVE' },
+      { src: 'TG', file: 'plan_arc.c', lines: [276, 280], quote: 'fp_ZERO(arc.rotations)' },
+      { src: 'TG', file: 'plan_arc.c', lines: [285, 286], quote: 'fp_EQ(arc.theta_end, arc.theta)' },
+      { src: 'TG', file: 'plan_arc.c', lines: [288, 294], quote: 'arc.theta_end < arc.theta' },
+      { src: 'TG', file: 'plan_arc.c', lines: [298, 303], quote: 'arc.rotations * g18_correction' },
+      { src: 'TG', file: 'gcode_parser.c', lines: [253, 253], quote: 'cm_get_motion_mode(MODEL)' },
+      { src: 'TG', file: 'gcode_parser.c', lines: [504, 514], quote: 'cm_arc_feed' },
+      { src: 'TG', file: 'util.h', lines: [114, 125], quote: 'fp_EQ(a,b) (fabs(a-b) < EPSILON)' },
+    ],
+  },
+  {
+    id: 'TG-AXIS-MODES',
+    model: TG,
+    summary:
+      'Axis modes in cm_set_model_target(): a DISABLED axis ignores its word; X/Y/Z STANDARD or INHIBITED are lengths; A/B/C STANDARD or INHIBITED are degrees; A/B/C RADIUS take a length (G20 x 25.4) and convert it to degrees on the axis radius, in G90 plus the offset or in G91 added. cm_set_am refuses radius mode on X/Y/Z (109). Defaults: X/Y/Z standard, A radius with ra = 1.25/(2*3.14159628), B and C disabled. Targets are float32: the word, its unit conversion and its sum with the offset or the start each round to float, and cm_finalize_move() keeps the target as the next start, so a run of G91 moves accumulates float32 rounding (the model folds the coordinate, G92 and tool offsets into one float before the sum).',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [430, 436], quote: '360 / (2 * M_PI * cm.a[axis].radius)' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [437, 465], quote: 'cm.a[axis].axis_mode == AXIS_DISABLED' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [437, 465], quote: 'cm.gm.target[axis] += _to_millimeters(target[axis]);' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [368, 369], quote: 'copy_vector(cm.gmx.position, cm.gm.target);' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [1723, 1732], quote: 'AXIS_MODE_MAX_LINEAR' },
+      { src: 'TG', file: 'canonical_machine.h', lines: [510, 517], quote: 'AXIS_RADIUS' },
+      { src: 'TG', file: 'settings/settings_default.h', lines: [148, 156], quote: 'A_AXIS_MODE 			AXIS_RADIUS' },
+      { src: 'TG', file: 'settings/settings_default.h', lines: [164, 180], quote: 'C_AXIS_MODE 			AXIS_DISABLED' },
+    ],
+  },
+  {
+    id: 'TG-INHIBITED-JOINT',
+    model: TG,
+    summary:
+      'Motor space, as on edge-next: each executed segment sets the step target to the joint of its ABSOLUTE target and moves the motor by the difference from the previous step target; the joint of an INHIBITED axis is 0. An axis inhibited while its motor is away from step 0 is driven to step 0 by the next move of any axis; an axis un-inhibited while its position is away from 0 is driven out to it. A step resync (cm_set_position, from a queue flush) moves nothing. The model tracks one motor per axis and resets motor space at power-up.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'kinematics.c', lines: [63, 63], quote: 'if (cm.a[axis].axis_mode == AXIS_INHIBITED) { joint[axis] = 0;}' },
+      { src: 'TG', file: 'plan_exec.c', lines: [718, 727], quote: 'ik_kinematics(mr.gm.target, mr.target_steps);' },
+      { src: 'TG', file: 'plan_exec.c', lines: [718, 727], quote: 'travel_steps[i] = mr.target_steps[i] - mr.position_steps[i];' },
+      { src: 'TG', file: 'planner.c', lines: [160, 170], quote: 'ik_kinematics(mr.position, step_position);' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [722, 730], quote: 'mp_set_steps_to_runtime_position();' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [1307, 1309], quote: 'cm_set_position(axis, mp_get_runtime_absolute_position(axis));' },
+    ],
+  },
+  {
+    id: 'TG-FEED-UNITS-ORDER',
+    model: TG,
+    summary: 'F is set before G20/G21 in the same block and is converted with the units in force before the block: G20 then G21 G1 X1 F100 is 2540 mm/min.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'gcode_parser.c', lines: [455, 455], quote: 'EXEC_FUNC(cm_set_feed_rate, feed_rate)' },
+      { src: 'TG', file: 'gcode_parser.c', lines: [474, 474], quote: 'EXEC_FUNC(cm_set_units_mode, units_mode)' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [940, 948], quote: '_to_millimeters(feed_rate)' },
+      { src: 'TG', file: 'canonical_machine.h', lines: [47, 47], quote: 'cm.gm.units_mode == INCHES' },
+    ],
+  },
+  {
+    id: 'TG-SOFT-LIMITS',
+    model: TG,
+    summary:
+      'With sl=1 every homed axis X..C is tested; an axis whose travel ends are fp_EQ (float32, |a-b| < 0.00001) is skipped; an end at or below DISABLE_SOFT_LIMIT (-1000000) is not tested.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [480, 498], quote: 'cm_test_soft_limits' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [483, 483], quote: 'axis < AXES' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [486, 486], quote: 'fp_EQ(cm.a[axis].travel_min, cm.a[axis].travel_max)' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [488, 494], quote: 'travel_max > DISABLE_SOFT_LIMIT' },
+      { src: 'TG', file: 'canonical_machine.h', lines: [50, 50], quote: 'DISABLE_SOFT_LIMIT (-1000000)' },
+      { src: 'TG', file: 'util.h', lines: [114, 119], quote: 'fp_EQ(a,b) (fabs(a-b) < EPSILON)' },
+    ],
+  },
+  {
+    id: 'TG-ARC-NO-SOFT-LIMIT',
+    model: TG,
+    summary: 'Arcs are never soft-limit checked: the test is commented out.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'plan_arc.c', lines: [170, 177], quote: 'test arc soft limits' }],
+    issues: ['E041'],
+  },
+  {
+    id: 'TG-SOFT-ALARM',
+    model: TG,
+    summary: 'A straight move beyond a soft limit is a soft alarm: an {"er"}, ALARM state, new blocks refused with 203, while queued moves and the spindle keep running.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [583, 588], quote: 'cm.machine_state = MACHINE_ALARM' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [882, 884], quote: 'cm_soft_alarm(status)' },
+      { src: 'TG', file: 'gcode_parser.c', lines: [61, 62], quote: 'STAT_MACHINE_ALARMED' },
+    ],
+  },
+  {
+    id: 'TG-QUEUED-END-CLEARS',
+    model: TG,
+    summary: 'A queued program finalize (M0/M1/M2/M30/M60, or the cycle end at planner drain) overwrites the soft alarm state.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [1351, 1353], quote: 'cm.machine_state = (uint8_t)value[0]' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [1388, 1394], quote: 'cm_cycle_end' },
+    ],
+  },
+  {
+    id: 'TG-HARD-ALARM',
+    model: TG,
+    summary: 'A limit switch is a hard alarm: stepper hard stop, SHUTDOWN (stat 11), every later command unanswered until ^X.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'controller.c', lines: [427, 434], quote: 'cm_hard_alarm(STAT_LIMIT_SWITCH_HIT)' },
+      { src: 'TG', file: 'canonical_machine.c', lines: [600, 616], quote: 'MACHINE_SHUTDOWN' },
+      { src: 'TG', file: 'controller.c', lines: [303, 312], quote: 'EAGAIN prevents any lower-priority actions' },
+    ],
+  },
+  {
+    id: 'TG-HARD-ALARM-SPINDLE',
+    model: TG,
+    summary:
+      'The hard alarm\'s spindle off is itself a queued command behind a stopped runtime; the model keeps the spindle on (the conservative reading). Whether it actually turns off is not known.',
+    status: 'UNVERIFIED',
+    cites: [
+      { src: 'TG', file: 'canonical_machine.c', lines: [603, 604], quote: 'cm_spindle_control(SPINDLE_OFF)' },
+      { src: 'TG', file: 'spindle.c', lines: [91, 96], quote: 'mp_queue_command(_exec_spindle_control' },
+    ],
+    bench: 'B-TG-ALARM-1 (proposed; not yet in PROTOCOL_NOTES §15)',
+  },
+  {
+    id: 'TG-PROGRAM-END-SPINDLE',
+    model: TG,
+    summary: 'At program end the finalize queues spindle off and coolant off as further commands; the model runs them in queue order.',
+    status: 'UNVERIFIED',
+    cites: [{ src: 'TG', file: 'canonical_machine.c', lines: [1363, 1371], quote: 'cm_spindle_control(SPINDLE_OFF)' }],
+    bench: 'B-M2-1',
+  },
+  {
+    id: 'TG-SETTINGS-GATE',
+    model: TG,
+    summary: 'A persisted SET while a cycle runs emits {"er"} with status 9 but the response status is 0 (nv_persist\'s result is ignored); the RAM value changes.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'persistence.c', lines: [89, 90], quote: 'STAT_FILE_NOT_OPEN' },
+      { src: 'TG', file: 'json_parser.c', lines: [141, 142], quote: 'nv_persist(nv);' },
+    ],
+  },
+  {
+    id: 'TG-EEPROM',
+    model: TG,
+    summary: 'Persisted settings survive a reset; an EEPROM written by another build is reset to the defaults (record 0 holds the build).',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'config.c', lines: [129, 134], quote: 'nv->value != cs.fw_build' }],
+  },
+  {
+    id: 'TG-JSON-FIRST-PAIR',
+    model: TG,
+    summary: 'Only the first pair of a multi-pair JSON line executes; the others echo null. No tid.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'json_parser.c', lines: [134, 144], quote: 'execute the command' },
+      { src: 'EN-HIL', file: 'tests/hil/tests/test_identity.py', lines: [45, 48], quote: 'test_multi_pair_runs_first_pair_only_440' },
+    ],
+  },
+  {
+    id: 'TG-GC-WRAP-QUOTE',
+    model: TG,
+    summary: 'In JSON mode a G-code line is wrapped as {"gc":"..."}; the string ends at the line\'s first double quote and the rest is skipped without an error, so the text before that quote runs as G-code.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'controller.c', lines: [277, 282], quote: '%.244s' },
+      { src: 'TG', file: 'json_parser.c', lines: [273, 277], quote: 'find the end of the string' },
+      { src: 'TG', file: 'json_parser.c', lines: [309, 321], quote: 'strpbrk(*pstr, terminators)' },
+    ],
+  },
+  {
+    id: 'TG-E138',
+    model: TG,
+    summary: 'GET md de-energizes the motors; GET me energizes them; GET clear clears a soft alarm; GET er fakes an exception.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'config_app.c', lines: [468, 469], quote: 'st_set_md, st_set_md' },
+      { src: 'TG', file: 'config_app.c', lines: [191, 196], quote: 'cm_clear,cm_clear' },
+    ],
+    bench: 'B-MD-1',
+    issues: ['E138'],
+  },
+  {
+    id: 'TG-GCODE-DROP-INVALID',
+    model: TG,
+    summary: 'The normalizer deletes every character other than letters, digits, - and . so X0.001*9 runs as X0.0019.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'gcode_parser.c', lines: [131, 138], quote: 'all valid characters' }],
+    issues: ['E161'],
+  },
+  {
+    id: 'TG-DOTTED-CODES',
+    model: TG,
+    summary: 'G and M words are switched on their integer part: G59.1 runs as G59 and M3.1 as M3; T wraps at 256.',
+    status: 'verified-source',
+    cites: [
+      { src: 'TG', file: 'gcode_parser.c', lines: [258, 259], quote: 'switch((uint8_t)value)' },
+      { src: 'TG', file: 'gcode_parser.c', lines: [351, 352], quote: 'switch((uint16_t)value)' },
+      { src: 'TG', file: 'gcode_parser.c', lines: [382, 382], quote: '(uint8_t)trunc(value)' },
+    ],
+    issues: ['E150', 'E154'],
+  },
+  {
+    id: 'TG-SPINDLE-NOT-INHIBITED',
+    model: TG,
+    summary: 'No output inhibit: a queued M3 runs and switches the spindle on whatever the alarm state.',
+    status: 'verified-source',
+    cites: [{ src: 'TG', file: 'spindle.c', lines: [99, 102], quote: 'cm_set_spindle_mode(MODEL, spindle_mode)' }],
+  },
+]);

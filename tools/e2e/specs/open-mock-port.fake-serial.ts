@@ -117,32 +117,13 @@ test('machine.worker runs the read-only session on the mock board: ESC/S/newline
 
 test('a subscribed port receives the session snapshots, at most 20 per second', async ({ page }) => {
   const worker = await machineWorker(page);
-  const seen = await worker.evaluate(
-    (port) =>
-      new Promise<{ bases: string[]; times: number[] }>((resolve, reject) => {
-        const bases: string[] = [];
-        const times: number[] = [];
-        const channel = new MessageChannel();
-        const timer = setTimeout(() => reject(new Error(`no IDLE_UNHOMED snapshot within 10 s: ${bases.join(' ')}`)), 10_000);
-        channel.port1.onmessage = (event) => {
-          const data = event.data as { kind: string; snapshot?: { base: string } };
-          if (data.kind !== 'snapshot' || data.snapshot === undefined) return;
-          bases.push(data.snapshot.base);
-          times.push(performance.now());
-          if (data.snapshot.base === 'IDLE_UNHOMED') {
-            clearTimeout(timer);
-            resolve({ bases, times });
-          }
-        };
-        globalThis.dispatchEvent(new MessageEvent('message', { data: { v: 3, kind: 'subscribe' }, ports: [channel.port2] }));
-        const open = new MessageChannel();
-        globalThis.dispatchEvent(new MessageEvent('message', { data: { v: 3, kind: 'open', port }, ports: [open.port2] }));
-      }),
-    PORT,
-  );
+  const seen = await worker.evaluate(subscriptionSnapshots, PORT);
   expect(seen.bases[0]).toBe('NOT_CONNECTED');
   expect(seen.bases).toContain('IDENTIFYING');
   expect(seen.bases.at(-1)).toBe('IDLE_UNHOMED');
+  for (const [from, to] of [['NOT_CONNECTED', 'IDENTIFYING'], ['IDENTIFYING', 'IDLE_UNHOMED']] as const) {
+    expect(seen.bases.indexOf(from)).toBeLessThan(seen.bases.indexOf(to));
+  }
   // The worker posts at most one snapshot per 50 ms. Arrival times in the page carry delivery jitter (a delayed message
   // shortens the next gap), so check the rate over the run and allow single gaps to be compressed, never to bunch up.
   const gaps = seen.times.slice(2).map((t, i) => t - (seen.times[i + 1] as number));
@@ -182,5 +163,27 @@ for (const rxm of [0, 1] as const) {
     expect(reply.f[1]).toBe(status);
     if (rxm === 1) expect(reply.f).toEqual([3, 102, 10]);
     await request(worker, { v: 3, kind: 'close' });
+  });
+}
+
+function subscriptionSnapshots(port: typeof PORT) {
+  return new Promise<{ bases: string[]; times: number[] }>((resolve, reject) => {
+    const bases: string[] = [];
+    const times: number[] = [];
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => reject(new Error(`no IDLE_UNHOMED snapshot within 10 s: ${bases.join(' ')}`)), 10_000);
+    channel.port1.onmessage = (event) => {
+      const data = event.data as { kind: string; snapshot?: { base: string } };
+      if (data.kind !== 'snapshot' || data.snapshot === undefined) return;
+      bases.push(data.snapshot.base);
+      times.push(performance.now());
+      if (data.snapshot.base === 'IDLE_UNHOMED') {
+        clearTimeout(timer);
+        resolve({ bases, times });
+      }
+    };
+    globalThis.dispatchEvent(new MessageEvent('message', { data: { v: 3, kind: 'subscribe' }, ports: [channel.port2] }));
+    const open = new MessageChannel();
+    globalThis.dispatchEvent(new MessageEvent('message', { data: { v: 3, kind: 'open', port }, ports: [open.port2] }));
   });
 }

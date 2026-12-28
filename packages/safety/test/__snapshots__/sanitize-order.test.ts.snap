@@ -1,0 +1,693 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`C14 changes output state before C22 ins… 1`] = `
+{
+  "extents": [
+    {
+      "extent": {
+        "A": {
+          "max": 0,
+          "min": 0,
+        },
+        "B": {
+          "max": 0,
+          "min": 0,
+        },
+        "C": {
+          "max": 0,
+          "min": 0,
+        },
+        "X": {
+          "max": 30,
+          "min": 0,
+        },
+        "Y": {
+          "max": 0,
+          "min": 0,
+        },
+        "Z": {
+          "max": 0,
+          "min": 0,
+        },
+      },
+      "line": 5,
+    },
+  ],
+  "lines": [
+    {
+      "barrier": false,
+      "body": "M3 S1000",
+      "holdback": false,
+      "motion": null,
+      "n": 1,
+      "origin": "file",
+      "sourceLine": 1,
+      "text": "N1 M3 S1000",
+    },
+    {
+      "barrier": false,
+      "body": "M8",
+      "holdback": false,
+      "motion": null,
+      "n": 2,
+      "origin": "file",
+      "sourceLine": 2,
+      "text": "N2 M8",
+    },
+    {
+      "barrier": false,
+      "body": "M5",
+      "holdback": false,
+      "motion": null,
+      "n": 3,
+      "origin": "c14",
+      "sourceLine": 3,
+      "text": "N3 M5",
+    },
+    {
+      "barrier": false,
+      "body": "M9",
+      "holdback": false,
+      "motion": null,
+      "n": 4,
+      "origin": "c14",
+      "sourceLine": 3,
+      "text": "N4 M9",
+    },
+    {
+      "barrier": true,
+      "body": "M0",
+      "holdback": false,
+      "motion": null,
+      "n": 5,
+      "origin": "c14",
+      "sourceLine": 3,
+      "text": "N5 M0",
+    },
+    {
+      "barrier": false,
+      "body": "T2 M6 M4",
+      "holdback": false,
+      "motion": null,
+      "n": 6,
+      "origin": "file",
+      "sourceLine": 3,
+      "text": "N6 T2 M6 M4",
+    },
+    {
+      "barrier": false,
+      "body": "M2",
+      "holdback": false,
+      "motion": null,
+      "n": 7,
+      "origin": "file",
+      "sourceLine": 4,
+      "text": "N7 M2",
+    },
+    {
+      "barrier": false,
+      "body": "F600 G1 X15",
+      "holdback": false,
+      "motion": {
+        "boundMm": 15,
+        "plannerLength": 15,
+        "seconds": 3,
+      },
+      "n": 8,
+      "origin": "split",
+      "sourceLine": 5,
+      "text": "N8 F600 G1 X15",
+    },
+    {
+      "barrier": false,
+      "body": "G1 X30",
+      "holdback": false,
+      "motion": {
+        "boundMm": 15,
+        "plannerLength": 15,
+        "seconds": 3,
+      },
+      "n": 9,
+      "origin": "split",
+      "sourceLine": 5,
+      "text": "N9 G1 X30",
+    },
+    {
+      "barrier": false,
+      "body": "M5",
+      "holdback": false,
+      "motion": null,
+      "n": 10,
+      "origin": "c22",
+      "sourceLine": 6,
+      "text": "N10 M5",
+    },
+    {
+      "barrier": false,
+      "body": "M9",
+      "holdback": false,
+      "motion": null,
+      "n": 11,
+      "origin": "c22",
+      "sourceLine": 6,
+      "text": "N11 M9",
+    },
+    {
+      "barrier": false,
+      "body": "M30",
+      "holdback": true,
+      "motion": null,
+      "n": 12,
+      "origin": "file",
+      "sourceLine": 6,
+      "text": "N12 M30",
+    },
+  ],
+  "report": {
+    "blocked": false,
+    "dialect": "tinyg-440",
+    "endState": {
+      "flood": false,
+      "mist": false,
+      "spindle": "off",
+    },
+    "entries": [
+      {
+        "line": 3,
+        "message": "M5, M9 and M0 added before the tool change (C14); the job waits at M0",
+        "rule": "c14-inserted",
+        "severity": "change",
+      },
+      {
+        "line": 5,
+        "message": "M1 removed: optional stop is off",
+        "rule": "m1-dropped",
+        "severity": "change",
+      },
+      {
+        "line": 5,
+        "message": "long move split into 2 segments (about 6.0 s modelled)",
+        "rule": "split",
+        "severity": "change",
+      },
+      {
+        "line": 4,
+        "message": "M2/M30 before the end of the file: the lines after it still run",
+        "rule": "mid-file-program-end",
+        "severity": "warn",
+      },
+      {
+        "line": 6,
+        "message": "M5 and M9 added (C22): the file ended with the spindle on (M4)",
+        "rule": "c22-inserted",
+        "severity": "change",
+      },
+    ],
+    "longestMoveSeconds": 3,
+    "splits": [
+      {
+        "line": 5,
+        "seconds": 6,
+        "segments": 2,
+      },
+    ],
+  },
+}
+`;
+
+exports[`comments, control bytes and malformed w… 1`] = `
+{
+  "extents": [
+    {
+      "extent": {
+        "A": {
+          "max": 0,
+          "min": 0,
+        },
+        "B": {
+          "max": 0,
+          "min": 0,
+        },
+        "C": {
+          "max": 0,
+          "min": 0,
+        },
+        "X": {
+          "max": 1,
+          "min": 0,
+        },
+        "Y": {
+          "max": 0,
+          "min": 0,
+        },
+        "Z": {
+          "max": 0,
+          "min": 0,
+        },
+      },
+      "line": 2,
+    },
+    {
+      "extent": {
+        "A": {
+          "max": 0,
+          "min": 0,
+        },
+        "B": {
+          "max": 0,
+          "min": 0,
+        },
+        "C": {
+          "max": 0,
+          "min": 0,
+        },
+        "X": {
+          "max": 4,
+          "min": 1,
+        },
+        "Y": {
+          "max": 0,
+          "min": 0,
+        },
+        "Z": {
+          "max": 0,
+          "min": 0,
+        },
+      },
+      "line": 9,
+    },
+  ],
+  "lines": [
+    {
+      "barrier": false,
+      "body": "G0 X1",
+      "holdback": false,
+      "motion": {
+        "boundMm": 1,
+        "plannerLength": 1,
+        "seconds": 0.006,
+      },
+      "n": 1,
+      "origin": "file",
+      "sourceLine": 2,
+      "text": "N1 G0 X1",
+    },
+    {
+      "barrier": false,
+      "body": "M2",
+      "holdback": false,
+      "motion": null,
+      "n": 2,
+      "origin": "file",
+      "sourceLine": 7,
+      "text": "N2 M2",
+    },
+    {
+      "barrier": false,
+      "body": "G0 X4",
+      "holdback": false,
+      "motion": {
+        "boundMm": 3,
+        "plannerLength": 3,
+        "seconds": 0.018,
+      },
+      "n": 3,
+      "origin": "file",
+      "sourceLine": 9,
+      "text": "N3 G0 X4",
+    },
+  ],
+  "report": {
+    "blocked": true,
+    "dialect": "tinyg-en",
+    "endState": {
+      "flood": false,
+      "mist": false,
+      "spindle": "off",
+    },
+    "entries": [
+      {
+        "line": 1,
+        "message": ""%" tape marker not sent",
+        "rule": "dropped-tape-marker",
+        "severity": "change",
+      },
+      {
+        "line": 2,
+        "message": "comment removed",
+        "rule": "comment-stripped",
+        "severity": "change",
+      },
+      {
+        "line": 2,
+        "message": "a comment holds "!", which the controller would act on as a command; Run removes the comment, so it is never sent",
+        "rule": "realtime-in-comment",
+        "severity": "warn",
+      },
+      {
+        "line": 2,
+        "message": "line number replaced by the host line number",
+        "rule": "n-word-stripped",
+        "severity": "change",
+      },
+      {
+        "line": 3,
+        "message": "a line with only a line number is not sent",
+        "rule": "dropped-empty",
+        "severity": "change",
+      },
+      {
+        "line": 4,
+        "message": "Commands follow a comment on this line, but this firmware ignores them. Fix: Move the commands after the comment onto a separate line.",
+        "rule": "text-after-comment",
+        "severity": "block",
+      },
+      {
+        "line": 5,
+        "message": "comment removed",
+        "rule": "comment-stripped",
+        "severity": "change",
+      },
+      {
+        "line": 5,
+        "message": ""!" is a realtime command byte and is never sent inside job data. Fix: Remove the realtime command from the file; use Run’s controls instead.",
+        "rule": "realtime-character",
+        "severity": "block",
+      },
+      {
+        "line": 6,
+        "message": "'G92 064' reads as G92064 because TinyG ignores spaces, and that isn't a valid command. This looks like a broken line from the post-processor. Check the file around line 6.",
+        "rule": "unsupported-code",
+        "severity": "block",
+      },
+      {
+        "line": 8,
+        "message": "The line contains control byte 0x18. Fix: Remove the control byte and export the file as plain-text G-code.",
+        "rule": "control-byte",
+        "severity": "block",
+      },
+      {
+        "line": 7,
+        "message": "Program end (M2/M30) at line 7, but the file continues after it. A queued program end can clear an alarm on this firmware and let later lines run, so Run will not send this file. Fix: remove the extra M2/M30 (often from joining files), or split the file.",
+        "rule": "mid-file-program-end",
+        "severity": "block",
+      },
+    ],
+    "longestMoveSeconds": 0.018,
+    "splits": [],
+  },
+}
+`;
+
+exports[`length filtering removes a split group … 1`] = `
+{
+  "extents": [
+    {
+      "extent": {
+        "A": {
+          "max": 0,
+          "min": 0,
+        },
+        "B": {
+          "max": 0,
+          "min": 0,
+        },
+        "C": {
+          "max": 0,
+          "min": 0,
+        },
+        "X": {
+          "max": 30,
+          "min": 0,
+        },
+        "Y": {
+          "max": 0,
+          "min": 0,
+        },
+        "Z": {
+          "max": 0,
+          "min": 0,
+        },
+      },
+      "line": 2,
+    },
+    {
+      "extent": {
+        "A": {
+          "max": 0,
+          "min": 0,
+        },
+        "B": {
+          "max": 0,
+          "min": 0,
+        },
+        "C": {
+          "max": 0,
+          "min": 0,
+        },
+        "X": {
+          "max": 31,
+          "min": 30,
+        },
+        "Y": {
+          "max": 0,
+          "min": 0,
+        },
+        "Z": {
+          "max": 0,
+          "min": 0,
+        },
+      },
+      "line": 3,
+    },
+  ],
+  "lines": [
+    {
+      "barrier": false,
+      "body": "G21",
+      "holdback": false,
+      "motion": null,
+      "n": 1,
+      "origin": "file",
+      "sourceLine": 1,
+      "text": "N1 G21",
+    },
+    {
+      "barrier": false,
+      "body": "G0 X31",
+      "holdback": false,
+      "motion": {
+        "boundMm": 1,
+        "plannerLength": 1,
+        "seconds": 0.006,
+      },
+      "n": 2,
+      "origin": "file",
+      "sourceLine": 3,
+      "text": "N2 G0 X31",
+    },
+    {
+      "barrier": false,
+      "body": "M30",
+      "holdback": true,
+      "motion": null,
+      "n": 3,
+      "origin": "file",
+      "sourceLine": 4,
+      "text": "N3 M30",
+    },
+  ],
+  "report": {
+    "blocked": true,
+    "dialect": "tinyg-en",
+    "endState": {
+      "flood": false,
+      "mist": false,
+      "spindle": "off",
+    },
+    "entries": [
+      {
+        "line": 2,
+        "message": "long move split into 2 segments (about 6.0 s modelled)",
+        "rule": "split",
+        "severity": "change",
+      },
+      {
+        "line": 2,
+        "message": "A sub-segment of this move would be longer than 12 bytes. Fix: Export shorter moves in CAM or correct the stated move parameters.",
+        "rule": "split-impossible",
+        "severity": "block",
+      },
+    ],
+    "longestMoveSeconds": 0.006,
+    "splits": [
+      {
+        "line": 2,
+        "seconds": 6,
+        "segments": 2,
+      },
+    ],
+  },
+}
+`;
+
+exports[`manual tool change followed by a restar… 1`] = `
+{
+  "extents": [
+    {
+      "extent": {
+        "A": {
+          "max": 0,
+          "min": 0,
+        },
+        "B": {
+          "max": 0,
+          "min": 0,
+        },
+        "C": {
+          "max": 0,
+          "min": 0,
+        },
+        "X": {
+          "max": 30,
+          "min": 0,
+        },
+        "Y": {
+          "max": 0,
+          "min": 0,
+        },
+        "Z": {
+          "max": 0,
+          "min": 0,
+        },
+      },
+      "line": 4,
+    },
+  ],
+  "lines": [
+    {
+      "barrier": false,
+      "body": "S9000 M3",
+      "holdback": false,
+      "motion": null,
+      "n": 1,
+      "origin": "file",
+      "sourceLine": 1,
+      "text": "N1 S9000 M3",
+    },
+    {
+      "barrier": false,
+      "body": "M8",
+      "holdback": false,
+      "motion": null,
+      "n": 2,
+      "origin": "file",
+      "sourceLine": 2,
+      "text": "N2 M8",
+    },
+    {
+      "barrier": false,
+      "body": "T2 M6",
+      "holdback": false,
+      "motion": null,
+      "n": 3,
+      "origin": "file",
+      "sourceLine": 3,
+      "text": "N3 T2 M6",
+      "toolChange": {
+        "flood": true,
+        "mist": false,
+        "restartsSpindle": true,
+        "speed": 9000,
+        "spindle": "cw",
+        "tool": 2,
+      },
+    },
+    {
+      "barrier": false,
+      "body": "M4 S8000 F600 G1 X15",
+      "holdback": false,
+      "motion": {
+        "boundMm": 15,
+        "plannerLength": 15,
+        "seconds": 3,
+      },
+      "n": 4,
+      "origin": "split",
+      "sourceLine": 4,
+      "text": "N4 M4 S8000 F600 G1 X15",
+    },
+    {
+      "barrier": true,
+      "body": "G1 X30 M1",
+      "holdback": false,
+      "motion": {
+        "boundMm": 15,
+        "plannerLength": 15,
+        "seconds": 3,
+      },
+      "n": 5,
+      "origin": "split",
+      "sourceLine": 4,
+      "text": "N5 G1 X30 M1",
+    },
+    {
+      "barrier": false,
+      "body": "M5 M9",
+      "holdback": false,
+      "motion": null,
+      "n": 6,
+      "origin": "file",
+      "sourceLine": 5,
+      "text": "N6 M5 M9",
+    },
+    {
+      "barrier": false,
+      "body": "M30",
+      "holdback": true,
+      "motion": null,
+      "n": 7,
+      "origin": "file",
+      "sourceLine": 6,
+      "text": "N7 M30",
+    },
+  ],
+  "report": {
+    "blocked": false,
+    "dialect": "tinyg-en",
+    "endState": {
+      "flood": false,
+      "mist": false,
+      "spindle": "off",
+    },
+    "entries": [
+      {
+        "line": 3,
+        "message": "Tool change (T2): Run stops here for a manual tool change.",
+        "rule": "tool-change-stop",
+        "severity": "info",
+      },
+      {
+        "line": 4,
+        "message": "line number replaced by the host line number",
+        "rule": "n-word-stripped",
+        "severity": "change",
+      },
+      {
+        "line": 4,
+        "message": "long move split into 2 segments (about 6.0 s modelled)",
+        "rule": "split",
+        "severity": "change",
+      },
+    ],
+    "longestMoveSeconds": 3,
+    "splits": [
+      {
+        "line": 4,
+        "seconds": 6,
+        "segments": 2,
+      },
+    ],
+  },
+}
+`;

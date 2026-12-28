@@ -102,6 +102,10 @@ export function checkExternalUrl(input: unknown): UrlCheck {
   const end = afterSlashes.search(/[/?#]/);
   const authority = end === -1 ? afterSlashes : afterSlashes.slice(0, end);
   const tail = end === -1 ? '' : afterSlashes.slice(end);
+  return checkAuthority(name, authority, tail);
+}
+
+function checkAuthority(name: string, authority: string, tail: string): UrlCheck {
   if (authority.includes('@')) return fail('credentials', 'Links may not contain a user name or password.');
   if (authority.startsWith('[')) return fail('host', 'IPv6 address links are not supported.');
   const colon = authority.indexOf(':');

@@ -88,29 +88,7 @@ describe('ReplayTransport', () => {
     await expect(t.writeLine(bytes('!'))).rejects.toMatchObject({ divergence: { reason: 'write-after-disconnect' } });
   });
 
-  it('turns a simulator transcript into a recording that replays byte for byte', async () => {
-    const sim = enSim();
-    sim.host.sendLine('{"sr":null}');
-    sim.clock.advance(20);
-    sim.host.sendLine('G1 X1 F600');
-    sim.clock.advance(400);
-    const recording = recordingFromTranscript('en-session', sim.endpoint.transcript);
-    expect(recording.steps.filter((s) => 'expect' in s)).toHaveLength(2);
-
-    const clock = new VirtualClock();
-    const t = new ReplayTransport(recording, { clock });
-    const got: string[] = [];
-    await t.open();
-    const reading = collect(t, got);
-    await t.writeLine(bytes('{"sr":null}\n'));
-    await clock.advanceAsync(20);
-    await t.writeLine(bytes('G1 X1 F600\n'));
-    await clock.advanceAsync(400);
-    expect(t.finished).toBe(true);
-    expect(got.join('')).toBe(text(sim.endpoint.transcript.bytesOf('host-read')));
-    await t.close();
-    await reading;
-  });
+  it('turns a simulator transcript into a recording that replays byte for byte', transcriptReplay);
 });
 
 describe('recordingFromJsonl (JSONL bench recordings, {t, dir, hex})', () => {
@@ -180,3 +158,27 @@ describe('recordingFromJsonl (JSONL bench recordings, {t, dir, hex})', () => {
     await reading;
   });
 });
+
+async function transcriptReplay(): Promise<void> {
+  const sim = enSim();
+  sim.host.sendLine('{"sr":null}');
+  sim.clock.advance(20);
+  sim.host.sendLine('G1 X1 F600');
+  sim.clock.advance(400);
+  const recording = recordingFromTranscript('en-session', sim.endpoint.transcript);
+  expect(recording.steps.filter((s) => 'expect' in s)).toHaveLength(2);
+
+  const clock = new VirtualClock();
+  const t = new ReplayTransport(recording, { clock });
+  const got: string[] = [];
+  await t.open();
+  const reading = collect(t, got);
+  await t.writeLine(bytes('{"sr":null}\n'));
+  await clock.advanceAsync(20);
+  await t.writeLine(bytes('G1 X1 F600\n'));
+  await clock.advanceAsync(400);
+  expect(t.finished).toBe(true);
+  expect(got.join('')).toBe(text(sim.endpoint.transcript.bytesOf('host-read')));
+  await t.close();
+  await reading;
+}

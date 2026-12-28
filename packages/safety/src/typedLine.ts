@@ -65,7 +65,9 @@ const WORD = /([A-Za-z])([+-]?[0-9.]*)/y;
 
 const REMEDY = 'Type one move, such as G0 X10 or G1 X10 F500.';
 
-function refuse(reason: string, remedy = REMEDY): TypedParse {
+type Refusal = Extract<TypedParse, { ok: false }>;
+
+function refuse(reason: string, remedy = REMEDY): Refusal {
   return { ok: false, reason, remedy };
 }
 
@@ -83,8 +85,23 @@ export function parseTypedLine(input: unknown): TypedParse {
   }
   const compact = input.replace(/ /g, '');
   if (compact === '') return refuse('Nothing to send.');
+  const parsed = readWords(compact);
+  if (!parsed.ok) return parsed;
+  const { gcodes, words, parts } = parsed;
+  const motion = checkCodes(gcodes);
+  if (typeof motion !== 'number') return motion;
+  const problem = checkDwell(motion, gcodes, words) ?? checkGeometry(motion, gcodes, words);
+  if (problem !== null) return problem;
+  const line = parts.join(' ');
+  if (line.length > TYPED_MAX_CHARS) return refuse(`That move is longer than ${TYPED_MAX_CHARS} characters.`, 'Shorten it, or open it as a job.');
+  return { ok: true, value: { line, motion, gcodes, words } };
+}
+
+type Words = Partial<Record<TypedLetter, number>>;
+
+function readWords(compact: string) {
   const gcodes: number[] = [];
-  const words: Partial<Record<TypedLetter, number>> = {};
+  const words: Words = {};
   const parts: string[] = [];
   WORD.lastIndex = 0;
   while (WORD.lastIndex < compact.length) {
@@ -93,7 +110,7 @@ export function parseTypedLine(input: unknown): TypedParse {
     if (m === null) return refuse(`"${compact.slice(at, at + 8)}" is not a G-code word.`);
     const letter = (m[1] as string).toUpperCase();
     const raw = m[2] as string;
-    if (!LETTERS.has(letter)) return refuse(`${letter} words are not part of a typed move.`, letter === 'M' || letter === 'S' || letter === 'T' ? 'Use the matching button instead.' : REMEDY);
+    if (!LETTERS.has(letter)) return unsupportedWord(letter);
     if (!NUMBER.test(raw)) return refuse(`${letter}${raw} is not a number run accepts here.`, 'Use at most 5 digits before the point and 4 after it.');
     const value = Number(raw);
     if (letter === 'G') {
@@ -107,13 +124,20 @@ export function parseTypedLine(input: unknown): TypedParse {
     words[l] = value;
     parts.push(`${l}${canonical(value)}`);
   }
+  return { ok: true as const, gcodes, words, parts };
+}
+
+function checkCodes(gcodes: number[]): TypedMotion | Refusal {
   const motions = gcodes.filter((g) => MOTION.has(g));
   if (motions.length !== 1) return refuse(motions.length === 0 ? 'A typed move needs one of G0, G1, G2, G3 or G4.' : 'Only one of G0, G1, G2, G3 or G4 per line.');
   if (new Set(gcodes).size !== gcodes.length) return refuse('A G word is in that line twice.');
   for (const group of GROUPS) {
     if (gcodes.filter((g) => group.includes(g)).length > 1) return refuse(`${group.filter((g) => gcodes.includes(g)).map((g) => `G${g}`).join(' and ')} cannot be in one line.`);
   }
-  const motion = motions[0] as TypedMotion;
+  return motions[0] as TypedMotion;
+}
+
+function checkDwell(motion: TypedMotion, gcodes: number[], words: Words): Refusal | null {
   const has = (letters: readonly TypedLetter[]): boolean => letters.some((l) => words[l] !== undefined);
   if (words.F !== undefined && words.F <= 0) return refuse('A feed must be more than 0.', 'Add a feed, e.g. F500.');
   if (motion === 4) {
@@ -122,6 +146,11 @@ export function parseTypedLine(input: unknown): TypedParse {
   } else if (words.P !== undefined) {
     return refuse('P is used only with G4 (dwell) in a typed move.');
   }
+  return null;
+}
+
+function checkGeometry(motion: TypedMotion, gcodes: number[], words: Words): Refusal | null {
+  const has = (letters: readonly TypedLetter[]): boolean => letters.some((l) => words[l] !== undefined);
   if (motion === 0 || motion === 1) {
     if (!has(AXES)) return refuse(`G${motion} needs at least one axis, such as X10.`);
     if (has([...ARC, 'R'])) return refuse('I, J, K and R are used only with G2 and G3.');
@@ -131,7 +160,10 @@ export function parseTypedLine(input: unknown): TypedParse {
     const centre = has(ARC);
     if (centre === (words.R !== undefined)) return refuse('An arc needs either I, J or K, or R.', 'Type for example G2 X10 Y0 I5 J0 F300.');
   }
-  const line = parts.join(' ');
-  if (line.length > TYPED_MAX_CHARS) return refuse(`That move is longer than ${TYPED_MAX_CHARS} characters.`, 'Shorten it, or open it as a job.');
-  return { ok: true, value: { line, motion, gcodes, words } };
+  return null;
+}
+
+function unsupportedWord(letter: string): Refusal {
+  const remedy = letter === 'M' || letter === 'S' || letter === 'T' ? 'Use the matching button instead.' : REMEDY;
+  return refuse(`${letter} words are not part of a typed move.`, remedy);
 }

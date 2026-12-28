@@ -44,16 +44,16 @@ export interface SvgOptions {
 
 const fmt = (n: number): string => (Math.round(n * 1000) / 1000).toString();
 
-export function svgPaths(list: SegmentList, options: SvgOptions = {}): SvgPaths {
-  const showRapids = options.showRapids ?? true;
-  const highlightLine = options.highlightLine ?? -1;
-  const max = options.maxSegments ?? 200_000;
+function samplingStride(list: SegmentList, max: number): number {
+  let drawable = 0;
+  for (let i = 1; i < list.kinds.length; i++) if (((list.kinds[i] as number) & 0x7f) !== 0) drawable++;
+  return drawable > max ? Math.ceil(drawable / max) : 1;
+}
+
+function pathParts(list: SegmentList, stride: number, showRapids: boolean, highlightLine: number) {
   const v = list.vertices;
   const count = list.kinds.length;
   const parts: Record<'rapid' | 'feed' | 'outOfBounds' | 'uncertain' | 'highlight', string[]> = { rapid: [], feed: [], outOfBounds: [], uncertain: [], highlight: [] };
-  let drawable = 0;
-  for (let i = 1; i < count; i++) if (((list.kinds[i] as number) & 0x7f) !== 0) drawable++;
-  const stride = drawable > max ? Math.ceil(drawable / max) : 1;
   let seen = 0;
   let line = count > 1 ? lineOfVertex(list, 1) : 0;
   const ltv = list.lineToVertex;
@@ -70,6 +70,15 @@ export function svgPaths(list: SegmentList, options: SvgOptions = {}): SvgPaths 
     // The scrubber tints cutting moves only: traverses stay muted and dashed (the caller's `.pv-rapid` style).
     if (line <= highlightLine && style !== STYLE.RAPID) parts.highlight.push(seg);
   }
+  return parts;
+}
+
+export function svgPaths(list: SegmentList, options: SvgOptions = {}): SvgPaths {
+  const showRapids = options.showRapids ?? true;
+  const highlightLine = options.highlightLine ?? -1;
+  const max = options.maxSegments ?? 200_000;
+  const stride = samplingStride(list, max);
+  const parts = pathParts(list, stride, showRapids, highlightLine);
   const viewBox = svgViewBox(unionBox(offsetBox(drawnBounds(list, showRapids), options.offset ?? [0, 0, 0]), options.envelope ?? null, options.extent ?? null));
   return {
     viewBox,

@@ -102,6 +102,9 @@ describe('P1-08 bench runner', () => {
     expect(f.calls).toEqual([]);
   });
 
+});
+
+describe('bench outcomes and cleanup', () => {
   it('records a failure with its note and exits 1; asks again on an unknown answer', async () => {
     const f = fake({ answers: ['x', 'f', 'saw STALE at 3 s', 's', 'not wired'] });
     expect(await runBench(OPTIONS, f.deps)).toBe(EXIT.failed);
@@ -150,3 +153,21 @@ describe('P1-08 bench runner', () => {
     expect(f.record().restore).toBe('skipped');
   });
 });
+
+it('keeps a skipped note before quit and releases without restoring when disabled', async () => {
+  const f = fake({ answers: ['?', 's', ' waiting ', 'q', 'y'] });
+  expect(await runBench({ ...OPTIONS, noRestore: true }, f.deps)).toBe(EXIT.failed);
+  expect(f.calls.map(c => c.split(' ')[0])).toEqual(['lock', 'browser', 'ask', 'ask', 'ask', 'ask', 'close', 'release']);
+  expect(f.record()).toMatchObject({
+    items: [{ result: 'skip', note: 'waiting' }], aborted: 'stopped by the operator before BENCH-P104-1', restore: 'skipped',
+  });
+});
+
+it.each([['yeah', 'skipped'], ['y ', 'restored'], ['yes!', 'skipped']] as const)(
+  'requires an exact affirmative after trimming the restore answer %j', async (answer, restore) => {
+    const f = fake({ answers: ['p', 'p', answer] });
+    await runBench(OPTIONS, f.deps);
+    expect(f.record()).toMatchObject({ restore });
+    expect(f.calls.some(c => c.startsWith('restore'))).toBe(restore === 'restored');
+  },
+);

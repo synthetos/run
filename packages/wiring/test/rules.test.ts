@@ -18,7 +18,7 @@ describe('the reference 3-axis TinyG diagram', () => {
   });
 });
 
-describe('rules', () => {
+describe('logic levels and relay outputs', () => {
   it('WR-LEVEL: a 24 V NPN proximity sensor on J7 Xmin blocks', () => {
     const d = withParts(without(reference(), (w) => w.from.startsWith('sx:')), [part('prox', 'proximity', { output: 'NPN', supplyV: 24 })], [
       wire('prox:out', 'board:J7.3'),
@@ -87,7 +87,9 @@ describe('rules', () => {
     expect(f.map((x) => [x.severity, x.pins])).toEqual([['warn', ['J6.4']]]);
     expect(f[0]?.cite).toContain('B-FL-2');
   });
+});
 
+describe('supply and ground', () => {
   it('WR-SERIES: two 12 V bricks in series block', () => {
     const d = without(reference(), (w) => w.from.startsWith('psu:'));
     const s = withParts(d, [part('p1', 'psu', { volts: 12 }), part('p2', 'psu', { volts: 12 })], [
@@ -133,7 +135,9 @@ describe('rules', () => {
     expect(find(d, 'WR-NO-RATING', other).map((x) => x.severity)).toEqual(['info']);
     expect(find(d, 'WR-VMAX', other)).toEqual([]);
   });
+});
 
+describe('switches and motor current', () => {
   it('WR-SWITCH-ON-OUTPUT: a gShield-on-Due limit switch on D12 (spindle enable) blocks', () => {
     const d = { ...emptyDiagram(ARDUINO_DUE_GSHIELD.id), parts: [part('lim', 'switch')], wires: [wire('lim:sig', 'board:D.12'), wire('lim:com', 'board:D.0')] };
     const f = find(d, 'WR-SWITCH-ON-OUTPUT', ARDUINO_DUE_GSHIELD, 'g2core');
@@ -162,7 +166,9 @@ describe('rules', () => {
     expect(f[0]?.message).toContain('2.5 A');
     expect(f[0]?.cite).toContain('SLVSAX9G');
   });
+});
 
+describe('laser, plasma and emergency stop', () => {
   it('WR-LASER-G2: a laser on a g2 board blocks citing B-G2-8', () => {
     const d = { ...emptyDiagram(ARDUINO_DUE_GSHIELD.id), parts: [part('l', 'spindle', { type: 'laser' })], wires: [] };
     expect(find(d, 'WR-LASER-G2', ARDUINO_DUE_GSHIELD, 'g2core').map((x) => x.severity)).toEqual(['block']);
@@ -220,4 +226,14 @@ describe('rules', () => {
     for (const r of RULES) expect(src, r.id).toContain(`it('${r.id}`);
     for (const r of RULES) expect(r.cite.length, r.id).toBeGreaterThan(0);
   });
+});
+
+it.each([
+  { volts: 12, warnings: [] },
+  { volts: 26, warnings: [] },
+  { volts: 26.1, warnings: ['WR-VWARN'] },
+  { volts: 30, warnings: ['WR-VWARN'] },
+  { volts: 30.1, warnings: ['WR-VMAX'] },
+])('uses strict comparisons at TinyG supply boundaries ($volts V)', ({ volts, warnings }) => {
+  expect(ids(setProps(reference(), 'psu', { volts }))).toEqual([...warnings, 'WR-VMOT-RESET']);
 });

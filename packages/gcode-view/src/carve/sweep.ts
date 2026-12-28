@@ -99,13 +99,17 @@ export function sweepSegment(hm: Heightmap, ax: number, ay: number, az: number, 
       if (h < (z[k] as number)) {
         z[k] = h;
         changed = true;
-        if (i < dirty.x0) dirty.x0 = i;
-        if (i > dirty.x1) dirty.x1 = i;
-        if (j < dirty.y0) dirty.y0 = j;
-        if (j > dirty.y1) dirty.y1 = j;
-        if (h < dirty.lowest) dirty.lowest = h;
+        includeCell(dirty, i, j, h);
       }
     }
   }
   return changed;
+}
+
+function includeCell(dirty: Dirty, i: number, j: number, h: number): void {
+  if (i < dirty.x0) dirty.x0 = i;
+  if (i > dirty.x1) dirty.x1 = i;
+  if (j < dirty.y0) dirty.y0 = j;
+  if (j > dirty.y1) dirty.y1 = j;
+  if (h < dirty.lowest) dirty.lowest = h;
 }

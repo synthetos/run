@@ -44,6 +44,12 @@ describe('the SAFETY §8 list', () => {
 });
 
 describe('the real CODEOWNERS', () => {
+  it.each(['matrixPolicy', 'matrixStates'])('requires the extracted %s decisions', name => {
+    const path = `packages/safety/src/${name}.ts`;
+    const removed = CODEOWNERS.split('\n').filter(line => !line.startsWith('/' + path + ' ')).join('\n');
+    expect(checkCodeowners(removed, REQUIRED)).toContain(`missing: '${path}' (SAFETY §8) is not listed in CODEOWNERS`);
+  });
+
   it('owns every required path', () => {
     expect(checkCodeowners(CODEOWNERS, REQUIRED)).toEqual([]);
   });

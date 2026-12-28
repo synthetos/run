@@ -141,6 +141,9 @@ describe('createCarveClient', () => {
     expect(client.progress).toMatchObject({ session: 2, through: 50, done: true });
   });
 
+});
+
+describe('createCarveClient scheduling and failures', () => {
   it('coalesces targets: at most one seek per interval, the latest wins', () => {
     const posted: ToCarveWorker[] = [];
     let t = 0;
@@ -195,4 +198,24 @@ describe('createCarveClient', () => {
     (worker as unknown as CarveWorkerLike).onerror?.({ message: 'boom', preventDefault: () => undefined } as ErrorEvent);
     expect(client.progress?.error).toBe('the carve worker failed: boom');
   });
+});
+
+it('cancels a pending seek on disposal even if its timer subsequently fires', () => {
+  const posted: ToCarveWorker[] = [];
+  const timers: (() => void)[] = [];
+  const cancelled: unknown[] = [];
+  const client = createCarveClient(() => ({
+    onmessage: null, onerror: null, postMessage: m => { posted.push(m); }, terminate: () => undefined,
+  }), {
+    now: () => 0,
+    setTimer: fn => timers.push(fn),
+    clearTimer: id => { cancelled.push(id); },
+  });
+  client.setup(SPEC, TOOLS);
+  client.seek(1);
+  client.seek(2);
+  client.dispose();
+  expect(cancelled).toEqual([1]);
+  timers[0]?.();
+  expect(posted.filter(m => m.type === 'seek')).toEqual([{ type: 'seek', session: 1, target: 1 }]);
 });

@@ -60,8 +60,7 @@ for (const width of WIDTHS) {
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await expectBarInView(page);
 
-          const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
-          expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+          await checkAccessibility(page);
           // No external request: the origin guard checks it after the test.
         });
       }
@@ -82,6 +81,10 @@ for (const width of WIDTHS) {
         await expect(stop).toBeDisabled();
         await expect(stop).toHaveAttribute('title', 'Available when a machine is connected');
         await expect(stop).toHaveAccessibleDescription('Available when a machine is connected');
+        for (const control of [stop, stopJob]) {
+          await expect(control).toHaveAttribute('aria-describedby', 'stop-unavailable');
+          await expect(control).toHaveAccessibleDescription('Available when a machine is connected');
+        }
         // A click does nothing and changes nothing.
         await stop.click({ force: true });
         await expect(bar.locator('[data-safety="W7"]')).toHaveText(w7());
@@ -152,3 +155,8 @@ test('the theme toggle switches theme and remembers it; the safety bar does not 
   await ready(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+async function checkAccessibility(page: Page): Promise<void> {
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
