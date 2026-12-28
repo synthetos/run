@@ -8,10 +8,75 @@ import { closeReport, openReport } from '../src/report/state.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { useProgram, useWireTail } from '../src/report/useCollected.ts';
 import { byAttr, one, root, type El } from './tree.ts';
+import { text } from './tree.ts';
 
 const host = { childNodes: [] } as unknown as HTMLElement;
 const file = { name: 'sample.nc', bytes: Uint8Array.of(71, 49) };
 const spawn = (): never => { throw Error('worker failed'); };
+
+async function wireDialog(kind: 'question' | 'run') {
+  let finish!: (tail: { events: number; jsonl: string } | null) => void;
+  const read = vi.fn((cursor: number | 'count') => cursor === 'count'
+    ? Promise.resolve({ events: 4, cursor: 7, jsonl: '' })
+    : new Promise(resolve => { finish = resolve; }));
+  const model = { live: { value: null }, actions: { peek: () => ({ reportTranscript: read }) } } as unknown as WorkspaceModel;
+  const worker = () => ({
+    onmessage: null, onerror: null, terminate() {},
+    postMessage(_: unknown, ports?: MessagePort[]) { ports![0]!.postMessage({ text: 'wire data', lines: 4 }); },
+  });
+  openReport({ origin: 'menu', kind });
+  let tree!: El;
+  await mount(() => {
+    tree = root(h(ReportDialog, { spawn: worker, build: { version: '1', sha: 'a'.repeat(40) }, model, view: 'Run' }));
+    return null;
+  });
+  const props = (key: string, attr = 'data-action') => one(tree, byAttr(attr, key)).props;
+  for (const key of ['title', 'happened']) {
+    const input = props('report-' + key, 'id')['onInput'] as (e: unknown) => void;
+    await act(() => input({ currentTarget: { value: 'Test report' } }));
+  }
+  const box = () => props('report-item-transcript', 'id');
+  return { read, props, box, content: () => text(tree), settle: (ok: boolean) => act(async () => {
+    finish(ok ? { events: 4, jsonl: 'tail' } : null);
+    await Promise.resolve();
+  }) };
+}
+
+it('defaults the forum transcript on and blocks all actions until the tail arrives', async () => {
+  const d = await wireDialog('question');
+  expect(d.box()['checked']).toBe(true);
+  expect(d.read.mock.calls).toEqual([['count'], [7]]);
+  expect(d.content()).toContain('Loading transcript');
+  for (const button of ['report-copy', 'report-download', 'report-open']) expect(d.props(button)['disabled']).toBe(true);
+  await d.settle(true);
+  await vi.waitFor(() => expect(d.content()).toContain('wire data'));
+  expect(d.props('report-copy')['disabled']).toBe(false);
+});
+
+it('leaves the GitHub transcript off and requests only its count', async () => {
+  const d = await wireDialog('run');
+  expect(d.box()).toMatchObject({ checked: false, disabled: false });
+  expect(d.read.mock.calls).toEqual([['count']]);
+  expect(d.props('report-copy')['disabled']).toBe(false);
+});
+
+it.each(['retry', 'untick'])('keeps a failed tail selected until %s', async action => {
+  const d = await wireDialog('question');
+  expect(d.box()['checked']).toBe(true);
+  await d.settle(false);
+  expect(d.props('report-copy')['disabled']).toBe(true);
+  expect(d.box()['disabled']).toBe(false);
+  if (action === 'retry') {
+    await act(d.props('retry-transcript')['onClick'] as () => void);
+    expect(d.read.mock.calls).toEqual([['count'], [7], [7]]);
+    await d.settle(true);
+    await vi.waitFor(() => expect(d.content()).toContain('wire data'));
+  } else {
+    await act(() => (d.box()['onChange'] as (e: unknown) => void)({ currentTarget: { checked: false } }));
+    expect(d.box()['checked']).toBe(false);
+  }
+  expect(d.props('report-copy')['disabled']).toBe(false);
+});
 
 afterEach(async () => {
   await act(() => { render(null, host); });
