@@ -17,7 +17,7 @@ import { Dismissable } from '../../notes/Dismissable.tsx';
 import { defsFor } from '../../settings/defs.ts';
 import { plannedDrafts } from '../../settings/editGate.ts';
 import { SettingControl } from '../../settings/SettingControl.tsx';
-import { homingSummary, inputRows, pendingConsequences, type InputRow } from './inputsModel.ts';
+import { homingSummary, inputConsequences, inputRows, pendingConsequences, type InputRow } from './inputsModel.ts';
 import { Empty, type Settings } from './shared.tsx';
 import { SubTabs, subTabChoice, type SubTab } from './subTabs.tsx';
 
@@ -78,7 +78,7 @@ function inputAxes(defs: SettingsFile): string[] {
 }
 
 function HomingSection({ defs, settings, planned, pending }: { readonly defs: SettingsFile; readonly settings: Settings; readonly planned: Settings; readonly pending: boolean }): ComponentChild {
-  const lines = pendingConsequences(defs, settings, planned);
+  const lines = inputConsequences(defs, settings, planned);
   const axes = inputAxes(defs);
   const forAxis = (axis: string): readonly string[] => lines.filter((l) => l.startsWith(`${axis.toUpperCase()} `));
   const rest = lines.filter((l) => !axes.some((a) => l.startsWith(`${a.toUpperCase()} `)));

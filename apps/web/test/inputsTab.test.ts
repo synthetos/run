@@ -44,6 +44,28 @@ describe('a read-only board with a pending change left from before (review findi
   });
 });
 
+describe('standing Homing warnings', () => {
+  const view = () => boardView({ settings: { ...SWITCHES, ysn: 0 } });
+  const warnings = (el: El) => all(el, byAttr('data-region', 'input-consequences')).map((line) => text(line));
+  const steady = 'Y has no homing switch. Home all skips Y.';
+
+  it('shows the existing warning without a badge when nothing is pending', () => {
+    const el = homing(view());
+    expect(warnings(el)).toEqual([steady]);
+    expect(text(one(el, byAttr('data-subtab', 'homing')))).toBe('Homing');
+  });
+
+  it('shows both warnings by axis but counts only the new one', () => {
+    setDraft('xsx', 0);
+    const el = homing(view());
+    const rows = all(el, byAttr('data-region', 'homing-row'));
+    expect(rows.map(warnings)).toEqual([
+      ['X max switch is no longer a limit. Only soft limits stop X at the far end.'], [steady], [], [],
+    ]);
+    expect(text(one(el, byAttr('data-subtab', 'homing')))).toBe('Homing1');
+  });
+});
+
 describe('InputsTab', () => {
   it('450: the switch contact and the probe contact are controls; one five-way choice per input', () => {
     const el = render();
