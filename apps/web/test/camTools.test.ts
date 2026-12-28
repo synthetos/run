@@ -3,7 +3,7 @@
  * docklight housing, CamBam's corpus file) and the shapes the Fusion, Carbide Create, Vectric and Estlcam posts write.
  */
 import { describe, expect, it } from 'vitest';
-import { commentsOf, fileTools, fileToolsFromLines } from '../src/gcode-worker/camTools.ts';
+import { commentsOf, fileTools, fileToolsFromLines, toolOfComment } from '../src/gcode-worker/camTools.ts';
 import { lineSpans } from '../src/gcode-worker/lines.ts';
 import { DOCKLIGHT } from './docklightSample.ts';
 
@@ -75,5 +75,35 @@ describe('commentsOf and the worker pass', () => {
   it('fileTools over file bytes gives the same tools as the lines', () => {
     const bytes = new TextEncoder().encode(`${DOCKLIGHT.join('\r\n')}\r\n`);
     expect(fileTools(bytes, lineSpans(bytes))).toEqual(fileToolsFromLines(DOCKLIGHT));
+  });
+});
+
+describe('raw tool descriptions', () => {
+  it.each(['', 'T7 unknown', 'tool/mill,4,1,0,0', 'drill'])('ignores incomplete "%s"', (text) => {
+    expect(toolOfComment(text, 3)).toBeNull();
+  });
+
+  it.each([
+    ['tOoL/MiLL,4,1,0,0', 'bull-nose', 1, undefined],
+    ['TOOL/MILL,4,1.9995,0,0', 'ball', undefined, undefined],
+    ['TOOL/MILL,4,2,0,45', 'v-bit', undefined, 45],
+    ['T2 D4 CR=2', 'ball', undefined, undefined],
+    ['T2 D4 CR=1 flat', 'bull-nose', 1, undefined],
+    ['T2 D4 CR=1 drill 60deg', 'drill', undefined, undefined],
+    ['T2 D4 engraver TAPER=30 75deg', 'engraver', undefined, 60],
+    ['T2 D4 chamfer 75deg', 'chamfer', undefined, 75],
+    ['T2 D4 V-bit', 'v-bit', undefined, undefined],
+  ] as const)('keeps the shape and applicable dimensions of %s', (text, type, corner, angle) => {
+    const raw = toolOfComment(text, 4, 9);
+    expect(raw?.type).toBe(type);
+    expect(raw?.corner).toEqual(corner === undefined ? undefined : { value: corner, unit: null });
+    expect(raw?.vAngle).toBe(angle);
+  });
+
+  it('uses a leading diameter and the explicit T number even past the display limit', () => {
+    const text = '6mm '.padEnd(121) + 't3 Drill';
+    expect(toolOfComment(text, 8, 9)).toEqual({
+      number: 3, type: 'drill', diameter: { value: 6, unit: 'mm' }, text: text.slice(0, 120), line: 8,
+    });
   });
 });
