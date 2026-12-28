@@ -67,3 +67,47 @@ it('never exposes partial work and drops an outstanding task after reconnect', a
   expect(tasks).toHaveLength(0);
   expect(dispatch).not.toHaveBeenCalled();
 });
+
+it('rejects an incomplete plan on failure and publishes no lines', async () => {
+  const { t, ticket } = await pending();
+  const result = reduceWorkspace(t.config, t.s, { type: 'loadFinished', at: 102, ticket, plan: null });
+  expect(result.state.job).toMatchObject({ phase: 'blocked', lines: [], report: null });
+  expect(result.state.job?.check).toBeUndefined();
+  expect(result.effects).toEqual([]);
+});
+
+it('abandons the old computation across unload and a replacement with a repeated id', async () => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  const old = { type: 'loadFinished', at: 106, ticket, plan } as const;
+  expect(onLoadJob(t, { intent: 'loadJob', job: null }, 102)).toEqual({ allowed: true });
+  expect(onLoadJob(t, { intent: 'loadJob', job: { name: 'other.nc', text: 'M2' } }, 103)).toEqual({ allowed: true });
+  t.set({ queue: [] });
+  onJobPrepAnswer(t, { purpose: 'jobPrep', token: 'unit' }, null, 104);
+  expect(t.s.job?.check).toBeDefined();
+  expect(reduceWorkspace(t.config, t.s, old)).toEqual({ state: t.s, effects: [] });
+  expect(t.s.job?.lines).toEqual([]);
+});
+
+it('yields on elapsed time before the item cap and rechecks ownership before resuming', async () => {
+  const { t } = await pending();
+  const tasks: Array<() => void> = [];
+  const dispatch = vi.fn();
+  let now = 0;
+  const clock = {
+    now: () => now += 6,
+    postTask: (fn: () => void) => tasks.push(fn),
+    setTimeout: vi.fn(), clearTimeout: vi.fn(),
+  };
+  const runner = new LoadRunner(clock, () => t.s, dispatch);
+  runner.observe();
+  tasks.shift()!();
+  expect(tasks).toHaveLength(1);
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(clock.setTimeout).not.toHaveBeenCalled();
+  const result = reduceWorkspace(t.config, t.s, { type: 'linkLost', epoch: t.s.epoch, at: 102 });
+  t.s = result.state;
+  tasks.shift()!();
+  expect(tasks).toHaveLength(0);
+  expect(dispatch).not.toHaveBeenCalled();
+});
