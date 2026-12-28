@@ -4,10 +4,6 @@
     "apps/web/src/cloud/live.ts": {
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
-    "apps/web/src/console/translate.ts": {
-      "complexity $/FunctionDeclaration:fromJson#1": 18,
-      "complexity $/FunctionDeclaration:translate#1": 23
-    },
     "apps/web/src/console/words.ts": {
       "complexity $/FunctionDeclaration:valueWords#1": 16
     },
@@ -42,17 +38,9 @@
       "complexity $/FunctionDeclaration:motion#1": 24
     },
     "apps/web/src/preview/carveTools.ts": {
-      "complexity $/FunctionDeclaration:carvePlan#1": 18,
       "max-params $/FunctionDeclaration:carvePlan#1": 5
     },
-    "apps/web/src/preview/previewNotes.ts": {
-      "complexity $/FunctionDeclaration:previewNotes#1": 18
-    },
-    "apps/web/src/preview/sceneModel.ts": {
-      "complexity $/FunctionDeclaration:jobScene#1": 20
-    },
     "apps/web/src/preview/toolSlots.ts": {
-      "complexity $/FunctionDeclaration:toolLegend#1": 25,
       "max-params $/FunctionDeclaration:toolLegend#1": 5
     },
     "apps/web/src/preview/useActiveTool.ts": {
@@ -66,9 +54,6 @@
     },
     "apps/web/src/report/collect.ts": {
       "complexity $/FunctionDeclaration:boardText#1": 17
-    },
-    "apps/web/src/report/notice.ts": {
-      "complexity $/FunctionDeclaration:eventNotice#1": 19
     },
     "apps/web/src/security/tt.ts": {
       "complexity $/FunctionDeclaration:checkSvgAllowlist#1": 33,
@@ -92,30 +77,15 @@
     "apps/web/src/wiring/export.ts": {
       "max-params $/FunctionDeclaration:downloadSvgExport#1": 6
     },
-    "apps/web/src/workspace/FirmwareOffer.ts": {
-      "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
-    },
     "apps/web/src/workspace/advisorModel.ts": {
       "max-params $/FunctionDeclaration:advisorRow#1": 7
     },
     "apps/web/src/workspace/analysisInputs.ts": {
       "complexity $/ArrowFunctionExpression:isReading#1": 18
     },
-    "apps/web/src/workspace/boardFacts.ts": {
-      "complexity $/FunctionDeclaration:v8Pins#1": 25
-    },
     "apps/web/src/workspace/cloud/syncQueue.ts": {
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
-    },
-    "apps/web/src/workspace/controlBlock.ts": {
-      "complexity $/FunctionDeclaration:controlBlock#1": 27
-    },
-    "apps/web/src/workspace/cuttingQuestions.ts": {
-      "complexity $/FunctionDeclaration:machineQuestion#1": 23
-    },
-    "apps/web/src/workspace/fileZero.ts": {
-      "complexity $/FunctionDeclaration:guessFileZero#1": 23
     },
     "apps/web/src/workspace/jobUi.ts": {
       "complexity $/FunctionDeclaration:feedReport#1": 16,
@@ -130,14 +100,8 @@
     "apps/web/src/workspace/resumeAction.ts": {
       "complexity $/FunctionDeclaration:resumeAction#1": 18
     },
-    "apps/web/src/workspace/run/readyModel.ts": {
-      "complexity $/FunctionDeclaration:readyModel#1": 24
-    },
     "apps/web/src/workspace/samples.ts": {
       "max-params $/FunctionDeclaration:mountingPlate#1/ArrowFunctionExpression:edge#1": 5
-    },
-    "apps/web/src/workspace/settings/pending.ts": {
-      "complexity $/FunctionDeclaration:settingsWriteBlocked#1": 19
     },
     "apps/web/src/workspace/tools/catalog.ts": {
       "max-params $/FunctionDeclaration:matchesCatalog#1": 5
@@ -148,14 +112,8 @@
     "apps/web/src/workspace/unknownModal.ts": {
       "complexity $/FunctionDeclaration:UnknownModal#1": 18
     },
-    "apps/web/src/workspace/views/analyze/speedFix.ts": {
-      "complexity $/FunctionDeclaration:speedFix#1": 22
-    },
     "apps/web/src/workspace/views/firmwareBoard.ts": {
       "complexity $/FunctionDeclaration:shownBoard#1": 16
-    },
-    "apps/web/src/workspace/views/tools/ToolModal.ts": {
-      "complexity $/FunctionDeclaration:ToolModal#1": 23
     },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6

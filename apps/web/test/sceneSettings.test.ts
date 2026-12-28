@@ -6,7 +6,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { all, byAttr, one, root, text } from './tree.ts';
-import { newDraftJob, type JobClock } from '../src/workspace/jobModel.ts';
+import { newDraftJob, withSetup, type JobClock } from '../src/workspace/jobModel.ts';
+import { sampleFixture } from '../src/workspace/library.ts';
 import { jobStep } from '../src/workspace/jobWorkflow.ts';
 import { jobScene } from '../src/preview/sceneModel.ts';
 import { previewNotes } from '../src/preview/previewNotes.ts';
@@ -85,4 +86,27 @@ describe('scene parts open their settings', () => {
     expect(plain.props['onClick']).toBeUndefined();
     expect(plain.props['class']).toBe('pv-solid pv-stock');
   });
+});
+
+it('keeps fixture holes on stock edges and translates the triangular bed', () => {
+  const job = newDraftJob(clock());
+  const setup = withSetup(job, {
+    bed: { ...job.setup.bed, outline: [[0, 0], [100, 0], [0, 100]], toMachine: { x: 5, y: -2, z: 1 } },
+    fixture: { ...sampleFixture(), position: { x: 50, y: 50 }, outline: [[0, 0], [100, 0], [0, 100]],
+      holes: [[40, 50, 1], [60, 50, 2], [50, 40, 3], [50, 60, 4], [50, 50, 5]] },
+    stock: { ...job.setup.stock, width: 20, depth: 20, position: { x: 50, y: 50 } },
+  });
+  const { solids, rings } = jobScene(setup, SCENE_COLORS, null).layers;
+  expect(solids[0]).toMatchObject({ kind: 'prism', outline: [[5, -2], [105, -2], [5, 98]] });
+  expect(rings.filter(r => r.color === SCENE_COLORS.fixture).map(r => r.radius)).toEqual([1, 2, 3, 4]);
+});
+
+it('defaults only missing channels to black and uses 48 vertices for round stock', () => {
+  const job = newDraftJob(clock());
+  const round = withSetup(job, { stock: { ...job.setup.stock, shape: 'round' } });
+  for (const channels of [[], [255], [255, 51], [255, 51, 102]]) {
+    const stock = jobScene(round, SCENE_COLORS, channels).layers.solids.find(s => s.tag === 'stock');
+    expect(stock?.color).toEqual([...channels.map(n => n / 255), 0, 0, 0].slice(0, 3).concat(1));
+    expect(stock?.kind === 'prism' && stock.outline.length).toBe(48);
+  }
 });
