@@ -150,3 +150,12 @@ it('renders a control without copying unrelated board values for each row', () =
   expect(text(visible)).toBe(text(render('xsn', view)));
   expect(reads).toBe(0);
 });
+
+it('uses the draft motor mapping for rotary units, including a draft of zero', () => {
+  const view = boardView({ settings: { '1ma': 3, '1tr': 12 } });
+  expect(text(render('1tr', view))).toContain('°');
+  setDraft('1ma', 0);
+  expect(text(render('1tr', view))).toContain('mm');
+  setDraft('1ma', 4);
+  expect(text(render('1tr', view))).toContain('°');
+});
