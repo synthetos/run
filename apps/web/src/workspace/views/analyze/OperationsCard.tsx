@@ -1,7 +1,7 @@
 import type { Finding } from '@synthetos/gcode';
 import { blockedLines } from '../../blockingFindings.ts';
 import { goToSourceLine } from '../../analysisState.ts';
-import { ResultList, useResultGrid } from './ResultList.tsx';
+import { ResultList } from './ResultList.tsx';
 import { toolDisplayName } from '../../tools/displayName.ts';
 /**
  * Analyze → Operations (docs/design/ANALYZE.md §3, slice 1): one card per CAM operation, named as the file names it,
@@ -108,22 +108,6 @@ export function sharedQuestion(stock: Material | null): Question | null {
   return machineQuestion(selectedMachine.value, machineFields.value);
 }
 
-function Blocked({ blocks, advanced }: { blocks: readonly Finding[]; advanced: boolean }): ComponentChild {
-  const [index, select] = useState(0);
-  const grid = useResultGrid();
-  const block = blocks[index] ?? blocks[0]!;
-  const title = `Fix the blocked lines first (${blockedLines(blocks).length}). `;
-  if (!grid) return h('p', { class: 'warn-text' }, title,
-    h('button', { type: 'button', class: 'link', onClick: () => goToSourceLine(blocks[0]!.line) }, 'Show'));
-  return h('div', { 'data-analyze': 'blocked' },
-    h('p', { class: 'warn-text' }, title, blocks.length > 1 && h('button', {
-      type: 'button', class: 'link', onClick: () => select((index + 1) % blocks.length),
-    }, `${blocks.length - 1} more must be fixed`)),
-    h('p', { 'aria-live': 'polite' }, h('strong', null, block.line === 0 ? 'File setup. ' : `Line ${block.line}. `), block.message),
-    h('p', { class: 'fine' }, h('button', { type: 'button', class: 'link', onClick: () => goToSourceLine(block.line) }, 'Show in G-code'),
-      advanced && ` · ${block.rule === 'mid-file-program-end' ? 'H35 · mid-file-program-end' : block.rule}`));
-}
-
 export interface OperationsProps {
   readonly rows: readonly AdvisorRow[];
   readonly stock: Material | null;
@@ -141,7 +125,7 @@ export function OperationsCard({ rows, stock, problem, advanced, blocks = [] }: 
       h('h2', { id: 'analyze-ops-title' }, `Operations${rows.length === 0 ? '' : ` (${rows.length})`}`),
       h('p', { class: 'fine' }, stock === null ? 'No material chosen.' : `Material: ${stock.name}.`),
       stock?.safety.map((note) => h('p', { class: 'warn-text', key: note.text }, note.text)),
-      blocks.length > 0 ? h(Blocked, { blocks, advanced, key: blocks[0]?.message }) : problem === null ? null : h('p', { class: 'warn-text' }, problem),
+      blocks.length > 0 ? h('p', { class: 'warn-text' }, `Fix the blocked lines first (${blockedLines(blocks).length}). `, h('button', { type: 'button', class: 'link', onClick: () => goToSourceLine(blocks[0]!.line) }, 'Show')) : problem === null ? null : h('p', { class: 'warn-text' }, problem),
       shared === null ? null : h('p', { class: 'fine' }, 'To check cutting speeds:'),
       shared === null ? null : h(QuestionField, { question: shared, value: machineFields.value[shared.key] ?? '', onChange: setMachineField }),
     ),

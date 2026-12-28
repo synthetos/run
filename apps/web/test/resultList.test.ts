@@ -13,7 +13,7 @@ it('starts each report on its first result even when operation ids repeat', asyn
     await act(() => render(null, host));
     currentFile.value = previous;
   });
-  const items = ['one', 'two'].map(id => ({ id, label: id, card: () => null }));
+  const items = ['one', 'two'].map(id => ({ id, label: id, blocker: id === 'one', card: () => null }));
   let buttons: El[] = [];
   function Probe() {
     const tree = root(h(ResultList, { items, name: 'Operations', list: 'ops' }));
@@ -28,6 +28,7 @@ it('starts each report on its first result even when operation ids repeat', asyn
   });
   const selection = () => buttons.map(b => b.props['aria-pressed']);
   await load(1);
+  expect(buttons[0]!.props['aria-label']).toMatch(/^Must fix/);
   expect(selection()).toEqual([true, false]);
   await act(() => (buttons[1]!.props['onClick'] as () => void)());
   expect(selection()).toEqual([false, true]);

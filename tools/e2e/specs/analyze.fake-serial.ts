@@ -84,9 +84,7 @@ test('Advanced keeps both Details and dense sections inside the results panel', 
   await checkDisclosures(panel);
   await panel.getByText('2 dense sections', { exact: true }).click();
   const section = panel.locator('[data-action=show-section]:visible');
-  const first = await section.innerText();
-  await panel.locator('[data-action=regions-page-next]').click();
-  await expect(section).not.toHaveText(first);
+  await expect(section).toHaveCount(2);
   await expectFit(panel);
 });
 
