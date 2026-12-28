@@ -1,6 +1,6 @@
 /** SAFETY §4.7 steps 6–9. Keep one ordered candidate stream per job until numbering is stable. */
 import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
-import { JobModel, type LineAnalysis } from './analyze.ts';
+import { analyzeLine, JobModel, type LineAnalysis } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
 import { canonicalCode, removeWords, type Word } from './lex.ts';
@@ -46,7 +46,7 @@ export class JobPlan {
     const add = this.#add;
     const options = this.#options;
     const before = { spindle: model.spindle, speed: model.speed, mist: model.mist, flood: model.flood };
-    const analysis = model.analyze(words);
+    const analysis = yield* analyzeLine(model, words);
     for (const f of analysis.findings) add(lineNo, spacedCode(f, code, words, lineNo));
     if (!analysis.ok) return;
     if (analysis.extent !== null) extents.push({ line: lineNo, extent: analysis.extent });

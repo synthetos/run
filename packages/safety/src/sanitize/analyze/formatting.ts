@@ -13,8 +13,8 @@ import { AFTER_MOTION, ARC_LETTERS, AXIS_LETTERS, MOTION_CODES } from './tables.
  * barriers and holdback land on it. Axis and arc words come from the
  * segment; `dropLetters` (the arc's P turns) are already in the geometry.
  */
-export function bodies(...[codes, params, segments, motionWords, perSegment, dropLetters]: [codes: readonly { word: Word; code: string }[], params: ReadonlyMap<string, Word>, segments: readonly Segment[], motionWords: readonly string[], perSegment: ReadonlySet<string>, dropLetters: readonly string[]]
-): string[] {
+export function* bodies(...[codes, params, segments, motionWords, perSegment, dropLetters]: [codes: readonly { word: Word; code: string }[], params: ReadonlyMap<string, Word>, segments: readonly Segment[], motionWords: readonly string[], perSegment: ReadonlySet<string>, dropLetters: readonly string[]]
+): Generator<void, string[]> {
   const before: string[] = [];
   const after: string[] = [];
   for (const { code } of codes) {
@@ -25,11 +25,14 @@ export function bodies(...[codes, params, segments, motionWords, perSegment, dro
     if (AXIS_LETTERS.has(letter) || ARC_LETTERS.has(letter) || dropLetters.includes(letter)) continue;
     before.push(`${letter}${w.text}`);
   }
-  return segments.map((seg, i) => {
+  const result: string[] = [];
+  for (const [i, seg] of segments.entries()) {
+    yield;
     const parts: string[] = [];
     if (i === 0) parts.push(...before);
     parts.push(...motionWords, ...seg.words);
     if (i === segments.length - 1) parts.push(...after);
-    return parts.join(' ');
-  });
+    result.push(parts.join(' '));
+  }
+  return result;
 }

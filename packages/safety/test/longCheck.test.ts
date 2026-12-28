@@ -1,0 +1,33 @@
+import { expect, it } from 'vitest';
+import { TINYG_EN } from '@synthetos/protocol';
+import { sanitizeSteps, sanitizeJob } from '../src/index.ts';
+import { linearSteps } from '../src/sanitize/geometry.ts';
+import { MOTION, START } from './sanitizeHelpers.ts';
+
+function drain<T>(steps: Generator<void, T>) {
+  let checkpoints = 0;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return { result: step.value, checkpoints };
+    checkpoints++;
+  }
+}
+
+it('checkpoints inside one large split before writing any output bodies', () => {
+  const { result, checkpoints } = drain(linearSteps([
+    { axis: 'X', start: 0, delta: 1000, scale: 1, mmPerUnit: 1, decimals: 4, written: '1000' },
+  ], true, { feedMmPerMin: 3, totalSeconds: 40000, motion: MOTION }));
+  expect(result.kind).toBe('ok');
+  if (result.kind !== 'ok') throw Error(result.detail);
+  expect(result.segments.length).toBeGreaterThan(8000);
+  expect(checkpoints).toBeGreaterThanOrEqual(result.segments.length);
+});
+
+it('returns identical flags, findings and numbered groups after interruptions', () => {
+  const input = 'G21 G90 G17\nG1 X100 F6\nG2 X0 Y0 I-50 J0 F60\nM2';
+  const options = { motion: MOTION, start: START };
+  const { result, checkpoints } = drain(sanitizeSteps(input, TINYG_EN, options));
+  expect(result.report.splits).toHaveLength(2);
+  expect(checkpoints).toBeGreaterThan(500);
+  expect(result).toStrictEqual(sanitizeJob(input, TINYG_EN, options));
+});

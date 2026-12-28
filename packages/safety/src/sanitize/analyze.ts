@@ -34,7 +34,9 @@ import { type Word } from './lex.ts';
 import type { Axis, SanitizeOptions } from './types.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
-function analyzeLine(ctx: ModelContext, words: readonly Word[]): LineAnalysis {
+import { complete } from './stages.ts';
+
+export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generator<void, LineAnalysis> {
   const { params, findings, job, has, codes } = collectWords(ctx, { words });
   const { F, toolChange, S, T } = checkToolWords(ctx, { params, findings, job, has });
   const { units, distance, plane, arcDistance } = candidateUnits(ctx, { has });
@@ -53,7 +55,7 @@ function analyzeLine(ctx: ModelContext, words: readonly Word[]): LineAnalysis {
     return { findings, ok: false, motion: null, toolChange, programStop, optionalStop, programEnd, outputsOn, extent: null };
   }
   commitModal(ctx, { units, distance, arcDistance, plane, motionMode, feed, toolSet, axisWords, toolCancel, wcs });
-  const { motion } = dispatchMotion(ctx, { action, axisWords, units, distance, params, findings, isLinearMove, codes, motionMode, g53, isArcMove, arcDistance, plane });
+  const { motion } = yield* dispatchMotion(ctx, { action, axisWords, units, distance, params, findings, isLinearMove, codes, motionMode, g53, isArcMove, arcDistance, plane });
   updateOutputs(ctx, { S, T, has, programEnd });
 
   const ok = !findings.some((f) => f.severity === 'block');
@@ -65,7 +67,7 @@ export type { Finding, LineAnalysis } from './analyze/contract.ts';
 /** One mutable context per sanitiser run; steps receive this same instance. */
 export class JobModel extends ModelState {
   constructor(dialect: Dialect, job: DialectJobGcode, options: SanitizeOptions) { super(); initialize(this, dialect, job, options); }
-  analyze(words: readonly Word[]): LineAnalysis { return analyzeLine(this, words); }
+  analyze(words: readonly Word[]): LineAnalysis { return complete(analyzeLine(this, words)); }
   totalOffset(axis: Axis): number | null { return totalOffset(this, axis); }
   outputsOn(): boolean { return outputsOn(this); }
 }
