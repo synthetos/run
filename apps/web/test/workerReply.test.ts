@@ -12,6 +12,19 @@ vi.mock('../src/machine-worker/stopChannel.ts', () => ({ browserLocks: vi.fn(), 
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('refuses and closes when the successful subscription cannot be posted', async () => {
+  const { sendReply } = await import('../src/machine-worker/reply.ts');
+  const answer = { ok: true, kind: 'subscribe' };
+  const postMessage = vi.fn().mockImplementationOnce(() => { throw new Error('uncloneable'); });
+  const close = vi.fn();
+  sendReply(Promise.resolve(answer) as Parameters<typeof sendReply>[0], { postMessage, close } as unknown as MessagePort, answer);
+  await Promise.resolve();
+  expect(postMessage.mock.calls).toEqual([[answer], [{
+    v: RPC_VERSION, kind: 'subscribe', ok: false, code: 'unavailable', message: 'The worker could not complete the request.',
+  }]]);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 it.each(['machine', 'firmware'])('%s worker replies once on host rejection without exposing the error', async name => {
   const listen = vi.fn();
   vi.stubGlobal('addEventListener', listen);
