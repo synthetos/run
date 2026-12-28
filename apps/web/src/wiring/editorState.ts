@@ -72,8 +72,8 @@ export function createReducer(board: WiringBoard): (s: EditorState, a: EditorAct
       case 'setProp':
         return commit(s, { ...d, parts: d.parts.map((p) => (p.id === a.id ? { ...p, props: { ...p.props, [a.name]: a.value } } : p)) });
       case 'connect': {
-        if (a.from === '' || a.to === '') return { ...s, error: 'Choose both pins first.' };
-        if (d.wires.some((w) => (w.from === a.from && w.to === a.to) || (w.from === a.to && w.to === a.from))) return { ...s, error: 'Those pins are already connected.' };
+        const error = connectionError(d, a);
+        if (error !== null) return { ...s, error };
         return commit(s, { ...d, wires: [...d.wires, { id: `w${s.nextId}`, from: a.from, to: a.to }] });
       }
       case 'removeWire':
@@ -94,4 +94,12 @@ export function createReducer(board: WiringBoard): (s: EditorState, a: EditorAct
         return { ...s, pending: null, error: null };
     }
   };
+}
+
+function connectionError(d: Diagram, a: Extract<EditorAction, { type: 'connect' }>): string | null {
+  if (a.from === '' || a.to === '') return 'Choose both pins first.';
+  if (d.wires.some((w) => (w.from === a.from && w.to === a.to) || (w.from === a.to && w.to === a.from))) {
+    return 'Those pins are already connected.';
+  }
+  return null;
 }
