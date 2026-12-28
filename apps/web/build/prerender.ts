@@ -5,8 +5,6 @@
  * with the page's markup, rendered from the same Preact components the
  * client uses (src/pages/registry.ts), and injects the shared head tags
  * (build/head.ts). So:
- * - the safety bar with W1 is in the HTML of every page, before and without
- *   JavaScript;
  * - every warning on a page comes from @synthetos/safety's strings.ts (T-S32),
  *   never from text typed into an HTML file;
  * - a page without the marker, or a marker without a registered page, fails

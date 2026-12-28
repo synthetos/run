@@ -114,7 +114,7 @@ export const TYPED_WORDS = Object.freeze({
 
 // ---------------------------------------------------------------- §5 warnings
 
-/** W1: the persistent bar on every page of run.synthetos.com. */
+/** W1: the warning in Run’s Safety view. */
 export function w1(): string {
   return 'WARNING — This software is not an emergency stop. Your machine must have a hardwired E-stop that removes motor and spindle power. Keep it within reach whenever the machine is powered.';
 }

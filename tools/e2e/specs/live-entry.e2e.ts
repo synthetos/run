@@ -54,7 +54,7 @@ test('T-S17 (OD-18): a liveSession marker from a previous session marks the stri
   await expect(page.locator('[data-region="machine-strip"] [data-state="previous-session"]')).toHaveCount(1);
   await expect(page.locator('[data-region="machine-strip"] [data-safety="W6"]')).toHaveCount(0);
   await expect(page.locator('[data-region="machine-strip"] [data-safety="W7"]')).toHaveCount(1);
-  const axe = await new AxeBuilder({ page }).include('[data-region="safety-bar"]').include('[data-region="machine-strip"]').withTags(['wcag2a', 'wcag2aa']).analyze();
+  const axe = await new AxeBuilder({ page }).include('[data-region="machine-strip"]').withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 });
 

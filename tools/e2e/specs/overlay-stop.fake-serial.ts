@@ -164,10 +164,7 @@ for (const which of ['banner', 'ConfirmCard', 'tool editor']) {
     const strip = page.locator('.statebar');
     const edge = () => strip.evaluate(el => el.getBoundingClientRect().bottom);
     const original = await edge();
-    const warning = page.locator('[data-region="safety-bar"]');
-    const barHeight = (await warning.boundingBox())!.height;
     await page.setViewportSize({ width: 390, height: 844 });
-    expect((await warning.boundingBox())!.height).toBeGreaterThan(barHeight);
     await expect.poll(edge).toBeGreaterThan(original);
     for (const action of ['Pause', 'Stop job']) {
       await expect(overlay).toBeVisible();

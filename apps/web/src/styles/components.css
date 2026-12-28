@@ -1,56 +1,5 @@
-/*
- * Component styles (ROADMAP P0-05): the safety bar and stop button, the
- * header, sheet panels with title blocks, labels, buttons, inputs, tables
- * and the workspace layout.
- *
- * The safety bar and the stop button use only the safety bar tokens, which
- * are the same in both themes; no themed element uses them, and the theme's
- * pencil-blue is never used for a safety state (RUN_PLAN §7.1). Changing the
- * safety bar or stop button styles needs safety-path review.
- */
-
-/* ---------------------------------------------------------------- Safety bar */
-.safety-bar {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: var(--bar-bg);
-  color: var(--bar-fg);
-  border-bottom: 3px solid var(--hazard-dark);
-}
-/* Hazard stripes along the top edge: the pattern half of "text + icon + colour + pattern". */
-.safety-bar::before {
-  content: "";
-  display: block;
-  height: 6px;
-  background: repeating-linear-gradient(-45deg, var(--hazard-dark) 0 8px, var(--hazard-light) 8px 16px);
-}
-.safety-bar-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 20px;
-  padding: 8px 16px 10px;
-}
-.safety-bar :focus-visible { outline: 3px solid var(--bar-fg); outline-offset: 2px; }
-.safety-w1 {
-  flex: 1 1 30rem;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 0;
-  font: 500 0.95rem/1.35 var(--sans);
-}
+/* Stop controls use the same safety colours in both themes. */
 .signal-word { font-family: var(--cond); font-weight: 700; letter-spacing: 0.02em; }
-.safety-bar .icon { flex: none; width: 24px; height: 24px; }
-.icon-warning-tri { fill: var(--bar-bg); }
-.icon-warning-ring, .icon-warning-mark { fill: var(--hazard-dark); }
-.safety-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
 
 /* State band (W7 NOT CONNECTED in Phase 0): white with a grey hatch, black frame. */
 .state-band {
@@ -67,17 +16,6 @@
   font: 500 0.85rem/1.3 var(--sans);
 }
 .state-band .icon { width: 20px; height: 20px; }
-
-.version-chip {
-  border: 1.5px solid var(--bar-fg);
-  padding: 2px 8px;
-  font: 500 0.8rem/1.4 var(--mono);
-  /* The bench label is long: the chip wraps rather than push the safety bar past a phone-width window. */
-  max-width: 100%;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 
 /* The stop control: black with a red pause mark and a heavy frame, unlike any themed button. */
 .stop-wrap { display: inline-flex; }
@@ -317,8 +255,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
   .rail { border-right: 0; border-bottom: 1.5px solid var(--ink); min-height: 8px; }
 }
 @media (max-width: 640px) {
-  .safety-bar-inner { padding: 6px 12px 8px; gap: 6px 12px; }
-  .safety-w1 { flex-basis: 100%; font-size: 0.85rem; }
   .state-band { font-size: 0.8rem; }
   .stop-button { font-size: 0.88rem; min-height: 44px; }
   .site-header-inner { padding: 6px 12px; }
@@ -340,9 +276,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
     color: var(--muted);
   }
 }
-
-/* The localhost bench build marks its version chip (P1-00, src/channel/bench.ts). */
-.version-chip[data-channel='bench'] { border-style: dashed; }
 
 /* W3 (LOST) and W4 (STALE) banners (P1-04): full width, safety tokens only. */
 .overlay-banner {
