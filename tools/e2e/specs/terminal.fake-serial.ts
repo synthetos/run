@@ -133,11 +133,17 @@ for (const theme of ['light', 'dark'] as const) {
     const c24 = page.locator('[data-safety="C24"]');
     await expect(c24).toBeVisible();
     await expect(c24).toContainText('12000');
+    await expect(c24.locator('input')).toHaveCount(0);
     await shot(page, '5-c24', theme);
     await c24.locator('[data-action="motion-confirm"]').click();
     await expect.poll(async () => (await board(worker)).spindle, { timeout: 10_000 }).toBe('cw');
     await type(page, 'M5');
     await expect.poll(async () => (await board(worker)).spindle, { timeout: 10_000 }).toBe('off');
+
+    await type(page, 'M3 S12000');
+    await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+    await type(page, 'M5');
+    await expect.poll(async () => (await board(worker)).spindle).toBe('off');
 
     // A typo gets help; history comes back with the up arrow.
     await type(page, 'gt0x10');

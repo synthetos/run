@@ -5,7 +5,7 @@ import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { Icon } from '../../icons.ts';
 import { connected, type WorkspaceModel } from '../../model.ts';
 import { motionUi, type MotionUi } from '../../motion.ts';
-import { skipSpindleConfirm, spindleConfirmSkipped } from '../../spindleConfirm.ts';
+import { answered, remember } from '../../../live/motionAnswers.ts';
 import type { MachineCoolant } from '@synthetos/library';
 import { coolantIsOn, coolantReadout } from '../../coolant.ts';
 import { selectedCoolant } from '../../library.ts';
@@ -18,7 +18,7 @@ import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx'
  * Spindle and coolant (SAFETY §4.5b, H52). The readouts are what the board reports (edge-next `spe`, `spc`,
  * `spd`, `sps`, `cof`, `com`), from its status list or the GETs Run asks about once a second, labelled
  * commanded: TinyG measures nothing. Nothing that pauses or stops reads them. In a motion session the controls
- * send M3/M4 with S, M5, M7, M8 and M9; Spindle on asks C24 first unless the user turned that off for this page.
+ * send M3/M4 with S, M5, M7, M8 and M9; Spindle on asks C24 first once per browser.
  */
 function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): ComponentChild {
   const { view, r, spindle, spindleLine, snapshot, coolant, kind } = spindleReadouts({ model });
@@ -26,7 +26,6 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
   const send = model?.actions.value?.motion;
   const [rpm, setRpm] = hk.state(10000);
   const [asking, setAsking] = hk.state<'cw' | 'ccw' | null>(null);
-  const [skip, setSkip] = hk.state(false);
   const [note, setNote] = hk.state<string | null>(null);
   const on = ui.enabled && send !== undefined;
   // Spindle and coolant off are stop-class: offered whenever a motion session is connected, never gated.
@@ -36,7 +35,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     void send?.(command).then(setNote);
   };
   const start = (direction: 'cw' | 'ccw'): void => {
-    if (spindleConfirmSkipped()) run({ op: 'spindleOn', direction, rpm });
+    if (answered('C24')) run({ op: 'spindleOn', direction, rpm });
     else setAsking(direction);
   };
   // One coolant toggle named by what the machine says is wired (owner 2026-11-18, 151 and 152; coolantToggle.ts).
@@ -47,7 +46,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     // The inspector panes hide this header (workspace.css .insp-pane > .insp > header), so nothing a person needs lives in it.
     h('header', null, h('h2', { id: 'spindle-title' }, 'Spindle and coolant'), h('span', { class: 'tag' }, 'Commanded')),
     compact ? null : spindleReadout({ spindle, spindleLine, snapshot, coolant }),
-    spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, skip, setSkip, coolantRow }),
+    spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow }),
     note === null ? null : h('p', { class: 'motion-note', role: 'status' }, note),
   );
 }
@@ -73,7 +72,7 @@ function coolantLine(r: ReturnType<typeof displayReadouts> | null, kind: Machine
   return text === NOT_REPORTED || text === 'Unknown' ? `Coolant: ${text === 'Unknown' ? 'unknown' : text}` : text;
 }
 
-function spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, skip, setSkip, coolantRow }: { readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly rpm: number; readonly setRpm: (v: number) => void; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly skip: boolean; readonly setSkip: (v: boolean) => void; readonly coolantRow: ComponentChild }): ComponentChild {
+function spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow }: { readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly rpm: number; readonly setRpm: (v: number) => void; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
   return h(
     'div',
     { class: 'spindle-controls', title: ui.reason ?? undefined },
@@ -89,12 +88,12 @@ function spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAski
     h(ContextHelp, { id: 'spindle-help', label: 'About spindle and coolant readouts', end: true }, SPINDLE_TITLE, ' ', COOLANT_TITLE),
     asking === null || !on
       ? null
-      : spindleConfirmation({ asking, rpm, setAsking, skip, run, setSkip }),
+      : spindleConfirmation({ asking, rpm, setAsking, run }),
     coolantRow
   );
 }
 
-function spindleConfirmation({ asking, rpm, setAsking, skip, run, setSkip }: { readonly asking: "cw" | "ccw"; readonly rpm: number; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly skip: boolean; readonly run: (command: MotionCommand) => void; readonly setSkip: (v: boolean) => void }): ComponentChild {
+function spindleConfirmation({ asking, rpm, setAsking, run }: { readonly asking: "cw" | "ccw"; readonly rpm: number; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly run: (command: MotionCommand) => void }): ComponentChild {
   return h(
     ConfirmCard,
     {
@@ -103,13 +102,12 @@ function spindleConfirmation({ asking, rpm, setAsking, skip, run, setSkip }: { r
       safety: 'C24',
       onCancel: () => setAsking(null),
       onConfirm: () => {
-        if (skip) skipSpindleConfirm();
+        remember('C24');
         const direction = asking;
         setAsking(null);
         run({ op: 'spindleOn', direction, rpm });
       },
     },
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', 'data-action': 'skip-spindle-confirm', checked: skip, onChange: (e: Event) => setSkip((e.currentTarget as HTMLInputElement).checked) }), ' Don’t ask again until I reload this page')
   );
 }
 

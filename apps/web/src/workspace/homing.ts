@@ -15,6 +15,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
+import { answered, remember } from '../live/motionAnswers.ts';
 import { c4, c26 } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../machine-worker/rpc.ts';
 import { settingsOf } from './boardFacts.ts';
@@ -45,6 +46,13 @@ function homeText(hv: HomingView, axes: readonly MotionAxis[]): string {
 }
 
 /** The confirmation in progress, or null. */
+/** Dispatch from a user action only. Verification always keeps its own question. */
+export function requestHome(action: Asking, ask: (a: Asking) => void, run: (c: MotionCommand) => void): void {
+  if (action?.kind === 'home' && answered('C4')) run({ op: 'home', axes: action.axes });
+  else if (action?.kind === 'position' && answered('C26')) run({ op: 'setPosition', axes: action.axes });
+  else ask(action);
+}
+
 /** The confirmation for a homing action (C4, C26, W6); also asked from the Run step's list. */
 export function confirmFor(asking: Asking, hv: HomingView, run: (c: MotionCommand) => void, cancel: () => void): ComponentChild {
   if (asking === null) return null;
@@ -57,8 +65,8 @@ export function confirmFor(asking: Asking, hv: HomingView, run: (c: MotionComman
       onConfirm: () => run({ op: 'positionVerify' }),
     });
   }
-  if (asking.kind === 'home') return h(ConfirmCard, { text: homeText(hv, asking.axes), confirm: 'Home', safety: 'C4', onCancel: cancel, onConfirm: () => run({ op: 'home', axes: asking.axes }) });
-  return h(ConfirmCard, { text: c26(), confirm: 'Set machine position', safety: 'C26', onCancel: cancel, onConfirm: () => run({ op: 'setPosition', axes: asking.axes }) });
+  if (asking.kind === 'home') return h(ConfirmCard, { text: homeText(hv, asking.axes), confirm: 'Home', safety: 'C4', onCancel: cancel, onConfirm: () => { remember('C4'); run({ op: 'home', axes: asking.axes }); } });
+  return h(ConfirmCard, { text: c26(), confirm: 'Set machine position', safety: 'C26', onCancel: cancel, onConfirm: () => { remember('C26'); run({ op: 'setPosition', axes: asking.axes }); } });
 }
 
 function homeState({ model }: HomeProps, hk: Hooks) {
@@ -73,7 +81,7 @@ function homeState({ model }: HomeProps, hk: Hooks) {
     setNote(null);
     void send?.(command).then(setNote);
   };
-  return { view, hv, asking, setAsking, note, enabled, run };
+  return { view, hv, asking, setAsking: (a: Asking) => requestHome(a, setAsking, run), note, enabled, run };
 }
 
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {

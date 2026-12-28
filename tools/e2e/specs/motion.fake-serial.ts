@@ -185,6 +185,10 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
   const p = (await board(worker)).position;
   expect(p[0]).toBeCloseTo(10, 3);
   expect(p[1]).toBeCloseTo(10, 3);
+  const again = (await writes(worker)).length;
+  await page.getByRole('button', { name: 'Go to X, Y and Z zero' }).click();
+  await expect(page.locator('[data-safety="C25"]')).toHaveCount(0);
+  await expect.poll(async () => (await motionWrites(worker, again))[0]).toBe('G90 G21\n');
 });
 
 test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off M9', async ({ page }) => {
@@ -193,6 +197,7 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   const from = (await writes(worker)).length;
   await page.getByRole('button', { name: 'CW', exact: true }).click();
   await expect(page.locator('[data-safety="C24"]')).toContainText('Spindle will start (CW, S10000). Hands clear?');
+  await expect(page.locator('[data-safety="C24"] input')).toHaveCount(0);
   if (SHOTS !== undefined) await shot(page, '.sec-spindle', 'spindle-card');
   await page.locator('[data-action="motion-confirm"]').click();
   await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
@@ -207,6 +212,10 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
   expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
   await expect(page.locator('.sec-spindle .tag')).toHaveText('Commanded');
+  await page.getByRole('button', { name: 'CW', exact: true }).click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
 });
 
 test('Pause holds this session\'s jog and Resume continues it; Stop job clears the queue, then spindle and coolant off', async ({ page }) => {

@@ -1,13 +1,12 @@
 /**
  * The terminal's questions (H91, OD-31), each the one the matching button or the Run step asks:
- * - a typed spindle, zero, offset or home line: the button's own confirmation (C24, C4, C26);
+ * - a typed spindle, set-position or home line: the button's own confirmation (C24, C4, C26);
  * - a typed move whose travel the session could not check: the travel question (the Run step's modal, C40/C41 data):
  *   Home, Move anyway, Cancel;
  * - a typed G0 that moves X or Y with Z low: "Z is low. Raise Z first?" with Raise only where the session offers it.
  * Centred below the machine strip like every confirmation (OD-16): Pause and Stop job stay reachable.
  */
 import { h, type ComponentChild } from 'preact';
-import { useState } from 'preact/hooks';
 import { c24 } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../machine-worker/rpc.ts';
 import { confirmFor } from '../workspace/homing.ts';
@@ -15,7 +14,7 @@ import { settingsOf } from '../workspace/boardFacts.ts';
 import { homingView } from '../workspace/motion.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { ChoiceModal, Details } from '../workspace/run/ChoiceModal.ts';
-import { skipSpindleConfirm } from '../workspace/spindleConfirm.ts';
+import { remember } from '../live/motionAnswers.ts';
 import { ConfirmCard } from '../workspace/ui.ts';
 import { lowZQuestion, travelQuestion, type TravelFinding, type TypedMoveNotice } from './format.ts';
 import type { TerminalCommand } from './translate.ts';
@@ -36,7 +35,6 @@ export type AskResult =
   | { readonly kind: 'home'; readonly axis: MotionAxis };
 
 function SpindleConfirm({ command, onResult }: { readonly command: Extract<MotionCommand, { op: 'spindleOn' }>; readonly onResult: (r: AskResult) => void }): ComponentChild {
-  const [skip, setSkip] = useState(false);
   return h(
     ConfirmCard,
     {
@@ -45,18 +43,16 @@ function SpindleConfirm({ command, onResult }: { readonly command: Extract<Motio
       safety: 'C24',
       onCancel: () => onResult({ kind: 'cancel' }),
       onConfirm: () => {
-        if (skip) skipSpindleConfirm();
+        remember('C24');
         onResult({ kind: 'send', command });
       },
     },
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: skip, onChange: (e: Event) => setSkip((e.currentTarget as HTMLInputElement).checked) }), ' Don’t ask again until I reload this page'),
   );
 }
 
 function ButtonConfirm({ command, model, onResult }: { readonly command: ButtonCommand; readonly model: WorkspaceModel | null; readonly onResult: (r: AskResult) => void }): ComponentChild {
   const c = command.command;
   const cancel = (): void => onResult({ kind: 'cancel' });
-
   switch (c.op) {
     case 'spindleOn':
       return h(SpindleConfirm, { command: c, onResult });

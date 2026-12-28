@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { MachineStrip, outcomeText, STOP_JOB_PHASE2 } from '../src/workspace/MachineStrip.ts';
 import { createWorkspaceModel, type LiveActions } from '../src/workspace/model.ts';
 import { stripStatus } from '../src/workspace/status.ts';
-import { JogSection, PositionPanel, resetSpindleConfirm, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.tsx';
+import { JogSection, PositionPanel, SpindleSection, ZeroSection } from '../src/workspace/views/RunView.tsx';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 
@@ -21,7 +21,6 @@ describe('T-S92: control allowlist with a LIVE motion session', () => {
   const render = (m: ReturnType<typeof model>) => renderToString(h('div', null, h(JogSection, { model: m, onGoToZero: () => undefined }), h(ZeroSection, { model: m }), h(SpindleSection, { model: m })));
 
   it('enabled with the flag on, an approved idle board, no overlay and no job', () => {
-    resetSpindleConfirm();
     const html = render(model(snap()));
     for (const cls of ['jog', 'zero', 'spindle', 'coolant']) {
       const list = machineButtons(html, cls);

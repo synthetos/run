@@ -1,7 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { blockAction } from '../ControlBlockCard.tsx';
-import { confirmFor } from '../homing.ts';
+import { confirmFor, requestHome } from '../homing.ts';
 import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
 import type { ReadyActionId } from './readyModel.ts';
@@ -25,10 +25,17 @@ function speedsText(job: JobSnapshot | null): string {
   return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${s.toLocaleString('en-US')} rpm`).join(', ');
 }
 
+export function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
+  requestHome({ kind: 'home', axes }, home => panel.setModal({ home }), command => {
+    panel.setModal(null);
+    void panel.motion?.(command).then(panel.setNote);
+  });
+}
+
 function home(panel: PanelState): void {
-  const { ready, homeable, hv, setModal } = panel;
+  const { ready, homeable, hv } = panel;
   const axes = ready.travelAsk?.kind === 'past' && homeable(ready.travelAsk.axis) ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
-  setModal({ home: { kind: 'home', axes } });
+  homeFromRun(panel, axes);
 }
 
 function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: PanelState): void {

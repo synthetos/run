@@ -1,3 +1,4 @@
+import { answered, remember } from '../../../live/motionAnswers.ts';
 import { c25, c25HandSet } from '@synthetos/safety';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -45,12 +46,13 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
   const choose = (v: PositionAction): void => {
     if (v.kind === 'set') run({ op: 'setZero', axes: v.axes });
-    else setConfirm(v.axes);
+    else if (handSet || !answered('C25')) setConfirm(v.axes);
+    else run({ op: 'goToZero', axes: v.axes, safeZ: safe });
   };
   const card = confirm === null || !enabled ? null : h(ConfirmCard, {
     text: `${c25({ axes: axesText(confirm), path: goToZeroPath(confirm, safe, zNow) })}${handSet ? ` ${c25HandSet()}` : ''}`,
     confirm: 'Go to zero', safety: 'C25', onCancel: () => setConfirm(null),
-    onConfirm: () => run({ op: 'goToZero', axes: confirm, safeZ: safe }),
+    onConfirm: () => { remember('C25'); run({ op: 'goToZero', axes: confirm, safeZ: safe }); },
   });
   const xyz: readonly MotionAxis[] = ['x', 'y', 'z'];
   const block = currentBlock(model);

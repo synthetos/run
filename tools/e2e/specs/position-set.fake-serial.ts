@@ -45,6 +45,12 @@ test('Set machine zero here (G28.3) is "Position set by hand" in amber, never "H
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_HOMED');
   await expect(tag).toContainText('Position set by hand');
   await expect(tag).not.toContainText('Homed');
+  for (const name of ['Go to X, Y and Z zero', 'Go to X0 Y0']) {
+    await page.getByRole('button', { name }).click();
+    await expect(page.locator('[data-safety="C25"]')).toContainText('The machine position was set by hand');
+    await page.locator('[data-safety="C25"] [data-action="motion-confirm"]').click();
+    await expect.poll(async () => (await session(worker)).base).toBe('IDLE_HOMED');
+  }
   await expect(tag).toHaveClass(/\bwarn\b/);
   await expect(tag).toHaveAttribute('data-homed-by', 'hand');
   await expect(tag.locator('.help-copy')).toContainText('not with the homing switches');

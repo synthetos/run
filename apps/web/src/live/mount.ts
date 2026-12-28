@@ -27,6 +27,7 @@ import { RPC_VERSION } from '../machine-worker/rpc.ts';
 import { AdvisoryPoller, checkAdvisory, type AdvisoryDeps } from './advisoryGate.ts';
 import { AuthGate, providersFor, runSessionProvider } from './authGate.ts';
 import { refreshAccount } from './account.ts';
+import { restoreMotionAnswers } from './motionAnswers.ts';
 import { memoryDeviceSafety, openDeviceSafety, type DeviceSafetyStore } from './deviceSafety.ts';
 import { leaveFullscreen } from './fullscreen.ts';
 import { LiveEntry } from './liveEntry.ts';
@@ -164,6 +165,7 @@ function openFirmwareHub(ctx: LiveContext): Promise<LiveState['firmwareHub']> {
 
 export async function mountLiveEntry(options: MountOptions): Promise<LiveEntry> {
   const store = await openStore();
+  await restoreMotionAnswers(store);
   options.previousSession.value = await previousSessionEnded(store, (document as Document & { readonly wasDiscarded?: boolean }).wasDiscarded === true);
 
   const environment = options.channel.kind === 'bench' ? 'staging' : environmentForOrigin(location.origin);

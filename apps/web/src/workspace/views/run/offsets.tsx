@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'preact/hooks';
+import { answered, remember } from '../../../live/motionAnswers.ts';
 import { c25, c25HandSet } from '@synthetos/safety';
 import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
@@ -18,16 +20,13 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
  * machine coordinates first), the temporary offset (G92, not saved; cleared with G92.1), and the active offsets as the
  * board reported them. Every change is read back by the session.
  */
-function zeroBody({ model, ask, goOnly = false }: ZeroProps, hk: Hooks): ComponentChild {
+function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): ComponentChild {
   const { ui, view, ztm, zNow, send, settings } = offsetsMachine({ model });
   const [safeZ, setSafeZ] = hk.state<number | null>(null);
   // OD-23: lift to ztm − 1 only after a homing seen in this connection (safeZ.ts).
   const { safe, handSet } = offsetsSafeZ({ ui, view, ztm, zNow, safeZ });
   const [confirm, setConfirm] = hk.state<readonly MotionAxis[] | null>(null);
   const [note, setNote] = hk.state<string | null>(null);
-  hk.effect(() => {
-    if (ask !== null && ask !== undefined && ui.enabled) setConfirm(ask.axes);
-  }, [ask?.at]);
   const { enabled, system, off, work } = offsetsReadouts({ view, ui, send });
   const run = (command: MotionCommand): void => {
     setConfirm(null);
@@ -40,18 +39,24 @@ function zeroBody({ model, ask, goOnly = false }: ZeroProps, hk: Hooks): Compone
   const button = (label: string, aria: string, onClick: () => void, { control = 'zero', ok = true, blocked = null }: OffsetButtonOptions = {}): ComponentChild =>
     h('button', { type: 'button', class: 'small', 'aria-label': aria, 'data-machine-control': control, ...(blocked === null ? {} : { title: blocked, 'data-blocked': 'tool-change' }), ...(enabled && ok && blocked === null ? { onClick } : { disabled: true }) }, label);
   const choose = (command: MotionCommand): void => {
-    if (command.op === 'goToZero') setConfirm(command.axes);
+    if (command.op === 'goToZero' && (handSet || !answered('C25'))) setConfirm(command.axes);
     else run(command);
   };
+  // Jog uses the current offsets handler. Never replay a stored request on a later mount.
+  hk.effect(() => {
+    if (!go || !enabled || tc) return;
+    go.current = axes => choose({ op: 'goToZero', axes, safeZ: safe });
+    return () => { go.current = null; };
+  }, [go, enabled, tc, safe, handSet, send]);
   const confirmCard = confirm === null || !enabled ? null : h(ConfirmCard, {
     text: `${c25({ axes: axesText(confirm), path: goToZeroPath(confirm, safe, zNow) })}${handSet ? ` ${c25HandSet()}` : ''}`,
     confirm: 'Go to zero', safety: 'C25', onCancel: () => setConfirm(null),
-    onConfirm: () => run({ op: 'goToZero', axes: confirm, safeZ: safe }),
+    onConfirm: () => { remember('C25'); run({ op: 'goToZero', axes: confirm, safeZ: safe }); },
   });
   const offsetLine = (o: Readonly<Partial<Record<MotionAxis, number>>> | null): string =>
     o === null ? UNKNOWN : machineAxes(settings).map((a) => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
   // Simple: only the Go-to-zero confirmation the jog pad asked for (C25), in place; nothing else of the Offsets tab.
-  if (goOnly) return confirm === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
+  if (goOnly) return confirm === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
   return h(
     'section',
     { class: 'insp sec-zero', 'aria-labelledby': 'zero-title' },
@@ -76,7 +81,7 @@ function zeroBody({ model, ask, goOnly = false }: ZeroProps, hk: Hooks): Compone
   );
 }
 
-type ZeroProps = { readonly model?: WorkspaceModel | null; readonly ask?: { readonly axes: readonly MotionAxis[]; readonly at: number } | null; readonly goOnly?: boolean };
+type ZeroProps = { readonly model?: WorkspaceModel | null; readonly go?: { current: ((axes: readonly MotionAxis[]) => void) | null }; readonly goOnly?: boolean };
 
 function offsetsNote({ note, enabled, view }: { readonly note: string | null; readonly enabled: boolean; readonly view: LiveView | null }): ComponentChild {
   return motionNote(note ?? (enabled ? (view?.message?.snapshot.notices.change?.text ?? null) : null));
@@ -94,7 +99,8 @@ function offsetsReadouts({ view, ui, send }: { readonly view: LiveView | null; r
 function offsetsSafeZ({ ui, view, ztm, zNow, safeZ }: { readonly ui: MotionUi; readonly view: LiveView | null; readonly ztm: number | null; readonly zNow: number | null; readonly safeZ: number | null }) {
   const planned = goToZeroSafeZ({ homed: ui.homed, zHomedHere: (view?.message?.snapshot.notices.homedAxes ?? []).includes('z'), ztm, zNow });
   const safe = safeZ ?? planned.safe;
-  const handSet = safeZ === null && planned.handSet;
+  // A chosen lift height does not establish the machine's position.
+  const handSet = planned.handSet;
   return { safe, handSet };
 }
 
@@ -170,7 +176,7 @@ function offsetsTable({ system, settings, work, off, button, choose, safe, snap,
 }
 
 function ZeroLive(props: ZeroProps): ComponentChild {
-  return zeroBody(props, LIVE_HOOKS);
+  return zeroBody(props, { ...LIVE_HOOKS, effect: useLayoutEffect });
 }
 
 export function ZeroSection(props: ZeroProps = {}): ComponentChild {
