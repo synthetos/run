@@ -534,7 +534,6 @@
       "complexity $/FunctionDeclaration:confirmSoftLimits#1": 19
     },
     "packages/schema/src/validate.ts": {
-      "complexity $/FunctionDeclaration:checkCrossKey#1": 32,
       "complexity $/FunctionDeclaration:checkKey#1": 22
     },
     "packages/schema/test/allowlists.test.ts": {
