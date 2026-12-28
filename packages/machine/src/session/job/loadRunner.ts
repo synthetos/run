@@ -1,3 +1,4 @@
+import type { ModesFinished } from './loadTicket.ts';
 import type { SessionClock } from '../sessionExecutor.ts';
 import type { SessionState, LoadFinished } from '../types.ts';
 import { startNeedsSteps } from '../jobModes.ts';
@@ -5,8 +6,20 @@ import { prepare } from './prepare.ts';
 import type { LoadTicket } from './loadTicket.ts';
 
 export function ownsCheck(s: SessionState, ticket: LoadTicket): boolean {
-  return ticket.purpose === 'load' && s.epoch === ticket.epoch && s.job?.phase === 'loading'
-    && s.job.check === ticket && s.job.source === ticket.source;
+  const j = s.job;
+  if (s.epoch !== ticket.epoch || j?.check !== ticket || j.source !== ticket.source) return false;
+  if (ticket.purpose === 'load') return j.phase === 'loading';
+  return j.phase === 'checking' && s.base === 'PREAMBLE' && !j.stopping;
+}
+
+type Finished = LoadFinished | ModesFinished;
+
+function* checkSteps(s: SessionState, ticket: LoadTicket): Generator<void, Omit<LoadFinished, 'at'> | Omit<ModesFinished, 'at'>> {
+  if (ticket.purpose === 'modes') {
+    return { type: 'modesFinished', ticket, needs: yield* startNeedsSteps(s, s.job!.lines) };
+  }
+  const plan = ticket.purpose === 'load' ? yield* checkFile(s) : (yield* prepare(s)).plan;
+  return { type: 'loadFinished', ticket, plan };
 }
 
 export function* checkFile(s: SessionState): Generator<void, NonNullable<LoadFinished['plan']>> {
@@ -20,9 +33,9 @@ export class LoadRunner {
   #active: LoadTicket | undefined;
   readonly #clock: SessionClock;
   readonly #state: () => SessionState;
-  readonly #dispatch: (event: LoadFinished) => void;
+  readonly #dispatch: (event: Finished) => void;
 
-  constructor(clock: SessionClock, state: () => SessionState, dispatch: (event: LoadFinished) => void) {
+  constructor(clock: SessionClock, state: () => SessionState, dispatch: (event: Finished) => void) {
     this.#clock = clock;
     this.#state = state;
     this.#dispatch = dispatch;
@@ -34,7 +47,7 @@ export class LoadRunner {
     if (ticket === this.#active) return;
     this.#active = ticket;
     if (!ticket || !ownsCheck(state, ticket)) return;
-    const work = checkFile(state);
+    const work = checkSteps(state, ticket);
     const current = () => this.#active === ticket && ownsCheck(this.#state(), ticket);
     const schedule = () => {
       if (this.#clock.postTask) this.#clock.postTask(run);
@@ -42,15 +55,17 @@ export class LoadRunner {
     };
     const run = () => {
       if (!current()) return;
-      let plan: LoadFinished['plan'] | undefined;
+      let result;
       try {
-        plan = advance(work, this.#clock);
+        result = advance(work, this.#clock);
       } catch {
-        plan = null;
+        result = ticket.purpose === 'modes'
+          ? { type: 'modesFinished', ticket, needs: null } as const
+          : { type: 'loadFinished', ticket, plan: null } as const;
       }
       if (!current()) return;
-      if (plan === undefined) schedule();
-      else this.#dispatch({ type: 'loadFinished', ticket, at: this.#clock.now(), plan });
+      if (result === undefined) schedule();
+      else this.#dispatch({ ...result, at: this.#clock.now() });
     };
     schedule();
   }
@@ -58,7 +73,7 @@ export class LoadRunner {
 
 /** Check every physical line and inner checkpoint. Fixed-cost passes over
  * parsed records checkpoint in groups of 64 to avoid per-record clock reads. */
-function advance(work: ReturnType<typeof checkFile>, clock: SessionClock) {
+function advance(work: ReturnType<typeof checkSteps>, clock: SessionClock) {
   const deadline = clock.now() + 5;
   for (let i = 0; i < 4096; i++) {
     const step = work.next();

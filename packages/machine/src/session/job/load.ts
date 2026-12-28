@@ -1,3 +1,4 @@
+import type { ModesFinished } from './loadTicket.ts';
 import { type Response } from '@synthetos/protocol';
 import {
   type Decision,
@@ -11,8 +12,7 @@ import { clearMotionNotice, idleBase } from '../motion.ts';
 import type { JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { complete } from '../steps.ts';
-import { prepare } from './prepare.ts';
+import type { LoadFinished } from '../types.ts';
 import { ALLOWED, deny, jobsCapable, prepReads, queue, startFailed } from './shared.ts';
 
 /** FNV-1a (32 bit) of the text, as 8 hex digits: an identity for the page to compare, not a security hash. */
@@ -87,8 +87,10 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
   if (t.s.queue.some((q) => q.purpose === 'jobPrep')) return;
   if (t.s.job?.phase === 'loading') {
     patchJob(t, { check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });
+  } else if (t.s.job?.phase === 'checking') {
+    if (t.s.job.startModes?.written) finishModes(t, at, t.s.job.startModes.needs);
+    else patchJob(t, { check: { purpose: 'modes', epoch: t.s.epoch, source: t.s.job.source } });
   }
-  else if (t.s.job?.phase === 'checking') finishCheck(t, at);
 }
 
 /**
@@ -100,17 +102,12 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   if (j === null || (j.phase !== 'loading' && j.phase !== 'checking')) return;
   t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep') });
   if (j.phase === 'checking') {
+    patchJob(t, { check: undefined });
     startFailed(t, at, `The job did not start: the file could not be checked again (${why}).`);
     return;
   }
   patchJob(t, { phase: 'blocked', check: undefined, message: `The file could not be checked: ${why}.` });
   jobEvent(t, at, 'error', `The file could not be checked: ${why}.`);
-}
-
-function sanitizeInto(t: JobLayerTx) {
-  const { result, plan } = complete(prepare(t.s));
-  patchJob(t, plan);
-  return { result, report: plan.report };
 }
 
 export function checkedText(result: Pick<SanitizeResult, 'lines'>, report: JobReportSummary): string {
@@ -123,17 +120,22 @@ export function checkedText(result: Pick<SanitizeResult, 'lines'>, report: JobRe
  * The prep reads taken at Start are in (R3): the file is sanitised again with the board's values as they are now.
  * What the check found stops the start; otherwise the line mode is checked next (PREAMBLE goes on).
  */
-function finishCheck(t: JobLayerTx, at: number): void {
+export function finishModes(t: JobLayerTx, at: number, needs: NonNullable<ModesFinished['needs']>): void {
   // OD-19: the modes the preview assumes, written and read back first when the file relies on them (jobModes.ts).
-  const modes = startModesStep(t, at, prepReads(t.s));
+  const modes = startModesStep(t, at, prepReads(t.s), needs);
   if (modes.kind === 'wait') return;
   if (modes.kind === 'refused') {
     startFailed(t, at, modes.text);
     return;
   }
   // OD-24 (review M1): the values this check uses, kept for the Resume re-check after a Z re-zero.
-  patchJob(t, { startValues: t.s.values });
-  const { result, report } = sanitizeInto(t);
+  const source = t.s.job!.source;
+  patchJob(t, { startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
+}
+
+export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadFinished['plan']>): void {
+  const { report } = result;
+  patchJob(t, { lines: result.lines, secondsFrom: result.secondsFrom, report });
   if (report.blocked) {
     t.cancel('job');
     t.set({ base: idleBase(t.s) });

@@ -1,4 +1,4 @@
-import type { LoadSource, LoadResult } from './job/loadTicket.ts';
+import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -995,7 +995,7 @@ export type SessionIntent =
 
 /** Everything that can happen to the session. */
 export type SessionEvent =
-  | LoadFinished
+  | LoadFinished | ModesFinished
   | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }

@@ -1,5 +1,6 @@
 /** These are open gaps, separate from Load. Exercise the actual last Start reply
  * and the new-Z Resume recheck on a smaller input than the 1M benchmark. */
+import { checkTasks } from './checkTasks.ts';
 import { beforeAll, expect, it } from 'vitest';
 import { ready, tx, withJob, value } from './jobLayerHarness.ts';
 import { onJobPrepAnswer } from '../src/session/job/load.ts';
@@ -13,10 +14,12 @@ let resumeMs: number;
 // Fixture failures must fail the suite even while the two latency assertions are expected to fail.
 beforeAll(async () => {
   const s = await ready();
-  const { t } = tx(withJob(s, { phase: 'checking', source: { text, c22: false } }));
+  const { t } = tx(withJob({ ...s, base: 'PREAMBLE' }, { phase: 'checking', source: { text, c22: false } }));
   const start = performance.now();
   onJobPrepAnswer(t, { purpose: 'jobPrep', token: 'rxm' }, null, 101);
   startMs = performance.now() - start;
+  expect(t.s.job?.phase).toBe('checking');
+  startMs = Math.max(startMs, checkTasks(t).drain());
   const job = t.s.job!;
   expect(job.phase).toBe('preparing');
   expect(job.lines).toHaveLength(100_001);

@@ -14,11 +14,13 @@
  * - R7: a job answer carrying the firmware's `gc` echo is that job line's answer, not an unexpected response.
  * - R8: the write gate's GET cap does not refuse a longer motion line.
  */
+import type { Response } from '@synthetos/protocol';
+import { answerFinalPrep } from './checkTasks.ts';
 import { createSim, TinyGEdgeNextModel } from '@synthetos/testkit';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { phase1WriteVerdict, reduce, type JobState, type SessionEffect, type SessionState } from '../src/index.ts';
-import { onJobAnswer, onJobMotionAnswer, onJobMotionTimeout, onJobPoll, onJobPrepAnswer, onJobResume, type JobLayerTx } from '../src/session/job.ts';
+import { onJobAnswer, onJobMotionAnswer, onJobMotionTimeout, onJobPoll, onJobResume, type JobLayerTx } from '../src/session/job.ts';
 import { ABSOLUTE_MM_LINE, UNITS_LINE, jogLine, safeZLine } from '../src/session/motionLines.ts';
 import { completedPoll, onPollDone, type MotionTx } from '../src/session/motion.ts';
 import { DEFAULT_TIMINGS } from '../src/session/types.ts';
@@ -42,9 +44,7 @@ function tx(s: SessionState): { t: JobLayerTx & MotionTx; fx: SessionEffect[] } 
     set(patch) {
       t.s = { ...t.s, ...patch };
     },
-    emit(e) {
-      fx.push(e);
-    },
+    emit: e => fx.push(e),
     arm() {},
     cancel() {},
   };
@@ -313,7 +313,7 @@ describe('R3: Start reads the board again and checks the file again before anyth
     const s = h.session.state;
     // The file as the board must check it now: a probe (G38.2) the sanitiser stops. The reads are already in.
     const r = tx(withJob({ ...s, base: 'PREAMBLE', queue: [] }, { phase: 'checking', startedAt: 5, source: { text: 'G21 G90\nG38.2 Z-1 F10\nM30', c22: false } }));
-    onJobPrepAnswer(r.t, { token: 'unit', purpose: 'jobPrep' }, { kind: 'Response', line: '', r: { unit: 1 }, footer: { rev: 3, status: 0, field3: 10, raw: [] } } as never, 7);
+    answerFinalPrep(r.t, { token: 'unit', purpose: 'jobPrep' }, { kind: 'Response', line: '', r: { unit: 1 }, footer: { rev: 3, status: 0, field3: 10, raw: [] } } as Response, 7);
     expect(r.t.s.job?.phase).toBe('blocked');
     expect(r.t.s.job?.startedAt).toBeNull();
     expect(r.t.s.job?.report?.blocked).toBe(true);

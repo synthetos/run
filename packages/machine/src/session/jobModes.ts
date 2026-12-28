@@ -90,14 +90,14 @@ export type StartModesStep = { readonly kind: 'go' } | { readonly kind: 'wait' }
  * At Start, each time the prep reads are in: `wait` after queueing the start-modes line and every prep read again
  * (`prepReads`), `refused` when a mode cannot be read back (N6) or reads back other than written, else `go`.
  */
-export function startModesStep(t: JobTx, at: number, prepReads: readonly PendingRead[]): StartModesStep {
+export function startModesStep(t: JobTx, at: number, prepReads: readonly PendingRead[], scanned?: readonly StartMode[]): StartModesStep {
   const s = t.s;
   const j = s.job;
   /* c8 ignore next -- called only while a job is checking */
   if (j === null) return { kind: 'go' };
   const plan = j.startModes;
   if (plan === undefined || !plan.written) {
-    const needs = startNeeds(s, j.lines);
+    const needs = scanned ?? startNeeds(s, j.lines);
     const modes = planStartModes(s, needs);
     const unreadable = modes.filter((m) => !prepReads.some((r) => r.token === TARGET[m].token));
     patchJob(t, { startModes: { needs, modes, written: modes.length > 0 && unreadable.length === 0 } });

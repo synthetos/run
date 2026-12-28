@@ -1,3 +1,5 @@
+import type { StartMode } from '../fileModes.ts';
+
 /** Each new load has its own source, even after unload resets the numeric job id. */
 export interface LoadSource {
   /**
@@ -15,7 +17,7 @@ export interface LoadSource {
 }
 
 export interface LoadTicket {
-  readonly purpose: 'load';
+  readonly purpose: 'load' | 'modes' | 'start';
   readonly epoch: number;
   readonly source: LoadSource['source'];
 }
@@ -26,3 +28,10 @@ export interface LoadResult<Plan> {
   readonly ticket: LoadTicket;
   readonly plan: Plan | null;
 }
+
+export type ModesFinished = {
+  readonly type: 'modesFinished';
+  readonly ticket: LoadTicket;
+  readonly at: number;
+  readonly needs: readonly StartMode[] | null;
+};
