@@ -31,7 +31,6 @@ import { outputsOn, updateOutputs } from './analyze/outputs.ts';
 import { candidateMotion, candidateUnits, checkToolWords } from './analyze/toolWords.ts';
 import { collectWords } from './analyze/words.ts';
 import { type Word } from './lex.ts';
-import { complete } from './stages.ts';
 import type { Axis, SanitizeOptions } from './types.ts';
 
 /** Analyses one line (comments and N words already removed) and advances the model. */
@@ -66,7 +65,6 @@ export type { Finding, LineAnalysis } from './analyze/contract.ts';
 /** One mutable context per sanitiser run; steps receive this same instance. */
 export class JobModel extends ModelState {
   constructor(dialect: Dialect, job: DialectJobGcode, options: SanitizeOptions) { super(); initialize(this, dialect, job, options); }
-  analyze(words: readonly Word[]): LineAnalysis { return complete(analyzeLine(this, words)); }
   totalOffset(axis: Axis): number | null { return totalOffset(this, axis); }
   outputsOn(): boolean { return outputsOn(this); }
 }
