@@ -33,7 +33,7 @@
  * (plan.ts, FrameGuard).
  */
 import { readBackups, type Backups } from './backup.ts';
-import { XbootClient, XbootError, sleep, type Identity } from './client.ts';
+import { XbootClient, XbootError, type Identity } from './client.ts';
 import { crc16 } from './crc16.ts';
 import type { FlashPlan, PageWrite } from './plan.ts';
 
@@ -261,5 +261,3 @@ export async function recoverEntry(client: XbootClient, clockNow: () => number, 
   }
   throw new XbootError('no-entry', 'The bootloader did not answer. Press Reset on the board, or switch its power off and on, then try again.');
 }
-
-export { sleep };
