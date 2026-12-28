@@ -142,9 +142,7 @@ export type ProbeOutcome =
 
 type IdentityValues = { fb?: number; fv?: number; hp?: number | string; hv?: number | string; id?: string };
 
-/** Turn the probe answers into a `ProbeResult`. Pure; never throws. */
-export function buildProbeResult(obs: ProbeObservations): ProbeOutcome {
-  const steps = PROBE_STEPS.filter((s) => s.stage !== 'spliceGuard');
+function probeRevision(obs: ProbeObservations, steps: readonly ProbeStep[]): { footerRev: 1 | 2 | 3 } | Extract<ProbeOutcome, { ok: false }> {
   let footerRev: 1 | 2 | 3 | undefined;
   for (const step of steps) {
     const answer = obs.answers.get(step.key);
@@ -155,14 +153,10 @@ export function buildProbeResult(obs: ProbeObservations): ProbeOutcome {
     }
     footerRev = answer.footer.rev;
   }
+  return { footerRev: footerRev as 1 | 2 | 3 };
+}
 
-  const conflicts: string[] = [];
-  const answer = (key: ProbeKey): Response => obs.answers.get(key) as Response;
-  for (const step of steps) {
-    // The probe sends no tid, so an echoed one answers some other request (SAFETY §3).
-    if (answer(step.key).tid !== undefined) conflicts.push(`${step.key}: unexpected tid`);
-  }
-
+function probeIdentity(obs: ProbeObservations, answer: (key: ProbeKey) => Response, conflicts: string[]): IdentityValues {
   const identity: IdentityValues = {};
   for (const key of IDENTITY_TOKENS) {
     const r = answer(key);
@@ -183,7 +177,23 @@ export function buildProbeResult(obs: ProbeObservations): ProbeOutcome {
       }
     }
   }
+  return identity;
+}
 
+/** Turn the probe answers into a `ProbeResult`. Pure; never throws. */
+export function buildProbeResult(obs: ProbeObservations): ProbeOutcome {
+  const steps = PROBE_STEPS.filter((s) => s.stage !== 'spliceGuard');
+  const revision = probeRevision(obs, steps);
+  if ('ok' in revision) return revision;
+
+  const conflicts: string[] = [];
+  const answer = (key: ProbeKey): Response => obs.answers.get(key) as Response;
+  for (const step of steps) {
+    // The probe sends no tid, so an echoed one answers some other request (SAFETY §3).
+    if (answer(step.key).tid !== undefined) conflicts.push(`${step.key}: unexpected tid`);
+  }
+
+  const identity = probeIdentity(obs, answer, conflicts);
   const tokens = Object.fromEntries(CAPABILITY_TOKENS.map((k) => [k, tokenAnswer(answer(k), k, conflicts)])) as Record<
     CapabilityToken,
     TokenAnswer
@@ -200,7 +210,7 @@ export function buildProbeResult(obs: ProbeObservations): ProbeOutcome {
   for (const step of steps) footers.push(answer(step.key).footer);
   const result: ProbeResult = Object.freeze({
     banner: obs.banner?.shape ?? 'none',
-    footerRev: footerRev as 1 | 2 | 3,
+    footerRev: revision.footerRev,
     ...identity,
     tokens: Object.freeze(tokens),
     spph,
