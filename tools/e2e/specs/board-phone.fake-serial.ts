@@ -72,7 +72,12 @@ for (const level of ['simple', 'advanced']) {
         await fits(item, row);
         expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
-      await expect(page.locator('.release-list .pager')).toBeInViewport({ ratio: 1 });
+      const pager = page.locator('.release-list .pager');
+      await expect(pager).toBeInViewport({ ratio: 1 });
+      // Leave a line of spare room for differences in font metrics across platforms.
+      const spare = await pager.evaluate(el =>
+        el.closest('.firmware-tab')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+      expect(spare).toBeGreaterThanOrEqual(16);
       if (i + 1 < FIRMWARE_CATALOG.releases.length) await next.click();
     }
     await expect(box.getByText('Installed on this board')).toBeVisible();
