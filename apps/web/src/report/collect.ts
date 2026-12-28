@@ -76,6 +76,10 @@ export function pinText(dialectId: string | null | undefined, fb: number | undef
   return fb === pin.table.fb ? `${reported}, matches run's ${pin.branch} pin ${short}` : `${reported}, differs from run's ${pin.branch} pin ${short} (fb ${pin.table.fb.toFixed(2)})`;
 }
 
+function dialectText(dialect: string | null): string {
+  return dialect === null ? 'not identified' : `${DIALECT_NAME[dialect] ?? dialect} (${dialect})`;
+}
+
 export function boardText(s: Pick<SessionSnapshot, 'identity' | 'classification'> | null): string | null {
   if (s === null || (s.identity === null && s.classification === null)) return null;
   const id = s.identity ?? {};
@@ -88,7 +92,7 @@ export function boardText(s: Pick<SessionSnapshot, 'identity' | 'classification'
     `hardware platform (hp): ${id.hp ?? 'not reported'}`,
     `hardware version (hv): ${id.hv ?? 'not reported'}`,
     ...(id.fbs === undefined ? [] : [`build identity (fbs): ${id.fbs}`]),
-    `dialect: ${dialect === null ? 'not identified' : `${DIALECT_NAME[dialect] ?? dialect} (${dialect})`}`,
+    `dialect: ${dialectText(dialect)}`,
     `approval: ${c === null ? 'not classified' : `${c.mode === 'full' ? 'full' : 'read only'}, ${c.reason}`}`,
   ];
   return redactText(lines.join('\n'), [id.id]);

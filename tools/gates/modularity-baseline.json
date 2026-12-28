@@ -4,16 +4,10 @@
     "apps/web/src/cloud/live.ts": {
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
-    "apps/web/src/console/words.ts": {
-      "complexity $/FunctionDeclaration:valueWords#1": 16
-    },
     "apps/web/src/firmware/updater.ts": {
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 32,
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 24,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
-    },
-    "apps/web/src/live/backup.ts": {
-      "complexity $/ClassDeclaration:SettingsBackup#1/FunctionExpression:run#1": 34
     },
     "apps/web/src/live/firmwareHub.ts": {
       "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 192,
@@ -52,9 +46,6 @@
     "apps/web/src/projects/useInJob.ts": {
       "max-params $/FunctionDeclaration:applyImport#1": 5
     },
-    "apps/web/src/report/collect.ts": {
-      "complexity $/FunctionDeclaration:boardText#1": 17
-    },
     "apps/web/src/security/tt.ts": {
       "complexity $/FunctionDeclaration:checkSvgAllowlist#1": 33,
       "max-depth $/FunctionDeclaration:checkSvgAllowlist#1": 5
@@ -71,49 +62,21 @@
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
-    "apps/web/src/wiring/editorState.ts": {
-      "complexity $/FunctionDeclaration:createReducer#1/ArrowFunctionExpression:return#1": 17
-    },
     "apps/web/src/wiring/export.ts": {
       "max-params $/FunctionDeclaration:downloadSvgExport#1": 6
     },
     "apps/web/src/workspace/advisorModel.ts": {
       "max-params $/FunctionDeclaration:advisorRow#1": 7
     },
-    "apps/web/src/workspace/analysisInputs.ts": {
-      "complexity $/ArrowFunctionExpression:isReading#1": 18
-    },
     "apps/web/src/workspace/cloud/syncQueue.ts": {
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
-    },
-    "apps/web/src/workspace/jobUi.ts": {
-      "complexity $/FunctionDeclaration:feedReport#1": 16,
-      "complexity $/FunctionDeclaration:jobUi#1": 16
-    },
-    "apps/web/src/workspace/notes/notes.ts": {
-      "complexity $/FunctionDeclaration:sameNote#1": 16
-    },
-    "apps/web/src/workspace/probe/probeCopy.ts": {
-      "complexity $/FunctionDeclaration:outcomeCopy#1": 17
-    },
-    "apps/web/src/workspace/resumeAction.ts": {
-      "complexity $/FunctionDeclaration:resumeAction#1": 18
     },
     "apps/web/src/workspace/samples.ts": {
       "max-params $/FunctionDeclaration:mountingPlate#1/ArrowFunctionExpression:edge#1": 5
     },
     "apps/web/src/workspace/tools/catalog.ts": {
       "max-params $/FunctionDeclaration:matchesCatalog#1": 5
-    },
-    "apps/web/src/workspace/tools/cuttingData.ts": {
-      "complexity $/FunctionDeclaration:readCuttingDraft#1": 16
-    },
-    "apps/web/src/workspace/unknownModal.ts": {
-      "complexity $/FunctionDeclaration:UnknownModal#1": 18
-    },
-    "apps/web/src/workspace/views/firmwareBoard.ts": {
-      "complexity $/FunctionDeclaration:shownBoard#1": 16
     },
     "packages/advisor/src/checks.ts": {
       "max-params $/FunctionDeclaration:cuttingForceN#1": 6
@@ -533,17 +496,11 @@
     "packages/testkit/src/firmware/edgeNext.ts": {
       "max-params $/FunctionDeclaration:arcPath#1": 5
     },
-    "tools/backups/api.mjs": {
-      "complexity $/FunctionDeclaration:databaseId#1": 22
-    },
     "tools/backups/backup.mjs": {
       "max-params $/FunctionDeclaration:restoreCheck#1": 5
     },
     "tools/backups/provision-worker.mjs": {
       "max-params $/FunctionDeclaration:provisionWorker#1": 5
-    },
-    "tools/backups/worker-config.mjs": {
-      "complexity $/FunctionDeclaration:workerConfig#1": 16
     },
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
@@ -651,9 +608,6 @@
     },
     "workers/run/src/authCallback.ts": {
       "max-params $/FunctionDeclaration:acceptable#1": 5
-    },
-    "workers/run/src/routes.ts": {
-      "complexity $/FunctionDeclaration:route#1": 22
     }
   }
 }

@@ -118,43 +118,25 @@ export class SettingsBackup {
           continue;
         }
         const answer = await this.#answers.wait(token, before, start.epoch, deps);
-        if (answer === 'link') throw new Error('The connection changed while the backup was being read. Nothing was saved.');
-        if (answer === 'timeout') {
-          unanswered.push({ token, reason: `No answer within ${BACKUP_TOKEN_TIMEOUT_MS / 1000} s.` });
+        const result = backupAnswer(answer);
+        if (typeof result === 'string') {
+          unanswered.push({ token, reason: result });
           continue;
         }
-        if (answer.status !== 0) {
-          unanswered.push({ token, reason: `The board answered with status ${answer.status}.` });
-          continue;
-        }
-        answers[token] = { value: answer.value, status: answer.status };
+        answers[token] = result;
       }
       deps.onProgress({ done: tokens.length, of: tokens.length, token: '' });
       const unit = typeof answers['unit']?.value === 'number' ? answers['unit'].value : null;
       const identity = this.#answers.snapshot?.identity ?? start.identity;
       const flat = boardSettingsFrom(dialect, answers);
-      const groupValues: Record<string, unknown> = {};
-      for (const g of groups) if (answers[g] !== undefined) groupValues[g] = answers[g].value;
+      const groupValues = backupGroups(groups, answers);
       const file: BackupFile = {
         format: BACKUP_FORMAT,
         version: BACKUP_FORMAT_VERSION,
         takenAt: deps.now().toISOString(),
         reason: 'manual',
-        board: {
-          id: typeof identity?.id === 'string' && identity.id.length > 0 ? identity.id : null,
-          dialect,
-          fb: identity?.fb ?? null,
-          fv: identity?.fv ?? null,
-          hp: identity?.hp ?? null,
-          hv: identity?.hv ?? null,
-          fbs: identity?.fbs ?? null,
-        },
-        units: {
-          unit,
-          label: unit === 1 ? 'mm' : unit === 0 ? 'in' : 'unknown',
-          g21Sent: false,
-          note: 'Phase 1 is read-only and sends no G21, so lengths are in the units the board reported when this backup was read.',
-        },
+        board: backupBoard(identity, dialect),
+        units: backupUnits(unit),
         method: 'Read only: one GET per settings group through the session read allowlist, each sent after the previous answer. The board was not changed.',
         groups: groupValues,
         tokens: flat.settings,
@@ -165,4 +147,38 @@ export class SettingsBackup {
       this.#running = false;
     }
   }
+}
+
+function backupBoard(identity: SessionSnapshot['identity'], dialect: string): BackupFile['board'] {
+  return {
+    id: typeof identity?.id === 'string' && identity.id.length > 0 ? identity.id : null,
+    dialect,
+    fb: identity?.fb ?? null,
+    fv: identity?.fv ?? null,
+    hp: identity?.hp ?? null,
+    hv: identity?.hv ?? null,
+    fbs: identity?.fbs ?? null,
+  };
+}
+
+function backupUnits(unit: number | null): BackupFile['units'] {
+  return {
+    unit,
+    label: unit === 1 ? 'mm' : unit === 0 ? 'in' : 'unknown',
+    g21Sent: false,
+    note: 'Phase 1 is read-only and sends no G21, so lengths are in the units the board reported when this backup was read.',
+  };
+}
+
+function backupAnswer(answer: Awaited<ReturnType<ReadAnswers['wait']>>): GroupAnswer | string {
+  if (answer === 'link') throw new Error('The connection changed while the backup was being read. Nothing was saved.');
+  if (answer === 'timeout') return `No answer within ${BACKUP_TOKEN_TIMEOUT_MS / 1000} s.`;
+  if (answer.status !== 0) return `The board answered with status ${answer.status}.`;
+  return { value: answer.value, status: answer.status };
+}
+
+function backupGroups(groups: readonly string[], answers: Record<string, GroupAnswer>): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const g of groups) if (answers[g] !== undefined) values[g] = answers[g].value;
+  return values;
 }

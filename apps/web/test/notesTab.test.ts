@@ -98,3 +98,20 @@ it('orders home, placement, general, tool and skipped-line notes with their acti
   ]);
 });
 
+it('preserves a timestamp for implicit defaults and refreshes it for each changed note field', () => {
+  const note = { id: 'tip', topic: 'Tools', title: 'Tool', body: 'Review' };
+  const link = { kind: 'step', step: 'machine', label: 'First' } as const;
+  try {
+    for (const change of [{ title: 'New' }, { body: '' }, { topic: 'Board' }, { link }, { links: [link] }, { tone: 'warn' }, { safety: 'Read first' }, { detail: 'More' }] as const) {
+      resetNotes();
+      publishNotes('test', [note], () => 1);
+      publishNotes('test', [{ ...note, links: [], tone: 'info' }], () => 2);
+      expect(visibleNotes()[0]?.at).toBe(1);
+      publishNotes('test', [{ ...note, ...change }], () => 3);
+      expect(visibleNotes()[0]?.at).toBe(3);
+    }
+  } finally {
+    resetNotes();
+  }
+});
+

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { one, root, text } from './tree.ts';
 import { SpindleSection } from '../src/workspace/views/RunView.tsx';
-import { backupBlocked, backupFileName, BACKUP_CONTEXT_TOKENS, SettingsBackup } from '../src/live/backup.ts';
+import { type BackupDeps, type BackupProgress, backupBlocked, backupFileName, BACKUP_CONTEXT_TOKENS, SettingsBackup } from '../src/live/backup.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
 import { OutlineError, parseDxfOutline, parseSvgOutline } from '../src/workspace/outline.ts';
 import { coolantText, coord, displayReadouts, NOT_REPORTED, spindleText, stripStatus, UNKNOWN } from '../src/workspace/status.ts';
@@ -264,4 +264,49 @@ it('connection loss takes priority over a stale readout regardless of overlay or
   for (const overlays of [['STALE', 'LOST'], ['LOST', 'STALE']] as const) {
     expect(stripStatus(view(snap({ overlays })), null).title).toBe('Connection lost');
   }
+});
+
+function backupDeps(read: BackupDeps['read']): BackupDeps {
+  return { read, now: () => new Date(0), onProgress: () => undefined, setTimeout: fn => queueMicrotask(fn), clearTimeout: () => undefined };
+}
+
+it('records failures in request order and uses the latest identity and reported inches', async () => {
+  const backup = new SettingsBackup();
+  backup.onSnapshot(snap());
+  const progress: BackupProgress[] = [];
+  const deps = backupDeps(async ([token]) => {
+    if (token === 'unit') {
+      backup.onSnapshot(snap({ identity: { id: '' }, values: { unit: { value: 0, at: 2, status: 0 } } } as Partial<Snapshot>));
+      return { ok: true };
+    }
+    if (token === 'coor') throw new Error('read failed');
+    if (token === 'x') return { ok: true };
+    return { ok: false };
+  });
+  const file = await backup.run({ ...deps, onProgress: p => progress.push(p) });
+  expect(file.board).toEqual({ id: null, dialect: 'tinyg-en', fb: null, fv: null, hp: null, hv: null, fbs: null });
+  expect(file.units).toMatchObject({ unit: 0, label: 'in' });
+  expect(file.unanswered[0]).toEqual({ token: 'coor', reason: 'read failed' });
+  expect(file.unanswered).toContainEqual({ token: 'x', reason: 'No answer within 5 s.' });
+  expect(file.unanswered).toContainEqual({ token: 'y', reason: 'The worker refused the read.' });
+  const tokens = ['unit', ...file.unanswered.map(u => u.token)];
+  expect(progress).toEqual([...tokens, ''].map((token, done) => ({ token, done, of: tokens.length })));
+  expect(Object.isFrozen(file)).toBe(true);
+});
+
+it('refuses overlapping reads, abandons a changed link and permits another backup', async () => {
+  const backup = new SettingsBackup();
+  const deps = backupDeps(async () => {
+    backup.onSnapshot(snap({ epoch: 2 }));
+    return { ok: true };
+  });
+  await expect(backup.run(deps)).rejects.toThrow('Connect a board to back up its settings.');
+  backup.onSnapshot(snap());
+  const pending = backup.run(deps);
+  await expect(backup.run(deps)).rejects.toThrow('A backup is already being read.');
+  await expect(pending).rejects.toThrow('The connection changed while the backup was being read. Nothing was saved.');
+  expect(backup.running).toBe(false);
+  const file = await backup.run(backupDeps(async () => { throw 'offline'; }));
+  expect(file.units).toMatchObject({ unit: null, label: 'unknown' });
+  expect(file.unanswered[0]).toEqual({ token: 'unit', reason: 'offline' });
 });

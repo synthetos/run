@@ -53,12 +53,7 @@ function hardware(hv: number | null, id: string | null, text: (s: string) => str
  * strings are made safe to show (boardText).
  */
 export function shownBoard(on: boolean, live: LiveIdentity | null, flash: FlashView | null, text: (s: string) => string): ShownBoard {
-  if (on && live !== null) {
-    const fb = num(live.fb);
-    const hv = num(live.hv);
-    const id = str(live.id);
-    return { kind: 'live', heading: fb === null ? 'Firmware not read' : `Firmware ${fbWords(fb)}`, detail: hardware(hv, id, text), fb, hv, id };
-  }
+  if (on && live !== null) return liveBoard(live, text);
   const board = flash?.board ?? null;
   if (flash === null || board === null) {
     return { kind: 'none', heading: 'Firmware not read', detail: 'Connect a board to read its firmware version.', fb: null, hv: null, id: null };
@@ -80,4 +75,11 @@ export function shownBoard(on: boolean, live: LiveIdentity | null, flash: FlashV
     return { ...base, kind: 'stopped', heading: `Firmware ${fbWords(board.fb)} (last read)`, detail: `The update of ${who} stopped. ${hardware(board.hv, id, text)}` };
   }
   return { ...base, kind: 'updating', heading: `Updating ${who}: ${fbWords(board.fb)} → ${targetWords(flash)}`, detail: `${hardware(board.hv, id, text)} · as read before the update` };
+}
+
+function liveBoard(live: LiveIdentity, text: (s: string) => string): ShownBoard {
+  const fb = num(live.fb);
+  const hv = num(live.hv);
+  const id = str(live.id);
+  return { kind: 'live', heading: fb === null ? 'Firmware not read' : `Firmware ${fbWords(fb)}`, detail: hardware(hv, id, text), fb, hv, id };
 }
