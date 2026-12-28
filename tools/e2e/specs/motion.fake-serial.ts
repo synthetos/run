@@ -53,9 +53,14 @@ function board(worker: Worker): Promise<{ position: number[]; hold: number; spin
   });
 }
 
-async function connected(page: Page): Promise<Worker> {
+async function connected(page: Page, eeprom?: Record<string, number>): Promise<Worker> {
   await page.setViewportSize({ width: 1440, height: 900 });
   const worker = await machineWorker(page);
+  if (eeprom) await worker.evaluate(settings => {
+    const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
+    scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
+    scope.__RUN_FAKE_SERIAL__.next = { eeprom: settings };
+  }, eeprom);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   // These specs drive the Advanced pane (tabs); Simple is the default (OD-13).
   await page.locator('[data-action="ui-level-advanced"]').click();
@@ -151,6 +156,46 @@ test('keyboard jog only while the panel has focus; a held key is released when t
   expect(w[1]).toMatch(/^G21 G91 G1 Z\d/);
   expect(w).toContain('!');
   expect(w).toContain('%');
+});
+
+test('jog keys edit fields without sending motion or moving focus', async ({ page }) => {
+  const worker = await connected(page, { __layout: 10002, zsn: 4, zjh: 40, prbp: 0 });
+  await tab(page, 'jog');
+  const from = (await writes(worker)).length;
+  const initial = (await board(worker)).position;
+  const speed = page.getByLabel('Jog speed, mm per minute');
+  await speed.press('ArrowUp');
+  await expect(speed).toHaveValue('1010');
+  await expect(speed).toBeFocused();
+  await speed.press('ArrowDown');
+  await expect(speed).toHaveValue('1000');
+
+  // Exercise other editable descendants even if a particular board only shows speed.
+  await page.locator('[data-jog="panel"]').evaluate(panel => {
+    for (const tag of ['input', 'textarea', 'select', 'div']) {
+      const field = document.createElement(tag);
+      if (tag === 'div') field.contentEditable = 'true';
+      panel.append(field);
+    }
+  });
+  await page.locator('[data-action="probe-open"]').click();
+  await page.locator('[data-probe-preset="Depth limit:custom"]').click();
+  await page.locator('[data-probe-preset="Feed:custom"]').click();
+  await expect(page.locator('[data-region="position"] input')).toHaveCount(4);
+  for (const pane of ['jog', 'zero'] as const) {
+    await tab(page, pane);
+    const fields = page.locator(`#insp-pane-${pane}, [data-region="position"]`)
+      .locator('input:enabled, select:enabled, textarea:enabled, [contenteditable=true]').filter({ visible: true });
+    expect(await fields.count()).toBeGreaterThanOrEqual(pane === 'jog' ? 9 : 5);
+    for (const field of await fields.all()) {
+      for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) {
+        await field.press(key);
+        await expect(field).toBeFocused();
+      }
+    }
+  }
+  expect(await motionWrites(worker, from)).toEqual([]);
+  expect((await board(worker)).position).toEqual(initial);
 });
 
 test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only Go confirmed', async ({ page }) => {

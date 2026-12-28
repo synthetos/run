@@ -20,6 +20,10 @@ const PAD: readonly { readonly label: string; readonly text: string; readonly ax
 
 const realTimers: JogTimers = { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>) };
 
+function editing(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('input, textarea, select, [contenteditable]') !== null;
+}
+
 /**
  * The jog panel (SAFETY §4.5b, H50, H51): the XY pad and Z, step sizes in mm or inches or Hold, the jog speed,
  * and keyboard jog while the panel has focus. Without a LIVE motion session every control is disabled and
@@ -85,7 +89,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     );
   const onKeyDown = (e: KeyboardEvent): void => {
     const axes = jogKey(e.key);
-    if (axes === null || !live || !document.hasFocus()) return;
+    if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
     if (e.repeat || !enabled) return;
     setNote(null);
