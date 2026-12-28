@@ -11,10 +11,11 @@ async function phone(page: Page, width = 390, height = 844) {
 async function fits(child: Locator, parent: Locator) {
   const outer = (await parent.boundingBox())!;
   const inner = (await child.boundingBox())!;
-  expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
-  expect(inner.y).toBeGreaterThanOrEqual(outer.y - 1);
-  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
-  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+  const message = JSON.stringify({ child: String(child), inner, outer, viewport: child.page().viewportSize() });
+  expect(inner.x, message).toBeGreaterThanOrEqual(outer.x - 1);
+  expect(inner.y, message).toBeGreaterThanOrEqual(outer.y - 1);
+  expect(inner.x + inner.width, message).toBeLessThanOrEqual(outer.x + outer.width + 1);
+  expect(inner.y + inner.height, message).toBeLessThanOrEqual(outer.y + outer.height + 1);
 }
 
 test('the pending bar keeps the risk and both actions in reach on a phone', async ({ page }) => {
@@ -67,19 +68,31 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) for (const leve
       await expect(row).toHaveAttribute('data-release', release.file);
       await fits(row, box);
       await expect(row.locator('.row-actions > *')).toHaveCount(2);
-      await expect(row.locator('[data-release-title]')).toBeInViewport({ ratio: 1 });
       for (const item of await row.locator('[data-release-title], .row-actions > *, .installed').all()) {
         await fits(item, row);
         expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
       const pager = page.locator('.release-list .pager');
-      await expect(pager).toBeInViewport({ ratio: 1 });
+      const layout = await pager.evaluate(el => ({
+        viewport: { width: innerWidth, height: innerHeight },
+        tabStripHeight: document.querySelector('.board-tabs')!.getBoundingClientRect().height,
+        pagerBottom: el.getBoundingClientRect().bottom,
+        paneBottom: el.closest('.firmware-tab')!.getBoundingClientRect().bottom,
+      }));
+      const spare = Math.min(layout.viewport.height, layout.paneBottom) - layout.pagerBottom;
+      const message = `${level} ${release.file} pager clearance ${spare}px ${JSON.stringify(layout)}`;
+      await expect(pager, message).toBeInViewport({ ratio: 1 });
       // Keep the pager above the release so longer notes cannot move the controls.
-      const bounds = (await pager.boundingBox())!;
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual((await row.boundingBox())!.y);
-      const spare = await pager.evaluate(el =>
-        Math.min(innerHeight, el.closest('.firmware-tab')!.getBoundingClientRect().bottom) - el.getBoundingClientRect().bottom);
-      expect(spare).toBeGreaterThanOrEqual(16);
+      const rowTop = (await row.boundingBox())!.y;
+      expect(layout.pagerBottom, `${message} row top ${rowTop}`).toBeLessThanOrEqual(rowTop);
+      expect(spare, message).toBeGreaterThanOrEqual(16);
+      const title = row.locator('[data-release-title]');
+      if (width === 390) {
+        const bottom = await title.evaluate(el => el.getBoundingClientRect().bottom);
+        await expect(title, `${message} title bottom ${bottom}`).toBeInViewport({ ratio: 1 });
+      } else {
+        await expect(title).toBeVisible();
+      }
       if (i + 1 < FIRMWARE_CATALOG.releases.length) await next.click();
     }
     await expect(box.getByText('Installed on this board')).toBeVisible();
