@@ -29,26 +29,29 @@ export async function saveTranscript(ctx: Pick<LiveContext, 'worker' | 'state' |
 }
 
 /**
- * Only a close the worker confirmed removes the marker (W6) and leaves LIVE. A refusal is shown in
+ * Only a close the worker confirmed removes the marker (W6). A refusal is shown in
  * the allow matrix's own words next to Disconnect, never swallowed.
  */
 export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish'>): Promise<void> {
   const worker = ctx.worker;
   let refused: string | null = null;
-  const closed = await cleanDisconnect(
-    async () => {
-      if (worker === null) return { ok: true };
-      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'close' });
-      if (!reply.ok) refused = reply.decision === undefined ? `Disconnect failed: ${reply.message}` : `${reply.decision.reason} ${reply.decision.remedy}`;
-      return reply;
-    },
-    ctx.store,
-    () => {
-      ctx.poller.stop();
-      ctx.state.advisoryBlocked = null;
-      ctx.entry.reset();
-    },
-  );
+  const lost = ctx.state.message?.snapshot.overlays.includes('LOST');
+  const request = async () => {
+    if (worker === null) return { ok: !lost };
+    const reply = await callMachineWorker(worker, lost
+      ? { v: RPC_VERSION, kind: 'intent', intent: 'acknowledgeLost' }
+      : { v: RPC_VERSION, kind: 'close' });
+    if (!reply.ok) refused = reply.decision === undefined ? `Disconnect failed: ${reply.message}` : `${reply.decision.reason} ${reply.decision.remedy}`;
+    return reply;
+  };
+  const leave = () => {
+    ctx.poller.stop();
+    ctx.state.advisoryBlocked = null;
+    ctx.entry.reset();
+  };
+  // Acknowledging LOST ends the session (§3) but is not a clean close. Preserve the W6 marker.
+  const closed = lost ? await request().then(reply => reply.ok, () => false) : await cleanDisconnect(request, ctx.store, leave);
+  if (lost && closed) leave();
   ctx.state.disconnectRefused = closed ? null : (refused ?? 'Disconnect failed.');
   ctx.publish();
 }

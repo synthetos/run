@@ -3,6 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';
+import { readouts } from '../src/workspace/spindleReadout.ts';
 
 describe('JobStatus progress and board reports', () => {
   it.each([['in', 'in/min'], ['mm', 'mm/min'], [null, 'units/min']] as const)('uses the strip unit for %s', (units, label) => {
@@ -42,5 +43,26 @@ describe('JobStatus progress and board reports', () => {
     expect(html.includes('spindle spin-up')).toBe(hold !== 0);
     expect(html).toContain('unknown / unknown units/min');
     expect(html).not.toContain('data-machine-control="resume"');
+  });
+
+  it.each([null, { n: 2, line: 7 }])('on loss distinguishes the last report %o from queued lines', executing => {
+    const { model } = liveModel(snap({
+      base: 'RUNNING', overlays: ['LOST'], live: { feed: 800, vel: 800, line: executing?.n, machineClass: 'running' },
+      job: job({ phase: 'failed', startedAt: 0, endedAt: 1, executing, acked: 8, stoppedAt: { n: 8, line: 23 },
+        message: 'The connection was lost at line 23. The machine may keep running what it had queued.' }),
+    }));
+    const html = renderToString(h(JobStatus, { model }));
+    expect(html).toContain('Connection lost');
+    expect(html).toContain(executing ? 'Last reported file line 7' : 'No line reported');
+    expect(html).not.toMatch(/stopped at|Not running|line 23|800|progressbar/i);
+  });
+
+  it('does not show stale feed or a running line in the disconnected strip', () => {
+    const { model } = liveModel(snap({ overlays: ['LOST'], live: { feed: 800, vel: 800, line: 2, machineClass: 'running' } }));
+    const view = model.live.value;
+    const message = view.message!;
+    const items = readouts({ ...view, message: { ...message, dro: { ...message.dro, units: 'mm' } } }, null);
+    expect(items.find(item => item.label === 'Feed')?.value).toBe('Unknown');
+    expect(items.find(item => item.label === 'Job')?.value).toBe('Connection lost');
   });
 });
