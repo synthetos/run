@@ -49,9 +49,6 @@
     "apps/web/src/projects/useInJob.ts": {
       "max-params $/FunctionDeclaration:applyImport#1": 5
     },
-    "apps/web/src/report/collect.ts": {
-      "complexity $/FunctionDeclaration:boardText#1": 17
-    },
     "apps/web/src/security/tt.ts": {
       "complexity $/FunctionDeclaration:checkSvgAllowlist#1": 33,
       "max-depth $/FunctionDeclaration:checkSvgAllowlist#1": 5
