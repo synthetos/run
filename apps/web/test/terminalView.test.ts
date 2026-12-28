@@ -84,6 +84,19 @@ it('leaving search with either history arrow first takes the visible match witho
   expect(t.motion).toHaveBeenCalledTimes(2);
 });
 
+it('Down at the end keeps a replacement draft', async () => {
+  const t = await mount();
+  await t.type('M9');
+  await t.key('Enter');
+  await t.type('G1 X23 F100');
+  await t.key('ArrowUp');
+  await t.key('ArrowDown');
+  expect(t.input()['value']).toBe('G1 X23 F100');
+  await t.type('M5');
+  await t.key('ArrowDown');
+  expect(t.input()['value']).toBe('M5');
+});
+
 it('routes realtime keys through the stop hooks only on submit and restores history without resending', async () => {
   const t = await mount();
   await t.type('!');

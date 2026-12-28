@@ -8,16 +8,16 @@ import type { TerminalState } from './useTerminalState.ts';
 function complete(e: KeyboardEvent, { choices, text, ctx, pick, setText, setChoices, setPick }: TerminalState): void {
   const list = choices.length > 0 ? choices : completions(text, ctx.dialect);
   if (list.length === 0) return;
-  e.preventDefault();
-  if (choices.length > 0) {
-    setText(applyCompletion(text, list[Math.min(pick, list.length - 1)] as Completion));
+  if (choices.length > 0 || list.length === 1) {
+    const selection = choices.length > 0 ? Math.min(pick, list.length - 1) : 0;
+    const next = applyCompletion(text, list[selection] as Completion);
     setChoices([]);
+    if (next === text) return;
+    e.preventDefault();
+    setText(next);
     return;
   }
-  if (list.length === 1) {
-    setText(applyCompletion(text, list[0] as Completion));
-    return;
-  }
+  e.preventDefault();
   const prefix = commonPrefix(list);
   setText(applyCompletion(text, { text: prefix, meaning: '' }));
   setChoices(list);
@@ -59,7 +59,7 @@ export function terminalKeys(state: TerminalState, send: (value: string) => void
         setPick((p) => (up ? (p - 1 + choices.length) % choices.length : (p + 1) % choices.length));
         return;
       }
-      setText(up ? history.up(text) : history.down());
+      setText(up ? history.up(text) : history.down(text));
     }
   };
   return { searchHit, onKey, submit };
