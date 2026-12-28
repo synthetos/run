@@ -146,7 +146,7 @@ import type { BundleFile, ScanFinding, ScanTarget } from './scanTypes.ts';
 
 export { BENCH_MARKER, TESTKIT_MARKER };
 export { ALLOWED_URL_SCHEMES, LOCK_NAME_PREFIXES } from './markupScan.ts';
-export { BINARY_EXTENSIONS, CLOUD_ASSET_DIR, HEADERS_FILE, SERIAL_ASSET_DIR, TEXT_EXTENSIONS, isCloudAsset, isSerialAsset } from './scanFiles.ts';
+export { CLOUD_ASSET_DIR, SERIAL_ASSET_DIR } from './scanFiles.ts';
 export { SCAN_TARGETS, isScanTarget, type BundleFile, type ScanFinding, type ScanRule, type ScanTarget } from './scanTypes.ts';
 
 /** run's own origins: the only origin literals allowed, and only in cloud chunks. */
