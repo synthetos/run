@@ -1,3 +1,4 @@
+import { describe } from './describe.ts';
 import { enqueueLine } from './lineQueue.ts';
 /**
  * `MachineSession`: the single writer (ROADMAP P1-02; RUN_PLAN §5.1 rule 1,
@@ -141,13 +142,7 @@ export class SessionExecutor {
    * would not replay).
    */
   exportTranscript(): TranscriptExport {
-    const wire = this.#wire;
-    if (wire === null) return Object.freeze({ ok: false, reason: 'no port has been opened in this session' });
-    try {
-      return Object.freeze({ ok: true, jsonl: wire.toJsonl(), events: wire.count });
-    } catch (error) {
-      return Object.freeze({ ok: false, reason: describe(error) });
-    }
+    return this.transcript.exportTranscript();
   }
 
   /** A copy of the TX/RX log, oldest first. */
@@ -531,10 +526,6 @@ export class SessionExecutor {
     this.#log.push(Object.freeze(entry));
     if (this.#log.length > this.#logLimit) this.#log.splice(0, this.#log.length - this.#logLimit);
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Printable ASCII as is; everything else as `\xNN`, `\n` as `\n`. */
