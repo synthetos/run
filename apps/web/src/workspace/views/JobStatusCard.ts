@@ -78,6 +78,20 @@ function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStop
   );
 }
 
+// H71: the controller may continue through the queue. Only executing comes from a line report.
+function lostDuringJob(ui: JobUi): boolean {
+  return ui.job?.phase === 'failed' && ui.snapshot?.overlays.includes('LOST') === true;
+}
+
+function lostStatus(job: JobSnapshot): ComponentChild {
+  const line = job.executing === null ? 'No line reported' : `Last reported file line ${job.executing.line}`;
+  return h('section', { class: 'job-status phase-failed', 'data-job': 'status', 'data-phase': job.phase, 'aria-label': 'Job' },
+    h('div', { class: 'job-status-grid' },
+      h('strong', { 'data-job': 'phase' }, 'Connection lost'),
+      h('span', { 'data-job': 'line' }, line),
+      h('p', { class: 'job-message danger', 'data-job': 'message', role: 'alert' }, 'The machine may keep running what it had queued.')));
+}
+
 /** Progress, time, the line, the feed, and Pause / Resume / Stop job (never gated). */
 export function JobStatus({ model, onPause, onStopJob }: { readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
@@ -86,6 +100,7 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
   const actions = model?.actions.value ?? null;
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;
+  if (lostDuringJob(ui)) return lostStatus(job);
   const progress = jobProgress(job);
   const resume = job.phase === 'paused' && actions?.job !== undefined ? () => void actions.job?.({ op: 'resume', skip: false, spindleRestart: false }) : null;
   return h(

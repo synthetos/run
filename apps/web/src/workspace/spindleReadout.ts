@@ -119,8 +119,13 @@ function coolantReadoutOf(live: Live | undefined, kind: MachineCoolant | null | 
   return { label: 'Coolant', value, title: COOLANT_TITLE, ...(value === 'Not used' || value.endsWith(' off') ? { quiet: true } : {}) };
 }
 
+function connectedReadouts(view: LiveView): Live | undefined {
+  const snapshot = view.message?.snapshot;
+  return snapshot?.overlays.includes('LOST') ? undefined : displayReadouts(snapshot);
+}
+
 export function readouts(view: LiveView, coolant: MachineCoolant | null | undefined): readonly Readout[] {
-  const live = displayReadouts(view.message?.snapshot);
+  const live = connectedReadouts(view);
   const feed = typeof live?.feed === 'number' ? live.feed : null;
   const vel = typeof live?.vel === 'number' ? live.vel : null;
   const line = typeof live?.line === 'number' && live.line > 0 ? live.line : null;
@@ -145,6 +150,7 @@ const JOB_ACTIVE = new Set(['running', 'draining', 'ending', 'pausing', 'paused'
  * count them, never the board's own line count (which includes the lines Run adds); "No job running" otherwise.
  */
 function jobReadout(view: LiveView, boardLine: number | null): Readout {
+  if (view.message?.snapshot.overlays.includes('LOST')) return { label: 'Job', value: 'Connection lost', title: 'Connection lost' };
   const job = view.message?.snapshot.job ?? null;
   if (job === null || !JOB_ACTIVE.has(job.phase)) {
     // Moves this page did not send (another program): the board's own line count, said as such.
