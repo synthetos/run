@@ -7,6 +7,8 @@ import { PORT } from './simTransport.ts';
 const jog = { intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } as const;
 const moves: [string, SessionIntent][] = [
   ['Home', { intent: 'home', axes: ['x'] }],
+  ['zero XY', { intent: 'goToZero', axes: ['x', 'y'], safeZ: 0 }],
+  ['zero Z', { intent: 'goToZero', axes: ['z'], safeZ: 0 }],
   ['step jog', jog],
   ['hold jog', { ...jog, distanceMm: null }],
   ['typed move', { intent: 'typedMove', line: 'G1 X1 F100' }],
