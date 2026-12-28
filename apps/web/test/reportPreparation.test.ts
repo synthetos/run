@@ -5,6 +5,14 @@ import { transcriptExcerpt } from '../src/report/collect.ts';
 import { gcodeFacts, reportItems, type ItemsInput } from '../src/report/items.ts';
 import { prepareFile, prepareReportWork, programInput } from '../src/report/preparation.ts';
 import { makeZip } from '../src/report/zip.ts';
+import { background } from '../src/report/background.ts';
+
+it('downloads identical ZIP bytes without a worker factory', async () => {
+  const date = new Date('2026-05-01T00:00:00Z');
+  const entry = { name: 'report.md', data: 'Report text' };
+  const zip = await background(null, { job: 'zip', entries: [entry], date });
+  expect(new Uint8Array(await zip.arrayBuffer())).toEqual(makeZip([{ ...entry, date }]));
+});
 
 function source(text: string) {
   const bytes = Uint8Array.from(text, c => c.charCodeAt(0));
