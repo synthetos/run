@@ -8,11 +8,12 @@ function setup() {
   const queue: (() => void)[] = [];
   const wire = new EventLog(0);
   for (let i = 0; i < 512; i++) wire.rx(i, Uint8Array.of(i));
+  let current = wire;
   const reader = new TranscriptReader({
     now: () => 0, postTask: fn => queue.push(fn),
     setTimeout: () => { throw new Error('expected postTask'); }, clearTimeout() {},
-  }, () => wire);
-  return { reader, wire, queue };
+  }, () => current);
+  return { reader, wire, queue, replace: () => { current = new EventLog(0); } };
 }
 
 it('counts without reading or copying and exports only the captured tail', async () => {
@@ -61,4 +62,22 @@ it.each(['feedhold', 'stopJob'] as const)('%s interrupts an in-flight full expor
   h.session[intent]();
   await h.run(50);
   expect(await pending).toMatchObject({ ok: false, reason: 'Transcript export interrupted.' });
+});
+
+it('rejects the old cursor if a different wire exists at read time', async () => {
+  const { reader, replace } = setup();
+  await reader.read('count');
+  replace();
+  expect(await reader.read(1)).toEqual({ ok: false, reason: 'The transcript is no longer available.' });
+});
+
+it('drops an in-progress export when the wire changes between tasks', async () => {
+  const { reader, wire, queue, replace } = setup();
+  wire.rx(600, new Uint8Array(1024 * 1024));
+  const pending = reader.read();
+  replace();
+  queue.shift()!();
+  await Promise.resolve();
+  expect(queue).toHaveLength(0);
+  expect(await pending).toEqual({ ok: false, reason: 'Transcript export interrupted.' });
 });
