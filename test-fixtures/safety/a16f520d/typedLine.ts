@@ -3,10 +3,8 @@
  *
  * These test-only files come from `packages/safety/src` at
  * `a16f520dec6b8798b8b88680d31dfff01fa8c05c`.
- * The typed-line source is unchanged. The sanitizer's import paths point to the
- * workspace helpers and protocol types so the two top-level implementations
- * receive the same helpers and dialect data. This comparison detects changes in
- * the split logic. A change inside a shared helper can affect both sides.
+ * The entire sanitize directory is a byte-for-byte snapshot. Only the input
+ * dialect data is shared with the implementation under test.
  *
  * The seeded properties in `packages/safety/test/safety-differential.test.ts`
  * compare complete returned values and exception names and messages. They run

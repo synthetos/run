@@ -1,4 +1,4 @@
-import { blockFindingText } from '../../../../packages/safety/src/sanitize/blockText.ts';
+import { blockFindingText } from './blockText.ts';
 /**
  * `sanitizeJob`: the job sanitiser (ROADMAP P0-10, SAFETY §4.7, T-S1, T-S2,
  * T-S64, T-S76).
@@ -21,12 +21,12 @@ import { blockFindingText } from '../../../../packages/safety/src/sanitize/block
  * Pure and deterministic: the same input, dialect and options always give
  * the same result, and sanitising the output again changes nothing.
  */
-import { controllerLineMessage } from '../../../../packages/safety/src/sanitize/controllerLine.ts';
-import type { Dialect } from '../../../../packages/protocol/src/index.ts';
-import { JobModel, type Finding } from '../../../../packages/safety/src/sanitize/analyze.ts';
-import type { Segment } from '../../../../packages/safety/src/sanitize/geometry.ts';
-import { canonicalCode, lexLine, removeWords, type Word } from '../../../../packages/safety/src/sanitize/lex.ts';
-import { applyCommentRule, findControlByte, isTapeMarker, splitLines, trimLine } from '../../../../packages/safety/src/sanitize/text.ts';
+import { controllerLineMessage } from './controllerLine.ts';
+import type { Dialect } from '@synthetos/protocol';
+import { JobModel, type Finding } from './analyze.ts';
+import type { Segment } from './geometry.ts';
+import { canonicalCode, lexLine, removeWords, type Word } from './lex.ts';
+import { applyCommentRule, findControlByte, isTapeMarker, splitLines, trimLine } from './text.ts';
 import type {
   LineExtent,
   LineMotion,
@@ -37,7 +37,7 @@ import type {
   SentLine,
   SplitRecord,
   ToolChange,
-} from '../../../../packages/safety/src/sanitize/types.ts';
+} from './types.ts';
 
 /** SAFETY §4.3: the queued-motion ceiling's default and range, and the default `k`. */
 export const CEILING_SECONDS = Object.freeze({ default: 5, min: 2, max: 20 });
