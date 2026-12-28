@@ -4,7 +4,7 @@
  * consequence text, read-back precision, and restore by token name.
  */
 import { describe, expect, it } from 'vitest';
-import { COMMS_KEYS, categoryOf, changeRisk, orderWrites, planSettingsWrite, readBackMatches, restoreChanges, sameSetting } from '../src/index.ts';
+import { COMMS_KEYS, settingsSchemaFor, categoryOf, changeRisk, orderWrites, planSettingsWrite, readBackMatches, restoreChanges, sameSetting } from '../src/index.ts';
 
 const BOARD = {
   xvm: 16000, xfr: 2000, xtn: 0, xtm: 300, xjm: 5000, xsn: 3, xsx: 2, ysn: 3, ysx: 2, zsn: 0, zsx: 3, asn: 0, asx: 0,
@@ -17,6 +17,102 @@ describe('orderWrites', () => {
     expect(orderWrites(keys).map((k) => k.key)).toEqual(['xvm', 'yfr', '1po', ...COMMS_KEYS, 'jv']);
     expect(orderWrites([{ key: 'b' }, { key: 'a' }]).map((k) => k.key)).toEqual(['b', 'a']);
   });
+});
+
+// Shared tokens have the same category on every build. Include even the unclassified keys explicitly.
+const expectedKeys = {
+  other: [
+    '$', '1', '2', '3', '4', '_cs', '_cs1', '_cs2', '_cs3', '_cs4', '_dam', '_es',
+    '_es1', '_es2', '_es3', '_es4', '_fe', '_fe1', '_fe2', '_fe3', '_fe4', '_ps', '_ps1', '_ps2',
+    '_ps3', '_ps4', '_te', '_tea', '_teb', '_tec', '_tex', '_tey', '_tez', '_tr', '_tra', '_trb',
+    '_trc', '_trx', '_try', '_trz', '_ts', '_ts1', '_ts2', '_ts3', '_ts4', '_xs', '_xs1', '_xs2',
+    '_xs3', '_xs4', 'a', 'adc3', 'admo', 'alarm', 'b', 'baud', 'boot', 'c', 'clear', 'clr',
+    'cof', 'com', 'coor', 'coph', 'ct', 'cycs', 'defa', 'dist', 'er', 'fb', 'fd', 'feed',
+    'frmo', 'fstk', 'fv', 'g28', 'g28a', 'g28b', 'g28c', 'g28x', 'g28y', 'g28z', 'g30', 'g30a',
+    'g30b', 'g30c', 'g30x', 'g30y', 'g30z', 'g54', 'g54a', 'g54b', 'g54c', 'g54x', 'g54y', 'g54z',
+    'g55', 'g55a', 'g55b', 'g55c', 'g55x', 'g55y', 'g55z', 'g56', 'g56a', 'g56b', 'g56c', 'g56x',
+    'g56y', 'g56z', 'g57', 'g57a', 'g57b', 'g57c', 'g57x', 'g57y', 'g57z', 'g58', 'g58a', 'g58b',
+    'g58c', 'g58x', 'g58y', 'g58z', 'g59', 'g59a', 'g59b', 'g59c', 'g59x', 'g59y', 'g59z', 'g92',
+    'g92a', 'g92b', 'g92c', 'g92x', 'g92y', 'g92z', 'gc', 'gco', 'gdi', 'gpa', 'gpl', 'gun',
+    'h', 'help', 'hold', 'hom', 'homa', 'homb', 'homc', 'home', 'homx', 'homy', 'homz', 'hp',
+    'hv', 'id', 'in', 'in1', 'in2', 'in3', 'in4', 'in5', 'in6', 'in7', 'in8', 'ja',
+    'jid', 'jida', 'jidb', 'jidc', 'jidd', 'jog', 'joga', 'jogx', 'jogy', 'jogz', 'line', 'm',
+    'm48e', 'ma', 'macs', 'mcp', 'md', 'me', 'mfc', 'mfe', 'mfo', 'mfoe', 'momo', 'mots',
+    'mpo', 'mpoa', 'mpob', 'mpoc', 'mpox', 'mpoy', 'mpoz', 'msg', 'mt', 'n', 'net', 'o',
+    'ofs', 'ofsa', 'ofsb', 'ofsc', 'ofsx', 'ofsy', 'ofsz', 'os', 'p1', 'p1cph', 'p1cpl', 'p1csh',
+    'p1csl', 'p1frq', 'p1pof', 'p1wph', 'p1wpl', 'p1wsh', 'p1wsl', 'panic', 'path', 'plan', 'pos', 'posa',
+    'posb', 'posc', 'posx', 'posy', 'posz', 'prb', 'prba', 'prbb', 'prbc', 'prbe', 'prbx', 'prby',
+    'prbz', 'pwr', 'pwr1', 'pwr2', 'pwr3', 'pwr4', 'q', 'qf', 'qi', 'qo', 'qr', 'qv',
+    'rt', 'rtfi', 'rtflf', 'rtflk', 'rtflm', 'rtflp', 'rtfs', 'rthb', 'rtqt', 'rtup', 'rx', 'scp',
+    'se00', 'se01', 'se02', 'se03', 'se04', 'se05', 'se06', 'se07', 'se08', 'se09', 'se10', 'se11',
+    'se12', 'se13', 'se14', 'se15', 'se16', 'se17', 'se18', 'se19', 'se20', 'se21', 'se22', 'se23',
+    'se24', 'se25', 'se26', 'se27', 'se28', 'se29', 'set', 'shutd', 'si', 'spc', 'spd', 'spde',
+    'spe', 'spph', 'sps', 'sr', 'srs', 'ssc', 'sse', 'sso', 'ssoe', 'stat', 'sv', 'sys',
+    'test', 'tid', 'tool', 'tv', 'txt', 'uda', 'uda0', 'uda1', 'uda2', 'uda3', 'udb', 'udb0',
+    'udb1', 'udb2', 'udb3', 'udc', 'udc0', 'udc1', 'udc2', 'udc3', 'udd', 'udd0', 'udd1', 'udd2',
+    'udd3', 'unit', 'vel', 'x', 'y', 'z',
+  ],
+  motorMap: [
+    '1ma', '2ma', '3ma', '4ma',
+  ],
+  scale: [
+    '1mi', '1sa', '1tr', '2mi', '2sa', '2tr', '3mi', '3sa', '3tr', '4mi', '4sa', '4tr',
+  ],
+  motor: [
+    '1pm', '1po', '2pm', '2po', '3pm', '3po', '4pm', '4po',
+  ],
+  axisMode: [
+    'aam', 'bam', 'cam', 'xam', 'yam', 'zam',
+  ],
+  motion: [
+    'afr', 'ajd', 'ajm', 'ara', 'avm', 'bfr', 'bjd', 'bjm', 'bra', 'bvm', 'cfr', 'cjd',
+    'cjm', 'cra', 'cvm', 'xfr', 'xjd', 'xjm', 'xvm', 'yfr', 'yjd', 'yjm', 'yvm', 'zfr',
+    'zjd', 'zjm', 'zvm',
+  ],
+  homing: [
+    'ajh', 'alb', 'alv', 'asv', 'azb', 'xjh', 'xlb', 'xlv', 'xsv', 'xzb', 'yjh', 'ylb',
+    'ylv', 'ysv', 'yzb', 'zjh', 'zlb', 'zlv', 'zsv', 'zzb',
+  ],
+  switch: [
+    'asn', 'asx', 'st', 'xsn', 'xsx', 'ysn', 'ysx', 'zsn', 'zsx',
+  ],
+  travel: [
+    'atm', 'atn', 'btm', 'btn', 'ctm', 'ctn', 'sl', 'xtm', 'xtn', 'ytm', 'ytn', 'ztm',
+    'ztn',
+  ],
+  comms: [
+    'ec', 'ee', 'ej', 'ex', 'js', 'jv', 'rxm',
+  ],
+  polarity: [
+    'prbp', 'spdp', 'spep',
+  ],
+};
+
+it('assigns every vendored setting its expected category on each build', () => {
+  const schemas = [
+    settingsSchemaFor('tinyg-en'), settingsSchemaFor('tinyg-440'), settingsSchemaFor('tinyg-449-stock'),
+    settingsSchemaFor('tinyg-en', 450.05), settingsSchemaFor('tinyg-en', 450.06),
+  ];
+  const entries = Object.entries(expectedKeys).flatMap(([category, keys]) => keys.map(key => [key, category] as const));
+  const expected = new Map(entries);
+  expect(expected.size).toBe(entries.length);
+  const seen = new Set<string>();
+  for (const schema of schemas) {
+    for (const key of schema.settings.keys()) {
+      seen.add(key);
+      expect(categoryOf(key), `${schema.dialectId} ${key}`).toBe(expected.get(key));
+    }
+  }
+  expect(seen).toEqual(new Set(expected.keys()));
+});
+
+it('distinguishes special risk keys from unknown or malformed names', () => {
+  const special = {
+    spdp: 'polarity', prbp: 'polarity', xlv: 'homing', xzb: 'homing', xjh: 'homing', xlb: 'homing',
+    xtn: 'travel', '6pl': 'motor', '5ma': 'motorMap', cra: 'motion', '7ma': 'other', '0pl': 'other',
+    '': 'other', XSN: 'other', ' spdp': 'other', unknown: 'other', xunknown: 'other', '1unknown': 'other',
+  };
+  for (const [key, category] of Object.entries(special)) expect(categoryOf(key), key).toBe(category);
 });
 
 describe('changeRisk', () => {

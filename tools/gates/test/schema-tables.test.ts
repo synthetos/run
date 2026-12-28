@@ -38,6 +38,28 @@ describe('the generator refuses what it does not understand', () => {
   const base = (): Record<string, unknown> => JSON.parse(text('d440')) as Record<string, unknown>;
   const parse = (value: unknown): unknown => parseVendoredTable('d440', JSON.stringify(value));
 
+  it.each([
+    [{ extra: true, name: 'wrong' }, 'the table has fields'],
+    [{ name: 'wrong', commit: '?' }, 'name is "wrong"'],
+    [{ fb: null, status: {} }, 'fb is not a number'],
+    [{ status: { 'bad name': -1 } }, 'status name "bad name"'],
+    [{ tokens: { 'bad name': null } }, 'token "bad name"'],
+  ] as const)('reports the first table fault before the second in %j', (faults, first) => {
+    expect(() => parse({ ...base(), ...faults })).toThrow(first);
+  });
+
+  it.each([
+    [{ extra: true, group: 1 }, 'token x has fields'],
+    [{ group: 1, type: 'invalid' }, 'token x: group'],
+    [{ type: 'invalid', precision: -1 }, 'token x: type invalid'],
+    [{ precision: -1, persist: 1 }, 'token x: precision'],
+    [{ persist: 1, get: '?' }, 'token x: persist'],
+    [{ get: '?', set: '?' }, 'token x: get'],
+  ] as const)('reports the first token fault before the second in %j', (faults, first) => {
+    const good = { group: '', type: 'integer', precision: 0, persist: false, get: 'get_ui8', set: 'set_nul' };
+    expect(() => parse({ ...base(), tokens: { x: { ...good, ...faults } } })).toThrow(first);
+  });
+
   it('accepts the real table', () => {
     expect(() => parse(base())).not.toThrow();
   });
