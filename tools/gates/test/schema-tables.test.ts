@@ -94,3 +94,25 @@ describe('the generator refuses what it does not understand', () => {
     expect(() => renderAll(join(import.meta.dirname, 'fixtures/schema-no-sources'))).toThrow(/SOURCES.json has no entry for den/);
   });
 });
+
+it('checks metadata before status and status before tokens, accepting both endpoints', () => {
+  const token = { group: '', type: 'integer', precision: 9, persist: false, get: 'get_ui8', set: 'set_nul' };
+  const table = { ...parseVendoredTable('d440', text('d440')), status: { OK: 0, LAST: 255 }, tokens: { x: token } };
+  const parse = (fields: object) => parseVendoredTable('d440', JSON.stringify({ ...table, ...fields }));
+  expect(parse({})).toEqual(table);
+  expect(() => parse({ commit: null, ref: null })).toThrow('commit is not a hex SHA');
+  expect(() => parse({ ref: null, status: null })).toThrow('ref null');
+  expect(() => parse({ status: null, tokens: null })).toThrow('status is not a non-empty object');
+  expect(() => parse({ tokens: null })).toThrow('tokens is not a non-empty object');
+  for (const code of [-1, '0']) {
+    expect(() => parse({ status: { OK: code }, tokens: null })).toThrow(`status OK = ${String(code)}`);
+  }
+  for (const field of ['group', 'type', 'precision', 'get', 'set']) {
+    expect(() => parse({ tokens: { x: { ...token, [field]: null } } })).toThrow(`token x: ${field}`);
+  }
+  for (const precision of [1.5, 10]) {
+    expect(() => parse({ tokens: { x: { ...token, precision } } })).toThrow('token x: precision');
+  }
+  const overflow = JSON.stringify(table).replace(/"fb":[\d.]+/, '"fb":1e999');
+  expect(() => parseVendoredTable('d440', overflow)).toThrow('fb is not a number');
+});
