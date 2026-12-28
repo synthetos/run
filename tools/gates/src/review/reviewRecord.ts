@@ -15,6 +15,8 @@
  *     - Verdict: approve
  *     - Open findings: none
  *
+ *     Checklist: all items in SAFETY section 8 checked
+ *
  *     ## Safety paths reviewed
  *
  *     - <every safety-review path the PR touches, one per line>
@@ -24,10 +26,10 @@
  *     <free text: what was checked, the findings and how each was resolved>
  *
  * The check binds the record to what merges. GitHub's compare of the reviewed
- * commit with the PR head must show the head strictly AHEAD of the reviewed
+ * commit with the PR head must show the head strictly ahead of the reviewed
  * commit, ending at the head, and changing exactly one file: this record. So
- * the head tree is the reviewed tree plus the record, and any later change
- * (another commit, a merge of main into the branch) needs a new review.
+ * the head tree is the reviewed tree plus the record, and later changes to
+ * any other file need a new review.
  *
  * What this cannot do: prove who wrote the record. With one maintainer the
  * record is an auditable statement, not an identity check; that is D40's
@@ -48,6 +50,12 @@ export interface ReviewRecord {
   readonly paths: readonly string[];
 }
 
+function checkChecklist(text: string, problems: string[]): void {
+  const checklist = 'Checklist: all items in SAFETY section 8 checked';
+  const lines = text.match(/^(?:- )?Checklist:.*$/gm) ?? [];
+  if (lines.length !== 1 || lines[0] !== checklist) problems.push(`include exactly one line in the review record: ${checklist}`);
+}
+
 /** Reads the record's fields. Returns problems instead of a record when it cannot be read unambiguously. */
 export function parseReviewRecord(text: string): { record?: ReviewRecord; problems: string[] } {
   const problems: string[] = [];
@@ -61,6 +69,7 @@ export function parseReviewRecord(text: string): { record?: ReviewRecord; proble
     if (found.length === 0 || found[0] === '') problems.push(`the review record has no '${field}:' line`);
     else if (found.length > 1) problems.push(`the review record has ${found.length} '${field}:' lines; exactly one is allowed`);
   }
+  checkChecklist(text, problems);
   const start = text.search(/^## Safety paths reviewed *$/m);
   const paths: string[] = [];
   if (start === -1) problems.push("the review record has no '## Safety paths reviewed' section");

@@ -30,7 +30,7 @@ Enforcement: **Active**.
 - **Require status checks to pass**: on. Require branches to be up to date
   before merging: **on**. Required checks:
   - `verify` (typecheck, lint, boundaries, licences, CI policy, CODEOWNERS
-    coverage, the PR template, the accounts-binding rule, the safety
+    coverage, the accounts-binding rule, the safety
     traceability and bench-record tests, every unit suite)
   - `build`
   - `e2e`
@@ -120,17 +120,17 @@ check (`.github/workflows/safety-review.yml`) adds the safety-path rules.
 When a PR touches a path in `tools/gates/src/shared/safetyPaths.ts`, it fails
 until all of these hold:
 
-- the SAFETY §8 checklist from `.github/pull_request_template.md` is in the
-  PR description, with all 54 items ticked (`CHECKLIST_ITEMS` in
-  `tools/gates/src/review/safetyReview.ts`),
 - the PR commits its **recorded independent review** as
   `docs/safety/reviews/pr-<N>.md` (format: `docs/safety/reviews/README.md`,
   checked by `tools/gates/src/review/reviewRecord.ts`). The record names the
   reviewed commit and a reviewer other than the author, has the verdict
   `approve` and no open findings, and lists every safety path the PR touches.
+  It includes the line `Checklist: all items in SAFETY section 8 checked`.
+  The PR description can be empty.
   The check reads it at the head commit and asks GitHub to compare the
   reviewed commit with the head: the head must be strictly ahead of it, and
-  the only file changed after it must be the record. Any later push, or a
+  the only file changed after it must be the record. Further record-only commits are allowed.
+  A change to another file or a
   merge of `main` into the branch, needs a new review of the new commit;
 - `REQUIRED_SAFETY_APPROVALS` approvals of the head commit from reviewers
   other than the author with write, maintain or admin permission **at the

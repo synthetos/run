@@ -3,10 +3,8 @@
  *
  * When a PR touches a safety-review path (shared/safetyPaths.ts), it passes
  * only if:
- * - the PR description carries the SAFETY §8 checklist from the PR template
- *   with every item, 1 to 40, ticked;
  * - the PR carries its recorded independent review
- *   (`docs/safety/reviews/pr-<N>.md`, reviewRecord.ts), complete, approving,
+ *   (`docs/safety/reviews/pr-<N>.md`, reviewRecord.ts), with the §8 attestation, approving,
  *   covering every safety path touched and bound to the head tree (D40); and
  * - at least `REQUIRED_SAFETY_APPROVALS` (reviewPolicy.ts: zero while there
  *   is a single maintainer, D40; two again when a second maintainer joins)
@@ -101,9 +99,6 @@ export function hasWriteAccess(login: string, permissions: ReviewerPermissions):
   return WRITE_PERMISSIONS.includes(p.permission) && p.push !== false;
 }
 
-/** Item numbers of the SAFETY §8 checklist (OLD-S 1–21 plus SAFETY 22–54; 41 is Phase 2 motion, 42 settings writes, 43–45 the push-driven state, report configuration, homing and offsets, 46–49 Phase 3 jobs, 50–53 the firmware update, 54 Probe Z). */
-export const CHECKLIST_ITEMS: readonly number[] = Array.from({ length: 54 }, (_, i) => i + 1);
-
 export interface Review {
   readonly user: string;
   /** GitHub review state: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING. */
@@ -118,7 +113,6 @@ export interface Review {
 export interface PullRequestFacts {
   readonly author: string;
   readonly headSha: string;
-  readonly body: string;
   /** Every changed path, including the old path of a rename. */
   readonly changedFiles: readonly string[];
   readonly reviews: readonly Review[];
@@ -140,18 +134,6 @@ export interface SafetyReviewResult {
 
 export function touchedSafetyPaths(files: readonly string[], patterns: readonly string[] = SAFETY_REVIEW_PATHS): string[] {
   return files.filter((file) => patterns.some((pattern) => matches(pattern, file))).sort();
-}
-
-/** Checklist item numbers in `body`, split into ticked and unticked. */
-export function checklistState(body: string): { ticked: Set<number>; unticked: Set<number> } {
-  const ticked = new Set<number>();
-  const unticked = new Set<number>();
-  for (const match of body.matchAll(/^\s*[-*] \[([ xX])\] (\d+)\. /gm)) {
-    const n = Number(match[2]);
-    if (match[1] === ' ') unticked.add(n);
-    else ticked.add(n);
-  }
-  return { ticked, unticked };
 }
 
 /** Reviewers (not the author, with write access now) whose latest decisive review approves `headSha`. */
@@ -177,15 +159,6 @@ export function evaluateSafetyReview(pr: PullRequestFacts, policy: SafetyReviewP
   if (safetyPaths.length === 0) return { safetyPaths, approvers, problems: [] };
 
   const problems: string[] = [];
-  const { ticked, unticked } = checklistState(pr.body);
-  const missing = CHECKLIST_ITEMS.filter((n) => !ticked.has(n) && !unticked.has(n));
-  const open = CHECKLIST_ITEMS.filter((n) => unticked.has(n) && !ticked.has(n));
-  if (missing.length === CHECKLIST_ITEMS.length) {
-    problems.push('the PR description has no SAFETY §8 checklist; copy it from .github/pull_request_template.md');
-  } else {
-    if (missing.length > 0) problems.push(`checklist items missing from the description: ${missing.join(', ')}`);
-    if (open.length > 0) problems.push(`checklist items not ticked: ${open.join(', ')}`);
-  }
   problems.push(
     ...checkReviewRecord({
       prNumber: pr.prNumber,

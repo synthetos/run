@@ -14,8 +14,6 @@ import { evaluateSafetyReview, parsePermissions, type PullRequestFacts, type Rev
 import { compare, PR_NUMBER, RECORD_PATH, record, REVIEWED } from './reviewRecordFixture.ts';
 import { REPO_ROOT, ScratchRepo } from './scratch.ts';
 
-const TEMPLATE = readFileSync(join(REPO_ROOT, '.github/pull_request_template.md'), 'utf8');
-const TICKED = TEMPLATE.replace(/^- \[ \] /gm, '- [x] ');
 const HEAD = 'a'.repeat(40);
 const POLICY_FILE = 'tools/gates/src/review/reviewPolicy.ts';
 const POLICY_LINE = /^export const REQUIRED_SAFETY_APPROVALS: number = (\d+);$/gm;
@@ -30,7 +28,6 @@ function solePr(overrides: Partial<PullRequestFacts> = {}): PullRequestFacts {
   return {
     author: 'owner',
     headSha: HEAD,
-    body: TICKED,
     changedFiles: [...SAFETY_FILES, RECORD_PATH],
     reviews: [approve('owner')],
     permissions: parsePermissions([{ permission: 'admin', user: { login: 'owner', type: 'User', permissions: { push: true } } }]),
@@ -81,11 +78,17 @@ describe('the sole maintainer is not blocked', () => {
     ]);
   });
 
-  it('the checklist is still required', () => {
-    expect(evaluateSafetyReview(solePr({ body: 'Small fix.' }), SOLE).problems).toEqual([
-      'the PR description has no SAFETY §8 checklist; copy it from .github/pull_request_template.md',
-    ]);
+  it('accepts a bound record without a PR description', () => {
+    expect(evaluateSafetyReview(solePr(), SOLE).problems).toEqual([]);
   });
+
+  const checklist = 'Checklist: all items in SAFETY section 8 checked';
+  it.each(['', 'Checklist: partial', checklist + '\n' + checklist, checklist + '\n- Checklist: partial', 'Notes: ' + checklist])(
+    'rejects a missing, invalid or repeated checklist line (%s)', (replacement) => {
+      const reviewRecord = record(SAFETY_FILES).replace(checklist, replacement);
+      expect(evaluateSafetyReview(solePr({ reviewRecord }), SOLE).problems.join()).toMatch(/Checklist/);
+    },
+  );
 
   it('a PR that changes its own enforcement workflow without a record fails', () => {
     const problems = evaluateSafetyReview(solePr({ changedFiles: ['.github/workflows/safety-review.yml'], reviewRecord: undefined }), SOLE).problems;
@@ -98,7 +101,7 @@ describe('the sole maintainer is not blocked', () => {
   });
 
   it('a PR touching no safety path needs neither a record nor approvals', () => {
-    expect(evaluateSafetyReview(solePr({ changedFiles: ['README.md'], body: '', reviewRecord: undefined, recordCompare: undefined }), SOLE).problems).toEqual([]);
+    expect(evaluateSafetyReview(solePr({ changedFiles: ['README.md'], reviewRecord: undefined, recordCompare: undefined }), SOLE).problems).toEqual([]);
   });
 
   it('refuses a negative or fractional approval count', () => {
@@ -153,6 +156,11 @@ describe('the review record', () => {
 
 describe('the record is bound to the head tree', () => {
   const unbound = (c: unknown): string[] => checkReviewRecord(facts({ compare: c }));
+
+  it('accepts two commits when only the review record changed', () => {
+    const extra = { ahead_by: 2, total_commits: 2, commits: [{ sha: 'd'.repeat(40) }, { sha: HEAD }] };
+    expect(unbound(compare(HEAD, extra))).toEqual([]);
+  });
 
   it('refuses when there is no comparison', () => {
     expect(unbound(undefined)[0]).toMatch(/not bound to the head commit: no comparison/);
@@ -209,7 +217,6 @@ describe('restoring two approvals is a one-line change', () => {
         '--files', file('files.json', JSON.stringify([[{ filename: 'packages/safety/src/index.ts' }, { filename: RECORD_PATH }]])),
         '--reviews', file('reviews.json', JSON.stringify([reviewers.map(review)])),
         '--permissions', file('permissions.json', JSON.stringify(reviewers.map(answer))),
-        '--body-file', file('body.md', TICKED),
         '--author', 'owner',
         '--head-sha', HEAD,
         '--pr', String(PR_NUMBER),

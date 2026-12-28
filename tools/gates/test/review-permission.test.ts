@@ -11,7 +11,6 @@
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   approversOfHead,
@@ -23,10 +22,8 @@ import {
   type ReviewerPermissions,
 } from '../src/review/safetyReview.ts';
 import { compare, PR_NUMBER, record } from './reviewRecordFixture.ts';
-import { REPO_ROOT, ScratchRepo } from './scratch.ts';
+import { ScratchRepo } from './scratch.ts';
 
-const TEMPLATE = readFileSync(join(REPO_ROOT, '.github/pull_request_template.md'), 'utf8');
-const TICKED = TEMPLATE.replace(/^- \[ \] /gm, '- [x] ');
 const HEAD = 'a'.repeat(40);
 
 const approve = (user: string, association = 'MEMBER'): Review => ({ user, state: 'APPROVED', commitId: HEAD, association, submittedAt: '2026-11-01T00:00:00Z' });
@@ -42,7 +39,7 @@ const perms = (...entries: Record<string, unknown>[]): ReviewerPermissions => pa
 
 function pr(reviews: Review[], permissions: ReviewerPermissions): PullRequestFacts {
   const changedFiles = ['packages/safety/src/index.ts'];
-  return { author: 'owner', headSha: HEAD, body: TICKED, changedFiles, reviews, permissions, prNumber: PR_NUMBER, reviewRecord: record(changedFiles), recordCompare: compare(HEAD) };
+  return { author: 'owner', headSha: HEAD, changedFiles, reviews, permissions, prNumber: PR_NUMBER, reviewRecord: record(changedFiles), recordCompare: compare(HEAD) };
 }
 
 /** The approval counting below is the two-maintainer rule (reviewPolicy.ts, D40), which must keep working for when it returns. */
@@ -117,17 +114,15 @@ describe('the CLI, fed the API shapes', () => {
     try {
       const files = join(repo.base, 'files.json');
       const reviews = join(repo.base, 'reviews.json');
-      const body = join(repo.base, 'body.md');
       const permissions = join(repo.base, 'permissions.json');
       writeFileSync(files, JSON.stringify([[{ filename: 'packages/safety/src/index.ts' }]]));
       const review = (login: string): object => ({ user: { login }, state: 'APPROVED', commit_id: HEAD, author_association: 'MEMBER', submitted_at: '2026-11-01T10:00:00Z' });
       writeFileSync(reviews, JSON.stringify([[review('bob'), review('carol')]]));
-      writeFileSync(body, TICKED);
       const recordFile = join(repo.base, 'review-record.md');
       const compareFile = join(repo.base, 'review-compare.json');
       writeFileSync(recordFile, record(['packages/safety/src/index.ts']));
       writeFileSync(compareFile, JSON.stringify(compare(HEAD)));
-      const base = ['--files', files, '--reviews', reviews, '--body-file', body, '--author', 'alice', '--head-sha', HEAD, '--pr', String(PR_NUMBER), '--record', recordFile, '--record-compare', compareFile];
+      const base = ['--files', files, '--reviews', reviews, '--author', 'alice', '--head-sha', HEAD, '--pr', String(PR_NUMBER), '--record', recordFile, '--record-compare', compareFile];
       // The committed policy decides how many approvals are needed (D40: zero with one maintainer).
       const expectedFor = (approvals: number): number => (approvals >= REQUIRED_SAFETY_APPROVALS ? 0 : 1);
 
