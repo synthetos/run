@@ -140,3 +140,17 @@ it('uses jobRuntime as its own matrix intent without an issuer', () => {
   expect(checkWrite(initialState(), connected(), PHASE_2_RELEASE, text(runtime + '\n'), 'jobRuntime'))
     .toEqual({ kind: 'denied', reason: 'not written: the allow-matrix denies jobRuntime now (Not available in this release.)' });
 });
+
+it('counts the terminator in the 64-byte motion cap for jog and typed lines', () => {
+  const jog = 'G21 G91 G1 X-1999.9999 Y-1999.9999 Z-1999.9999 A-1999.9999 F5000\n';
+  for (const n of [64, 65]) {
+    const bytes = new TextEncoder().encode(n === 64 ? jog.replace('X-', 'X') : jog);
+    expect(bytes.length).toBe(n);
+    const context = { ...base, motion: true, jobLine: () => false };
+    for (const typed of [true, false]) {
+      const verdict = phase1WriteVerdict(bytes, { ...context, typedLine: () => typed });
+      if (n === 64) expect(verdict).toEqual({ ok: true, kind: 'motion', lineKind: typed ? 'typed' : 'jog' });
+      else expect(verdict.ok).toBe(false);
+    }
+  }
+});

@@ -268,3 +268,12 @@ it.each([
   const decision = decideOverride(input({ condition, programmed: { rpm, feed: 5200 }, cutStartedAt: NOW }), { scale: 0.8 });
   expect(decision).toMatchObject({ reason, scale: 1, kind: condition.hold ? 'reset' : 'refuse' });
 });
+
+it('allows the exact rpm ceiling, settles before rate limiting and leaves an exact step unclamped', () => {
+  const limits = { spindleMinRpm: 100, spindleMaxRpm: 18_000 };
+  const exact = input({ limits, state: state(0.05) });
+  expect(0.1 - exact.state.scale).toBe(ENVELOPE.maxStep);
+  expect(decideOverride(exact, { scale: 0.1 })).toMatchObject({ kind: 'apply', clampedBy: [] });
+  expect(decideOverride(input({ cutStartedAt: NOW, state: state(1, NOW) }), { scale: 0.8 }))
+    .toMatchObject({ kind: 'hold', reason: 'settling' });
+});

@@ -102,3 +102,20 @@ it('converts a synchronous parser throw into a rejected reply and still answers 
   await expect(host.handle(null)).rejects.toBe(fault);
   expect(await host.handle({ v: 3, kind: 'status' })).toMatchObject({ ok: true, kind: 'status' });
 });
+
+it('refuses opening while the firmware update owns the port', async () => {
+  const host = new MachineWorkerHost({ kind: 'fake', request: async () => null }, undefined, desktop);
+  Object.defineProperty(host.flash, 'busy', { value: true });
+  expect(await host.handle({ v: 3, kind: 'open', port })).toMatchObject({
+    ok: false, code: 'unavailable', message: 'A firmware update is using the port.',
+  });
+});
+
+it('gives the firmware page restriction before any setting lock', async () => {
+  const { FirmwareWorkerHost } = await import('../src/machine-worker/firmwareHost.ts');
+  const host = new FirmwareWorkerHost({ kind: 'fake', request: async () => null }, undefined, desktop);
+  host.flash.lockReason = () => 'secondary lock';
+  expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'x', value: 1 })).toMatchObject({
+    ok: false, code: 'denied', message: 'Only the settings restore required by this firmware update may write settings.',
+  });
+});

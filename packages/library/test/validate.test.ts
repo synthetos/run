@@ -296,3 +296,8 @@ it('reports tool dimensions before the purchase and datasheet fields', () => {
   expect(issuesOf(readTool(tool({ geometry, purchase, datasheetUrl: 'invalid' }))).map(issue => issue.path))
     .toEqual(['/geometry/fluteLength', '/geometry/stickout', '/purchase/0/url', '/datasheetUrl']);
 });
+
+it('accepts a stepover equal to the cutter diameter', () => {
+  const t = tool();
+  expect(readTool({ ...t, cuttingData: [{ ...t.cuttingData[0], ae: t.geometry.diameter }] }).ok).toBe(true);
+});

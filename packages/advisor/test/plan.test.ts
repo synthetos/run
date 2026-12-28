@@ -274,3 +274,10 @@ it.each([
   expect(p.comparison?.verdict).toBe('too-aggressive');
   expect(p.provenance.sources).toEqual(['Test handbook, 1st ed., table 1']);
 });
+
+it('reports the machine problem before the invalid cut and accepts the exact spindle minimum', () => {
+  const { machine: m, operation } = context();
+  const bad = context({ machine: { ...m, spindle: { ...m.spindle, powerKw: 0 } }, operation: { ...operation, ap: 0 } });
+  expect(planOperation(bad)).toMatchObject({ ok: false, message: 'The spindle needs a speed range (minimum at or below maximum) and a rated power.' });
+  expect(planOperation(context({ toolMaxRpm: m.spindle.minRpm })).ok).toBe(true);
+});

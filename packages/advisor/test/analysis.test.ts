@@ -243,3 +243,10 @@ it.each([[12, 1], [13, 0]])('joins short cuts across a gap of %i rapid moves', (
   expect(r.density.regions).toHaveLength(regions);
   if (regions) expect(r.density.regions[0]).toMatchObject({ fromLine: 1, toLine: 81, lines: 64 });
 });
+
+it('keeps a one-line slow section and a dense run exactly one second long', () => {
+  const data = tape([cut(1, [1000, 0, 0], 1000), cut(2, [10, 0, 0], 100)]);
+  expect(analyzeProgram(data).slow).toMatchObject([{ lines: 1, seconds: 6 }]);
+  const run = Array.from({ length: 32 }, (_, i) => cut(i + 1, [1, 0, 0], 1920));
+  expect(analyzeProgram(tape(run), { denseLinesPerSecond: 30 }).density.regions).toMatchObject([{ lines: 32, seconds: 1 }]);
+});

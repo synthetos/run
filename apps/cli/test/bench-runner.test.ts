@@ -162,3 +162,12 @@ it('keeps a skipped note before quit and releases without restoring when disable
     items: [{ result: 'skip', note: 'waiting' }], aborted: 'stopped by the operator before BENCH-P104-1', restore: 'skipped',
   });
 });
+
+it.each([['yeah', 'skipped'], ['y ', 'restored'], ['yes!', 'skipped']] as const)(
+  'requires an exact affirmative after trimming the restore answer %j', async (answer, restore) => {
+    const f = fake({ answers: ['p', 'p', answer] });
+    await runBench(OPTIONS, f.deps);
+    expect(f.record()).toMatchObject({ restore });
+    expect(f.calls.some(c => c.startsWith('restore'))).toBe(restore === 'restored');
+  },
+);

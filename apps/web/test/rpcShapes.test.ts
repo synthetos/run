@@ -197,3 +197,45 @@ it('accepts exact image, typed line, travel, read and setting limits', () => {
     { kind: 'settingWrite', key: 'x'.repeat(16), value: 1 },
   ]) expect(parseRequest({ v: 3, ...fields }), fields.kind).not.toBeNull();
 });
+
+it.each([NaN, Infinity, -Infinity])('refuses nonfinite motion fields (%s)', bad => {
+  const probe = { op: 'probeTouch', thicknessMm: 2, depthMm: 1, feed: 80 };
+  for (const command of [{ op: 'goToZero', axes: ['a'], safeZ: bad }, { op: 'spindleOn', direction: 'cw', rpm: bad },
+    { ...probe, thicknessMm: bad }, { ...probe, feed: bad }]) {
+    expect(parseRequest({ v: 3, kind: 'motion', command })).toBeNull();
+  }
+});
+
+it('accepts exact identifier, baseline and file limits but never the next character', () => {
+  for (const extra of [0, 1]) {
+    const id = 'a'.repeat(64 + extra);
+    const commands = [
+      { ...begin, baseline: { id } },
+      { ...begin, source: { ...release, file: 'a'.repeat(100 + extra) } },
+      { ...begin, source: { kind: 'custom', confirmed: true, name: 'a'.repeat(200 + extra) } },
+    ];
+    const requests = [{ v: 3, kind: 'open', port, boardId: id }, ...commands.map(command => ({ v: 3, kind: 'flash', command }))];
+    for (const request of requests) expect(parseRequest(request) !== null, JSON.stringify(request)).toBe(extra === 0);
+  }
+});
+
+it('takes independent frozen copies of home axes and read tokens', () => {
+  const axes = ['x', 'z'];
+  const tokens = ['sr'];
+  const home = parseRequest({ v: 3, kind: 'motion', command: { op: 'home', axes } });
+  const read = parseRequest({ v: 3, kind: 'read', tokens });
+  if (home?.kind !== 'motion' || home.command.op !== 'home' || read?.kind !== 'read') throw new Error('valid requests refused');
+  axes[0] = 'y';
+  tokens[0] = 'fb';
+  expect(home.command.axes).toEqual(['x', 'z']);
+  expect(read.tokens).toEqual(['sr']);
+  expect(Object.isFrozen(home.command.axes)).toBe(true);
+  expect(Object.isFrozen(read.tokens)).toBe(true);
+});
+
+it.each(['toString', '__proto__', 'constructor', 'hasOwnProperty', 'valueOf'])('keeps %s out of worker intents', intent => {
+  expect(parseRequest({ v: 3, kind: 'intent', intent })).toBeNull();
+  for (const kind of ['motion', 'job', 'flash']) {
+    expect(parseRequest({ v: 3, kind, command: { op: intent } })).toBeNull();
+  }
+});

@@ -32,3 +32,28 @@ describe('combined findings on the TinyG reference diagram', () => {
     expect(exportFlags(rules(d, V8, 'tinyg-440'))).toEqual({ watermark: true, attestationBlocked: true, blocking: 0 });
   });
 });
+
+it('reports 230 V mains on a logic input', () => {
+  const d = withParts(reference(), [], [wire('mains:L', 'board:J7.3')]);
+  expect(rules(d, V8, 'tinyg-en').find(f => f.rule === 'WR-LEVEL')?.message).toContain('230 V');
+});
+
+it('reports series supplies before an ungrounded switch', () => {
+  const base = reference();
+  const d = { ...base, wires: base.wires.filter(w => w.from !== 'sx:com') };
+  const s = withParts(d, [part('p1', 'psu'), part('p2', 'psu')], [wire('p1:-v', 'p2:+v')]);
+  const ids = rules(s, V8, 'tinyg-en').map(f => f.rule).filter(r => r === 'WR-SERIES' || r === 'WR-COMMON-GND');
+  expect(ids).toEqual(['WR-SERIES', 'WR-COMMON-GND']);
+});
+
+it('never applies the TinyG active-low rule to a Due output', async () => {
+  const { ARDUINO_DUE_GSHIELD: board, emptyDiagram } = await import('../src/index.ts');
+  const d = withParts(emptyDiagram(board.id), [part('r', 'relay', { activeLow: true })], [wire('board:D.12', 'r:sig')]);
+  expect(rules(d, board, 'g2core').map(f => f.rule)).not.toContain('WR-ACTIVE-LOW');
+});
+
+it('does not back-feed the VFD through a PSU output', () => {
+  const d = withParts(reference(), [part('extra', 'psu')], [wire('extra:+v', 'psu:+v')]);
+  const analysis = estopAnalysis(d, V8);
+  expect(analysis.loads.map(l => l.broken)).toEqual([false, true]);
+});

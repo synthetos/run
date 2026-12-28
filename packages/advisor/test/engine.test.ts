@@ -356,3 +356,14 @@ it.each([
     expect(rec).toMatchObject({ engine: engine.id, preview, placeholder: preview });
   }
 });
+
+it('accepts the exact chipload floor and 90 percent feed, and names the tool limit first', async () => {
+  const { checkSpindleRange } = await import('../src/index.ts');
+  const rules = new RulesEngine();
+  const s = summary(1110);
+  expect(await rules.coach({ ...s, floorChipload: s.estimate.fzLive! })).toEqual([]);
+  const programmed = { feed: 1000, rpm: 18000 };
+  const r = await rules.review({ operations: [{ id: 'a', kind: 'pocket', programmed, achievedFeed: 900, seconds: 60 }] });
+  expect(r.findings[0]?.level).toBe('info');
+  expect(checkSpindleRange(24001, 6000, 24000, 18000).reason.code).toBe('over-tool-max');
+});

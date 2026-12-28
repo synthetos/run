@@ -158,3 +158,10 @@ it('retains exact stop, inherited feed and displacement through a rapid then an 
   expect(indexes.map(i => (t.flags[i] as number) & EVENT_FLAG.EXACT_STOP)).toEqual(Array(3).fill(EVENT_FLAG.EXACT_STOP));
   expect(indexes.map(i => Array.from(t.delta.slice(i * 3, i * 3 + 3)))).toEqual([[10, 0, 0], [10, 0, 0], [10, 10, 0]]);
 });
+
+it('indexes the second arc by record, not by scalar offset', () => {
+  const t = tape('G21 G90 G17\nG0 X0 Y0\nG2 X10 Y0 I5 J0 F600\nG3 X30 Y0 I10 J0\nM30');
+  const arcs = moves(t).filter(i => t.kinds[i] === EVENT.ARC);
+  expect(arcs.map(i => t.arcIndex[i])).toEqual([0, 1]);
+  expect(t.arcs[6]).toBe(10);
+});

@@ -252,3 +252,19 @@ it.each([
   expect(block?.tags).toBe(tags);
   expect(block?.replannable).toBe(!exactStop);
 });
+
+it('uses the second arc geometry at five scalars per record', () => {
+  const t = tape([5, 10].map(radius => ({ k: TAPE_KIND.ARC, d: [0, 0, 0], feed: 600, arc: [0, radius, 0, Math.PI, 0] })));
+  expect(t.arcIndex[1]).toBe(1);
+  const r = simulate(t, PROFILE);
+  if (!r.ok) throw new Error(r.reason);
+  const length = r.result.blocks.filter(b => b.n === 2).reduce((sum, b) => sum + b.lengthMm, 0);
+  expect(length).toBeCloseTo(10 * Math.PI, 1);
+});
+
+it('queues a tool change alone as a stop between collinear moves', () => {
+  const move: Ev = { k: TAPE_KIND.LINE, d: [10, 0, 0], feed: 600 };
+  const r = simulate(tape([move, { k: TAPE_KIND.TOOL_CHANGE }, move]), PROFILE);
+  if (!r.ok) throw new Error(r.reason);
+  expect(r.result.blocks[0]?.exitLimit).toBe('stop');
+});
