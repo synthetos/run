@@ -19,13 +19,16 @@ export { estopAnalysis };
 export type Dialect = 'tinyg-en' | 'tinyg-440' | 'g2core' | 'unknown';
 export type Severity = 'block' | 'warn' | 'info' | 'estop';
 
-export interface Finding {
+interface FindingLocation {
+  readonly parts: readonly string[];
+  readonly pins: readonly string[];
+}
+
+export interface Finding extends FindingLocation {
   readonly rule: RuleId;
   readonly severity: Severity;
   readonly message: string;
   readonly cite: string;
-  readonly parts: readonly string[];
-  readonly pins: readonly string[];
 }
 
 export interface RuleDef {
@@ -84,7 +87,7 @@ const num = (part: Part, name: string): number => Number(part.props[name]);
 const name = (p: Part): string => p.label || p.id;
 
 interface Ctx {
-  readonly add: (rule: RuleId, message: string, location: Pick<Finding, 'parts' | 'pins'>, cite?: string) => void;
+  readonly add: (rule: RuleId, message: string, location: FindingLocation, cite?: string) => void;
   readonly elec: ReturnType<typeof boardElectrical>;
   readonly diagram: Diagram;
   readonly board: WiringBoard;

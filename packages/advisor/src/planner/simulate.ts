@@ -32,11 +32,7 @@ export function simulate(tape: ProgramTape, profile: PlannerProfile): Simulation
     program = [program[0] + move.delta[0], program[1] + move.delta[1], program[2] + move.delta[2]];
     const target: Vec3 = [f32(program[0]), f32(program[1]), f32(program[2])];
     const delta: Vec3 = [f32(target[0] - planned[0]), f32(target[1] - planned[1]), f32(target[2] - planned[2])];
-    const prev = q.queue[q.queue.length - 1];
-    const previousUnit: Vec3 = prev === undefined ? q.runUnit : prev.type === 'aline' ? prev.unit : [0, 0, 0];
-    const run = q.queue[0];
-    const runEntry = run === undefined ? 0 : run.type !== 'aline' ? 0 : run.replannable ? run.entryVelocity + run.deltaVmax : run.exitVelocity;
-    const block = makeBlock(profile, { ...move, delta }, cache, { previousUnit, afterMove: prev?.type === 'aline', runEntry });
+    const block = makeBlock(profile, { ...move, delta }, cache, q);
     if (block === null) return; // too short in time: the firmware keeps its position and the travel joins the next move
     planned = target;
     q.addMove(block);

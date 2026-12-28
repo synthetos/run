@@ -101,25 +101,35 @@ export function geometry(delta: Vec3): { readonly length: number; readonly unit:
   return { length, unit: [f32(delta[0] / length), f32(delta[1] / length), f32(delta[2] / length)] };
 }
 
-interface BlockEntry {
-  readonly previousUnit: Vec3;
-  readonly afterMove: boolean;
-  readonly runEntry: number;
+interface QueueView {
+  readonly queue: readonly QueuedBlock[];
+  readonly runUnit: Vec3;
+}
+
+function entrySpeed(run: QueuedBlock | undefined): number {
+  if (run?.type !== 'aline') return 0;
+  return run.replannable ? run.entryVelocity + run.deltaVmax : run.exitVelocity;
+}
+
+function incoming(q: QueueView): Vec3 {
+  const prev = q.queue.at(-1);
+  if (!prev) return q.runUnit;
+  return prev.type === 'aline' ? prev.unit : [0, 0, 0];
 }
 
 /**
  * The block for `move`, or null when the firmware drops it as too short in time (STAT_MINIMUM_TIME_MOVE; the
- * position is not advanced, so its travel joins the next move). `previousUnit` is the direction the new block
- * corners from, `afterMove` whether a queued move precedes it (the junction tag), `runEntry` the speed the
+ * position is not advanced, so its travel joins the next move). `incoming` is the direction the new block
+ * corners from, the junction tag whether a queued move precedes it, `entrySpeed` the speed the
  * minimum-time check assumes at entry (the oldest queued block's, as the firmware reads it).
  */
-export function makeBlock(profile: PlannerProfile, move: MoveInput, cache: JerkCache, { previousUnit, afterMove, runEntry }: BlockEntry): MoveBlock | null {
+export function makeBlock(profile: PlannerProfile, move: MoveInput, cache: JerkCache, q: QueueView): MoveBlock | null {
   const { length, unit } = geometry(move.delta);
   if (length < EPSILON) return null;
   const time = moveTime(profile, move);
   if (time.minutes < MIN_BLOCK_TIME) {
     const deltaVelocity = length ** 0.66666666 * cache.cbrtJerk;
-    if ((2 * length) / (2 * runEntry + deltaVelocity) < MIN_BLOCK_TIME) return null;
+    if ((2 * length) / (2 * entrySpeed(q.queue[0]) + deltaVelocity) < MIN_BLOCK_TIME) return null;
   }
   let maxC = 0;
   let jerkAxis = 0;
@@ -141,11 +151,11 @@ export function makeBlock(profile: PlannerProfile, move: MoveInput, cache: JerkC
   let tags = (move.exactStop ? TAG.EXACT_STOP : 0) | (time.axisCapped ? TAG.AXIS_CAP : 0);
   const exactStop = move.exactStop ? 0 : EXACT_STOP_OFF;
   const cruiseVmax = length / time.minutes;
-  const junction = junctionVmax(profile, previousUnit, unit);
+  const junction = junctionVmax(profile, incoming(q), unit);
   const corner = junction < cruiseVmax;
   let entryVmax = corner ? junction : cruiseVmax;
   if (exactStop < entryVmax) entryVmax = exactStop;
-  if (corner && afterMove) tags |= TAG.JUNCTION;
+  if (corner && q.queue.at(-1)?.type === 'aline') tags |= TAG.JUNCTION;
   const z = { recipJerk: cache.recipJerk, cbrtJerk: cache.cbrtJerk };
   const deltaVmax = targetVelocity(0, length, z);
   return {

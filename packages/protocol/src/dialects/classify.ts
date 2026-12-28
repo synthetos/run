@@ -97,11 +97,11 @@ export function classify(p: ProbeResult, manifest: ApprovedBuilds): Classificati
   if (tinygSignal && g2Signal) conflicts.push('both TinyG and g2core identity signals');
   if (conflicts.length > 0) return unclassified('conflict', `conflicting probe answers: ${conflicts.join('; ')}`);
 
-  if (matchesEdgeNext(p)) return footerViolation(p, TINYG_EN) ?? approvable(TINYG_EN, p, manifest, { approved: 'en-approved', refused: 'en-not-approved' });
+  if (matchesEdgeNext(p)) return footerViolation(p, TINYG_EN) ?? approvable('tinyg-en', p, manifest);
 
   const noCapabilityTokens = tokensAll(p, 'unrecognized') && p.spph === 'unrecognized';
   if (matches440(p) && noCapabilityTokens) {
-    return footerViolation(p, TINYG_440) ?? approvable(TINYG_440, p, manifest, { approved: 'tg440-approved', refused: 'tg440-not-approved' });
+    return footerViolation(p, TINYG_440) ?? approvable('tinyg-440', p, manifest);
   }
 
   // Stock edge-0.97. `hp` is not checked: it is unreliable there (E104). (A g2 signal with this fb
@@ -176,11 +176,11 @@ function classifyG2(p: ProbeResult): Classification {
   return unclassified('g2core-unknown-build', `g2core build ${describe(p.fb)} (footer rev ${p.footerRev}) has no dialect`);
 }
 
-type ApprovalReasons =
-  | { approved: 'en-approved'; refused: 'en-not-approved' }
-  | { approved: 'tg440-approved'; refused: 'tg440-not-approved' };
+const approvableDialects = { 'tinyg-en': TINYG_EN, 'tinyg-440': TINYG_440 };
 
-function approvable(dialect: Dialect, p: ProbeResult, manifest: ApprovedBuilds, reasons: ApprovalReasons): Classification {
+function approvable(id: keyof typeof approvableDialects, p: ProbeResult, manifest: ApprovedBuilds): Classification {
+  const dialect = approvableDialects[id];
+  const prefix = { 'tinyg-en': 'en', 'tinyg-440': 'tg440' } as const;
   const upgradeOffer = dialect.upgradeOffer;
   // Only called for dialects whose mode is `manifest`; the manifest parser also refuses entries for
   // READ_ONLY dialects, so a manifest can never lift tinyg-449-stock or g2core out of READ_ONLY.
@@ -190,7 +190,7 @@ function approvable(dialect: Dialect, p: ProbeResult, manifest: ApprovedBuilds, 
     return {
       dialect,
       mode: 'readOnly',
-      reason: reasons.refused,
+      reason: `${prefix[id]}-not-approved`,
       detail: `this ${dialect.label} build (${build}) is not approved for this environment: read-only`,
       upgradeOffer,
     };
@@ -207,7 +207,7 @@ function approvable(dialect: Dialect, p: ProbeResult, manifest: ApprovedBuilds, 
   return {
     dialect,
     mode: 'full',
-    reason: reasons.approved,
+    reason: `${prefix[id]}-approved`,
     detail: `${dialect.label} ${build}, approved ${where} (${identity})`,
     upgradeOffer,
     approval,

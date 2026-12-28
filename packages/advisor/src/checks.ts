@@ -32,7 +32,7 @@ export interface Check {
   readonly reason: CheckReason;
 }
 
-function check(kind: CheckKind, status: CheckStatus, { code, message, values = {} }: { code: string; message: string; values?: Record<string, number> }): Check {
+function check(kind: CheckKind, status: CheckStatus, { code, message, values }: CheckReason): Check {
   return Object.freeze({ kind, status, reason: Object.freeze({ code, message, values: Object.freeze(values) }) });
 }
 
@@ -57,7 +57,7 @@ export function toolDeflectionMm(forceN: number, stickout: number, effectiveDiam
 }
 
 export function checkPower(i: { readonly ap: number; readonly ae: number; readonly vf: number; readonly kc: number | undefined; readonly powerKw: number }): Check {
-  if (i.kc === undefined) return check('spindle-power', 'unknown', { code: 'no-kc', message: 'The material has no specific cutting force, so the power needed is unknown.' });
+  if (i.kc === undefined) return check('spindle-power', 'unknown', { code: 'no-kc', message: 'The material has no specific cutting force, so the power needed is unknown.', values: {} });
   const kw = cuttingPowerKw(i.ap, i.ae, i.vf, i.kc);
   const values = { kw, ratedKw: i.powerKw };
   if (kw > i.powerKw) return check('spindle-power', 'fail', { code: 'over-power', message: `Needs about ${n2(kw)} kW; the spindle is rated ${n2(i.powerKw)} kW.`, values });
@@ -88,7 +88,7 @@ export function checkFrameLimits(ap: number, ae: number, diameter: number, limit
 }
 
 export function checkDeflection(deflectionMm: number | null, finishing: boolean): Check {
-  if (deflectionMm === null) return check('deflection', 'unknown', { code: 'no-deflection', message: 'Deflection is unknown: the stickout or the cutting force is missing.' });
+  if (deflectionMm === null) return check('deflection', 'unknown', { code: 'no-deflection', message: 'Deflection is unknown: the stickout or the cutting force is missing.', values: {} });
   const limitMm = finishing ? THRESHOLDS.deflectionFinishMm : THRESHOLDS.deflectionRoughMm;
   const values = { deflectionMm, limitMm };
   if (deflectionMm > limitMm) {
@@ -108,10 +108,10 @@ export function checkRubbing(fz: number, targetFz: number): Check {
 
 export function checkCoolant(need: CoolantNeed, reason: string, available: Coolant): Check {
   const why = reason === '' ? '' : ` ${reason}`;
-  if (need === 'required' && available === 'none') return check('coolant', 'fail', { code: 'coolant-required', message: `This material needs coolant or air.${why}` });
-  if (need === 'recommended' && available === 'none') return check('coolant', 'warn', { code: 'coolant-recommended', message: `Coolant or air is recommended.${why}` });
-  if (need === 'avoid' && (available === 'mist' || available === 'flood')) return check('coolant', 'warn', { code: 'coolant-avoid', message: `Avoid ${available} with this material.${why}` });
-  return check('coolant', 'ok', { code: 'coolant-ok', message: 'Coolant suits the material.' });
+  if (need === 'required' && available === 'none') return check('coolant', 'fail', { code: 'coolant-required', message: `This material needs coolant or air.${why}`, values: {} });
+  if (need === 'recommended' && available === 'none') return check('coolant', 'warn', { code: 'coolant-recommended', message: `Coolant or air is recommended.${why}`, values: {} });
+  if (need === 'avoid' && (available === 'mist' || available === 'flood')) return check('coolant', 'warn', { code: 'coolant-avoid', message: `Avoid ${available} with this material.${why}`, values: {} });
+  return check('coolant', 'ok', { code: 'coolant-ok', message: 'Coolant suits the material.', values: {} });
 }
 
 export function checkSpindleRange(rpm: number, minRpm: number, maxRpm: number, toolMaxRpm: number | undefined): Check {
