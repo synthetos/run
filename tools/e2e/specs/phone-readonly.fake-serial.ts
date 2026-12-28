@@ -86,3 +86,16 @@ test('the tool catalog filters and rows stay reachable on a short phone with an 
     await reachable(actions.last());
   }
 });
+
+test('read-only settings backups show a full heading and both actions', async ({ page }) => {
+  await readOnly(page);
+  await page.locator('[data-board-tab=backups]').click();
+  const header = page.locator('[data-region=backups-hub] .hub-head');
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const title = await reachable(header.locator('h2'));
+    expect(title.width, JSON.stringify({ title, width, height })).toBeGreaterThanOrEqual(120);
+    await reachable(header.locator('button'));
+    await reachable(header.locator('.file-pick'));
+  }
+});

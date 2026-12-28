@@ -198,6 +198,11 @@
   /* When the notice fills the screen, scroll the Board view instead of a collapsed release pane. */
   .board-view:has([data-region="read-only-notice"]) .firmware-tab { flex: none; overflow: visible; }
 
+  .cpane > [data-region="backups-hub"] { flex: none; overflow: visible; }
+  [data-region="backups-hub"] .hub-head { flex-wrap: wrap; gap: 8px; }
+  [data-region="backups-hub"] .hub-head h2 { flex-basis: 100%; }
+  [data-region="backups-hub"] .hub-actions { flex-wrap: wrap; max-width: 100%; }
+
   .settings-tab > .settings-table, .settings-tab .settings-page { flex: none; }
   .settings-tab .settings-desc { white-space: normal; }
   .settings-tab .all-settings tbody tr { display: grid; height: auto; }
