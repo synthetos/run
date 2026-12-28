@@ -1,6 +1,6 @@
 import { MAX_BUNDLE, type ZipKind } from './paths.ts';
 import { LIMITS } from '../limits.ts';
-import { crc32 } from './crc32.ts';
+import { blobCrc } from './crc32.ts';
 import { directory, central, localData } from './headers.ts';
 
 export interface ZipEntry { name: string; blob: Blob; crc: number }
@@ -28,7 +28,7 @@ export async function readZip(blob: Blob, kind: ZipKind = 'project'): Promise<Ma
   return entries;
 }
 export async function entryBytes(entry: ZipEntry): Promise<ArrayBuffer> {
-  const bytes = await entry.blob.arrayBuffer();
-  if (crc32(new Uint8Array(bytes)) !== entry.crc) throw new Error(`${entry.name} is damaged.`);
-  return bytes;
+  const bytes = new Uint8Array(entry.blob.size);
+  if (await blobCrc(entry.blob, bytes) !== entry.crc) throw new Error(`${entry.name} is damaged.`);
+  return bytes.buffer;
 }

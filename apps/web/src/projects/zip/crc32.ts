@@ -11,11 +11,20 @@ export function crc32(bytes: Uint8Array, previous = 0): number {
 }
 
 /** Keep nested project ZIPs in slices, including during the outer CRC check. */
-export async function blobCrc(blob: Blob): Promise<number> {
+export async function blobCrc(blob: Blob, output?: Uint8Array): Promise<number> {
   let crc = 0;
-  const chunk = 4 * 1024 * 1024;
+  const chunk = 128 * 1024;
+  let deadline = performance.now() + 5;
   for (let at = 0; at < blob.size; at += chunk) {
-    crc = crc32(new Uint8Array(await blob.slice(at, at + chunk).arrayBuffer()), crc);
+    const slice = blob.size <= chunk ? blob : blob.slice(at, at + chunk);
+    const part = new Uint8Array(await slice.arrayBuffer());
+    output?.set(part, at);
+    crc = crc32(part, crc);
+    if (performance.now() >= deadline && at + chunk < blob.size) {
+      // Memory-backed Blob reads may settle without giving input events a turn.
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      deadline = performance.now() + 5;
+    }
   }
   return crc;
 }
