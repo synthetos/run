@@ -171,6 +171,8 @@ function tokens(count: number) {
 
 it.each([
   ['digest', { op: 'backupsSaved', sha256 }, [sha256.slice(1), sha256.toUpperCase(), 'g'.repeat(64)].map(sha256 => ({ op: 'backupsSaved', sha256 }))],
+  ['recovery flag', begin, [0, 1, 'false'].map(recovery => ({ ...begin, recovery }))],
+  ['lock fields', lock, [{ ...lock, recovery: false }]],
   ['hardware', { op: 'bootloaderHardware', hv: 1 }, [0, -1, 1.5].map(hv => ({ op: 'bootloaderHardware', hv }))],
   ['key', { ...lock, baseline: { abcdefgh: 0 } }, [{ ...lock, baseline: { abcdefghi: 0 } }]],
   ['count', { ...lock, baseline: tokens(1000) }, [{ ...lock, baseline: tokens(1001) }]],
