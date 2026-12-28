@@ -19,6 +19,7 @@
  * one, and such code has the worker's full power anyway. The fake-serial
  * Playwright test drives the worker that way (docs/testing/fake-serial.md).
  */
+import { sendReply } from './reply.ts';
 import { releaseSource } from './releaseSource.ts';
 import { MachineWorkerHost, realClock, workerPlatform } from './host.ts';
 import { releaseFor } from './motionFlag.ts';
@@ -50,8 +51,5 @@ host.flashListener = () => stops.sync();
 (globalThis as unknown as WorkerScope).addEventListener('message', (event) => {
   const reply = event.ports[0];
   if (reply === undefined) return;
-  void host.handle(event.data, reply).then((answer) => {
-    reply.postMessage(answer);
-    if (!(answer.ok && answer.kind === 'subscribe')) reply.close();
-  });
+  sendReply(host.handle(event.data, reply), reply, event.data);
 });

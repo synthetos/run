@@ -7,8 +7,8 @@ import { RPC_VERSION, type MachineReply } from '../machine-worker/rpc.ts';
  * data is never markup: it goes into a Blob for an `<a download>` link only, and is never
  * opened as a document.
  */
-export function downloadTranscript(doc: Document, data: string | Uint8Array, name: string, type = 'application/x-ndjson'): void {
-  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+export function downloadTranscript(doc: Document, data: string | Uint8Array | Blob, name: string, type = 'application/x-ndjson'): void {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data as BlobPart], { type }));
   const a = doc.createElement('a');
   a.href = url;
   a.download = name;

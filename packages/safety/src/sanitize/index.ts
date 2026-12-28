@@ -1,5 +1,5 @@
 /** The job sanitiser (ROADMAP P0-10, SAFETY §4.7). */
-export { sanitizeJob, CEILING_SECONDS, DEFAULT_K } from './sanitize.ts';
+export { sanitizeJob, sanitizeSteps, CEILING_SECONDS, DEFAULT_K } from './sanitize.ts';
 export { AXES, AXIS_MODE_DISABLED, AXIS_MODE_INHIBITED, AXIS_MODE_RADIUS, AXIS_MODE_STANDARD, LINE_TERMINATOR, WCS_CODES } from './types.ts';
 export type {
   Axis,

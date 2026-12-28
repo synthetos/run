@@ -6,7 +6,7 @@
  */
 import { findingReason, type SanitizeResult } from '@synthetos/safety';
 import { WORD } from './fileModes.ts';
-import { checkTravel, type TravelCheck } from './travelCheck.ts';
+import { checkTravel, travelSteps, type TravelCheck } from './travelCheck.ts';
 import type { JobReportSummary, JobState, SessionState } from './types.ts';
 
 /** The summary with the travel check in it: a block finding when a move leaves the travel with the position known. */
@@ -62,10 +62,12 @@ function withZ(values: Values, token: string, z: number): Values {
  * values, so such a line would write over the re-zeroed offset and the re-check would model the wrong Z. The
  * sanitiser refuses P0 before a job runs; it is still read here as the active system, tracked through G54..G59.
  */
-function fileWritesOffset(j: JobState, system: number, startCoor: unknown): number | null {
+function* fileWritesOffset(j: JobState, system: number, startCoor: unknown): Generator<void, number | null> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   let active = startCoor;
-  for (const line of j.lines.slice(0, tc.index)) {
+  for (let i = 0; i < tc.index; i++) {
+    yield;
+    const line = j.lines[i]!;
     let g10 = false;
     let l: number | null = null;
     let p: number | null = null;
@@ -82,7 +84,7 @@ function fileWritesOffset(j: JobState, system: number, startCoor: unknown): numb
   return null;
 }
 
-function replayValues(s: SessionState, j: JobState, system: number | null): { readonly values: Values } | { readonly refusal: string } {
+function* replayValues(s: SessionState, j: JobState, system: number | null): Generator<void, { readonly values: Values } | { readonly refusal: string }> {
   const start = j.startValues;
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   const cannot = (why: string): { readonly refusal: string } => ({ refusal: `The work offsets changed at the tool change and the rest of the job cannot be checked again: ${why}.` });
@@ -94,7 +96,7 @@ function replayValues(s: SessionState, j: JobState, system: number | null): { re
   const oldZ = zOf(start, token);
   if (newZ === null || oldZ === null) return cannot(`the ${token.toUpperCase()} Z offset was not read`);
   if (tc.units !== start['unit']?.value) return cannot('the board is in other units than when the job was checked');
-  const written = fileWritesOffset(j, system, start['coor']?.value);
+  const written = yield* fileWritesOffset(j, system, start['coor']?.value);
   if (written !== null) return cannot(`line ${written} of the file sets the ${token.toUpperCase()} offset before the tool change`);
   // Which axes are homed is a fact of now, not of Start (homedAxes.ts).
   let values: Values = { ...withZ(start, token, newZ), ...(s.values['hom'] === undefined ? {} : { hom: s.values['hom'] }) };
@@ -113,17 +115,20 @@ function replayValues(s: SessionState, j: JobState, system: number | null): { re
  * it leaves the travel with the position not known but C40 was not confirmed at Start (S1). Otherwise allowed, a
  * move past travel with C40 confirmed said in the job's events. Returns the refusal reason, the note to log, or neither.
  */
-export function resumeTravel(s: SessionState, j: JobState, system: number | null, recheck: (state: SessionState) => SanitizeResult): { readonly refusal: string | null; readonly note: string | null } {
+export function* resumeTravel(s: SessionState, j: JobState, system: number | null, recheck: (state: SessionState) => Generator<void, SanitizeResult>): Generator<void, { readonly refusal: string | null; readonly note: string | null }> {
   const tc = j.toolChange as NonNullable<JobState['toolChange']>;
   if (!OFFSET_TOKENS.some((k) => (s.values[k]?.at ?? -Infinity) > (tc.stoppedAt as number))) return { refusal: null, note: null };
-  const replay = replayValues(s, j, system);
+  const replay = yield* replayValues(s, j, system);
   if ('refusal' in replay) return { refusal: replay.refusal, note: null };
   const state = { ...s, values: replay.values };
-  const result = recheck(state);
-  const blocked = result.report.entries.find((e) => e.severity === 'block');
-  if (blocked !== undefined) return { refusal: `With the new Z zero the rest of the job cannot be checked again: line ${blocked.line}: ${findingReason(blocked.message)}.`, note: null };
+  const result = yield* recheck(state);
+  let index = 0;
+  for (const blocked of result.report.entries) {
+    if (++index % 64 === 0) yield;
+    if (blocked.severity === 'block') return { refusal: `With the new Z zero the rest of the job cannot be checked again: line ${blocked.line}: ${findingReason(blocked.message)}.`, note: null };
+  }
   const fromLine = (j.lines[tc.index] as JobState['lines'][number]).sourceLine;
-  const travel = travelOf(state, result, fromLine);
+  const travel = yield* travelSteps(state, result.extents, fromLine);
   if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Re-zero Z again, or stop the job.`, note: null };
   // Could not run (a limit or a position not read): refused, never guessed.
   if (travel.confirm !== null && travel.confirm.kind === 'unchecked') return { refusal: `With the new Z zero the rest of the job cannot be checked against the travel: ${travel.confirm.text}.`, note: null };

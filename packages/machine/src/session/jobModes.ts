@@ -15,8 +15,9 @@
  *
  * Pure functions over the reducer's transition; nothing here touches a port or a clock.
  */
+import { complete } from './steps.ts';
 import type { SentLine } from '@synthetos/safety';
-import { fileStartNeeds, type StartMode } from './fileModes.ts';
+import { modeSteps, type StartMode } from './fileModes.ts';
 import { jobEvent, patchJob, type JobTx } from './jobState.ts';
 import type { PendingRead, SessionState } from './types.ts';
 
@@ -42,8 +43,12 @@ function readValue(s: SessionState, token: string): number | undefined {
 
 /** The modes the file relies on that this dialect has (no arc distance mode where the dialect has none). */
 export function startNeeds(s: SessionState, lines: readonly SentLine[]): readonly StartMode[] {
+  return complete(startNeedsSteps(s, lines));
+}
+
+export function* startNeedsSteps(s: SessionState, lines: readonly SentLine[]): Generator<void, readonly StartMode[]> {
   const arcDistance = s.dialect?.gcode.job?.codes.includes('G90.1') === true;
-  return fileStartNeeds(lines).filter((m) => m !== 'arcDistance' || arcDistance);
+  return (yield* modeSteps(lines)).filter((m) => m !== 'arcDistance' || arcDistance);
 }
 
 /** What Start will write, from the values read last: relied on and not held (or not known). */
@@ -85,14 +90,14 @@ export type StartModesStep = { readonly kind: 'go' } | { readonly kind: 'wait' }
  * At Start, each time the prep reads are in: `wait` after queueing the start-modes line and every prep read again
  * (`prepReads`), `refused` when a mode cannot be read back (N6) or reads back other than written, else `go`.
  */
-export function startModesStep(t: JobTx, at: number, prepReads: readonly PendingRead[]): StartModesStep {
+export function startModesStep(t: JobTx, at: number, prepReads: readonly PendingRead[], scanned?: readonly StartMode[]): StartModesStep {
   const s = t.s;
   const j = s.job;
   /* c8 ignore next -- called only while a job is checking */
   if (j === null) return { kind: 'go' };
   const plan = j.startModes;
   if (plan === undefined || !plan.written) {
-    const needs = startNeeds(s, j.lines);
+    const needs = scanned ?? startNeeds(s, j.lines);
     const modes = planStartModes(s, needs);
     const unreadable = modes.filter((m) => !prepReads.some((r) => r.token === TARGET[m].token));
     patchJob(t, { startModes: { needs, modes, written: modes.length > 0 && unreadable.length === 0 } });

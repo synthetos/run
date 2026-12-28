@@ -164,6 +164,7 @@ export interface LiveActions {
   readonly keepBoardSettings: () => void;
   readonly backup: () => void;
   /** The current link's wire transcript as JSONL, for the Console tab (it only reads). */
+  readonly reportTranscript?: (report: 'count' | number) => Promise<{ events: number; cursor?: number; jsonl: string } | null>;
   readonly transcriptText: () => Promise<string | null>;
   /** Backs up, then writes the changes one at a time with read-backs (live/settingsApply.ts). */
   readonly applySettings: (changes: readonly PlannedChange[]) => void;

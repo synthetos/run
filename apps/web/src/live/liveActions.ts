@@ -67,6 +67,12 @@ export function liveActions(ctx: LiveContext): LiveActions {
     keepBoardSettings: () => void readout.keepBoardSettings().catch(() => undefined),
     backup: () => void runManualBackup(ctx),
     transcriptText,
+    reportTranscript: async (report: 'count' | number) => {
+      if (worker === null) return null;
+      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'transcript', report });
+      if (!reply.ok && report !== 'count') throw new Error(reply.message);
+      return reply.ok && reply.kind === 'transcript' ? reply : null;
+    },
     applySettings: (changes: readonly PlannedChange[]) => void applier.apply(changes),
     revertSettings: () => void applier.revert(),
     clearApply: () => applier.reset(),

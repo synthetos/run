@@ -3,7 +3,7 @@
  * duration model, number formatting, and the arc model against EN's arc code.
  */
 import { describe, expect, it } from 'vitest';
-import { formatNumber, modelArc, moveSeconds, noVelocityMessage, roundTo, splitArc, splitLinear, type ArcInput } from '../src/sanitize/geometry.ts';
+import { arcSteps, formatNumber, modelArc, moveSeconds, noVelocityMessage, roundTo, splitArc, splitLinear, type ArcInput } from '../src/sanitize/geometry.ts';
 import type { MotionModel } from '../src/index.ts';
 import { STANDARD_LINEAR, STANDARD_ROTARY } from './sanitizeHelpers.ts';
 
@@ -134,6 +134,25 @@ describe('splitting refuses what it cannot do within tolerance', () => {
     if (m.kind !== 'ok') throw new Error(m.detail);
     const w = { plane: 'G17', absolute: true, absoluteCentre: false, start0: 0, start1: 0, startLin: 0, scale: 1, decimals: 4, written: { a0: '1', a1: '0', lin: '0' }, linearMoves: false } as const;
     expect(splitArc(m.arc, input, w, 0.3, 700, TWO).kind).toBe('impossible');
+  });
+
+  it('yields inside a single large arc before each segment', () => {
+    const input = arc({ d0: 100, centre: { c0: 50, c1: 0 } });
+    const model = modelArc(input);
+    if (model.kind !== 'ok') throw new Error(model.detail);
+    const steps = arcSteps(model.arc, input, {
+      plane: 'G17', absolute: true, absoluteCentre: false, start0: 0, start1: 0, startLin: 0,
+      scale: 1, decimals: 4, written: { a0: '100', a1: '0', lin: '0' }, linearMoves: false,
+    }, { feedMmPerMin: 600, totalSeconds: 2000, motion: TWO });
+    let count = 0;
+    let step = steps.next();
+    while (!step.done) {
+      count++;
+      step = steps.next();
+    }
+    if (step.value.kind !== 'ok') throw new Error(step.value.detail);
+    expect(step.value.segments.length).toBeGreaterThan(1000);
+    expect(count).toBeGreaterThanOrEqual(step.value.segments.length);
   });
 
   it('adds segments until every one fits, starting from a low estimate', () => {

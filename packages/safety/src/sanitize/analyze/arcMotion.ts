@@ -4,7 +4,7 @@ import {
   formatNumber,
   moveSeconds,
   noVelocityMessage,
-  splitArc,
+  arcSteps,
   stepErrorMm,
   type ArcInput, type ArcModel,
   type Plane,
@@ -18,7 +18,7 @@ import { bodies } from './formatting.ts';
 import { moveBy } from './motionPosition.ts';
 import { settle, widen } from './uncertainty.ts';
 
-export function arcMotion(ctx: ModelContext, { p, input, model, plane, params, absolute, findings, units, s, absoluteCentre, clockwise, codes }: ArcMotionInput): LineAnalysis['motion'] {
+export function* arcMotion(ctx: ModelContext, { p, input, model, plane, params, absolute, findings, units, s, absoluteCentre, clockwise, codes }: ArcMotionInput): Generator<void, LineAnalysis['motion']> {
 
   const moving: Axis[] = [p.a0, p.a1];
   if (input.dLin !== 0) moving.push(p.lin);
@@ -39,10 +39,10 @@ export function arcMotion(ctx: ModelContext, { p, input, model, plane, params, a
   if (d.seconds <= ctx._motion.ceilingSeconds) {
     return { kind: 'single', plannerLength: model.arc.lengthMm, boundMm: model.arc.lengthMm, seconds: d.seconds };
   }
-  return arcSplit(ctx, { units, start, s, absolute, p, findings, params, model, input, plane, absoluteCentre, feed, d, clockwise, codes });
+  return yield* arcSplit(ctx, { units, start, s, absolute, p, findings, params, model, input, plane, absoluteCentre, feed, d, clockwise, codes });
 }
 
-export function arcSplit(ctx: ModelContext, { units, start, s, absolute, p, findings, params, model, input, plane, absoluteCentre, feed, d, clockwise, codes }: ArcSplitInput): LineAnalysis['motion'] {
+export function* arcSplit(ctx: ModelContext, { units, start, s, absolute, p, findings, params, model, input, plane, absoluteCentre, feed, d, clockwise, codes }: ArcSplitInput): Generator<void, LineAnalysis['motion']> {
 
 
   const dec = units === 'G20' ? DECIMALS.in : DECIMALS.mm;
@@ -63,7 +63,7 @@ export function arcSplit(ctx: ModelContext, { units, start, s, absolute, p, find
     if (w !== undefined) return w.text;
     return absolute ? formatNumber(startOf(axis) as number, dec) : formatNumber(delta / s, dec);
   };
-  const split = splitArc(
+  const split = yield* arcSteps(
     model.arc,
     input,
     {
@@ -78,18 +78,16 @@ export function arcSplit(ctx: ModelContext, { units, start, s, absolute, p, find
       written: { a0: writtenOf(p.a0, input.d0), a1: writtenOf(p.a1, input.d1), lin: writtenOf(p.lin, input.dLin) },
       linearMoves: input.dLin !== 0,
     },
-    feed,
-    d.seconds,
-    ctx._motion,
+    { feedMmPerMin: feed, totalSeconds: d.seconds, motion: ctx._motion },
   );
   if (split.kind !== 'ok') {
     findings.push(block('split-impossible', `this arc cannot be split within the ceiling: ${split.detail}`));
     return null;
   }
-  return arcFinish(ctx, { absolute, p, params, writtenOf, s, start, split, model, input, clockwise, codes, d });
+  return yield* arcFinish(ctx, { absolute, p, params, writtenOf, s, start, split, model, input, clockwise, codes, d });
 }
 
-export function arcFinish(ctx: ModelContext, { absolute, p, params, writtenOf, s, start, split, model, input, clockwise, codes, d }: ArcFinishInput): LineAnalysis['motion'] {
+export function* arcFinish(ctx: ModelContext, { absolute, p, params, writtenOf, s, start, split, model, input, clockwise, codes, d }: ArcFinishInput): Generator<void, LineAnalysis['motion']> {
 
   // The sub-arcs are what the firmware sums (finding: arc uncertainty, verification of c2799da):
   // - absolute: the last sub-arc writes an omitted plane axis as its start rounded to `dec` decimals, so the
@@ -113,7 +111,7 @@ export function arcFinish(ctx: ModelContext, { absolute, p, params, writtenOf, s
     }
   }
   const mode = clockwise ? 'G2' : 'G3';
-  return { kind: 'split', bodies: bodies(codes, params, split.segments, [mode], new Set(), ['P']), segments: split.segments, seconds: d.seconds };
+  return { kind: 'split', bodies: yield* bodies(codes, params, split.segments, [mode], new Set(), ['P']), segments: split.segments, seconds: d.seconds };
 }
 
 interface ArcMotionInput {

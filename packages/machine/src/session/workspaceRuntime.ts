@@ -1,4 +1,4 @@
-import { reduceOverrides } from './overrides/reducer.ts';
+import { reduceWorkspace } from './loadCompletion.ts';
 import type { OverrideState } from './overrides/model.ts';
 import { overrideWrite } from './overrides/policy.ts';
 /** Workspace-only control behavior; never imported by the open firmware entry. */
@@ -8,7 +8,7 @@ import { checkWrite } from './writePolicy.ts';
 import type { SessionRuntime } from './sessionRuntime.ts';
 import type { QueuedLine } from './sessionRuntime.ts';
 export const workspaceRuntime: SessionRuntime = {
-  initialState, reduce: reduceOverrides, snapshotOf,
+  initialState, reduce: reduceWorkspace, snapshotOf,
   checkLine: (current, emitted, release, item) => item.jobRuntime === true && (emitted as OverrideState).overrides?.pending === new TextDecoder().decode(item.bytes).trim()
     ? overrideWrite(current, emitted, release, item)
     : item.motion !== undefined
