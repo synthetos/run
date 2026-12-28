@@ -502,9 +502,6 @@
     "tools/backups/provision-worker.mjs": {
       "max-params $/FunctionDeclaration:provisionWorker#1": 5
     },
-    "tools/gates/src/artifact/bench.ts": {
-      "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
-    },
     "tools/gates/src/boards/render.ts": {
       "max-lines-per-function $/FunctionDeclaration:tinygBoard#1": 96
     },
