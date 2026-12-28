@@ -18,20 +18,20 @@ function harness() {
   const replace = () => { source++; };
   const events: string[] = [];
   const proxy = presentingClock(clock, gl as unknown as WebGL2RenderingContext, () => events.push('show'), () => source);
-  proxy.afterFrame(() => events.push('measure'));
+  proxy.afterDraw(() => events.push('stamp'));
   proxy.frame(() => events.push('draw'));
   return { next, frames, gl, events, proxy, replace };
 }
 
-it('polls with zero timeout, presents before measuring and lets the queued draw follow', () => {
+it('polls with zero timeout, presents before stamping and lets the queued draw follow', () => {
   const { next, gl, events } = harness();
   next();
   expect(gl.clientWaitSync).toHaveBeenCalledWith(expect.anything(), 0, 0);
   expect(events).toEqual([]);
   next();
-  expect(events).toEqual(['show', 'measure']);
+  expect(events).toEqual(['show', 'stamp']);
   next();
-  expect(events).toEqual(['show', 'measure', 'draw']);
+  expect(events).toEqual(['show', 'stamp', 'draw']);
   expect(gl.deleteSync).toHaveBeenCalledOnce();
 });
 

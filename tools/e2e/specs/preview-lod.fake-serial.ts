@@ -22,11 +22,8 @@ test.describe(`preview detail (${renderer})`, () => {
     const canvas = page.locator('[data-preview="canvas"]').first();
     await expect(canvas).toHaveAttribute('data-first-draw-at', /\d/, { timeout: 120_000 });
     const firstDraw = Number(await canvas.getAttribute('data-first-draw-at')) - start;
-    const rendererName = await canvas.evaluate(el => {
-      const gl = (el as HTMLCanvasElement).getContext('webgl2');
-      const info = gl?.getExtension('WEBGL_debug_renderer_info');
-      return gl === null ? 'none' : String(gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
-    });
+    const rendererName = await canvas.getAttribute('data-renderer');
+    expect(rendererName).not.toBeNull();
     await expect(canvas).toHaveAttribute('data-detail', /coarse|full/, { timeout: 60_000 });
     const light = await page.locator('[data-preview="light"]').count();
     let fullDraw: number | null = null;

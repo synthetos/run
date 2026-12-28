@@ -2,7 +2,7 @@ import { browserFrameClock, type FrameClock } from './frameBudget.ts';
 
 // A visible WebGL canvas can force synchronous readback at compositor commit.
 // On software GL, present a finished bitmap instead of waiting on the GPU there.
-export function drawingTarget(el: HTMLCanvasElement, software: boolean, source: () => unknown) {
+export function drawingTarget(el: HTMLCanvasElement, software: boolean, source: () => unknown, unavailable: () => void) {
   const clock = browserFrameClock();
   if (software && typeof OffscreenCanvas === 'function') {
     const buffer = new OffscreenCanvas(1, 1);
@@ -14,38 +14,58 @@ export function drawingTarget(el: HTMLCanvasElement, software: boolean, source: 
         if (el.height !== buffer.height) el.height = buffer.height;
         output.transferFromImageBitmap(buffer.transferToImageBitmap());
       };
-      return { gl, clock: presentingClock(clock, gl, present, source) };
+      const target = presentingClock(clock, gl, present, source);
+      target.watchLoss(unavailable);
+      return { gl, clock: target, afterDraw: target.afterDraw };
     }
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return { gl: el.getContext('webgl2', { antialias: !software }), clock };
+  function afterDraw(presented: () => void) {
+    const file = source();
+    clock.afterFrame(() => { if (source() === file) presented(); });
+  }
+  return { gl: el.getContext('webgl2', { antialias: !software }), clock, afterDraw };
 }
 
-// Keep FrameBudget's one outstanding draw and measure through presentation.
+// Hold the next draw until presentation, leaving the draw cost on the original clock.
 // Never block the page waiting for completion. A resize queues a fresh draw.
-export function presentingClock(clock: FrameClock, gl: WebGL2RenderingContext, present: () => void, source: () => unknown): FrameClock {
+export function presentingClock(clock: FrameClock, gl: WebGL2RenderingContext, present: () => void, source: () => unknown) {
   let waiting = false;
   let fence: WebGLSync | null = null;
   let pending: (() => void) | null = null;
   let disposed = false;
+  let unavailable: (() => void) | undefined;
+  function watchLoss(callback: () => void) {
+    unavailable = callback;
+    gl.canvas.addEventListener('webglcontextlost', lost);
+  }
+  function lost() {
+    if (disposed) return;
+    dispose();
+    unavailable?.();
+  }
   function frame(draw: () => void) {
     if (waiting) pending = draw;
     else clock.frame(draw);
   }
-  function afterFrame(measure: () => void) {
+  function afterDraw(presented: () => void) {
     waiting = true;
     const file = source();
     const { width, height } = gl.canvas;
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return lost();
     gl.flush();
     function poll() {
-      if (disposed) return;
-      if (fence && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return clock.frame(poll);
+      if (disposed || !fence) return;
+      const status = gl.clientWaitSync(fence, 0, 0);
+      if (status === gl.WAIT_FAILED || gl.isContextLost()) return lost();
+      if (status === gl.TIMEOUT_EXPIRED) return clock.frame(poll);
       gl.deleteSync(fence);
       fence = null;
       waiting = false;
-      if (source() === file && width === gl.canvas.width && height === gl.canvas.height && !gl.isContextLost()) {
+      if (source() === file && width === gl.canvas.width && height === gl.canvas.height) {
         present();
-        clock.afterFrame(measure);
+        presented();
       }
       if (pending) clock.frame(pending);
       pending = null;
@@ -53,9 +73,11 @@ export function presentingClock(clock: FrameClock, gl: WebGL2RenderingContext, p
     clock.frame(poll);
   }
   function dispose() {
+    if (disposed) return;
     disposed = true;
-    gl.deleteSync(fence);
+    if (unavailable) gl.canvas.removeEventListener('webglcontextlost', lost);
+    if (fence) gl.deleteSync(fence);
     clock.dispose?.();
   }
-  return { ...clock, frame, afterFrame, dispose };
+  return { ...clock, frame, afterDraw, watchLoss, dispose };
 }

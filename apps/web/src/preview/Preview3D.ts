@@ -106,16 +106,16 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
     if (found === null) return;
     const el: HTMLCanvasElement = found;
     // A software renderer draws on this thread: no multisampling and the smallest carve mesh keep each frame short.
-    const software = isSoftwareRenderer(probeRendererName());
-    const { gl, clock } = drawingTarget(el, software, () => state.drawnList.current);
+    const name = probeRendererName();
+    const software = isSoftwareRenderer(name);
+    const { gl, clock, afterDraw } = drawingTarget(el, software, () => state.drawnList.current, props.onUnavailable);
     if (gl === null) {
       clock.dispose?.();
       props.onUnavailable();
       return;
     }
     const style = getComputedStyle(el);
-    let drewPath = false;
-    let drewFull = false;
+    el.dataset['renderer'] = name;
     const frames = new FrameBudget(clock, {
       software,
       onChange: (state) => {
@@ -126,10 +126,6 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
       onFrame: (cost) => {
         el.dataset['frameMs'] = cost.toFixed(1);
         el.dataset['frameScale'] = String(frames.state.scale);
-        if (drewPath) {
-          el.dataset['firstDrawAt'] ??= String(performance.now());
-          if (drewFull) el.dataset['fullDrawAt'] ??= String(performance.now());
-        }
       },
     });
     frames.setJobRunning(jobRunning.current);
@@ -140,8 +136,13 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
     function requestFrame(draw: () => void) {
       frames.requestFrame(() => {
         draw();
-        drewPath = r.chunkCount > 0;
-        drewFull = el.dataset['detail'] === 'full';
+        const path = r.chunkCount > 0;
+        const full = el.dataset['detail'] === 'full';
+        afterDraw(() => {
+          if (!path) return;
+          el.dataset['firstDrawAt'] ??= String(performance.now());
+          if (full) el.dataset['fullDrawAt'] ??= String(performance.now());
+        });
       });
     }
     bitTurns.value = r.turnsBit;
