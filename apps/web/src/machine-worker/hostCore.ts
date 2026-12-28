@@ -39,6 +39,7 @@ import { droView, lagThresholds, liveControlPlatform, type PortSelector, type Tr
 import { PHASE_1_RELEASE, type Release } from '@synthetos/safety';
 import { belowMinimum, type FirmwareReleases } from '@synthetos/protocol';
 import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type ApprovalOutcome, type TrustedBuild } from './approval.ts';
+import { flashAttachment } from './transcriptRpc.ts';
 import { FlashService, type FlashBackupsMessage, type FlashReply } from './flashService.ts';
 import { RPC_VERSION, refusal, type Denial, type FlashBackupsPost, type FlashCommand, type MachineReply, type SnapshotMessage, type WorkerState } from './rpc.ts';
 
@@ -463,9 +464,4 @@ export function workerState(snapshot: SessionSnapshot): WorkerState {
   if (snapshot.base === 'NOT_CONNECTED') return 'idle';
   if (snapshot.base === 'PORT_REQUEST' || snapshot.base === 'OPENING') return 'opening';
   return 'open';
-}
-
-/** Reports use the session tail only. Include firmware only in an explicit full download. */
-function flashAttachment(service: FlashService, report?: 'count' | number) {
-  return report === undefined ? service.flashTranscript() : null;
 }
