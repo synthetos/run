@@ -11,6 +11,7 @@
  * and check that the client never pairs a reply with the wrong command,
  * never trusts a shifted backup, and stops before sending anything more.
  */
+import { deepStrictEqual } from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import type { FlashBackups } from '@synthetos/flasher';
 import { simImage } from '../src/index.ts';
@@ -39,7 +40,7 @@ describe('the client and stale replies from xboot', () => {
     const r = rig({ start: 'bootloader' }, { faults: [LATE_FIRST_REPLY] });
     const { outcome } = await flash(r, 'update');
     expect(outcome.ok ? 'ok' : `${outcome.phase} ${outcome.code}: ${outcome.message}`).toBe('ok');
-    expect(r.board.memory.subarray(0, 0x30000)).toEqual(simImage('update'));
+    deepStrictEqual(r.board.memory.subarray(0, 0x30000), simImage('update'));
   });
 
   it('a stale `?` from a garbled entry byte is drained before the first command', async () => {
