@@ -386,7 +386,7 @@ describe('supply chain and injection', () => {
 
   it('allows ${{ }} in env:, which is how values reach scripts', () => {
     expect(rules(REVIEW, 'safety-review.yml')).toEqual([]);
-    expect(REVIEW).toContain('PR_BODY: ${{ github.event.pull_request.body }}');
+    expect(REVIEW).toContain('PR_AUTHOR: ${{ github.event.pull_request.user.login }}');
   });
 
   it('fails on write permissions outside the attest job, and on write-all', () => {
