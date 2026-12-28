@@ -1,5 +1,5 @@
 import type { WorkerLike } from '../gcode-worker/client.ts';
-import type { Prepared, ReportWork } from './preparation.ts';
+import { prepareReportWork, type Prepared, type ReportWork } from './preparation.ts';
 import type { transcriptExcerpt } from './collect.ts';
 
 export type Spawn = (() => WorkerLike) | null | undefined;
@@ -8,6 +8,7 @@ type Answer = { file: Prepared; zip: Blob; tail: Tail };
 
 /** Use a fresh instance of the trusted preview worker. Never replace a job's live preview. */
 export function background<K extends ReportWork['job']>(spawn: Spawn, work: ReportWork & { job: K }, signal?: AbortSignal): Promise<Answer[K]> {
+  if (!spawn && work.job === 'zip' && !signal?.aborted) return prepareReportWork(work) as Promise<Answer[K]>;
   return new Promise((resolve, reject) => {
     if (!spawn || signal?.aborted) throw new Error('Worker unavailable');
     const worker = spawn() as unknown as Worker;
