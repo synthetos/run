@@ -94,9 +94,6 @@
     "apps/web/src/workspace/probe/probeCopy.ts": {
       "complexity $/FunctionDeclaration:outcomeCopy#1": 17
     },
-    "apps/web/src/workspace/resumeAction.ts": {
-      "complexity $/FunctionDeclaration:resumeAction#1": 18
-    },
     "apps/web/src/workspace/samples.ts": {
       "max-params $/FunctionDeclaration:mountingPlate#1/ArrowFunctionExpression:edge#1": 5
     },
