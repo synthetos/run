@@ -53,11 +53,12 @@ it.each(['plain', 'mm', 'inches'])('edits zero tip width and clears only optiona
   const props = plain ? { tool, set } : { tool, set, unit, onValidity };
   const fields = rendered(h('div', null, h(ToolShapeFields, props)));
   const labels = all(fields, el => el.tag === 'label').slice(1);
-  const stickout = plain ? 'Stickoutmm' : `Stickout (optional)${unit}How far the bit sticks out of the collet.`;
+  const stickout = `Stickout (optional)${unit}How far the bit sticks out of the collet.`;
   expect(labels.map(text)).toEqual(['V angle (included)°', 'Tip width' + unit, 'Shank diameter' + unit, stickout]);
   const enter = (name: string, value: string) => {
     const input = one(fields, byAttr('data-tool-field', name));
-    if (plain) expect(input.props.placeholder).toBe(name === 'shank' ? undefined : 'Not set');
+    if (name === 'stickout') expect(input.props.placeholder).toBe('Optional');
+    else if (plain) expect(input.props.placeholder).toBe(name === 'shank' ? undefined : 'Not set');
     const handler = plain ? input.props.onChange : input.props.onInput;
     (handler as (event: unknown) => void)({ currentTarget: { value } });
   };

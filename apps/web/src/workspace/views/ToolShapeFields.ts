@@ -21,9 +21,11 @@ interface ShapeInput {
   readonly allowZero: boolean;
   readonly onChange: (n: number | undefined) => void;
   readonly optional?: boolean;
+  readonly placeholder?: string;
+  readonly hint?: string;
 }
 
-function shapeInput({ key, label, unit, value, allowZero, onChange, optional = false }: ShapeInput): ComponentChild {
+function shapeInput({ key, label, unit, value, allowZero, onChange, optional = false, placeholder, hint }: ShapeInput): ComponentChild {
   return h(
     'label',
     { class: 'field', key },
@@ -36,7 +38,7 @@ function shapeInput({ key, label, unit, value, allowZero, onChange, optional = f
         step: 'any',
         min: 0,
         value: value ?? '',
-        placeholder: optional ? 'Not set' : undefined,
+        placeholder: placeholder ?? (optional ? 'Not set' : undefined),
         'data-tool-field': key,
         onChange: (e: Event) => {
           const raw = (e.currentTarget as HTMLInputElement).value.trim();
@@ -47,6 +49,7 @@ function shapeInput({ key, label, unit, value, allowZero, onChange, optional = f
       }),
       h('i', null, unit),
     ),
+    hint === undefined ? null : h('small', { class: 'fine field-hint' }, hint),
   );
 }
 
@@ -61,9 +64,8 @@ export function ToolShapeFields({ tool, set, unit, onValidity }: { readonly tool
   };
   const input = (options: ShapeInput): ComponentChild => {
     if (unit === undefined || onValidity === undefined) return shapeInput(options);
-    const { key, label, unit: suffix, value, allowZero, optional = false, onChange } = options;
-    const hint = key === 'stickout' ? { placeholder: 'Optional', hint: 'How far the bit sticks out of the collet.' } : {};
-    return h(LengthField, { ...hint, key, field: key, label: key === 'stickout' ? 'Stickout (optional)' : label, unit: suffix === 'mm' ? unit : '°', value, allowZero, optional, onChange, onValidity });
+    const { key, unit: suffix, ...field } = options;
+    return h(LengthField, { ...field, key, field: key, unit: suffix === 'mm' ? unit : '°', onValidity });
   };
   return [
     h(
@@ -92,6 +94,9 @@ export function ToolShapeFields({ tool, set, unit, onValidity }: { readonly tool
       return input({ key: field, label, unit, value: g[field], allowZero: field === 'tipWidth', onChange: n => geo(field, n), optional: field === 'tipWidth' });
     }),
     input({ key: 'shank', label: 'Shank diameter', unit: 'mm', value: g.shank, allowZero: false, onChange: n => geo('shank', n) }),
-    input({ key: 'stickout', label: 'Stickout', unit: 'mm', value: g.stickout, allowZero: false, onChange: n => geo('stickout', n), optional: true }),
+    input({
+      key: 'stickout', label: 'Stickout (optional)', placeholder: 'Optional', hint: 'How far the bit sticks out of the collet.',
+      unit: 'mm', value: g.stickout, allowZero: false, onChange: n => geo('stickout', n), optional: true,
+    }),
   ];
 }
