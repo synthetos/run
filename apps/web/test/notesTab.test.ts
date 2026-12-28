@@ -77,3 +77,24 @@ describe('the work zero note', () => {
   });
 });
 
+it('orders home, placement, general, tool and skipped-line notes with their actions', async () => {
+  const { previewNotes } = await import('../src/preview/previewNotes.ts');
+  const { UNTRUSTED_NOTE, STOCK_OFF_FIXTURE, Z_NOTE_START } = await import('../src/preview/livePlacement.ts');
+  expect(previewNotes(null)).toEqual([]);
+  const tool = { name: null, shape: null, number: null, note: 'Choose a tool.', missing: null };
+  expect(previewNotes({ scene: null, tool })[0]?.title).toBe('The first tool is a placeholder.');
+  const notes = previewNotes({
+    scene: { notes: [UNTRUSTED_NOTE, Z_NOTE_START + '1', STOCK_OFF_FIXTURE, 'Check: first. Next.'] },
+    tool: { ...tool, missing: 7 },
+    carve: { status: { value: { below: null } }, uncarved: ['First cut', 'Last cut'] },
+  } as never);
+  expect(notes).toMatchObject([
+    { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'home' } },
+    { title: STOCK_OFF_FIXTURE, link: { step: 'place' } },
+    { title: 'Check.', body: 'First. Next.' },
+    { title: 'T7 isn’t in your tool table.', link: { view: 'tools' } },
+    { id: 'carve/0', body: 'First cut' },
+    { id: 'carve/1', body: 'Last cut' },
+  ]);
+});
+
