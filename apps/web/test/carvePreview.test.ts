@@ -29,6 +29,20 @@ function segs(kinds: number[]): { kinds: Uint8Array; lineToVertex: Uint32Array }
 
 describe('carvePlan', () => {
   const { FEED, RAPID, ARC } = SEGMENT;
+  it('reads only the two cutting edges of a dense uncarved run', () => {
+    const segments = segs([RAPID, FEED, ARC, FEED, ARC, RAPID]);
+    let reads = 0;
+    const kinds = new Proxy(segments.kinds, {
+      get(target, key) {
+        reads++;
+        return Reflect.get(target, key, target);
+      },
+    });
+    const plan = carvePlan(changes([], []), Uint32Array.of(1, 3, 4, 6, 9, 11), { ...segments, kinds }, []);
+    expect(plan.uncarved).toEqual([`Lines 3–9 not carved: ${NO_CHANGE_REASON}`]);
+    expect(reads).toBe(4);
+  });
+
   it('maps tool changes to sent lines, with the shape from the tool table', () => {
     // File lines 1..6 sent as lines 0..5; T1 M6 on line 2, T4 M6 on line 5.
     const plan = carvePlan(changes([2, 5], [1, 4]), Uint32Array.from([1, 2, 3, 4, 5, 6]), segs([0, 0, FEED, FEED, 0, FEED]), SEED_TOOLS);

@@ -43,13 +43,14 @@ export function useLineWindow({ data, revealLine, fetchFindings, fileKey = null,
   const [explained, setExplained] = useState<number | null>(null);
   useEffect(() => setExplained(revealLine), [revealLine]);
   const [scrollTop, setScrollTop] = useState(0);
-  const [height, setHeight] = useState(LIST_HEIGHT);
+  const [measured, setHeight] = useState<number | null>(null);
+  const height = measured ?? LIST_HEIGHT;
   const [worst, setWorst] = useState<ReadonlyMap<number, Finding>>(new Map());
   const [follow, dispatch] = useReducer(followReducer, { follow: true });
   const [breakpoints, setBreakpoints] = useState<readonly number[]>([]);
   const [jump, setJump] = useState('');
   const [jumpError, setJumpError] = useState(false);
-  const win = listWindow({ count, rowHeight: ROW_HEIGHT, scrollTop, viewportHeight: height, overscan: 20 });
+  const win = listWindow({ count, rowHeight: ROW_HEIGHT, scrollTop, viewportHeight: height, overscan: measured === null && typeof ResizeObserver !== 'undefined' ? 0 : 20 });
   const bpSet = useMemo(() => new Set(breakpoints), [breakpoints]);
 
   useEffect(() => { setBreakpoints(fileKey === null ? [] : loadBreakpoints(fileKey)); }, [fileKey]);
@@ -58,7 +59,7 @@ export function useLineWindow({ data, revealLine, fetchFindings, fileKey = null,
     const el = box.current;
     if (el === null || typeof ResizeObserver === 'undefined') return;
     const measure = (): void => { setHeight(el.clientHeight); };
-    measure();
+    // The initial observation follows layout. Reading clientHeight here forces the whole pane to lay out.
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => { observer.disconnect(); };
