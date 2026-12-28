@@ -13,12 +13,14 @@ import { goToLine, showOnToolpath } from '../../analysisState.ts';
 import { fixesFor, type Fix } from './findings.ts';
 import { lineRange, plural, shortMm, time, whole } from './format.ts';
 
+import { ResultList } from './ResultList.tsx';
+
 const SIMPLE_COUNT = 3;
 
-function FixCard({ fix, advanced }: { readonly fix: Fix; readonly advanced: boolean }): ComponentChild {
+function FixCard({ fix, advanced, current }: { readonly fix: Fix; readonly advanced: boolean; readonly current: boolean }): ComponentChild {
   return h(
     'li',
-    { class: 'analyze-fix', 'data-fix': fix.kind },
+    { class: 'analyze-fix', 'data-fix': fix.kind, 'data-result-current': String(current) },
     h('h3', null, fix.title),
     fix.meaning.map((m) => h('p', { key: m }, m)),
     h('div', { class: 'analyze-todo' }, h('strong', null, 'What to do'), fix.todo.map((t) => h('p', { key: t }, t))),
@@ -42,6 +44,18 @@ function FixCard({ fix, advanced }: { readonly fix: Fix; readonly advanced: bool
   );
 }
 
+function blocker(b: Finding, index: number, advanced: boolean) {
+  const label = b.line === 0 ? 'File setup' : `Line ${b.line}`;
+  return {
+    id: `block-${index}`, label, blocker: true,
+    card: (current: boolean) => h('li', {
+      class: 'analyze-fix', key: index, 'data-analyze': 'blocked', 'data-result-current': String(current),
+    }, h('h3', null, label), h('p', null, b.message),
+    advanced ? h('p', { class: 'fine' }, b.rule === 'mid-file-program-end' ? 'H35 · mid-file-program-end' : b.rule) : null,
+    h('button', { type: 'button', class: 'small', onClick: () => goToSourceLine(b.line) }, 'Show in G-code')),
+  };
+}
+
 export function FixList({ report, cam, estimate, advanced, blocks = [] }: { readonly blocks?: readonly Finding[]; readonly report: ProgramReport; readonly cam: string | null; readonly estimate: Estimate | null; readonly advanced: boolean }): ComponentChild {
   const fixes = fixesFor(report, cam, estimate);
   const shown = advanced ? fixes : fixes.slice(0, SIMPLE_COUNT);
@@ -49,17 +63,20 @@ export function FixList({ report, cam, estimate, advanced, blocks = [] }: { read
     'section',
     { class: 'panel analyze-fixes', 'data-analyze': 'fixes', 'aria-labelledby': 'analyze-fixes-title' },
     h('h2', { id: 'analyze-fixes-title' }, 'What to fix'),
-    blocks.length === 0 ? null : h('div', { 'data-analyze': 'blocked' },
-      h('p', null, `${blocks.length} blocking ${blocks.length === 1 ? 'finding' : 'findings'}.`),
-      h('ul', { class: 'analyze-fix-list' }, blocks.map((b, i) => h('li', { class: 'analyze-fix', key: i },
-        h('h3', null, b.line === 0 ? 'File setup' : `Line ${b.line}`), h('p', null, b.message),
-        advanced ? h('p', { class: 'fine' }, b.rule === 'mid-file-program-end' ? 'H35 · mid-file-program-end' : b.rule) : null,
-        h('button', { type: 'button', class: 'small', onClick: () => goToSourceLine(b.line) }, 'Show in G-code'))))),
+    blocks.length > 0 && h('p', { class: 'warn-text' },
+      h('span', { class: 'blocked-count' }, `${blocks.length} ${blocks.length === 1 ? 'blocks' : 'block'} the job.`),
+      h('span', { class: 'blocked-total' }, `${blocks.length} blocking ${blocks.length === 1 ? 'finding' : 'findings'}.`)),
     shown.length === 0 && blocks.length === 0
       ? h('div', { 'data-analyze': 'no-fixes' },
           h('p', { class: 'fine' }, 'File checks found nothing to fix.'),
           h(CuttingChoices, null))
-      : h('ul', { class: 'analyze-fix-list' }, shown.map((f) => h(FixCard, { fix: f, advanced, key: f.id }))),
+      : h(ResultList, {
+          name: 'What to fix', list: 'analyze-fix-list',
+          items: [...blocks.map((b, i) => blocker(b, i, advanced)), ...shown.map(fix => ({
+            id: fix.id, label: fix.title,
+            card: (current: boolean) => h(FixCard, { fix, advanced, current, key: fix.id }),
+          }))],
+        }),
     fixes.length > shown.length ? h('p', { class: 'fine' }, `${whole(fixes.length - shown.length)} more in Advanced.`) : null,
   );
 }

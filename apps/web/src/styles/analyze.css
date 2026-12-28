@@ -1,5 +1,5 @@
 /* Analyze (docs/design/ANALYZE.md slice 1): the headline, What to fix, Operations, and Details in Advanced.
-   One column of full-width panels; the cards inside each panel sit on one grid with equal heights. */
+   Stack panels on phones. At desktop widths keep findings alongside operations and machine details. */
 .analyze-scroll { padding: 14px 16px 24px; }
 .analyze-page { display: grid; gap: 14px; max-width: 1180px; }
 .analyze-page > .panel { margin: 0; min-width: 0; }
@@ -45,6 +45,40 @@ p.analyze-question { display: block; }
 .analyze-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .analyze-bar-cell { width: 45%; }
 .analyze-bar { display: block; height: 8px; border-radius: 4px; background: var(--blue); min-width: 1px; }
+
+.result-choices, .blocked-count { display: none; }
+@media (min-width: 1200px) and (min-height: 760px) {
+  .analyze-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  .analyze-page:has(.analyze-details) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .analyze-fixes { grid-area: 2 / 1; }
+  .analyze-ops { grid-area: 1 / 2 / 3 / 3; }
+  .analyze-details { grid-area: 1 / 3 / 3 / 4; }
+  .analyze-view { overflow-y: auto; }
+  .analyze-view .analyze-scroll { flex: none; overflow: visible; padding-bottom: 14px; }
+  .blocked-count { display: inline; }
+  .blocked-total { display: none; }
+  .analyze-fixes > .warn-text { display: inline-block; margin-left: 10px; }
+  .analyze-fixes:has(.blocked-count) > h2 { display: inline-block; }
+  .result-choices { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+  .result-choices button { white-space: normal; overflow-wrap: anywhere; }
+  .result-choices button[title] { padding-inline: 6px; }
+  .result-choices .must-fix { color: var(--warn); border-color: var(--warn); }
+  .analyze-fix:has(details[open]) > :is(p, .analyze-todo, .analyze-links) { display: none; }
+  .analyze-fix:has(details[open]) > details:not([open]) { display: none; }
+  .analyze-sections[data-fix-details] .rows:has(li:nth-child(5)) {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    row-gap: 0;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .analyze-sections[data-fix-details] .rows:has(li:nth-child(5)) > li { padding-block: 0; }
+  .result-choices button[aria-pressed="true"] { background: var(--blue); color: var(--on-blue); }
+  .analyze-page [data-result-current="false"] { display: none; }
+}
 
 @media (max-width: 560px) {
   .analyze-scroll { padding: 10px 12px 20px; }
