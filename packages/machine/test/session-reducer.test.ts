@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { enqAllowedNow, readableNow, type SessionIntent } from '../src/index.ts';
 import { Driver, EN_ANSWERS, EN_BOOT_BANNER, EN_READY_BANNER, SIM_INFO, TG_ANSWERS, TG_READY_BANNER } from './sessionDriver.ts';
 import { EN_APPROVED } from './sessionReducerFixtures.ts';
+import type { JobPhase, SessionEvent } from '../src/index.ts';
+import { reduceWorkspace } from '../src/session/loadCompletion.ts';
+import { ownsCheck } from '../src/session/job/loadRunner.ts';
+import { checkedRequest, receipt } from '../src/session/job/resumeCheck.ts';
+import { EN_APPROVED as JOB_MANIFEST, JOBS_RELEASE, jobHarness, runUntil, start } from './jobHarness.ts';
+import { ready } from './jobLayerHarness.ts';
 import { PORT } from './simTransport.ts';
 
 
@@ -206,3 +212,86 @@ function applyLink(d: Driver, step: Extract<Step, { kind: 'link'; }>): void {
       d.feed({ type: step.what, epoch });
   }
 }
+
+const phases: ReadonlySet<JobPhase> = new Set<JobPhase>([
+  'loading', 'ready', 'blocked', 'checking', 'preparing', 'running', 'draining', 'ending', 'pausing',
+  'paused', 'refused', 'outputsOff', 'toolChange', 'breakpoint', 'programStop', 'resuming', 'done', 'stopped', 'failed',
+]);
+
+// Check every reducer transition, including both events of a scripted reply.
+class WorkspaceDriver extends Driver {
+  owned = 0;
+  accepted = 0;
+
+  override feed(event: SessionEvent) {
+    const proof = event.type === 'intent' && event.request.intent === 'resume' ? receipt(event.request) : undefined;
+    const before = this.state;
+    const { state, effects } = reduceWorkspace(this.config, before, event);
+    if (state.job !== null) {
+      expect(state.job.source).toBeDefined();
+      expect(typeof state.job.source.text).toBe('string');
+      expect(typeof state.job.source.c22).toBe('boolean');
+      expect(phases.has(state.job.phase)).toBe(true);
+    }
+    if (proof && ownsCheck(before, proof.ticket)) {
+      this.owned++;
+      expect(state.job).not.toBeNull();
+      expect(state.job?.source).toBe(proof.ticket.source);
+      expect(state.job?.check).toBeUndefined();
+      if (effects.some(e => e.kind === 'decision' && e.decision.allowed)) this.accepted++;
+    }
+    this.state = state;
+    this.last = effects;
+    this.effects.push(...effects);
+    return effects;
+  }
+}
+
+async function parkedResume() {
+  const h = await jobHarness({ rxm: 1 });
+  await start(h, 'G21 G90 G17\nG1 Z5 F600\nT1 M6\n' + 'G1 X1 F600\nG1 X0\n'.repeat(100) + 'M30');
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange')).toBe(true);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3000);
+  // Hold the task queue at the changed-Z check, before the travel answer arrives.
+  const tasks: (() => void)[] = [];
+  Object.assign(h.clock, { postTask: (task: () => void) => tasks.push(task) });
+  expect(h.session.resumeChecked({ intent: 'resume' })).toBeInstanceOf(Promise);
+  expect(tasks).toHaveLength(1);
+  return h.session.state;
+}
+
+// The read-only generator also creates bare names for intents that require a
+// payload on a jobs release. Use only complete requests in this workspace run.
+const workspaceStep = stepArb.filter(step => step.kind !== 'intent' || [
+  'connect', 'disconnect', 'read', 'resume', 'feedhold', 'stopJob', 'spindleOffNow', 'ackFault', 'enq',
+].includes(step.request.intent));
+
+it('T-S26: every workspace transition preserves job shape and owned Resume retains its source', async () => {
+  const parked = await parkedResume();
+  const loaded = await ready();
+  const ticket = parked.job?.check;
+  if (ticket?.purpose !== 'resume') throw new Error('missing Resume ticket');
+  const steps = fc.array(workspaceStep, { maxLength: 20 });
+  let owned = 0;
+  let accepted = 0;
+  fc.assert(fc.property(steps, steps, fc.boolean(), (before, after, refuse) => {
+    const d = new WorkspaceDriver({ manifest: JOB_MANIFEST, release: JOBS_RELEASE });
+    d.state = loaded;
+    expect(d.intent({ intent: 'loadJob', job: null })).toEqual({ allowed: true });
+    expect(d.state.job).toBeNull();
+    for (const step of before) apply(d, step);
+
+    d.state = parked;
+    for (const step of before) apply(d, step);
+    const request = checkedRequest(ticket, { refusal: refuse ? 'Outside travel.' : null, note: null });
+    d.feed({ type: 'intent', request, at: d.at });
+    for (const step of after) apply(d, step);
+    owned += d.owned;
+    accepted += d.accepted;
+  }), { numRuns: 1000, seed: 0x5e55 });
+  // Ensure the generator exercises both accepted and denied owned receipts,
+  // even if future changes make it easier to invalidate tickets.
+  expect(accepted).toBeGreaterThan(200);
+  expect(owned - accepted).toBeGreaterThan(200);
+}, 30_000);
