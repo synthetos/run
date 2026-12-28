@@ -83,14 +83,14 @@ export function carvePlan(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceL
     const reason = reasons[s];
     if (reason == null) continue;
     const end = Math.min(lines, starts[s + 1] ?? lines);
-    let first = -1;
-    let last = -1;
-    for (let i = starts[s] as number; i < end; i++) {
-      if (!cuts(segments, i)) continue;
-      if (first < 0) first = i;
-      last = i;
-    }
-    if (first >= 0) runs.push(`${range(sourceLines[first] as number, sourceLines[last] as number)} not carved: ${reason}`);
+    // Only the first and last cut contribute to the note. Skip the interior of dense paths.
+    let first = starts[s] as number;
+    while (first < end && !cuts(segments, first)) first++;
+    if (first >= end) continue;
+    let last = end - 1;
+    // The forward scan proved there is a cut at first, so this stops there at the latest.
+    while (!cuts(segments, last)) last--;
+    runs.push(`${range(sourceLines[first] as number, sourceLines[last] as number)} not carved: ${reason}`);
   }
   const uncarved = runs.length <= MAX_UNCARVED_NOTES ? runs : [...runs.slice(0, MAX_UNCARVED_NOTES), `${String(runs.length - MAX_UNCARVED_NOTES)} more runs of lines not carved`];
   return { tools: { starts: Uint32Array.from(starts), shapes }, uncarved };

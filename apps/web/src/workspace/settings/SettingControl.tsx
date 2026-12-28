@@ -166,7 +166,11 @@ function body(kind: ControlKind, c: Ctx): ComponentChild {
 
 /** The setting's words as the board reads them now (a motor on a rotary axis reads degrees). */
 function viewMeta(k: string, view: LiveView | null): SettingMeta {
-  return metaWith(settingMeta(k, view?.readout.dialectId ?? null, boardBuild(view)), { ...view?.readout.settings, ...plannedDrafts(view) });
+  const meta = settingMeta(k, view?.readout.dialectId ?? null, boardBuild(view));
+  const key = meta.def?.rotary?.when;
+  if (key === undefined) return meta;
+  const value = plannedDrafts(view)[key] ?? view?.readout.settings[key];
+  return value === undefined ? meta : metaWith(meta, { [key]: value });
 }
 
 function contextOf(k: string, view: LiveView | null): Ctx {

@@ -140,3 +140,22 @@ describe('SettingControl when a pending change can no longer be written', () => 
     expect(all(el, byAttr('data-was'))).toEqual([]);
   });
 });
+
+it('renders a control without copying unrelated board values for each row', () => {
+  const view = boardView();
+  const settings = { ...view.readout.settings };
+  let reads = 0;
+  Object.defineProperty(settings, 'unrelated', { enumerable: true, get: () => { reads++; return 1; } });
+  const visible = render('xsn', { ...view, readout: { ...view.readout, settings } });
+  expect(text(visible)).toBe(text(render('xsn', view)));
+  expect(reads).toBe(0);
+});
+
+it('uses the draft motor mapping for rotary units, including a draft of zero', () => {
+  const view = boardView({ settings: { '1ma': 3, '1tr': 12 } });
+  expect(text(render('1tr', view))).toContain('°');
+  setDraft('1ma', 0);
+  expect(text(render('1tr', view))).toContain('mm');
+  setDraft('1ma', 4);
+  expect(text(render('1tr', view))).toContain('°');
+});
