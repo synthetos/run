@@ -343,3 +343,27 @@ it('production placeholder is deployable with sign-in off; real id emits the mig
     expect(readFileSync(join(r.dir, 'outputs'), 'utf8')).toBe(`run_auth=${enabled}\nrun_data=false\n`);
   }
 });
+it('orders preflight config, account and dotenv refusals and writes nothing', () => {
+  const config = { ...load(), name: 'wrong', account_id: 'f'.repeat(32) };
+  const r = preflight(JSON.stringify(config), 'staging', () => ['--write', 'deploy.json'], dir => {
+    writeFileSync(join(dir, '.ENV.local'), '');
+    writeFileSync(join(dir, '.envx'), '');
+    return dir;
+  });
+  expect(r.status).toBe(1);
+  expect(r.output).toBe([
+    'deploy preflight (staging): refused, nothing was deployed',
+    "  name: must be 'run'",
+    '  CLOUDFLARE_ACCOUNT_ID: differs from account_id in the reviewed wrangler.jsonc',
+    '  .ENV.local: a dotenv file in the deploy working directory is never allowed: wrangler loads it into its environment, with the deploy token',
+    '',
+  ].join('\n'));
+  expect(existsSync(join(r.dir, 'deploy.json'))).toBe(false);
+  expect(existsSync(join(r.dir, 'outputs'))).toBe(false);
+});
+
+it('rejects an empty preflight destination before reading malformed JSON', () => {
+  const r = preflight('{', 'production', () => ['--write', '']);
+  expect(r.status).toBe(2);
+  expect(r.output).toBe('usage: deploy/preflight.ts <wrangler.jsonc> <production|staging> --write <deployment-config.json>\n');
+});

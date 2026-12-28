@@ -27,7 +27,7 @@
  * Exit status: 0 go, 1 refused, 2 could not run.
  */
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { checkWorkerConfig, deployConfig, isDeployEnvironment, parseJsonc } from './wranglerConfig.ts';
+import { type ConfigFinding, checkWorkerConfig, deployConfig, isDeployEnvironment, parseJsonc } from './wranglerConfig.ts';
 
 /** Derive smoke expectations from the final bindings, including auth-placeholder stripping. */
 function writeReadiness(scope: Record<string, unknown>): void {
@@ -36,6 +36,19 @@ function writeReadiness(scope: Record<string, unknown>): void {
   process.stdout.write(`run sign-in: ${auth ? 'configured; migration required' : 'off (bindings absent, placeholder or migration credential missing)'}\n`);
   const output = process.env['GITHUB_OUTPUT'];
   if (output !== undefined) appendFileSync(output, `run_auth=${auth}\nrun_data=${data}\n`);
+}
+
+function checkDeployContext(config: unknown, findings: ConfigFinding[]): void {
+  const fromEnv = process.env['CLOUDFLARE_ACCOUNT_ID'] ?? '';
+  const fromFile = (config as { account_id?: unknown }).account_id;
+  if (fromEnv === '') findings.push({ where: 'CLOUDFLARE_ACCOUNT_ID', message: 'is not set for this job' });
+  else if (fromEnv !== fromFile) findings.push({ where: 'CLOUDFLARE_ACCOUNT_ID', message: 'differs from account_id in the reviewed wrangler.jsonc' });
+  // wrangler loads .env, .env.local, .env.<env> and .env.<env>.local from its working directory into
+  // its process environment whatever --config says (CLOUDFLARE_API_BASE_URL there would send the
+  // deploy token elsewhere). The wrangler steps run in this directory: no dotenv file may exist here.
+  for (const entry of readdirSync(process.cwd())) {
+    if (/^\.env(\.|$)/i.test(entry)) findings.push({ where: entry, message: 'a dotenv file in the deploy working directory is never allowed: wrangler loads it into its environment, with the deploy token' });
+  }
 }
 
 function main(argv: readonly string[]): number {
@@ -47,16 +60,7 @@ function main(argv: readonly string[]): number {
   try {
     const config = parseJsonc(readFileSync(file, 'utf8'));
     const findings = checkWorkerConfig(config, { requireRealAccount: true, deploying: env });
-    const fromEnv = process.env['CLOUDFLARE_ACCOUNT_ID'] ?? '';
-    const fromFile = (config as { account_id?: unknown }).account_id;
-    if (fromEnv === '') findings.push({ where: 'CLOUDFLARE_ACCOUNT_ID', message: 'is not set for this job' });
-    else if (fromEnv !== fromFile) findings.push({ where: 'CLOUDFLARE_ACCOUNT_ID', message: 'differs from account_id in the reviewed wrangler.jsonc' });
-    // wrangler loads .env, .env.local, .env.<env> and .env.<env>.local from its working directory into
-    // its process environment whatever --config says (CLOUDFLARE_API_BASE_URL there would send the
-    // deploy token elsewhere). The wrangler steps run in this directory: no dotenv file may exist here.
-    for (const entry of readdirSync(process.cwd())) {
-      if (/^\.env(\.|$)/i.test(entry)) findings.push({ where: entry, message: 'a dotenv file in the deploy working directory is never allowed: wrangler loads it into its environment, with the deploy token' });
-    }
+    checkDeployContext(config, findings);
     if (findings.length > 0) {
       process.stderr.write(`deploy preflight (${env}): refused, nothing was deployed\n`);
       for (const f of findings) process.stderr.write(`  ${f.where}: ${f.message}\n`);
