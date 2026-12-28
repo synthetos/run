@@ -7,9 +7,9 @@
  *   apply opens the diff; Apply asks C5 with the switch consequence; the backup downloads before anything is written;
  *   xsn is written once and read back; Revert writes the backed-up value back.
  */
-import type { Page, Worker } from '@playwright/test';
+import type { Locator, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { session } from './jobFlow.ts';
+import { session, type Session } from './jobFlow.ts';
 import { machineWorker, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
@@ -39,6 +39,26 @@ function boardValue(worker: Worker, key: string, stored: boolean): Promise<unkno
     const settings = registry?.ports.at(-1)?.endpoint.device.settings;
     return s ? settings?.eeprom[k as string] : settings?.get(k as string);
   }, [key, stored] as const);
+}
+
+/** Read diagnostics only after the original assertion has failed. Do not subscribe a second snapshot port. */
+async function explainFailure(panel: Locator, worker: Worker): Promise<string> {
+  const ui = await panel.evaluateAll(([root]) => {
+    const step = root?.querySelector('[data-apply-step="xsn"][data-step-status="failed"]');
+    if (!step) return null;
+    return {
+      detail: step.querySelector('.step-status small')?.textContent,
+      message: root?.querySelector('[data-apply="failed"] > strong')?.textContent,
+    };
+  });
+  if (ui === null) return '';
+  type Status = Session & { settingWrite?: { key: string; outcome?: string } | null };
+  const status: Status | null = await session(worker).catch(() => null);
+  const write = status?.settingWrite;
+  const outcome = ui.detail === 'The connection changed.' ? 'interrupted'
+    : ui.detail?.startsWith('No result within ') ? 'unconfirmed'
+    : !status ? 'unknown' : write?.key === 'xsn' ? write.outcome ?? 'pending' : 'refused';
+  return JSON.stringify({ ...ui, outcome, base: status?.base ?? 'unavailable', overlays: status?.overlays ?? null });
 }
 
 test('a read-only board: one notice with the way out, nothing editable, no bar, no Restore', async ({ page }) => {
@@ -86,7 +106,13 @@ test('an approved board: X min to "Homing and limit", review, C5, backup first, 
   await dialog.locator('[data-action="confirm-apply"]').click();
   expect((await download).suggestedFilename()).toMatch(/^synthetos-settings-SIM-EN-0001-\d{4}-\d{2}-\d{2}-before-write-\d{6}\.json$/);
 
-  await expect(panel.locator('[data-apply-step="xsn"]')).toHaveAttribute('data-step-status', 'verified', { timeout: 20_000 });
+  try {
+    await expect(panel.locator('[data-apply-step="xsn"]')).toHaveAttribute('data-step-status', 'verified', { timeout: 20_000 });
+  } catch (error) {
+    const context = await explainFailure(panel, worker).catch(() => '');
+    if (context && error instanceof Error) error.message += '\nX min write: ' + context;
+    throw error;
+  }
   await expect.poll(() => boardValue(worker, 'xsn', true), { timeout: 10_000 }).toBe(3);
 
   await panel.locator('[data-action="revert-settings"]').click();
