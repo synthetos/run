@@ -20,7 +20,7 @@
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { StopAction } from '../machine-worker/stopChannel.ts';
-import type { StopBarView } from '../shell/SafetyBar.ts';
+import type { StopBarView } from '../shell/SafetyBar.tsx';
 import { NO_ROLE, type StopOutcome, type TabRole, type Timers } from './tabStop.ts';
 
 /** The worker's snapshot, typed through the worker RPC (T-S39: no page module imports @synthetos/machine). */

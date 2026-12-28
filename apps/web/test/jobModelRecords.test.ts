@@ -4,7 +4,7 @@ import { EMPTY_SETUP_RECORD, readFixture } from '@synthetos/library';
 import { h } from 'preact';
 import { describe, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
-import { PreviewSvg } from '../src/preview/PreviewSvg.ts';
+import { PreviewSvg } from '../src/preview/PreviewSvg.tsx';
 import { jobScene, liveFrame } from '../src/preview/sceneModel.ts';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { connectSetup } from '../src/workspace/cloud/setupSync.ts';

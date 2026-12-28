@@ -4,7 +4,7 @@
  * The 3D view and the carving draw the tool from these (docs/design/tool-sim.md). Saving goes through the
  * library's validator; a refusal is shown by the inspector.
  */
-import { LengthField } from './tools/LengthField.ts';
+import { LengthField } from './tools/LengthField.tsx';
 import type { ToolUnit } from '../tools/units.ts';
 import { h, type ComponentChild } from 'preact';
 import { TOOL_TYPES, type Tool, type ToolType } from '@synthetos/library';
@@ -13,7 +13,17 @@ import { geometryForType, SHAPE_FIELD_LABELS, shapeFields, type ShapeField } fro
 
 type Patch = (patch: Readonly<Record<string, unknown>>) => void;
 
-function shapeInput(key: string, label: string, unit: string, value: number | undefined, allowZero: boolean, onChange: (n: number | undefined) => void, optional = false): ComponentChild {
+interface ShapeInput {
+  readonly key: string;
+  readonly label: string;
+  readonly unit: string;
+  readonly value: number | undefined;
+  readonly allowZero: boolean;
+  readonly onChange: (n: number | undefined) => void;
+  readonly optional?: boolean;
+}
+
+function shapeInput({ key, label, unit, value, allowZero, onChange, optional = false }: ShapeInput): ComponentChild {
   return h(
     'label',
     { class: 'field', key },
@@ -49,8 +59,11 @@ export function ToolShapeFields({ tool, set, unit, onValidity }: { readonly tool
     else next[field] = n;
     set({ geometry: next });
   };
-  const input = (key: string, label: string, suffix: string, value: number | undefined, zero: boolean, change: (n: number | undefined) => void, optional = false): ComponentChild =>
-    unit === undefined || onValidity === undefined ? shapeInput(key, label, suffix, value, zero, change, optional) : h(LengthField, { key, field: key, label, unit: suffix === 'mm' ? unit : '°', value, allowZero: zero, optional, onChange: change, onValidity });
+  const input = (options: ShapeInput): ComponentChild => {
+    if (unit === undefined || onValidity === undefined) return shapeInput(options);
+    const { key, label, unit: suffix, value, allowZero, optional = false, onChange } = options;
+    return h(LengthField, { key, field: key, label, unit: suffix === 'mm' ? unit : '°', value, allowZero, optional, onChange, onValidity });
+  };
   return [
     h(
       'label',
@@ -75,9 +88,9 @@ export function ToolShapeFields({ tool, set, unit, onValidity }: { readonly tool
     ),
     ...shapeFields(tool.type).map((field: ShapeField) => {
       const { label, unit } = SHAPE_FIELD_LABELS[field];
-      return input(field, label, unit, g[field], field === 'tipWidth', (n) => geo(field, n), field === 'tipWidth');
+      return input({ key: field, label, unit, value: g[field], allowZero: field === 'tipWidth', onChange: n => geo(field, n), optional: field === 'tipWidth' });
     }),
-    input('shank', 'Shank diameter', 'mm', g.shank, false, (n) => geo('shank', n)),
-    input('stickout', 'Stickout', 'mm', g.stickout, false, (n) => geo('stickout', n), true),
+    input({ key: 'shank', label: 'Shank diameter', unit: 'mm', value: g.shank, allowZero: false, onChange: n => geo('shank', n) }),
+    input({ key: 'stickout', label: 'Stickout', unit: 'mm', value: g.stickout, allowZero: false, onChange: n => geo('stickout', n), optional: true }),
   ];
 }

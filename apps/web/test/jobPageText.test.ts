@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
-import { AccountNotice } from '../src/live/accountNotice.ts';
-import { stepStatus } from '../src/workspace/views/run/steps.ts';
+import { AccountNotice } from '../src/live/accountNotice.tsx';
+import { stepStatus } from '../src/workspace/views/run/steps.tsx';
 import { root, text } from './tree.ts';
 
 describe('job page text sweep (spec §7)', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guidedAxes, GUIDED_AXIS_FIELDS } from '../src/workspace/settings/GuidedSettings.ts';
+import { guidedAxes, GUIDED_AXIS_FIELDS } from '../src/workspace/settings/GuidedSettings.tsx';
 import { writableKey } from '../src/workspace/settings/pending.ts';
 import type { MachineProfile } from '../src/workspace/library.ts';
 

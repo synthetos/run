@@ -1,4 +1,4 @@
-import { DialogWrap } from './dialogs/DialogWrap.ts';
+import { DialogWrap } from './dialogs/DialogWrap.tsx';
 /**
  * Small shared pieces of the workspace views: tab bars (so long panels split
  * into sections instead of scrolling), the plain-words value with its raw key,

@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { activateProjectStore, makeProjectStore, withProjects } from '../src/projects/browserStore.ts';
-import { ProjectDetail } from '../src/projects/ProjectDetail.ts';
-import { FileRow } from '../src/projects/projectMedia.ts';
-import { DescriptionSection, LinksSection, SetupSection } from '../src/projects/projectSections.ts';
-import { DownloadProject } from '../src/projects/ProjectZipActions.ts';
+import { ProjectDetail } from '../src/projects/ProjectDetail.tsx';
+import { FileRow } from '../src/projects/projectMedia.tsx';
+import { DescriptionSection, LinksSection, SetupSection } from '../src/projects/projectSections.tsx';
+import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
 import { projectsState } from '../src/projects/store.ts';
-import { Dismissable } from '../src/workspace/notes/Dismissable.ts';
+import { Dismissable } from '../src/workspace/notes/Dismissable.tsx';
 import { memoryRecordStore } from '../src/workspace/storage.ts';
 import { byAttr, one, rootUntil, text, type El } from './tree.ts';
 

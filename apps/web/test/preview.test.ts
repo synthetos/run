@@ -9,10 +9,10 @@ import { renderToString } from 'preact-render-to-string';
 import { w13 } from '@synthetos/safety';
 import { listWindow } from '@synthetos/gcode-view';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
-import { IDLE_STATE, PreviewView, type PreviewViewState } from '../src/preview/PreviewView.ts';
-import { PreviewPanel } from '../src/preview/PreviewPanel.ts';
-import { PreviewSvg } from '../src/preview/PreviewSvg.ts';
-import { listRows, worstByLine } from '../src/preview/LineList.ts';
+import { IDLE_STATE, PreviewView, type PreviewViewState } from '../src/preview/PreviewView.tsx';
+import { PreviewPanel } from '../src/preview/PreviewPanel.tsx';
+import { PreviewSvg } from '../src/preview/PreviewSvg.tsx';
+import { listRows, worstByLine } from '../src/preview/LineList.tsx';
 import { parseColor, previewColors } from '../src/preview/colors.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 

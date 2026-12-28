@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import type { PreviewParts } from '../src/preview/PreviewPanel.ts';
+import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import { SEED_JOB } from '../src/workspace/jobModel.ts';
-import { JobFileBlock } from '../src/workspace/views/run/fileBlock.ts';
-import { JobProjectLine } from '../src/workspace/views/run/projectLine.ts';
+import { JobFileBlock } from '../src/workspace/views/run/fileBlock.tsx';
+import { JobProjectLine } from '../src/workspace/views/run/projectLine.tsx';
 
 function parts(fileName: string | null): PreviewParts {
   const result = fileName === null ? null : { fileLines: 12, sourceLines: [], summary: { blocked: false, counts: { warn: 0 } } };

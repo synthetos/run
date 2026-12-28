@@ -23,16 +23,18 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { STOP_TEXT, w10, w2Label, w2Tooltip, w30, w7 } from '@synthetos/safety';
-import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.ts';
-import { ContextHelp } from '../shell/ContextHelp.ts';
-import { signalText } from '../shell/signal.ts';
+import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.tsx';
+import { ContextHelp } from '../shell/ContextHelp.tsx';
+import { signalText } from '../shell/signal.tsx';
 import type { StripStatus } from './status.ts';
 import { STOP_JOB_PHASE1, STOP_JOB_PHASE2, STOP_JOB_HOLD_OUTPUTS } from './stopJobText.ts';
+import { stripReadouts } from './stripReadouts.ts';
 import { pressHandlers } from './pressAction.ts';
 
 export interface MachineStripProps {
   /** Setup keeps the stop buttons live while other machine actions remain locked. */
   readonly stopsOnly?: boolean;
+  readonly gatedDisconnect?: boolean;
   readonly status: StripStatus;
   readonly stop: StopBarView | null;
   readonly previousSession: boolean;
@@ -53,13 +55,13 @@ export interface MachineStripProps {
 // What Stop job does (stopJobText.ts, shared with the Safety view so the two never disagree).
 export { STOP_JOB_PHASE1, STOP_JOB_PHASE2 };
 
-function band({ status, stop: view, previousSession, onResume, stopsOnly }: MachineStripProps): ComponentChild {
+function band({ gatedDisconnect, status, stop: view, previousSession, onResume, stopsOnly }: MachineStripProps): ComponentChild {
   if (view?.band === 'held') {
     return h(
       'div',
       { class: 'state-meta state-band', 'data-state': 'held', 'data-safety': 'W30', role: 'alert' },
       h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
-      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
+      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
     );
   }
   if (view?.band === 'pausing') {
@@ -121,7 +123,7 @@ export function outcomeText(view: StopBarView | null, motion = false): { readonl
   return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} went out as ${w2Label()} (feedhold) to ${machines}. Use your E-stop to remove power.` };
 }
 
-function stopButtons(view: StopBarView | null, onPause: (() => void) | undefined, onStopJob: (() => void) | undefined, motion: boolean, holdOutputs: boolean): ComponentChild {
+function stopButtons({ stop: view, onPause, onStopJob, motion, holdOutputs }: MachineStripProps): ComponentChild {
   const available = view?.available === true;
   const prominent = available && view?.prominent === true ? 'true' : 'false';
   const pause = available && onPause !== undefined;
@@ -162,18 +164,18 @@ function stopButtons(view: StopBarView | null, onPause: (() => void) | undefined
   );
 }
 
-function connectionArea({ connection, connect, stopsOnly }: MachineStripProps): ComponentChild {
+function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: MachineStripProps): ComponentChild {
   if (connection === undefined || connection === null) return connect === undefined ? null : h('div', { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly }, connect);
   return h(
     'div',
-    { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly },
+    { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly && !gatedDisconnect },
     h('button', { type: 'button', class: 'small strip-disconnect', 'data-action': 'disconnect', onClick: connection.onDisconnect, title: 'Close the serial port. The board keeps running what it already has.' }, 'Disconnect'),
     connection.refused === null ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, connection.refused),
   );
 }
 
 export function MachineStrip(props: MachineStripProps): ComponentChild {
-  const { status, stop, onPause, onStopJob, motion = false, holdOutputs = false } = props;
+  const { status, stop, motion = false } = props;
   const held = stop?.band === 'held';
   // "spindle still on" only when the board reports spe=1 while held; wording only, nothing decides on it.
   const title = held ? (status.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused) : status.title;
@@ -181,8 +183,6 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
   const reported = outcomeText(stop, motion);
   // The band already says "Paused: the machine was idle, nothing changed"; do not say it twice.
   const outcome = stop?.band === 'paused-idle' && reported?.text === STOP_TEXT.pausedIdle ? null : reported;
-  const pauseBand = stop?.band === 'pausing' || stop?.band === 'pause-no-answer' || stop?.band === 'paused-idle';
-  const showReadouts = status.connected && !held && !pauseBand && status.readouts.length > 0;
   return h(
     'section',
     { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
@@ -194,16 +194,8 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
     ),
     connectionArea(props),
     band(props),
-    showReadouts
-      ? h(
-          'div',
-          { class: 'readouts', 'aria-label': 'Live readouts' },
-          status.readouts.map((r) =>
-            h('div', { class: `readout ro-${r.label.toLowerCase()}${r.quiet === true ? ' is-off' : ''}`, title: r.title, key: r.label }, h('span', null, r.label), h('strong', { 'data-readout': r.label, title: r.unit === undefined || r.unit === '' ? r.value : `${r.value} ${r.unit}` }, r.value, r.unit === undefined || r.unit === '' ? null : h('small', null, ` ${r.unit}`))),
-          ),
-        )
-      : null,
-    stopButtons(stop, onPause, onStopJob, motion, holdOutputs),
+    stripReadouts(status, stop),
+    stopButtons(props),
     outcome === null
       ? null
       : h('p', { class: `stop-outcome ${outcome.kind}`, 'data-stop-outcome': outcome.kind, role: outcome.kind === 'not-delivered' ? 'alert' : 'status' }, outcome.text),

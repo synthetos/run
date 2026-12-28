@@ -8,7 +8,7 @@
 import { installTrustedTypes } from '../security/tt.ts';
 import { h, hydrate } from 'preact';
 import { checkBuildInfo } from '../build-info/buildInfo.ts';
-import { WiringPage } from '../pages/wiring/WiringPage.ts';
+import { WiringPage } from '../pages/wiring/WiringPage.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { downloadSvgExport } from '../wiring/export.ts';
 import '../styles/base.css';

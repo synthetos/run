@@ -107,6 +107,7 @@ export interface IssueLink {
   readonly url: string;
   readonly body: string;
   readonly truncated: boolean;
+  readonly excerptOmitted?: boolean;
 }
 
 /** The pre-filled issue URL for an issue-tracker target, at most `budget` characters. */
@@ -119,6 +120,11 @@ export function issueLink(target: ReportTargetId, input: ComposeInput, budget = 
   const full = bodyWith(input.items.length === 0 ? null : diag);
   const fullUrl = issueUrl(target, title, full);
   if (fullUrl.length <= budget) return { url: fullUrl, body: full, truncated: false };
+  // A partial excerpt could send the filename and different lines from the preview.
+  if (input.items.some(item => item.fence === 'gcode')) {
+    const items = input.items.filter(item => item.fence !== 'gcode');
+    return { ...issueLink(target, { ...input, items }, budget), excerptOmitted: true, truncated: true };
+  }
   // Keep as much of the diagnostics as fits: binary search on the kept length.
   let lo = 0;
   let hi = diag.length;

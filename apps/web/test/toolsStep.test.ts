@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { CatalogPage } from '../src/wizard/CatalogPage.ts';
-import { Tools, TOOLS_LEAD, TOOLS_TITLE } from '../src/wizard/steps/Tools.ts';
+import { CatalogPage } from '../src/wizard/CatalogPage.tsx';
+import { Tools, TOOLS_LEAD, TOOLS_TITLE } from '../src/wizard/steps/Tools.tsx';
 import { newToolSince } from '../src/wizard/toolChoice.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 

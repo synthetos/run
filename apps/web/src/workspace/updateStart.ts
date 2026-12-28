@@ -6,7 +6,7 @@
  * settings check already showing, or the row's own reasons), so a button that would do nothing is not drawn.
  */
 import type { FirmwareRelease } from '@synthetos/protocol';
-import { confirmsOpen } from '../firmware/FlashViews.ts';
+import { confirmsOpen } from '../firmware/FlashViews.tsx';
 import { firmwareStanding } from '../firmware/updateOffer.ts';
 import { openFirmwareUpdate, startFirmwareUpdate, viewRequest } from './boardNavigation.ts';
 import type { LiveView } from './model.ts';

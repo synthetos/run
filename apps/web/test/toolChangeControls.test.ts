@@ -9,7 +9,7 @@ import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { TC_GO_REASON, TC_JOG_A_REASON, TC_OFFSET_REASON, TC_ZERO_REASON, atToolChange, jogBlocked, zeroBlocked } from '../src/workspace/toolChangeControls.ts';
-import { ZeroSection } from '../src/workspace/views/RunView.ts';
+import { ZeroSection } from '../src/workspace/views/RunView.tsx';
 
 type Snapshot = NonNullable<LiveView['message']>['snapshot'];
 

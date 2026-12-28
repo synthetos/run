@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { ContextHelp } from '../src/shell/ContextHelp.ts';
+import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 
 afterEach(() => {
   vi.useRealTimers();

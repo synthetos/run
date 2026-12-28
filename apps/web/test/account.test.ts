@@ -6,11 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { fetchAccount, postSignOut } from '../src/cloud/account.ts';
 import { accountIdentity, accountState, CHECKING, refreshAccount, signInHref, signOut, SIGN_OUT_FAILED, SIGN_OUT_WHILE_LIVE, stateFrom } from '../src/live/account.ts';
-import { AccountPanel, NOT_OFFERED, SIGNED_OUT, SIGN_IN_WHILE_LIVE, UNAVAILABLE } from '../src/live/AccountPanel.ts';
+import { AccountPanel, NOT_OFFERED, SIGNED_OUT, SIGN_IN_WHILE_LIVE, UNAVAILABLE } from '../src/live/AccountPanel.tsx';
 import { AuthGate, providersFor, runSessionProvider, signInAvailable } from '../src/live/authGate.ts';
 import { LiveEntry } from '../src/live/liveEntry.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
-import { ConnectPanel } from '../src/live/ConnectPanel.ts';
+import { ConnectPanel } from '../src/live/ConnectPanel.tsx';
 import { all, byAttr, root, text } from './tree.ts';
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Tool } from '@synthetos/library';
 import { fileToolsFromLines, type FileTool } from '../src/gcode-worker/camTools.ts';
 import { FROM_FILE_TAG, diametersDiffer, mismatchSummary, toolFromFile, toolMismatches, useFilePlan, type PlanEntry } from '../src/workspace/toolMismatch.ts';
-import { mismatchNotes } from '../src/workspace/ToolMismatchNotes.ts';
+import { mismatchNotes } from '../src/workspace/ToolMismatchNotes.tsx';
 import { readyModel, type ReadyInput } from '../src/workspace/run/readyModel.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { DOCKLIGHT } from './docklightSample.ts';

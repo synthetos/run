@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { boardMismatch } from '../src/wizard/homingStep.ts';
-import { CONNECT_FOR_HOMING, COOLANT_NEEDS_MACHINE, COOLANT_QUESTION, HOME_LATER, Homing, HOMING_LEAD, HOMING_TITLE } from '../src/wizard/steps/Homing.ts';
+import { CONNECT_FOR_HOMING, COOLANT_NEEDS_MACHINE, COOLANT_QUESTION, HOME_LATER, Homing, HOMING_LEAD, HOMING_TITLE } from '../src/wizard/steps/Homing.tsx';
 import { all, root, text } from './tree.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import type { MachineProfile } from '../src/workspace/library.ts';

@@ -1,10 +1,10 @@
 import { afterEach, expect, it } from 'vitest';
 import { librarySavedText, librarySyncView } from '../src/workspace/cloud/librarySync.ts';
 import { refusal } from '../src/workspace/cloud/recordReaders.ts';
-import { GATE_NEW, GATE_SOON, GATE_TEXT } from '../src/gate/SignInGate.ts';
+import { GATE_NEW, GATE_SOON, GATE_TEXT } from '../src/gate/SignInGate.tsx';
 
-import { SIGNED_OUT, UNAVAILABLE } from '../src/live/AccountPanel.ts';
-import { NOT_OFFERED } from '../src/workspace/AccountMenu.ts';
+import { SIGNED_OUT, UNAVAILABLE } from '../src/live/AccountPanel.tsx';
+import { NOT_OFFERED } from '../src/workspace/AccountMenu.tsx';
 
 const initial = librarySyncView.value;
 afterEach(() => { librarySyncView.value = initial; });

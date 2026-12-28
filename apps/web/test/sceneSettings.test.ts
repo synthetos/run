@@ -11,8 +11,8 @@ import { jobStep } from '../src/workspace/jobWorkflow.ts';
 import { jobScene } from '../src/preview/sceneModel.ts';
 import { previewNotes } from '../src/preview/previewNotes.ts';
 import { SceneKey } from '../src/preview/SceneKey.ts';
-import { ViewerMenu } from '../src/preview/ViewerMenu.ts';
-import { PreviewSvg } from '../src/preview/PreviewSvg.ts';
+import { ViewerMenu } from '../src/preview/ViewerMenu.tsx';
+import { PreviewSvg } from '../src/preview/PreviewSvg.tsx';
 import { openSceneSettings, pickLabel, scenePart } from '../src/preview/sceneSettings.ts';
 
 const SCENE_COLORS = { bed: [0.7, 0.6, 0.5, 1], fixture: [0.5, 0.6, 0.7, 1], clamp: [0.4, 0.4, 0.4, 1], stock: [0.8, 0.8, 0.8, 1] } as const;

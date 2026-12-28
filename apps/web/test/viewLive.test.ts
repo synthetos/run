@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { spinDirection } from '../src/preview/spinDirection.ts';
-import { PlannerLegend } from '../src/preview/PlannerLegend.ts';
-import { liveChips } from '../src/preview/ViewerOverlay.ts';
+import { PlannerLegend } from '../src/preview/PlannerLegend.tsx';
+import { liveChips } from '../src/preview/ViewerOverlay.tsx';
 import { SceneKey } from '../src/preview/SceneKey.ts';
 
 describe('spinDirection', () => {

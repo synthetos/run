@@ -9,10 +9,10 @@ import { saveToolDraft, toolUnchanged } from '../../tools/saveTool.ts';
 import { toolNumberIssue } from '../../toolNumbers.ts';
 import { toolUnits } from '../../tools/preferences.ts';
 import { belowStrip, TabBar, TabPane } from '../../ui.ts';
-import { ToolDelete } from '../ToolDelete.ts';
-import { ToolBuyTab, ToolCuttingTab } from './ToolRecordsTabs.ts';
-import { ToolShapeTab } from './ToolShapeTab.ts';
-import { ToolDetailsTab } from './ToolDetailsTab.ts';
+import { ToolDelete } from '../ToolDelete.tsx';
+import { ToolBuyTab, ToolCuttingTab } from './ToolRecordsTabs.tsx';
+import { ToolShapeTab } from './ToolShapeTab.tsx';
+import { ToolDetailsTab } from './ToolDetailsTab.tsx';
 
 type Tab = 'shape' | 'details' | 'buy' | 'cutting';
 function canDelete(entry: ToolEntry | null): entry is ToolEntry {

@@ -11,7 +11,7 @@ import { AlarmTone } from '../src/machine-ui/alarm.ts';
 import { callMachineWorker } from '../src/machine-worker/client.ts';
 import { RPC_VERSION } from '../src/machine-worker/rpc.ts';
 import type { LiveActions, LiveView } from '../src/workspace/model.ts';
-import type { LiveMarkerView } from '../src/preview/PreviewPanel.ts';
+import type { LiveMarkerView } from '../src/preview/PreviewPanel.tsx';
 
 vi.mock('../src/machine-worker/client.ts', () => ({ callMachineWorker: vi.fn() }));
 vi.mock('../src/live/firmwareHub.ts', () => ({ mountFirmware: vi.fn() }));

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { UpdatePage } from '../src/pages/update/UpdatePage.ts';
+import { UpdatePage } from '../src/pages/update/UpdatePage.tsx';
 import { PAGES } from '../src/pages/registry.ts';
 
 it('prerenders the separate update entry without workspace navigation or controls', () => {

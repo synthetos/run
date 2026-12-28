@@ -5,7 +5,7 @@
  * the carve progress signal.
  */
 import type { Note } from '../workspace/notes/notes.ts';
-import { belowText } from './CarveKey.ts';
+import { belowText } from './CarveKey.tsx';
 import { STOCK_OFF_BED, STOCK_OFF_FIXTURE, STOCK_OVERHANGS, UNSET_NOTE, UNTRUSTED_NOTE, Z_NOTE_START } from './livePlacement.ts';
 
 const FOOTPRINT = new Set([STOCK_OFF_BED, STOCK_OFF_FIXTURE, STOCK_OVERHANGS]);

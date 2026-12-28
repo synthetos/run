@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import type { Finding } from '@synthetos/gcode';
 import { listWindow, scrollTopFor } from '@synthetos/gcode-view';
-import { worstByLine, type ListData } from './lineRows.ts';
+import { worstByLine, type ListData } from './lineRows.tsx';
 import {
   followReducer, followScrollTop, loadBreakpoints, queuedBreakpoints,
   saveBreakpoints, showJumpToCurrent, toggleBreakpoint,

@@ -21,23 +21,28 @@ export function reviewApplies(view: LiveView | null): boolean {
   return s !== null && s.overlays.includes('NEEDS_REVIEW') && phase.kind === 'drift' && !phase.accepted;
 }
 
+function reviewDetails(view: LiveView) {
+  const phase = view.readout.phase;
+  const revision = (phase.kind === 'drift' ? (phase.reference.revision ?? 1) : 1) + 1;
+  const id = view.message?.snapshot.identity?.id;
+  const boardId = typeof id === 'string' && id.length > 0 ? id : 'unknown board';
+  const machineName = selectedMachine.value?.name ?? 'this machine';
+  return { machineName, boardId, revision };
+}
+
 export function ReviewExits({ model, onReview }: { readonly model: WorkspaceModel | null; readonly onReview: () => void }): ComponentChild {
   const [asking, setAsking] = useState(false);
   const view = model?.live.value ?? null;
-  if (!reviewApplies(view)) return null;
+  if (view === null || !reviewApplies(view)) return null;
   const actions = model?.actions.value ?? null;
-  const phase = (view as LiveView).readout.phase;
-  const revision = (phase.kind === 'drift' ? (phase.reference.revision ?? 1) : 1) + 1;
-  const id = (view as LiveView).message?.snapshot.identity?.id;
-  const boardId = typeof id === 'string' && id.length > 0 ? id : 'unknown board';
-  const machineName = selectedMachine.value?.name ?? 'this machine';
+  const details = reviewDetails(view);
   return h(
     'div',
     { class: 'overlay-banner overlay-banner-warn review-exits', 'data-region': 'review-exits', role: 'alert' },
     h('p', null, h('strong', null, 'Settings differ from the reference. '), 'Keep what the board has, or review the differences before moving.'),
     asking
       ? h(ConfirmCard, {
-          text: c23({ machineName, boardId, revision }),
+          text: c23(details),
           confirm: 'Keep the board’s settings',
           safety: 'C23',
           onCancel: () => setAsking(false),

@@ -70,9 +70,6 @@
     "apps/web/src/machine-worker/workspaceRole.ts": {
       "complexity $/FunctionDeclaration:motion#1": 24
     },
-    "apps/web/src/preview/SceneKey.ts": {
-      "complexity $/FunctionDeclaration:SceneKey#1": 24
-    },
     "apps/web/src/preview/carveTools.ts": {
       "complexity $/FunctionDeclaration:carvePlan#1": 18,
       "max-params $/FunctionDeclaration:carvePlan#1": 5
@@ -125,10 +122,6 @@
       "complexity $/FunctionDeclaration:gcode#1": 18,
       "complexity $/FunctionDeclaration:mCode#1": 20
     },
-    "apps/web/src/update/UpdateFlow.ts": {
-      "complexity $/FunctionDeclaration:UpdateFlow#1": 105,
-      "max-lines-per-function $/FunctionDeclaration:UpdateFlow#1": 86
-    },
     "apps/web/src/update/controller.ts": {
       "max-methods $/ClassDeclaration:UpdateController#1": 16
     },
@@ -140,10 +133,6 @@
     },
     "apps/web/src/workspace/FirmwareOffer.ts": {
       "complexity $/FunctionDeclaration:FirmwareOffer#1": 23
-    },
-    "apps/web/src/workspace/MachineStrip.ts": {
-      "complexity $/FunctionDeclaration:MachineStrip#1": 22,
-      "max-params $/FunctionDeclaration:stopButtons#1": 5
     },
     "apps/web/src/workspace/advisorModel.ts": {
       "complexity $/FunctionDeclaration:advisorMachine#1": 38,
@@ -169,15 +158,6 @@
     "apps/web/src/workspace/fileZero.ts": {
       "complexity $/FunctionDeclaration:guessFileZero#1": 23
     },
-    "apps/web/src/workspace/homing.ts": {
-      "complexity $/FunctionDeclaration:homeBody#1": 22,
-      "max-params $/FunctionDeclaration:homeBody#1/ArrowFunctionExpression:button#1": 6,
-      "max-params $/FunctionDeclaration:homeQuickBody#1/ArrowFunctionExpression:quick#1": 7
-    },
-    "apps/web/src/workspace/insight/MachineInsight.ts": {
-      "complexity $/FunctionDeclaration:MachineInsight#1": 30,
-      "complexity $/FunctionDeclaration:cuttingList#1": 26
-    },
     "apps/web/src/workspace/jobUi.ts": {
       "complexity $/FunctionDeclaration:feedReport#1": 16,
       "complexity $/FunctionDeclaration:jobUi#1": 16
@@ -190,22 +170,11 @@
     "apps/web/src/workspace/notes/notes.ts": {
       "complexity $/FunctionDeclaration:sameNote#1": 16
     },
-    "apps/web/src/workspace/probe/ProbeZ.ts": {
-      "complexity $/FunctionDeclaration:probeZBody#1": 36,
-      "max-lines-per-function $/FunctionDeclaration:probeZBody#1": 86
-    },
     "apps/web/src/workspace/probe/probeCopy.ts": {
       "complexity $/FunctionDeclaration:outcomeCopy#1": 17
     },
-    "apps/web/src/workspace/reportsNotice.ts": {
-      "complexity $/FunctionDeclaration:reportsNotes#1": 20,
-      "complexity $/FunctionDeclaration:reportsNotice#1": 21
-    },
     "apps/web/src/workspace/resumeAction.ts": {
       "complexity $/FunctionDeclaration:resumeAction#1": 18
-    },
-    "apps/web/src/workspace/reviewExits.ts": {
-      "complexity $/FunctionDeclaration:ReviewExits#1": 16
     },
     "apps/web/src/workspace/run/readyModel.ts": {
       "complexity $/FunctionDeclaration:readyModel#1": 24
@@ -216,9 +185,6 @@
     "apps/web/src/workspace/settings/pending.ts": {
       "complexity $/FunctionDeclaration:settingsWriteBlocked#1": 19
     },
-    "apps/web/src/workspace/toolDrawing/ToolDrawing.ts": {
-      "complexity $/FunctionDeclaration:DimLine#1": 16
-    },
     "apps/web/src/workspace/tools/catalog.ts": {
       "max-params $/FunctionDeclaration:matchesCatalog#1": 5
     },
@@ -228,32 +194,11 @@
     "apps/web/src/workspace/unknownModal.ts": {
       "complexity $/FunctionDeclaration:UnknownModal#1": 18
     },
-    "apps/web/src/workspace/views/FirmwareViews.ts": {
-      "complexity $/FunctionDeclaration:FirmwareTab#1": 82,
-      "complexity $/FunctionDeclaration:flashBlocked#1": 19,
-      "max-lines-per-function $/FunctionDeclaration:FirmwareTab#1": 109
-    },
-    "apps/web/src/workspace/views/JobStatusCard.ts": {
-      "complexity $/FunctionDeclaration:JobStatus#1": 48
-    },
-    "apps/web/src/workspace/views/PlacePanel.ts": {
-      "complexity $/FunctionDeclaration:PlacePanel#1": 21
-    },
-    "apps/web/src/workspace/views/ToolShapeFields.ts": {
-      "max-params $/FunctionDeclaration:ToolShapeFields#1/ArrowFunctionExpression:input#1": 7,
-      "max-params $/FunctionDeclaration:shapeInput#1": 7
-    },
     "apps/web/src/workspace/views/analyze/speedFix.ts": {
       "complexity $/FunctionDeclaration:speedFix#1": 22
     },
     "apps/web/src/workspace/views/firmwareBoard.ts": {
       "complexity $/FunctionDeclaration:shownBoard#1": 16
-    },
-    "apps/web/src/workspace/views/numberField.ts": {
-      "max-params $/FunctionDeclaration:field#1": 6
-    },
-    "apps/web/src/workspace/views/tools/CuttingRowForm.ts": {
-      "complexity $/FunctionDeclaration:CuttingRowForm#1": 27
     },
     "apps/web/src/workspace/views/tools/ToolModal.ts": {
       "complexity $/FunctionDeclaration:ToolModal#1": 23

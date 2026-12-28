@@ -5,11 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { liveChips, positionChip, ViewerOverlay } from '../src/preview/ViewerOverlay.ts';
+import { liveChips, positionChip, ViewerOverlay } from '../src/preview/ViewerOverlay.tsx';
 import { UNSET_NOTE } from '../src/preview/livePlacement.ts';
 import { previewNotes, splitNote } from '../src/preview/previewNotes.ts';
 import { publishNotes, resetNotes } from '../src/workspace/notes/notes.ts';
-import { ExpandButton, previewExpanded } from '../src/preview/expandPreview.ts';
+import { ExpandButton, previewExpanded } from '../src/preview/expandPreview.tsx';
 import type { SceneKeyProps } from '../src/preview/SceneKey.ts';
 import type { JobScene } from '../src/preview/sceneModel.ts';
 import { byAttr, one, root } from './tree.ts';

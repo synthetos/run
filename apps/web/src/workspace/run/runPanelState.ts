@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fileKey } from '../../preview/gcodeList.ts';
-import { currentBlock } from '../ControlBlockCard.ts';
+import { currentBlock } from '../ControlBlockCard.tsx';
 import type { Asking } from '../homing.ts';
 import { boardZero, jobUi, loadPlan, type JobSnapshot } from '../jobUi.ts';
 import { readyModel, type ReadyInput, type TravelAsk } from './readyModel.ts';
-import type { PreviewParts } from '../../preview/PreviewPanel.ts';
+import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import { positionEstablished } from '../../preview/livePlacement.ts';
 import { advisorSummary } from '../advisorState.ts';
 import { settingsOf } from '../boardFacts.ts';

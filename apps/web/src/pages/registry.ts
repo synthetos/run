@@ -1,11 +1,11 @@
 import { h, type ComponentChild } from 'preact';
 import type { BuildInfo } from '../build-info/buildInfo.ts';
 import { AppShell } from '../workspace/AppShell.ts';
-import { NotFoundPage } from './not-found/NotFoundPage.ts';
-import { PrivacyPage } from './privacy/PrivacyPage.ts';
+import { NotFoundPage } from './not-found/NotFoundPage.tsx';
+import { PrivacyPage } from './privacy/PrivacyPage.tsx';
 import { SafetyPage } from './safety/SafetyPage.ts';
-import { UpdatePage } from './update/UpdatePage.ts';
-import { WiringPage } from './wiring/WiringPage.ts';
+import { UpdatePage } from './update/UpdatePage.tsx';
+import { WiringPage } from './wiring/WiringPage.tsx';
 
 /**
  * Every HTML page of the build and what is prerendered into it, keyed by the

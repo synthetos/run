@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { BOARD_DEFINITIONS, UNRECOGNISED_BOARD_NOTICE, boardPanels, selectBoard, selectGeneratedBoard } from '@synthetos/schema';
 import type { BoardDefinition } from '@synthetos/schema';
-import { BoardPanels } from '../src/wiring/BoardPanels.ts';
+import { BoardPanels } from '../src/wiring/BoardPanels.tsx';
 import { all, byAttr, root, text } from './tree.ts';
 
 const render = (set: ReturnType<typeof boardPanels>) => root(h(BoardPanels, { set }));

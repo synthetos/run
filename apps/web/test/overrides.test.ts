@@ -3,7 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
 import { expect, it } from 'vitest';
 import { initialState, snapshotOf } from '@synthetos/machine';
-import { OverrideControls, nextOverride, overrideVisible } from '../src/workspace/views/OverrideControls.ts';
+import { OverrideControls, nextOverride, overrideVisible } from '../src/workspace/views/OverrideControls.tsx';
 import type { WorkspaceModel } from '../src/workspace/model.ts';
 import { parseJobCommand } from '../src/machine-worker/jobRpc.ts';
 const base = snapshotOf(initialState());
