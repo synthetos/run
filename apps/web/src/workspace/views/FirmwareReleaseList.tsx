@@ -4,10 +4,10 @@
  * page to fit the panel. The technical notes are the title's tooltip at Simple, one line at Advanced.
  */
 import { h, type ComponentChild } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
 import type { FirmwareHubView } from '../model.ts';
-import { Pager, pageOf, usePageSize } from '../paging.tsx';
+import { Pager, pageOf, usePageSize, useStackedRows } from '../paging.tsx';
 import { releaseTitle } from '../../firmware/releaseTitle.ts';
 export const DOWNGRADE_NOTE = 'An older build starts with every setting at its default. Run backs your settings up first and puts them back afterwards; check them before you cut.';
 const fbText = (fb: number): string => fb.toFixed(2);
@@ -78,25 +78,12 @@ function ReleaseRow(props: Props & { readonly r: FirmwareRelease }): ComponentCh
     ...(focusRelease === r.file ? { class: 'release-focus', 'data-release-focus': '' } : {}),
   }, h(Version, row), h(Notes, row), h(RowActions, row));
 }
-/** On phones each release wraps to its own height, so page by one instead of measuring a fixed pitch. */
-function useStackedReleases(): boolean {
-  const [stacked, setStacked] = useState(false);
-  useLayoutEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const phone = matchMedia('(max-width: 650px)');
-    const update = () => setStacked(phone.matches);
-    update();
-    phone.addEventListener('change', update);
-    return () => phone.removeEventListener('change', update);
-  }, []);
-  return stacked;
-}
 
 /** The releases, one page at a time; the page holding a release asked for (the update offer) comes first. */
 function Rows(props: Props & { readonly releases: readonly FirmwareRelease[] }): ComponentChild {
   const box = useRef<HTMLDivElement | null>(null);
   const measured = usePageSize(box, props.advanced ? ROW_PX.advanced : ROW_PX.simple);
-  const size = useStackedReleases() ? 1 : measured;
+  const size = useStackedRows() ? 1 : measured;
   const [page, setPage] = useState(0);
   const focus = props.releases.findIndex((r) => r.file === props.focusRelease);
   const shown = pageOf(props.releases, focus >= 0 && Number.isFinite(size) ? Math.floor(focus / size) : page, size);

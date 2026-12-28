@@ -191,6 +191,15 @@
 .review-why { max-width: 56ch; }
 
 @media (max-width: 650px) {
+  .settings-tab > .settings-table, .settings-tab .settings-page { flex: none; }
+  .settings-tab .settings-desc { white-space: normal; }
+  .settings-tab .all-settings tbody tr { display: grid; height: auto; }
+  .settings-tab .all-settings tbody :is(th, td) { height: auto; padding: 5px 0; white-space: normal; }
+  .settings-tab .all-settings .option-list, .settings-tab .segmented, .guided-settings .segmented { flex-wrap: wrap; }
+  .guided-fields .field:has(.segmented) { grid-column: 1 / -1; }
+  .pwm-columns { grid-template-columns: minmax(0, 1fr); }
+  .cfg-table.pwm-table tbody th { white-space: normal; }
+
   .board-view:has(.pending-bar) > .cpane { overflow: auto; }
   .pending-dock { position: relative; flex: none; }
   .pending-bar { flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; }
