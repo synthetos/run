@@ -73,10 +73,21 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
     expect(redactText('a.b+c a-b-c', ['a.b+c'])).toBe('0X0000-XXX a-b-c');
   });
 
+  it('masks the union of overlapping literal ids in ordinary report text', () => {
+    expect(redactText('xABABA!', ['ABA'])).toBe('x0X0000-XXX!');
+    expect(redactText('xAAAAAA!', ['AAA'])).toBe('x0X0000-XXX!');
+    expect(redactText('xABAABA!', ['ABA'])).toBe('x0X0000-XXX0X0000-XXX!');
+    for (const ids of [['abcde', 'defg'], ['defg', 'abcde']]) {
+      expect(redactText('pabcdefg!', ids)).toBe('p0X0000-XXX!');
+    }
+  });
+
   it('redacts values deeply, and an "id" member whatever its contents', () => {
     expect(redactValue({ board: { id: 'whatever', fb: 450.01 }, notes: ['SIM-EN-0001'] }, ['SIM-EN-0001'])).toEqual({ board: { id: REDACTED_ID, fb: 450.01 }, notes: [REDACTED_ID] });
   });
+});
 
+describe('wire transcript redaction', () => {
   it('the transcript excerpt decodes the hex and redacts the id answer', () => {
     const jsonl = [
       JSON.stringify({ t: 1000, dir: 'tx', hex: hex('{"id":null}\n') }),
@@ -87,6 +98,55 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
     expect(t.lines).toBe(2);
     expect(t.text).toBe('+0.000 → {"id":null}\n+0.012 ← {"r":{"id":"0X0000-XXX"},"f":[3,0,4]}');
     expect(t.text).not.toContain('SIM-EN');
+  });
+
+  function wire(parts: string[]) {
+    return parts.map((part, i) => JSON.stringify({ t: i * 12, dir: 'rx', hex: hex(part) })).join('\n');
+  }
+
+  it('masks self-overlapping ids on the wire even across a clipped row', () => {
+    const rows = wire(['xAB', 'ABA!']);
+    expect(transcriptExcerpt(rows, ['ABA']).text).toBe('+0.000 ← x0X0000-XXX\n+0.012 ← !');
+    expect(transcriptExcerpt(rows, ['ABA'], 1).text).toBe('+0.000 ← 0X0000-XXX!');
+    expect(transcriptExcerpt(wire(['xA', 'BAB', 'A!']), ['ABA']).text)
+      .toBe('+0.000 ← x0X0000-XXX\n+0.012 ← \n+0.024 ← !');
+  });
+
+  it('redacts a board id across reads without moving the timestamp or surrounding text', () => {
+    const rows = wire(['{"r":{"x":"2X4D', '54-KRT"}}\n']);
+    for (const ids of [[], ['2X4D54-KRT']]) {
+      expect(transcriptExcerpt(rows, ids).text).toBe('+0.000 ← {"r":{"x":"0X0000-XXX\n+0.012 ← "}}');
+    }
+  });
+
+  it('redacts a split JSON id that has no known shape', () => {
+    const rows = wire(['{"i', 'd":"device-', 'secret","ok":1}']);
+    expect(transcriptExcerpt(rows).text).toBe('+0.000 ← {"i\n+0.012 ← d":"0X0000-XXX\n+0.024 ← ","ok":1}');
+  });
+
+  it('hides an id suffix at the 200-event boundary even when the worker already trimmed the prefix', () => {
+    const parts = ['{"r":{"x":"2X4D', '54-', 'KRT"}}\n', ...Array<string>(198).fill('ok\n')];
+    for (const input of [parts, parts.slice(1)]) {
+      const excerpt = transcriptExcerpt(wire(input), ['2X4D54-KRT']);
+      expect(excerpt.lines).toBe(200);
+      expect(excerpt.text.split('\n').slice(0, 3)).toEqual(['+0.000 ← 0X0000-XXX', '+0.012 ← "}}', '+0.024 ← ok']);
+    }
+  });
+
+  it('keeps one marker and all non-id bytes at each possible cutoff', () => {
+    const id = '2X4D54-KRT';
+    for (let i = 1; i < id.length; i++) {
+      const rows = wire(['x=' + id.slice(0, i), id.slice(i) + ' end of answer\r\n']);
+      expect(transcriptExcerpt(rows, [], 1).text).toBe('+0.000 ← 0X0000-XXX end of answer');
+    }
+  });
+
+  it('keeps different directions and complete wire lines independent', () => {
+    const rows = [
+      { dir: 'rx', hex: hex('foo') }, { dir: 'tx', hex: hex('bar\n') },
+      { dir: 'tx', hex: hex('baz') },
+    ].map((row, t) => JSON.stringify({ t, ...row })).join('\n');
+    expect(transcriptExcerpt(rows, ['foobar', 'barbaz']).text).toBe('+0.000 ← foo\n+0.001 → bar\n+0.002 → baz');
   });
 
   it('keeps only the last 200 transcript lines', () => {
