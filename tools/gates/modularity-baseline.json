@@ -521,9 +521,6 @@
       "max-params $/FunctionDeclaration:checkArray#1": 5,
       "max-params $/FunctionDeclaration:checkObject#1": 5
     },
-    "packages/schema/src/profile/semantics.ts": {
-      "complexity $/FunctionDeclaration:profileSemanticIssues#1": 28
-    },
     "packages/schema/src/settingsWrite.ts": {
       "complexity $/FunctionDeclaration:changeRisk#1": 17,
       "complexity $/FunctionDeclaration:restoreChanges#1": 20
