@@ -20,6 +20,7 @@ import { publishNotes } from './notes/notes.ts';
 import { signal } from '@preact/signals';
 import type { Estimate, PlannerProfile } from '@synthetos/advisor';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
+import { sizeError } from '../gcode-worker/fileSize.ts';
 import type { Box3, SegmentList } from '@synthetos/gcode-view';
 import { projectStore } from '../projects/browserStore.ts';
 import type { ProjectStore } from '../projects/store.ts';
@@ -71,6 +72,8 @@ let openRequest = 0;
 function openRefusal(request: number, file?: File): Extract<OpenResult, { ok: false }> | null {
   if (executionLock.value !== null) return { ok: false, reason: `${executionLock.value} Stop the current job before opening another file.` };
   if (file?.size === 0) return { ok: false, reason: `${file.name} is empty. Choose a file with G-code.` };
+  const error = file && sizeError(file.size);
+  if (error) return { ok: false, reason: error };
   return request === openRequest ? null : { ok: false, reason: 'The file request was cancelled.' };
 }
 

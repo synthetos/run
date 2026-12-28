@@ -247,6 +247,18 @@ function closeRaceCases(): void {
     expect(pendingOpen.value).toBeNull();
   });
 
+  it('rejects a file over 50 MiB before reading bytes or replacing the usable draft', async () => {
+    const { deps: d, store } = deps();
+    await openJob(new File(['X1'], 'good.nc'), { kind: 'picker' }, d);
+    const big = new File(['X2'], 'large.nc');
+    Object.defineProperty(big, 'size', { value: 52428801 });
+    const read = vi.spyOn(big, 'arrayBuffer');
+    expect(await openJob(big, { kind: 'picker' }, d)).toEqual({ ok: false, reason: 'the file is 52428801 bytes; the limit is 52428800' });
+    expect(read).not.toHaveBeenCalled();
+    expect(activeJobStore.value.value?.file?.name).toBe('good.nc');
+    expect(await (await store.aside(DRAFT_FILE_KEY))?.text()).toBe('X1');
+  });
+
   it('a delayed draft cleanup cannot erase the next opened file', async () => {
     const { deps: d, store } = deps();
     executionLock.value = null;
