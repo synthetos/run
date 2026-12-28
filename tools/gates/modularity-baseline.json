@@ -505,9 +505,6 @@
     "tools/gates/src/artifact/bench.ts": {
       "complexity $/FunctionDeclaration:compareBenchArtifacts#1": 19
     },
-    "tools/gates/src/bindings/check.ts": {
-      "complexity $/FunctionDeclaration:checkWranglerFile#1": 20
-    },
     "tools/gates/src/boards/render.ts": {
       "max-lines-per-function $/FunctionDeclaration:tinygBoard#1": 96
     },

@@ -124,3 +124,23 @@ it('only run may bind the data Worker, including through a renamed entrypoint or
 it('the data Worker can never have a public URL', () => {
  expect(checkWranglerFile('workers/run-data/wrangler.jsonc',JSON.stringify({workers_dev:true,preview_urls:false,routes:[]}))).toHaveLength(1);
 });
+it('reports accounts first, then nested data bindings in order, then the public data route', () => {
+  const file = 'workers/run-data/wrangler.jsonc';
+  const config = { services: [{ service: 'accounts' }, { service: 'run-data', entrypoint: 'AppEntrypoint' }], env: { staging: { script_name: 'run-data' } } };
+  expect(checkWranglerFile(file, JSON.stringify(config))).toEqual([
+    { file, message: 'binds the accounts Worker (services[0].service = "accounts"); only workers/run/wrangler.jsonc may (D39, SAFETY H46)' },
+    { file, message: 'binds run-data (service); only workers/run/wrangler.jsonc may' },
+    { file, message: 'binds run-data (entrypoint); only workers/run/wrangler.jsonc may' },
+    { file, message: 'binds run-data (script_name); only workers/run/wrangler.jsonc may' },
+    { file, message: 'run-data must have no hostname, workers.dev or preview URL' },
+  ]);
+});
+
+it('accepts a single private data scope but refuses an exposed staging scope', () => {
+  const file = 'workers/run-data/wrangler.jsonc';
+  const scope = { workers_dev: false, preview_urls: false, routes: [] };
+  expect(checkWranglerFile(file, JSON.stringify(scope))).toEqual([]);
+  expect(checkWranglerFile(file, JSON.stringify({ ...scope, env: { staging: { ...scope, route: 'example.org' } } }))).toEqual([
+    { file, message: 'run-data must have no hostname, workers.dev or preview URL' },
+  ]);
+});
