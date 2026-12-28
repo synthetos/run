@@ -108,8 +108,8 @@ export function spindleReportedOn(view: LiveView): boolean {
   return displayReadouts(view.message?.snapshot)?.spe === 1;
 }
 
-function units(view: LiveView): string {
-  const u = view.message?.dro.units ?? null;
+export function feedUnits(view: LiveView | null): string {
+  const u = view?.message?.dro?.units ?? null;
   return u === 'in' ? 'in/min' : u === 'mm' ? 'mm/min' : 'units/min';
 }
 
@@ -129,7 +129,7 @@ export function readouts(view: LiveView, coolant: MachineCoolant | null | undefi
     {
       label: 'Feed',
       value: feedValue,
-      unit: feedValue === 'Unknown' ? '' : units(view),
+      unit: feedValue === 'Unknown' ? '' : feedUnits(view),
       title: 'Actual / commanded feed reported by the controller.',
     },
     { label: 'Spindle', value: spindleText(live), title: SPINDLE_TITLE },
