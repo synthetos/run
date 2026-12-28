@@ -64,3 +64,25 @@ for (const level of ['simple', 'advanced']) {
     }
   });
 }
+
+test('the tool catalog filters and rows stay reachable on a short phone with an approved board', async ({ page }) => {
+  await connect(page);
+  await page.locator('[data-region=rail] [data-view=library]').click();
+  await page.locator('#library-tab-catalog').click();
+  const catalog = page.locator('.library-view .catalog-view');
+  const actions = catalog.locator('tbody button');
+  await expect(actions.first()).toBeAttached();
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const table = catalog.locator('.tool-table-wrap');
+    const bounds = await table.evaluate(el => ({ height: el.clientHeight, width: el.clientWidth, content: el.scrollWidth }));
+    const detail = JSON.stringify({ bounds, width, height });
+    expect(bounds.height, detail).toBeGreaterThan(0);
+    expect(bounds.content, detail).toBeLessThanOrEqual(bounds.width + 1);
+    for (const control of await catalog.locator('.catalog-filters :is(input, select, button)').all()) {
+      await reachable(control);
+    }
+    await reachable(actions.first());
+    await reachable(actions.last());
+  }
+});
