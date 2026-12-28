@@ -37,10 +37,10 @@ beforeAll(async () => {
   expect(result.refusal).toBeNull();
 });
 
-it.fails('Start recheck leaves room for Pause under 100 ms (1M measured 5019 ms)', () => {
+it('Start recheck leaves room for Pause under 100 ms (1M measured 5019 ms)', () => {
   expect(startMs).toBeLessThan(100);
 });
 
-it.fails('Resume after Z re-zero leaves room for Pause under 100 ms (1M measured 4807 ms)', () => {
+it('Resume after Z re-zero leaves room for Pause under 100 ms (1M measured 4807 ms)', () => {
   expect(resumeMs).toBeLessThan(100);
 });
