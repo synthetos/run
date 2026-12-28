@@ -1,9 +1,14 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import * as preparation from '../src/session/job/prepare.ts';
+import * as discovery from '../src/session/jobModes.ts';
+import * as replay from '../src/session/job/resumeCheck.ts';
 import { confirmFor, jobHarness, jobLines, load, runUntil, start, writes } from './jobHarness.ts';
 
 const text = 'G21 G90 G17\nG1 Z5 F600\nT1 M6\n' + 'G1 X1 F600\nG1 X0\n'.repeat(3000) + 'M30';
 
-async function parked(phase: 'start' | 'resume', file = text) {
+afterEach(() => { vi.restoreAllMocks(); });
+
+async function parked(phase: 'start' | 'resume', file = text, spindleRestart = false) {
   const h = await jobHarness({ rxm: 1 });
   const s = h.session;
   if (phase === 'start') await load(h, file);
@@ -17,7 +22,7 @@ async function parked(phase: 'start' | 'resume', file = text) {
   const from = writes(h).length;
   const tasks: Array<() => void> = [];
   Object.assign(h.clock, { postTask(task: () => void) { tasks.push(task); } });
-  const reply = phase === 'start' ? s.startJob([], confirmFor(h)) : s.resumeChecked({ intent: 'resume' });
+  const reply = phase === 'start' ? s.startJob([], confirmFor(h)) : s.resumeChecked({ intent: 'resume', spindleRestart });
   if (phase === 'start') {
     expect(reply).toEqual({ allowed: true });
     await h.run(1000);
@@ -32,6 +37,51 @@ async function parked(phase: 'start' | 'resume', file = text) {
   expect(jobLines(h, from)).toEqual([]);
   return { s, tasks, h, reply, from };
 }
+
+function* broken(): Generator<void, never> {
+  yield;
+  throw new Error('check interrupted by exception');
+}
+
+it.each(['load', 'modes', 'start', 'resume'] as const)('settles a throwing %s generator and releases the ticket', async purpose => {
+  const h = await jobHarness({ rxm: 1 });
+  const s = h.session;
+  if (purpose === 'resume') {
+    await start(h, text);
+    expect(await runUntil(h, () => s.snapshot.job?.phase === 'toolChange', 20_000)).toBe(true);
+    expect(s.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
+    await h.run(3000);
+  } else if (purpose !== 'load') await load(h, text);
+  const tasks: Array<() => void> = [];
+  Object.assign(h.clock, { postTask(task: () => void) { tasks.push(task); } });
+  if (purpose === 'modes') vi.spyOn(discovery, 'startNeedsSteps').mockImplementation(broken);
+  else if (purpose === 'resume') vi.spyOn(replay, 'resumeSteps').mockImplementation(broken);
+  else vi.spyOn(preparation, 'prepare').mockImplementation(broken);
+  const reply = purpose === 'resume' ? s.resumeChecked({ intent: 'resume' })
+    : purpose === 'load' ? s.loadJob({ name: 'fault.nc', text }) : s.startJob([], confirmFor(h));
+  await h.run(1000);
+  if (purpose === 'start') {
+    while (s.state.job?.check?.purpose === 'modes') {
+      tasks.shift()!();
+      await h.run(500);
+    }
+  }
+  expect(s.state.job?.check?.purpose).toBe(purpose);
+  while (tasks.length) tasks.shift()!();
+  expect(s.state.job?.check).toBeUndefined();
+  expect(s.state.job?.phase).toBe(purpose === 'resume' ? 'toolChange' : purpose === 'load' ? 'blocked' : 'failed');
+  if (purpose === 'resume') expect(await reply).toMatchObject({ allowed: false, reason: expect.stringContaining('could not be checked') });
+  expect(s.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
+});
+
+it('carries confirmed spindle restart through changed-Z replay', async () => {
+  const file = text.replace('G1 Z5', 'M3 S12000\nG1 Z5');
+  const { s, tasks, reply, h, from } = await parked('resume', file, true);
+  while (tasks.length) tasks.shift()!();
+  expect(await reply).toEqual({ allowed: true });
+  await h.run(500);
+  expect(writes(h).slice(from).some(line => line.includes('M3 S12000'))).toBe(true);
+});
 
 for (const phase of ['start', 'resume'] as const) {
   it.each(['feedhold', 'stopJob'] as const)(`cancels ${phase} on %s even with the next slice posted`, async intent => {
