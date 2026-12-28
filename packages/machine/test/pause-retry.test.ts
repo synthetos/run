@@ -6,7 +6,7 @@ import { ready, tx, withJob } from './jobLayerHarness.ts';
 const moving = { stat: 5, hold: 0, vel: 300, qr: 20, failed: false };
 const held = { stat: 6, hold: 6, vel: 0, qr: 20, failed: false };
 
-it('an old moving poll after accepted Resume cannot retry the earlier Pause', async () => {
+it('after an accepted Resume a late moving sample writes nothing', async () => {
   const s = await ready();
   const { t, fx } = tx({ ...withJob(s, { phase: 'paused', pauseAt: 1, confirmed: 2 }),
     base: 'HELD', live: { ...s.live, ...held }, polled: held });
@@ -22,26 +22,34 @@ it('an old moving poll after accepted Resume cannot retry the earlier Pause', as
   expect(fx.filter(e => e.kind === 'writeRealtime').map(e => e.name)).toEqual(['resume']);
 });
 
-it('retries once per completed moving poll even past the warning, then stops on hold', async () => {
+// The board's reply rate sets the pace. A cap or minimum spacing would change behaviour and needs owner approval.
+it('retries on every completed poll cycle while the board still reports moving and not held', async () => {
   const s = await ready();
   const { t, fx } = tx(withJob(s, { phase: 'pausing', confirmed: 0, pauseAt: 0 }));
-  const holds = () => fx.filter(e => e.kind === 'writeRealtime' && e.name === 'feedhold').length;
-  for (const [i, at] of [2, 4, 6, 2001, 5000].entries()) {
+  for (const at of [2, 4, 6, 2000, 2001, 5000]) {
+    const before = fx.length;
     t.set({ polled: moving, queue: [] });
     onJobPoll(t, at);
-    expect(holds()).toBe(i + 1);
+    expect(fx.slice(before).filter(e => e.kind === 'writeRealtime').map(e => e.name)).toEqual(['feedhold']);
     expect(t.s.queue.map(q => q.token)).toEqual(['stat', 'hold', 'vel', 'qr']);
+    expect(t.s.job?.phase).toBe('pausing');
+    if (at <= 2000) expect(t.s.notices.motion?.kind).not.toBe('failed');
+    else expect(t.s.notices.motion).toMatchObject({ kind: 'failed', at: 2001, text: expect.stringContaining('E-stop') });
   }
-  expect(t.s.notices.motion?.kind).toBe('failed');
+});
+
+it('a hold sample stops retries and two consecutive confirmations enter paused', async () => {
+  const s = await ready();
+  const { t, fx } = tx(withJob(s, { phase: 'pausing', confirmed: 0, pauseAt: 0 }));
   t.set({ polled: held, queue: [] });
-  onJobPoll(t, 5100);
-  expect(holds()).toBe(5);
+  onJobPoll(t, 10);
   expect(t.s.job).toMatchObject({ phase: 'pausing', confirmed: 1 });
-  onJobPoll(t, 5200);
+  t.set({ polled: held, queue: [] });
+  onJobPoll(t, 20);
   expect(t.s.job?.phase).toBe('paused');
   t.set({ polled: moving });
-  onJobPoll(t, 5300);
-  expect(holds()).toBe(5);
+  onJobPoll(t, 30);
+  expect(fx.filter(e => e.kind === 'writeRealtime')).toEqual([]);
 });
 
 it('one held sample is not a latch if motion returns before confirmation', async () => {
