@@ -207,32 +207,32 @@ describe('firmware hub: downloading a listed release (OD-10)', () => {
   imageValidationCases();
 });
 
+const BOARD = { xvm: 16000, '1mi': 8, st: 0 };
+const file = (over: Record<string, unknown> = {}): string =>
+  JSON.stringify({
+    format: 'synthetos-run-settings-backup', version: 1, takenAt: '2026-11-18T10:00:00.000Z', reason: 'manual',
+    board: { id: 'SIM-EN-0001', dialect: 'tinyg-en', fb: 450.06, fv: 0.97, hp: 1, hv: 8, fbs: null },
+    units: { unit: 1, label: 'mm', g21Sent: false, note: '' }, method: '', groups: {}, tokens: { xvm: 12000, '1mi': 4, hv: 7, st: 0 }, unanswered: [], ...over,
+  });
+
+async function mounted(): Promise<FirmwareHub> {
+  vi.stubGlobal('fetch', served().fetch);
+  const h = await mountFirmware({
+    store: memoryDeviceSafety(),
+    flash: () => Promise.resolve(null),
+    read: () => Promise.resolve(null),
+    runBackup: () => Promise.reject(new Error('not read in this test')),
+    boardSettings: () => BOARD,
+    stageRestore: () => undefined,
+    reread: () => undefined,
+    onChange: () => undefined,
+  });
+  h.onSnapshot(boardView({ settings: BOARD }).message as SnapshotMessage, true, 1);
+  return h;
+}
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
 describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
-  const BOARD = { xvm: 16000, '1mi': 8, st: 0 };
-  const file = (over: Record<string, unknown> = {}): string =>
-    JSON.stringify({
-      format: 'synthetos-run-settings-backup', version: 1, takenAt: '2026-11-18T10:00:00.000Z', reason: 'manual',
-      board: { id: 'SIM-EN-0001', dialect: 'tinyg-en', fb: 450.06, fv: 0.97, hp: 1, hv: 8, fbs: null },
-      units: { unit: 1, label: 'mm', g21Sent: false, note: '' }, method: '', groups: {}, tokens: { xvm: 12000, '1mi': 4, hv: 7, st: 0 }, unanswered: [], ...over,
-    });
-
-  async function mounted(): Promise<FirmwareHub> {
-    vi.stubGlobal('fetch', served().fetch);
-    const h = await mountFirmware({
-      store: memoryDeviceSafety(),
-      flash: () => Promise.resolve(null),
-      read: () => Promise.resolve(null),
-      runBackup: () => Promise.reject(new Error('not read in this test')),
-      boardSettings: () => BOARD,
-      stageRestore: () => undefined,
-      reread: () => undefined,
-      onChange: () => undefined,
-    });
-    h.onSnapshot(boardView({ settings: BOARD }).message as SnapshotMessage, true, 1);
-    return h;
-  }
-  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
-
   beforeEach(() => {
     vi.stubGlobal('location', { origin: 'http://localhost:8793' });
     vi.stubGlobal('indexedDB', undefined);
@@ -260,6 +260,15 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     if (change === 'replacement') await h.actions.importSettings(file({ tokens: { xvm: 800 } }));
     else h.onSnapshot(boardView({ settings: BOARD }).message as SnapshotMessage, true, 2);
     expect(h.view().compare).toBeNull();
+  });
+
+  it('rejects a string in a numeric setting but accepts a board identifier', async () => {
+    const h = await mounted();
+    expect(await h.actions.importSettings(file({ tokens: { id: 'SIM-EN-0001', xsn: 3 } }))).toBeNull();
+    expect(await h.actions.importSettings(file({ tokens: { xsn: 'wrong' } }))).toBe('This is not a Run settings backup.');
+    expect(await h.actions.importSettings(file({ tokens: [] }))).toBe('This is not a Run settings backup.');
+    await settle();
+    expect(h.view().settings[0]?.settingsCount).toBe(2);
   });
 
   it('compare lists each differing setting with its backup and board values', async () => {

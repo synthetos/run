@@ -90,6 +90,13 @@ describe('BackupsSection', () => {
     expect(text(one(el, byAttr('data-backup-row', 'b1')))).toContain('186');
   });
 
+  it('zero comparable settings cannot establish a match', () => {
+    const compare = { id: 'b1', changes: 0, same: 0, skipped: 1, keys: [], diffs: [] };
+    const diff = one(render(withHub(HUB([ROW()], compare))), byAttr('data-compare', 'b1'));
+    expect(text(diff)).not.toContain('Matches');
+    expect(text(diff)).toContain('0 settings');
+  });
+
   it('Compare shows each differing setting in words from the definitions', () => {
     const compare = { id: 'b1', changes: 1, same: 185, skipped: 0, keys: ['1mi'], diffs: [{ key: '1mi', backup: 4, board: 8 }] };
     const diff = one(render(withHub(HUB([ROW()], compare))), byAttr('data-compare', 'b1'));
