@@ -45,8 +45,8 @@ for (const stage of ['prep', 'check']) {
     const before = s.state;
     expect(s.request(move)).toMatchObject({
       allowed: false,
-      reason: 'Run is checking the file.',
-      remedy: 'Wait for the check to finish, then try again.',
+      // The worker forwards only reason as the motion reply message.
+      reason: 'Run is checking the file. Wait for the check to finish, then try again.',
     });
     expect(s.state.queue).toEqual(before.queue);
     expect(s.state.motion).toBeNull();
