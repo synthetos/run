@@ -40,9 +40,6 @@
     "apps/web/src/preview/carveTools.ts": {
       "max-params $/FunctionDeclaration:carvePlan#1": 5
     },
-    "apps/web/src/preview/previewNotes.ts": {
-      "complexity $/FunctionDeclaration:previewNotes#1": 18
-    },
     "apps/web/src/preview/toolSlots.ts": {
       "max-params $/FunctionDeclaration:toolLegend#1": 5
     },
