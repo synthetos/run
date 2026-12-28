@@ -56,25 +56,36 @@ function readEntity(type: string, cursor: Cursor, drawing: Drawing): void {
   } else if (type !== 'VERTEX' && type !== 'SEQEND') count(drawing.skipped, type);
 }
 
-/** Chain LINE segments end to end into closed loops. */
+/** Consume incident edges in file order, including at forks and rounded ties. */
 function chainLines({ polys, segments }: Drawing): void {
   const key = (p: Pt): string => `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
-  const left = [...segments];
-  while (left.length > 0) {
-    const [a, b] = left.shift() as [Pt, Pt];
-    const loop: Pt[] = [a, b];
-    let grown = true;
-    while (grown && key(loop[loop.length - 1] as Pt) !== key(loop[0] as Pt)) {
-      grown = false;
-      const end = key(loop[loop.length - 1] as Pt);
-      const k = left.findIndex(([p, q]) => key(p) === end || key(q) === end);
-      if (k !== -1) {
-        const [p, q] = left.splice(k, 1)[0] as [Pt, Pt];
-        loop.push(key(p) === end ? q : p);
-        grown = true;
-      }
+  const keys = segments.map(([a, b]) => [key(a), key(b)] as const);
+  const incident = new Map<string, number[]>();
+  // Descending insertion makes pop return the earliest unused matching segment.
+  for (let i = keys.length - 1; i >= 0; i--) {
+    for (const endpoint of keys[i]!) {
+      const edges = incident.get(endpoint);
+      if (edges) edges.push(i);
+      else incident.set(endpoint, [i]);
     }
-    if (loop.length >= 4 && key(loop[loop.length - 1] as Pt) === key(loop[0] as Pt)) polys.push(loop.slice(0, -1));
+  }
+  const used = new Uint8Array(segments.length);
+  for (const [i, [a, b]] of segments.entries()) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const loop = [a, b];
+    const [start, second] = keys[i]!;
+    let end = second;
+    while (end !== start) {
+      const next = incident.get(end)?.pop();
+      if (next === undefined) break;
+      if (used[next]) continue;
+      used[next] = 1;
+      const other = keys[next]![0] === end ? 1 : 0;
+      loop.push(segments[next]![other]);
+      end = keys[next]![other];
+    }
+    if (loop.length >= 4 && end === start) polys.push(loop.slice(0, -1));
   }
 }
 
