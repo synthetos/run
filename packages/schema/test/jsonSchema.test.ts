@@ -93,3 +93,15 @@ describe('validateSchema', () => {
     expect(validateSchema(BOARD_SCHEMA, {}).length).toBeGreaterThan(5);
   });
 });
+
+it('reports reference, constant, enumeration and range errors in that order', () => {
+  const schema = {
+    $defs: { n: { maximum: 0 } }, $ref: '#/$defs/n', const: 3, enum: [2], minimum: 2, exclusiveMinimum: 1,
+  };
+  expect(v(schema, 1)).toEqual([
+    ': above maximum 0', ': expected 3', ': expected one of [2]', ': below minimum 2', ': not above 1',
+  ]);
+  expect(v({ minimum: 1, maximum: 1 }, 1)).toEqual([]);
+  expect(v({ type: 'string', const: 'a', maximum: 0 }, 1)).toEqual([': expected string']);
+  expect(v({ minLength: 2, maxLength: 1, pattern: '^a' }, '🌱')).toEqual([': shorter than 2', ': does not match ^a']);
+});
