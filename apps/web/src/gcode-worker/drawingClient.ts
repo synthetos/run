@@ -61,6 +61,11 @@ export function drawingQueue(spawn: Spawn) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let version = 0;
 
+  function discardWorker() {
+    worker?.terminate();
+    worker = undefined;
+  }
+
   function drain() {
     if (running || !pending || timer !== undefined) return;
     const run = pending;
@@ -82,7 +87,10 @@ export function drawingQueue(spawn: Spawn) {
     replace(input: TopView, finish: (data: DrawingResult | null) => void) {
       const ticket = ++version;
       pending = async () => {
-        const result = await compute(input).catch(() => null);
+        const result = await compute(input).catch(() => {
+          discardWorker();
+          return null;
+        });
         if (version === ticket) finish(result);
       };
       clearTimeout(timer);
@@ -96,7 +104,7 @@ export function drawingQueue(spawn: Spawn) {
       clearTimeout(timer);
       pending = undefined;
       lifetime.abort();
-      worker?.terminate();
+      discardWorker();
     },
   };
 }

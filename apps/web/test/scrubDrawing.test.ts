@@ -1,7 +1,7 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DrawingWorker } from '../src/gcode-worker/drawingClient.ts';
+import { DrawingWorker, drawingQueue } from '../src/gcode-worker/drawingClient.ts';
 import type { TopView } from '../src/gcode-worker/drawing.ts';
 import type { WorkerLike } from '../src/gcode-worker/client.ts';
 import { PreviewSvg } from '../src/preview/PreviewSvg.tsx';
@@ -19,6 +19,16 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+function stubChannel() {
+  vi.stubGlobal('MessageChannel', class {
+    port1 = { close() {}, onmessageerror: vi.fn(), onmessage: (_: unknown) => {} };
+    port2 = {
+      fail: () => this.port1.onmessageerror(),
+      postMessage: (data: unknown) => this.port1.onmessage({ data }),
+    };
+  });
+}
+
 async function mount() {
   vi.useFakeTimers();
   const replies: (() => void)[] = [];
@@ -32,10 +42,7 @@ async function mount() {
       replies.push(() => port!.postMessage({ p: { feed: 'M0 0L' + pos + ' 0', viewBox: '0 0 2 2' }, grid: {} }));
     },
   } as unknown as WorkerLike));
-  vi.stubGlobal('MessageChannel', class {
-    port1 = { close() {}, onmessage: (_: unknown) => {} };
-    port2 = { postMessage: (data: unknown) => this.port1.onmessage({ data }) };
-  });
+  stubChannel();
   let tree: El;
   function Probe({ highlight, x, showRapids }: { highlight: number; x: number; showRapids: boolean }) {
     tree = root(h(PreviewSvg, { segments, highlight, showRapids, envelope: null, pathOffset: [x, 0, 0] }));
@@ -102,4 +109,28 @@ it('draws a supplied list without a worker factory', async () => {
   await act(() => render(h(Probe, {}), host));
   await act(async () => { await vi.advanceTimersByTimeAsync(100); });
   expect(tree?.props['data-preview']).toBe('svg');
+});
+
+it.each(['error', 'messageerror'] as const)('replaces a worker after %s and delivers the next drawing', async failure => {
+  vi.useFakeTimers();
+  const first = { terminate: vi.fn(), onerror: vi.fn(), postMessage: vi.fn() };
+  const next = { terminate: vi.fn(), postMessage: vi.fn() };
+  const spawn = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(next);
+  const data = { p: { feed: 'M0 0L2 0' }, grid: {} };
+  stubChannel();
+  first.postMessage.mockImplementationOnce((_, [port]) => failure === 'error' ? first.onerror() : port.fail());
+  next.postMessage.mockImplementationOnce((_, [port]) => port.postMessage(data));
+  const queue = drawingQueue(spawn);
+  const finish = vi.fn();
+  queue.replace({ list: segments, options: { highlightLine: 1 } }, finish);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(finish).toHaveBeenCalledExactlyOnceWith(null);
+  queue.replace({ list: segments, options: { highlightLine: 2 } }, finish);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(spawn).toHaveBeenCalledTimes(2);
+  expect(first.terminate).toHaveBeenCalledTimes(1);
+  expect(first.postMessage).toHaveBeenCalledTimes(1);
+  expect(finish).toHaveBeenNthCalledWith(2, data);
+  queue.close();
+  expect(next.terminate).toHaveBeenCalledTimes(1);
 });
