@@ -77,3 +77,41 @@ describe('the work zero note', () => {
   });
 });
 
+it('orders home, placement, general, tool and skipped-line notes with their actions', async () => {
+  const { previewNotes } = await import('../src/preview/previewNotes.ts');
+  const { UNTRUSTED_NOTE, STOCK_OFF_FIXTURE, Z_NOTE_START } = await import('../src/preview/livePlacement.ts');
+  expect(previewNotes(null)).toEqual([]);
+  const tool = { name: null, shape: null, number: null, note: 'Choose a tool.', missing: null };
+  expect(previewNotes({ scene: null, tool })[0]?.title).toBe('The first tool is a placeholder.');
+  const notes = previewNotes({
+    scene: { notes: [UNTRUSTED_NOTE, Z_NOTE_START + '1', STOCK_OFF_FIXTURE, 'Check: first. Next.'] },
+    tool: { ...tool, missing: 7 },
+    carve: { status: { value: { below: null } }, uncarved: ['First cut', 'Last cut'] },
+  } as never);
+  expect(notes).toMatchObject([
+    { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'home' } },
+    { title: STOCK_OFF_FIXTURE, link: { step: 'place' } },
+    { title: 'Check.', body: 'First. Next.' },
+    { title: 'T7 isn’t in your tool table.', link: { view: 'tools' } },
+    { id: 'carve/0', body: 'First cut' },
+    { id: 'carve/1', body: 'Last cut' },
+  ]);
+});
+
+it('preserves a timestamp for implicit defaults and refreshes it for each changed note field', () => {
+  const note = { id: 'tip', topic: 'Tools', title: 'Tool', body: 'Review' };
+  const link = { kind: 'step', step: 'machine', label: 'First' } as const;
+  try {
+    for (const change of [{ title: 'New' }, { body: '' }, { topic: 'Board' }, { link }, { links: [link] }, { tone: 'warn' }, { safety: 'Read first' }, { detail: 'More' }] as const) {
+      resetNotes();
+      publishNotes('test', [note], () => 1);
+      publishNotes('test', [{ ...note, links: [], tone: 'info' }], () => 2);
+      expect(visibleNotes()[0]?.at).toBe(1);
+      publishNotes('test', [{ ...note, ...change }], () => 3);
+      expect(visibleNotes()[0]?.at).toBe(3);
+    }
+  } finally {
+    resetNotes();
+  }
+});
+

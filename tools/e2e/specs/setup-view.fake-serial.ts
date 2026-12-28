@@ -1,4 +1,5 @@
 /** Setup edits use the same draft across machine, stock and workholding. */
+import { pageSize } from './layoutEvidence.ts';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 
@@ -12,8 +13,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.locator(`[data-job-step="${step}"]`).click();
       const panel = page.locator(`[data-job-panel="${step}"]`);
       await expect(panel).toBeVisible();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight);
-      expect(overflow).toBe(false);
+      const dimensions = await pageSize(page);
+      expect(dimensions.scrollWidth > dimensions.innerWidth || dimensions.scrollHeight > dimensions.innerHeight, JSON.stringify(dimensions)).toBe(false);
       const dir = process.env['RUN_VIEW_SHOTS'];
       if (dir) {
         await page.evaluate(() => document.fonts.ready);

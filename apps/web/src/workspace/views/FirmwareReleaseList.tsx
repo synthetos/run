@@ -7,7 +7,7 @@ import { h, type ComponentChild } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
 import type { FirmwareHubView } from '../model.ts';
-import { Pager, pageOf, usePageSize } from '../paging.tsx';
+import { Pager, pageOf, usePageSize, useStackedRows } from '../paging.tsx';
 import { releaseTitle } from '../../firmware/releaseTitle.ts';
 export const DOWNGRADE_NOTE = 'An older build starts with every setting at its default. Run backs your settings up first and puts them back afterwards; check them before you cut.';
 const fbText = (fb: number): string => fb.toFixed(2);
@@ -78,17 +78,20 @@ function ReleaseRow(props: Props & { readonly r: FirmwareRelease }): ComponentCh
     ...(focusRelease === r.file ? { class: 'release-focus', 'data-release-focus': '' } : {}),
   }, h(Version, row), h(Notes, row), h(RowActions, row));
 }
+
 /** The releases, one page at a time; the page holding a release asked for (the update offer) comes first. */
 function Rows(props: Props & { readonly releases: readonly FirmwareRelease[] }): ComponentChild {
   const box = useRef<HTMLDivElement | null>(null);
-  const size = usePageSize(box, props.advanced ? ROW_PX.advanced : ROW_PX.simple);
+  const measured = usePageSize(box, props.advanced ? ROW_PX.advanced : ROW_PX.simple);
+  const stacked = useStackedRows();
+  const size = stacked ? 1 : measured;
   const [page, setPage] = useState(0);
   const focus = props.releases.findIndex((r) => r.file === props.focusRelease);
   const shown = pageOf(props.releases, focus >= 0 && Number.isFinite(size) ? Math.floor(focus / size) : page, size);
-  return [
-    h('div', { key: 'rows', class: 'releases-page', ref: box }, h('ul', { class: `releases${props.advanced ? ' adv' : ''}` }, shown.items.map((r) => h(ReleaseRow, { ...props, r, key: r.file })))),
-    h(Pager, { key: 'pager', name: 'releases', page: shown.page, pages: shown.pages, onPage: setPage }),
-  ];
+  const rows = h('div', { key: 'rows', class: 'releases-page', ref: box },
+    h('ul', { class: `releases${props.advanced ? ' adv' : ''}` }, shown.items.map((r) => h(ReleaseRow, { ...props, r, key: r.file }))));
+  const pager = h(Pager, { key: 'pager', name: 'releases', page: shown.page, pages: shown.pages, onPage: setPage });
+  return stacked ? [pager, rows] : [rows, pager];
 }
 export function FirmwareReleaseList(props: Props): ComponentChild {
   const { hub, shown } = props;

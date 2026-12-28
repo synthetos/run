@@ -12,7 +12,7 @@ import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
 import { confirmFor, unknownApplies, type Asking } from './homing.ts';
-import type { WorkspaceModel } from './model.ts';
+import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
 
@@ -26,12 +26,17 @@ export function askUnknownAgain(): void {
   laterFor.value = null;
 }
 
+function unknownSnapshot(view: LiveView | null) {
+  const s = view?.message?.snapshot ?? null;
+  return !unknownApplies(view) || s === null || s.classification?.dialectId === null ? null : s;
+}
+
 export function UnknownModal({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
   const [asking, setAsking] = useState<Asking>(null);
   const [note, setNote] = useState<string | null>(null);
   const view = model?.live.value ?? null;
-  const s = view?.message?.snapshot ?? null;
-  if (!unknownApplies(view) || s === null || s.classification?.dialectId === null) return null;
+  const s = unknownSnapshot(view);
+  if (s === null) return null;
   const send = model?.actions.value?.motion;
   const hv = homingView(view, settingsOf(view));
   const run = (command: Parameters<NonNullable<typeof send>>[0]): void => {

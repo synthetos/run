@@ -195,3 +195,25 @@ it.each([
   const machine = advisorMachine(profile, inputs).machine;
   expect(advisorRow(op, { ...cutting, [field]: value }, machine, stock, SEED_TOOLS, null, null).problem).toBe(problem);
 });
+
+it.each([
+  ['frame', 'HOBBY'], ['spindle', 'Vfd'], ['minRpm', '-1'], ['maxRpm', 'NaN'], ['powerKw', '0'],
+])('asks again for invalid %s', (key, value) => {
+  expect(machineQuestion(profile, { ...inputs, [key]: value })?.key).toBe(key);
+});
+
+it.each(['hobby', 'rigid'])('allows equal RPM limits and zero minimum on a %s machine', frame => {
+  const fields = { ...inputs, frame, spindle: 'pwm' };
+  expect(machineQuestion(profile, { ...fields, minRpm: '0' })).toBeNull();
+  expect(machineQuestion(profile, { ...fields, maxRpm: inputs.minRpm })).toBeNull();
+});
+
+it('asks about an empty dial before incomplete axis feeds', () => {
+  const fields = { ...inputs, spindle: 'dial-router', dial: ' ', xy: '', z: '' };
+  const x = { maxFeed: 10 };
+  const partial = { ...profile, axes: { x } };
+  expect(machineQuestion(partial, fields)?.key).toBe('dial');
+  const answered = { ...fields, dial: 'A=10000' };
+  expect(machineQuestion(partial, answered)?.key).toBe('xy');
+  expect(machineQuestion({ ...profile, axes: { x, y: x } }, answered)?.key).toBe('z');
+});

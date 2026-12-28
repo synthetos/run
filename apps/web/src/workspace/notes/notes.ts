@@ -63,7 +63,7 @@ export function publishNotes(source: string, notes: readonly Note[], now: () => 
 }
 
 function sameNote(a: ShownNote | undefined, b: Note): boolean {
-  return a !== undefined && a.id === b.id && a.title === b.title && a.body === b.body && a.topic === b.topic && JSON.stringify(a.link ?? null) === JSON.stringify(b.link ?? null) && JSON.stringify(a.links ?? []) === JSON.stringify(b.links ?? []) && (a.tone ?? 'info') === (b.tone ?? 'info') && a.safety === b.safety && a.detail === b.detail;
+  return a !== undefined && a.id === b.id && a.title === b.title && a.body === b.body && a.topic === b.topic && sameLinks(a, b) && (a.tone ?? 'info') === (b.tone ?? 'info') && a.safety === b.safety && a.detail === b.detail;
 }
 
 /** The key a note is dismissed by (per source and id). */
@@ -93,4 +93,9 @@ export function notesByNeed(notes: readonly ShownNote[] = visibleNotes()): reado
 export function resetNotes(): void {
   bySource.value = new Map();
   clock = 0;
+}
+
+function sameLinks(a: ShownNote, b: Note): boolean {
+  return JSON.stringify(a.link ?? null) === JSON.stringify(b.link ?? null)
+    && JSON.stringify(a.links ?? []) === JSON.stringify(b.links ?? []);
 }

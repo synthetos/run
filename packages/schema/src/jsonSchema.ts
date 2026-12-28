@@ -53,12 +53,16 @@ export function validateSchema(schema: Schema, value: unknown): SchemaError[] {
   return errors;
 }
 
-function check(schema: Schema, value: unknown, path: string, root: Schema, errors: SchemaError[]): void {
+function checkKeywords(schema: Schema, path: string): void {
   for (const keyword of Object.keys(schema)) {
     if (!ASSERTIONS.has(keyword) && !ANNOTATIONS.has(keyword)) {
       throw new Error(`jsonSchema: unsupported keyword "${keyword}" at schema path ${path || '/'}`);
     }
   }
+}
+
+function check(schema: Schema, value: unknown, path: string, root: Schema, errors: SchemaError[]): void {
+  checkKeywords(schema, path);
   const fail = (message: string) => errors.push({ path, message });
 
   if (schema['$ref'] !== undefined) check(resolveRef(schema['$ref'], root), value, path, root, errors);
@@ -77,18 +81,22 @@ function check(schema: Schema, value: unknown, path: string, root: Schema, error
 
   if (isObject(value)) checkObject(schema, value, path, root, errors);
   if (Array.isArray(value)) checkArray(schema, value, path, root, errors);
-  if (typeof value === 'number') {
-    if (typeof schema['minimum'] === 'number' && value < schema['minimum']) fail(`below minimum ${schema['minimum']}`);
-    if (typeof schema['exclusiveMinimum'] === 'number' && value <= schema['exclusiveMinimum']) fail(`not above ${schema['exclusiveMinimum']}`);
-    if (typeof schema['maximum'] === 'number' && value > schema['maximum']) fail(`above maximum ${schema['maximum']}`);
-  }
-  if (typeof value === 'string') {
-    const length = [...value].length;
-    if (typeof schema['minLength'] === 'number' && length < schema['minLength']) fail(`shorter than ${schema['minLength']}`);
-    if (typeof schema['maxLength'] === 'number' && length > schema['maxLength']) fail(`longer than ${schema['maxLength']}`);
-    if (typeof schema['pattern'] === 'string' && !new RegExp(schema['pattern'], 'u').test(value)) {
-      fail(`does not match ${schema['pattern']}`);
-    }
+  if (typeof value === 'number') checkNumber(schema, value, fail);
+  if (typeof value === 'string') checkString(schema, value, fail);
+}
+
+function checkNumber(schema: Schema, value: number, fail: (message: string) => void): void {
+  if (typeof schema['minimum'] === 'number' && value < schema['minimum']) fail(`below minimum ${schema['minimum']}`);
+  if (typeof schema['exclusiveMinimum'] === 'number' && value <= schema['exclusiveMinimum']) fail(`not above ${schema['exclusiveMinimum']}`);
+  if (typeof schema['maximum'] === 'number' && value > schema['maximum']) fail(`above maximum ${schema['maximum']}`);
+}
+
+function checkString(schema: Schema, value: string, fail: (message: string) => void): void {
+  const length = [...value].length;
+  if (typeof schema['minLength'] === 'number' && length < schema['minLength']) fail(`shorter than ${schema['minLength']}`);
+  if (typeof schema['maxLength'] === 'number' && length > schema['maxLength']) fail(`longer than ${schema['maxLength']}`);
+  if (typeof schema['pattern'] === 'string' && !new RegExp(schema['pattern'], 'u').test(value)) {
+    fail(`does not match ${schema['pattern']}`);
   }
 }
 

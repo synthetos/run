@@ -97,7 +97,7 @@ async function checkGithubSharing(dialog: Locator): Promise<void> {
   }));
   expect(rows).toHaveLength(2);
   expect(rows[0]!.bottom).toBeLessThanOrEqual(rows[1]!.top);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), JSON.stringify({ viewport: page.viewportSize() })).toBeLessThanOrEqual(844);
   for (const action of ['[data-action="report-back"]', '[data-action="report-copy"]', '[data-report="open"]'])
     await expect(dialog.locator(action)).toBeInViewport({ ratio: 1 });
   if (size) await page.setViewportSize(size);
@@ -118,7 +118,7 @@ test('a fault notice opens the report: triage, redacted preview, the G-code cons
   // The dialog covers the views only: the machine strip with Pause and Stop job stays uncovered.
   const strip = await page.locator('[data-region="machine-strip"]').boundingBox();
   const wrap = await page.locator('[data-region="report"]').boundingBox();
-  expect((wrap?.y ?? 0) >= (strip?.y ?? 0) + (strip?.height ?? 0) - 1).toBe(true);
+  expect((wrap?.y ?? 0) >= (strip?.y ?? 0) + (strip?.height ?? 0) - 1, JSON.stringify({ wrap, strip })).toBe(true);
   await dialog.locator('[data-report-kind="run"]').click();
   await dialog.locator('[data-action="report-next"]').click();
   await expect(dialog).toHaveAttribute('data-report-step', 'write');

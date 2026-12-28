@@ -128,6 +128,25 @@ describe('the headline and "What to fix" with the estimate', () => {
     expect(fixesFor(r, null, est(62, { short: 50 }))[0]?.kind).toBe('speed');
   });
 
+  it.each([[40, 'Often'], [50, 'Mostly']] as const)('includes the %i percent boundary', (percent, word) => {
+    const report = preview('G21 G90\nG1 X100 F600\nM30\n').analysis;
+    const fix = speedFix(est(percent, { short: 20, junction: 20 }), report, null);
+    expect(fix?.title).toBe(`${word} speeding up and slowing down (${percent}%)`);
+    expect(fix).toMatchObject({ meaning: ['Moves are too short to reach feed.'], fromSent: 0, lineSent: 0, line: 0, toSent: 0, linked: false, weight: percent });
+  });
+
+  it('keeps the first largest section and only links a short-move cause', () => {
+    const report = preview('G21 G90\nG1 X100 F600\nM30\n').analysis;
+    const region = (start: number, lines: number) => ({
+      id: String(start), kind: 'dense' as const, fromLine: start + 1, toLine: start + lines,
+      fromSent: start, toSent: start + lines - 1, lines, seconds: 1, linesPerSecond: lines, meanMoveMm: 1, feed: 600,
+    });
+    const regions = [region(2, 3), region(10, 6), region(20, 6)];
+    const dense = { ...report, density: { ...report.density, regions } };
+    expect(speedFix(est(60, { short: 60 }), dense, null)).toMatchObject({ linked: true, line: 11, lineSent: 10, fromSent: 10, toSent: 15 });
+    expect(speedFix(est(60, { junction: 60 }), dense, null)?.linked).toBe(false);
+  });
+
   it('links the short-move finding to the densest section', () => {
     const lines = ['G21 G90 G17', 'G0 X0 Y0', 'G1 Z-1 F600'];
     for (let i = 0; i < 1000; i++) lines.push(`G1 X${(i % 2) * 0.1} Y${(i * 0.05).toFixed(2)} F3000`);

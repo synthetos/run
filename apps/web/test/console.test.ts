@@ -227,3 +227,50 @@ describe('the console read: one allowlisted GET, the answer from the next snapsh
 it('preserves a zero setting as a blocked write rather than turning it into a read', () => {
   expect(t(' $XVM = 0 ')).toEqual({ kind: 'write', wire: '{"xvm":0}', reason: WRITES_LATER });
 });
+
+it.each([
+  ['{"XVM":true}', '{"xvm":1}'],
+  ['{"XVM":false}', '{"xvm":0}'],
+  ['{"GC":"G0"}', '{"gc":"G0"}'],
+  ['$ X VM = "Mi X"', '{"xvm":"Mi X"}'],
+  ['xvm = -2E+2', '{"xvm":-200}'],
+])('keeps the write preview for %s', (input, wire) => {
+  expect(t(input)).toEqual({ kind: 'write', wire, reason: WRITES_LATER });
+});
+
+it.each(['$XVM = ', 'x vm='])('treats an empty assignment as a read for %s', input => {
+  expect(t(input)).toEqual({ kind: 'read', token: 'xvm', wire: '{"xvm":null}' });
+});
+
+it.each([
+  ['{"gc":"?"}', 'That G-code line could not be read.'],
+  ['{"bad-key":1}', '"bad-key" is not a setting name.'],
+  ['{"xvm":[]}', 'Group writes and nested values are not accepted here.'],
+  ['$bad-key', '"$bad-key" is not a setting name. Setting names are letters and digits, such as $xvm or $1ma.'],
+])('explains the refusal for %s', (input, reason) => {
+  expect(t(input)).toEqual({ kind: 'refused', reason });
+});
+
+it('streaming hides JSON motion wire but retains plain motion wire', () => {
+  const streaming = { ...ctx, jobStreaming: true };
+  expect(t('{"gc":"G1 X2"}', streaming)).toEqual({ kind: 'refused', reason: JOB_STREAMING });
+  expect(t('G1 X2', streaming)).toEqual({ kind: 'refused', reason: JOB_STREAMING, wire: '{"gc":"G1X2"}' });
+});
+
+it('accepts exactly 254 characters and refuses a longer valid setting assignment', () => {
+  const full = '$xvm=' + 'a'.repeat(249);
+  expect(t(full).kind).toBe('write');
+  expect(t(full + 'a')).toEqual({ kind: 'refused', reason: 'That line is longer than 254 characters, the board’s line limit.' });
+});
+
+it('names absent, boolean, fractional and structured values without losing unknown codes', () => {
+  const words = (key: string, value: unknown) => replyRows(key, value, null)[0]?.value;
+  expect(words('stat', 9999)).toBe('9999');
+  expect(words('posx', 1.23456)).toBe('1.2346');
+  expect(words('posx', 0)).toBe('0');
+  expect(words('unknown', null)).toBe('no value');
+  expect(words('unknown', undefined)).toBe('no value');
+  expect(words('unknown', false)).toBe('no');
+  expect(words('unknown', true)).toBe('yes');
+  expect(words('unknown', [1, 2])).toBe('[1,2]');
+});

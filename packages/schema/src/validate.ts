@@ -128,40 +128,61 @@ function checkCrossKey(schema: SettingsSchema, valid: ReadonlyMap<string, number
     return isFiniteNumber(fromBase) ? fromBase : undefined;
   };
 
-  for (const a of TRAVEL_AXES) {
-    const tn = `${a}tn`;
-    const tm = `${a}tm`;
-    if (!valid.has(tn) && !valid.has(tm)) continue;
-    const lo = known(tn);
-    const hi = known(tm);
-    if (lo === undefined || hi === undefined) {
-      const missing = lo === undefined ? tn : tm;
-      issues.push(issue(missing, 'crossFieldUnknown', `${a.toUpperCase()} travel cannot be checked: "${missing}" is neither in the draft nor read from the board`));
-    } else {
-      const A = a.toUpperCase();
-      const sem = travelSemanticsFor(schema.dialectId);
-      const changed = [tn, tm].filter((k) => valid.has(k));
-      if (sem === undefined) {
-        for (const key of changed) issues.push(issue(key, 'travelSemanticsUnknown', `${A} travel cannot be checked: the soft-limit rules of ${schema.dialectId} are not transcribed`));
-        continue;
-      }
-      const problem = travelWriteProblem(sem, lo, hi);
-      if (problem === null) continue;
-      if (problem.kind === 'endDisabled') {
-        issues.push(issue(tn, 'travelEndDisabled', `${A} travel minimum (${lo}) is at or below ${sem.disableAtOrBelow}: the firmware does not test that end, so soft limits would not hold it`));
-        continue;
-      }
-      for (const key of changed) {
-        if (problem.kind === 'order') issues.push(issue(key, 'travelOrder', `${A} travel minimum (${lo}) must be less than travel maximum (${hi})`));
-        else if (problem.kind === 'firmwareEqual') {
-          issues.push(issue(key, 'travelFirmwareEqual', `${A} travel ${lo}..${hi} is one value to the firmware (float32 ends within ${sem.epsilon}): it would skip soft limits on ${A} entirely`));
-        } else {
-          issues.push(issue(key, 'travelTooNarrow', `${A} travel ${lo}..${hi} must span at least ${sem.minSpan}, so the read-back can confirm the firmware sees a range`));
-        }
+  for (const a of TRAVEL_AXES) issues.push(...axisTravelIssues(a, schema, valid, known));
+  issues.push(...switchIssues(schema, valid, known));
+
+  if (ctx.declaredSwitchType !== undefined && schema.settings.get('st')?.overlay !== undefined) {
+    const st = known('st');
+    const expected = ctx.declaredSwitchType === 'NC' ? 1 : 0;
+    if (st !== undefined && st !== expected) {
+      issues.push(
+        issue('st', 'switchTypeMismatch', `the machine declares ${ctx.declaredSwitchType} switches, so the switch type must be ${expected} (${ctx.declaredSwitchType === 'NC' ? 'normally closed' : 'normally open'})`),
+      );
+    }
+  }
+  return issues;
+}
+
+type KnownValue = (key: string) => number | undefined;
+
+function axisTravelIssues(a: string, schema: SettingsSchema, valid: ReadonlyMap<string, number>, known: KnownValue): Issue[] {
+  const issues: Issue[] = [];
+  const tn = `${a}tn`;
+  const tm = `${a}tm`;
+  if (!valid.has(tn) && !valid.has(tm)) return issues;
+  const lo = known(tn);
+  const hi = known(tm);
+  if (lo === undefined || hi === undefined) {
+    const missing = lo === undefined ? tn : tm;
+    issues.push(issue(missing, 'crossFieldUnknown', `${a.toUpperCase()} travel cannot be checked: "${missing}" is neither in the draft nor read from the board`));
+  } else {
+    const A = a.toUpperCase();
+    const sem = travelSemanticsFor(schema.dialectId);
+    const changed = [tn, tm].filter((k) => valid.has(k));
+    if (sem === undefined) {
+      for (const key of changed) issues.push(issue(key, 'travelSemanticsUnknown', `${A} travel cannot be checked: the soft-limit rules of ${schema.dialectId} are not transcribed`));
+      return issues;
+    }
+    const problem = travelWriteProblem(sem, lo, hi);
+    if (problem === null) return issues;
+    if (problem.kind === 'endDisabled') {
+      issues.push(issue(tn, 'travelEndDisabled', `${A} travel minimum (${lo}) is at or below ${sem.disableAtOrBelow}: the firmware does not test that end, so soft limits would not hold it`));
+      return issues;
+    }
+    for (const key of changed) {
+      if (problem.kind === 'order') issues.push(issue(key, 'travelOrder', `${A} travel minimum (${lo}) must be less than travel maximum (${hi})`));
+      else if (problem.kind === 'firmwareEqual') {
+        issues.push(issue(key, 'travelFirmwareEqual', `${A} travel ${lo}..${hi} is one value to the firmware (float32 ends within ${sem.epsilon}): it would skip soft limits on ${A} entirely`));
+      } else {
+        issues.push(issue(key, 'travelTooNarrow', `${A} travel ${lo}..${hi} must span at least ${sem.minSpan}, so the read-back can confirm the firmware sees a range`));
       }
     }
   }
+  return issues;
+}
 
+function switchIssues(schema: SettingsSchema, valid: ReadonlyMap<string, number>, known: KnownValue): Issue[] {
+  const issues: Issue[] = [];
   const switchesInSchema = SWITCH_KEYS.every((k) => schema.settings.get(k)?.overlay !== undefined);
   if (switchesInSchema && SWITCH_KEYS.some((k) => valid.has(k))) {
     const modes = new Map<string, number>();
@@ -186,16 +207,6 @@ function checkCrossKey(schema: SettingsSchema, valid: ReadonlyMap<string, number
       for (const k of ['asn', 'asx']) {
         if (modes.get(k) === SW_MODE_PROBE) issues.push(issue(k, 'probeOnRotary', `the probe input cannot be on the A axis (EN switch.c:303-306, status 254)`));
       }
-    }
-  }
-
-  if (ctx.declaredSwitchType !== undefined && schema.settings.get('st')?.overlay !== undefined) {
-    const st = known('st');
-    const expected = ctx.declaredSwitchType === 'NC' ? 1 : 0;
-    if (st !== undefined && st !== expected) {
-      issues.push(
-        issue('st', 'switchTypeMismatch', `the machine declares ${ctx.declaredSwitchType} switches, so the switch type must be ${expected} (${ctx.declaredSwitchType === 'NC' ? 'normally closed' : 'normally open'})`),
-      );
     }
   }
   return issues;

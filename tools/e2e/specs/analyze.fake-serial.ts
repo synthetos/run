@@ -6,6 +6,7 @@
  * Visiting Analyze writes nothing to the board. With ANALYZE_SHOTS set to a directory, Analyze is captured in Simple
  * and Advanced, light and dark, at 1280x720 and 390x844.
  */
+import { expectFullView } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
@@ -46,8 +47,8 @@ async function analyze(page: Page): Promise<ReturnType<Page['locator']>> {
 
 async function contained(page: Page): Promise<void> {
   const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, ih: innerHeight, iw: innerWidth }));
-  expect(size.h).toBeLessThanOrEqual(size.ih);
-  expect(size.w).toBeLessThanOrEqual(size.iw);
+  expect(size.h, JSON.stringify({ size })).toBeLessThanOrEqual(size.ih);
+  expect(size.w, JSON.stringify({ size })).toBeLessThanOrEqual(size.iw);
 }
 
 async function shots(page: Page): Promise<void> {
@@ -321,7 +322,7 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
   await view.getByRole('button', { name: 'Show in G-code' }).first().click();
   const jobView = page.locator('[data-screen="job"]');
   await expect(jobView).toBeVisible();
-  await expect(jobView.locator('[data-line="96"]')).toBeInViewport({ ratio: 1 });
+  await expectFullView(jobView.locator('[data-line="96"]'));
   await expect(jobView.locator('[data-gcode="finding-detail"]')).toContainText('Fix: remove the extra M2/M30');
   const explanation = jobView.getByRole('region', { name: 'Finding for line 96', exact: true });
   await jobView.locator('[data-gcode="follow"]').focus();
@@ -339,14 +340,14 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
   await expect(jobView.locator('[data-note="blocked-file"]')).toContainText('This file has 1 line that stops it from running (line 96).');
   await page.screenshot({ path: testInfo.outputPath('blocked-notes.png') });
   await jobView.locator('[data-note="blocked-file"]').getByRole('button', { name: 'Show it' }).click();
-  await expect(jobView.locator('[data-line="96"]')).toBeInViewport({ ratio: 1 });
+  await expectFullView(jobView.locator('[data-line="96"]'));
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(t => { document.documentElement.dataset['theme'] = t; }, theme);
     const notice = jobView.locator('[data-notice^="tool-note/"]');
     await expect(notice).toBeVisible();
     const close = await notice.locator('button.dismiss').boundingBox();
     const body = await notice.locator('.dismissable-body').boundingBox();
-    expect(close!.y).toBeLessThan(body!.y + 10);
+    expect(close!.y, JSON.stringify({ close, body })).toBeLessThan(body!.y + 10);
     expect(close!.x).toBeGreaterThan(body!.x + body!.width - 30);
     await page.screenshot({ path: testInfo.outputPath(`blocked-line-note-${theme}.png`) });
     await analyze(page);

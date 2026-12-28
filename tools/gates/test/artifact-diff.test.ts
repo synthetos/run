@@ -123,3 +123,19 @@ describe('renderHashList', () => {
     expect(renderHashList(changed.production, changed.test)).toMatch(/^DIFFERS +\w{16} \w{16} index\.html$/m);
   });
 });
+
+it('lists missing files before changed content, seam errors and leaked markers', () => {
+  const prod = [file('p.txt', 'p'), file('both.txt', 'prod'), file('last.txt', TESTKIT_MARKER)];
+  const test = [file('t.txt', 't'), file('both.txt', 'fake'), file('last.txt', TESTKIT_MARKER)];
+  const { findings } = compareArtifacts(prod, test);
+  expect(findings).toEqual([
+    { rule: 'file-set', file: 'p.txt', message: 'p.txt is in the production artifact but not in the test artifact' },
+    { rule: 'file-set', file: 't.txt', message: 't.txt is in the test artifact but not in the production artifact' },
+    {
+      rule: 'unexpected-difference', file: 'both.txt',
+      message: `both.txt differs (production both.txt, test both.txt); only ${SEAM_CHUNK} may differ`,
+    },
+    { rule: 'seam-missing', file: SEAM_CHUNK, message: `${SEAM_CHUNK} must exist in both artifacts (apps/web/build/fakeSerial.ts)` },
+    { rule: 'production-testkit', file: 'last.txt', message: 'the production artifact contains the test kit marker in last.txt' },
+  ]);
+});

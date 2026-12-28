@@ -40,6 +40,7 @@ describe('axisCards', () => {
   it('summaries come from the data', () => {
     expect(cardOf('a')?.summary).toContain('Rotary, radius mode');
     expect(cardOf('x')?.summary).toBe('X axis · Standard · 0 to 150 mm · 800 mm/min · homes towards min');
+    expect(cardOf('a')?.summary).toContain('no travel limit');
     expect(cardOf('a')?.rotary).toBe(true);
     expect(cardOf('a')?.motor).toBe(4);
   });
@@ -54,7 +55,7 @@ describe('axisCards', () => {
 
   it('a mode other than Standard gets one line in words from the data', () => {
     expect(cardOf('x')?.modeLine).toBeNull();
-    expect(axisCards(d450, { ...s, yam: 0 }, ['x', 'y'], EN).cards.find((c) => c.axis === 'y')?.modeLine).toBe('Mode Off: the board ignores moves on this axis.');
+    expect(axisCards(d450, { ...s, yam: 0 }, ['x', 'y'], EN).cards.find((c) => c.axis === 'y')?.modeLine).toBe('Off: the board ignores moves on this axis.');
   });
 });
 

@@ -180,3 +180,15 @@ describe('probeStrings: word for word from SAFETY.md', () => {
     expect(mm(1 / 3)).toBe('0.333');
   });
 });
+
+it('distinguishes loss before and after touching the plate, and spells out zero travel', () => {
+  expect(outcomeCopy({ kind: 'lost', during: 'probe' }, 'G54')).toMatchObject({
+    headline: 'The connection dropped during the probe.', ok: false, action: 'none',
+  });
+  expect(outcomeCopy({ kind: 'lost', during: 'zero' }, 'G54')).toMatchObject({
+    headline: 'The connection dropped while setting Z.', ok: false, action: 'none',
+  });
+  const noContact = outcomeCopy({ ...OUTCOMES[1], travelMm: 0 } as ProbeOutcome, 'G54');
+  expect(noContact.body).toMatch(/^Z went down 0 mm and/);
+  expect(noContact.action).toBe('clear');
+});

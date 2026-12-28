@@ -49,7 +49,7 @@ async function expectOneLine(page: Page): Promise<void> {
     const toggle = row.querySelector('[data-machine-control="coolant"]');
     return { toggle: mid(toggle), help: mid(row.querySelector('.help-trigger')), width: (toggle as Element).getBoundingClientRect().width };
   });
-  expect(Math.abs(g.toggle - g.help)).toBeLessThanOrEqual(3);
+  expect(Math.abs(g.toggle - g.help), JSON.stringify({ g })).toBeLessThanOrEqual(3);
   expect(g.width).toBeLessThanOrEqual(110);
 }
 

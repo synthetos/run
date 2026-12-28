@@ -6,6 +6,7 @@
  * after it the step re-checks the board and offers Next. RUN_SCREENSHOTS=1 writes the pictures to
  * docs/design/screenshots/wizard-firmware/.
  */
+import { withBounds } from './layoutEvidence.ts';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
@@ -51,27 +52,27 @@ async function scrolls(page: Page): Promise<{ page: boolean; body: boolean }> {
 function scrollingBoxes(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
-    if (document.documentElement.scrollHeight > window.innerHeight + 1) out.push('page');
+    if (document.documentElement.scrollHeight > window.innerHeight + 1) out.push(`page ${document.documentElement.scrollHeight} vs ${window.innerHeight}`);
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const o = getComputedStyle(el).overflowY;
-      if ((o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight + 1 && el.getClientRects().length > 0) out.push(`${el.tagName.toLowerCase()}.${el.className}`);
+      if ((o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight + 1 && el.getClientRects().length > 0) out.push(`${el.tagName.toLowerCase()}.${el.className} ${el.scrollHeight} vs ${el.clientHeight}`);
     }
     return out;
   });
 }
 
 /** True when the element's box lies wholly inside the viewport and inside every clipping ancestor. */
-function wholeInView(page: Page, selector: string): Promise<boolean> {
+function wholeInView(page: Page, selector: string) {
   return page.locator(selector).first().evaluate((el) => {
     const r = el.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight) return false;
+    if (r.top < 0 || r.bottom > window.innerHeight) return { fits: false, rect: r.toJSON(), innerHeight };
     for (let p = el.parentElement; p !== null; p = p.parentElement) {
       const o = getComputedStyle(p).overflowY;
       if (o === 'visible') continue;
       const c = p.getBoundingClientRect();
-      if (r.top < c.top - 1 || r.bottom > c.bottom + 1) return false;
+      if (r.top < c.top - 1 || r.bottom > c.bottom + 1) return { fits: false, rect: r.toJSON(), clip: c.toJSON() };
     }
-    return true;
+    return { fits: true };
   });
 }
 
@@ -83,7 +84,7 @@ async function updateFromTheStep(page: Page, theme: 'light' | 'dark'): Promise<v
   // Once the board is read and at rest the offer is up: no held line, just Update firmware.
   await expect(frame.locator('[data-firmware-step="held"]')).toHaveCount(0, { timeout: 20_000 });
   await expect(frame.locator('[data-region="firmware-releases"], [data-action="update-release"]')).toHaveCount(0);
-  await expect.poll(() => scrolls(page)).toEqual({ page: false, body: false });
+  await expect.poll(() => scrolls(page)).toEqual({ page: false, body: false }).catch(withBounds(page.locator('html'), page.locator('.wizard-body')));
   await shotIn(page, SHOT_DIR, `step-${theme}-1280`);
   await frame.locator('[data-action="wizard-update"]').click();
   await expect(page.locator('[data-wizard-step]')).toHaveCount(0);
@@ -96,7 +97,8 @@ async function updateFromTheStep(page: Page, theme: 'light' | 'dark'): Promise<v
   // Owner 169: Back to setup is a quiet action at the right end of the sub-tab row, level with the tabs.
   const back = page.locator('#board-pane-firmware .subtabs-bar [data-action="back-to-setup"]');
   await expect(back).toBeVisible();
-  expect(await backBesideTabs(page)).toBe(true);
+  const position = await backBesideTabs(page);
+  expect(position.fits, JSON.stringify(position)).toBe(true);
   // Owner 169: Update firmware starts the release's flow; C6 opens without a second press on the row.
   const confirm = page.locator('[data-region="flash-confirm"]');
   await expect(confirm.locator('[data-safety="W11"]')).toBeVisible({ timeout: 20_000 });
@@ -105,7 +107,7 @@ async function updateFromTheStep(page: Page, theme: 'light' | 'dark'): Promise<v
   const release = page.locator(RELEASE);
   await expect(release).toHaveAttribute('data-release-focus', '', { timeout: 20_000 });
   await expect(release.locator('[data-action="update-release"]')).toBeEnabled({ timeout: 20_000 });
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(false);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(false).catch(withBounds(page.locator('html')));
   await shotIn(page, SHOT_DIR, `firmware-page-${theme}-1280`);
   await release.locator('[data-action="update-release"]').click();
   // The row's button answers in view with the C6 confirm too.
@@ -116,7 +118,8 @@ async function updateFromTheStep(page: Page, theme: 'light' | 'dark'): Promise<v
   // C6 fits at 1280 × 800: nothing scrolls, and every warning, every box, Cancel and Update now are in view at once.
   expect(await scrollingBoxes(page)).toEqual([]);
   for (const part of ['[data-safety="W11"]', '[data-safety="W28"]', 'li:last-child', '[data-safety="C6"]', '[data-action="cancel-flash"]', '[data-action="confirm-flash"]']) {
-    expect(await wholeInView(page, `[data-region="flash-confirm"] ${part}`), part).toBe(true);
+    const bounds = await wholeInView(page, `[data-region="flash-confirm"] ${part}`);
+    expect(bounds.fits, `${part} ${JSON.stringify(bounds)}`).toBe(true);
   }
   await shotIn(page, SHOT_DIR, `confirm-${theme}-1280`);
   await expect(confirm.locator('[data-action="confirm-flash"]')).toBeDisabled();
@@ -134,14 +137,14 @@ async function updateFromTheStep(page: Page, theme: 'light' | 'dark'): Promise<v
 }
 
 /** Back to setup sits at the right end of the Firmware sub-tab row, vertically level with the tabs. */
-function backBesideTabs(page: Page): Promise<boolean> {
+function backBesideTabs(page: Page) {
   return page.evaluate(() => {
     const bar = document.querySelector('#board-pane-firmware .subtabs-bar')?.getBoundingClientRect();
     const tab = document.querySelector('#board-pane-firmware [data-subtab="update"]')?.getBoundingClientRect();
     const back = document.querySelector('#board-pane-firmware [data-action="back-to-setup"]')?.getBoundingClientRect();
-    if (bar === undefined || tab === undefined || back === undefined) return false;
+    if (bar === undefined || tab === undefined || back === undefined) return { fits: false };
     const level = Math.abs((tab.top + tab.bottom) / 2 - (back.top + back.bottom) / 2) <= 2;
-    return level && back.right >= bar.right - 2 && back.left > tab.right;
+    return { fits: level && back.right >= bar.right - 2 && back.left > tab.right, bar: bar.toJSON(), tab: tab.toJSON(), back: back.toJSON() };
   });
 }
 

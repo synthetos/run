@@ -133,6 +133,17 @@ function toolMismatchItem(m: { readonly number: number; readonly summary: string
   return { id: 'tool', label: 'Tools', mark: 'needs', summary: m.summary, actions: [{ id: 'edit-tool', label: `Edit T${m.number}` }, { id: 'use-file-tool', label: 'Use the file’s tool' }], note: `tool-mismatch/${m.number}` };
 }
 
+function feedsItem(feeds: string): ReadyItem {
+  return { id: 'feeds', label: 'Feeds', mark: /within range/.test(feeds) ? 'done' : 'needs', summary: /needs review/.test(feeds) ? 'Review.' : feeds.replace(/^Feeds: /, '').replace(/^./, (c) => c.toUpperCase()), actions: /within range/.test(feeds) ? [] : [{ id: 'analyze', label: 'Analyze' }] };
+}
+
+function toolItems(input: ReadyInput): ReadyItem[] {
+  if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
+  if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
+  const count = input.check.toolChanges;
+  return [{ id: 'tool', label: 'Tools', mark: 'done', summary: `${count} tool ${count === 1 ? 'change' : 'changes'}. Run stops for each.`, actions: [] }];
+}
+
 /** The list and what Start needs, from what the page knows now. */
 export function readyModel(input: ReadyInput): ReadyModel {
   const machine = machineItem(input);
@@ -148,8 +159,8 @@ export function readyModel(input: ReadyInput): ReadyModel {
     positionItem(input),
     travelItem(input),
     ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
-    { id: 'feeds', label: 'Feeds', mark: /within range/.test(input.feeds) ? 'done' : 'needs', summary: /needs review/.test(input.feeds) ? 'Review.' : input.feeds.replace(/^Feeds: /, '').replace(/^./, (c) => c.toUpperCase()), actions: /within range/.test(input.feeds) ? [] : [{ id: 'analyze', label: 'Analyze' }] },
-    ...(input.toolMismatch != null ? [toolMismatchItem(input.toolMismatch)] : input.check.state === 'done' && input.check.toolChanges > 0 ? [{ id: 'tool' as const, label: 'Tools', mark: 'done' as const, summary: `${input.check.toolChanges} tool ${input.check.toolChanges === 1 ? 'change' : 'changes'}. Run stops for each.`, actions: [] }] : []),
+    feedsItem(input.feeds),
+    ...toolItems(input),
     ...(spindle?.starts === true ? [{ id: 'spindle' as const, label: 'Spindle', mark: 'needs' as const, summary: `${spindle.speeds}, on by itself.`, actions: [] }] : []),
   ];
   const tick: TickPart[] = !fileReady || machine !== null
@@ -161,6 +172,9 @@ export function readyModel(input: ReadyInput): ReadyModel {
         'attended',
       ];
   const blocked = items.some((i) => i.mark === 'blocked' || i.mark === 'waiting');
-  const travelAsk = input.travel !== null && input.travel.kind !== 'fits' ? input.travel : null;
-  return { items, tick, blocked, travelAsk };
+  return { items, tick, blocked, travelAsk: travelQuestion(input.travel) };
+}
+
+function travelQuestion(travel: ReadyInput['travel']): TravelAsk | null {
+  return travel !== null && travel.kind !== 'fits' ? travel : null;
 }

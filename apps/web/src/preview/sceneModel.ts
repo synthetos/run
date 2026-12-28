@@ -95,13 +95,13 @@ export function jobScene(job: Job, colors: SceneColors, stockColor: readonly num
       const x = ox + hx;
       const y = oy + hy;
       // Holes under the stock are hidden, as the Setup view hid them.
-      if (x > foot.x0 && x < foot.x0 + foot.w && y > foot.y0 && y < foot.y0 + foot.d) continue;
+      if (underStock(x, y, foot)) continue;
       rings.push({ center: [x + t.x, y + t.y, fTop], radius: r, color: colors.fixture });
     }
   }
   // The stock: a block or sheet, a round, or the imported outline, on the fixture (or the bed).
   const sTop = fTop + st.thickness;
-  const stock: Rgba = stockColor === null ? colors.stock : [(stockColor[0] ?? 0) / 255, (stockColor[1] ?? 0) / 255, (stockColor[2] ?? 0) / 255, 1];
+  const stock = stockTint(stockColor, colors);
   const outline = job.setup.stockOutline;
   if (outline !== null && outline.outline.length >= 3) solids.push({ kind: 'prism', outline: outline.outline.map(([x, y]) => mx([foot.x0 + x, foot.y0 + y])), z0: fTop, z1: sTop, color: stock, tag: 'stock' });
   else if (st.shape === 'round') {
@@ -158,4 +158,12 @@ export function liveFrame(live: { readonly mpo: AxisValues; readonly pos: AxisVa
   const mm = m as number[];
   const pm = (p as number[]).map((v) => v * k);
   return { tool: [mm[0] as number, mm[1] as number, mm[2] as number], zero: [(mm[0] as number) - (pm[0] as number), (mm[1] as number) - (pm[1] as number), (mm[2] as number) - (pm[2] as number)] };
+}
+
+function underStock(x: number, y: number, foot: ReturnType<typeof stockFootprint>): boolean {
+  return x > foot.x0 && x < foot.x0 + foot.w && y > foot.y0 && y < foot.y0 + foot.d;
+}
+
+function stockTint(stockColor: readonly number[] | null, colors: SceneColors): Rgba {
+  return stockColor === null ? colors.stock : [(stockColor[0] ?? 0) / 255, (stockColor[1] ?? 0) / 255, (stockColor[2] ?? 0) / 255, 1];
 }

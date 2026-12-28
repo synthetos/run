@@ -44,6 +44,28 @@ describe('a read-only board with a pending change left from before (review findi
   });
 });
 
+describe('standing Homing warnings', () => {
+  const view = () => boardView({ settings: { ...SWITCHES, ysn: 0 } });
+  const warnings = (el: El) => all(el, byAttr('data-region', 'input-consequences')).map((line) => text(line));
+  const steady = 'Y has no homing switch. Home all skips Y.';
+
+  it('shows the existing warning without a badge when nothing is pending', () => {
+    const el = homing(view());
+    expect(warnings(el)).toEqual([steady]);
+    expect(text(one(el, byAttr('data-subtab', 'homing')))).toBe('Homing');
+  });
+
+  it('shows both warnings by axis but counts only the new one', () => {
+    setDraft('xsx', 0);
+    const el = homing(view());
+    const rows = all(el, byAttr('data-region', 'homing-row'));
+    expect(rows.map(warnings)).toEqual([
+      ['X max switch is no longer a limit. Only soft limits stop X at the far end.'], [steady], [], [],
+    ]);
+    expect(text(one(el, byAttr('data-subtab', 'homing')))).toBe('Homing1');
+  });
+});
+
 describe('InputsTab', () => {
   it('450: the switch contact and the probe contact are controls; one five-way choice per input', () => {
     const el = render();
@@ -92,9 +114,14 @@ describe('InputsTab', () => {
     expect(all(el, byAttr('data-action', 'toggle-edit'))).toEqual([]);
   });
 
-  it('a pending change shows its consequence under the homing summary', () => {
+  it('a pending change shows its consequence only beside the affected axis', () => {
     setDraft('xsx', 0);
-    expect(text(one(homing(), byAttr('data-region', 'input-consequences')))).toContain('X max switch is no longer a limit. Only soft limits stop X at the far end.');
+    const rows = all(homing(), byAttr('data-region', 'homing-row'));
+    expect(rows).toHaveLength(4);
+    const affected = rows.filter(row => all(row, byAttr('data-region', 'input-consequences')).length);
+    expect(affected).toHaveLength(1);
+    expect(one(affected[0]!, byAttr('data-axis-link')).props['data-axis-link']).toBe('x');
+    expect(text(affected[0]!)).toContain('X max switch is no longer a limit. Only soft limits stop X at the far end.');
     expect(one(render(), byAttr('data-setting-control', 'xsx')).props['data-pending']).toBe('true');
   });
 

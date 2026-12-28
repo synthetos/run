@@ -145,3 +145,22 @@ describe('H77: this browser\'s record of a board\'s line mode', () => {
     expect(pendingLineMode(lineModeRecord({ restore: 0, pending: false }))).toBeNull();
   });
 });
+
+it('adds only positive time since the last running snapshot', () => {
+  expect(jobUi(null).elapsedMs).toBeNull();
+  for (const [startedAt, endedAt, now, expected] of [[0, null, 150, 4050], [0, null, 90, 4000], [null, null, 150, 4000], [0, 90, 150, 4000]] as const) {
+    const live = view(snap({ job: job({ startedAt, endedAt }) }));
+    expect(jobUi({ ...live, receivedAt: 100, now }).elapsedMs).toBe(expected);
+  }
+  expect(jobUi(view(snap({ base: 'NOT_CONNECTED', job: job({}) })))).toMatchObject({ connected: false, job: null });
+});
+
+it('lists the causes of a feed move in bit order even before totals arrive', () => {
+  const window = { fi: 2, gaps: null, first: null, prev: null, last: null, short: true, unsupported: false };
+  const move = { k: 1, m: 35, p: 120, n: 3 };
+  expect(feedReport({ ...window, move })).toMatchObject({
+    move: { pct: 120, causes: 'an axis speed limit, a corner, a command boundary' },
+    short: true, unsupported: false, cuttingS: 0,
+  });
+  expect(feedReport({ ...window, move: { ...move, k: 2 } })?.move).toBeNull();
+});

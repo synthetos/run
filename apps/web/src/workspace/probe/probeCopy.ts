@@ -67,7 +67,7 @@ export function outcomeCopy(outcome: ProbeOutcome, system: string): OutcomeCopy 
     case 'noContact':
       return {
         headline: `No contact. ${UNCHANGED}`,
-        body: `${outcome.travelMm === null ? 'Z went down' : `Z went down ${mm(outcome.travelMm)} mm`} and the board reported no contact. Check the lead and clip, and look at the tool: if the lead came off it may have pressed into the plate or the work. Clear the alarm, then raise Z.`,
+        body: `${descent(outcome.travelMm)} and the board reported no contact. Check the lead and clip, and look at the tool: if the lead came off it may have pressed into the plate or the work. Clear the alarm, then raise Z.`,
         ok: false,
         action: 'clear',
       };
@@ -89,9 +89,7 @@ export function outcomeCopy(outcome: ProbeOutcome, system: string): OutcomeCopy 
     case 'paused':
       return { headline: `Pause ended the probe. ${UNCHANGED}`, body: 'A probe can’t be paused or resumed. Clear the alarm if the board shows one, then raise Z.', ok: false, action: 'clear' };
     case 'lost':
-      return outcome.during === 'probe'
-        ? { headline: 'The connection dropped during the probe.', body: 'Run can’t tell whether Z is still moving or where it stopped. Use your E-stop if anything is unsafe. Z zero wasn’t set. Reconnect and check the machine; Run treats the position as unverified.', ok: false, action: 'none' }
-        : { headline: 'The connection dropped while setting Z.', body: 'Run can’t tell whether Z zero changed. Check it after you reconnect, before you cut anything.', ok: false, action: 'none' };
+      return lostCopy(outcome);
     case 'noReport':
       return { headline: 'No answer from the board.', body: 'Z should have stopped by now, and Run has no result. Use your E-stop if it’s still moving. Z zero wasn’t set.', ok: false, action: 'none' };
     case 'zeroRefused':
@@ -101,6 +99,16 @@ export function outcomeCopy(outcome: ProbeOutcome, system: string): OutcomeCopy 
     case 'cancelled':
       return { headline: 'Probe cancelled. Nothing moved.', body: 'Take the plate and lead off the machine.', ok: true, action: 'none' };
   }
+}
+
+function descent(travel: number | null): string {
+  return travel === null ? 'Z went down' : `Z went down ${mm(travel)} mm`;
+}
+
+function lostCopy(outcome: Extract<ProbeOutcome, { kind: 'lost' }>): OutcomeCopy {
+  return outcome.during === 'probe'
+    ? { headline: 'The connection dropped during the probe.', body: 'Run can’t tell whether Z is still moving or where it stopped. Use your E-stop if anything is unsafe. Z zero wasn’t set. Reconnect and check the machine; Run treats the position as unverified.', ok: false, action: 'none' }
+    : { headline: 'The connection dropped while setting Z.', body: 'Run can’t tell whether Z zero changed. Check it after you reconnect, before you cut anything.', ok: false, action: 'none' };
 }
 
 /** The board's status for Advanced, or null when the outcome has none. */

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { lineSpans } from '../src/gcode-worker/lines.ts';
 import type { PreviewResult } from '../src/gcode-worker/pipeline.ts';
-import { transcriptExcerpt } from '../src/report/collect.ts';
+import { boardText, transcriptExcerpt } from '../src/report/collect.ts';
 import { gcodeFacts, reportItems, type ItemsInput } from '../src/report/items.ts';
 import { prepareFile, prepareReportWork, programInput } from '../src/report/preparation.ts';
 import { makeZip } from '../src/report/zip.ts';
@@ -79,4 +79,30 @@ it('redacts a known nonstandard board ID in the stored whole file and transcript
   const jsonl = JSON.stringify({ t: 0, dir: 'rx', hex });
   const tail = await prepareReportWork({ job: 'tail', jsonl, id });
   expect(tail).toMatchObject({ lines: 1, text: '+0.000 ← 0X0000-XXX' });
+});
+
+it('keeps board facts in order, distinguishing an unidentified board from no board', () => {
+  expect(boardText(null)).toBeNull();
+  expect(boardText({ identity: null, classification: null })).toBeNull();
+  expect(boardText({ identity: { id: '', fb: 0, hp: 0, hv: 0, fv: 0, fbs: 'build' }, classification: null })).toBe([
+    'board id: not reported',
+    'firmware build: fb 0.00; run has no pinned build for this dialect',
+    'firmware version (fv): 0',
+    'hardware platform (hp): 0',
+    'hardware version (hv): 0',
+    'build identity (fbs): build',
+    'dialect: not identified',
+    'approval: not classified',
+  ].join('\n'));
+});
+
+it('distinguishes full approval from a read-only classification with no identity', () => {
+  for (const mode of ['full', 'readOnly'] as const) {
+    const classification = { mode, reason: 'en-approved', dialectId: 'tinyg-en', detail: '', upgradeOffer: false } as const;
+    const result = boardText({ identity: null, classification });
+    expect(result?.split('\n').slice(-2)).toEqual([
+      'dialect: TinyG edge-next (tinyg-en)', `approval: ${mode === 'full' ? 'full' : 'read only'}, en-approved`,
+    ]);
+    expect(result).not.toContain('build identity');
+  }
 });

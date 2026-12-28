@@ -205,3 +205,12 @@ it('filters only the source pin and clears the destination after dispatching Con
   click();
   expect(calls).toEqual([{ type: 'connect', from: form.from, to: form.to }, { to: '' }]);
 });
+
+it('rejects missing pins and duplicates in either direction without editing the diagram', () => {
+  const state = keyboardBuild();
+  const { from, to } = state.diagram.wires[0] as Diagram['wires'][number];
+  for (const [left, right] of [['', to], [from, ''], [from, to], [to, from]] as const) {
+    const error = left && right ? 'Those pins are already connected.' : 'Choose both pins first.';
+    expect(reduce(state, { type: 'connect', from: left, to: right })).toEqual({ ...state, error });
+  }
+});

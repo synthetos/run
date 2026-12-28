@@ -43,18 +43,21 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
   const m = view?.message ?? null;
   if (view === null || m === null || !connected(view)) return 'Connect a board to change its settings.';
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
-  const s = m.snapshot;
+  const refusal = boardRefusal(m.snapshot);
+  if (refusal !== null) return refusal;
+  if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
+  if (Object.keys(view.readout.settings).length === 0) return 'Wait for the settings read to finish.';
+  return null;
+}
+
+function boardRefusal(s: NonNullable<LiveView['message']>['snapshot']): string | null {
   for (const o of ['LOST', 'FAULT', 'ORPHANED_MOTION', 'UNKNOWN', 'STALE'] as const) if (s.overlays.includes(o)) return OVERLAY_WORDS[o] as string;
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING') return 'Wait until the board is identified and read.';
   if (s.base === 'BLOCKED') return 'This board is not the machine you selected.';
   if (s.overlays.includes('READ_ONLY') || s.classification.mode !== 'full') return 'This board is read-only here: its firmware build is not approved for changes.';
   // Writes happen in millimetres only (SAFETY §4.6 step 5, H60); the session refuses them under G20 too.
   if (s.live.unit === 0) return INCHES_BLOCKED;
-  const busy = notIdle(s);
-  if (busy !== null) return busy;
-  if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
-  if (Object.keys(view.readout.settings).length === 0) return 'Wait for the settings read to finish.';
-  return null;
+  return notIdle(s);
 }
 
 /** Why the machine is not idle, or null when it is idle with nothing moving or held. */

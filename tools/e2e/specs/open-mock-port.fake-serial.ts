@@ -116,7 +116,23 @@ test('machine.worker runs the read-only session on the mock board: ESC/S/newline
 });
 
 test('a subscribed port receives the session snapshots, at most 20 per second', async ({ page }) => {
+  // The host keeps only the newest subscriber. data-ready means the page sent its
+  // request. Wait for delivery before worker.evaluate takes over the subscription.
+  await page.addInitScript(() => {
+    const Channel = window.MessageChannel;
+    window.MessageChannel = class extends Channel {
+      constructor() {
+        super();
+        this.port1.addEventListener('message', ({ data }) => {
+          if (data?.kind !== 'snapshot' || data.snapshot?.base !== 'NOT_CONNECTED') return;
+          window.MessageChannel = Channel;
+          performance.mark('initial-machine-snapshot');
+        }, { once: true });
+      }
+    };
+  });
   const worker = await machineWorker(page);
+  await page.waitForFunction(() => performance.getEntriesByName('initial-machine-snapshot').length > 0, undefined, { timeout: 5000 });
   const seen = await worker.evaluate(subscriptionSnapshots, PORT);
   expect(seen.bases[0]).toBe('NOT_CONNECTED');
   expect(seen.bases).toContain('IDENTIFYING');
@@ -184,6 +200,12 @@ function subscriptionSnapshots(port: typeof PORT) {
     };
     globalThis.dispatchEvent(new MessageEvent('message', { data: { v: 3, kind: 'subscribe' }, ports: [channel.port2] }));
     const open = new MessageChannel();
+    open.port1.onmessage = ({ data }) => {
+      if (!data.ok) {
+        clearTimeout(timer);
+        reject(new Error(`mock open refused: ${JSON.stringify(data)}`));
+      }
+    };
     globalThis.dispatchEvent(new MessageEvent('message', { data: { v: 3, kind: 'open', port }, ports: [open.port2] }));
   });
 }

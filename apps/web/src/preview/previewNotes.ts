@@ -43,6 +43,11 @@ export function previewNotes(key: SceneKeyProps | null): readonly Note[] {
   });
   const note = key.tool?.note ?? null;
   if (note !== null && note !== undefined) out.push({ id: 'tool-note', topic: 'Preview', title: key.tool?.missing == null ? 'The first tool is a placeholder.' : `T${String(key.tool.missing)} isn’t in your tool table.`, body: note, link: { kind: 'view', view: 'tools', label: 'Tools' } });
+  appendCarveNotes(key, out);
+  return out;
+}
+
+function appendCarveNotes(key: SceneKeyProps, out: Note[]): void {
   const carve = key.carve ?? null;
   const below = carve === null ? null : carve.status.value.below;
   if (below !== null && below !== undefined) {
@@ -51,5 +56,4 @@ export function previewNotes(key: SceneKeyProps | null): readonly Note[] {
     if (key.scene?.bedPlaceholder === true) out.push({ id: 'bed-height', topic: 'Preview', title: 'Bed height not set.', body: 'Set it in Machines to check for cuts into the bed.', link: { kind: 'view', view: 'machines', label: 'Machines → Bed' } });
   }
   (carve?.uncarved ?? []).forEach((text, i) => out.push({ id: `carve/${String(i)}`, topic: 'Preview', title: 'Lines not carved.', body: text, tone: 'warn' }));
-  return out;
 }

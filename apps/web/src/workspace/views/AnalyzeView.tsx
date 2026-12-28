@@ -15,6 +15,7 @@ import { jobStep } from '../jobWorkflow.ts';
 import { connected } from '../model.ts';
 import { DetailsCard } from './analyze/DetailsCard.tsx';
 import { FixList } from './analyze/FixList.tsx';
+import { missingPlannerSettings } from '../plannerInputs.ts';
 import { HeadlineStrip } from './analyze/HeadlineStrip.tsx';
 import { OperationsCard } from './analyze/OperationsCard.tsx';
 
@@ -46,7 +47,7 @@ export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => voi
         : h(
             'div',
             { class: 'analyze-page' },
-            h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null }),
+            h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null, missing: profile === null ? missingPlannerSettings(reading) : [] }),
             h(FixList, { blocks, report: view.report, cam, estimate, advanced }),
             h(OperationsCard, { blocks, rows: advisorRows.value, stock: advisorStock.value, problem: advisorOperations.value.problem, advanced }),
             advanced ? h(DetailsCard, { view }) : null,

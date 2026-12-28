@@ -115,10 +115,19 @@ export function controlBlock(view: LiveView | null, ctx: BlockContext): ControlB
     const readOnly = s.overlays.includes('READ_ONLY') && s.classification !== null ? [readOnlyWhy(s)] : [];
     return { kind: 'flag-off', title: 'Run doesn’t move machines on this site yet.', lines: [...readOnly, 'Positions and settings are read only.'], actions: [] };
   }
+  return connectionBlock(s) ?? boardBlock(s, view, ctx);
+}
+
+function connectionBlock(s: Snapshot): ControlBlock | null {
   const o = s.overlays;
   if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
   if (o.includes('FAULT')) return { kind: 'fault', title: 'Run stopped on a fault.', lines: ['Check the machine, then disconnect and connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };
+  return null;
+}
+
+function boardBlock(s: Snapshot, view: LiveView | null, ctx: BlockContext): ControlBlock | null {
+  const o = s.overlays;
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING' || s.base === 'OPENING' || s.base === 'PORT_REQUEST') return null;
   if (o.includes('READ_ONLY') || s.classification.mode !== 'full') return notApproved(s, view, ctx);
   if (o.includes('STALE')) return null;

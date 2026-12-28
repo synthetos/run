@@ -87,13 +87,10 @@ export function guessFileZero(box: CutBox, header = ''): FileZero {
   const x = sideOf(box.minX, box.maxX);
   const y = sideOf(box.minY, box.maxY);
   const corner = x.side === null || y.side === null ? null : (CORNER_OF[`${x.side}/${y.side}`] ?? null);
-  const zSpan = box.maxZ - box.minZ;
-  const zNear = Math.max(0.3, zSpan * 0.05);
-  // A plunge from above the stock counts as cutting, so the top end of the cut can sit above 0: only the depth decides.
-  const height: 'top' | 'bottom' | null = box.minZ < -zNear ? 'top' : box.maxZ > zNear ? 'bottom' : null;
+  const height = cutHeight(box);
   const hint = headerHints(header);
   const range = `(X ${n(box.minX)}…${n(box.maxX)}, Y ${n(box.minY)}…${n(box.maxY)})`;
-  const conflict = (hint.corner !== null && corner !== null && hint.corner !== corner) || (hint.height !== null && height !== null && hint.height !== height);
+  const conflict = disagrees(hint, corner, height);
   if (corner === null || conflict) {
     const why = conflict ? 'The file’s notes and its moves disagree.' : 'It is not at a corner or the centre.';
     return { corner: null, height, confidence: 'unclear', note: `Zero in this file is not clear ${range}. ${why} Keep your pick.` };
@@ -102,6 +99,21 @@ export function guessFileZero(box: CutBox, header = ''): FileZero {
   const agreed = hint.corner === corner || hint.height === height;
   const confidence: Confidence = loose && !agreed ? 'likely' : 'clear';
   const looks = confidence === 'clear' ? 'looks like' : 'may be';
-  const z = height === 'top' ? ', at the stock top' : height === 'bottom' ? ', at the stock bottom' : '';
+  const z = heightNote(height);
   return { corner, height, confidence, note: `Zero in this file ${looks} ${WORDS[corner]} of the part${z} ${range}.` };
+}
+
+function cutHeight(box: CutBox): FileZero['height'] {
+  const zSpan = box.maxZ - box.minZ;
+  const zNear = Math.max(0.3, zSpan * 0.05);
+  // A plunge from above the stock counts as cutting, so the top end of the cut can sit above 0: only the depth decides.
+  return box.minZ < -zNear ? 'top' : box.maxZ > zNear ? 'bottom' : null;
+}
+
+function disagrees(hint: ReturnType<typeof headerHints>, corner: StockCorner | null, height: FileZero['height']): boolean {
+  return (hint.corner !== null && corner !== null && hint.corner !== corner) || (hint.height !== null && height !== null && hint.height !== height);
+}
+
+function heightNote(height: FileZero['height']): string {
+  return height === 'top' ? ', at the stock top' : height === 'bottom' ? ', at the stock bottom' : '';
 }

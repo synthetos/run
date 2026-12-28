@@ -177,3 +177,29 @@ describe('OD-29, OD-40: serial=(self) only on a deployed Worker\'s own host with
     expect((await worker.fetch(at(STAGING, '/assetsx/a.js'), e)).headers.get('cache-control')).toBe('no-store');
   });
 });
+
+describe('route dispatch without a signed-in session', () => {
+  it.each([
+    ['/api/identity', [401, 405, 405], 'GET'],
+    ['/api/session', [200, 405, 405], 'GET'],
+    ['/api/health', [200, 200, 405], 'GET, HEAD'],
+    ['/api/catalog/tools', [200, 405, 405], 'GET'],
+    ['/api/other', [404, 404, 404], null],
+    ['/auth/login', [404, 404, 404], null],
+    ['/firmware', [302, 302, 302], null],
+    ['/firmware/', [302, 302, 302], null],
+    ['/assets/a%20b', [404, 404, 404], null],
+    ['/assets/a//b', [404, 404, 404], null],
+    ['/assets/a.js', [200, 200, 200], null],
+    ['/safety/', [200, 200, 200], null],
+  ] as const)('%s keeps its method policy and asset boundary', async (path, [get, head, write], allow) => {
+    for (const method of ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'PUT', 'OPTIONS']) {
+      const e = env();
+      const res = await route(req(path, method), e);
+      expect(res.status, method).toBe(method === 'GET' ? get : method === 'HEAD' ? head : write);
+      if (res.status === 405) expect(res.headers.get('allow')).toBe(allow);
+      if (res.status === 302) expect(res.headers.get('location')).toBe('/update/');
+      expect(e.ASSETS.seen).toEqual(path === '/safety/' || path === '/assets/a.js' ? [path] : []);
+    }
+  });
+});

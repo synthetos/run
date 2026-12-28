@@ -1,3 +1,4 @@
+import { expectFullView } from './layoutEvidence.ts';
 import type { Locator } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker } from './machineWorker.ts';
@@ -6,11 +7,11 @@ import { connect } from './wizardPage.ts';
 async function inside(element: Locator, parent: Locator) {
   const inner = (await element.boundingBox())!;
   const outer = (await parent.boundingBox())!;
-  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
-  expect(inner.y).toBeGreaterThanOrEqual(outer.y);
-  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
-  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
-  await expect(element).toBeInViewport({ ratio: 1 });
+  expect(inner.x, JSON.stringify({ inner, outer })).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.y, JSON.stringify({ inner, outer })).toBeGreaterThanOrEqual(outer.y);
+  expect(inner.x + inner.width, JSON.stringify({ inner, outer })).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(inner.y + inner.height, JSON.stringify({ inner, outer })).toBeLessThanOrEqual(outer.y + outer.height);
+  await expectFullView(element);
 }
 
 for (const [width, height] of [[1280, 720], [1280, 800], [390, 844]] as const) {
@@ -24,7 +25,7 @@ for (const [width, height] of [[1280, 720], [1280, 800], [390, 844]] as const) {
     const modal = page.locator('.tool-modal');
     const actions = modal.locator('.dialog-actions');
     const strip = (await page.locator('[data-region="machine-strip"]').boundingBox())!;
-    expect((await modal.boundingBox())!.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+    expect((await modal.boundingBox())!.y, JSON.stringify({ strip })).toBeGreaterThanOrEqual(strip.y + strip.height);
     for (const id of ['shape', 'details', 'buy', 'cutting']) {
       const tab = modal.locator('#tool-tab-' + id);
       await inside(tab, modal);
@@ -44,7 +45,7 @@ for (const [width, height] of [[1280, 720], [1280, 800], [390, 844]] as const) {
       await inside(actions, modal);
       await inside(actions.locator('[data-action="cancel-tool"]'), actions);
       await inside(actions.locator('[data-action="save-tool"]'), actions);
-      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight), JSON.stringify({ height, viewport: page.viewportSize() })).toBeLessThanOrEqual(height);
     }
   });
 }

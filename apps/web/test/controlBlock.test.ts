@@ -193,3 +193,29 @@ describe('the Position panel', () => {
     expect((html.match(/data-machine-control="zero"/g) ?? []).length).toBe(8);
   });
 });
+
+describe('competing reasons for the control card', () => {
+  // Only one base state is possible. The other reasons can coexist with any base.
+  const reasons = [
+    ['disconnected', 'observer'], ['disabled', 'flag-off'], ['LOST', 'lost'], ['FAULT', 'fault'],
+    ['ORPHANED_MOTION', 'orphaned'], ['identifying', null], ['READ_ONLY', 'not-approved'],
+    ['STALE', null], ['UNKNOWN', 'unknown'], ['NEEDS_REVIEW', 'needs-review'],
+    ['BLOCKED', 'wrong-board'], ['ALARM', 'alarm'],
+  ] as const;
+  for (const [i, [first, kind]] of reasons.entries()) {
+    for (const [second] of reasons.slice(i + 1)) {
+      if (first === 'BLOCKED' || (first === 'disconnected' && ['BLOCKED', 'ALARM'].includes(second))) continue;
+      it(`checks ${first} before ${second}`, () => {
+        const pair: string[] = [second, first];
+        const overlays = pair.filter(r => ['LOST', 'FAULT', 'ORPHANED_MOTION', 'READ_ONLY', 'STALE', 'UNKNOWN', 'NEEDS_REVIEW'].includes(r));
+        const base = first === 'disconnected' ? 'NOT_CONNECTED' : ['BLOCKED', 'ALARM'].includes(second) ? second : 'IDLE_HOMED';
+        const board = snap({ base, overlays, ...(pair.includes('identifying') ? { classification: null } : {}) });
+        const card = controlBlock(view(board, { flag: !pair.includes('disabled') }), { ...CTX, observing: true });
+        expect(card?.kind ?? null).toBe(kind);
+      });
+    }
+  }
+  it.each(['IDENTIFYING', 'READING', 'OPENING', 'PORT_REQUEST'])('waits in %s even with a classification', base => {
+    expect(controlBlock(view(snap({ ...READ_ONLY, base })), CTX)).toBeNull();
+  });
+});
