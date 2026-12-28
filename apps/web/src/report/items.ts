@@ -95,6 +95,103 @@ function wholeFile(bytes: Uint8Array, ids: readonly (string | undefined)[], prep
   return prepared?.whole ?? redactText(latin1Text(bytes), ids);
 }
 
+function environmentItem(env: string): ReportItem {
+  return {
+    id: 'environment',
+    title: 'Environment',
+    description: 'run version and commit, build channel, browser and OS family. No full user-agent string, no address.',
+    available: true,
+    missing: '',
+    defaultOn: true,
+    text: env,
+    fence: 'text',
+    file: { name: 'environment.txt', data: `${env}\n` },
+  };
+}
+
+function boardItem(board: string | null): ReportItem {
+  return {
+    id: 'board',
+    title: 'Board facts',
+    description: 'Firmware build and version, hardware, dialect and approval. The board id becomes 0X0000-XXX.',
+    available: board !== null,
+    missing: 'No board has been identified on this page.',
+    defaultOn: board !== null,
+    text: board ?? '',
+    fence: 'text',
+    file: board === null ? null : { name: 'board.txt', data: `${board}\n` },
+  };
+}
+
+function eventItem(event: string | null): ReportItem {
+  return {
+    id: 'event',
+    title: 'What happened on the machine',
+    description: 'The code and message of the notice you reported from, the state at the time and the line being executed.',
+    available: event !== null,
+    missing: 'Start a report from a notice to include it.',
+    defaultOn: event !== null,
+    text: event ?? '',
+    fence: 'text',
+    file: event === null ? null : { name: 'event.txt', data: `${event}\n` },
+  };
+}
+
+function transcriptItem(transcript: ReturnType<typeof wireText>): ReportItem {
+  return {
+    id: 'transcript',
+    title: 'Recent transcript',
+    description: `The last ${transcript === null ? 200 : Math.min(200, transcript.lines)} lines run sent and received. May include G-code. The board id becomes 0X0000-XXX.`,
+    available: transcript !== null && transcript.lines > 0,
+    missing: 'There is no transcript: no board has been connected on this page.',
+    defaultOn: transcript !== null && transcript.lines > 0,
+    text: transcript?.text ?? '',
+    fence: 'text',
+    file: transcript === null || !transcript.text ? null : { name: 'transcript.txt', data: `${transcript.text}\n` },
+  };
+}
+
+function settingsItem(settings: string | null): ReportItem {
+  return {
+    id: 'settings',
+    title: 'Settings',
+    description: 'The settings already read from the board, in the backup format. Firmware defaults are not known to run yet, so the whole set is included. The id becomes 0X0000-XXX.',
+    available: settings !== null,
+    missing: 'No settings have been read from a board on this page.',
+    defaultOn: false,
+    text: settings ?? '',
+    fence: 'json',
+    file: settings === null ? null : { name: 'settings.json', data: `${settings}\n` },
+  };
+}
+
+function gcodeItem(input: ItemsInput, gcode: GcodeFacts | null, ids: readonly (string | undefined)[], prepared?: Collected): ReportItem {
+  // The issue body always carries the excerpt; the whole file, when agreed to, goes in the report files.
+  const gcodeText = gcode === null ? '' : gcode.excerpt.text;
+  return {
+    id: 'gcode',
+    title: 'G-code',
+    description:
+      gcode === null
+        ? 'The file open in the Run view.'
+        : input.gcodeScope === 'whole'
+          ? `The whole file, ${gcode.excerpt.total.toLocaleString('en-US')} lines.`
+          : `Lines ${gcode.excerpt.from} to ${gcode.excerpt.to} of ${gcode.excerpt.total.toLocaleString('en-US')}${gcode.excerpt.line === null ? '' : `, around line ${gcode.excerpt.line}`}.`,
+    available: gcode !== null,
+    missing: 'No G-code file is open in the Run view.',
+    defaultOn: gcode !== null,
+    text: gcodeText,
+    fence: 'gcode',
+    ...(gcode === null ? {} : { note: input.gcodeScope === 'whole' ? `File \`${gcode.name}\`, lines ${gcode.excerpt.from} to ${gcode.excerpt.to} below; the whole file is in the report files.` : `File \`${gcode.name}\`, lines ${gcode.excerpt.from} to ${gcode.excerpt.to}${gcode.excerpt.line === null ? '' : ` (line ${gcode.excerpt.line} marked with >)`}.` }),
+    file:
+      gcode === null || input.file === null
+        ? null
+        : input.gcodeScope === 'whole'
+          ? { name: safeFileName(gcode.name), data: wholeFile(input.file.bytes, ids, prepared) }
+          : { name: `${safeFileName(gcode.name).replace(/\.[^.]+$/, '')}-lines-${gcode.excerpt.from}-${gcode.excerpt.to}.txt`, data: `${gcode.excerpt.text}\n` },
+  };
+}
+
 export function reportItems(input: ItemsInput, prepared?: Collected): readonly ReportItem[] {
   const ids = [input.snapshot?.identity?.id];
   const env = environmentText(input.environment);
@@ -102,87 +199,14 @@ export function reportItems(input: ItemsInput, prepared?: Collected): readonly R
   const transcript = input.transcript === null ? wireText(prepared) : transcriptExcerpt(input.transcript, ids);
   const settings = settingsJson(input.settings, ids);
   const gcode = programFacts(input, ids, prepared);
-  // The issue body always carries the excerpt; the whole file, when agreed to, goes in the report files.
-  const gcodeText = gcode === null ? '' : gcode.excerpt.text;
   const event = input.event === null ? null : eventText(input.event, ids);
   return [
-    {
-      id: 'environment',
-      title: 'Environment',
-      description: 'run version and commit, build channel, browser and OS family. No full user-agent string, no address.',
-      available: true,
-      missing: '',
-      defaultOn: true,
-      text: env,
-      fence: 'text',
-      file: { name: 'environment.txt', data: `${env}\n` },
-    },
-    {
-      id: 'board',
-      title: 'Board facts',
-      description: 'Firmware build and version, hardware, dialect and approval. The board id becomes 0X0000-XXX.',
-      available: board !== null,
-      missing: 'No board has been identified on this page.',
-      defaultOn: board !== null,
-      text: board ?? '',
-      fence: 'text',
-      file: board === null ? null : { name: 'board.txt', data: `${board}\n` },
-    },
-    {
-      id: 'event',
-      title: 'What happened on the machine',
-      description: 'The code and message of the notice you reported from, the state at the time and the line being executed.',
-      available: event !== null,
-      missing: 'Start a report from a notice to include it.',
-      defaultOn: event !== null,
-      text: event ?? '',
-      fence: 'text',
-      file: event === null ? null : { name: 'event.txt', data: `${event}\n` },
-    },
-    {
-      id: 'transcript',
-      title: 'Recent transcript',
-      description: `The last ${transcript === null ? 200 : Math.min(200, transcript.lines)} lines run sent and received. May include G-code. The board id becomes 0X0000-XXX.`,
-      available: transcript !== null && transcript.lines > 0,
-      missing: 'There is no transcript: no board has been connected on this page.',
-      defaultOn: transcript !== null && transcript.lines > 0,
-      text: transcript?.text ?? '',
-      fence: 'text',
-      file: transcript === null || !transcript.text ? null : { name: 'transcript.txt', data: `${transcript.text}\n` },
-    },
-    {
-      id: 'settings',
-      title: 'Settings',
-      description: 'The settings already read from the board, in the backup format. Firmware defaults are not known to run yet, so the whole set is included. The id becomes 0X0000-XXX.',
-      available: settings !== null,
-      missing: 'No settings have been read from a board on this page.',
-      defaultOn: false,
-      text: settings ?? '',
-      fence: 'json',
-      file: settings === null ? null : { name: 'settings.json', data: `${settings}\n` },
-    },
-    {
-      id: 'gcode',
-      title: 'G-code',
-      description:
-        gcode === null
-          ? 'The file open in the Run view.'
-          : input.gcodeScope === 'whole'
-            ? `The whole file, ${gcode.excerpt.total.toLocaleString('en-US')} lines.`
-            : `Lines ${gcode.excerpt.from} to ${gcode.excerpt.to} of ${gcode.excerpt.total.toLocaleString('en-US')}${gcode.excerpt.line === null ? '' : `, around line ${gcode.excerpt.line}`}.`,
-      available: gcode !== null,
-      missing: 'No G-code file is open in the Run view.',
-      defaultOn: gcode !== null,
-      text: gcodeText,
-      fence: 'gcode',
-      ...(gcode === null ? {} : { note: input.gcodeScope === 'whole' ? `File \`${gcode.name}\`, lines ${gcode.excerpt.from} to ${gcode.excerpt.to} below; the whole file is in the report files.` : `File \`${gcode.name}\`, lines ${gcode.excerpt.from} to ${gcode.excerpt.to}${gcode.excerpt.line === null ? '' : ` (line ${gcode.excerpt.line} marked with >)`}.` }),
-      file:
-        gcode === null || input.file === null
-          ? null
-          : input.gcodeScope === 'whole'
-            ? { name: safeFileName(gcode.name), data: wholeFile(input.file.bytes, ids, prepared) }
-            : { name: `${safeFileName(gcode.name).replace(/\.[^.]+$/, '')}-lines-${gcode.excerpt.from}-${gcode.excerpt.to}.txt`, data: `${gcode.excerpt.text}\n` },
-    },
+    environmentItem(env),
+    boardItem(board),
+    eventItem(event),
+    transcriptItem(transcript),
+    settingsItem(settings),
+    gcodeItem(input, gcode, ids, prepared),
   ];
 }
 

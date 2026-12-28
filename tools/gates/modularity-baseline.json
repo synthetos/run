@@ -96,10 +96,6 @@
     "apps/web/src/report/collect.ts": {
       "complexity $/FunctionDeclaration:boardText#1": 17
     },
-    "apps/web/src/report/items.ts": {
-      "complexity $/FunctionDeclaration:reportItems#1": 28,
-      "max-lines-per-function $/FunctionDeclaration:reportItems#1": 89
-    },
     "apps/web/src/report/notice.ts": {
       "complexity $/FunctionDeclaration:eventNotice#1": 19
     },
