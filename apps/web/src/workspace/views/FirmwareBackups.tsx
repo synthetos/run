@@ -8,6 +8,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { boardText, w48 } from '@synthetos/safety';
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { ConfirmFlash, useConfirmInView, type Target } from '../../firmware/FlashViews.tsx';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../model.ts';
 import { subTabChoice } from './board/subTabs.tsx';
@@ -133,8 +134,9 @@ export function CustomFirmware({ model }: { readonly model: WorkspaceModel | nul
     h(
       'section',
       { key: 'custom', class: 'hub-section', 'aria-labelledby': 'hub-custom' },
-      h('header', { class: 'hub-head' }, h('h2', { id: 'hub-custom' }, 'Custom firmware'), h(CustomPick, { c })),
-      h('p', { class: 'fine' }, 'Unsigned builds are flashed after a backup and stay read-only until you trust them on this board. The full warning is shown before you confirm.'),
+      h('header', { class: 'hub-head' }, h('h2', { id: 'hub-custom' }, 'Custom firmware ',
+        h(ContextHelp, { id: 'custom-build-help', label: 'About custom firmware' }, 'Unsigned builds are flashed after a backup and stay read-only until you trust them on this board. The full warning is shown before you confirm.')),
+        h(CustomPick, { c })),
     ),
     h(Trusted, { key: 'trust', c }),
   ] });

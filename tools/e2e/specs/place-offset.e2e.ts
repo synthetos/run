@@ -48,6 +48,11 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   // The centre moves in machine directions.
   await page.locator('[data-job-panel="place"]').getByRole('radio', { name: 'center', exact: true }).click();
   await expect(page.locator('[data-job-panel="place"] [data-setup="place-offset"]')).toContainText('X and Y move it in the machine’s directions.');
-  await expect(page.locator('[data-job-panel="place"] [data-place="clamps"]')).toHaveText('Clamp clearance is not checked. Look before you start.');
+  const clamps = page.locator('#job-datum-help [data-place="clamps"]');
+  await expect(clamps).toBeAttached();
+  await expect(clamps).toBeHidden();
+  await page.locator('[aria-describedby="job-datum-help"]').focus();
+  await expect(clamps).toBeVisible();
+  await expect(clamps).toHaveText('Clamp clearance is not checked. Look before you start.');
   await expect(page.locator('[data-job-panel="place"] [data-place="travel"]')).toHaveText('Travel is checked when a machine is connected and homed.');
 });

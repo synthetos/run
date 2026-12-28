@@ -5,6 +5,7 @@
  * changed on the J6.6 pin panel, never a board setting), the readouts, and the spindle PWM values.
  */
 import { h, type ComponentChild } from 'preact';
+import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import type { PinInfo } from '../../boardFacts.ts';
 import { connectorPins, settingMeta, settingsOf } from '../../boardFacts.ts';
 import { COOLANT_WIRING } from '../../coolant.ts';
@@ -58,9 +59,11 @@ function Readouts({ view }: { readonly view: LiveView | null }): ComponentChild 
   return h(
     'section',
     { class: 'board-card' },
-    h('div', { class: 'sec-head' }, h('h3', { class: 'card-title' }, 'Reported now')),
+    h('div', { class: 'sec-head' }, h('h3', { class: 'card-title' }, 'Reported now'),
+      h(ContextHelp, { id: 'board-output-help', label: 'About reported outputs' },
+        missing ? null : 'From the board’s status reports. ', 'Display only: never rely on them for safety.')),
     h('dl', { class: 'facts inline-facts' }, h('div', null, h('dt', null, 'Spindle'), h('dd', null, spindleText(r))), h('div', null, h('dt', null, 'Coolant'), h('dd', null, coolantText(r)))),
-    h('p', { class: 'fine' }, missing ? 'This board’s status list does not carry these: they were read once at connect and change only when the list carries them. Display only: never rely on them for safety.' : 'From the board’s status reports. Display only: never rely on them for safety.'),
+    missing ? h('p', { class: 'fine', 'data-output-source': '' }, 'This board’s status list does not carry these: they were read once at connect and change only when the list carries them.') : null,
   );
 }
 

@@ -1555,6 +1555,8 @@ Signal words follow ANSI Z535 and ISO 3864-2 (OLD-S §5). **Single source:** eve
 
 Presentation amendment (owner, 2026-11-03): routine explanatory text, including W7 and W13, is available through compact `?` help on hover, keyboard focus or tap rather than permanent paragraphs. The exact text below is unchanged. The short connection state and the existing W1 warning remain visible. Active fault notices, confirmations and Pause/Stop behavior are unchanged. Help must work before hydration and without JavaScript through hover/focus, and must not obscure or disable stop controls.
 
+Amended 2026-12-28, owner: Put the Place clamp note, reported-output caution and custom firmware explanation in `?` help. Keep the notice about values read only at connection visible. Flash confirmations and warnings are unchanged.
+
 Amended 2026-12-28, owner: Keep the short connection state visible. Remove the W1 bar for everyone, including visitors who have never connected.
 
 - **W1 (persistent bar on every page of run.synthetos.com except `/update/`, per the §4.8 owner amendment of 2026-11-14):** "WARNING — This software is not an emergency stop. Your machine must have a hardwired E-stop that removes motor and spindle power. Keep it within reach whenever the machine is powered."

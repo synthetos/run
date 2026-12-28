@@ -28,6 +28,7 @@ describe('FirmwareSection', () => {
     firmwareSubTab.value = 'custom';
     const custom = renderToString(h(FirmwareSection, { model: model(boardView()) }));
     expect(custom).toContain('Custom firmware');
+    expect(custom).toContain('id="custom-build-help" role="tooltip">Unsigned builds are flashed after a backup');
     expect(custom).toContain('Trusted custom builds');
   });
 
