@@ -643,9 +643,6 @@
     "tools/gates/src/review/reviewRecord.ts": {
       "complexity $/FunctionDeclaration:checkBinding#1": 18
     },
-    "tools/gates/src/schema/render.ts": {
-      "complexity $/FunctionDeclaration:parseVendoredTable#1": 35
-    },
     "tools/gates/test/acceptance.test.ts": {
       "max-lines-per-function $/ArrowFunctionExpression:describe('the remaining P0-02 rules')[1]#1": 154
     },
