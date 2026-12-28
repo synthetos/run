@@ -89,6 +89,31 @@ describe('redaction: the board id becomes 0X0000-XXX before the preview', () => 
     expect(t.text).not.toContain('SIM-EN');
   });
 
+  function wire(parts: string[]) {
+    return parts.map((part, i) => JSON.stringify({ t: i * 12, dir: 'rx', hex: hex(part) })).join('\n');
+  }
+
+  it('redacts a board id across reads without moving the timestamp or surrounding text', () => {
+    const rows = wire(['{"r":{"x":"2X4D', '54-KRT"}}\n']);
+    for (const ids of [[], ['2X4D54-KRT']]) {
+      expect(transcriptExcerpt(rows, ids).text).toBe('+0.000 ← {"r":{"x":"0X0000-XXX\n+0.012 ← "}}');
+    }
+  });
+
+  it('redacts a split JSON id that has no known shape', () => {
+    const rows = wire(['{"i', 'd":"device-', 'secret","ok":1}']);
+    expect(transcriptExcerpt(rows).text).toBe('+0.000 ← {"i\n+0.012 ← d":"0X0000-XXX\n+0.024 ← ","ok":1}');
+  });
+
+  it('hides an id suffix at the 200-event boundary even when the worker already trimmed the prefix', () => {
+    const parts = ['{"r":{"x":"2X4D', '54-', 'KRT"}}\n', ...Array<string>(198).fill('ok\n')];
+    for (const input of [parts, parts.slice(1)]) {
+      const excerpt = transcriptExcerpt(wire(input), ['2X4D54-KRT']);
+      expect(excerpt.lines).toBe(200);
+      expect(excerpt.text.split('\n').slice(0, 3)).toEqual(['+0.000 ← 0X0000-XXX', '+0.012 ← "}}', '+0.024 ← ok']);
+    }
+  });
+
   it('keeps only the last 200 transcript lines', () => {
     const rows = Array.from({ length: 450 }, (_, i) => JSON.stringify({ t: i, dir: 'rx', hex: hex(`line ${i}\n`) })).join('\n');
     const t = transcriptExcerpt(rows);
