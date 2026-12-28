@@ -6,6 +6,24 @@ import { parseTypedLine as previousTypedLine } from '../../../test-fixtures/safe
 import { DEFAULT_K as previousK, sanitizeJob as previousSanitize } from '../../../test-fixtures/safety/a16f520d/sanitize/index.ts';
 import { DEFAULT_K, parseTypedLine, sanitizeJob, type MotionModel } from '../src/index.ts';
 import { MOTION, START, runs } from './sanitizeHelpers.ts';
+import * as frozen from '../../../test-fixtures/safety/a16f520d/sanitize/index.ts';
+import { findingReason as oldReason } from '../../../test-fixtures/safety/a16f520d/sanitize/blockText.ts';
+import * as current from '../src/index.ts';
+
+it('preserves the public model constants, arc results and finding text', () => {
+  expect([
+    current.CEILING_SECONDS, current.AXES, current.AXIS_MODE_DISABLED, current.AXIS_MODE_INHIBITED,
+    current.AXIS_MODE_RADIUS, current.AXIS_MODE_STANDARD, current.LINE_TERMINATOR, current.WCS_CODES, current.PLANES,
+  ]).toStrictEqual([
+    frozen.CEILING_SECONDS, frozen.AXES, frozen.AXIS_MODE_DISABLED, frozen.AXIS_MODE_INHIBITED,
+    frozen.AXIS_MODE_RADIUS, frozen.AXIS_MODE_STANDARD, frozen.LINE_TERMINATOR, frozen.WCS_CODES, frozen.PLANES,
+  ]);
+  const arc = { clockwise: true, d0: 10, d1: 0, dLin: 0, centre: null, radius: 6, noPlaneEndpoint: false,
+    rotations: null, coincidence: 'position', magnitudeMm: 0, startUncertaintyMm: 0 } as const;
+  expect(current.modelArc(arc)).toStrictEqual(frozen.modelArc(arc));
+  const reason = 'This file includes probing. Fix: Remove the probing operation.';
+  expect(current.findingReason(reason)).toBe(oldReason(reason));
+});
 
 function outcome(run: () => unknown) {
   try {

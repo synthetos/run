@@ -43,7 +43,7 @@ function* broken(): Generator<void, never> {
   throw new Error('check interrupted by exception');
 }
 
-it.each(['load', 'modes', 'start', 'resume'] as const)('settles a throwing %s generator and releases the ticket', async purpose => {
+async function beforeFailure(purpose: 'load' | 'modes' | 'start' | 'resume') {
   const h = await jobHarness({ rxm: 1 });
   const s = h.session;
   if (purpose === 'resume') {
@@ -52,6 +52,12 @@ it.each(['load', 'modes', 'start', 'resume'] as const)('settles a throwing %s ge
     expect(s.request({ intent: 'setWorkZero', axes: ['z'] })).toEqual({ allowed: true });
     await h.run(3000);
   } else if (purpose !== 'load') await load(h, text);
+  return h;
+}
+
+it.each(['load', 'modes', 'start', 'resume'] as const)('settles a throwing %s generator and releases the ticket', async purpose => {
+  const h = await beforeFailure(purpose);
+  const s = h.session;
   const tasks: Array<() => void> = [];
   Object.assign(h.clock, { postTask(task: () => void) { tasks.push(task); } });
   if (purpose === 'modes') vi.spyOn(discovery, 'startNeedsSteps').mockImplementation(broken);
@@ -69,14 +75,15 @@ it.each(['load', 'modes', 'start', 'resume'] as const)('settles a throwing %s ge
   expect(s.state.job?.check?.purpose).toBe(purpose);
   while (tasks.length) tasks.shift()!();
   expect(s.state.job?.check).toBeUndefined();
-  expect(s.state.job?.phase).toBe(purpose === 'resume' ? 'toolChange' : purpose === 'load' ? 'blocked' : 'failed');
+  const failurePhase = { load: 'blocked', modes: 'failed', start: 'failed', resume: 'toolChange' };
+  expect(s.state.job?.phase).toBe(failurePhase[purpose]);
   if (purpose === 'resume') expect(await reply).toMatchObject({ allowed: false, reason: expect.stringContaining('could not be checked') });
   expect(s.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
 });
 
 it('carries confirmed spindle restart through changed-Z replay', async () => {
   const file = text.replace('G1 Z5', 'M3 S12000\nG1 Z5');
-  const { s, tasks, reply, h, from } = await parked('resume', file, true);
+  const { tasks, reply, h, from } = await parked('resume', file, true);
   while (tasks.length) tasks.shift()!();
   expect(await reply).toEqual({ allowed: true });
   await h.run(500);
