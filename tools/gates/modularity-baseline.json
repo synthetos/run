@@ -52,7 +52,6 @@
       "complexity $/FunctionDeclaration:jobScene#1": 20
     },
     "apps/web/src/preview/toolSlots.ts": {
-      "complexity $/FunctionDeclaration:toolLegend#1": 25,
       "max-params $/FunctionDeclaration:toolLegend#1": 5
     },
     "apps/web/src/preview/useActiveTool.ts": {
