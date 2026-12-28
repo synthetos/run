@@ -509,6 +509,7 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 .tool-modal .tool-figure { position: static; align-content: start; margin: 0; }
 .tool-modal .tool-figure-svg { max-height: 265px; }
 .tool-modal .field { margin-top: 0; }
+.tool-modal .tool-editor .field { margin-bottom: 8px; }
 .tool-modal .field-grid, .tool-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .tool-modal .field input, .tool-modal .field select { height: 30px; }
 .tool-modal .field textarea { width: 100%; min-height: 64px; }
