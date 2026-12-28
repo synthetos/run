@@ -178,7 +178,7 @@ restricted subset of YAML and rejects anchors, aliases, merge keys and tabs.
 | `bench-never-in-ci` | No line of any workflow builds, checks, scans, tests or serves the localhost bench build (P1-00, D41, accepted 2026-11-02): `BENCH_REFERENCES` (`dist-bench`, `build:bench`, `bench:check`, `bench:serve`, `e2e:bench`, the bench CLIs and Playwright config, ...) and `BENCH_REFERENCE_PATTERNS` (`--mode`/`-m` and `--target` with `bench` however spaced or quoted, and the root `pnpm check`, which builds the bench artifact) in `tools/gates/src/workflow/policy.ts` |
 | `safety-review-job` | `safety-review.yml` checks out the base commit only, fetches each reviewer's repository permission and passes it to the gate (`--permissions`), and fetches the PR's recorded independent review `docs/safety/reviews/pr-$PR_NUMBER.md` at the head plus GitHub's compare of its reviewed commit with the head, and passes both (`--pr`, `--record`, `--record-compare`; D40). This is the rule against a PR weakening its own enforcement workflow: replacing the gate step with `run: true` fails it. It checks the file as committed. A PR can edit this policy too, so it is a secondary control behind native branch protection (docs/ops/branch-protection.md) |
 
-`pnpm ci-policy` also runs three more checks:
+`pnpm ci-policy` also runs two more checks:
 - **CODEOWNERS** (`tools/gates/src/codeowners`):
   - every path in the in-repo `SAFETY.md` §8 list, plus
     `vendor/tinyg-hil-tables/**` and `pnpm-lock.yaml`, is listed and owned by
@@ -186,8 +186,6 @@ restricted subset of YAML and rejects anchors, aliases, merge keys and tabs.
   - no later line takes any of them away (in CODEOWNERS the last matching
     line wins);
   - no line is one that GitHub would silently ignore.
-- **PR template** (`tools/gates/src/review/template.ts`): the template has
-  items 1–54 unticked, and items 22–54 match `SAFETY.md` §8 verbatim.
 - **Accounts binding** (`tools/gates/src/bindings`, D39): run, accounts, the
   site and forumbot share one Cloudflare account, where service bindings
   work. Every wrangler configuration in the tree (outside dependencies and

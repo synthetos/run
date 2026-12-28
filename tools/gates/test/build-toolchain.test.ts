@@ -149,7 +149,6 @@ describe('CI scripts run before anything is installed', () => {
     'tools/gates/src/repro/local.ts',
     'tools/gates/src/bundle/cli.ts',
     'tools/gates/src/review/cli.ts',
-    'tools/gates/src/review/template-cli.ts',
     'tools/gates/src/codeowners/cli.ts',
     'tools/gates/src/workflow/cli.ts',
     'tools/gates/src/bindings/cli.ts',

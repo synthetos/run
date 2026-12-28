@@ -16,6 +16,8 @@ export function record(paths: readonly string[], overrides: Partial<Record<'pr' 
     `- Verdict: ${overrides.verdict ?? 'approve'}`,
     `- Open findings: ${overrides.open ?? 'none'}`,
     '',
+    'Checklist: all items in SAFETY section 8 checked',
+    '',
     '## Safety paths reviewed',
     '',
     ...paths.map((p) => `- ${p}`),
