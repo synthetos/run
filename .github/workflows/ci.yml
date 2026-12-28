@@ -195,7 +195,7 @@ jobs:
           if git fetch --depth=1 origin "$BASE_SHA" &&
              changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- \
                packages/safety/ packages/protocol/ packages/testkit/ SAFETY.md \
-               test-fixtures/ pnpm-lock.yaml .github/workflows/ci.yml) &&
+               docs/safety/OLD-S.md .nvmrc package.json test-fixtures/ pnpm-lock.yaml .github/workflows/ci.yml) &&
              [ -z "$changed" ]; then
             run=false
             echo "Skipping mutation because this pull request changed no mutation inputs."

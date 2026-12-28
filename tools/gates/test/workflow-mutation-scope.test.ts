@@ -9,6 +9,7 @@ const job = ci.split('\n  mutation:\n')[1]!.split('\n  build:\n')[0]!;
 const condition = "github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'";
 const inputs = [
   'packages/safety/', 'packages/protocol/', 'packages/testkit/', 'SAFETY.md',
+  'docs/safety/OLD-S.md', '.nvmrc', 'package.json',
   'test-fixtures/', 'pnpm-lock.yaml', '.github/workflows/ci.yml',
 ];
 
@@ -30,7 +31,9 @@ describe('mutation scope', () => {
   });
 
   it.each(inputs)('rejects the omission of %s from the diff', path => {
-    rejects(' ' + path, '');
+    const scope = job.split('      - name: ')[2]!;
+    expect(scope).toContain(' ' + path);
+    rejects(scope, scope.replace(' ' + path, ''));
   });
 
   it.each([
