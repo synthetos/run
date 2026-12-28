@@ -1,0 +1,25 @@
+import type { Locator } from '@playwright/test';
+import { expect } from './fixtures.ts';
+
+/** Keep room for differences in font metrics between desktop platforms. */
+export async function expectFit(panel: Locator): Promise<void> {
+  const { overflow, spare } = await panel.evaluate(el => {
+    const bottoms = Array.from(el.querySelectorAll('.analyze-page > .panel'), card => card.getBoundingClientRect().bottom);
+    return {
+      overflow: [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth],
+      spare: el.getBoundingClientRect().top + el.clientHeight - Math.max(...bottoms),
+    };
+  });
+  if (process.env['ANALYZE_MEASURE']) console.log('spare', spare);
+  expect(overflow).toEqual([0, 0]);
+  expect(spare).toBeGreaterThanOrEqual(16);
+}
+
+export async function checkDisclosures(panel: Locator): Promise<void> {
+  const summaries = panel.locator('[data-fix]:visible details summary');
+  for (const summary of await summaries.all()) {
+    await summary.click();
+    await expectFit(panel);
+    await summary.click();
+  }
+}

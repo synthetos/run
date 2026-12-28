@@ -1,8 +1,30 @@
 /** The empty state and the order of the Analyze sections in both UI levels. */
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { connect } from './boardSetup.ts';
+import { expectFit } from './analyzeFit.ts';
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`Connected Analyze results fit the workspace in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await connect(page, { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+    await page.locator('[data-region=rail] [data-view=job]').click();
+    await page.locator('[data-job-step=run]').click();
+    await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
+      name: 'slot.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X100 F1500\nG0 Z5\nM30\n'),
+    });
+    await page.locator('[data-region=rail] [data-view=analyze]').click();
+    const panel = page.locator('.analyze-scroll');
+    for (const level of ['simple', 'advanced']) {
+      await page.locator(`[data-action=ui-level-${level}]`).click();
+      await expect(panel.locator('[data-analyze=summary]')).toBeVisible();
+      await expect(panel.locator('.analyze-ops .warn-text').first()).toBeInViewport();
+      if (level === 'advanced') await expect(panel.locator('[data-analyze=histogram]')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expectFit(panel);
+    }
+  });
+
   test(`Analyze replaces its empty state and adds details last in Advanced (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: theme });

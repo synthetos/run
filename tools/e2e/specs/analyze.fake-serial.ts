@@ -10,13 +10,18 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 import { connect, open } from './jobFlow.ts';
+import { checkDisclosures, expectFit } from './analyzeFit.ts';
 
 const SHOTS = process.env['ANALYZE_SHOTS'];
 
 /** One operation: a plunge, a long cut, a dense run of short moves and a slow finishing pass. */
-function job(): string {
+function job(passes = 1): string {
   const lines = ['(01 Pocket)', 'G21 G90 G17', 'S12000 M3', 'G0 X0 Y0 Z5', 'G1 Z-1 F200', 'G1 X100 F1500'];
-  for (let i = 0; i < 120; i++) lines.push(`G1 X${(100 + (i % 2 === 0 ? 0.3 : 0)).toFixed(1)} Y${(i * 0.3).toFixed(1)} F1500`);
+  for (let pass = 0; pass < passes; pass++) {
+    // More than twelve ordinary feed moves separate two dense sections.
+    if (pass > 0) for (let y = 32; y >= 0; y -= 2) lines.push(`G1 X100 Y${y} F1500`);
+    for (let i = 0; i < 120; i++) lines.push(`G1 X${(100 + (i % 2 === 0 ? 0.3 : 0)).toFixed(1)} Y${(i * 0.3).toFixed(1)} F1500`);
+  }
   lines.push('G1 X50 F300', 'G4 P1', 'G0 Z5', 'M5', 'M30');
   return `${lines.join('\n')}\n`;
 }
@@ -64,6 +69,27 @@ async function shots(page: Page): Promise<void> {
   await page.locator('[data-action="ui-level-simple"]').click();
 }
 
+test('Advanced keeps both Details and dense sections inside the results panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-job-step=run]').click();
+  await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
+    name: 'two-pockets.nc', mimeType: 'text/plain', buffer: Buffer.from(job(2)),
+  });
+  const view = await analyze(page);
+  await page.locator('[data-action=ui-level-advanced]').click();
+  const panel = view.locator('.analyze-scroll');
+  await expect(panel.locator('[data-fix]:visible summary')).toHaveCount(2);
+  await checkDisclosures(panel);
+  await panel.getByText('2 dense sections', { exact: true }).click();
+  const section = panel.locator('[data-action=show-section]:visible');
+  const first = await section.innerText();
+  await panel.locator('[data-action=regions-page-next]').click();
+  await expect(section).not.toHaveText(first);
+  await expectFit(panel);
+});
+
 test('disconnected, no inputs: a lower bound, what to fix with links, one operation with its regimes', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -85,6 +111,20 @@ test('disconnected, no inputs: a lower bound, what to fix with links, one operat
   // What to fix: the tiny moves first, then the slow pass; each says what to do and links to Job.
   const fixes = view.locator('[data-fix]');
   await expect(fixes).toHaveCount(2);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const choices = view.locator('.analyze-fixes .result-choices button');
+  await expect(choices).toHaveCount(2);
+  for (const level of ['advanced', 'simple']) {
+    await page.locator(`[data-action=ui-level-${level}]`).click();
+    for (const index of [1, 0]) {
+      await choices.nth(index).click();
+      await expect(fixes.nth(index)).toBeVisible();
+      await expect(fixes.nth(1 - index)).toBeHidden();
+      await expectFit(view.locator('.analyze-scroll'));
+      await checkDisclosures(view.locator('.analyze-scroll'));
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   const tiny = view.locator('[data-fix="tiny"]');
   await expect(tiny.locator('h3')).toHaveText('Most of this file is short moves'); // about 0.3 mm each
   await expect(tiny.locator('.analyze-todo p')).toHaveText(['Turn on arcs and smoothing in your CAM.']);
@@ -272,6 +312,13 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
   await expect(view.locator('[data-analyze="blocked"]')).toContainText('Program end (M2/M30) at line 96');
   await expect(view.locator('[data-analyze="no-fixes"]')).toHaveCount(0);
   await expect(view).toContainText('Fix the blocked lines first (1).');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action=ui-level-${level}]`).click();
+    await expect(view.locator('[data-analyze=blocked]')).toBeInViewport({ ratio: 1 });
+  }
+  await page.locator('[data-action=ui-level-simple]').click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.screenshot({ path: testInfo.outputPath('blocked-analyze.png') });
   await view.getByRole('button', { name: 'Show in G-code' }).first().click();
   const jobView = page.locator('[data-screen="job"]');
