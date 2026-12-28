@@ -107,9 +107,6 @@
     "apps/web/src/workspace/samples.ts": {
       "max-params $/FunctionDeclaration:mountingPlate#1/ArrowFunctionExpression:edge#1": 5
     },
-    "apps/web/src/workspace/settings/pending.ts": {
-      "complexity $/FunctionDeclaration:settingsWriteBlocked#1": 19
-    },
     "apps/web/src/workspace/tools/catalog.ts": {
       "max-params $/FunctionDeclaration:matchesCatalog#1": 5
     },
