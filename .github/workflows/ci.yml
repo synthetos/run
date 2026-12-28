@@ -21,9 +21,9 @@
 #                      T-S25), then the third-party canary, which must see
 #                      the suite fail on a planted third-party URL (P0-06).
 #   e2e-fake-serial-shard
-#                      Four secret-free file shards. Each verifies the artifact
+#                      Five secret-free file shards. Each verifies the artifact
 #                      and transport seam before it runs its tests.
-#   e2e-fake-serial    Required check. Only success across all four shards
+#   e2e-fake-serial    Required check. Only success across all five shards
 #                      lets attest and both deploys proceed.
 #   attest             main pushes only. Signs build provenance for the
 #                      artifact. Runs no repository code, so it is the only
@@ -372,14 +372,16 @@ jobs:
         run: pnpm --filter @synthetos/e2e canary
 
   e2e-fake-serial-shard:
-    name: e2e-fake-serial-shard (${{ matrix.shard }}/4)
+    name: e2e-fake-serial-shard (${{ matrix.shard }}/5)
     needs: [build]
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-24.04
-    # The full suite took 25 minutes on 2026-12-27. Each file shard gets 20 minutes including setup.
+    # Playwright assigns whole files in order. Give fewer tests to the early shards
+    # with real-time bootloader and flash waits. Run 52279461542 suggests about
+    # 10 minutes for the slowest of five, leaving room for slow setup within 20.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -446,7 +448,8 @@ jobs:
       - name: Playwright fake-serial suite against wrangler dev serving the test artifact
         env:
           SHARD: ${{ matrix.shard }}
-        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/4"
+          PWTEST_SHARD_WEIGHTS: "2:2:4:5:5"
+        run: pnpm --filter @synthetos/e2e e2e:fake-serial --shard="$SHARD/5"
 
   e2e-fake-serial:
     name: e2e-fake-serial
