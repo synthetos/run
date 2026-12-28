@@ -75,10 +75,6 @@
       "max-params $/FunctionDeclaration:drainQueue#1": 5,
       "max-params $/FunctionDeclaration:enqueue#1": 5
     },
-    "apps/web/src/workspace/jobUi.ts": {
-      "complexity $/FunctionDeclaration:feedReport#1": 16,
-      "complexity $/FunctionDeclaration:jobUi#1": 16
-    },
     "apps/web/src/workspace/notes/notes.ts": {
       "complexity $/FunctionDeclaration:sameNote#1": 16
     },
