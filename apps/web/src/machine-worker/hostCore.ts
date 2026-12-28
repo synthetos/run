@@ -1,9 +1,3 @@
-import { hostAccess } from './hostAccess.ts';
-import { update } from './hostFlash.ts';
-import { openReply, missingPort, denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
-export { denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
-import type { SessionExecutor } from '@synthetos/machine';
-import type { HostRole } from './hostRole.ts';
 /**
  * What `machine.worker` does with each request (ROADMAP P0-14, P1-02;
  * RUN_PLAN §5.1 rule 1, §5.4). Kept apart from the worker entry so it is
@@ -37,6 +31,11 @@ import type { HostRole } from './hostRole.ts';
  *
  * It holds no account or network state (DECISIONS D1).
  */
+import { hostAccess } from './hostAccess.ts';
+import { update } from './hostFlash.ts';
+import { openReply, missingPort, denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
+import type { SessionExecutor } from '@synthetos/machine';
+import type { HostRole } from './hostRole.ts';
 import { browserBootloaderMarks, memoryBootloaderMarks, type BootloaderMarks } from './bootloaderMark.ts';
 import { boundedMarks } from './boundedMarks.ts';
 import { droView, lagThresholds, liveControlPlatform, type PortSelector, type Transport, type PlatformInfo, type SessionClock, type TransportSource } from '@synthetos/machine';
@@ -45,10 +44,10 @@ import type { FirmwareReleases } from '@synthetos/protocol';
 import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type WorkerApproval, type TrustedBuild } from './approval.ts';
 import { FlashService, type FlashBackupsMessage } from './flashService.ts';
 import { RPC_VERSION, refusal, type FlashBackupsPost, type MachineReply, type MachineRequest } from './rpc.ts';
-
 import { realClock, workerPlatform } from './hostPlatform.ts';
 import { flashAttachment } from './transcriptRpc.ts';
 
+export { denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
 export { realClock, workerPlatform };
 
 interface PreparedPort {
