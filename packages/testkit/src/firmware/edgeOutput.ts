@@ -102,12 +102,20 @@ export function eepromStall(board: EdgeState, key: string): void {
   board.device.eepromWrites++;
   board.eepromBusyUntil = boardTime(board) + ms;
   recordEvent(board, `EEPROM write of ${key}: stalled for ${ms} ms`);
-  boardClock(board).setTimeout(() => {
+  const clock = boardClock(board);
+  const flush = (): void => {
+    // A timer can wake early, or another write can extend the stall.
+    const remaining = board.eepromBusyUntil - clock.now();
+    if (remaining > 0) {
+      clock.setTimeout(flush, remaining);
+      return;
+    }
     const held = board.eepromTx;
     board.eepromTx = [];
     if (held.length > 0) transmit(board, held);
     board.wake();
-  }, ms);
+  };
+  clock.setTimeout(flush, ms);
 }
 
 export function transmit(board: EdgeState, bytes: number[]): void {
