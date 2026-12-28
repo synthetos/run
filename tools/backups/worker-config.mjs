@@ -6,9 +6,7 @@ export function workerConfig(environment, source, scratch, options) {
   if (!['staging', 'production'].includes(environment)) throw new Error('Invalid backup environment');
   const sourceIds = typeof source === 'string' ? { SOURCE: source } : source;
   const sources = SOURCES.filter(s => !s.optional || sourceIds[s.binding] !== undefined);
-  for (const id of [...sources.map(s => sourceIds[s.binding]), scratch]) if (!UUID.test(id) && id !== 'SOURCE_DATABASE_ID' && id !== 'SCRATCH_DATABASE_ID') throw new Error('Invalid D1 binding id');
-  if (account !== undefined && !/^[0-9a-f]{32}$/.test(account)) throw new Error('Invalid account');
-  if (SOURCES.some(s => sourceIds[s.binding] === scratch)) throw new Error('Source and scratch must differ');
+  checkBindings(sources, sourceIds, scratch, account);
   const suffix = environment === 'staging' ? '-staging' : '';
   return {
     name: `${REPO}-backup${suffix}`, main: REPO === 'run' ? 'index.mjs' : 'workers/backup/src/index.js', compatibility_date: '2026-10-01',
@@ -35,4 +33,10 @@ function configOptions(options = {}) {
 }
 function buckets(suffix, files) {
   return [{ binding: 'BACKUPS', bucket_name: 'synthetos-db-backups' }, ...(files ? [{ binding: 'SOURCE_FILES', bucket_name: `run-files${suffix}` }] : [])];
+}
+
+function checkBindings(sources, sourceIds, scratch, account) {
+  for (const id of [...sources.map(s => sourceIds[s.binding]), scratch]) if (!UUID.test(id) && id !== 'SOURCE_DATABASE_ID' && id !== 'SCRATCH_DATABASE_ID') throw new Error('Invalid D1 binding id');
+  if (account !== undefined && !/^[0-9a-f]{32}$/.test(account)) throw new Error('Invalid account');
+  if (SOURCES.some(s => sourceIds[s.binding] === scratch)) throw new Error('Source and scratch must differ');
 }

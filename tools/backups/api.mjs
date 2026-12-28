@@ -22,13 +22,8 @@ export async function databaseId(api, name, create = false, allowAbsent = false)
   let id;
   for (let page = 1; page <= 10000; page++) {
     const answer = await api(`d1/database?per_page=100&page=${page}`);
-    if (!Array.isArray(answer.result)) throw new Error('Invalid D1 list');
-    for (const row of answer.result.filter(row => row.name === name)) {
-      if (id !== undefined) throw new Error('Ambiguous database name');
-      id = row.uuid;
-    }
-    const pages = answer.result_info?.total_pages ?? 1;
-    if (!Number.isInteger(pages) || pages < 1 || pages > 10000) throw new Error('Invalid D1 pagination');
+    id = listedId(answer, name, id);
+    const pages = pageCount(answer);
     if (page >= pages) break;
   }
   if (id === undefined && !create && allowAbsent) return null;
@@ -41,4 +36,19 @@ export async function assertPrivate(api) {
   const managed = (await api(`${base}/managed`)).result;
   const custom = (await api(`${base}/custom`)).result;
   if (managed?.enabled !== false || !Array.isArray(custom?.domains) || custom.domains.length !== 0) throw new Error('Backup bucket must be private, with no custom domains');
+}
+
+function listedId(answer, name, id) {
+  if (!Array.isArray(answer.result)) throw new Error('Invalid D1 list');
+  for (const row of answer.result.filter(row => row.name === name)) {
+    if (id !== undefined) throw new Error('Ambiguous database name');
+    id = row.uuid;
+  }
+  return id;
+}
+
+function pageCount(answer) {
+  const pages = answer.result_info?.total_pages ?? 1;
+  if (!Number.isInteger(pages) || pages < 1 || pages > 10000) throw new Error('Invalid D1 pagination');
+  return pages;
 }
