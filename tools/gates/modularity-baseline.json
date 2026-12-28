@@ -78,9 +78,6 @@
     "apps/web/src/workspace/tools/catalog.ts": {
       "max-params $/FunctionDeclaration:matchesCatalog#1": 5
     },
-    "apps/web/src/workspace/tools/cuttingData.ts": {
-      "complexity $/FunctionDeclaration:readCuttingDraft#1": 16
-    },
     "apps/web/src/workspace/views/firmwareBoard.ts": {
       "complexity $/FunctionDeclaration:shownBoard#1": 16
     },
