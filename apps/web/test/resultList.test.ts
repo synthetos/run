@@ -35,3 +35,21 @@ it('starts each report on its first result even when operation ids repeat', asyn
   await load(2);
   expect(selection()).toEqual([true, false]);
 });
+
+it('shows the second of two results that share an id', async ({ onTestFinished }) => {
+  const host = { childNodes: [] } as unknown as HTMLElement;
+  onTestFinished(async () => { await act(() => render(null, host)); });
+  const shown: boolean[] = [];
+  const items = [0, 1].map(n => ({ id: 'x', label: `result ${n}`, card: (current: boolean) => { shown[n] = current; return null; } }));
+  let buttons: El[] = [];
+  function Probe() {
+    const tree = root(h(ResultList, { items, name: 'What to fix', list: 'fixes' }));
+    buttons = all(tree, el => el.tag === 'button');
+    return null;
+  }
+  await act(() => render(h(Probe, null), host));
+  expect(buttons.map(b => b.props['aria-pressed'])).toEqual([true, false]);
+  await act(() => (buttons[1]!.props['onClick'] as () => void)());
+  expect(buttons.map(b => b.props['aria-pressed'])).toEqual([false, true]);
+  expect(shown).toEqual([false, true]);
+});
