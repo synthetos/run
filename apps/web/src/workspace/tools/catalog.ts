@@ -17,13 +17,20 @@ export function catalogSearchText(tool: Tool): string {
   return [tool.manufacturer ?? '', tool.partNumber ?? '', tool.name, tool.type, TOOL_KINDS[tool.type] ?? '', tool.description, `${mm} mm ${mm}mm`, catalogCutLength(d, 'in'), `${tool.geometry.flutes} flute`].join(' ').toLowerCase();
 }
 
+/** Match catalog wording without stripping punctuation from part numbers. */
+function searchWords(text: string): string {
+  return text.toLowerCase().replaceAll('aluminium', 'aluminum')
+    .replace(/\b(up|down)[-\s]+cut\b/g, '$1cut').replace(/\bo[-\s]*flute\b/g, 'oflute');
+}
+
 /** Every word of the query must appear (owner, 2026-11-18, picture 147: not only a part number finds a tool). */
 function matchesQuery(tool: Tool, query: string): boolean {
   let flutes: number | null = null;
-  const rest = query.toLowerCase().replace(FLUTE_COUNT, (_m, n: string) => { flutes = Number(n); return ' '; });
+  const rest = searchWords(query).replace(FLUTE_COUNT, (_m, n: string) => { flutes = Number(n); return ' '; });
   if (flutes !== null && tool.geometry.flutes !== flutes) return false;
-  const text = catalogSearchText(tool);
-  return rest.split(/\s+/).every((word) => word === '' || text.includes(word));
+  const raw = catalogSearchText(tool);
+  const text = searchWords(raw);
+  return rest.split(/\s+/).every((word) => raw.includes(word) || text.includes(word));
 }
 
 export function matchesCatalog(tool: Tool, query: string, size: string, maker = '', type = ''): boolean {
