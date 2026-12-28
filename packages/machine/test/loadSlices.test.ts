@@ -1,3 +1,5 @@
+import { classifyLine } from '@synthetos/protocol';
+import { checkedRequest } from '../src/session/job/resumeCheck.ts';
 import { expect, it, vi } from 'vitest';
 import { ready, tx, withJob } from './jobLayerHarness.ts';
 import { complete } from '../src/session/steps.ts';
@@ -131,4 +133,26 @@ it('keeps numbered moves and frozen suffix times across two batches and the fina
     expect(plan.secondsFrom[i]).toBe(remaining);
   }
   expect(plan.secondsFrom[0]).toBe(remaining);
+});
+
+it.each(['position', 'settings'])('invalidates a parked check on a %s change alone', async kind => {
+  const { t } = await pending();
+  if (kind === 'settings') t.set({ expected: [{ purpose: 'request', token: 'rxm', late: false }] });
+  const event = classifyLine(kind === 'position' ? '{"sr":{"mpox":42}}' : '{"r":{"rxm":1},"f":[2,0,8]}');
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'inbound', epoch: t.s.epoch, at: 102, event });
+  if (kind === 'position') expect(state.live.mpo.x).toBe(42);
+  else expect(state.values['rxm']).not.toEqual(t.s.values['rxm']);
+  expect(state.job?.phase).toBe('blocked');
+  expect(state.job?.check).toBeUndefined();
+});
+
+it('a stale Resume receipt cannot clear a replacement check', async () => {
+  const { t, ticket } = await pending();
+  const old = { ...ticket, purpose: 'resume' as const, spindleRestart: false };
+  const replacement = { ...old };
+  const state = withJob({ ...t.s, base: 'PROGRAM_PAUSED' }, { phase: 'toolChange', check: replacement });
+  const request = checkedRequest(old, { refusal: null, note: null });
+  const result = reduceWorkspace(t.config, state, { type: 'intent', request, at: 105 });
+  expect(result.state.job?.check).toBe(replacement);
+  expect(result.effects).toEqual([]);
 });
