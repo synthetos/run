@@ -546,3 +546,30 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 
 /* The library list hides optional columns on narrow screens; cutting actions must stay available. */
 @media (max-width: 760px) { .tool-modal table.cutting-table :is(th, td) { display: table-cell; } }
+
+@media (max-width: 650px) {
+  .cl-hint, .preview-light-chip { white-space: normal; }
+  .board-view > .view-head { gap: 6px; }
+  .board-tabs .tabs, .material-form .utabs, #board-pane-axes .utabs { flex-wrap: wrap; }
+  #board-pane-axes .utabs { padding-inline: 4px; }
+  .board-tabs .tabs [role="tab"] { padding-inline: 8px; }
+
+  .motor-table tbody, .motor-table tr { display: grid; }
+  .motor-table tr { grid-template-columns: 34% minmax(0, 1fr); }
+  .motor-table tr[data-motor-row$="pm"] { grid-template-columns: minmax(0, 1fr); }
+  .cfg-table.motor-table tbody th { width: auto; }
+  .motor-table .setting-control .select-wrap,
+  .motor-table .setting-control .select-wrap select { width: 100%; max-width: 100%; }
+  .cfg-table.motor-table, .cfg-table.inputs-table, .cfg-table.outputs-table { table-layout: fixed; }
+  .cfg-table.inputs-table th:first-child { width: 28%; }
+  .cfg-table.inputs-table th:last-child { width: 22%; }
+  .cfg-table.inputs-table th:nth-child(2):nth-last-child(3) { width: 12%; }
+  .inputs-table .segment { white-space: normal; }
+  .inputs-table .segmented, .outputs-table .segmented, .machine-settings-table .segmented { flex-wrap: wrap; }
+  .cfg-table.outputs-table :is(th, td) { overflow-wrap: anywhere; }
+  .outputs-table .segment { white-space: normal; }
+
+  .machine-settings-table .all-settings { min-width: 0; }
+  .machine-settings-table .all-settings tr { display: grid; }
+  .machine-settings-table .all-settings tbody :is(th, td) { height: auto; white-space: normal; }
+}
