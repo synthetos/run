@@ -190,3 +190,43 @@ describe('splitting refuses what it cannot do within tolerance', () => {
     expect(splitArc(wrong, input, w, 10, 100, MODEL)).toEqual({ kind: 'impossible', detail: 'a sub-arc fails the continuity check after rounding' });
   });
 });
+
+describe('rounded sub-segments and physical travel', () => {
+  it('keeps a G18 helix incremental while writing its centre in absolute coordinates', () => {
+    const input = arc({ dLin: 1.234567, magnitudeMm: 20 });
+    const m = modelArc(input);
+    if (m.kind !== 'ok') throw new Error(m.detail);
+    const w = {
+      plane: 'G18', absolute: false, absoluteCentre: true, start0: 12, start1: -4, startLin: null,
+      scale: 1, decimals: 4, written: { a0: '10', a1: '0', lin: '1.234567' }, linearMoves: true,
+    } as const;
+    const result = splitArc(m.arc, input, w, 400, 10, MODEL);
+    if (result.kind !== 'ok') throw new Error(result.detail);
+    expect(result.segments.map(s => s.words)).toEqual([
+      ['Z2.5', 'X4.3301', 'Y0.4115', 'K17', 'I-4'],
+      ['Z5', 'X0', 'Y0.4115', 'K17', 'I-4'],
+      ['Z2.5', 'X-4.3301', 'Y0.411567', 'K17', 'I-4'],
+    ]);
+    const last = result.segments[2]!;
+    expect(last.plannerLength).toBeCloseTo(5.252100256815682, 12);
+    expect(last.boundMm).toBe(last.plannerLength);
+    expect(last.seconds).toBeCloseTo(1.5756300770447045, 12);
+  });
+
+  it('separates rotary surface travel from planner length after cumulative rounding', () => {
+    const motion = { ...MODEL, feedrateMax: { X: 1000, A: 360 } };
+    const axes = [
+      { axis: 'X', start: 0, delta: 2.123456, written: '2.123456', scale: 1, mmPerUnit: 1, decimals: 4 },
+      { axis: 'A', start: 0, delta: -3.99, written: '-3.99', scale: 1, mmPerUnit: 2, decimals: 4 },
+    ] as const;
+    const result = splitLinear(axes, false, 360, 10, motion);
+    if (result.kind !== 'ok') throw new Error(result.detail);
+    expect(result.segments.map(s => s.words)).toEqual([
+      ['X0.7078', 'A-1.33'], ['X0.7078', 'A-1.33'], ['X0.707856', 'A-1.33'],
+    ]);
+    const last = result.segments[2]!;
+    expect(last.plannerLength).toBeCloseTo(1.5066386815477695, 12);
+    expect(last.boundMm).toBeCloseTo(3.367856, 12);
+    expect(last.seconds).toBeCloseTo(0.5022128938492565, 12);
+  });
+});
