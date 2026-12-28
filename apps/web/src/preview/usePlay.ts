@@ -11,7 +11,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createTipSource, type TipSource } from './carveFollow.ts';
-import { buildTimeline, createPlayer, lineStartTime, pointAt, programmedTiming, type PlaySpeed, type Player, type SegmentList, type Timeline, type TimingProvider, type Vec3 } from '@synthetos/gcode-view';
+import { useTimeline } from './useTimeline.ts';
+import { createPlayer, lineStartTime, pointAt, type PlaySpeed, type Player, type SegmentList, type Timeline, type TimingProvider, type Vec3 } from '@synthetos/gcode-view';
 
 export interface PlayFeed {
   /** Adds a listener for the play tool's position (null when not playing); it hears the current one at once. */
@@ -63,25 +64,13 @@ function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function usePlay({ segments, feeds, allowed, timing = null, rapidMmPerMin, onLines, now = () => performance.now() }: PlayInput): PlayView {
-  const timeline = useMemo<Timeline | null>(() => {
-    if (segments === null || feeds === null) return null;
-    const provider = timing ?? programmedTiming(feeds, rapidMmPerMin);
-    return buildTimeline(provider.durations(segments));
-  }, [segments, feeds, timing, rapidMmPerMin]);
-  const player = useRef<Player | null>(null);
+function useProgress(segments: SegmentList | null, timeline: Timeline | null, onLines: PlayInput['onLines'], now: () => number) {
   const listeners = useRef(new Set<(pos: Vec3 | null) => void>());
   const position = useRef<Vec3 | null>(null);
   const tips = useMemo(createTipSource, []);
-  const [active, setActive] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeedState] = useState<PlaySpeed>(1);
   const [completed, setCompleted] = useState(0);
   const onLinesRef = useRef(onLines);
   onLinesRef.current = onLines;
-  const reducedMotion = useMemo(prefersReducedMotion, []);
-  const available = allowed && timeline !== null && timeline.total > 0;
-
   const tell = (pos: Vec3 | null): void => {
     position.current = pos;
     for (const l of [...listeners.current]) l(pos);
@@ -103,25 +92,18 @@ export function usePlay({ segments, feeds, allowed, timing = null, rapidMmPerMin
     tips.set(p === null ? null : p.completed > p.line ? { target: p.completed, tip: null } : { target: p.line, tip: { vertex: p.vertex, t: p.t } });
     if (p !== null) report(p.completed, force);
   };
-  const ensure = (): Player | null => {
-    if (timeline === null) return null;
-    player.current ??= createPlayer(timeline.total, now);
-    return player.current;
-  };
+  const feed = useMemo<PlayFeed>(() => ({
+    subscribe(listener) {
+      listeners.current.add(listener);
+      listener(position.current);
+      return () => { listeners.current.delete(listener); };
+    },
+  }), []);
 
-  function stop(): void {
-    player.current?.pause();
-    player.current = null;
-    setActive(false);
-    setPlaying(false);
-    tell(null);
-    tips.set(null);
-  }
+  return { showAt, tell, tips, lines, feed, completed };
+}
 
-  // A new file (or timing) ends the session; so does losing permission (a job starting, the board moving).
-  useEffect(() => stop, [timeline]);
-  useEffect(() => { if (!available && player.current !== null) stop(); }, [available]);
-
+function useFrames(playing: boolean, player: { current: Player | null }, showAt: (time: number, force: boolean) => void, setPlaying: (value: boolean) => void): void {
   // The frames, only while playing.
   useEffect(() => {
     if (!playing) return;
@@ -141,24 +123,50 @@ export function usePlay({ segments, feeds, allowed, timing = null, rapidMmPerMin
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); };
   }, [playing]);
+}
 
-  const feed = useMemo<PlayFeed>(() => ({
-    subscribe(listener) {
-      listeners.current.add(listener);
-      listener(position.current);
-      return () => { listeners.current.delete(listener); };
-    },
-  }), []);
+function usePlayTimeline({ segments, feeds, timing = null, rapidMmPerMin }: PlayInput): Timeline | null {
+  const source = useMemo(() => {
+    if (segments === null || feeds === null) return null;
+    return { segments, feeds, timing, rapidMmPerMin };
+  }, [segments, feeds, timing, rapidMmPerMin]);
+  return useTimeline(source);
+}
+
+export function usePlay(input: PlayInput): PlayView {
+  const { segments, allowed, onLines, now = () => performance.now() } = input;
+  const timeline = usePlayTimeline(input);
+  const player = useRef<Player | null>(null);
+  const { showAt, tell, tips, lines, feed, completed } = useProgress(segments, timeline, onLines, now);
+  const [active, setActive] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeedState] = useState<PlaySpeed>(1);
+  const reducedMotion = useMemo(prefersReducedMotion, []);
+  const available = allowed && timeline !== null && timeline.total > 0;
+
+  const ensure = (): Player | null => {
+    if (timeline === null) return null;
+    player.current ??= createPlayer(timeline.total, now);
+    return player.current;
+  };
+
+  function stop(): void {
+    player.current?.pause();
+    player.current = null;
+    setActive(false);
+    setPlaying(false);
+    tell(null);
+    tips.set(null);
+  }
+
+  // A new file (or timing) ends the session; so does losing permission (a job starting, the board moving).
+  useEffect(() => stop, [timeline]);
+  useEffect(() => { if (!available && player.current !== null) stop(); }, [available]);
+
+  useFrames(playing, player, showAt, setPlaying);
 
   return {
-    available,
-    active,
-    playing,
-    speed,
-    completed,
-    reducedMotion,
-    feed,
-    tips,
+    available, active, playing, speed, completed, reducedMotion, feed, tips,
     play() {
       if (!available || reducedMotion) return;
       const p = ensure();

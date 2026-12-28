@@ -8,6 +8,7 @@
  * the queued moves drain to a clean stop. They never gate Pause or Stop job,
  * and a line already sent to the planner cannot be recalled.
  */
+import { bytesHash } from '../gcode-worker/lines.ts';
 import type { Finding } from '@synthetos/gcode';
 import { ROUTINE_RULES, type PreviewResult } from '../gcode-worker/pipeline.ts';
 import { isArray, isObject, readStored, writeStored, type StorageLike } from '../workspace/storage.ts';
@@ -113,19 +114,11 @@ export const MAX_BREAKPOINTS_PER_FILE = 500;
 
 export type BreakpointMap = Readonly<Record<string, readonly number[]>>;
 
-/** A short, stable hash of the file bytes (FNV-1a). */
-export function bytesHash(bytes: Uint8Array): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i++) {
-    h ^= bytes[i] as number;
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, '0');
-}
+export { bytesHash } from '../gcode-worker/lines.ts';
 
 /** The key breakpoints are kept under: the file name, its size and its content hash, so an edited file starts clean. */
-export function fileKey(name: string, bytes: Uint8Array): string {
-  return `${name.slice(0, 120)}|${bytes.length}|${bytesHash(bytes)}`;
+export function fileKey(name: string, bytes: Uint8Array, hash = bytesHash(bytes)): string {
+  return `${name.slice(0, 120)}|${bytes.length}|${hash}`;
 }
 
 const isBreakpointMap = (v: unknown): v is BreakpointMap =>

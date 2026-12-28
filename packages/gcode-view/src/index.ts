@@ -65,7 +65,7 @@ export type { MarkerMotion } from './markerMotion.ts';
 export { TIP_TOLERANCE_MM, sameTip, tipInLine, tipOnLine, tipProgress } from './carve/tip.ts';
 export type { CarveTip } from './carve/tip.ts';
 export type { BelowStock } from './carve/belowStock.ts';
-export { DEFAULT_FEED_MM_MIN, DEFAULT_RAPID_MM_MIN, programmedTiming } from './play/timing.ts';
+export { DEFAULT_FEED_MM_MIN, DEFAULT_RAPID_MM_MIN, prepareTimeline, programmedTiming } from './play/timing.ts';
 export type { TimingProvider } from './play/timing.ts';
 export { buildTimeline, lineStartTime, pointAt } from './play/timeline.ts';
 export type { PlayPoint, Timeline } from './play/timeline.ts';
