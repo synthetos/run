@@ -209,3 +209,16 @@ describe('the key at each level', () => {
   });
 });
 
+it('uses the last change mapped to a sent line and skips uncertain cuts and trailing changes', () => {
+  const plan = carvePlan(changes([2, 3, 8, 99], [1, 9, NO_TOOL, 4]), Uint32Array.of(1, 5, 6, 8, 10),
+    segs([SEGMENT.FEED, SEGMENT.UNCERTAIN | SEGMENT.FEED, SEGMENT.ARC, SEGMENT.RAPID, SEGMENT.FEED]), SEED_TOOLS, 1);
+  expect([...plan.tools.starts]).toEqual([0, 1, 3, 5]);
+  expect(plan.tools.shapes.map(shape => shape === null)).toEqual([false, true, true, false]);
+  expect(plan.uncarved).toEqual(['Line 6 not carved: T9 is not in your tool table', 'Line 10 not carved: the tool change names no tool']);
+});
+
+it('lists exactly three runs without a remainder when no more were skipped', () => {
+  const plan = carvePlan(changes([1, 2, 3], [9, 9, 9]), Uint32Array.of(1, 2, 3), segs(Array(3).fill(SEGMENT.FEED)), []);
+  expect(plan.uncarved).toEqual([1, 2, 3].map(n => `Line ${n} not carved: T9 is not in your tool table`));
+});
+

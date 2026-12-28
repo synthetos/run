@@ -119,3 +119,11 @@ describe('read-back and restore', () => {
     expect(skipped['gun']).toMatch(/not a number/);
   });
 });
+
+it('classifies motor and axis suffixes only within the supported key ranges', () => {
+  expect(['1po', '6pm', '6pl', '6ma', '1sa', '1tr', '6mi'].map(categoryOf))
+    .toEqual(['motor', 'motor', 'motor', 'motorMap', 'scale', 'scale', 'scale']);
+  expect(['xvm', 'yfr', 'zjm', 'bjd', 'cra'].map(categoryOf)).toEqual(Array(5).fill('motion'));
+  expect(['', '0mi', '7mi', '1', '1MI', '6xx', 'x', 'xother', 'Xvm', 'dvm'].map(categoryOf))
+    .toEqual(Array(10).fill('other'));
+});

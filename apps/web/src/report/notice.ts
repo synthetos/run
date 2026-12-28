@@ -33,18 +33,7 @@ const CAUSE_TEXT: Readonly<Record<string, string>> = {
 export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices'>>) | null): EventNotice | null {
   if (s === null || s.base === 'NOT_CONNECTED') return null;
   const context = { state: s.base, overlays: [...s.overlays], line: typeof s.live.line === 'number' ? s.live.line : null, stat: typeof s.live.stat === 'number' ? s.live.stat : null };
-  if (s.overlays.includes('FAULT')) {
-    const cause = s.fault?.cause ?? 'unknown';
-    const unexpected = cause === 'unexpectedResponse';
-    const raw = s.fault?.detail ?? CAUSE_TEXT[cause] ?? 'The session stopped trusting the link.';
-    const detail = raw.charAt(0).toUpperCase() + raw.slice(1);
-    return {
-      kind: unexpected ? 'unexpected-response' : 'fault',
-      title: unexpected ? 'Unexpected response.' : 'Fault.',
-      detail,
-      event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
-    };
-  }
+  if (s.overlays.includes('FAULT')) return faultNotice(s, context);
   if (s.overlays.includes('ORPHANED_MOTION')) {
     return {
       kind: 'orphaned-motion',
@@ -73,4 +62,17 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     };
   }
   return null;
+}
+
+function faultNotice(s: Pick<SessionSnapshot, 'fault'>, context: Omit<ReportEvent, 'message' | 'code'>): EventNotice {
+  const cause = s.fault?.cause ?? 'unknown';
+  const unexpected = cause === 'unexpectedResponse';
+  const raw = s.fault?.detail ?? CAUSE_TEXT[cause] ?? 'The session stopped trusting the link.';
+  const detail = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return {
+    kind: unexpected ? 'unexpected-response' : 'fault',
+    title: unexpected ? 'Unexpected response.' : 'Fault.',
+    detail,
+    event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
+  };
 }
