@@ -23,8 +23,9 @@ function* summary(result: SanitizeResult): Generator<void, JobReportSummary> {
   const toolChanges: number[] = [];
   let seconds = 0;
   let startsSpindle = false;
+  let scanned = 0;
   for (const l of result.lines) {
-    yield;
+    if (++scanned % 64 === 0) yield;
     if (l.toolChange !== undefined) toolChanges.push(l.sourceLine);
     seconds += l.motion?.seconds ?? 0;
     if (!/\bM0*[34](?!\d|\.)/.test(l.body)) continue;
@@ -48,7 +49,7 @@ export function* prepare(s: SessionState) {
   const secondsFrom = new Array<number>(lines.length + 1);
   secondsFrom[lines.length] = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
-    yield;
+    if (i % 64 === 0) yield;
     const line = freezeDeep(lines[i] as SentLine);
     secondsFrom[i] = (secondsFrom[i + 1] as number) + (line.motion?.seconds ?? 0);
   }

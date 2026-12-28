@@ -64,8 +64,9 @@ export function* modeSteps(lines: readonly Pick<SentLine, 'body' | 'origin' | 'm
   const settled = new Set<StartMode>();
   const needed = new Set<StartMode>();
   let motionMode: string | null = null;
+  let scanned = 0;
   for (const line of lines) {
-    yield;
+    if (++scanned % 64 === 0) yield;
     if (line.origin !== 'file' && line.origin !== 'split') continue;
     const { codes, letters } = parseLine(line.body);
     for (const code of codes) if (MOTION_MODES.has(code)) motionMode = code;

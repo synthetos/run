@@ -83,8 +83,9 @@ function fmt(v: number): string {
 /** The axes the lines from `fromLine` on move (or whose position is not known): limits not read matter only for these (review N4). */
 function* movedAxes(extents: readonly LineExtent[], fromLine: number): Generator<void, ReadonlySet<Axis>> {
   const out = new Set<Axis>();
+  let scanned = 0;
   for (const { line, extent } of extents) {
-    yield;
+    if (++scanned % 64 === 0) yield;
     if (line < fromLine) continue;
     for (const A of AXES) {
       const r = extent[A];
@@ -120,8 +121,9 @@ export function* travelSteps(s: SessionState, extents: readonly LineExtent[], fr
   let outside: TravelFinding | null = null;
   let more = 0;
   let unknown: TravelFinding | null = unreadTravel(limits, moved);
+  let scanned = 0;
   for (const { line, extent } of extents) {
-    yield;
+    if (++scanned % 64 === 0) yield;
     if (line < fromLine) continue;
     for (const A of AXES) {
       const lim = limits[A];
@@ -142,6 +144,10 @@ export function* travelSteps(s: SessionState, extents: readonly LineExtent[], fr
     if (block !== null) break;
   }
   if (block !== null) return { block, confirm: null };
+  return travelConfirmation(outside, more, unknown);
+}
+
+function travelConfirmation(outside: TravelFinding | null, more: number, unknown: TravelFinding | null): TravelCheck {
   // C41 names the first move past travel and counts the rest (owner, 2026-11-09: shorter words).
   if (outside !== null) return { block: null, confirm: { ...outside, past: { ...(outside.past as TravelPast), more } } };
   return { block: null, confirm: unknown };

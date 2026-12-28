@@ -56,7 +56,8 @@ export class LoadRunner {
   }
 }
 
-/** Cap cheap stages too. Return to the worker event loop between slices. */
+/** Check every physical line and inner checkpoint. Fixed-cost passes over
+ * parsed records checkpoint in groups of 64 to avoid per-record clock reads. */
 function advance(work: ReturnType<typeof checkFile>, clock: SessionClock) {
   const deadline = clock.now() + 5;
   for (let i = 0; i < 4096; i++) {

@@ -108,8 +108,9 @@ export function* sanitizeSteps(lines: string | Iterable<string>, dialect: Dialec
   const sent = yield* plan.numberLines(finalEnd, dialect.limits.maxLineBytes);
   const { extents, splits, model } = plan;
   let longestMoveSeconds = 0;
+  let scanned = 0;
   for (const l of sent) {
-    yield;
+    if (++scanned % 64 === 0) yield;
     longestMoveSeconds = Math.max(longestMoveSeconds, l.motion?.seconds ?? 0);
   }
   return {

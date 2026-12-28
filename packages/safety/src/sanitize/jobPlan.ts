@@ -124,7 +124,7 @@ export class JobPlan {
     const add = this.#add;
     const lastIndex = candidates.length - 1;
     for (const [i, c] of candidates.entries()) {
-      yield;
+      if (i % 64 === 0) yield;
       if (c.programEnd && i !== lastIndex) {
         const severity = job.midFileProgramEnd === 'block' ? 'block' : 'warn';
         add(c.sourceLine, {
@@ -178,7 +178,7 @@ export class JobPlan {
     const add = this.#add;
     let cursor = 0;
     while (cursor < candidates.length) {
-      yield;
+      if (cursor % 64 === 0) yield;
       const c = candidates[cursor] as Candidate;
       if (`N${cursor + 1} ${c.body}`.length <= max) {
         cursor++;
@@ -199,10 +199,11 @@ export class JobPlan {
     }
 
     const holdbackIndex = finalEnd && (candidates[candidates.length - 1]?.programEnd ?? false) ? candidates.length - 1 : -1;
-    const sent: SentLine[] = [];
+    // Numbering is stable. Allocate once so growing the array cannot stall a slice.
+    const sent = new Array<SentLine>(candidates.length);
     for (const [i, c] of candidates.entries()) {
-      yield;
-      sent.push({
+      if (i % 64 === 0) yield;
+      sent[i] = {
         n: i + 1,
         text: `N${i + 1} ${c.body}`,
         body: c.body,
@@ -212,7 +213,7 @@ export class JobPlan {
         holdback: i === holdbackIndex,
         motion: c.motion,
         ...(c.toolChange === undefined ? {} : { toolChange: { ...c.toolChange, restartsSpindle: yield* restartsSpindle(candidates, i) } }),
-      });
+      };
     }
     return sent;
   }

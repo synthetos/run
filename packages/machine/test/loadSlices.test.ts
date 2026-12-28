@@ -112,3 +112,23 @@ it('yields on elapsed time before the item cap and rechecks ownership before res
   expect(tasks).toHaveLength(0);
   expect(dispatch).not.toHaveBeenCalled();
 });
+
+it('keeps numbered moves and frozen suffix times across two batches and the final partial batch', async () => {
+  const plan = (await ready('G21 G90\n' + 'G1 X1 F120\nG1 X0\n'.repeat(65))).job!;
+  expect(plan.phase).toBe('ready');
+  expect(plan.lines).toHaveLength(131);
+  expect(plan.secondsFrom).toHaveLength(132);
+  let remaining = 0;
+  expect(plan.secondsFrom[131]).toBe(0);
+  for (let i = 130; i > 0; i--) {
+    const line = plan.lines[i]!;
+    expect(line.n).toBe(i + 1);
+    expect(line.sourceLine).toBe(i + 1);
+    expect(line.text).toBe(`N${i + 1} ${i % 2 ? 'G1 X1 F120' : 'G1 X0'}`);
+    expect(Object.isFrozen(line)).toBe(true);
+    expect(Object.isFrozen(line.motion)).toBe(true);
+    remaining += line.motion!.seconds;
+    expect(plan.secondsFrom[i]).toBe(remaining);
+  }
+  expect(plan.secondsFrom[0]).toBe(remaining);
+});
