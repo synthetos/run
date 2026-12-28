@@ -71,7 +71,7 @@ function CompareRows({ c, view }: { readonly c: Compare; readonly view: LiveView
   // Each column in the units it was read in: the backup's, and the board's now (G20 lengths are inches).
   const words = (key: string, v: unknown, inches: boolean): string => (typeof v === 'number' ? valueWordsOf(defs?.tokens.get(key) ?? null, v, inches) : v === undefined ? 'Not read' : String(v));
   const notes = (c.notes ?? []).map((n) => h('p', { key: n, class: 'fine' }, n));
-  if (c.changes === 0) return [...notes, h('p', { key: 'same', class: 'fine' }, `Matches the board (${c.same} settings).`)];
+  if (c.changes === 0) return [...notes, h('p', { key: 'same', class: 'fine' }, c.same === 0 ? '0 settings' : `Matches the board (${c.same} settings).`)];
   return [...notes, h(
     'table',
     { class: 'cfg-table compare-table' },

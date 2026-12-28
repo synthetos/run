@@ -3,8 +3,17 @@ import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';
+import { readouts } from '../src/workspace/spindleReadout.ts';
 
 describe('JobStatus progress and board reports', () => {
+  it.each([['in', 'in/min'], ['mm', 'mm/min'], [null, 'units/min']] as const)('uses the strip unit for %s', (units, label) => {
+    const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 0 }), live: { vel: 10, feed: 10 } }));
+    const view = model.live.value;
+    const message = view.message!;
+    model.live.value = { ...view, message: { ...message, dro: { ...message.dro, units } } };
+    expect(renderToString(h(JobStatus, { model }))).toContain(`10 / 10 ${label}`);
+  });
+
   it.each([
     { total: 0, acked: 0, pct: 0, label: 'Starting' },
     { total: 3, acked: 2, pct: 67, label: 'Waiting for the board’s report' },
@@ -23,7 +32,7 @@ describe('JobStatus progress and board reports', () => {
         stoppedAt: { n: 1, line: 5 }, executing: { n: 3, line: 10 }, message: 'Job failed' }),
       live: { vel: 12.6, feed: 37.3 },
     }));
-    expect(renderToString(h(JobStatus, { model }))).toMatchInlineSnapshot(`"<section class="job-status phase-failed" data-job="status" data-phase="failed" aria-label="Job"><div class="job-status-grid"><div class="job-status-head"><strong data-job="phase">Ended</strong><span class="job-pct" data-job="pct">stopped at 33%</span></div><div class="job-progress stopped" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" aria-valuetext="Stopped at 33%" data-stopped="true"><i style="width:33%;"></i></div><dl class="job-facts"><div><dt>Line</dt><dd data-job="line">stopped at file line 5</dd></div><div><dt>Elapsed</dt><dd data-job="elapsed">4 s</dd></div><div><dt>Remaining</dt><dd data-job="remaining">Not running</dd></div><div><dt>Feed, actual / programmed</dt><dd data-job="feed">13 / 37 mm/min</dd></div></dl><p class="job-message danger" data-job="message" role="alert">Job failed</p></div></section>"`);
+    expect(renderToString(h(JobStatus, { model }))).toMatchInlineSnapshot(`"<section class="job-status phase-failed" data-job="status" data-phase="failed" aria-label="Job"><div class="job-status-grid"><div class="job-status-head"><strong data-job="phase">Ended</strong><span class="job-pct" data-job="pct">stopped at 33%</span></div><div class="job-progress stopped" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" aria-valuetext="Stopped at 33%" data-stopped="true"><i style="width:33%;"></i></div><dl class="job-facts"><div><dt>Line</dt><dd data-job="line">stopped at file line 5</dd></div><div><dt>Elapsed</dt><dd data-job="elapsed">4 s</dd></div><div><dt>Remaining</dt><dd data-job="remaining">Not running</dd></div><div><dt>Feed, actual / programmed</dt><dd data-job="feed">13 / 37 units/min</dd></div></dl><p class="job-message danger" data-job="message" role="alert">Job failed</p></div></section>"`);
   });
 
   it.each([0, 4])('shows output help during a running job only in hold (hold %i)', (hold) => {
@@ -32,7 +41,28 @@ describe('JobStatus progress and board reports', () => {
     }));
     const html = renderToString(h(JobStatus, { model }));
     expect(html.includes('spindle spin-up')).toBe(hold !== 0);
-    expect(html).toContain('unknown / unknown mm/min');
+    expect(html).toContain('unknown / unknown units/min');
     expect(html).not.toContain('data-machine-control="resume"');
+  });
+
+  it.each([null, { n: 2, line: 7 }])('on loss distinguishes the last report %o from queued lines', executing => {
+    const { model } = liveModel(snap({
+      base: 'RUNNING', overlays: ['LOST'], live: { feed: 800, vel: 800, line: executing?.n, machineClass: 'running' },
+      job: job({ phase: 'failed', startedAt: 0, endedAt: 1, executing, acked: 8, stoppedAt: { n: 8, line: 23 },
+        message: 'The connection was lost at line 23. The machine may keep running what it had queued.' }),
+    }));
+    const html = renderToString(h(JobStatus, { model }));
+    expect(html).toContain('Connection lost');
+    expect(html).toContain(executing ? 'Last reported file line 7' : 'No line reported');
+    expect(html).not.toMatch(/stopped at|Not running|line 23|800|progressbar/i);
+  });
+
+  it('does not show stale feed or a running line in the disconnected strip', () => {
+    const { model } = liveModel(snap({ overlays: ['LOST'], live: { feed: 800, vel: 800, line: 2, machineClass: 'running' } }));
+    const view = model.live.value;
+    const message = view.message!;
+    const items = readouts({ ...view, message: { ...message, dro: { ...message.dro, units: 'mm' } } }, null);
+    expect(items.find(item => item.label === 'Feed')?.value).toBe('Unknown');
+    expect(items.find(item => item.label === 'Job')?.value).toBe('Connection lost');
   });
 });

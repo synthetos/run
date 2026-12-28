@@ -20,6 +20,7 @@
  * `device-safety` (live/deviceSafety.ts), which is never synced and never
  * cleared by sign-out (SAFETY §4.10 rule 7). Their keys and helpers are below.
  */
+import { SETTINGS_SCHEMAS, settingsSchemaFor } from '@synthetos/schema';
 import type { BackupFile } from '../live/backup.ts';
 import type { DeviceSafetyStore } from '../live/deviceSafety.ts';
 
@@ -144,6 +145,14 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** The board ID is text. A string in a numeric slot would be silently skipped on restore. */
+function validTokens(board: BackupFile['board'], tokens: BackupFile['tokens']): boolean {
+  if (Array.isArray(tokens)) return false;
+  const table = Object.hasOwn(SETTINGS_SCHEMAS, board.dialect) ? settingsSchemaFor(board.dialect, board.fb ?? undefined).table : null;
+  return Object.entries(tokens).every(([key, value]) =>
+    Number.isFinite(value) || (typeof value === 'string' && table?.tokens.get(key)?.type === 'string'));
+}
+
 /** Reads a backup file a user imports; null when it is not one. */
 export function parseBackupImport(text: string): BackupFile | null {
   let v: unknown;
@@ -156,7 +165,7 @@ export function parseBackupImport(text: string): BackupFile | null {
   const f = v as Partial<BackupFile>;
   if (f.format !== 'synthetos-run-settings-backup' || f.version !== 1 || typeof f.takenAt !== 'string' || typeof f.tokens !== 'object' || f.tokens === null || typeof f.board !== 'object' || f.board === null) return null;
   if (typeof f.board.dialect !== 'string') return null;
-  for (const value of Object.values(f.tokens)) if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (!validTokens(f.board, f.tokens)) return null;
   return f as BackupFile;
 }
 

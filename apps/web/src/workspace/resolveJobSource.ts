@@ -10,7 +10,7 @@ export type OpenSource =
   | { readonly kind: 'sample' }
   | { readonly kind: 'project'; readonly projectId: string; readonly fileId: string }
   | { readonly kind: 'job'; readonly projectId: string; readonly jobId: string }
-  | { readonly kind: 'reopen' };
+  | { readonly kind: 'reopen'; readonly hash: string };
 
 export type OpenResult = { readonly ok: true; readonly job: Job } | { readonly ok: false; readonly reason: string };
 
@@ -42,6 +42,7 @@ function lookupFile(projects: ProjectStore, source: OpenSource, hash: string): F
 /** Only an implicit file lookup may fall back to the draft. */
 export function resolveJobSource(projects: ProjectStore, source: OpenSource, file: Pick<JobFile, 'hash' | 'name' | 'size'>):
   Refusal | { ok: true; found: Found | null; ref: JobFile } {
+  if (source.kind === 'reopen' && source.hash !== file.hash) return { ok: false, reason: 'The file’s bytes are not the stored version.' };
   const found = lookupFile(projects, source, file.hash);
   if ((source.kind === 'project' || source.kind === 'job') && found === null) return { ok: false, reason: 'That file is no longer in the project.' };
   if (found !== null && found.file.hash !== file.hash) return { ok: false, reason: 'The file’s bytes are not the stored version.' };

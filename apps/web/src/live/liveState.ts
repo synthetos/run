@@ -79,7 +79,7 @@ export function publishLive(ctx: Omit<LiveContext, 'publish'>, model: WorkspaceM
     receivedAt: state.receivedAt,
     now: performance.now(),
     staleSince: state.staleSince,
-    readout: { dialectId: readout.dialectId, phase: readout.phase, settings: readout.settings },
+    readout: { dialectId: readout.dialectId, phase: readout.phase, settingsUnit: readout.settingsUnit, settings: readout.settings },
     axisModes: connected ? ctx.axes.view(message, { reading: readout.phase.kind === 'reading', settings: readout.settings }) : null,
     transcript: state.transcript,
     backup: state.backup,

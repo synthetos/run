@@ -61,7 +61,13 @@ export function boardOwner(boardId: string | null, machines: readonly MachinePro
 
 /** Creates the machine, or updates the one `setupMachineId` names (Review Focus 2); selects it; returns its id. */
 export function saveDraft(d: MachineDraft, setupMachineId: string | null, boardId: string | null, at = new Date().toISOString()): string {
-  const list = machineStore.value.value;
+  const list = machineStore.current();
+  const owner = boardOwner(boardId, list);
+  if (owner !== null && owner.id !== setupMachineId) {
+    // Next must never copy a different profile's draft over the connected machine.
+    selectedMachineStore.set(owner.id);
+    return owner.id;
+  }
   const base = list.find((m) => m.id === setupMachineId) ?? null;
   const next = machineFromDraft(d, base, boardId, at);
   machineStore.set(base === null ? [...list, next] : list.map((m) => (m.id === base.id ? next : m)));

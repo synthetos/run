@@ -75,7 +75,7 @@ export function materialColor(id: string): readonly number[] {
 export function forkMaterial(id: string): string | null {
   const base = builtinMaterial(id);
   if (base === undefined || doNotMachine(base)) return null;
-  const list = myMaterialStore.value.value;
+  const list = myMaterialStore.current();
   const forkId = `mine.${base.id.replace(/^builtin\./, '')}-${Date.now().toString(36)}`.slice(0, 64);
   const fork = forkRecord('material', base, forkId);
   if (!fork.ok) return null;
@@ -86,7 +86,7 @@ export function forkMaterial(id: string): string | null {
 
 /** Edits one field of one of my materials. Returns why the edit was refused, or null. */
 export function editMyMaterial(id: string, path: 'name' | 'notes' | 'purchase', value: unknown): string | null {
-  const list = myMaterialStore.value.value;
+  const list = myMaterialStore.current();
   const fork = list.find((f) => f.id === id);
   const parent = fork === undefined ? undefined : builtinMaterial(fork.forkOf.id);
   if (fork === undefined || parent === undefined) return 'This material is not one of yours.';
@@ -112,20 +112,21 @@ export function createMaterial(fields: MaterialFields): { readonly id: string } 
   const id = `mine.${slug}-${Date.now().toString(36)}`.slice(0, 64);
   const r = readMaterial({ ...JSON.parse(JSON.stringify(fields)), id, version: 1 });
   if (!r.ok) return { error: firstIssue(r) };
-  ownMaterialStore.set([...ownMaterialStore.value.value, r.value]);
+  ownMaterialStore.set([...ownMaterialStore.current(), r.value]);
   return { id };
 }
 
 /** Saves an edit of one of my materials (a copy or my own); built-ins are never edited. Returns why it was refused, or null. */
 export function updateMaterial(id: string, fields: MaterialFields): string | null {
-  const own = ownMaterialStore.value.value.find((m) => m.id === id);
+  const records = ownMaterialStore.current();
+  const own = records.find((m) => m.id === id);
   if (own !== undefined) {
     const r = reviseRecord('material', own, JSON.parse(JSON.stringify(fields)) as Record<string, unknown>);
     if (!r.ok) return firstIssue(r);
-    ownMaterialStore.set(ownMaterialStore.value.value.map((m) => (m.id === id ? r.value : m)));
+    ownMaterialStore.set(records.map((m) => (m.id === id ? r.value : m)));
     return null;
   }
-  const list = myMaterialStore.value.value;
+  const list = myMaterialStore.current();
   const fork = list.find((f) => f.id === id);
   const parent = fork === undefined ? undefined : builtinMaterial(fork.forkOf.id);
   const current = material(id);
@@ -143,12 +144,14 @@ export function updateMaterial(id: string, fields: MaterialFields): string | nul
 
 /** Deletes one of my materials. Built-ins cannot be deleted. Returns false when it is not mine. */
 export function deleteMaterial(id: string): boolean {
-  if (ownMaterialStore.value.value.some((m) => m.id === id)) {
-    ownMaterialStore.set(ownMaterialStore.value.value.filter((m) => m.id !== id));
+  const records = ownMaterialStore.current();
+  if (records.some((m) => m.id === id)) {
+    ownMaterialStore.set(records.filter((m) => m.id !== id));
     return true;
   }
-  if (myMaterialStore.value.value.some((f) => f.id === id)) {
-    myMaterialStore.set(myMaterialStore.value.value.filter((f) => f.id !== id));
+  const forks = myMaterialStore.current();
+  if (forks.some((f) => f.id === id)) {
+    myMaterialStore.set(forks.filter((f) => f.id !== id));
     return true;
   }
   return false;

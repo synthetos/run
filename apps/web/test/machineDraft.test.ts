@@ -65,6 +65,17 @@ describe('machine draft', () => {
     expect(boardOwner('B-9', [a])).toBeNull();
     expect(boardOwner(null, [a])).toBeNull();
   });
+  it('Next uses the connected board’s owner without overwriting either machine', () => {
+    const d = draftFromTemplate(shapeoko);
+    const router = machineFromDraft(d, null, 'B-1', AT);
+    const other = { ...router, id: 'other', boardId: 'B-2', name: 'Other' };
+    machineStore.set([router, other]);
+    expect(saveDraft(draftFromMachine(other), other.id, 'B-1')).toBe(router.id);
+    expect(selectedMachineStore.value.value).toBe(router.id);
+    expect(machineStore.value.value).toEqual([router, other]);
+    expect(saveDraft(d, null, 'B-1')).toBe(router.id);
+    expect(machineStore.value.value).toHaveLength(2);
+  });
   it('saveDraft creates once and then updates the same record (Review Focus 2), selecting it', () => {
     const d = draftFromTemplate(shapeoko);
     const id = saveDraft(d, null, null);

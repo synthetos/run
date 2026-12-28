@@ -32,8 +32,8 @@ import { scanCutBounds, type CutBounds } from './cutBounds.ts';
 import { fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
 
-/** RUN_PLAN §4: a G-code file is at most 50 MB. */
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+import { sizeError } from './fileSize.ts';
+export { MAX_FILE_BYTES } from './fileSize.ts';
 /** Above this many lines the drawing starts coarse, then refines without another analysis. */
 export const LITE_THRESHOLD_LINES = 300_000;
 /** File-level findings carried in the summary; per-line findings are fetched for the rows in view. */
@@ -194,7 +194,8 @@ export function previewDialect(id: DialectId): Dialect {
 
 /** Reads a blob in chunks into one buffer, reporting progress. */
 export async function readBlob(blob: Blob, onProgress?: (p: PreviewProgress) => void): Promise<Uint8Array> {
-  if (blob.size > MAX_FILE_BYTES) throw new PreviewError(`the file is ${String(blob.size)} bytes; the limit is ${String(MAX_FILE_BYTES)}`);
+  const error = sizeError(blob.size);
+  if (error !== null) throw new PreviewError(error);
   const out = new Uint8Array(blob.size);
   const reader = blob.stream().getReader();
   let at = 0;

@@ -215,6 +215,24 @@ it('retains motion and flash payloads and distinguishes no reply from a worker r
   ]);
 });
 
+it.each([true, false])('Disconnect acknowledges a lost link without clearing the live marker (allowed %s)', async ok => {
+  const h = harness();
+  await h.mount();
+  await h.store.set('liveSession', { since: '2026-12-28' });
+  const lost = snapshot(1, 'RUNNING');
+  lost.snapshot.overlays.push('LOST');
+  h.emit(lost);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.mocked(callMachineWorker).mockClear().mockResolvedValueOnce({ ok, message: 'busy' } as Awaited<ReturnType<typeof callMachineWorker>>);
+  h.actions.value!.disconnect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.mocked(callMachineWorker).mock.calls.map(call => call[1])).toEqual([
+    { v: RPC_VERSION, kind: 'intent', intent: 'acknowledgeLost' },
+  ]);
+  expect(h.view().disconnectRefused).toBe(ok ? null : 'Disconnect failed: busy');
+  expect(await h.store.get('liveSession')).toEqual({ since: '2026-12-28' });
+});
+
 it('still subscribes when firmware startup fails and clears a disconnect refusal on NOT_CONNECTED', async () => {
   const h = harness();
   vi.mocked(mountFirmware).mockRejectedValueOnce(new Error('unavailable'));

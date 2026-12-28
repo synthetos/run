@@ -5,6 +5,7 @@
  * reads, and a late worker result never replaces a newer file's.
  */
 import process from 'node:process';
+import { plannerProfile } from '../src/workspace/plannerInputs.ts';
 import { describe, expect, it } from 'vitest';
 import { EVENT, EVENT_FLAG } from '@synthetos/gcode';
 import { TAPE_FLAG, TAPE_KIND, analyzeProgram, type ProgramTape } from '@synthetos/advisor';
@@ -87,7 +88,7 @@ describe('the report in the preview', () => {
 /** A live view connected to a board with these settings. */
 function liveWith(settings: Record<string, number>, unit: number | undefined, id = 'EN-1'): LiveView {
   const snapshot = { base: 'IDLE_HOMED', live: unit === undefined ? {} : { unit }, identity: { id } };
-  return { ...INITIAL_LIVE_VIEW, message: { snapshot } as never, readout: { dialectId: 'tinyg-en', phase: { kind: 'match' } as never, settings } };
+  return { ...INITIAL_LIVE_VIEW, message: { snapshot } as never, readout: { dialectId: 'tinyg-en', phase: { kind: 'match' } as never, settingsUnit: unit ?? null, settings } };
 }
 
 /** A dense CAM finishing job like a real carved part: passes of 0.006–0.2 mm segments along a curve, with a lift between passes. */
@@ -217,6 +218,18 @@ describe('motion inputs', () => {
     const unknown = boardReading(liveWith({ xvm: 400 }, undefined, ''), 1) as BoardReading;
     expect(unknown.boardId).toBeNull();
     expect(motionInputs({ ...NO_SOURCES, live: unknown }).rapid.X).toMatchObject({ value: null, label: 'Board settings (units not read)' });
+  });
+
+  it('keeps metric axis readings through a modal switch to inches', () => {
+    const values = { ja: 1, ct: 1 };
+    const axes: Record<string, number> = {};
+    for (const a of ['x', 'y', 'z']) for (const k of ['vm', 'fr', 'jm', 'jd']) axes[a + k] = 800;
+    for (const modal of [1, 0, 0]) {
+      const view = liveWith({ ...values, ...axes }, modal);
+      const live = boardReading({ ...view, readout: { ...view.readout, settingsUnit: 1 } }, 42);
+      expect(motionInputs({ ...NO_SOURCES, live }).rapid.X.value).toBe(800);
+      expect(plannerProfile(live)?.axes.X.fr).toBe(800);
+    }
   });
 
   it('no reading when not connected or the settings are not read', () => {
