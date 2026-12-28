@@ -32,3 +32,15 @@ describe('LineList before measuring the viewport', () => {
     expect(html).toContain('>M30</code>');
   });
 });
+
+it('mounts the assumed viewport before adding overscan on the first size notification', () => {
+  vi.stubGlobal('ResizeObserver', class {});
+  try {
+    const html = renderToString(h(LineList, { ...props, onReportLine: vi.fn() }));
+    expect(html.match(/role="listitem"/g)).toHaveLength(15);
+    expect(html).toContain('Report a problem with line 15');
+    expect(html).toContain('data-executing="true"');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

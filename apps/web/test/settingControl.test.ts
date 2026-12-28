@@ -140,3 +140,13 @@ describe('SettingControl when a pending change can no longer be written', () => 
     expect(all(el, byAttr('data-was'))).toEqual([]);
   });
 });
+
+it('renders a control without copying unrelated board values for each row', () => {
+  const view = boardView();
+  const settings = { ...view.readout.settings };
+  let reads = 0;
+  Object.defineProperty(settings, 'unrelated', { enumerable: true, get: () => { reads++; return 1; } });
+  const visible = render('xsn', { ...view, readout: { ...view.readout, settings } });
+  expect(text(visible)).toBe(text(render('xsn', view)));
+  expect(reads).toBe(0);
+});
