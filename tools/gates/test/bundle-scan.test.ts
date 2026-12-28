@@ -228,13 +228,16 @@ describe('report destinations (REPORT_A_PROBLEM §6)', () => {
     }
   });
 
-  it('admits the sign-in gate links the same way: whole literals in a chunk, under the reviewed prefixes, never in markup', () => {
+  it('admits the sign-in gate links as exact literals in a chunk, never in markup', () => {
     const overview = 'https://github.com/synthetos/run#readme';
-    expect(GATE_URLS).toEqual([overview]);
+    const contact = 'https://synthetos.com/contact/';
+    expect(GATE_URLS).toEqual([overview, contact]);
     expect(ADMITTED_GATE_URLS).toEqual(GATE_URLS);
-    expect(rules('assets/workspace-abc.js', `const o="${overview}";`)).toEqual([]);
-    expect(rules('assets/workspace-abc.js', `x("${overview}2")`)).toEqual(['origin-literal']);
-    expect(rules('index.html', `<a href="${overview}">x</a>`)).toEqual(['origin-literal']);
+    for (const url of GATE_URLS) {
+      expect(rules('assets/workspace-abc.js', `const o="${url}";`)).toEqual([]);
+      expect(rules('assets/workspace-abc.js', `x("${url}2")`)).toEqual(['origin-literal']);
+      expect(rules('index.html', `<a href="${url}">x</a>`)).toEqual(['origin-literal']);
+    }
   });
 
   it('refuses anything longer, shorter or different, even under the same prefix', () => {

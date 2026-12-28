@@ -26,10 +26,14 @@ describe('SignInGateView', () => {
     expect(button.tag).toBe('a');
     expect(button.props['href']).toBe('/auth/login?return_to=%2Fupdate%2F');
     expect(text(button)).toContain(GATE_BUTTON);
+    const access = one(dialog, byAttr('href', 'https://synthetos.com/contact/'));
+    expect(text(access)).toBe('Ask for access to Run.');
+    expect(access.props['target']).toBe('_blank');
+    expect(access.props['rel']).toBe('noopener');
     const privacy = one(dialog, byAttr('href', '/privacy/'));
     expect(text(privacy)).toBe('Privacy');
     expect(privacy.props['target']).toBeUndefined();
-    expect(all(dialog, (e) => e.tag === 'a').map((a) => a.props['href'])).toEqual(['/auth/login?return_to=%2Fupdate%2F', '/privacy/', OVERVIEW_HREF]);
+    expect(all(dialog, (e) => e.tag === 'a').map((a) => a.props['href'])).toEqual(['/auth/login?return_to=%2Fupdate%2F', 'https://synthetos.com/contact/', '/privacy/', OVERVIEW_HREF]);
     expect(text(dialog)).toContain(GATE_NEW);
     expect(all(dialog, (e) => e.tag === 'button')).toHaveLength(0);
     expect(text(dialog)).not.toMatch(/E-stop|never need|Saved in this browser/);

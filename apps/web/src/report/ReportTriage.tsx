@@ -9,10 +9,10 @@ interface KindOption {
 }
 
 const KINDS: readonly KindOption[] = [
-  { id: 'run', title: 'run isn’t working right', detail: 'Something in this app: a view, the preview, a check, the connection flow.' },
+  { id: 'run', title: 'Run isn’t working right', detail: 'A problem with a view, preview, check or connection.' },
   { id: 'firmware', title: 'The firmware did something wrong', detail: 'The controller answered, moved or stopped in a way it should not have.' },
-  { id: 'question', title: 'I have a question, or I’m not sure', detail: 'How to do something, or whether something is a problem at all.' },
-  { id: 'hardware', title: 'A board hardware fault', detail: 'A driver, input or output on the board itself. Symptoms only.' },
+  { id: 'question', title: 'I have a question', detail: 'Ask how to do something or check if it’s a problem.' },
+  { id: 'hardware', title: 'A board hardware fault', detail: 'Describe the symptoms at a driver, input or output.' },
 ];
 
 export function targetFor(kind: ReportKind, firmware: 'tinyg' | 'g2core'): ReportTargetId {
@@ -39,7 +39,7 @@ export function reportTriage({ kind, setKind, firmware, setFirmware, dialect, fi
   return h(
     'div',
     { class: 'report-triage' },
-    h('p', { class: 'report-lead' }, 'Pick what fits best. It decides where the report goes; nothing is sent until you open the link.'),
+    h('p', { class: 'report-lead' }, 'Choose a topic to see where the report goes. Nothing is sent until you open the link.'),
     h(
       'div',
       { class: 'triage-grid', role: 'radiogroup', 'aria-label': 'Kind of problem' },

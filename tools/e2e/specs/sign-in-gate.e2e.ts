@@ -27,6 +27,10 @@ for (const theme of ['light', 'dark'] as const) {
       if (SCREENSHOTS) await page.screenshot({ path: `${SHOT_DIR}gate-${theme}-${width}.png`, fullPage: false });
     }
     await page.keyboard.press('Tab');
+    const access = dialog.getByRole('link', { name: 'Ask for access to Run.', exact: true });
+    await expect(access).toBeFocused();
+    await expect(access).toHaveAttribute('href', 'https://synthetos.com/contact/');
+    await page.keyboard.press('Tab');
     await expect(dialog.getByRole('link', { name: 'Privacy', exact: true })).toBeFocused();
     await page.keyboard.press('Tab'); await expect(dialog.getByRole('link', { name: /Read the overview/ })).toBeFocused();
     for (let i = 0; i < 8; i += 1) {
