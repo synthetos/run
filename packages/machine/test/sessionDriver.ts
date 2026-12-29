@@ -141,8 +141,8 @@ export class Driver {
   }
 
   /** Connect and open: the session is IDENTIFYING with `{sr:null}` handed to the transport. */
-  open(expectedDeviceId: string | null = null): void {
-    this.intent({ intent: 'connect', port: PORT, expectedDeviceId });
+  open(expectedDeviceId: string | null = null, interruptedHomes?: SessionState['interruptedHomes']): void {
+    this.intent({ intent: 'connect', port: PORT, expectedDeviceId, interruptedHomes });
     this.feed({ type: 'transportAcquired', epoch: this.state.epoch });
     this.feed({ type: 'opened', epoch: this.state.epoch, info: SIM_INFO });
   }

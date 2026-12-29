@@ -64,3 +64,12 @@ export interface LiveState {
 }
 
 export type Axis = 'x' | 'y' | 'z' | 'a' | 'b' | 'c';
+
+export interface Identity {
+  readonly fb?: number;
+  readonly fv?: number;
+  readonly hp?: number | string;
+  readonly hv?: number | string;
+  readonly id?: string;
+  readonly fbs?: string;
+}

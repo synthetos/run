@@ -373,3 +373,24 @@ it('masks unowned coordinates on reconnect to an active cycle', () => {
   expect(d.state.overlays).toContain('ORPHANED_MOTION');
   expect(snapshotOf(d.state).live.mpo).toEqual({});
 });
+
+it('applies an interrupted search only to the identified board even if it now reports idle and homed', () => {
+  for (const id of ['EN-1', 'EN-2']) {
+    const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+    d.open(null, new Map([['EN-1', ['z']]]));
+    d.answer({ ...BASE, id: JSON.stringify({ r: { id }, f: [3, 0, 10] }), home: num('home', 1) });
+    if (id === 'EN-2') {
+      expect(d.state.overlays).not.toContain('UNKNOWN');
+      expect(snapshotOf(d.state).live.mpo).toHaveProperty('x');
+      continue;
+    }
+    expect(d.state.overlays).toContain('UNKNOWN');
+    expect(snapshotOf(d.state).live.mpo).toEqual({});
+    expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+    expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(false);
+    expect(req(d, { intent: 'setMachinePosition', axes: ['z'] }).allowed).toBe(true);
+    d.answer({ ...BASE, home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+    expect(d.state.live.interruptedHome).toBeUndefined();
+    expect(d.state.overlays).not.toContain('UNKNOWN');
+  }
+});

@@ -46,6 +46,7 @@ import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type Wo
 import { FlashService, type FlashBackupsMessage } from './flashService.ts';
 import { RPC_VERSION, refusal, type FlashBackupsPost, type MachineReply, type MachineRequest } from './rpc.ts';
 import { realClock, workerPlatform } from './hostPlatform.ts';
+import { HomeRecords } from './homeRecords.ts';
 import { flashAttachment } from './transcriptRpc.ts';
 
 export { denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
@@ -70,6 +71,7 @@ function observerRequest(request: MachineRequest): boolean {
 type OpenRequest = Extract<MachineRequest, { kind: 'open' }>;
 
 export class MachineWorkerCore {
+  readonly #homes = new HomeRecords();
   readonly #source: TransportSource;
   readonly #clock: SessionClock;
   readonly #session: SessionExecutor;
@@ -150,7 +152,7 @@ export class MachineWorkerCore {
     // Push-driven state (SAFETY §4.2 as amended 2026-11-02): nothing here polls the board. The session reads the
     // full state once at connect, sets the status report list it needs, turns on the heartbeat, and from then on
     // the snapshot follows pushed reports.
-    this.#session.subscribe(() => this.#schedule());
+    this.#session.subscribe(() => { this.#homes.observe(this.#session.state); this.#schedule(); });
   }
 
   /** The release this worker enforces (tests). */
@@ -233,7 +235,9 @@ export class MachineWorkerCore {
       const prepared = this.#prepared;
       const refusalReason = this.#confirmSelection(request, prepared);
       if (refusalReason !== null) return refusalReason;
+      let interruptedHomes;
       try {
+        interruptedHomes = await this.#homes.load();
         const raw = this.#approved?.transport ?? await this.#source.request(request.port);
         this.#approved = null;
         if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
@@ -247,7 +251,7 @@ export class MachineWorkerCore {
       await this.#loadApprovals();
       if (attempt !== this.#preparationId) return refusal('open', 'unavailable', 'Connection cancelled.');
       if (this.#approved !== null) this.#approved = { ...this.#approved, expires: this.#clock.now() + PREPARATION_MS };
-      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded });
+      const outcome = await this.#session.connect(request.port, { expectedDeviceId: request.boardId, unknown: request.previousSessionEnded, interruptedHomes });
       if (this.#approved === prepared) this.#approved = null;
       return openReply(outcome);
     } finally { this.#opening = false; }
