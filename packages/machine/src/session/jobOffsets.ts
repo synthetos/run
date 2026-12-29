@@ -19,9 +19,9 @@ export const JOB_END_OFFSET_TOKENS: readonly string[] = Object.freeze(['unit', '
 export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   const s = t.s;
   // A job's final status omits unchanged axes. The same uncertainty applies
-  // after homing, probing and typed moves. Issue one seed GET when quiet.
+  // after homing, probing and typed moves. Issue one position GET when quiet.
   if (allowedNow && s.live.awaitingAxes === 'read' && readyForPosition(s)) {
-    t.set({ live: { ...s.live, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'seed' }] });
+    t.set({ live: { ...s.live, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'request' }] });
     return;
   }
   const job = s.job;

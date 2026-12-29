@@ -68,3 +68,34 @@ it.each(['job', 'home', 'probe', 'timeout'] as const)('a single idle read establ
   await h.run(500);
   expect(writes(h).slice(mark)).toContain('G53 G0 Z' + String(z));
 });
+
+it('a Console read during a silent Z jog cannot verify its endpoint', async () => {
+  const h = await probeHarness();
+  h.device.setReportSuppression(true);
+  expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 4, feed: 120 }).allowed).toBe(true);
+  await h.run(300);
+  const mark = writes(h).length;
+  expect(h.session.read(['mpo']).allowed).toBe(true);
+  await h.run(3500);
+  expect(writes(h).slice(mark)).toContain(get);
+  expect(h.session.snapshot.motion).toBeNull();
+  expect(h.session.request(go).allowed).toBe(false);
+});
+
+it('continuous jog without a baseline cannot restore Z from an X-only report', async () => {
+  const h = await probeHarness();
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = () => {};
+  expect(h.session.read(['unit']).allowed).toBe(true);
+  expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'))).toBe(true);
+  h.endpoint.hostWrite = send;
+  expect(await runUntil(h, () => h.session.snapshot.overlays.length === 0)).toBe(true);
+  expect(h.session.read(['stat']).allowed).toBe(true);
+  await h.run(300);
+  expect(h.session.snapshot.live.xyzAt).toBeUndefined();
+  const mark = writes(h).length;
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 100 }).allowed).toBe(true);
+  await h.run(3000);
+  expect(writes(h).slice(mark).join('')).toContain('G1 X');
+  expect(h.session.request(go).allowed).toBe(false);
+});

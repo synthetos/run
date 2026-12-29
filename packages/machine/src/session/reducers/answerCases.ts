@@ -103,7 +103,14 @@ export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps
 }
 
 export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
-  if (message.r.footer.status === 0 && message.e.token === 'mpo') deps.mergeStateValue(t, 'mpo', message.value);
+  if (message.e.token === 'mpo') {
+    // The Console can read during a move. Keep that answer in the transcript,
+    // but only a settled position can be used for the next clearance.
+    if (t.s.live.awaitingAxes === 'requested') t.set({ live: { ...t.s.live, awaitingAxes: 'retry' } });
+    if (message.r.footer.status === 0 && !t.s.motion && (t.s.base.startsWith('IDLE_') || t.s.job?.phase === 'toolChange')) {
+      deps.mergeStateValue(t, 'mpo', message.value);
+    }
+  }
   const { e, r, at, value } = message;
 
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
