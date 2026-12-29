@@ -1,3 +1,4 @@
+import { speedField, type SpeedField } from './speedField.ts';
 import { c24 } from '@synthetos/safety';
 import { h, type ComponentChild } from 'preact';
 import type { MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -25,7 +26,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
   const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost } = spindleReadouts({ model });
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
-  const [rpm, setRpm] = hk.state(10000);
+  const speed = speedField(hk, { min: 1, max: 100000, default: 10000 }, 'Spindle speed must be 1 to 100000.', 'spindle-rpm-error');
   const [asking, setAsking] = hk.state<'cw' | 'ccw' | null>(null);
   const [note, setNote] = hk.state<string | null>(null);
   const on = ui.enabled && send !== undefined;
@@ -36,7 +37,8 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     void send?.(command).then(setNote);
   };
   const start = (direction: 'cw' | 'ccw'): void => {
-    if (answered('C24')) run({ op: 'spindleOn', direction, rpm });
+    if (!speed.valid) return;
+    if (answered('C24')) run({ op: 'spindleOn', direction, rpm: speed.value });
     else setAsking(direction);
   };
   // One coolant toggle named by what the machine says is wired (owner 2026-11-18, 151 and 152; coolantToggle.ts).
@@ -47,7 +49,8 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     // The inspector panes hide this header (workspace.css .insp-pane > .insp > header), so nothing a person needs lives in it.
     h('header', null, h('h2', { id: 'spindle-title' }, 'Spindle and coolant'), h('span', { class: 'tag' }, 'Commanded')),
     compact ? null : spindleReadout({ spindle, spindleLine, snapshot, coolant }),
-    spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow, lost }),
+    spindleControls({ ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost }),
+    speed.error,
     note === null ? null : h('p', { class: 'motion-note', role: 'status' }, note),
   );
 }
@@ -73,23 +76,23 @@ function coolantLine(r: ReturnType<typeof displayReadouts> | null, kind: Machine
   return text === NOT_REPORTED || text === 'Unknown' ? `Coolant: ${text === 'Unknown' ? 'unknown' : text}` : text;
 }
 
-function spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow, lost }: { readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly rpm: number; readonly setRpm: (v: number) => void; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
+function spindleControls({ ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost }: { readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly speed: SpeedField; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
   return h(
     'div',
-    { class: 'spindle-controls', title: ui.reason ?? undefined },
-    spindleDirection({ off, run, on, start }),
+    { class: 'spindle-controls', title: ui.reason ?? speed.reason ?? undefined },
+    spindleDirection({ off, run, on: on && speed.valid, start }),
     lost ? null : h(
       'label',
       { class: 'spindle-speed' },
       h('span', { class: 'sr-only' }, 'Speed'),
-      spindleSpeed({ rpm, on, setRpm }),
+      h('input', { ...speed.input, disabled: !on, 'aria-label': 'Spindle speed, rpm (commanded)', 'data-machine-control': 'spindle' }),
       h('small', null, 'rpm')
     ),
     // The readouts' meaning ("commanded, never measured; never rely on it for safety") beside the controls, visible in every pane.
     h(ContextHelp, { id: 'spindle-help', label: 'About spindle and coolant readouts', end: true }, SPINDLE_TITLE, ' ', COOLANT_TITLE),
-    asking === null || !on
+    asking === null || !on || !speed.valid
       ? null
-      : spindleConfirmation({ asking, rpm, setAsking, run }),
+      : spindleConfirmation({ asking, rpm: speed.value, setAsking, run }),
     coolantRow
   );
 }
@@ -120,19 +123,6 @@ function spindleDirection({ off, run, on, start }: { readonly off: boolean; read
     h('button', { type: 'button', key: 'cw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('cw') } : { disabled: true }) }, 'CW'),
     h('button', { type: 'button', key: 'ccw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('ccw') } : { disabled: true }) }, 'CCW')
   );
-}
-
-function spindleSpeed({ rpm, on, setRpm }: { readonly rpm: number; readonly on: boolean; readonly setRpm: (v: number) => void }): ComponentChild {
-  return h('input', {
-    type: 'number',
-    min: 1,
-    max: 100000,
-    step: 100,
-    value: rpm,
-    ...(on ? { onInput: (e: Event) => setRpm(Math.max(1, Math.round(Number((e.currentTarget as HTMLInputElement).value) || 1))) } : { disabled: true }),
-    'aria-label': 'Spindle speed, rpm (commanded)',
-    'data-machine-control': 'spindle',
-  });
 }
 
 function spindleReadout({ spindle, spindleLine, coolant }: { readonly spindle: string; readonly spindleLine: string; readonly snapshot: SessionSnapshot | undefined; readonly coolant: string | null }): ComponentChild {

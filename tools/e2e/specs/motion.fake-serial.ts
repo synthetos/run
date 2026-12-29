@@ -283,6 +283,36 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
   await expect.poll(async () => (await motionWrites(worker, again))[0]).toBe('G90 G21\n');
 });
 
+test('typed spindle speeds are validated before C24 and on every later start', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'spindle');
+  const speed = page.getByLabel('Spindle speed, rpm (commanded)');
+  const cw = page.getByRole('button', { name: 'CW', exact: true });
+  const ccw = page.getByRole('button', { name: 'CCW', exact: true });
+  const from = (await writes(worker)).length;
+  for (const value of ['0', '', '100001', '1.5']) {
+    await speed.fill(value);
+    await speed.blur();
+    await expect(cw).toBeDisabled();
+    await expect(ccw).toBeDisabled();
+    await expect(page.locator('.sec-spindle .field-error')).toBeVisible();
+    await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
+  }
+  await speed.fill('12000');
+  expect(await speed.evaluate(input => (input as HTMLInputElement).validity.valid)).toBe(true);
+  await cw.click();
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n']);
+  await speed.fill('0');
+  await expect(ccw).toBeDisabled();
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n', 'M5\n']);
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+  await speed.fill('2345');
+  await ccw.click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n', 'M5\n', 'M4 S2345\n']);
+});
+
 test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off M9', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'spindle');
