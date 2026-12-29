@@ -18,7 +18,7 @@
  * (forbidden keys, reviewed overlay, range, enum, cross-key rules over the
  * values this session has read).
  */
-import { mapStat, type Dialect, type JsonObject, type JsonValue } from '@synthetos/protocol';
+import { type Dialect, type JsonObject, type JsonValue } from '@synthetos/protocol';
 import { restingStat } from './resting.ts';
 import { boardSettingsFrom, isReadAllowed, readBackMatches, screenWritePlan, settingsSchemaFor, type GroupAnswer, type SettingValue } from '@synthetos/schema';
 import type { ReadValue, SettingWriteState } from './types.ts';
@@ -86,7 +86,7 @@ export function judgeGate(dialect: Dialect, gate: SettingWriteState['gate'], hol
   const stat = gate.stat;
   if (stat === undefined) problems.push('its state (stat) could not be read');
   // The shared resting rule: stat idle or end, and on edge-next stat 3 with hold 0 (a finished cycle, resting.ts).
-  else if (!restingStat(dialect, stat, holdTrusted ? gate.hold : undefined)) problems.push(`it is ${mapStat(dialect, stat)} (stat ${stat}), not idle`);
+  else if (!restingStat(dialect, stat, holdTrusted ? gate.hold : undefined)) return { ok: false, detail: 'Settings are changed only while the machine is idle.' };
   if (holdTrusted && gate.hold !== 0) problems.push(gate.hold === undefined ? 'its hold state could not be read' : `it is holding (hold ${gate.hold})`);
   if (gate.vel !== 0) problems.push(gate.vel === undefined ? 'its velocity could not be read' : `it is moving (velocity ${gate.vel})`);
   if (gate.qr !== dialect.limits.plannerBlocks) problems.push(gate.qr === undefined ? 'its planner queue could not be read' : `it has moves queued (${gate.qr} of ${dialect.limits.plannerBlocks} planner buffers free)`);
