@@ -5,6 +5,7 @@
  *
  * Dependency-free (node: only).
  */
+import { checkPendantStaging, validPendantVar } from './pendantConfig.ts';
 
 /** Removes `//` and `/* *\/` comments outside strings, then trailing commas. Throws on an unterminated comment or string. */
 export function stripJsonc(text: string): string {
@@ -149,8 +150,9 @@ export const TOP_LEVEL_KEYS: readonly string[] = [
 /**
  * The only keys env.staging may hold; everything else is inherited from the top level. `services` and
  * `d1_databases` (sign-in, A1-06) are optional in each scope, together or not at all (checkAuthBindings).
+ * `durable_objects` and `migrations` are the phone pendant rooms, staging only (pendantConfig.ts).
  */
-export const STAGING_KEYS: readonly string[] = ['workers_dev', 'preview_urls', 'routes', 'vars', 'assets', 'services', 'd1_databases'];
+export const STAGING_KEYS: readonly string[] = ['workers_dev', 'preview_urls', 'routes', 'vars', 'assets', 'services', 'd1_databases', 'durable_objects', 'migrations'];
 
 /** Pinned values of the module settings the attested --no-bundle deploy depends on. */
 export const EXPECTED_MAIN = 'src/index.ts';
@@ -232,19 +234,20 @@ function checkScope(scope: Json, where: string, env: DeployEnvironment, findings
   if (!same(routes, expected)) add(`routes must be exactly ${JSON.stringify(expected)}`);
   checkVars(scope['vars'], where, env, findings);
   checkAuthBindings(scope, env, add);
+  if (env === 'staging') checkPendantStaging(scope, add);
 }
 
 function checkVars(vars: unknown, where: string, env: DeployEnvironment, findings: ConfigFinding[]): void {
   if (!isObject(vars) || vars['RUN_ENV'] !== env) findings.push({ where, message: `vars.RUN_ENV must be '${env}'` });
-  if (isObject(vars) && !validVars(vars)) {
-    findings.push({ where: where === '.' ? 'vars' : `${where}.vars`, message: 'only RUN_ENV and optional PAUSE_ACCOUNT_WRITES (true or false strings) are permitted' });
+  if (isObject(vars) && !validVars(vars, env)) {
+    findings.push({ where: where === '.' ? 'vars' : `${where}.vars`, message: 'only RUN_ENV, optional PAUSE_ACCOUNT_WRITES (true or false strings) and, on staging only, PENDANT (on or off) are permitted' });
   }
 }
 
-function validVars(vars: Record<string, unknown>): boolean {
+function validVars(vars: Record<string, unknown>, env: DeployEnvironment): boolean {
   const pause = vars['PAUSE_ACCOUNT_WRITES'];
-  return (pause === undefined || pause === 'true' || pause === 'false') &&
-    Object.keys(vars).every(k => k === 'RUN_ENV' || k === 'PAUSE_ACCOUNT_WRITES');
+  return (pause === undefined || pause === 'true' || pause === 'false') && validPendantVar(vars['PENDANT'], env) &&
+    Object.keys(vars).every(k => k === 'RUN_ENV' || k === 'PAUSE_ACCOUNT_WRITES' || k === 'PENDANT');
 }
 
 /** What the deploy preflight requires on top of the repository check. */

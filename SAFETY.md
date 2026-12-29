@@ -1519,6 +1519,7 @@ OLD-S §4.9 rows still apply, with SIM read as NOT CONNECTED. Rows added or chan
    - Nothing fetched from the API can cause bytes to reach the serial port without the same local load, preflight, Arm and confirmation path as a local file.
    - `protocol`, `safety`, `machine` and `flasher` contain **no network API identifiers** (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator.sendBeacon`). This is lint-enforced.
    - Firmware bytes and the advisory verdict are fetched by the main thread and passed in, then re-verified in the machine worker.
+   - **Amendment 2026-12-28 (phone pendant, watch-only).** The PC tab may open one outgoing WebSocket to Run's pendant relay, to send a paired phone sealed status: position, machine state, job progress and the console log. In this step nothing a phone or the relay sends can reach the machine worker or the serial port. The tab acts on nothing it receives except pairing and connection checks. Off in production until the owner turns it on.
 2. **The network is never in the motion or stop path.**
    - Jobs stream from a local, hash-verified in-memory copy.
    - Session expiry, logout, a 401, an outage or network loss never pauses, stops, reloads or changes a connected session.
