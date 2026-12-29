@@ -3,7 +3,7 @@
  * cards decide how the machine finds its zero; the choice goes on the setup record, never on the board. Homing
  * itself moves the machine, so the wizard never offers "Home": with switches it points to the Job page.
  * Without switches it shows the existing "Set machine zero" control (workspace/homing.ts HomeQuick, G28.3: no
- * motion), its own confirmation included; wizard.css hides HomeQuick's Home button beside it. The homing controls
+ * motion), its own confirmation included; HomeQuick omits Home and its setup link here. The homing controls
  * need a connected board. Below them, one compact question (CoolantQuestion.ts): what is wired to the coolant
  * output, saved on the machine record; no board needed.
  */
@@ -38,7 +38,7 @@ export interface HomingProps extends Partial<CoolantQuestionProps> {
 function controls(p: HomingProps): ComponentChild {
   if (p.mismatch !== null) return h('p', { class: 'wizard-line', role: 'alert' }, p.mismatch);
   if (p.choice === 'switches') return h('p', { class: 'wizard-line', 'data-wizard': 'home-later' }, HOME_LATER);
-  if (p.choice === 'none') return h(HomeQuick, { model: p.model });
+  if (p.choice === 'none') return h(HomeQuick, { model: p.model, zeroOnly: true });
   return null;
 }
 

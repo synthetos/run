@@ -42,6 +42,8 @@ describe('step 4 Homing (render)', () => {
     expect(html).toContain('Limit switches fitted');
     expect(html).toContain('No limit switches');
     expect(html).toContain('data-region="home-quick"');
+    expect(html).not.toContain('Home all configured axes');
+    expect(html).toContain('Set machine zero');
     expect(html).toContain('class="wizard-homing" data-choice="none"');
     expect(html).not.toMatch(/E-stop|never need|Saved in this browser/);
   });

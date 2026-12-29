@@ -88,8 +88,5 @@ table.wizard-facts tr + tr th, table.wizard-facts tr + tr td { border-top: 1px s
   .wizard-dot-name { display: block; }
   .wizard-content { padding: 20px 16px 0; }
 }
-/* Step 4: without switches the step shows the existing Set machine zero control (homing.ts HomeQuick, unchanged)
-   and hides its Home button: homing moves the machine and belongs on the Job page. */
-.wizard-homing .home-quick .motion-recovery > :nth-child(1) { display: none; }
 /* HomeQuick's side padding fits the Job page's inspector; in the step it lines up with the cards above it. */
 .wizard-homing .home-quick { padding: 4px 0 0; }

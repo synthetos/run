@@ -82,14 +82,14 @@ export function homeButtons(controls: Controls): ComponentChild {
   );
 }
 
-export function quickButtons(controls: Controls): ComponentChild {
+export function quickButtons(controls: Controls, zeroOnly = false): ComponentChild {
   const { enabled, hv } = controls;
   const quick = (icon: IconName, text: string, { aria: label, onClick, ok, why }: HomeAction, primary: boolean): ComponentChild =>
     h(IconButton, { icon, label, text, primary, why: (enabled ? why : hv.reason) ?? null, attrs: { 'data-machine-control': 'home' }, ...(enabled && ok ? { onClick } : { disabled: true }) });
   return h(
     'div',
     { class: 'motion-recovery' },
-    quick('home', 'Home', homeAll(controls), true),
+    zeroOnly ? null : quick('home', 'Home', homeAll(controls), true),
     quick('machineZero', 'Set machine zero', machineZero(controls), false),
   );
 }
