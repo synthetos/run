@@ -57,22 +57,13 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
 // poll can establish liveness, but neither confirms a moved axis.
 function filteredPosition(t: Tx, sr: JsonObject, at: number): void {
   const { awaitingAxes, ...live } = t.s.live;
-  if (awaitingAxes === undefined) return;
+  if (awaitingAxes === undefined || typeof awaitingAxes === 'string') return;
   const rest = live.vel === 0 && ['idle', 'end', 'programStop', 'held'].some(kind => kind === live.machineClass);
   const final = Number.isFinite(sr['stat']) || sr['vel'] === 0;
-  if (awaitingAxes === 'job') {
-    // A completed stream reports the final state even when Z never changed.
-    if (!rest || !final) return;
-    if (live.machineClass === 'end' || live.machineClass === 'idle') {
-      t.set({ live: { ...live, xyzAt: at, jobRestAt: at } });
-      return;
-    }
-  } else {
-    const missing = awaitingAxes.filter(a => !Number.isFinite(sr['mpo' + a]));
-    if (missing.length || !rest || (!final && awaitingAxes.length === missing.length)) {
-      t.set({ live: { ...live, awaitingAxes: missing } });
-      return;
-    }
+  const missing = awaitingAxes.filter(a => !Number.isFinite(sr['mpo' + a]));
+  if (missing.length || !rest || (!final && awaitingAxes.length === missing.length)) {
+    t.set({ live: { ...live, awaitingAxes: missing } });
+    return;
   }
   t.set({ live: { ...live, xyzAt: at } });
 }

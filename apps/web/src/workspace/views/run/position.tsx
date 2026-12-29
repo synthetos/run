@@ -194,7 +194,7 @@ function manualReads(model: WorkspaceModel, epoch: number): () => void {
     model.actions.peek()?.position?.refresh();
   };
   const s = model.live.peek().message?.snapshot;
-  if (s && (s.live.xyzAt === undefined || atToolChange(s))) read();
+  if (s && atToolChange(s)) read();
   const abort = new AbortController();
   for (const type of ['pointerover', 'pointerdown', 'focusin', 'keydown']) {
     document.addEventListener(type, read, { capture: true, signal: abort.signal });
@@ -208,6 +208,7 @@ function manualTarget(target: EventTarget | null): boolean {
 
 export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoch: number, visible: boolean): boolean {
   if (!s || s.epoch !== epoch || s.overlays.length || !visible || s.motion !== null) return false;
+  if (s.base.startsWith('IDLE_') && (s.live.awaitingAxes === 'read' || s.live.awaitingAxes === 'requested')) return false;
   const phase = s.job?.phase;
   return phase !== 'loading' && phase !== 'checking' && (s.base.startsWith('IDLE_') || atToolChange(s));
 }

@@ -160,7 +160,7 @@ describe('T-S104: homing', () => {
     expect(w[0]).toBe('G28.2 X0 Y0 Z0\\n');
     expect(w.filter((x) => x.startsWith('G'))).toEqual(['G28.2 X0 Y0 Z0\\n']);
     expect(w).toContain('{"hom":null}\\n');
-    expect(w.at(-1)).toBe('{"home":null}\\n');
+    expect(w.at(-1)).toBe('{"mpo":null}\\n');
     const s = h.session.snapshot;
     expect(s.base).toBe('IDLE_HOMED');
     expect(s.live.home).toBe(1);

@@ -45,10 +45,10 @@ it.each(['RUNNING', 'HOMING', 'JOGGING'] as const)('retires an intermediate samp
   expect(invalidatesPosition(before, after, [], false)).toBe(true);
 });
 
-it('only a terminal report after the last job write survives completion, never a later intermediate XYZ', () => {
-  const live = { ...state.live, machineClass: 'end' as const, vel: 0, jobRestAt: 50, xyzAt: 50 };
+it('even a terminal report cannot replace the post-job position read', () => {
+  const live = { ...state.live, machineClass: 'end' as const, vel: 0, xyzAt: 50 };
   const before = { ...state, base: 'RUNNING' as const, live };
   const after = { ...state, base: 'IDLE_UNHOMED' as const, live };
-  expect(invalidatesPosition(before, after, [], false)).toBe(false);
+  expect(invalidatesPosition(before, after, [], false)).toBe(true);
   expect(invalidatesPosition(before, { ...after, live: { ...live, xyzAt: 51 } }, [], false)).toBe(true);
 });

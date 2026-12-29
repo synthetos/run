@@ -63,7 +63,7 @@ export function complete(t: MotionTx, at: number): void {
   }
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
-    readBack(t, ['hom', 'mpo', 'pos', 'home']);
+    readBack(t, ['hom', 'pos', 'home']);
     if (ctx.reason === 'homeAbort') changeNotice(t, 'failed', 'Homing stopped by Pause. The machine is not homed: home again before relying on positions.', at);
   }
   // Unlike a jog, these moves have no per-axis completion evidence.

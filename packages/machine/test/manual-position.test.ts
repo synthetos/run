@@ -89,7 +89,10 @@ it('does not carry an intermediate full position through the end of a clearance 
   d.answer(answers(), () => d.state.motion?.phase === 'finish');
   expect(d.state.motion?.phase).toBe('finish');
   d.line('{"sr":{"mpox":1,"mpoy":0,"mpoz":1}}');
-  d.answer(answers());
+  d.answer(answers(), token => token === 'mpo');
   expect(d.state.motion).toBeNull();
   expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.writing).toBe('mpo');
+  d.answer(answers());
+  expect(d.state.live.xyzAt).toBeDefined();
 });

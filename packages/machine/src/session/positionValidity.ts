@@ -25,15 +25,11 @@ export function invalidatesPosition(before: SessionState, after: SessionState, e
   return effects.some(issued) || (before.queue !== after.queue && after.queue.some(queued));
 }
 
-// An intermediate XYZ does not prove where the machine stopped. A job may already
-// have delivered its final filtered report while outputs were being turned off.
+// No final status can prove that a filtered coordinate was not lost during a job.
 function needsFinalPosition(before: SessionState, after: SessionState): boolean {
-  if (before.base === after.base || !['IDLE_HOMED', 'IDLE_UNHOMED', 'CONNECTED_UNKNOWN'].includes(after.base)) return false;
-  if (before.base === 'HOMING') return true;
-  if (before.base === 'JOGGING') return after.probeZ.outcome?.kind === 'noContact' && before.probeZ !== after.probeZ;
-  if (before.base !== 'RUNNING' && before.base !== 'STOPPING_JOB') return false;
-  const { xyzAt, jobRestAt, vel, machineClass } = after.live;
-  return xyzAt === undefined || xyzAt !== jobRestAt || vel !== 0 || (machineClass !== 'end' && machineClass !== 'idle');
+  if (before.base === after.base || !after.base.startsWith('IDLE_')) return false;
+  return ['RUNNING', 'STOPPING_JOB', 'HOMING', 'ALARM'].includes(before.base) ||
+    (before.base === 'JOGGING' && after.probeZ.step === 'result' && before.probeZ.step !== 'result');
 }
 
 function interrupted(before: SessionState, after: SessionState, reset: boolean): boolean {
@@ -52,17 +48,18 @@ export function withPositionValidity(before: SessionState, event: SessionEvent, 
   const { state, effects } = result;
   const reset = event.type === 'inbound' && event.epoch === state.epoch && event.event.kind === 'Banner';
   if (!startsMotion(before, state) && !invalidatesPosition(before, state, effects, reset)) return result;
-  const { xyzAt: _old, jobRestAt: _end, awaitingAxes: _pending, ...sample } = state.live;
-  const streaming = state.base === 'RUNNING' || before.base === 'RUNNING' || effects.some(e => e.kind === 'writeLine' && e.intent === 'jobLine');
-  const awaiting = interrupted(before, state, reset) ? undefined : pendingAxes(state, streaming);
+  const { xyzAt: _old, awaitingAxes: _pending, ...sample } = state.live;
+  const awaiting = interrupted(before, state, reset)
+    ? (state.live.awaitingAxes === undefined ? undefined : 'retry' as const)
+    : pendingAxes(state);
   const live = awaiting === undefined ? sample : { ...sample, awaitingAxes: awaiting };
   return { state: Object.freeze({ ...state, live: Object.freeze(live) }), effects };
 }
 
-// A complete baseline survives a filtered move, never a broken observation stream.
-function pendingAxes(state: SessionState, streaming: boolean) {
-  if (state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return undefined;
+// Only a jog gives us a complete list of axes that could have changed.
+function pendingAxes(state: SessionState) {
   const jog = state.motion?.jog;
-  if (jog) return (['x', 'y', 'z'] as const).filter(axis => jog.axes[axis] !== undefined);
-  return streaming ? 'job' as const : undefined;
+  if (!jog) return state.live.awaitingAxes === 'requested' ? 'requested' as const : 'read' as const;
+  if (state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return undefined;
+  return (['x', 'y', 'z'] as const).filter(axis => jog.axes[axis] !== undefined);
 }

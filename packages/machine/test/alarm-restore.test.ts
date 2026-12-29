@@ -50,7 +50,9 @@ function alarmedJog(unit = 1): Driver {
 function jogAfterPosition(d: ReturnType<typeof alarmedJog>): void {
   expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(false);
   d.line('{"sr":{"mpox":1,"mpoy":0,"mpoz":0}}');
-  expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(true);
+  // Even a pushed XYZ cannot complete the idle GET. Continuous jog does not plan a step.
+  expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(false);
+  expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: null, feed: 600 }).allowed).toBe(true);
 }
 
 describe('Clear alarm after an alarm ended a jog', () => {

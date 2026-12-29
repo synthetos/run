@@ -15,7 +15,7 @@ export function heldAtRest(s: PositionState): boolean {
 export function positionTime(s: PositionState, sample: number | undefined): number | undefined {
   if (sample === undefined || suspect(s)) return sample;
   const paused = s.base === 'HELD' || s.base === 'PROGRAM_PAUSED';
-  if (!paused && (s.motion || !['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'].includes(s.base))) return sample;
+  if (!paused && (s.live.awaitingAxes !== undefined || s.motion || !['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'].includes(s.base))) return sample;
   if (!stationary(s, paused)) return sample;
   // Inbound stamps lastRxAt before merging any coordinates from that same reply.
   return s.live.lastRxAt;

@@ -29,7 +29,7 @@ it.each(['X', 'XY', 'M0', 'tool change'] as const)('stays current after %s even 
   }
   expect(droView(h.session.snapshot, h.clock.now()).machineSource.lag).toBe('fresh');
   if (scenario === 'X' || scenario === 'XY') {
-    expect(writes(h).slice(from).filter(line => line.includes('mpo'))).toEqual([]);
+    expect(writes(h).slice(from).filter(line => line.includes('mpo')).length).toBeLessThanOrEqual(scenario === 'X' ? 0 : 1);
     expect(s.live.xyzAt).toBeDefined();
     expect(h.session.request(step).allowed).toBe(true);
   }

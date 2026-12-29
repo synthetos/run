@@ -5,11 +5,9 @@ export interface LiveState {
   readonly mpoAt?: number;
   readonly posAt?: number;
   readonly xyzAt?: number;
-  /** Filtered position confirmed by a terminal status after the last job write. */
-  readonly jobRestAt?: number;
   readonly pairedAxes?: readonly ('x' | 'y' | 'z')[];
   /** Filtered reports can omit stationary axes. Only retained within a continuous link. */
-  readonly awaitingAxes?: readonly ('x' | 'y' | 'z')[] | 'job';
+  readonly awaitingAxes?: readonly ('x' | 'y' | 'z')[] | 'read' | 'requested' | 'retry';
   readonly stat?: number;
   readonly machineClass?: MachineClass;
   readonly hold?: number;

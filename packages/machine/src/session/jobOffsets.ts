@@ -18,6 +18,12 @@ export const JOB_END_OFFSET_TOKENS: readonly string[] = Object.freeze(['unit', '
 
 export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   const s = t.s;
+  // A job's final status omits unchanged axes. The same uncertainty applies
+  // after homing, probing and typed moves. Issue one seed GET when quiet.
+  if (allowedNow && s.live.awaitingAxes === 'read' && readyForPosition(s)) {
+    t.set({ live: { ...s.live, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'seed' }] });
+    return;
+  }
   const job = s.job;
   if (!allowedNow || job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
   if (s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late) || s.rxm.step !== null) return;
@@ -26,4 +32,10 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   patchJob(t, { offsetsReread: true });
   t.set({ queue: [...s.queue, ...reads] });
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
+}
+
+function readyForPosition(s: JobTx['s']): boolean {
+  return s.base.startsWith('IDLE_') && s.motion === null && !jobActive(s) &&
+    ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length &&
+    !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
 }
