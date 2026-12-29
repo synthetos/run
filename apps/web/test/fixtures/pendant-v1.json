@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "secretHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "tokens": {
+    "pc": "bIg4oFRR8_uF5ER4XV4PkvAOAkaP8xEcBlYk00CwB2U",
+    "phone": "DYqj78wkI0h_VpqeEXpRE7RKBoZRaLeZA_OMjQ66rsQ",
+    "room": "HkJbaNSsIFsixqutawsK4A"
+  },
+  "sharedHex": "7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978",
+  "plaintext": "{\"kind\":\"tick\"}",
+  "pc": {
+    "privateScalar": 1,
+    "pointHex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    "proofHex": "73924ed5358a82fd5a085ca93369cd055d8471e6b9cb8300866e2ac9c5b8c454",
+    "keyHex": "fbb9e988e129677eebda881f5f989c72a2beed20d7fbfbcd3b37093c4f20b142",
+    "frameHex": "010400000000eaf1504fef74bebec74bd05d83e1d7a2ab647b813c0976e4f75219454e3236"
+  },
+  "phone": {
+    "privateScalar": 2,
+    "pointHex": "047cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1",
+    "proofHex": "b65d72f6f0b63c95a5702171531990d4ba9b428dc08c429a589a00e037751afe",
+    "keyHex": "33183e7c4d19e9e0b41f59ec36a2aa66f43083e9ed600fb8be51058f8f5de3ea",
+    "frameHex": "010400000000c946243f09560ce2be86b67b9cee383a93afc4a9b39a145a1514386442ca8e"
+  }
+}
