@@ -15,6 +15,7 @@ export interface StopBarView {
    * step 4, amended 2026-11-02): `pausing` (brief), `pause-no-answer` (none within 2 s), `paused-idle` (the
    * machine was or came to rest, nothing changed).
    */
+  readonly outputsOff?: boolean;
   readonly band: 'held' | 'pausing' | 'pause-no-answer' | 'paused-idle' | null;
   /** The last stop request's result, per machine (SAFETY §4.3), and what was asked for. */
   readonly outcome: {

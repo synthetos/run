@@ -328,3 +328,11 @@ describe('the write gate: report configuration lines (H64)', () => {
     expect(checkWrite(d.state, d.state, { ...PHASE_2_RELEASE, reports: false }, enc(srListLine()), 'configureReports')).toMatchObject({ kind: 'denied' });
   });
 });
+
+it.each(['spe','spc','sps','cof','com'])('a %s start contradicts the seeded off state even after a filtered zero', key => {
+  const d = idle(Object.fromEntries(['spe','spc','sps','cof','com'].map(k => [k,num(k,0)])));
+  expect(d.state.live.outputsOff).toBe(true);
+  d.line(JSON.stringify({ sr: { [key]: 1 } }));
+  d.line(JSON.stringify({ sr: { [key]: 0 } }));
+  expect(d.state.live.outputsOff).toBe(false);
+});
