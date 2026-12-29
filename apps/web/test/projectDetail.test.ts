@@ -54,12 +54,13 @@ async function fixture() {
     return rootUntil(ProjectDetail({ project, onView: vi.fn(), onDeleted }),
       [DescriptionSection, SetupSection, LinksSection, FileRow, DownloadProject]);
   }
-  async function reload() {
+  async function otherTab() {
     const next = makeProjectStore(records);
     await next.load();
-    return next.find(id);
+    return next;
   }
-  return { render, reload, onDeleted, records };
+  const reload = async () => (await otherTab()).find(id);
+  return { render, reload, onDeleted, records, otherTab, id };
 }
 
 it('distinguishes duplicate G-code names without renaming the files', async () => {
@@ -105,14 +106,14 @@ it('ignores an empty drop and accepts a later dropped document', async () => {
 });
 
 it('begins rename with the latest name and protects a draft from a later revision', async () => {
-  const { render, reload } = await fixture();
+  const { render, reload, otherTab, id } = await fixture();
   render();
   await withProjects(s => s.rename(s.list[0]!.id, 'First'));
   click(render(), 'rename');
   const name = () => one(render(), byAttr('data-project', 'name-input'));
   expect(name().props['value']).toBe('First');
   input(name(), 'Second');
-  await withProjects(s => s.rename(s.list[0]!.id, 'Third'));
+  await (await otherTab()).rename(id, 'Third');
   fire(one(render(), el => el.tag === 'form'), 'onSubmit');
   await vi.waitFor(() => expect(text(render())).toContain('changed'));
   expect(name().props['value']).toBe('Second');
@@ -241,12 +242,12 @@ it('keeps notes editable after a failed write and reloads the current project on
 });
 
 it('does not overwrite a description changed while the editor was open', async () => {
-  const { render, reload } = await fixture();
+  const { render, reload, otherTab, id } = await fixture();
   const notes = () => render('description');
   const editor = () => one(notes(), byAttr('data-project', 'description-input'));
   click(notes(), 'edit-description');
   input(editor(), 'My pending change');
-  await withProjects(s => s.describe(s.list[0]!.id, 'Remote edit'));
+  await (await otherTab()).describe(id, 'Remote edit');
   click(notes(), 'save-description');
   await vi.waitFor(() => expect(text(one(notes(), byAttr('role', 'alert')))).toContain('changed'));
   expect(editor().props['value']).toBe('My pending change');
