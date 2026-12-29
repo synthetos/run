@@ -367,7 +367,7 @@
       "max-params $/FunctionDeclaration:splitLinear#1": 5
     },
     "packages/safety/src/strings.ts": {
-      "max-lines $file": 622
+      "max-lines $file": 611
     },
     "packages/safety/test/allowMatrix.test.ts": {
       "max-depth $/FunctionDeclaration:cells#1": 5,

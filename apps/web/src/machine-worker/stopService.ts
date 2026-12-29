@@ -17,6 +17,7 @@
  *   answered. A worker with no port open answers nothing: it has no machine.
  */
 import type { SessionSnapshot } from '@synthetos/machine';
+import { RestWitness } from './restWitness.ts';
 import { MachineLock, type LockState } from './machineLock.ts';
 import { machineLockName, parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
 
@@ -48,17 +49,23 @@ export class MachineStopService {
   readonly #session: StopSession;
   readonly #channel: BroadcastChannelLike | null;
   readonly #lock: MachineLock;
+  readonly #rest: RestWitness;
   readonly #port: string;
   constructor(options: StopServiceOptions) {
     this.#session = options.session;
     this.#channel = options.channel;
     this.#port = machineLockName(undefined, options.instance);
-    this.#lock = new MachineLock(options);
+    this.#rest = new RestWitness(options);
+    this.#lock = new MachineLock({ ...options, onLock: lock => {
+      options.onLock?.(lock);
+      this.#rest.update(lock);
+    } });
+    this.#session.subscribe(() => this.#rest.update(this.lock));
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }
   get lock(): LockState { return this.#lock.lock; }
   get machine(): string | null { return this.#lock.machine; }
-  sync(): void { this.#lock.sync(); }
+  sync(): void { this.#lock.sync(); this.#rest.update(this.lock); }
   #onMessage(data: unknown): void {
     const request = parseStopRequest(data);
     if (request === null) return;

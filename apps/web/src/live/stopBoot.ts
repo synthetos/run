@@ -36,7 +36,7 @@ export function startStopPaths(deps: StopBootDeps): StopPaths {
   installEscapeStop(deps.target, () => stopControls.pause());
   // The tab whose worker holds a lock controls that machine, LIVE or not: never an observer of it, and its
   // Pause and Stop job stay local controls (StopControls counts `role.own`).
-  const watcher = new LockWatcher({ locks: deps.locks, owner: deps.owner ?? null, isLive: () => stopControls.live, timers: deps.timers, onChange: (role) => stopControls.setRole(role) });
+  const watcher = new LockWatcher({ channel: deps.channel, locks: deps.locks, owner: deps.owner ?? null, isLive: () => stopControls.live, timers: deps.timers, onChange: (role) => stopControls.setRole(role) });
   watcher.start();
   return { tabStop, stopControls, watcher };
 }
