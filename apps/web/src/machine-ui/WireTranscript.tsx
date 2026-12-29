@@ -23,6 +23,32 @@ interface WireLine {
   readonly text: string;
 }
 
+// A USB read can end anywhere, including between CR and LF. Timestamp a
+// reply on completion so a write interleaved with its fragments stays in order.
+export function wireLines(jsonl: string): WireLine[] {
+  const rows = jsonl.trim().split('\n');
+  const lines: WireLine[] = [];
+  let partial: string | null = rows.length > 400 ? null : '';
+  for (const row of rows.slice(-400)) {
+    try {
+      const e = JSON.parse(row) as { t: number; dir: string; hex: string };
+      if (typeof e.t !== 'number' || typeof e.hex !== 'string' || !/^(?:[a-f0-9]{2})*$/i.test(e.hex)) {
+        partial = null;
+        continue;
+      }
+      if (e.dir === 'tx') {
+        lines.push({ t: e.t, dir: e.dir, text: hexText(e.hex) });
+        continue;
+      }
+      if (e.dir !== 'rx') continue;
+      partial = appendReceived(lines, partial, e.hex, e.t);
+    } catch {
+      partial = null;
+    }
+  }
+  return lines.slice(-400);
+}
+
 export function WireTranscript({ model, active }: { readonly model: WorkspaceModel | null; readonly active: boolean }): ComponentChild {
   const view = model?.live.value ?? null;
   const epoch = view?.message?.snapshot.epoch ?? 0;
@@ -33,17 +59,7 @@ export function WireTranscript({ model, active }: { readonly model: WorkspaceMod
     const pull = async (): Promise<void> => {
       const jsonl = await model.actions.value?.transcriptText();
       if (stop || jsonl === null || jsonl === undefined) return;
-      const rows = jsonl.trim() === '' ? [] : jsonl.trim().split('\n');
-      const parsed: WireLine[] = [];
-      for (const row of rows.slice(-400)) {
-        try {
-          const e = JSON.parse(row) as { t?: unknown; dir?: unknown; hex?: unknown };
-          if (typeof e.t === 'number' && typeof e.dir === 'string' && typeof e.hex === 'string') parsed.push({ t: e.t, dir: e.dir, text: hexText(e.hex) });
-        } catch {
-          // A damaged row is skipped.
-        }
-      }
-      setLines(parsed);
+      setLines(wireLines(jsonl));
     };
     void pull();
     const timer = setInterval(() => void pull(), 1000);
@@ -82,4 +98,15 @@ export function WireTranscript({ model, active }: { readonly model: WorkspaceMod
         ),
     saving === null ? null : h('details', { class: 'wire-save' }, h('summary', null, 'Save the transcript'), saving),
   );
+}
+
+function appendReceived(lines: WireLine[], partial: string | null, hex: string, t: number): string | null {
+  for (let i = 0; i < hex.length; i += 2) {
+    const byte = hex.slice(i, i + 2).toLowerCase();
+    if (byte === '0a' || byte === '0d') {
+      if (partial) lines.push({ t, dir: 'rx', text: hexText(partial) });
+      partial = '';
+    } else if (partial !== null) partial += byte;
+  }
+  return partial;
 }
