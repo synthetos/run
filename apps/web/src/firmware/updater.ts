@@ -45,7 +45,7 @@ export type UpdaterStep =
   | { readonly kind: 'idle' }
   | { readonly kind: 'preparing'; readonly what: string }
   | { readonly kind: 'flashing' }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly source?: 'compare'; readonly message: string };
 
 export interface UpdateRequest {
   readonly source: FlashSourceRequest;
@@ -278,7 +278,8 @@ export class FirmwareUpdater {
         const latest = this.#message;
         if (latest?.snapshot.epoch !== s.epoch || this.#comparedReadAt !== readoutAt ||
             latest.postFlash?.boardId !== id || latest.postFlash.phase !== post.phase) return;
-        if (error) void this.#fail(error);
+        if (error) this.#set({ kind: 'failed', source: 'compare', message: error });
+        else if (this.#step.kind === 'failed' && this.#step.source === 'compare') this.#set({ kind: 'idle' });
       });
     }
     // The worker clears the matching attempt in the same transaction as its final check.

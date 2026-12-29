@@ -81,3 +81,11 @@ it('ignores a late compare refusal after the worker has already advanced', async
   await Promise.resolve();
   expect(r.u.step.kind).toBe('idle');
 });
+
+it('marks only current compare failures for the restore card', async () => {
+  const r = updater(connected, { flash: async () => 'Safety storage failed.' });
+  const m = { ...connected, postFlash: { boardId: BOARD.id, phase: 'awaitingRead' } } as SnapshotMessage;
+  r.u.onSnapshot(m, true, 'first');
+  await Promise.resolve();
+  expect(r.u.step).toMatchObject({ kind: 'failed', source: 'compare' });
+});
