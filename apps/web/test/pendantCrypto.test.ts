@@ -50,6 +50,22 @@ describe('pendant v1', () => {
     expect(encode(new Uint8Array(shared))).toBe(fixture.sharedHex);
   });
 
+  it('pins the complete handshake records and the second PC record', async () => {
+    const { pc, phone, records } = fixture;
+    expect(records.hello).toBe('0101' + pc.pointHex);
+    expect(records.answer).toBe('0102' + phone.pointHex + phone.proofHex);
+    expect(records.finish).toBe('0103' + pc.proofHex);
+    const { key } = await credentials(secret());
+    const transcript = new Uint8Array([1, ...hex(pc.pointHex), ...hex(phone.pointHex)]);
+    const keys = await directions(key, transcript, hex(fixture.sharedHex));
+    const receiver = new Frames('phone', keys);
+    expect(await receiver.open(hex(pc.frameHex))).toEqual(tick);
+    expect(await receiver.open(hex(records.status))).toEqual(JSON.parse(records.statusPlaintext));
+    for (const bad of fixture.rejectPcFirstHex) {
+      await expect(new Frames('phone', keys).open(hex(bad))).rejects.toThrow();
+    }
+  });
+
   it('pins transcript proofs and both first records for fixed P-256 keys', async () => {
     const transcript = new Uint8Array([fixture.version, ...hex(fixture.pc.pointHex), ...hex(fixture.phone.pointHex)]);
     const { key } = await credentials(secret());
@@ -98,6 +114,9 @@ describe('pendant records', () => {
     expect(() => nextCounter(exhausted)).toThrow(expect.objectContaining({ reason: 'counter-exhausted' }));
   });
 
+});
+
+describe('pendant input checks', () => {
   it('rejects non-SEC1 point prefixes even in authenticated messages', async () => {
     const { key } = await credentials(secret());
     const pc = new Handshake('pc', key);

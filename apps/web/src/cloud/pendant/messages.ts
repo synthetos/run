@@ -1,21 +1,4 @@
-/**
- * run-pendant.v1. ASCII labels, SHA-256 for all hashes, HMAC and HKDF.
- * K = 32 random QR bytes. J = HMAC(K,"join"), H = hash(J).
- * Room = hash("run-pendant room" || H)[:16]. Offer protocol then H (PC)
- * or J (phone). Room and tokens are unpadded base64url. See pendantProtocol.ts.
- *
- * One binary WS message per record, max 2048 bytes. Numbers below are bytes.
- * P,F = fresh uncompressed P-256 points (04 || x32 || y32). T = 01 || P || F.
- * PC -> phone  01 01 || P
- * phone -> PC  01 02 || F || HMAC(K,"phone" || T)
- * PC -> phone  01 03 || HMAC(K,"pc" || T)
- * Sender key = HKDF(ECDH x32, salt=HMAC(K,"salt" || T), info="pc" or "phone", 32).
- * Data = header (01 04 || u32be counter) || AES-256-GCM ciphertext || tag16.
- * AAD = header, IV = eight zero bytes || u32be counter. Each sender starts
- * at 0, increments by one, never sends ffffffff. First payload each way is tick.
- * UTF-8 JSON objects below, no extra fields. Only PC sends status (XYZ in mm,
- * progress in percent or null) or log. Relay text never establishes liveness.
- */
+/** Watch-only run-pendant.v1. See docs/pendant/wire-v1.md for byte layouts and test vectors. */
 export type Side = 'pc' | 'phone';
 
 export class ProtocolFault extends Error {
