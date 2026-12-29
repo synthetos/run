@@ -78,14 +78,22 @@ export async function refreshAccount(read: () => Promise<AccountRead> = () => fe
 }
 
 /** Installed once by the document-lifetime live entry, only on builds with session routes. */
-export function watchAccount(boundary: typeof acceptSubject): Promise<AccountState> {
-  acceptSubject = boundary;
+export function watchAccount(boundary: typeof acceptSubject): Promise<void> {
+  // A focus refresh may supersede the first request. Wait for the binding, not that request.
+  const ready = new Promise<void>(resolve => {
+    acceptSubject = subject => {
+      const accepted = boundary(subject);
+      if (accepted) resolve();
+      return accepted;
+    };
+  });
   const refresh = (): void => { void refreshAccount().catch(() => undefined); };
   const resume = (): void => { if (document.visibilityState === 'visible') refresh(); };
   window.addEventListener('focus', resume);
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', resume);
-  return refreshAccount();
+  refresh();
+  return ready;
 }
 
 /** The Worker's return-path rule (workers/run/src/authLogin.ts `safeReturnPath`). */
