@@ -38,6 +38,7 @@ import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { AppShell } from '../workspace/AppShell.ts';
 import { createWorkspaceModel } from '../workspace/model.ts';
+import { watchReviewReads } from '../workspace/settings/reviewReads.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';
 import { mountLibrarySync } from '../workspace/cloud/mount.ts';
 import { loadStoredLibraries } from '../workspace/storage.ts';
@@ -77,6 +78,7 @@ const marker = signal<LiveMarkerView | null>(null);
 const model = createWorkspaceModel();
 // Pending settings changes belong to one board: discarded when another connects (Board settings spec §5.2).
 watchBoardChange(model.live);
+watchReviewReads(model);
 
 // Stop controls (P1-06), before anything that could fail, hydration included: Pause, Escape and the
 // cross-tab requests are never gated, and a rendering failure cannot remove them (SAFETY §4.3).

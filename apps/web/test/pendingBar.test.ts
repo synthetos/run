@@ -14,6 +14,7 @@ import { ApplyConfirm } from '../src/workspace/settings/SettingsUi.tsx';
 import { boardIdOf, DISCARDED_TEXT, discardNotice, discardOnBoardChange, draftOwner, reconcileDrafts, watchBoardChange } from '../src/workspace/settings/boardChange.ts';
 import { PendingBar } from '../src/workspace/settings/PendingBar.tsx';
 import { pendingByTab } from '../src/workspace/settings/pendingTabs.ts';
+import { watchReviewReads } from '../src/workspace/settings/reviewReads.ts';
 import { ReviewPanel } from '../src/workspace/settings/ReviewPanel.tsx';
 import { confirming, reviewOpen } from '../src/workspace/settings/reviewState.ts';
 import { all, byAttr, one, rootUntil, text, type El } from './tree.ts';
@@ -137,6 +138,27 @@ describe('PendingBar', () => {
 });
 
 describe('ReviewPanel', () => {
+  it('reads an unknown switch before C5 and keeps Apply unavailable after a failed read', () => {
+    setDraft('xsn', 3);
+    const view = boardView({ settings: Object.fromEntries(Object.entries(BOARD).filter(([k]) => k !== 'xsn')) });
+    const { model } = fakeModel(view);
+    const stop = watchReviewReads(model);
+    const reads: string[] = [];
+    Object.assign(model.actions.value!, { consoleRead: async (key: string) => { reads.push(key); return { ok: false, message: 'timeout' }; } });
+    reviewOpen.value = true;
+    const panel = () => rootUntil(h(ReviewPanel, { model }), [ApplyConfirm]);
+    expect(one(panel(), byAttr('data-action', 'apply-settings')).props['disabled']).toBe(true);
+    expect(text(panel())).toContain("Reconnect and check the board's settings.");
+    stop();
+    expect(reads).toEqual(['x']);
+    const message = view.message!;
+    model.live.value = { ...view, message: { ...message, snapshot: { ...message.snapshot, values: { x: { status: 0, at: 3, value: { sn: 0 } } } } } };
+    expect(text(panel())).not.toContain('Not read');
+    expect(one(panel(), byAttr('data-action', 'apply-settings')).props['disabled']).toBe(false);
+    click(panel(), 'apply-settings');
+    expect(one(panel(), e => e.tag === 'ApplyConfirm').props['changes']).toMatchObject([{ key: 'xsn', from: 0, to: 3 }]);
+  });
+
   it('apply calls model.actions.applySettings only after ApplyConfirm confirms', () => {
     setDraft('xsn', 3);
     reviewOpen.value = true;

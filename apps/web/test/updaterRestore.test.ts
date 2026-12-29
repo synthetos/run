@@ -27,7 +27,7 @@ const MESSAGE = {
   postFlash: { boardId: BOARD, phase: 'restoreRequired', differences: [{ key: 'xvm', backup: 630 }] },
 } as unknown as SnapshotMessage;
 
-async function restoreWith(pending: PendingRestore, reconnect = false): Promise<{ readonly refused: string | null; readonly staged: readonly PlannedChange[][] }> {
+async function restoreWith(pending: PendingRestore, reconnect = false, onMissing?: () => void): Promise<{ readonly refused: string | null; readonly staged: readonly PlannedChange[][] }> {
   const store = memoryStore();
   await store.set(pendingKey(BOARD), pending);
   const staged: PlannedChange[][] = [];
@@ -38,8 +38,8 @@ async function restoreWith(pending: PendingRestore, reconnect = false): Promise<
     store: store as never,
     now: () => new Date('2026-11-19T10:00:00Z'),
     onChange: () => undefined,
-    reread: () => undefined,
-    boardSettings: () => ({ xvm: 16000 }),
+    reread: () => onMissing?.(),
+    boardSettings: () => onMissing ? {} : { xvm: 16000 },
     stageRestore: (c) => void staged.push([...c]),
     readInputs: () => Promise.resolve(null),
     setInterval: () => null,
@@ -75,4 +75,11 @@ describe('the post-update restore checks the backup\'s units', () => {
 
 it('does not stage a post-flash restore across a reconnect during lookup', async () => {
   expect(await restoreWith({ ...PENDING, unit: 1 }, true)).toEqual({ refused: 'The connection changed.', staged: [] });
+});
+
+it('requests a fresh settings read instead of staging an unread value for restore confirmation', async () => {
+  let reads = 0;
+  const result = await restoreWith({ ...PENDING, unit: 1 }, false, () => { reads++; });
+  expect(reads).toBe(1);
+  expect(result).toEqual({ refused: "Reconnect and check the board's settings.", staged: [] });
 });

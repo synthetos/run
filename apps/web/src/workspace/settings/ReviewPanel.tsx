@@ -8,6 +8,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import type { PlannedChange } from '@synthetos/schema';
+import { CHECK_BOARD } from '../../machine-worker/settingGuard.ts';
 import { draftStore, plainValue, setDraft } from '../boardFacts.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import type { LiveView, WorkspaceModel } from '../model.ts';
@@ -112,6 +113,11 @@ function reviewSelection(plan: ReturnType<typeof pendingPlan>, state: LiveView['
   return { reversing: false, changes: plan?.ok ? plan.changes : [], confirm: selected };
 }
 
+function reviewBlock(view: LiveView | null, changes: readonly PlannedChange[]) {
+  const gate = editBlocked(view) ?? settingsWriteBlocked(view);
+  return { gate, blocked: gate ?? (changes.some(c => typeof c.from !== 'number') ? CHECK_BOARD : null) };
+}
+
 /** The review panel: open after Review and apply…, and while a run or its result is shown. */
 export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
   const view = model?.live.value ?? null;
@@ -119,16 +125,16 @@ export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }
   // Nothing to review on a board Run can't change: the bar offers Discard only (review finding 4).
   if (apply.kind === 'idle' && (!reviewOpen.value || readOnlyNotice(view) !== null)) return null;
   const plan = pendingPlan(view);
-  const blocked = editBlocked(view) ?? settingsWriteBlocked(view);
   const running = apply.kind === 'backingUp' || apply.kind === 'writing';
   const { changes, reversing, confirm } = reviewSelection(plan, apply);
+  const { gate, blocked } = reviewBlock(view, changes);
   return h(
     'section',
     { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title' },
     h(ReviewHead, { blocked, running, count: changes.length, idle: apply.kind === 'idle' }),
     reversing ? null : h(PlanNotes, { plan }),
     changes.length === 0 ? null : h(DiffTable, { changes, view, running }),
-    reversing ? null : h(ApplyProgress, { state: apply, model, blocked }),
-    confirm && changes.length > 0 ? confirmDialog(model, view, changes) : null,
+    reversing ? null : h(ApplyProgress, { state: apply, model, blocked: gate }),
+    confirm && !blocked && changes.length > 0 ? confirmDialog(model, view, changes) : null,
   );
 }

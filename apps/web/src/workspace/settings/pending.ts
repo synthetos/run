@@ -11,8 +11,9 @@
  * session checks all of this again, with fresh polled reads, before every
  * single write: this gate only keeps the controls honest.
  */
+import { currentSettings } from '../../machine-worker/settingGuard.ts';
 import { connectHint } from '../../live/account.ts';
-import { isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
+import { boardSettingsFrom, isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
 import { unknownApplies } from '../homing.ts';
 import { draftStore } from '../boardFacts.ts';
@@ -83,9 +84,20 @@ export function pendingPlan(view: LiveView | null): SettingsPlan | null {
   const dialect = view?.readout.dialectId ?? null;
   const drafts = draftStore.value.value;
   if (dialect === null || Object.keys(drafts).length === 0) return null;
+  const settings = { ...view?.readout.settings };
+  const snapshot = view?.message?.snapshot;
+  const missing = Object.keys(drafts).filter(key => settings[key] === undefined);
+  if (snapshot && missing.length) {
+    const latest = currentSettings(snapshot, dialect);
+    const groups = boardSettingsFrom(dialect, snapshot.values).settings;
+    for (const key of missing) {
+      const value = latest[key];
+      if (typeof value === 'number' && groups[key] === value) settings[key] = value;
+    }
+  }
   return planSettingsWrite(
     dialect,
     Object.entries(drafts).map(([key, value]) => ({ key, value })),
-    view?.readout.settings ?? {},
+    settings,
   );
 }

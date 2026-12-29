@@ -22,6 +22,7 @@ import { backupTarget } from './backupTarget.ts';
  *    when the worker's lock is clear.
  */
 import { X192A3, parseIntelHex, sha256Hex } from '@synthetos/flasher';
+import { CHECK_BOARD } from '../machine-worker/settingGuard.ts';
 import { planSettingsWrite, type PlannedChange, type SettingValue } from '@synthetos/schema';
 import type { BackupFile } from '../live/backup.ts';
 import type { DeviceSafetyStore } from '../live/deviceSafety.ts';
@@ -305,6 +306,11 @@ export class FirmwareUpdater {
     });
     const plan = planSettingsWrite(dialect, proposed, this.#d.boardSettings());
     if (!plan.ok) return `The restore was refused: ${plan.refused.map((r) => r.message).join('; ')}`;
+    // The standalone updater opens C5 directly, without the Board review panel.
+    if (plan.changes.some(c => typeof c.from !== 'number')) {
+      this.#d.reread();
+      return CHECK_BOARD;
+    }
     this.#d.stageRestore(plan.changes);
     return null;
   }
