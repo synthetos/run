@@ -110,6 +110,7 @@ export interface ReleaseImage {
 
 /** The firmware actions (each resolves with a refusal or null). */
 export interface FirmwareActions {
+  readonly retryCatalog?: () => Promise<void>;
   /**
    * Fetch a listed image from this site's own origin (the Worker's proxy for a GitHub release, OD-10) and check it
    * against the signed entry (SHA-256 and size); progress is in the hub view's `download`. Resolves with the checked

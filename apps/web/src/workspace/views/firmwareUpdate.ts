@@ -4,7 +4,7 @@ import { boardText } from '@synthetos/safety';
 import type { Target } from '../../firmware/FlashViews.tsx';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
-import { releaseRequest } from '../boardNavigation.ts';
+import { boardTab, releaseRequest } from '../boardNavigation.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { shownBoard } from './firmwareBoard.ts';
 import { shownFlash } from './flashCards.tsx';
@@ -66,8 +66,16 @@ function boardState(view: LiveView | null) {
   return { m, s, on, id, blocked, flash, shown, running };
 }
 
+function useCatalogRetry(actions: WorkspaceModel['actions']['value']) {
+  const retry = actions?.firmware?.retryCatalog;
+  // Board panes stay mounted while hidden. Retry on entry, never on a snapshot.
+  const visible = boardTab.value === 'firmware';
+  useEffect(() => { if (visible) void retry?.(); }, [visible, retry]);
+}
+
 export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
   const hub = view?.firmware ?? null;
+  useCatalogRetry(actions);
   const [chooseHardware, setChooseHardware] = useState(false);
   const [hardwareChoice, setHardwareChoice] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
