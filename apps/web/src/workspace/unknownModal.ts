@@ -46,19 +46,22 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
+  const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
+  const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
   const canHome = hv.enabled && hv.configured.length > 0;
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, `${w6QuestionBody()}${note === null ? '' : ` ${note}`}`),
+    h('p', null, w6QuestionBody()),
+    reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
     h(
       'div',
       { class: 'notice-actions' },
       canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
       s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
+      hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );

@@ -114,7 +114,10 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { hv, asking, setAsking, enabled, run } = controls;
-  const note = controls.note ?? searchFailure(controls.view);
+  const notices = controls.view?.message?.snapshot.notices;
+  const change = notices?.change;
+  const manual = change?.kind === 'done' && notices?.position?.by === 'hand' && notices.position.at === change.at;
+  const note = controls.note ?? (manual ? change.text : searchFailure(controls.view));
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },

@@ -136,3 +136,10 @@ it('keeps the failed search visible after a stop timeout and offers only verifie
   expect(html).not.toContain('data-action="unknown-verify"');
   expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain('The machine is not homed:');
 });
+
+it('shows the manual position readback even when firmware leaves global home at zero', () => {
+  const text = 'Machine position set to 0 here for X, Y, Z (G28.3); position read back.';
+  const v = withSettings(snap({ base: 'IDLE_UNHOMED', notices: { ...snap({}).notices,
+    position: { by: 'hand', at: 22 }, change: { kind: 'done', at: 22, text } } }), HOMING);
+  expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain(text);
+});
