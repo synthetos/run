@@ -1,8 +1,35 @@
 /** One immutable storage namespace per workspace document. Account records already carry their own namespace. */
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 
 let owner: string | null = null;
 export const storageReady = signal(true);
+export const retired = signal(false);
+
+/** The entire JS document (including future signals, closures and workers) belongs to one subject.
+ * Never publish a second subject into it. Detach the workspace immediately, but keep a live port
+ * and its stop controls until the operator disconnects. Only then can a fresh document take over. */
+export function documentBoundary(live: () => boolean, load: () => void, reload: () => void) {
+  let initialized = false;
+  const waiting = signal(false);
+  effect(() => {
+    if (waiting.value && !live()) {
+      waiting.value = false;
+      reload();
+    }
+  });
+  return (next: string | null): boolean => {
+    if (!initialized) {
+      initialized = true;
+      bindMember(next);
+      load();
+      storageReady.value = true;
+    }
+    if (!retired.peek() && next === owner) return true;
+    retired.value = true;
+    waiting.value = next !== null;
+    return false;
+  };
+}
 
 export function bindMember(subject: string | null): void {
   owner = subject;

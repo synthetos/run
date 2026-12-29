@@ -3,17 +3,20 @@ import { useEffect } from 'preact/hooks';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { on } from '../../../preview/PreviewView.tsx';
 import { readStored, writeStored } from '../../storage.ts';
+import { storageReady } from '../../../memberScope.ts';
 
 
 /** Traverses (G0) on or off: a toolbar toggle, remembered in this browser. */
 export function TraverseToggle({ parts }: { readonly parts: PreviewParts }): ComponentChild {
   const { state, actions } = parts;
   const onRapids = actions.onRapids;
+  const loaded = storageReady.value;
   useEffect(() => {
+    if (!loaded) return;
     const stored = readStored('preview-traverses', (v: unknown): v is boolean => typeof v === 'boolean');
     if (stored !== null && stored !== state.showRapids) onRapids?.(stored);
     // Once, when the actions arrive.
-  }, [onRapids === undefined]);
+  }, [loaded, onRapids === undefined]);
   return h(
     'button',
     {

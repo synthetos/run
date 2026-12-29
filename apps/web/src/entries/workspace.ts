@@ -41,8 +41,9 @@ import { createWorkspaceModel } from '../workspace/model.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';
 import { mountLibrarySync } from '../workspace/cloud/mount.ts';
 import { loadStoredLibraries } from '../workspace/storage.ts';
-import { bindMember, storageReady } from '../memberScope.ts';
-import { accountIdentity, watchAccount } from '../live/account.ts';
+import { documentBoundary, storageReady } from '../memberScope.ts';
+import { liveNow } from '../workspace/liveNow.ts';
+import { watchAccount } from '../live/account.ts';
 import '../styles/base.css';
 import '../styles/workspace.css';
 import '../styles/strip-fit.css';
@@ -123,7 +124,6 @@ renderGuarded(
 );
 // After hydration, so the bench marking of the version chip is not reconciled away; before the worker starts.
 const channel = startBuildChannel(document);
-startTheme();
 installTipPlacement(document);
 // Bench only: the owner rebuilds often, so an open tab learns when the server has a newer build (it never reloads itself).
 if (channel.kind === 'bench') {
@@ -141,11 +141,11 @@ if (worker !== null) serveFirmwareCatalog(worker);
 
 // LIVE entry (P1-05): the D1 sign-in gate, the signed advisory, C1, W6. UI/auth layer only.
 async function startWorkspace(): Promise<void> {
-  if (channel.kind !== 'bench') await watchAccount();
-  bindMember(accountIdentity.peek()?.subject ?? null);
-  loadStoredLibraries();
-  storageReady.value = true;
+  const boundary = documentBoundary(() => liveNow(model), loadStoredLibraries, () => location.reload());
+  if (channel.kind === 'bench') boundary(null);
+  else await watchAccount(boundary);
   mountLibrarySync(model);
+  startTheme();
   await mountLiveEntry({ channel, appSha: build.sha, worker, model, previousSession, stopControls, marker });
 }
 void startWorkspace()

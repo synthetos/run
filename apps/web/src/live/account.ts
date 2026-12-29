@@ -40,14 +40,16 @@ export function stateFrom(read: AccountRead): AccountState {
 }
 
 let generation = 0;
+let acceptSubject: (next: string | null) => boolean = () => true;
 
-function publish(result: AccountRead): AccountState {
-  const next = stateFrom(result);
-  batch(() => {
-    accountIdentity.value = result.signedIn;
-    accountState.value = next;
+function publish(result: AccountRead, message: string | null = null): AccountState {
+  return batch(() => {
+    const accepted = acceptSubject(result.signedIn?.subject ?? null);
+    accountIdentity.value = accepted ? result.signedIn : null;
+    accountState.value = accepted ? { ...stateFrom(result), message }
+      : { status: result.failed && result.signIn ? 'unavailable' : 'signed-out', signIn: true, display: null, message };
+    return accountState.peek();
   });
-  return next;
 }
 
 onMissingSession(() => {
@@ -66,10 +68,12 @@ export async function refreshAccount(read: () => Promise<AccountRead> = () => fe
 }
 
 /** Installed once by the document-lifetime live entry, only on builds with session routes. */
-export function watchAccount(): Promise<AccountState> {
+export function watchAccount(boundary: typeof acceptSubject): Promise<AccountState> {
+  acceptSubject = boundary;
   const refresh = (): void => { void refreshAccount().catch(() => undefined); };
   const resume = (): void => { if (document.visibilityState === 'visible') refresh(); };
   window.addEventListener('focus', resume);
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', resume);
   return refreshAccount();
 }
@@ -97,10 +101,9 @@ export async function signOut(isLive: () => boolean, post: () => Promise<SignOut
     return false;
   }
   generation++;
-  accountIdentity.value = null;
   const message = result === 'local-only'
     ? 'Run cleared this browser’s session. We could not confirm that the session ended on the server. When Accounts is available, choose “Sign out everywhere” there.'
     : null;
-  accountState.value = { status: 'signed-out', display: null, signIn: accountState.value.signIn, message };
+  publish({ signedIn: null, signIn: accountState.peek().signIn, failed: false }, message);
   return result === true;
 }

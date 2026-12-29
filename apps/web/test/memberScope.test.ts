@@ -28,7 +28,7 @@ it('requires review for any new persistence path or document-owned workspace sig
   const root = fileURLToPath(new URL('../src/', import.meta.url));
   const storage: string[] = [];
   const signals: string[] = [];
-  for (const file of readdirSync(root, { recursive: true }).sort()) {
+  for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
     if (!/\.tsx?$/.test(file)) continue;
     const src = readFileSync(root + file, 'utf8');
     for (const match of src.matchAll(/\b(localStorage|sessionStorage|indexedDB)\b/g)) storage.push(file + ' ' + match[1]);

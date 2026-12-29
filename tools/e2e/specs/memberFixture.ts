@@ -18,10 +18,13 @@ export async function memberPage(page: Page, theme: 'light' | 'dark', canConnect
   await page.route('**/auth/logout', route => { member = null; return route.fulfill({ status: 204 }); });
   const view = (id: string) => page.locator('[data-region=rail] [data-view=' + id + ']').click();
   const act = (id: string) => page.locator('[data-action=' + id + ']:visible').first().click();
-  async function change(next: string | null, navigate = false) {
+  async function refresh(next: string | null, navigate = false) {
     member = next;
     if (navigate) { await page.goto('/'); await ready(page); }
     else await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  }
+  async function change(next: string | null, navigate = false) {
+    await refresh(next, navigate);
     if (next === null) await expect(page.locator('[data-gate=sign-in]')).toBeVisible();
     else await expect(page.locator('.account-button')).toHaveAccessibleName(new RegExp('@' + next));
   }
@@ -29,5 +32,5 @@ export async function memberPage(page: Page, theme: 'light' | 'dark', canConnect
     const dir = process.env['RUN_VIEW_SHOTS'];
     if (dir) await page.screenshot({ path: dir + '/' + name + '-' + theme + '.png', animations: 'disabled' });
   }
-  return { alice, seed, view, act, change, picture };
+  return { alice, seed, view, act, change, refresh, picture };
 }
