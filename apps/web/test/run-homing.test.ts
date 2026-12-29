@@ -131,10 +131,12 @@ it('keeps the failed search visible after a stop timeout and offers only verifie
       motion: { kind: 'failed', at: 20, text: 'Stop not confirmed: use your E-stop.' } },
   }), HOMING);
   const html = renderToString(h(UnknownModal, { model: model(v) }));
-  expect(html).toContain('data-action="unknown-home"');
+  expect(html).not.toContain('data-action="unknown-home"');
   expect(html).toContain('data-action="unknown-position"');
   expect(html).not.toContain('data-action="unknown-verify"');
-  expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain('The machine is not homed:');
+  const card = renderToString(h(HomeQuick, { model: model(v) }));
+  expect(card).toContain('Home all configured axes');
+  expect(card).toContain('The machine is not homed:');
 });
 
 it('keeps a soft limit in the machine check without claiming a switch hit', () => {
