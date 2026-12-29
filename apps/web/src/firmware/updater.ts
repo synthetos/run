@@ -106,6 +106,14 @@ export function recoveryEntry(m: SnapshotMessage | null): boolean {
   return typeof flash.board?.hv === 'number';
 }
 
+async function reserveRestore(d: UpdaterDeps, boardId: string | null, file: BackupFile | null, sha256: string): Promise<boolean> {
+  if (boardId === null) return true;
+  const key = pendingKey(boardId);
+  if (await d.store.get(key) !== undefined) return false;
+  if (file !== null) await d.store.set(key, { ...pendingRestore(boardId, file, d.now()), sha256 });
+  return true;
+}
+
 export class FirmwareUpdater {
   readonly #d: UpdaterDeps;
   #step: UpdaterStep = { kind: 'idle' };
@@ -158,14 +166,12 @@ export class FirmwareUpdater {
       const parsed = parseIntelHex(req.hex, X192A3);
       if (!parsed.ok) return this.#fail(`The image was refused: ${parsed.error.message}`);
       const sha256 = await sha256Hex(req.hex);
-      if (boardId !== null && file !== null) {
-        await this.#d.store.set(pendingKey(boardId), pendingRestore(boardId, file, this.#d.now()));
-      }
+      if (!await reserveRestore(this.#d, boardId, file, sha256)) return this.#fail('An update is already in progress.');
       this.#request = req;
       this.#set({ kind: 'flashing' });
       const refused = await this.#d.flash({ op: 'begin', source: req.source, hex: req.hex, sha256, settingsBackup: file === null ? 'unreadable' : 'saved', baseline: file?.tokens ?? null, recovery: bootloader });
       if (refused !== null) {
-        if (boardId !== null) await this.#d.store.delete(pendingKey(boardId)).catch(() => undefined);
+        if (boardId !== null && file !== null) await this.#d.store.delete(pendingKey(boardId)).catch(() => undefined);
         return this.#fail(refused);
       }
       return null;
@@ -231,7 +237,7 @@ export class FirmwareUpdater {
     const flash = m.flash ?? null;
     if (this.#step.kind === 'flashing' && flash !== null && (flash.phase === 'failed' || flash.phase === 'done')) this.#set(flash.phase === 'failed' ? { kind: 'failed', message: flash.message ?? 'The update failed.' } : { kind: 'idle' });
     // The installed image, once the board answered with its new build.
-    if (flash !== null && flash.phase === 'done' && flash.id !== this.#installedFor && flash.boardId !== null && this.#request !== null) {
+    if (flash !== null && flash.phase === 'done' && flash.result !== null && flash.id !== this.#installedFor && flash.boardId !== null && this.#request !== null) {
       this.#installedFor = flash.id;
       const installed: InstalledRecord = { boardId: flash.boardId, sha256: flash.target.sha256, fb: flash.versionCheck?.reported ?? flash.target.fb, name: this.#request.name, source: flash.source, at: this.#d.now().toISOString() };
       void this.#d.store.set(installedKey(flash.boardId), installed);
@@ -239,7 +245,7 @@ export class FirmwareUpdater {
     }
     // A board this browser left mid-update (a reload): re-arm the worker's lock once per link.
     const id = typeof s.identity?.id === 'string' ? s.identity.id : null;
-    if (id !== null && s.epoch !== this.#lockEpoch && (m.postFlash === null || m.postFlash === undefined) && m.flasher === true) {
+    if (id !== null && s.epoch !== this.#lockEpoch && m.postFlash?.boardId !== id && m.flasher === true) {
       this.#lockEpoch = s.epoch;
       void this.#d.store.get(pendingKey(id)).then((v) => {
         const p = v as PendingRestore | undefined;
@@ -255,12 +261,9 @@ export class FirmwareUpdater {
     if ((post.phase === 'awaitingRead' || post.phase === 'restoreRequired') && readoutDone && (s.epoch !== this.#comparedEpoch || readoutAt !== this.#comparedReadAt)) {
       this.#comparedEpoch = s.epoch;
       this.#comparedReadAt = readoutAt;
-      void this.#d.flash({ op: 'compare' });
+      void this.#d.flash({ op: 'compare' }).then(error => { if (error) void this.#fail(error); });
     }
-    if (post.phase === 'clear') {
-      this.#stopPolling();
-      void this.#d.store.delete(pendingKey(post.boardId));
-    }
+    // The worker clears the matching attempt in the same transaction as its final check.
     if (post.phase !== 'switchCheck') this.#stopPolling();
   }
 

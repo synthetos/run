@@ -33,9 +33,19 @@ async function open(page: Page): Promise<Worker> {
 }
 async function board(worker: Worker) {
   await worker.evaluate(() => {
-    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { eeprom: { __layout: 10002, st: 1, zsn: 1 }, id: 'SIM-UPDATE-1' } };
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { eeprom: { __layout: 10002, st: 1, zsn: 1, xsn: 1 }, id: 'SIM-UPDATE-1' } };
   });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+}
+async function reopen(page: Page, worker: Worker): Promise<Worker> {
+  const savedBoard = await worker.evaluate(() => {
+    const d = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { memory: Uint8Array; eeprom: Record<string, number> } } } }).__RUN_FAKE_SERIAL__.board.device;
+    return { flash: Array.from(d.memory.slice(0, 0x30000)), eeprom: { ...d.eeprom } };
+  });
+  worker = await open(page);
+  await worker.evaluate(saved => { (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { flash: new Uint8Array(saved.flash), eeprom: saved.eeprom, id: 'SIM-UPDATE-1' } }; }, savedBoard);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  return worker;
 }
 async function checklist(page: Page) {
   await page.locator('[data-release="sim-edge-next-451.00.hex"] button').click();
@@ -92,13 +102,7 @@ test('open update completes with local backups, required restore and switch chec
   await shot(page, '06-restore');
   await page.locator('[data-action=restore-position-verify]').click();
   // Closing the page must not discard the required restore. Preserve only the fake board's hardware state.
-  const savedBoard = await worker.evaluate(() => {
-    const d = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { memory: Uint8Array; eeprom: Record<string, number> } } } }).__RUN_FAKE_SERIAL__.board.device;
-    return { flash: Array.from(d.memory.slice(0, 0x30000)), eeprom: { ...d.eeprom } };
-  });
-  worker = await open(page);
-  await worker.evaluate(saved => { (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { flash: new Uint8Array(saved.flash), eeprom: saved.eeprom, id: 'SIM-UPDATE-1' } }; }, savedBoard);
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  worker = await reopen(page, worker);
   await expect(page.locator('[data-post-flash=restoreRequired]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('a[href="/"]')).toHaveCount(0);
   await shot(page, '06b-resumed-restore');
@@ -114,6 +118,8 @@ test('open update completes with local backups, required restore and switch chec
   if (await page.locator('#apply-typed').count()) await page.locator('#apply-typed').fill('WRITE');
   await page.locator('[data-action=confirm-apply]').click();
   await expect(page.locator('[data-step=mains]')).toBeVisible({ timeout: 60_000 });
+  worker = await reopen(page, worker);
+  await expect(page.locator('[data-step=mains]')).toBeVisible({ timeout: 15_000 });
   await shot(page, '07-mains');
   await page.locator('[data-action=mains-confirm]').check();
   await page.locator('[data-action=switch-test-start]').click();
@@ -127,6 +133,20 @@ test('open update completes with local backups, required restore and switch chec
     const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
     r.board.device.setInput(5, false);
   });
+  await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): pressed and released');
+  worker = await reopen(page, worker);
+  await page.locator('[data-action=mains-confirm]').check();
+  await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): pressed and released');
+  await expect(page.locator('[data-action=switch-test-done]')).toBeDisabled();
+  await shot(page, '08b-resumed');
+  await page.locator('[data-action=switch-test-start]').click();
+  for (const closed of [true, false]) {
+    await worker.evaluate(value => {
+      const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
+      r.board.device.setInput(1, value);
+    }, closed);
+    if (closed) await expect(page.locator('[data-step=switches]')).toContainText('X min (input 1): pressed and released');
+  }
   await expect(page.locator('[data-action=switch-test-done]')).toBeEnabled({ timeout: 10_000 });
   await page.locator('[data-action=switch-test-done]').click();
   await expect(page.locator('[data-step=done]')).toContainText('451.00');

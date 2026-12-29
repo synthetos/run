@@ -196,6 +196,7 @@ export interface InstalledRecord {
 
 /** An update whose settings check is not finished (SAFETY §4.8 flashRestorePending). */
 export interface PendingRestore {
+  readonly sha256?: string;
   readonly boardId: string;
   readonly baseline: Readonly<Record<string, number | string>>;
   readonly backupId: string;
