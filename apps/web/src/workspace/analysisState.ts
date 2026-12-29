@@ -1,4 +1,5 @@
 import { openDockTab } from './dock/dockRequest.ts';
+import { sourcePosition } from '../preview/liveCarve.ts';
 /**
  * The Analyze view's state (docs/design/ANALYZE.md slice 1): the open file's motion report, the inputs that time it,
  * and the link from a region to the toolpath and its lines in Job. Display only: nothing here reaches the board,
@@ -112,8 +113,7 @@ export function estimateFor(preview: PreviewResult | undefined, profile: Planner
 export function goToSourceLine(line: number): void {
   const preview = currentFile.value?.preview;
   if (preview === undefined) return;
-  const at = preview.sourceLines.findIndex(l => l >= line);
-  scrubRequest.value = { preview, sent: at < 0 ? preview.sourceLines.length : at + 1, sourceLine: Math.max(1, line), range: null, seq: ++seq };
+  scrubRequest.value = { preview, ...sourcePosition(preview.sourceLines, Math.max(1, line)), range: null, seq: ++seq };
   openDockTab('gcode', 240);
   viewRequest.value = 'run';
 }

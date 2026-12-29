@@ -9,6 +9,7 @@ import { PlayControls, PlayNotice } from '../../../preview/PlayControls.tsx';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { on, progressText, type PreviewSlots, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.tsx';
 import type { JobScene } from '../../../preview/sceneModel.ts';
+import { sourcePosition } from '../../../preview/liveCarve.ts';
 import { openSceneSettings, type ScenePart } from '../../../preview/sceneSettings.ts';
 import { ViewButtons } from '../../../preview/SceneView.tsx';
 import { ViewerOptions } from '../../../preview/ViewerOptions.tsx';
@@ -48,7 +49,6 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
   const loading = state.status === 'loading';
   const disabled = !state.ready || loading || jobUi(model?.live.value ?? null).active;
   const result = state.status === 'ready' ? state.result : null;
-  const { sent, scrubLine } = scrubPosition({ result, state });
   return h(
     'div',
     { class: 'run-view job-view', 'data-region': 'preview', 'data-job-stage': step, 'data-preview-expanded': previewExpanded.value ? 'true' : 'false' },
@@ -72,19 +72,13 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
           'div',
           { class: 'canvas-column' },
           previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading, step }),
-          previewTimeline({ parts, sent, state, result, scrubLine, actions }),
+          previewTimeline({ parts, result, actions }),
           h(Dock, { parts, model, stops }),
         ),
       ),
     ),
     h(RunInspector, { model, stops, fileTool: parts.tool?.number ?? null }),
   );
-}
-
-function scrubPosition({ result, state }: { readonly result: PreviewResult | null; readonly state: PreviewViewState }) {
-  const sent = result?.sourceLines.length ?? 0;
-  const scrubLine = state.scrub > 0 && result !== null ? (result.sourceLines[state.scrub - 1] ?? 0) : 0;
-  return { sent, scrubLine };
 }
 
 function previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading, step }: { readonly result: PreviewResult | null; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly parts: PreviewParts; readonly slots: PreviewSlots; readonly simple: boolean; readonly disabled: boolean; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>>; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly step: string }): ComponentChild {
@@ -162,7 +156,9 @@ function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, 
   );
 }
 
-function previewTimeline({ parts, sent, state, result, scrubLine, actions }: { readonly parts: PreviewParts; readonly sent: number; readonly state: PreviewViewState; readonly result: PreviewResult | null; readonly scrubLine: number; readonly actions: PreviewViewActions }): ComponentChild {
+function previewTimeline({ parts, result, actions }: { readonly parts: PreviewParts; readonly result: PreviewResult | null; readonly actions: PreviewViewActions }): ComponentChild {
+  const { state } = parts;
+  const scrubLine = result === null ? 0 : state.sourceLine ?? result.sourceLines[state.scrub - 1] ?? 0;
   return h(
     'div',
     { class: 'timeline', 'aria-label': 'Line scrubber' },
@@ -175,16 +171,20 @@ function previewTimeline({ parts, sent, state, result, scrubLine, actions }: { r
         id: 'preview-scrub',
         type: 'range',
         min: 0,
-        max: sent,
+        max: result?.fileLines ?? 0,
         step: 1,
-        value: state.scrub,
+        value: scrubLine,
         disabled: result === null,
         'data-preview': 'scrubber',
-        'aria-valuetext': state.scrub === 0 ? 'no lines highlighted' : `highlighting up to file line ${String(scrubLine)}`,
-        ...on('onInput', actions.onScrub, (f) => (e: Event) => { f(Number((e.currentTarget as HTMLInputElement).value)); }),
+        'aria-valuetext': scrubLine === 0 ? 'no lines highlighted' : `highlighting up to file line ${String(scrubLine)}`,
+        ...on('onInput', actions.onScrub, (f) => (e: Event) => {
+          if (result === null) return;
+          const { sent, sourceLine } = sourcePosition(result.sourceLines, (e.currentTarget as HTMLInputElement).valueAsNumber);
+          f(sent, sourceLine);
+        }),
       })
     ),
-    h('output', { class: 'time', for: 'preview-scrub', 'data-preview': 'scrub-line' }, state.scrub === 0 ? 'none' : `file line ${String(scrubLine)}`)
+    h('output', { class: 'time', for: 'preview-scrub', 'data-preview': 'scrub-line' }, scrubLine === 0 ? 'none' : `file line ${String(scrubLine)}`)
   );
 }
 

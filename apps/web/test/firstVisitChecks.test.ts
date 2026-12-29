@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { afterEach, expect, it } from 'vitest';
@@ -14,6 +15,25 @@ const sample = SAMPLES.find(s => s.id === 'test-square')!;
 const bytes = new TextEncoder().encode(sample.text());
 const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
 afterEach(() => { currentFile.value = null; });
+
+it('counts each source line once when several clean-ups share it', () => {
+  const source = readFileSync(new URL('../../../test-fixtures/cam/19-clean-job.nc', import.meta.url));
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const rows = root(h('ul', null, jobChecks(result, fileFacts(source))));
+  expect(result.fileLines).toBe(17);
+  expect(text(one(rows, byAttr('data-check', 'routine')))).toContain('17 lines');
+});
+
+it('withholds the all-clear while Check lists a warning without a blocker', () => {
+  const source = new TextEncoder().encode('G21 G90 G17\nG1 X4 F600\nM5\nM30\n');
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  expect(result.summary.counts.warn).toBeGreaterThan(0);
+  expect(result.summary.blocked).toBe(false);
+  currentFile.value = { name: 'warning.nc', bytes: source, preview: result };
+  const html = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
+  expect(html).not.toContain('File checks found nothing to fix.');
+  expect(html).toContain('Choose machine');
+});
 
 it('labels the count after cleanup as lines to send', () => {
   const rows = root(h('ul', null, jobChecks(preview, fileFacts(bytes))));

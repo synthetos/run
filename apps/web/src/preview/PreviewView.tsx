@@ -34,6 +34,7 @@ export interface PreviewViewState {
   readonly showRapids: boolean;
   /** Sent lines highlighted by the scrubber (0 = none). */
   readonly scrub: number;
+  readonly sourceLine?: number | undefined;
   /** How the drawing is shown once loaded. */
   readonly drawing: 'webgl' | 'svg';
 }
@@ -44,7 +45,7 @@ export interface PreviewViewActions {
   readonly onMode?: (mode: PreviewMode) => void;
   readonly onCancel?: () => void;
   readonly onRapids?: (show: boolean) => void;
-  readonly onScrub?: (sentLines: number) => void;
+  readonly onScrub?: (sentLines: number, sourceLine?: number) => void;
   readonly onFit?: () => void;
   /** Turns the 3D drawing to a named view (3D, top, front). */
   readonly onView?: (preset: ViewPreset) => void;

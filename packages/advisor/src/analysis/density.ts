@@ -5,7 +5,7 @@
  * is an assumption and says so. Pure.
  */
 import { TAPE_KIND, type DensityBucket, type ProgramTape, type Region } from './types.ts';
-import { feedSeconds, isFeedMove, isRapid, linesPerSecond } from './moves.ts';
+import { belowThreshold, feedSeconds, isFeedMove, isRapid, linesPerSecond } from './moves.ts';
 
 /** The default dense threshold, lines per second: an assumption until delivery is measured (slice 3). */
 export const DENSE_LINES_PER_SECOND = 50;
@@ -35,7 +35,7 @@ export function densityBuckets(t: ProgramTape): DensityBucket[] {
     const r = linesPerSecond(t, e);
     if (r === null) continue;
     let b = EDGES.length - 1;
-    while (r < (EDGES[b] as number)) b--;
+    while (belowThreshold(r, EDGES[b] as number)) b--;
     counts[b] = (counts[b] as number) + 1;
   }
   return EDGES.map((min, i) => {
@@ -117,5 +117,5 @@ export function runsOf(t: ProgramTape, rules: RegionCriteria, member: (e: number
 
 /** Dense sections: runs of moves that each need at least `threshold` lines per second. */
 export function denseRegions(t: ProgramTape, threshold: number): Region[] {
-  return runsOf(t, { ...DENSE_RULES, kind: 'dense', minLines: MIN_DENSE_LINES, minSeconds: MIN_DENSE_SECONDS }, (e) => (linesPerSecond(t, e) as number) >= threshold);
+  return runsOf(t, { ...DENSE_RULES, kind: 'dense', minLines: MIN_DENSE_LINES, minSeconds: MIN_DENSE_SECONDS }, (e) => !belowThreshold(linesPerSecond(t, e) as number, threshold));
 }

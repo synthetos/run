@@ -31,6 +31,7 @@ import { fileTools, type FileTool } from './camTools.ts';
 import { scanCutBounds, type CutBounds } from './cutBounds.ts';
 import { fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
+import { motionCoverage, type MotionCoverage } from './motionCoverage.ts';
 
 import { sizeError } from './fileSize.ts';
 export { MAX_FILE_BYTES } from './fileSize.ts';
@@ -51,11 +52,17 @@ export const ROUTINE_RULES: ReadonlySet<string> = new Set(['n-word-stripped', 'c
 const RANK_OF: Readonly<Record<FindingSeverity, number>> = { info: 1, change: 2, warn: 3, block: 4 };
 
 /** The per-line verdicts without the routine findings, and how many routine findings there were, by rule. */
-export function listVerdictsOf(findings: readonly Finding[], fileLines: number): { readonly verdicts: Uint8Array; readonly renumbered: number; readonly routine: Readonly<Record<string, number>> } {
+export function listVerdictsOf(findings: readonly Finding[], fileLines: number): { readonly verdicts: Uint8Array; readonly renumbered: number; readonly routineLines: number; readonly routine: Readonly<Record<string, number>> } {
   const verdicts = new Uint8Array(fileLines);
   const routine: Record<string, number> = {};
+  const cleaned = new Uint8Array(fileLines);
+  let routineLines = 0;
   for (const f of findings) {
     if (ROUTINE_RULES.has(f.rule)) {
+      if (cleaned[f.line - 1] === 0) {
+        cleaned[f.line - 1] = 1;
+        routineLines++;
+      }
       routine[f.rule] = (routine[f.rule] ?? 0) + 1;
       continue;
     }
@@ -63,7 +70,7 @@ export function listVerdictsOf(findings: readonly Finding[], fileLines: number):
     const r = RANK_OF[f.severity];
     if (r > (verdicts[f.line - 1] as number)) verdicts[f.line - 1] = r;
   }
-  return { verdicts, renumbered: routine['n-word-stripped'] ?? 0, routine };
+  return { verdicts, routineLines, renumbered: routine['n-word-stripped'] ?? 0, routine };
 }
 
 /** Dialects the preview offers: the two TinyG dialects that accept jobs. */
@@ -154,6 +161,7 @@ export interface PreviewResult {
   readonly renumbered: number;
   /** Routine findings by rule (`ROUTINE_RULES`): summed in one Job card line, never a row each. */
   readonly routine: Readonly<Record<string, number>>;
+  readonly routineLines: number;
   /** File line of each sent line (the scrubber steps over sent lines). */
   readonly sourceLines: Uint32Array;
   /**
@@ -174,6 +182,7 @@ export interface PreviewResult {
    * drawing detail. Part of this result, so it can never belong to another file.
    */
   readonly analysis: ProgramReport;
+  readonly motionCoverage: MotionCoverage;
   /** The CAM program the file's header names (Analyze words its CAM tip for it), or null. */
   readonly cam: string | null;
   /** The tools the file's comments describe, by T number (camTools.ts): compared with the tool table. Display only. */
@@ -248,6 +257,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       verdicts: shown.verdicts,
       renumbered: shown.renumbered,
       routine: shown.routine,
+      routineLines: shown.routineLines,
       sourceLines: sentSourceLines(sanitized),
       frameTable: analysis.frameTable,
       tools: toolChanges(sanitized.lines, analysis),
@@ -268,6 +278,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
         wcsOrigin: [ZERO.X, ZERO.Y, ZERO.Z],
       },
       analysis: report,
+      motionCoverage: motionCoverage(analysis.events, analysis.findings, bytes, spans),
       cam: camName(bytes, spans),
       fileTools: fileTools(bytes, spans),
     },
