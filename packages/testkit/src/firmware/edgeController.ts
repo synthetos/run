@@ -1,3 +1,4 @@
+import { tinyG45007OrLater } from '@synthetos/protocol';
 /** Scheduling and command dispatch for the edge-next model. */
 import '../marker.ts';
 import { TICK_MS } from './common.ts';
@@ -232,7 +233,7 @@ function dispatchGcode(board: EdgeState, line: string): void {
 }
 
 function rejectMalformed(board: EdgeState, raw: string): boolean {
-  if (board.options.build?.fb !== 450.07 || !(raw.includes('\0') || raw.includes('\xff'))) return false;
+  if (!tinyG45007OrLater('tinyg-en', board.options.build?.fb) || !(raw.includes('\0') || raw.includes('\xff'))) return false;
   if (raw.replace(/[\0\s]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
   return true;
 }

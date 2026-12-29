@@ -1,3 +1,4 @@
+import { tinyG45007OrLater } from '@synthetos/protocol';
 /** Line and character mode input for the edge-next model. */
 import '../marker.ts';
 import { transmit } from './edgeOutput.ts';
@@ -61,7 +62,7 @@ function allocateBuffer(board: EdgeState): boolean {
 function postLine(board: EdgeState, text: string, overflow: boolean): void {
   // _post_buffer() drops blank lines; an overlong line is posted flagged (@cite EN xio.c:599-629, :723-733)
   // Preserve a leading NUL until dispatch on .07, even when a valid command follows.
-  const trimmed = board.options.build?.fb === 450.07 ? text.trimStart() : text.replace(/^[\x00-\x20]+/, '');
+  const trimmed = tinyG45007OrLater('tinyg-en', board.options.build?.fb) ? text.trimStart() : text.replace(/^[\x00-\x20]+/, '');
   if (trimmed === '' && !overflow) return;
   board.pool.push({ text: trimmed, kind: classifyLine(trimmed), overflow, state: 'full' });
 }

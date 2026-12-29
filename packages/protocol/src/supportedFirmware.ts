@@ -5,3 +5,9 @@ export const SUPPORTED_TINYG_BUILDS: readonly number[] = Object.freeze([450.01, 
 export function supportsFirmware(dialect: DialectId, fb: unknown): boolean {
   return dialect === 'tinyg-en' && typeof fb === 'number' && SUPPORTED_TINYG_BUILDS.includes(fb);
 }
+
+/** TinyG #320 and #322 landed together. This selects behaviour, never approval. */
+const TINYG_NAMED_RETURN_MIN = 45007;
+export function tinyG45007OrLater(dialect: DialectId | null | undefined, fb: number | undefined): boolean {
+  return dialect === 'tinyg-en' && fb !== undefined && Number.isFinite(fb) && Math.round(fb * 100) >= TINYG_NAMED_RETURN_MIN;
+}

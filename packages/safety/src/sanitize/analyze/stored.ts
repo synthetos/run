@@ -22,7 +22,7 @@ import { motionBound, scale } from './units.ts';
    * (`storedMoveIntermediate`; 440.21 reads it as machine coordinates).
    */
 export function returnAxes(ctx: ModelContext, words: readonly Word[]): readonly Axis[] {
-  return ctx._options.start?.firmwareBuild === 450.07 && words.length > 0
+  return ctx._namedStoredReturn && words.length > 0
     ? AXES.filter(a => words.some(w => w.letter === a)) : AXES;
 }
 

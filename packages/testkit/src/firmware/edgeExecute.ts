@@ -1,3 +1,4 @@
+import { tinyG45007OrLater } from '@synthetos/protocol';
 /** Ordered block execution, coordinate changes and homing for the edge-next model. */
 import '../marker.ts';
 import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
@@ -230,7 +231,7 @@ function storedReturn(board: EdgeState, g: GcodeInput, stored: Vec): number {
     const status = straight(board, g, true);
     if (status !== 0) return status;
   }
-  const selective = named && board.options.build?.fb === 450.07;
+  const selective = named && tinyG45007OrLater('tinyg-en', board.options.build?.fb);
   const target = stored.map((value, i) => {
     if (selective && g.target[i] === undefined) return undefined;
     const delta = board.gm.distance === 'inc' ? value - board.gm.position[i]! : value;
