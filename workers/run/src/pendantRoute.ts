@@ -15,7 +15,8 @@
  *  4. a WebSocket upgrade (426 upgrade_required);
  *  5. this host's exact Origin and, when sent, a same-origin Sec-Fetch-Site (403 cross_origin);
  *  6. the `run-pendant.v1, <token>` subprotocol offer (400 bad_protocol);
- *  7. a per-address rate limit (429 rate_limited; keyed hash of the edge address, never the address);
+ *  7. a per-address rate limit (429 rate_limited): a keyed hash of the IPv4 address or IPv6 /64 (rateAddress.ts),
+ *     never the address; past the limit the bucket is only read, and expired buckets are pruned here (bounded);
  *  8. for the PC side, a signed-in run session (401 not_signed_in) with run.connect (403 connect_not_allowed).
  * Why this order: 1-6 read only the request, cheapest first, so a dark Worker answers a bare 404 and a malformed or
  * cross-site request writes nothing and calls nothing. Origin comes before the subprotocol so a cross-site page learns
@@ -34,7 +35,7 @@
  * this socket.
  */
 import { authConfig, type AuthConfig } from './authConfig.ts';
-import { keyedHash } from './authCrypto.ts';
+import { addressKey } from './rateAddress.ts';
 import { runSessionIdentity } from './authSession.ts';
 import { AuthStore } from './authStore.ts';
 import { offeredToken, parsePendantPath, type PendantSide } from './pendantProtocol.ts';
@@ -66,10 +67,13 @@ function sameOrigin(request: Request, origin: string): boolean {
 
 /** Counts this opening for the edge address and side; true while under the limit. */
 async function withinLimit(request: Request, config: AuthConfig, side: PendantSide, now: number): Promise<boolean> {
-  // As in authLogin.ts: without CF-Connecting-IP every such request shares one bucket, which fails closed.
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-  const bucket = `pendant:${side}:${(await keyedHash(config.rateKey, ip)).slice(0, 32)}:${Math.floor(now / PENDANT_WINDOW_SECONDS)}`;
-  return (await new AuthStore(config.db).countLogin(bucket, now)) <= PENDANT_OPEN_LIMIT;
+  // As in authLogin.ts: IPv6 counts per /64, and without CF-Connecting-IP every such request shares one bucket,
+  // which fails closed. Past the limit the bucket is only read. Expired buckets are pruned here too (bounded).
+  const store = new AuthStore(config.db);
+  const bucket = `pendant:${side}:${await addressKey(config.rateKey, request.headers.get('cf-connecting-ip'))}:${Math.floor(now / PENDANT_WINDOW_SECONDS)}`;
+  if ((await store.countLogin(bucket, now, PENDANT_OPEN_LIMIT)) > PENDANT_OPEN_LIMIT) return false;
+  await store.pruneRate(now);
+  return true;
 }
 
 /** The PC side's session check: null to go on, or the refusal. */
