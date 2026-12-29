@@ -136,3 +136,12 @@ it('keeps the failed search visible after a stop timeout and offers only verifie
   expect(html).not.toContain('data-action="unknown-verify"');
   expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain('The machine is not homed:');
 });
+
+it('points to reset when an interrupted search and an alarm bar all machine checks', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, machineClass: 'alarm', interruptedHome: ['x'] },
+  }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain('Reset or power-cycle the controller, then reload this page and connect again.');
+  expect(html).not.toMatch(/data-action="unknown-(home|position|verify)"/);
+});

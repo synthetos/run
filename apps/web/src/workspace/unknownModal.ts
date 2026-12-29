@@ -7,7 +7,7 @@
  * stack). A board Run could not identify is the control card's, not this.
  */
 import { h, type ComponentChild } from 'preact';
-import { w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -46,14 +46,15 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
-  const available = hv.enabled && !['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
+  const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
+  const available = hv.enabled && !alarm;
   const canHome = available && hv.configured.length > 0;
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, questionDetail(s.notices.limitHit, note)),
+    h('p', null, questionDetail(s, alarm, note)),
     h(
       'div',
       { class: 'notice-actions' },
@@ -72,7 +73,8 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   return h('p', { class: 'unknown-chip', 'data-position': 'unknown' }, h('strong', null, 'Position not verified.'), ' ', h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'));
 }
 
-function questionDetail(limit: string | undefined, note: string | null): string {
-  const cause = limit ?? w6QuestionBody();
+function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null): string {
+  if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
+  const cause = s.notices.limitHit ?? w6QuestionBody();
   return note === null ? cause : cause + ' ' + note;
 }

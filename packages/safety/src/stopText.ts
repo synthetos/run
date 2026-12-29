@@ -29,3 +29,4 @@ export const STOP_TEXT = Object.freeze({
 
 /** Shared by interrupted homing and failed fault acknowledgement. */
 export const BOARD_NOT_STOPPED = 'The board has not stopped.';
+export const RESET_AFTER_INTERRUPTED_HOME = 'Reset or power-cycle the controller, then reload this page and connect again.';

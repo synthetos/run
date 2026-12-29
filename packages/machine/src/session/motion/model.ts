@@ -1,5 +1,5 @@
 import { mapStat, type Dialect, type MachineClass } from '@synthetos/protocol';
-import { BOARD_NOT_STOPPED, type Decision } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME, type Decision } from '@synthetos/safety';
 import { jobActive } from '../jobState.ts';
 import { restingStat } from '../resting.ts';
 import type { JogAxis, MotionCtx, PolledValues, SessionBase, SessionConfig, SessionState } from '../types.ts';
@@ -86,7 +86,7 @@ export function returnBase(ctx: MotionCtx, s: SessionState): SessionBase {
 export function precondition(s: SessionState): Decision | undefined {
   if (s.live.interruptedHome && (s.live.stat === undefined || !restingStat(dialect(s), s.live.stat, s.live.hold) ||
     s.live.hold !== 0 || s.live.vel !== 0 || s.live.qr !== planner(s))) {
-    return deny(BOARD_NOT_STOPPED, 'Reset or power-cycle the controller, then reload this page and connect again.');
+    return deny(BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME);
   }
   if (s.base === 'CONNECTED_UNKNOWN' && ALARMED.has(machineClass(s)!)) {
     return deny('The controller is in alarm, so it stopped.', 'Clear the alarm before moving.');

@@ -503,3 +503,11 @@ it('does not certify an initially running spindle from a filtered zero', () => {
   d.line(zeroPush);
   expect(d.state.live.outputsOff).toBe(true);
 });
+
+it('offers reset instead of an unavailable Clear after an interrupted search in alarm', () => {
+  const d = interruptedSearch();
+  d.line('{"sr":{"stat":2}}');
+  expect(req(d, { intent: 'home', axes: ['x'] })).toMatchObject({
+    allowed: false, remedy: 'Reset or power-cycle the controller, then reload this page and connect again.',
+  });
+});
