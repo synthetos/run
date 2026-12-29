@@ -2,7 +2,7 @@ import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
-import { homReads, noteHomed } from '../homedAxes.ts';
+import { homeRecordKey, homReads, noteHomed } from '../homedAxes.ts';
 import {
   homeLine,
   setPositionLine
@@ -75,12 +75,15 @@ function recordHomeFailure(t: MotionTx, at: number): boolean {
   const s = t.s;
   const axes = s.motion?.axes;
   if (!axes) return false;
+  // Stop can take over while the last home read is in flight. It already
+  // quarantined the axes and still needs its motion context to verify rest.
+  if (!SETTLE_BASES.has(s.base)) return true;
   if (s.motion?.refusal || !axes.every(a => homReads(s)[a] === 1)) {
     const { position: _old, ...notices } = s.notices;
     const failure = { kind: 'failed', text: s.motion?.refusal ?? 'Homing failed. Check the home switches and their wiring.', at } as const;
     t.set({ motion: null, live: { ...s.live, interruptedHome: axes, home: 0 },
       overlays: OVERLAYS.filter(o => o === 'UNKNOWN' || s.overlays.includes(o)), notices: { ...notices, homedAxes: [], motion: failure, change: failure } });
-    if (SETTLE_BASES.has(s.base)) t.set({ base: 'CONNECTED_UNKNOWN' });
+    t.set({ base: 'CONNECTED_UNKNOWN' });
     return true;
   }
   return false;
@@ -116,7 +119,7 @@ function verifiedHome(t: MotionTx, then: FollowUp, at: number): boolean {
     // Fault acknowledgement identifies again on this connection. Do not replay
     // the resolved entry from Connect, or discard another board's obligation.
     const interruptedHomes = new Map(t.s.interruptedHomes);
-    interruptedHomes.delete(t.s.identity?.id ?? '');
+    interruptedHomes.delete(homeRecordKey(t.s.identity));
     t.set({ live, interruptedHomes, notices: { ...t.s.notices, recoveredSearch: { at } } });
     if (!t.s.notices.positionCheckRequired) return true;
   }
