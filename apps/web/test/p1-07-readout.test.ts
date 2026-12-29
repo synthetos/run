@@ -346,6 +346,8 @@ describe('the preview marker', () => {
     expect(m.props['cx']).toBe(4);
     expect(m.props['cy']).toBe(-3);
     expect(m.props['class']).toContain('lag-amber');
+    const unknown = root(h(PreviewSvg, { segments: segments as never, showRapids: true, highlight: -1, envelope: null, marker: { x: 4, y: 3, lag: null } }));
+    expect(one(unknown, e => e.props['data-preview'] === 'marker').props['class']).toContain('lag-none');
     expect(all(root(h(PreviewSvg, { segments: segments as never, showRapids: true, highlight: -1, envelope: null })), (e) => e.props['data-preview'] === 'marker')).toEqual([]);
     expect(markerRadius('0 0 100 50')).toBe(1.5);
     expect(markerRadius(null)).toBe(0.015);

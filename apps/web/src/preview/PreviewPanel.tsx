@@ -282,7 +282,7 @@ function svgDrawing(props: PreviewPanelProps, file: PreviewFile, toolInPath: Vec
   const { segments, state, result } = file;
   const highlight = state.scrub - 1;
   const pick = scenePicking(onScenePick);
-  const svgMarker = toolInPath === null ? null : { x: toolInPath[0], y: toolInPath[1], lag: live?.lag ?? 'fresh' };
+  const svgMarker = toolInPath === null ? null : { x: toolInPath[0], y: toolInPath[1], lag: live?.lag ?? null };
   return h(PreviewSvg, { segments, showRapids: state.showRapids, highlight, envelope: result?.summary.envelope ?? null, marker: svgMarker, scene: scene?.layers ?? null, pathOffset: scene?.pathOffset ?? [0, 0, 0], ...(scene === null ? {} : { zero: scene.zero }), ...pick });
 }
 
