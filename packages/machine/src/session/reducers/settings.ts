@@ -3,8 +3,6 @@ import {
   type Response
 } from '@synthetos/protocol';
 import { allowed, type Decision } from '@synthetos/safety';
-import { SETTING_TOKENS } from '../probe/state.ts';
-import { takeSetting } from '../probe/run.ts';
 import { restingUsesHold } from '../resting.ts';
 import { gateTokens, judgeGate, readBackMatches, readBackValue, settingRefusal } from '../settingWrite.ts';
 import {
@@ -58,14 +56,6 @@ export function finishSettingWrite(t: Tx, message: { outcome: SettingWriteOutcom
   const w = t.s.settingWrite;
   /* c8 ignore next -- callers finish only a write in progress; kept so a second finish can never overwrite the first */
   if (w === null || w.phase === 'done') return;
-  // Keep Probe Z's private input map in step with Board. Never enable a
-  // probe from an echo. Uncertain writes invalidate the affected reading.
-  if (outcome !== 'refused' && SETTING_TOKENS.includes(w.key)) {
-    const p = t.s.probeZ;
-    const prior = w.key === 'zjh' ? takeSetting(p.settings, 'unit', w.gate.unit) : p.settings;
-    const settings = takeSetting(prior, w.key, outcome === 'verified' ? patch.readBack : undefined);
-    t.set({ probeZ: { ...p, settings } });
-  }
   t.set({
     settingWrite: { ...w, ...patch, phase: 'done', outcome, detail },
     queue: t.s.queue.filter((q) => q.purpose !== 'gate' && q.purpose !== 'setting' && q.purpose !== 'readback'),

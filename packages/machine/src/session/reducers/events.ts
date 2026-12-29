@@ -20,7 +20,7 @@ export function reduce(config: SessionConfig, message: { state: SessionState; ev
   features.maybeRereadOffsets?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'read', t.config.release).allowed);
   pump(t);
   features.pumpJob?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'jobLine', t.config.release).allowed);
-  features.syncProbe?.(t);
+  features.syncProbe?.(t, state.settingWrite);
   syncWatchdog(t);
   return t.done();
 }

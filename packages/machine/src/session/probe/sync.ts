@@ -8,6 +8,7 @@ import { activeSystem } from '../motion.ts';
 import { probeCapable, probeBlock } from './gate.ts';
 import { tick, setProbe, runProbeLine, type ProbeTx } from './common.ts';
 import { PROBE_CLOSED, SETTING_TOKENS, TOUCH_NONE, probeRunning, type ProbeZState } from './state.ts';
+import { takeSetting } from './run.ts';
 import { zeroLine } from './zero.ts';
 
 /** Position, state (the session's and the board's) and input configuration: a touch test is good only while this stays the same. */
@@ -17,7 +18,18 @@ export function anchorOf(s: SessionState): string {
   return JSON.stringify([s.base, s.overlays, s.live.stat ?? null, [x, y, z].map((v) => (v === undefined ? null : v.toFixed(3))), settings.modes, settings.prbp, settings.zjh]);
 }
 
-export function syncProbe(t: ProbeTx): void {
+// A settings echo never enables probing. Only consume a newly completed
+// write and invalidate its input if the board did not confirm the value.
+function syncSetting(t: ProbeTx, previous: SessionState['settingWrite']): void {
+  const w = t.s.settingWrite;
+  if (previous === w || w?.phase !== 'done' || w.outcome === 'refused' || !SETTING_TOKENS.includes(w.key)) return;
+  const current = t.s.probeZ.settings;
+  const prior = w.key === 'zjh' ? takeSetting(current, 'unit', w.gate.unit) : current;
+  setProbe(t, { settings: takeSetting(prior, w.key, w.outcome === 'verified' ? w.readBack : undefined) });
+}
+
+export function syncProbe(t: ProbeTx, previous: SessionState['settingWrite'] = t.s.settingWrite): void {
+  syncSetting(t, previous);
   const s = t.s;
   const p = s.probeZ;
   const block = probeBlock(s, t.config);
