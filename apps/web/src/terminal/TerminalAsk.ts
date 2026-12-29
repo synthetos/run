@@ -67,9 +67,11 @@ function ButtonConfirm({ command, model, onResult }: { readonly command: ButtonC
   }
 }
 
-function TravelAsk({ ask, onResult }: { readonly ask: Extract<Ask, { kind: 'travel' }>; readonly onResult: (r: AskResult) => void }): ComponentChild {
+function TravelAsk({ ask, model, onResult }: { readonly model: WorkspaceModel | null; readonly ask: Extract<Ask, { kind: 'travel' }>; readonly onResult: (r: AskResult) => void }): ComponentChild {
   const q = travelQuestion(ask.finding);
   const past = ask.finding.past;
+  const view = model?.live.value ?? null;
+  const configured = homingView(view, settingsOf(view)).configured;
   const homeAxis = past !== undefined && ['X', 'Y', 'Z', 'A'].includes(past.axis) ? (past.axis.toLowerCase() as MotionAxis) : null;
   return h(ChoiceModal, { onDismiss: () => onResult({ kind: 'cancel' }),
     title: past === undefined ? 'Travel not checked' : `${past.axis} isn't homed`,
@@ -78,7 +80,7 @@ function TravelAsk({ ask, onResult }: { readonly ask: Extract<Ask, { kind: 'trav
     region: 'terminal-travel',
     details: h(Details, { texts: [{ text: ask.finding.text.replace(/^line \d+: /, '') }] }),
     choices: [
-      ...(homeAxis === null ? [] : [{ id: 'terminal-travel-home', label: `Home ${past?.axis ?? ''}`, machine: 'home', onClick: () => onResult({ kind: 'home', axis: homeAxis }) }]),
+      ...(homeAxis === null || !configured.includes(homeAxis) ? [] : [{ id: 'terminal-travel-home', label: `Home ${past?.axis ?? ''}`, machine: 'home', onClick: () => onResult({ kind: 'home', axis: homeAxis }) }]),
       { id: 'terminal-travel-move', label: 'Move anyway', machine: 'typed', onClick: () => onResult({ kind: 'move', line: ask.line, travel: q.finding, lowZ: ask.lowZ }) },
       { id: 'terminal-travel-cancel', label: 'Cancel', onClick: () => onResult({ kind: 'cancel' }) },
     ],
@@ -106,6 +108,6 @@ function LowZAsk({ ask, onResult }: { readonly ask: Extract<Ask, { kind: 'lowZ' 
 export function TerminalAsk({ ask, model, onResult }: { readonly ask: Ask | null; readonly model: WorkspaceModel | null; readonly onResult: (r: AskResult) => void }): ComponentChild {
   if (ask === null) return null;
   if (ask.kind === 'button') return h(ButtonConfirm, { command: ask.command, model, onResult });
-  if (ask.kind === 'travel') return h(TravelAsk, { ask, onResult });
+  if (ask.kind === 'travel') return h(TravelAsk, { ask, model, onResult });
   return h(LowZAsk, { ask, onResult });
 }
