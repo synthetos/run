@@ -70,3 +70,10 @@ it('lets the user cancel before signing out with unsynced projects', () => {
   (one(warning(), byAttr('data-action', 'confirm-sign-out')).props['onClick'] as () => void)();
   expect(onSignOut).toHaveBeenCalledOnce();
 });
+
+it('keeps Try again in the account menu after a quota dismissal', () => {
+  pending();
+  librarySyncView.value = { ...librarySyncView.peek(), status: 'quota', notice: null };
+  const menu = root(h(AccountMenuView, { state: accountState.value, live: false, open: true, onToggle: vi.fn(), onSignOut: vi.fn(), onReport: vi.fn() }));
+  expect(text(menu)).toContain('Try again');
+});

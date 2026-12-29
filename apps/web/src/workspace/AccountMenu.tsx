@@ -6,7 +6,7 @@
  */
 import { browserWorkReady, openBrowserWork } from './cloud/browserWork.ts';
 import { PendingNames, requestSignOut } from './cloud/PendingProjects.tsx';
-import { librarySyncView } from './cloud/librarySync.ts';
+import { librarySyncActions, librarySyncView } from './cloud/librarySync.ts';
 import { setupView } from './cloud/setupSync.ts';
 import { LOCAL_STORAGE_NOTE, supportsAccountSync } from './cloud/syncHost.ts';
 import { h, type ComponentChild } from 'preact';
@@ -119,6 +119,8 @@ export function AccountMenuView(p: AccountMenuViewProps): ComponentChild {
           { class: 'account-menu', ref: belowStrip, id: 'account-menu', role: 'group', 'aria-label': 'Account' },
           h('div', { class: 'account-id', 'data-account': p.state.status }, avatar(p.state, 40), h('div', null, h('strong', null, h('bdi', null, summary.head)), summary.label && summary.note ? h('small', null, summary.note) : null)),
           syncRow(summary),
+          p.state.status === 'signed-in' && librarySyncView.value.status === 'quota'
+            ? h('button', { type: 'button', class: 'menu-item', onClick: () => librarySyncActions.retry() }, 'Try again') : null,
           p.state.status === 'signed-in' ? h(PendingNames, null) : null,
           p.state.status === 'signed-in' && supportsAccountSync() ? h('button', { disabled: !browserWorkReady.value, class: 'menu-item', type: 'button',
             onClick: () => { p.onToggle(); void openBrowserWork(); } }, Icon('projects', 15), 'Work in this browser') : null,

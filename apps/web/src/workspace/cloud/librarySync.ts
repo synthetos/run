@@ -8,7 +8,7 @@ import { readCache, saveCache, saveUnderLock, watchCache } from './cloudCache.ts
 import { LIBRARY_NAMES } from './libraryRecords.ts';
 import { UNSAVED_RECORD, type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
-export interface SyncView { toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
+export interface SyncView { readFailed?: boolean; toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
 export const librarySyncActions = { refresh: () => {}, dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
@@ -19,6 +19,7 @@ export function librarySavedText(saved: boolean): string {
   if (v.browserOnly && v.status === 'saved') return 'Saved in this browser';
   return v.status === 'saved' ? 'Saved to your account' : v.status === 'saving' ? 'Saving…' : 'Not saved yet: will retry';
 }
+const QUOTA_NOTICE = 'Your account storage is full. These changes stayed in this browser. Free up space and try again.';
 export interface SyncOptions {
   subject: string; display: string; storage: StorageLike | null; client: RecordsClient; allowed(): boolean;
   projects?: ProjectContext;
@@ -63,8 +64,8 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const status = (value: SyncStatus) => {
     update({ status: value, browserOnly: browserOnly(), remaining: value === 'quota' ? pendingNames() : [] });
     const current = librarySyncView.peek().notice;
-    if (value === 'saved' && (current === PAUSE_NOTICE || current?.startsWith(UNSAVED_RECORD))) update({ notice: null });
-    if (value === 'quota') notice('Your account storage is full. These changes stayed in this browser. Free up space and try again.');
+    if (value === 'saved' && (current === QUOTA_NOTICE || current === PAUSE_NOTICE || current?.startsWith(UNSAVED_RECORD))) update({ notice: null });
+    if (value === 'quota') notice(QUOTA_NOTICE);
   };
   let previousNumbers = '';
   const show = () => {
@@ -89,7 +90,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const unwatch = watchCache(options.storage, options.subject, cache, change);
   const detach = () => { unwatch(); uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };
   const writesBlocked = () => ['quota', 'refused'].includes(librarySyncView.peek().status);
-  const runner = syncRunner({ ...options, cache, writesBlocked, hooks: { persist, change: () => { update({}); show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
+  const runner = syncRunner({ ...options, cache, writesBlocked, readFailed: readFailed => update({ readFailed }), hooks: { persist, change: () => { update({}); show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
     ...(projects ? { cleanup: projects.cleanup } : {}), unavailable(code) {
       offline = code;
       detach();

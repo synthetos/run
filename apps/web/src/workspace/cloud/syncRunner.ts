@@ -9,6 +9,7 @@ export const PAUSE_NOTICE = 'Account saves are paused. Pending edits stay in thi
 export interface RunnerOptions {
   cache: CloudCache; client: RecordsClient; allowed(): boolean; hooks: QueueHooks;
   writesBlocked?(): boolean;
+  readFailed?(value: boolean): void;
   status(status: SyncStatus): void; unavailable(status: 401 | 503): void; cleanup?(signal: AbortSignal): Promise<void>;
   setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void;
 }
@@ -26,6 +27,13 @@ async function accountHeads(options: RunnerOptions, signal: AbortSignal) {
   return records;
 }
 
+// A failed background read must not lift a quota or file refusal. Expiry
+// still belongs to the account boundary, even while writes are blocked.
+function keepWriteBlock(options: RunnerOptions, error: unknown): boolean {
+  options.readFailed?.(true);
+  return !!options.writesBlocked?.() && !(error instanceof RecordsError && error.status === 401);
+}
+
 /** Serial network lifetime, shared by all four record kinds and project file operations. */
 export function syncRunner(options: RunnerOptions) {
   let stopped = false; let busy = false; let paused = false; let refresh = true; let attempt = 0;
@@ -38,6 +46,7 @@ export function syncRunner(options: RunnerOptions) {
   async function read(signal: AbortSignal): Promise<void> {
     const records = await accountHeads(options, signal);
     if (!records || stopped || signal.aborted || !options.allowed()) return;
+    options.readFailed?.(false);
     options.cache.records = records; queueSeedCleanup(options.cache); refresh = false; loaded = true;
     const saved = options.hooks.persist();
     if (typeof saved !== 'boolean') await saved;
@@ -47,6 +56,7 @@ export function syncRunner(options: RunnerOptions) {
   const idle = () => !stopped && !busy && !paused && !waitingForWrites && options.allowed();
   function failed(error: unknown): void {
     if (cancelled()) return;
+    if (refresh && keepWriteBlock(options, error)) { schedule(); return; }
     if (error instanceof RecordsError && error.writesPaused) {
       waitingForWrites = true;
       options.status('retry');

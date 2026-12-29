@@ -187,7 +187,7 @@ function checklist(session: Session, facts: Facts) {
 
 function syncNote() {
   const sync = librarySyncView.value;
-  const unsynced = sync.unavailable || (sync.mode === 'account' && (checkingSubject.value || sync.status === 'retry'));
+  const unsynced = sync.unavailable || (sync.mode === 'account' && (checkingSubject.value || sync.readFailed));
   return unsynced ? 'Account sync is unavailable.' : null;
 }
 

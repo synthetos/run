@@ -26,6 +26,18 @@ function setup(api = client(), storage = memory()) {
 }
 
 describe('storage backend lifetime', () => {
+  it('a failed background read preserves quota and pending work until an explicit retry', async () => {
+    const r = setup(); await settle();
+    vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(413));
+    r.local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool, number: 8, store: null }]);
+    await settle();
+    vi.mocked(r.api.list).mockRejectedValueOnce(Error('offline'));
+    librarySyncActions.refresh(); await settle();
+    expect(librarySyncView.value).toMatchObject({ status: 'quota', readFailed: true });
+    librarySyncActions.refresh(); await settle();
+    expect(librarySyncView.value).toMatchObject({ status: 'quota', readFailed: false });
+    expect(r.api.put).toHaveBeenCalledOnce();
+  });
   it('rereads account heads when the sync gate reopens and when the review opens', async () => {
     const api = client();
     let heads = [rec()];
@@ -105,6 +117,15 @@ describe('storage fallback', () => {
     const r = setup(api, storage); expect(r.local.value.value.some(e => e.tool.name === 'Cached')).toBe(true); await settle();
     r.pause(); r.local.set(r.local.value.value.map(e => e.tool.id === tool.id ? { ...e, tool: { ...e.tool, name: 'Offline edit' } } : e)); expect(api.put).not.toHaveBeenCalled(); expect(librarySavedText(true)).toBe('Saving…');
     r.resume(); await settle(); expect(api.put).toHaveBeenCalledOnce();
+  });
+  it('clears the storage-full notice after a successful retry without dismissal', async () => {
+    const r = setup(); await settle();
+    vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(413));
+    r.local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool, number: 8, store: null }]);
+    await settle();
+    expect(librarySyncView.value.notice).toContain('storage is full');
+    librarySyncActions.retry(); await settle();
+    expect(librarySyncView.value).toMatchObject({ status: 'saved', notice: null, remaining: [] });
   });
   it('retains pending edits offline and retries; quota lists what stayed local', async () => {
     const api = client(); const r = setup(api); await settle(); vi.mocked(api.put).mockRejectedValueOnce(Error('offline'));
