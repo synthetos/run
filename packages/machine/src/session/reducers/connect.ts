@@ -23,7 +23,7 @@ export function onOpened(t: Tx, deps: ReducerDeps): void {
   t.set({ base: 'IDENTIFYING', link: { heartbeatMs: null, silenceMs: timings.livenessIdleMs + timings.staleAfterMs } });
   if (t.s.unknownOnNextConnect) {
     t.addOverlay('UNKNOWN');
-    t.set({ unknownOnNextConnect: false });
+    t.set({ unknownOnNextConnect: false, notices: { ...t.s.notices, previousLiveSession: true } });
   }
   startProbe(t, 0, undefined);
 }

@@ -54,7 +54,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, w6QuestionBody()),
+    h('p', null, s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody()),
     reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
     h(
       'div',

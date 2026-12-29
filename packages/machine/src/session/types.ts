@@ -262,6 +262,7 @@ export interface TypedLowZ {
 }
 
 export interface SessionNotices {
+  readonly previousLiveSession?: true;
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
   readonly pauseRequestedAt?: number;
   /** A Stop job or Spindle off was answered with `!` only: "Use your E-stop or the controller's own stop." */

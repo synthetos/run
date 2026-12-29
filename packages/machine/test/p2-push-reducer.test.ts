@@ -470,3 +470,8 @@ it.each([0, 1])('recovers interrupted X by hand only with homx %i regardless of 
   expect(d.state.live.home).toBe(0);
   expect(d.state.notices.position?.by).toBe(x ? 'hand' : undefined);
 });
+
+it('distinguishes a prior live session from a failed search during this connection', () => {
+  expect(idle({}, { unknown: true }).state.notices.previousLiveSession).toBe(true);
+  expect(interruptedSearch().state.notices.previousLiveSession).toBeUndefined();
+});

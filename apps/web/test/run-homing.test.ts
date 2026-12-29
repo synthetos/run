@@ -143,3 +143,11 @@ it('shows the manual position readback even when firmware leaves global home at 
     position: { by: 'hand', at: 22 }, change: { kind: 'done', at: 22, text } } }), HOMING);
   expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain(text);
 });
+
+it('does not blame the last session for a failed search on this connection', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, interruptedHome: ['z'] } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('last session ended');
+  expect(html).toContain('The machine is not homed: home again before relying on positions.');
+});
