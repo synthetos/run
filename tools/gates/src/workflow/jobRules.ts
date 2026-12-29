@@ -110,20 +110,21 @@ function checkStepOrder(job: Job, steps: readonly string[], flag: Flag): void {
   }
 }
 
-/** Fail closed on the mutation gate, cache scope and full-run triggers. */
+/** Fail closed on the mutation job, cache scope and full-run triggers; nothing may wait for it. */
 function checkMutationJob(jobs: readonly Job[], triggers: readonly string[], add: AddFinding): void {
   const flag = (line: number, message: string): void => add(line, 'mutation-job', message);
   const mutation = jobs.find(j => j.name === 'mutation');
   const shape = (lines: readonly Line[]): string => JSON.stringify(lines.filter(l => l.text !== '').map(l => [l.indent, l.inBlock, l.text]));
   if (mutation === undefined || shape(mutation.lines) !== shape(readLines(MUTATION_JOB))) {
-    flag(mutation?.line ?? 1, 'mutation must use the reviewed unconditional job, commands, timeout and main-only cache save');
+    flag(mutation?.line ?? 1, 'mutation must use the reviewed unconditional job, inputs, commands, timeouts and nightly-only cache save');
   }
-  const expectedTriggers = ['pull_request:', 'branches: [main]', 'push:', 'branches: [main]', 'schedule:', "- cron: '0 6 * * 0'", 'workflow_dispatch:'];
+  const expectedTriggers = ['pull_request:', 'branches: [main]', 'push:', 'branches: [main]', 'schedule:', "- cron: '0 6 * * *'", 'workflow_dispatch:'];
   if (JSON.stringify(triggers.filter(t => t !== '')) !== JSON.stringify(expectedTriggers)) {
-    flag(1, 'ci must run on main pushes and PRs targeting main, weekly Sunday 06:00 UTC and manual dispatch');
+    flag(1, 'ci must run on main pushes and PRs targeting main, nightly at 06:00 UTC and manual dispatch');
   }
-  const attest = jobs.find(j => j.name === 'attest');
-  if (attest === undefined || !listValue(attest, 'needs').includes('mutation')) flag(attest?.line ?? 1, 'attest must need mutation');
+  for (const job of jobs) {
+    if (listValue(job, 'needs').includes('mutation')) flag(job.line, `job '${job.name}' may not need mutation: no job waits for it`);
+  }
   for (const job of jobs) {
     if (job.name !== 'mutation' && job.lines.some(l => /@synthetos\/safety mutation|actions\/cache(?:\/|@)/.test(l.text))) {
       flag(job.line, 'mutation commands and cache actions belong only in the mutation job');

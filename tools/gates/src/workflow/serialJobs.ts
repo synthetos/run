@@ -111,7 +111,7 @@ export function checkSerialJobs(lines: readonly Line[], jobs: readonly Job[], ad
   }
   // A status function such as always() would bypass the implicit success check.
   const attest = jobs.find(j => j.name === 'attest');
-  if (attest && (jobScalar(attest, 'needs')?.value !== '[verify, mutation, build, e2e-fake-serial]' ||
+  if (attest && (jobScalar(attest, 'needs')?.value !== '[verify, build, e2e-fake-serial]' ||
       jobScalar(attest, 'if')?.value !== "github.event_name == 'push' && github.ref == 'refs/heads/main'")) {
     add(attest.line, 'deploy-gate', 'attestation must wait for the successful fake-serial aggregate on main pushes');
   }

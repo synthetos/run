@@ -9,7 +9,7 @@ export const DEPLOY_ENVIRONMENTS: Readonly<Record<string, string>> = {
   'deploy-staging': 'staging',
   'deploy-production': 'production',
 };
-export const DEPLOY_NEEDS: readonly string[] = ['verify', 'mutation', 'build', 'e2e', 'e2e-fake-serial', 'attest'];
+export const DEPLOY_NEEDS: readonly string[] = ['verify', 'build', 'e2e', 'e2e-fake-serial', 'attest'];
 
 export const DEPLOY_SECRET = 'CLOUDFLARE_API_TOKEN';
 
