@@ -9,13 +9,6 @@ import { STOP_TEXT, w42 } from '@synthetos/safety';
 import type { SentLine } from '@synthetos/safety';
 import type { JobEvent, JobPhase, JobState, SessionEffect, SessionState, TimerId } from './types.ts';
 
-export interface JobLocationState {
-  /** Last execution report during this run, before the stop sequence starts. */
-  readonly reportedLine?: number | null;
-  /** Frozen source location at an early end, null when no execution was reported. */
-  readonly stoppedAt?: { readonly n: number; readonly line: number } | null;
-}
-
 /** The transition, as the job layer uses it (the reducer's `Tx`). */
 export interface JobTx {
   s: SessionState;
@@ -67,7 +60,7 @@ export function forgetJobLines(t: JobTx): void {
   t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? { ...e, late: true } : e)) });
 }
 
-function stopLocation(job: JobState) {
+export function stopLocation(job: JobState) {
   const n = job.reportedLine;
   return n == null ? null : { n, line: (job.lines[n - 1] as SentLine).sourceLine };
 }

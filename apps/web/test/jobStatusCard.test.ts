@@ -60,15 +60,15 @@ describe('JobStatus progress and board reports', () => {
     expect(html).not.toContain('data-machine-control="resume"');
   });
 
-  it.each([null, { n: 2, line: 7 }])('on loss distinguishes the last report %o from queued lines', executing => {
+  it.each([null, { n: 2, line: 7 }])('on loss distinguishes the last report %o from queued lines', stoppedAt => {
     const { model } = liveModel(snap({
-      base: 'RUNNING', overlays: ['LOST'], live: { feed: 800, vel: 800, line: executing?.n, machineClass: 'running' },
-      job: job({ phase: 'failed', startedAt: 0, endedAt: 1, executing, acked: 8, stoppedAt: { n: 8, line: 23 },
-        message: 'The connection was lost at line 23. The machine may keep running what it had queued.' }),
+      base: 'RUNNING', overlays: ['LOST'], live: { feed: 800, vel: 800, line: 8, machineClass: 'running' },
+      job: job({ phase: 'failed', startedAt: 0, endedAt: 1, stoppedAt, acked: 8, executing: { n: 8, line: 23 },
+        message: 'The connection was lost. The machine may keep running what it had queued.' }),
     }));
     const html = renderToString(h(JobStatus, { model }));
     expect(html).toContain('Connection lost');
-    expect(html).toContain(executing ? 'Last reported file line 7' : 'No line reported');
+    expect(html).toContain(stoppedAt ? 'Last reported file line 7' : 'No line reported');
     expect(html).not.toMatch(/stopped at|Not running|line 23|800|progressbar/i);
   });
 

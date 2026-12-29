@@ -8,6 +8,15 @@ import {
 import { deps, ready, tx, withJob } from './jobLayerHarness.ts';
 
 describe('the guards of the job decisions', () => {
+  it.each([null, 1])('uses only this run’s reported execution for a pause (%s)', async (reportedLine) => {
+    const s = await ready();
+    const polled = { stat: 4, hold: 0, vel: 0, qr: 32, failed: false };
+    const { t } = tx({ ...withJob(s, { phase: 'pausing', confirmed: 1, acked: 2, next: 2, reportedLine }), live: { ...s.live, line: 2 }, polled });
+    onJobPoll(t, 10);
+    expect(t.s.job?.events.at(-1)?.text).toBe('Paused.');
+    expect(t.s.job?.events.at(-1)?.line).toBe(reportedLine === null ? undefined : s.job?.lines[0]?.sourceLine);
+  });
+
   it('polls: a pause at rest, a pause with no answer, a resume step at rest', async () => {
     const s = await ready();
     const rest = { stat: 4, hold: 0, vel: 0, qr: 32 } as const;
