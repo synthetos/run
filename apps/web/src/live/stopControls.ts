@@ -18,6 +18,7 @@
  * is awaited first.
  */
 
+import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { StopAction } from '../machine-worker/stopChannel.ts';
@@ -290,6 +291,7 @@ export class StopControls {
     this.view.value = Object.freeze({
       available: controls || role.observing || role.released.length > 0,
       prominent: (controls && (mayBeMoving(this.#snapshot) || this.#holdWanted)) || role.released.length > 0,
+      ...(held && confirmedOff(this.#snapshot) ? { outputsOff: true } : {}),
       band: held ? 'held' : phase === 'pausing' ? 'pausing' : phase === 'no-answer' ? 'pause-no-answer' : phase === 'idle' ? 'paused-idle' : null,
       outcome: this.#outcome,
     });

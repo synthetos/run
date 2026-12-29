@@ -75,6 +75,8 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
     return { port, board };
   }
   if (snapshot.base === 'NOT_CONNECTED' || snapshot.portSelector === null) return 'Connect the board first.';
+  const gate = state.deps.session.flashDecision();
+  if (!gate.allowed) return gate.reason;
   return { port: snapshot.portSelector, board: boardFacts(snapshot) };
 }
 
@@ -117,6 +119,7 @@ export class FlashService extends FlashConnection {
     const selected = flashPrecheck(this.#state, b);
     if (typeof selected === 'string') return fail(selected);
     const { port, board } = selected;
+    const epoch = this.#state.deps.session.snapshot.epoch;
     const source = await resolveFlashSource(b.source, () => this.#state.deps.releases());
     if (source === null) return fail('That release is not in the GitHub release list this site validated.');
     const auth = await authorizeFlash({
@@ -129,6 +132,11 @@ export class FlashService extends FlashConnection {
       simulatedPort: this.#state.deps.source.kind === 'fake',
     });
     if (!auth.ok) return fail(auth.message);
+    const again = flashPrecheck(this.#state, b);
+    if (typeof again === 'string' || epoch !== this.#state.deps.session.snapshot.epoch || again.board.id !== board.id) {
+      auth.authorization.finish();
+      return fail(typeof again === 'string' ? again : 'The connection changed.');
+    }
     this.#auth?.finish();
     this.#auth = auth.authorization;
     this.#state.begin = b;
@@ -224,6 +232,11 @@ export class FlashService extends FlashConnection {
       const mark: BootloaderMark = { nonce: crypto.randomUUID(), port, boardId: this.#state.board?.id ?? null, recovery: { begin, view: this.#state.view }, wrote: startsWritten(recovery, this.#state.view) };
       await this.#state.deps.marks.put(mark);
       this.#state.set({ marked: true });
+      if (!recovery && this.#state.cancelled) {
+        await this.#state.deps.session.disconnect();
+        this.#finish(id, { phase: 'failed', message: BOOTLOADER_ADVICE, recoveryOffered: true });
+        return;
+      }
       const entry = await this.#entryLink(id, auth, port, recovery);
       if (typeof entry === 'string') {
         this.#finish(id, { phase: 'failed', message: withAdvice(entry), recoveryOffered: true });

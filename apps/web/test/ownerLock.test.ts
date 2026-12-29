@@ -7,6 +7,8 @@
  * it holds a machine lock: taken before it, let go after it. One lock query
  * then shows, without a race, which machine locks are this tab's own.
  */
+import { confirmedRest } from '../src/machine-worker/restWitness.ts';
+import { ReleaseEvidence } from '../src/live/releaseEvidence.ts';
 import { describe, expect, it } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
 import type { LockManagerLike } from '../src/machine-worker/stopChannel.ts';
@@ -166,4 +168,50 @@ it('identification retires only that owner’s provisional name, including a pol
   await watcher.poll();
   expect(watcher.role.released).toEqual([other]);
   expect(watcher.role.held).toEqual([MACHINE]);
+});
+
+it('retires requests quietly only for a fresh idle witness held by the same controller', async () => {
+  const name = 'synthetos-machine:A';
+  const owner = ownerLockName('alice', name);
+  for (const witness of ['worker','other',null]) {
+    let held = [{ name, clientId: 'worker' }, { name: owner, clientId: 'worker' }];
+    if (witness) held.push({ name: 'synthetos_rest:alice:1:' + Date.now() + ':' + name, clientId: witness });
+    const locks = { query: async () => ({held}), request: async () => {} };
+    const watcher = new LockWatcher({ locks, owner: 'bob', isLive: () => false, timers, onChange: () => {} });
+    await watcher.poll();
+    held = [];
+    await watcher.poll();
+    expect(watcher.role.observing).toBe(false);
+    expect(watcher.role.quietRelease === true).toBe(witness === 'worker');
+  }
+});
+
+it('requires a recent, unrevoked observation for every released controller', () => {
+  let send!: (event: { data: unknown }) => void;
+  const name = 'synthetos-machine:A';
+  const witness = (time: number) => 'synthetos_rest:alice:4:' + time + ':' + name;
+  const evidence = new ReleaseEvidence({ postMessage: () => {}, addEventListener: (_, f) => { send = f; } });
+  const seen = (time: number) => evidence.poll([name], [], new Map([['rest:' + name, witness(time)]]), evidence.generation);
+  const release = (...names: string[]) => evidence.poll([], names, new Map(), evidence.generation);
+  seen(Date.now() - 3001);
+  expect(release(name)).toBe(false);
+  seen(Date.now());
+  expect(release(name, 'other')).toBe(false);
+  seen(Date.now());
+  send({ data: { kind: 'rest-revoked', name: witness(Date.now() + 1) } });
+  expect(release(name)).toBe(false);
+  seen(Date.now());
+  evidence.clear();
+  expect(release(name)).toBe(false);
+});
+
+it('cannot certify rest on an incomplete or conflicting snapshot', () => {
+  const live = { machineClass: 'idle', hold: 0, vel: 0, qr: 32, spe: 0, spc: 0, sps: 0, cof: 0, com: 0, outputsOff: true };
+  const ok = (change: object) => confirmedRest({ base: 'IDLE_HOMED', motion: null, settingWrite: null, classification: { dialectId: 'tinyg-en' }, overlays: [], live, ...change } as unknown as SessionSnapshot);
+  expect(ok({})).toBe(true);
+  for (const overlay of ['STALE','FAULT','LOST','ORPHANED_MOTION']) expect(ok({ overlays: [overlay] })).toBe(false);
+  for (const change of [{ qr: 31 },{ vel: 1 },{ hold: 6 },{ machineClass: 'held' },{ com: 1 },{ spe: 1 },{ cof: undefined }]) {
+    expect(ok({ live: { ...live, ...change } })).toBe(false);
+  }
+  for (const change of [{ base: 'PREAMBLE' },{ motion: {} },{ settingWrite: {} }]) expect(ok(change)).toBe(false);
 });

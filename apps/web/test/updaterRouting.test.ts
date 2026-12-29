@@ -41,7 +41,7 @@ it('connected, with a stale bootloader view: the normal update, with the setting
   const r = updater({ snapshot: { base: 'CONNECTED_UNKNOWN', epoch: 1, identity: { id: BOARD.id, hv: 8, fb: 449.01 } }, flash: STALE } as unknown as SnapshotMessage);
   expect(await r.u.start(request)).toBeNull();
   expect(r.backups()).toBe(1);
-  expect(r.sent).toEqual([expect.objectContaining({ op: 'begin', recovery: false })]);
+  expect(r.sent).toEqual([{ op: 'checkFlash' }, expect.objectContaining({ op: 'begin', recovery: false })]);
 });
 
 it('not connected, a board found in its bootloader with its hardware confirmed: recovery', async () => {
@@ -63,7 +63,7 @@ it.each(['restoreRequired', 'switchCheck'])('reports the outstanding %s without 
 it('a thrown begin releases its own pending record for retry', async () => {
   const r = updater(connected, {
     settingsBackup: async () => ({ board: BOARD, tokens: {}, takenAt: '2026-11-19T10:00:00Z' }) as never,
-    flash: async () => { throw new Error('send failed'); },
+    flash: async command => { if (command.op === 'checkFlash') return null; throw new Error('send failed'); },
   });
   expect(await r.u.start(request)).toBe('send failed');
   expect(r.m.has(pendingKey(BOARD.id))).toBe(false);
@@ -88,4 +88,11 @@ it('marks only current compare failures for the restore card', async () => {
   r.u.onSnapshot(m, true, 'first');
   await Promise.resolve();
   expect(r.u.step).toMatchObject({ kind: 'failed', source: 'compare' });
+});
+
+it.each([{ job: { phase: 'ready' } }, { job: { phase: 'running' } }, { motion: { op: 'home' } }, { settingWrite: { phase: 'writing' } }])('refuses a busy update before backup: %j', async busy => {
+  const r = updater({ ...connected, snapshot: { ...connected.snapshot, ...busy } } as SnapshotMessage);
+  expect(await r.u.start(request)).toContain('Something else is in progress');
+  expect(r.backups()).toBe(0);
+  expect(r.sent).toEqual([]);
 });

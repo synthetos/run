@@ -73,7 +73,7 @@ it('lists and exports only the connected board’s saved settings', () => {
   const backup = { trigger: 'before-update', dialect: 'tinyg-en', fv: 0.97, fb: 450.01, settingsCount: 1 } as const;
   const hub: FirmwareHubView = {
     releases: { ok: false, reason: 'offline' }, step: { kind: 'idle' }, firmware: [], trust: [], installed: null,
-    pollingSwitches: false, notice: null, compare: null, download: null,
+    pollingSwitches: false, notice: null, download: null,
     settings: [
       { ...backup, boardId: 'SIM-EN-0001', id: 'current', takenAt: '2026-01-01T12:00:00Z' },
       { ...backup, boardId: 'other', id: 'other', takenAt: '2026-02-02T12:00:00Z' },
@@ -125,4 +125,24 @@ it.each([false, true])('renders only the applicable failure card, recoveryOffere
   buttons.get(recoveryOffered ? 'flash-recover' : 'flash-dismiss')!.onClick();
   expect(actions.recover).toHaveBeenCalledTimes(recoveryOffered ? 1 : 0);
   expect(actions.dismiss).toHaveBeenCalledTimes(recoveryOffered ? 0 : 1);
+});
+
+it('retries only the failed release for the connected hardware, through the checked download path', () => {
+  const release = { hv: 8, fb: 450.06, file: 'tinyg.hex', sha256: 'a'.repeat(64), date: '2026-01-01', changelog: '', size: 1024, dialect: 'tinyg-en' };
+  const firmware = {
+    releases: { ok: true, list: { boards: [{ hv: 8, minimumFb: 440.2, releases: [release] }] } },
+    download: { phase: 'failed', file: release.file, received: 0, total: 1024, message: 'Not downloaded' },
+    settings: [], trust: [], firmware: [], step: { kind: 'idle' }, notice: null, installed: null,
+  } as unknown as FirmwareHubView;
+  const model = createWorkspaceModel();
+  const downloadRelease = vi.fn(async () => ({ ok: false, message: 'Not downloaded' }));
+  model.actions.value = { firmware: { downloadRelease } } as unknown as LiveActions;
+  const button = (hv: number) => {
+    const base = view(snap({ identity: { ...snap().identity, hv } }));
+    model.live.value = { ...base, firmware, message: { ...base.message!, flasher: true } };
+    return renderButtons(h(FirmwareTab, { model })).buttons.get('Try again');
+  };
+  expect(button(7)).toBeUndefined();
+  button(8)!.onClick();
+  expect(downloadRelease).toHaveBeenCalledWith(release);
 });

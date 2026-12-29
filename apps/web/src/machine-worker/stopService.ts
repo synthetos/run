@@ -8,7 +8,7 @@
  *   closes or crashes, the browser releases it and observer tabs show W29.
  *   If another tab already holds the same board's lock, this worker holds
  *   none and says so in `lock` (`contended`); only the holder answers for that board.
- * - Every stop-class request on the channel is acted on at once (the
+ * - Every new stop-class request on the channel is acted on at once (the
  *   session writes `!` in Phase 1) and acknowledged after
  *   the session call, well inside the 250 ms the requester waits. The worker
  *   runs on its own thread, so a busy loop in its tab's window does not
@@ -17,12 +17,15 @@
  *   answered. A worker with no port open answers nothing: it has no machine.
  */
 import type { SessionSnapshot } from '@synthetos/machine';
+import { RestWitness } from './restWitness.ts';
 import { MachineLock, type LockState } from './machineLock.ts';
-import { machineLockName, parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { machineLockName, parseStopRequest, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { StopHistory } from './stopHistory.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
 export interface StopSession {
   readonly snapshot: SessionSnapshot;
+  beforeActuation?: () => void;
   subscribe(listener: () => void): unknown;
   stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow'): Promise<StopAck['accepted']>;
 }
@@ -45,20 +48,28 @@ export interface StopServiceOptions {
 }
 
 export class MachineStopService {
+  readonly #history = new StopHistory();
   readonly #session: StopSession;
   readonly #channel: BroadcastChannelLike | null;
   readonly #lock: MachineLock;
+  readonly #rest: RestWitness;
   readonly #port: string;
   constructor(options: StopServiceOptions) {
     this.#session = options.session;
     this.#channel = options.channel;
     this.#port = machineLockName(undefined, options.instance);
-    this.#lock = new MachineLock(options);
+    this.#rest = new RestWitness(options);
+    this.#lock = new MachineLock({ ...options, onLock: lock => {
+      options.onLock?.(lock);
+      this.#rest.update(lock);
+    } });
+    this.#session.beforeActuation = () => this.#rest.retire();
+    this.#session.subscribe(() => this.#rest.update(this.lock));
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }
   get lock(): LockState { return this.#lock.lock; }
   get machine(): string | null { return this.#lock.machine; }
-  sync(): void { this.#lock.sync(); }
+  sync(): void { this.#lock.sync(); this.#rest.update(this.lock); }
   #onMessage(data: unknown): void {
     const request = parseStopRequest(data);
     if (request === null) return;
@@ -66,10 +77,8 @@ export class MachineStopService {
     if (target === null) return;
     // A second open port acts too, but its receipt must never stand in for the holder.
     const machine = this.lock.kind === 'held' ? target : this.#port;
-    const reply = (accepted: StopAck['accepted']) => {
-      const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
-      this.#channel?.postMessage(ack);
-    };
+    const reply = this.#history.begin(request, machine, ack => this.#channel?.postMessage(ack));
+    if (reply === null) return;
     const epoch = this.#session.snapshot.epoch;
     const written = this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : request.action === 'stopJob' ? 'stopJob' : 'spindleOffNow');
     // Do not wait for physical standstill. A hung write must still answer within the acknowledgement window.

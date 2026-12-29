@@ -1,0 +1,42 @@
+.statebar .pendant { flex: none; }
+.statebar .pendant-chip {
+  min-height: 32px; font-size: 12.5px; gap: 6px; padding: 0 10px;
+  color: var(--blue); border-color: var(--rule); background: var(--sheet);
+}
+.pendant-chip[aria-expanded="true"], .pendant[data-phase="connected"] .pendant-chip {
+  border-color: var(--blue); background: var(--blue-wash);
+}
+.dialog-wrap.pendant-wrap {
+  position: fixed; inset: 0;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+@supports (backdrop-filter: blur(4px)) {
+  @media (prefers-reduced-transparency: no-preference) {
+    .dialog-wrap.pendant-wrap {
+      backdrop-filter: blur(5px);
+      background: color-mix(in srgb, var(--ink) 18%, transparent);
+    }
+  }
+}
+.statebar:has(.pendant-wrap) { z-index: auto; }
+.app:has(.pendant-wrap) :is(.stop-group, [data-output-off], .stop-outcome) {
+  position: relative; z-index: var(--z-safety);
+}
+.app:has(.pendant-wrap) :is(.topbar, .footer, .strip-connection, .state-meta, .pendant-chip),
+.app:has(.pendant-wrap) .body :is(button, input, select, textarea, a, [tabindex]):not([data-output-off], :has([data-output-off])) {
+  interactivity: inert;
+}
+.dialog.pendant-panel {
+  width: 362px; padding: 18px; display: grid; gap: 14px; color: var(--ink);
+  font-size: 14px; font-weight: 400; line-height: 1.4;
+}
+.pendant-panel strong { font-size: 16px; font-weight: 600; }
+.pendant-panel > svg { width: 324px; height: 324px; max-width: 100%; }
+.pendant-mark { color: black; --blue: black; }
+.pendant-scan { display: flex; align-items: center; justify-content: space-between; }
+.pendant-scan span:last-child { font: 13px var(--mono); color: var(--muted); }
+.pendant-panel button { min-height: 36px; }
+@media (max-width: 1199px) {
+  .statebar .pendant-chip { padding: 0 7px; }
+  .pendant-chip span { display: none; }
+}

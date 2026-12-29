@@ -10,6 +10,73 @@ import { expect, test } from './fixtures.ts';
 import { connect as connectBoard } from './boardSetup.ts';
 import { machineWorker, request } from './machineWorker.ts';
 import { PORT, connect, open, phase, session, start, zigzag } from './jobFlow.ts';
+import { fakeRecords, setupRecord } from './accountRecords.ts';
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import { FAKE_SERIAL_SITE, REPO_ROOT } from '../src/served.ts';
+
+function installPendantRelay() {
+  class Relay {
+    protocol = 'run-pendant.v1';
+    onopen = () => {};
+    constructor() { setTimeout(() => this.onopen(), 5); }
+    close() {}
+  }
+  Object.defineProperty(window, 'WebSocket', { value: Relay });
+}
+
+test.describe('Watch-only pairing', () => {
+  // Simulate the eligible origin entirely from local fake-serial assets.
+  test.use({ baseURL: 'https://staging.run.synthetos.com', serviceWorkers: 'block' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test('pendant fit ' + colorScheme, async ({ page, context, baseURL }) => {
+      await page.emulateMedia({ colorScheme });
+      await context.route('**/*', async r => {
+        const url = new URL(r.request().url());
+        if (url.origin !== baseURL) return r.abort();
+        const file = join(REPO_ROOT, FAKE_SERIAL_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
+        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return r.fulfill({ status: 404, body: '' });
+        return r.fulfill({ path: file });
+      });
+      await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+      const account = { subject: 'usr_alice', canConnect: true, display: '@alice' };
+      await page.route('**/api/session', r => r.fulfill({ json: { account, signIn: true, pendant: true } }));
+      await page.route('**/api/identity', r => r.fulfill({ json: { identity: { ...account, provider: 'run-session' } } }));
+      await page.addInitScript(installPendantRelay);
+      const worker = await connect(page);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.locator('[data-tab=spindle]').click();
+      const off = '[data-output-off][data-machine-control=spindle]';
+      await expect(page.locator(off)).toBeEnabled();
+      const idle = await measure(page, off);
+      await page.locator('.pendant-chip').click();
+      await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+      expect(await measure(page, off)).toEqual({ ...idle, uncovered: true });
+      await page.locator(off).click();
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(page.locator('.pendant-chip')).toBeFocused();
+      await open(page, zigzag(100, [], ['M3 S16000', 'M8']).replace('M30', 'M5\nM9\nM30'));
+      await start(page);
+      await expect.poll(() => phase(worker)).toBe('running');
+      await expect(page.locator('[data-region="machine-strip"] [data-readout="Spindle"]')).toContainText('rpm');
+      const controls = () => Promise.all([measure(page, PAUSE), measure(page, STOP), measure(page, off)]);
+      const before = await controls();
+      expect(before.every(control => control.uncovered)).toBe(true);
+      await page.locator('.pendant-chip').click();
+      await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+      await expectStopsWhole(page, 1280);
+      expect(await controls()).toEqual(before);
+      await expect(page.locator(off)).toBeEnabled();
+      expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([1280, 800]);
+      await page.locator(PAUSE).click();
+      await expect.poll(() => phase(worker)).toBe('paused');
+      await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+      await expectStopsWhole(page, 1280);
+      await page.locator(STOP).click();
+      await expect.poll(() => phase(worker)).toBe('stopped');
+    });
+  }
+});
 
 const STOP = '[data-region="machine-strip"] [data-action="stop-job"]';
 const PAUSE = '[data-region="machine-strip"] [data-safety="W2"]';

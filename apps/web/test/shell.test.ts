@@ -169,7 +169,7 @@ const UI: readonly RegExp[] = [
   /^action:dialog-(keep-editing|discard)$/,
   /^action:(toggle-pending|discard-pending|remove-pending|clear-apply|cancel-apply|stage-profile|review-apply|close-review|notice-backup|notice-update|open-inputs|open-motors)$/,
   // The Firmware and Backups tabs: records on this computer (export, import, compare, delete, download) and dialog controls.
-  /^action:(backup-compare|backup-export|backup-delete|backup-import|firmware-download|firmware-delete|trust-revoke|trust-cancel|cancel-flash|flash-cancel|flash-dismiss|flash-reconnect|switch-test-start)$/,
+  /^action:(backup-export|backup-delete|backup-import|firmware-download|firmware-delete|trust-revoke|trust-cancel|cancel-flash|flash-cancel|flash-dismiss|flash-reconnect|switch-test-start)$/,
   /^preview:(file|rapids|dialect|mode|scrubber|fit|cancel|view-iso|view-top|view-front)$/,
   /^sample:(mounting-plate|test-square)$/,
   // The tool library's records in this browser (first-time walk C1): delete a tool, behind an in-page confirm.

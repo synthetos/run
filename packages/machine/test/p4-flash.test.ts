@@ -347,6 +347,9 @@ describe('end to end on the flashable board: session → bootloader → flash �
     expect(session.snapshot.identity?.fb).toBe(450.01);
     // Open and not closing: nothing to wait for.
     await expect(session.portReleased()).resolves.toBeUndefined();
+    const before = session.snapshot;
+    expect(session.flashDecision().allowed).toBe(true);
+    expect(session.snapshot).toBe(before);
     expect(session.request({ intent: 'flash' }).allowed).toBe(true);
     await run(500);
     expect(session.snapshot.base).toBe('NOT_CONNECTED');
@@ -390,4 +393,13 @@ it('an outstanding position request never follows the board into its bootloader'
   d.written();
   expect(d.state.base).toBe('NOT_CONNECTED');
   expect(lines(d.effects.slice(mark)).map(e => e.token)).toEqual(['stat', 'hold', 'vel', 'qr', 'boot']);
+});
+
+it.each(['done','stopped','failed','ready','running'] as const)('checks job phase %s before asking for boot', phase => {
+  const d = ready();
+  d.state = { ...d.state, job: { phase } as NonNullable<typeof d.state.job> };
+  const ended = ['done','stopped','failed'].includes(phase);
+  expect(d.intent({ intent: 'flash' }).allowed).toBe(ended);
+  if (ended) d.answer(GATE, token => token === 'boot');
+  expect(d.lines().includes(BOOT_LINE)).toBe(ended);
 });

@@ -4,6 +4,9 @@ import type { MachineClass } from '@synthetos/protocol';
 export interface LiveState {
   /** EN may report the search endpoint instead of the stop position after hold. */
   readonly interruptedHome?: readonly ('x' | 'y' | 'z' | 'a')[];
+  /** Positive evidence for the warning display only. Re-established only by a complete idle push. */
+  readonly outputsOff?: boolean;
+  readonly outputsRevokedAt?: number;
   readonly mpoAt?: number;
   /** Reset on motion entry. Replies to polls do not establish a pushed status. */
   readonly pushedInMotion?: boolean;

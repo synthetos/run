@@ -106,10 +106,11 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // The real reason, never a generic "Phase 1" line (owner's bench 2026-11-09: a board left on RTS/CTS flow control),
   // in words that fit beside the pill (owner 2026-11-18, picture 149); the Position card has the rest.
   if (o.includes('READ_ONLY')) return { ...base, title: 'Connected · read only', tone: 'live', pill: readOnlyStripPill(s, readOnlyStrip(s, readOnlyReleases(view))), text: readOnlyStrip(s, readOnlyReleases(view)) };
+  const title = s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle';
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
-  if (trusted) return { ...base, title: 'Machine idle', tone: 'live', pill: { text: w48(), tone: 'warn' }, text: idleNotice(s) ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
+  if (trusted) return { ...base, title, tone: 'live', pill: { text: w48(), tone: 'warn' }, text: idleNotice(s) ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
-  return { ...base, title: 'Machine idle', tone: 'live', pill: null, text: idleNotice(s) };
+  return { ...base, title, tone: 'live', pill: null, text: idleNotice(s) };
 }
 
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */

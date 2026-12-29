@@ -75,6 +75,7 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   if (t.s.probe && reportedMotion(report.sr)) t.set({ probe: { ...t.s.probe, motionReported: true } });
   const prior = t.s.live;
   mergeLive(t, report.sr);
+  if (confirmsOff(t.s, report.sr, at)) t.set({ live: { ...t.s.live, outputsOff: true } });
   filteredPosition(t, report.sr, at, prior);
   t.set({ live: { ...t.s.live, pushedInMotion: true } });
   // Homing (amendment 2026-11-02): a pushed report says when the cycle may have ended; polled reads confirm it.
@@ -115,4 +116,14 @@ export function bindLive(deps: ReducerDeps): Pick<ReducerDeps, 'mergeLive' | 'wi
     onStatusReport: (t, report, at) => onStatusReport(t, { report: report, at: at }, deps),
     mergeStateValue: (t, token, value) => mergeStateValue(t, { token: token, value: value }, deps),
   };
+}
+
+// Require the five zeros in this single push. A merge with cached values
+// would silently turn a partial update into evidence about other outputs.
+function confirmsOff(s: Tx['s'], sr: JsonObject, at: number): boolean {
+  const l = s.live;
+  return l.outputsOff === false && at > (l.outputsRevokedAt as number)
+    && s.base.startsWith('IDLE_') && s.motion === null && s.overlays.length === 0
+    && l.hold === 0 && l.vel === 0 && ['idle', 'end', 'programStop'].includes(l.machineClass as string)
+    && ['spe', 'spc', 'sps', 'cof', 'com'].every(key => sr[key] === 0);
 }

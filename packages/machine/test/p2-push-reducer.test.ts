@@ -394,3 +394,68 @@ it('applies an interrupted search only to the identified board even if it now re
     expect(d.state.overlays).not.toContain('UNKNOWN');
   }
 });
+
+it.each(['spe','spc','sps','cof','com'])('a %s start contradicts the seeded off state even after a filtered zero', key => {
+  const d = idle(Object.fromEntries(['spe','spc','sps','cof','com'].map(k => [k,num(k,0)])));
+  expect(d.state.live.outputsOff).toBe(true);
+  d.line(JSON.stringify({ sr: { [key]: 1 } }));
+  d.line(JSON.stringify({ sr: { [key]: 0 } }));
+  expect(d.state.live.outputsOff).toBe(false);
+});
+
+it('re-establishes off only from one fresh complete idle report after a spindle start', () => {
+  const off = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+  const d = idle(Object.fromEntries(Object.keys(off).map(k => [k, num(k, 0)])));
+  d.at = 500;
+  expect(d.intent({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 }).allowed).toBe(true);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.answer(BASE);
+  const report = (at: number, sr: object) => {
+    d.at = at;
+    d.line(JSON.stringify({ sr }));
+    return d.state.live.outputsOff;
+  };
+  expect(report(499, off)).toBe(false);
+  expect(report(501, { spe: 0, spc: 0, sps: 0, cof: 0 })).toBe(false);
+  expect(report(502, { ...off, hold: 6 })).toBe(false);
+  expect(report(503, { ...off, hold: 0, stat: 1, vel: 0 })).toBe(true);
+});
+
+const zeros = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+const zeroPush = JSON.stringify({ sr: zeros });
+const seed = Object.fromEntries(Object.keys(zeros).map(k => [k, num(k, 0)]));
+
+it.each(['spindle', 'mist', 'flood', 'resume'] as const)('a zero push cannot overtake a %s answer', output => {
+  const d = idle(seed);
+  d.at = 501;
+  const start = output === 'mist' || output === 'flood' ? { intent: 'spindleOn', output } as const
+    : { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 } as const;
+  expect(d.intent(start).allowed).toBe(true);
+  // A tool-change restart queues the same M3 with Resume as its intent.
+  if (output === 'resume') d.state = { ...d.state, writing: { ...d.state.writing!, intent: 'resume' } };
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.written();
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(OK);
+  expect(d.state.live.outputsRevokedAt).toBe(d.at);
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});
+
+it('does not certify an initially running spindle from a filtered zero', () => {
+  const d = idle({ ...seed, spe: num('spe', 1) });
+  d.at++;
+  d.line('{"sr":{"spe":0}}');
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});
