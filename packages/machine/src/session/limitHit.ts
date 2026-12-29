@@ -1,5 +1,4 @@
 import type { SessionState } from './types.ts';
-import { typedNotice } from './typedNotice.ts';
 
 type LimitTx = { s: SessionState; set(patch: Partial<SessionState>): void };
 
@@ -21,13 +20,15 @@ export function motionRefusal(s: SessionState, line: string | undefined, status:
 export function recordSoftLimit(t: LimitTx, at: number): string {
   const typed = t.s.motion?.typed;
   const pending = t.s.expected[0] ?? t.s.writing;
-  let reason = SOFT_LIMIT;
+  const notices = t.s.notices;
   if (typed && pending?.intent === 'typedMove' && pending.line && typed.pieces.includes(pending.line)) {
-    reason = TYPED_SOFT_LIMIT;
-    typedNotice(t, { kind: 'refused', line: typed.line, text: reason, at });
+    // Publish both notices together without pulling Terminal helpers into the firmware-only worker.
+    t.set({ notices: { ...notices, limitHit: TYPED_SOFT_LIMIT,
+      typed: { kind: 'refused', line: typed.line, text: TYPED_SOFT_LIMIT, at } } });
+    return TYPED_SOFT_LIMIT;
   }
-  t.set({ notices: { ...t.s.notices, limitHit: reason } });
-  return reason;
+  t.set({ notices: { ...notices, limitHit: SOFT_LIMIT } });
+  return SOFT_LIMIT;
 }
 
 /** A reset or a verified exit from alarm retires the limit diagnosis. */
