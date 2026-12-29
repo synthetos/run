@@ -9,7 +9,7 @@ import { useRef, useState } from 'preact/hooks';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
 import type { FirmwareHubView } from '../model.ts';
 import { Pager, pageOf, usePageSize, useStackedRows } from '../paging.tsx';
-import { releaseTitle } from '../../firmware/releaseTitle.ts';
+import { releaseText, releaseTitle } from '../../firmware/releaseTitle.ts';
 export const DOWNGRADE_NOTE = 'An older build starts with every setting at its default. Run backs your settings up first and puts them back afterwards; check them before you cut.';
 const fbText = (fb: number): string => fb.toFixed(2);
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
@@ -64,10 +64,11 @@ function Detail({ r, installed, older }: RowProps): ComponentChild {
 }
 function Notes(props: RowProps): ComponentChild {
   const { r, advanced } = props;
+  const notes = releaseText(r.changelog);
   return h('div', { class: 'rel-notes' },
-    h('h3', { 'data-release-title': '', title: r.changelog }, `${releaseTitle(r)}${advanced ? ` · fv ${r.fv}` : ''}`),
+    h('h3', { 'data-release-title': '', title: notes }, `${releaseTitle(r)}${advanced ? ` · fv ${r.fv}` : ''}`),
     h(Detail, props),
-    advanced ? h('p', { class: 'changelog', title: r.changelog }, r.changelog) : null,
+    advanced ? h('p', { class: 'changelog', title: notes }, notes) : null,
     advanced ? h(ImageDetails, props) : null);
 }
 function ReleaseRow(props: Props & { readonly r: FirmwareRelease }): ComponentChild {
