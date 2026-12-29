@@ -4,13 +4,13 @@
  * that follows the RP contract.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PREAUTH_COOKIE, SESSION_COOKIE } from '../src/authCookies.ts';
+import { SESSION_COOKIE } from '../src/authCookies.ts';
 import { safeReturnPath } from '../src/authLogin.ts';
 import { deviceLabel, idTokenNonce } from '../src/authCallback.ts';
 import { authConfig } from '../src/authConfig.ts';
 import { route, type Env } from '../src/routes.ts';
 import worker from '../src/index.ts';
-import { authEnv, cookieValue, PRODUCTION_ORIGIN, setCookie, STAGING_ORIGIN } from './authHarness.ts';
+import { authEnv, cookieValue, loginCookie, loginCookieName, PRODUCTION_ORIGIN, setCookie, STAGING_ORIGIN } from './authHarness.ts';
 
 let now = 2_000_000_000;
 const clock = (): number => now;
@@ -25,13 +25,13 @@ const go = (request: Request, env: Parameters<typeof route>[1]): Promise<Respons
 /** Starts a sign-in and returns the redirect, the browser nonce cookie and the stored request. */
 async function start(h: ReturnType<typeof authEnv>, query = '', ip = '203.0.113.7') {
   const res = await go(new Request(`${h.origin}/auth/login${query}`, { headers: { 'cf-connecting-ip': ip } }), h.env);
-  return { res, location: res.headers.get('location') ?? '', nonce: cookieValue(setCookie(res, PREAUTH_COOKIE)) };
+  return { res, location: res.headers.get('location') ?? '', nonce: cookieValue(loginCookie(res)) };
 }
 
 function callbackRequest(h: ReturnType<typeof authEnv>, params: Record<string, string>, nonce: string | null): Request {
   const url = new URL(`${h.origin}/auth/callback`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  return new Request(url, { headers: nonce === null ? {} : { cookie: `${PREAUTH_COOKIE}=${nonce}`, 'user-agent': 'Mozilla/5.0 (Macintosh; Mac OS X 14_0) Chrome/130 Safari/537' } });
+  return new Request(url, { headers: nonce === null ? {} : { cookie: `${loginCookieName(params['state'] ?? '')}=${nonce}`, 'user-agent': 'Mozilla/5.0 (Macintosh; Mac OS X 14_0) Chrome/130 Safari/537' } });
 }
 
 async function signIn(h: ReturnType<typeof authEnv>, query = '') {
@@ -87,7 +87,7 @@ describe('GET /auth/login', () => {
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('scope')).toBe('openid');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
-    const cookie = setCookie(res, PREAUTH_COOKIE) ?? '';
+    const cookie = loginCookie(res) ?? '';
     expect(cookie).toMatch(/; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
     expect(cookie).not.toMatch(/Domain/i);
     const row = h.sql.prepare('SELECT * FROM auth_requests').get() as Record<string, unknown>;
@@ -144,7 +144,7 @@ function successfulCallbacks(): void {
     expect(res.headers.get('location')).toBe('/library');
     const cookie = setCookie(res, SESSION_COOKIE) ?? '';
     expect(cookie).toMatch(/; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800$/);
-    expect(setCookie(res, PREAUTH_COOKIE)).toMatch(/Max-Age=0$/);
+    expect(loginCookie(res)).toMatch(/Max-Age=0$/);
     expect(res.headers.get('clear-site-data')).toBeNull();
     expect(h.sql.prepare('SELECT user_sub,label FROM devices').all()).toEqual([{ user_sub: 'usr_01JTESTUSER0000000000000000', label: 'Chrome on macOS' }]);
     const id = await go(new Request(`${STAGING_ORIGIN}/api/identity`, { headers: { cookie: `${SESSION_COOKIE}=${session}` } }), h.env);
@@ -190,7 +190,7 @@ function stateAndExchangeFailures(): void {
     const code = h.accounts.authorize(a.location);
     expect((await go(callbackRequest(h, { code, state }, null), h.env)).status).toBe(400);
     expect((await go(callbackRequest(h, { code, state }, b.nonce), h.env)).status).toBe(400);
-    expect((await go(callbackRequest(h, { code, state }, `${a.nonce}; ${PREAUTH_COOKIE}=${b.nonce}`), h.env)).status).toBe(400);
+    expect((await go(callbackRequest(h, { code, state }, `${a.nonce}; ${loginCookieName(state)}=${b.nonce}`), h.env)).status).toBe(400);
     expect(h.accounts.exchanges).toBe(0);
     // The right browser still completes (the wrong nonce consumed nothing).
     expect((await go(callbackRequest(h, { code, state }, a.nonce), h.env)).status).toBe(303);
@@ -306,10 +306,10 @@ function sessionReplacementAndCleanup(): void {
     const state = new URL(a.location).searchParams.get('state') ?? '';
     const foreign = await go(callbackRequest(h, { code: 'x', state }, b.nonce), h.env);
     expect(foreign.status).toBe(400);
-    expect(setCookie(foreign, PREAUTH_COOKIE)).toBeUndefined();
+    expect(loginCookie(foreign)).toBeUndefined();
     const cancelled = await go(callbackRequest(h, { error: 'access_denied', state }, a.nonce), h.env);
     expect(cancelled.status).toBe(400);
-    expect(setCookie(cancelled, PREAUTH_COOKIE)).toMatch(/Max-Age=0$/);
+    expect(loginCookie(cancelled)).toMatch(/Max-Age=0$/);
   });
 
   it('the page never echoes the code or the state', async () => {
