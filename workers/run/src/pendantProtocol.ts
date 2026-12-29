@@ -7,12 +7,19 @@
  * - A side offers two subprotocols, `run-pendant.v1` and its token: the PC the join hash H (base64url SHA-256 of the
  *   join value's 32 bytes), the phone the join value itself. A header carries it, not the URL, so it stays out of URL
  *   logs. The Worker hashes the phone's value at once and forwards only H: the room never sees a join value.
+ * - Accepted residual (red-team F6): the Worker itself still receives the phone's join value in that outer header,
+ *   and the PC's outer header carries H. H with a run.connect account can open the room only before the real PC
+ *   does (the real PC then gets 410); once the PC has opened it, the id is used.
  * - The room id is bound to H: room = base64url(first 16 bytes of SHA-256("run-pendant room" || H's 32 bytes))
  *   (roomFor). The Worker refuses any other room id for that H, so knowing a room id is not enough to open it, and
- *   a phone value that does not belong to the room never reaches it. For 1b this fixes the derivation order: the
- *   two ends derive the join value from the QR code's key K (for example HKDF(K, "join")), then H from the join
- *   value, then the room from H. The room is no longer a separate derivation of K. The server never sees K.
- * - A room id is used once: an ended room leaves a tombstone (pendantRoom.ts), so a new pairing needs a new QR code.
+ *   a phone value that does not belong to a given room never reaches that room. It does not stop invented pairs:
+ *   anyone can pick a value, compute its room id and reach that fresh, empty room, which refuses the phone (403)
+ *   with no storage read. Only the per-address counts (/64 and /48) bound those (red-team R3).
+ * - For 1b the binding fixes the derivation order: the two ends derive the join value from the QR code's key K
+ *   (for example HKDF(K, "join")), then H from the join value, then the room from H. The room is no longer a
+ *   separate derivation of K. The server never sees K.
+ * - A room id opens once: the PC's opening marks it used before its socket is accepted (pendantRoom.ts), so a new
+ *   pairing needs a new QR code, and the mark holds however the room ends.
  * - Clients send binary frames only. The relay passes each one on unread. Its own notices are small JSON text
  *   frames, so a client can always tell them from its peer's frames; they are hints, never authenticated.
  *

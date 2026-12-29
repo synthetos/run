@@ -20,10 +20,13 @@
  *   prices of 2026-12: $0.15 per million requests, incoming WebSocket messages billed 20:1; $12.50 per million
  *   GB-s, 128 MB per object, and a busy room never hibernates): 720 rooms × 5 billed requests a second × 43,200 s
  *   = 156 M requests, about $23; 720 × 0.128 GB × 43,200 s = 4.0 M GB-s, about $50; about $73 per account per
- *   12 h. One address with three or more accounts: about three times that. A phone opening without the join value
- *   that belongs to the room is refused by the Worker and never reaches a room (pendantRoute.ts), and an ended
- *   room's id never opens again (its tombstone). The accounts are owner-granted; the
+ *   12 h. One address with three or more accounts: about three times that. The accounts are owner-granted; the
  *   numbers are a ceiling, not a budget, and a spending alert on the account is the backstop.
+ * - Phone openings need no account. One whose join value does not belong to the room id is refused by the Worker
+ *   and reaches no room (pendantRoute.ts). An invented pair (a value and the room id it computes to) does reach a
+ *   fresh, empty room: one Durable Object request, no storage read, refused 403. Those are bounded only by the
+ *   per-address counts: 30 per /64 (120 per /48) per side per 10 min, each a short request, never a held room.
+ * - A room id opens once (the `used` mark, pendantRoom.ts): one storage write per PC opening, kept for good.
  * - When the counter store fails (countRate throws), the route throws before forwarding; the Worker entry answers
  *   500 `internal_error` with no detail (index.ts). Nothing reaches a room.
  * - Not bounded here, and left to the PC-page slice: a shared address's count (F7) and a session that ends while
