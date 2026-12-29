@@ -1,3 +1,4 @@
+import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
@@ -33,8 +34,10 @@ function editing(target: EventTarget | null): boolean {
 function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
+  const blocked = probeControlReason(probeSnapshotOf(view?.message?.snapshot), 'jog');
   const send = model?.actions.value?.motion;
-  const enabled = ui.enabled && send !== undefined;
+  const available = send !== undefined && blocked === null;
+  const enabled = ui.enabled && available;
   const [units, setUnits] = hk.state<'mm' | 'in'>('mm');
   const [stepIndex, setStepIndex] = hk.state<number | null>(2);
   const feed = speedField(hk, { ...JOG_FEED, arrowStep: 10 }, 'Jog speed must be 10 to 5000 mm/min.', 'jog-feed-error');
@@ -67,7 +70,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const steps = units === 'mm' ? STEPS_MM : STEPS_IN;
   const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed: feed.value });
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
-  const live = send !== undefined && ((ui.enabled && feed.valid) || ui.busy || controller.holding);
+  const live = controller.holding || (available && (ui.busy || (ui.enabled && feed.valid)));
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
     if (!enabled || !feed.valid) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -105,7 +108,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
     jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
     feed.error,
-    motionNote(note),
+    motionNote(blocked ?? note),
   );
 }
 

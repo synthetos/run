@@ -340,6 +340,22 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   await expect.poll(async () => (await board(worker)).spindle).toBe('off');
 });
 
+test('touch test locks the jog pad and spindle starts before confirmation', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'jog');
+  await page.locator('[data-action=probe-open]').click();
+  await page.locator('[data-region=position] input').first().fill('1.5');
+  await page.locator('[data-action=probe-spindle]').check();
+  const from = (await writes(worker)).length;
+  await page.locator('[data-action=probe-touch]').click();
+  await expect(page.getByRole('button', { name: 'X+', exact: true })).toBeDisabled();
+  await tab(page, 'spindle');
+  await expect(page.getByRole('button', { name: 'CW', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Off', exact: true })).toBeEnabled();
+  await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
+  expect(await motionWrites(worker, from)).toEqual([]);
+});
+
 test('Pause holds this session\'s jog and Resume continues it; Stop job clears the queue, then spindle and coolant off', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
