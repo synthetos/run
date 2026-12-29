@@ -1,3 +1,4 @@
+import { createWorkspaceModel } from '../src/workspace/model.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { FirmwareOffer } from '../src/workspace/FirmwareOffer.ts';
@@ -199,4 +200,17 @@ it('renders no offer for missing, busy or current boards', () => {
 it('renders the available and required updates with their respective actions', () => {
   expect(offerMarkup(snap())).toBe('<div class="dialog-wrap confirm-modal" role="presentation"><div class="dialog motion-confirm firmware-offer" role="alertdialog" aria-modal="true" aria-labelledby="firmware-offer-title" data-region="firmware-offer"><h2 id="firmware-offer-title" class="firmware-offer-title">Firmware update available</h2><p data-firmware-offer="text">This board runs 450.02. 450.06 is released.</p><div class="motion-confirm-actions"><button type="button" class="small quiet-link" data-action="firmware-offer-never">Don’t show again for this version</button><button type="button" class="small" data-action="firmware-offer-later">Not now</button><button type="button" class="small primary" data-action="firmware-offer-go">Go to update</button></div></div></div>');
   expect(offerMarkup(unapproved())).toBe('<div class="dialog-wrap confirm-modal" role="presentation"><div class="dialog motion-confirm firmware-offer" role="alertdialog" aria-modal="true" aria-labelledby="firmware-offer-title" data-region="firmware-offer"><h2 id="firmware-offer-title" class="firmware-offer-title">Firmware update needed</h2><p data-firmware-offer="text">Run can\'t control firmware 440.20. Install 450.06, the newest release Run supports.</p><div class="motion-confirm-actions"><button type="button" class="small" data-action="firmware-offer-later">Not now</button><button type="button" class="small primary" data-action="firmware-offer-go">Go to update</button></div></div></div>');
+});
+
+it('a wizard deferral covers only the optional release on the same board connection', () => {
+  const model = createWorkspaceModel();
+  const show = (snapshot: Snap) => {
+    model.live.value = { message: { flasher: true, snapshot }, firmware: { releases: { ok: true, list: LIST } } } as unknown as typeof model.live.value;
+    return renderToString(h(FirmwareOffer, { model, role: null, live: true }));
+  };
+  expect(show(snap())).toContain('Firmware update available');
+  model.deferredFirmware.value = { boardId: 'B-1', epoch: 1, fb: 450.06 };
+  expect(show(snap())).toBe('');
+  expect(show(unapproved())).toContain('Firmware update needed');
+  expect(show(snap({ epoch: 2 }))).toContain('Firmware update available');
 });

@@ -144,7 +144,8 @@ function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: Panel
         ...(ready.travelAsk.kind === 'past' && ready.travelAsk.homeable ? { onHome: () => act('home') } : {}),
         onZero: () => {
           setModal(null);
-          setWorkZeroFirst();
+          // Wait for the dialog to release inert and restore its opener.
+          requestAnimationFrame(() => setWorkZeroFirst());
         },
         onStart: () => {
           setTravelOk(travelText);

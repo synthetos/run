@@ -68,7 +68,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   // A hold reported by the board is never "Machine idle" (first-time walk 2026-11-08, S3). A LIVE tab's own Pause
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
-  if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: s.notices.motion?.text ?? null };
+  if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
   if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: w6Strip() };
   return null;
@@ -87,6 +87,13 @@ function updateStatus(view: LiveView, s: Snapshot, base: Base): StripStatus | nu
   return null;
 }
 
+function idleNotice(s: Snapshot): string | null {
+  const motion = s.notices.motion;
+  const end = s.job?.endedAt;
+  if (motion?.kind === 'resumed' && end != null && motion.at <= end) return null;
+  return motion?.text ?? null;
+}
+
 function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   const o = s.overlays;
   // A custom build the user trusted on this board (SAFETY H87): the banner stays whatever else the strip says (W48).
@@ -97,9 +104,9 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // in words that fit beside the pill (owner 2026-11-18, picture 149); the Position card has the rest.
   if (o.includes('READ_ONLY')) return { ...base, title: 'Connected · read only', tone: 'live', pill: readOnlyStripPill(s, readOnlyStrip(s, readOnlyReleases(view))), text: readOnlyStrip(s, readOnlyReleases(view)) };
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
-  if (trusted) return { ...base, title: 'Machine idle', tone: 'live', pill: { text: w48(), tone: 'warn' }, text: s.notices.motion?.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
+  if (trusted) return { ...base, title: 'Machine idle', tone: 'live', pill: { text: w48(), tone: 'warn' }, text: idleNotice(s) ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
-  return { ...base, title: 'Machine idle', tone: 'live', pill: null, text: s.notices.motion?.text ?? null };
+  return { ...base, title: 'Machine idle', tone: 'live', pill: null, text: idleNotice(s) };
 }
 
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */

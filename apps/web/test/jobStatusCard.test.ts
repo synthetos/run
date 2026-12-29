@@ -1,3 +1,5 @@
+import { stripStatus } from '../src/workspace/status.ts';
+import { view } from './jobFixtures.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
@@ -92,4 +94,9 @@ it('does not present the last feed as current when a stopped job loses its link'
 it('keeps missing programmed feed distinct from a reported zero actual speed', () => {
   const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }), live: { vel: 0 } }));
   expect(readouts(model.live.value, null)[0]?.value).toBe('0 / Unknown');
+});
+
+it('retires Resumed after the job ends while keeping the last reported file line', () => {
+  const s = snap({ job: job({ phase: 'done', startedAt: 10, endedAt: 30 }), notices: { adviseEstop: false, motion: { kind: 'resumed', text: 'Resumed', at: 20 } } });
+  expect(stripStatus(view(s), null).text).toBeNull();
 });

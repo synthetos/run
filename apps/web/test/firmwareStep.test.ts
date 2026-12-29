@@ -131,6 +131,7 @@ describe('step 3 Firmware (render)', () => {
     const state = needed();
     const html = renderToString(h(Firmware, { ...base, model, state, board: 'TinyG v8 · firmware 450.07 · B-1' }));
     expect(html).toContain('data-wizard="board">Connected · TinyG v8 · firmware 450.07 · B-1<');
+    expect(html).toContain('Firmware update needed');
     expect(html).toContain('450.07');
     expect(html).toContain('450.06');
     expect(html).toContain(`data-firmware-step="text">${offerText(state.facts)}<`);
@@ -201,4 +202,10 @@ describe('step 3 Firmware (render)', () => {
     expect(html).toContain('data-region="connect"');
     expect(html).not.toMatch(/E-stop|never need|Saved in this browser/);
   });
+});
+
+it('labels the optional firmware comparison as available', () => {
+  const model = createWorkspaceModel();
+  const base = { updating: false, onUpdate: () => undefined, board: null, mismatch: null };
+  expect(renderToString(h(Firmware, { ...base, model, state: firmwareState(board(450.02)) }))).toContain('Firmware update available');
 });

@@ -1,3 +1,5 @@
+import { w37 } from '@synthetos/safety';
+import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { view } from './jobFixtures.ts';
 import { captureRun, runTools, stripMachine } from '../src/workspace/run/reviewedRun.ts';
@@ -52,4 +54,15 @@ it('keeps the job’s bound machine in the strip until it ends', () => {
   expect(stripMachine.value.name).toBe('Bench');
   model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
   expect(stripMachine.value.name).not.toBe('Bench');
+});
+
+it('shows W37 once and names the Simple controls at the tool stop', () => {
+  const toolChange = { line: 5, tool: 7, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: true, moved: false };
+  const { model } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 1, message: w37(), toolChange }) }));
+  const card = renderToString(h(JobStopCard, { model }));
+  expect(card).toContain('data-safety="W37"');
+  expect(renderToString(h(JobStatus, { model }))).not.toContain('Tool change. The job is stopped');
+  expect(card).not.toContain('Jog tab');
+  expect(card).toContain('jog pad');
+  expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('Jog tab');
 });

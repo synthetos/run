@@ -35,10 +35,10 @@ it('withholds the all-clear while Check lists a warning without a blocker', () =
   expect(html).toContain('Choose machine');
 });
 
-it('labels the count after cleanup as lines to send', () => {
+it('counts source lines with commands before controller splitting', () => {
   const rows = root(h('ul', null, jobChecks(preview, fileFacts(bytes))));
   expect(preview.fileLines).toBeGreaterThan(preview.sourceLines.length);
-  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain('Lines to send' + preview.sourceLines.length);
+  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain('Lines with commands' + preview.sourceLines.length);
 });
 
 it('scopes the clear result to file checks and surfaces missing cutting inputs beside it', () => {

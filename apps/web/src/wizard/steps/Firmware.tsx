@@ -69,7 +69,7 @@ function offerBody(p: FirmwareProps, state: Behind): ComponentChild {
       { class: 'wizard-facts' },
       h('tbody', null,
         h('tr', null, h('th', { scope: 'row' }, 'On the board'), h('td', null, h('strong', null, `TinyG ${fbText(state.facts.current)}`))),
-        h('tr', null, h('th', { scope: 'row' }, 'Run expects'), h('td', null, h('strong', null, `TinyG ${fbText(state.facts.release.fb)}`))),
+        h('tr', null, h('th', { scope: 'row' }, state.kind === 'needed' ? 'Firmware update needed' : 'Firmware update available'), h('td', null, h('strong', null, `TinyG ${fbText(state.facts.release.fb)}`))),
       ),
     ),
     line(offerText(state.facts), 'text'),
