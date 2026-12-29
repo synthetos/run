@@ -39,6 +39,7 @@ test('after Stop job the card holds the stop line and its progress, and the bar 
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(6);
   await page.locator('[data-region="machine-strip"] [data-action="stop-job"]').click();
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
+  await expect(page.locator('[data-job="confirm-start-box"]')).not.toBeChecked();
   const message = await page.locator('[data-job="message"]').textContent();
   const line = /^Stopped at line (\d+):/.exec(message ?? '')?.[1];
   expect(line).toBeDefined();
