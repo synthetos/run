@@ -1537,6 +1537,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-edit-fields .insp { border: 0; padding: 14px 0; }
 .job-edit-fields .field-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .job-edit-fields .field-grid { gap: 10px; }
+.job-edit-fields .corner-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .job-edit-fields .unit-input input { min-width: 0; }
 .job-edit-fields .unit-input { min-width: 0; }
 .job-edit-fields .fine { font-size: 12px; }

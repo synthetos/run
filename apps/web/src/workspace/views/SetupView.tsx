@@ -232,7 +232,7 @@ function stockSection(state: Setup): ComponentChild {
       h(StockDimension, { key: 'thickness', label: 'Thickness', value: st.thickness, min: 0.1, step: 0.05, save: (thickness) => setStock({ thickness }) })),
     materialField(state),
     mat === null ? null : h(SafetyNotes, { m: mat, compact: true }),
-    h('div', { class: 'field-grid' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), { step: 1, min: -10000 }), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), { step: 1, min: -10000 })),
+    h('div', { class: 'field-grid corner-pair' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), { step: 1, min: -10000 }), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), { step: 1, min: -10000 })),
   );
 }
 
@@ -281,7 +281,8 @@ function fixtureSection(state: Setup): ComponentChild {
       ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
       : [
           h('div', { class: 'fixture-item', key: 'item' }, h(FixtureThumb, { outline: fx.outline, holes: fx.holes }), h('div', null, h('strong', null, fx.name), h('small', null, `${fx.source.hash === SAMPLE_HASH ? 'built in' : fx.source.file} · ${Math.round(Math.max(...fx.outline.map((p) => p[0])))} × ${Math.round(Math.max(...fx.outline.map((p) => p[1])))} mm · ${fx.holes.length} holes`))),
-          h('div', { class: 'field-grid three', key: 'dims' }, field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })), field('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) }), { step: 1, min: -10000 }), field('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }), { step: 1, min: -10000 })),
+          field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })),
+          h('div', { class: 'field-grid corner-pair', key: 'dims' }, field('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) }), { step: 1, min: -10000 }), field('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }), { step: 1, min: -10000 })),
         ],
     h(
       'label',
