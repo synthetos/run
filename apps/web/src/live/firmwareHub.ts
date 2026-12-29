@@ -1,3 +1,4 @@
+import { backupTarget } from '../firmware/backupTarget.ts';
 /**
  * The Firmware and Backups tabs on the page (SAFETY §4.8 as amended 2026-11-03 and 2026-11-09): wires
  * the records (firmware/store.ts), the page side of an update
@@ -273,13 +274,6 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       void updater.onBackups(post.backups).then(() => changed());
     },
   };
-}
-
-// A deliberately selected file can belong to another board. The destination
-// of that selection must not change during the asynchronous repository read.
-function backupTarget(message: SnapshotMessage | null): string {
-  const s = message?.snapshot;
-  return JSON.stringify([s?.epoch, s?.identity?.id, s?.identity?.fb, s?.identity?.fbs]);
 }
 
 function replaceDraft(result: ReturnType<typeof restoreChanges>): null {

@@ -1,3 +1,4 @@
+import { backupTarget } from './backupTarget.ts';
 /**
  * The firmware update, page side (SAFETY §4.8 as amended 2026-11-03;
  * WORKSPACE_FEATURES "Firmware update"). The machine worker decides and does
@@ -291,7 +292,9 @@ export class FirmwareUpdater {
     const post = m?.postFlash ?? null;
     const dialect = m?.snapshot.classification?.dialectId ?? null;
     if (post === null || post.phase !== 'restoreRequired' || dialect === null) return 'There is nothing to restore.';
+    const target = backupTarget(m);
     const pending = (await this.#d.store.get(pendingKey(post.boardId))) as PendingRestore | undefined;
+    if (target !== backupTarget(this.#message)) return 'The connection changed.';
     const base = baselineOf(pending, this.#baseline);
     if (typeof base === 'string') return base;
     const baseline = base.tokens;
