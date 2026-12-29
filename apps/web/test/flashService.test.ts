@@ -60,7 +60,7 @@ it('holds the bootloader view until the retained port finishes closing', async (
   const r = await markedBoard({ markedId: BOARD });
   const flash = r.host.flash;
   let release!: () => void;
-  const closed = new Promise<void>(resolve => { release = resolve; });
+  const closed = new Promise<boolean>(resolve => { release = () => resolve(true); });
   vi.spyOn(flash, 'closeBootloader').mockReturnValue(closed);
   let finished = false;
   const dismiss = Promise.resolve(flash.dismiss()).then(reply => { finished = true; return reply; });
@@ -68,4 +68,16 @@ it('holds the bootloader view until the retained port finishes closing', async (
   expect(finished).toBe(false);
   release();
   expect(await dismiss).toEqual({ ok: true });
+});
+
+it('shows unplug advice immediately when the bootloader port misses its close deadline', async () => {
+  const r = await markedBoard({ markedId: BOARD, board: { start: 'bootloader' } });
+  await r.call(OPEN);
+  const flash = r.host.flash;
+  expect(flash.view?.bootloader).toBeDefined();
+  vi.spyOn(flash, 'closeBootloader').mockResolvedValue(false);
+  await flash.dismiss();
+  expect(flash.view?.message).toContain('Unplug the board’s USB cable');
+  expect(flash.view?.bootloader).toBeUndefined();
+  expect(flash.busy).toBe(false);
 });

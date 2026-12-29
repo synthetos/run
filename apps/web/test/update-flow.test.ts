@@ -158,7 +158,7 @@ it('does not present a retained identity as current after losing the updated boa
 
 it.each(['Safety storage failed.', 'No update to check.'])('shows compare refusal %s instead of perpetual progress', error => {
   const m = message({ boardId: 'board', phase: 'awaitingRead', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
-  const hub = { step: { kind: 'failed', message: error }, settings: [] } as unknown as UpdateState['hub'];
+  const hub = { step: { kind: 'failed', source: 'compare', message: error }, settings: [] } as unknown as UpdateState['hub'];
   const out = html({ message: m, hub });
   expect(out).toContain(error);
   expect(out).not.toContain('Reading and comparing');
@@ -166,4 +166,17 @@ it.each(['Safety storage failed.', 'No update to check.'])('shows compare refusa
 
 it('allows cancellation during the first recovery probe before the countdown', () => {
   expect(html({ message: flashing('recovery', { wrote: true, countdown: null }) })).toContain('Cancel update');
+});
+
+it('does not repeat the previous flash failure during restore', () => {
+  const m = message({ boardId: 'board', phase: 'restoreRequired', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
+  const hub = { step: { kind: 'failed', message: 'Previous flash failure' }, settings: [] } as unknown as UpdateState['hub'];
+  const out = html({ message: m, hub });
+  expect(out).toContain('Restore my settings');
+  expect(out).not.toContain('Previous flash failure');
+});
+
+it('withdraws Cancel once the bootloader answered and writing cannot be cancelled', () => {
+  const message = flashing('recovery', { wrote: true, countdown: null, canCancel: false, note: 'The bootloader answered.' });
+  expect(html({ message })).not.toContain('Cancel update');
 });

@@ -3,7 +3,7 @@ import { UpdateReleaseChoices } from './ReleaseChoices.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type FirmwareRelease } from '@synthetos/protocol';
-import { BOOTLOADER_ADVICE } from '../machine-worker/bootloaderAdvice.ts';
+import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE } from '../machine-worker/bootloaderAdvice.ts';
 import { boardText, w28 } from '@synthetos/safety';
 import { signalText } from '../shell/signal.tsx';
 import { DownloadCard } from '../firmware/FlashViews.tsx';
@@ -30,7 +30,7 @@ function disconnectedRecovery(view: UpdateView): ComponentChild {
     ? h('section', { class: 'update-card', 'data-step': 'recovery' },
       h('h2', null, 'Update stopped'),
       h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
-      h('p', null, BOOTLOADER_ADVICE))
+      h('p', { role: 'alert' }, view.flash?.message === PORT_STUCK_ADVICE ? PORT_STUCK_ADVICE : BOOTLOADER_ADVICE))
     : null;
 }
 
@@ -193,7 +193,6 @@ export function UpdateFlow({
     { class: 'update-flow', 'data-region': 'open-update' },
     failure || state.error ? h('p', { role: 'alert', class: 'update-error' }, failure ?? state.error) : null,
     !supported ? browserAdvice(failure) : null,
-    disconnectedRecovery(view),
     connectStep(view, supported),
     boardStep(view),
     bootloaderStep(view, hardware, setHardware),
@@ -203,7 +202,7 @@ export function UpdateFlow({
     backupStep(view),
     progressStep(view),
     hub?.step.kind === 'preparing' && !state.backup ? h('p', { role: 'status' }, hub.step.what) : null,
-    recoveryStep(view),
+    disconnectedRecovery(view) ?? recoveryStep(view),
     restoreStep(view),
     confirmRestore(view),
     doneStep(view),

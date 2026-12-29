@@ -122,3 +122,9 @@ it.each([
   expect(html).toContain(recoveryOffered ? 'data-region="flash-recovery"' : 'data-region="flash-failed"');
   expect(html.split('may still be in its bootloader').length - 1).toBe(1);
 });
+
+it('offers neither Cancel nor retry during the handoff from recovery to writing', () => {
+  const html = page({ ...flash(null), phase: 'recovery', canCancel: false, note: 'The bootloader answered.' });
+  expect(html).not.toContain('data-action="flash-cancel"');
+  expect(html).not.toContain('data-action="flash-recover"');
+});
