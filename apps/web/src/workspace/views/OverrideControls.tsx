@@ -1,7 +1,7 @@
 /** Owner 2026-11-15: bounded live controls, no keyboard bindings or preview changes. */
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
-import { feedUnits, spindleState } from '../spindleReadout.ts';
+import { feedUnits, num, spindleState } from '../spindleReadout.ts';
 import type { WorkspaceModel } from '../model.ts';
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 type SessionSnapshot = SnapshotMessage['snapshot'];
@@ -62,5 +62,5 @@ function controlsBlocked(snapshot: SessionSnapshot, noSender: boolean): boolean 
 
 function reportedFeed(snapshot: SessionSnapshot, model: WorkspaceModel | null): string {
   const velocity = spindleState(snapshot).live?.vel;
-  return typeof velocity === 'number' ? `${velocity} ${feedUnits(model?.live.value ?? null)}` : 'Unknown';
+  return typeof velocity === 'number' ? `${num(velocity)} ${feedUnits(model?.live.value ?? null)}` : 'Unknown';
 }

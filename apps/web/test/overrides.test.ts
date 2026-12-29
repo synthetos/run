@@ -37,7 +37,7 @@ it('clamps both control directions and strictly validates the RPC', () => {
   expect(parseJobCommand({ op: 'override', channel: 'feed', percent: 100, extra: true })).toBeNull();
 });
 
-it.each([[300, 'mm', '300 mm/min'], [1.25, 'in', '1.25 in/min'], [undefined, 'mm', 'Unknown']] as const)(
+it.each([[299.998, 'mm', '300 mm/min'], [300, 'mm', '300 mm/min'], [1.25, 'in', '1 in/min'], [undefined, 'mm', 'Unknown']] as const)(
   'distinguishes the requested override from reported velocity %s', (vel, units, expected) => {
     const feed = { requested: 150, effective: 150, permitted: true, capped: false };
     const s = { ...snapshot(), live: { ...base.live, vel, feed: 300 }, overrides: { feed, busy: false, error: null } };
