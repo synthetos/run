@@ -151,3 +151,12 @@ it('does not blame the last session for a failed search on this connection', () 
   expect(html).not.toContain('last session ended');
   expect(html).toContain('The machine is not homed: home again before relying on positions.');
 });
+
+it('reserves the previous-session explanation for an unresolved prior session', () => {
+  for (const previousLiveSession of [false, true]) {
+    const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+      notices: { ...snap({}).notices, ...(previousLiveSession ? { previousLiveSession: true as const } : {}) } }), HOMING);
+    const html = renderToString(h(UnknownModal, { model: model(v) }));
+    expect(html.includes('last session ended')).toBe(previousLiveSession);
+  }
+});

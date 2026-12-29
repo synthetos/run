@@ -73,7 +73,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6Strip() };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6Strip() };
   return null;
 }
 

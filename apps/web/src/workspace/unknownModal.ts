@@ -80,7 +80,7 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, note
   const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
   const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
   const status = h('div', null,
-    h('p', null, s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody()),
+    h('p', null, !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody()),
     reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
   );
   return { reading, status };
