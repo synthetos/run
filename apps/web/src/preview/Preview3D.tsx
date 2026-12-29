@@ -160,7 +160,10 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
       },
     });
     // Light mode draws fewer pixels (the browser scales the canvas up): each frame then costs less.
-    function size(): void { r.resize(el.clientWidth, el.clientHeight, devicePixelRatio * frames.state.scale); }
+    function size(): void {
+      frames.warmUp();
+      r.resize(el.clientWidth, el.clientHeight, devicePixelRatio * frames.state.scale);
+    }
     size();
     const observer = new ResizeObserver(size);
     observer.observe(el);
@@ -179,10 +182,10 @@ function useRenderer(props: Preview3DProps, state: DrawingState): void {
   }, []);
 }
 
-function useScene(props: Preview3DProps, { renderer }: DrawingState): void {
+function useScene(props: Preview3DProps, { renderer, budget }: DrawingState): void {
   const scene = props.scene ?? null;
   const offset = props.pathOffset ?? null;
-  useEffect(() => { renderer.current?.setScene(scene); }, [scene]);
+  useEffect(() => { budget.current?.warmUp(); renderer.current?.setScene(scene); }, [scene]);
   useEffect(() => { renderer.current?.setPathOffset(offset ?? [0, 0, 0]); }, [offset?.[0], offset?.[1], offset?.[2], offset === null]);
 }
 
@@ -197,6 +200,7 @@ function usePath(props: Preview3DProps, state: DrawingState): void {
     const r = renderer.current;
     if (r === null) return;
     const controller = new AbortController();
+    budget.current?.warmUp();
     r.setEnvelope(props.envelope);
     if (props.segments === null) {
       r.clear();
@@ -223,6 +227,7 @@ function usePath(props: Preview3DProps, state: DrawingState): void {
       painted,
       onProgress: (stage, fraction) => {
         if (controller.signal.aborted) return;
+        budget.current?.warmUp();
         setDetailState({ stage, fraction });
         props.onProgress?.(fraction);
         if (canvas.current !== null) {
@@ -291,6 +296,7 @@ function useCarveUpdates(props: Preview3DProps, { renderer, budget, jobRunning }
     const off = carve.subscribe({
       surface: (s) => {
         held = null;
+        budget.current?.warmUp();
         r.setCarve(s);
       },
       patch: (rect) => {
