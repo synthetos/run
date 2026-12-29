@@ -77,7 +77,7 @@ export function placeMargins(job: Job, cut: Extents, radius: number | null, zero
   };
 }
 
-const mm = (n: number): string => `${n < 0 ? '−' : ''}${String(Math.abs(Number(n.toFixed(1))))} mm`;
+const mm = (n: number): string => `${Number(n.toFixed(1)).toString().replace('-', '−')} mm`;
 
 /** "Left 5 mm · Front 5 mm · Right 37 mm · Back 12 mm". */
 export function marginsText(m: Margins): string {

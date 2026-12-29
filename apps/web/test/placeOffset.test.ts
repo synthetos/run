@@ -91,6 +91,12 @@ describe('the margins', () => {
     expect(pastEdgesText(placeMargins(round, diagonal, 1))).toBeNull();
   });
 
+  it('shows a rounded zero without a minus sign', () => {
+    const m = placeMargins(at('front-left', 1.58, 5), cutBounds(list)!, 1.5875);
+    expect(marginsText(m)).toContain('Left 0 mm');
+    expect(pastEdgesText(m)).toBeNull();
+  });
+
   it('take the cutting moves only', () => {
     expect(cutBounds(list)).toEqual({ minX: 0, minY: 0, maxX: 20, maxY: 10, minZ: -1, maxZ: -1 });
   });
