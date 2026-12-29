@@ -44,3 +44,29 @@ test('a lost board cannot bind a machine or offer its firmware', async ({ page }
   await expect.poll(() => account.ofKind('machine').length).toBe(1);
   expect(account.ofKind('machine')[0]?.content).not.toHaveProperty('boardId');
 });
+
+for (const reload of [true, false]) {
+  test('Done follows the actual open project after ' + (reload ? 'reload' : 'skipping a repeat setup'), async ({ page }) => {
+    await open(page);
+    const advance = async () => {
+      await next(page).click();
+      for (let n = 2; n <= 5; n++) await page.locator('[data-action=wizard-skip]').click();
+    };
+    await advance();
+    await next(page).click();
+    const headline = page.locator('[data-wizard=headline]');
+    await expect(headline).toHaveText('Name plate is open on the Job page');
+    if (reload) {
+      await page.reload();
+      await expect(step(page, 7)).toBeVisible();
+      await expect(headline).toHaveText('No project is open yet');
+    } else {
+      await next(page).click();
+      await page.locator('[data-region=rail] [data-view=settings]').click();
+      await page.locator('[data-action=run-setup-again]').click();
+      await advance();
+      await page.locator('[data-action=wizard-skip]').click();
+      await expect(headline).toHaveText('Name plate is open on the Job page');
+    }
+  });
+}

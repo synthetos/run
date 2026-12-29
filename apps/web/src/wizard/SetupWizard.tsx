@@ -12,6 +12,8 @@ import { pageGate } from '../gate/SignInGate.tsx';
 import { setupView } from '../workspace/cloud/setupSync.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import type { MachineCoolant, MachineProfile } from '@synthetos/library';
+import { activeJob } from '../workspace/jobModel.ts';
+import { currentFile } from '../workspace/fileBridge.ts';
 import { projectsState } from '../projects/store.ts';
 import { saveSetup } from '../workspace/cloud/setupSync.ts';
 import { machineStore, selectedMachineStore, toolStore, updateMachine, type ToolEntry } from '../workspace/library.ts';
@@ -188,15 +190,18 @@ function stepView(step: StepId, ctx: WizardContext): StepView {
   }
 }
 
-/** Step 7: the project the wizard made, by the record's id. */
+/** Step 7: Job owns the open file. Setup can also have created an empty project. */
 function doneStepView(ctx: WizardContext): StepView {
   // A refused demo keeps its ID for retry even when the user skips step 6.
   const record = setupView.value.record;
   const id = record?.done.includes(6) ? record.projectId : null;
-  const made = id === null ? null : projectsState.value.list.find((p) => p.id === id) ?? null;
-  const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: (view) => finishWizard(ctx, view) });
+  const projects = projectsState.value.list;
+  const job = activeJob.value;
+  const open = currentFile.value === null ? undefined : projects.find(p => p.id === job?.projectId);
+  const empty = projects.find(p => p.id === id && p.files.length === 0);
+  const ready = open !== undefined;
+  const body = h(Done, { projectName: open?.name ?? empty?.name ?? null, hasFile: ready, onView: (view) => finishWizard(ctx, view) });
   const pending = pendingStatus();
-  const ready = (made?.files.length ?? 0) > 0;
   const title = pending ? 'Project sync pending' : ready ? DONE_TITLE : 'Setup complete';
   const lead = pending ?? (ready ? DONE_LEAD : 'Choose a project to continue.');
   return { title, lead, body, next: () => finishWizard(ctx) };
