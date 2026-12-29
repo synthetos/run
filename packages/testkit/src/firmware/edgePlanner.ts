@@ -7,7 +7,7 @@ import { ProbeCycle } from './probing.ts';
 import { isAlarmed, alarm, requestFeedhold } from './edgeMachine.ts';
 import { cycleEnd, energizeMotors } from './edgeCycle.ts';
 import { unitFactor, workOffset, testSoftLimits, moveFeed, queueMove } from './edgeMoves.ts';
-import { relaxedJson, println, boardTime } from './edgeOutput.ts';
+import { relaxedJson, println, boardTime, recordEvent } from './edgeOutput.ts';
 import { ST, PLANNER_POOL, PLANNER_STARTUP_MS, HOLD, FW_BUILD } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
@@ -62,6 +62,10 @@ export function newProbe(board: EdgeState): ProbeCycle {
 }
 
 export function newMotion(board: EdgeState): Motion {
+  // TinyG plan_exec.c:480 freezes the running block. An isolated move
+  // starts with zero exit speed. Later arrivals cannot blend into it.
+  // Record the boundary only, without inventing a measured ramp.
+  let zeroExit = false;
   return new Motion(PLANNER_POOL, {
     earliestStart: (block, t) => {
       // A program stop also blocks queued dwells and outputs (@cite EN plan_exec.c:58-62)
@@ -83,6 +87,7 @@ export function newMotion(board: EdgeState): Motion {
       return t;
     },
     onStart: (block, t) => {
+      zeroExit = block.kind === 'move' && board.motion.queue.length === 1;
       board.feedGaps.line = block.line;
       if (block.kind === 'move' && board.feedGaps.job === 1 && board.fi > 0) board.feedGaps.moved = true;
       board.runtimeOffset = board.queuedOffset.get(block) ?? board.runtimeOffset;
@@ -94,6 +99,7 @@ export function newMotion(board: EdgeState): Motion {
     onFree: (_block, empty) => {
       // Every block type frees its buffer and ends the cycle when the planner is empty
       // (@cite EN planner.c:252-259, :283-290)
+      if (zeroExit && board.hold === HOLD.OFF && board.motion.queue[0]?.kind === 'move') recordEvent(board, 'zero exit before queued move');
       if (empty && !board.dwellHeld) cycleEnd(board);
       board.progress++;
     },
