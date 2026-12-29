@@ -32,15 +32,23 @@ export function checkVersion(record: Uint8Array): void {
   if (record[0] !== 1) throw new ProtocolFault('version-mismatch');
 }
 
+const STATES = [
+  'initializing', 'idle', 'programStop', 'end', 'running', 'held', 'probing', 'homing', 'jogging',
+  'softAlarm', 'alarm', 'shutdown', 'panic', 'interlock', 'unknown', 'disconnected', 'stale',
+] as const;
+
+export type WatchState = typeof STATES[number];
+
 export type Watch =
   | { readonly kind: 'log'; readonly line: string }
-  | { readonly kind: 'status'; readonly state: string; readonly position: readonly [number, number, number] | null;
+  | { readonly kind: 'status'; readonly state: WatchState; readonly position: readonly [number, number, number] | null;
       readonly progress: number | null };
 
 export type Message = Watch | { readonly kind: 'tick' };
 
 function position(value: unknown): value is [number, number, number] | null {
-  return value === null || (Array.isArray(value) && value.length === 3 && value.every(Number.isFinite));
+  return value === null || (Array.isArray(value) && value.length === 3 &&
+    [0, 1, 2].every(index => Object.hasOwn(value, index) && Number.isFinite(value[index])));
 }
 
 function progress(value: unknown): value is number | null {
@@ -48,18 +56,20 @@ function progress(value: unknown): value is number | null {
 }
 
 function status(data: Record<string, unknown>): Watch {
-  const { state, position: xyz, progress: percent } = data;
-  if (typeof state !== 'string' || !position(xyz) || !progress(percent)) throw new Error();
+  const { position: xyz, progress: percent } = data;
+  const state = STATES.find(item => item === data.state);
+  if (!state || !position(xyz) || !progress(percent)) throw new Error();
   return { kind: 'status', state, position: xyz && [xyz[0], xyz[1], xyz[2]], progress: percent };
 }
 
 export function parse(value: unknown, sender: Side): Message {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error();
   const data = value as Record<string, unknown>;
-  const count = Object.keys(data).length;
-  if (data.kind === 'tick' && count === 1) return { kind: 'tick' };
+  const exact = (...fields: string[]) => Object.keys(data).length === fields.length &&
+    fields.every(field => Object.hasOwn(data, field));
+  if (data.kind === 'tick' && exact('kind')) return { kind: 'tick' };
   if (sender !== 'pc') throw new Error();
-  if (data.kind === 'log' && count === 2 && typeof data.line === 'string') return { kind: 'log', line: data.line };
-  if (data.kind === 'status' && count === 4) return status(data);
+  if (data.kind === 'log' && exact('kind', 'line') && typeof data.line === 'string') return { kind: 'log', line: data.line };
+  if (data.kind === 'status' && exact('kind', 'state', 'position', 'progress')) return status(data);
   throw new Error();
 }

@@ -147,6 +147,15 @@ describe('pendant records', () => {
     await expect(pc.receive(reply)).rejects.toThrow();
   });
 
+  it('requires a known state, finite coordinates and own fields', () => {
+    const status = { kind: 'status', state: 'running', position: null, progress: 25 };
+    expect(parse(status, 'pc')).toEqual(status);
+    expect(() => parse({ ...status, state: 'custom' }, 'pc')).toThrow();
+    expect(() => parse({ ...status, position: new Array(3) }, 'pc')).toThrow();
+    const inherited = Object.assign(Object.create({ kind: 'log' }) as object, { line: 'ok', other: 1 });
+    expect(() => parse(inherited, 'pc')).toThrow();
+  });
+
   it('limits phone traffic to ticks and validates the entire watch grammar', async () => {
     const { pc, phone } = await exchange();
     const status = { kind: 'status', state: 'idle', position: [1, 2, 3], progress: null } as const;
