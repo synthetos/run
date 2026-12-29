@@ -14,6 +14,7 @@
 import { isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
 import { draftStore } from '../boardFacts.ts';
+import { unconfirmedMotion } from '../../report/notice.ts';
 
 export const SETTINGS_WRITES_UNAVAILABLE = 'Changing settings is not turned on for this origin.';
 export const INCHES_BLOCKED = 'Set the board to millimetres (G21) to change lengths.';
@@ -51,7 +52,10 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
 }
 
 function boardRefusal(s: NonNullable<LiveView['message']>['snapshot']): string | null {
-  for (const o of ['LOST', 'FAULT', 'ORPHANED_MOTION', 'UNKNOWN', 'STALE'] as const) if (s.overlays.includes(o)) return OVERLAY_WORDS[o] as string;
+  for (const o of ['LOST', 'FAULT', 'ORPHANED_MOTION', 'UNKNOWN', 'STALE'] as const) if (s.overlays.includes(o)) {
+    if (o === 'ORPHANED_MOTION') return unconfirmedMotion(s) ?? OVERLAY_WORDS[o] as string;
+    return OVERLAY_WORDS[o] as string;
+  }
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING') return 'Wait until the board is identified and read.';
   if (s.base === 'BLOCKED') return 'This board is not the machine you selected.';
   if (s.overlays.includes('READ_ONLY') || s.classification.mode !== 'full') return 'This board is read-only here: its firmware build is not approved for changes.';

@@ -16,6 +16,7 @@
 import { homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { LiveView } from './model.ts';
+import { unconfirmedMotion } from '../report/notice.ts';
 import { selectedMachine } from './library.ts';
 import { readOnlyPhrase } from './readOnlyState.ts';
 
@@ -75,6 +76,8 @@ function connectionRefusal(s: Snapshot): string | null {
   const o = s.overlays;
   if (o.includes('LOST')) return 'The connection is lost.';
   if (o.includes('FAULT')) return 'A fault is latched. Use Stop job if needed, then acknowledge the fault.';
+  const reason = unconfirmedMotion(s);
+  if (reason !== null) return reason;
   if (o.includes('ORPHANED_MOTION')) return 'The controller has motion this page did not send. Use Stop job first.';
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING' || s.base === 'OPENING' || s.base === 'PORT_REQUEST') return 'Identifying the board.';
   if (s.classification.dialectId === null) return readOnlyRefusal(s);

@@ -1,6 +1,7 @@
 import { boardText } from '@synthetos/safety';
 import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
+import { NO_IDENTIFICATION } from '../../../report/notice.ts';
 import { openReport } from '../../../report/state.ts';
 import {
   dialectOf,
@@ -21,7 +22,7 @@ const REASON_TEXT: Readonly<Record<string, string>> = {
   'g2core-read-only': 'g2core firmware, supported read-only.',
   'g2core-unknown-build': 'A g2core build Run does not know.',
   conflict: 'The board’s answers did not agree with each other.',
-  probeFailed: 'The board did not answer the identification questions.',
+  probeFailed: NO_IDENTIFICATION,
   flowControl: 'The board’s flow control setting (ex) could not be read, or has a value Run doesn’t know.',
 };
 
