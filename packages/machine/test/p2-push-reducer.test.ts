@@ -375,7 +375,7 @@ it('does not acknowledge over the closing lines of a stop', () => {
   expect(req(d, { intent: 'ackFault' }).allowed).toBe(false);
 });
 
-function interruptedSearch(): Driver {
+function stoppedSearchWithLateError(): Driver {
   const d = idle();
   req(d, { intent: 'home', axes: ['x'] });
   step(d, OK);
@@ -386,6 +386,48 @@ function interruptedSearch(): Driver {
   expect(d.state.expected[0]?.token).toBe('stat');
   d.line(num('stat', 5));
   expect(d.state.fault).toBeNull();
+  return d;
+}
+
+function unconfirmedHomeStop(): Driver {
+  const d = stoppedSearchWithLateError();
+  d.answer({ ...BASE, stat: num('stat', 5), qr: num('qr', 31) });
+  d.at += 3001;
+  d.fire('motion');
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+  // Finish the in-flight stop poll before the member asks for verification.
+  expect(d.answer(BASE)).toEqual(['hold']);
+  expect(req(d, { intent: 'ackFault' }).allowed).toBe(true);
+  return d;
+}
+
+it('keeps the interrupted search in FAULT when the planner read never answers', () => {
+  const d = unconfirmedHomeStop();
+  step(d, num('hold', 0));
+  expect(d.writing).toBe('qr');
+  d.written();
+  d.fire('answer');
+  expect(d.state.notices.ackFaultRefused).toBe('no answer to the qr read');
+  expect(d.state.overlays).toContain('FAULT');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+});
+
+it('two good pairs after an unconfirmed Home stop clear FAULT but cannot certify the axis', () => {
+  const d = unconfirmedHomeStop();
+  expect(d.answer(BASE)).toEqual(['hold', 'qr']);
+  expect(d.state.overlays).toContain('FAULT');
+  d.at += 250;
+  d.fire('verify');
+  expect(d.answer(BASE, token => token === 'sr')).toEqual(['hold', 'qr']);
+  d.answer(BASE);
+  expect(d.state.fault).toBeNull();
+  expect(d.state.notices.ackFaultRefused).toBeUndefined();
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+});
+
+function interruptedSearch(): Driver {
+  const d = stoppedSearchWithLateError();
   d.answer({ ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32) });
   expect(d.state.base).toBe('CONNECTED_UNKNOWN');
   return d;

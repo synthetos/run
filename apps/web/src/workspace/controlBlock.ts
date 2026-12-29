@@ -9,7 +9,7 @@
  * a block, and its controls stay in place, disabled, with the reason in their titles.
  */
 import type { LiveView } from './model.ts';
-import { BOARD_NOT_STOPPED } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import { type EventNotice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
@@ -137,7 +137,8 @@ function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
   const refusal = s.notices.ackFaultRefused;
   if (refusal) {
     lines.push(refusal.startsWith('no answer') || refusal.endsWith('no value') ? 'No answer from the board.' : BOARD_NOT_STOPPED);
-    lines.push('Use Stop job at the top first.');
+    const stuckHome = s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome;
+    lines.push(stuckHome ? RESET_AFTER_INTERRUPTED_HOME : 'Use Stop job at the top first.');
   }
   const busy = s.ackVerifying || s.motion != null || s.job?.stopping;
   return { kind: 'fault', title: 'Run stopped on a fault.', lines,

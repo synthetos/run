@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
 import { writes } from './jobHarness.ts';
+import { PORT } from './simTransport.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, probeHarness } from './probeHarness.ts';
 
 it('retains the stat answer behind an interrupted Z search and never trusts its fictitious endpoint', async () => {
@@ -31,6 +32,21 @@ it('retains the stat answer behind an interrupted Z search and never trusts its 
   // SAFETY §3 requires a separate feedhold on entry to FAULT.
   expect(writes(h).slice(beforeFault).filter(line => line === '!')).toEqual(['!']);
   expect(writes(h).slice(mark)).not.toContain('%');
+  expect(h.model.snapshot().plannerAvailable).toBe(31);
+  expect(h.session.ackFault()).toEqual({ allowed: true });
+  await h.run(400);
+  const refused = h.session.snapshot;
+  expect(refused.overlays).toContain('FAULT');
+  expect(refused.live.interruptedHome).toEqual(['z']);
+  expect(refused.notices.ackFaultRefused).toBe('hold is 0 and the planner has 31 of 32 buffers free: the board has not stopped');
+  expect((await h.session.disconnect()).allowed).toBe(true);
+  h.model.resetBoard();
+  void h.session.connect(PORT, { interruptedHomes: new Map([[refused.identity!.id ?? '', ['z']]]) });
+  await h.run(3000);
+  expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
+  expect(h.session.snapshot.live.interruptedHome).toEqual(['z']);
+  expect(h.session.request({ intent: 'positionVerify' }).allowed).toBe(false);
+  expect(droView(h.session.snapshot, 0).axes.find(a => a.axis === 'z')?.machine).toBeNull();
 });
 
 it.each(['disconnect', 'stop'])('ends the failed latch at stat 5 before %s', async action => {
