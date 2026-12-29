@@ -55,24 +55,23 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
 
 // Only pushed reports carry filtered position evidence. A heartbeat or a scalar
 // poll can establish liveness, but neither confirms a moved axis.
-function filteredPosition(t: Tx, sr: JsonObject, at: number): void {
+function filteredPosition(t: Tx, sr: JsonObject, at: number, prior: LiveState): void {
   const { awaitingAxes, ...live } = t.s.live;
   if (awaitingAxes === undefined || typeof awaitingAxes === 'string') return;
-  const rest = live.vel === 0 && ['idle', 'end', 'programStop', 'held'].some(kind => kind === live.machineClass);
-  const final = Number.isFinite(sr['stat']) || sr['vel'] === 0;
-  const missing = awaitingAxes.filter(a => !Number.isFinite(sr['mpo' + a]));
-  if (missing.length || !rest || (!final && awaitingAxes.length === missing.length)) {
-    t.set({ live: { ...live, awaitingAxes: missing } });
-    return;
-  }
+  // Do not accumulate intermediate reports. An unchanged copy of the starting
+  // point or a terminal stat without the moved axes cannot verify the endpoint.
+  if (live.vel !== 0 || !['idle', 'end', 'programStop', 'held'].some(kind => kind === live.machineClass)) return;
+  if (t.s.motion && !Number.isFinite(sr['stat']) && sr['vel'] !== 0) return;
+  if (!awaitingAxes.every(a => Number.isFinite(sr['mpo' + a]) && live.mpo[a] !== prior.mpo[a])) return;
   t.set({ live: { ...live, xyzAt: at } });
 }
 
 export function onStatusReport(t: Tx, message: { report: StatusReport; at: number; }, deps: ReducerDeps): void {
   const { report, at } = message;
   const { mergeLive, features, MOTION_CLASSES } = deps;
+  const prior = t.s.live;
   mergeLive(t, report.sr);
-  filteredPosition(t, report.sr, at);
+  filteredPosition(t, report.sr, at, prior);
   // Homing (amendment 2026-11-02): a pushed report says when the cycle may have ended; polled reads confirm it.
   features.onMotionReport?.(t, report.sr, at);
   if (t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING') return;

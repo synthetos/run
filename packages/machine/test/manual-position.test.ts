@@ -62,7 +62,7 @@ it('a filtered XY report after a Z jog cannot confirm pre-motion Z', () => {
   expect(d.state.live.xyzAt).toBeDefined();
 });
 
-it('keeps axes reported separately through the final stationary report, never using an intermediate position', () => {
+it('a final idle status alone cannot confirm intermediate axis values', () => {
   const d = connected();
   d.intent({ intent: 'jog', axes: { x: 1, y: 1 }, distanceMm: 1, feed: 100 });
   d.answer(answers());
@@ -72,7 +72,8 @@ it('keeps axes reported separately through the final stationary report, never us
   d.line('{"hb":{"stat":1}}');
   expect(d.state.live.xyzAt).toBeUndefined();
   d.line('{"sr":{"stat":1,"vel":0}}');
-  expect(d.state.live.xyzAt).toBeDefined();
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
 });
 
 it('keeps the last paired work and machine sample for display when a jog begins', () => {
@@ -95,4 +96,15 @@ it('does not carry an intermediate full position through the end of a clearance 
   expect(d.writing).toBe('mpo');
   d.answer(answers());
   expect(d.state.live.xyzAt).toBeDefined();
+});
+
+it('a queued jog does not accept a delayed copy of the position at dispatch', () => {
+  const d = connected();
+  const z = d.state.live.mpo.z;
+  d.intent({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 100 });
+  d.answer(answers(), token => token === 'gc' && d.state.writing?.line?.includes('G1 Z') === true);
+  d.line(JSON.stringify({ sr: { stat: 1, vel: 0, mpoz: z } }));
+  d.answer(answers());
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
 });
