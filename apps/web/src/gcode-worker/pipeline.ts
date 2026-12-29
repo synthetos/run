@@ -117,6 +117,7 @@ export const OFFLINE_MOTION: MotionModel = {
 export type PreviewMode = 'auto' | 'lite' | 'full';
 
 export interface PreviewRequest {
+  readonly firmwareBuild?: number;
   readonly dialect: DialectId;
   readonly mode: PreviewMode;
 }
@@ -236,9 +237,10 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   const lite = false;
   onProgress?.({ phase: 'sanitise' });
   const text = latin1(bytes);
-  const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start: OFFLINE_START });
+  const start = request.firmwareBuild === undefined ? OFFLINE_START : { ...OFFLINE_START, firmwareBuild: request.firmwareBuild };
+  const sanitized = sanitizeJob(text, dialect, { motion: OFFLINE_MOTION, start });
   onProgress?.({ phase: 'interpret' });
-  const analysis = interpretJob(sanitized, dialect, { start: OFFLINE_START });
+  const analysis = interpretJob(sanitized, dialect, { start });
   onProgress?.({ phase: 'pack' });
   const report = analyzeProgram(analysis.events, { headings: operationHeadings(bytes, spans) });
   const findings = indexFindings(analysis.findings);

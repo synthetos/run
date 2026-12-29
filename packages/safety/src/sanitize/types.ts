@@ -27,6 +27,8 @@ export const WCS_CODES: readonly Wcs[] = Object.freeze(['G54', 'G55', 'G56', 'G5
  * and is blocked (SAFETY §4.7 step 6a).
  */
 export interface StartState {
+  /** Identified firmware. Without a board, assume the legacy all-axis stored return. */
+  readonly firmwareBuild?: number;
   /** `gun`: program units. */
   readonly units?: 'G20' | 'G21';
   /** `gdi`: distance mode. */

@@ -15,12 +15,17 @@ import { settle } from './uncertainty.ts';
 import { motionBound, scale } from './units.ts';
 
 /**
-   * G28/G30: a rapid to the intermediate point, then a rapid on every axis to
+   * G28/G30: a rapid to the intermediate point, then a rapid on the selected axes to
    * the stored position (@cite EN canonical_machine.c:1390-1405). Two moves in
    * one block cannot be split, so the pair must fit within the ceiling. The
    * intermediate point is in work or machine coordinates as the dialect says
    * (`storedMoveIntermediate`; 440.21 reads it as machine coordinates).
    */
+export function returnAxes(ctx: ModelContext, words: readonly Word[]): readonly Axis[] {
+  return ctx._options.start?.firmwareBuild === 450.07 && words.length > 0
+    ? AXES.filter(a => words.some(w => w.letter === a)) : AXES;
+}
+
 export function storedMove(ctx: ModelContext, ...[action, axisWords, units, distance, findings]: [action: 'G28' | 'G30', axisWords: readonly Word[], units: 'G20' | 'G21' | null, distance: 'G90' | 'G91' | null, findings: Finding[]]): LineAnalysis['motion'] {
   const stored = action === 'G28' ? ctx.g28 : ctx.g30;
   const storedUnc = action === 'G28' ? ctx.uG28 : ctx.uG30;
@@ -41,7 +46,8 @@ export function storedMove(ctx: ModelContext, ...[action, axisWords, units, dist
     else first[a] = d;
   }
   const second: Partial<Record<Axis, number>> = {};
-  for (const a of AXES) {
+  const axes = returnAxes(ctx, axisWords);
+  for (const a of axes) {
     const m = ctx.machine[a];
     const s = stored[a];
     if (m === null || s === null) {
@@ -51,9 +57,11 @@ export function storedMove(ctx: ModelContext, ...[action, axisWords, units, dist
     second[a] = s - (m + (first[a] ?? 0));
   }
   if (unknown.length > 0) {
-    ctx.machine = { ...stored };
-    ctx.uMachine = { ...storedUnc };
-    for (const a of AXES) shift(ctx, a, null, Infinity);
+    for (const a of axes) {
+      ctx.machine[a] = stored[a];
+      ctx.uMachine[a] = storedUnc[a];
+      shift(ctx, a, null, Infinity);
+    }
     findings.push(block('unknown-state', `${action} cannot be modelled: the position or stored position of ${unique(unknown).join(', ')} is not known`));
     return null;
   }
@@ -69,8 +77,8 @@ export function storedLegs(ctx: ModelContext, { first, second, storedUnc, findin
   });
   moveBy(ctx, first);
   moveBy(ctx, second);
-  // The second leg ends at the stored position on every axis, which is only known to its reported precision.
-  for (const a of AXES) settle(ctx, a, 'machine', second[a] as number, storedUnc[a]);
+  // The second leg ends at the stored position on each selected axis, which is only known to its reported precision.
+  for (const a of Object.keys(second) as Axis[]) settle(ctx, a, 'machine', second[a] as number, storedUnc[a]);
   let seconds = 0;
   for (const leg of legs) {
     if (leg.d.kind !== 'ok') {

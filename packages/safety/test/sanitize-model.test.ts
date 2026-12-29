@@ -708,3 +708,13 @@ describe('P0 review model details (mutation-tested)', () => {
     expect(lengthOf('G92 Z0\nG43.1 Z5\nG0 Z1\n', 'G0 Z1', start)).toBe(6);
   });
 });
+
+it.each(['G28', 'G30'])('%s restricts the second leg to named axes only on 450.07', code => {
+  const old = { ...START, machine: { ...pos(4), Z: 3 } };
+  const current = { ...old, firmwareBuild: 450.07 };
+  const line = code + ' Z0';
+  expect(lengthOf('G91\n' + line, line, old)).toBe(5);
+  expect(lengthOf('G91\n' + line, line, current)).toBe(3);
+  expect(lengthOf(code, code, current)).toBe(5);
+  expect(lengthOf(line + '\nG0 X4', 'G0 X4', current)).toBe(0);
+});

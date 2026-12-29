@@ -11,6 +11,7 @@ export interface PreviewFileOptions {
   /** Run chooses from the connected board; absent preserves the standalone sheet selector. */
   readonly analysisDialect?: PreviewViewState['dialect'];
   readonly analysisLocked?: boolean;
+  readonly firmwareBuild?: number;
   /** Starts `gcode.worker`; null without Trusted Types (the panel stays disabled). */
   readonly spawn: (() => WorkerLike) | null;
 }
@@ -19,11 +20,12 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function usePreviewFile({ spawn, analysisDialect, analysisLocked = false }: PreviewFileOptions) {
+export function usePreviewFile({ spawn, analysisDialect, firmwareBuild, analysisLocked = false }: PreviewFileOptions) {
   const [state, setState] = useState<PreviewViewState>(IDLE_STATE);
   const [fitRequest, setFitRequest] = useState(0);
   const [view, setView] = useState<{ readonly preset: ViewPreset; readonly seq: number }>({ preset: 'iso', seq: 0 });
   const client = useRef<GcodePreviewClient | null>(null);
+  const usedBuild = useRef(firmwareBuild);
   const lastFile = useRef<File | null>(null);
 
   useEffect(() => {
@@ -40,21 +42,22 @@ export function usePreviewFile({ spawn, analysisDialect, analysisLocked = false 
     const c = client.current;
     if (c === null) return;
     lastFile.current = file;
+    usedBuild.current = firmwareBuild;
     setState((s) => ({ ...s, status: 'loading', progress: null, fileName: file.name, error: null, result: null, scrub: 0, sourceLine: undefined, dialect, mode }));
-    c.load(file, { dialect, mode }, (progress) => { setState((s) => (s.status === 'loading' ? { ...s, progress } : s)); }).then(
+    c.load(file, { dialect, mode, ...(firmwareBuild === undefined ? {} : { firmwareBuild }) }, (progress) => { setState((s) => (s.status === 'loading' ? { ...s, progress } : s)); }).then(
       (result: PreviewResult) => { setState((s) => ({ ...s, status: 'ready', result, progress: null })); },
       (e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
         setState((s) => ({ ...s, status: 'error', error: message(e), progress: null }));
       },
     );
-  }, []);
+  }, [firmwareBuild]);
 
   useEffect(() => {
-    if (analysisDialect === undefined || analysisLocked || !state.ready || state.dialect === analysisDialect) return;
+    if (analysisDialect === undefined || analysisLocked || !state.ready || (state.dialect === analysisDialect && usedBuild.current === firmwareBuild)) return;
     if (lastFile.current !== null) load(lastFile.current, analysisDialect, state.mode);
     else setState((s) => ({ ...s, dialect: analysisDialect }));
-  }, [analysisDialect, analysisLocked, state.ready, state.dialect, state.mode, load]);
+  }, [analysisDialect, firmwareBuild, analysisLocked, state.ready, state.dialect, state.mode, load]);
 
   const estimate = useCallback((profile: PlannerProfile): Promise<Estimate> => client.current?.estimate(profile) ?? Promise.resolve({ ok: false, reason: 'No file is loaded.' }), []);
   const fetchFindings = useCallback((from: number, to: number): Promise<readonly Finding[]> => client.current?.findings(from, to) ?? Promise.resolve([]), []);

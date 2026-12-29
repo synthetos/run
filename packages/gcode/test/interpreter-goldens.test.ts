@@ -172,3 +172,12 @@ describe('old P1-03 goldens', () => {
     expect(G2CORE_EDGE.gcode.lWords).toContain(20);
   });
 });
+
+it.each(['G28', 'G30'])('%s on 450.07 preserves unmentioned axes', code => {
+  const stored = { X: 5, Y: 6, Z: 7, A: 0, B: 0, C: 0 };
+  const run = (firmwareBuild: number, words: string) => interpretJob(unchecked(['G91 ' + code + words], TINYG_EN), TINYG_EN,
+    { start: { ...start(), firmwareBuild, g28: stored, g30: stored } }).end.machine;
+  expect(run(450.07, ' Z0')).toMatchObject({ X: 0, Y: 0, Z: 7 });
+  expect(run(450.06, ' Z0')).toMatchObject(stored);
+  expect(run(450.07, '')).toMatchObject(stored);
+});

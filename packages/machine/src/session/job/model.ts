@@ -75,6 +75,7 @@ export function liveStart(s: SessionState): StartState {
   const toolOffset = liveToolOffset(ofs, coord, g92);
   const defaults = liveDefaults(s);
   return {
+    ...(typeof s.identity?.fb === 'number' ? { firmwareBuild: s.identity.fb } : {}),
     ...liveModes(units, dist, plan, admo),
     ...(wcs === undefined ? {} : { wcs }),
     ...(machine === undefined ? {} : { machine }),
