@@ -1,8 +1,9 @@
 import { supportsAccountSync } from './syncHost.ts';
 import { effect } from '@preact/signals';
 import { allowed } from '@synthetos/safety';
-import { accountIdentity } from '../../live/account.ts';
+import { accountIdentity, refreshAccount } from '../../live/account.ts';
 import { checkingSubject, retired } from '../../memberScope.ts';
+import { accountDataFetch } from '../../cloud/accountData.ts';
 import { filesClient } from '../../cloud/filesClient.ts';
 import { localProjectContext } from '../../projects/browserStore.ts';
 import { recordsClient } from '../../cloud/recordsClient.ts';
@@ -25,9 +26,14 @@ export function mountLibrarySync(model: WorkspaceModel, hostname = location.host
       if (identity !== null) {
         let storage: Storage | null = null; try { storage = globalThis.localStorage; } catch { /* blocked storage */ }
         const current = generation;
+        const send = accountDataFetch(identity.subject, () => {
+          // refreshAccount synchronously closes canSync and aborts the active
+          // runner. Only a definite session read can resume or retire this page.
+          if (current === generation && !retired.peek()) void refreshAccount();
+        });
         void localProjectContext().then(context => {
           if (current !== generation) return;
-          active = startLibrarySync({ projects: { ...context, files: filesClient() }, subject: identity.subject, display: identity.display, storage, client: recordsClient(), allowed: canSync, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) });
+          active = startLibrarySync({ projects: { ...context, files: filesClient(send) }, subject: identity.subject, display: identity.display, storage, client: recordsClient(send), allowed: canSync, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) });
         });
       }
     }
