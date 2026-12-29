@@ -3,7 +3,7 @@ import { X192A3 } from '@synthetos/flasher';
 import { bootloaderHardwareVersions } from '../firmware/bootloaderHardware.ts';
 import type { BootloaderMark } from './bootloaderMark.ts';
 import { listenForBanner } from './bannerWait.ts';
-import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, withAdvice } from './bootloaderAdvice.ts';
+import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, connectFailure, withAdvice } from './bootloaderAdvice.ts';
 import { bannerClears, versionCheckDue, viewAfterBanner } from './markedConnect.ts';
 import { checkedTransport } from './checkedTransport.ts';
 import { boardFacts, bootloaderView } from './flashViewFacts.ts';
@@ -115,6 +115,7 @@ export abstract class FlashConnection {
       link = new BootloaderLink(mark === null ? checkedTransport(port, inner, this.#state.deps.marks, boardId) : inner, this.#state.deps.clock, X192A3, this.#state.transcript);
       await link.openProbe(mark === null || mark.kind === 'detected');
       if (await avr109Check(link, marked)) {
+        marked = true;
         const found = await this.#foundBootloader(link, mark, port, boardId);
         link = null;
         return found;
@@ -142,7 +143,7 @@ export abstract class FlashConnection {
       return this.#refusal(await link.close(), marked, outcome === 'cancelled' ? 'Connect was cancelled. The board keeps its mark.' : BOOTLOADER_ADVICE);
     } catch (error) {
       const portOk = (await link?.close()) !== false && !(error instanceof LinkDeadline);
-      return this.#refusal(portOk, marked, withAdvice(`Run could not verify that this board is safe to connect: ${error instanceof Error ? error.message : String(error)}.`));
+      return this.#refusal(portOk, marked, connectFailure(marked, error, link?.diagnostics.error));
     } finally {
       this.#state.stopWait = null;
       this.#state.running = false;
