@@ -7,14 +7,22 @@
  *   ends instead (owner spec: the PC machine worker owns the watchdog), because a relay timer cannot stop a machine
  *   and the relay cannot read the ticks. The relay ends a room only when a side leaves, on a protocol fault, at the
  *   join deadline (JOIN_WINDOW_MS) or at the paired lifetime (PAIRED_LIFETIME_MS).
- * - Rooms per edge address: openings are counted per keyed hash of the address and per side, PENDANT_OPEN_LIMIT per
- *   PENDANT_WINDOW_SECONDS. An unjoined room lives 120 s, so one address holds at most 30 unjoined rooms at once;
- *   a paired room lives up to 12 h, so at most 30 × 72 = 2160 paired rooms. Addresses behind one NAT share a count.
- * - Rooms per PC account: nothing beyond the address count and the PC side needing a run.connect session. A cap per
- *   account needs a counter keyed on the account; that belongs with the slice that adds the PC page.
- * - Traffic: frames are bounded in size (MAX_FRAME_BYTES), not in rate. Spending has no ceiling in code: Cloudflare
- *   bills each request and, at 20:1, each incoming WebSocket message; an idle hibernated room is not billed for
- *   duration. A rate or spending cap is not part of 1a.
+ * - Rooms per edge address: openings are counted per keyed hash of the IPv4 address or IPv6 /64 and per side,
+ *   PENDANT_OPEN_LIMIT per PENDANT_WINDOW_SECONDS; past the limit nothing is written. An unjoined room lives 120 s,
+ *   so one address holds at most 30 unjoined rooms at once; a paired room lives up to 12 h, so at most
+ *   30 × 72 = 2160 paired rooms, and only with three or more run.connect accounts (below). Addresses behind one NAT
+ *   share a count.
+ * - Rooms per PC account: PENDANT_ACCOUNT_OPEN_LIMIT PC openings per window, keyed by a keyed hash of the account
+ *   id, counted after the session check: at most 10 unjoined and 10 × 72 = 720 paired rooms per account.
+ * - Traffic: frames are at most MAX_FRAME_BYTES, and each socket sends at most FRAMES_PER_SECOND (burst FRAME_BURST):
+ *   a paired room carries at most 100 frames, 200 KB, a second.
+ * - Worst-case spending per run.connect account, every room flooding at the ceiling for its whole 12 h (Cloudflare
+ *   prices of 2026-12: $0.15 per million requests, incoming WebSocket messages billed 20:1; $12.50 per million
+ *   GB-s, 128 MB per object, and a busy room never hibernates): 720 rooms × 5 billed requests a second × 43,200 s
+ *   = 156 M requests, about $23; 720 × 0.128 GB × 43,200 s = 4.0 M GB-s, about $50; about $73 per account per
+ *   12 h. One address with three or more accounts: about three times that. A phone opening without the join value
+ *   is refused by the Worker and never reaches a room (pendantRoute.ts). The accounts are owner-granted; the
+ *   numbers are a ceiling, not a budget, and a spending alert on the account is the backstop.
  * - When the counter store fails (countLogin throws), the route throws before forwarding; the Worker entry answers
  *   500 `internal_error` with no detail (index.ts). Nothing reaches a room.
  */
@@ -38,6 +46,16 @@ export const JOIN_WINDOW_MS = 120_000;
 /** The longest a paired room lives, counted from the join, whatever its traffic. Then both sides are closed. */
 export const PAIRED_LIFETIME_MS = 12 * 60 * 60 * 1000;
 
-/** Socket openings per edge address and side (PC or phone) per window, before 429. */
+/**
+ * Frames each socket may send: FRAMES_PER_SECOND sustained, FRAME_BURST at once. A 100 ms heartbeat (10 a second)
+ * plus steady console and progress lines fit with room to spare. More ends the room (CLOSE.tooFast). The allowance
+ * lives in memory, so a room evicted while idle starts again with a full burst.
+ */
+export const FRAMES_PER_SECOND = 50;
+export const FRAME_BURST = 100;
+
+/** Socket openings per edge address (IPv4, or IPv6 /64) and side (PC or phone) per window, before 429. */
 export const PENDANT_OPEN_LIMIT = 30;
+/** PC openings per account per window, before 429; counted after the session check. */
+export const PENDANT_ACCOUNT_OPEN_LIMIT = 10;
 export const PENDANT_WINDOW_SECONDS = 600;

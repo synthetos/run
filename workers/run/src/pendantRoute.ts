@@ -35,11 +35,12 @@
  * this socket.
  */
 import { authConfig, type AuthConfig } from './authConfig.ts';
+import { keyedHash } from './authCrypto.ts';
 import { addressKey } from './rateAddress.ts';
 import { runSessionIdentity } from './authSession.ts';
 import { AuthStore } from './authStore.ts';
 import { offeredToken, parsePendantPath, type PendantSide } from './pendantProtocol.ts';
-import { PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
+import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
 import { json, type Env } from './routes.ts';
 
 /** The subset of a Durable Object namespace binding the route uses. */
@@ -70,17 +71,27 @@ async function withinLimit(request: Request, config: AuthConfig, side: PendantSi
   // As in authLogin.ts: IPv6 counts per /64, and without CF-Connecting-IP every such request shares one bucket,
   // which fails closed. Past the limit the bucket is only read. Expired buckets are pruned here too (bounded).
   const store = new AuthStore(config.db);
-  const bucket = `pendant:${side}:${await addressKey(config.rateKey, request.headers.get('cf-connecting-ip'))}:${Math.floor(now / PENDANT_WINDOW_SECONDS)}`;
-  if ((await store.countLogin(bucket, now, PENDANT_OPEN_LIMIT)) > PENDANT_OPEN_LIMIT) return false;
+  if (!(await counted(store, `pendant:${side}:${await addressKey(config.rateKey, request.headers.get('cf-connecting-ip'))}`, PENDANT_OPEN_LIMIT, now))) return false;
   await store.pruneRate(now);
   return true;
 }
 
-/** The PC side's session check: null to go on, or the refusal. */
-async function pcSession(request: Request, config: AuthConfig): Promise<Response | null> {
+/** Counts one opening in this window's `name` bucket; false when it is over `limit` (then nothing was written). */
+async function counted(store: AuthStore, name: string, limit: number, now: number): Promise<boolean> {
+  return (await store.countLogin(`${name}:${Math.floor(now / PENDANT_WINDOW_SECONDS)}`, now, limit)) <= limit;
+}
+
+function rateLimited(): Response {
+  return json(429, { error: 'rate_limited' }, { 'retry-after': String(PENDANT_WINDOW_SECONDS) });
+}
+
+/** The PC side's session check, then its per-account count: null to go on, or the refusal. */
+async function pcSession(request: Request, config: AuthConfig, now: number): Promise<Response | null> {
   const identity = await runSessionIdentity(request, config);
   if (identity === null) return json(401, { error: 'not_signed_in' });
-  return identity.canConnect ? null : json(403, { error: 'connect_not_allowed' });
+  if (!identity.canConnect) return json(403, { error: 'connect_not_allowed' });
+  const account = (await keyedHash(config.rateKey, `pendant-account:${identity.subject}`)).slice(0, 32);
+  return (await counted(new AuthStore(config.db), `pendant:account:${account}`, PENDANT_ACCOUNT_OPEN_LIMIT, now)) ? null : rateLimited();
 }
 
 interface Target {
@@ -104,7 +115,7 @@ export async function pendantRoute(request: Request, env: Env, now: number): Pro
   if (!sameOrigin(request, on.config.runOrigin)) return json(403, { error: 'cross_origin' });
   const token = offeredToken(request.headers.get('sec-websocket-protocol'));
   if (token === null) return json(400, { error: 'bad_protocol' });
-  if (!(await withinLimit(request, on.config, target.side, now))) return json(429, { error: 'rate_limited' }, { 'retry-after': String(PENDANT_WINDOW_SECONDS) });
-  const refused = target.side === 'pc' ? await pcSession(request, on.config) : null;
+  if (!(await withinLimit(request, on.config, target.side, now))) return rateLimited();
+  const refused = target.side === 'pc' ? await pcSession(request, on.config, now) : null;
   return refused ?? forward(request, on.rooms, { ...target, token });
 }

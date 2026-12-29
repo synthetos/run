@@ -71,6 +71,8 @@ export const CLOSE = {
   peerLeft: 4002,
   /** The paired room reached PAIRED_LIFETIME_MS. */
   lifetime: 4003,
+  /** A socket sent frames faster than FRAMES_PER_SECOND allows. */
+  tooFast: 4004,
 } as const;
 
 /** True when `join` is a token whose SHA-256 is `joinHash`. Compares every character. */

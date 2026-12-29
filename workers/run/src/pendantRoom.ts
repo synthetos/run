@@ -31,6 +31,7 @@
  */
 import { CLOSE, frameVerdict, joinMatches, notice, PENDANT_PROTOCOL, PING, PONG, type NoticeKind } from './pendantProtocol.ts';
 import { JOIN_WINDOW_MS, MAX_PHONE_JOINS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
+import { FrameBudget } from './pendantBudget.ts';
 import { type Pc, type PcAttachment, RoomSockets, type RoomSocket, type RoomState, tryClose, trySend } from './pendantSockets.ts';
 
 /** A new socket pair: the server end to accept, and the 101 response that hands the client end over. */
@@ -74,6 +75,7 @@ export class PendantRoom {
   readonly #state: RoomState;
   readonly #deps: RoomDeps;
   readonly #sockets: RoomSockets;
+  readonly #budget = new FrameBudget();
 
   constructor(state: RoomState, _env: unknown, deps: RoomDeps = DEFAULT_DEPS) {
     this.#state = state;
@@ -94,6 +96,7 @@ export class PendantRoom {
   async webSocketMessage(ws: RoomSocket, message: string | ArrayBuffer): Promise<void> {
     const role = this.#sockets.roleOf(ws);
     if (role === null) return;
+    if (!this.#budget.take(ws, this.#deps.now())) return this.#end(CLOSE.tooFast, 'too many frames');
     const verdict = frameVerdict(message);
     if (verdict === 'text') return this.#end(CLOSE.textFrame, 'text frame');
     if (verdict === 'too-large') return this.#end(CLOSE.tooLarge, 'frame too large');
