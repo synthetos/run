@@ -19,13 +19,22 @@ export class MachineSession extends SessionExecutor {
 
   watchPage(): (epoch: number, sequence: number, visible: boolean) => void {
     this.#watching = true;
-    this.#syncPage();
+    this.#page.sync(this.state.epoch, this.state.fault === null && jobActive(this.state));
     this.beforeLine = () => this.#page.check();
-    return (epoch, sequence, visible) => this.#page.pulse(epoch, sequence, visible);
+    return (epoch, sequence, visible) => {
+      const wasVisible = this.#page.visible;
+      this.#page.pulse(epoch, sequence, visible);
+      if (wasVisible && !this.#page.visible && this.state.motion?.jog?.remainingMm === null) {
+        this.request({ intent: 'feedhold', release: true });
+      }
+    };
   }
 
-  #syncPage(): void {
-    if (this.#watching) this.#page.sync(this.state.epoch, this.state.fault === null && jobActive(this.state));
+  protected override decide(request: SessionIntent): Decision {
+    if (request.intent === 'jog' && this.#watching && !this.#page.visible) {
+      return { allowed: false, reason: 'Not available now.', remedy: '', citation: 'SAFETY §4.1' };
+    }
+    return super.decide(request);
   }
 
   readonly #checks: LoadRunner;
@@ -50,7 +59,7 @@ export class MachineSession extends SessionExecutor {
       this.#offWrites.get(writing.offWrite)?.(true);
     }
     super.dispatch(event);
-    this.#syncPage();
+    if (this.#watching) this.#page.sync(this.state.epoch, this.state.fault === null && jobActive(this.state));
     this.#checks.observe();
     if (this.#reply && this.#reply.ticket !== this.state.job?.check) {
       this.#reply.resolve({ allowed: false, reason: 'The check was interrupted.', remedy: 'Check the machine before resuming.', citation: 'SAFETY §4.4a' });

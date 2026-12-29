@@ -17,6 +17,10 @@ export class PageWatch {
     this.#fault = fault;
   }
 
+  // Until the first message of this epoch the watchdog runs, but the page
+  // has not yet given positive evidence for a visible-only action.
+  get visible(): boolean { return this.#sequence >= 0 && this.#visible; }
+
   sync(epoch: number, running: boolean): void {
     if (epoch !== this.#epoch) {
       this.#epoch = epoch;
