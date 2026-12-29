@@ -53,7 +53,7 @@ import { addressBuckets } from './rateAddress.ts';
 import { runSessionIdentity } from './authSession.ts';
 import { AuthStore } from './authStore.ts';
 import { joinHashOf, offeredToken, parsePendantPath, type PendantSide, roomFor } from './pendantProtocol.ts';
-import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
+import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_NETWORK_FACTOR, PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
 import { json, type Env } from './routes.ts';
 
 /** The subset of a Durable Object namespace binding the route uses. */
@@ -81,11 +81,12 @@ function sameOrigin(request: Request, origin: string): boolean {
 
 /** Counts this opening for the edge address (and its /48) and side; true while under every limit. */
 async function withinLimit(request: Request, config: AuthConfig, side: PendantSide, now: number): Promise<boolean> {
-  // As in authLogin.ts: IPv6 counts per /64 and, at four times the limit, per /48; without CF-Connecting-IP every
-  // such request shares one bucket, which fails closed. Past any limit the buckets are only read. Expired buckets
-  // are pruned here too (bounded).
+  // As in authLogin.ts: IPv6 counts per /64 and, at PENDANT_NETWORK_FACTOR times the limit, per /48, the /48 only
+  // for openings the /64 admitted; without CF-Connecting-IP every such request shares one bucket, which fails
+  // closed. Past any limit the buckets are only read. Expired buckets are pruned here too (bounded).
   const store = new AuthStore(config.db);
-  const buckets = await addressBuckets(config.rateKey, request.headers.get('cf-connecting-ip'), PENDANT_OPEN_LIMIT);
+  const ip = request.headers.get('cf-connecting-ip');
+  const buckets = await addressBuckets(config.rateKey, ip, PENDANT_OPEN_LIMIT, PENDANT_NETWORK_FACTOR);
   if (!(await counted(store, buckets.map(({ key, limit }) => ({ name: `pendant:${side}:${key}`, limit })), now))) return false;
   await store.pruneRate(now);
   return true;

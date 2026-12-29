@@ -8,7 +8,7 @@
  *   and the relay cannot read the ticks. The relay ends a room only when a side leaves, on a protocol fault, at the
  *   join deadline (JOIN_WINDOW_MS) or at the paired lifetime (PAIRED_LIFETIME_MS).
  * - Rooms per edge address: openings are counted per keyed hash of the IPv4 address or IPv6 /64 and per side,
- *   PENDANT_OPEN_LIMIT per PENDANT_WINDOW_SECONDS, and for IPv6 also per /48 at NETWORK_FACTOR (4) times that
+ *   PENDANT_OPEN_LIMIT per PENDANT_WINDOW_SECONDS, and for IPv6 also per /48 at PENDANT_NETWORK_FACTOR (4) times that
  *   (rateAddress.ts); past any limit nothing is written. An unjoined room lives 120 s, so one address holds at most
  *   30 unjoined rooms at once (one /48: 120); a paired room lives up to 12 h, so at most 30 × 72 = 2160 paired rooms
  *   (one /48: 8640), and only with three or more run.connect accounts (below). Addresses behind one NAT share a count.
@@ -60,8 +60,13 @@ export const PAIRED_LIFETIME_MS = 12 * 60 * 60 * 1000;
 export const FRAMES_PER_SECOND = 50;
 export const FRAME_BURST = 100;
 
-/** Socket openings per edge address (IPv4, or IPv6 /64; four times this per /48) and side per window, before 429. */
+/** Socket openings per edge address (IPv4, or IPv6 /64) and side per window, before 429. */
 export const PENDANT_OPEN_LIMIT = 30;
+/**
+ * An IPv6 /48 allows this many times PENDANT_OPEN_LIMIT openings per side per window (rateAddress.ts). Smaller than
+ * sign-in's factor (16): each opening can hold a Durable Object, so rotation across /64s is held tighter here.
+ */
+export const PENDANT_NETWORK_FACTOR = 4;
 /** PC openings per account per window, before 429; counted after the session check. */
 export const PENDANT_ACCOUNT_OPEN_LIMIT = 10;
 export const PENDANT_WINDOW_SECONDS = 600;

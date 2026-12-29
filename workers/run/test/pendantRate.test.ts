@@ -4,9 +4,8 @@
  * pendant path.
  */
 import { describe, expect, it } from 'vitest';
-import { NETWORK_FACTOR } from '../src/rateAddress.ts';
 import { route } from '../src/routes.ts';
-import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_OPEN_LIMIT } from '../src/pendantLimits.ts';
+import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_NETWORK_FACTOR, PENDANT_OPEN_LIMIT } from '../src/pendantLimits.ts';
 import { SESSION_COOKIE } from '../src/authCookies.ts';
 import { harness, upgrade } from './pendantRouteHarness.ts';
 
@@ -55,10 +54,11 @@ describe('opening limit per address', () => {
     expect((await route(upgrade('phone', h.join, { 'cf-connecting-ip': '2001:db8:1:3::1' }), h.env)).status).toBe(200);
   });
 
-  it(`counts every /64 in one IPv6 /48 together too, at ${NETWORK_FACTOR} times the limit, with no write past it`, async () => {
+  it(`counts every /64 in one IPv6 /48 together too, at ${PENDANT_NETWORK_FACTOR} times the limit, with no write past it`, async () => {
+    expect(PENDANT_NETWORK_FACTOR).toBe(4);
     const h = await harness();
     const open = (ip: string) => route(upgrade('phone', h.join, { 'cf-connecting-ip': ip }), h.env);
-    for (let i = 0; i < PENDANT_OPEN_LIMIT * NETWORK_FACTOR; i += 1) expect((await open(`2001:db8:7:${(i + 1).toString(16)}::1`)).status, String(i)).toBe(200);
+    for (let i = 0; i < PENDANT_OPEN_LIMIT * PENDANT_NETWORK_FACTOR; i += 1) expect((await open(`2001:db8:7:${(i + 1).toString(16)}::1`)).status, String(i)).toBe(200);
     const before = rows(h);
     for (let i = 0; i < 5; i += 1) expect((await open(`2001:db8:7:f${i}::1`)).status).toBe(429);
     expect(rows(h)).toEqual(before);
