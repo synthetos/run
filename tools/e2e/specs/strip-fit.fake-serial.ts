@@ -190,68 +190,78 @@ for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'runni
   });
 }
 
-test('observer receipts and account notices leave stop controls reachable', async ({ page }) => {
-  await connect(page);
-  const tab = await page.context().newPage();
-  await machineWorker(tab);
-  await expect(tab.locator('[data-observer=controlled]')).toBeVisible();
-  await tab.locator('[data-action="pause-request"]').click();
-  await expect(tab.locator('[data-stop-outcome="delivered"]')).toBeVisible();
-  await tab.evaluate(() => {
-    const refusal = document.createElement('p');
-    refusal.className = 'strip-disconnect-refused';
-    refusal.textContent = 'Disconnect';
-    document.querySelector('.statebar')!.after(refusal);
-    const toast = document.createElement('aside');
-    toast.className = 'toast library-sync-notice';
-    toast.textContent = 'Saved to your account';
-    document.querySelector('[data-library-sync]')!.append(toast);
-  });
-  for (const width of [1280, 820, 390]) {
-    await tab.setViewportSize({ width, height: 800 });
-    for (const kind of ['delivered', 'not-delivered']) {
-      const misses = await tab.evaluate(state => {
-        const receipt = document.querySelector('[data-stop-outcome]')!;
-        receipt.textContent = state.repeat(16);
-        receipt.className = 'stop-outcome ' + state;
-        return [...document.querySelectorAll('button:enabled')].filter(button => {
-          if (!/stop|pause|off|cancel/i.test(button.textContent + ' ' + button.getAttribute('data-action'))) return false;
-          const r = button.getBoundingClientRect();
-          return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight &&
-            !button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-        }).map(b => b.textContent);
-      }, kind);
-      expect(misses, width + ' ' + kind).toEqual([]);
+async function checkButtons(page: Page, required: string[], width: number): Promise<void> {
+  const misses = await page.evaluate(selectors => {
+    const errors: string[] = [];
+    for (const selector of selectors) {
+      const targets = document.querySelectorAll<HTMLButtonElement>(selector + ':enabled');
+      if (targets.length === 0) errors.push('missing ' + selector);
+      for (const button of targets) {
+        const r = button.getBoundingClientRect();
+        if (!r.width || !r.height || r.left < 0 || r.top < 0 || r.bottom > innerHeight || r.right > innerWidth ||
+          !button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) {
+          errors.push(selector + ' ' + JSON.stringify(r));
+        }
+      }
     }
-  }
-});
+    return errors;
+  }, required);
+  expect(misses, 'at ' + width).toEqual([]);
+}
 
-test('an owner can reach Off and Cancel with failure receipts and a sync notice', async ({ page }) => {
-  await connect(page);
-  await page.locator('[data-tab="spindle"]').click();
-  await page.evaluate(() => {
-    const strip = document.querySelector('.statebar')!;
-    for (const style of ['stop-outcome not-delivered', 'strip-disconnect-refused', 'toast library-sync-notice']) {
-      const message = document.createElement('p');
-      message.className = style;
-      message.textContent = 'The connection changed. '.repeat(6);
-      if (style.startsWith('toast')) document.querySelector('[data-library-sync]')!.append(message);
-      else strip.after(message);
+for (const theme of ['light', 'dark'] as const) {
+  test('observer receipts and account notices leave stop controls reachable in ' + theme, async ({ page }) => {
+    await connect(page);
+    const tab = await page.context().newPage();
+    await tab.emulateMedia({ colorScheme: theme });
+    await machineWorker(tab);
+    await expect(tab.locator('[data-observer=controlled]')).toBeVisible();
+    await tab.locator('[data-action="pause-request"]').click();
+    await expect(tab.locator('[data-stop-outcome="delivered"]')).toBeVisible();
+    await tab.evaluate(() => {
+      const refusal = document.createElement('p');
+      refusal.className = 'strip-disconnect-refused';
+      refusal.textContent = 'Disconnect';
+      document.querySelector('.statebar')!.after(refusal);
+      const toast = document.createElement('aside');
+      toast.className = 'toast library-sync-notice';
+      toast.textContent = 'Saved to your account';
+      document.querySelector('[data-library-sync]')!.append(toast);
+    });
+    for (const width of [1280, 820, 390]) {
+      await tab.setViewportSize({ width, height: 800 });
+      for (const kind of ['delivered', 'not-delivered']) {
+        await tab.evaluate(state => {
+          const receipt = document.querySelector('[data-stop-outcome]')!;
+          receipt.textContent = state.repeat(16);
+          receipt.className = 'stop-outcome ' + state;
+        }, kind);
+        await checkButtons(tab, [PAUSE, STOP, '[data-action=pause-request]', '[data-action=stop-job-request]'], width);
+      }
     }
   });
-  const check = async (name: string) => {
-    const button = page.getByRole('button', { name, exact: true });
+
+  test('an owner can reach Off and Cancel with failure receipts and a sync notice in ' + theme, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await connect(page);
+
+    await page.evaluate(() => {
+      const strip = document.querySelector('.statebar')!;
+      for (const style of ['stop-outcome not-delivered', 'strip-disconnect-refused', 'toast library-sync-notice']) {
+        const message = document.createElement('p');
+        message.className = style;
+        message.textContent = 'The connection changed. '.repeat(6);
+        if (style.startsWith('toast')) document.querySelector('[data-library-sync]')!.append(message);
+        else strip.after(message);
+      }
+    });
     for (const width of [1280, 820, 390]) {
       await page.setViewportSize({ width, height: 800 });
-      await button.scrollIntoViewIfNeeded();
-      await expect.poll(() => button.evaluate(el => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-      }), { message: name + ' at ' + width }).toBe(true);
+      await page.locator('[data-tab=spindle]').click();
+      await checkButtons(page, [PAUSE, STOP, '[data-output-off]'], width);
+      await page.getByRole('button', { name: 'CW', exact: true }).click();
+      await checkButtons(page, [PAUSE, STOP, '[data-action=motion-cancel]'], width);
+      await page.locator('[data-action=motion-cancel]').click();
     }
-  };
-  await check('Off');
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole('button', { name: 'CW', exact: true }).click();
-  await check('Cancel');
-});
+  });
+}

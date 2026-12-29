@@ -56,7 +56,11 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
         prefix: 'insp',
         variant: 'underline',
         current: tab,
-        onSelect: setTab,
+        onSelect: id => {
+          setTab(id);
+          // On stacked screens the tab can be visible while its Off button is below the fold.
+          if (id === 'spindle') queueMicrotask(() => document.getElementById('insp-pane-spindle')?.scrollIntoView({ block: 'nearest' }));
+        },
         tabs: [
           { id: 'jog', label: 'Jog' },
           { id: 'home', label: 'Home' },
