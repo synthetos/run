@@ -1,4 +1,4 @@
-import { Outbox } from './budget.ts';
+import { frameBudget, Outbox } from './budget.ts';
 import { Handshake } from './handshake.ts';
 import { credentials } from './keys.ts';
 import { type Message, ProtocolFault, type Side, type Watch } from './messages.ts';
@@ -6,7 +6,8 @@ import { type Frames, prepareWatch } from './seal.ts';
 
 const PROTOCOL = 'run-pendant.v1';
 const TICK_MS = 500;
-const SILENCE_MS = 1500;
+// Four 1 s background timer periods. See docs/pendant/wire-v1.md.
+const SILENCE_MS = 4000;
 
 type Reason = 'local' | 'link-lost' | 'peer-closed' | 'room-gone' | 'check-failed' | ProtocolFault['reason'];
 
@@ -46,6 +47,7 @@ class Link {
   #queue = Promise.resolve();
   #pending = 0;
   readonly #outbox = new Outbox();
+  readonly #allowReply = frameBudget(8, 16);
   #deadline = performance.now() + 120_000;
   #timeout: ReturnType<typeof setTimeout> | undefined;
   readonly #timer = setInterval(() => this.#tick(), TICK_MS);
@@ -103,7 +105,9 @@ class Link {
 
   #tick(): void {
     const channel = this.#frames;
-    if (!this.#expired() && channel && this.#ready) this.#enqueue(() => this.#send(channel, { kind: 'tick' }));
+    if (!this.#expired() && this.#side === 'phone' && channel && this.#ready) {
+      this.#enqueue(() => this.#send(channel, { kind: 'tick' }));
+    }
   }
 
   // Preserve WebSocket order across async crypto. Bound both JS work and
@@ -144,24 +148,30 @@ class Link {
     if (typeof data === 'string') return this.#notice(data);
     if (!this.#joined || !(data instanceof ArrayBuffer)) return this.#end('check-failed');
     const bytes = new Uint8Array(data);
-    if (this.#handshake) {
-      const result = await this.#handshake.receive(bytes);
-      if (this.#expired()) return;
-      if (result.reply) this.#write(result.reply);
-      if (result.channel && !this.#closed) {
-        this.#handshake = undefined;
-        this.#frames = result.channel;
-        await this.#send(result.channel, { kind: 'tick' });
-      }
-      return;
+    if (this.#frames) return this.#record(this.#frames, bytes);
+    const result = await this.#handshake?.receive(bytes);
+    if (this.#expired() || !result) return;
+    if (result.reply) this.#write(result.reply);
+    if (result.channel && !this.#closed) {
+      this.#handshake = undefined;
+      this.#frames = result.channel;
+      if (this.#side === 'phone') await this.#send(result.channel, { kind: 'tick' });
     }
-    const message = await this.#frames?.open(bytes);
-    if (!message || this.#expired()) return;
+  }
+
+  async #record(channel: Frames, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    const message = await channel.open(bytes);
+    if (this.#expired()) return;
     if (message.kind !== 'tick') {
       if (!this.#ready) return this.#end('check-failed');
       return this.#listener.watch(message);
     }
     this.#arm(SILENCE_MS);
+    if (this.#side === 'pc') {
+      if (!this.#allowReply(performance.now())) return this.#end('check-failed');
+      await this.#send(channel, { kind: 'tick' });
+      if (this.#expired()) return;
+    }
     if (!this.#ready) {
       this.#ready = true;
       this.#listener.state('ready');

@@ -4,55 +4,7 @@ import { credentials } from '../src/cloud/pendant/keys.ts';
 import { Handshake } from '../src/cloud/pendant/handshake.ts';
 import type { Side, Watch } from '../src/cloud/pendant/messages.ts';
 
-class Wire {
-  protocol = 'run-pendant.v1';
-  binaryType = 'blob';
-  bufferedAmount = 0;
-  readyState = 1;
-  onopen = () => {};
-  onmessage = (_event: { data: unknown }) => {};
-  onerror = () => {};
-  onclose = (_event: { code: number }) => {};
-  sent: Uint8Array<ArrayBuffer>[] = [];
-  written = signal();
-  peer?: Wire;
-  closes = 0;
-  url: string;
-  protocols: string[];
-
-  constructor(url: string, protocols: string[]) {
-    this.url = url;
-    this.protocols = protocols;
-    wires.push(this);
-  }
-
-  send(bytes: Uint8Array<ArrayBuffer>) {
-    this.sent.push(bytes);
-    this.written.resolve();
-    const data = bytes.slice().buffer;
-    void Promise.resolve().then(() => this.peer?.onmessage({ data }));
-  }
-
-  close() {
-    this.closes++;
-    this.readyState = 3;
-    this.onclose({ code: 1000 });
-    this.peer?.onclose({ code: 4002 });
-  }
-
-  notice(relay: string) {
-    this.onmessage({ data: JSON.stringify({ relay, at: 0, peerSince: 0 }) });
-  }
-}
-
-const wires: Wire[] = [];
-const log = { kind: 'log', line: 'ok' } as const;
-
-function signal() {
-  let done = () => {};
-  const promise = new Promise<void>((resolve) => { done = resolve; });
-  return { promise, resolve: () => done() };
-}
+import { Wire, wires, log, signal } from './pendantWire.ts';
 
 async function endpoint(side: Side, seed = 1) {
   const events: string[] = [];
@@ -322,17 +274,17 @@ describe('sealed link lifetime', () => {
     expect(pc.messages).toEqual([]);
   });
 
-  it('expires exactly 1500 ms after an off-cycle tick', async () => {
+  it('expires exactly 4000 ms after an off-cycle tick', async () => {
     const { pc, phone } = await linked();
+    pc.wire.written = signal();
     vi.advanceTimersByTime(500);
     vi.advanceTimersByTime(120);
+    await pc.wire.written.promise;
     pc.link.send(log);
     await phone.received;
-    // The phone has processed the PC tick ahead of the log. The reverse
-    // tick may still be decrypting, so isolate the phone from a PC close.
     delete pc.wire.peer;
     delete phone.wire.peer;
-    vi.advanceTimersByTime(1499);
+    vi.advanceTimersByTime(3999);
     expect(phone.events.at(-1)).toBe('ready');
     vi.advanceTimersByTime(1);
     expect(phone.events.at(-1)).toBe('closed');
@@ -342,15 +294,41 @@ describe('sealed link lifetime', () => {
   it('sends ticks and ignores relay hints for liveness', async () => {
     const { pc, phone } = await linked();
     const before = pc.wire.sent.length;
+    pc.wire.written = signal();
     vi.advanceTimersByTime(500);
+    await pc.wire.written.promise;
     pc.link.send(log);
     await phone.received;
     expect(pc.wire.sent.length).toBe(before + 2);
     pc.wire.notice('join-refused');
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(4000);
     expect(pc.events.at(-1)).toBe('closed');
   });
 
+});
+
+describe('timer throttling', () => {
+  it.each(['pc', 'phone'])('keeps the link with one-second %s intervals', async (side) => {
+    const interval = setInterval;
+    let count = 0;
+    vi.stubGlobal('setInterval', (fn: () => void, ms: number) =>
+      interval(fn, (++count === 1 ? 'pc' : 'phone') === side ? 1000 : ms));
+    const { pc, phone } = await linked();
+    const cadence = side === 'phone' ? 1000 : 500;
+    for (let i = 0; i < 10; i++) {
+      const before = pc.wire.sent.length;
+      pc.wire.written = signal();
+      vi.advanceTimersByTime(cadence);
+      expect(phone.reasons).toEqual([]);
+      await pc.wire.written.promise;
+      expect(pc.wire.sent.length).toBe(before + 1);
+    }
+    expect(phone.wire.sent.length + 1).toBe(pc.wire.sent.length);
+    expect(pc.reasons).toEqual([]);
+  });
+});
+
+describe('retirement', () => {
   it('drops in-flight records and reconnects only with a fresh pairing', async () => {
     const { pc, phone } = await linked();
     pc.link.send(log);
