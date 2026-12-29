@@ -47,7 +47,7 @@ describe('in the room', () => {
     expect(pcAttachments).not.toContain(wrong.hash);
   });
 
-  it('a second PC for the same room (409) leaves the first room untouched', async () => {
+  it('a second PC for the same room (410, the id is used) leaves the first room untouched', async () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     const first = s.state.socket('pc') as FakeSocket;
@@ -55,7 +55,7 @@ describe('in the room', () => {
     const alarm = s.state.alarm;
     const other = await joinPair(9);
     s.clock.now = T0 + 1000;
-    expect((await s.room.fetch(roomRequest('pc', other.hash))).status).toBe(409);
+    expect((await s.room.fetch(roomRequest('pc', other.hash))).status).toBe(410);
     expect(first.deserializeAttachment()).toEqual(attachment);
     expect(first.attachmentLog).toHaveLength(1);
     expect(first.closed).toBeNull();

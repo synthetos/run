@@ -33,25 +33,28 @@ describe('overlapping admission', () => {
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(1);
   });
 
-  it('the PC closing while a phone join is being checked: the phone is refused and nothing is left open', async () => {
+  // A join awaits nothing before it admits, so an event cannot land between its checks and its admission: a close
+  // that arrives with a join sees the phone admitted, and ends the room for both. Nothing is left open.
+  it('the PC closing just as a phone joins: the phone is admitted, then closed with the room; nothing is left open', async () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     const pc = s.state.socket('pc') as FakeSocket;
     const joining = s.room.fetch(roomRequest('phone', s.hash));
     await s.room.webSocketClose(pc, 1000, 'bye', true);
-    expect((await joining).status).toBe(403);
-    expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(0);
+    expect((await joining).status).toBe(200);
+    expect(s.state.socket('phone')?.closed?.code).toBe(CLOSE.peerLeft);
     expect(open(s.state)).toEqual([]);
     expect(s.state.alarm).toBeNull();
   });
 
-  it('the room ending (text frame) while a phone join is being checked: the phone is refused', async () => {
+  it('the room ending (text frame) just as a phone joins: nothing is left open', async () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     const joining = s.room.fetch(roomRequest('phone', s.hash));
     await s.room.webSocketMessage(s.state.socket('pc') as FakeSocket, 'text');
-    expect((await joining).status).toBe(403);
+    expect((await joining).status).toBe(200);
     expect(open(s.state)).toEqual([]);
+    expect(s.state.alarm).toBeNull();
   });
 });
 

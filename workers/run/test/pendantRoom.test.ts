@@ -21,10 +21,17 @@ describe('opening a room', () => {
     expect(s.state.autoResponse).toBe(FAKE_PING_PAIR);
   });
 
-  it('a second PC socket for the same room is refused', async () => {
+  it('a second PC socket for the same room is refused: the id is used (410)', async () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
-    expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(409);
+    expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(410);
+    expect(s.state.sockets).toHaveLength(1);
+  });
+
+  it('two PC openings at once open one room', async () => {
+    const s = await setup();
+    const statuses = await Promise.all([s.room.fetch(roomRequest('pc', s.hash)), s.room.fetch(roomRequest('pc', s.hash))]);
+    expect(statuses.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(s.state.sockets).toHaveLength(1);
   });
 
