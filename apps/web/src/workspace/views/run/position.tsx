@@ -62,7 +62,7 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
       h(
         'span',
         { class: 'pos-head-right' },
-        m === null ? null : h('span', { class: `source lag-${age.lag}`, 'data-position': 'freshness', title: `${age.text}. The age is the time since the controller last said anything.` }, age.lag === 'none' ? age.text : age.text.slice(age.text.indexOf('·') + 2))
+        m === null ? null : h('span', { class: `source lag-${age.lag}`, 'data-position': 'freshness', title: age.text }, age.lag === 'none' ? age.text : age.text.slice(age.text.indexOf('·') + 2))
       )
     ),
     // UNKNOWN's exits also under another card: "I've checked the machine" clears it without motion (T-S105).

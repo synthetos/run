@@ -86,7 +86,8 @@ test('connect reads the state once, sets the status report list (W35) and the he
   // Wait for the settings read of the page to finish, then nothing polls.
   await page.waitForTimeout(1500);
   const quiet = (await writes(worker)).length;
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(10_000);
+  await expect(page.locator('[data-position="freshness"]')).toHaveClass(/lag-fresh/);
   expect((await writes(worker)).slice(quiet)).toEqual([]);
   expect((await session(worker)).overlays).toEqual([]);
 });

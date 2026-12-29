@@ -8,8 +8,8 @@
  *   the connect-time read (the `mpo` and `pos` groups) and then from pushed
  *   status reports, whose list the session set to carry `mpox`.. and
  *   `posx`... Reports are change-filtered: an unchanged value is not sent
- *   again. Each position ages from its last coordinate observation, even
- *   when unrelated replies keep the link alive. The badge uses the
+ *   again. At rest a live link maintains the last observation. During
+ *   motion only coordinate observations renew it. The badge uses the
  *   session's silence window (STALE). Nothing polls.
  * - The marker is the work position as the board reports it (`posx`..,
  *   in its units): the coordinates the G-code is written in, a G92 offset
@@ -24,6 +24,7 @@
  *
  * Pure: the same snapshot and `now` always give the same view.
  */
+import { positionTime } from './session/positionTime.ts';
 import { DEFAULT_TIMINGS, type Axis } from './session/types.ts';
 import type { SessionSnapshot } from './session/snapshot.ts';
 import { temporaryOffsetActive } from './temporaryOffset.ts';
@@ -107,7 +108,7 @@ export function lagOf(ageMs: number | null, stale: boolean, thresholds: { readon
 export function droView(s: SessionSnapshot, now: number): DroView {
   const known = Object.keys(s.live.mpo).length > 0;
   const mpo = known ? s.live.mpo : null;
-  const at = known ? s.live.mpoAt ?? null : null;
+  const at = known ? positionTime(s, s.live.mpoAt) ?? null : null;
   const ageMs = at === null ? null : Math.max(0, now - at);
   const lag = lagOf(ageMs, s.overlays.includes('STALE'), lagThresholds(s));
   const hom = numbers(readOk(s, 'hom'));
@@ -141,7 +142,8 @@ export function droView(s: SessionSnapshot, now: number): DroView {
 function workMarker(s: SessionSnapshot, now: number, units: DroView['units']): DroMarker | null {
   let marker: DroMarker | null = null;
   const pos = s.live.pos;
-  const rxAge = s.live.posAt === undefined ? null : Math.max(0, now - s.live.posAt);
+  const at = positionTime(s, s.live.posAt);
+  const rxAge = at === undefined ? null : Math.max(0, now - at);
   if (rxAge !== null && (['x', 'y', 'z'] as const).every((a) => typeof pos[a] === 'number' && Number.isFinite(pos[a]))) {
     marker = Object.freeze({ x: pos.x as number, y: pos.y as number, z: pos.z as number, units, g92: temporaryOffsetActive(s) === true, ageMs: rxAge, lag: lagOf(rxAge, s.overlays.includes('STALE'), lagThresholds(s)) });
   }

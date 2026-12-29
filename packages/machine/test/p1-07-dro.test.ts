@@ -70,7 +70,7 @@ describe('droView: position from the connect-time read and pushed reports', () =
     const { coor: _coor, ...live } = base.live;
     const s: SessionSnapshot = {
       ...base,
-      live: { ...live, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1230, mpoAt: 1000, posAt: 1000 },
+      live: { ...live, machineClass: 'running', vel: 42, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1230, mpoAt: 1000, posAt: 1000 },
       values: {
         ofs: { value: { x: 100, y: 50, z: -10, a: 0 }, status: 0, at: 900 },
         g92: { value: { x: 0, y: 0, z: 0, a: 0 }, status: 0, at: 900 },
@@ -191,4 +191,19 @@ describe('reportDrift: NEEDS_REVIEW', () => {
     expect(h.session.snapshot.overlays).not.toContain('NEEDS_REVIEW');
     expect((h.transports.at(-1) as { writes: unknown[] }).writes.length).toBe(writes);
   });
+});
+
+it('a stationary sample stays current through ten seconds of heartbeats, never through outstanding motion', () => {
+  const base = snapshotOf(connectedDriver().state);
+  const xyz = { x: 1, y: 2, z: 3 };
+  const live = { ...base.live, machineClass: 'idle' as const, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 10_001 };
+  const rest = { ...base, base: 'IDLE_UNHOMED' as const, live };
+  for (const sample of [droView(rest, 10_002).machineSource, droView(rest, 10_002).marker]) {
+    expect(sample).toMatchObject({ ageMs: 1, lag: 'fresh' });
+  }
+  for (const phase of ['JOGGING', 'RUNNING'] as const) {
+    const moving = droView({ ...rest, base: phase }, 10_002);
+    expect(moving.machineSource.lag).toBe('red');
+    expect(moving.marker?.lag).toBe('red');
+  }
 });
