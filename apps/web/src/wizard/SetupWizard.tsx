@@ -12,10 +12,12 @@ import { pageGate } from '../gate/SignInGate.tsx';
 import { setupView } from '../workspace/cloud/setupSync.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import type { MachineCoolant, MachineProfile } from '@synthetos/library';
+import { activeJob } from '../workspace/jobModel.ts';
+import { currentFile } from '../workspace/fileBridge.ts';
 import { projectsState } from '../projects/store.ts';
 import { saveSetup } from '../workspace/cloud/setupSync.ts';
 import { machineStore, selectedMachineStore, toolStore, updateMachine, type ToolEntry } from '../workspace/library.ts';
-import { connected } from '../workspace/model.ts';
+import { wizardConnected } from './connection.ts';
 import { boardLabel } from '../workspace/status.ts';
 import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
 import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, saveDraft, type MachineDraft } from './machineDraft.ts';
@@ -90,7 +92,7 @@ function firmwareStepView(ctx: WizardContext): StepView {
   const gate = firmwareGate(state);
   const machine = machineStore.value.value.find((m) => m.id === setupView.value.record?.machineId) ?? null;
   const mismatch = boardMismatch(liveBoardId(ctx.model), machine);
-  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: view !== null && connected(view) ? boardLabel(view) : null, mismatch });
+  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view) : null, mismatch });
   return { title: FIRMWARE_TITLE, lead: FIRMWARE_LEAD, body, nextDisabled: !gate.nextEnabled || mismatch !== null, skippable: gate.skippable };
 }
 
@@ -144,6 +146,13 @@ function toolsStepView(): StepView {
 /** The demo (with its own built-in stock), or the project a refused earlier press already made (never a second one). */
 function makeProject(choice: ProjectChoice): Promise<CreateResult> {
   const record = setupView.peek().record;
+  const previous = record?.done.includes(6) ? projectsState.peek().list.find(p => p.id === record.projectId) : undefined;
+  if (previous?.files.length === 0) {
+    if (choice === 'demo') return createDemo();
+    if (previous.name === projectName.peek().trim()) {
+      return Promise.resolve({ ok: true, projectId: previous.id, name: previous.name, reason: null });
+    }
+  }
   if (choice === 'new') return createNamed(projectName.peek());
   return record?.projectId == null ? createDemo() : openExisting(record.projectId);
 }
@@ -188,15 +197,18 @@ function stepView(step: StepId, ctx: WizardContext): StepView {
   }
 }
 
-/** Step 7: the project the wizard made, by the record's id. */
+/** Step 7: Job owns the open file. Setup can also have created an empty project. */
 function doneStepView(ctx: WizardContext): StepView {
   // A refused demo keeps its ID for retry even when the user skips step 6.
   const record = setupView.value.record;
   const id = record?.done.includes(6) ? record.projectId : null;
-  const made = id === null ? null : projectsState.value.list.find((p) => p.id === id) ?? null;
-  const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: (view) => finishWizard(ctx, view) });
+  const projects = projectsState.value.list;
+  const job = activeJob.value;
+  const open = currentFile.value === null ? undefined : projects.find(p => p.id === job?.projectId);
+  const empty = projects.find(p => p.id === id && p.files.length === 0);
+  const ready = open !== undefined;
+  const body = h(Done, { projectName: open?.name ?? empty?.name ?? null, hasFile: ready, onView: (view) => finishWizard(ctx, view) });
   const pending = pendingStatus();
-  const ready = (made?.files.length ?? 0) > 0;
   const title = pending ? 'Project sync pending' : ready ? DONE_TITLE : 'Setup complete';
   const lead = pending ?? (ready ? DONE_LEAD : 'Choose a project to continue.');
   return { title, lead, body, next: () => finishWizard(ctx) };
@@ -235,6 +247,10 @@ export function SetupWizard(p: WizardContext & { readonly stopsOnly?: boolean })
       step,
       stopsOnly: p.stopsOnly === true,
       marks: railMarks(record),
+      onVisit: projectBusy.value ? undefined : (target) => {
+        resetStepState(true);
+        saveSetup({ step: target });
+      },
       title: view.title,
       lead: view.lead,
       primary: { label: view.nextLabel ?? NEXT_LABEL[step], onClick: () => { const go = view.next ?? (() => finishStep(step)); resetStepState(true); go(); }, disabled: view.nextDisabled === true },

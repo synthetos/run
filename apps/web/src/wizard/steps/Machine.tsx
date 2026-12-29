@@ -8,7 +8,8 @@ import { h, type ComponentChild } from 'preact';
 import type { MachineProfile } from '@synthetos/library';
 import { memberWithoutConnect, WizardConnect } from '../WizardConnect.tsx';
 import { CATALOGUE } from '../../workspace/machineDrawings.ts';
-import { connected, type WorkspaceModel } from '../../workspace/model.ts';
+import { wizardConnected } from '../connection.ts';
+import type { WorkspaceModel } from '../../workspace/model.ts';
 import { boardLabel } from '../../workspace/status.ts';
 import { changeTemplate, MIN_BED_MM, type MachineDraft } from '../machineDraft.ts';
 
@@ -32,7 +33,7 @@ export interface MachineProps {
 /** The connected board's id, or null. */
 export function liveBoardId(model: WorkspaceModel | null): string | null {
   const v = model?.live.value ?? null;
-  if (v === null || !connected(v)) return null;
+  if (!wizardConnected(v)) return null;
   const id = v.message?.snapshot.identity?.id;
   return typeof id === 'string' && id !== '' ? id : null;
 }
@@ -43,7 +44,7 @@ function numberField(label: string, key: 'width' | 'depth' | 'thickness', p: Mac
 
 export function Machine(p: MachineProps): ComponentChild {
   const view = p.model?.live.value ?? null;
-  const on = view !== null && connected(view);
+  const on = wizardConnected(view);
   const pickTemplate = (e: Event): void => {
     const t = CATALOGUE.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value);
     if (t !== undefined) p.onDraft(changeTemplate(p.draft, t));

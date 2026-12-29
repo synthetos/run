@@ -8,7 +8,8 @@
  * Pure.
  */
 import { boardAtRest, firmwareStanding, updateOffer, type OfferFacts, type OfferInput, type UpdateOffer } from '../firmware/updateOffer.ts';
-import { connected, type LiveView } from '../workspace/model.ts';
+import { connectionLost, wizardConnected } from './connection.ts';
+import type { LiveView } from '../workspace/model.ts';
 
 /**
  * Why a newer release cannot be installed from the wizard right now, each with a line that is true for it (review
@@ -89,7 +90,8 @@ function connectedState(view: LiveView): FirmwareState {
 /** `updating`: "Update firmware" was pressed on this visit to the step (steps/Firmware.ts firmwareUpdating). */
 export function firmwareState(view: LiveView | null, updating = false): FirmwareState {
   if (flashRunning(view)) return { kind: 'updating' };
-  if (view === null || !connected(view)) return updating ? { kind: 'updating' } : { kind: 'disconnected' };
+  if (connectionLost(view)) return { kind: 'disconnected' };
+  if (!wizardConnected(view)) return updating ? { kind: 'updating' } : { kind: 'disconnected' };
   return connectedState(view);
 }
 

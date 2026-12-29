@@ -9,6 +9,7 @@ import { sourcePosition } from '../preview/liveCarve.ts';
  * file. A region link carries that result too, and the Job preview ignores a link made for a file it no longer shows.
  */
 import { computed, signal } from '@preact/signals';
+import type { Finding } from '@synthetos/gcode';
 import { motionTime, type Estimate, type MotionTime, type PlannerProfile, type ProgramReport } from '@synthetos/advisor';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
 import { axisSettings, boardReading, motionInputs, savedReading, type AxisSetting, type BoardReading, type InputSources } from './analysisInputs.ts';
@@ -49,6 +50,7 @@ export interface ScrubRequest {
   readonly preview: PreviewResult;
   readonly sent: number;
   readonly sourceLine?: number;
+  readonly finding?: Finding | undefined;
   /** Sent-line indexes, inclusive, to highlight on the toolpath; null to show a line only. */
   readonly range: { readonly from: number; readonly to: number } | null;
   readonly seq: number;
@@ -110,10 +112,10 @@ export function estimateFor(preview: PreviewResult | undefined, profile: Planner
 
 
 /** A blocked source line may have no sent-line index. Reveal it directly. */
-export function goToSourceLine(line: number): void {
+export function goToSourceLine(line: number, finding?: Finding): void {
   const preview = currentFile.value?.preview;
   if (preview === undefined) return;
-  scrubRequest.value = { preview, ...sourcePosition(preview.sourceLines, Math.max(1, line)), range: null, seq: ++seq };
+  scrubRequest.value = { preview, ...sourcePosition(preview.sourceLines, Math.max(1, line)), finding, range: null, seq: ++seq };
   openDockTab('gcode', 240);
   viewRequest.value = 'run';
 }

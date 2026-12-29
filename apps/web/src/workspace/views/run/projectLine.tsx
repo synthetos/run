@@ -1,5 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { sourceProblem } from '../../../projects/jobSource.ts';
 import { projectStore } from '../../../projects/browserStore.ts';
 import { projectsState } from '../../../projects/store.ts';
 import { saveDraftToProject } from '../../fileBridge.ts';
@@ -10,12 +11,14 @@ export function JobProjectLine({ job, fileOpen, onNote }: { readonly job: Job | 
   const projects = projectsState.value;
   const [target, setTarget] = useState('');
   useEffect(() => {
-    if (job?.projectId === null && !projects.loaded) void projectStore();
+    if (job && !projects.loaded) void projectStore();
   }, [job?.projectId, projects.loaded]);
   if (job === null) return null;
   if (job.projectId !== null) {
     const project = projects.list.find((p) => p.id === job.projectId) ?? null;
-    return h('p', { class: 'fine job-project' }, 'In project ', h('span', { 'data-job': 'project' }, project === null ? 'project' : project.name));
+    const problem = sourceProblem(job);
+    return h('p', { class: 'fine job-project' }, !problem && project ? 'In project ' : null,
+      h('span', { 'data-job': 'project' }, problem ?? project?.name ?? 'Loading projects…'));
   }
   if (!fileOpen) return null;
   return h(

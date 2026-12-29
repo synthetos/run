@@ -275,21 +275,21 @@ for (const width of [1440, 1280] as const) {
       await page.locator('[data-sample="mounting-plate"]').click();
       await page.locator('[data-job-step="check"]').click();
       await expect(page.locator('[data-preview="summary"]')).toBeVisible({ timeout: 30_000 });
-      await page.waitForTimeout(800);
       await shot('run');
-      await page.locator('.job-more > summary').click();
+      await page.locator('[data-job-step="run"]').click();
+      await expect(page.locator('[data-action="start-job"]')).toBeVisible();
       await shot('run-job-details');
-      await page.locator('.job-more > summary').click();
       await page.locator('[data-tab="live"]').click();
       await shot('run-live');
-      await page.locator('[data-tab="gcode"]').click();
       if (width !== 1440) return;
       await show(page, 'setup');
-      await page.waitForTimeout(300);
+      await expect(page.locator('[data-job-panel="stock"]')).toBeVisible();
       await shot('setup');
       await show(page, 'tools');
-      await page.locator('[data-tab="buy"]').click();
+      await page.locator('[data-action="add-tool"]').click();
+      await page.locator('#tool-tab-buy').click();
       await shot('tools-links');
+      await page.locator('[data-action="cancel-tool"]').click();
       await show(page, 'materials');
       await shot('materials');
       await page.locator('[data-action="new-material"]').click();
@@ -307,7 +307,7 @@ for (const width of [1440, 1280] as const) {
       await shot('board-motor-pin');
       for (const tab of ['motors', 'axes', 'inputs', 'io', 'settings', 'backups', 'firmware'] as const) {
         await page.locator(`[data-board-tab="${tab}"]`).click();
-        await page.waitForTimeout(150);
+        await expect(page.locator(`#board-pane-${tab}`)).toBeVisible();
         await shot(`board-${tab}`);
       }
       await show(page, 'machines');

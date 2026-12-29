@@ -1,3 +1,5 @@
+import { sourceProblem } from '../../projects/jobSource.ts';
+import { activeJob } from '../jobModel.ts';
 import { homeFromRun } from './RunActions.tsx';
 import { useCallback } from 'preact/hooks';
 import { duration } from '../jobUi.ts';
@@ -11,6 +13,7 @@ import type { Note } from '../notes/notes.ts';
 
 function fileNotes({ report, mine, job, result }: PanelState, notes: Note[]): void {
   if (report !== null && mine && job !== null) {
+    if (!report.blocked && sourceProblem(activeJob.value)) return;
     const checked = checkedText(job.total, result === null ? null : result.sourceLines.length, report.splits);
     notes.push(report.blocked
       ? (blockedFileNote(report.blocks)[0] ?? { id: 'file-check', topic: 'File', title: 'This file cannot run.', body: 'Review the G-code findings.', tone: 'warn' })

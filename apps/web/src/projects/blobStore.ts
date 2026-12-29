@@ -2,6 +2,9 @@ import type { RecordStore } from '../workspace/storage.ts';
 
 /** Project adapters choose blob ownership using the project, before bytes are written. */
 export interface ProjectRecordStore extends RecordStore {
+  deleteProject?(base: import('@synthetos/library').Project): Promise<void>;
+  revision?(id: string): number | undefined;
+  putProject?(id: string, value: unknown, base: import('@synthetos/library').Project | null): Promise<void>;
   putBlob?(projectId: string, blobId: string, blob: Blob | BlobLink): Promise<void>;
   readAside?(key: string): Promise<unknown>;
 }

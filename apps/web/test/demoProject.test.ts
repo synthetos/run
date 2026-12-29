@@ -6,12 +6,12 @@ import { fileFacts } from '../src/workspace/samples.ts';
 import { DEMO_NAME, DEMO_STOCK, DEMO_TOOL, demoFile, demoGcode, demoSetup } from '../src/wizard/demoProject.ts';
 import { project } from './syncFixtures.ts';
 
-const bytes = () => new TextEncoder().encode(demoGcode());
-const words = (axis: string): number[] => [...demoGcode().matchAll(new RegExp(`\\b${axis}(-?\\d+(?:\\.\\d+)?)`, 'g'))].map((m) => Number(m[1]));
+const bytes = () => new TextEncoder().encode(demoGcode(1));
+const words = (axis: string): number[] => [...demoGcode(1).matchAll(new RegExp(`\\b${axis}(-?\\d+(?:\\.\\d+)?)`, 'g'))].map((m) => Number(m[1]));
 
 describe('the demo name plate (spec §6.4, R13)', () => {
   it('is an ASCII program with two operations, one tool at 16000 rpm, and the job card reads it', () => {
-    const text = demoGcode();
+    const text = demoGcode(1);
     expect([...text].every((c) => c.charCodeAt(0) < 128)).toBe(true);
     expect(text.startsWith('(name-plate.nc - demo - 2 operations)\n')).toBe(true);
     expect(text.endsWith('M30\n')).toBe(true);
@@ -19,7 +19,7 @@ describe('the demo name plate (spec §6.4, R13)', () => {
     expect(facts.toolChanges.map((t) => t.tool)).toEqual([1]);
     expect(facts.operations.map((o) => o.name)).toEqual(['Pocket', 'Engrave run']);
     expect(facts.spindle).toEqual([16000]);
-    expect(demoFile().name).toBe('name-plate.nc');
+    expect(demoFile(1).name).toBe('name-plate.nc');
     expect(DEMO_NAME).toBe('Name plate');
   });
   it('passes the sanitizer with no blocking finding', () => {

@@ -167,7 +167,8 @@ test('connected: "Board settings" times the rapids; a newer file replaces the re
   const before = (await writes(worker)).length;
   const view = await analyze(page);
   const summary = view.locator('[data-analyze="summary"]');
-  await expect(summary.locator('[data-fact="rapid-time"]')).toHaveText(/^\d+ mm rapids \(\d+ s\)$/);
+  // Z0 to Z5 and Z-1 to Z5 at the fake board's 800 mm/min.
+  await expect(summary.locator('[data-fact="rapid-time"]')).toHaveText('11 mm rapids (0.825 s)');
   await expect(summary.locator('[data-analyze="help-line"]')).toContainText(['Board settings']);
   await expect(summary.locator('[data-analyze="connect"]')).toHaveCount(0);
   await page.locator('[data-action="ui-level-advanced"]').click();

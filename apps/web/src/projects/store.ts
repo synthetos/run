@@ -25,6 +25,7 @@ import {
   type ProjectSetup,
   type RecordRef,
 } from '@synthetos/library';
+import { checkRevision, rememberRevision, sameRevision } from './projectRevision.ts';
 import { DescriptionError } from './descriptionError.ts';
 import { signal } from '@preact/signals';
 import { safeExternalLink } from '../workspace/library.ts';
@@ -99,6 +100,9 @@ function serialChanges(local: boolean) {
 export class ProjectStore extends ProjectDraftStore {
   readonly #deps: ProjectDeps;
   #projects: Project[] = [];
+  // Only successful writes by this queue share a token with their base.
+  // A record loaded from another writer starts a new chain.
+  readonly #writes = new WeakMap<Project, symbol>();
   /** Every change runs after the one before, each from the stored record as it is then: no lost updates. */
   readonly #changes;
   readonly #serial;
@@ -130,29 +134,55 @@ export class ProjectStore extends ProjectDraftStore {
     for (const k of keys) {
       if (k.includes('/')) continue; // Account drafts and download markers never enter the local library.
       const p = readProject(await this.#deps.records.get('projects', k));
-      if (p !== null) found.push(p);
+      if (p !== null) {
+        rememberRevision(p, this.#deps.records.revision?.(k));
+        found.push(p);
+      }
     }
     return found;
   }
 
   load(): Promise<void> {
     return this.#serial(async () => {
-      this.#projects = await this.storedProjects();
+      const projects = await this.storedProjects();
+      const previous = new Map(this.#projects.map(p => [p.id, p]));
+      for (const project of projects) {
+        const prior = previous.get(project.id);
+        const chain = prior && this.#writes.get(prior);
+        if (prior && chain && sameRevision(prior, project)) this.#writes.set(project, chain);
+      }
+      this.#projects = projects;
     });
   }
 
   async #save(p: Project): Promise<Project> {
-    const next = { ...p, updatedAt: this.#deps.now().toISOString() };
-    await this.#deps.records.put('projects', next.id, next);
+    const base = this.find(p.id);
+    if (base && JSON.stringify(base) === JSON.stringify(p)) return base;
+    const time = Math.max(this.#deps.now().getTime(), base ? Date.parse(base.updatedAt) + 1 : 0);
+    const next = { ...p, updatedAt: new Date(time).toISOString() };
+    const { records } = this.#deps;
+    if (records.putProject) await records.putProject(next.id, next, base);
+    else await records.put('projects', next.id, next);
+    if (base) {
+      const chain = this.#writes.get(base) ?? Symbol();
+      this.#writes.set(base, chain);
+      this.#writes.set(next, chain);
+    }
     this.#projects = [...this.#projects.filter((x) => x.id !== next.id), next];
     return next;
   }
 
-  async #need(id: string): Promise<Project> {
+  async #need(id: string, base?: Project): Promise<Project> {
     const { records } = this.#deps;
-    const p = records.putBlob ? this.find(id) : readProject(await records.get('projects', id));
+    const p = readProject(await records.get('projects', id));
     if (p === null) throw new Error('That project no longer exists.');
-    return p;
+    const loaded = this.find(id);
+    if (loaded) checkRevision(loaded, p, records.revision?.(id));
+    // Always verify the head above. A queued edit may still name an earlier
+    // displayed snapshot if every intervening save came from this store.
+    const chain = loaded && this.#writes.get(loaded);
+    if (base && (!chain || this.#writes.get(base) !== chain)) checkRevision(base, p, records.revision?.(id));
+    return loaded ?? p;
   }
 
   create(name: string): Promise<Project> {
@@ -163,49 +193,49 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  rename(id: string, name: string): Promise<Project> {
+  rename(id: string, name: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
       const clean = cleanName(name);
       if (clean === '') throw new Error('A project needs a name.');
-      return this.#save({ ...await this.#need(id), name: clean });
+      return this.#save({ ...await this.#need(id, base), name: clean });
     });
   }
 
-  describe(id: string, description: string, original?: string): Promise<Project> {
+  describe(id: string, description: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const project = await this.#need(id);
+      const project = await this.#need(id, base);
       if (description.length > 20_000) throw new DescriptionError('Shorten the description to 20,000 characters or fewer.');
-      if (original !== undefined && project.description !== original) {
-        throw new DescriptionError('The description changed. Copy your draft, then cancel and reopen the editor.');
-      }
+      if (project.description === description) return project;
       return this.#save({ ...project, description });
     });
   }
 
-  setSetup(id: string, setup: ProjectSetup): Promise<Project> {
+  setSetup(id: string, setup: ProjectSetup, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      return this.#save({ ...await this.#need(id), setup });
+      return this.#save({ ...await this.#need(id, base), setup });
     });
   }
 
   /** Deletes the project and every file and image it holds. */
-  remove(id: string): Promise<void> {
+  remove(id: string, base?: Project): Promise<void> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       const remaining = this.#projects.filter(project => project.id !== id);
       for (const file of [...p.files, ...p.images]) await removeUnusedBlob(this.#deps.records, file, remaining);
-      await this.#deps.records.delete('projects', id);
+      if (this.#deps.records.deleteProject) await this.#deps.records.deleteProject(p);
+      else await this.#deps.records.delete('projects', id);
       this.#projects = this.#projects.filter((x) => x.id !== id);
     });
   }
 
   /** Adds files and images, each checked against the limits first. Images are re-encoded. */
-  add(id: string, files: readonly File[]): Promise<AddResult> {
+  add(id: string, files: readonly File[], base?: Project): Promise<AddResult> {
     return this.#serial(async () => {
       const added: string[] = [];
       const refused: string[] = [];
       for (const file of files) {
-        const p = await this.#need(id);
+        const p = await this.#need(id, base);
+        base = undefined;
         const used = projectUsage(p);
         const kind = classify(file.name, file.type);
         // Keep empty text attachments (for example notes.txt) valid.
@@ -254,9 +284,9 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  updateFile(id: string, fileId: string, patch: { readonly role?: FileRole; readonly note?: string }): Promise<Project> {
+  updateFile(id: string, fileId: string, patch: { readonly role?: FileRole; readonly note?: string }, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       const file = p.files.find((f) => f.id === fileId);
       if (file === undefined) throw new Error('That file is no longer in the project.');
       const role = patch.role ?? file.role;
@@ -268,9 +298,9 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  removeFile(id: string, fileId: string): Promise<Project> {
+  removeFile(id: string, fileId: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       const next = { ...p, files: p.files.filter((f) => f.id !== fileId) };
       const file = p.files.find(file => file.id === fileId);
       if (file) await removeUnusedBlob(this.#deps.records, file, this.#projects.map(project => project.id === id ? next : project));
@@ -278,9 +308,9 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  removeImage(id: string, imageId: string): Promise<Project> {
+  removeImage(id: string, imageId: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       const images = p.images.filter((i) => i.id !== imageId);
       const next = { ...p, images, cover: p.cover === imageId ? (images[0]?.id ?? null) : p.cover };
       const image = p.images.find(image => image.id === imageId);
@@ -289,17 +319,17 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  setCover(id: string, imageId: string): Promise<Project> {
+  setCover(id: string, imageId: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       if (!p.images.some((i) => i.id === imageId)) throw new Error('That image is no longer in the project.');
       return this.#save({ ...p, cover: imageId });
     });
   }
 
-  addLink(id: string, title: string, url: string): Promise<Project> {
+  addLink(id: string, title: string, url: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       const safe = safeExternalLink(url.trim());
       if (safe === null) throw new Error('Links must be web addresses (https or http).');
       const link: ProjectLink = { id: this.#deps.newId(), title: cleanName(title).slice(0, 120) || safe.href, url: safe.href };
@@ -307,9 +337,9 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  removeLink(id: string, linkId: string): Promise<Project> {
+  removeLink(id: string, linkId: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       return this.#save({ ...p, links: p.links.filter((l) => l.id !== linkId) });
     });
   }
@@ -318,18 +348,18 @@ export class ProjectStore extends ProjectDraftStore {
    * Writes a job into its project (added, or replaced by id). The project record is the authority for its
    * jobs; a write the store refuses leaves the record as it was.
    */
-  saveJob(job: Job): Promise<Project> {
+  saveJob(job: Job, base?: Project): Promise<Project> {
     return this.#serial(async () => {
       if (job.projectId === null) throw new Error('A draft job has no project.');
-      const p = await this.#need(job.projectId);
+      const p = await this.#need(job.projectId, base);
       const jobs = p.jobs.some((j) => j.id === job.id) ? p.jobs.map((j) => (j.id === job.id ? job : j)) : [...p.jobs, job];
       return this.#save({ ...p, jobs });
     });
   }
 
-  removeJob(id: string, jobId: string): Promise<Project> {
+  removeJob(id: string, jobId: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
-      const p = await this.#need(id);
+      const p = await this.#need(id, base);
       return this.#save({ ...p, jobs: p.jobs.filter((j) => j.id !== jobId) });
     });
   }

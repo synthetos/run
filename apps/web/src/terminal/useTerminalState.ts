@@ -3,6 +3,7 @@ import { connected, type WorkspaceModel } from '../workspace/model.ts';
 import type { Completion } from './complete.ts';
 import { SYMBOL, typedResult, type TypedMoveNotice } from './format.ts';
 import { History } from './history.ts';
+import { storageReady } from '../memberScope.ts';
 import type { Ask } from './TerminalAsk.ts';
 import { machineKey, terminalContext, typedOutcome } from './terminalSession.ts';
 import { DEFAULT_FILTER, EMPTY_TRANSCRIPT, append, type Entry, type TranscriptFilter } from './transcript.ts';
@@ -20,7 +21,8 @@ export function useTerminalState(model: WorkspaceModel | null) {
   const isConnected = view !== null && connected(view);
   const ctx = terminalContext(isConnected ? snapshot : null);
   const key = machineKey(snapshot);
-  const history = useMemo(() => new History(key), [key]);
+  const loaded = storageReady.value;
+  const history = useMemo(() => new History(key, loaded ? {} : { storage: null }), [key, loaded]);
   const [transcript, setTranscript] = useState(EMPTY_TRANSCRIPT);
   const [filter, setFilter] = useState<TranscriptFilter>(DEFAULT_FILTER);
   const [text, setText] = useState('');

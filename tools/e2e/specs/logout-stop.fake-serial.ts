@@ -2,7 +2,7 @@ import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { machineWorker } from './machineWorker.ts';
-import { connect } from './wizardPage.ts';
+import { base, connect } from './wizardPage.ts';
 import { delayedLogout } from './logoutFixture.ts';
 
 for (const width of [1280, 390]) {
@@ -32,6 +32,8 @@ for (const width of [1280, 390]) {
       if (action === 'Stop job') await expect.poll(async () => (await writes(worker)).slice(from)).toContain('M5\n');
       await expect(gate).toBeVisible();
     }
+    // M5 starts the closing writes. Disconnect is refused until the board answers them all.
+    await expect.poll(() => base(worker)).toBe('IDLE_UNHOMED');
     await strip.locator('[data-action="disconnect"]').click();
     await expect(page.locator('.app')).toHaveAttribute('inert', '');
     await expect(gate.locator('[data-action="sign-in"]')).toBeVisible();

@@ -100,7 +100,7 @@ function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
   );
 }
 
-type HomeProps = { readonly model?: WorkspaceModel | null };
+type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: boolean };
 
 /** Simple (OD-13): Home all and Set machine zero here on one row, with their confirmations in place. */
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
@@ -109,9 +109,8 @@ function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
-    quickButtons(controls),
-    // C17: the reason Home is off, as text with the way to set it up, not only the button's hover tip.
-    enabled && hv.read && hv.configured.length === 0 ? h(HomingOffNote, null) : null,
+    quickButtons(controls, props.zeroOnly),
+    !props.zeroOnly && enabled && hv.read && hv.configured.length === 0 ? h(HomingOffNote, null) : null,
     enabled ? confirmFor(asking, hv, run, () => setAsking(null)) : null,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-home': 'note' }, note),
   );

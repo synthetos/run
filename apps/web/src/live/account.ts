@@ -10,6 +10,7 @@
  *   show the wrong words, never let a request through.
  */
 import { batch, signal } from '@preact/signals';
+import { checkingSubject } from '../memberScope.ts';
 import { fetchAccount, onMissingSession, postSignOut, type AccountRead, type SignOutResult } from '../cloud/account.ts';
 
 export interface AccountState {
@@ -40,14 +41,24 @@ export function stateFrom(read: AccountRead): AccountState {
 }
 
 let generation = 0;
+let acceptSubject: (next: string | null) => boolean = () => true;
 
-function publish(result: AccountRead): AccountState {
-  const next = stateFrom(result);
-  batch(() => {
-    accountIdentity.value = result.signedIn;
-    accountState.value = next;
+function publish(result: AccountRead, message: string | null = null): AccountState {
+  return batch(() => {
+    // An outage says nothing about who owns this page. Leave sync paused until a definite answer,
+    // without taking the draft, job pane or Resume away from the current operator.
+    if (result.failed) {
+      const status = accountState.peek().status;
+      if (status === 'checking' || status === 'unavailable') accountState.value = stateFrom(result);
+      return accountState.peek();
+    }
+    const accepted = acceptSubject(result.signedIn?.subject ?? null);
+    accountIdentity.value = accepted ? result.signedIn : null;
+    checkingSubject.value = false;
+    accountState.value = accepted ? { ...stateFrom(result), message }
+      : { status: 'signed-out', signIn: true, display: null, message };
+    return accountState.peek();
   });
-  return next;
 }
 
 onMissingSession(() => {
@@ -59,19 +70,31 @@ onMissingSession(() => {
   };
 });
 
-export async function refreshAccount(read: () => Promise<AccountRead> = () => fetchAccount()): Promise<AccountState> {
+export async function refreshAccount(read: () => Promise<AccountRead> = fetchAccount): Promise<AccountState> {
   const started = ++generation;
+  checkingSubject.value = true;
   const result = await read();
   return started === generation ? publish(result) : accountState.peek();
 }
 
 /** Installed once by the document-lifetime live entry, only on builds with session routes. */
-export function watchAccount(): void {
+export function watchAccount(boundary: typeof acceptSubject): Promise<void> {
+  // A focus refresh may supersede the first request. Wait for the binding, not that request.
+  const ready = new Promise<void>(resolve => {
+    acceptSubject = subject => {
+      const accepted = boundary(subject);
+      if (accepted) resolve();
+      return accepted;
+    };
+  });
   const refresh = (): void => { void refreshAccount().catch(() => undefined); };
   const resume = (): void => { if (document.visibilityState === 'visible') refresh(); };
   window.addEventListener('focus', resume);
+  window.addEventListener('online', resume);
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', resume);
   refresh();
+  return ready;
 }
 
 /** The Worker's return-path rule (workers/run/src/authLogin.ts `safeReturnPath`). */
@@ -97,10 +120,9 @@ export async function signOut(isLive: () => boolean, post: () => Promise<SignOut
     return false;
   }
   generation++;
-  accountIdentity.value = null;
   const message = result === 'local-only'
     ? 'Run cleared this browser’s session. We could not confirm that the session ended on the server. When Accounts is available, choose “Sign out everywhere” there.'
     : null;
-  accountState.value = { status: 'signed-out', display: null, signIn: accountState.value.signIn, message };
+  publish({ signedIn: null, signIn: accountState.peek().signIn, failed: false }, message);
   return result === true;
 }

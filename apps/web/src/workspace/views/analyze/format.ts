@@ -4,6 +4,7 @@ import { duration } from '../../jobUi.ts';
 export const whole = (v: number): string => Math.round(v).toLocaleString('en-US');
 
 export function mm(v: number): string {
+  if (v > 0 && v < 1) return v < 0.001 ? String(Number(v.toPrecision(3))) + ' mm' : shortMm(v);
   return v >= 10_000 ? `${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} m` : `${whole(v)} mm`;
 }
 
@@ -14,6 +15,7 @@ export function shortMm(v: number): string {
 }
 
 export function time(seconds: number): string {
+  if (seconds > 0 && seconds < 1) return String(Number(seconds.toPrecision(3))) + ' s';
   return duration(seconds);
 }
 

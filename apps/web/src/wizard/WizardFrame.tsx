@@ -14,6 +14,7 @@ import type { RailMark, StepId } from './wizardState.ts';
 export interface FrameProps {
   readonly stopsOnly?: boolean;
   readonly step: StepId;
+  readonly onVisit?: ((step: StepId) => void) | undefined;
   readonly marks: readonly RailMark[];
   readonly title: string;
   readonly lead: string;
@@ -45,7 +46,7 @@ export function WizardFrame(p: FrameProps): ComponentChild {
         // Not the shared `.dialog`: its `p` and field rules would reach the step content, and a hosted dialog's own
         // `.dialog` rules would be matched by the frame.
         { class: 'wizard-dialog', onKeyDown: p.stopsOnly ? undefined : cycleTab, ...(p.inertFrame === true ? { inert: true } : {}) },
-        h(WizardRail, { marks: p.marks, current: p.step }),
+        h(WizardRail, { marks: p.marks, current: p.step, onVisit: p.onVisit }),
         h(
           'section',
           { class: 'wizard-content' },

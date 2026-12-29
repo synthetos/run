@@ -55,6 +55,7 @@ function syncSummary(head: string): AccountSummary {
   if (view.status === 'refused') return { head, sync: 'offline', label: 'Upload failed', note: 'Check the project files and try again.' };
   if (view.status === 'retry') return { head, sync: 'paused', label: 'Waiting to retry', note: 'Run will try to sync again.' };
   if (view.status === 'saving') return { head, sync: 'paused', label: 'Saving changes', note: 'Keep this tab open until sync finishes.' };
+  if (descriptionDrafts.value.size) return { head, sync: 'paused', note: 'Not saved to your account yet' };
   if (view.mode === 'local' || !setupView.value.refreshed) return { head, sync: 'paused', label: 'Checking account sync', note: '' };
   if (view.browserOnly) return { head, sync: 'local', label: 'Some work is only in this browser', note: 'Review browser items before switching devices.' };
   return { head, sync: 'account', note: 'Saved to your account' };
@@ -143,3 +144,4 @@ export function AccountMenu(props: AccountMenuProps): ComponentChild {
     onReport: () => { setOpen(false); openReport({ origin: 'menu' }); },
   });
 }
+import { descriptionDrafts } from '../projects/descriptionDrafts.ts';

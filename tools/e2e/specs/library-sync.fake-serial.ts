@@ -10,7 +10,8 @@ const accountTool = { ...SEED_TOOLS[0]!.tool, id: 'mine.account', name: 'Account
 for (const theme of ['light', 'dark']) test(`account library shows account records only and saved state (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(({ tool, theme }) => {
-    if (localStorage.getItem('run.ws.tools.v2') === null) localStorage.setItem('run.ws.tools.v2', JSON.stringify({ v: 1, value: [{ tool, number: 8, store: null }] }));
+    localStorage.setItem('run.ws.tools.v2', JSON.stringify({ v: 1, value: [{ tool: { ...tool, name: 'Unowned end mill' }, number: 8, store: null }] }));
+    localStorage.setItem('member/usr_alice/run.ws.tools.v2', JSON.stringify({ v: 1, value: [{ tool, number: 8, store: null }] }));
     localStorage.setItem('run.theme', theme);
   }, { tool: localTool, theme });
   // An account with no machine would open the setup wizard over the page (spec §6.1); this account dismissed it.
@@ -39,9 +40,10 @@ for (const theme of ['light', 'dark']) test(`account library shows account recor
   await page.screenshot({ path: `${screens}/library-saved-${theme}.png` });
   await browserWork.click();
   const dialog = page.getByRole('dialog', { name: 'Work in this browser' });
+  await expect(dialog).not.toContainText('Unowned end mill');
   await expect(dialog).toContainText('Browser end mill');
   await dialog.getByRole('button', { name: 'Close' }).click();
   expect(writes).toBe(0);
   const local = await page.evaluate(() => localStorage.getItem('run.ws.tools.v2'));
-  expect(JSON.parse(local!).value[0].tool.name).toBe('Browser end mill');
+  expect(JSON.parse(local!).value[0].tool.name).toBe('Unowned end mill');
 });

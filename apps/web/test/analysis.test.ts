@@ -33,6 +33,12 @@ const preview = (text: string, mode: 'full' | 'lite' = 'full'): PreviewResult =>
 const JOB = '(01 Pocket)\nG21 G90 G17\nS12000 M3\nG0 X0 Y0 Z5\nG1 Z-1 F300\nG1 X100 F1200\nG2 X120 Y20 I0 J20\nG4 P2\nG0 Z5\nM5\nM30\n';
 const NO_SOURCES = { live: null, saved: null, profile: null };
 
+it('keeps a positive subsecond cut visible in both headline facts', () => {
+  const view = motionView(preview('G21 G90 G17\nM3 S12000\nG1 X0.4 F60\nM30\n').analysis, NO_SOURCES);
+  expect(chips(view)[0]?.text).toBe('0.4 mm cutting');
+  expect(headline(view)).toBe('At least 0.4 s');
+});
+
 describe('the report in the preview', () => {
   it('uses the interpreter’s event codes', () => {
     expect(TAPE_KIND).toEqual(EVENT);

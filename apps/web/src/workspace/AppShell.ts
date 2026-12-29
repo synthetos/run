@@ -19,6 +19,7 @@ import { DialogWrap } from './dialogs/DialogWrap.tsx';
  */
 import { BrandLockup } from '../brand/BrandLockup.tsx';
 import { SignInGate, pageGate } from '../gate/SignInGate.tsx';
+import { retired, storageReady } from '../memberScope.ts';
 import { useShellLock } from '../gate/useShellLock.ts';
 import { SetupWizard, wizardShowing } from '../wizard/SetupWizard.tsx';
 import { LibrarySyncNotice } from './cloud/SyncNotice.tsx';
@@ -102,7 +103,7 @@ export interface AppShellProps {
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   const resume = resumeAction(props.model);
-  const status = stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
+  const status = retired.value ? stripStatus(view, null) : stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
@@ -125,7 +126,11 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const notice = eventNotice(snapshot);
   const [seen, setSeen] = useState<string | null>(null);
   // "Don't show this again" for an informational notice, per kind, in this browser (owner, 2026-11-04).
-  const [hidden, setHidden] = useState<readonly string[]>(() => readStored('notice-hidden', (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')) ?? []);
+  const [hidden, setHidden] = useState<readonly string[]>([]);
+  const loaded = storageReady.value;
+  useLayoutEffect(() => {
+    if (loaded) setHidden(readStored('notice-hidden', (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')) ?? []);
+  }, [loaded]);
   const hide = (kind: string): void => {
     const next = [...new Set([...hidden, kind])];
     setHidden(next);
@@ -235,7 +240,7 @@ function useShortcutFocus(current: ViewId) {
 function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | null) {
   const setup = wizardShowing.value;
   const available = useMemo(() => computed(() => stop?.value.available === true), [stop]);
-  const gate = pageGate();
+  const gate = storageReady.value ? pageGate() : 'checking';
   const port = useMemo(() => computed(() => model !== null && portOpen(model.live.value)), [model]);
   const gatedStop = gate !== 'open' && (available.value || port.value);
   const stopsOnly = gatedStop || (setup && available.value);
@@ -284,9 +289,9 @@ export function AppShell(props: AppShellProps): ComponentChild {
     h(
     'div',
     { class: 'app', 'data-shell': 'workspace', 'data-level': uiLevel.value.value, ref: appRoot, ...lock },
-    h(TopBar, { locked: stopsOnly, model: props.model, label, onView }),
+    retired.value ? h('header', { class: 'topbar', inert: true }) : h(TopBar, { locked: stopsOnly, model: props.model, label, onView }),
     h(Strip, { ...props, stopsOnly, gatedStop }),
-    h(
+    retired.value ? h('div', { class: 'body', inert: true }) : h(
       'div',
       { class: 'body', inert: stopsOnly },
       h('nav', { class: 'rail', 'data-region': 'rail', 'aria-label': 'Workspace' }, VIEWS.map(rail)),
@@ -298,14 +303,14 @@ export function AppShell(props: AppShellProps): ComponentChild {
           { class: 'view-area', id: 'main', 'data-region': 'centre' },
           h(Banners, { ...props, view: current, onReview: () => { boardTab.value = 'settings'; onView('board'); } }),
           // After a connect: a newer signed release for this board (firmware/updateOffer.ts decides when).
-          h(FirmwareOffer, { model: props.model ?? null, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
+          h(FirmwareOffer, { model, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
           pane('job', jobPane(props, model, onView)),
           pane('library', h(OnFirstVisit, { active: current === 'library' }, h(LibraryView, { model, onView }))),
           pane('board', h(BoardView, { model })),
           pane('projects', h(OnFirstVisit, { active: current === 'projects' }, h(ProjectsView, { onView }))),
           pane('analyze', h(AnalysisPane, { active: current === 'analyze', model, onView, onReady: focusShortcut.focus })),
-          pane('settings', h(OnFirstVisit, { active: current === 'settings' }, h(PreferencesView, { backupActive: current === 'settings', build: props.build, model: props.model ?? null }))),
-          pane('safety', h(SafetyView, { model: props.model ?? null })),
+          pane('settings', h(OnFirstVisit, { active: current === 'settings' }, h(PreferencesView, { backupActive: current === 'settings', build: props.build, model }))),
+          pane('safety', h(SafetyView, { model })),
         ),
       ),
       h(LibrarySyncNotice, null),
@@ -319,7 +324,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
     ),
     ),
     h(SignInGate, { model, gatedStop }),
-    h(SetupWizard, { model, onView, stopsOnly }),
+    retired.value ? null : h(SetupWizard, { model, onView, stopsOnly }),
   );
 }
 

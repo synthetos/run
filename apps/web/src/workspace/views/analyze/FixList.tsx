@@ -53,7 +53,7 @@ function blocker(b: Finding, index: number, advanced: boolean) {
       class: 'analyze-fix', key: index, 'data-analyze': 'blocked', 'data-result-current': String(current),
     }, h('h3', null, label), h('p', null, b.message),
     advanced ? h('p', { class: 'fine' }, b.rule === 'mid-file-program-end' ? 'H35 · mid-file-program-end' : b.rule) : null,
-    h('button', { type: 'button', class: 'small', onClick: () => goToSourceLine(b.line) }, 'Show in G-code')),
+    h('button', { type: 'button', class: 'small', onClick: () => goToSourceLine(b.line, b) }, 'Show in G-code')),
   };
 }
 

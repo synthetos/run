@@ -17,6 +17,31 @@ async function open(page: import('@playwright/test').Page): Promise<void> {
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('zigzag.nc');
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test('paused scrub reaches comments, M codes and tool changes in ' + theme, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto('/');
+    await ready(page);
+    const code = 'G21 G90 G17\nT1 M6\nG1 X30 F600\nM5\nT2 M6\n(comment)\nG1 Y30 F300\nM30\n';
+    await page.locator('[data-region=job] [data-preview=file]').setInputFiles({ name: 'changes.nc', mimeType: 'text/plain', buffer: Buffer.from(code) });
+    const toggle = page.locator('[data-action=play-toggle]');
+    await toggle.click();
+    await toggle.click();
+    const slider = page.locator('#preview-scrub');
+    for (const line of ['4', '6', '7', '8', '5']) {
+      await slider.fill(line);
+      await expect(slider).toHaveValue(line);
+      await expect(slider).toHaveAttribute('aria-valuetext', 'highlighting up to file line ' + line);
+    }
+    const dir = process.env['RUN_VIEW_SHOTS'];
+    if (dir) await page.screenshot({ path: dir + '/seek-' + theme + '.png', animations: 'disabled' });
+    await slider.fill('7');
+    await toggle.click();
+    await expect(slider).toHaveValue('8');
+  });
+}
+
 test('Play runs the moves at programmed speeds with the notice; speeds, Pause, the scrubber and End preview work', async ({ page }) => {
   await open(page);
   const sheet = page.locator('[data-region="preview"]');

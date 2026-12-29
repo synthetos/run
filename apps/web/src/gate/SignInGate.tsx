@@ -11,6 +11,7 @@ import { RunWordmark } from '../brand/RunWordmark.tsx';
 import { signal } from '@preact/signals';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { liveNow } from '../workspace/liveNow.ts';
+import { storageReady } from '../memberScope.ts';
 import { accountState, signInHref, signOut } from '../live/account.ts';
 import { trackMachineStrip } from '../wizard/safetyBarOffset.ts';
 import { Icon } from '../workspace/icons.ts';
@@ -91,6 +92,7 @@ export function SignInGateView(p: { readonly kind: GateKind; readonly stops?: 'l
 
 /** This page's gate, from the account state and the location; a prerender has no `location` and is open. */
 export function pageGate(): GateKind {
+  if (!storageReady.value && accountState.value.status === 'unavailable') return 'unavailable';
   return gateState(accountState.value, typeof location === 'undefined' ? false : hostedOrigin(location.origin));
 }
 

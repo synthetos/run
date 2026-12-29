@@ -46,7 +46,9 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
   // The panel's height: the user's (remembered), else the Terminal's opening share of the Job view, else the stylesheet's.
   const dock = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const [userHeight, setUserHeight] = useState<number | null>(() => loadDockHeight());
+  const [userHeight, setUserHeight] = useState<number | null>(null);
+  const loaded = storageReady.value;
+  useLayoutEffect(() => { if (loaded) setUserHeight(loadDockHeight()); }, [loaded]);
   const [viewPx, setViewPx] = useState(0);
   const [cssPx, setCssPx] = useState(0);
   // On a laptop the 3D view and the panel share the column: the panel may take what the view has above its minimum.
@@ -111,3 +113,4 @@ export function Dock({ parts, model, stops = {} }: { readonly parts: PreviewPart
     ),
   );
 }
+import { storageReady } from '../../memberScope.ts';

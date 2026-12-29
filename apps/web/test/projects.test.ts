@@ -85,6 +85,8 @@ it('renames the stored project without losing another tab’s file or reviving a
   const { id } = await store.create('Original');
   await other.load();
   await store.add(id, [new File(['G0 X1'], 'fixture.nc')]);
+  await expect(other.rename(id, 'Clamps')).rejects.toThrow('changed');
+  await other.load();
   await other.rename(id, 'Clamps');
   await store.load();
   expect(store.find(id)).toMatchObject({ name: 'Clamps', files: [{ name: 'fixture.nc' }] });
@@ -213,6 +215,57 @@ describe('Project images and links', () => {
 });
 
 describe('Project metadata and concurrent updates', () => {
+  it('queues a rename, immediate upload and note from the same displayed revision', async () => {
+    const { store, other } = harness();
+    const { id } = await store.create('Original');
+    await store.add(id, [new File(['G0'], 'part.nc')]);
+    const base = store.find(id)!;
+    const file = base.files[0]!.id;
+    const [renamed, upload, noted] = await Promise.all([
+      store.rename(id, 'Plate', base),
+      store.add(id, [new File(['drawing'], 'fixture.svg')], base),
+      store.updateFile(id, file, { note: 'Roughing' }, base),
+    ]);
+    expect(renamed.files).toHaveLength(1);
+    expect(upload.added).toEqual(['fixture.svg']);
+    expect(noted).toMatchObject({ name: 'Plate', files: [{ note: 'Roughing' }, { name: 'fixture.svg' }] });
+    await other.load();
+    expect(other.find(id)).toEqual(noted);
+    await store.load();
+    await expect(store.describe(id, 'Local draft', base)).resolves.toMatchObject({ name: 'Plate' });
+    await other.load();
+    await other.rename(id, 'External');
+    await expect(store.rename(id, 'Late', base)).rejects.toThrow('changed');
+    await store.load();
+    await expect(store.rename(id, 'Late', base)).rejects.toThrow('changed');
+  });
+
+  it('rejects a stale file edit even after a refresh or a change to another field', async () => {
+    const { store, other } = harness();
+    const { id } = await store.create('Plate');
+    await store.add(id, [new File(['G0'], 'part.nc')]);
+    await other.load();
+    const base = other.find(id)!;
+    const file = base.files[0]!.id;
+    await store.describe(id, 'First');
+    await expect(other.updateFile(id, file, { note: 'Late' }, base)).rejects.toThrow('changed');
+    await other.load();
+    await expect(other.updateFile(id, file, { role: 'other' }, base)).rejects.toThrow('changed');
+    await expect(other.removeFile(id, file, base)).rejects.toThrow('changed');
+    await expect(other.remove(id, base)).rejects.toThrow('changed');
+    expect(other.find(id)?.files[0]?.note).toBe('');
+  });
+
+  it('does not advance a revision for untouched fields', async () => {
+    const { store } = harness();
+    const { id } = await store.create('Plate');
+    await store.add(id, [new File(['G0'], 'part.nc')]);
+    const base = store.find(id)!;
+    await store.updateFile(id, base.files[0]!.id, { note: '' });
+    await store.describe(id, '');
+    await store.setSetup(id, base.setup);
+    expect(store.find(id)).toBe(base);
+  });
   it('records the machine, stock, material and tools used, by id and version', async () => {
     const { store } = harness();
     const p = await store.create('Setup');

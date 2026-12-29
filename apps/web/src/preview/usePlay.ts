@@ -84,9 +84,12 @@ function useProgress(segments: SegmentList | null, timeline: Timeline | null, on
     setCompleted(done);
     onLinesRef.current?.(done);
   };
-  const showAt = (seconds: number, force: boolean): void => {
+  const boundary = useRef<number | undefined>(undefined);
+  const showAt = (seconds: number, force: boolean, seek?: number): void => {
     if (segments === null || timeline === null) return;
-    const p = pointAt(segments, timeline, seconds);
+    if (seek !== undefined) boundary.current = seek;
+    if (boundary.current !== undefined && seconds !== lineStartTime(segments, timeline, boundary.current)) boundary.current = undefined;
+    const p = pointAt(segments, timeline, seconds, boundary.current);
     tell(p?.pos ?? null);
     // The carve follows the tool part way along its line (owner, 2026-11-09: it lagged a line behind).
     tips.set(p === null ? null : p.completed > p.line ? { target: p.completed, tip: null } : { target: p.line, tip: { vertex: p.vertex, t: p.t } });
@@ -100,7 +103,7 @@ function useProgress(segments: SegmentList | null, timeline: Timeline | null, on
     },
   }), []);
 
-  return { showAt, tell, tips, lines, feed, completed };
+  return { showAt, tell, tips, lines, feed, completed, boundary };
 }
 
 function useFrames(playing: boolean, player: { current: Player | null }, showAt: (time: number, force: boolean) => void, setPlaying: (value: boolean) => void): void {
@@ -137,7 +140,7 @@ export function usePlay(input: PlayInput): PlayView {
   const { segments, allowed, onLines, now = () => performance.now() } = input;
   const timeline = usePlayTimeline(input);
   const player = useRef<Player | null>(null);
-  const { showAt, tell, tips, lines, feed, completed } = useProgress(segments, timeline, onLines, now);
+  const { showAt, tell, tips, lines, feed, completed, boundary } = useProgress(segments, timeline, onLines, now);
   const [active, setActive] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeedState] = useState<PlaySpeed>(1);
@@ -153,6 +156,7 @@ export function usePlay(input: PlayInput): PlayView {
   function stop(): void {
     player.current?.pause();
     player.current = null;
+    boundary.current = undefined;
     setActive(false);
     setPlaying(false);
     tell(null);
@@ -171,6 +175,12 @@ export function usePlay(input: PlayInput): PlayView {
       if (!available || reducedMotion) return;
       const p = ensure();
       if (p === null) return;
+      // A seek to the final move may still have trailing commands at this timestamp.
+      if (p.ended && segments !== null && boundary.current !== undefined && boundary.current < segments.lineToVertex.length - 1) {
+        boundary.current = undefined;
+        showAt(p.time(), true);
+        return;
+      }
       p.setSpeed(speed);
       p.play();
       setActive(true);
@@ -190,7 +200,7 @@ export function usePlay(input: PlayInput): PlayView {
       const p = player.current;
       if (p === null || segments === null || timeline === null) return;
       p.seek(lineStartTime(segments, timeline, line));
-      showAt(p.time(), true);
+      showAt(p.time(), true, line);
     },
     stop,
     step() {

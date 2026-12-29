@@ -4,6 +4,7 @@ import { h, type ComponentChild } from 'preact';
 import { accountIdentity, accountState } from '../../live/account.ts';
 import { DialogWrap } from '../dialogs/DialogWrap.tsx';
 import { librarySyncView } from './librarySync.ts';
+import { descriptionDrafts } from '../../projects/descriptionDrafts.ts';
 
 export function pendingStatus(): string | null {
   const view = librarySyncView.value;
@@ -16,7 +17,8 @@ export function pendingStatus(): string | null {
 }
 
 export function PendingNames(): ComponentChild {
-  const names = librarySyncView.value.pendingProjects;
+  const names = [...librarySyncView.value.pendingProjects ?? []];
+  for (const draft of descriptionDrafts.value.values()) names.push(draft.base.name);
   if (!names?.length) return null;
   return h('div', { class: 'menu-foot' }, 'Not saved to your account yet',
     h('ul', { class: 'pending-projects' }, names.map((name, i) => h('li', { key: i }, h('bdi', null, name)))));
@@ -27,7 +29,7 @@ const cancel = () => { request.value = null; };
 const focusCancel = (button: HTMLButtonElement | null) => button?.focus();
 
 export function requestSignOut(proceed: () => void): void {
-  if (!librarySyncView.peek().pendingProjects?.length) return proceed();
+  if (!librarySyncView.peek().pendingProjects?.length && !descriptionDrafts.peek().size) return proceed();
   request.value = { subject: accountIdentity.peek()?.subject, proceed };
 }
 
@@ -39,7 +41,7 @@ export function PendingSignOut(): ComponentChild {
     h('section', { class: 'dialog', role: 'alertdialog', onKeyDown: cycleTab, 'aria-modal': 'true', 'aria-labelledby': 'pending-title' },
       h('h2', { id: 'pending-title' }, 'Sign out of Run?'),
       h(PendingNames, null),
-      h('p', { role: 'status' }, status === null ? 'No projects are waiting to sync.' :
+      status === null && descriptionDrafts.value.size ? null : h('p', { role: 'status' }, status === null ? 'No projects are waiting to sync.' :
         'Signing out pauses uploads. Sign back in here with the same account to retry. Download a backup before switching browsers.'),
       h('div', { class: 'view-actions' },
         h('button', { type: 'button', ref: focusCancel, 'data-action': 'cancel-sign-out', onClick: cancel }, 'Cancel'),

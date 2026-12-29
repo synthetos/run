@@ -1,4 +1,5 @@
 /** Project file controls, image previews and storage usage. */
+import { usePendingEdit } from './pendingEdit.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { executionLock, openProjectFile } from '../workspace/fileBridge.ts';
@@ -6,7 +7,7 @@ import { Icon } from '../workspace/icons.ts';
 import { updateActiveJob, withSetup } from '../workspace/jobModel.ts';
 import { uiLevel } from '../workspace/jobWorkflow.ts';
 import { fileMetaText } from './fileMeta.ts';
-import { withProjects as act, projectStore, projectScope } from './browserStore.ts';
+import { reportProjectError, withProjects as act, projectStore, projectScope } from './browserStore.ts';
 import { formatBytes, isGcodeFile, LIMITS, ROLE_LABEL, type FileRole } from './limits.ts';
 import { type Project, type ProjectFile } from './store.ts';
 import { JOB_ROLE_LABEL, rolesFor, type JobRole } from './useInJob.ts';
@@ -61,7 +62,7 @@ export function Dropzone({ project, onResult }: { readonly project: Project; rea
   const add = (files: readonly File[], picker?: HTMLInputElement): void => {
     if (files.length === 0) return;
     setBusy(true);
-    void act((s) => s.add(project.id, files))
+    void act((s) => s.add(project.id, files, project))
       .then((r) => onResult(r.added, r.refused), (e: unknown) => onResult([], [e instanceof Error ? e.message : String(e)]))
       .finally(() => {
         setBusy(false);
@@ -168,7 +169,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
             )
           : null,
       ),
-      h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove ${file.name}`, 'data-action': 'project-remove-file', onClick: () => void act((s) => s.removeFile(project.id, file.id)) }, Icon('trash', 15)),
+      h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove ${file.name}`, 'data-action': 'project-remove-file', onClick: () => void act((s) => s.removeFile(project.id, file.id, project)).catch(reportProjectError) }, Icon('trash', 15)),
     ),
     h(
       'div',
@@ -181,7 +182,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
           'data-project': 'file-role',
           onChange: (e: Event) => {
             const role = (e.currentTarget as HTMLSelectElement).value as FileRole;
-            void act((s) => s.updateFile(project.id, file.id, { role })).catch((x: unknown) => setError(x instanceof Error ? x.message : String(x)));
+            void act((s) => s.updateFile(project.id, file.id, { role }, project)).catch((x: unknown) => setError(x instanceof Error ? x.message : String(x)));
           },
         },
         (Object.keys(ROLE_LABEL) as FileRole[]).map((r) => h('option', { key: r, value: r }, ROLE_LABEL[r])),
@@ -201,7 +202,7 @@ export function ImageTile({ project, image }: { readonly project: Project; reado
     h(
       'div',
       { class: 'tile-actions' },
-      h('button', { type: 'button', class: 'small', disabled: cover, 'data-action': 'project-set-cover', onClick: () => void act((s) => s.setCover(project.id, image.id)) }, cover ? 'Cover' : 'Make cover'),
+      h('button', { type: 'button', class: 'small', disabled: cover, 'data-action': 'project-set-cover', onClick: () => void act((s) => s.setCover(project.id, image.id, project)).catch(reportProjectError) }, cover ? 'Cover' : 'Make cover'),
       h(
         'button',
         {
@@ -210,7 +211,7 @@ export function ImageTile({ project, image }: { readonly project: Project; reado
           'aria-label': `Remove ${image.name}`,
           'data-action': 'project-remove-image',
           onClick: () =>
-            void act((s) => s.removeImage(project.id, image.id)),
+            void act((s) => s.removeImage(project.id, image.id, project)).catch(reportProjectError),
         },
         Icon('trash', 13),
       ),
@@ -220,18 +221,34 @@ export function ImageTile({ project, image }: { readonly project: Project; reado
 
 
 function FileNote({ project, file }: { project: Project; file: ProjectFile }): ComponentChild {
-  const [note, setNote] = useState(file.note);
-  return h('input', {
+  const [draft, setDraft] = useState<{ base: Project; original: string; note: string } | null>(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  usePendingEdit(draft !== null);
+  return h('div', null, h('input', {
         class: 'note-input',
         type: 'text',
-        value: note,
+        value: draft?.note ?? file.note, disabled: saving,
         maxLength: 500,
         placeholder: 'Add a note or version number',
         'aria-label': `Note for ${file.name}`,
         'data-project': 'file-note',
-        onInput: (e: Event) => setNote((e.currentTarget as HTMLInputElement).value),
-        onBlur: () => {
-          if (note !== file.note) void act((s) => s.updateFile(project.id, file.id, { note }));
+        onInput: (e: Event) => {
+          const note = (e.currentTarget as HTMLInputElement).value;
+          const original = draft?.original ?? file.note;
+          setDraft(note === original ? null : { base: draft?.base ?? project, original, note });
+          if (note === original) setError('');
         },
-      });
+        onKeyDown: (e: KeyboardEvent) => {
+          if (e.key === 'Escape') { setDraft(null); setError(''); }
+        },
+        onBlur: () => {
+          if (!draft || saving) return;
+          setSaving(true);
+          void act(s => s.updateFile(project.id, file.id, { note: draft.note }, draft.base)).then(
+            () => { setDraft(null); setError(''); },
+            (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+          ).finally(() => setSaving(false));
+        },
+      }), error ? h('small', { role: 'alert', class: 'tone-warn' }, error) : null);
 }

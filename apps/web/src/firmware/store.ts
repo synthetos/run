@@ -103,6 +103,8 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 
 /** Opens (creating on first use) the IndexedDB repository. */
 export async function openRepository(factory: IDBFactory): Promise<BackupRepository> {
+  // Physical board recovery is device-wide. /update/ and the workspace must see the same
+  // settings and firmware images, including backups made before accounts existed.
   const open = factory.open(BACKUPS_DB, 1);
   open.onupgradeneeded = () => {
     const db = open.result;
