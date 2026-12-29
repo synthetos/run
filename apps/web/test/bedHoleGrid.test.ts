@@ -51,8 +51,8 @@ describe('display-only bed hole grid', () => {
     expect(html).toContain('Not measured');
     expect(html).toContain('Display only');
     expect(html).toContain('importing a drawing replaces this grid');
-    expect(html).toContain('value="12"');
-    expect(html).toContain('value="13"');
+    expect(html.match(/value="11"/g)).toHaveLength(2);
+    expect(html).not.toContain("holes fall outside");
     expect(html).toContain('approximate, for placing stock and clamps');
   });
 });
