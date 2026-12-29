@@ -44,22 +44,22 @@ function controls() {
 const at = (machineClass: string, extra: Record<string, unknown> = {}): SessionSnapshot =>
   ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, ...extra }) as unknown as SessionSnapshot;
 
-describe('StopControls', () => {
-  it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop delivery on %s', async when => {
-    const { c, settle, stopOwn } = controls();
-    c.setLive(true);
-    c.setSnapshot(at('idle', { epoch: 1 }));
-    const next = when.startsWith('lost') || when === 'loss' ? at('running', { overlays: ['LOST'], epoch: 1 }) : at('running', { job: { phase: 'checking', startedAt: 1 }, epoch: 1 });
-    if (when === 'lost before') c.setSnapshot(next);
-    c.stopJob();
-    expect(stopOwn).toHaveBeenCalledOnce();
-    if (when === 'restart before') c.setSnapshot(next);
-    settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
-    await flush();
-    if (!when.endsWith('before')) c.setSnapshot(next);
-    expect(c.view.value.outcome).toBeNull();
-  });
+it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop delivery on %s', async when => {
+  const { c, settle, stopOwn } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('idle', { epoch: 1 }));
+  const next = when.startsWith('lost') || when === 'loss' ? at('running', { overlays: ['LOST'], epoch: 1 }) : at('running', { job: { phase: 'checking', startedAt: 1 }, epoch: 1 });
+  if (when === 'lost before') c.setSnapshot(next);
+  c.stopJob();
+  expect(stopOwn).toHaveBeenCalledOnce();
+  if (when === 'restart before') c.setSnapshot(next);
+  settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
+  await flush();
+  if (!when.endsWith('before')) c.setSnapshot(next);
+  expect(c.view.value.outcome).toBeNull();
+});
 
+describe('StopControls', () => {
   it.each(['before', 'after', 'replace'])('retires Pause on loss or replacement (%s) without gating dispatch', async (when) => {
     const { c, sent, own, settle } = controls();
     c.setLive(true);
@@ -331,3 +331,19 @@ describe('Machine strip stop buttons and observer panel', () => {
 });
 
 // ---------------------------------------------------------------- storage
+
+it('does not describe Pause as idle while a job runs or carry the receipt through hold and resume', async () => {
+  const { c, settle } = controls();
+  c.setLive(true);
+  const active = at('idle', { base: 'RUNNING', job: { phase: 'running', startedAt: 1 } });
+  c.setSnapshot(active);
+  c.pause();
+  expect(c.view.value.band).toBe('pausing');
+  settle({ kind: 'delivered', action: 'pause', machines: [] });
+  await flush();
+  expect(c.view.value.outcome?.idle).not.toBe(true);
+  c.setSnapshot(at('held', { base: 'HELD', job: { phase: 'paused', startedAt: 1 } }));
+  expect(c.view.value.outcome).toBeNull();
+  c.setSnapshot(active);
+  expect(c.view.value.outcome).toBeNull();
+});

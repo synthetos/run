@@ -17,6 +17,7 @@
  * Both happen synchronously in the event handler (T-S18, T-S19); nothing
  * is awaited first.
  */
+import { ACTIVE_JOB_PHASES } from '../workspace/jobUi.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { StopAction } from '../machine-worker/stopChannel.ts';
@@ -53,6 +54,7 @@ export function mayBeMoving(snapshot: SessionSnapshot | null): boolean {
 /** True when the last report says the machine is at rest (idle or ended) with nothing queued from elsewhere. */
 export function atRest(snapshot: SessionSnapshot | null): boolean {
   if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || mayBeMoving(snapshot)) return false;
+  if (snapshot.job && ACTIVE_JOB_PHASES.has(snapshot.job.phase)) return false;
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
@@ -76,6 +78,10 @@ export interface StopControlsDeps {
   readonly timers: Timers;
 }
 
+function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | null): boolean {
+  return next?.base === 'HELD' || previous?.base === 'HELD' || next?.job?.phase === 'resuming';
+}
+
 export class StopControls {
   readonly view: Signal<StopBarView> = signal(IDLE_VIEW);
   readonly role: Signal<TabRole> = signal(NO_ROLE);
@@ -89,6 +95,7 @@ export class StopControls {
   #clearOutcome: unknown = null;
   #requests = 0;
   #connection = 0;
+  #pauseGeneration = 0;
   /** The machine was at rest when the latest Pause was pressed (the message then says nothing changed). */
   #idleAtPress = false;
   /**
@@ -155,6 +162,7 @@ export class StopControls {
     if (action !== 'pause') this.#idleAtPress = false;
     const n = ++this.#requests;
     const connection = this.#connection;
+    const generation = this.#pauseGeneration;
     const lost = this.#controls && this.#disconnected();
     const sent = this.#deps.broadcast(action);
     this.#draw();
@@ -165,6 +173,7 @@ export class StopControls {
       // A lost link already has its own warning. Never hide a missing acknowledgement or another board's failure.
       if (this.#disconnected() && outcome.machines.length === 1 && outcome.machines[0]?.declined &&
           this.role.value.own.includes(outcome.machines[0].machine)) return;
+      if (action === 'pause' && outcome.kind === 'delivered' && generation !== this.#pauseGeneration) return;
       this.#show(outcome);
     });
   }
@@ -190,13 +199,22 @@ export class StopControls {
     if (this.#outcome?.kind === 'delivered') this.#outcome = null;
   }
 
-  setSnapshot(snapshot: SessionSnapshot | null): void {
-    if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch)) this.#retirePause();
+  #updateReceipts(snapshot: SessionSnapshot | null): void {
     const job = snapshot?.job;
     if (job && job.startedAt !== null && job.startedAt !== this.#snapshot?.job?.startedAt) {
       this.#connection++;
       if (this.#outcome?.kind === 'delivered') this.#outcome = null;
     }
+    if (crossesHold(this.#snapshot, snapshot)) {
+      this.#pauseGeneration++;
+      this.#idleAtPress = false;
+      if (this.#outcome?.action === 'pause' && this.#outcome.kind === 'delivered') this.#outcome = null;
+    }
+  }
+
+  setSnapshot(snapshot: SessionSnapshot | null): void {
+    if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch)) this.#retirePause();
+    this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held()) this.#setPausePhase('none');
