@@ -230,6 +230,9 @@ it('pins the state × flag × tick matrix', async () => {
       const html = renderToString(h('div', null, node));
       for (const effect of hooks.effects) effect();
       await Promise.resolve();
+      const unloads = hooks.events.filter(event => (event as { op?: string })?.op === 'unload');
+      const stale = flag === 'no-file' && (base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED');
+      expect(unloads).toEqual(stale ? [{ op: 'unload' }] : []);
       const line = JSON.stringify([base, flag, ticked, html, hooks.notes, hooks.events]);
       digest.update(line);
     }
@@ -249,8 +252,8 @@ it('pins the state × flag × tick matrix', async () => {
       "HOLD_REQUESTED": "a63366111970cf38a192650dbf62a5f660eea78b35d0e70b83fe3440b574e9ad",
       "HOMING": "cfc2052d8a834ea556cacb3fdb06e7a75e44b8430f6f1528af27b5a4bd190c03",
       "IDENTIFYING": "2263799b37bad967ccc4833966d8595ece1c0d90a5439723a037f44155e6ece0",
-      "IDLE_HOMED": "2f141dbbd7b0c0d6996dee62940b1d10bd76a0ebdc5f9ed300546e1e844cec91",
-      "IDLE_UNHOMED": "2d23df784de750c1ad2d3faffde0ee55c78b20611df671d1a2d87364d833bd2c",
+      "IDLE_HOMED": "8f5897269dd20bb7a6aba9bac9e425532a6b032e7b7a984a8fa9af60faa9eecd",
+      "IDLE_UNHOMED": "9cece2d788d83b48eb943140c023c8b046708763fbf8d9943848cc7b7338043c",
       "INTERLOCK": "957d08e3019c5f8006c6bc22e4916030f3dcb4972972e18e7f2837db52b61f63",
       "JOB_LOADED": "254c0ddd33a46a78186b2069e89c59898143394941a000ef5593297ac74d5ce5",
       "JOGGING": "a48d66d19b2b7c158039195dc8308ce66d1160a41fd7f068b7e4336ab95ac29b",

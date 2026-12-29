@@ -65,8 +65,10 @@ function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const startLock = useRef<JobSnapshot | null>(null);
   const setStarting = (value: boolean): void => {
     startLock.current = value ? ui.job : null;
+    if (model) model.jobStarting.value = value;
     showStarting(value);
   };
+  useLayoutEffect(() => () => { if (model) model.jobStarting.value = false; }, [model]);
   const job = ui.job;
   const s = ui.snapshot;
   const idle = s !== null && (s.base === 'IDLE_HOMED' || s.base === 'IDLE_UNHOMED');
@@ -80,7 +82,23 @@ function jobEnded({ job, s }: Session): boolean {
   return job?.phase === 'done' || job?.phase === 'stopped' || job?.phase === 'failed' || s?.overlays.includes('LOST') === true;
 }
 
+// Closing a file is local even when the session cannot unload it. Retry a stale
+// check only on a transition back to an eligible state, never on every snapshot.
+function idleForUnload({ ui, idle, s, starting }: Session) {
+  return idle && ui.enabled && !starting && s !== null && !s.overlays.length && !s.motion && !s.rxm.busy;
+}
+
+function useIdleUnload(session: Session) {
+  const { send, state, job, s } = session;
+  const eligible = idleForUnload(session) && state.fileName === null && state.status !== 'loading' &&
+    (job?.phase === 'ready' || job?.phase === 'blocked');
+  useEffect(() => {
+    if (eligible) void send?.({ op: 'unload' }).catch(() => null);
+  }, [eligible, s?.epoch, job?.hash, job?.phase]);
+}
+
 function useSessionEffects(session: Session, fingerprint: string) {
+  useIdleUnload(session);
   const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
   useEffect(() => {

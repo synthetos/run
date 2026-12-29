@@ -27,7 +27,7 @@ type Note = Dispatch<StateUpdater<string | null>>;
 export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly step: JobStep }): ComponentChild {
   const { state, actions } = parts;
   const loading = state.status === 'loading';
-  const locked = jobUi(model?.live.value ?? null).active;
+  const locked = jobUi(model?.live.value ?? null).active || model?.jobStarting.value === true;
   const disabled = !state.ready || loading || locked;
   const result = state.status === 'ready' ? state.result : null;
   const [note, setNote] = useState<string | null>(null);
@@ -102,7 +102,7 @@ async function unloadCheck(model: WorkspaceModel | null): Promise<string | null>
 function closeButton({ actions, locked, setNote, model }: { readonly model: WorkspaceModel | null; readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }, preview: PreviewResult | null): ComponentChild {
   return h('button', {
     type: 'button', class: 'small', 'data-action': 'job-close', disabled: locked || actions.onCancel === undefined, onClick: () => {
-      if (preview && closingPreviews.has(preview)) return;
+      if (model?.jobStarting.value || (preview && closingPreviews.has(preview))) return;
       if (preview) closingPreviews.add(preview);
       let closed = false;
       try {
