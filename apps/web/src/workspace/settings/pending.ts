@@ -13,6 +13,7 @@
  */
 import { isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
+import { unknownApplies } from '../homing.ts';
 import { draftStore } from '../boardFacts.ts';
 import { unconfirmedMotion } from '../../report/notice.ts';
 
@@ -44,6 +45,7 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
   const m = view?.message ?? null;
   if (view === null || m === null || !connected(view)) return 'Connect a board to change its settings.';
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
+  if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Position not verified. Job → Check…';
   const refusal = boardRefusal(m.snapshot);
   if (refusal !== null) return refusal;
   if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
