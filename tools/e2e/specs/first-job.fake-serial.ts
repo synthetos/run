@@ -50,3 +50,19 @@ test('no limit switches keeps homing setup out of the matching Job controls', as
   await expect(page.locator('[data-region=home-quick]')).toBeAttached();
   await expect(page.locator('[data-action=homing-setup]')).toHaveCount(0);
 });
+
+test('Done opens Place and the demo keeps its declared zero through Check and Run', async ({ page }) => {
+  await demo(page);
+  await expect(page.locator('[data-job-step=place]')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('[data-place=file-zero]')).toContainText('front-left corner of the stock top');
+  await page.locator('[data-job-step=check]').click();
+  await expect(page.locator('[data-job-panel=check]')).toContainText('front-left corner of the stock top');
+  await page.locator('[data-job-step=run]').click();
+  await page.locator('[data-job=confirm-start-box]').check();
+  await page.locator('[data-action=start-job]').click();
+  await expect(page.locator('[data-action=travel-zero]')).toBeVisible();
+  await expect(page.locator('[data-safety=C41]').first()).not.toContainText("Your work zero isn't where you planned it.");
+  await page.locator('[data-action=travel-start]').click();
+  await page.locator('[data-safety=C30] summary').click();
+  await expect(page.locator('[data-full=C31]')).toContainText('front-left corner of the top of the stock');
+});

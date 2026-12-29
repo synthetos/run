@@ -12,6 +12,7 @@ import { pageGate } from '../gate/SignInGate.tsx';
 import { setupView } from '../workspace/cloud/setupSync.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import type { MachineCoolant, MachineProfile } from '@synthetos/library';
+import { jobStep } from '../workspace/jobWorkflow.ts';
 import { activeJob } from '../workspace/jobModel.ts';
 import { currentFile } from '../workspace/fileBridge.ts';
 import { projectsState } from '../projects/store.ts';
@@ -63,6 +64,7 @@ interface StepView {
 /** Complete setup before opening either Job or a topic destination. */
 function finishWizard(ctx: WizardContext, destination = 'job'): void {
   finishStep(7, { dismissed: true });
+  if (destination === 'job') jobStep.value = 'place';
   ctx.onView(destination);
 }
 
