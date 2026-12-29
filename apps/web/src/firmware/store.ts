@@ -103,7 +103,7 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 
 /** Opens (creating on first use) the IndexedDB repository. */
 export async function openRepository(factory: IDBFactory): Promise<BackupRepository> {
-  const open = factory.open(BACKUPS_DB, 1);
+  const open = factory.open(memberKey(BACKUPS_DB), 1);
   open.onupgradeneeded = () => {
     const db = open.result;
     if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'id' });
@@ -231,3 +231,4 @@ export async function activeTrust(store: DeviceSafetyStore): Promise<TrustRecord
   }
   return out;
 }
+import { memberKey } from '../memberScope.ts';

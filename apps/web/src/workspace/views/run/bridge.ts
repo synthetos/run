@@ -1,5 +1,6 @@
 import { type ComponentChild } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { storageReady } from '../../../memberScope.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../../fileBridge.ts';
 
@@ -23,9 +24,10 @@ export function RunBridge({ parts }: { readonly parts: PreviewParts }): Componen
     pendingOpen.value = null;
     onFile(pending.file);
   }, [pending, state.ready, onFile]);
+  const loaded = storageReady.value;
   useEffect(() => {
-    if (!state.ready || onFile === undefined) return;
+    if (!loaded || !state.ready || onFile === undefined) return;
     void reopenActiveJob();
-  }, [state.ready, onFile === undefined]);
+  }, [loaded, state.ready, onFile === undefined]);
   return null;
 }

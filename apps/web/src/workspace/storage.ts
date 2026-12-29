@@ -10,6 +10,7 @@
  * (live/deviceSafety.ts).
  */
 import { signal, type Signal } from '@preact/signals';
+import { memberKey, recordNamespace } from '../memberScope.ts';
 
 export const STORAGE_PREFIX = 'run.ws.';
 export const STORAGE_VERSION = 1;
@@ -21,7 +22,12 @@ export interface StorageLike {
 
 function browserStorage(): StorageLike | null {
   try {
-    return globalThis.localStorage ?? null;
+    const disk = globalThis.localStorage;
+    if (!disk) return null;
+    return {
+      getItem: key => disk.getItem(memberKey(key)),
+      setItem: (key, value) => disk.setItem(memberKey(key), value),
+    };
   } catch {
     return null;
   }
@@ -73,6 +79,7 @@ const loaders: (() => void)[] = [];
 export interface StoredBinding {
   readonly name: string;
   local(): unknown;
+  browserOriginal?(): unknown;
   keepLocal(value: unknown): boolean;
   show(value: unknown): void;
   connect(save: (next: unknown, previous: unknown) => boolean): void;
@@ -92,6 +99,11 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
   let accountValue = seed;
   bindings.set(name, {
     name, local: () => local,
+    browserOriginal() {
+      // Explicit browser-work list only. Never seed the member's Library from unowned records.
+      if (memberKey('') === '' || name === 'machines') return local;
+      try { return readStored(name, valid, globalThis.localStorage) ?? local; } catch { return local; }
+    },
     keepLocal(next) { if (!valid(next)) return false; local = next; localSaved = writeStored(name, next, storage()); return localSaved; },
     show(next) { if (valid(next)) { accountValue = next; value.value = next; } },
     connect(save) { cloudSave = save; },
@@ -192,6 +204,7 @@ function idb<T>(req: IDBRequest<T>): Promise<T> {
 
 /** Opens (creating on first use) the IndexedDB record store. */
 export async function openRecordStore(factory: IDBFactory): Promise<RecordStore> {
+  const scope = recordNamespace();
   const open = factory.open(RECORD_DB, RECORD_DB_VERSION);
   open.onupgradeneeded = () => {
     for (const s of RECORD_STORES) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s);
@@ -200,14 +213,14 @@ export async function openRecordStore(factory: IDBFactory): Promise<RecordStore>
   const tx = (s: RecordStoreName, mode: IDBTransactionMode): IDBObjectStore => db.transaction(s, mode).objectStore(s);
   return {
     persistent: true,
-    get: (s, key) => idb(tx(s, 'readonly').get(key)) as Promise<unknown>,
+    get: (s, key) => idb(tx(s, 'readonly').get(scope.key(key))) as Promise<unknown>,
     put: async (s, key, value) => {
-      await idb(tx(s, 'readwrite').put(value, key));
+      await idb(tx(s, 'readwrite').put(value, scope.key(key)));
     },
     delete: async (s, key) => {
-      await idb(tx(s, 'readwrite').delete(key));
+      await idb(tx(s, 'readwrite').delete(scope.key(key)));
     },
-    keys: async (s) => (await idb(tx(s, 'readonly').getAllKeys())).filter((k): k is string => typeof k === 'string').sort(),
+    keys: async (s) => (await idb(tx(s, 'readonly').getAllKeys())).flatMap(scope.visible).sort(),
   };
 }
 

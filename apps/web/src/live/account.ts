@@ -66,12 +66,12 @@ export async function refreshAccount(read: () => Promise<AccountRead> = () => fe
 }
 
 /** Installed once by the document-lifetime live entry, only on builds with session routes. */
-export function watchAccount(): void {
+export function watchAccount(): Promise<AccountState> {
   const refresh = (): void => { void refreshAccount().catch(() => undefined); };
   const resume = (): void => { if (document.visibilityState === 'visible') refresh(); };
   window.addEventListener('focus', resume);
   document.addEventListener('visibilitychange', resume);
-  refresh();
+  return refreshAccount();
 }
 
 /** The Worker's return-path rule (workers/run/src/authLogin.ts `safeReturnPath`). */

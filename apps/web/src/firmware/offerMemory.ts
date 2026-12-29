@@ -21,7 +21,7 @@ type Dismissed = Readonly<Record<string, readonly string[]>>;
 function read(storage: StorageLike | null): Dismissed {
   if (storage === null) return {};
   try {
-    const raw = storage.getItem(OFFER_KEY);
+    const raw = storage.getItem(memberKey(OFFER_KEY));
     const parsed: unknown = raw === null ? {} : JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     const out: Record<string, readonly string[]> = {};
@@ -43,9 +43,10 @@ export function dismissOffer(boardId: string, version: string, storage: StorageL
   const now = read(storage);
   const next = { ...now, [boardId]: [...new Set([...(now[boardId] ?? []), version])] };
   try {
-    storage.setItem(OFFER_KEY, JSON.stringify(next));
+    storage.setItem(memberKey(OFFER_KEY), JSON.stringify(next));
     return true;
   } catch {
     return false;
   }
 }
+import { memberKey } from '../memberScope.ts';
