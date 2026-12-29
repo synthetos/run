@@ -45,7 +45,7 @@ function ImageDetails({ r, installed }: RowProps): ComponentChild {
   return h('p', { class: 'installed' }, `${r.file} · sha256 ${shortSha(r.sha256)} · ${Math.round(r.size / 1024)} KB · ${source}${installed ? ' · installed' : ''}`);
 }
 function RowActions({ r, blocked, running, fetching, enabled, installed, older, pick, pickLocal }: RowProps): ComponentChild {
-  if (blocked !== null && !running) return h('div', { class: 'row-actions fine' }, blocked);
+  if (blocked !== null && !running) return null;
   const disabled = running || fetching || r.unavailable !== undefined;
   const label = installed ? 'Flash again' : older ? `Install older version ${fbText(r.fb)} (downgrade)` : `Update to ${fbText(r.fb)}`;
   return h('div', { class: 'row-actions' },
@@ -97,7 +97,10 @@ function Rows(props: Props & { readonly releases: readonly FirmwareRelease[] }):
   const rows = h('div', { key: 'rows', class: 'releases-page', ref: box },
     h('ul', { class: `releases${props.advanced ? ' adv' : ''}` }, shown.items.map((r) => h(ReleaseRow, { ...props, r, key: r.file }))));
   const pager = h(Pager, { key: 'pager', name: 'releases', page: shown.page, pages: shown.pages, onPage: setPage });
-  return stacked ? [pager, rows] : [rows, pager];
+  const reason = props.blocked !== null && !props.running
+    ? h('p', { key: 'blocked', class: 'fine pad', 'data-releases': 'blocked' }, props.blocked)
+    : null;
+  return stacked ? [reason, pager, rows] : [reason, rows, pager];
 }
 export function FirmwareReleaseList(props: Props): ComponentChild {
   const { hub, shown } = props;

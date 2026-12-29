@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
+import { stubFirmwareCatalog } from './firmwareCatalogFixture.ts';
 import { connect, open, phase, start, zigzag } from './jobFlow.ts';
 
 const file = 'sim-edge-next-451.00.hex';
@@ -57,6 +58,30 @@ async function denied(page: Page, worker: Worker, base: string, reason = 'only w
   expect((await wire(worker)).slice(sent).join('')).not.toMatch(/"(?:boot|sys|x|y|z|1)":/);
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test('one reason for all blocked releases in ' + theme, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await stubFirmwareCatalog(page);
+    const worker = await connect(page, { build: { hv: 8 } });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('[data-region="rail"] [data-view="board"]').click();
+    await page.locator('[data-board-tab="firmware"]').click();
+    const list = page.locator('#board-pane-firmware .release-list');
+    const buttons = list.locator('[data-action="update-release"]');
+    await expect(buttons.first()).toBeEnabled();
+    await expect(list.locator('[data-release]').nth(1)).toBeVisible();
+    const folder = process.env['FIRMWARE_SHOTS'];
+    if (folder) await page.screenshot({ path: folder + '/idle-' + theme + '.png' });
+    expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 50 } })).toMatchObject({ ok: true });
+    await expect(buttons).toHaveCount(0);
+    const reason = list.getByText(/only while the machine is idle/);
+    await expect(reason.first()).toBeVisible();
+    if (folder) await page.screenshot({ path: folder + '/busy-' + theme + '.png' });
+    await expect(reason).toHaveCount(1);
+    await expect(list.locator('[data-release]').getByText(/only while the machine is idle/)).toHaveCount(0);
+  });
+}
+
 test('running and held jobs refuse Update now and direct begin before backup or mark', async ({ page }) => {
   const worker = await connect(page, { build: { hv: 99 } });
   await open(page, zigzag(150));
@@ -65,7 +90,7 @@ test('running and held jobs refuse Update now and direct begin before backup or 
   const row = await firmware(page);
   await denied(page, worker, 'RUNNING');
   await expect(row.locator('[data-action="update-release"]')).toHaveCount(0);
-  await expect(row).toContainText('only while the machine is idle');
+  await expect(page.locator('[data-releases="blocked"]')).toContainText('only while the machine is idle');
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
   await expect.poll(async () => (await state(worker)).base).toBe('HELD');
   await denied(page, worker, 'HELD');
@@ -92,7 +117,7 @@ for (const base of ['JOGGING', 'HOMING', 'RUNNING'] as const) {
     await expect.poll(async () => (await state(worker)).base).toBe(base);
     await denied(page, worker, base);
     await expect(dialog).toHaveCount(0);
-    await expect(row).toContainText('only while the machine is idle');
+    await expect(page.locator('[data-releases="blocked"]')).toContainText('only while the machine is idle');
   });
 }
 
