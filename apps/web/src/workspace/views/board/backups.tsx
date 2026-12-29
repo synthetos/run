@@ -61,7 +61,11 @@ function restore(fw: FirmwareActions, id: string, view: LiveView | null): void {
     backupMessage.value = m;
     if (m !== null) return;
     const first = Object.keys(draftStore.value.value)[0];
-    const tab = first === undefined ? undefined : defsFor(view)?.tokens.get(first)?.tab;
+    if (first === undefined) {
+      backupMessage.value = 'There is nothing to restore.';
+      return;
+    }
+    const tab = defsFor(view)?.tokens.get(first)?.tab;
     boardTab.value = (tab ?? 'settings') as BoardTab;
   });
 }
