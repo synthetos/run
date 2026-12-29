@@ -1,11 +1,14 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { isProjectShape, type Project } from '@synthetos/library';
-import { canEdit, memberKey } from '../memberScope.ts';
+import { canEdit, memberKey, retired } from '../memberScope.ts';
 import { afterLoad } from '../workspace/storage.ts';
 
 interface Draft { base: Project; text: string }
 export const descriptionDrafts = signal(new Map<string, Draft>());
 const key = () => memberKey('run.project-descriptions.v1');
+
+// The owner can recover the tab copy later. Drop the visible map even if a live port defers reload.
+effect(() => { if (retired.value) descriptionDrafts.value = new Map(); });
 
 // Recover only within the same tab and subject. Keep the original revision for conflict detection.
 afterLoad(() => {
