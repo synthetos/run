@@ -40,7 +40,10 @@ export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   ctx.lineMode.sync(message);
   updateMarker(ctx);
   state.staleSince = snapshot.overlays.includes('STALE') ? (state.staleSince ?? Date.now()) : null;
-  if (snapshot.base === 'NOT_CONNECTED') state.disconnectRefused = null;
+  if (snapshot.base === 'NOT_CONNECTED') {
+    state.disconnectRefused = null;
+    if (message.flash?.phase === 'failed' && ctx.entry.state.step === 'live') ctx.entry.reset();
+  }
   ctx.alarm.sync(snapshot);
   ctx.options.stopControls.setSnapshot(snapshot, message.observer);
   const kind = readout.phase.kind;

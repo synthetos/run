@@ -5,7 +5,7 @@
  */
 import { expect } from 'vitest';
 import type { PortSelector, TransportSource } from '@synthetos/machine';
-import { PHASE_1_RELEASE } from '@synthetos/safety';
+import { PHASE_1_RELEASE, withFlasher } from '@synthetos/safety';
 import { FlashableBoard, SimEndpoint, VirtualClock, type FlashableBoardOptions } from '@synthetos/testkit';
 import { memoryBootloaderMarks } from '../src/machine-worker/bootloaderMark.ts';
 import { MachineWorkerHost } from '../src/machine-worker/host.ts';
@@ -21,6 +21,7 @@ interface WireLine { readonly t: number; readonly dir: 'tx' | 'rx'; readonly hex
 
 export interface MarkedBoardOptions {
   /** The board id the mark recorded. */
+  readonly freshFlash?: boolean;
   readonly markedId: string | null;
   /** The fact the mark recorded (undefined: a mark saved before marks recorded it). */
   readonly wrote?: boolean;
@@ -36,8 +37,8 @@ export async function markedBoard(o: MarkedBoardOptions) {
   if (o.frozen === true) board.applicationFrozen = true;
   const source: TransportSource = { kind: 'fake', request: async () => (endpoint.connected ? new SimTransport(endpoint, clock, { open: 0, most: 0 }, 0) : null) };
   const marks = memoryBootloaderMarks();
-  await marks.put({ nonce: 'failed-update', kind: o.kind ?? 'failed', port: PORT, boardId: o.markedId, recovery: { begin: null, view: SAVED_VIEW }, ...(o.wrote === undefined ? {} : { wrote: o.wrote }) });
-  const host = new MachineWorkerHost(source, clock, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130' }, null, PHASE_1_RELEASE, marks);
+  if (!o.freshFlash) await marks.put({ nonce: 'failed-update', kind: o.kind ?? 'failed', port: PORT, boardId: o.markedId, recovery: { begin: null, view: SAVED_VIEW }, ...(o.wrote === undefined ? {} : { wrote: o.wrote }) });
+  const host = new MachineWorkerHost(source, clock, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130' }, null, o.freshFlash ? withFlasher(PHASE_1_RELEASE, 'staging') : PHASE_1_RELEASE, marks);
   const waits: unknown[] = [];
   host.flashListener = () => waits.push(host.flash.view?.bannerWait ?? null);
   /** Runs virtual time until `done()` (or the limit). */
