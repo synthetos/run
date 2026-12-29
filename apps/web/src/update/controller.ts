@@ -18,6 +18,7 @@ export interface UpdateState {
   readonly message: SnapshotMessage | null;
   readonly hub: FirmwareHubView | null;
   readonly error: string | null;
+  readonly bootloaderDisconnected: boolean;
   readonly connecting: boolean;
   readonly backup: { readonly file: BackupFile | null } | null;
   readonly changes: readonly PlannedChange[];
@@ -25,7 +26,11 @@ export interface UpdateState {
   readonly apply: ApplyState;
   readonly mainsConfirmed: boolean;
 }
-export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, connecting: false, backup: null, checklistBackup: null, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false });
+export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, bootloaderDisconnected: false, connecting: false, backup: null, checklistBackup: null, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false });
+
+function identified({ snapshot }: SnapshotMessage): boolean {
+  return !!snapshot.identity?.id && snapshot.base !== 'NOT_CONNECTED' && !snapshot.overlays.includes('LOST');
+}
 
 function samePhase(a: SnapshotMessage | null, b: SnapshotMessage | null): boolean {
   return a?.flash?.id === b?.flash?.id && a?.flash?.phase === b?.flash?.phase;
@@ -89,7 +94,8 @@ export class UpdateController {
         this.patch({ changes: [], checklistBackup: null });
       }
       if (!samePhase(prior, post)) this.patch({ error: null });
-      this.patch({ message: post, ...(prior?.postFlash?.boardId !== post.postFlash?.boardId ? { mainsConfirmed: false } : {}) });
+      this.patch({ message: post, bootloaderDisconnected: this.state.value.bootloaderDisconnected && !identified(post),
+        ...(prior?.postFlash?.boardId !== post.postFlash?.boardId ? { mainsConfirmed: false } : {}) });
       this.#backup.onSnapshot(post.snapshot);
       this.#applier.onSnapshot(post.snapshot);
       this.#readout.onSnapshot(post.snapshot);
@@ -125,6 +131,7 @@ export class UpdateController {
     const message = this.state.value.message;
     if (message?.snapshot.base === 'NOT_CONNECTED' && message.flash?.bootloader) {
       // The flasher owns this link. Dismiss closes it without clearing its quarantine mark.
+      this.patch({ bootloaderDisconnected: true });
       const error = await this.flash({ op: 'dismiss' });
       this.patch({ error: error ? 'The board is in its bootloader.' : null });
       return;

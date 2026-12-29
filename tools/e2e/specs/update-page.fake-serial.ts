@@ -277,6 +277,12 @@ test('a bootloader link disconnects through the flasher and returns to Connect',
   await page.locator('[data-action=update-disconnect]').click();
   await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
   await expect(page.locator('body')).not.toContainText('what it has queued');
+  await expect(page.locator('[data-step=recovery]')).toBeVisible();
+  await expect(page.locator('[data-safety=W28]')).toBeVisible();
+  await expect(page.locator('[data-step=bootloader]')).toHaveCount(0);
+  await shot(page, 'bootloader-disconnected');
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: false });
+  await expect(page.locator('[data-step=bootloader]')).toBeVisible();
 });
 
 test('loss retires a fully ticked checklist before confirmation', async ({ page }) => {

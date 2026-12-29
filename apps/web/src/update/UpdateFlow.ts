@@ -3,6 +3,7 @@ import { UpdateReleaseChoices } from './ReleaseChoices.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type FirmwareRelease } from '@synthetos/protocol';
+import { BOOTLOADER_ADVICE } from '../machine-worker/bootloaderAdvice.ts';
 import { boardText, w28 } from '@synthetos/safety';
 import { signalText } from '../shell/signal.tsx';
 import { DownloadCard } from '../firmware/FlashViews.tsx';
@@ -22,6 +23,15 @@ function browserAdvice(failure: string | null): ComponentChild {
     h('h2', null, 'Use Chrome or Edge on a desktop computer'),
     h('p', null, 'This browser cannot connect to a USB serial board. Open this page in Chrome or Edge.'),
   );
+}
+
+function disconnectedRecovery(view: UpdateView): ComponentChild {
+  return view.state.bootloaderDisconnected && !view.bootloader && !view.flash?.bannerWait
+    ? h('section', { class: 'update-card', 'data-step': 'recovery' },
+      h('h2', null, 'Update stopped'),
+      h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+      h('p', null, BOOTLOADER_ADVICE))
+    : null;
 }
 
 function connectStep({ connected, flash, state, controller, bootloader, busy }: UpdateView, supported: boolean): ComponentChild {
@@ -183,6 +193,7 @@ export function UpdateFlow({
     { class: 'update-flow', 'data-region': 'open-update' },
     failure || state.error ? h('p', { role: 'alert', class: 'update-error' }, failure ?? state.error) : null,
     !supported ? browserAdvice(failure) : null,
+    disconnectedRecovery(view),
     connectStep(view, supported),
     boardStep(view),
     bootloaderStep(view, hardware, setHardware),
