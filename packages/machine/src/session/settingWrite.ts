@@ -80,13 +80,18 @@ export interface GateVerdict {
   readonly detail: string;
 }
 
+const idleRefusal = {
+  flash: 'it is not idle',
+  settings: 'Settings are changed only while the machine is idle.',
+};
+
 /** Decides the idle gate from its polled answers. */
 export function judgeGate(dialect: Dialect, gate: SettingWriteState['gate'], holdTrusted: boolean, purpose: 'settings' | 'flash' = 'settings'): GateVerdict {
   const problems: string[] = [];
   const stat = gate.stat;
   if (stat === undefined) problems.push('its state (stat) could not be read');
   // The shared resting rule: stat idle or end, and on edge-next stat 3 with hold 0 (a finished cycle, resting.ts).
-  else if (!restingStat(dialect, stat, holdTrusted ? gate.hold : undefined)) return { ok: false, detail: purpose === 'flash' ? 'it is not idle' : 'Settings are changed only while the machine is idle.' };
+  else if (!restingStat(dialect, stat, holdTrusted ? gate.hold : undefined)) return { ok: false, detail: idleRefusal[purpose] };
   if (holdTrusted && gate.hold !== 0) problems.push(gate.hold === undefined ? 'its hold state could not be read' : `it is holding (hold ${gate.hold})`);
   if (gate.vel !== 0) problems.push(gate.vel === undefined ? 'its velocity could not be read' : `it is moving (velocity ${gate.vel})`);
   if (gate.qr !== dialect.limits.plannerBlocks) problems.push(gate.qr === undefined ? 'its planner queue could not be read' : `it has moves queued (${gate.qr} of ${dialect.limits.plannerBlocks} planner buffers free)`);
