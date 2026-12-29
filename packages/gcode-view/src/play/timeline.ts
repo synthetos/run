@@ -56,11 +56,19 @@ export function lineStartTime(list: Pick<SegmentList, 'lineToVertex'>, tl: Timel
 }
 
 /** Where the tool is at time `t` (clamped to the file), and which line it is on. */
-export function pointAt(list: Pick<SegmentList, 'vertices' | 'lineToVertex'>, tl: Timeline, t: number): PlayPoint | null {
+export function pointAt(list: Pick<SegmentList, 'vertices' | 'lineToVertex'>, tl: Timeline, t: number, boundary?: number): PlayPoint | null {
   const at = tl.at;
   const n = at.length;
   if (n === 0) return null;
   const time = Math.max(0, Math.min(t, tl.total));
+  // Several line ends can share one time. A seek identifies the exact boundary until the clock advances.
+  if (boundary !== undefined && time === lineStartTime(list, tl, boundary)) {
+    const completed = Math.max(0, Math.min(boundary, list.lineToVertex.length - 1));
+    const vertex = Math.max(0, (list.lineToVertex[completed] as number) - 1);
+    const i = vertex * 3;
+    const p = list.vertices;
+    return { pos: [p[i] as number, p[i + 1] as number, p[i + 2] as number], line: Math.max(0, completed - 1), completed, vertex, t: 1 };
+  }
   // The first vertex reached at or after `time`.
   let lo = 0;
   let hi = n - 1;

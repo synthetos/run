@@ -49,6 +49,9 @@ it('scopes the clear result to file checks and surfaces missing cutting inputs b
   expect(initial).toContain('Choose machine');
   expect(initial).toContain('Choose tool');
   setOperationField(advisorRows.value[0]!.operation.id, 'tool', '1');
-  expect(fixes()).not.toContain('Choose tool');
+  expect(fixes()).toContain('Choose tool');
+  const selected = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
+  expect(selected).toContain('Selected tool');
+  expect(selected).toContain('The file does not say.');
   expect(fixes()).toContain('Choose machine');
 });

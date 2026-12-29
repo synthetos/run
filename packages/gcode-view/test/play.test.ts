@@ -28,6 +28,10 @@ describe('programmedTiming', () => {
 
 describe('timeline', () => {
   const tl = buildTimeline(programmedTiming(FEEDS, 3000).durations(LIST));
+  it('keeps the selected empty line distinct from the preceding cut at the same time', () => {
+    expect(pointAt(LIST, tl, lineStartTime(LIST, tl, 3), 3)).toMatchObject({ completed: 3, line: 2, pos: [70, 0, 0] });
+    expect(pointAt(LIST, tl, 3.75, 3)).toMatchObject({ line: 3, completed: 3, pos: [70, 15, 0] });
+  });
   it('adds up the durations', () => {
     expect(tl.total).toBeCloseTo(4.5, 6);
     expect(lineStartTime(LIST, tl, 1)).toBeCloseTo(1, 6);

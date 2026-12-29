@@ -16,6 +16,7 @@ export interface LineListProps {
   readonly highlightLine: number;
   /** Bring this 1-based file line into view when it changes. */
   readonly revealLine: number;
+  readonly finding?: Finding | undefined;
   readonly fetchFindings: (from: number, to: number) => Promise<readonly Finding[]>;
   /** The key breakpoints are stored under (gcodeList `fileKey`); null keeps them for this page only. */
   readonly fileKey?: string | null;
@@ -37,15 +38,16 @@ function reducedMotion(): boolean {
   }
 }
 
-export function useLineWindow({ data, revealLine, fetchFindings, fileKey = null, executingLine = null, sentThrough = null, onBreakpoints }: LineListProps) {
+export function useLineWindow({ data, revealLine, finding, fetchFindings, fileKey = null, executingLine = null, sentThrough = null, onBreakpoints }: LineListProps) {
   const count = data.spans.length / 2;
   const box = useRef<HTMLDivElement>(null);
   const [explained, setExplained] = useState<number | null>(null);
-  useEffect(() => setExplained(revealLine), [revealLine]);
+  useEffect(() => setExplained(revealLine), [revealLine, finding]);
   const [scrollTop, setScrollTop] = useState(0);
   const [measured, setHeight] = useState<number | null>(null);
   const height = measured ?? LIST_HEIGHT;
-  const [worst, setWorst] = useState<ReadonlyMap<number, Finding>>(new Map());
+  const [byLine, setWorst] = useState<ReadonlyMap<number, Finding>>(new Map());
+  const worst = useMemo(() => finding?.line === revealLine ? new Map(byLine).set(revealLine, finding) : byLine, [byLine, finding, revealLine]);
   const [follow, dispatch] = useReducer(followReducer, { follow: true });
   const [breakpoints, setBreakpoints] = useState<readonly number[]>([]);
   const [jump, setJump] = useState('');

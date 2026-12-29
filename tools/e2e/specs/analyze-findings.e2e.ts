@@ -21,6 +21,11 @@ for (const { name, code, line } of cases) {
     await expect(slider).toHaveAttribute('aria-valuetext', 'highlighting up to file line ' + line);
     await expect(page.locator('[data-preview=scrub-line]')).toHaveText('file line ' + line);
     await expect(page.locator('[data-gcode=finding-detail]')).toContainText('Line ' + line + ':');
+    if (name === 'offset') {
+      await page.locator('[data-region=rail] [data-view=analyze]').click();
+      await page.getByRole('button', { name: 'Show in G-code' }).nth(1).click();
+      await expect(page.locator('[data-gcode=finding-detail]')).toContainText('H words');
+    }
     await expect(page.locator('.preview-row[data-line="' + line + '"]')).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.preview-row[data-line="' + (line + 1) + '"]')).not.toHaveAttribute('data-highlight', 'true');
     await slider.fill('1');

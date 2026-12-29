@@ -18,7 +18,7 @@ import type { AdvisorRow } from '../../advisorModel.ts';
 import { machineFields, operationFields, setMachineField, setOperationField } from '../../advisorState.ts';
 import { toolFocus } from '../../toolNumbers.ts';
 import { viewRequest } from '../../boardNavigation.ts';
-import { machineQuestion, operationQuestion, type Question } from '../../cuttingQuestions.ts';
+import { assumedToolQuestion, machineQuestion, operationQuestion, type Question } from '../../cuttingQuestions.ts';
 import { selectedMachine, toolStore, type ToolEntry } from '../../library.ts';
 import { lineRange, mm, plural, time, whole } from './format.ts';
 import { QuestionField } from './QuestionField.tsx';
@@ -63,12 +63,21 @@ function Levels({ row }: { readonly row: AdvisorRow }): ComponentChild {
   );
 }
 
+function AssumedTool({ id }: { readonly id: string }): ComponentChild {
+  const question = assumedToolQuestion(toolStore.value.value);
+  const value = operationFields(id)['tool'] ?? '';
+  const chosen = question.options?.some(([v]) => v === value);
+  return h(QuestionField, {
+    question: chosen ? { ...question, label: 'Selected tool' } : question, operationId: id, value,
+    onChange: (k, v) => setOperationField(id, k, v),
+  });
+}
+
 function Check({ row, gate, advanced }: { readonly row: AdvisorRow; readonly gate: boolean; readonly advanced: boolean }): ComponentChild {
   const op = row.operation;
   const question = operationQuestion(op.tool, operationFields(op.id), toolStore.value.value);
+  if (gate || question?.key === 'tool') return null;
   const field = question === null ? null : h(QuestionField, { question, operationId: op.id, value: operationFields(op.id)[question.key] ?? '', onChange: (k, v) => setOperationField(op.id, k, v) });
-  // The tool in the spindle is asked at once: the preview carves with it too (preview/carveTools.ts).
-  if (gate) return question?.key === 'tool' ? field : null;
   const plan = row.plan;
   if (plan?.ok === true) {
     return h(
@@ -103,6 +112,7 @@ function OperationCard({ row, gate, advanced, current }: { readonly row: Advisor
     h('p', { class: 'fine', 'data-advisor': 'spans' }, `${s.spans.map((x) => lineRange(x.fromLine, x.toLine)).join(', then ').replace(/, then L/g, ', then l')}. ${s.seconds === null ? '' : `At least ${time(s.seconds)}.`}`),
     h('ul', { class: 'analyze-regimes rows', 'data-advisor': 'regimes' }, s.regimes.map((r) => h('li', { key: `${r.kind}-${r.feed}`, 'data-regime': r.kind }, regimeText(r)))),
     op.rpm === null ? null : h('p', { class: 'fine' }, `Spindle ${whole(op.rpm)} rpm.`),
+    op.tool === null ? h(AssumedTool, { id: op.id }) : null,
     h(Check, { row, gate, advanced }),
   );
 }
