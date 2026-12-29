@@ -28,6 +28,7 @@ export class ProtocolFault extends Error {
 }
 
 export function checkVersion(record: Uint8Array): void {
+  if (record.length === 0) throw new Error();
   if (record[0] !== 1) throw new ProtocolFault('version-mismatch');
 }
 

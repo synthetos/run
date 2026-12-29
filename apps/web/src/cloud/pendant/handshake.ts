@@ -13,9 +13,8 @@ async function ephemeral() {
 }
 
 function check(record: Bytes, type: number, length: number): void {
-  if (record.length !== length) throw new Error();
   checkVersion(record);
-  if (record[1] !== type) throw new Error();
+  if (record.length !== length || record[1] !== type) throw new Error();
 }
 
 async function finish(key: CryptoKey, side: Side, local: CryptoKey, transcript: Bytes) {

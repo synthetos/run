@@ -53,6 +53,31 @@ async function withPhone() {
   return { ...pc, tick: () => channel.seal({ kind: 'tick' }) };
 }
 
+it('reports a new handshake version even when its record length changed', async () => {
+  const pc = await host();
+  pc.wire.onmessage({ data: new Uint8Array([2, 2, 3]).buffer });
+  await pc.closed;
+  expect(pc.reasons).toEqual(['version-mismatch']);
+});
+
+it('rejects a reflected PC hello', async () => {
+  const pc = await host();
+  pc.wire.onmessage({ data: pc.hello.buffer });
+  await pc.closed;
+  expect(pc.reasons).toEqual(['check-failed']);
+});
+
+it('ends the socket before accepting either of two swapped ticks', async () => {
+  const pc = await withPhone();
+  const first = await pc.tick();
+  const second = await pc.tick();
+  pc.wire.onmessage({ data: second.buffer });
+  pc.wire.onmessage({ data: first.buffer });
+  await pc.closed;
+  expect(pc.wire.sent).toHaveLength(2);
+  expect(pc.reasons).toEqual(['check-failed']);
+});
+
 it('caps authenticated tick replies even when a phone floods the relay', async () => {
   const pc = await withPhone();
   for (let i = 0; i < 17; i++) pc.wire.onmessage({ data: (await pc.tick()).buffer });

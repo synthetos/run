@@ -88,7 +88,7 @@ describe('pendant records', () => {
     if (fault === 'gap') frame = await pc.seal(tick);
     if (fault === 'version') frame[0] = 2;
     if (fault === 'type') frame[1] = 1;
-    if (fault === 'oversize') frame = new Uint8Array(2049);
+    if (fault === 'oversize') frame = new Uint8Array(2049).fill(1);
     await expect(phone.open(frame)).rejects.toThrow();
   });
 
@@ -117,6 +117,16 @@ describe('pendant records', () => {
     await expect(pc.receive(new Uint8Array([1, 2, ...point, ...signature]))).rejects.toThrow();
   });
 
+  it('rejects a correctly MACed uncompressed off-curve point', async () => {
+    const { key } = await credentials(secret());
+    const pc = new Handshake('pc', key);
+    const hello = await pc.start();
+    const point = new Uint8Array(65);
+    point[0] = 4;
+    const signature = await proof(key, 'phone', new Uint8Array([1, ...hello.slice(2), ...point]));
+    await expect(pc.receive(new Uint8Array([1, 2, ...point, ...signature]))).rejects.toMatchObject({ name: 'DataError' });
+  });
+
   it('requires matching secrets', async () => {
     await expect(exchange(new Uint8Array(32))).rejects.toThrow();
   });
@@ -129,6 +139,7 @@ describe('pendant records', () => {
     await expect(pc.receive(secret())).rejects.toThrow();
     const hello = await pc.start();
     await expect(pc.start()).rejects.toThrow();
+    await expect(phone.receive(new Uint8Array())).rejects.toThrow();
     await expect(phone.receive(hello.slice(1))).rejects.toThrow();
     const wrongType = hello.slice();
     wrongType[1] = 2;

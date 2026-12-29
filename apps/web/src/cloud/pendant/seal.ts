@@ -55,8 +55,8 @@ export class Frames {
   }
 
   async open(frame: Bytes): Promise<Message> {
-    if (frame.length < HEADER + TAG || frame.length > LIMIT) throw new Error();
     checkVersion(frame);
+    if (frame.length < HEADER + TAG || frame.length > LIMIT) throw new Error();
     if (frame[1] !== 4) throw new Error();
     const counter = new DataView(frame.buffer, frame.byteOffset).getUint32(2);
     if (this.#in >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
