@@ -12,6 +12,13 @@ function render(model: DockContext['model']): string {
 }
 
 describe('Live job dock', () => {
+  it.each(['done', 'stopped', 'failed'] as const)('keeps elapsed time without a countdown after %s', phase => {
+    const { model } = liveModel(snap({ job: job({ phase, startedAt: 1, endedAt: 9, remainingSeconds: 66 }) }));
+    const html = render(model);
+    expect(html).toContain('elapsed 4 s');
+    expect(html).not.toContain('left (estimate)');
+  });
+
   it('omits a line for a refused start', () => {
     const { model } = liveModel(snap({ job: job({ phase: 'failed', startedAt: 0, endedAt: 2 }) }));
     expect(render(model)).not.toContain('data-live="line"');

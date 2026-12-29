@@ -46,7 +46,8 @@ export function liveProgress({ live, job, message, ui }: LiveJobState): Componen
       : h(
           'p',
           { class: 'fine', 'data-live': 'job-time' },
-          `${PHASE_LABEL(job.phase)} · elapsed ${ui.elapsedMs === null ? 'unknown' : durationText(ui.elapsedMs / 1000)} · about ${durationText(job.remainingSeconds)} left (estimate)`,
+          `${PHASE_LABEL(job.phase)} · elapsed ${ui.elapsedMs === null ? 'unknown' : durationText(ui.elapsedMs / 1000)}`,
+          ui.active ? ` · about ${durationText(job.remainingSeconds)} left (estimate)` : null,
         ),
   );
 }
