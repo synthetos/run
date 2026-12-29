@@ -47,13 +47,15 @@ function startsMotion(before: SessionState, after: SessionState): boolean {
 export function withPositionValidity(before: SessionState, event: SessionEvent, result: Transition): Transition {
   const { state, effects } = result;
   const reset = event.type === 'inbound' && event.epoch === state.epoch && event.event.kind === 'Banner';
-  if (!startsMotion(before, state) && !invalidatesPosition(before, state, effects, reset)) return result;
+  const started = startsMotion(before, state);
+  if (!started && !invalidatesPosition(before, state, effects, reset)) return result;
   const { xyzAt: _old, awaitingAxes: pending, ...sample } = state.live;
   // After an interruption even axes omitted from a jog cannot be assumed
   // unchanged. Retain an outstanding read, but never replay a timed-out GET.
   const awaiting = interrupted(before, state, reset)
     ? (Array.isArray(pending) ? 'read' as const : pending === 'requested' ? 'retry' as const : pending)
     : pendingAxes(state);
+  if (started) Object.assign(sample, { pushedInMotion: false, lastRestAt: sample.lastRxAt });
   const live = awaiting === undefined ? sample : { ...sample, awaitingAxes: awaiting };
   return { state: Object.freeze({ ...state, live: Object.freeze(live) }), effects };
 }

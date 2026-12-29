@@ -4,6 +4,7 @@ import type { MachineClass } from '@synthetos/protocol';
 export interface LiveState {
   readonly mpoAt?: number;
   /** Last line received at zero speed, for display age only. */
+  readonly pushedInMotion?: boolean;
   readonly lastRestAt?: number;
   readonly posAt?: number;
   readonly xyzAt?: number;

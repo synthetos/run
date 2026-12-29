@@ -1,7 +1,7 @@
 import { dialectById } from '@synthetos/protocol';
 import type { SessionState } from './types.ts';
 
-type PositionState = Pick<SessionState, 'live' | 'overlays' | 'classification'>;
+type PositionState = Pick<SessionState, 'base' | 'live' | 'overlays' | 'classification'>;
 
 function suspect(s: PositionState): boolean {
   return s.overlays.some(o => o !== 'READ_ONLY' && o !== 'UNKNOWN' && o !== 'NEEDS_REVIEW');
@@ -13,7 +13,8 @@ export function stationaryDisplay(s: PositionState): boolean {
   // A finished HOLD during a dwell keeps the preceding segment's velocity.
   const id = s.classification?.dialectId;
   if (id && s.live.hold !== undefined && dialectById(id)?.hold[s.live.hold] === 'HOLD') return true;
-  return s.live.vel === 0;
+  // A zero carried over from idle is not evidence of a dwell during motion.
+  return s.live.vel === 0 && (s.live.pushedInMotion === true || !['RUNNING', 'JOGGING', 'HOMING'].includes(s.base));
 }
 
 /** Display only. A filtered, stationary position remains current between

@@ -203,8 +203,8 @@ it('a stationary sample stays current through heartbeats and zero-speed phases',
   }
   for (const phase of ['JOGGING', 'RUNNING'] as const) {
     const waiting = droView({ ...rest, base: phase }, 13_502);
-    expect(waiting.marker?.lag).toBe('fresh');
-    expect(waiting.machineSource.lag).toBe('fresh');
+    expect(waiting.marker?.lag).toBe('red');
+    expect(waiting.machineSource.lag).toBe('red');
     const moving = droView({ ...rest, base: phase, live: { ...live, vel: 42 } }, 10_002);
     expect(moving.machineSource.lag).toBe('red');
     expect(moving.marker?.lag).toBe('red');

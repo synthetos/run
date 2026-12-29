@@ -4,6 +4,7 @@ import {
   type ClassifiedLine,
   type Inbound
 } from '@synthetos/protocol';
+import { stationaryDisplay } from '../positionTime.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -20,7 +21,7 @@ export function onInbound(t: Tx, message: { raw: Inbound; at: number; }, deps: R
   // The incoming line may be the first moving sample. Preserve the last
   // observation at rest before stamping this line, for the display only.
   const previous = t.s.live;
-  const rest = previous.vel === 0 ? { lastRestAt: previous.lastRxAt as number } : {};
+  const rest = stationaryDisplay(t.s) ? { lastRestAt: previous.lastRxAt as number } : {};
   t.set({ live: { ...previous, ...rest, lastRxAt: at }, liveness: null, stale: null });
   t.removeOverlay('STALE');
   if (t.s.timers.watchdog !== undefined) t.arm('watchdog', watchdogMs(t));

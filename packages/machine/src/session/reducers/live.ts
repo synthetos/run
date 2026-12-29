@@ -72,6 +72,7 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   const prior = t.s.live;
   mergeLive(t, report.sr);
   filteredPosition(t, report.sr, at, prior);
+  t.set({ live: { ...t.s.live, pushedInMotion: true } });
   // Homing (amendment 2026-11-02): a pushed report says when the cycle may have ended; polled reads confirm it.
   features.onMotionReport?.(t, report.sr, at);
   if (t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING') return;
