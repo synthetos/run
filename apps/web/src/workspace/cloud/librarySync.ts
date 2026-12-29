@@ -4,11 +4,11 @@ import { queueSeedCleanup } from './seedCleanup.ts';
 import { signal } from '@preact/signals';
 import { type RecordsClient } from '../../cloud/recordsClient.ts';
 import { storedBinding, type StorageLike } from '../storage.ts';
-import { readCache, saveCache, saveUnderLock, watchCache } from './cloudCache.ts';
+import { type CloudCache, readCache, saveCache, saveUnderLock, watchCache } from './cloudCache.ts';
 import { LIBRARY_NAMES } from './libraryRecords.ts';
-import { UNSAVED_RECORD, type SyncStatus } from './syncQueue.ts';
+import { UNSAVED_RECORD, pendingName, type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
-export interface SyncView { readFailed?: boolean; toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
+export interface SyncView { readFailed?: boolean; pendingLibrary?: readonly string[]; toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
 export const librarySyncActions = { refresh: () => {}, dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
@@ -31,6 +31,19 @@ import { PAUSE_NOTICE, syncRunner } from './syncRunner.ts';
 import { refusal } from './recordReaders.ts';
 import { connectSetup } from './setupSync.ts';
 
+function pendingNotice(cache: CloudCache, offline: 401 | 503) {
+  if (!cache.pending.length) return null;
+  return offline === 401
+    ? 'Your sign-in expired. Pending account edits remain in this browser. Sign in again with the same account.'
+    : 'Account sync is unavailable. Pending account edits remain in this browser. Reload Run when the service returns.';
+}
+function pendingWork(cache: CloudCache) {
+  return {
+    pendingProjects: cache.pending.flatMap(p => p.kind === 'project' && p.content !== null ? [(p.content as { name: string }).name] : []),
+    pendingLibrary: cache.pending.filter(p => !p.cleanup && p.kind !== 'project' && p.kind !== 'setup').map(p => pendingName(cache, p)),
+  };
+}
+
 /**
  * Owns one account lifetime; stopping restores the browser-only stores. A signed-in page reads and writes account
  * records only: browser originals are copied only on explicit request.
@@ -40,15 +53,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const bindings = LIBRARY_NAMES.map(name => storedBinding(name)).filter(b => b !== undefined);
   let stopped = false;
   let offline: 401 | 503 | undefined;
-  const pendingNotice = () => {
-    if (!cache.pending.length) return null;
-    return offline === 401
-      ? 'Your sign-in expired. Pending account edits remain in this browser. Sign in again with the same account.'
-      : 'Account sync is unavailable. Pending account edits remain in this browser. Reload Run when the service returns.';
-  };
-  const pendingProjects = () => cache.pending.flatMap(p =>
-    p.kind === 'project' && p.content !== null ? [(p.content as { name: string }).name] : []);
-  const update = (patch: Partial<SyncView>) => { if (!stopped) librarySyncView.value = { ...librarySyncView.peek(), ...patch, pendingProjects: pendingProjects() }; };
+  const update = (patch: Partial<SyncView>) => { if (!stopped) librarySyncView.value = { ...librarySyncView.peek(), ...patch, ...pendingWork(cache) }; };
   const persist = () => !stopped && saveCache(options.storage, options.subject, cache);
   const notice = (message: string) => update({ notice: message });
   const pendingNames = () => cache.pending.map(p => (p.content as { name?: string } | null)?.name ?? p.id);
@@ -78,7 +83,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   };
   const change = () => {
     if (stopped) return;
-    if (offline) { update({ notice: pendingNotice() }); return; }
+    if (offline) { update({ notice: pendingNotice(cache, offline) }); return; }
     status(librarySyncView.peek().status === 'quota' ? 'quota' : 'saving'); show(); wake();
   };
   const projects = options.projects === undefined ? undefined : startProjectSync({ subject: options.subject, context: options.projects, cache, allowed: options.allowed, persist, change, notice });
@@ -95,11 +100,11 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
       offline = code;
       detach();
       projects?.fallback();
-      librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: pendingNotice(), pendingProjects: pendingProjects(), remaining: [], unavailable: code };
+      librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: pendingNotice(cache, offline), ...pendingWork(cache), remaining: [], unavailable: code };
     },
   });
   function wake(): void { if (stopped || offline) return; projects?.wake(); runner.wake(); }
-  librarySyncView.value = { mode: 'account', pendingProjects: pendingProjects(), status: cache.pending.length ? 'saving' : 'saved', display: options.display, notice: null, remaining: [], browserOnly: browserOnly() };
+  librarySyncView.value = { mode: 'account', ...pendingWork(cache), status: cache.pending.length ? 'saving' : 'saved', display: options.display, notice: null, remaining: [], browserOnly: browserOnly() };
   const machines = machinesBinding?.local();
   if (Array.isArray(machines)) for (const machine of machines) { const issue = refusal('machine', machine); if (issue !== null) notice(issue); }
   connectBindings(bindings, cache, { persist, change, notice });
