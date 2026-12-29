@@ -11,7 +11,7 @@ import { w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
-import { confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
+import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
@@ -68,5 +68,9 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
 export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
   const view = model?.live.value ?? null;
   if (!unknownApplies(view) || view?.message?.snapshot.classification?.dialectId === null) return null;
-  return h('p', { class: 'unknown-chip', 'data-position': 'unknown' }, h('strong', null, 'Position not verified.'), ' ', h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'));
+  return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
+    h('strong', null, 'Position not verified.'), ' ',
+    h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
+    laterFor.value === view?.message?.snapshot.epoch ? h(HomeQuick, { model }) : null);
+
 }
