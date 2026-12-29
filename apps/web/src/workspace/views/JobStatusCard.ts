@@ -48,11 +48,12 @@ function jobHeading(job: JobSnapshot, { stopped, pct }: JobProgress): ComponentC
     'div',
     { class: 'job-status-head' },
     h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase),
-    h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
+    pct === null ? null : h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
   );
 }
 
 function progressBar({ stopped, pct }: JobProgress): ComponentChild {
+  if (pct === null) return null;
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 

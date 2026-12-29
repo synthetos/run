@@ -2,18 +2,23 @@ import type { JobSnapshot, JobUi } from '../jobUi.ts';
 
 export interface JobProgress {
   readonly stopped: boolean;
-  readonly pct: number;
+  readonly pct: number | null;
   readonly line: string;
 }
 
+/** After an early end, neither later status reports nor queued answers locate the stop. */
+export function jobLocation(job: JobSnapshot) {
+  const stopped = job.phase === 'stopped' || job.phase === 'failed';
+  return { stopped, at: stopped ? job.stoppedAt : job.executing };
+}
+
 export function jobProgress(job: JobSnapshot): JobProgress {
-  // A job that ended early holds where it ended: the board's later reports never move the card (S7).
-  const stopped = (job.phase === 'stopped' || job.phase === 'failed') && job.stoppedAt !== null ? job.stoppedAt : null;
-  const at = stopped ?? job.executing;
+  const { stopped, at } = jobLocation(job);
+  if (stopped && at === null) return { stopped, pct: null, line: 'No line reported' };
   const done = at === null ? job.acked : at.n;
   const pct = job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
-  const line = stopped !== null ? `stopped at file line ${stopped.line}` : at === null ? (job.acked === 0 ? 'Starting' : 'Waiting for the board’s report') : `file line ${at.line}`;
-  return { stopped: stopped !== null, pct, line };
+  const line = at === null ? (job.acked === 0 ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'stopped at ' : ''}file line ${at.line}`;
+  return { stopped, pct, line };
 }
 
 export function showHoldHelp(job: JobSnapshot, s: JobUi['snapshot']): boolean {
