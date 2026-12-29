@@ -100,3 +100,11 @@ it('retires Resumed after the job ends while keeping the last reported file line
   const s = snap({ job: job({ phase: 'done', startedAt: 10, endedAt: 30 }), notices: { adviseEstop: false, motion: { kind: 'resumed', text: 'Resumed', at: 20 } } });
   expect(stripStatus(view(s), null).text).toBeNull();
 });
+
+it.each([null, { n: 2, line: 3 }])('shows the tool-change source line independently of the previous executing report %j', executing => {
+  const toolChange = { line: 5, tool: 2, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
+  const { model } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 0, toolChange, executing, acked: 4, total: 10 }) }));
+  const html = renderToString(h(JobStatus, { model }));
+  expect(html).toContain('data-job="line">Tool change at line 5</dd>');
+  if (!executing) expect(html).not.toContain('aria-valuenow');
+});

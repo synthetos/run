@@ -48,7 +48,6 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   if (laterFor.value === s.epoch) return null;
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const available = hv.enabled && !alarm;
-  const canHome = available && hv.configured.length > 0;
   const { reading, status } = positionStatus(s, alarm, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
@@ -59,7 +58,6 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     h(
       'div',
       { class: 'notice-actions' },
-      canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
       s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
       available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),

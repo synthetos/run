@@ -75,7 +75,7 @@ describe('amendment 2026-11-02: homing, offsets and the ways out of UNKNOWN (T-S
     expect(unknownApplies(unknown)).toBe(true);
     const html = renderToString(h(UnknownModal, { model: model(unknown) }));
     expect(html).toContain('data-action="unknown-verify"');
-    expect(html).toContain('data-action="unknown-home"');
+    expect(html).not.toContain('data-action="unknown-home"');
     // Set machine zero here is offered whenever the machine is at rest, switches or not (OD-13 §4).
     expect(html).toContain('data-action="unknown-position"');
     const noSwitches = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN' }), { xam: 1, xsn: 0, xsx: 0, xsv: 0 });
@@ -100,7 +100,7 @@ it('puts the available exits in order and keeps Later last even without homing',
     const html = renderToString(h(UnknownModal, { model: model(withSettings(s, settings, enabled)) }));
     return [...html.matchAll(/data-action="unknown-([^"]+)"/g)].map(match => match[1]);
   };
-  expect(exits(HOMING)).toEqual(['home', 'verify', 'position', 'later']);
+  expect(exits(HOMING)).toEqual(['verify', 'position', 'later']);
   expect(exits({ xam: 1, xsn: 0, xsx: 0 })).toEqual(['verify', 'position', 'later']);
   expect(exits(HOMING, false)).toEqual(['verify', 'later']);
   expect(renderToString(h(UnknownModal, { model: null }))).toBe('');
