@@ -86,7 +86,7 @@ describe('the guards of the job decisions', () => {
     expect(idle.t.s.job?.phase).toBe('ready');
     const failed = tx(withJob(s, { phase: 'failed', stopping: true, message: null, endedAt: null }));
     jobStopped(failed.t, 5);
-    expect(failed.t.s.job?.message).toMatch(/^The job ended\. Stopped at line/);
+    expect(failed.t.s.job?.message).toBe('The job ended. Stopped: queue cleared, spindle and coolant off.');
     expect(failed.t.s.job?.endedAt).toBe(5);
   });
 });
