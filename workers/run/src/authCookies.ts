@@ -1,7 +1,7 @@
 /**
- * run's two `__Host-` cookies (RUN_PLAN §3.3, accounts docs/RP_CONTRACT.md "Run binding"):
+ * run's `__Host-` cookies (RUN_PLAN §3.3, accounts docs/RP_CONTRACT.md "Run binding"):
  *
- * - `__Host-run_oauth`: the pre-auth nonce that binds a sign-in to this browser. Lax (it must survive the redirect
+ * - `__Host-run_oauth_<state hash>`: the pre-auth nonce that binds a sign-in to this browser. Lax (it must survive the redirect
  *   back from accounts), ten minutes.
  * - `__Host-run_sid`: the run session. Lax (top-level links must carry it). Its Max-Age never passes the session's absolute expiry; a
  *   shared-computer session has no Max-Age (it ends with the browser).
@@ -11,7 +11,7 @@
  */
 import { isToken } from './authCrypto.ts';
 
-export const PREAUTH_COOKIE = '__Host-run_oauth';
+export const preauthName = (stateHash: string): string => `__Host-run_oauth_${stateHash}`;
 export const SESSION_COOKIE = '__Host-run_sid';
 /** Seconds the pre-auth cookie and the stored request live. */
 export const PREAUTH_SECONDS = 600;
@@ -36,12 +36,12 @@ function cookie(name: string, value: string, sameSite: 'Strict' | 'Lax', maxAge:
   return parts.join('; ');
 }
 
-export function preauthCookie(nonce: string): string {
-  return cookie(PREAUTH_COOKIE, nonce, 'Lax', PREAUTH_SECONDS);
+export function preauthCookie(stateHash: string, nonce: string): string {
+  return cookie(preauthName(stateHash), nonce, 'Lax', PREAUTH_SECONDS);
 }
 
-export function clearPreauthCookie(): string {
-  return cookie(PREAUTH_COOKIE, '', 'Lax', 0);
+export function clearPreauthCookie(stateHash: string): string {
+  return cookie(preauthName(stateHash), '', 'Lax', 0);
 }
 
 /** The session cookie: until `absoluteExpiresAt` (Unix seconds), or a browser-session cookie on a shared computer. */

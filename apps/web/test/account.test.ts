@@ -69,6 +69,30 @@ describe('the account state', () => {
     accountState.value = CHECKING;
   });
 
+  it('clears the displayed identity when a separate session read confirms revocation', async () => {
+    await refreshAccount(async () => ({ signedIn: { subject: 'old', display: '@old' }, signIn: true, failed: false }));
+    await fetchAccount(replying(200, { account: null, signIn: true }));
+    expect(accountIdentity.value).toBeNull();
+    expect(accountState.value.status).toBe('signed-out');
+  });
+
+  it('ignores a late signed-in read after revocation or local logout', async () => {
+    for (const local of [false, true]) {
+      let finish!: () => void;
+      const stale = new Promise<void>(resolve => { finish = resolve; });
+      const pending = refreshAccount(async () => {
+        await stale;
+        return { signedIn: { subject: 'old', display: '@old' }, signIn: true, failed: false };
+      });
+      if (local) await signOut(() => false, async () => true);
+      else await refreshAccount(async () => ({ signedIn: null, signIn: true, failed: false }));
+      finish();
+      await pending;
+      expect(accountIdentity.value).toBeNull();
+      expect(accountState.value.status).toBe('signed-out');
+    }
+  });
+
   it('follows the reads', async () => {
     expect(stateFrom({ signedIn: { subject: 'usr_1', display: '@ril3y' }, signIn: true, failed: false })).toEqual({ status: 'signed-in', display: '@ril3y', signIn: true, message: null });
     expect(stateFrom({ signedIn: null, signIn: false, failed: true }).status).toBe('unavailable');

@@ -3,7 +3,7 @@
  *
  * Starts a sign-in with accounts.synthetos.com (or staging.accounts…): a fresh random state, OIDC nonce, PKCE S256
  * verifier and browser nonce. The pending sign-in is stored server-side (authStore.ts) with the checked return path;
- * the browser gets only the `__Host-run_oauth` nonce cookie. Then a 302 to accounts' `/authorize` with exactly the
+ * the browser gets only the `__Host-run_oauth_<state hash>` nonce cookie. Then a 302 to accounts' `/authorize` with exactly the
  * parameters the RP contract lists.
  *
  * Query: `return_to` (optional, a local path that passes `safeReturnPath`) and `shared=1` (optional, "This is a
@@ -86,6 +86,6 @@ export async function login(request: Request, config: AuthConfig, now: number): 
   });
   return new Response(null, {
     status: 302,
-    headers: { location: authorizeUrl(config, state, nonce, await pkceChallenge(verifier)), 'set-cookie': preauthCookie(browserNonce), 'cache-control': 'no-store' },
+    headers: { location: authorizeUrl(config, state, nonce, await pkceChallenge(verifier)), 'set-cookie': preauthCookie(stateHash, browserNonce), 'cache-control': 'no-store' },
   });
 }

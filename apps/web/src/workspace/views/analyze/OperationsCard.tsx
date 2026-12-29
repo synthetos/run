@@ -16,6 +16,7 @@ import type { Material } from '@synthetos/library';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import type { AdvisorRow } from '../../advisorModel.ts';
 import { machineFields, operationFields, setMachineField, setOperationField } from '../../advisorState.ts';
+import { toolFocus } from '../../toolNumbers.ts';
 import { viewRequest } from '../../boardNavigation.ts';
 import { machineQuestion, operationQuestion, type Question } from '../../cuttingQuestions.ts';
 import { selectedMachine, toolStore, type ToolEntry } from '../../library.ts';
@@ -88,13 +89,17 @@ function OperationCard({ row, gate, advanced, current }: { readonly row: Advisor
   const s = op.summary;
   const tool = toolLabel(s.tool, toolStore.value.value);
   const derived = s.tool !== null && s.name === `Tool ${s.tool}`;
-  const missingTool = s.tool !== null && !toolStore.value.value.some((t) => t.number === s.tool);
+  const missingTool = s.tool !== null && s.tool > 0 && !toolStore.value.value.some((t) => t.number === s.tool);
+  const addMissing = (): void => {
+    toolFocus.value = s.tool;
+    viewRequest.value = 'tools';
+  };
   return h(
     'li',
     { class: 'analyze-op', 'data-advisor-operation': op.id, 'data-result-current': String(current) },
     h('h3', null, derived ? tool : s.name),
-    !derived && tool !== null ? h('p', { class: 'analyze-op-tool' }, tool, missingTool ? h('button', { type: 'button', class: 'small quiet', 'data-action': 'open-tools', onClick: () => { viewRequest.value = 'tools'; } }, 'Add it') : null) : null,
-    derived && missingTool ? h('p', null, h('button', { type: 'button', class: 'small quiet', 'data-action': 'open-tools', onClick: () => { viewRequest.value = 'tools'; } }, 'Add it to the tool table')) : null,
+    !derived && tool !== null ? h('p', { class: 'analyze-op-tool' }, tool, missingTool ? h('button', { type: 'button', class: 'small quiet', 'data-action': 'open-tools', onClick: addMissing }, 'Add it') : null) : null,
+    derived && missingTool ? h('p', null, h('button', { type: 'button', class: 'small quiet', 'data-action': 'open-tools', onClick: addMissing }, 'Add it to the tool table')) : null,
     h('p', { class: 'fine', 'data-advisor': 'spans' }, `${s.spans.map((x) => lineRange(x.fromLine, x.toLine)).join(', then ').replace(/, then L/g, ', then l')}. ${s.seconds === null ? '' : `At least ${time(s.seconds)}.`}`),
     h('ul', { class: 'analyze-regimes rows', 'data-advisor': 'regimes' }, s.regimes.map((r) => h('li', { key: `${r.kind}-${r.feed}`, 'data-regime': r.kind }, regimeText(r)))),
     op.rpm === null ? null : h('p', { class: 'fine' }, `Spindle ${whole(op.rpm)} rpm.`),
