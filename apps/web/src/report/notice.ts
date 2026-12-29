@@ -12,11 +12,12 @@ type SessionSnapshot = WorkerStatus['session'];
 
 export const NO_IDENTIFICATION = 'The board did not answer the identification questions.';
 
-// The overlay outlives a motion report. Only a silent first probe can be distinguished
-// here: the session records lastRxAt on every inbound line, including unsolicited reports.
+// The same interlock covers uncertainty and actual motion. A banner alone is neither
+// a probe answer nor evidence of motion. The worker latches reports until a new probe.
 export function unconfirmedMotion(s: Pick<SessionSnapshot, 'base' | 'live' | 'overlays'> & Partial<Pick<SessionSnapshot, 'probe'>>): string | null {
   return s.overlays.includes('ORPHANED_MOTION') && s.base === 'IDENTIFYING' &&
-    s.probe?.answered === 0 && s.probe.banner === 'none' && s.live.lastRxAt === undefined
+    s.probe != null && !s.probe.motionReported && s.live.machineClass !== 'held' && !s.live.vel && !s.live.hold &&
+    !(s.live.stat !== undefined && s.live.stat >= 5 && s.live.stat <= 10)
     ? NO_IDENTIFICATION : null;
 }
 

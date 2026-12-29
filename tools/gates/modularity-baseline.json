@@ -194,10 +194,10 @@
       "max-params $/FunctionDeclaration:settingRefusal#1": 5
     },
     "packages/machine/src/session/snapshotCore.ts": {
-      "complexity $/FunctionDeclaration:snapshotOf#1": 21
+      "complexity $/FunctionDeclaration:snapshotOf#1": 18
     },
     "packages/machine/src/session/types.ts": {
-      "max-lines $file": 550
+      "max-lines $file": 539
     },
     "packages/machine/src/session/workspaceReducerFeatures.ts": {
       "max-methods $/ObjectExpression:Object.freeze()[0]#1": 58

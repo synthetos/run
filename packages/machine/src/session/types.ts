@@ -1,6 +1,6 @@
 import type { Axis, LiveState } from './liveState.ts';
 export type { Axis, LiveState } from './liveState.ts';
-import type { ChangeNotice, PendingRead } from './readTypes.ts';
+import type { ChangeNotice, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -24,7 +24,7 @@ import type { JobLocationState } from './jobLocationState.ts';
  */
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
-import type { ApprovedBuilds, Banner, ClassifyReason, Dialect, DialectId, FooterRev, Inbound, JsonValue, ProbeKey, Response } from '@synthetos/protocol';
+import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound, JsonValue } from '@synthetos/protocol';
 import type { BaseState, Decision, Intent, Overlay, Release, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
@@ -134,7 +134,7 @@ export interface SessionConfig {
   readonly timings: SessionTimings;
 }
 
-export type { ChangeReceipt, ReadPurpose, ModesOwner, FollowUp, PendingRead } from './readTypes.ts';
+export type { ChangeReceipt, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress } from './readTypes.ts';
 
 /** How a settings write ended. */
 export type SettingWriteOutcome =
@@ -231,24 +231,6 @@ export interface Identity {
   readonly hv?: number | string;
   readonly id?: string;
   readonly fbs?: string;
-}
-
-/** Progress of the capability probe (PN §2.3). */
-export interface ProbeProgress {
-  /** Index into `PROBE_STEPS` of the next GET to send. */
-  readonly next: number;
-  readonly answers: readonly (readonly [ProbeKey, Response])[];
-  readonly banner: Banner | undefined;
-  /** The single `{sr:null}` repeat after an error answer has been used (PN §2.3 step 0). */
-  readonly spliceRetried: boolean;
-  /** A boot banner arrived: waiting for the board to settle before the probe restarts. */
-  readonly settling: 'none' | 'boot' | 'ready';
-  readonly restarts: number;
-  /** Lines read before the first answer on this link: a previous program's unread output, discarded (H49 amendment 2026-11-03). */
-  readonly backlog: number;
-  /** OD-14: `{jv:4}` was written on this link because GETs answered empty (once per link), and whether it is in flight. */
-  readonly normalized: boolean;
-  readonly normalizing: boolean;
 }
 
 /** A value read by a request, with the footer status it came with. */

@@ -62,3 +62,10 @@ it('prefers unknown state over pending checks, then current-board checks over ol
   const unknown = snap({ overlays: ['UNKNOWN', 'NEEDS_REVIEW'] });
   expect(stripStatus({ ...current, message: { ...pending.message, snapshot: unknown } }, null).title).toBe('Connected · state unknown');
 });
+
+it('a boot banner proves neither identification nor motion', () => {
+  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {}, lastRxAt: 100 },
+    probe: { answered: 0, of: 12, banner: 'bare-sr', restarts: 1 } });
+  expect(stripStatus(view(s), null).title).toBe('The board did not answer the identification questions.');
+  expect(eventNotice(s)?.title).toBe('The board did not answer the identification questions.');
+});

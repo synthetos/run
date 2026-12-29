@@ -69,6 +69,9 @@ function filteredPosition(t: Tx, sr: JsonObject, at: number, prior: LiveState): 
 export function onStatusReport(t: Tx, message: { report: StatusReport; at: number; }, deps: ReducerDeps): void {
   const { report, at } = message;
   const { mergeLive, features, MOTION_CLASSES } = deps;
+  // Before a dialect is known, stat 5–10 are the common RUN through JOG entries (PN §8).
+  // Remember positive evidence across later quiet reports, only for this identification attempt.
+  if (t.s.probe && reportedMotion(report.sr)) t.set({ probe: { ...t.s.probe, motionReported: true } });
   const prior = t.s.live;
   mergeLive(t, report.sr);
   filteredPosition(t, report.sr, at, prior);
@@ -111,4 +114,9 @@ export function bindLive(deps: ReducerDeps): Pick<ReducerDeps, 'mergeLive' | 'wi
     onStatusReport: (t, report, at) => onStatusReport(t, { report: report, at: at }, deps),
     mergeStateValue: (t, token, value) => mergeStateValue(t, { token: token, value: value }, deps),
   };
+}
+
+function reportedMotion({ stat, vel, hold }: JsonObject): boolean {
+  return (typeof stat === 'number' && Number.isInteger(stat) && stat >= 5 && stat <= 10) ||
+    (typeof vel === 'number' && vel !== 0) || (typeof hold === 'number' && hold !== 0);
 }

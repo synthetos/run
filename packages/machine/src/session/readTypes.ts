@@ -1,3 +1,4 @@
+import type { Banner, ProbeKey, Response } from '@synthetos/protocol';
 import type { Intent } from '@synthetos/safety';
 
 export type ChangeNotice = { readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
@@ -79,4 +80,23 @@ export interface PendingRead {
   readonly index?: number;
   /** `modes` only: where the answer is kept. */
   readonly modesFor?: ModesOwner;
+}
+
+/** Progress of the capability probe (PN §2.3). */
+export interface ProbeProgress {
+  readonly motionReported?: true;
+  /** Index into `PROBE_STEPS` of the next GET to send. */
+  readonly next: number;
+  readonly answers: readonly (readonly [ProbeKey, Response])[];
+  readonly banner: Banner | undefined;
+  /** The single `{sr:null}` repeat after an error answer has been used (PN §2.3 step 0). */
+  readonly spliceRetried: boolean;
+  /** A boot banner arrived: waiting for the board to settle before the probe restarts. */
+  readonly settling: 'none' | 'boot' | 'ready';
+  readonly restarts: number;
+  /** Lines read before the first answer on this link: a previous program's unread output, discarded (H49 amendment 2026-11-03). */
+  readonly backlog: number;
+  /** OD-14: `{jv:4}` was written on this link because GETs answered empty (once per link), and whether it is in flight. */
+  readonly normalized: boolean;
+  readonly normalizing: boolean;
 }
