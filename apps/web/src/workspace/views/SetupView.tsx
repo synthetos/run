@@ -144,7 +144,8 @@ function saveBed({ job, machine, bed, setBedNote, edit, advanced }: Setup): void
 function bedHeader({ job, bed, machine }: Setup): ComponentChild {
   const placeholder = bedIsPlaceholder(bed);
   const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(machine));
-  return h('header', null, h('h2', null, 'Bed'), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
+  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'About this bed', trigger: 'Bed' }, bedSourceText(bed), ' ',
+    'Bed coordinates start at the front-left corner of the bed’s top. Enter its height in machine coordinates.')), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
 }
 
 function bedSection(state: Setup): ComponentChild {
@@ -155,10 +156,8 @@ function bedSection(state: Setup): ComponentChild {
     bedHeader(state),
     h('p', { class: 'fine', 'data-bed': 'owner' }, bedOwner(state)),
     behind && machine !== null ? h('button', { type: 'button', class: 'small', 'data-action': 'job-take-bed', onClick: () => edit((j) => withMachine(j, machine)) }, advanced ? `Use the machine’s bed revision ${bedOf(machine).revision}` : 'Use the machine’s new bed') : null,
-    h(ContextHelp, { id: 'bed-source-help', label: 'About this bed' }, bedSourceText(bed)),
     h('div', { class: 'field-grid three' }, field('Width', bed.width, (width) => setBed({ width }), { step: 1, min: 1 }), field('Depth', bed.depth, (depth) => setBed({ depth }), { step: 1, min: 1 }), field('Thickness', bed.thickness, (thickness) => setBed({ thickness }))),
     h('div', { class: 'field-grid' }, field('Bed top, machine Z', bed.toMachine.z, (z) => setBed({ z }), { step: 0.1, min: -100000 })),
-    h(ContextHelp, { id: 'bed-frame-help', label: 'About bed coordinates' }, 'Bed coordinates start at the front-left corner of the bed’s top. Enter its height in machine coordinates.'),
     outsideBedHoleNote(bed) === null ? null : h('p', { class: 'fine tone-warn', 'data-bed': 'outside-holes' }, outsideBedHoleNote(bed)),
     bed.holeGrid === undefined ? null : h('p', { class: 'fine' }, `Hole grid measured by the owner. ${bed.holeGrid.description.offsetMeasured ? 'First-hole offset measured.' : 'First-hole offset not measured: measure this.'} Display only.`),
     bed.outline === null ? null : h('p', { class: 'fine' }, `Outline from a drawing: ${bed.outline.length} points, ${bed.holes.length} holes.`),
@@ -218,7 +217,7 @@ function stockSection(state: Setup): ComponentChild {
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
-    h('header', null, h('h2', null, 'Stock'), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'About stock position' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
     job.setup.stockOutline === null
       ? h(
           'div',
@@ -234,7 +233,6 @@ function stockSection(state: Setup): ComponentChild {
     materialField(state),
     mat === null ? null : h(SafetyNotes, { m: mat, compact: true }),
     h('div', { class: 'field-grid' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), { step: 1, min: -10000 }), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), { step: 1, min: -10000 })),
-    h(ContextHelp, { id: 'stock-position-help', label: 'About stock position' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.'),
   );
 }
 
@@ -278,13 +276,12 @@ function fixtureSection(state: Setup): ComponentChild {
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'fixture' },
-    h('header', null, h('h2', null, 'Fixture'), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'About fixture position' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
     fx === null
       ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
       : [
           h('div', { class: 'fixture-item', key: 'item' }, h(FixtureThumb, { outline: fx.outline, holes: fx.holes }), h('div', null, h('strong', null, fx.name), h('small', null, `${fx.source.hash === SAMPLE_HASH ? 'built in' : fx.source.file} · ${Math.round(Math.max(...fx.outline.map((p) => p[0])))} × ${Math.round(Math.max(...fx.outline.map((p) => p[1])))} mm · ${fx.holes.length} holes`))),
           h('div', { class: 'field-grid three', key: 'dims' }, field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })), field('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) }), { step: 1, min: -10000 }), field('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }), { step: 1, min: -10000 })),
-          h(ContextHelp, { id: 'fixture-position-help', label: 'About fixture position', key: 'help' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.'),
         ],
     h(
       'label',
