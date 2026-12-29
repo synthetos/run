@@ -53,8 +53,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    s.notices.limitHit ? h('p', null, s.notices.limitHit) : null,
-    h('p', null, `${w6QuestionBody()}${note === null ? '' : ` ${note}`}`),
+    h('p', null, `${s.notices.limitHit ?? w6QuestionBody()}${note === null ? '' : ` ${note}`}`),
     h(
       'div',
       { class: 'notice-actions' },

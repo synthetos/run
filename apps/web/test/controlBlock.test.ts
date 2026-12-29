@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveActions, type LiveView } from '../src/workspace/model.ts';
-import { buildText, controlBlock, type BlockContext } from '../src/workspace/controlBlock.ts';
+import { noticeAction, buildText, controlBlock, type BlockContext } from '../src/workspace/controlBlock.ts';
 import { PositionPanel } from '../src/workspace/views/RunView.tsx';
 import { observingElsewhere } from '../src/workspace/tabControl.ts';
 import { UnknownModal } from '../src/workspace/unknownModal.ts';
@@ -240,4 +240,14 @@ it('waits for the motion and the job stop before offering verification', () => {
     const fault = controlBlock(view(snap({ overlays: ['FAULT'], ...pending })), CTX);
     expect(fault?.actions.map(a => a.id)).toEqual(['disconnect']);
   }
+});
+
+it('never substitutes another notice’s recovery action', () => {
+  const fault = controlBlock(view(snap({ overlays: ['FAULT'] })), CTX);
+  const alarm = controlBlock(view(snap({ base: 'ALARM' })), CTX);
+  expect(noticeAction('fault', alarm)).toBeUndefined();
+  expect(noticeAction('alarm', fault)).toBeUndefined();
+  expect(noticeAction('settings-defaulted', alarm)).toBeUndefined();
+  expect(noticeAction('unexpected-response', fault)?.id).toBe('ack-fault');
+  expect(noticeAction('fault', controlBlock(view(snap({ overlays: ['FAULT'], ackVerifying: true })), CTX))).toBeUndefined();
 });

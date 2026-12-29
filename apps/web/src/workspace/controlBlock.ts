@@ -9,7 +9,8 @@
  * a block, and its controls stay in place, disabled, with the reason in their titles.
  */
 import type { LiveView } from './model.ts';
-import { unconfirmedMotion } from '../report/notice.ts';
+import { BOARD_NOT_STOPPED } from '@synthetos/safety';
+import { type EventNotice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
 import { buildText, readOnlyWhy } from './readOnlyWhy.ts';
@@ -123,11 +124,18 @@ function observingBoard(view: LiveView | null, ctx: BlockContext): boolean {
   return message?.observer === true || (ctx.observing && (!message || message.snapshot.base === 'NOT_CONNECTED'));
 }
 
+/** The notice selects the action. The live block must still permit it. */
+export function noticeAction(kind: EventNotice['kind'], block: ControlBlock | null): BlockAction | undefined {
+  if (kind === 'alarm') return block?.actions.find(a => a.id === 'clear-alarm');
+  if (kind === 'fault' || kind === 'unexpected-response') return block?.actions.find(a => a.id === 'ack-fault');
+  return undefined;
+}
+
 function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
   const lines = s.fault ? [s.fault.detail] : [];
   const refusal = s.notices.ackFaultRefused;
   if (refusal) {
-    lines.push(refusal.startsWith('no answer') || refusal.endsWith('no value') ? 'No answer from the board.' : 'The board has not stopped.');
+    lines.push(refusal.startsWith('no answer') || refusal.endsWith('no value') ? 'No answer from the board.' : BOARD_NOT_STOPPED);
     lines.push('Use Stop job at the top first.');
   }
   const busy = s.ackVerifying || s.motion != null || s.job?.stopping;

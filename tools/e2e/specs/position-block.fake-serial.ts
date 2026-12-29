@@ -99,10 +99,13 @@ test('limit hit: verify the fault, check the machine and clear without reconnect
   await expect(page.locator('[data-block="fault"]')).toContainText(reason);
   await page.getByRole('alertdialog').getByRole('button', { name: 'Acknowledge fault' }).click();
   await expect(page.locator('[data-region="unknown-exits"]')).toContainText(reason);
+  await expect.soft(page.locator('[data-region="unknown-exits"]')).not.toContainText('The last session ended');
   await page.locator('[data-action="unknown-verify"]').click();
   await expect(page.locator('[data-block="alarm"]')).toContainText(reason);
   const alarm = page.getByRole('alertdialog');
   await expect(alarm).toContainText(reason);
-  await alarm.getByRole('button', { name: 'Clear alarm' }).click();
+  const clear = alarm.getByRole('button', { name: 'Clear alarm' });
+  await expect(clear).toHaveAttribute('data-machine-control', 'clear-alarm');
+  await clear.click();
   await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
 });
