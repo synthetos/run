@@ -28,6 +28,7 @@ interface WireLine {
 export function wireLines(jsonl: string): WireLine[] {
   const rows = jsonl.trim().split('\n');
   const lines: WireLine[] = [];
+  let lastRx = 0;
   let partial: string | null = rows.length > 400 ? null : '';
   for (const row of rows.slice(-400)) {
     try {
@@ -41,10 +42,17 @@ export function wireLines(jsonl: string): WireLine[] {
         continue;
       }
       if (e.dir !== 'rx') continue;
+      lastRx = e.t;
       partial = appendReceived(lines, partial, e.hex, e.t);
     } catch {
       partial = null;
     }
+  }
+  // Rebuilt from the transcript on each refresh, so a later continuation
+  // replaces this tail with the complete line instead of duplicating it.
+  if (partial) {
+    const index = lines.findIndex(l => l.t > lastRx);
+    lines.splice(index < 0 ? lines.length : index, 0, { t: lastRx, dir: 'rx', text: hexText(partial) });
   }
   return lines.slice(-400);
 }

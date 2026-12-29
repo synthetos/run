@@ -5,12 +5,12 @@ function row(t: number, text: string, dir = 'rx') {
   return JSON.stringify({ t, dir, hex: Array.from(new TextEncoder().encode(text), c => c.toString(16).padStart(2, '0')).join('') });
 }
 
-it('joins replies around a poll, splits coalesced lines and leaves a partial tail pending', () => {
+it('joins replies around a poll, splits coalesced lines and shows the last fragment', () => {
   const error = '{"r":{},"msg":"Homing error - Z axis","f":[3,240,11]}';
   const rows = [row(1, error.slice(0, 24)), row(2, '{stat:null}\n', 'tx'), row(3, error.slice(24) + '\r'), row(4, '\nreply\nhb\npartial')];
   expect(wireLines(rows.join('\n'))).toEqual([
     { t: 2, dir: 'tx', text: '{stat:null}' }, { t: 3, dir: 'rx', text: error },
-    { t: 4, dir: 'rx', text: 'reply' }, { t: 4, dir: 'rx', text: 'hb' },
+    { t: 4, dir: 'rx', text: 'reply' }, { t: 4, dir: 'rx', text: 'hb' }, { t: 4, dir: 'rx', text: 'partial' },
   ]);
 });
 
