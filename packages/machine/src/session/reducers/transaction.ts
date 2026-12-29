@@ -47,6 +47,11 @@ export class Tx {
     for (const id of Object.keys(this.s.timers) as TimerId[]) this.cancel(id);
   }
 
+  requirePositionCheck(): void {
+    this.addOverlay('UNKNOWN');
+    this.set({ notices: { ...this.s.notices, positionCheckRequired: true } });
+  }
+
   addOverlay(o: Overlay): void {
     if (this.s.overlays.includes(o)) return;
     this.set({ overlays: OVERLAYS.filter((x) => x === o || this.s.overlays.includes(x)) });
@@ -58,6 +63,10 @@ export class Tx {
   }
 
   done(): Transition {
+    if (this.s.notices.positionCheckRequired && !this.s.overlays.includes('UNKNOWN')) {
+      const { previousLiveSession: _prior, positionCheckRequired: _check, ...notices } = this.s.notices;
+      this.set({ notices });
+    }
     return { state: deepFreezeState(this.s), effects: Object.freeze(this.fx) };
   }
 }

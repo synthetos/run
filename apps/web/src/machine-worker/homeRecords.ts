@@ -18,6 +18,7 @@ export class HomeRecords {
   #seen: Axes | undefined;
   #failed = false;
   #prior: SessionState['notices']['position'];
+  #recovery: SessionState['notices']['recoveredSearch'];
 
   constructor(memory?: Map<string, Axes>) {
     // Node session fixtures have no browser database. Worker storage errors
@@ -91,9 +92,13 @@ export class HomeRecords {
     const axes = s.live.interruptedHome ?? (s.motion?.op === 'home' ? s.motion.axes : undefined);
     const previous = this.#seen;
     if (axes === previous) return;
-    if (axes) this.#prior = s.notices.position;
+    if (axes) {
+      this.#prior = s.notices.position;
+      this.#recovery = s.notices.recoveredSearch;
+    }
     this.#seen = axes;
-    if (axes || !s.notices.position || this.#prior === s.notices.position) return;
+    const restored = s.notices.recoveredSearch && this.#recovery !== s.notices.recoveredSearch;
+    if (axes || (!restored && (!s.notices.position || this.#prior === s.notices.position))) return;
     this.#writes = this.#writes.then(() => this.#save(id, axes))
       .catch(() => { this.#failed = true; });
   }

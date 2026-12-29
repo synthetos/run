@@ -90,5 +90,5 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean): string {
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  return s.notices.limitHit ?? (s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
+  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
 }

@@ -54,3 +54,13 @@ it('a Stop without a byte cancels pending Home', async () => {
   expect(await pending).toMatchObject({ ok: false, message: 'The request was not decided.' });
   expect(sent).toBe(false);
 });
+
+it('drops only the search record after its verified recovery while a full position check remains', async () => {
+  const store = new Map<string, readonly 'z'[]>([['v8', ['z']]]);
+  const worker = new HomeRecords(store);
+  const initial = initialState();
+  const state = { ...initial, identity: { id: 'v8' }, overlays: ['UNKNOWN'] as const };
+  worker.observe({ ...state, live: { ...state.live, interruptedHome: ['z'] } });
+  worker.observe({ ...state, notices: { ...state.notices, recoveredSearch: { at: 42 } } });
+  expect((await worker.load()).has('v8')).toBe(false);
+});
