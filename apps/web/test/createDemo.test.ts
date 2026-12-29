@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeProjectStore } from '../src/projects/browserStore.ts';
 import type { ProjectStore } from '../src/projects/store.ts';
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { cutToolRadius } from '../src/workspace/placeTool.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { memoryRecordStore } from '../src/workspace/storage.ts';
@@ -15,6 +17,30 @@ function deps(lock: string | null = null) {
 afterEach(() => { toolStore.set(SEED_TOOLS); });
 
 describe('createDemo (spec §6.3 step 6, §6.4)', () => {
+  it.each([7, 8])('uses the free slot T%i for the file, project and cutting radius', async number => {
+    const table = [...SEED_TOOLS];
+    if (number === 8) table.push({ ...table[0]!, number: 7, tool: { ...table[0]!.tool, id: 'mine.seven' } });
+    toolStore.set(table);
+    const d = deps();
+    const result = await createDemo(d.deps);
+    const project = d.store.find(result.projectId!)!;
+    const file = (await d.store.blob(project.files[0]!.id))!;
+    const text = await file.text();
+    expect(text).toContain(`T${number} M6\n`);
+    expect(text.split(`T${number} 6.35 mm end mill`)).toHaveLength(3);
+    expect(project.setup.tools[0]).toMatchObject({ id: DEMO_TOOL.id, number });
+    expect(toolStore.value.value).toEqual([...table, { number, store: null, tool: DEMO_TOOL }]);
+    const preview = analyseBytes(new Uint8Array(await file.arrayBuffer()), { dialect: 'tinyg-en', mode: 'full' }).result;
+    expect(cutToolRadius(preview, toolStore.value.value, null)).toBe(3.175);
+  });
+  it('preserves a member’s changed demo cutter and reuses the replacement on a repeat visit', async () => {
+    const edited = { number: 7, store: null, tool: { ...DEMO_TOOL, geometry: { ...DEMO_TOOL.geometry, diameter: 4 } } };
+    toolStore.set([...SEED_TOOLS, edited]);
+    const d = deps();
+    await createDemo(d.deps);
+    await createDemo(d.deps);
+    expect(toolStore.value.value.slice(-2)).toMatchObject([edited, { number: 8, tool: { geometry: { diameter: 6.35 } } }]);
+  });
   it('creates the project with the file and the setup, adds the demo tool once, and opens the file', async () => {
     const d = deps();
     const result = await createDemo(d.deps);
