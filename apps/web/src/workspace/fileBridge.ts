@@ -58,6 +58,10 @@ export const currentPreview = signal<CurrentPreview | null>(null);
 /** Why no job may be opened now (an execution owns the preview), or null. The Run view sets it from the worker's snapshot. */
 export const executionLock = signal<string | null>(null);
 
+export function setExecutionLock(phase: string | null, starting: boolean): void {
+  executionLock.value = phase !== null || starting ? `${phase ?? 'Checking again with this board'}: the job owns the preview.` : null;
+}
+
 export interface PendingOpen {
   readonly file: File;
   readonly job: Job;

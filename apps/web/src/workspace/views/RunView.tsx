@@ -15,7 +15,7 @@ import type { ReadonlySignal } from '@preact/signals';
 import type { CarveWorkerLike, Vec3 } from '@synthetos/gcode-view';
 import { DIALECTS } from '@synthetos/protocol';
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo } from 'preact/hooks';
 import type { WorkerLike } from '../../gcode-worker/client.ts';
 import type { JobCommand } from '../../machine-worker/jobRpc.ts';
 import { analysisDialect } from '../../preview/analysisDialect.ts';
@@ -29,7 +29,7 @@ import { useLivePathFrame, useLivePlacement } from '../../preview/useLivePlaceme
 import { openReport } from '../../report/state.ts';
 import { spindleToolChoice } from '../advisorState.ts';
 import { scrubRequest } from '../analysisState.ts';
-import { currentFile, executionLock } from '../fileBridge.ts';
+import { currentFile, setExecutionLock } from '../fileBridge.ts';
 import { activeJob, effectiveZero } from '../jobModel.ts';
 import { jobUi, plannerRanges, starving, type JobUi } from '../jobUi.ts';
 import { materialColor, selectedMachine } from '../library.ts';
@@ -57,9 +57,10 @@ export function RunView({ model, spawn, spawnCarve = null, marker, onView, onPau
   const stops: StopHooks = { ...(onPause === undefined ? {} : { onPause }), ...(onStopJob === undefined ? {} : { onStopJob }) };
   const sendJob = model?.actions.value?.job;
   // The active-execution lock (FLOW_ANALYSIS §3): while the worker's job owns the machine nothing replaces the preview.
-  useEffect(() => {
-    executionLock.value = ui.active ? `${PHASE_LABEL(ui.job?.phase ?? 'running')}: the job owns the preview.` : null;
-  }, [ui.active, ui.job?.phase]);
+  const starting = model?.jobStarting.value === true;
+  useLayoutEffect(() => {
+    setExecutionLock(ui.active ? PHASE_LABEL(ui.job?.phase ?? 'running') : null, starting);
+  }, [ui.active, ui.job?.phase, starting]);
   const { scene, tool, snap } = usePreviewScene(live, ui);
   return h(PreviewPanel, previewProps({ ui, spawn, spawnCarve, marker, tool, reportedLine, job, starve, sendJob, scene, snap, onView, model, stops }));
 }
