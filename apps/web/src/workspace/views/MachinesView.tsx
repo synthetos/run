@@ -134,7 +134,7 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
         'div',
         { tabindex: 0, class: 'scroll-region' },
         h(MyMachine, { model, onView }),
-        mine.length > 1
+        mine.length > 1 || (mine.length === 1 && selectedMachine.value === null)
           ? h(
               'div',
               { class: 'filter-row my-list', role: 'group', 'aria-label': 'Your machines' },
