@@ -14,10 +14,10 @@ async function exchange(other = secret()) {
   const answer = await phone.receive(hello);
   if (!answer.reply) throw new Error();
   const finish = await pc.receive(answer.reply);
-  if (!finish.frames || !finish.reply) throw new Error();
+  if (!finish.channel || !finish.reply) throw new Error();
   const ready = await phone.receive(finish.reply);
-  if (!ready.frames) throw new Error();
-  return { pc: finish.frames, phone: ready.frames };
+  if (!ready.channel) throw new Error();
+  return { pc: finish.channel, phone: ready.channel };
 }
 
 describe('pendant v1', () => {
@@ -88,6 +88,19 @@ describe('pendant records', () => {
     await expect(pc.seal(tick)).rejects.toThrow();
     last.fill(255, 2, 6);
     await expect(phone.open(last)).rejects.toThrow();
+  });
+
+  it('rejects non-SEC1 point prefixes even in authenticated messages', async () => {
+    const { key } = await credentials(secret());
+    const pc = new Handshake('pc', key);
+    const phone = new Handshake('phone', key);
+    const hello = await pc.start();
+    const bad = hello.slice();
+    bad[2] = 3;
+    await expect(phone.receive(bad)).rejects.toThrow();
+    const point = bad.slice(2);
+    const signature = await proof(key, 'phone', new Uint8Array([1, ...hello.slice(2), ...point]));
+    await expect(pc.receive(new Uint8Array([1, 2, ...point, ...signature]))).rejects.toThrow();
   });
 
   it('requires matching secrets', async () => {

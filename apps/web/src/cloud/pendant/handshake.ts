@@ -3,7 +3,7 @@ import type { Side } from './messages.ts';
 import { Frames } from './seal.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type Result = { reply?: Bytes; frames?: Frames };
+type Result = { reply?: Bytes; channel?: Frames };
 const curve = { name: 'ECDH', namedCurve: 'P-256' };
 
 async function ephemeral() {
@@ -53,14 +53,14 @@ export class Handshake {
       check(record, 2, 99);
       const transcript = new Uint8Array([1, ...local.point, ...record.slice(2, 67)]);
       if (!await verify(this.#key, 'phone', transcript, record.slice(67))) throw new Error();
-      const frames = await finish(this.#key, 'pc', local.privateKey, transcript);
+      const channel = await finish(this.#key, 'pc', local.privateKey, transcript);
       const reply = new Uint8Array([1, 3, ...await proof(this.#key, 'pc', transcript)]);
-      return { reply, frames };
+      return { reply, channel };
     }
     check(record, 3, 34);
     const transcript = this.#transcript;
     if (!transcript || !await verify(this.#key, 'pc', transcript, record.slice(2))) throw new Error();
-    return { frames: await finish(this.#key, 'phone', local.privateKey, transcript) };
+    return { channel: await finish(this.#key, 'phone', local.privateKey, transcript) };
   }
 
   async #answer(record: Bytes): Promise<Result> {
