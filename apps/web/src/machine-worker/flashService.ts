@@ -199,9 +199,10 @@ export class FlashService extends FlashConnection {
     return this.#state.post.switchCheckDone();
   }
 
-  dismiss(): FlashReply {
+  async dismiss(): Promise<FlashReply> {
     if (this.#state.running) return fail('The update is still running.');
-    void this.closeBootloader();
+    this.#state.running = true;
+    try { await this.closeBootloader(); } finally { this.#state.running = false; }
     this.#state.view = null;
     this.#state.post.dismiss();
     this.#state.deps.onChange();

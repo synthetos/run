@@ -33,7 +33,7 @@ it('keeps a remembered post-flash lock private and scoped to the identified boar
   expect(flash.lockReason('motion')).toBeNull();
   await r.succeeds(OPEN);
   expect(await r.until(() => r.host.session.snapshot.identity?.id === BOARD)).toBe(true);
-  expect(flash.dismiss()).toEqual({ ok: true });
+  expect(await flash.dismiss()).toEqual({ ok: true });
   expect(flash.lockReason('job')).toBe('Run is reading the settings after the update.');
   expect(flash.lockReason('setting', { key: 'xvm', value: 20 })).toBe('Run is reading the settings after the update.');
   expect(await flash.switchCheckDone()).toEqual({ ok: false, message: 'There is no switch check to finish.' });
@@ -46,7 +46,7 @@ it('settles a disconnect during the marked banner wait before releasing busy', a
   expect(await r.until(() => flash.view?.bannerWait != null)).toBe(true);
   expect(flash.busy).toBe(true);
   expect(flash.lockReason('motion')).toBe('A firmware update is in progress.');
-  expect(flash.dismiss()).toEqual({ ok: false, message: 'The update is still running.' });
+  expect(await flash.dismiss()).toEqual({ ok: false, message: 'The update is still running.' });
   let settled = false;
   const ended = flash.freeForDisconnect().then(value => { settled = true; return [value, flash.busy]; });
   expect(await r.until(() => settled)).toBe(true);
@@ -54,4 +54,18 @@ it('settles a disconnect during the marked banner wait before releasing busy', a
   expect(await pending).toMatchObject({ ok: false, message: 'Connect was cancelled. The board keeps its mark.' });
   expect(await flash.freeForDisconnect()).toBe('free');
   expect(flash.cancel()).toEqual({ ok: false, message: 'Nothing to cancel.' });
+});
+
+it('holds the bootloader view until the retained port finishes closing', async () => {
+  const r = await markedBoard({ markedId: BOARD });
+  const flash = r.host.flash;
+  let release!: () => void;
+  const closed = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(flash, 'closeBootloader').mockReturnValue(closed);
+  let finished = false;
+  const dismiss = Promise.resolve(flash.dismiss()).then(reply => { finished = true; return reply; });
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  release();
+  expect(await dismiss).toEqual({ ok: true });
 });
