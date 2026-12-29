@@ -85,9 +85,9 @@ describe('pendant records', () => {
     const phone = new Frames('phone', keys, 0xfffffffe);
     const last = await pc.seal(tick);
     expect(await phone.open(last)).toEqual(tick);
-    await expect(pc.seal(tick)).rejects.toThrow();
+    await expect(pc.seal(tick)).rejects.toMatchObject({ reason: 'counter-exhausted' });
     last.fill(255, 2, 6);
-    await expect(phone.open(last)).rejects.toThrow();
+    await expect(phone.open(last)).rejects.toMatchObject({ reason: 'counter-exhausted' });
   });
 
   it('rejects non-SEC1 point prefixes even in authenticated messages', async () => {
@@ -116,6 +116,9 @@ describe('pendant records', () => {
     const hello = await pc.start();
     await expect(pc.start()).rejects.toThrow();
     await expect(phone.receive(hello.slice(1))).rejects.toThrow();
+    const wrongType = hello.slice();
+    wrongType[1] = 2;
+    await expect(phone.receive(wrongType)).rejects.toThrow();
     const { reply } = await phone.receive(hello);
     if (!reply) throw new Error();
     const finish = await pc.receive(reply);

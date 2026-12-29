@@ -12,7 +12,7 @@ class Wire {
   onopen = () => {};
   onmessage = (_event: { data: unknown }) => {};
   onerror = () => {};
-  onclose = () => {};
+  onclose = (_event: { code: number }) => {};
   sent: Uint8Array<ArrayBuffer>[] = [];
   written = signal();
   peer?: Wire;
@@ -35,8 +35,8 @@ class Wire {
   close() {
     this.closes++;
     this.readyState = 3;
-    this.onclose();
-    this.peer?.onclose();
+    this.onclose({ code: 1000 });
+    this.peer?.onclose({ code: 4002 });
   }
 
   notice(relay: string) {
@@ -55,12 +55,14 @@ function signal() {
 
 async function endpoint(side: Side, seed = 1) {
   const events: string[] = [];
+  const reasons: string[] = [];
   const messages: Watch[] = [];
   const ready = signal();
   const closed = signal();
   const received = signal();
   const link = await connect(side, new Uint8Array(32).fill(seed), {
-    state(state) {
+    state(state, reason?: string) {
+      if (reason) reasons.push(reason);
       events.push(state);
       if (state === 'ready') ready.resolve();
       if (state === 'closed') closed.resolve();
@@ -72,7 +74,7 @@ async function endpoint(side: Side, seed = 1) {
   });
   const wire = wires.at(-1);
   if (!wire) throw new Error();
-  return { link, wire, events, messages, ready: ready.promise, closed: closed.promise, received: received.promise };
+  return { link, wire, events, messages, reasons, ready: ready.promise, closed: closed.promise, received: received.promise };
 }
 
 async function pair(seed = 1, phoneSeed = seed) {
@@ -105,6 +107,42 @@ afterEach(() => {
   wires.length = 0;
 });
 
+describe('close reasons', () => {
+  it.each([
+    [4001, 'room-gone'], [4003, 'room-gone'], [4002, 'peer-closed'], [1006, 'link-lost'],
+    [1003, 'check-failed'], [1009, 'check-failed'], [4004, 'check-failed'],
+  ] as const)('maps relay code %i once', async (code, reason) => {
+    const pc = await endpoint('pc');
+    pc.wire.onclose({ code });
+    pc.link.close();
+    expect(pc.reasons).toEqual([reason]);
+  });
+
+  it('treats an absent peer as disconnected', async () => {
+    const { pc } = await linked();
+    pc.wire.notice('peer-absent');
+    await pc.closed;
+    expect(pc.reasons).toEqual(['peer-closed']);
+  });
+
+  it('distinguishes local retirement from peer loss', async () => {
+    const { pc, phone } = await linked();
+    pc.link.close();
+    expect(pc.reasons).toEqual(['local']);
+    expect(phone.reasons).toEqual(['peer-closed']);
+  });
+
+  it('distinguishes a binary version mismatch from failed authentication', async () => {
+    const { pc, phone } = await linked();
+    const record = pc.wire.sent.at(-1);
+    if (!record) throw new Error();
+    record[0] = 2;
+    pc.wire.send(record);
+    await phone.closed;
+    expect(phone.reasons).toEqual(['version-mismatch']);
+  });
+});
+
 describe('relay admission', () => {
   it('offers credentials outside the URL and authenticates before watching', async () => {
     const { pc, phone } = await linked();
@@ -132,6 +170,7 @@ describe('relay admission', () => {
   it('closes both on a wrong key', async () => {
     const { pc, phone } = await pair(1, 2);
     await Promise.all([pc.closed, phone.closed]);
+    expect(pc.reasons).toEqual(['check-failed']);
     expect(phone.events).not.toContain('ready');
   });
 

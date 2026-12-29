@@ -18,6 +18,19 @@
  */
 export type Side = 'pc' | 'phone';
 
+export class ProtocolFault extends Error {
+  readonly reason: 'version-mismatch' | 'counter-exhausted';
+
+  constructor(reason: ProtocolFault['reason']) {
+    super();
+    this.reason = reason;
+  }
+}
+
+export function checkVersion(record: Uint8Array): void {
+  if (record[0] !== 1) throw new ProtocolFault('version-mismatch');
+}
+
 export type Watch =
   | { readonly kind: 'log'; readonly line: string }
   | { readonly kind: 'status'; readonly state: string; readonly position: readonly [number, number, number] | null;

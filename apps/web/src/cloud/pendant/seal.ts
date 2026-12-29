@@ -1,4 +1,4 @@
-import { type Message, parse, type Side } from './messages.ts';
+import { checkVersion, type Message, parse, ProtocolFault, type Side } from './messages.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const LIMIT = 2048;
@@ -29,7 +29,8 @@ export class Frames {
 
   async seal(message: Message): Promise<Bytes> {
     const body = new TextEncoder().encode(JSON.stringify(parse(message, this.#self)));
-    if (body.length + HEADER + TAG > LIMIT || this.#out >= 0xffffffff) throw new Error();
+    if (body.length + HEADER + TAG > LIMIT) throw new Error();
+    if (this.#out >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
     const header = new Uint8Array([1, 4, 0, 0, 0, 0]);
     new DataView(header.buffer).setUint32(2, this.#out++);
     const ciphertext = await crypto.subtle.encrypt(params(header), this.#keys[this.#self], body);
@@ -37,9 +38,12 @@ export class Frames {
   }
 
   async open(frame: Bytes): Promise<Message> {
-    if (frame.length < HEADER + TAG || frame.length > LIMIT || frame[0] !== 1 || frame[1] !== 4) throw new Error();
+    if (frame.length < HEADER + TAG || frame.length > LIMIT) throw new Error();
+    checkVersion(frame);
+    if (frame[1] !== 4) throw new Error();
     const counter = new DataView(frame.buffer, frame.byteOffset).getUint32(2);
-    if (counter !== this.#in || counter === 0xffffffff) throw new Error();
+    if (this.#in >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
+    if (counter !== this.#in) throw new Error();
     this.#in++;
     const body = await crypto.subtle.decrypt(params(frame.slice(0, HEADER)), this.#keys[this.#peer], frame.subarray(HEADER));
     return parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)), this.#peer);

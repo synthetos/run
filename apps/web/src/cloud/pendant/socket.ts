@@ -1,14 +1,23 @@
 import { Handshake } from './handshake.ts';
 import { credentials } from './keys.ts';
-import type { Message, Side, Watch } from './messages.ts';
+import { type Message, ProtocolFault, type Side, type Watch } from './messages.ts';
 import type { Frames } from './seal.ts';
 
 const PROTOCOL = 'run-pendant.v1';
 const TICK_MS = 500;
 const SILENCE_MS = 1500;
 
+type Reason = 'local' | 'link-lost' | 'peer-closed' | 'room-gone' | 'check-failed' | ProtocolFault['reason'];
+
+function relayReason(code: number): Reason {
+  if (code === 4001 || code === 4003) return 'room-gone';
+  if (code === 4002) return 'peer-closed';
+  if ([1003, 1009, 4004].includes(code)) return 'check-failed';
+  return 'link-lost';
+}
+
 interface Listener {
-  state(event: 'open' | 'joined' | 'refused' | 'ready' | 'closed'): void;
+  state(...event: ['open' | 'joined' | 'refused' | 'ready'] | ['closed', Reason]): void;
   watch(message: Watch): void;
 }
 
@@ -46,14 +55,19 @@ class Link {
     this.#handshake = handshake;
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
-      if (socket.protocol !== PROTOCOL) return this.close();
+      if (socket.protocol !== PROTOCOL) return this.#end('version-mismatch');
       if (!this.#closed) listener.state('open');
     };
-    socket.onclose = socket.onerror = () => this.close();
+    socket.onclose = ({ code }) => this.#end(relayReason(code));
+    socket.onerror = () => this.#end('link-lost');
     socket.onmessage = ({ data }: MessageEvent<unknown>) => this.#enqueue(() => this.#receive(data));
   }
 
   close(): void {
+    this.#end('local');
+  }
+
+  #end(reason: Reason): void {
     if (this.#closed) return;
     this.#closed = true;
     clearInterval(this.#timer);
@@ -61,7 +75,7 @@ class Link {
     this.#handshake = undefined;
     this.#frames = undefined;
     this.#socket.close();
-    this.#listener.state('closed');
+    this.#listener.state('closed', reason);
   }
 
   send(message: Watch): boolean {
@@ -74,11 +88,11 @@ class Link {
   #arm(duration: number): void {
     clearTimeout(this.#timeout);
     this.#deadline = performance.now() + duration;
-    this.#timeout = setTimeout(() => this.close(), duration);
+    this.#timeout = setTimeout(() => this.#end('link-lost'), duration);
   }
 
   #expired(): boolean {
-    if (performance.now() >= this.#deadline) this.close();
+    if (performance.now() >= this.#deadline) this.#end(this.#joined ? 'link-lost' : 'room-gone');
     return this.#closed;
   }
 
@@ -91,16 +105,16 @@ class Link {
   // transport backlog, and fence completions after close or a suspended tab.
   #enqueue(work: () => Promise<void>): void {
     if (this.#expired()) return;
-    if (++this.#pending > 100) return this.close();
+    if (++this.#pending > 100) return this.#end('link-lost');
     this.#queue = this.#queue.then(async () => {
       if (!this.#expired()) await work();
       this.#pending--;
-    }).catch(() => this.close());
+    }).catch((error: unknown) => this.#end(error instanceof ProtocolFault ? error.reason : 'check-failed'));
   }
 
   #write(bytes: Uint8Array<ArrayBuffer>): void {
     if (this.#expired()) return;
-    if (this.#socket.readyState !== 1 || this.#socket.bufferedAmount > 65536) return this.close();
+    if (this.#socket.readyState !== 1 || this.#socket.bufferedAmount > 65536) return this.#end('link-lost');
     this.#socket.send(bytes);
   }
 
@@ -109,11 +123,12 @@ class Link {
   }
 
   async #notice(text: string): Promise<void> {
-    if (text.length > 256) return this.close();
+    if (text.length > 256) return this.#end('check-failed');
     const { relay } = JSON.parse(text) as { relay: unknown };
     if (relay === 'join-refused' && this.#side === 'pc') return this.#listener.state('refused');
     const expected = this.#side === 'pc' ? 'peer-joined' : 'joined';
-    if (this.#joined || relay !== expected) return this.close();
+    if (relay === 'peer-absent') return this.#end('peer-closed');
+    if (this.#joined || relay !== expected) return this.#end('check-failed');
     this.#joined = true;
     this.#arm(10_000);
     this.#listener.state('joined');
@@ -122,7 +137,7 @@ class Link {
 
   async #receive(data: unknown): Promise<void> {
     if (typeof data === 'string') return this.#notice(data);
-    if (!this.#joined || !(data instanceof ArrayBuffer)) return this.close();
+    if (!this.#joined || !(data instanceof ArrayBuffer)) return this.#end('check-failed');
     const bytes = new Uint8Array(data);
     if (this.#handshake) {
       const result = await this.#handshake.receive(bytes);
@@ -138,7 +153,7 @@ class Link {
     const message = await this.#frames?.open(bytes);
     if (!message || this.#expired()) return;
     if (message.kind !== 'tick') {
-      if (!this.#ready) return this.close();
+      if (!this.#ready) return this.#end('check-failed');
       return this.#listener.watch(message);
     }
     this.#arm(SILENCE_MS);

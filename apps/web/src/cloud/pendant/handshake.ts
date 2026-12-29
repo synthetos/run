@@ -1,5 +1,5 @@
 import { directions, proof, verify } from './keys.ts';
-import type { Side } from './messages.ts';
+import { checkVersion, type Side } from './messages.ts';
 import { Frames } from './seal.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -13,7 +13,9 @@ async function ephemeral() {
 }
 
 function check(record: Bytes, type: number, length: number): void {
-  if (record.length !== length || record[0] !== 1 || record[1] !== type) throw new Error();
+  if (record.length !== length) throw new Error();
+  checkVersion(record);
+  if (record[1] !== type) throw new Error();
 }
 
 async function finish(key: CryptoKey, side: Side, local: CryptoKey, transcript: Bytes) {
