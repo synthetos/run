@@ -16,7 +16,7 @@ import { complete } from './steps.ts';
  *
  * Pure.
  */
-import type { LineExtent } from '@synthetos/safety';
+import type { LineExtent, StartState } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { axisHomedHere } from './homedAxes.ts';
 import { sessionSettings } from './settingWrite.ts';
@@ -151,4 +151,18 @@ function travelConfirmation(outside: TravelFinding | null, more: number, unknown
   // C41 names the first move past travel and counts the rest (owner, 2026-11-09: shorter words).
   if (outside !== null) return { block: null, confirm: { ...outside, past: { ...(outside.past as TravelPast), more } } };
   return { block: null, confirm: unknown };
+}
+
+// For one straight move the target is the opposite end of the segment
+// from the known start. Keep the entire path for all blocking decisions.
+export function straightFinding(finding: TravelFinding, start: StartState, line: LineExtent): TravelFinding {
+  const p = finding.past;
+  if (!p) return finding;
+  const span = line.extent[p.axis];
+  const from = start.machine?.[p.axis];
+  if (!span || from === undefined || round(from) !== p.reach) return finding;
+  const target = round(from === span.min ? span.max : span.min);
+  if ((target - p.limit) * (p.reach - p.limit) <= 0) return finding;
+  const text = `line 1: ${p.axis} would reach machine ${target} ${p.unit}, beyond its travel limit of ${p.limit} ${p.unit}, and the ${p.axis} position was not set by a homing cycle in this connection`;
+  return { ...finding, text, past: { ...p, reach: target } };
 }
