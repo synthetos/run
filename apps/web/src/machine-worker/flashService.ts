@@ -43,7 +43,7 @@
 import { EventLog, type BootloaderLink, type PortSelector } from '@synthetos/machine';
 import { X192A3, XbootClient, authorizeFlash, planFlash, runFlash, type FlashAuthorization, type FlashOutcome } from '@synthetos/flasher';
 import type { BootloaderMark } from './bootloaderMark.ts';
-import { BOOTLOADER_ADVICE, withAdvice } from './bootloaderAdvice.ts';
+import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, withAdvice } from './bootloaderAdvice.ts';
 import { FlashConnection } from './flashConnection.ts';
 import { FlashLifecycle } from './flashLifecycle.ts';
 import { FlashEntryTrace } from './flashEntryTrace.ts';
@@ -202,8 +202,12 @@ export class FlashService extends FlashConnection {
   async dismiss(): Promise<FlashReply> {
     if (this.#state.running) return fail('The update is still running.');
     this.#state.running = true;
-    try { await this.closeBootloader(); } finally { this.#state.running = false; }
-    this.#state.view = null;
+    let closed: boolean;
+    try { closed = await this.closeBootloader(); } finally { this.#state.running = false; }
+    if (!closed && this.#state.view) {
+      const { bootloader: _link, ...view } = this.#state.view;
+      this.#state.view = { ...view, recoveryOffered: false, message: PORT_STUCK_ADVICE };
+    } else this.#state.view = null;
     this.#state.post.dismiss();
     this.#state.deps.onChange();
     return { ok: true };

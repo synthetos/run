@@ -174,7 +174,10 @@ export abstract class FlashConnection {
     return PORT_STUCK_ADVICE;
   }
 
-  async closeBootloader(): Promise<void> { await (await this.#state.takeBootloader())?.close(); }
+  async closeBootloader(): Promise<boolean> {
+    const link = await this.#state.takeBootloader();
+    return link === null ? true : link.close();
+  }
 
   #restoreMark(mark: BootloaderMark, port: PortSelector): void {
     const saved = mark.recovery as { begin: FlashBegin | null; view: FlashView };
