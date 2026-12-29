@@ -167,3 +167,15 @@ test('modifier chords cannot start a jog and a modifier ends a held jog before k
   expect(lines.slice(lines.indexOf('!')).filter(line => line.includes('G91 G1'))).toEqual([]);
   await page.keyboard.up('ArrowRight');
 });
+
+test('context menu is suppressed on motion controls, including Ctrl-click', async ({ page }) => {
+  const worker = await jog(page);
+  const from = (await writes(worker)).length;
+  for (const name of ['X+', 'Go to X zero']) {
+    const button = page.getByRole('button', { name, exact: true }).first();
+    expect(await button.evaluate(b => b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))).toBe(false);
+    await button.click({ modifiers: ['Control'] });
+    await expect(page.locator('[data-safety=C25]')).toHaveCount(0);
+  }
+  expect((await writes(worker)).slice(from).filter(line => /^G|^M/.test(line))).toEqual([]);
+});

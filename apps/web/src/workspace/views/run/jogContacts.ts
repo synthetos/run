@@ -31,6 +31,7 @@ export function jogContacts(controller: JogController) {
       pointers.add(e.pointerId);
       down();
     }, capture);
+    window.addEventListener('contextmenu', blur, capture);
     window.addEventListener('pointerup', pointerEnd, capture);
     window.addEventListener('pointercancel', pointerEnd, capture);
     // A mouse chord changes buttons without a second pointerdown.
@@ -64,7 +65,7 @@ export function jogContacts(controller: JogController) {
   }
   return {
     listen,
-    pointer: (e: PointerEvent) => !blocked && e.isPrimary && e.button === 0 && e.buttons === 1 && pointers.has(e.pointerId),
+    pointer: (e: PointerEvent) => !blocked && !e.ctrlKey && e.isPrimary && e.button === 0 && e.buttons === 1 && pointers.has(e.pointerId),
     key: (e: KeyboardEvent) => !modified(e) && !blocked && keys.has(e.key),
   };
 }

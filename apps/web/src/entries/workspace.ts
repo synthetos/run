@@ -127,6 +127,19 @@ renderGuarded(
 // After hydration, so the bench marking of the version chip is not reconciled away; before the worker starts.
 const channel = startBuildChannel(document);
 installTipPlacement(document);
+
+// A macOS Control-click can arrive as button zero before the native menu opens.
+// Keep stop-class buttons live and leave ordinary input editing alone.
+const motionControl = 'button[data-machine-control]:not([data-machine-control="stop"],[data-machine-control="job-pause"],[data-machine-control="job-stop"]),button[data-action^="probe-"],button[data-action="motion-confirm"]';
+document.addEventListener('contextmenu', e => {
+  if (e.target instanceof Element && e.target.closest(motionControl)) e.preventDefault();
+}, true);
+document.addEventListener('click', e => {
+  if (e.ctrlKey && e.detail && e.target instanceof Element && e.target.closest(motionControl)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
 // Bench only: the owner rebuilds often, so an open tab learns when the server has a newer build (it never reloads itself).
 if (channel.kind === 'bench') {
   watchBuildFreshness(document.querySelector('[data-version]'), build, { fetchHtml: fetchIndexHtml, setInterval: (fn, ms) => window.setInterval(fn, ms), clearInterval: (h) => window.clearInterval(h as number) });
