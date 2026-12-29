@@ -198,8 +198,15 @@ describe('the recovery countdown on a silent board', () => {
     const r = rig({ xboot: { windowMs: 3000 } });
     await counting(r);
     const first = r.backups()?.backups.id;
+    const cancelAtAnswer: (boolean | undefined)[] = [];
+    r.host.flashListener = () => {
+      const view = r.host.flash.view;
+      if (view?.note === 'The bootloader answered.') cancelAtAnswer.push(view.canCancel);
+    };
     r.clock.setTimeout(() => r.board.resetBoard(), 17_300);
     await r.saveBackups(first);
+    expect(cancelAtAnswer.length).toBeGreaterThan(0);
+    expect(cancelAtAnswer.every(value => value === false)).toBe(true);
     expect(await r.until(() => r.host.flash.view?.phase === 'done' || r.host.flash.view?.phase === 'failed')).toBe(true);
     expect(r.host.flash.view?.message ?? r.host.flash.view?.phase).toBe('done');
     expect(r.board.build?.fb).toBe(450.02);

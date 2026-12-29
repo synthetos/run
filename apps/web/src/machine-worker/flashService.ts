@@ -302,10 +302,12 @@ export class FlashService extends FlashConnection {
     if (recovery) {
       let held: BootloaderLink | null = null;
       this.#state.stopWait = () => { this.#state.cancelled = true; void held?.close(); };
+      this.#state.deps.onChange();
       const found = await recoveryEntry(d, auth, port, {
         waiting: () => this.#state.takeBootloader(),
         firmware: async (transport) => {
           this.#state.stopWait = null;
+          this.#state.deps.onChange();
           // The board to recover, read before the session connects (a connected session updates #board).
           const before = this.#state.board;
           const want = before?.id ?? null;
@@ -318,8 +320,15 @@ export class FlashService extends FlashConnection {
           this.#state.board = before;
           return reply.ok ? `This is board ${got ?? 'unknown'}, not board ${want ?? 'unknown'}. Nothing was written. Connect board ${want ?? 'unknown'} to recover it.` : reply.message;
         },
-        wait: { alive: () => this.#state.view?.id === id && !this.#state.cancelled, show: (patch) => this.#state.set(patch), holding: (link) => { held = link; } },
-      }).finally(() => { this.#state.stopWait = null; });
+        wait: { alive: () => this.#state.view?.id === id && !this.#state.cancelled, show: (patch) => {
+          // A null countdown ends the wait. Publish the answer and its controls together.
+          if (patch.countdown === null) this.#state.stopWait = null;
+          this.#state.set(patch);
+        }, holding: (link) => { held = link; } },
+      }).finally(() => {
+        this.#state.stopWait = null;
+        this.#state.deps.onChange();
+      });
       if (found !== 'firmware') return typeof found === 'string' ? found : { link: found, viaBoot: false };
     }
     if (this.#state.entryTrace !== null) this.#state.entryTrace.viaBoot = true;

@@ -24,7 +24,10 @@ export abstract class FlashConnection {
   }
 
   get view(): FlashView | null {
-    return this.#state.view;
+    const view = this.#state.view;
+    return view?.phase === 'recovery'
+      ? { ...view, canCancel: this.#state.stopWait !== null || !view.wrote }
+      : view;
   }
 
   get busy(): boolean {

@@ -175,3 +175,8 @@ it('does not repeat the previous flash failure during restore', () => {
   expect(out).toContain('Restore my settings');
   expect(out).not.toContain('Previous flash failure');
 });
+
+it('withdraws Cancel once the bootloader answered and writing cannot be cancelled', () => {
+  const message = flashing('recovery', { wrote: true, countdown: null, canCancel: false, note: 'The bootloader answered.' });
+  expect(html({ message })).not.toContain('Cancel update');
+});

@@ -46,7 +46,7 @@ export function RecoveryCard({ flash, actions }: { readonly flash: FlashView; re
     waiting && flash.countdown !== null ? h('p', { class: 'recovery-count', role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown ?? 0 })) : waiting ? null : h('p', null, retry),
     h('p', { class: 'flash-danger', 'data-safety': 'W28' }, ...signalText(w28())),
     // Run only waits here (ESC and S, nothing written): Cancel ends the wait and frees the port; the mark stays.
-    waiting ? h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.cancel() }, 'Cancel') : null,
+    waiting && flash.canCancel !== false ? h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.cancel() }, 'Cancel') : null,
     waiting ? null : h('button', { type: 'button', class: 'primary wide', 'data-machine-control': 'flash', 'data-action': 'flash-recover', disabled: actions?.firmware === undefined, onClick: () => void actions?.firmware?.recover() }, 'Try the update again'));
 }
 
