@@ -55,6 +55,21 @@ export const allMaterials = computed<readonly MaterialView[]>(() => [
   ...ownMaterialStore.value.value.map((material) => ({ material, source: 'mine' as const })),
 ]);
 
+/** Keep labels consistent even when the stock picker excludes a restricted material. */
+export const materialLabels = computed(() => {
+  const counts = new Map<string, number>();
+  for (const { material: m } of allMaterials.value) counts.set(m.name, (counts.get(m.name) ?? 0) + 1);
+  const labels = new Map<string, string>();
+  const used = new Map<string, number>();
+  for (const { material: m } of allMaterials.value) {
+    const label = counts.get(m.name) === 1 || !m.grade ? m.name : m.name + ' · ' + m.grade;
+    const index = (used.get(label) ?? 0) + 1;
+    used.set(label, index);
+    labels.set(m.id, index === 1 ? label : label + ' (' + index + ')');
+  }
+  return labels;
+});
+
 /** How many materials are mine (copies and my own). */
 export const myMaterialCount = computed(() => allMaterials.value.filter((m) => m.source === 'mine').length);
 

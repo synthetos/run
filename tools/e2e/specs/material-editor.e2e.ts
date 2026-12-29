@@ -10,6 +10,30 @@ async function materials(page: Page) {
   return page.locator('[data-action=new-material]');
 }
 
+test('stock and cutting data distinguish grades of the same material', async ({ page }) => {
+  const open = await materials(page);
+  for (const grade of ['soft', 'hard']) {
+    await open.click();
+    const basics = page.locator('#mform-pane-basics');
+    await basics.getByLabel('Name', { exact: true }).fill('Shop stock');
+    await basics.getByLabel('Grade', { exact: true }).fill(grade);
+    await page.locator('[data-action=save-material]').click();
+  }
+  const choices = page.getByRole('option', { name: /^Shop stock/ });
+  const labels = ['Shop stock · hard', 'Shop stock · soft'];
+  await page.locator('[data-region=rail] [data-view=job]').click();
+  await page.locator('[data-action=job-step-stock]').click();
+  await expect(choices).toHaveCount(2);
+  expect.soft((await choices.allTextContents()).sort()).toEqual(labels);
+  await page.locator('[data-region=rail] [data-view=library]').click();
+  await page.locator('#library-tab-tools').click();
+  await page.locator('[data-action=add-tool]').click();
+  await page.locator('#tool-tab-cutting').click();
+  await page.locator('[data-action=cutting-row-add]').click();
+  await expect(choices).toHaveCount(2);
+  expect((await choices.allTextContents()).sort()).toEqual(labels);
+});
+
 test('material dialog keeps focus and restores the opener on Escape and close', async ({ page }) => {
   const open = await materials(page);
   await open.click();

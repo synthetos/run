@@ -1,6 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import type { Tool, ToolCuttingData } from '@synthetos/library';
-import { allMaterials } from '../../library.ts';
+import { allMaterials, materialLabels } from '../../library.ts';
 import { CUTTING_NUMBERS, type CuttingNumber } from '../../tools/cuttingData.ts';
 import type { ToolUnit } from '../../tools/units.ts';
 import { canConvertSpeed } from '../../tools/cuttingSpeed.ts';
@@ -61,7 +61,7 @@ function materialField({ draft, setDraft, touch }: Editor, error: FieldError) {
         draft.row.materialRef.id !== '' && !materials.some((m) => m.id === draft.row.materialRef.id)
           ? h('option', { value: draft.row.materialRef.id }, draft.row.materialName ?? draft.row.materialRef.id)
           : null,
-        materials.map((m) => h('option', { value: m.id, key: m.id }, m.name)),
+        materials.map((m) => h('option', { value: m.id, key: m.id }, materialLabels.value.get(m.id))),
       ),
     ),
     error('material'),
