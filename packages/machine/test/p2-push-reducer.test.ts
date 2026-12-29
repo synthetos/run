@@ -265,7 +265,7 @@ describe('T-S104: homing branches', () => {
     d.line('{"r":{},"msg":"Homing error","f":[3,240,11]}');
     d.line('{"sr":{"stat":3}}');
     d.answer({ ...BASE, stat: num('stat', 3), hold: num('hold', 0), home: num('home', 1) });
-    expect(d.state.base).toBe('IDLE_UNHOMED');
+    expect(d.state.base).toBe('CONNECTED_UNKNOWN');
     expect(d.state.notices.motion?.text).toBe('Homing failed. Check the home switches and their wiring.');
   });
 

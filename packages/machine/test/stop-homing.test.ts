@@ -32,3 +32,27 @@ it('retains the stat answer behind an interrupted Z search and never trusts its 
   expect(writes(h).slice(beforeFault).filter(line => line === '!')).toEqual(['!']);
   expect(writes(h).slice(mark)).not.toContain('%');
 });
+
+it.each(['disconnect', 'stop'])('ends the failed latch at stat 5 before %s', async action => {
+  const fb = 450.07;
+  const h = await probeHarness({
+    device: { build: { ...BUILD_450_02, fb }, lostZLatch: true, holdDecelMs: 446 },
+    session: { manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map(b => ({ ...b, fb })) } },
+    eeprom: { zsn: 1, zsx: 0, zsv: 400, ztm: 78, ztn: 0, zlb: 2 },
+  });
+  h.session.read(['z']);
+  await h.run(300);
+  expect(h.session.request({ intent: 'home', axes: ['z'] })).toEqual({ allowed: true });
+  await h.run(3500);
+  const s = h.session.snapshot;
+  expect(s.live.stat).toBe(5);
+  expect(s.notices.change).toMatchObject({ kind: 'failed', text: 'Homing failed on Z. Check the home switch and its wiring.' });
+  expect(s.base).toBe('CONNECTED_UNKNOWN');
+  expect(s.live.interruptedHome).toEqual(['z']);
+  expect(h.session.request({ intent: 'home', axes: ['z'] }).allowed).toBe(false);
+  if (action === 'stop') {
+    expect(h.session.stopJob().allowed).toBe(true);
+    await h.run(3500);
+    expect(h.session.snapshot.base).not.toBe('STOPPING_JOB');
+  } else expect((await h.session.disconnect()).allowed).toBe(true);
+});

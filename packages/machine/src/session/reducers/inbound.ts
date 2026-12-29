@@ -1,3 +1,4 @@
+import { isReadAllowed } from '@synthetos/schema';
 import {
   checkFooterForDialect,
   classifyLine,
@@ -160,10 +161,26 @@ function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { even
       : 'Homing failed. Check the home switches and their wiring.';
     if (ctx.phase === 'homing') t.set({ motion: { ...ctx, refusal } });
     if (event.reason === 'unrecognized-shape' && deferredHomeError(t, frame, deps)) {
+      if (ctx.phase === 'homing') failedSearch(t, refusal, at);
       return;
     }
   }
   deps.onGarbled(t, at);
+}
+
+// A failed latch may leave EN reporting RUN indefinitely at a fictitious endpoint.
+function failedSearch(t: Tx, text: string, at: number): void {
+  const { position: _old, ...notices } = t.s.notices;
+  const failure = { kind: 'failed', text, at } as const;
+  const queue = t.s.queue.filter(q => q.purpose !== 'motion' && q.purpose !== 'poll');
+  for (const token of ['hom', 'home', 'stat', 'hold', 'vel', 'qr']) {
+    if (isReadAllowed('tinyg-en', token)) queue.push({ token, purpose: 'seed' });
+  }
+  t.cancel('motion');
+  t.addOverlay('UNKNOWN');
+  t.set({ motion: null, base: 'CONNECTED_UNKNOWN', queue,
+    live: { ...t.s.live, interruptedHome: t.s.motion!.axes!, home: 0 },
+    notices: { ...notices, homedAxes: [], change: failure, motion: failure } });
 }
 
 function deferredHomeError(t: Tx, frame: JsonObject, deps: ReducerDeps): boolean {

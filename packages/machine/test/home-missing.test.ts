@@ -10,6 +10,7 @@ it('reports an asynchronous homing failure and does not trust the endpoint as ho
   const s = h.session.snapshot;
   expect(s.notices.change).toMatchObject({ kind: 'failed', text: 'Homing failed on Z. Check the home switch and its wiring.' });
   expect(s.notices.motion?.text).toBe(s.notices.change?.text);
-  expect(s.base).toBe('IDLE_UNHOMED');
+  expect(s.base).toBe('CONNECTED_UNKNOWN');
+  expect(s.live.interruptedHome).toEqual(['z']);
   expect(s.notices.homedAxes ?? []).toEqual([]);
 });

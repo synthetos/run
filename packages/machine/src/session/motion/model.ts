@@ -84,6 +84,10 @@ export function returnBase(ctx: MotionCtx, s: SessionState): SessionBase {
 
 /** Common preconditions of every motion intent beyond the matrix (SAFETY §4.5b). */
 export function precondition(s: SessionState): Decision | undefined {
+  if (s.live.interruptedHome && (s.live.stat === undefined || !restingStat(dialect(s), s.live.stat, s.live.hold) ||
+    s.live.hold !== 0 || s.live.vel !== 0 || s.live.qr !== planner(s))) {
+    return deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.');
+  }
   // An idle base is reached only in a motion-capable session (an approved board with a motion release). The matrix has already required an idle base (or JOGGING, for the jog row): JOGGING always has a motion,
   // and an alarm moves the base to ALARM (checkAlarm).
   if (s.motion !== null) return deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.');
