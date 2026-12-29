@@ -29,7 +29,7 @@ const isTheme = (v: unknown): v is Theme => v === 'light' || v === 'dark';
 /** The stored choice, or `null` when there is none, it is invalid, or storage is unavailable. */
 export function storedTheme(storage: () => StorageLike): Theme | null {
   try {
-    const value = storage().getItem(THEME_KEY);
+    const value = storage().getItem(memberKey(THEME_KEY));
     return isTheme(value) ? value : null;
   } catch {
     return null;
@@ -54,7 +54,7 @@ export function toggleTheme(host: ThemeHost, storage: () => StorageLike, prefers
   const next: Theme = currentTheme(host, prefersDark) === 'dark' ? 'light' : 'dark';
   host.documentElement.setAttribute('data-theme', next);
   try {
-    storage().setItem(THEME_KEY, next);
+    storage().setItem(memberKey(THEME_KEY), next);
   } catch {
     // Storage is unavailable: the choice lasts for this page only.
   }
@@ -82,3 +82,4 @@ export function startTheme(): void {
   applyStoredTheme(document, storage);
   wireThemeToggle(document, storage, prefersDark);
 }
+import { memberKey } from '../memberScope.ts';

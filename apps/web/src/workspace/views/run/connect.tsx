@@ -91,7 +91,7 @@ function compactConnect({ step, view, actions, panel }: { readonly step: string;
     h(BannerWaitDialog, { flash, actions, where: 'strip' }),
     // A refusal is a modal below the strip (OD-16), not text squeezed into it.
     step === 'refused' && shownBannerWait(flash) === null
-      ? h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip }, h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'refused-title' }, h('div', { class: 'dialog-head' }, h('h2', { id: 'refused-title' }, refusedTitle(view?.entry ?? null))), panel))
+      ? h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, onDismiss: () => actions?.cancel() }, h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'refused-title' }, h('div', { class: 'dialog-head' }, h('h2', { id: 'refused-title' }, refusedTitle(view?.entry ?? null))), panel))
       : null,
     step === 'c1'
       ? stripDialog({ actions, panel })

@@ -41,6 +41,9 @@ import { createWorkspaceModel } from '../workspace/model.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';
 import { mountLibrarySync } from '../workspace/cloud/mount.ts';
 import { loadStoredLibraries } from '../workspace/storage.ts';
+import { documentBoundary, storageReady } from '../memberScope.ts';
+import { liveNow } from '../workspace/liveNow.ts';
+import { watchAccount } from '../live/account.ts';
 import '../styles/base.css';
 import '../styles/workspace.css';
 import '../styles/strip-fit.css';
@@ -95,6 +98,7 @@ const { stopControls, watcher } = startStopPaths({
     if (worker !== null) void callMachineWorker(worker, { v: RPC_VERSION, kind: 'intent', intent: 'stopJob' });
   },
 });
+storageReady.value = false;
 renderGuarded(
   () =>
     hydrate(
@@ -120,10 +124,7 @@ renderGuarded(
 );
 // After hydration, so the bench marking of the version chip is not reconciled away; before the worker starts.
 const channel = startBuildChannel(document);
-startTheme();
 installTipPlacement(document);
-loadStoredLibraries();
-mountLibrarySync(model);
 // Bench only: the owner rebuilds often, so an open tab learns when the server has a newer build (it never reloads itself).
 if (channel.kind === 'bench') {
   watchBuildFreshness(document.querySelector('[data-version]'), build, { fetchHtml: fetchIndexHtml, setInterval: (fn, ms) => window.setInterval(fn, ms), clearInterval: (h) => window.clearInterval(h as number) });
@@ -139,7 +140,15 @@ worker = startMachineWorker(trustedTypes, tabToken);
 if (worker !== null) serveFirmwareCatalog(worker);
 
 // LIVE entry (P1-05): the D1 sign-in gate, the signed advisory, C1, W6. UI/auth layer only.
-void mountLiveEntry({ channel, appSha: build.sha, worker, model, previousSession, stopControls, marker })
+async function startWorkspace(): Promise<void> {
+  const boundary = documentBoundary(() => liveNow(model), loadStoredLibraries, () => location.reload());
+  if (channel.kind === 'bench') boundary(null);
+  else await watchAccount(boundary);
+  mountLibrarySync(model);
+  startTheme();
+  await mountLiveEntry({ channel, appSha: build.sha, worker, model, previousSession, stopControls, marker });
+}
+void startWorkspace()
   .catch(() => undefined)
   .finally(() => {
     document.documentElement.dataset['ready'] = 'true';

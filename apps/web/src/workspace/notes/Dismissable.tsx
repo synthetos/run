@@ -5,13 +5,14 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { signal } from '@preact/signals';
-import { readStored, writeStored } from '../storage.ts';
+import { afterLoad, readStored, writeStored } from '../storage.ts';
 
 const KEY = 'notice-dismissed';
 const isList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /** The dismissed notice ids, read once; written on every dismissal. */
-export const dismissed = signal<ReadonlySet<string>>(new Set(readStored(KEY, isList) ?? []));
+export const dismissed = signal<ReadonlySet<string>>(new Set());
+afterLoad(() => { dismissed.value = new Set(readStored(KEY, isList) ?? []); });
 
 export function dismiss(id: string): void {
   const next = new Set(dismissed.value).add(id);

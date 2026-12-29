@@ -19,5 +19,5 @@ export function ConnectRefusal(props: Props): ComponentChild {
   comingSoon ? h(AccountNotice, { signInHref: props.signInHref }) : h('p', { role: 'alert' }, props.message),
   !comingSoon && props.refusal.kind === 'signed-out' && props.signInHref !== null
     ? h('p', null, h('a', { class: 'button', href: props.signInHref, 'data-action': 'sign-in' }, 'Sign in')) : null,
-  h('button', { type: 'button', class: 'button', 'data-action': 'dismiss', onClick: props.onCancel }, comingSoon ? 'Close' : 'OK'));
+  h('button', { type: 'button', class: 'button', 'data-action': 'dismiss', onClick: props.onCancel }, 'Close'));
 }

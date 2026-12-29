@@ -29,7 +29,7 @@ function changed(content: AccountContent): string {
 /** Read the browser originals before account overlays. An equal account row is no proof of a copy. */
 export function browserWorkRows(bindings: readonly StoredBinding[], projects: readonly LibraryRecord[], cache: CloudCache): BrowserWorkRow[] {
   const occupied = new Set([...cache.records, ...cache.pending].map(r => r.kind + '/' + r.id));
-  const local = bindings.flatMap(binding => toRecords(binding.name, binding.local()));
+  const local = bindings.flatMap(binding => toRecords(binding.name, binding.browserOriginal?.() ?? binding.local()));
   const rows: BrowserWorkRow[] = [];
   for (const { kind, id, content } of [...local, ...projects]) {
     if (kind === 'setup' || !('name' in content)) continue;

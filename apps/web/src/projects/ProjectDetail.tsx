@@ -1,5 +1,6 @@
 /** Project header, editing actions, files and setup sections. */
 import { usePendingEdit } from './pendingEdit.ts';
+import { rememberDescription } from './descriptionDrafts.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ContextHelp } from '../shell/ContextHelp.tsx';
@@ -96,7 +97,10 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
           confirming
             ? [
                 h('span', { key: 'q', class: 'fine' }, `Delete “${project.name}” and its ${project.files.length + project.images.length} files?`),
-                h('button', { key: 'y', type: 'button', class: 'small danger', 'data-action': 'project-confirm-delete', onClick: () => void act((s) => s.remove(project.id, confirming)).then(onDeleted, reportProjectError) }, 'Delete project'),
+                h('button', { key: 'y', type: 'button', class: 'small danger', 'data-action': 'project-confirm-delete', onClick: () => void act((s) => s.remove(project.id, confirming)).then(() => {
+                  rememberDescription(project, project.description);
+                  onDeleted();
+                }, reportProjectError) }, 'Delete project'),
                 h('button', { key: 'n', type: 'button', class: 'small', 'data-action': 'project-cancel-delete', onClick: () => setConfirming(null) }, 'Keep it'),
               ]
             : [
