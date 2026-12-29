@@ -33,6 +33,11 @@ function offerWaits(role: TabRole | null, live: boolean): boolean {
   return setupAway.value || (role !== null && !live && role.released.length > 0);
 }
 
+function wizardDeferred(model: WorkspaceModel | null, offer: NonNullable<ReturnType<typeof currentOffer>>): boolean {
+  const deferred = model?.deferredFirmware?.value;
+  return offer.kind === 'available' && deferred?.epoch === offer.epoch && deferred.boardId === offer.boardId && deferred.fb === offer.release.fb;
+}
+
 export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): ComponentChild {
   const view = model?.live.value ?? null;
   const [later, setLater] = useState<readonly string[]>([]);
@@ -41,6 +46,10 @@ export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): Compon
   const showing = useRef(false);
   const offer = currentOffer(view, showing.current, role, live);
   if (offer === null) {
+    showing.current = false;
+    return null;
+  }
+  if (wizardDeferred(model, offer)) {
     showing.current = false;
     return null;
   }

@@ -48,6 +48,7 @@ import { watchAccount } from '../live/account.ts';
 import '../styles/base.css';
 import '../styles/workspace.css';
 import '../styles/strip-fit.css';
+import '../pendant/pairing.css';
 import '../styles/job-status.css';
 import '../styles/gcode-list.css';
 import '../styles/features.css';

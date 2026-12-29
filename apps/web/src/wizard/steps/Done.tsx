@@ -4,6 +4,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { boardTab } from '../../workspace/boardNavigation.ts';
+import { DEMO_ACTION } from './FirstProject.tsx';
 import { MORE_TOPICS, type Topic } from '../moreTopics.ts';
 
 export const DONE_TITLE = 'You are set';
@@ -34,12 +35,13 @@ function TopicRow({ topic, onView }: { readonly topic: Topic; readonly onView: (
   );
 }
 
-export function Done(p: { readonly projectName: string | null; readonly hasFile?: boolean; readonly onView: (v: string) => void }): ComponentChild {
+export function Done(p: { readonly projectName: string | null; readonly hasFile?: boolean; readonly demo?: boolean; readonly onView: (v: string) => void }): ComponentChild {
   return h(
     'div',
     { class: 'wizard-done' },
     h('p', { class: 'wizard-headline', 'data-wizard': 'headline' }, doneHeadline(p.projectName, p.hasFile ?? true)),
     h('p', { class: 'wizard-line' }, p.projectName === null || p.hasFile === false ? 'Open a file in Job or choose a project in Projects.' : DONE_NEXT),
+    p.demo ? h('p', { class: 'wizard-line' }, DEMO_ACTION) : null,
     h('h3', { class: 'wizard-more' }, MORE_TITLE),
     h('ul', { class: 'wizard-topics' }, MORE_TOPICS.map((topic) => h(TopicRow, { key: topic.id, topic, onView: p.onView }))),
   );

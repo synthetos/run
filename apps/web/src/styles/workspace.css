@@ -1440,8 +1440,12 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-message.danger { color: var(--danger); }
 .job-controls { display: flex; gap: 8px; flex-wrap: wrap; }
 .job-stop { flex: none; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--rule); border-left: 3px solid var(--state-hold); border-radius: var(--r-sm); background: var(--sheet); font-size: 12.5px; }
+.sec-position:focus .pos-status-row [data-machine-control="zero"]:first-child,
+.pos-status-row [data-machine-control="zero"]:focus { outline: 2px solid var(--blue); outline-offset: 2px; }
 .job-stop h2 { font: 600 14px/1.3 var(--cond); margin: 0 0 8px; }
 .job-stop .job-facts { margin: 0 0 8px; }
+.job-stop.tool-change .job-facts { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.job-stop.tool-change dd { margin: 0; overflow-wrap: anywhere; }
 .job-stop .fine { margin: 0 0 8px; }
 .job-stop.refused { border-left-color: var(--danger); }
 .job-line { font: 12px/1.4 var(--mono); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 6px 8px; margin: 0 0 8px; white-space: pre-wrap; }

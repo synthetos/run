@@ -74,3 +74,13 @@ describe('step 7 Done', () => {
     expect(text(el)).not.toMatch(FILLER);
   });
 });
+
+it('names the spindle, cut and tool change on both demo steps only', () => {
+  const copy = 'This job starts the spindle and cuts the stock with one tool change.';
+  const project = root(h('div', null, h(FirstProject, { choice: 'demo', onChoice: vi.fn(), name: '', onName: vi.fn(), error: null })));
+  expect(text(project)).toContain(copy);
+  expect(text(project)).not.toContain('dry run');
+  const done = (demo: boolean) => text(root(h('div', null, h(Done, { projectName: 'Name plate', demo, onView: vi.fn() }))));
+  expect(done(true)).toContain(copy);
+  expect(done(false)).not.toContain(copy);
+});

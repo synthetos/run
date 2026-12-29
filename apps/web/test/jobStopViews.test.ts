@@ -1,4 +1,6 @@
 import { stripStatus } from '../src/workspace/status.ts';
+import { w37 } from '@synthetos/safety';
+import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { view } from './jobFixtures.ts';
 import { captureRun, runTools, stripMachine } from '../src/workspace/run/reviewedRun.ts';
@@ -61,4 +63,15 @@ it('the strip names a tool change before the first executing line report', () =>
   const strip = stripStatus(view(s), null);
   expect(strip.title).toBe('Tool change');
   expect(strip.readouts.find(r => r.label === 'Job')?.value).toBe('Tool change at line 5');
+});
+
+it('shows W37 once and names the Simple controls at the tool stop', () => {
+  const toolChange = { line: 5, tool: 7, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: true, moved: false };
+  const { model } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 1, message: w37(), toolChange }) }));
+  const card = renderToString(h(JobStopCard, { model }));
+  expect(card).toContain('data-safety="W37"');
+  expect(renderToString(h(JobStatus, { model }))).not.toContain('Tool change. The job is stopped');
+  expect(card).not.toContain('Jog tab');
+  expect(card).toContain('jog pad');
+  expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('Jog tab');
 });

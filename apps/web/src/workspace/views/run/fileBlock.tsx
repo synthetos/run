@@ -58,7 +58,7 @@ function fileLine({ state, loading, result }: { readonly state: PreviewViewState
     h('span', { class: open ? 'mono' : 'sr-only', 'data-preview': 'file-name' }, state.fileName ?? 'none'),
     !open
       ? (loading ? 'Checking the file…' : reopening.value || pendingOpen.value !== null ? 'Opening the file…' : 'Open a G-code file, or a sample from the drawing.')
-      : result === null ? (loading ? ' · checking…' : '') : ` · ${num(result.fileLines)} lines`,
+      : result === null ? (loading ? ' · checking…' : '') : ` · ${num(result.fileLines)} file lines`,
   );
 }
 

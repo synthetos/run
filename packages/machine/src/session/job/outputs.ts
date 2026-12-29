@@ -91,7 +91,7 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     // A job is sanitised before it can start, so its report exists.
     const end = (j.report as JobReportSummary).endState;
     const outputs = end.spindle === 'off' && !end.mist && !end.flood ? 'spindle and coolant commanded off' : `spindle ${end.spindle === 'off' ? 'off' : 'ON'}, coolant ${end.mist || end.flood ? 'ON' : 'off'} (commanded)`;
-    const text = `Job finished: ${j.lines.length} lines, ${outputs}.`;
+    const text = `Job finished: ${j.lines.length} controller lines, ${outputs}.`;
     t.set({ base: idleBase(s) });
     patchJob(t, { phase: 'done', message: text, endedAt: at, stop: null });
     jobEvent(t, at, 'info', text);

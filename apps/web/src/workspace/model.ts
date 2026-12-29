@@ -193,13 +193,14 @@ export const INITIAL_LIVE_VIEW: LiveView = Object.freeze({
 });
 
 export interface WorkspaceModel {
+  readonly deferredFirmware: Signal<{ boardId: string; epoch: number; fb: number } | null>;
   readonly zeroMove: Signal<{ epoch: number; height: number | null; accepted: string | null } | null>;
   readonly live: Signal<LiveView>;
   readonly actions: Signal<LiveActions | null>;
 }
 
 export function createWorkspaceModel(): WorkspaceModel {
-  return { live: signal(INITIAL_LIVE_VIEW), actions: signal(null), zeroMove: signal(null) };
+  return { live: signal(INITIAL_LIVE_VIEW), actions: signal(null), zeroMove: signal(null), deferredFirmware: signal(null) };
 }
 
 /** The session snapshot of a live view, or null. */

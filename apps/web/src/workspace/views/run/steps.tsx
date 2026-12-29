@@ -1,3 +1,5 @@
+import { DEMO_ZERO, isDemoFile } from '../../../wizard/demoProgram.ts';
+import { currentFile } from '../../fileBridge.ts';
 import { reviewedMachine } from '../../machineBeds.ts';
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -91,6 +93,7 @@ function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: st
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.') : [
       h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts)),
+      step === 'check' && isDemoFile(currentFile.value?.bytes) ? h('p', { class: 'fine' }, DEMO_ZERO) : null,
       h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),
     ],
     h('button', { type: 'button', class: 'small', 'data-action': 'advisor-open', onClick: () => onView('analyze') }, 'Analyze feeds & speeds'),

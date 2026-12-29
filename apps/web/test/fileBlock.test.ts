@@ -41,7 +41,7 @@ describe('the job file block', () => {
   it('with a file open: the name, its lines, Open another and Close job', () => {
     const html = block('plate.nc', 'place');
     expect(html).toMatch(/data-preview="file-name"[^>]*>plate\.nc</);
-    expect(html).toContain('12 lines');
+    expect(html).toContain('12 file lines');
     expect(html).toContain('Open another');
     expect(html).toContain('data-action="job-close"');
   });
