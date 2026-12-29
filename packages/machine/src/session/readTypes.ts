@@ -1,6 +1,6 @@
 import type { Intent } from '@synthetos/safety';
 
-export type ChangeNotice = { readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+export type ChangeNotice = { readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
 
 /** Why a read is in flight. */
 /** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */

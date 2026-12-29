@@ -70,7 +70,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
 type ZeroProps = { readonly model?: WorkspaceModel | null; readonly go?: { current: ((axes: readonly MotionAxis[]) => void) | null }; readonly goOnly?: boolean };
 
 function offsetsNote({ note, enabled, view }: { readonly note: string | null; readonly enabled: boolean; readonly view: LiveView | null }): ComponentChild {
-  return motionNote(note ?? (enabled ? (view?.message?.snapshot.notices.change?.text ?? null) : null));
+  return motionNote(note ?? (enabled ? (view?.message?.snapshot.notices.change?.text || null) : null));
 }
 
 function offsetsReadouts({ view, ui, send }: { readonly view: LiveView | null; readonly ui: MotionUi; readonly send: ((command: MotionCommand) => Promise<string | null>) | undefined }) {

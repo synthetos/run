@@ -87,7 +87,7 @@ function homeState({ model }: HomeProps, hk: Hooks) {
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { view, hv, asking, setAsking, note, enabled, run } = controls;
-  const change = view?.message?.snapshot.notices.change?.text ?? null;
+  const change = view?.message?.snapshot.notices.change?.text || null;
   return h(
     'section',
     { class: 'insp sec-home', 'aria-labelledby': 'home-title' },

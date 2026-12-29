@@ -6,7 +6,7 @@ type Change = NonNullable<SessionState['notices']['change']>;
 /** The queued reads carry the same receipt object through writing and matching. A late,
  * skipped or unrelated GET cannot advance this sequence, even at the same clock tick. */
 export function beginReceipt(t: Tx, tokens: readonly string[], text: string, at: number): ChangeReceipt {
-  const pending: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+  const pending: Change = { kind: 'pending', text: '', at };
   const values = { ...t.s.values };
   for (const token of tokens) delete values[token];
   const { posAt: _previous, ...live } = t.s.live;
@@ -22,13 +22,21 @@ function valid(token: string, read: ReadValue): boolean {
   return ['x', 'y', 'z'].every(axis => Number.isFinite((v as Record<string, unknown>)[axis]));
 }
 
+export function failReadback(t: Tx, e: PendingRead, at: number): false {
+  if (e.receipt && e.receipt.pending === t.s.notices.change && e.receipt.epoch === t.s.epoch) {
+    const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+    t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
+  }
+  return false;
+}
+
 /** Publish groups together only after the last successful answer. */
 export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
   const batch = e.receipt;
   if (!batch) return true;
   const prior = t.s.changeAnswers ?? {};
   if (batch.pending !== t.s.notices.change || batch.epoch !== t.s.epoch ||
-      batch.tokens[Object.keys(prior).length] !== e.token || !valid(e.token, read)) return false;
+      batch.tokens[Object.keys(prior).length] !== e.token || !valid(e.token, read)) return failReadback(t, e, read.at);
   const answers = { ...prior, [e.token]: read };
   if (Object.keys(answers).length !== batch.tokens.length) {
     t.set({ changeAnswers: answers });
