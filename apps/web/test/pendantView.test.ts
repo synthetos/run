@@ -30,6 +30,19 @@ it('projects only state, work XYZ in mm and percent, with the held band', () => 
   expect(pendantView(view([], 'mm', 1000), null).position).toBeNull();
 });
 
+it('marks unknown reports without inventing a position or progress', () => {
+  expect(pendantView(view(['UNKNOWN']), null).state).toBe('unknown');
+  const input = view();
+  const message = input.message;
+  if (!message) throw new Error();
+  const missing = { ...message, snapshot: { ...message.snapshot, live: {}, job: null } };
+  expect(pendantView({ ...input, message: missing } as LiveView, 'held')).toEqual({
+    kind: 'status', state: 'unknown', progress: null, position: [1, 2, -1],
+  });
+  const dro = { ...message.dro, marker: { ...message.dro.marker, z: NaN } };
+  expect(pendantView({ ...input, message: { ...message, dro } } as LiveView, null).position).toBeNull();
+});
+
 it.each(['STALE', 'LOST', 'FAULT'])('clears stale readings on %s', overlay => {
   expect(pendantView(view([overlay]), null)).toEqual({
     kind: 'status', state: 'stale', position: null, progress: null,

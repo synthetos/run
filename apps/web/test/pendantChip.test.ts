@@ -1,8 +1,89 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { PendantChip } from '../src/pendant/PendantChip.tsx';
+import type { PairState } from '../src/pendant/pcPairing.ts';
 import { h } from 'preact';
 import { PairPopover } from '../src/pendant/PairPopover.tsx';
 import { qr } from '../src/qr/matrix.ts';
 import { all, root, text } from './tree.ts';
+
+const slots: unknown[] = [];
+let index = 0;
+let change: (state: PairState) => void;
+const stop = vi.fn();
+const cleanup: (() => void)[] = [];
+vi.mock('../src/pendant/pcPairing.ts', () => ({
+  startPairing(options: { change: typeof change }) {
+    change = options.change;
+    change({ phase: 'opening' });
+    return stop;
+  },
+}));
+vi.mock('preact/hooks', () => ({
+  useState(value: unknown) {
+    const i = index++;
+    if (i >= slots.length) slots.push(value);
+    return [slots[i], (next: unknown) => { slots[i] = next; }];
+  },
+  useRef() { return slots[index++] ??= { current: null }; },
+  useEffect(effect: () => (() => void) | undefined, deps: unknown[]) {
+    if (!deps.length && cleanup.length) return;
+    const dispose = effect();
+    if (dispose) cleanup.push(dispose);
+  },
+}));
+afterEach(() => {
+  cleanup.splice(0).forEach(fn => fn());
+  slots.length = 0;
+  vi.unstubAllGlobals();
+});
+
+function render() {
+  index = 0;
+  cleanup.splice(1).forEach(fn => fn());
+  const el = root(h(PendantChip, { subject: 'tester', read: () => {
+    throw new Error('Unexpected read');
+  } }));
+  const buttons = all(el, e => e.tag === 'button');
+  return {
+    labels: buttons.map(text),
+    click(i = 0) { (buttons[i]?.props.onClick as () => void)(); },
+  };
+}
+
+it('dismisses a pending scan, preserves a connected link and offers a fresh retry', () => {
+  vi.stubGlobal('document', new EventTarget());
+  vi.stubGlobal('Node', EventTarget);
+  expect(render().labels).toEqual(['Pair pendant']);
+  render().click();
+  expect(render().labels).toEqual(['Pairing…', 'Cancel']);
+  const key = (value: string) => document.dispatchEvent(Object.assign(new Event('keydown'), { key: value }));
+  key('Enter');
+  expect(render().labels).toHaveLength(2);
+  expect(key('Escape')).toBe(true);
+  expect(render().labels).toEqual(['Pair pendant']);
+  render().click();
+  change({ phase: 'pairing' });
+  render().click(1);
+  expect(render().labels).toEqual(['Pair pendant']);
+  render().click();
+  change({ phase: 'connected', refused: false });
+  expect(render().labels).toEqual(['Pendant connected', 'Disconnect pendant']);
+  const calls = stop.mock.calls.length;
+  vi.stubGlobal('Node', Error);
+  document.dispatchEvent(new Event('pointerdown'));
+  expect(render().labels).toHaveLength(2);
+  vi.stubGlobal('Node', EventTarget);
+  document.dispatchEvent(new Event('pointerdown'));
+  expect(stop).toHaveBeenCalledTimes(calls);
+  expect(render().labels).toEqual(['Pendant connected']);
+  render().click();
+  change({ phase: 'disconnected' });
+  expect(render().labels).toEqual(['Pendant disconnected', 'Pair pendant']);
+  render().click();
+  render().click();
+  render().click(1);
+  expect(render().labels).toEqual(['Pairing…', 'Cancel']);
+});
 
 it('renders modules only and preserves a four-module quiet zone', () => {
   const url = 'https://staging.run.synthetos.com/p/#' + 'A'.repeat(43);

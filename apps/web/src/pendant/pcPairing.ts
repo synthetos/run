@@ -33,7 +33,6 @@ export function startPairing({ subject, change, read }: Options): () => void {
     change({ phase: 'disconnected' });
   };
   const refresh = () => {
-    if (ended) return;
     if (connected) return change({ phase: 'connected', refused });
     const seconds = Math.ceil((until - performance.now()) / 1000);
     if (seconds <= 0) return end();

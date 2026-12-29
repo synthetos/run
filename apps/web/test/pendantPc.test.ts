@@ -87,6 +87,16 @@ it('keeps the QR private until the relay accepts the PC', async () => {
   pc.cancel();
 });
 
+it('expires on a late relay open even if the countdown timer was suspended', async () => {
+  const pc = begin();
+  await pc.socket;
+  await vi.advanceTimersByTimeAsync(1);
+  vi.spyOn(performance, 'now').mockReturnValue(130000);
+  wires[0]?.onopen();
+  expect(pc.states.at(-1)).toEqual({ phase: 'disconnected' });
+  expect(wires[0]?.closes).toBe(1);
+});
+
 it('fails closed on subject change before pairing', async () => {
   request.mockImplementationOnce(async () => reply('other'));
   const pc = begin();
@@ -102,6 +112,47 @@ it('cancels a pending session check and expires an unused QR', async () => {
   vi.advanceTimersByTime(120000);
   expect(pc.states.at(-1)).toEqual({ phase: 'disconnected' });
   expect(pc.wire.closes).toBe(1);
+});
+
+it('handles a refused second scan, visibility, focus and relay loss without opening another socket', async () => {
+  const pc = await openPc();
+  pc.wire.notice('join-refused');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(pc.states.at(-1)).toMatchObject({ phase: 'qr', refused: true });
+  Object.assign(document, { visibilityState: 'hidden' });
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(request).toHaveBeenCalledTimes(1);
+  Object.assign(document, { visibilityState: 'visible' });
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('focus'));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(wires).toHaveLength(1);
+  pc.wire.onerror();
+  pc.cancel();
+  expect(pc.states.at(-1)).toEqual({ phase: 'disconnected' });
+  expect(pc.wire.closes).toBe(1);
+});
+
+it('discards a socket that arrives after cancellation', async () => {
+  const pc = begin();
+  await pc.socket;
+  pc.cancel();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(wires[0]?.closes).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('reports only the approved state on QR overflow and clears the input', async () => {
+  const bytes = key();
+  vi.spyOn(crypto, 'getRandomValues').mockReturnValueOnce(bytes);
+  vi.stubGlobal('location', { hostname: host, origin: origin + 'x'.repeat(100) });
+  const error = vi.spyOn(console, 'error');
+  const pc = begin();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(pc.states).toEqual([{ phase: 'opening' }, { phase: 'disconnected' }]);
+  expect(error).not.toHaveBeenCalled();
+  expect(bytes).toEqual(new Uint8Array(32));
 });
 
 it('revalidates the session and closes on loss of permission', async () => {
