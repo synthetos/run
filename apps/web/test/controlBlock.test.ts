@@ -3,6 +3,7 @@
  * short sentences with the way out as buttons, and the panel draws no zero or go-to-zero action at all. A passing
  * state (identifying, no status for a moment, a job or a move) is not a block. The status line is plain text.
  */
+import { homeStopTrace } from './ackTrace.ts';
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -248,8 +249,12 @@ describe('Stop not confirmed during a homing search', () => {
 
   const reset = 'Reset or power-cycle the controller, then reload this page and connect again.';
   it('replaces the Stop loop on the first short planner read, keeping the refusal and exits', () => {
-    expect(card()?.lines).not.toContain(reset);
-    const failed = card('hold is 0 and the planner has 31 of 32 buffers free: the board has not stopped');
+    const { before, refused, recovered } = homeStopTrace('short');
+    expect(controlBlock(view(before), CTX)?.lines).not.toContain(reset);
+    const failed = controlBlock(view(refused), CTX);
+    expect(recovered.base).toBe('CONNECTED_UNKNOWN');
+    expect(recovered.live.interruptedHome).toEqual(['x']);
+    expect(controlBlock(view(recovered), CTX)?.kind).toBe('unknown');
     expect(failed?.lines).toContain('The board has not stopped.');
     expect(failed?.lines).toContain(reset);
     expect(failed?.lines).not.toContain('Use Stop job at the top first.');
@@ -263,7 +268,10 @@ describe('Stop not confirmed during a homing search', () => {
   });
 
   it('keeps the missing-read reason alongside the reset path', () => {
-    const failed = card('no answer to the qr read');
+    const { refused, recovered } = homeStopTrace('missing');
+    expect(recovered.base).toBe('CONNECTED_UNKNOWN');
+    expect(recovered.live.interruptedHome).toEqual(['x']);
+    const failed = controlBlock(view(refused), CTX);
     expect(failed?.lines).toContain('No answer from the board.');
     expect(failed?.lines).toContain(reset);
   });
