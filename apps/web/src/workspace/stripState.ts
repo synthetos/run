@@ -1,5 +1,5 @@
 import { strandedSearch } from './interruptedSearch.ts';
-import { STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -71,6 +71,10 @@ function moving(s: Snapshot): boolean {
   return cls !== undefined && MOVING.has(cls) && !strandedSearch(s);
 }
 
+function interruptedText(s: Snapshot, detail: string): string {
+  return strandedSearch(s) ? RESET_AFTER_INTERRUPTED_HOME : detail;
+}
+
 function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
@@ -79,7 +83,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
   if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
-    return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: s.notices.change.text };
+    return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: interruptedText(s, s.notices.change.text) };
   }
   // A hold reported by the board is never "Machine idle" (first-time walk 2026-11-08, S3). A LIVE tab's own Pause
   // band says the same (MachineStrip); this covers any view of a held machine without that band.

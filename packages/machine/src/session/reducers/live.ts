@@ -11,6 +11,18 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
+// Count speed observations, not UI snapshots or unrelated heartbeats.
+function observeSearch(live: LiveState, velocity: JsonValue | undefined): LiveState {
+  if (!live.interruptedHome || live.stat !== 5 || live.hold !== 0 || live.vel !== 0) {
+    if (!live.searchStill) return live;
+    const { searchStill: _clear, ...rest } = live;
+    return rest;
+  }
+  if (velocity !== 0 || live.lastRxAt === undefined) return live;
+  const since = live.searchStill?.since ?? live.lastRxAt;
+  return { ...live, searchStill: { since, confirmed: live.lastRxAt - since >= 250 } };
+}
+
 function positionSample(live: LiveState, fields: JsonObject): LiveState {
   // Only a single report can establish a work/machine coordinate pair.
   const pairedAxes = (['x', 'y', 'z'] as const).filter(a => Number.isFinite(fields['pos' + a]) && Number.isFinite(fields['mpo' + a]));
@@ -28,7 +40,7 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   for (const [key, v] of Object.entries(fields)) {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
-  live = positionSample(live, fields);
+  live = observeSearch(positionSample(live, fields), fields['vel']);
   t.set({ live });
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
@@ -95,7 +107,7 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
   const { token, value } = message;
   const { withNumber, isObject, mergeLive } = deps;
   if (typeof value === 'number' && Number.isFinite(value)) {
-    t.set({ live: withNumber(t, t.s.live, token, value) });
+    t.set({ live: observeSearch(withNumber(t, t.s.live, token, value), token === 'vel' ? value : undefined) });
     return;
   }
   if ((token === 'mpo' || token === 'pos') && isObject(value)) {
