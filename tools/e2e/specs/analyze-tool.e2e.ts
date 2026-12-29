@@ -3,6 +3,28 @@ import { ready } from './helpers.ts';
 import { stubAccount, fakeRecords, setupRecord } from './accountRecords.ts';
 
 for (const theme of ['light', 'dark'] as const) {
+  test('Analyze keeps the assumed cutter editable in ' + theme, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: theme });
+    await stubAccount(page, { canConnect: false });
+    await fakeRecords(page, [setupRecord({ dismissed: true })]);
+    await page.goto('/');
+    await ready(page);
+    await page.locator('[data-region=job] [data-preview=file]').setInputFiles({ name: 'implicit.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90 G17\nG1 X30 F600\nG1 Y40\nM30\n') });
+    await page.locator('[data-region=rail] [data-view=analyze]').click();
+    const picker = page.locator('[data-advisor-field=tool]');
+    await picker.selectOption('1');
+    await expect(picker).toHaveValue('1');
+    await page.getByRole('button', { name: 'Choose tool', exact: true }).click();
+    await expect(picker).toBeFocused();
+    await picker.selectOption('2');
+    await expect(picker).toHaveValue('2');
+    await expect(picker).toHaveAccessibleName('Selected tool');
+    await expect(page.locator('.analyze-op')).toContainText('The file does not say.');
+    const dir = process.env['RUN_VIEW_SHOTS'];
+    if (dir) await page.screenshot({ path: dir + '/implicit-' + theme + '.png', animations: 'disabled' });
+  });
+
   test(`Analyze opens a cancellable T19 draft and finds the saved tool in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: theme });

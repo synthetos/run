@@ -11,7 +11,7 @@ export function CuttingChoices(): ComponentChild {
   const machine = selectedMachine.value === null;
   const questions = rows.map(({ operation: op }) =>
     operationQuestion(op.tool, operationFields(op.id), toolStore.value.value)?.key);
-  const choose = questions.includes('tool');
+  const choose = rows.some(({ operation }) => operation.tool === null);
   const missing = questions.includes('tool-library');
   if (!machine && !choose && !missing) return null;
   return h('div', { class: 'analyze-links' },
