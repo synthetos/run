@@ -1,3 +1,4 @@
+import { reversePlan } from "../src/live/settingsRevert.ts";
 /**
  * Settings writes in the window (SAFETY §4.6, H57-H63, T-S95..T-S99,
  * amendment 2026-11-02): the apply sequencer (backup first, one write at a
@@ -419,4 +420,16 @@ it('never shows a retired reverse diff or its confirmation', () => {
       expect(html).not.toMatch(/data-pending-key|confirm-apply/);
     }
   } finally { confirming.value = false; }
+});
+
+it('does not offer a reverse whose complete receipt exceeds the worker limit', () => {
+  const axes = [...'xyza'];
+  const axis = { vm: 800, fr: 800, tm: 200, tn: 0, jm: 500, jh: 500, sv: 200, lv: 100, lb: 3, zb: 3 };
+  const values = Object.fromEntries(axes.map(k => [k, { value: axis, status: 0, at: 1 }]));
+  const board = snap({ values, settingWrite: { id: 1 } as SettingWrite });
+  const steps = axes.flatMap(k => Object.entries(axis).map(([suffix, to]) => ({ key: k + suffix, to, status: 'verified' })));
+  const tokens = Object.fromEntries(steps.map(({ key, to }) => [key, to + 1]));
+  const plan = (n: number) => reversePlan(board, 1, { ...BACKUP, tokens }, steps.slice(0, n));
+  expect(plan(32).revert?.changes).toHaveLength(32);
+  expect(plan(33).revert).toBeUndefined();
 });

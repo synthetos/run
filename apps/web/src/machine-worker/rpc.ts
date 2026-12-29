@@ -1,5 +1,5 @@
 import type { SettingGuard } from './settingGuard.ts';
-import { parseSettingGuard } from './settingGuardRpc.ts';
+import { MAX_READ_TOKENS, parseSettingGuard } from './settingGuardRpc.ts';
 import { plainKeys } from './plainKeys.ts';
 import { parseJobCommand, type JobCommand } from './jobRpc.ts';
 /**
@@ -70,7 +70,7 @@ import { parseFlashCommand, MAX_BOARD_ID_LENGTH, type FlashCommand } from './fla
 export { MAX_BOARD_ID_LENGTH, type FlashCommand } from './flashRpc.ts';
 
 /** Most tokens one `read` may name, and the longest token. */
-export const MAX_READ_TOKENS = 32;
+export { MAX_READ_TOKENS };
 export const MAX_TOKEN_LENGTH = 16;
 export type MachineRequest =
   | { readonly v: typeof RPC_VERSION; readonly kind: 'prepare'; readonly port: PortSelector }
@@ -271,7 +271,7 @@ function parseSettingWrite(keys: string, key: unknown, value: unknown, raw: unkn
   const kind = 'settingWrite';
   if (typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  const guard = keys === 'guard,key,kind,v,value' ? parseSettingGuard(raw, key, MAX_READ_TOKENS) : null;
+  const guard = keys === 'guard,key,kind,v,value' ? parseSettingGuard(raw, key) : null;
   return guard && Object.freeze({ v: RPC_VERSION, kind, key, value, guard });
 }
 

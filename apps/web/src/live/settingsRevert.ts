@@ -1,3 +1,4 @@
+import { MAX_READ_TOKENS } from '../machine-worker/settingGuardRpc.ts';
 import { planSettingsWrite, type PlannedChange } from '@synthetos/schema';
 import { CHECK_BOARD, LINK_CHANGED, currentSettings, guardFailure, valuesMatch, type SettingGuard } from '../machine-worker/settingGuard.ts';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
@@ -41,7 +42,9 @@ export function stepGuard(guard: SettingGuard, key: string, mode: 'apply' | 'rev
 
 export function reversePlan(s: Snapshot, epoch: number, file: BackupFile, steps: readonly Written[]): RevertResult {
   const touched = steps.filter(x => x.status === 'verified' || (x.status === 'failed' && x.outcome !== 'refused'));
-  if (!touched.length) return {};
+  // Never truncate a receipt to fit an RPC. The saved backup can still
+  // be reviewed and restored through the ordinary forward path.
+  if (!touched.length || touched.length > MAX_READ_TOKENS) return {};
   const { id, fb, fbs, dialect } = file.board;
   if (!s.settingWrite || !id || fb === null || dialect !== s.classification?.dialectId) return { revertReason: LINK_CHANGED };
   const expected = Object.fromEntries(touched.map(x => [x.key, x.to]));
