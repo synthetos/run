@@ -63,6 +63,8 @@ export class SessionExecutor extends SessionCommands {
   #state: SessionState;
   #snapshot: SessionSnapshot;
   #link: Link | null = null;
+  /** The observer witness must be retired before handing motion or output bytes to the transport. */
+  beforeActuation?: () => void;
   protected realtimeWrite: Promise<boolean> | null = null;
   readonly #events: SessionEvent[] = [];
   #processing = false;
@@ -137,7 +139,25 @@ export class SessionExecutor extends SessionCommands {
     return true;
   }
 
+  // The worker checks the identical pure transition before committing the
+  // interrupted-search record. Only dispatch may execute its effects.
+  readonly homeCheck = {
+    stops: 0,
+    preview: (axes: Extract<SessionIntent, { intent: 'home' }>['axes']) => {
+      const request = { intent: 'home', axes } as const;
+      const result = this.#runtime.reduce(this.#config, this.#state, { type: 'intent', at: this.#clock.now(), request });
+      return result.effects.find(e => e.kind === 'decision')?.decision;
+    },
+  };
+
   // --- Event loop -----------------------------------------------------------
+
+  /** Pure preview: same reducer and release, no dispatch, state mutation or writes.
+   * The real request repeats this decision and polls the board before boot. */
+  flashDecision(): Decision {
+    const preview = this.#runtime.reduce(this.#config, this.#state, { type: 'intent', at: this.#clock.now(), request: { intent: 'flash' } });
+    return preview.effects.find(e => e.kind === 'decision')!.decision;
+  }
 
   protected decide(request: SessionIntent, pageVisible = true): Decision {
     this.#lastDecision = null;
@@ -148,7 +168,10 @@ export class SessionExecutor extends SessionCommands {
   }
 
   protected dispatch(event: SessionEvent): void {
-    if (event.type === 'intent' && (event.request.intent === 'feedhold' || event.request.intent === 'stopJob')) this.transcript.interrupt();
+    if (event.type === 'intent' && (event.request.intent === 'feedhold' || event.request.intent === 'stopJob')) {
+      this.homeCheck.stops++;
+      this.transcript.interrupt();
+    }
     this.#events.push(event);
     if (this.#processing) return;
     this.#processing = true;
@@ -157,6 +180,7 @@ export class SessionExecutor extends SessionCommands {
       for (let next = this.#events.shift(); next !== undefined; next = this.#events.shift()) {
         const { state, effects } = this.#runtime.reduce(this.#config, this.#state, next);
         this.#state = state;
+        if (effects.some(startsActivity)) this.beforeActuation?.();
         for (const effect of effects) this.#run(effect);
       }
     } finally {
@@ -191,7 +215,7 @@ export class SessionExecutor extends SessionCommands {
         this.realtimeWrite = this.#writeRealtime(effect.epoch, effect.name, effect.byte, effect.intent);
         return;
       case 'tightenLineCap': {
-        const guarded = this.#currentGuarded(effect.epoch);
+        const guarded = currentGuarded(this.#link, effect.epoch);
         try {
           guarded?.tightenLineCap(effect.maxLineBytes);
         } catch {
@@ -223,11 +247,6 @@ export class SessionExecutor extends SessionCommands {
   }
 
   // --- Link -----------------------------------------------------------------
-
-  #currentGuarded(epoch: number): GuardedTransport | null {
-    const link = this.#link;
-    return link !== null && link.epoch === epoch && !link.closing ? link.guarded : null;
-  }
 
   async #acquire(epoch: number, port: PortSelector): Promise<void> {
     // A previous link may still be closing: never hold two ports.
@@ -335,8 +354,8 @@ export class SessionExecutor extends SessionCommands {
     try {
       for (let item = this.#lines.shift(); item !== undefined; item = this.#lines.shift()) {
         // Lines wait while the board has sent XOFF; realtime bytes do not (they never enter this queue).
-        while (this.#xoff && this.#currentGuarded(item.epoch) !== null) await new Promise<void>((resolve) => this.#xonWaiters.push(resolve));
-        const guarded = this.#currentGuarded(item.epoch);
+        while (this.#xoff && currentGuarded(this.#link, item.epoch) !== null) await new Promise<void>((resolve) => this.#xonWaiters.push(resolve));
+        const guarded = currentGuarded(this.#link, item.epoch);
         if (guarded === null) continue;
         // The board reset while this line waited (its XOFF ended with the boot banner): the probe starts
         // again from {sr:null} (PN §2.3 step 0), so nothing from before the reset is written ahead of it.
@@ -380,7 +399,7 @@ export class SessionExecutor extends SessionCommands {
   }
 
   async #writeRealtime(epoch: number, name: RealtimeName, byte: number, issuedBy?: Intent): Promise<boolean> {
-    const guarded = this.#currentGuarded(epoch);
+    const guarded = currentGuarded(this.#link, epoch);
     const bytes = Uint8Array.of(byte);
     const check = this.#runtime.checkRealtime(this.#state, this.#config.release, bytes, name, issuedBy);
     /* c8 ignore start -- a realtime byte is written in the same turn the reducer allowed it on an open link, so the link cannot be closing and the matrix cannot have changed; the reducer only emits ! and an allowed ENQ. checkWrite's own tests cover every outcome. */
@@ -395,7 +414,7 @@ export class SessionExecutor extends SessionCommands {
     this.#wireTx(bytes);
     try {
       await guarded.writeLine(bytes);
-      return this.#currentGuarded(epoch) === guarded && !this.#state.overlays.includes('LOST');
+      return currentGuarded(this.#link, epoch) === guarded && !this.#state.overlays.includes('LOST');
     } catch (error) {
       this.dispatch({ type: 'writeFailed', epoch, at: this.#clock.now(), detail: describe(error) });
       return false;
@@ -420,4 +439,13 @@ export class SessionExecutor extends SessionCommands {
   #note(text: string): void {
     this.append({ t: this.#clock.now(), dir: 'note', text }, this.#logLimit);
   }
+}
+
+function currentGuarded(link: Link | null, epoch: number): GuardedTransport | null {
+  return link !== null && link.epoch === epoch && !link.closing ? link.guarded : null;
+}
+
+function startsActivity(effect: SessionEffect): boolean {
+  if (effect.kind === 'writeRealtime') return effect.name === 'resume';
+  return effect.kind === 'writeLine' && (effect.motion !== undefined || effect.intent === 'jobLine');
 }

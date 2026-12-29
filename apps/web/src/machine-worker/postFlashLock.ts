@@ -67,7 +67,7 @@ export class PostFlashLock {
     const differences = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
     const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;
-    const restoreNotes = [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))];
+    const restoreNotes = comparisonNotes(diff, p.baselineKeys);
     let next = p;
     // Commit the obligation before exposing a restore write, even if the page exits immediately.
     try {
@@ -111,4 +111,11 @@ export class PostFlashLock {
     this.#post = { ...p, inputs };
     this.#d.onChange();
   }
+}
+
+function comparisonNotes(diff: ReturnType<typeof restoreChanges>, total: number): string[] {
+  const restoreNotes = [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))];
+  if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
+  if (diff.skipped.some(({ key }) => /^g5[4-9][xyzabc]$/.test(key))) restoreNotes.push('Work offsets were not compared.');
+  return restoreNotes;
 }

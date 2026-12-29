@@ -18,3 +18,16 @@ export function withAdvice(message: string): string {
   const head = trimmed.endsWith(SENTENCE) ? trimmed.slice(0, -SENTENCE.length).trimEnd() : trimmed;
   return head.length === 0 ? BOOTLOADER_ADVICE : `${head} ${BOOTLOADER_ADVICE}`;
 }
+
+/** Retain recovery advice for marked boards. Neither a busy port nor a
+ * break on first open is itself evidence of a bootloader. */
+export function connectFailure(marked: boolean, error: unknown, readError: unknown): string {
+  const detail = error instanceof Error ? error.message : String(error);
+  const reason = 'Run could not verify that this board is safe to connect: ' + detail.replace(/\.*$/, '.');
+  if (marked) return withAdvice(reason);
+  if (readError instanceof Error && readError.name === 'BreakError' || detail.includes('BreakError:')) {
+    return 'A serial break interrupted the connection check. Try Connect again.';
+  }
+  if (detail.includes('Failed to open serial port')) return 'Could not open the port. If another tab or app is using it, disconnect there first.';
+  return reason;
+}

@@ -231,7 +231,9 @@ describe('T-S104: homing branches', () => {
     expect(d.state.motion?.phase).toBe('readback');
     d.answer({ ...BASE, home: num('home', 0) });
     expect(d.state.motion).toBeNull();
-    expect(d.state.notices.change?.text).toContain('does not report X, Y and Z all homed');
+    expect(d.state.notices.change?.text).toBe('Homing failed. Check the home switches and their wiring.');
+    expect(d.state.live.interruptedHome).toEqual(['x']);
+    expect(d.state.base).toBe('CONNECTED_UNKNOWN');
   });
 
   it('a pushed report: homing (stat 9) is seen; a resting stat asks for a confirming poll; an alarm during the read-back keeps ALARM', () => {
@@ -254,6 +256,19 @@ describe('T-S104: homing branches', () => {
     expect(d.state.base).toBe('ALARM');
     step(d, num('home', 1));
     expect(d.state.base).toBe('ALARM');
+  });
+
+  it.each([240, 241, 242, 243, 244, 245, 246, 247, 101])('an asynchronous %i with no named axis overrules an old homed flag', status => {
+    const d = idle();
+    req(d, { intent: 'home', axes: ['x'] });
+    step(d, OK);
+    d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+    d.line('{"sr":{"stat":9}}');
+    d.line(JSON.stringify({ r: {}, msg: 'Homing error', f: [3, status, 11] }));
+    d.line('{"sr":{"stat":3}}');
+    d.answer({ ...BASE, stat: num('stat', 3), hold: num('hold', 0), home: num('home', 1) });
+    expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+    expect(d.state.notices.motion?.text).toBe('Homing failed. Check the home switches and their wiring.');
   });
 
   it('a G28.2 the board refuses ends the homing without a hold, and reads the homing state back', () => {
@@ -314,4 +329,171 @@ describe('the write gate: report configuration lines (H64)', () => {
     expect(checkWrite(d.state, d.state, PHASE_2_RELEASE, enc('{sv:1}'), 'configureReports')).toMatchObject({ kind: 'refused' });
     expect(checkWrite(d.state, d.state, { ...PHASE_2_RELEASE, reports: false }, enc(srListLine()), 'configureReports')).toMatchObject({ kind: 'denied' });
   });
+});
+
+function interruptedSearch(): Driver {
+  const d = idle();
+  req(d, { intent: 'home', axes: ['x'] });
+  step(d, OK);
+  req(d, { intent: 'stopJob' });
+  expect(d.state.writing?.token).toBe('stat');
+  d.written();
+  d.line('{"r":{},"msg":"Homing error - X axis","f":[3,240,11]}');
+  expect(d.state.expected[0]?.token).toBe('stat');
+  d.line(num('stat', 5));
+  expect(d.state.fault).toBeNull();
+  d.answer({ ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32) });
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  return d;
+}
+
+it('preserves the outstanding stat poll across a second EN homing error and requires verified position recovery', () => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['y'] }).allowed).toBe(false);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(true);
+  d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+  expect(d.state.base).toBe('IDLE_HOMED');
+  expect(d.state.live.interruptedHome).toBeUndefined();
+});
+
+it.each([0, 1])('requires the interrupted axis in a fresh homing readback (homx %i)', x => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  expect(d.state.values['hom']).toBeUndefined();
+  const answers = { ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32),
+    home: num('home', 1), hom: JSON.stringify({ r: { hom: { x, y: 1, z: 1 } }, f: [3, 0, 10] }) };
+  d.answer(answers);
+  if (d.state.motion) { d.fire('motion'); d.answer(answers); }
+  expect(d.state.motion).toBeNull();
+  expect(d.state.base).toBe(x ? 'IDLE_HOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
+});
+
+it('masks unowned coordinates on reconnect to an active cycle', () => {
+  const d = idle({ stat: num('stat', 5), vel: num('vel', 0), qr: num('qr', 31) });
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(snapshotOf(d.state).live.mpo).toEqual({});
+});
+
+it('applies an interrupted search only to the identified board even if it now reports idle and homed', () => {
+  for (const id of ['EN-1', 'EN-2']) {
+    const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+    d.open(null, new Map([['EN-1', ['z']]]));
+    d.answer({ ...BASE, id: JSON.stringify({ r: { id }, f: [3, 0, 10] }), home: num('home', 1) });
+    if (id === 'EN-2') {
+      expect(d.state.overlays).not.toContain('UNKNOWN');
+      expect(snapshotOf(d.state).live.mpo).toHaveProperty('x');
+      continue;
+    }
+    expect(d.state.overlays).toContain('UNKNOWN');
+    expect(snapshotOf(d.state).live.mpo).toEqual({});
+    expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+    expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(false);
+    expect(req(d, { intent: 'setMachinePosition', axes: ['z'] }).allowed).toBe(true);
+    d.answer({ ...BASE, home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+    expect(d.state.live.interruptedHome).toBeUndefined();
+    expect(d.state.overlays).not.toContain('UNKNOWN');
+  }
+});
+
+it.each(['spe','spc','sps','cof','com'])('a %s start contradicts the seeded off state even after a filtered zero', key => {
+  const d = idle(Object.fromEntries(['spe','spc','sps','cof','com'].map(k => [k,num(k,0)])));
+  expect(d.state.live.outputsOff).toBe(true);
+  d.line(JSON.stringify({ sr: { [key]: 1 } }));
+  d.line(JSON.stringify({ sr: { [key]: 0 } }));
+  expect(d.state.live.outputsOff).toBe(false);
+});
+
+it('re-establishes off only from one fresh complete idle report after a spindle start', () => {
+  const off = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+  const d = idle(Object.fromEntries(Object.keys(off).map(k => [k, num(k, 0)])));
+  d.at = 500;
+  expect(d.intent({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 }).allowed).toBe(true);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.answer(BASE);
+  const report = (at: number, sr: object) => {
+    d.at = at;
+    d.line(JSON.stringify({ sr }));
+    return d.state.live.outputsOff;
+  };
+  expect(report(499, off)).toBe(false);
+  expect(report(501, { spe: 0, spc: 0, sps: 0, cof: 0 })).toBe(false);
+  expect(report(502, { ...off, hold: 6 })).toBe(false);
+  expect(report(503, { ...off, hold: 0, stat: 1, vel: 0 })).toBe(true);
+});
+
+const zeros = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+const zeroPush = JSON.stringify({ sr: zeros });
+const seed = Object.fromEntries(Object.keys(zeros).map(k => [k, num(k, 0)]));
+
+it.each(['spindle', 'mist', 'flood', 'resume'] as const)('a zero push cannot overtake a %s answer', output => {
+  const d = idle(seed);
+  d.at = 501;
+  const start = output === 'mist' || output === 'flood' ? { intent: 'spindleOn', output } as const
+    : { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 } as const;
+  expect(d.intent(start).allowed).toBe(true);
+  // A tool-change restart queues the same M3 with Resume as its intent.
+  if (output === 'resume') d.state = { ...d.state, writing: { ...d.state.writing!, intent: 'resume' } };
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.written();
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(OK);
+  expect(d.state.live.outputsRevokedAt).toBe(d.at);
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});
+
+it('does not certify an initially running spindle from a filtered zero', () => {
+  const d = idle({ ...seed, spe: num('spe', 1) });
+  d.at++;
+  d.line('{"sr":{"spe":0}}');
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});
+
+it.each([0, 1])('recovers interrupted X by hand only with homx %i regardless of global home 0', x => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }).allowed).toBe(true);
+  d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 0),
+    hom: JSON.stringify({ r: { hom: { e: 0, x, y: 1, z: 1 } }, f: [3, 0, 10] }) });
+  expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
+  expect(d.state.base).toBe(x ? 'IDLE_UNHOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.live.home).toBe(0);
+  expect(d.state.notices.position?.by).toBe(x ? 'hand' : undefined);
+});
+
+it('distinguishes a prior live session from a failed search during this connection', () => {
+  expect(idle({}, { unknown: true }).state.notices.previousLiveSession).toBe(true);
+  expect(interruptedSearch().state.notices.previousLiveSession).toBeUndefined();
+});
+
+it.each(['home', 'setMachinePosition'] as const)('a Z-only %s resolves the search record but not a second cause of UNKNOWN', intent => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.state = { ...d.state, unknownOnNextConnect: true };
+  d.open(null, new Map([['EN-1', ['z']]]));
+  d.answer(BASE);
+  req(d, { intent: 'read', tokens: ['z'] });
+  d.answer({ ...BASE, z: '{"r":{"z":{"am":1,"sn":0,"sx":1,"sv":500,"tn":0,"tm":100,"lb":2}},"f":[3,0,10]}' });
+  expect(d.state.live.interruptedHome).toEqual(['z']);
+  expect(req(d, { intent, axes: ['z'] })).toEqual({ allowed: true });
+  const feedback = { ...BASE, stat: num('stat', 3), hold: num('hold', 0), vel: num('vel', 0), qr: num('qr', 32),
+    home: num('home', 0), hom: '{"r":{"hom":{"x":0,"y":0,"z":1}},"f":[3,0,10]}' };
+  d.answer(feedback);
+  if (d.state.motion) { d.fire('motion'); d.answer(feedback); }
+  expect(d.state.live.interruptedHome).toBeUndefined();
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.notices.previousLiveSession).toBe(true);
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);
+  expect(d.state.notices.previousLiveSession).toBeUndefined();
 });

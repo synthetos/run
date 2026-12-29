@@ -1,4 +1,4 @@
-import { STOP_TEXT, type Decision } from '@synthetos/safety';
+import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { queueModeReads } from '../modes.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
 import type { HoldReason, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
@@ -20,7 +20,8 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   // Stop feeding: unsent pieces and steps never go out.
   const queue = t.s.queue.filter((q) => q.purpose !== 'motion');
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
-  const ctx = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
+  const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
+  const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;
   t.set({
     queue,
     motion: { ...ctx, phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
@@ -91,6 +92,18 @@ export function onResume(t: MotionTx, at: number, s: SessionState): Decision {
   requestPoll(t);
   tick(t);
   return ALLOWED;
+}
+
+// A stopped search can publish its programmed endpoint before (or without)
+// any error. Do not trust a later position report as proof of homing.
+function interruptHome(t: MotionTx, ctx: MotionCtx, at: number): MotionCtx {
+  const { position: _old, ...notices } = t.s.notices;
+  const text = 'The machine is not homed: home again before relying on positions.';
+  const failure = { kind: 'failed', text, at } as const;
+  t.set({ live: { ...t.s.live, interruptedHome: ctx.axes!, home: 0 },
+    notices: { ...notices, homedAxes: [], change: failure, motion: failure } });
+  t.set({ overlays: OVERLAYS.filter(o => o === 'UNKNOWN' || t.s.overlays.includes(o)) });
+  return { ...ctx, refusal: text, returnTo: 'CONNECTED_UNKNOWN' };
 }
 
 // An answer or a renewal can run ahead of an overdue timer. None may

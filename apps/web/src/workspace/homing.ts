@@ -113,7 +113,8 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 /** Simple (OD-13): Home all and Set machine zero here on one row, with their confirmations in place. */
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
-  const { hv, asking, setAsking, note, enabled, run } = controls;
+  const { hv, asking, setAsking, enabled, run } = controls;
+  const note = quickNote(controls);
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
@@ -149,4 +150,18 @@ export function HomeSection(props: HomeProps = {}): ComponentChild {
 export function unknownApplies(view: LiveView | null): boolean {
   const s = view !== null && connected(view) ? (view.message?.snapshot ?? null) : null;
   return s !== null && s.primaryOverlay === 'UNKNOWN' && s.base === 'CONNECTED_UNKNOWN' && s.classification !== null && !s.overlays.includes('READ_ONLY');
+}
+
+function searchFailure(view: LiveView | null | undefined): string | null {
+  const s = view?.message?.snapshot;
+  const notices = s?.notices;
+  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') return notices.change.text;
+  return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
+}
+
+function quickNote(controls: ReturnType<typeof homeState>): string | null {
+  const notices = controls.view?.message?.snapshot.notices;
+  const change = notices?.change;
+  const manual = change?.kind === 'done' && notices?.position?.by === 'hand' && notices.position.at === change.at;
+  return controls.note ?? (manual ? change.text : searchFailure(controls.view));
 }

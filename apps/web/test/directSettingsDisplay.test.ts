@@ -85,3 +85,9 @@ it('keeps plain labels in both levels and toggles help for the selected setting'
   (one(advanced, help).props['onClick'] as () => void)();
   expect(setOpen).toHaveBeenLastCalledWith(null);
 });
+
+it.each([['xjd', null, false], ['xtm', 'W20', true]] as const)('shows the direction warning only when the overlay requires it for %s', (key, afterWrite, warn) => {
+  const steps = [{ key, afterWrite, label: key, from: 1, to: 2, words: '1 to 2', status: 'verified' as const }];
+  const result = root(ApplyProgress({ model: null, blocked: null, state: { kind: 'done', backupName: 'before.json', mode: 'apply', steps } }));
+  expect(text(result).includes('Direction and distance are not verified')).toBe(warn);
+});

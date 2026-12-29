@@ -28,7 +28,7 @@ function expectRestoreRequired(r: Rig): void {
   const post = r.host.flash.postFlash;
   expect(post?.phase).toBe('restoreRequired');
   expect(post?.differences.map((d) => d.key).sort()).toEqual(['st', 'zsn']);
-  expect(post?.restoreNotes).toEqual(['Not on 450.05: spindle and coolant pause on hold was removed']);
+  expect(post?.restoreNotes).toEqual(['Not on 450.05: spindle and coolant pause on hold was removed', 'Work offsets were not compared.']);
   expect(post?.switchesChanged).toBe(true);
 }
 
@@ -89,7 +89,7 @@ describe('Firmware update: EEPROM layout changes', () => {
     expect(r.host.session.snapshot.identity?.fb).toBe(450.01);
     await r.readAll();
     // A second flash while one runs is refused; so are Connect and Disconnect.
-    await flash(r, 'newLayout', { st: 1, zsn: 1, spph: 1, spde: 10, coph: 1 });
+    await flash(r, 'newLayout', { st: 1, zsn: 1, spph: 1, spde: 10, coph: 1, g54x: 1 });
     const view = r.host.flash.view;
     expect(view).toMatchObject({ phase: 'done', wrote: true, versionCheck: { expected: 451, reported: 451, ok: true } });
     expect(r.board.xboot.eraseCount).toBe(0);
@@ -115,6 +115,8 @@ describe('Firmware update: EEPROM layout changes', () => {
     await r.readAll();
     await r.call({ v: 3, kind: 'flash', command: { op: 'compare' } });
     expect(r.host.flash.postFlash?.phase).toBe('switchCheck');
+    expect(r.host.flash.postFlash?.restoreNotes).toContain('2 of 6 settings compared. No differences found.');
+    expect(r.host.flash.postFlash?.restoreNotes).toContain('Work offsets were not compared.');
     expect(r.host.flash.postFlash?.inputs.map((i) => i.input)).toEqual([5]);
     expect(await r.call({ v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } })).toMatchObject({ ok: false, message: 'Check your limit switches. The update changed the switch settings.' });
     expect(await r.call({ v: 3, kind: 'flash', command: { op: 'switchCheckDone' } })).toMatchObject({ ok: false });

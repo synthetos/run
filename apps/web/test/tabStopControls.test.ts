@@ -390,3 +390,22 @@ it('a contended tab with a local port sends both stops directly as well as broad
   expect(stopOwn).toHaveBeenCalledOnce();
   expect(sent).toEqual(['pause', 'stopJob']);
 });
+
+it('only a current EN all-off proof silences both hold warnings', () => {
+  const { c } = controls();
+  c.setLive(true);
+  const live = { machineClass: 'held', spe: 0, spc: 0, sps: 0, cof: 0, com: 0, outputsOff: true };
+  const show = (data: object, overlays: string[] = [], dialectId = 'tinyg-en') => {
+    c.setSnapshot(at('held', { base: 'HELD', overlays, classification: { dialectId }, live: data }));
+    return text(bar(c.view.value));
+  };
+  expect(show(live)).not.toContain(w30());
+  expect(show(live)).not.toContain(w10());
+  expect(show(live)).toContain('Paused');
+  for (const key of ['spe','spc','sps','cof','com','outputsOff']) {
+    expect(show({ ...live, [key]: undefined })).toContain(w30());
+    expect(show({ ...live, [key]: key === 'outputsOff' ? false : 1 })).toContain(w10());
+  }
+  expect(show(live, ['STALE'])).toContain(w30());
+  expect(show(live, [], 'tinyg-440')).toContain(w30());
+});

@@ -70,6 +70,11 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null }, queue: [] });
     return;
   }
+  const interruptedHome = t.s.interruptedHomes?.get(identity.id ?? '');
+  if (interruptedHome) {
+    t.set({ live: { ...t.s.live, interruptedHome } });
+    t.addOverlay('UNKNOWN');
+  }
   beginReading(t, c, deps);
 }
 

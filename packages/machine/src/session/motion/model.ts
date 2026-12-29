@@ -1,5 +1,5 @@
 import { mapStat, type Dialect, type MachineClass } from '@synthetos/protocol';
-import { type Decision } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, type Decision } from '@synthetos/safety';
 import { jobActive } from '../jobState.ts';
 import { restingStat } from '../resting.ts';
 import type { JogAxis, MotionCtx, PolledValues, SessionBase, SessionConfig, SessionState } from '../types.ts';
@@ -84,6 +84,10 @@ export function returnBase(ctx: MotionCtx, s: SessionState): SessionBase {
 
 /** Common preconditions of every motion intent beyond the matrix (SAFETY §4.5b). */
 export function precondition(s: SessionState): Decision | undefined {
+  if (s.live.interruptedHome && (s.live.stat === undefined || !restingStat(dialect(s), s.live.stat, s.live.hold) ||
+    s.live.hold !== 0 || s.live.vel !== 0 || s.live.qr !== planner(s))) {
+    return deny(BOARD_NOT_STOPPED, 'Reset or power-cycle the controller, then reload this page and connect again.');
+  }
   // An idle base is reached only in a motion-capable session (an approved board with a motion release). The matrix has already required an idle base (or JOGGING, for the jog row): JOGGING always has a motion,
   // and an alarm moves the base to ALARM (checkAlarm).
   if (s.motion !== null) return deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.');

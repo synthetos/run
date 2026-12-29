@@ -62,6 +62,8 @@ function recordOwners(holders: Map<string, string | undefined>, identities: Map<
   for (const [name, client] of holders) {
     const parts = /^synthetos-tab:([a-zA-Z0-9-]+):(synthetos-machine:.+)$/.exec(name);
     if (parts && holders.has(parts[2]!) && holders.get(parts[2]!) === client) identities.set(parts[2]!, parts[1]!);
+    const rest = /^synthetos_rest:([a-zA-Z0-9-]+):[0-9]+:[0-9]+:(synthetos-machine:.+)$/.exec(name);
+    if (rest && client && holders.get(rest[2]!) === client && holders.get(ownerLockName(rest[1]!, rest[2]!)) === client) identities.set('rest:' + rest[2]!, name);
     if (name.startsWith('synthetos-observer:')) identities.set(name, name.slice('synthetos-observer:'.length));
   }
 }

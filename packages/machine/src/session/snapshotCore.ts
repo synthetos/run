@@ -188,7 +188,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     identity: capIdentity(state.identity),
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
-    live: state.live,
+    live: positionView(state),
     values: state.values,
     fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },
     ackVerifying: state.ackVerify !== null,
@@ -229,4 +229,12 @@ function deepFreeze<T>(value: T): T {
 export interface SnapshotProjections {
   job(state: SessionState, job: JobState): JobView | null;
   probe(state: SessionState): ProbeSnapshot;
+}
+
+// A reconnect to a stranded search looks like unowned motion. Keep raw
+// telemetry for diagnostics, never present that endpoint as a coordinate.
+function positionView(state: SessionState): LiveState {
+  if (!state.live.interruptedHome && !state.overlays.includes('ORPHANED_MOTION')) return state.live;
+  const { xyzAt: _xyz, posAt: _pos, mpoAt: _mpo, ...live } = state.live;
+  return { ...live, pos: {}, mpo: {}, home: 0 };
 }

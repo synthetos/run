@@ -2,7 +2,7 @@
 import '../marker.ts';
 import { TICK_MS } from './common.ts';
 import { readline } from './edgeReader.ts';
-import { isAlarmed, alarm, requestFeedhold, requestEndHold, requestQueueFlush, feedholdSequencing } from './edgeMachine.ts';
+import { interruptedSearch, isAlarmed, alarm, requestFeedhold, requestEndHold, requestQueueFlush, feedholdSequencing } from './edgeMachine.ts';
 import { gcodeParser } from './edgeGcode.ts';
 import { jsonParser } from './edgeJson.ts';
 import { srDiffers, statusReportCallback, heartbeatCallback, feedLimitCallback, queueReportCallback } from './edgeReports.ts';
@@ -74,7 +74,8 @@ function pass(board: EdgeState): boolean {
   enquiryHandler(board);
   limitSwitchHandler(board);
   startupCallback(board, now);
-  dispatchControl(board);
+  const defer = stoppedSearch(board, now);
+  if (!defer) dispatchControl(board);
   heartbeatCallback(board, now);
   feedLimitCallback(board, now);
   statusReportCallback(board, now);
@@ -84,7 +85,7 @@ function pass(board: EdgeState): boolean {
   const probe = board.probe.callback(); // cm_probe_callback(), EAGAIN while busy or after a stage (@cite EN controller.c:194)
   if (probe === 'stepped') return true;
   if (probe === 'busy') return board.progress !== before;
-  if (!syncToMotion(board)) return board.progress !== before;
+  if (defer || !syncToMotion(board)) return board.progress !== before;
   // @behaviour EN-PLANNER: a line is read only with 12 free buffers (@cite EN controller.c:620-626)
   if (board.motion.available() < PLANNER_HEADROOM) return board.progress !== before;
   dispatchCommand(board);
@@ -236,4 +237,23 @@ function rejectMalformed(board: EdgeState, raw: string): boolean {
   if (!edge45007OrLater(board.options.build?.fb) || !(raw.includes('\0') || raw.includes('\xff'))) return false;
   if (raw.replace(/[\0\xff \t]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
   return true;
+}
+
+// 450.07 bench trace b2-stop-homing. The last stat poll straddled
+// deceleration. Preserve its order behind the asynchronous homing error.
+function stoppedSearch(board: EdgeState, now: number): boolean {
+  if (!interruptedSearch(board)) return false;
+  // r2-zhome-success-try, 215.113: the pulse starts the hold internally.
+  if (board.options.lostZLatch && board.hold === HOLD.OFF && board.motion.position(now)[2] <= -16.379) requestFeedhold(board);
+  // Simulate only the final 55 ms window seen at 22.206–22.261.
+  if (board.hold === HOLD.DECEL_TO_ZERO) return (board.motion.decelerationRemaining(now) ?? Infinity) <= 55;
+  if (board.hold === HOLD.HOLD) {
+    board.motion.strandSearch();
+    board.homed[2] = false;
+    board.homingCycle = false;
+    board.motionState = 'stop';
+    board.hold = HOLD.OFF;
+    respond(board, 240, {}, { tid: undefined, msg: 'Homing error - Z axis' });
+  }
+  return false;
 }

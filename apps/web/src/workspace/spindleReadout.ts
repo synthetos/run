@@ -161,6 +161,7 @@ function jobReadout(view: LiveView, boardLine: number | null): Readout {
     if (moving && boardLine !== null) return { label: 'Job', value: `board line ${num(boardLine)}`, title: 'The board is running moves this page did not send; this is its own line count, not a file line.' };
     return { label: 'Job', value: 'No job running', title: 'No job is running.' };
   }
+  if (job.phase === 'toolChange' && job.toolChange) return { label: 'Job', value: `Tool change at line ${job.toolChange.line}`, title: 'Tool change' };
   const at = job.executing;
   return at === null ? { label: 'Job', value: job.acked > 0 ? 'Waiting for the board’s report' : 'Starting', title: 'The board has not reported a job line yet.' } : { label: 'Job', value: `file line ${num(at.line)}`, title: 'The file line the board reports executing.' };
 }

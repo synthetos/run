@@ -88,7 +88,7 @@ describe('MachineWorkerHost: port selection', () => {
     const t = new BoardTransport();
     t.failOpen = new Error('NetworkError: Failed to open serial port.');
     const host = new MachineWorkerHost(source('fake', () => t));
-    expect(await host.handle(OPEN)).toMatchObject({ v: 3, ok: false, kind: 'open', code: 'unavailable', message: expect.stringContaining('NetworkError: Failed to open serial port.') });
+    expect(await host.handle(OPEN)).toMatchObject({ v: 3, ok: false, kind: 'open', code: 'unavailable', message: expect.stringContaining('Could not open the port.') });
     expect(await host.handle(STATUS)).toMatchObject({ status: { state: 'idle' } });
   });
 
@@ -296,4 +296,17 @@ it.each(['requesting', 'unavailable', 'contended'] as const)('an open port accep
   expect(await host.handle({ v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
   await settle();
   expect(board.writes).toContain('!');
+});
+
+it.each(['open', 'break'])('an unmarked %s failure refuses without implying a bootloader or sending normal traffic', async kind => {
+  const t = new BoardTransport();
+  if (kind === 'open') t.failOpen = new Error("Failed to execute 'open' on 'SerialPort': Failed to open serial port.");
+  else t.feed(new DOMException('Break received.', 'BreakError'));
+  const host = new MachineWorkerHost(source('fake', () => t));
+  const reply = await host.handle(OPEN);
+  expect(t.writes).toEqual([]);
+  expect(t.opened.length).toBeLessThanOrEqual(1);
+  expect(reply).toMatchObject({ ok: false, message: kind === 'open'
+    ? 'Could not open the port. If another tab or app is using it, disconnect there first.'
+    : 'A serial break interrupted the connection check. Try Connect again.' });
 });

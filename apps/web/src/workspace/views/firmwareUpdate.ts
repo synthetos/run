@@ -78,13 +78,13 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   };
   const download = hub?.download ?? null;
   const fetching = download !== null && (download.phase === 'fetching' || download.phase === 'checking');
-  const { pick, pickLocal } = useReleasePick({ actions, hub, setMsg, setTarget, blocked, running, fetching });
+  const { pick, pickLocal, retry } = useReleasePick({ hv: shown.hv, actions, hub, setMsg, setTarget, blocked, running, fetching });
   return {
     confirmation: { target, setTarget, start },
     board: { shown, trusted, on, id, old },
     releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal },
     inspector: {
-      download, hub, mark: m?.flash ?? null,
+      download, retry, hub, mark: m?.flash ?? null,
       progress: { flash, running, cancel: () => void actions?.firmware?.cancel().then(setMsg) },
       bootloader: {
         flash, flasher, setChooseHardware,

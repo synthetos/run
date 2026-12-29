@@ -11,7 +11,7 @@ import { w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
-import { confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
+import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
@@ -46,19 +46,20 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
+  const { reading, status } = positionStatus(s, note);
   const canHome = hv.enabled && hv.configured.length > 0;
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, `${w6QuestionBody()}${note === null ? '' : ` ${note}`}`),
+    status,
     h(
       'div',
       { class: 'notice-actions' },
       canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
-      h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
+      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
+      hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );
@@ -68,5 +69,19 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
 export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
   const view = model?.live.value ?? null;
   if (!unknownApplies(view) || view?.message?.snapshot.classification?.dialectId === null) return null;
-  return h('p', { class: 'unknown-chip', 'data-position': 'unknown' }, h('strong', null, 'Position not verified.'), ' ', h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'));
+  return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
+    h('strong', null, 'Position not verified.'), ' ',
+    h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
+    laterFor.value === view?.message?.snapshot.epoch ? h(HomeQuick, { model }) : null);
+
+}
+
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, note: string | null) {
+  const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
+  const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
+  const status = h('div', null,
+    h('p', null, !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody()),
+    reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
+  );
+  return { reading, status };
 }

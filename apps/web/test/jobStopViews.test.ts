@@ -1,3 +1,4 @@
+import { stripStatus } from '../src/workspace/status.ts';
 import { w37 } from '@synthetos/safety';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { toolStore } from '../src/workspace/library.ts';
@@ -54,6 +55,14 @@ it('keeps the job’s bound machine in the strip until it ends', () => {
   expect(stripMachine.value.name).toBe('Bench');
   model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
   expect(stripMachine.value.name).not.toBe('Bench');
+});
+
+it('the strip names a tool change before the first executing line report', () => {
+  const toolChange = { line: 5, tool: 1, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
+  const s = snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', toolChange, executing: null, acked: 1 }) });
+  const strip = stripStatus(view(s), null);
+  expect(strip.title).toBe('Tool change');
+  expect(strip.readouts.find(r => r.label === 'Job')?.value).toBe('Tool change at line 5');
 });
 
 it('shows W37 once and names the Simple controls at the tool stop', () => {

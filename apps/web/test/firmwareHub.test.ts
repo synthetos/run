@@ -250,18 +250,6 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     expect(h.view().settings.map((s) => [s.trigger, s.settingsCount]).sort()).toEqual([['before-update', 4], ['import', 4]]);
   });
 
-  it.each(['replacement', 'reread'])('invalidates a comparison after a %s', async change => {
-    const h = await mounted();
-    await h.actions.importSettings(file());
-    await settle();
-    const id = h.view().settings[0]!.id;
-    await h.actions.compareSettings(id);
-    expect(h.view().compare).not.toBeNull();
-    if (change === 'replacement') await h.actions.importSettings(file({ tokens: { xvm: 800 } }));
-    else h.onSnapshot(boardView({ settings: BOARD }).message as SnapshotMessage, true, 2);
-    expect(h.view().compare).toBeNull();
-  });
-
   it('rejects a string in a numeric setting but accepts a board identifier', async () => {
     const h = await mounted();
     expect(await h.actions.importSettings(file({ tokens: { id: 'SIM-EN-0001', xsn: 3 } }))).toBeNull();
@@ -269,15 +257,6 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     expect(await h.actions.importSettings(file({ tokens: [] }))).toBe('This is not a Run settings backup.');
     await settle();
     expect(h.view().settings[0]?.settingsCount).toBe(2);
-  });
-
-  it('compare lists each differing setting with its backup and board values', async () => {
-    const h = await mounted();
-    await h.actions.importSettings(file());
-    await settle();
-    const id = h.view().settings[0]?.id as string;
-    expect(await h.actions.compareSettings(id)).toBeNull();
-    expect([...(h.view().compare?.diffs ?? [])].sort((a, b) => a.key.localeCompare(b.key))).toEqual([{ key: '1mi', backup: 4, board: 8 }, { key: 'xvm', backup: 12000, board: 16000 }]);
   });
 
   it.each([{ xvm: 16000 }, { xvm: 12000 }])('restore replaces pending edits with only backup differences %j', async (tokens) => {

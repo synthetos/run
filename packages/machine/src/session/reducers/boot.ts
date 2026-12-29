@@ -33,7 +33,7 @@ export function onFlash(t: Tx, matrix: Decision, deps: ReducerDeps): void {
     t.decide('flash', deny('The board is already being asked to enter its bootloader.', 'Wait for it.', 'SAFETY §4.8'));
     return;
   }
-  if (settingWriteActive(t.s) || t.s.motion !== null || t.s.job !== null) {
+  if (settingWriteActive(t.s) || t.s.motion !== null || (t.s.job !== null && !['done', 'failed', 'stopped'].includes(t.s.job.phase))) {
     t.decide('flash', deny('Something else is in progress: a move, a job or a settings write.', 'Wait for it to finish, and unload the job.', 'SAFETY §4.1 Flash row; §4.8'));
     return;
   }
@@ -64,7 +64,7 @@ export function onBootGateAnswer(t: Tx, message: { token: string; r: Response; }
     refuseBoot(t, 'the dwell has not been confirmed finished');
     return;
   }
-  const verdict = judgeGate(dialect, { ...gate, unit: 1 }, restingUsesHold(dialect));
+  const verdict = judgeGate(dialect, { ...gate, unit: 1 }, restingUsesHold(dialect), 'flash');
   if (!verdict.ok) {
     refuseBoot(t, verdict.detail.replace('Not written: ', '').replace(', with nothing queued and in millimetres', ', with nothing queued'));
     return;

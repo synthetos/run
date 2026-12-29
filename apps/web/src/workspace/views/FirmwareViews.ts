@@ -250,7 +250,7 @@ function updateInspector(panels: InspectorPanels, view: LiveView | null, actions
   return h(
     'aside',
     { tabindex: 0, class: 'inspector', 'aria-label': 'Firmware update' },
-    download !== null && plan.target === null && !progress.running ? h(DownloadCard, { download }) : null,
+    download !== null && plan.target === null && !progress.running ? h(DownloadCard, { download, retry: panels.retry }) : null,
     updateProgress(progress),
     bootloaderPanel(bootloader, hardware),
     h(BootloaderMarkNote, { flash: mark }),

@@ -65,7 +65,8 @@ describe('settings writes: the gates before anything is written', () => {
 
   it('the idle gate is read right before the write, and a board that is not idle, holding, moving, queued or in inches is not written', () => {
     const notIdle: [string, Record<string, string>, RegExp][] = [
-      ['running', { stat: '{"r":{"stat":5},"f":[3,0,10]}' }, /not idle/],
+      ['paused', { stat: '{"r":{"stat":3},"f":[3,0,10]}', hold: '{"r":{"hold":6},"f":[3,0,10]}' }, /^Settings are changed only while the machine is idle\.$/],
+      ['running', { stat: '{"r":{"stat":5},"f":[3,0,10]}' }, /only while the machine is idle/],
       ['holding', { hold: '{"r":{"hold":4},"f":[3,0,10]}' }, /holding/],
       ['moving', { vel: '{"r":{"vel":12.5},"f":[3,0,10]}' }, /moving/],
       ['queued', { qr: '{"r":{"qr":30},"f":[3,0,10]}' }, /moves queued/],
@@ -85,11 +86,11 @@ describe('settings writes: the gates before anything is written', () => {
 });
 
 describe('settings writes: one at a time, the answer awaited, the read-back compared', () => {
-  it('writes gate GETs, then {"xvm":1234}, then reads xvm back; verified when the read-back matches', () => {
+  it.each([1, 3])('at EN stat %i writes gate GETs, then {"xvm":1234}, then reads xvm back; verified when the read-back matches', (stat) => {
     const d = ready();
     const before = d.lines().length;
     expect(d.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 }).allowed).toBe(true);
-    passGate(d);
+    passGate(d, { ...ANSWERS, stat: JSON.stringify({ r: { stat }, f: [3, 0, 10] }) });
     expect(d.state.writing).toMatchObject({ token: 'xvm', purpose: 'setting' });
     const written = lineEffects(d.effects).at(-1);
     expect(written).toMatchObject({ line: '{"xvm":1234}', intent: 'settingsWrite' });

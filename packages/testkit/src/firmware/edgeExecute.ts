@@ -4,7 +4,7 @@ import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
 import { AXES, zeroVec, type Vec } from './motion.ts';
 import { outputsInhibited } from './edgeCycle.ts';
 import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, programStop, programEnd } from './edgeMoves.ts';
-import { boardTime } from './edgeOutput.ts';
+import { boardTime, respond } from './edgeOutput.ts';
 import { ST, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
@@ -36,6 +36,10 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
 
 // ---- homing (model limit LIM-EN-HOMING)
 
+function lostLatch(board: EdgeState, axis: number, min: boolean): boolean {
+  return board.options.lostZLatch === true && axis === 2 && min && board.options.build?.fb === 450.07;
+}
+
 /**
  * G28.2: every named axis must have exactly one homing switch (mode 1 or 3), a search velocity and a mode
  * other than disabled, else the block fails with HOMING_ERROR_HOMING_INPUT_MISCONFIGURED (246) and nothing
@@ -61,11 +65,22 @@ function homing(board: EdgeState, g: GcodeInput): number {
     const end = toMin ? tn : tm;
     const sign = toMin ? -1 : 1;
     const bound = Math.abs(tm - tn) + Math.max(0, board.settings.num(`${a}lb`));
-    const search = Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
+    const closed = a === board.options.closedHomeSwitch;
+    const missing = closed || a === board.options.missingHomeSwitch || lostLatch(board, i, toMin);
+    const search = searchLength({ closed, missing, backoff: board.settings.num(`${a}lb`), bound, distance: sign * (end - (cur[i] as number)) });
     if (search > 0) {
       const to = [...cur] as Vec;
-      to[i] = (cur[i] as number) + sign * search;
+      to[i] = (cur[i] as number) + (closed ? -sign : sign) * search;
       queueMove(board, { kind: 'line', from: cur, to, length: search }, board.settings.num(`${a}sv`));
+      if (missing) cur = to;
+    }
+    if (missing) {
+      queueCommand(board, 'homing failed', () => {
+        board.homed[i] = false;
+        board.homingCycle = false;
+        respond(board, closed ? 247 : 240, {}, { tid: undefined, msg: `Homing error - ${a.toUpperCase()} axis` });
+      });
+      break;
     }
     const homedAt = [...cur] as Vec;
     homedAt[i] = end;
@@ -73,7 +88,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
     queueCommand(board, `homing ${a}`, () => {
       board.motion.setPosition(homedAt);
       board.homed[i] = true;
-      if (last) board.homingCycle = false;
+      if (last) { board.homingCycle = false; board.manualOriginOnly = false; }
     });
     cur = homedAt;
   }
@@ -88,6 +103,8 @@ function setAbsoluteOrigin(board: EdgeState, g: GcodeInput): void {
     if (v !== undefined) board.gm.position[i] = v;
   });
   queueCommand(board, 'set absolute origin', () => {
+    // A manual origin sets hom.<axis> but does not assert global home on 450.07.
+    if (edge45007OrLater(board.options.build?.fb) && !board.homed.slice(0, 3).every(Boolean)) board.manualOriginOnly = true;
     const pos = board.motion.position(boardTime(board));
     values.forEach((v, i) => {
       if (v === undefined) return;
@@ -254,4 +271,9 @@ function setOrigin(board: EdgeState, g: GcodeInput): void {
     if (t !== undefined) gm.g92[i] = (pos[i] as number) - (coordOffset(board, gm.coord)[i] as number) - t * unitFactor(board, undefined, i);
   }
   gm.g92Enabled = true;
+}
+
+function searchLength({ closed, missing, backoff, bound, distance }: { closed: boolean; missing: boolean; backoff: number; bound: number; distance: number }): number {
+  if (closed) return Math.max(0, backoff);
+  return missing ? bound : Math.min(bound, Math.max(0, distance));
 }

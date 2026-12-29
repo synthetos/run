@@ -10,6 +10,7 @@ import { updateRequest } from '../boardNavigation.ts';
 import type { FirmwareActions, FirmwareHubView } from '../model.ts';
 
 export interface PickDeps {
+  readonly hv: number | null;
   readonly actions: { readonly firmware?: FirmwareActions } | null;
   readonly hub: FirmwareHubView | null;
   readonly setMsg: (m: string | null) => void;
@@ -21,6 +22,7 @@ export interface PickDeps {
 }
 
 export interface Pickers {
+  readonly retry: (() => void) | null;
   readonly pick: (r: FirmwareRelease) => void;
   readonly pickLocal: (r: FirmwareRelease, text: string) => void;
 }
@@ -62,5 +64,13 @@ export function useReleasePick(d: PickDeps): Pickers {
     const r = listedRelease(d.hub?.releases.ok === true ? d.hub.releases.list : null, asked);
     if (rowEnabled(d, r)) pick(r);
   }, [asked]);
-  return { pick, pickLocal };
+  const retry = downloadRetry(d, pick);
+  return { pick, pickLocal, retry };
+}
+
+function downloadRetry(d: PickDeps, pick: Pickers['pick']): Pickers['retry'] {
+  const download = d.hub?.download;
+  if (!d.actions?.firmware || download?.phase !== 'failed' || !d.hub?.releases.ok) return null;
+  const r = listedRelease(d.hub.releases.list, download.file);
+  return rowEnabled(d, r) && r.hv === d.hv ? () => pick(r) : null;
 }
