@@ -1,3 +1,4 @@
+import { reportedMotion } from '../probeMotion.ts';
 import {
   mapStat,
   type JsonObject,
@@ -114,9 +115,4 @@ export function bindLive(deps: ReducerDeps): Pick<ReducerDeps, 'mergeLive' | 'wi
     onStatusReport: (t, report, at) => onStatusReport(t, { report: report, at: at }, deps),
     mergeStateValue: (t, token, value) => mergeStateValue(t, { token: token, value: value }, deps),
   };
-}
-
-function reportedMotion({ stat, vel, hold }: JsonObject): boolean {
-  return (typeof stat === 'number' && Number.isInteger(stat) && stat >= 5 && stat <= 10) ||
-    (typeof vel === 'number' && vel !== 0) || (typeof hold === 'number' && hold !== 0);
 }

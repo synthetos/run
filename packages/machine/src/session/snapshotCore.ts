@@ -92,7 +92,7 @@ export interface SessionSnapshot {
   /** The port the window chose (the flasher reopens exactly this one, SAFETY §4.8 as amended 2026-11-03). */
   readonly portSelector: PortSelector | null;
   /** Probe progress while IDENTIFYING: answered GETs out of all, and the banner shape seen. */
-  readonly probe: { readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
+  readonly probe: { readonly silentTimeout?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
   readonly identity: Identity | null;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
@@ -162,8 +162,9 @@ function capIdentity(identity: Identity | null): Identity | null {
   };
 }
 
-function probeSnapshot(probe: NonNullable<SessionState['probe']>): SessionSnapshot['probe'] {
+function probeSnapshot(probe: NonNullable<SessionState['probe']>, expected: SessionState['expected']): SessionSnapshot['probe'] {
   return {
+    ...(probe.backlog === 0 && !probe.spliceRetried && expected.some(e => e.purpose === 'splice' && e.late) ? { silentTimeout: true as const } : {}),
     ...(probe.motionReported ? { motionReported: true } : {}),
     answered: probe.answers.length + (probe.next > 0 ? 1 : 0),
     of: PROBE_STEPS.length, banner: probe.banner?.shape ?? 'none', restarts: probe.restarts,
@@ -183,7 +184,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     probe:
       probe === null || state.base !== 'IDENTIFYING'
         ? null
-        : probeSnapshot(probe),
+        : probeSnapshot(probe, state.expected),
     identity: capIdentity(state.identity),
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,

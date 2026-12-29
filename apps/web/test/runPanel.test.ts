@@ -190,7 +190,7 @@ it('pins the questions, safety details and refusal dialogs', () => {
 it('distinguishes a silent first probe from a latched motion warning in the machine summary', () => {
   const summary = (lastRxAt?: number) => {
     const s = snap({ ...snapshot('IDENTIFYING', 'ORPHANED_MOTION'), identity: null, classification: null,
-      live: { pos: {}, mpo: {}, lastRxAt }, probe: { answered: 0, of: 10, banner: 'none', restarts: 0, ...(lastRxAt === undefined ? {} : { motionReported: true as const }) } });
+      live: { pos: {}, mpo: {}, lastRxAt }, probe: { answered: 0, of: 10, banner: 'none', restarts: 0, ...(lastRxAt === undefined ? { silentTimeout: true as const } : { motionReported: true as const }) } });
     const node = panel('IDENTIFYING', 'ORPHANED_MOTION', false, { s })();
     return text(one(root(node), byAttr('data-ready-summary', 'machine')));
   };

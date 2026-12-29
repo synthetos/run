@@ -16,7 +16,7 @@ export const NO_IDENTIFICATION = 'The board did not answer the identification qu
 // a probe answer nor evidence of motion. The worker latches reports until a new probe.
 export function unconfirmedMotion(s: Pick<SessionSnapshot, 'base' | 'live' | 'overlays'> & Partial<Pick<SessionSnapshot, 'probe'>>): string | null {
   return s.overlays.includes('ORPHANED_MOTION') && s.base === 'IDENTIFYING' &&
-    s.probe != null && !s.probe.motionReported && s.live.machineClass !== 'held' && !s.live.vel && !s.live.hold &&
+    s.probe?.silentTimeout === true && !s.probe.motionReported && s.live.machineClass !== 'held' && !s.live.vel && !s.live.hold &&
     !(s.live.stat !== undefined && s.live.stat >= 5 && s.live.stat <= 10)
     ? NO_IDENTIFICATION : null;
 }

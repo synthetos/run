@@ -14,6 +14,7 @@ describe('ORPHANED_MOTION (PN §2.3 step 0; SAFETY H14)', () => {
     d.written();
     expect(d.last).toContainEqual({ kind: 'armTimer', id: 'answer', seq: expect.any(Number), ms: 3000 });
     d.fire('answer');
+    expect(snapshotOf(d.state).probe?.silentTimeout).toBe(true);
     expect(d.state.overlays).toEqual(['ORPHANED_MOTION']);
     expect(d.state.writing).toBeNull();
     expect(d.intent({ intent: 'read', tokens: ['stat'] }).allowed).toBe(false);
@@ -259,4 +260,27 @@ it.each([{ stat: 6 }, { hold: 1 }, { vel: 20 }])('keeps identification evidence 
   d.line(JSON.stringify({ sr }));
   d.line('{"sr":{"stat":1,"hold":0,"vel":0}}');
   expect(snapshotOf(d.state).probe?.motionReported).toBe(true);
+});
+
+it.each(['{"r":{},"f":[3,0,10]}', '{"r":{"sr":', '{"sr":{"stat":1}}'])('an inbound line %s rules out a silent timeout', line => {
+  const d = new Driver();
+  d.open();
+  d.written();
+  d.line(line);
+  if (!d.state.overlays.includes('ORPHANED_MOTION')) d.fire('answer');
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(snapshotOf(d.state).probe?.silentTimeout).not.toBe(true);
+  expect(d.lines()).toEqual(['{sr:null}']);
+});
+
+it('retains motion in the first splice answer through a quiet push and timeout', () => {
+  const d = new Driver();
+  d.open();
+  d.written();
+  d.line('{"r":{"sr":{"stat":5}},"f":[3,0,10]}');
+  d.written();
+  d.line('{"sr":{"stat":1}}');
+  d.fire('answer');
+  expect(snapshotOf(d.state).probe?.motionReported).toBe(true);
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
 });

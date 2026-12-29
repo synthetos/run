@@ -4,6 +4,7 @@ import {
   type ProbeKey,
   type Response
 } from '@synthetos/protocol';
+import { reportedMotion } from '../probeMotion.ts';
 import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { noteHomingRead } from '../homedAxes.ts';
@@ -41,6 +42,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
   }
   if (r.footer.status === 0) {
     if (isObject(value)) {
+      if (reportedMotion(value)) probe = { ...probe, motionReported: true };
       mergeLive(t, value);
       t.set({ live: { ...t.s.live, srList: Object.freeze(Object.keys(value)) } });
     }
