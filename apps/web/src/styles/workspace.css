@@ -1166,6 +1166,8 @@ code.block { display: block; white-space: pre-wrap; word-break: break-word; padd
 .check-label { color: var(--ink); }
 .tone-info .check-label { color: var(--muted); }
 .check-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.check-row[data-check="tools"] { max-width: 100%; }
+.check-row[data-check="tools"] .check-value { white-space: pre-line; overflow-wrap: anywhere; }
 
 /* The job's file block at step 3 (spec §7): name and lines, the picker, Close job, Save to project. */
 .job-file-block { padding: 12px 14px 10px; border-bottom: 1px solid var(--rule); }
