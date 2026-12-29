@@ -44,6 +44,8 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await page.locator('[data-action="project-rename"]').click();
   await page.locator('[data-project="name-input"]').fill('Mounting plate');
   await page.locator('[data-action="project-save-name"]').click();
+  // The file picker belongs to the displayed revision. Wait for the rename to commit before uploading.
+  await expect(page.locator('[data-project="name"]')).toHaveText('Mounting plate');
   await page.locator('[data-project="file-input"]').setInputFiles([
     { name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from(GCODE) },
     { name: 'fixture.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(FIXTURE_SVG) },
