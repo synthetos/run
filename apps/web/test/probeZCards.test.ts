@@ -21,10 +21,11 @@ describe('Probe Z when motion becomes unavailable', () => {
     expect(html).not.toContain('probe-start');
   });
 
-  it.each(['starting', 'probing', 'zeroing'] as const)('keeps the %s step visible without buttons', (step) => {
+  it.each(['starting', 'probing', 'zeroing'] as const)('keeps the %s step visible with only the help button', (step) => {
     const html = withoutMotion(step);
     expect(html).toContain(`data-probe-step="${step}"`);
-    expect(html).not.toContain('<button');
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('data-action="context-help"');
   });
 
   it('keeps the waiting result in place until the outcome arrives', () => {

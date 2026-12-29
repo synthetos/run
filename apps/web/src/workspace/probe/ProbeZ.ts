@@ -45,7 +45,6 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const [open, setOpen] = hk.state(false);
   const [form, setForm] = hk.state<ProbeForm | null>(null);
   const [continued, setContinued] = hk.state(false);
-  const [plateOn, setPlateOn] = hk.state(false);
   const [note, setNote] = hk.state<string | null>(null);
   const [done, setDone] = hk.state<string | null>(null);
   const remembered = lastThickness(pv.boardId);
@@ -65,7 +64,6 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const touch = (plan: ProbeSetupPlan): void => {
     rememberThickness(pv.boardId, plan.thicknessMm);
     setContinued(false);
-    setPlateOn(false);
     run({ op: 'probeTouch', ...plan });
   };
   const plateOff = (): void => {
@@ -86,7 +84,7 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
     });
   };
   const card = sessionCard(pv, {
-    setup, ui, advanced, system, continued, plateOn, setPlateOn, run, plateOff,
+    setup, ui, advanced, system, continued, run, plateOff,
     onContinue: () => setContinued(true),
     onClear: () => run({ op: 'clearAlarm' }),
   });
