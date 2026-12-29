@@ -58,12 +58,15 @@ export class MachineSession extends SessionExecutor {
   }
 
   /** Delivery of this request's immediate stop byte. Stopping is verified separately by the polled sequence. */
-  async stopJobWritten(): Promise<boolean> {
+  async stopJobWritten(): Promise<boolean | 'not-needed'> {
     const before = this.realtimeWrite;
-    const { epoch, overlays } = this.state;
+    const { epoch, overlays, job } = this.state;
     const decision = this.stopJob();
     const issued = this.realtimeWrite;
-    return decision.allowed && issued !== null && issued !== before && !overlays.includes('LOST') &&
+    const checking = job?.phase === 'checking' || job?.phase === 'preparing';
+    if (!decision.allowed || overlays.includes('LOST')) return false;
+    if (issued === before) return checking && this.state.job?.phase === 'stopped' ? 'not-needed' : false;
+    return issued !== null &&
       await issued && this.state.epoch === epoch && !this.state.overlays.includes('LOST');
   }
 

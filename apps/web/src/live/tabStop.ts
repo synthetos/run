@@ -50,7 +50,8 @@ export interface TabStopOptions {
 }
 
 interface Pending {
-  readonly acks: Map<string, boolean>;
+  readonly action: StopAction;
+  readonly acks: Map<string, boolean | 'not-needed'>;
 }
 
 export class TabStop {
@@ -68,14 +69,16 @@ export class TabStop {
     this.#channel?.addEventListener('message', (event) => {
       const ack = parseStopAck(event.data);
       if (ack === null) return;
-      this.#pending.get(ack.id)?.acks.set(ack.machine, ack.accepted);
+      const pending = this.#pending.get(ack.id);
+      if (ack.accepted === 'not-needed' && pending?.action !== 'stopJob') return;
+      pending?.acks.set(ack.machine, ack.accepted);
     });
   }
 
   /** Sends the request now, then resolves with each machine's outcome after the acknowledgement window. */
   request(action: StopAction): Promise<StopOutcome> {
     const id = this.#newId().slice(0, 64);
-    const pending: Pending = { acks: new Map() };
+    const pending: Pending = { action, acks: new Map() };
     this.#pending.set(id, pending);
     const message: StopRequest = { v: STOP_PROTOCOL_VERSION, kind: 'stop-request', id, action };
     let posted = false;
@@ -95,9 +98,12 @@ export class TabStop {
   }
 }
 
-function outcome(action: StopAction, posted: boolean, held: readonly string[] | null, acks: ReadonlyMap<string, boolean>): StopOutcome {
+function outcome(action: StopAction, posted: boolean, held: readonly string[] | null, acks: ReadonlyMap<string, boolean | 'not-needed'>): StopOutcome {
   const names = [...new Set([...(held ?? []), ...acks.keys()])].sort();
-  const machines = names.map(machine => {
+  // A preflight cancellation needed no wire byte. Neither claim delivery nor report a missing worker.
+  const targets = names.filter(name => action !== 'stopJob' || acks.get(name) !== 'not-needed');
+  if (posted && names.length && !targets.length) return { kind: 'no-machine', action, machines: [] };
+  const machines = targets.map(machine => {
     if (action === 'stopJob' && acks.get(machine) === false) return { machine, delivered: false, accepted: false, declined: true as const };
     return { machine, delivered: acks.has(machine), accepted: acks.get(machine) === true };
   });

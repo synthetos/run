@@ -222,6 +222,19 @@ describe('TabStop (requesting tab)', () => {
     });
   });
 
+  it('a preflight cancellation reports neither a delivery nor a failed write', async () => {
+    const bus = new Bus();
+    const locks = new FakeLocks();
+    const session = fakeSession('BOARD-A');
+    session.stopJobWritten = async () => 'not-needed' as const;
+    new MachineStopService({ session, channel: bus.channel(), locks, instance: 'a' });
+    session.open();
+    await flush();
+    const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request('stopJob');
+    await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
+    expect(await result).toMatchObject({ kind: 'no-machine', machines: [] });
+  });
+
   it('a negative Stop receipt is not delivery', async () => {
     const bus = new Bus();
     const locks = new FakeLocks();

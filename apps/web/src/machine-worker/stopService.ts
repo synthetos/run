@@ -26,7 +26,7 @@ export interface StopSession {
   readonly snapshot: SessionSnapshot;
   subscribe(listener: () => void): unknown;
   feedhold(): Decision;
-  stopJobWritten(): Promise<boolean>;
+  stopJobWritten(): Promise<StopAck['accepted']>;
   spindleOffNow(): Decision;
 }
 
@@ -64,7 +64,7 @@ export class MachineStopService {
     if (request === null) return;
     const machine = this.machine;
     if (machine === null) return;
-    const reply = (accepted: boolean) => {
+    const reply = (accepted: StopAck['accepted']) => {
       const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
       this.#channel?.postMessage(ack);
     };
@@ -80,7 +80,7 @@ export class MachineStopService {
     void written.then(ok => {
       clearTimeout(timer);
       const s = this.#session.snapshot;
-      if (!answered) reply(ok && s.epoch === epoch && this.machine === machine && !s.overlays.includes('LOST'));
+      if (!answered) reply(s.epoch === epoch && this.machine === machine && !s.overlays.includes('LOST') ? ok : false);
     });
   }
 }

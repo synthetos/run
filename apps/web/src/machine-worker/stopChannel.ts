@@ -50,8 +50,8 @@ export interface StopAck {
   readonly id: string;
   /** The machine lock name of the answering worker. */
   readonly machine: string;
-  /** For Stop job, the immediate stop byte was written on this connection. Otherwise the session accepted the intent. */
-  readonly accepted: boolean;
+  /** For Stop job, true means a byte was written, 'not-needed' means the preflight was cancelled before sending. Other actions acknowledge acceptance. */
+  readonly accepted: boolean | 'not-needed';
 }
 
 function plain(data: unknown): data is Record<string, unknown> {
@@ -77,7 +77,7 @@ export function parseStopAck(data: unknown): StopAck | null {
   if (!plain(data)) return null;
   if (Object.keys(data).sort().join(',') !== 'accepted,id,kind,machine,v') return null;
   const { v, kind, id, machine, accepted } = data;
-  if (v !== STOP_PROTOCOL_VERSION || kind !== 'stop-ack' || !validId(id) || typeof accepted !== 'boolean') return null;
+  if (v !== STOP_PROTOCOL_VERSION || kind !== 'stop-ack' || !validId(id) || (typeof accepted !== 'boolean' && accepted !== 'not-needed')) return null;
   if (typeof machine !== 'string' || !isMachineLockName(machine) || machine.length > MAX_LOCK_NAME_LENGTH) return null;
   return Object.freeze({ v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id, machine, accepted });
 }
