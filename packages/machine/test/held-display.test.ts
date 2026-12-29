@@ -25,6 +25,7 @@ it.each(['feedhold', 'M0', 'jog'] as const)('%s stays current between ENQs until
     states.add(lagOf((dro.machineSource.ageMs ?? 0) + 250, s.overlays.includes('STALE'), lagThresholds(s)));
   }
   expect(states).toEqual(new Set(['fresh']));
+  expect(writes(h).slice(from)).not.toContain('{"mpo":null}');
   expect(writes(h).slice(from).filter(line => line === '\\x05').length).toBeGreaterThanOrEqual(18);
   h.endpoint.hostWrite = () => {};
   expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'), 6000)).toBe(true);

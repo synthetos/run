@@ -380,3 +380,14 @@ describe('end to end on the flashable board: session → bootloader → flash �
     expect(session.snapshot.overlays).toContain('UNKNOWN');
   }, 60_000);
 });
+
+it('an outstanding position request never follows the board into its bootloader', () => {
+  const d = ready();
+  d.state = { ...d.state, live: { ...d.state.live, awaitingAxes: 'read' } };
+  const mark = d.effects.length;
+  expect(d.intent({ intent: 'flash' })).toEqual({ allowed: true });
+  d.answer(GATE, token => token === 'boot');
+  d.written();
+  expect(d.state.base).toBe('NOT_CONNECTED');
+  expect(lines(d.effects.slice(mark)).map(e => e.token)).toEqual(['stat', 'hold', 'vel', 'qr', 'boot']);
+});
