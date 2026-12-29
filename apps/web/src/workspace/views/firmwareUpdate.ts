@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { boardText } from '@synthetos/safety';
+import { unfinishedWork } from '../../firmware/flashWork.ts';
+import { allowed, CURRENT_RELEASE, boardText } from '@synthetos/safety';
 import type { Target } from '../../firmware/FlashViews.tsx';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
@@ -28,7 +29,18 @@ export function flashBlocked(view: LiveView | null): string | null {
   const s = m.snapshot;
   if (s.classification === null) return 'Wait until the board is identified.';
   if (s.classification.dialectId === null) return 'This board was not identified as a TinyG. Use recovery if it has no working firmware.';
-  return null;
+  const decision = allowed({ base: s.base, overlays: s.overlays, classified: true, enqCapable: false }, 'flash', { ...CURRENT_RELEASE, flash: m.flasher });
+  if (!decision.allowed) return decision.reason;
+  return unfinishedWork(s) ? 'Something else is in progress: a move, a job or a settings write.' : null;
+}
+
+/** Drop confirmations immediately, including downloads that finish after a move starts. */
+export function useFlashTarget(blocked: string | null) {
+  const [chosen, setTarget] = useState<Target | null>(null);
+  useEffect(() => {
+    if (blocked !== null && chosen !== null) setTarget(null);
+  }, [blocked, chosen]);
+  return { target: blocked === null ? chosen : null, setTarget };
 }
 
 /** The release asked for by the update offer or the setup wizard (boardNavigation.ts): kept marked while this view is open. */
@@ -58,11 +70,11 @@ function boardState(view: LiveView | null) {
 
 export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
   const hub = view?.firmware ?? null;
-  const [target, setTarget] = useState<Target | null>(null);
   const [chooseHardware, setChooseHardware] = useState(false);
   const [hardwareChoice, setHardwareChoice] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const { m, s, shown, on, id, blocked, running, flash } = boardState(view);
+  const { target, setTarget } = useFlashTarget(blocked);
   const flasher = m?.flasher === true;
   const advanced = uiLevel.value.value === 'advanced';
   const focusRelease = useAskedRelease();

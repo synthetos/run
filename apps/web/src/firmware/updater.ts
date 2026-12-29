@@ -21,6 +21,7 @@ import { backupTarget } from './backupTarget.ts';
  *    while the user presses each switch); the pending record is cleared only
  *    when the worker's lock is clear.
  */
+import { unfinishedWork } from './flashWork.ts';
 import { X192A3, parseIntelHex, sha256Hex } from '@synthetos/flasher';
 import { CHECK_BOARD } from '../machine-worker/settingGuard.ts';
 import { planSettingsWrite, type PlannedChange, type SettingValue } from '@synthetos/schema';
@@ -135,7 +136,7 @@ async function preflight(d: UpdaterDeps, message: SnapshotMessage, req: UpdateRe
   if (!parsed.ok) return `The image was refused: ${parsed.error.message}`;
   if (!recoveryEntry(message)) {
     const s = message.snapshot;
-    if (s.motion || (s.settingWrite && s.settingWrite.phase !== 'done') || (s.job && !['done','failed','stopped'].includes(s.job.phase))) {
+    if (unfinishedWork(s)) {
       return 'Something else is in progress: a move, a job or a settings write.';
     }
     const refusal = await d.flash({ op: 'checkFlash' });

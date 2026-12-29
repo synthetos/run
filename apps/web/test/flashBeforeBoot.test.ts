@@ -1,3 +1,5 @@
+import { BENCH_ORIGIN, COMMITTED_MANIFEST } from './machineWorkerFixtures.ts';
+import { releaseFor } from '../src/machine-worker/motionFlag.ts';
 import { expect, it, vi } from 'vitest';
 import { simHex, simImage } from '@synthetos/testkit';
 import { sha256Hex } from '@synthetos/flasher';
@@ -27,4 +29,24 @@ it('keeps quarantine on cancellation after marking and clears it on a guarded Co
   expect(await r.until(() => session.snapshot.identity?.id !== undefined)).toBe(true);
   await r.until(() => flash.view?.marked !== true);
   expect(await r.marks.find(PORT)).toBeNull();
+});
+
+it('refuses direct begin during settings verification even with an idle base', async () => {
+  const r = await markedBoard({ freshFlash: true, markedId: null, release: releaseFor(BENCH_ORIGIN), approval: { origin: BENCH_ORIGIN, file: COMMITTED_MANIFEST } });
+  const { session } = r.host;
+  await r.succeeds(OPEN);
+  expect(await r.until(() => session.snapshot.base.startsWith('IDLE_') || session.snapshot.base === 'CONNECTED_UNKNOWN')).toBe(true);
+  const hex = simHex(simImage('update'));
+  const command = { op: 'begin', source: { kind: 'custom', name: 'board.hex', confirmed: true }, hex,
+    sha256: await sha256Hex(hex), settingsBackup: 'unreadable', baseline: null, recovery: false };
+  expect(session.writeSetting('xvm', 1234)).toEqual({ allowed: true });
+  const { epoch, base, sent } = session.snapshot;
+  const before = r.writes();
+  expect(session.snapshot.settingWrite?.phase).toBe('gate');
+  expect(await r.host.handle({ v: 3, kind: 'flash', command })).toMatchObject({
+    ok: false, message: 'Something else is in progress: a move, a job or a settings write.',
+  });
+  expect(session.snapshot).toMatchObject({ epoch, base, sent });
+  expect(await r.marks.find(PORT)).toBeNull();
+  expect(r.writes()).toEqual(before);
 });

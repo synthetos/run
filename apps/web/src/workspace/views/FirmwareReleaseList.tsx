@@ -45,7 +45,8 @@ function ImageDetails({ r, installed }: RowProps): ComponentChild {
   return h('p', { class: 'installed' }, `${r.file} · sha256 ${shortSha(r.sha256)} · ${Math.round(r.size / 1024)} KB · ${source}${installed ? ' · installed' : ''}`);
 }
 function RowActions({ r, blocked, running, fetching, enabled, installed, older, pick, pickLocal }: RowProps): ComponentChild {
-  const disabled = blocked !== null || running || fetching || r.unavailable !== undefined;
+  if (blocked !== null && !running) return h('div', { class: 'row-actions fine' }, blocked);
+  const disabled = running || fetching || r.unavailable !== undefined;
   const label = installed ? 'Flash again' : older ? `Install older version ${fbText(r.fb)} (downgrade)` : `Update to ${fbText(r.fb)}`;
   return h('div', { class: 'row-actions' },
     h('button', { type: 'button', class: recommended(r) ? 'primary small' : 'small', 'data-machine-control': 'flash', 'data-action': 'update-release', disabled: disabled || !enabled, title: blocked ?? undefined, onClick: () => pick(r) }, label),
