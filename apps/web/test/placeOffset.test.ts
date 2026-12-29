@@ -78,6 +78,19 @@ describe('the margins', () => {
       kinds: Uint8Array.of(SEGMENT.BREAK, SEGMENT.FEED, SEGMENT.FEED),
     })).toEqual({ minX: -9, maxX: 3, minY: 2, maxY: 11, minZ: -1, maxZ: 4 });
   });
+  it('measures the round rim from the farthest cutting point including the tool', () => {
+    const job = at('center', 25, 30);
+    const round: Job = { ...job, setup: { ...job.setup, stock: { ...job.setup.stock, shape: 'round', diameter: 100 } } };
+    const m = placeMargins(round, cutBounds(list, true)!, 1.5875);
+    expect(marginsText(m)).toBe('Edge −11.8 mm');
+    expect(pastEdgesText(m)).toBe('The cut goes 11.8 mm past the edge.');
+    expect(marginsText(placeMargins(round, cutBounds(list)!, null))).toBe('Edge −10.2 mm');
+    // The opposite ends of a diagonal reach different extrema. Neither reaches the box corner.
+    const diagonal = cutBounds({ vertices: Float32Array.of(20, -30, 0, -25, 10, 0), kinds: Uint8Array.of(SEGMENT.BREAK, SEGMENT.FEED) }, true)!;
+    expect(marginsText(placeMargins(round, diagonal, 1))).toBe('Edge 4 mm');
+    expect(pastEdgesText(placeMargins(round, diagonal, 1))).toBeNull();
+  });
+
   it('take the cutting moves only', () => {
     expect(cutBounds(list)).toEqual({ minX: 0, minY: 0, maxX: 20, maxY: 10, minZ: -1, maxZ: -1 });
   });
