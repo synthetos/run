@@ -42,8 +42,15 @@ export function PendantChip({ subject, read }: Props) {
 
   function pair() {
     stop.current?.();
-    stop.current = startPairing({ subject, read, change: setState });
     setOpen(true);
+    let paired = false;
+    stop.current = startPairing({ subject, read, change(next) {
+      if (next.phase === 'connected' && !paired) {
+        paired = true;
+        setOpen(false);
+      }
+      setState(next);
+    } });
   }
   function act() {
     if (state?.phase === 'disconnected') return pair();

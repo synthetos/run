@@ -69,6 +69,9 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   expect(render().labels).toEqual(['Pair pendant']);
   render().click();
   change({ phase: 'connected', refused: false });
+  expect(render().labels).toEqual(['Pendant connected']);
+  render().click();
+  change({ phase: 'connected', refused: true });
   expect(render().labels).toEqual(['Pendant connected', 'Disconnect pendant']);
   const calls = stop.mock.calls.length;
   dismiss();
