@@ -16,7 +16,7 @@ function controls(extra: Record<string, unknown>) {
     h(JogSection, { model, onGoToZero: () => undefined })));
   const buttons = [...html.matchAll(/<button([^>]*)>([^<]*)/g)];
   function enabled(name: string) {
-    const match = buttons.find(([, attrs, label]) => label === name || attrs?.includes('aria-label="' + name + '"'));
+    const match = buttons.find(([, attrs, label]) => label === name || (name === 'Probe Z' && attrs?.includes('data-action="probe-open"')) || attrs?.includes('aria-label="' + name + '"'));
     expect(match, name).toBeDefined();
     return !match?.[1]?.includes('disabled');
   }
@@ -40,4 +40,17 @@ it('the plate-out result preserves Lift and coolant but still blocks spindle sta
   expect(motionUi(live).enabled).toBe(true);
   expect(enabled('CW')).toBe(false);
   expect(coolant).toBe(true);
+});
+
+it('manual tool change permits jog and Z re-zero only, with output stops still available', () => {
+  const { enabled, coolant } = controls({ base: 'PROGRAM_PAUSED', probeZ: probeSnap(), job: { phase: 'toolChange' } });
+  expect(enabled('CW')).toBe(false);
+  expect(enabled('CCW')).toBe(false);
+  expect(coolant).toBe(false);
+  expect(enabled('Off')).toBe(true);
+  expect(enabled('X+')).toBe(true);
+  expect(enabled('Go to X0 Y0')).toBe(false);
+  expect(enabled('Set Z work zero here')).toBe(true);
+  expect(enabled('Set X work zero here')).toBe(false);
+  expect(enabled('Probe Z')).toBe(false);
 });

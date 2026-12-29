@@ -5,6 +5,7 @@ export { probeSnapshotOf, probeControlReason } from '../operationState.ts';
  * the identification progress). The session decides every command again; this only keeps the card honest about
  * what it will allow.
  */
+import { atToolChange } from '../toolChangeControls.ts';
 import type { ProbeBlock, ProbeSnapshot } from '../../machine-worker/probeShared.ts';
 import { positionReason } from '../manualPosition.ts';
 import type { LiveView } from '../model.ts';
@@ -30,6 +31,7 @@ export function probeView(view: LiveView | null): ProbeView {
   const probe = probeSnapshotOf(s);
   // Until the session publishes its probe view, or without the motion release, nothing can probe.
   if (probe === null || message.motion !== true) return Object.freeze({ block: 'motionOff', probe, boardId });
+  if (atToolChange(s)) return { block: 'toolChange', probe, boardId };
   if (probe.block === null && positionReason(view)) return { block: 'stale', probe, boardId };
-  return Object.freeze(probe.block === null ? { block: null, probe, boardId } : { block: probe.block, probe, boardId });
+  return Object.freeze({ block: probe.block, probe, boardId });
 }

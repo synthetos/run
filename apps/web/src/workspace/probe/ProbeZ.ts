@@ -108,7 +108,7 @@ function probeRow(pv: ProbeView, done: string | null, begin: () => void, plateOf
   return h(
     'div',
     { class: 'probe-row' },
-    h('button', { type: 'button', class: `small probe-open${reason === null ? '' : ' muted'}`, 'data-action': 'probe-open', title: reason ?? 'Set Z zero from a touch plate', disabled: pv.block === 'stale', onClick: begin }, Icon('probe', 16), h('span', null, 'Probe Z')),
+    h('button', { type: 'button', class: `small probe-open${reason === null ? '' : ' muted'}`, 'data-action': 'probe-open', title: reason ?? 'Set Z zero from a touch plate', disabled: pv.block === 'stale' || pv.block === 'toolChange', onClick: begin }, Icon('probe', 16), h('span', null, 'Probe Z')),
     probe?.plateOut === true
       ? h('span', { class: 'probe-plate-out', role: 'status' }, h('span', null, 'Touch plate still out'), h('button', { type: 'button', class: 'small', 'data-action': 'probe-plate-off', onClick: plateOff }, 'The plate is off'))
       : done === null

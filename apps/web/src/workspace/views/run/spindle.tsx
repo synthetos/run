@@ -1,3 +1,4 @@
+import { atToolChange } from '../../toolChangeControls.ts';
 import { speedField, type SpeedField } from './speedField.ts';
 import { c24 } from '@synthetos/safety';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
@@ -26,7 +27,8 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
 function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): ComponentChild {
   const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost } = spindleReadouts({ model });
   const ui = motionUi(view);
-  const blocked = probeControlReason(probeSnapshotOf(view?.message?.snapshot), 'spindle');
+  const toolChange = atToolChange(snapshot);
+  const blocked = toolChange ? 'Only allowed while the machine is idle.' : probeControlReason(probeSnapshotOf(snapshot), 'spindle');
   const send = model?.actions.value?.motion;
   const speed = speedField(hk, { min: 1, max: 100000, default: 10000 }, 'Spindle speed must be 1 to 100000.', 'spindle-rpm-error');
   const [asking, setAsking] = hk.state<'cw' | 'ccw' | null>(null);
@@ -44,7 +46,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     else setAsking(direction);
   };
   // One coolant toggle named by what the machine says is wired (owner 2026-11-18, 151 and 152; coolantToggle.ts).
-  const coolantRow = h(CoolantToggle, { kind, pressed: coolantIsOn(r), canOn: ui.enabled && send !== undefined, canOff: off, run });
+  const coolantRow = h(CoolantToggle, { kind, pressed: coolantIsOn(r), canOn: ui.enabled && send !== undefined && !toolChange, canOff: off, run });
   return h(
     'section',
     { class: `insp sec-spindle${compact ? ' compact' : ''}`, 'aria-labelledby': 'spindle-title' },

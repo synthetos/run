@@ -8,7 +8,7 @@ import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { speedField, type SpeedField } from './speedField.ts';
 import { JOG_FEED, JogController, jogKey, MM_PER_IN, motionUi, STEPS_IN, STEPS_MM, type JogTimers, type MotionUi } from '../../motion.ts';
-import { jogBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, jogBlocked } from '../../toolChangeControls.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 const PAD: readonly { readonly label: string; readonly text: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>> | null }[] = [
@@ -41,7 +41,8 @@ function editing(target: EventTarget | null): boolean {
 function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
-  const blocked = probeControlReason(probeSnapshotOf(view?.message?.snapshot), 'jog');
+  const snapshot = view?.message?.snapshot;
+  const blocked = probeControlReason(probeSnapshotOf(snapshot), 'jog');
   const send = model?.actions.value?.motion;
   const available = send !== undefined && blocked === null;
   const enabled = ui.enabled && available;
@@ -100,7 +101,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     'section',
     { class: 'insp sec-jog', 'aria-labelledby': 'jog-title' },
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
-    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero: stale ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
+    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero: stale || atToolChange(snapshot) ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
     feed.error,
     motionNote(reason()),
   );
