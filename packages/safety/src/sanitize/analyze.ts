@@ -44,7 +44,7 @@ export function* analyzeLine(ctx: ModelContext, words: readonly Word[]): Generat
   checkArcParameters(ctx, { arcWords, isArcMove, findings, params, action });
   const { feed } = deriveFeed(ctx, { F, isArcMove, isLinearMove, motionMode, findings });
   checkMoveModes(ctx, { isLinearMove, axisWords, findings, isArcMove });
-  checkStoredAxes(ctx, { action, findings });
+  checkStoredAxes(ctx, { action, axisWords, findings });
   checkJointRisk(ctx, { isLinearMove, isArcMove, action, findings });
   const { programStop, optionalStop, programEnd, outputsOn } = flowFlags({ has, codes: first });
   if (findings.some((f) => f.severity === 'block')) {

@@ -121,4 +121,4 @@ export {
 } from './firmwareReleases.ts';
 export type { FirmwareRelease, FirmwareReleases, HardwareReleases, ReleasesEnvironment, ReleasesRejection, ReleasesVerdict, ReleasesVerifyOptions } from './firmwareReleases.ts';
 
-export { SUPPORTED_TINYG_BUILDS, supportsFirmware } from './supportedFirmware.ts';
+export { SUPPORTED_TINYG_BUILDS, supportsFirmware, tinyG45007OrLater } from './supportedFirmware.ts';

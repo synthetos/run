@@ -21,6 +21,7 @@ function relayReason(code: number): Reason {
 export interface Listener {
   state(...event: ['open' | 'joined' | 'refused' | 'ready'] | ['closed', Reason]): void;
   watch(message: Watch): void;
+  replied?(): void;
 }
 
 /** A relay room opens once. To reconnect, call connect again on each side
@@ -183,6 +184,7 @@ class Link {
       if (!this.#allowReply(performance.now())) return this.#end('check-failed');
       await this.#send(channel, { kind: 'tick' });
       if (this.#expired()) return;
+      if (this.#ready) this.#notify(() => this.#listener.replied?.());
     }
     if (!this.#ready) {
       this.#ready = true;

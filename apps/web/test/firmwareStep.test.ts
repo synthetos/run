@@ -31,7 +31,7 @@ describe('firmwareState: the board against the release list, the offer only for 
   it('disconnected, needed, available, current', () => {
     expect(firmwareState(null)).toEqual({ kind: 'disconnected' });
     expect(firmwareState(view(null))).toEqual({ kind: 'disconnected' });
-    expect(firmwareState(board(450.07, READ_ONLY_EN))).toMatchObject({ kind: 'needed', held: null, facts: { current: 450.07, release: { fb: 450.06 } }, offer: { kind: 'needed' } });
+    expect(firmwareState(board(450.00, READ_ONLY_EN))).toMatchObject({ kind: 'needed', held: null, facts: { current: 450.00, release: { fb: 450.06 } }, offer: { kind: 'needed' } });
     expect(firmwareState(board(450.02))).toMatchObject({ kind: 'available', held: null, facts: { current: 450.02, release: { fb: 450.06 } }, offer: { kind: 'available' } });
     expect(firmwareState(board(450.06))).toEqual({ kind: 'current', fb: 450.06 });
   });
@@ -66,7 +66,7 @@ describe('firmwareState: the board against the release list, the offer only for 
     expect(HELD_TEXT.other).toBe('');
     for (const text of Object.values(HELD_TEXT)) expect(text).not.toMatch(/Board → Firmware/);
     // "Not idle" only when the board really is not at rest.
-    expect(firmwareState(board(450.07, { ...READ_ONLY_EN, base: 'JOB_RUNNING', job: { phase: 'running' } }))).toMatchObject({ held: 'busy' });
+    expect(firmwareState(board(450.00, { ...READ_ONLY_EN, base: 'JOB_RUNNING', job: { phase: 'running' } }))).toMatchObject({ held: 'busy' });
     for (const s of [flow, unidentified, noQr]) expect(HELD_TEXT[(s as { held: keyof typeof HELD_TEXT }).held]).not.toMatch(/idle/);
   });
   it('review minor 6: a hardware version reported as text is read as a number, never "checking" forever', () => {
@@ -82,11 +82,11 @@ describe('firmwareState: the board against the release list, the offer only for 
     expect(firmwareState(board(450.02, { identity: { id: 'B-1', hv: 7, fb: 450.02 } }))).toEqual({ kind: 'unlisted', hv: 7 });
   });
   it('the gate: needed holds Next and Skip unless this site cannot update; updating holds both; the rest pass', () => {
-    const needed = firmwareState(board(450.07, READ_ONLY_EN));
+    const needed = firmwareState(board(450.00, READ_ONLY_EN));
     expect(firmwareGate(needed)).toEqual({ skippable: false, nextEnabled: false });
     expect(firmwareGate(firmwareState(board(449.01, STOCK_449, { flasher: false })))).toEqual({ skippable: true, nextEnabled: false });
     // Review finding 1: a withheld offer never traps the person; Skip stays, Next stays held for `needed`.
-    expect(firmwareGate(firmwareState(board(450.07, { ...READ_ONLY_EN, base: 'JOB_RUNNING', job: { phase: 'running' } })))).toEqual({ skippable: true, nextEnabled: false });
+    expect(firmwareGate(firmwareState(board(450.00, { ...READ_ONLY_EN, base: 'JOB_RUNNING', job: { phase: 'running' } })))).toEqual({ skippable: true, nextEnabled: false });
     expect(firmwareGate({ kind: 'updating' })).toEqual({ skippable: false, nextEnabled: false });
     for (const s of [firmwareState(board(450.02)), firmwareState(board(450.02, {}, { flasher: false })), { kind: 'current', fb: 450.06 }, { kind: 'disconnected' }, { kind: 'checking' }, { kind: 'list-failed' }, { kind: 'unlisted', hv: 7 }] as FirmwareState[]) {
       expect(firmwareGate(s)).toEqual({ skippable: true, nextEnabled: true });
@@ -124,15 +124,15 @@ describe('step 3 Update firmware (owner 167)', () => {
 describe('step 3 Firmware (render)', () => {
   const model = createWorkspaceModel();
   const base = { updating: false, onUpdate: () => undefined, board: null, mismatch: null };
-  const needed = () => firmwareState(board(450.07, READ_ONLY_EN)) as Extract<FirmwareState, { kind: 'needed' }>;
+  const needed = () => firmwareState(board(450.00, READ_ONLY_EN)) as Extract<FirmwareState, { kind: 'needed' }>;
   it('needed: the board line, the two-row table, the exact offer text and Update firmware', () => {
     expect(FIRMWARE_TITLE).toBe('Firmware');
     expect(FIRMWARE_LEAD).toBe('Run controls the firmware it was tested against.');
     const state = needed();
-    const html = renderToString(h(Firmware, { ...base, model, state, board: 'TinyG v8 · firmware 450.07 · B-1' }));
-    expect(html).toContain('data-wizard="board">Connected · TinyG v8 · firmware 450.07 · B-1<');
+    const html = renderToString(h(Firmware, { ...base, model, state, board: 'TinyG v8 · firmware 450.00 · B-1' }));
+    expect(html).toContain('data-wizard="board">Connected · TinyG v8 · firmware 450.00 · B-1<');
+    expect(html).toContain('450.00');
     expect(html).toContain('Firmware update needed');
-    expect(html).toContain('450.07');
     expect(html).toContain('450.06');
     expect(html).toContain(`data-firmware-step="text">${offerText(state.facts)}<`);
     expect(html).toMatch(/data-action="wizard-update"[^>]*>Update firmware</);
@@ -202,6 +202,11 @@ describe('step 3 Firmware (render)', () => {
     expect(html).toContain('data-region="connect"');
     expect(html).not.toMatch(/E-stop|never need|Saved in this browser/);
   });
+});
+
+it('distinguishes supported 450.07 from a newer read-only build even with an older catalogue', () => {
+  expect(firmwareState(board(450.07))).toEqual({ kind: 'current', fb: 450.07 });
+  expect(firmwareState(board(450.08, READ_ONLY_EN))).toEqual({ kind: 'newer' });
 });
 
 it('labels the optional firmware comparison as available', () => {

@@ -44,6 +44,10 @@ import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { stripMachine } from './run/reviewedRun.ts';
 import { selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
+import { accountIdentity } from '../live/account.ts';
+import { PendantChip } from '../pendant/PendantChip.tsx';
+import { pendantView } from '../pendant/pendantView.ts';
+import { eligible } from '../pendant/sessionGuard.ts';
 import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
@@ -116,6 +120,19 @@ function useJobLock(view: typeof INITIAL_LIVE_VIEW): void {
   }, []);
 }
 
+function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
+  const model = props.model;
+  if (!model || props.stopsOnly || retired.value || typeof location === 'undefined') return null;
+  const subject = eligible(location.hostname, accountIdentity.value);
+  if (!subject) return null;
+  return h(PendantChip, {
+    key: subject,
+    subject,
+    read: () => pendantView(model.live.peek(), props.stop?.peek().band ?? null, performance.now()),
+    subscribe: sample => model.live.subscribe(sample),
+  });
+}
+
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   useJobLock(view);
@@ -124,6 +141,7 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
+    pendant: pendantSlot(props),
     stopsOnly: props.stopsOnly,
     // Only the local open-port branch renders Disconnect. An observer must never unlock Connect.
     gatedDisconnect: props.gatedStop && connection !== null,

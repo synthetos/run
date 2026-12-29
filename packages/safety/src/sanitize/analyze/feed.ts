@@ -3,10 +3,11 @@ import {
 } from '../geometry.ts';
 import { type Word } from '../lex.ts';
 import type { Axis } from '../types.ts';
-import { AXES, AXIS_MODE_INHIBITED, AXIS_MODE_RADIUS, AXIS_MODE_STANDARD } from '../types.ts';
+import { AXIS_MODE_INHIBITED, AXIS_MODE_RADIUS, AXIS_MODE_STANDARD } from '../types.ts';
 import { jointRiskFinding, linearModeFinding, modeOf, rotaryUnknown } from './axisModes.ts';
 import { type ModelContext } from './context.ts';
 import { block, type Finding } from './contract.ts';
+import { returnAxes } from './stored.ts';
 import { ROTARY_AXES } from './tables.ts';
 import { unitScale } from './units.ts';
 
@@ -46,13 +47,14 @@ export function checkMoveModes(ctx: ModelContext, { isLinearMove, axisWords, fin
   }
 }
 
-export function checkStoredAxes(ctx: ModelContext, { action, findings }: CheckStoredAxesInput): void {
+export function checkStoredAxes(ctx: ModelContext, { action, axisWords, findings }: CheckStoredAxesInput): void {
 
-  // G28/G30 also move every axis to the stored position. 440.21 passes that stored position through
+  // G28/G30 move the selected axes to the stored position. 440.21 passes that stored position through
   // `_calc_ABC` again (@cite TG canonical_machine.c:907-914 via cm_set_model_target), so a radius-mode
   // rotary axis would turn by a different amount than modelled; an unknown mode could be radius.
   if (action === 'G28' || action === 'G30') {
-    const risky = ROTARY_AXES.filter((a) => {
+    const selected = returnAxes(ctx, axisWords);
+    const risky = ROTARY_AXES.filter(a => selected.includes(a)).filter((a) => {
       const mode = ctx._motion.rotary[a]?.mode;
       return mode === undefined || mode === AXIS_MODE_RADIUS;
     });
@@ -61,7 +63,7 @@ export function checkStoredAxes(ctx: ModelContext, { action, findings }: CheckSt
     }
     // The stored-position leg skips a disabled axis on both firmwares, but EN moves a linear axis that
     // reads radius mode while 440.21 does not (@cite EN canonical_machine.c:1293-1300; TG via cm_set_model_target).
-    const linearOdd = AXES.filter((a) => !ROTARY.has(a)).filter((a) => {
+    const linearOdd = selected.filter((a) => !ROTARY.has(a)).filter((a) => {
       const mode = modeOf(ctx, a);
       return mode !== AXIS_MODE_STANDARD && mode !== AXIS_MODE_INHIBITED;
     });
@@ -96,6 +98,7 @@ interface CheckMoveModesInput {
 }
 
 interface CheckStoredAxesInput {
+  axisWords: readonly Word[];
   action: string | undefined;
   findings: Finding[]
 }

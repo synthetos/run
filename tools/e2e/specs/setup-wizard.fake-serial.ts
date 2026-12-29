@@ -14,7 +14,7 @@ import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
 import { base, connect as connectBoard, next, open, shot as shotIn, step, wizard } from './wizardPage.ts';
 
 const SHOT_DIR = new URL('../../../docs/design/screenshots/setup-wizard/', import.meta.url).pathname;
-const NEEDED = { fb: 450.07, fv: 0.97, hv: 8, layout: 10002 } as const;
+const NEEDED = { fb: 450.00, fv: 0.97, hv: 8, layout: 10002 } as const;
 
 const shot = (page: Page, name: string): Promise<void> => shotIn(page, SHOT_DIR, name);
 const connect = (_page: Page, worker: Parameters<typeof connectBoard>[0], build?: Record<string, unknown>): Promise<void> => connectBoard(worker, build);
@@ -159,7 +159,7 @@ test('firmware needed (simulated): no skip, Next held, Update firmware opens Boa
   const { worker } = await open(page, [setupRecord({ step: 3, done: [1, 2] })], 3);
   await page.removeLocatorHandler(page.locator('[data-action="firmware-offer-later"]'));
   await connect(page, worker, NEEDED);
-  await expect(page.locator('[data-firmware-step="text"]')).toHaveText("Run can't control firmware 450.07. Install 450.06, the newest release Run supports.", { timeout: 15_000 });
+  await expect(page.locator('[data-firmware-step="text"]')).toHaveText("Run can't control firmware 450.00. Install 450.06, the newest release Run supports.", { timeout: 15_000 });
   await expect(page.locator('[data-action="wizard-skip"]')).toHaveCount(0);
   await expect(next(page)).toBeDisabled();
   await shot(page, 'step-3-needed-light-1280');

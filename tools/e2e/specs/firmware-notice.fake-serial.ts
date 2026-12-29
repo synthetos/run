@@ -18,14 +18,14 @@ import { shot } from './wizardPage.ts';
 const REPO = resolve(import.meta.dirname, '../../..');
 const SHOT_DIR = new URL('../../../docs/design/screenshots/wizard-firmware/', import.meta.url).pathname;
 
-/** A flashable board on 450.90 (not on the approved list), hardware 99, with the simulated release images served. */
+/** A flashable board on 449.01 (not on the approved list), hardware 99, with the simulated release images served. */
 async function unapprovedBoard(page: Page): Promise<Worker> {
   await page.route('**/firmware/sim/*.hex', (route) => {
     const file = new URL(route.request().url()).pathname.split('/').at(-1) as string;
     route.fulfill({ status: 200, contentType: 'text/plain', body: readFileSync(join(REPO, 'firmware/sim', file), 'utf8') }).catch(() => undefined);
   });
   const worker = await machineWorker(page);
-  const image = [...simFirmwareImage({ fb: 450.9, fv: 0.97, hv: 99, layout: 10002 }, 0x8000, 45090)];
+  const image = [...simFirmwareImage({ fb: 449.01, fv: 0.97, hv: 99, layout: 10002 }, 0x8000, 44901)];
   await worker.evaluate(({ image: bytes }) => {
     const g = globalThis as unknown as Record<string, { ports: unknown[]; flashable?: unknown } | undefined>;
     const reg = g['__RUN_FAKE_SERIAL__'] ?? { ports: [] };

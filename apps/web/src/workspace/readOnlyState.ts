@@ -7,7 +7,7 @@
  */
 import type { FirmwareReleases } from '@synthetos/protocol';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
-import { UPDATE_FIXES } from '../firmware/updateNeeded.ts';
+import { NEWER_BUILD, newerBuild, UPDATE_FIXES } from '../firmware/updateNeeded.ts';
 import { fbText, newestRelease, numberOf } from '../firmware/updateOffer.ts';
 
 type Snapshot = SnapshotMessage['snapshot'];
@@ -24,7 +24,7 @@ const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** A listed TinyG release fixes this read-only session (stock 449, an unapproved TinyG build). */
 export function updateFixes(s: Snapshot): boolean {
-  return UPDATE_FIXES.includes(s.classification?.reason ?? '');
+  return !newerBuild(s) && UPDATE_FIXES.includes(s.classification?.reason ?? '');
 }
 
 /** The newest supported release for this board's hardware, as "450.06", or null without the list. */
@@ -38,6 +38,7 @@ function target(s: Snapshot, releases: FirmwareReleases | null): string | null {
 
 /** The strip's pill: two words at most. */
 export function readOnlyPill(s: Snapshot): string {
+  if (newerBuild(s)) return 'Read only';
   if (updateFixes(s)) return UPDATE;
   switch (s.classification?.reason) {
     case 'flowControl': return 'Flow control';
@@ -51,6 +52,7 @@ export function readOnlyPill(s: Snapshot): string {
 
 /** The state as a short phrase, lowercase and without a full stop (refusals read "Read only: <phrase>."). */
 export function readOnlyPhrase(s: Snapshot): string {
+  if (newerBuild(s)) return `firmware ${fbOf(s)} is newer than Run supports`;
   if (updateFixes(s)) return `firmware ${fbOf(s)} needs an update`;
   const ex = s.live.ex;
   switch (s.classification?.reason) {
@@ -66,6 +68,7 @@ export function readOnlyPhrase(s: Snapshot): string {
 
 /** The strip's text: what fits beside the pill at 1280 (at most 36 characters), never a sentence that trails off. */
 export function readOnlyStrip(s: Snapshot, releases: FirmwareReleases | null): string {
+  if (newerBuild(s)) return `${fbOf(s)} is newer than Run supports`;
   if (!updateFixes(s)) return capital(readOnlyPhrase(s));
   const to = target(s, releases);
   return to === null ? `Firmware ${fbOf(s)} · update required` : `Firmware ${fbOf(s)} → ${to}`;
@@ -73,6 +76,7 @@ export function readOnlyStrip(s: Snapshot, releases: FirmwareReleases | null): s
 
 /** The Position card's title, and its one short line when an update fixes it (other cards keep their own lines). */
 export function readOnlyCard(s: Snapshot, releases: FirmwareReleases | null): { readonly title: string; readonly line: string | null } {
+  if (newerBuild(s)) return { title: 'Read only', line: NEWER_BUILD };
   if (updateFixes(s)) {
     const to = target(s, releases);
     return { title: UPDATE, line: `${fbOf(s)} is read only in Run. ${to === null ? 'Install the newest release.' : `Install ${to}.`}` };

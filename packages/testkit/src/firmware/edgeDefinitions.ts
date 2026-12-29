@@ -164,6 +164,8 @@ export interface GcodeModel {
   linenum: number;
   /** cm.gmx.position: where the last queued move ends, machine coordinates. */
   position: Vec;
+  g28: Vec;
+  g30: Vec;
   g92: Vec;
   g92Enabled: boolean;
 }
@@ -183,6 +185,7 @@ export function EN_FRESH_GCODE(): GcodeModel {
     tool: 0,
     linenum: 0,
     position: zeroVec(),
+    g28: zeroVec(), g30: zeroVec(),
     g92: zeroVec(),
     g92Enabled: false,
   };
@@ -227,4 +230,9 @@ export function arcSweeps(p: ArcPath, angle: number): boolean {
   while (d < 0) d += 2 * Math.PI;
   while (d >= 2 * Math.PI) d -= 2 * Math.PI;
   return d <= travel;
+}
+
+/** Model the EN release independently so the fake transport shares no worker code. */
+export function edge45007OrLater(fb = FW_BUILD): boolean {
+  return Number.isFinite(fb) && Math.round(fb * 100) >= 45007;
 }

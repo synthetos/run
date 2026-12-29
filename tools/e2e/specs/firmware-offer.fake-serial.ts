@@ -127,12 +127,12 @@ for (const theme of ['light', 'dark'] as const) {
     await worker.evaluate(() => {
       const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
       scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
-      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10002 } };
+      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.00, fv: 0.97, hv: 8, layout: 10002 } };
     });
     expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
     await expect(offer(page)).toBeVisible({ timeout: 10_000 });
     await expect(offer(page).locator('h2')).toHaveText('Firmware update needed');
-    await expect(offer(page).locator('[data-firmware-offer="text"]')).toHaveText("Run can't control firmware 450.07. Install 450.06, the newest release Run supports.");
+    await expect(offer(page).locator('[data-firmware-offer="text"]')).toHaveText("Run can't control firmware 450.00. Install 450.06, the newest release Run supports.");
     await expect(offer(page).locator('[data-action="firmware-offer-never"]')).toHaveCount(0);
     if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/firmware-needed-1280-${theme}.png` });
     await offer(page).locator('[data-action="firmware-offer-later"]').click();
@@ -142,12 +142,37 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
     await worker.evaluate(() => {
       const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { next?: unknown } };
-      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10002 } };
+      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.00, fv: 0.97, hv: 8, layout: 10002 } };
     });
     expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
     await expect(offer(page)).toBeVisible({ timeout: 10_000 });
     await offer(page).locator('[data-action="firmware-offer-go"]').click();
     await expect(page.locator('[data-board-tab="firmware"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('[data-release="tinyg-450.06.hex"]')).toHaveAttribute('data-release-focus', '');
+  });
+}
+
+for (const fb of [450.07, 450.08]) {
+  test(`TinyG ${fb} is never prompted to downgrade to 450.06`, async ({ page }) => {
+    await own(page);
+    const worker = await machineWorker(page);
+    await worker.evaluate((build) => {
+      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
+      scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
+      scope.__RUN_FAKE_SERIAL__.next = { build };
+    }, { fb, fv: 0.97, hv: 8, layout: 10003 });
+    expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+    await expect.poll(async () => (await session(worker)).identity?.fb).toBe(fb);
+    const strip = page.locator('[data-region="machine-strip"]');
+    if (fb === 450.07) {
+      await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+      await expect(strip).not.toContainText('Read only');
+    } else {
+      await expect(strip).toContainText('450.08 is newer than Run supports');
+      await expect(page.getByRole('button', { name: 'Update firmware', exact: true })).toHaveCount(0);
+      await expect(page.locator('[data-region="control-block"]:visible').first()).toHaveText("Read only Run doesn't support this firmware yet. Read only for now.");
+    }
+    await expect(strip).not.toContainText('Update required');
+    await expect(offer(page)).toHaveCount(0);
   });
 }
