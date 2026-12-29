@@ -81,6 +81,7 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
     block === null || block.kind === 'unknown' ? null : h(ControlBlockCard, { block, model: model ?? null }),
     // UNKNOWN is one question on connect (unknownModal.ts); the panel keeps a small way back to it.
     block === null ? null : h(UnknownChip, { model: model ?? null }),
+    snap?.overlays.includes('LOST') ? h('span', { class: 'muted' }, 'Last reported') : null,
     positionGrid({ actions, advanced, units, axes, row, act, choose, snap, m, wcs, homed, tool, view, xyz }),
     actions ? h(ProbeZ, { model: model ?? null }) : null,
     card,
@@ -117,7 +118,7 @@ type PositionAction = { readonly kind: 'set' | 'go'; readonly axes: readonly Mot
 function positionGrid({ actions, advanced, units, axes, row, act, choose, snap, m, wcs, homed, tool, view, xyz }: { readonly actions: boolean; readonly advanced: boolean; readonly units: string | null; readonly axes: readonly ("a" | "x" | "y" | "z")[]; readonly row: (a: MotionAxis) => { readonly work: number | null; readonly machine: number | null; readonly homed: boolean | null; }; readonly act: (icon: IconName, label: string, onClick: () => void, blocked?: string | null) => ComponentChild; readonly choose: (v: PositionAction) => void; readonly snap: SessionSnapshot | null; readonly m: SnapshotMessage | null; readonly wcs: DroWcs | null; readonly homed: boolean | null; readonly tool: number | undefined; readonly view: LiveView | null; readonly xyz: readonly ("a" | "x" | "y" | "z")[] }): ComponentChild {
   return h(
     'div',
-    { class: `dro-grid${actions ? '' : ' no-actions'}`, role: 'table', 'aria-label': 'Position' },
+    { class: `dro-grid${actions ? '' : ' no-actions'}${snap?.overlays.includes('LOST') ? ' muted' : ''}`, role: 'table', 'aria-label': 'Position' },
     // The actions' column heads name the icons (Zero, Go) at both levels; Simple hides the other heads.
     positionColumnHeads({ advanced, actions, units }),
     axes.map((a) => {
