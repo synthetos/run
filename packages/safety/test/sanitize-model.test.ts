@@ -4,7 +4,7 @@
  * queued-motion ceiling. These tests pin how each code changes the model,
  * and that whatever is unknown blocks rather than being guessed.
  */
-import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
+import { SUPPORTED_TINYG_BUILDS, TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { describe, expect, it } from 'vitest';
 import type { StartState } from '../src/index.ts';
 import { MOTION, START, blocks, run } from './sanitizeHelpers.ts';
@@ -707,4 +707,29 @@ describe('P0 review model details (mutation-tested)', () => {
     const start: StartState = { ...START, machine: { X: 0, Y: 0, A: 0, B: 0, C: 0 } };
     expect(lengthOf('G92 Z0\nG43.1 Z5\nG0 Z1\n', 'G0 Z1', start)).toBe(6);
   });
+});
+
+it.each(['G28', 'G30'])('%s restricts the second leg to named axes from 450.07', code => {
+  const old = { ...START, machine: { ...pos(4), Z: 3 } };
+  const current = { ...old, firmwareBuild: 450.07 };
+  const line = code + ' Z0';
+  expect(lengthOf('G91\n' + line, line, old)).toBe(5);
+  expect(lengthOf('G91\n' + line, line, current)).toBe(3);
+  expect(lengthOf(code, code, current)).toBe(5);
+  expect(lengthOf(line + '\nG0 X4', 'G0 X4', current)).toBe(0);
+});
+
+it.each([...SUPPORTED_TINYG_BUILDS, 450.08])('selects stored-return travel and checks by firmware %s', firmwareBuild => {
+  const start = { ...START, firmwareBuild, machine: { ...pos(4), Z: 3 } };
+  const named = firmwareBuild >= 450.07;
+  expect(lengthOf('G91\nG28 Z0', 'G28 Z0', start)).toBe(named ? 3 : 5);
+  const motion = { ...MOTION, rotary: {} };
+  expect(blocks(run('G30 Z0', EN, { start, motion })).includes('rotary-radius')).toBe(!named);
+  expect(blocks(run('G30 A0', EN, { start, motion }))).toContain('rotary-radius');
+});
+
+it('keeps legacy stored returns on other dialects and converts the absolute intermediate leg in inches', () => {
+  const start = { ...START, firmwareBuild: 450.08, machine: { ...pos(4), Z: 3 } };
+  expect(lengthOf('G90\nG28 Z3', 'G28 Z3', start, TG)).toBe(5);
+  expect(lengthOf('G20 G90\nG28 Z0.2', 'G28 Z0.2', start)).toBeCloseTo(2.08 + 5.08);
 });

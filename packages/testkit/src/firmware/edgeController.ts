@@ -7,7 +7,7 @@ import { gcodeParser } from './edgeGcode.ts';
 import { jsonParser } from './edgeJson.ts';
 import { srDiffers, statusReportCallback, heartbeatCallback, feedLimitCallback, queueReportCallback } from './edgeReports.ts';
 import { respond, respondGcode, textPrompt, println, eepromBusy, boardClock, boardTime } from './edgeOutput.ts';
-import { ST, PLANNER_HEADROOM, PLANNER_STARTUP_MS, HOLD, type ReadResult, ALL_AXES_UNHOMED } from './edgeDefinitions.ts';
+import { ST, PLANNER_HEADROOM, PLANNER_STARTUP_MS, HOLD, type ReadResult, ALL_AXES_UNHOMED, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 // =====================================================================
@@ -152,6 +152,7 @@ function dispatchFrom(board: EdgeState, read: ReadResult): void {
 
 /** `_dispatch_kernel()` (@cite EN controller.c:359-422). */
 function dispatchKernel(board: EdgeState, raw: string): void {
+  if (rejectMalformed(board, raw)) return;
   let line = raw.replace(/^[ \t"]+/, '');
   // @behaviour EN-TEXT-MODE: a stray leading `?` is stripped and the rest runs (E053, :367-371)
   if (line.startsWith('?') && line.length > 1) line = line.slice(1);
@@ -229,6 +230,13 @@ function dispatchGcode(board: EdgeState, line: string): void {
   // controller_defer_motion_response(): an accepted M400 answers when drained (@cite EN controller.c:576-585)
   if (board.motionSyncRequested !== null && status !== 0) board.motionSyncRequested = null;
   if (board.motionSyncRequested === null) respondGcode(board, status, line);
+}
+
+// @behaviour EN-NUL-LINE: TinyG #322.
+function rejectMalformed(board: EdgeState, raw: string): boolean {
+  if (!edge45007OrLater(board.options.build?.fb) || !(raw.includes('\0') || raw.includes('\xff'))) return false;
+  if (raw.replace(/[\0\xff \t]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
+  return true;
 }
 
 // 450.07 bench trace b2-stop-homing. The last stat poll straddled

@@ -6,12 +6,13 @@ DEV ONLY. The firmware models in this package exist for tests; they never ship (
 Every behaviour a safety claim depends on carries a citation at a pinned commit and a status
 (RUN_PLAN §8.1 honesty rule). Pins: EN = TinyG edge-next `a7489b79`, TG = master `d0418390` (440.21),
 EN-HIL = edge-next `tests/hil/`; EN3 = step-3 source `c7f9b7e2` (`vendor/firmware-pins.json`).
+EN45007 = research source `a9a71affb301c61c59e361f1cb595eacda201acb` (tag 450.07).
 EN45006 = research source `0d8589e55080be6897364bbe0adea40421bd0981` (tag 450.06), not a vendor pin or build approval.
 EN45005 = research source `0e80716961577c99fa5b8269ec2fadf160161b50`, not a vendor pin or build approval.
 EN45004 = research source `ee98f02b545f3548fe53e59d143715141cfaf510`, not a vendor pin or build approval.
 EN45004, EN, EN3 and TG paths are under `firmware/tinyg/`. EN3 is an optional model capability, not a build approval.
 
-Totals: 101 behaviours (4 UNVERIFIED, 97 verified-source, 0 verified-bench).
+Totals: 103 behaviours (4 UNVERIFIED, 99 verified-source, 0 verified-bench).
 
 ## UNVERIFIED (release checklist)
 
@@ -56,6 +57,8 @@ Each must be bench-verified, or covered by a mitigation that does not depend on 
 | EN-M1-OS | verified-source | M1 stops only when the session-only optional stop os=1. | EN canonical_machine.c:2287-2290 |  |
 | EN-M2-CLEARS-ALARM | verified-source | A standalone M2, M02 or M30 (optionally N<k> M30) clears ALARM before the alarmed check, so a buffered program end silently clears an alarm. (E135) | EN gcode_parser.c:78-80; EN gcode_parser.c:193-206 | B-M30-1 |
 | EN-M400 | verified-source | M400 must be alone on its line (N allowed); its reply waits until the planner and runtime are drained; control lines still run meanwhile; an alarm answers 204. (E002) | EN gcode_parser.c:510-523; EN controller.c:587-618 |  |
+| EN-NAMED-RETURN | verified-source | 450.07 G28 and G30 return only named axes on the stored leg, or all axes without words. | EN45007 canonical_machine.c:344-365 |  |
+| EN-NUL-LINE | verified-source | 450.07 refuses nonblank lines containing a NUL or its RX marker once, without executing a prefix. | EN45007 controller.c:274-290 |  |
 | EN-OUTPUTS-INHIBITED | verified-source | In ALARM, SHUTDOWN and PANIC a queued M3/M4/M7/M8 cannot switch an output back on. | EN canonical_machine.c:1676-1681; EN spindle.c:192 |  |
 | EN-OVERLONG | verified-source | A line of 255 or more characters is answered once with 107 and never runs; its tail is discarded; no alarm. (E087) | EN controller.c:240-254; EN xio/xio_usart.c:348-359 |  |
 | EN-PANIC | verified-source | PANIC (stat 13) halts and turns outputs off; {clear} does not leave it, only ^X. | EN canonical_machine.c:950-961 |  |

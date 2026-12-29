@@ -183,3 +183,14 @@ describe('more of the job layer, through its edges', () => {
     expect(ended.t.s.job?.refused).toBeNull();
   });
 });
+
+it('holds a refused 101 line with its source and does not allow a plain resume', async () => {
+  const h = await jobHarness();
+  model(h).injectRefusal(/^N6 /, 101, 1);
+  const before = await start(h, zigzag(20));
+  await runUntil(h, () => h.session.snapshot.job?.phase === 'refused');
+  expect(h.session.snapshot.job?.refused).toMatchObject({ line: 6, status: 101 });
+  expect(h.session.snapshot.job?.message).toContain('The controller refused line 6 (status 101: invalid or malformed command)');
+  expect(writes(h).slice(before)).toContain('!');
+  expect(h.session.request({ intent: 'resume' })).toMatchObject({ allowed: false });
+});

@@ -2,6 +2,7 @@
  * Why a session is read only, in plain words, from the classification's own reason and the board's build. Shared by
  * the Position panel's control card (controlBlock.ts) and the machine strip (status.ts). Pure.
  */
+import { newerBuild, NEWER_BUILD } from '../firmware/updateNeeded.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 
 type Snapshot = SnapshotMessage['snapshot'];
@@ -20,6 +21,7 @@ export function buildText(s: Snapshot): string {
  * left on RTS/CTS flow control read "This firmware is not approved for control").
  */
 export function readOnlyWhy(s: Snapshot): string {
+  if (newerBuild(s)) return NEWER_BUILD;
   const c = s.classification;
   const ex = s.live.ex;
   switch (c?.reason) {

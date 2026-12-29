@@ -31,6 +31,8 @@ describe('the live start state and motion model for the sanitiser', () => {
         gco: value(3),
       },
     };
+    expect(liveStart({ ...s, identity: null }).firmwareBuild).toBeUndefined();
+    expect(liveStart({ ...s, identity: { ...s.identity!, fb: 450.07 } }).firmwareBuild).toBe(450.07);
     const st = liveStart(s);
     expect(st).toMatchObject({ units: 'G20', distance: 'G91', arcDistance: 'G90.1', plane: 'G19', wcs: 'G55', g92: { active: true } });
     expect(st.wcsOffsets?.G55).toEqual({ X: 25.4, Y: 50.8, Z: expect.closeTo(76.2, 9) });

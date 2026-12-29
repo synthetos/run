@@ -61,3 +61,21 @@ it('removing an old view leaves a newer note handler in place until its own clea
   await second.close();
   expect(noteAction('edit')).toBeNull();
 });
+
+it('reanalyses the open file on a build change once the job unlocks', async ({ onTestFinished }) => {
+  const postMessage = vi.fn();
+  const spawn = () => ({ onmessage: null, onerror: null, postMessage, terminate() {} });
+  let firmwareBuild = 450.06;
+  let analysisLocked = false;
+  const file = await mount(() => usePreviewFile({ spawn, analysisDialect: 'tinyg-en', firmwareBuild, analysisLocked }));
+  onTestFinished(file.close);
+  const blob = new File(['G28 Z0'], 'return.nc');
+  await act(() => file.value.load(blob, 'tinyg-en', 'full'));
+  analysisLocked = true;
+  firmwareBuild = 450.07;
+  await file.refresh();
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  analysisLocked = false;
+  await file.refresh();
+  expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'load', blob, request: expect.objectContaining({ firmwareBuild }) }));
+});

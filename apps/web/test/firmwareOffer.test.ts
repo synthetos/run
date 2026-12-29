@@ -159,7 +159,7 @@ describe('update needed', () => {
 });
 
 it('does not recommend unavailable or unsupported GitHub releases for machine control', () => {
-  const releases = { ...LIST, boards: [{ hv: 8, minimumFb: 450.01, releases: [rel(450.07), { ...rel(450.06), unavailable: 'No digest' }, rel(450.05)] }] };
+  const releases = { ...LIST, boards: [{ hv: 8, minimumFb: 450.01, releases: [rel(450.08), { ...rel(450.06), unavailable: 'No digest' }, rel(450.05)] }] };
   expect(updateOffer(input({ releases }))?.release.fb).toBe(450.05);
   expect(updateOffer(input({ releases, snapshot: unapproved() }))?.release.fb).toBe(450.05);
   expect(fbText(451)).toBe('451.00');
@@ -200,6 +200,11 @@ it('renders no offer for missing, busy or current boards', () => {
 it('renders the available and required updates with their respective actions', () => {
   expect(offerMarkup(snap())).toBe('<div class="dialog-wrap confirm-modal" role="presentation"><div class="dialog motion-confirm firmware-offer" role="alertdialog" aria-modal="true" aria-labelledby="firmware-offer-title" data-region="firmware-offer"><h2 id="firmware-offer-title" class="firmware-offer-title">Firmware update available</h2><p data-firmware-offer="text">This board runs 450.02. 450.06 is released.</p><div class="motion-confirm-actions"><button type="button" class="small quiet-link" data-action="firmware-offer-never">Don’t show again for this version</button><button type="button" class="small" data-action="firmware-offer-later">Not now</button><button type="button" class="small primary" data-action="firmware-offer-go">Go to update</button></div></div></div>');
   expect(offerMarkup(unapproved())).toBe('<div class="dialog-wrap confirm-modal" role="presentation"><div class="dialog motion-confirm firmware-offer" role="alertdialog" aria-modal="true" aria-labelledby="firmware-offer-title" data-region="firmware-offer"><h2 id="firmware-offer-title" class="firmware-offer-title">Firmware update needed</h2><p data-firmware-offer="text">Run can\'t control firmware 440.20. Install 450.06, the newest release Run supports.</p><div class="motion-confirm-actions"><button type="button" class="small" data-action="firmware-offer-later">Not now</button><button type="button" class="small primary" data-action="firmware-offer-go">Go to update</button></div></div></div>');
+});
+
+it('never offers an older release to a newer unapproved board', () => {
+  expect(updateOffer(input({ snapshot: unapproved({ classification: { dialectId: 'tinyg-en', mode: 'readOnly', reason: 'en-not-approved' },
+    identity: { id: 'B-1', hv: 8, fb: 450.08 } }) }))).toBeNull();
 });
 
 it('a wizard deferral covers only the optional release on the same board connection', () => {
