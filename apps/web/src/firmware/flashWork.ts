@@ -1,5 +1,7 @@
-import type { SessionSnapshot } from '@synthetos/machine';
+import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { allowed, CURRENT_RELEASE } from '@synthetos/safety';
+
+type SessionSnapshot = SnapshotMessage['snapshot'];
 
 /** Finished receipts remain on screen but do not occupy the machine. */
 export function unfinishedWork(s: SessionSnapshot): boolean {
