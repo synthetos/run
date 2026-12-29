@@ -34,7 +34,7 @@ export function guardFailure(s: SessionSnapshot, guard: SettingGuard): string | 
   if (s.base === 'NOT_CONNECTED' || s.overlays.includes('LOST') || s.epoch !== guard.epoch ||
       identity?.id !== guard.boardId || identity.fb !== guard.fb || (identity.fbs ?? null) !== guard.fbs) return LINK_CHANGED;
   const dialect = classification?.dialectId;
-  if (s.settingWrite?.id !== guard.writeId || !dialect) return CHECK_BOARD;
+  if ((s.settingWrite?.id ?? 0) !== guard.writeId || !dialect) return CHECK_BOARD;
   const board = currentSettings(s, dialect);
   return valuesMatch(dialect, guard, board) ? null : CHECK_BOARD;
 }

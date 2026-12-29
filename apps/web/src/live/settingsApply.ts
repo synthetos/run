@@ -1,4 +1,4 @@
-import { afterVerified, checkBackup, reversePlan, type RevertPlan, type RevertResult } from './settingsRevert.ts';
+import { afterVerified, checkBackup, forwardGuard, stepGuard, reversePlan, type RevertPlan, type RevertResult } from './settingsRevert.ts';
 import { guardFailure, LINK_CHANGED, type SettingGuard } from '../machine-worker/settingGuard.ts';
 /**
  * Apply pending settings changes (SAFETY §4.6, H57-H63, amendment
@@ -59,7 +59,7 @@ export type ApplyState =
 
 export interface ApplyDeps {
   /** The worker's `settingWrite`. */
-  readonly writeSetting: (key: string, value: number, guard?: SettingGuard) => Promise<{ readonly ok: true; readonly id: number } | { readonly ok: false; readonly message: string }>;
+  readonly writeSetting: (key: string, value: number, guard: SettingGuard) => Promise<{ readonly ok: true; readonly id: number } | { readonly ok: false; readonly message: string }>;
   /** Reads the full backup (live/backup.ts). Throws when it cannot. */
   readonly backup: (onProgress: (done: number, of: number) => void) => Promise<BackupFile>;
   /** Keeps the backup on this computer and offers it as a download; returns the file name. */
@@ -191,9 +191,10 @@ export class SettingsApplier {
     let file: BackupFile;
     let name: string;
     try {
+      guard ??= forwardGuard(start, changes);
       file = await this.#deps.backup((done, of) => this.#set({ kind: 'backingUp', done, of }));
       if (file.unanswered.length > 0) throw new Error(`${file.unanswered.length} settings groups did not answer (${file.unanswered.map((u) => u.token).join(', ')})`);
-      if (guard) checkBackup(file, guard);
+      checkBackup(file, guard);
       name = await this.#deps.saveBackup(file);
     } catch (e) {
       this.#set({ kind: 'failed', steps: [], backupName: null, mode, message: `Nothing was written: the backup could not be completed. ${e instanceof Error ? e.message : String(e)}`, revertable: false });
@@ -205,7 +206,7 @@ export class SettingsApplier {
     return this.#run(steps, mode, start.epoch, guard);
   }
 
-  async #run(initial: readonly ApplyStep[], mode: 'apply' | 'revert', epoch: number, guard?: SettingGuard): Promise<ApplyState> {
+  async #run(initial: readonly ApplyStep[], mode: 'apply' | 'revert', epoch: number, guard: SettingGuard): Promise<ApplyState> {
     const steps = [...initial];
     const backupName = this.#backupName ?? '';
     const update = (i: number, patch: Partial<ApplyStep>): void => {
@@ -217,12 +218,12 @@ export class SettingsApplier {
       update(i, { status: 'writing' });
       this.#set({ kind: 'writing', steps: [...steps], backupName, mode });
       const snapshot = this.#snapshot;
-      const stale = !snapshot || snapshot.epoch !== epoch ? LINK_CHANGED : guard && guardFailure(snapshot, guard);
+      const stale = !snapshot || snapshot.epoch !== epoch ? LINK_CHANGED : mode === 'revert' && guardFailure(snapshot, guard);
       if (stale) {
         update(i, { status: 'failed', outcome: 'refused', detail: stale });
         return this.#fail(steps, i, mode, stale);
       }
-      const reply = await this.#deps.writeSetting(step.key, step.to, guard).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+      const reply = await this.#deps.writeSetting(step.key, step.to, stepGuard(guard, step.key, mode)).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
       if (!reply.ok) {
         update(i, { status: 'failed', outcome: 'refused', detail: reply.message });
         return this.#fail(steps, i, mode, `${step.label}: ${reply.message}`);
@@ -242,7 +243,7 @@ export class SettingsApplier {
         update(i, { status: 'failed', outcome: result.outcome, detail });
         return this.#fail(steps, i, mode, `${step.label}: ${detail}`);
       }
-      if (guard) guard = afterVerified(guard, step.key, step.to, result.id);
+      guard = afterVerified(guard, step.key, step.to, result.id);
       update(i, { status: 'verified', outcome: 'verified', detail: outcomeWords(result) });
       this.#set({ kind: 'writing', steps: [...steps], backupName, mode });
     }

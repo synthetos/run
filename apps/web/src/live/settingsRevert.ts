@@ -20,6 +20,25 @@ interface Written {
   readonly outcome?: string | undefined;
 }
 
+export function forwardGuard(s: Snapshot, changes: readonly PlannedChange[]): SettingGuard {
+  const id = s.identity?.id;
+  const fb = s.identity?.fb;
+  if (!id || typeof fb !== 'number') throw new Error(LINK_CHANGED);
+  const expected: Record<string, number> = {};
+  for (const { key, from } of changes) {
+    if (typeof from !== 'number') throw new Error(CHECK_BOARD);
+    expected[key] = from;
+  }
+  return { boardId: id, epoch: s.epoch, fb, fbs: s.identity?.fbs ?? null, writeId: s.settingWrite?.id ?? 0, expected };
+}
+
+// A forward restore can exceed the RPC token limit. Bind each forward step
+// to its reviewed value. A reverse step must still match the whole receipt.
+export function stepGuard(guard: SettingGuard, key: string, mode: 'apply' | 'revert'): SettingGuard {
+  if (mode === 'revert') return guard;
+  return { ...guard, expected: { [key]: guard.expected[key] as number } };
+}
+
 export function reversePlan(s: Snapshot, epoch: number, file: BackupFile, steps: readonly Written[]): RevertResult {
   const touched = steps.filter(x => x.status === 'verified' || (x.status === 'failed' && x.outcome !== 'refused'));
   if (!touched.length) return {};

@@ -96,7 +96,7 @@ export type MachineRequest =
    * release, the allow-matrix, the schema, the idle gate) and reports the result in `snapshot.settingWrite`
    * under the id the reply carries.
    */
-  | { readonly v: typeof RPC_VERSION; readonly kind: 'settingWrite'; readonly key: string; readonly value: number; readonly guard?: SettingGuard }
+  | { readonly v: typeof RPC_VERSION; readonly kind: 'settingWrite'; readonly key: string; readonly value: number; readonly guard: SettingGuard }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'motion'; readonly command: MotionCommand }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'job'; readonly command: JobCommand }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'flash'; readonly command: FlashCommand };
@@ -271,7 +271,6 @@ function parseSettingWrite(keys: string, key: unknown, value: unknown, raw: unkn
   const kind = 'settingWrite';
   if (typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  if (keys === 'key,kind,v,value') return Object.freeze({ v: RPC_VERSION, kind, key, value });
   const guard = keys === 'guard,key,kind,v,value' ? parseSettingGuard(raw, key) : null;
   return guard && Object.freeze({ v: RPC_VERSION, kind, key, value, guard });
 }

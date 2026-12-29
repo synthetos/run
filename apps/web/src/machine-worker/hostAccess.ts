@@ -28,7 +28,7 @@ export function hostAccess(role: HostRole, session: SessionExecutor, flash: Flas
     if (reason !== null) return refusal('settingWrite', 'denied', reason);
     const blocked = locked('setting', { key: request.key, value: request.value });
     if (blocked !== null) return blocked;
-    const stale = request.guard && guardFailure(session.snapshot, request.guard);
+    const stale = guardFailure(session.snapshot, request.guard);
     if (stale) return refusal('settingWrite', 'denied', stale);
     const decision = session.writeSetting(request.key, request.value);
     if (!decision.allowed) return denied('settingWrite', decision);

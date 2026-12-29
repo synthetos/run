@@ -79,8 +79,8 @@ export class UpdateController {
     this.hub = await mountFirmware({ store, requirePersistent: true, flash: c => this.flash(c), read: t => this.read(t), runBackup: () => this.runBackup(), confirmBackup: file => new Promise(resolve => {
       this.#backupAnswer = resolve; this.patch({ backup: { file } });
     }), boardSettings: () => this.#readout.settings, stageRestore: changes => this.patch({ changes }), reread: () => this.#readout.reread(), onChange: this.#changed });
-    this.#applier = new SettingsApplier({ writeSetting: async (key, value) => {
-      const r = await this.call({ v: RPC_VERSION, kind: 'settingWrite', key, value });
+    this.#applier = new SettingsApplier({ writeSetting: async (key, value, guard) => {
+      const r = await this.call({ v: RPC_VERSION, kind: 'settingWrite', key, value, guard });
       return r.ok && r.kind === 'settingWrite' ? { ok: true, id: r.id } : { ok: false, message: r.ok ? 'No write result.' : r.message };
     }, backup: () => this.runBackup(), saveBackup: async file => { await this.hub!.record(file, 'before-apply'); return backupFileName(file.board.id, new Date(file.takenAt)); }, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: h => clearTimeout(h as ReturnType<typeof setTimeout>), onChange: apply => this.patch({ apply }) });
     const channel = new MessageChannel();

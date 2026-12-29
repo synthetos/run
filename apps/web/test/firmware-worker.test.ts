@@ -21,7 +21,7 @@ describe('firmware-only worker boundary', () => {
     ['spindle off', { kind: 'intent', intent: 'spindleOffNow' }],
     ['pause', { kind: 'intent', intent: 'feedhold' }],
     ['stop job', { kind: 'intent', intent: 'stopJob' }],
-    ['raw settings', { kind: 'settingWrite', key: 'xvm', value: 100 }],
+    ['raw settings', { kind: 'settingWrite', key: 'xvm', value: 100, guard: { boardId: 'EN-1', epoch: 1, fb: 450.01, fbs: null, writeId: 0, expected: { xvm: 16000 } } }],
     ['runtime mode', { kind: 'mode', mode: 'workspace' }],
   ])('refuses %s without writing', async (_name, request) => {
     if (_name !== 'runtime mode') expect(parseRequest({ v: 3, ...request })).not.toBeNull();

@@ -115,7 +115,7 @@ it('gives the firmware page restriction before any setting lock', async () => {
   const { FirmwareWorkerHost } = await import('../src/machine-worker/firmwareHost.ts');
   const host = new FirmwareWorkerHost({ kind: 'fake', request: async () => null }, undefined, desktop);
   host.flash.lockReason = () => 'secondary lock';
-  expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'x', value: 1 })).toMatchObject({
+  expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'x', value: 1, guard: { boardId: 'EN-1', epoch: 1, fb: 450.01, fbs: null, writeId: 0, expected: { x: 16000 } } })).toMatchObject({
     ok: false, code: 'denied', message: 'Only the settings restore required by this firmware update may write settings.',
   });
 });

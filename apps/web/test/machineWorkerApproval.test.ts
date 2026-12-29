@@ -65,9 +65,22 @@ describe('the worker uses reviewed supported builds, not supplied release approv
 
 // ---------------------------------------------------------------- settings writes through the worker (amendment 2026-11-02)
 
+const initialGuard = { boardId: 'EN-1', epoch: 1, fb: 450.02, fbs: null, writeId: 0, expected: { xvm: 16000 } };
+
 describe('settingWrite: the phase switch and the worker request', () => {
-  it('parses exactly { v, kind: settingWrite, key, value } with a short key and a finite number', () => {
-    expect(parseRequest({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toEqual({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 });
+  it('refuses an unbound write before even the gate reads', async () => {
+    const t = new BoardTransport(undefined, { ...EN, home: '{"r":{"home":0},"f":[3,0,10]}' });
+    const host = approvingHost(t, COMMITTED_MANIFEST, BENCH_ORIGIN, releaseFor(BENCH_ORIGIN));
+    await classifyWith(t, host);
+    const before = [...t.writes];
+    const result = await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 });
+    await settle();
+    expect(t.writes).toEqual(before);
+    expect(result.ok).toBe(false);
+  });
+
+  it('parses exactly { v, kind: settingWrite, key, value, guard } with a short key and a finite number', () => {
+    expect(parseRequest({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard })).toEqual({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard });
     for (const bad of [
       { v: 3, kind: 'settingWrite', key: 'xvm' },
       { v: 3, kind: 'settingWrite', key: '', value: 1 },
@@ -75,7 +88,7 @@ describe('settingWrite: the phase switch and the worker request', () => {
       { v: 3, kind: 'settingWrite', key: 'xvm', value: '1234' },
       { v: 3, kind: 'settingWrite', key: 'xvm', value: Number.NaN },
       { v: 3, kind: 'settingWrite', key: 'xvm', value: 1, extra: 1 },
-    ]) expect(parseRequest(bad)).toBeNull();
+    ]) expect(parseRequest({ ...bad, guard: initialGuard })).toBeNull();
   });
 
   it('the worker enables settings on production, staging and loopback; unknown origins stay read-only', () => {
@@ -91,7 +104,9 @@ describe('settingWrite: the phase switch and the worker request', () => {
     const t = new BoardTransport();
     const host = approvingHost(t, COMMITTED_MANIFEST, 'https://unknown.example', releaseFor('https://unknown.example'));
     await classifyWith(t, host);
-    expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied', message: 'Not available in this release.' });
+    await host.handle({ v: 3, kind: "read", tokens: ["xvm"] });
+    await settle();
+    expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard })).toMatchObject({ ok: false, code: 'denied', message: 'Not available in this release.' });
     expect(t.writes.some((w) => w.includes('1234'))).toBe(false);
   });
 
@@ -100,7 +115,9 @@ describe('settingWrite: the phase switch and the worker request', () => {
     const t = new BoardTransport(undefined, { ...EN, home: '{"r":{"home":0},"f":[3,0,10]}' });
     const host = approvingHost(t, COMMITTED_MANIFEST, origin, releaseFor(origin));
     await classifyWith(t, host);
-    expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toEqual({ v: 3, ok: true, kind: 'settingWrite', id: 1 });
+    await host.handle({ v: 3, kind: 'read', tokens: ['xvm'] });
+    await settle();
+    expect(await host.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard })).toEqual({ v: 3, ok: true, kind: 'settingWrite', id: 1 });
     await settle();
     expect(host.session.snapshot.settingWrite).toMatchObject({ id: 1, key: 'xvm', outcome: 'verified' });
     const after = t.writes.slice(t.writes.indexOf('{"stat":null}\n', t.writes.length - 8));
@@ -119,6 +136,6 @@ describe('settingWrite: the phase switch and the worker request', () => {
     const ro = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.07},"f":[3,0,10]}' });
     const roHost = approvingHost(ro, COMMITTED_MANIFEST, BENCH_ORIGIN, releaseFor(BENCH_ORIGIN));
     await classifyWith(ro, roHost);
-    expect(await roHost.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied' });
+    expect(await roHost.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard })).toMatchObject({ ok: false, code: 'denied' });
   });
 });

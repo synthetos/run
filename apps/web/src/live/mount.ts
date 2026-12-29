@@ -133,7 +133,7 @@ function createApplier(ctx: ApplierParts): SettingsApplier {
   return new SettingsApplier({
     writeSetting: async (key, value, guard) => {
       if (worker === null) return UNAVAILABLE;
-      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'settingWrite', key, value, ...(guard ? { guard } : {}) });
+      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'settingWrite', key, value, guard });
       if (reply.ok && reply.kind === 'settingWrite') return { ok: true as const, id: reply.id };
       return { ok: false as const, message: reply.ok ? 'unexpected reply' : reply.message };
     },
