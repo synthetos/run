@@ -87,7 +87,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
     queueCommand(board, `homing ${a}`, () => {
       board.motion.setPosition(homedAt);
       board.homed[i] = true;
-      if (last) board.homingCycle = false;
+      if (last) { board.homingCycle = false; board.manualOriginOnly = false; }
     });
     cur = homedAt;
   }
@@ -102,6 +102,8 @@ function setAbsoluteOrigin(board: EdgeState, g: GcodeInput): void {
     if (v !== undefined) board.gm.position[i] = v;
   });
   queueCommand(board, 'set absolute origin', () => {
+    // A manual origin sets hom.<axis> but does not assert global home on 450.07.
+    if (edge45007OrLater(board.options.build?.fb) && !board.homed.slice(0, 3).every(Boolean)) board.manualOriginOnly = true;
     const pos = board.motion.position(boardTime(board));
     values.forEach((v, i) => {
       if (v === undefined) return;

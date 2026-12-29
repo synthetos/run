@@ -87,7 +87,7 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
   if (then === 'homed') recordHomeFailure(t, at);
   const homed = verifiedHome(t, then);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
-  // Words only (S2): a G28.3 also reads back `home` 1, so say which of the two set the position.
+  // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
   const ctx = t.s.motion;
   if (then === 'homed' && ctx !== null && ctx.op === 'home' && ctx.phase === 'readback') {
@@ -104,10 +104,12 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
 // A read of the stranded coordinate, even a complete one, cannot re-establish
 // position. Require a new home or G28.3 and the affected hom bits read back.
 function verifiedHome(t: MotionTx, then: FollowUp): boolean {
-  if (t.s.live.home !== 1) return false;
   const { interruptedHome, ...live } = t.s.live;
-  if (!interruptedHome) return true;
   const bits = homReads(t.s);
+  // 450.07 can confirm a manual origin per axis with global home still zero.
+  // Do not synthesize a switch homing or change the board’s global bit.
+  if (!interruptedHome) return live.home === 1 || (then === 'positionSet' &&
+    t.s.notices.change?.kind === 'done' && ['x', 'y', 'z'].every(axis => bits[axis] === 1));
   if (then === 'positionSet' && t.s.notices.change?.kind !== 'done') return false;
   if (!interruptedHome.every(a => bits[a] === 1)) return false;
   t.set({ live });
