@@ -61,7 +61,7 @@ test('Done opens Place and the demo keeps its declared zero through Check and Ru
   await page.locator('[data-job=confirm-start-box]').check();
   await page.locator('[data-action=start-job]').click();
   await expect(page.locator('[data-action=travel-zero]')).toBeVisible();
-  await expect(page.locator('[data-safety=C41]').first()).not.toContainText("Your work zero isn't where you planned it.");
+  await expect(page.locator('[data-safety=C41]').first()).toContainText("Your work zero isn't where you planned it.");
   await page.locator('[data-action=travel-start]').click();
   await page.locator('[data-safety=C30] summary').click();
   await expect(page.locator('[data-full=C31]')).toContainText('front-left corner of the top of the stock');

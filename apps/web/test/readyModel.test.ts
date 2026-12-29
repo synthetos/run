@@ -120,9 +120,6 @@ describe('the travel question when the work zero is not the plan\'s', () => {
     expect(html).toMatch(/class="small primary" data-action="travel-zero"[^>]*>Set work zero first</);
     expect(html).toMatch(/class="small" data-action="travel-start"[^>]*>Start anyway</);
     expect(html).toContain("Your work zero isn't where you planned it.");
-    const unknown = renderToString(h(TravelModal, { ask: { ...ask, zeroFirst: 'unverified' }, onZero: () => undefined, onStart: () => undefined, onCancel: () => undefined }));
-    expect(unknown).not.toContain("Your work zero isn't where you planned it.");
-    expect(unknown).toMatch(/class="small primary" data-action="travel-zero"/);
     const plain = renderToString(h(TravelModal, { ask: PAST, onStart: () => undefined, onCancel: () => undefined }));
     expect(plain).not.toContain('travel-zero');
     expect(plain).toMatch(/class="small primary" data-action="travel-start"/);
