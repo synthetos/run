@@ -63,7 +63,7 @@ export function respondGcode(board: EdgeState, status: number, line: string): vo
 
 /** `rpt_exception()` (@cite EN report.c:146-161). Returns the status. */
 export function exception(board: EdgeState, status: number, msg: string): number {
-  const name = Object.entries(T.status).find(([, c]) => c === status)?.[0] ?? 'ERROR';
+  const name = status === 203 ? 'Limit hit [$clear to reset]' : Object.entries(T.status).find(([, c]) => c === status)?.[0] ?? 'ERROR';
   println(board, serialize({ er: { fb: fixed(board.options.build?.fb ?? FW_BUILD, 2), st: status, msg: `${name} - ${msg}` } }, relaxedJson(board)));
   return status;
 }
