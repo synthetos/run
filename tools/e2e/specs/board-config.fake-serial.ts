@@ -155,3 +155,42 @@ for (const id of ['SIM-EN-0001', 'SIM-EN-0002']) test(`a completed apply cannot 
   await expect(page.locator('[data-apply=done]')).toContainText('The connection changed.');
   expect(await boardValue(worker, 'xfr', true)).toBe(950);
 });
+
+test('a stale second reverse step stops at the worker after the first read-back', async ({ page }) => {
+  const worker = await connect(page);
+  const click = (action: string) => page.locator(`[data-action="${action}"]`).click();
+  await page.locator('[data-board-tab=axes]').click();
+  for (const [axis, value] of [['x', '700'], ['y', '650']] as const) {
+    await page.locator(`#board-pane-axes [data-subtab=${axis}]`).click();
+    const field = page.locator(`#board-pane-axes [data-setting-control=${axis}fr] input`);
+    await field.fill(value);
+    await field.blur();
+  }
+  await click('review-apply');
+  await click('apply-settings');
+  await click('confirm-apply');
+  await click('revert-settings');
+  // Change only the second outgoing guard, after the page has validated it.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, options) {
+      if (message.kind === 'settingWrite' && message.key === 'yfr') message.guard.expected.yfr = 999;
+      Reflect.apply(send, this, [message, options]);
+    };
+  });
+  await click('apply-settings');
+  await click('confirm-apply');
+  const result = page.locator('[data-apply-mode=revert]');
+  await expect(result).toHaveAttribute('data-apply', 'failed', { timeout: 15000 });
+  await expect(result.locator('[data-apply-step=xfr]')).toHaveAttribute('data-step-status', 'verified');
+  await expect(result.locator('[data-apply-step=yfr]')).toContainText("Reconnect and check the board's settings.");
+  await expect(page.locator('[data-action=revert-settings]')).toHaveCount(0);
+  const writes = await worker.evaluate(() => {
+    type Entry = { kind: string; data: Uint8Array };
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { transcript: { entries(): Entry[] } } }[] } }).__RUN_FAKE_SERIAL__;
+    return registry.ports.at(-1)?.endpoint.transcript.entries().filter(e => e.kind === 'host-write')
+      .map(e => new TextDecoder().decode(e.data).trim()).filter(line => /^\{"[xy]fr":\d/.test(line));
+  });
+  expect(writes).toEqual(['{"xfr":700}', '{"yfr":650}', '{"xfr":800}']);
+  expect(await boardValue(worker, 'yfr', true)).toBe(650);
+});
