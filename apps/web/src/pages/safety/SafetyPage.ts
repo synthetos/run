@@ -146,6 +146,9 @@ function computerSheet(): ComponentChild {
       null,
       h('li', null, 'Use desktop Chrome or Edge, on mains power, connected by USB to one controller.'),
       h('li', null, 'Keep run.synthetos.com visible in its own window. Open it in one tab only. The installed app window counts as a tab: closing it is closing the tab.'),
+      h('li', { hidden: true, id: 'install-run' },
+        'Chrome can close a hidden tab during a long job. Run in its own app window is far less likely to be closed. ',
+        h('button', { type: 'button', class: 'small' }, 'Install Run as an app')),
       h('li', null, 'Turn off sleep and screen lock in your operating system while the machine is powered.'),
       h(
         'li',
