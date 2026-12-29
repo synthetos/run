@@ -1539,7 +1539,7 @@ OLD-S §4.9 rows still apply, with SIM read as NOT CONNECTED. Rows added or chan
    - The trust state uses the hash computed locally after decompression, never the server's `sha256` field, and is keyed by machine, board, project, operation and tool note (H39).
 6. **Settings backups may sync** (they are values, not attestations). Restoring one always goes through §4.6 with a diff against a local baseline (H47). The post-flash restore uses this run's local snapshot by default. The *pending-restore* and `flashRestorePending` records stay device-local.
 7. **Storage partitions.**
-   - `device-safety` (pending restores, facts, trust anchor, last-applied revisions, `liveSession` marker) is account-independent and is never cleared by logout, account switch or `Clear-Site-Data` (which never includes `"storage"`).
+   - *Amended 2026-12-29 (owner).* `device-safety` (pending restores, facts, trust anchor, last-applied revisions, bootloader marks, interrupted-homing records, `liveSession` marker) is account-independent and is never cleared by logout, account switch or `Clear-Site-Data` (which never includes `"storage"`). An interrupted-homing record names a board id and the axes of a homing search; it is written before `G28.2` is sent and removed only after a home or G28.3 on this board whose read-back shows those axes homed. While it exists, that board's position is untrusted on every connection from this browser, and "I checked the machine" is not offered.
    - `cloud-cache:<userId>` is cleared on logout or switch.
 8. **No deep link arms anything.**
    - URLs may open a project or machine page.
