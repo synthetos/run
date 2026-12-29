@@ -82,3 +82,14 @@ it('keeps the last paired work and machine sample for display when a jog begins'
   expect(d.state.live.xyzAt).toBeUndefined();
   expect(d.state.live.pairedAxes).toEqual(['x', 'y', 'z']);
 });
+
+it('does not carry an intermediate full position through the end of a clearance move', () => {
+  const d = connected();
+  expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 1 }).allowed).toBe(true);
+  d.answer(answers(), () => d.state.motion?.phase === 'finish');
+  expect(d.state.motion?.phase).toBe('finish');
+  d.line('{"sr":{"mpox":1,"mpoy":0,"mpoz":1}}');
+  d.answer(answers());
+  expect(d.state.motion).toBeNull();
+  expect(d.state.live.xyzAt).toBeUndefined();
+});
