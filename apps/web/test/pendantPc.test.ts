@@ -1,3 +1,4 @@
+import { signal as liveSignal } from '@preact/signals';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startPairing, type PairState } from '../src/pendant/pcPairing.ts';
 import { pendantLink } from '../src/qr/link.ts';
@@ -31,7 +32,8 @@ afterEach(() => {
   wires.length = 0;
 });
 
-function begin(read: Parameters<typeof startPairing>[0]['read'] = state) {
+type Options = Parameters<typeof startPairing>[0];
+function begin(read: Options['read'] = state, subscribe: Options['subscribe'] = () => () => {}) {
   const states: PairState[] = [];
   const opened = signal();
   const socket = signal();
@@ -43,7 +45,7 @@ function begin(read: Parameters<typeof startPairing>[0]['read'] = state) {
   }
   vi.stubGlobal('WebSocket', PcWire);
   const cancel = startPairing({
-    subject: grant.subject, read, subscribe: () => () => {},
+    subject: grant.subject, read, subscribe,
     change(value) {
       states.push(value);
       if (value.phase === 'connected') opened.resolve();
@@ -52,8 +54,8 @@ function begin(read: Parameters<typeof startPairing>[0]['read'] = state) {
   return { cancel, states, opened: opened.promise, socket: socket.promise };
 }
 
-async function openPc(read?: Parameters<typeof startPairing>[0]['read']) {
-  const pc = begin(read);
+async function openPc(read?: Options['read'], subscribe?: Options['subscribe']) {
+  const pc = begin(read, subscribe);
   await pc.socket;
   const wire = wires[0];
   if (!wire) throw new Error();
@@ -176,6 +178,35 @@ it('keeps a link across a single failed read, closing after two consecutive fail
   await vi.advanceTimersByTimeAsync(30000);
   expect(request).toHaveBeenCalledTimes(5);
   expect(pc.wire.closes).toBe(1);
+});
+
+it('isolates a failed pendant projection from the live signal and closes only the pairing', async () => {
+  const live = liveSignal(0);
+  const original = sockets.connect;
+  const listeners: sockets.Listener[] = [];
+  vi.spyOn(sockets, 'connect').mockImplementation((side, secret, listener) => {
+    listeners.push(listener);
+    return original(side, secret, listener);
+  });
+  const read = vi.fn(() => {
+    if (live.peek()) throw new Error('projection');
+    return state();
+  });
+  const pc = await openPc(read, sample => live.subscribe(sample));
+  listeners[0]?.state('ready');
+  const observer = vi.fn();
+  const unsubscribe = live.subscribe(observer);
+  vi.advanceTimersByTime(150);
+  expect(() => { live.value = 1; }).not.toThrow();
+  expect(observer).toHaveBeenCalledWith(1);
+  expect(pc.states.at(-1)).toEqual({ phase: 'disconnected' });
+  expect(pc.wire.closes).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+  read.mockClear();
+  live.value = 2;
+  expect(observer).toHaveBeenCalledWith(2);
+  expect(read).not.toHaveBeenCalled();
+  unsubscribe();
 });
 
 it('ends the PC session if the transport hands it an inbound watch record', async () => {

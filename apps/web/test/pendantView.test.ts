@@ -50,6 +50,29 @@ it.each(['STALE', 'LOST', 'FAULT'])('clears stale readings on %s', overlay => {
   });
 });
 
+it('flushes one last change at the rate deadline between periodic samples', () => {
+  vi.useFakeTimers();
+  let live = view();
+  let notify = () => {};
+  const frames: Watch[] = [];
+  const publisher = publish(() => pendantView(live, null), item => frames.push(item), fn => {
+    notify = fn;
+    return () => {};
+  }, vi.fn());
+  vi.advanceTimersByTime(175);
+  live = { ...live, message: null };
+  notify();
+  vi.advanceTimersByTime(1);
+  live = view();
+  notify();
+  vi.advanceTimersByTime(98);
+  expect(frames.at(-1)).toEqual({ kind: 'log', line: 'disconnected' });
+  vi.advanceTimersByTime(1);
+  expect(frames.at(-1)).toEqual({ kind: 'log', line: 'running' });
+  publisher.stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it('publishes from live events and answered ticks with all timers suspended', () => {
   vi.useFakeTimers();
   const frames: Watch[] = [];
@@ -60,7 +83,7 @@ it('publishes from live events and answered ticks with all timers suspended', ()
   const publisher = publish(() => pendantView(live, null), item => frames.push(item), fn => {
     notify = fn;
     return unsubscribe;
-  });
+  }, vi.fn());
   live = { ...live, message: null };
   clock.mockReturnValue(99);
   notify();
@@ -81,7 +104,7 @@ it('sends changed status at most ten times per second and logs only state transi
   vi.useFakeTimers();
   const frames: Watch[] = [];
   let live = view();
-  const { stop } = publish(() => pendantView(live, null), item => frames.push(item), () => () => {});
+  const { stop } = publish(() => pendantView(live, null), item => frames.push(item), () => () => {}, vi.fn());
   expect(frames).toEqual([{ kind: 'status', state: 'running', position: [1, 2, -1], progress: 25 }]);
   vi.advanceTimersByTime(200);
   live = { ...live, message: null };

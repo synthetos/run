@@ -56,7 +56,7 @@ export function startPairing({ subject, change, read, subscribe }: Options): () 
     if (event === 'ready') {
       connected = true;
       clearInterval(countdown);
-      publisher = publish(read, item => link?.send(item), subscribe);
+      publisher = publish(read, item => link?.send(item), subscribe, end);
       cleanups.push(publisher.stop);
     }
     refresh();
