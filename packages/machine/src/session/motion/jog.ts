@@ -37,7 +37,7 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // Millimetres first, on a line of its own that is answered before the first piece goes out (R2): the
   // board may be in inches (a job, another sender), and the firmware reads a piece's F before its G21.
   queueLine(t, UNITS_LINE, 'jog');
-  sendPiece(t);
+  sendPiece(t, true);
   requestPoll(t);
   tick(t);
   return ALLOWED;
@@ -80,10 +80,15 @@ function moreToFeed(jog: JogFeed): boolean {
   return jog.remainingMm === null || jog.remainingMm > 1e-9;
 }
 
-function sendPiece(t: MotionTx): void {
+// Measurement variant: keep the normal queue and poll cadence. Only the
+// first hold piece is shorter, never below the existing 0.001 mm floor.
+const FIRST_HOLD_MS = 24;
+
+function sendPiece(t: MotionTx, first = false): void {
   const ctx = t.s.motion as MotionCtx;
   const jog = ctx.jog as JogFeed;
-  const d = jog.remainingMm === null ? jog.pieceMm : Math.min(jog.pieceMm, jog.remainingMm);
+  const piece = first && jog.remainingMm === null ? Math.max(0.001, jog.feed * FIRST_HOLD_MS / 60_000) : jog.pieceMm;
+  const d = jog.remainingMm === null ? piece : Math.min(piece, jog.remainingMm);
   const move: Partial<Record<MotionAxisLetter, number>> = {};
   for (const axis of JOG_AXES) {
     const sign = jog.axes[axis];
