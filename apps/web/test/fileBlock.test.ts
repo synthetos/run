@@ -87,7 +87,7 @@ it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'no reply'])
     const buttons: Array<{ disabled: boolean; onClick: () => void }> = [];
     options.vnode = node => {
       previous?.(node);
-      const props = node.props as { 'data-action'?: string; disabled: boolean; onClick: () => void };
+      const props = node.props as { children: unknown; 'data-action'?: string; disabled: boolean; onClick: () => void };
       if (props['data-action'] === 'job-close') buttons.push(props);
     };
     try {
