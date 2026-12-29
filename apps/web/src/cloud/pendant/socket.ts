@@ -1,7 +1,7 @@
 import { Handshake } from './handshake.ts';
 import { credentials } from './keys.ts';
 import { type Message, ProtocolFault, type Side, type Watch } from './messages.ts';
-import type { Frames } from './seal.ts';
+import { type Frames, prepareWatch } from './seal.ts';
 
 const PROTOCOL = 'run-pendant.v1';
 const TICK_MS = 500;
@@ -81,7 +81,9 @@ class Link {
   send(message: Watch): boolean {
     const channel = this.#frames;
     if (this.#side !== 'pc' || !this.#ready || !channel || this.#expired()) return false;
-    this.#enqueue(() => this.#send(channel, message));
+    const value = prepareWatch(message);
+    if (!value) return false;
+    this.#enqueue(() => this.#send(channel, value));
     return !this.#closed;
   }
 

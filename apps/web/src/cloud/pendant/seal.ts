@@ -1,9 +1,27 @@
-import { checkVersion, type Message, parse, ProtocolFault, type Side } from './messages.ts';
+import { checkVersion, type Message, parse, ProtocolFault, type Side, type Watch } from './messages.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const LIMIT = 2048;
 const HEADER = 6;
 const TAG = 16;
+
+function encode(message: Message): Bytes {
+  const body = new TextEncoder().encode(JSON.stringify(message));
+  if (body.length + HEADER + TAG > LIMIT) throw new Error();
+  return body;
+}
+
+/** Snapshot caller-owned values before queueing, including nested coordinates. */
+export function prepareWatch(input: unknown): Watch | null {
+  try {
+    const message = parse(input, 'pc');
+    if (message.kind === 'tick') return null;
+    encode(message);
+    return message;
+  } catch {
+    return null;
+  }
+}
 
 function params(header: Bytes): AesGcmParams {
   const iv = new Uint8Array(12);
@@ -28,8 +46,7 @@ export class Frames {
   }
 
   async seal(message: Message): Promise<Bytes> {
-    const body = new TextEncoder().encode(JSON.stringify(parse(message, this.#self)));
-    if (body.length + HEADER + TAG > LIMIT) throw new Error();
+    const body = encode(parse(message, this.#self));
     if (this.#out >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
     const header = new Uint8Array([1, 4, 0, 0, 0, 0]);
     new DataView(header.buffer).setUint32(2, this.#out++);

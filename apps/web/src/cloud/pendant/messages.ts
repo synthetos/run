@@ -49,7 +49,7 @@ function progress(value: unknown): value is number | null {
 function status(data: Record<string, unknown>): Watch {
   const { state, position: xyz, progress: percent } = data;
   if (typeof state !== 'string' || !position(xyz) || !progress(percent)) throw new Error();
-  return { kind: 'status', state, position: xyz, progress: percent };
+  return { kind: 'status', state, position: xyz && [xyz[0], xyz[1], xyz[2]], progress: percent };
 }
 
 export function parse(value: unknown, sender: Side): Message {

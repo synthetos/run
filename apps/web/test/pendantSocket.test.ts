@@ -198,6 +198,20 @@ describe('relay admission', () => {
 });
 
 describe('late events and backpressure', () => {
+  it('refuses invalid sends synchronously without consuming a counter or losing the link', async () => {
+    const { pc, phone } = await linked();
+    const invalid = { kind: 'status', state: 'idle', position: [NaN, 2, 3], progress: null } as const;
+    expect(pc.link.send(invalid)).toBe(false);
+    expect(pc.link.send({ kind: 'log', line: '😀'.repeat(506) })).toBe(false);
+    expect(pc.link.send({ kind: 'tick' } as unknown as Watch)).toBe(false);
+    const xyz: [number, number, number] = [1, 2, 3];
+    expect(pc.link.send({ ...invalid, position: xyz })).toBe(true);
+    xyz[0] = NaN;
+    await phone.received;
+    expect(phone.messages).toEqual([{ ...invalid, position: [1, 2, 3] }]);
+    expect(pc.reasons).toEqual([]);
+  });
+
   it('ignores late opens and notices in local development', async () => {
     vi.stubGlobal('location', { origin: 'http://localhost' });
     const { wire, link, events } = await endpoint('pc');
