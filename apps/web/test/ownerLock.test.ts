@@ -146,3 +146,24 @@ describe('tab token', () => {
     expect(workerOwner(undefined)).toBeNull();
   });
 });
+
+it('identification retires only that owner’s provisional name, including a poll between locks', async () => {
+  const locks = new FakeLocks();
+  const watcher = new LockWatcher({ locks, owner: 'observer', isLive: () => false, timers, onChange: () => undefined });
+  const hold = (owner: string, name: string) => {
+    locks.held.set(name, () => undefined);
+    locks.held.set(ownerLockName(owner, name), () => undefined);
+  };
+  const first = 'synthetos-machine:unidentified-first';
+  const other = 'synthetos-machine:unidentified-other';
+  hold('a', first);
+  hold('b', other);
+  await watcher.poll();
+  locks.held.clear();
+  await watcher.poll();
+  expect(watcher.role.released).toEqual([]);
+  hold('a', MACHINE);
+  await watcher.poll();
+  expect(watcher.role.released).toEqual([other]);
+  expect(watcher.role.held).toEqual([MACHINE]);
+});

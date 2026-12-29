@@ -75,7 +75,7 @@ export class MachineLock {
       this.#change({ kind: 'none' });
       return;
     }
-    this.#take(wanted);
+    this.#take(wanted, current === machineLockName(undefined, this.#instance));
   }
 
   #let(): void {
@@ -85,7 +85,14 @@ export class MachineLock {
     release?.();
   }
 
-  #take(name: string): void {
+  // A duplicate ID ends identification too. Keep the token visible without claiming a board.
+  #markObserver(locks: LockManagerLike, owner: string, generation: number): void {
+    void locks.request('synthetos-observer:' + owner, { ifAvailable: true }, held =>
+      held && generation === this.#generation ? new Promise<void>(resolve => { this.#release = resolve; }) : Promise.resolve(),
+    ).catch(() => undefined);
+  }
+
+  #take(name: string, renamed: boolean): void {
     const locks = this.#locks;
     if (locks === null) {
       this.#change({ kind: 'unavailable', name });
@@ -97,6 +104,7 @@ export class MachineLock {
       if (generation !== this.#generation) return Promise.resolve();
       if (lock === null) {
         this.#change({ kind: 'contended', name });
+        if (owner && renamed) this.#markObserver(locks, owner, generation);
         return Promise.resolve();
       }
       this.#change({ kind: 'held', name });

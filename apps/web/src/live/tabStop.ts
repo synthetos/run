@@ -148,6 +148,8 @@ export class LockWatcher {
   readonly #timers: Timers;
   readonly #onChange: (role: TabRole) => void;
   #role: TabRole = NO_ROLE;
+  #identifying = new Map<string, string>();
+  #betweenLocks = new Set<string>();
   #watched = new Set<string>();
   #handle: unknown = null;
 
@@ -184,8 +186,27 @@ export class LockWatcher {
     this.#set({ ...this.#role, released: [] });
   }
 
+  #followIdentification(held: readonly string[], identities: Map<string, string>): void {
+    for (const [name, owner] of this.#identifying) {
+      if (held.includes(name)) continue;
+      // The lock-manager query may fall between releasing the temporary name and taking the ID.
+      if ([...identities.values()].includes(owner)) this.#watched.delete(name);
+      else if (!this.#betweenLocks.has(name)) {
+        this.#betweenLocks.add(name);
+        continue;
+      }
+      this.#identifying.delete(name);
+      this.#betweenLocks.delete(name);
+    }
+    for (const name of held) {
+      const token = identities.get(name);
+      if (token && name.startsWith('synthetos-machine:unidentified-')) this.#identifying.set(name, token);
+    }
+  }
+
   async poll(): Promise<void> {
-    const split = await splitMachineLocks(this.#locks, this.#owner);
+    const identities = new Map<string, string>();
+    const split = await splitMachineLocks(this.#locks, this.#owner, identities);
     if (split === null) return; // Cannot tell: keep what is shown.
     const { others: held, own } = split;
     // A lock this tab's worker now holds is controlled here: it is no longer watched, and its going is not W29.
@@ -193,11 +214,14 @@ export class LockWatcher {
     if (this.#isLive()) {
       // This tab controls its machine; it watches nothing as an observer.
       this.#watched.clear();
+      this.#identifying.clear();
+      this.#betweenLocks.clear();
       this.#set({ held, own, released: [], observing: false });
       return;
     }
+    this.#followIdentification(held, identities);
     for (const name of held) this.#watched.add(name);
-    const released = [...this.#watched].filter((n) => !held.includes(n)).sort();
+    const released = [...this.#watched].filter((n) => !held.includes(n) && !this.#betweenLocks.has(n)).sort();
     this.#set({ held, own, released, observing: held.length > 0 });
   }
 
