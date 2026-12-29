@@ -12,12 +12,12 @@ type SessionSnapshot = WorkerStatus['session'];
 
 export const NO_IDENTIFICATION = 'The board did not answer the identification questions.';
 
-// ORPHANED_MOTION is also a precaution on silence or a damaged reply.
-export function unconfirmedMotion(s: Pick<SessionSnapshot, 'live' | 'overlays'>): string | null {
-  if (!s.overlays.includes('ORPHANED_MOTION')) return null;
-  const { machineClass, vel, hold, stat } = s.live;
-  if ((vel ?? 0) !== 0 || (hold ?? 0) !== 0 || ['running', 'held', 'jogging', 'homing', 'probing'].includes(machineClass ?? '')) return null;
-  return stat === undefined && machineClass === undefined ? NO_IDENTIFICATION : 'Check the machine';
+// The overlay outlives a motion report. Only a silent first probe can be distinguished
+// here: the session records lastRxAt on every inbound line, including unsolicited reports.
+export function unconfirmedMotion(s: Pick<SessionSnapshot, 'base' | 'live' | 'overlays'> & Partial<Pick<SessionSnapshot, 'probe'>>): string | null {
+  return s.overlays.includes('ORPHANED_MOTION') && s.base === 'IDENTIFYING' &&
+    s.probe?.answered === 0 && s.probe.banner === 'none' && s.live.lastRxAt === undefined
+    ? NO_IDENTIFICATION : null;
 }
 
 export interface EventNotice {
@@ -40,7 +40,7 @@ const CAUSE_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** The notice to show for this snapshot, or null. FAULT first, then ORPHANED_MOTION, then an alarm. */
-export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices'>>) | null): EventNotice | null {
+export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices' | 'probe'>>) | null): EventNotice | null {
   if (s === null || s.base === 'NOT_CONNECTED') return null;
   const context = { state: s.base, overlays: [...s.overlays], line: typeof s.live.line === 'number' ? s.live.line : null, stat: typeof s.live.stat === 'number' ? s.live.stat : null };
   if (s.overlays.includes('FAULT')) return faultNotice(s, context);
