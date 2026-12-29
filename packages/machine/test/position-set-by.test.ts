@@ -1,6 +1,6 @@
 /**
- * How the machine position was set, for the words only (first-time walk 2026-11-08, S2). A homing and a G28.3
- * both read back `home` 1; the session notes which of its own commands it was, so the page never calls a
+ * How the machine position was set, for the words only (first-time walk 2026-11-08, S2). A switch home and a
+ * confirmed per-axis G28.3 can both establish the origin; the session notes which of its own commands it was, so the page never calls a
  * position set by hand "Homed". Nothing decides on the note.
  */
 import { describe, expect, it } from 'vitest';
@@ -34,10 +34,17 @@ const homedState = (home: number): SessionState => {
 };
 
 describe('notices.position (S2)', () => {
-  it('a G28.3 read back with home 1 is noted as set by hand', () => {
-    const t = tx(homedState(1));
+  it.each([0, 1])('notes a confirmed G28.3 with X/Y/Z homed as manual even with home %i', home => {
+    const s = homedState(home);
+    const t = tx({ ...s, values: { hom: { value: { x: 1, y: 1, z: 1 }, status: 0, at: 10 } },
+      notices: { ...s.notices, change: { kind: 'done', text: 'Set position', at: 10 } } });
     onFollowUp(t, 'positionSet', 10);
     expect(t.s.notices.position).toEqual({ by: 'hand', at: 10 });
+  });
+  it('global home alone cannot certify a manual position', () => {
+    const t = tx(homedState(1));
+    onFollowUp(t, 'positionSet', 10);
+    expect(t.s.notices.position).toBeUndefined();
   });
   it('a homing read back with home 1 is noted as homing, and replaces a set by hand', () => {
     const t = tx({ ...homedState(1), notices: { adviseEstop: false, position: { by: 'hand', at: 1 } } });
