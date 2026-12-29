@@ -1,9 +1,10 @@
+import { complete } from './stages.ts';
 /** SAFETY §4.7 steps 6–9. Keep one ordered candidate stream per job until numbering is stable. */
 import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
 import { analyzeLine, JobModel, type LineAnalysis } from './analyze.ts';
 import type { Segment } from './geometry.ts';
 import { spacedCode, type AddFinding, type ParsedLine } from './jobInput.ts';
-import { canonicalCode, removeSteps, type Word } from './lex.ts';
+import { canonicalCode, lexLine, removeSteps, type Word } from './lex.ts';
 import type { LineExtent, LineMotion, LineOrigin, SanitizeOptions, SentLine, SplitRecord, ToolChange } from './types.ts';
 
 /** A line on its way out, before numbering. */
@@ -284,4 +285,12 @@ function describeEnd(model: JobModel): string {
   if (model.mist) on.push('mist coolant on (M7)');
   if (model.flood) on.push('flood coolant on (M8)');
   return on.join(' and ');
+}
+
+/** C32 for a sanitised, comment-free block. Undefined means no start, null a start without an S word. */
+export function spindleStartSpeed(body: string): number | null | undefined {
+  if (!/m/i.test(body)) return undefined;
+  const parsed = lexLine(body);
+  if (parsed.kind !== 'ok' || !complete(spindleStart(parsed.words))) return undefined;
+  return parsed.words.find(w => w.letter === 'S')?.value ?? null;
 }

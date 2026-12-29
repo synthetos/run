@@ -1,4 +1,4 @@
-import { sanitizeSteps, type SanitizeResult, type SentLine } from '@synthetos/safety';
+import { sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } from '@synthetos/safety';
 import { withTravel } from '../jobTravel.ts';
 import { travelSteps } from '../travelCheck.ts';
 import type { JobReportSummary, SessionState } from '../types.ts';
@@ -28,10 +28,10 @@ function* summary(result: SanitizeResult): Generator<void, JobReportSummary> {
     if (++scanned % 64 === 0) yield;
     if (l.toolChange !== undefined) toolChanges.push(l.sourceLine);
     seconds += l.motion?.seconds ?? 0;
-    if (!/\bM0*[34](?!\d|\.)/.test(l.body)) continue;
+    const speed = spindleStartSpeed(l.body);
+    if (speed === undefined) continue;
     startsSpindle = true;
-    const m = /S\s*([0-9.]+)/i.exec(l.body);
-    if (m !== null && speeds.size < 8) speeds.add(Number(m[1]));
+    if (speed !== null && speeds.size < 8) speeds.add(speed);
   }
   return {
     blocked: result.report.blocked, counts, blocks, splits: result.report.splits.length,
