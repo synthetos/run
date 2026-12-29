@@ -472,3 +472,21 @@ describe('OD-31 on the reducer: Raise Z first', () => {
 function checkWriteOf(d: Driver, bytes: Uint8Array, issuedBy: Intent, emitted: Driver['state']): ReturnType<typeof checkWrite> {
   return checkWrite(d.state, emitted, PHASE_2_RELEASE, bytes, 'motion', issuedBy);
 }
+
+describe('Travel confirmation from a position already beyond the limit', () => {
+  it.each([
+    [170, 'G0 X160', 160, 150],
+    [-20, 'G0 X-10', -10, 0],
+    [170, 'G0 X140', 170, 150],
+    [140, 'G3 X140 Y30 I0 J15 F600', 155, 150],
+  ] as const)('from X%s, %s names the outside target or the actual extreme', (x, line, reach, limit) => {
+    const d = driver();
+    const from = d.effects.length;
+    d.intent({ intent: 'typedMove', line });
+    d.answer({ ...BASE, mpo: group('mpo', { ...ZEROS, x }) });
+    expect(d.state.notices.typed).toMatchObject({
+      kind: 'confirm', travel: { past: { axis: 'X', reach, limit } },
+    });
+    expect(written(d, from)).toEqual([]);
+  });
+});
