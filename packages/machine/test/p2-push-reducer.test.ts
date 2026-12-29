@@ -570,3 +570,20 @@ it('does not revive a resolved saved search on limit acknowledgement in the same
   expect(d.state.base).toBe('ALARM');
   expect(req(d, { intent: 'clearAlarm' }).allowed).toBe(true);
 });
+
+it('needs a second zero speed observation 250 ms later before giving stuck search guidance', () => {
+  const d = idle();
+  d.state = { ...d.state, base: 'CONNECTED_UNKNOWN', live: { ...d.state.live, interruptedHome: ['z'] } };
+  const report = (vel: number) => d.line(JSON.stringify({ sr: { stat: 5, hold: 0, vel } }));
+  report(0);
+  d.at += 249;
+  report(0);
+  expect(d.state.live.searchStill?.confirmed).toBe(false);
+  d.at++;
+  d.line('{"sr":{"line":3}}');
+  expect(d.state.live.searchStill?.confirmed).toBe(false);
+  report(0);
+  expect(d.state.live.searchStill?.confirmed).toBe(true);
+  report(1);
+  expect(d.state.live.searchStill).toBeUndefined();
+});
