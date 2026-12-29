@@ -1,4 +1,5 @@
 /** Project header, editing actions, files and setup sections. */
+import { usePendingEdit } from './pendingEdit.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ContextHelp } from '../shell/ContextHelp.tsx';
@@ -43,6 +44,7 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
   const [nameError, setNameError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Project | null>(null);
   const cover = useBlobUrl(project.cover);
+  usePendingEdit(renaming !== null && name !== renaming.name);
   const used = projectUsage(project);
   useEffect(() => {
     setName(project.name);

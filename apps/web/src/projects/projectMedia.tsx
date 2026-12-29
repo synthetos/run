@@ -1,4 +1,5 @@
 /** Project file controls, image previews and storage usage. */
+import { usePendingEdit } from './pendingEdit.ts';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { executionLock, openProjectFile } from '../workspace/fileBridge.ts';
@@ -223,6 +224,7 @@ function FileNote({ project, file }: { project: Project; file: ProjectFile }): C
   const [draft, setDraft] = useState<{ base: Project; original: string; note: string } | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  usePendingEdit(draft !== null);
   return h('div', null, h('input', {
         class: 'note-input',
         type: 'text',

@@ -27,7 +27,10 @@ test('another tab cannot clear a file note by focusing it, or overwrite a concur
   await note(page).fill('Keep v2 only');
   await note(page).press('Tab');
   await expect(note(b)).toHaveValue('Keep v2 only');
-  const rev = db.ofKind('project')[0]!.rev;
+  // Other tabs can see the browser queue before the account acknowledges it.
+  const head = () => db.ofKind('project')[0]!;
+  await expect.poll(() => head().content).toMatchObject({ files: [{ note: 'Keep v2 only' }] });
+  const rev = head().rev;
   await note(b).focus();
   await note(b).press('Tab');
   await note(b).fill('Draft');
@@ -37,6 +40,9 @@ test('another tab cannot clear a file note by focusing it, or overwrite a concur
   await note(b).press('Tab');
   await expect(b.locator('.file-row [role=alert]')).toContainText('changed');
   await expect(note(b)).toHaveValue('Draft');
+  await expect(b.locator('[data-project-saved]')).toHaveText('Unsaved changes');
+  await note(b).press('Escape');
+  await expect(note(b)).toHaveValue('Keep v3');
   await open(page);
   await expect(note(page)).toHaveValue('Keep v3');
 });
@@ -68,4 +74,27 @@ test('open G-code loses its project claim on removal, same-name replacement and 
   await view('job');
   await expect(job).toContainText('That project no longer exists.');
   await expect(job).not.toContainText(/File checked|In project/);
+});
+
+test('description drafts stay with their projects until saved or cancelled', async ({ page }) => {
+  await stubAccount(page);
+  await fakeRecords(page, [setupRecord({ dismissed: true })]);
+  await open(page);
+  const saved = page.locator('[data-project-saved]');
+  const editor = page.locator('#project-description');
+  for (const text of ['Bracket draft', 'Plate draft']) {
+    await action(page, 'new').click();
+    await action(page, 'edit-description').click();
+    await editor.fill(text);
+    await expect(saved).toHaveText('Unsaved changes');
+  }
+  await page.locator('[data-project-row="Project 1"]').click();
+  await expect(editor).toHaveValue('Bracket draft');
+  await action(page, 'save-description').click();
+  await expect(editor).toHaveCount(0);
+  await expect(saved).toHaveText('Unsaved changes');
+  await page.locator('[data-project-row="Project 2"]').click();
+  await expect(editor).toHaveValue('Plate draft');
+  await action(page, 'cancel-description').click();
+  await expect(saved).toHaveText('Saved to your account');
 });

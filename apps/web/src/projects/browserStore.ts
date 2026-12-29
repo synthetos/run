@@ -9,7 +9,16 @@ import { missingSource } from './jobSource.ts';
 import { jobPersistence } from '../workspace/jobModel.ts';
 import { browserRecordStore, type RecordStore } from '../workspace/storage.ts';
 import { encodeImage, sha256Hex } from './image.ts';
-import { projectsState, ProjectStore } from './store.ts';
+import { projectsState, ProjectStore, type Project } from './store.ts';
+
+// In memory only. A draft belongs to one project in the active account.
+export const descriptionDrafts = signal(new Map<string, { base: Project; text: string }>());
+export function rememberDescription(base: Project, text: string): void {
+  const drafts = new Map(descriptionDrafts.peek());
+  if (text === base.description) drafts.delete(base.id);
+  else drafts.set(base.id, { base, text });
+  descriptionDrafts.value = drafts;
+}
 
 export const projectError = signal('');
 export function reportProjectError(error: unknown): void {
@@ -25,6 +34,11 @@ let starting: Promise<ProjectStore> | null = null;
 /** Publishes the store's list to the views' signal. */
 export function publishProjects(s: ProjectStore): void {
   if (!isActiveProjectStore(s)) return;
+  const drafts = descriptionDrafts.peek();
+  if (drafts.size) {
+    const kept = new Map([...drafts].filter(([id]) => s.find(id)));
+    if (kept.size !== drafts.size) descriptionDrafts.value = kept;
+  }
   projectsState.value = { loaded: true, persistent: s.persistent, list: s.list };
 }
 export const isActiveProjectStore = (s: ProjectStore): boolean => s === (accountStore ?? store);
@@ -71,7 +85,7 @@ export async function localProjectContext(): Promise<{ records: RecordStore; loc
   return { records: localRecords!, local: store! };
 }
 export function activateProjectStore(next: ProjectStore | null): void {
-  if (accountStore !== next) { projectError.value = ''; refreshProjectImages(); }
+  if (accountStore !== next) { descriptionDrafts.value = new Map(); projectError.value = ''; refreshProjectImages(); }
   accountStore = next;
   if (next !== null) publishProjects(next);
   else if (store !== null) void store.load().then(() => publishProjects(store!));

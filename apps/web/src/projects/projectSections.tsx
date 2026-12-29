@@ -1,20 +1,22 @@
 import { toolDisplayName } from '../workspace/tools/displayName.ts';
 /** Project descriptions, links and setup references. */
+import { usePendingEdit } from './pendingEdit.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
 import { activeJob, stockFootprint } from '../workspace/jobModel.ts';
 import { allMaterials, hostOf, machineRevision, machineStore, safeExternalLink, toolStore } from '../workspace/library.ts';
 import { Dismissable } from '../workspace/notes/Dismissable.tsx';
-import { reportProjectError, withProjects as act } from './browserStore.ts';
+import { descriptionDrafts, rememberDescription, reportProjectError, withProjects as act } from './browserStore.ts';
 import { Description } from './description.tsx';
 import { DescriptionError } from './descriptionError.ts';
 import { type Project, type ProjectSetup, type RecordRef } from './store.ts';
 
 export function DescriptionSection({ project }: { readonly project: Project }): ComponentChild {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(project.description);
-  const [original, setOriginal] = useState(project);
+  const draft = descriptionDrafts.peek().get(project.id);
+  const [editing, setEditing] = useState(draft !== undefined);
+  const [text, setText] = useState(draft?.text ?? project.description);
+  const [original, setOriginal] = useState(draft?.base ?? project);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const begin = (): void => {
@@ -27,7 +29,9 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
     setSaving(true);
     setError(null);
     try {
-      await act(s => s.describe(project.id, text, original));
+      if (text !== original.description) await act(s => s.describe(project.id, text, original));
+      const current = descriptionDrafts.peek().get(project.id);
+      if (current?.base === original && current.text === text) rememberDescription(original, original.description);
       setEditing(false);
     } catch (e) {
       setError(e instanceof DescriptionError ? e.message : 'Could not save your description. Keep this tab open and try again.');
@@ -45,7 +49,11 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
     'div',
     { class: 'description-edit' },
     h('label', { class: 'sr-only', for: 'project-description' }, 'Description'),
-    h('textarea', { id: 'project-description', value: text, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => setText((e.currentTarget as HTMLTextAreaElement).value) }),
+    h('textarea', { id: 'project-description', value: text, disabled: saving, rows: 7, 'data-project': 'description-input', onInput: (e: Event) => {
+      const value = (e.currentTarget as HTMLTextAreaElement).value;
+      setText(value);
+      rememberDescription(original, value);
+    } }),
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error),
     h(Dismissable, { id: 'projects/description-format', label: 'the formatting help', inNotes: false }, h('p', { class: 'fine' }, 'Leave a blank line between paragraphs. Start lists with - or 1. Use **bold** or [title](web address).')),
     h(
@@ -69,6 +77,7 @@ export function DescriptionSection({ project }: { readonly project: Project }): 
           class: 'small',
           'data-action': 'project-cancel-description', disabled: saving,
           onClick: () => {
+            rememberDescription(original, original.description);
             setText(project.description);
             setEditing(false);
           },
@@ -83,6 +92,7 @@ export function LinksSection({ project }: { readonly project: Project }): Compon
   const [base, setBase] = useState<Project | null>(null);
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
+  usePendingEdit(Boolean(title || url));
   const [error, setError] = useState<string | null>(null);
   return h(
     'div',

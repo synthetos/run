@@ -7,7 +7,8 @@ import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
-import { withProjects as act, projectError, projectStore } from './browserStore.ts';
+import { descriptionDrafts, withProjects as act, projectError, projectStore } from './browserStore.ts';
+import { pendingEditors } from './pendingEdit.ts';
 import { formatBytes } from './limits.ts';
 import { projectsState, projectUsage } from './store.ts';
 
@@ -16,6 +17,11 @@ import { AllProjectsZip, ImportProject } from './ProjectZipActions.tsx';
 import { dateText, Thumb } from './projectMedia.tsx';
 export { projectStore };
 const selectedProjectId = signal<string | null>(null);
+
+function projectSavedLine(persistent: boolean): ComponentChild {
+  if ((descriptionDrafts.value.size || pendingEditors.value) && librarySyncView.value.status === 'saved') return 'Unsaved changes';
+  return librarySavedLine(persistent);
+}
 
 export function ProjectsView({ onView }: { readonly onView: (v: string) => void }): ComponentChild {
   const state = projectsState.value;
@@ -39,7 +45,7 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
       'div',
       { class: 'view-head' },
       h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup.')),
-      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, librarySavedLine(state.persistent)),
+      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, projectSavedLine(state.persistent)),
       projectError.value ? h('p', { role: 'alert', class: 'fine tone-warn' }, projectError.value) : null,
       h('div', { class: 'view-actions' }, h(AllProjectsZip, { disabled: !state.loaded, empty: state.list.length === 0 }), h(ImportProject, { onImported: setOpenId, disabled: !state.loaded }), h('button', { type: 'button', class: 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
     ),
