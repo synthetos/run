@@ -123,7 +123,7 @@ function spindleDirection({ off, run, on, start }: { readonly off: boolean; read
   return h(
     'div',
     { class: 'seg full', role: 'group', 'aria-label': 'Spindle direction' },
-    h('button', { type: 'button', key: 'off', 'data-machine-control': 'spindle', ...(off ? { onClick: () => run({ op: 'spindleOff' }) } : { disabled: true }) }, 'Off'),
+    h('button', { type: 'button', key: 'off', 'data-output-off': '', 'data-machine-control': 'spindle', ...(off ? { onClick: () => run({ op: 'spindleOff' }) } : { disabled: true }) }, 'Off'),
     h('button', { type: 'button', key: 'cw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('cw') } : { disabled: true }) }, 'CW'),
     h('button', { type: 'button', key: 'ccw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('ccw') } : { disabled: true }) }, 'CCW')
   );

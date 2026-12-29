@@ -130,7 +130,11 @@ installTipPlacement(document);
 
 // A macOS Control-click can arrive as button zero before the native menu opens.
 // Keep stop-class buttons live and leave ordinary input editing alone.
-const motionControl = 'button[data-machine-control]:not([data-machine-control="stop"],[data-machine-control="job-pause"],[data-machine-control="job-stop"]),button[data-action^="probe-"],button[data-action="motion-confirm"]';
+const motionControl = [
+  'button[data-machine-control]:not([data-output-off],[data-machine-control="stop"],[data-machine-control="job-pause"],[data-machine-control="job-stop"])',
+  'button[data-action^="probe-"]:not([data-action="probe-cancel"])',
+  'button[data-action="motion-confirm"]',
+].join(',');
 document.addEventListener('contextmenu', e => {
   if (e.target instanceof Element && e.target.closest(motionControl)) e.preventDefault();
 }, true);

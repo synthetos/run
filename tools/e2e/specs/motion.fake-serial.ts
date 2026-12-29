@@ -410,3 +410,22 @@ test('clearance after a short jog uses a new observation even without pushed rep
   await page.locator('[data-action=motion-confirm]').click();
   await expect.poll(() => motionWrites(worker, from)).toEqual(['G90 G21\n', 'G53 G0 Z10\n', 'G90 G0 X0\n', 'G90\n']);
 });
+
+test('Control-click keeps spindle Off and active coolant Off reachable', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'spindle');
+  const from = (await writes(worker)).length;
+  await page.getByRole('button', { name: 'CW', exact: true }).click();
+  await page.locator('[data-action="motion-confirm"]').click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+  // macOS opens a native menu instead. Exercise the Ctrl+click delivered on Windows/Linux.
+  const ctrlClick = { ctrlKey: true, detail: 1, button: 0 };
+  await page.getByRole('button', { name: 'Off', exact: true }).dispatchEvent('click', ctrlClick);
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+  const coolant = page.getByRole('button', { name: 'Coolant', exact: true });
+  await coolant.click();
+  await expect(coolant).toHaveAttribute('aria-pressed', 'true');
+  await coolant.dispatchEvent('click', ctrlClick);
+  await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
+});
