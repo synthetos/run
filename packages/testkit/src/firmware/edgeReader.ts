@@ -1,8 +1,7 @@
-import { tinyG45007OrLater } from '@synthetos/protocol';
 /** Line and character mode input for the edge-next model. */
 import '../marker.ts';
 import { transmit } from './edgeOutput.ts';
-import { CHAR, XOFF_LO, RX_HEADERS, RX_POOL_SIZE, RX_REQUESTED_SIZE, type GetsResult, type ReadResult, classifyLine } from './edgeDefinitions.ts';
+import { CHAR, XOFF_LO, RX_HEADERS, RX_POOL_SIZE, RX_REQUESTED_SIZE, type GetsResult, type ReadResult, classifyLine, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 // =====================================================================
@@ -62,7 +61,7 @@ function allocateBuffer(board: EdgeState): boolean {
 function postLine(board: EdgeState, text: string, overflow: boolean): void {
   // _post_buffer() drops blank lines; an overlong line is posted flagged (@cite EN xio.c:599-629, :723-733)
   // Preserve a leading NUL until dispatch on .07, even when a valid command follows.
-  const trimmed = tinyG45007OrLater('tinyg-en', board.options.build?.fb) ? text.replace(/^[\x01-\x20]+/, '') : text.split('\0', 1)[0]!.replace(/^[\x01-\x20]+/, '');
+  const trimmed = edge45007OrLater(board.options.build?.fb) ? text.replace(/^[\x01-\x20]+/, '') : text.split('\0', 1)[0]!.replace(/^[\x01-\x20]+/, '');
   if (trimmed === '' && !overflow) return;
   board.pool.push({ text: trimmed, kind: classifyLine(trimmed), overflow, state: 'full' });
 }

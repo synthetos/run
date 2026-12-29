@@ -1,4 +1,3 @@
-import { tinyG45007OrLater } from '@synthetos/protocol';
 /** Ordered block execution, coordinate changes and homing for the edge-next model. */
 import '../marker.ts';
 import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
@@ -6,7 +5,7 @@ import { AXES, zeroVec, type Vec } from './motion.ts';
 import { outputsInhibited } from './edgeCycle.ts';
 import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, programStop, programEnd } from './edgeMoves.ts';
 import { boardTime } from './edgeOutput.ts';
-import { ST } from './edgeDefinitions.ts';
+import { ST, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 export function executeBlock(board: EdgeState, g: GcodeInput): number {
@@ -231,7 +230,7 @@ function storedReturn(board: EdgeState, g: GcodeInput, stored: Vec): number {
     const status = straight(board, g, true);
     if (status !== 0) return status;
   }
-  const selective = named && tinyG45007OrLater('tinyg-en', board.options.build?.fb);
+  const selective = named && edge45007OrLater(board.options.build?.fb);
   const target = stored.map((value, i) => {
     if (selective && g.target[i] === undefined) return undefined;
     const delta = board.gm.distance === 'inc' ? value - board.gm.position[i]! : value;

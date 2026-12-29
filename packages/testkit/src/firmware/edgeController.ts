@@ -1,4 +1,3 @@
-import { tinyG45007OrLater } from '@synthetos/protocol';
 /** Scheduling and command dispatch for the edge-next model. */
 import '../marker.ts';
 import { TICK_MS } from './common.ts';
@@ -8,7 +7,7 @@ import { gcodeParser } from './edgeGcode.ts';
 import { jsonParser } from './edgeJson.ts';
 import { srDiffers, statusReportCallback, heartbeatCallback, feedLimitCallback, queueReportCallback } from './edgeReports.ts';
 import { respond, respondGcode, textPrompt, println, eepromBusy, boardClock, boardTime } from './edgeOutput.ts';
-import { ST, PLANNER_HEADROOM, PLANNER_STARTUP_MS, HOLD, type ReadResult, ALL_AXES_UNHOMED } from './edgeDefinitions.ts';
+import { ST, PLANNER_HEADROOM, PLANNER_STARTUP_MS, HOLD, type ReadResult, ALL_AXES_UNHOMED, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 // =====================================================================
@@ -234,7 +233,7 @@ function dispatchGcode(board: EdgeState, line: string): void {
 
 // @behaviour EN-NUL-LINE: TinyG #322.
 function rejectMalformed(board: EdgeState, raw: string): boolean {
-  if (!tinyG45007OrLater('tinyg-en', board.options.build?.fb) || !(raw.includes('\0') || raw.includes('\xff'))) return false;
+  if (!edge45007OrLater(board.options.build?.fb) || !(raw.includes('\0') || raw.includes('\xff'))) return false;
   if (raw.replace(/[\0\xff \t]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
   return true;
 }
