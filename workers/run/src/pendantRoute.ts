@@ -1,0 +1,88 @@
+/**
+ * `GET /pendant/<room>/<pc|phone>`: the WebSocket upgrades into a phone pendant room (design study slice 1a).
+ *
+ * Dark by default. Every `/pendant` path is a 404 unless all of these hold:
+ * - the `PENDANT` variable is exactly `on`;
+ * - `RUN_ENV` is `staging` or `development`, never `production` (whatever its variables say);
+ * - the `PENDANT_ROOMS` Durable Object binding exists;
+ * - sign-in is configured for this host (authConfig.ts): it gives the origin, the rate key and the session check.
+ *
+ * Then, in order: the path (404), GET (405), a WebSocket upgrade (426), this host's exact Origin and, when sent, a
+ * same-origin Sec-Fetch-Site (403), the `run-pendant.v1, <token>` subprotocol offer (400), a per-address rate limit
+ * (429, keyed hash of the edge address, never the address), and for the PC side a signed-in run session (401) with
+ * run.connect (403). The phone side needs no account: its join value is its only credential, and the room checks it.
+ *
+ * The room gets a fresh request with the side and the token only. The relay never drives a machine: it carries
+ * frames between a phone and a PC tab and decides nothing about them (SAFETY §4.10).
+ */
+import { authConfig, type AuthConfig } from './authConfig.ts';
+import { keyedHash } from './authCrypto.ts';
+import { runSessionIdentity } from './authSession.ts';
+import { AuthStore } from './authStore.ts';
+import { offeredToken, parsePendantPath, type PendantSide } from './pendantProtocol.ts';
+import { PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
+import { json, type Env } from './routes.ts';
+
+/** The subset of a Durable Object namespace binding the route uses. */
+export interface PendantNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
+}
+
+function notFound(): Response {
+  return json(404, { error: 'not_found' });
+}
+
+/** The sign-in configuration when the pendant is on for this request, else null. */
+function pendantConfig(env: Env, url: URL): { config: AuthConfig; rooms: PendantNamespace } | null {
+  if (env.PENDANT !== 'on' || (env.RUN_ENV !== 'staging' && env.RUN_ENV !== 'development')) return null;
+  const rooms = env.PENDANT_ROOMS;
+  const config = authConfig(env, url);
+  return rooms === undefined || config === null ? null : { config, rooms };
+}
+
+function sameOrigin(request: Request, origin: string): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  return request.headers.get('origin') === origin && (site === null || site === 'same-origin');
+}
+
+/** Counts this opening for the edge address and side; true while under the limit. */
+async function withinLimit(request: Request, config: AuthConfig, side: PendantSide, now: number): Promise<boolean> {
+  // As in authLogin.ts: without CF-Connecting-IP every such request shares one bucket, which fails closed.
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const bucket = `pendant:${side}:${(await keyedHash(config.rateKey, ip)).slice(0, 32)}:${Math.floor(now / PENDANT_WINDOW_SECONDS)}`;
+  return (await new AuthStore(config.db).countLogin(bucket, now)) <= PENDANT_OPEN_LIMIT;
+}
+
+/** The PC side's session check: null to go on, or the refusal. */
+async function pcSession(request: Request, config: AuthConfig): Promise<Response | null> {
+  const identity = await runSessionIdentity(request, config);
+  if (identity === null) return json(401, { error: 'not_signed_in' });
+  return identity.canConnect ? null : json(403, { error: 'connect_not_allowed' });
+}
+
+interface Target {
+  readonly room: string;
+  readonly side: PendantSide;
+  readonly token: string;
+}
+
+function forward(request: Request, rooms: PendantNamespace, { room, side, token }: Target): Promise<Response> {
+  const inner = new Request(new URL(`/${side}`, request.url), { headers: { upgrade: 'websocket', 'x-pendant-token': token } });
+  return rooms.get(rooms.idFromName(room)).fetch(inner);
+}
+
+export async function pendantRoute(request: Request, env: Env, now: number): Promise<Response> {
+  const url = new URL(request.url);
+  const on = pendantConfig(env, url);
+  const target = on === null ? null : parsePendantPath(url.pathname);
+  if (on === null || target === null) return notFound();
+  if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { allow: 'GET' });
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json(426, { error: 'upgrade_required' }, { upgrade: 'websocket' });
+  if (!sameOrigin(request, on.config.runOrigin)) return json(403, { error: 'cross_origin' });
+  const token = offeredToken(request.headers.get('sec-websocket-protocol'));
+  if (token === null) return json(400, { error: 'bad_protocol' });
+  if (!(await withinLimit(request, on.config, target.side, now))) return json(429, { error: 'rate_limited' }, { 'retry-after': String(PENDANT_WINDOW_SECONDS) });
+  const refused = target.side === 'pc' ? await pcSession(request, on.config) : null;
+  return refused ?? forward(request, on.rooms, { ...target, token });
+}

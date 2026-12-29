@@ -24,6 +24,7 @@ import { authRoute } from './authRoutes.ts';
 import { identityOf, lookupSession, runSessionIdentity } from './authSession.ts';
 import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL } from './headers.ts';
 import { loadGithubReleases } from './githubReleaseRoute.ts';
+import { pendantRoute, type PendantNamespace } from './pendantRoute.ts';
 
 export const VERSION = '0.0.0';
 
@@ -45,6 +46,10 @@ export interface Env extends AuthEnv {
   readonly PAUSE_ACCOUNT_WRITES?: string;
   /** Read-only GitHub key for public repositories; CI uploads it with the deploy (githubReleases.ts says why). */
   readonly GITHUB_RELEASES_TOKEN?: string;
+  /** The phone pendant relay's switch: exactly `on`, and never in production (pendantRoute.ts). */
+  readonly PENDANT?: string;
+  /** The pendant rooms (pendantRoom.ts). Absent: every /pendant path is a 404. */
+  readonly PENDANT_ROOMS?: PendantNamespace;
 }
 
 /** The TinyG release list for this request, keyed with the Worker's GitHub key when it has one. */
@@ -189,6 +194,7 @@ export async function route(request: Request, env: Env, firmwareDeps?: FirmwareP
   if (pathname === '/firmware' || pathname === '/firmware/') return new Response(null, { status: 302, headers: { location: '/update/', 'cache-control': 'no-store' } });
   if (under(pathname, '/api')) return apiRoute(request, env, pathname, firmwareDeps);
   if (under(pathname, '/auth')) return authRoute(request, env, now());
+  if (under(pathname, '/pendant')) return pendantRoute(request, env, now());
   if (firmwareAssetPath(pathname) !== null) return firmware(request, env, pathname, { ...(firmwareDeps ?? liveFirmwareDeps(url.origin)), releases: releasesFor(env, firmwareDeps) });
   // Every other request (the Worker runs first for all of them: P1-00 on
   // staging, OD-29 in production). The asset layer answers; the caller
