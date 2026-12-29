@@ -63,7 +63,7 @@ function jobFacts(job: JobSnapshot, ui: JobUi, line: string | null, units: strin
     { class: 'job-facts' },
     line === null ? null : h('div', null, h('dt', null, 'Line'), h('dd', { 'data-job': 'line' }, line)),
     h('div', null, h('dt', null, 'Elapsed'), h('dd', { 'data-job': 'elapsed' }, ui.elapsedMs === null ? 'Not started' : duration(ui.elapsedMs / 1000))),
-    h('div', null, h('dt', null, 'Remaining'), h('dd', { 'data-job': 'remaining' }, jobActive(job) ? `about ${duration(job.remainingSeconds)} (estimate)` : 'Not running')),
+    h('div', null, h('dt', null, 'Remaining'), h('dd', { 'data-job': 'remaining' }, !jobActive(job) ? 'Not running' : job.executing === null || job.remainingSeconds === null ? 'Unknown' : `about ${duration(job.remainingSeconds)} (estimate)`)),
     h('div', null, h('dt', null, 'Feed, actual / programmed'), h('dd', { 'data-job': 'feed' }, feedText(ui.snapshot, units))),
   );
 }

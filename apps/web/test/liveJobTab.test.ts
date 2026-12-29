@@ -72,7 +72,8 @@ describe('Live job dock', () => {
     expect(html).toContain('1 of 2 lines answered');
     expect(html).toContain('Job running · elapsed 4 s');
     expect(html).toContain('data-starving="true"');
-    expect(html).toContain('at most 3 mm. Observational:');
+    expect(html).not.toContain('at most 3 mm');
+    expect(html).not.toContain('left (estimate)');
     expect(html.match(/data-event="info"/g)).toHaveLength(30);
     expect(html.indexOf('line 31<')).toBeLessThan(html.indexOf('line 30<'));
     expect(html).not.toContain('line 1<');

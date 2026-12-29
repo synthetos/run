@@ -245,6 +245,9 @@ describe('which line the board’s work position belongs to', () => {
   it('running, ended or stopped: the line the board reports; outside the job (a jog since), the last answered line', () => {
     expect(frameLine(job({ executing: { line: 9 }, ackedThrough: 10 }), hash)).toBe(9);
     expect(frameLine(job({ executing: { line: 11 }, ackedThrough: 11 }), hash)).toBe(11);
+    // Confirmed completion drops G92 even if the last motion report preceded M30.
+    expect(frameLine(job({ phase: 'done', executing: { line: 9 }, endedAt: 200, ackedThrough: 11 }), hash)).toBe(11);
+    expect(frameLine(job({ executing: null, endedAt: null, ackedThrough: 8 }), hash)).toBe(0);
     expect(frameLine(job({ executing: null, ackedThrough: 8 }), hash)).toBe(8);
     expect(frameLine(job({ executing: null, ackedThrough: null }), hash)).toBe(0);
   });

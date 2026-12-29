@@ -36,7 +36,11 @@ export function plannerRows({ qr, plannerBlocks, job }: PlannerInput): PlannerRo
   return {
     diagnosis: running ? feedDiagnosis(job.feedLimit) : null,
     buffer,
-    queued: active ? { seconds: job.queuedSeconds, mm: job.queuedBoundMm } : null,
+    queued: active ? queuedMotion(job) : null,
     lines: active ? { state: running ? 'running' : PHASE_TEXT[job.phase] ?? job.phase, sent: job.sent, acked: job.acked, total: job.total, executing: job.executing?.n ?? null } : null,
   };
+}
+
+function queuedMotion(job: JobSnapshot) {
+  return job.executing && job.queuedSeconds !== null ? { seconds: job.queuedSeconds, mm: job.queuedBoundMm } : null;
 }

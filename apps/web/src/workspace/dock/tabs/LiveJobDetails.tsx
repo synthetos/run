@@ -47,7 +47,7 @@ export function liveProgress({ live, job, message, ui }: LiveJobState): Componen
           'p',
           { class: 'fine', 'data-live': 'job-time' },
           `${PHASE_LABEL(job.phase)} · elapsed ${ui.elapsedMs === null ? 'unknown' : durationText(ui.elapsedMs / 1000)}`,
-          ui.active ? ` · about ${durationText(job.remainingSeconds)} left (estimate)` : null,
+          ui.active && job.executing && job.remainingSeconds !== null ? ` · about ${durationText(job.remainingSeconds)} left (estimate)` : null,
         ),
   );
 }
@@ -82,7 +82,7 @@ function feedDetails(feed: FeedReport | null, finished: boolean): ComponentChild
 }
 
 function queueText({ job, starve, diagnosis }: LiveJobState): ComponentChild {
-  return job === null ? null : h('p', { class: `fine${starve ? ' warn-text' : ''}`, 'data-live': 'queued' }, `Queued on the controller: about ${durationText(job.queuedSeconds)} of motion${job.queuedBoundMm === null ? '' : `, at most ${Math.round(job.queuedBoundMm)} mm`}${diagnosis !== null ? `. ${diagnosis}.` : starve ? '. Observational: the planner ran out of motion while cutting; the cause is not reported by this firmware.' : '.'}`);
+  return job === null || job.executing === null || job.queuedSeconds === null ? null : h('p', { class: `fine${starve ? ' warn-text' : ''}`, 'data-live': 'queued' }, `Queued on the controller: about ${durationText(job.queuedSeconds)} of motion${job.queuedBoundMm === null ? '' : `, at most ${Math.round(job.queuedBoundMm)} mm`}${diagnosis !== null ? `. ${diagnosis}.` : starve ? '. Observational: the planner ran out of motion while cutting; the cause is not reported by this firmware.' : '.'}`);
 }
 
 export function liveFeed(state: LiveJobState): ComponentChild {

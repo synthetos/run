@@ -17,8 +17,9 @@ export function jobProgress(job: JobSnapshot): JobProgress {
   const { stopped, at, refused } = jobLocation(job);
   if (refused) return { stopped, pct: null, line: null };
   if (stopped && at === null) return { stopped, pct: null, line: 'No line reported' };
-  const done = at === null ? job.acked : at.n;
-  const pct = job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
+  if (job.phase === 'done') return { stopped, pct: 100, line: at === null ? null : `file line ${at.line}` };
+  const done = at?.n;
+  const pct = done === undefined ? null : job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
   const starting = job.acked === 0 && ['checking', 'preparing', 'running'].includes(job.phase);
   const line = at === null ? (starting ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'stopped at ' : ''}file line ${at.line}`;
   return { stopped, pct, line };

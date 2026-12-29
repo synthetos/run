@@ -30,13 +30,14 @@ describe('JobStatus progress and board reports', () => {
   });
 
   it.each([
-    { total: 0, acked: 0, pct: 0, label: 'Starting' },
-    { total: 3, acked: 2, pct: 67, label: 'Waiting for the board’s report' },
-    { total: 3, acked: 4, pct: 100, label: 'Waiting for the board’s report' },
-  ])('without a reported line, uses $acked acknowledgements out of $total', ({ total, acked, pct, label }) => {
+    { total: 0, acked: 0, label: 'Starting' },
+    { total: 3, acked: 2, label: 'Waiting for the board’s report' },
+    { total: 3, acked: 4, label: 'Waiting for the board’s report' },
+  ])('without a reported line, ignores $acked acknowledgements out of $total', ({ total, acked, label }) => {
     const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 0, total, acked }) }));
     const html = renderToString(h(JobStatus, { model }));
-    expect(html).toContain(`aria-valuenow="${pct}"`);
+    expect(html).not.toContain('aria-valuenow');
+    expect(html).not.toContain('(estimate)');
     expect(html).toContain(`data-job="line">${label}</dd>`);
     expect(html).not.toContain('aria-valuetext');
   });

@@ -25,6 +25,8 @@ export interface FrameJob {
   readonly hash: string;
   readonly startedAt: number | null;
   readonly executing: { readonly line: number } | null;
+  readonly phase?: string;
+  readonly endedAt?: number | null;
   readonly ackedThrough: number | null;
 }
 
@@ -40,7 +42,9 @@ export const PLANNED_FRAME: LivePathFrame = Object.freeze({ toPath: Object.freez
 /** The file line whose offset the board's work position is in; 0 before the first line. */
 export function frameLine(job: FrameJob | null, fileHash: string | null): number {
   if (job === null || fileHash === null || job.hash !== fileHash || job.startedAt === null) return 0;
-  return job.executing?.line ?? job.ackedThrough ?? 0;
+  // Only a completed run confirms program end. Its M30 can follow the last motion report.
+  if (job.phase === 'done' && job.ackedThrough !== null) return job.ackedThrough;
+  return job.executing?.line ?? (job.endedAt === null ? 0 : job.ackedThrough ?? 0);
 }
 
 export function livePathFrame(frames: ProgramFrames | null, line: number): LivePathFrame {
