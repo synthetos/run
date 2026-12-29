@@ -20,6 +20,7 @@ import { boardLabel } from '../workspace/status.ts';
 import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
 import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, saveDraft, type MachineDraft } from './machineDraft.ts';
 import { firmwareGate, firmwareState } from './firmwareStep.ts';
+import { memberWithoutConnect } from './WizardConnect.tsx';
 import { closeSetup, finishStep, setupAway, skipStep } from './setupActions.ts';
 import { pendingStatus } from '../workspace/cloud/PendingProjects.tsx';
 import { Done, DONE_LEAD, DONE_TITLE } from './steps/Done.tsx';
@@ -74,7 +75,7 @@ function machineStep(ctx: WizardContext): StepView {
     owner: owner !== null && owner.id !== record?.machineId ? owner : null,
     onUseOwner: (m) => { machineDraft.value = draftFromMachine(m); selectedMachineStore.set(m.id); saveSetup({ machineId: m.id }); },
   });
-  return { title: MACHINE_TITLE, lead: MACHINE_LEAD, body, nextDisabled: !draftValid(draft), next: () => { const id = saveDraft(draft, record?.machineId ?? null, boardId); finishStep(2, { machineId: id }); } };
+  return { title: MACHINE_TITLE, lead: memberWithoutConnect() ? 'Tell Run what is on the bench.' : MACHINE_LEAD, body, nextDisabled: !draftValid(draft), next: () => { const id = saveDraft(draft, record?.machineId ?? null, boardId); finishStep(2, { machineId: id }); } };
 }
 
 function draftFor(machineId: string | null, machines: readonly MachineProfile[]): MachineDraft {

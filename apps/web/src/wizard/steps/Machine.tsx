@@ -6,7 +6,7 @@
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import type { MachineProfile } from '@synthetos/library';
-import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
+import { memberWithoutConnect, WizardConnect } from '../WizardConnect.tsx';
 import { CATALOGUE } from '../../workspace/machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../../workspace/model.ts';
 import { boardLabel } from '../../workspace/status.ts';
@@ -60,8 +60,8 @@ export function Machine(p: MachineProps): ComponentChild {
     h('div', { class: 'wizard-field-row' }, numberField('Bed width', 'width', p), numberField('Bed depth', 'depth', p), numberField('Bed thickness', 'thickness', p)),
     on && view !== null
       ? h('p', { class: 'wizard-line', 'data-wizard': 'board' }, `Connected · ${boardLabel(view)}`)
-      : h(ConnectNotice, { model: p.model }),
+      : h(WizardConnect, { model: p.model }),
     p.owner === null ? null : h('p', { class: 'wizard-line', role: 'status' }, 'This board is ', h('strong', null, p.owner.name), '. ', h('button', { type: 'button', class: 'small', 'data-action': 'wizard-use-machine', onClick: () => p.onUseOwner(p.owner as MachineProfile) }, 'Continue with it')),
-    h('p', { class: 'wizard-line' }, BOARD_NOTE, ' ', MORE_BOARDS),
+    memberWithoutConnect() ? null : h('p', { class: 'wizard-line' }, BOARD_NOTE, ' ', MORE_BOARDS),
   );
 }

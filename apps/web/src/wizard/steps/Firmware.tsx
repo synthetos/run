@@ -10,7 +10,7 @@ import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { fbText, offerText } from '../../firmware/updateOffer.ts';
 import type { WorkspaceModel } from '../../workspace/model.ts';
-import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
+import { WizardConnect } from '../WizardConnect.tsx';
 import { HELD_TEXT, type FirmwareState, type HeldReason } from '../firmwareStep.ts';
 import { leaveSetupForFirmware } from '../setupActions.ts';
 
@@ -89,7 +89,7 @@ function statusLine(s: Exclude<FirmwareState, Behind | { kind: 'disconnected' | 
 
 export function Firmware(p: FirmwareProps): ComponentChild {
   const s = p.state;
-  if (s.kind === 'disconnected') return h('div', null, h('p', { class: 'wizard-line' }, CONNECT_FOR_FIRMWARE), h(ConnectNotice, { model: p.model }));
+  if (s.kind === 'disconnected') return h(WizardConnect, { model: p.model, prompt: CONNECT_FOR_FIRMWARE });
   const board = p.board === null ? null : h('p', { class: 'wizard-line', 'data-wizard': 'board' }, `Connected · ${p.board}`);
   if (s.kind === 'updating') return h('div', null, board, line(UPDATING_TEXT, 'updating'), button(p.onUpdate, SHOW_UPDATE_LABEL));
   if (s.kind === 'needed' || s.kind === 'available') return h('div', null, board, offerBody(p, s));
