@@ -25,9 +25,15 @@ export interface CreateResult { readonly ok: boolean; readonly projectId: string
 /** The demo tool's library entry, added once when missing. */
 export function ensureDemoTool(): ToolEntry {
   const list = toolStore.value.value;
-  const found = list.find((e) => e.tool.id === DEMO_TOOL.id);
-  if (found !== undefined) return found;
-  const entry: ToolEntry = { number: freeToolNumber(list), store: null, tool: DEMO_TOOL };
+  const byId = new Map(list.map(entry => [entry.tool.id, entry]));
+  let id = DEMO_TOOL.id;
+  // An edited copy belongs to the member. Give the replacement a distinct, reusable id.
+  for (let copy = 2; byId.has(id); copy++) {
+    const existing = byId.get(id)!;
+    if (existing.tool.type === DEMO_TOOL.type && existing.tool.geometry.diameter === DEMO_TOOL.geometry.diameter) return existing;
+    id = `${DEMO_TOOL.id}.${copy}`;
+  }
+  const entry: ToolEntry = { number: freeToolNumber(list), store: null, tool: { ...DEMO_TOOL, id } };
   toolStore.set([...list, entry]);
   return entry;
 }
@@ -38,7 +44,7 @@ export async function createDemo(deps: CreateDeps = LIVE): Promise<CreateResult>
   const machine = selectedMachine.value;
   const project = await deps.projects(async (s) => {
     const p = await s.create(DEMO_NAME);
-    await s.add(p.id, [demoFile()]);
+    await s.add(p.id, [demoFile(tool.number)]);
     return s.setSetup(p.id, demoSetup(machine, tool, DEMO_STOCK));
   });
   const result = { projectId: project.id, name: project.name };

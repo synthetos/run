@@ -68,25 +68,25 @@ function engrave(out: string[]): void {
   start(44, 24); arc('G2', [60, 24], 8); line(60, 40); out.push(SAFE);
 }
 
-export function demoGcode(): string {
+export function demoGcode(number: number): string {
   const out: string[] = [
     `(${DEMO_FILE_NAME} - demo - 2 operations)`,
     '(Units mm. Work zero: stock front-left corner, top. Stock 180 x 120 x 6.35 MDF.)',
     'G21 G90 G17 G94',
-    '(01 Pocket - T1 6.35 mm end mill)',
-    'T1 M6',
+    `(01 Pocket - T${number} 6.35 mm end mill)`,
+    `T${number} M6`,
     'S16000 M3',
     SAFE,
   ];
   pocket(out);
-  out.push('(02 Engrave run - T1 6.35 mm end mill)');
+  out.push(`(02 Engrave run - T${number} 6.35 mm end mill)`);
   engrave(out);
   out.push('M5', 'G0 Z15', 'G0 X0 Y0', 'M30');
   return `${out.join('\n')}\n`;
 }
 
-export function demoFile(): File {
-  return new File([demoGcode()], DEMO_FILE_NAME, { type: 'text/plain' });
+export function demoFile(number: number): File {
+  return new File([demoGcode(number)], DEMO_FILE_NAME, { type: 'text/plain' });
 }
 
 /** The project's setup references: the machine when there is one, the stock with its snapshot, MDF, the tool. */

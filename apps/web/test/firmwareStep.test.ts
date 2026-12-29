@@ -25,6 +25,9 @@ function board(fb: number, over: Record<string, unknown> = {}, extra: { readonly
 }
 
 describe('firmwareState: the board against the release list, the offer only for "can it run now"', () => {
+  it('drops a lost board and its firmware offer even with a cached identity', () => {
+    expect(firmwareState(board(450.02, { overlays: ['LOST'] }))).toEqual({ kind: 'disconnected' });
+  });
   it('disconnected, needed, available, current', () => {
     expect(firmwareState(null)).toEqual({ kind: 'disconnected' });
     expect(firmwareState(view(null))).toEqual({ kind: 'disconnected' });

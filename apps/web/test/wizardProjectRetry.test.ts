@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { accountState, CHECKING } from '../src/live/account.ts';
 import { SetupWizard } from '../src/wizard/SetupWizard.tsx';
-import { createDemo, openExisting } from '../src/wizard/createDemo.ts';
-import { projectBusy, projectError } from '../src/wizard/steps/FirstProject.tsx';
+import { createDemo, createNamed, openExisting } from '../src/wizard/createDemo.ts';
+import { projectBusy, projectChoice, projectName, projectError } from '../src/wizard/steps/FirstProject.tsx';
 import { projectsState } from '../src/projects/store.ts';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
 import { connectSetup, saveSetup, setupView } from '../src/workspace/cloud/setupSync.ts';
@@ -22,6 +22,8 @@ afterEach(() => {
   accountState.value = CHECKING;
   projectsState.value = initial;
   projectError.value = null;
+  projectChoice.value = 'demo';
+  projectName.value = '';
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -38,6 +40,19 @@ const view = () => root(SetupWizard({ model: null, onView: vi.fn() }));
 function click(action: string) {
   (one(view(), byAttr('data-action', action)).props['onClick'] as () => void)();
 }
+
+it('reuses the named project when going back and accepting the same name', async () => {
+  const { p } = await zipFixture();
+  resume(p.id);
+  projectsState.value = { ...initial, list: [{ ...p, files: [] }], loaded: true };
+  saveSetup({ done: [6] });
+  projectChoice.value = 'new';
+  projectName.value = p.name;
+  click('wizard-next');
+  await vi.waitFor(() => expect(projectBusy.value).toBe(false));
+  expect(createNamed).not.toHaveBeenCalled();
+  expect(setupView.value.record).toMatchObject({ step: 7, projectId: p.id });
+});
 
 it('finishes setup when the Materials topic opens the library', () => {
   resume('project');

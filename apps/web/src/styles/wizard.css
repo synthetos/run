@@ -15,6 +15,8 @@
 .wizard-rail > svg { display: block; color: var(--ink); }
 .wizard-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .wizard-steps li { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); padding: 4px 0; }
+.wizard-steps li > button { display: flex; align-items: center; gap: inherit; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wizard-steps li > button:hover .wizard-step-label, .wizard-steps li > button:focus-visible .wizard-step-label { text-decoration: underline; }
 .wizard-step-label { font: inherit; text-transform: none; letter-spacing: normal; }
 .wizard-steps li[data-mark="current"] { color: var(--ink); font-weight: 600; }
 .wizard-step-mark { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--rule); display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 600; flex: none; color: var(--muted); }
@@ -88,8 +90,5 @@ table.wizard-facts tr + tr th, table.wizard-facts tr + tr td { border-top: 1px s
   .wizard-dot-name { display: block; }
   .wizard-content { padding: 20px 16px 0; }
 }
-/* Step 4: without switches the step shows the existing Set machine zero control (homing.ts HomeQuick, unchanged)
-   and hides its Home button: homing moves the machine and belongs on the Job page. */
-.wizard-homing .home-quick .motion-recovery > :nth-child(1) { display: none; }
 /* HomeQuick's side padding fits the Job page's inspector; in the step it lines up with the cards above it. */
 .wizard-homing .home-quick { padding: 4px 0 0; }

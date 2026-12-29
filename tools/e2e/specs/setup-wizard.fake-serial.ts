@@ -77,7 +77,8 @@ test('walks all seven steps with the fake board, saves the setup record as it go
   const homeQuick = wizard(page).locator('[data-region="home-quick"]');
   await expect(homeQuick).toBeVisible();
   await expect(homeQuick.getByRole('button', { name: /Set machine zero/ })).toBeVisible();
-  await expect(homeQuick.getByRole('button', { name: /^Home all/ })).toBeHidden();
+  await expect(homeQuick.locator('[data-action=homing-setup]')).toHaveCount(0);
+  await expect(homeQuick.getByRole('button', { name: /^Home all/, includeHidden: true })).toHaveCount(0);
   // And what is wired to the coolant output (owner 152): saved on the machine from step 2.
   await page.locator('input[name="wizard-coolant"][value="flood"]').check();
   await expect.poll(() => (account.ofKind('machine')[0]?.content as { coolant?: string }).coolant, { timeout: 10_000 }).toBe('flood');

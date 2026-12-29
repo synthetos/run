@@ -54,6 +54,14 @@ describe('WizardFrame', () => {
 });
 
 describe('WizardRail', () => {
+  it('offers buttons for completed and skipped earlier steps only', () => {
+    const visit = vi.fn();
+    const el = root(h('div', null, h(WizardRail, { marks: ['done', 'later', 'current', 'later', 'later', 'later', 'later'], current: 3, onVisit: visit })));
+    const buttons = all(el, e => e.tag === 'button');
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) (b.props['onClick'] as () => void)();
+    expect(visit.mock.calls).toEqual([[1], [2]]);
+  });
   it('shows the wordmark at 26 px, seven numbered steps with their marks, and the current step name for the dots strip', () => {
     const el = root(h('div', null, h(WizardRail, { marks, current: 2 })));
     const mark = one(el, byAttr('role', 'img'));
