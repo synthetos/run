@@ -4,7 +4,7 @@
  *
  * Dark by default. Every `/api/pendant` path is a 404 unless all of these hold:
  * - the `PENDANT` variable is exactly `on`;
- * - `RUN_ENV` is `staging` or `development`, never `production` (whatever its variables say);
+ * - `RUN_ENV` is exactly `staging`: never `production` or `development`, whatever their variables say;
  * - the `PENDANT_ROOMS` Durable Object binding exists;
  * - sign-in is configured for this host (authConfig.ts): it gives the origin, the rate key and the session check.
  *
@@ -15,21 +15,33 @@
  *  4. a WebSocket upgrade (426 upgrade_required);
  *  5. this host's exact Origin and, when sent, a same-origin Sec-Fetch-Site (403 cross_origin);
  *  6. the `run-pendant.v1, <token>` subprotocol offer (400 bad_protocol);
- *  7. a per-address rate limit (429 rate_limited): a keyed hash of the IPv4 address or IPv6 /64 (rateAddress.ts),
+ *  7. the room id bound to the join hash H (pendantProtocol.ts roomFor): the PC offers H, the phone's join value is
+ *     hashed here to H; a room id that is not H's is refused, the PC with 403 room_mismatch, the phone with the bare
+ *     403 every phone refusal gets, so a phone learns nothing about the room;
+ *  8. a per-address rate limit (429 rate_limited): a keyed hash of the IPv4 address or IPv6 /64 (rateAddress.ts),
  *     never the address; past the limit the bucket is only read, and expired buckets are pruned here (bounded);
- *  8. for the PC side, a signed-in run session (401 not_signed_in) with run.connect (403 connect_not_allowed).
- * Why this order: 1-6 read only the request, cheapest first, so a dark Worker answers a bare 404 and a malformed or
- * cross-site request writes nothing and calls nothing. Origin comes before the subprotocol so a cross-site page learns
- * nothing about token parsing. The rate limit is the first write (a counter row) and comes before the session check,
- * so the call to accounts is itself rate-limited. The phone side needs no account: its join value is its only
- * credential, and the room checks it.
+ *  9. for the PC side, a signed-in run session (401 not_signed_in) with run.connect (403 connect_not_allowed), then
+ *     a per-account limit on PC openings (429), keyed by a keyed hash of the account id.
+ * Why this order: 1-7 read only the request, cheapest first, so a dark Worker answers a bare 404 and a malformed,
+ * cross-site or unbound request writes nothing and calls nothing. Origin comes before the subprotocol so a cross-site
+ * page learns nothing about token parsing. The rate limit is the first write (a counter row) and comes before the
+ * session check, so the call to accounts is itself rate-limited. The phone side needs no account: its join value is
+ * its only credential. The room is sent only H, never the join value, and compares it with the PC's H.
+ *
+ * Known limits, for the PC-page slice (red-team review of 1a):
+ * - F7, a shared address: openings are counted per address before any other check, so people behind one NAT (or
+ *   one IPv6 /64) share PENDANT_OPEN_LIMIT, and one of them can use it up for the others for a window. The
+ *   trade-off fix, if it matters on staging, is a bucket per (address, room) next to a looser per-address one.
+ * - F8, a session that ends while paired: the PC's session is checked once, at opening. A signed-out or revoked
+ *   account keeps its room until PAIRED_LIFETIME_MS. The PC page must re-check its session on a timer and end the
+ *   room (close its socket) when the session lapses; the relay cannot see the session after the upgrade.
  *
  * Headers are compared exactly as browsers send them: header names are case-insensitive (Headers), the Upgrade value
  * is compared lower-cased, Origin, Sec-Fetch-Site and the subprotocol byte for byte. A repeated header arrives joined
  * with ", " and so fails its check. Origin is a browser policy, not authentication: a non-browser client can send
  * the right one, and still needs a run.connect session for the PC side or the join value for the phone side.
  *
- * The room gets a fresh request with the side and the token only. The relay never drives a machine: it carries
+ * The room gets a fresh request with the side and H only. The relay never drives a machine: it carries
  * frames between a phone and a PC tab's main thread and decides nothing about them (SAFETY.md §4.10 rule 1, "The
  * cloud never drives"). That rule's text predates the pendant; its amendment goes to the owner before any page opens
  * this socket.
@@ -55,7 +67,7 @@ function notFound(): Response {
 
 /** The sign-in configuration when the pendant is on for this request, else null. */
 function pendantConfig(env: Env, url: URL): { config: AuthConfig; rooms: PendantNamespace } | null {
-  if (env.PENDANT !== 'on' || (env.RUN_ENV !== 'staging' && env.RUN_ENV !== 'development')) return null;
+  if (env.PENDANT !== 'on' || env.RUN_ENV !== 'staging') return null;
   const rooms = env.PENDANT_ROOMS;
   const config = authConfig(env, url);
   return rooms === undefined || config === null ? null : { config, rooms };

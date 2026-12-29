@@ -27,6 +27,9 @@ describe('the switch: everything under /api/pendant is a 404 unless the pendant 
     ['the switch unset', { PENDANT: undefined }],
     ['the switch not exactly "on"', { PENDANT: 'true' }],
     ['production, even with the switch on', { RUN_ENV: 'production' }],
+    // Staging only (red-team F10). Sign-in is off outside staging and production too, so this also held before.
+    ['development, even with the switch on', { RUN_ENV: 'development' }],
+    ['no RUN_ENV, even with the switch on', { RUN_ENV: undefined }],
     ['no rooms binding', { PENDANT_ROOMS: undefined }],
     ['sign-in not configured (no rate key, no session check)', { RUN_RATE_KEY: undefined }],
   ])('%s', async (_name, overrides) => {

@@ -21,10 +21,13 @@
  *   GB-s, 128 MB per object, and a busy room never hibernates): 720 rooms × 5 billed requests a second × 43,200 s
  *   = 156 M requests, about $23; 720 × 0.128 GB × 43,200 s = 4.0 M GB-s, about $50; about $73 per account per
  *   12 h. One address with three or more accounts: about three times that. A phone opening without the join value
- *   is refused by the Worker and never reaches a room (pendantRoute.ts). The accounts are owner-granted; the
+ *   that belongs to the room is refused by the Worker and never reaches a room (pendantRoute.ts), and an ended
+ *   room's id never opens again (its tombstone). The accounts are owner-granted; the
  *   numbers are a ceiling, not a budget, and a spending alert on the account is the backstop.
  * - When the counter store fails (countLogin throws), the route throws before forwarding; the Worker entry answers
  *   500 `internal_error` with no detail (index.ts). Nothing reaches a room.
+ * - Not bounded here, and left to the PC-page slice: a shared address's count (F7) and a session that ends while
+ *   paired (F8). pendantRoute.ts says what that slice must do.
  */
 
 /**
