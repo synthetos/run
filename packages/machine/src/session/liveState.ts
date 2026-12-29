@@ -79,6 +79,9 @@ export interface Identity {
 
 export interface ConnectionNotices {
   readonly previousLiveSession?: true;
+  /** Independent of the interrupted search record, e.g. after a reset. */
+  readonly positionCheckRequired?: true;
+  readonly recoveredSearch?: { readonly at: number };
   /** The last connect attempt failed before the port opened. */
   readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
 }

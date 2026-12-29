@@ -89,7 +89,7 @@ function recordHomeFailure(t: MotionTx, at: number): boolean {
 export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, at: number): void {
   const s = t.s;
   if (then === 'homed' && recordHomeFailure(t, at)) return;
-  const homed = verifiedHome(t, then);
+  const homed = verifiedHome(t, then, at);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
   // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
@@ -101,17 +101,18 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
 
 // A read of the stranded coordinate, even a complete one, cannot re-establish
 // position. Require a new home or G28.3 and the affected hom bits read back.
-function verifiedHome(t: MotionTx, then: FollowUp): boolean {
+function verifiedHome(t: MotionTx, then: FollowUp, at: number): boolean {
   const { interruptedHome, ...live } = t.s.live;
   const bits = homReads(t.s);
   // 450.07 can confirm a manual origin per axis with global home still zero.
   // Do not synthesize a switch homing or change the board’s global bit.
-  if (!interruptedHome) return live.home === 1 || (then === 'positionSet' &&
-    t.s.notices.change?.kind === 'done' && ['x', 'y', 'z'].every(axis => bits[axis] === 1));
   if (then === 'positionSet' && t.s.notices.change?.kind !== 'done') return false;
-  if (!interruptedHome.every(a => bits[a] === 1)) return false;
-  t.set({ live });
-  return true;
+  if (interruptedHome) {
+    if (!interruptedHome.every(a => bits[a] === 1)) return false;
+    t.set({ live, notices: { ...t.s.notices, recoveredSearch: { at } } });
+    if (!t.s.notices.positionCheckRequired) return true;
+  }
+  return then === 'positionSet' ? ['x', 'y', 'z'].every(axis => bits[axis] === 1) : live.home === 1;
 }
 
 /** A pushed status report during homing: a resting or alarmed state asks for confirming polls (pushed stat is never proof). */

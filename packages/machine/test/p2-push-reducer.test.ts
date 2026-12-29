@@ -477,3 +477,23 @@ it('distinguishes a prior live session from a failed search during this connecti
   expect(idle({}, { unknown: true }).state.notices.previousLiveSession).toBe(true);
   expect(interruptedSearch().state.notices.previousLiveSession).toBeUndefined();
 });
+
+it.each(['home', 'setMachinePosition'] as const)('a Z-only %s resolves the search record but not a second cause of UNKNOWN', intent => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.state = { ...d.state, unknownOnNextConnect: true };
+  d.open(null, new Map([['EN-1', ['z']]]));
+  d.answer(BASE);
+  req(d, { intent: 'read', tokens: ['z'] });
+  d.answer({ ...BASE, z: '{"r":{"z":{"am":1,"sn":0,"sx":1,"sv":500,"tn":0,"tm":100,"lb":2}},"f":[3,0,10]}' });
+  expect(d.state.live.interruptedHome).toEqual(['z']);
+  expect(req(d, { intent, axes: ['z'] })).toEqual({ allowed: true });
+  const feedback = { ...BASE, stat: num('stat', 3), hold: num('hold', 0), vel: num('vel', 0), qr: num('qr', 32),
+    home: num('home', 0), hom: '{"r":{"hom":{"x":0,"y":0,"z":1}},"f":[3,0,10]}' };
+  d.answer(feedback);
+  if (d.state.motion) { d.fire('motion'); d.answer(feedback); }
+  expect(d.state.live.interruptedHome).toBeUndefined();
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.notices.previousLiveSession).toBe(true);
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);
+  expect(d.state.notices.previousLiveSession).toBeUndefined();
+});
