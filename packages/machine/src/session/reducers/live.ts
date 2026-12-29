@@ -11,10 +11,10 @@ import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
 function positionSample(live: LiveState, fields: JsonObject): LiveState {
-  // A filtered update for one axis cannot renew the other two for motion.
+  // Only a single report can establish a work/machine coordinate pair.
   const pairedAxes = (['x', 'y', 'z'] as const).filter(a => Number.isFinite(fields['pos' + a]) && Number.isFinite(fields['mpo' + a]));
   if (pairedAxes.length) live = { ...live, pairedAxes };
-  if (['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k])) && live.lastRxAt !== undefined) {
+  if (live.awaitingAxes === undefined && ['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k])) && live.lastRxAt !== undefined) {
     live = { ...live, xyzAt: live.lastRxAt };
   }
   return live;
@@ -53,10 +53,31 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
   return live;
 }
 
+// Only pushed reports carry filtered position evidence. A heartbeat or a scalar
+// poll can establish liveness, but neither confirms a moved axis.
+function filteredPosition(t: Tx, sr: JsonObject, at: number): void {
+  const { awaitingAxes, ...live } = t.s.live;
+  if (awaitingAxes === undefined) return;
+  const rest = live.vel === 0 && ['idle', 'end', 'programStop', 'held'].includes(live.machineClass ?? '');
+  const final = Number.isFinite(sr['stat']) || sr['vel'] === 0;
+  if (awaitingAxes === 'job') {
+    // A completed stream reports the final state even when Z never changed.
+    if (!rest || !final) return;
+  } else {
+    const missing = awaitingAxes.filter(a => !Number.isFinite(sr['mpo' + a]));
+    if (missing.length || !rest || (!final && awaitingAxes.length === missing.length)) {
+      t.set({ live: { ...live, awaitingAxes: missing } });
+      return;
+    }
+  }
+  t.set({ live: { ...live, xyzAt: at } });
+}
+
 export function onStatusReport(t: Tx, message: { report: StatusReport; at: number; }, deps: ReducerDeps): void {
   const { report, at } = message;
   const { mergeLive, features, MOTION_CLASSES } = deps;
   mergeLive(t, report.sr);
+  filteredPosition(t, report.sr, at);
   // Homing (amendment 2026-11-02): a pushed report says when the cycle may have ended; polled reads confirm it.
   features.onMotionReport?.(t, report.sr, at);
   if (t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING') return;
@@ -80,6 +101,10 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
   if ((token === 'mpo' || token === 'pos') && isObject(value)) {
     const fields: Record<string, JsonValue> = {};
     for (const [axis, v] of Object.entries(value)) fields[`${token}${axis}`] = v;
+    if (token === 'mpo' && ['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k]))) {
+      const { awaitingAxes: _pending, ...live } = t.s.live;
+      t.set({ live });
+    }
     mergeLive(t, fields);
   }
 }

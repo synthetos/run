@@ -21,9 +21,13 @@ function issued(effect: SessionEffect): boolean {
 /** A reply can arrive between enqueue and dispatch. Invalidate at both boundaries,
  * including every streamed job line, without treating reads and output controls as moves. */
 export function invalidatesPosition(before: SessionState, after: SessionState, effects: readonly SessionEffect[], reset: boolean): boolean {
-  if (reset || before.epoch !== after.epoch || after.base === 'ALARM') return true;
-  if (after.overlays.some(o => o === 'STALE' || o === 'LOST' || o === 'FAULT')) return true;
+  if (interrupted(before, after, reset)) return true;
   return effects.some(issued) || (before.queue !== after.queue && after.queue.some(queued));
+}
+
+function interrupted(before: SessionState, after: SessionState, reset: boolean): boolean {
+  if (reset || before.epoch !== after.epoch || after.base === 'ALARM') return true;
+  return after.overlays.some(o => o === 'STALE' || o === 'LOST' || o === 'FAULT');
 }
 
 // A typed move's initial check may time out or be declined without sending any motion.
@@ -37,8 +41,18 @@ export function withPositionValidity(before: SessionState, event: SessionEvent, 
   const { state, effects } = result;
   const reset = event.type === 'inbound' && event.epoch === state.epoch && event.event.kind === 'Banner';
   if (!startsMotion(before, state) && !invalidatesPosition(before, state, effects, reset)) return result;
-  // Streaming retires planning evidence, not the displayed position or its timestamp.
-  const { xyzAt: _old, pairedAxes: _pair, ...live } = state.live;
-  if (state.base !== 'RUNNING' && !effects.some(e => e.kind === 'writeLine' && e.intent === 'jobLine')) delete live.posAt;
+  const { xyzAt: _old, awaitingAxes: _pending, pairedAxes: _pair, ...sample } = state.live;
+  const streaming = state.base === 'RUNNING' || effects.some(e => e.kind === 'writeLine' && e.intent === 'jobLine');
+  if (!streaming) delete sample.posAt;
+  const awaiting = interrupted(before, state, reset) ? undefined : pendingAxes(state, streaming);
+  const live = awaiting === undefined ? sample : { ...sample, awaitingAxes: awaiting };
   return { state: Object.freeze({ ...state, live: Object.freeze(live) }), effects };
+}
+
+// A complete baseline survives a filtered move, never a broken observation stream.
+function pendingAxes(state: SessionState, streaming: boolean) {
+  if (state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return undefined;
+  const jog = state.motion?.jog;
+  if (jog) return (['x', 'y', 'z'] as const).filter(axis => jog.axes[axis] !== undefined);
+  return streaming ? 'job' as const : undefined;
 }

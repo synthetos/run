@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { connected } from './motionHarness.ts';
+import { answers, connected } from './motionHarness.ts';
 import { ready } from './probeDriver.ts';
 import { START } from './probeHarness.ts';
 
@@ -40,4 +40,37 @@ it('keeps the stationary XYZ through idle heartbeats, retires it when motion sta
   d.line('{"hb":{"stat":1,"hold":0}}');
   expect(d.state.live.xyzAt).toBeUndefined();
   expect(d.state.live.posAt).toBeUndefined();
+});
+
+it('a filtered final X report completes a step without resending Y and Z or asking for mpo', () => {
+  const d = connected();
+  d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 });
+  d.answer(answers());
+  expect(d.state.motion).toBeNull();
+  d.line('{"sr":{"mpox":3.5,"posx":2.5}}');
+  expect(d.state.live.mpo).toMatchObject({ x: 3.5, y: 0, z: 0 });
+  expect(d.state.live.xyzAt).toBeDefined();
+});
+
+it('a filtered XY report after a Z jog cannot confirm pre-motion Z', () => {
+  const d = connected();
+  d.intent({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 100 });
+  d.answer(answers());
+  d.line('{"sr":{"stat":1,"vel":0,"mpox":1,"mpoy":2}}');
+  expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
+  d.line('{"sr":{"mpoz":1}}');
+  expect(d.state.live.xyzAt).toBeDefined();
+});
+
+it('keeps axes reported separately through the final stationary report, never using an intermediate position', () => {
+  const d = connected();
+  d.intent({ intent: 'jog', axes: { x: 1, y: 1 }, distanceMm: 1, feed: 100 });
+  d.answer(answers());
+  d.line('{"sr":{"stat":10,"vel":60,"mpox":3}}');
+  d.line('{"sr":{"mpoy":4}}');
+  expect(d.state.live.xyzAt).toBeUndefined();
+  d.line('{"hb":{"stat":1}}');
+  expect(d.state.live.xyzAt).toBeUndefined();
+  d.line('{"sr":{"stat":1,"vel":0}}');
+  expect(d.state.live.xyzAt).toBeDefined();
 });

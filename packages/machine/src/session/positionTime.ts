@@ -8,9 +8,13 @@ export function positionTime(s: PositionState, sample: number | undefined): numb
   if (sample === undefined || s.motion || s.overlays.some(o => o !== 'READ_ONLY')) return sample;
   const paused = s.base === 'HELD' || s.base === 'PROGRAM_PAUSED';
   if (!paused && !['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'].includes(s.base)) return sample;
-  const { machineClass, vel, hold, lastRxAt } = s.live;
+  if (!stationary(s, paused)) return sample;
+  return Math.max(sample, s.live.lastRxAt ?? sample);
+}
+
+function stationary(s: PositionState, paused: boolean): boolean {
+  const { machineClass, vel, hold } = s.live;
   const ended = s.classification?.dialectId === 'tinyg-en' && machineClass === 'programStop' && hold === 0;
   const stopped = paused && (machineClass === 'held' || machineClass === 'programStop');
-  if (vel !== 0 || !(stopped || ended || machineClass === 'idle' || machineClass === 'end')) return sample;
-  return Math.max(sample, lastRxAt ?? sample);
+  return vel === 0 && (stopped || ended || machineClass === 'idle' || machineClass === 'end');
 }

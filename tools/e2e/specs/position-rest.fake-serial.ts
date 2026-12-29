@@ -40,3 +40,39 @@ test('the live marker survives every animation frame while lines stream', async 
   await expect(page.locator('[data-preview=marker]')).toHaveClass(/lag-red/, { timeout: 900 });
   expect(frames).toMatchObject({ missing: 0 });
 });
+
+for (const scenario of ['X step', 'XY job', 'tool change']) {
+  test('a real minute of idle heartbeats after ' + scenario, async ({ page }) => {
+    test.setTimeout(120_000);
+    const worker = await connect(page);
+    const step = page.getByRole('button', { name: 'X+', exact: true }).first();
+    const jog = async () => {
+      const x = async () => ((await session(worker)).live as { mpo: { x: number } }).mpo.x;
+      const before = await x();
+      await step.press('ArrowRight');
+      await expect.poll(x).not.toBe(before);
+      await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+    };
+    if (scenario === 'X step') {
+      await jog();
+    } else {
+      await open(page, zigzag(6, [], scenario === 'tool change' ? ['T1 M6'] : []));
+      await start(page);
+      await expect.poll(() => phase(worker), { timeout: 25_000 }).toBe(scenario === 'tool change' ? 'toolChange' : 'done');
+    }
+    // Wait on the worker and board too. Advancing page.clock alone cannot exercise this.
+    await page.waitForTimeout(60_000);
+    await expect(page.locator('[data-position=freshness]')).toHaveClass(/lag-fresh/);
+    await expect(page.locator('[data-region=dro] [data-lag]')).toHaveAttribute('data-lag', 'fresh');
+    await expect(page.locator('[data-insight=block]')).toContainText('Live ·');
+    if (scenario === 'tool change') return;
+    await expect(step).toBeEnabled();
+    await jog();
+    const go = page.getByRole('button', { name: 'Go to X zero', exact: true }).first();
+    await go.press('Enter');
+    await expect(page.locator('[data-safety=C25]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('[data-action=probe-open]').press('Enter');
+    await expect(page.locator('[data-action=probe-spindle]')).toBeVisible();
+  });
+}

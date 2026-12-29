@@ -1,0 +1,59 @@
+import type { MachineClass } from '@synthetos/protocol';
+
+/** Live values from status reports and reads (the DRO and state band source). */
+export interface LiveState {
+  readonly mpoAt?: number;
+  readonly posAt?: number;
+  readonly xyzAt?: number;
+  readonly pairedAxes?: readonly ('x' | 'y' | 'z')[];
+  /** Filtered reports can omit stationary axes. Only retained within a continuous link. */
+  readonly awaitingAxes?: readonly ('x' | 'y' | 'z')[] | 'job';
+  readonly stat?: number;
+  readonly machineClass?: MachineClass;
+  readonly hold?: number;
+  readonly vel?: number;
+  readonly qr?: number;
+  /** Flow control mode, read once in READING (0 off, 1 XON/XOFF, 2 RTS/CTS). */
+  readonly ex?: number;
+  readonly line?: number;
+  /** Commanded feed rate (`feed` in a status report), in the board's units per minute, as reported. */
+  readonly feed?: number;
+  /** The active tool number (`tool` in a status report), as reported; never inferred from G-code. */
+  readonly tool?: number;
+  /**
+   * Spindle and coolant readouts (edge-next `spe`, `spc`, `spd`, `sps`, `cof`, `com`), as reported, when the
+   * board's status list carries them. DISPLAY ONLY: they report the outputs as last driven, each field is
+   * sampled on its own, and an M5/M9/M30 queued behind a move reads "on" until it runs. Nothing that decides
+   * a write, a stop or an overlay may read them (SAFETY §4.4).
+   */
+  /** Spindle enabled: 1 on, 0 off. */
+  readonly spe?: number;
+  /** Spindle control: 0 off, 1 CW, 2 CCW. */
+  readonly spc?: number;
+  /** Direction last driven: 0 CW, 1 CCW (kept while off). */
+  readonly spd?: number;
+  /** Speed in use after the clamp: commanded, never measured (TinyG has no speed sensor). */
+  readonly sps?: number;
+  /** Flood coolant output: 1 on, 0 off. */
+  readonly cof?: number;
+  /** Mist coolant output: 1 on, 0 off. */
+  readonly com?: number;
+  /**
+   * The keys of the full status report the board sent in answer to `{sr:null}`: the fields its status list
+   * carries. Undefined until that answer arrives. Updated by the read-back after the session set the list.
+   */
+  readonly srList?: readonly string[];
+  /** Overall homing state (`home`, read at connect and after homing): 1 homed. Shown, and decides W34. */
+  readonly home?: number;
+  /** Active coordinate system (`coor`): 1 = G54 .. 6 = G59, 0 = G53. */
+  readonly coor?: number;
+  /** Distance mode (`dist`): 0 absolute (G90), 1 incremental (G91). */
+  readonly dist?: number;
+  /** Work position (`posx`..`posc`) and machine position (`mpox`..`mpoc`), as reported. */
+  readonly pos: Readonly<Partial<Record<Axis, number>>>;
+  readonly mpo: Readonly<Partial<Record<Axis, number>>>;
+  readonly unit?: number;
+  readonly lastRxAt?: number;
+}
+
+export type Axis = 'x' | 'y' | 'z' | 'a' | 'b' | 'c';
