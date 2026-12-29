@@ -9,7 +9,7 @@ import { Dismissable } from '../workspace/notes/Dismissable.tsx';
 import { reportProjectError, withProjects as act } from './browserStore.ts';
 import { Description } from './description.tsx';
 import { DescriptionError } from './descriptionError.ts';
-import { type Project, type ProjectSetup } from './store.ts';
+import { type Project, type ProjectSetup, type RecordRef } from './store.ts';
 
 export function DescriptionSection({ project }: { readonly project: Project }): ComponentChild {
   const [editing, setEditing] = useState(false);
@@ -137,31 +137,37 @@ export function stockText(): string {
   return `${shape} × ${s.thickness} mm`;
 }
 
+function recordedChoice(label: string, saved: RecordRef | null, choices: readonly RecordRef[], choose: (item: RecordRef | null) => void): ComponentChild {
+  const missing = saved && !choices.some(c => c.id === saved.id && (saved.version === undefined || saved.version === c.version));
+  const select = h('select', {
+    value: missing ? ':recorded' : saved?.id ?? '', 'aria-label': label,
+    onChange: (e: Event) => {
+      const id = (e.currentTarget as HTMLSelectElement).value;
+      if (id !== ':recorded') choose(choices.find(c => c.id === id) ?? null);
+    },
+  },
+  h('option', { value: '' }, !saved && !choices.length && label === 'Machine' ? 'Add a machine in Library → Machines' : 'Not recorded'),
+  missing ? h('option', { value: ':recorded' }, saved.name) : null,
+  choices.map(c => h('option', { key: c.id, value: c.id }, c.name)));
+  return missing ? h('div', null, select, h('div', { class: 'ref-version' }, saved.name + ' (recorded version unavailable)')) : select;
+}
+
 export function SetupSection({ project }: { readonly project: Project }): ComponentChild {
   const setup = project.setup;
   const save = (next: ProjectSetup): void => void act((s) => s.setSetup(project.id, next, project)).catch(reportProjectError);
   const machines = machineStore.value.value;
   const materials = allMaterials.value;
   const tools = toolStore.value.value;
-  const chosenTools = new Set(setup.tools.map((t) => t.id));
+  const recorded = new Map(setup.tools.map(t => [t.id, t]));
+  const available = tools.map(t => ({ id: t.tool.id, name: toolDisplayName(t.tool), version: t.tool.version, number: t.number }));
+  const missing = setup.tools.filter(t => !available.some(a => a.id === t.id &&
+    (t.version === undefined || a.version === t.version) && (t.number === undefined || a.number === t.number)));
   return h(
     'div',
     { class: 'setup-refs', 'data-project': 'setup' },
     h('span', null, 'Machine'),
-    h(
-      'select',
-      {
-        value: setup.machine?.id ?? '',
-        'aria-label': 'Machine',
-        onChange: (e: Event) => {
-          const id = (e.currentTarget as HTMLSelectElement).value;
-          const m = machines.find((x) => x.id === id);
-          save({ ...setup, machine: m === undefined ? null : { id: m.id, name: m.name, version: machineRevision(m) } });
-        },
-      },
-      h('option', { value: '' }, machines.length === 0 ? 'Add a machine in Library → Machines' : 'Not recorded'),
-      machines.map((m) => h('option', { key: m.id, value: m.id }, m.name)),
-    ),
+    recordedChoice('Machine', setup.machine, machines.map(m => ({ id: m.id, name: m.name, version: machineRevision(m) })),
+      machine => save({ ...setup, machine })),
     h('span', null, 'Stock'),
     h(
       'div',
@@ -170,42 +176,21 @@ export function SetupSection({ project }: { readonly project: Project }): Compon
       h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-use-stock', onClick: () => save({ ...setup, stock: { id: 'setup.stock', name: stockText() }, ...(activeJob.value === null ? {} : { stockSnapshot: structuredClone(activeJob.value.setup.stock) }) }) }, setup.stock === null ? 'Use the stock from Setup' : 'Update from Setup'),
     ),
     h('span', null, 'Material'),
-    h(
-      'select',
-      {
-        value: setup.material?.id ?? '',
-        'aria-label': 'Material',
-        onChange: (e: Event) => {
-          const id = (e.currentTarget as HTMLSelectElement).value;
-          const m = materials.find((x) => x.material.id === id);
-          save({ ...setup, material: m === undefined ? null : { id: m.material.id, version: m.material.version, name: m.material.name } });
-        },
-      },
-      h('option', { value: '' }, 'Not recorded'),
-      materials.map((m) => h('option', { key: m.material.id, value: m.material.id }, m.material.name)),
-    ),
+    recordedChoice('Material', setup.material, materials.map(({ material: m }) => ({ id: m.id, name: m.name, version: m.version })),
+      material => save({ ...setup, material })),
     h('span', null, 'Tools'),
     h(
       'div',
       { class: 'tool-picks', role: 'group', 'aria-label': 'Tools used' },
-      tools.map((t) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            key: t.tool.id,
-            class: 'tool-chip',
-            'aria-pressed': chosenTools.has(t.tool.id) ? 'true' : 'false',
-            title: toolDisplayName(t.tool),
-            onClick: () =>
-              save({
-                ...setup,
-                tools: chosenTools.has(t.tool.id) ? setup.tools.filter((x) => x.id !== t.tool.id) : [...setup.tools, { id: t.tool.id, version: t.tool.version, name: toolDisplayName(t.tool), number: t.number }],
-              }),
-          },
-          `T${t.number} ${toolDisplayName(t.tool)}`,
-        ),
-      ),
+      [...missing, ...available.filter(a => !missing.some(t => t.id === a.id))].map(t => {
+        const picked = recorded.has(t.id);
+        const label = (t.number === undefined ? '' : 'T' + t.number + ' ') + t.name +
+          (missing.includes(t) ? ' (recorded version unavailable)' : '');
+        return h('button', {
+          type: 'button', key: t.id, class: 'tool-chip', 'aria-pressed': picked ? 'true' : 'false', title: label,
+          onClick: () => save({ ...setup, tools: picked ? setup.tools.filter(x => x.id !== t.id) : [...setup.tools, t] }),
+        }, label);
+      }),
     ),
   );
 }
