@@ -36,10 +36,10 @@ it('keeps the stationary XYZ through idle heartbeats, retires it when motion sta
   d.line('{"sr":{"mpox":0}}');
   expect(d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 }).allowed).toBe(true);
   expect(d.state.live.xyzAt).toBeUndefined();
-  expect(d.state.live.posAt).toBeUndefined();
+  expect(d.state.live.posAt).toBe(0);
   d.line('{"hb":{"stat":1,"hold":0}}');
   expect(d.state.live.xyzAt).toBeUndefined();
-  expect(d.state.live.posAt).toBeUndefined();
+  expect(d.state.live.posAt).toBe(0);
 });
 
 it('a filtered final X report completes a step without resending Y and Z or asking for mpo', () => {
@@ -73,4 +73,12 @@ it('keeps axes reported separately through the final stationary report, never us
   expect(d.state.live.xyzAt).toBeUndefined();
   d.line('{"sr":{"stat":1,"vel":0}}');
   expect(d.state.live.xyzAt).toBeDefined();
+});
+
+it('keeps the last paired work and machine sample for display when a jog begins', () => {
+  const d = connected();
+  d.line('{"sr":{"mpox":4,"mpoy":2,"mpoz":1,"posx":1,"posy":2,"posz":1}}');
+  d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 });
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.state.live.pairedAxes).toEqual(['x', 'y', 'z']);
 });

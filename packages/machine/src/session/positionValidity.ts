@@ -41,9 +41,8 @@ export function withPositionValidity(before: SessionState, event: SessionEvent, 
   const { state, effects } = result;
   const reset = event.type === 'inbound' && event.epoch === state.epoch && event.event.kind === 'Banner';
   if (!startsMotion(before, state) && !invalidatesPosition(before, state, effects, reset)) return result;
-  const { xyzAt: _old, awaitingAxes: _pending, pairedAxes: _pair, ...sample } = state.live;
+  const { xyzAt: _old, awaitingAxes: _pending, ...sample } = state.live;
   const streaming = state.base === 'RUNNING' || effects.some(e => e.kind === 'writeLine' && e.intent === 'jobLine');
-  if (!streaming) delete sample.posAt;
   const awaiting = interrupted(before, state, reset) ? undefined : pendingAxes(state, streaming);
   const live = awaiting === undefined ? sample : { ...sample, awaitingAxes: awaiting };
   return { state: Object.freeze({ ...state, live: Object.freeze(live) }), effects };
