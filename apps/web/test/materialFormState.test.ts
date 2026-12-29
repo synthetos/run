@@ -1,10 +1,23 @@
 import { expect, it } from 'vitest';
-import { TOOL_MATERIALS } from '@synthetos/library';
+import { BUILTIN_MATERIALS, TOOL_MATERIALS } from '@synthetos/library';
 import { fieldsFromForm, materialFormOf } from '../src/workspace/views/materialFormState.ts';
 
 const blank = materialFormOf(null);
 const tool = TOOL_MATERIALS[0]!;
 const cut = { ...blank.cutting[tool]!, on: true };
+const mdf = BUILTIN_MATERIALS.find(m => m.id === 'builtin.mdf')!;
+
+it.each(['do-not-machine', 'caution'] as const)('refuses blank %s notes without losing existing material data', severity => {
+  const form = materialFormOf(mdf);
+  const original = structuredClone(form);
+  const safety = [...form.safety, { severity, text: '   ' }];
+  expect(fieldsFromForm({ ...form, safety }, mdf)).toMatch(/Safety note 2/);
+  expect(form).toEqual(original);
+  const completed = [...form.safety, { severity, text: 'Check the sample.' }];
+  expect(fieldsFromForm({ ...form, safety: completed }, mdf)).toMatchObject({
+    safety: completed, cutting: severity === 'do-not-machine' ? [] : mdf.cutting,
+  });
+});
 
 it('validates speed, chip load and frame engagement in order', () => {
   const fields = (patch: Partial<typeof cut>) => fieldsFromForm({ ...blank, name: 'Test', cutting: { [tool]: { ...cut, ...patch } } }, null);

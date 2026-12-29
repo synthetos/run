@@ -160,6 +160,8 @@ const sizes = (s: string): number[] | string => {
 /** The form as material fields, or the first problem in plain words. */
 export function fieldsFromForm(f: MaterialFormState, original: Material | null): MaterialFields | string {
   if (f.name.trim() === '') return 'Give the material a name.';
+  const emptyNote = f.safety.findIndex(note => note.text.trim() === '');
+  if (emptyNote >= 0) return `Safety note ${emptyNote + 1}: enter text or remove the note.`;
   const physical = physicalValues(f, original);
   const cutting = cuttingValues(f, original);
   if (typeof cutting === 'string') return cutting;
@@ -175,7 +177,7 @@ export function fieldsFromForm(f: MaterialFormState, original: Material | null):
     cutting,
     coolant: { need: f.coolantNeed, reason: f.coolantReason.trim().slice(0, 300) },
     behaviour: f.behaviour.filter((b) => b.text.trim() !== '').map((b) => ({ kind: b.kind, text: b.text.trim().slice(0, 300) })),
-    safety: f.safety.filter((s) => s.text.trim() !== '').map((s) => ({ severity: s.severity, text: s.text.trim().slice(0, 300) })),
+    safety: f.safety.map((s) => ({ severity: s.severity, text: s.text.trim().slice(0, 300) })),
     stockForms: [...sheets.map((thickness) => ({ kind: 'sheet' as const, thickness })), ...bars.map((diameter) => ({ kind: 'bar' as const, diameter }))],
     purchase: f.purchase,
     description: f.description.slice(0, 2000),
