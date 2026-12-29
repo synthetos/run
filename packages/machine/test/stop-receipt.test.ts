@@ -7,7 +7,7 @@ it.each([false, true])('Stop delivery follows the transport write (failure %s)',
   await runUntil(h, () => h.session.snapshot.job?.phase === 'running');
   const before = writes(h).length;
   if (failed) h.transports.at(-1)!.writeError = new Error('unplugged');
-  const delivered = h.session.stopJobWritten();
+  const delivered = h.session.stopWritten();
   expect(await delivered).toBe(!failed);
   expect(writes(h).slice(before, before + 1)).toEqual(failed ? [] : ['!']);
 });
@@ -17,7 +17,7 @@ it('accepts stopping during the recheck without a stop byte', async () => {
   await start(h, zigzag(30));
   expect(h.session.snapshot.job?.phase).toBe('checking');
   const before = writes(h).length;
-  expect(await h.session.stopJobWritten()).toBe('not-needed');
+  expect(await h.session.stopWritten()).toBe('not-needed');
   expect(h.session.snapshot.job?.phase).toBe('stopped');
   expect(writes(h).slice(before)).not.toContain('!');
 });
@@ -35,7 +35,7 @@ it('rejects delivery on loss during a write and records no further Stop byte on 
     if (bytes[0] === 33) await pending;
   };
   const before = writes(h).length;
-  const delivered = h.session.stopJobWritten();
+  const delivered = h.session.stopWritten();
   await runUntil(h, () => writes(h).length > before, 100);
   expect(writes(h).slice(before)).toEqual(['!']);
   h.endpoint.disconnect();
@@ -44,6 +44,15 @@ it('rejects delivery on loss during a write and records no further Stop byte on 
   finish();
   expect(await delivered).toBe(false);
   const lost = writes(h).length;
-  expect(await h.session.stopJobWritten()).toBe(false);
+  expect(await h.session.stopWritten()).toBe(false);
   expect(writes(h).slice(lost)).toEqual([]);
+});
+
+it('waits for both idle output-off writes before confirming the observer request', async () => {
+  const h = await jobHarness();
+  const before = writes(h).length;
+  const result = h.session.stopWritten('spindleOffNow');
+  await h.run(150);
+  expect(writes(h).slice(before).map(line => line.trim())).toEqual(expect.arrayContaining(['M5', 'M9']));
+  expect(await result).toBe(true);
 });

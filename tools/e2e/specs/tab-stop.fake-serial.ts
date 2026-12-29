@@ -257,3 +257,18 @@ for (const offset of offsets) {
     expect(second).toBeLessThan(5000);
   });
 }
+
+test('a lost owner cannot issue a delivered Pause receipt', async ({ page }) => {
+  const worker = await connectedTab(page);
+  const observer = await page.context().newPage();
+  await observer.goto('/');
+  await expect(observer.locator('[data-observer="controlled"]')).toBeVisible();
+  const before = bangs(await writes(worker));
+  await worker.evaluate(() => {
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(): void } }[] } }).__RUN_FAKE_SERIAL__;
+    registry.ports[0]!.endpoint.disconnect();
+  });
+  await observer.locator('[data-action="pause-request"]').click();
+  await expect(observer.locator('[data-stop-outcome="not-delivered"]')).toBeVisible();
+  expect(bangs(await writes(worker))).toBe(before);
+});

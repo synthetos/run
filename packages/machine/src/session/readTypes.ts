@@ -62,6 +62,8 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  /** Local identity retained when a queued output-off line becomes the active write. */
+  readonly offWrite?: object;
   readonly receipt?: ChangeReceipt;
   readonly token: string;
   readonly purpose: ReadPurpose;

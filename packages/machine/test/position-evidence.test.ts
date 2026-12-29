@@ -40,7 +40,7 @@ it('a finished job needs a new G92 read when only machine coordinates are availa
 it('a disconnected session cannot deliver Stop or establish a G92 offset', async () => {
   const h = harness('en');
   expect(temporaryOffsetActive(h.session.snapshot)).toBeNull();
-  expect(await h.session.stopJobWritten()).toBe(false);
+  expect(await h.session.stopWritten()).toBe(false);
   expect(writes(h)).toEqual([]);
 });
 

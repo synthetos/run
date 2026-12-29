@@ -9,7 +9,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import type { LockManagerLike } from '../src/machine-worker/stopChannel.ts';
 import { MachineStopService, type StopSession } from '../src/machine-worker/stopService.ts';
 import { ownerLockName, workerOwner } from '../src/machine-worker/ownerLock.ts';
@@ -37,7 +36,6 @@ class FakeLocks implements LockManagerLike {
   }
 }
 
-const allowed = { allowed: true } as unknown as Decision;
 
 function session(id: string): StopSession & { open(): void; close(): void } {
   const listeners: (() => void)[] = [];
@@ -51,9 +49,7 @@ function session(id: string): StopSession & { open(): void; close(): void } {
       return snapshot;
     },
     subscribe: (l: () => void) => listeners.push(l),
-    feedhold: () => allowed,
-    stopJobWritten: async () => true,
-    spindleOffNow: () => allowed,
+    stopWritten: async () => true,
     open: () => set({ port: { kind: 'sim', usbVendorId: 1, usbProductId: 2 }, identity: { id } }),
     close: () => set({ port: null, identity: null }),
   };

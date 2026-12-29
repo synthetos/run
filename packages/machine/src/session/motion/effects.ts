@@ -12,7 +12,7 @@ import { dialect } from './model.ts';
 export function queueLine(t: MotionTx, line: string, intent: Intent): void {
   // Built here, from the grammar's own builders; the write gate checks the exact bytes again.
   const token = line === CLEAR_LINE ? 'clear' : 'gc';
-  const entry: PendingRead = { token, purpose: 'motion', line, intent };
+  const entry: PendingRead = { token, purpose: 'motion', line, intent, ...(intent === 'spindleOffNow' ? { offWrite: {} } : {}) };
   t.set({ queue: [...t.s.queue, entry] });
 }
 

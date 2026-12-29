@@ -17,7 +17,6 @@
  *   answered. A worker with no port open answers nothing: it has no machine.
  */
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import { MachineLock, type LockState } from './machineLock.ts';
 import { parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
 
@@ -25,9 +24,7 @@ import { parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, typ
 export interface StopSession {
   readonly snapshot: SessionSnapshot;
   subscribe(listener: () => void): unknown;
-  feedhold(): Decision;
-  stopJobWritten(): Promise<StopAck['accepted']>;
-  spindleOffNow(): Decision;
+  stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow'): Promise<StopAck['accepted']>;
 }
 
 export type { LockState } from './machineLock.ts';
@@ -68,12 +65,8 @@ export class MachineStopService {
       const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
       this.#channel?.postMessage(ack);
     };
-    if (request.action !== 'stopJob') {
-      reply((request.action === 'pause' ? this.#session.feedhold() : this.#session.spindleOffNow()).allowed);
-      return;
-    }
     const epoch = this.#session.snapshot.epoch;
-    const written = this.#session.stopJobWritten();
+    const written = this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : request.action === 'stopJob' ? 'stopJob' : 'spindleOffNow');
     // Do not wait for physical standstill. A hung write must still answer within the acknowledgement window.
     let answered = false;
     const timer = setTimeout(() => { answered = true; reply(false); }, STOP_ACK_TIMEOUT_MS - 50);

@@ -104,8 +104,8 @@ function outcome(action: StopAction, posted: boolean, held: readonly string[] | 
   const targets = names.filter(name => action !== 'stopJob' || acks.get(name) !== 'not-needed');
   if (posted && names.length && !targets.length) return { kind: 'no-machine', action, machines: [] };
   const machines = targets.map(machine => {
-    if (action === 'stopJob' && acks.get(machine) === false) return { machine, delivered: false, accepted: false, declined: true as const };
-    return { machine, delivered: acks.has(machine), accepted: acks.get(machine) === true };
+    if (acks.get(machine) === false) return { machine, delivered: false, accepted: false, declined: true as const };
+    return { machine, delivered: acks.get(machine) === true, accepted: acks.get(machine) === true };
   });
   if (held !== null && names.length === 0) return { kind: 'no-machine', action, machines: [] };
   // Locks unreadable and nobody answered, or the channel is missing: assume a machine may be there.

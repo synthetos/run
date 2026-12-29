@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import { machineLockName, parseStopAck, parseStopRequest, STOP_ACK_TIMEOUT_MS } from '../src/machine-worker/stopChannel.ts';
 import { MachineStopService, type StopSession } from '../src/machine-worker/stopService.ts';
 import { forgetDeviceSafety, memoryDeviceSafety } from '../src/live/deviceSafety.ts';
@@ -29,7 +28,6 @@ class Bus {
   }
 }
 
-const allowed = { allowed: true } as unknown as Decision;
 
 function fakeSession(id: string | undefined): StopSession & { calls: string[]; open(): void; close(): void; setId(id: string): void } {
   const listeners: (() => void)[] = [];
@@ -45,9 +43,7 @@ function fakeSession(id: string | undefined): StopSession & { calls: string[]; o
       return snapshot;
     },
     subscribe: (l: () => void) => listeners.push(l),
-    feedhold: () => (calls.push('feedhold'), allowed),
-    stopJobWritten: async () => (calls.push('stopJob'), true),
-    spindleOffNow: () => (calls.push('spindleOffNow'), allowed),
+    stopWritten: async intent => (calls.push(intent), true),
     open: () => set({ port: { kind: 'sim', usbVendorId: 1, usbProductId: 2 }, identity: id === undefined ? null : { id } }),
     close: () => set({ port: null, identity: null }),
     setId: (next: string) => set({ identity: { id: next } }),
@@ -137,7 +133,7 @@ describe('MachineStopService (machine.worker)', () => {
   it('does not claim Stop delivery when the transport fails', async () => {
     const { session, channel, bus } = setup();
     session.open();
-    Object.assign(session, { stopJobWritten: async () => false });
+    Object.assign(session, { stopWritten: async () => false });
     bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
     await flush();
     expect(channel.posted).toMatchObject([{ accepted: false }]);
@@ -154,7 +150,7 @@ describe('MachineStopService (machine.worker)', () => {
     await flush();
     expect(session.calls).toEqual(['feedhold', 'stopJob', 'spindleOffNow']);
     expect(channel.posted).toEqual(
-      ['r1', 'r3', 'r2'].map((id) => ({ v: 1, kind: 'stop-ack', id, machine: 'synthetos-machine:SIM-EN-0001', accepted: true })),
+      ['r1', 'r2', 'r3'].map((id) => ({ v: 1, kind: 'stop-ack', id, machine: 'synthetos-machine:SIM-EN-0001', accepted: true })),
     );
   });
 
@@ -219,7 +215,7 @@ describe('TabStop (requesting tab)', () => {
     const bus = new Bus();
     const locks = new FakeLocks();
     const session = fakeSession('BOARD-A');
-    session.stopJobWritten = async () => false;
+    session.stopWritten = async () => false;
     new MachineStopService({ session, channel: bus.channel(), locks, instance: 'a' });
     session.open();
     await flush();
@@ -376,7 +372,7 @@ it('bounds Stop write acknowledgement at 200 ms and ignores a late success', asy
   session.open();
   let finish!: (result: boolean) => void;
   const pending = new Promise<boolean>(resolve => { finish = resolve; });
-  session.stopJobWritten = () => pending;
+  session.stopWritten = () => pending;
   bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
   await flush();
   await vi.advanceTimersByTimeAsync(199);
@@ -392,11 +388,21 @@ it('a preflight cancellation reports neither a delivery nor a failed write', asy
   const bus = new Bus();
   const locks = new FakeLocks();
   const session = fakeSession('BOARD-A');
-  session.stopJobWritten = async () => 'not-needed' as const;
+  session.stopWritten = async () => 'not-needed' as const;
   new MachineStopService({ session, channel: bus.channel(), locks, instance: 'a' });
   session.open();
   await flush();
   const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request('stopJob');
   await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
   expect(await result).toMatchObject({ kind: 'no-machine', machines: [] });
+});
+
+it.each(['pause', 'spindleOff'] as const)('does not claim delivery when %s writes nothing', async action => {
+  const { session, locks, bus } = setup();
+  session.open();
+  await flush();
+  session.stopWritten = async () => false;
+  const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request(action);
+  await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
+  expect(await result).toMatchObject({ kind: 'not-delivered', machines: [{ delivered: false }] });
 });
