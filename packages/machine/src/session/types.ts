@@ -1,5 +1,5 @@
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
-import type { JobLocationState } from './jobState.ts';
+import type { JobLocationState } from './jobLocationState.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
