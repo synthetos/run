@@ -70,3 +70,43 @@ for (const reload of [true, false]) {
     }
   });
 }
+
+test('keyboard returns to skipped Machine and completed Welcome without completing skipped steps', async ({ page }) => {
+  const { account } = await open(page);
+  await next(page).click();
+  await page.locator('[data-action=wizard-skip]').click();
+  await page.locator('[data-action=wizard-skip]').click();
+  await expect(step(page, 4)).toBeVisible();
+  const rail = wizard(page).getByRole('navigation');
+  const machine = rail.getByRole('button', { name: 'Machine', exact: true });
+  await expect(page.locator('#wizard-title')).toBeFocused();
+  await page.keyboard.press('Shift+Tab'); // The heading wraps to Close.
+  await page.keyboard.press('Tab');
+  await expect(rail.getByRole('button', { name: 'Welcome' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(machine).toBeFocused();
+  await machine.press('Enter');
+  await expect(step(page, 2)).toBeVisible();
+  await expect(page.locator('#wizard-title')).toBeFocused();
+  await expect.poll(() => account.ofKind('setup')[0]?.content).toMatchObject({ step: 2, done: [1] });
+  await rail.getByRole('button', { name: 'Welcome' }).press('Space');
+  await expect(step(page, 1)).toBeVisible();
+});
+
+test('revisiting a completed Project step does not duplicate a named project', async ({ page }) => {
+  const { account } = await open(page);
+  await next(page).click();
+  for (let n = 2; n <= 5; n++) await page.locator('[data-action=wizard-skip]').click();
+  await page.check('input[name=wizard-project][value=new]');
+  await page.fill('[data-wizard=project-name]', 'Bracket');
+  await next(page).click();
+  await expect(step(page, 7)).toBeVisible();
+  await expect.poll(() => account.ofKind('project').length).toBe(1);
+  const projectId = account.ofKind('project')[0]?.id;
+  await wizard(page).getByRole('button', { name: 'Project', exact: true }).click();
+  await expect(page.locator('[data-wizard=project-name]')).toHaveValue('Bracket');
+  await next(page).click();
+  await expect(step(page, 7)).toBeVisible();
+  await expect.poll(() => account.ofKind('setup')[0]?.content).toMatchObject({ step: 7, projectId });
+  expect(account.ofKind('project')).toHaveLength(1);
+});

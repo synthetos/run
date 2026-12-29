@@ -146,6 +146,13 @@ function toolsStepView(): StepView {
 /** The demo (with its own built-in stock), or the project a refused earlier press already made (never a second one). */
 function makeProject(choice: ProjectChoice): Promise<CreateResult> {
   const record = setupView.peek().record;
+  const previous = record?.done.includes(6) ? projectsState.peek().list.find(p => p.id === record.projectId) : undefined;
+  if (previous?.files.length === 0) {
+    if (choice === 'demo') return createDemo();
+    if (previous.name === projectName.peek().trim()) {
+      return Promise.resolve({ ok: true, projectId: previous.id, name: previous.name, reason: null });
+    }
+  }
   if (choice === 'new') return createNamed(projectName.peek());
   return record?.projectId == null ? createDemo() : openExisting(record.projectId);
 }
@@ -240,6 +247,10 @@ export function SetupWizard(p: WizardContext & { readonly stopsOnly?: boolean })
       step,
       stopsOnly: p.stopsOnly === true,
       marks: railMarks(record),
+      onVisit: projectBusy.value ? undefined : (target) => {
+        resetStepState(true);
+        saveSetup({ step: target });
+      },
       title: view.title,
       lead: view.lead,
       primary: { label: view.nextLabel ?? NEXT_LABEL[step], onClick: () => { const go = view.next ?? (() => finishStep(step)); resetStepState(true); go(); }, disabled: view.nextDisabled === true },
