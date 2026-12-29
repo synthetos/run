@@ -39,6 +39,8 @@ export interface IdentityBody {
  * `/api/identity` at every gated request.
  */
 export interface SessionBody {
+  /** Present only for a staging tester while the pendant relay is enabled. */
+  readonly pendant?: true;
   /** A cookie was present but Accounts could not validate it. Grants no access. */
   readonly unavailable?: true;
   readonly account: { readonly subject: string; readonly display: string; readonly canConnect?: boolean } | null;

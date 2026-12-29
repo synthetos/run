@@ -26,7 +26,7 @@ import { identityOf, lookupSession, runSessionIdentity } from './authSession.ts'
 import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL } from './headers.ts';
 import { loadGithubReleases } from './githubReleaseRoute.ts';
 import { PENDANT_API_PREFIX } from './pendantProtocol.ts';
-import { pendantRoute, type PendantNamespace } from './pendantRoute.ts';
+import { pendantConfig, pendantRoute, type PendantNamespace } from './pendantRoute.ts';
 
 export const VERSION = '0.0.0';
 
@@ -127,7 +127,11 @@ async function session(request: Request, env: Env): Promise<Response> {
   const result = auth === null ? null : await lookupSession(request, auth);
   if (result === 'unavailable') return json(200, { account: null, signIn: true, unavailable: true } satisfies SessionBody);
   const found = identityOf(result);
-  const body: SessionBody = { account: found === null ? null : { subject: found.subject, display: found.display, canConnect: found.canConnect }, signIn: auth !== null };
+  const body: SessionBody = {
+    account: found === null ? null : { subject: found.subject, display: found.display, canConnect: found.canConnect },
+    signIn: auth !== null,
+    ...(found?.canConnect && pendantConfig(env, new URL(request.url)) ? { pendant: true } : {}),
+  };
   return json(200, body);
 }
 
