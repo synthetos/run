@@ -6,12 +6,11 @@
  * - **On demand only.** Nothing is drawn unless something asked (the camera, the tool position, the carve, the path
  *   colours); several asks before a frame draw once. There is no loop while idle.
  * - **A cap during a job.** At most `JOB_FPS` frames a second while a job runs.
- * - **Light mode.** A software renderer (detected by name), or two frames in a row that took longer than
- *   `SLOW_FRAME_MS`, switch to light mode for the rest of the page: `LIGHT_JOB_FPS` frames a second during a job,
- *   `LIGHT_IDLE_FPS` otherwise, and a lower drawing resolution (`scale`) that steps down while frames stay slow.
+ * - **Light mode.** Software starts and stays light. Other renderers adapt one step at a time, down on
+ *   sustained delays and back up only after a longer stretch of distinctly faster frames.
  *
- * A frame's cost is measured from its start to a task queued right after it (a MessageChannel message), so the
- * browser's own commit and read-back of the canvas, which run after the frame callback, count too.
+ * Cost includes the canvas commit and any other work ahead of the MessageChannel task. It measures
+ * main-thread delay, not GPU time. Judge runs by frame starts so one late task cannot supply the whole span.
  *
  * Pure: the clock and the frame hooks are passed in. The stop path never waits on it (workspace/pressAction.ts).
  */
@@ -22,8 +21,13 @@ export const JOB_FPS = 12;
 export const LIGHT_JOB_FPS = 2;
 /** Light mode: at most this many frames a second otherwise (turning the view stays usable). */
 export const LIGHT_IDLE_FPS = 10;
-/** A frame slower than this counts as slow; two in a row turn light mode on, or step the resolution down. */
+/** A frame slower than this counts as slow. */
 export const SLOW_FRAME_MS = 50;
+const FAST_FRAME_MS = 20;
+const WARM_UP_FRAMES = 3;
+const SLOW_SPAN_MS = 1250;
+const FAST_SPAN_MS = 3000;
+const MAX_IDLE_MS = 1000;
 /** The drawing resolution steps (a fraction of the device pixel ratio). Light mode starts at the second. */
 export const SCALES: readonly number[] = [1, 0.5, 0.35, 0.25];
 
@@ -67,7 +71,13 @@ export class FrameBudget {
   #light: LightReason | null;
   #scaleIndex: number;
   #costMs: number | null = null;
-  #slowRun = 0;
+  #period: number | null | undefined;
+  #generation = 0;
+  #warm = WARM_UP_FRAMES;
+  #runStart = 0;
+  #lastEnd = 0;
+  #samples = 0;
+  #direction = 0;
   #job = false;
   #pending = false;
   #timer: unknown = null;
@@ -115,6 +125,14 @@ export class FrameBudget {
     this.#job = running;
   }
 
+  /** Ignore the transition itself, including measurements still queued for the previous drawing. */
+  warmUp(): void {
+    if (this.#light === 'software') return;
+    this.#generation++;
+    this.#warm = WARM_UP_FRAMES;
+    this.#samples = 0;
+  }
+
   dispose(): void {
     this.#disposed = true;
     if (this.#timer !== null) this.#clock.clearTimeout(this.#timer);
@@ -129,29 +147,59 @@ export class FrameBudget {
     if (this.#disposed || draw === null) return;
     const start = this.#clock.now();
     const period = this.#clock.visiblePeriod?.();
+    if (period !== this.#period) {
+      this.#period = period;
+      this.warmUp();
+    }
+    const generation = this.#generation;
     this.#lastStart = start;
     this.drawn++;
     draw();
     this.#clock.afterFrame(() => {
-      if (period !== null && period === this.#clock.visiblePeriod?.()) this.#measured(this.#clock.now() - start);
+      if (generation !== this.#generation || period === null || period !== this.#clock.visiblePeriod?.()) return;
+      this.#measured(start, this.#clock.now());
     });
   };
 
-  #measured(cost: number): void {
+  #measured(start: number, end: number): void {
     if (this.#disposed) return;
+    const cost = end - start;
     this.#costMs = cost;
     this.#onFrame?.(cost);
-    this.#slowRun = cost > SLOW_FRAME_MS ? this.#slowRun + 1 : 0;
-    if (this.#slowRun < 2) return;
-    this.#slowRun = 0;
-    if (this.#light === null) {
-      this.#light = 'slow';
-      this.#scaleIndex = Math.max(this.#scaleIndex, 1);
-    } else if (this.#scaleIndex < SCALES.length - 1) {
-      this.#scaleIndex++;
-    } else {
+    if (this.#light === 'software') {
+      // Keep the original fast cutback for known software. Never try a higher resolution here.
+      this.#samples = cost > SLOW_FRAME_MS ? this.#samples + 1 : 0;
+      if (this.#samples >= 2) this.#step(1);
       return;
     }
+    if (this.#warm > 0) {
+      this.#warm--;
+      return;
+    }
+    this.#adapt(start, end, cost);
+  }
+
+  #adapt(start: number, end: number, cost: number): void {
+    const direction = cost > SLOW_FRAME_MS ? 1 : cost < FAST_FRAME_MS ? -1 : 0;
+    if (direction !== this.#direction || start - this.#lastEnd > MAX_IDLE_MS) this.#samples = 0;
+    this.#direction = direction;
+    this.#lastEnd = end;
+    if (direction === 0) return;
+    if (this.#samples === 0) this.#runStart = start;
+    this.#samples++;
+    const span = start - this.#runStart;
+    if (direction > 0 ? this.#samples >= 5 && span >= SLOW_SPAN_MS : this.#samples >= 8 && span >= FAST_SPAN_MS) {
+      this.#step(direction);
+    }
+  }
+
+  #step(direction: number): void {
+    this.#samples = 0;
+    const next = this.#scaleIndex + direction;
+    if (next < 0 || next >= SCALES.length) return;
+    this.#scaleIndex = next;
+    if (this.#light !== 'software') this.#light = next === 0 ? null : 'slow';
+    this.warmUp();
     this.#onChange?.(this.state);
   }
 }
