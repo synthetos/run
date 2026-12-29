@@ -3,21 +3,24 @@ import type { JobSnapshot, JobUi } from '../jobUi.ts';
 export interface JobProgress {
   readonly stopped: boolean;
   readonly pct: number | null;
-  readonly line: string;
+  readonly line: string | null;
 }
 
 /** After an early end, neither later status reports nor queued answers locate the stop. */
 export function jobLocation(job: JobSnapshot) {
   const stopped = job.phase === 'stopped' || job.phase === 'failed';
-  return { stopped, at: stopped ? job.stoppedAt : job.executing };
+  const refused = job.phase === 'failed' && job.sent === 0 && job.acked === 0 && job.stoppedAt === null;
+  return { stopped, refused, at: stopped ? job.stoppedAt : job.executing };
 }
 
 export function jobProgress(job: JobSnapshot): JobProgress {
-  const { stopped, at } = jobLocation(job);
+  const { stopped, at, refused } = jobLocation(job);
+  if (refused) return { stopped, pct: null, line: null };
   if (stopped && at === null) return { stopped, pct: null, line: 'No line reported' };
   const done = at === null ? job.acked : at.n;
   const pct = job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
-  const line = at === null ? (job.acked === 0 ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'stopped at ' : ''}file line ${at.line}`;
+  const starting = job.acked === 0 && ['checking', 'preparing', 'running'].includes(job.phase);
+  const line = at === null ? (starting ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'stopped at ' : ''}file line ${at.line}`;
   return { stopped, pct, line };
 }
 

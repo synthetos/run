@@ -6,6 +6,14 @@ import { job, liveModel, snap } from './jobFixtures.ts';
 import { readouts } from '../src/workspace/spindleReadout.ts';
 
 describe('JobStatus progress and board reports', () => {
+  it('omits the line after Start is refused before sending anything', () => {
+    const { model } = liveModel(snap({ job: job({ phase: 'failed', startedAt: 0, endedAt: 2,
+      message: 'The job did not start: the controller refused G90 (status 30).' }) }));
+    const html = renderToString(h(JobStatus, { model }));
+    expect(html).toContain('controller refused G90');
+    expect(html).not.toContain('data-job="line"');
+    expect(html).not.toContain('Starting');
+  });
   it('never substitutes the last answer or a late report for an unknown stop', () => {
     const { model } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 0, endedAt: 2, total: 115,
       stoppedAt: null, executing: { n: 27, line: 32 }, acked: 27 }) }));

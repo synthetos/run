@@ -25,10 +25,12 @@ const STAT_TEXT: Readonly<Record<string, string>> = {
   unknown: 'Unknown',
 };
 
-function progressLine(job: NonNullable<LiveJobState['job']>): string {
-  const { stopped, at } = jobLocation(job);
-  if (at !== null) return `File line ${num(at.line)} · ${num(at.n)} of ${num(job.total)}`;
-  return stopped ? 'No line reported' : `${num(job.acked)} of ${num(job.total)} lines answered`;
+function progressLine(job: NonNullable<LiveJobState['job']>): ComponentChild {
+  const { stopped, at, refused } = jobLocation(job);
+  if (refused) return null;
+  const line = at !== null ? `File line ${num(at.line)} · ${num(at.n)} of ${num(job.total)}`
+    : stopped ? 'No line reported' : `${num(job.acked)} of ${num(job.total)} lines answered`;
+  return h('span', { class: 'live-sub', 'data-live': 'line' }, line);
 }
 
 export function liveProgress({ live, job, message, ui }: LiveJobState): ComponentChild {
@@ -38,7 +40,7 @@ export function liveProgress({ live, job, message, ui }: LiveJobState): Componen
     h('span', { class: 'live-big', 'data-live': 'stat' }, live.machineClass === undefined ? 'Unknown' : (STAT_TEXT[live.machineClass] ?? live.machineClass)),
     job === null
       ? h('span', { class: 'live-sub', 'data-live': 'line' }, typeof live.line === 'number' ? `Line ${num(live.line)} reported` : 'No line reported')
-      : h('span', { class: 'live-sub', 'data-live': 'line' }, progressLine(job)),
+      : progressLine(job),
     job === null
       ? h('p', { class: 'fine' }, message.jobs === true ? 'No job is running. Start one from the job card above.' : 'Running jobs is not enabled in this build.')
       : h(

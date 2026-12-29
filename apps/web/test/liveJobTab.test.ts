@@ -12,6 +12,10 @@ function render(model: DockContext['model']): string {
 }
 
 describe('Live job dock', () => {
+  it('omits a line for a refused start', () => {
+    const { model } = liveModel(snap({ job: job({ phase: 'failed', startedAt: 0, endedAt: 2 }) }));
+    expect(render(model)).not.toContain('data-live="line"');
+  });
   it.each(['stopped', 'failed'] as const)('uses the frozen line after a %s job despite a later board report', phase => {
     const { model } = liveModel(snap({ job: job({ phase, startedAt: 1, endedAt: 9, total: 115,
       stoppedAt: { n: 7, line: 12 }, executing: { n: 27, line: 32 }, acked: 27 }) }));
