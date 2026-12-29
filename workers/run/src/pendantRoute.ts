@@ -67,7 +67,7 @@ function notFound(): Response {
 }
 
 /** The sign-in configuration when the pendant is on for this request, else null. */
-function pendantConfig(env: Env, url: URL): { config: AuthConfig; rooms: PendantNamespace } | null {
+export function pendantConfig(env: Env, url: URL): { config: AuthConfig; rooms: PendantNamespace } | null {
   if (env.PENDANT !== 'on' || env.RUN_ENV !== 'staging') return null;
   const rooms = env.PENDANT_ROOMS;
   const config = authConfig(env, url);

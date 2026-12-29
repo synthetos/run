@@ -12,7 +12,9 @@ export function containFocus(root: HTMLElement, top: () => boolean): () => void 
   };
   const outside = (target: EventTarget | null): boolean =>
     target instanceof Element && !root.contains(target) &&
-    !target.closest('[data-region="machine-strip"]') &&
+    !target.closest(root.classList?.contains('pendant-wrap')
+      ? '[data-region="stop-controls"], [data-output-off]'
+      : '[data-region="machine-strip"]') &&
     !(target.closest('.gate, .wizard') && !root.closest('.gate, .wizard')) && top();
   const focus = (event: FocusEvent): void => {
     if (event.target instanceof HTMLElement && root.contains(event.target)) last = event.target;
