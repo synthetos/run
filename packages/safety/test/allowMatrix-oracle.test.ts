@@ -92,6 +92,7 @@ describe('intent kinds (which release gate and which rule applies)', () => {
       applyProfile: 'write',
       flash: 'flash',
       loadJob: 'job',
+      unloadJob: 'job',
       loadLibraryJob: 'job',
       arm: 'motion',
       start: 'motion',

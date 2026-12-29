@@ -300,7 +300,7 @@ test('Close job unloads a checked but unstarted file from the worker', async ({ 
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
 });
 
-test('Close during a jog clears the page and retries a refused unload at idle', async ({ page }) => {
+test('Close during a jog unloads the checked file before the jog ends', async ({ page }) => {
   const worker = await connect(page);
   await open(page, zigzag(4));
   await expect.poll(() => phase(worker)).toBe('ready');
@@ -309,8 +309,8 @@ test('Close during a jog clears the page and retries a refused unload at idle', 
   await expect.poll(async () => (await session(worker)).base).toBe('JOGGING');
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
-  expect(await request(worker, { v: 3, kind: 'job', command: { op: 'unload' } })).toMatchObject({ ok: false });
-  expect(await phase(worker)).toBe('ready');
+  await expect.poll(async () => (await session(worker)).job).toBeNull();
+  expect((await session(worker)).base).toBe('JOGGING');
   await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
   await expect.poll(async () => (await session(worker)).job).toBeNull();
 });

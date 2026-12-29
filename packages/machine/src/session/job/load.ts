@@ -24,17 +24,17 @@ export function textHash(text: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-/** Load or unload a job (the matrix has allowed `loadJob`). */
+/** Load or unload a job (the matrix has allowed `loadJob` or `unloadJob`). */
 export function onLoadJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'loadJob' }>, at: number): Decision {
   const s = t.s;
-  if (!jobsCapable(s, t.config)) return deny('Jobs are not available with this release or this board.', 'Use the bench or staging build with an approved edge-next board.');
   if (jobActive(s)) return deny('A job is running.', 'Stop or finish it first.');
-  if (s.motion !== null || s.rxm.step !== null || s.queue.some((q) => q.purpose === 'jobPrep')) return deny('The machine is busy.', 'Wait until it is idle.');
-  if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED' && s.base !== 'CONNECTED_UNKNOWN') return deny('A job is loaded only while the machine is idle.', 'Wait until the machine is idle.');
   if (request.job === null) {
     t.set({ job: null });
     return ALLOWED;
   }
+  if (!jobsCapable(s, t.config)) return deny('Jobs are not available with this release or this board.', 'Use the bench or staging build with an approved edge-next board.');
+  if (s.motion !== null || s.rxm.step !== null || s.queue.some((q) => q.purpose === 'jobPrep')) return deny('The machine is busy.', 'Wait until it is idle.');
+  if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED' && s.base !== 'CONNECTED_UNKNOWN') return deny('A job is loaded only while the machine is idle.', 'Wait until the machine is idle.');
   const { name, text, c22 } = request.job;
   const refusal = fileRefusal(name, text);
   if (refusal !== null) return refusal;

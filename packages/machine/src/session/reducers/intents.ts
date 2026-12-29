@@ -17,7 +17,8 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   const { request, at } = message;
   const { matrixSnapshot, features } = deps;
   const intent = request.intent;
-  const matrix = allowed(matrixSnapshot(t.s), intent, t.config.release);
+  const row = request.intent === 'loadJob' && request.job === null ? 'unloadJob' : intent;
+  const matrix = allowed(matrixSnapshot(t.s), row, t.config.release);
   if (!matrix.allowed) {
     t.decide(intent, matrix);
     return;
