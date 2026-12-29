@@ -1,3 +1,4 @@
+import { jobHarness, writes } from "./jobHarness.ts";
 import { BASE_STATES, OVERLAYS } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { reduceWorkspace } from '../src/session/loadCompletion.ts';
@@ -21,4 +22,24 @@ it('unloads only a null payload without moving the machine, including on lost or
       expect(load.state.job).toBe(before.job);
     }
   }
+});
+
+it('drops unsent preparation reads on Close and still permits a new load', async () => {
+  const h = await jobHarness();
+  expect(h.session.loadJob({name:'first.nc', text:'M30'}).allowed).toBe(true);
+  await h.run(0); // Let the transport accept the first read, which already owns an answer slot.
+  expect(writes(h).at(-1)).toBe('{"x":null}');
+  expect(h.session.loadJob(null).allowed).toBe(true);
+  const count = writes(h).length;
+  await h.run(500);
+  expect(writes(h).slice(count)).toEqual([]);
+  expect(h.session.loadJob({name:'next.nc', text:'M30'}).allowed).toBe(true);
+});
+
+it.each([{faultStopAt: 500, stopping: false}, {faultStopAt: null, stopping: true}])('preserves pending stop work after leaving an active base %o', async flags => {
+  const s = await ready();
+  const before = { ...s, job: { ...s.job!, phase: 'failed' as const, ...flags } };
+  const { state, effects } = reduceWorkspace(tx(s).t.config, before, { type:'intent', request:{intent:'loadJob', job:null}, at:1 });
+  expect(effects.find(e => e.kind === 'decision')).toMatchObject({decision:{allowed:false}});
+  expect(state.job).toBe(before.job);
 });

@@ -28,10 +28,7 @@ export function textHash(text: string): string {
 export function onLoadJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'loadJob' }>, at: number): Decision {
   const s = t.s;
   if (jobActive(s)) return deny('A job is running.', 'Stop or finish it first.');
-  if (request.job === null) {
-    t.set({ job: null });
-    return ALLOWED;
-  }
+  if (request.job === null) return unload(t);
   if (!jobsCapable(s, t.config)) return deny('Jobs are not available with this release or this board.', 'Use the bench or staging build with an approved edge-next board.');
   if (s.motion !== null || s.rxm.step !== null || s.queue.some((q) => q.purpose === 'jobPrep')) return deny('The machine is busy.', 'Wait until it is idle.');
   if (s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED' && s.base !== 'CONNECTED_UNKNOWN') return deny('A job is loaded only while the machine is idle.', 'Wait until the machine is idle.');
@@ -99,7 +96,7 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
 export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   const j = t.s.job;
   if (j === null || (j.phase !== 'loading' && j.phase !== 'checking')) return;
-  t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep' && q.intent !== 'jobModes') });
+  t.set({ queue: withoutPrep(t.s) });
   if (j.phase === 'checking') {
     patchJob(t, { check: undefined });
     startFailed(t, at, `The job did not start: the file could not be checked again (${why}).`);
@@ -161,4 +158,15 @@ function fileRefusal(name: string, text: string): Decision | null {
   if (typeof text !== 'string' || text.length === 0) return deny('The file is empty.', 'Open another file.');
   if (text.length > JOB_LIMITS.maxBytes) return deny(`The file is larger than ${JOB_LIMITS.maxBytes / 1024 / 1024} MB.`, 'Split the job.');
   return null;
+}
+
+function withoutPrep(s: JobLayerTx['s']) {
+  return s.queue.filter(q => q.purpose !== 'jobPrep' && q.intent !== 'jobModes');
+}
+
+function unload(t: JobLayerTx): Decision {
+  const { job } = t.s;
+  if (job && (job.stopping || job.faultStopAt !== null)) return deny('A job is running.', 'Stop or finish it first.');
+  t.set({ job: null, queue: withoutPrep(t.s) });
+  return ALLOWED;
 }
