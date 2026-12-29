@@ -1,4 +1,4 @@
-import { confirming } from './reviewState.ts';
+import { confirming, reviewOpen } from './reviewState.ts';
 /**
  * The progress of an apply or a revert (SAFETY §4.6, amendment 2026-11-02):
  * backup first, then one setting at a time, each read back, with Revert to the
@@ -53,7 +53,11 @@ function Actions({ state, model, blocked }: { readonly state: RunState; readonly
     plan
       ? h('button', { type: 'button', class: 'small danger', 'data-machine-control': 'settings-write', 'data-action': 'revert-settings', disabled: blocked !== null, title: blocked ?? 'Write the backed-up values back', onClick: () => { confirming.value = { plan, stage: 'review' }; } }, 'Revert to the backup')
       : null,
-    state.kind === 'writing' ? null : h('button', { type: 'button', class: 'small quiet', 'data-action': 'clear-apply', onClick: () => model?.actions.value?.clearApply() }, 'Close'),
+    state.kind === 'writing' ? null : h('button', { type: 'button', class: 'small quiet', 'data-action': 'clear-apply', onClick: () => {
+      reviewOpen.value = false;
+      confirming.value = false;
+      model?.actions.value?.clearApply();
+    } }, 'Close'),
   );
 }
 

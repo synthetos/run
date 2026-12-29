@@ -73,7 +73,7 @@ function applyWords(running: boolean, count: number): string {
   return count === 0 ? 'Apply' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`;
 }
 
-function ReviewHead({ blocked, running, count }: { readonly blocked: string | null; readonly running: boolean; readonly count: number }): ComponentChild {
+function ReviewHead({ blocked, running, count, idle }: { readonly idle: boolean; readonly blocked: string | null; readonly running: boolean; readonly count: number }): ComponentChild {
   return h(
     'header',
     { class: 'review-head' },
@@ -84,7 +84,7 @@ function ReviewHead({ blocked, running, count }: { readonly blocked: string | nu
       const selected = confirming.value;
       confirming.value = typeof selected === 'object' ? { plan: selected.plan, stage: 'confirm' } : true;
     } }, applyWords(running, count)),
-    h('button', { type: 'button', class: 'small quiet', 'data-action': 'close-review', disabled: running, onClick: () => {
+    !idle && typeof confirming.value !== 'object' ? null : h('button', { type: 'button', class: 'small quiet', 'data-action': 'close-review', disabled: running, onClick: () => {
       if (typeof confirming.value === 'object') confirming.value = false;
       else reviewOpen.value = false;
     } }, 'Close'),
@@ -120,7 +120,7 @@ export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }
   return h(
     'section',
     { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title' },
-    h(ReviewHead, { blocked, running, count: changes.length }),
+    h(ReviewHead, { blocked, running, count: changes.length, idle: apply.kind === 'idle' }),
     reversing ? null : h(PlanNotes, { plan }),
     changes.length === 0 ? null : h(DiffTable, { changes, view, running }),
     reversing ? null : h(ApplyProgress, { state: apply, model, blocked }),

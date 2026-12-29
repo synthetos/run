@@ -145,8 +145,10 @@ test('edit a setting, apply: backup downloaded first, written once and read back
   // The write and the revert, plus the status report list run set at connect (amendment 2026-11-02, H64).
   expect(after.eepromWrites).toBe(3);
 
+  await expect(tray.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await tray.locator('[data-action="clear-apply"]').click();
+  await expect(tray).toHaveCount(0);
   if (SHOTS !== undefined) {
-    await page.locator('[data-action="clear-apply"]').click();
     await page.locator('[data-board-tab="settings"]').click();
     await page.locator('[aria-label="Search settings"]').fill('x');
     await page.screenshot({ path: `${SHOTS}/settings-all-settings-1440.png` });
