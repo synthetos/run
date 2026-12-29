@@ -126,6 +126,7 @@ test('an approved board: X min to "Homing and limit", review, C5, backup first, 
   await dialog.locator("#apply-typed").fill("WRITE");
   await dialog.locator("[data-action=confirm-apply]").click();
   await expect(panel.locator('[data-apply="done"][data-apply-mode="revert"]')).toBeVisible({ timeout: 20_000 });
+  await expect(panel.locator('[data-apply="done"] .note')).toHaveCount(0);
   await expect.poll(() => boardValue(worker, 'xsn', true), { timeout: 10_000 }).toBe(old);
 });
 

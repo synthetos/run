@@ -73,7 +73,7 @@ export function ApplyProgress({ state, model, blocked }: { readonly state: Apply
     h('strong', null, headline(state)),
     backup === null ? null : h('p', { class: 'fine', 'data-apply-backup': backup }, `Backup saved before writing: ${backup} (kept on this computer and downloaded).`),
     h(Steps, { steps: state.steps }),
-    state.kind === 'done' && state.steps.length > 0 ? h('p', { class: 'note' }, w20()) : null,
+    state.kind === 'done' && state.mode === 'apply' && state.steps.length > 0 ? h('p', { class: 'note' }, w20()) : null,
     h(Actions, { state, model, blocked }),
   );
 }
