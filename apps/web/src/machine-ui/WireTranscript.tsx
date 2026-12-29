@@ -111,7 +111,10 @@ export function WireTranscript({ model, active }: { readonly model: WorkspaceMod
 function appendReceived(lines: WireLine[], partial: string | null, hex: string, t: number): string | null {
   for (let i = 0; i < hex.length; i += 2) {
     const byte = hex.slice(i, i + 2).toLowerCase();
-    if (byte === '0a' || byte === '0d') {
+    if (byte === '11' || byte === '13') {
+      // XON/XOFF are out of band, even in the middle of a reply.
+      lines.push({ t, dir: 'rx', text: hexText(byte) });
+    } else if (byte === '0a' || byte === '0d') {
       if (partial) lines.push({ t, dir: 'rx', text: hexText(partial) });
       partial = '';
     } else if (partial !== null) partial += byte;

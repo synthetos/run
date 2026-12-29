@@ -19,3 +19,8 @@ it('discards fragments across damage or truncation but keeps realtime bytes visi
   expect(wireLines(rows.join('\n')).map(l => l.text)).toEqual(['ok', '\\x05']);
   expect(wireLines([...Array<string>(400).fill(row(0, 'x')), row(1, 'tail\nok\n')].join('\n')).map(l => l.text)).toEqual(['ok']);
 });
+
+it('keeps flow control bytes separate from the next reply', () => {
+  expect(wireLines([row(1, '\x13'), row(2, 'ok\n\x11ready\n')].join('\n')).map(l => l.text))
+    .toEqual(['\\x13', 'ok', '\\x11', 'ready']);
+});
