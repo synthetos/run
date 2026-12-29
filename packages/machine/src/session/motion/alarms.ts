@@ -1,3 +1,4 @@
+import { interruptHome } from './stops.ts';
 import { retireLimit } from '../limitHit.ts';
 import { noteAlarmEnded, onAlarmEntered } from '../alarmRestore.ts';
 import { forgetHomed } from '../homedAxes.ts';
@@ -27,7 +28,7 @@ export function checkAlarm(t: MotionTx, at: number): boolean {
   }
   if (s.base === 'ALARM' && restingStat(dialect(s), s.live.stat as number, s.live.hold)) {
     retireLimit(t);
-    t.set({ base: idleBase(s) });
+    t.set({ base: s.overlays.includes('UNKNOWN') ? 'CONNECTED_UNKNOWN' : idleBase(s) });
   }
   return true;
 }
@@ -40,7 +41,10 @@ function alarmMotion(t: MotionTx, s: SessionState, at: number): boolean {
   if (s.motion !== null && s.motion.op === 'typed') typedAlarmed(t, s.motion, at);
   t.set({ motion: null, base: 'ALARM', queue: s.queue.filter((q) => q.purpose !== 'motion') });
   t.cancel('motion');
-  if (moving) message(t, 'failed', 'The controller alarmed and stopped the move. Read the alarm, then clear it.', at);
+  // An interrupted attempt to recover UNKNOWN cannot establish the position,
+  // even if a later push reports idle. Preserve the alarm until then.
+  if (s.motion?.op === 'home' && s.overlays.includes('UNKNOWN')) interruptHome(t, s.motion, at);
+  else if (moving) message(t, 'failed', 'The controller alarmed and stopped the move. Read the alarm, then clear it.', at);
   // Phase 3: an alarm ends the job (on edge-next the controller has already flushed and turned its outputs off).
   if (jobActive(t.s)) failJob(t, at, 'The controller alarmed and stopped the job. Read the alarm, then clear it.');
   return false;

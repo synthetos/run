@@ -132,6 +132,15 @@ describe('the Position panel', () => {
     return m;
   }
 
+  it('shows the interrupted-search way out in Position when an alarm prevents the machine check', () => {
+    const s = snap({ base: 'ALARM', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'],
+      live: { ...snap().live, interruptedHome: ['x'], machineClass: 'alarm', stat: 2 } });
+    const html = renderToString(h(PositionPanel, { model: model(s) }));
+    expect(html).toContain('Reset or power-cycle the controller, then reload this page and connect again.');
+    expect(html).not.toContain('Clear alarm');
+    expect(html).not.toContain('unknown-verify');
+  });
+
   it('read only: the card with Update firmware at the top, no zero or go-to-zero drawn, no pill, no disclosure', () => {
     const html = renderToString(h(PositionPanel, { model: model(snap(READ_ONLY)) }));
     expect(html).toContain('data-region="control-block"');
