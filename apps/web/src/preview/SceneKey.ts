@@ -40,7 +40,7 @@ export interface SceneKeyProps {
   readonly starved?: boolean;
   readonly feedDiagnosis?: string | null;
   /** The spindle as the board reports it: under reduced motion the bar shows a badge, as the bit does not turn. */
-  readonly spin?: SpinDirection;
+  readonly spin?: SpinDirection | null;
 }
 
 function stockColor(scene: JobScene | null) {
