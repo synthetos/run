@@ -66,7 +66,7 @@ export class HomeRecords {
     } finally {
       this.#pending = false;
     }
-    if (guard.stops !== stopCount) return refusal('motion', 'denied', 'Stopped.');
+    if (guard.stops !== stopCount) return refusal('motion', 'denied', 'The request was not decided.');
     return locked() ?? send() ?? changed;
   }
 

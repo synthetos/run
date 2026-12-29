@@ -86,7 +86,7 @@ export function returnBase(ctx: MotionCtx, s: SessionState): SessionBase {
 export function precondition(s: SessionState): Decision | undefined {
   if (s.live.interruptedHome && (s.live.stat === undefined || !restingStat(dialect(s), s.live.stat, s.live.hold) ||
     s.live.hold !== 0 || s.live.vel !== 0 || s.live.qr !== planner(s))) {
-    return deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.');
+    return deny('The board has not stopped.', 'Reset or power-cycle the controller, then reload this page and connect again.');
   }
   // An idle base is reached only in a motion-capable session (an approved board with a motion release). The matrix has already required an idle base (or JOGGING, for the jog row): JOGGING always has a motion,
   // and an alarm moves the base to ALARM (checkAlarm).

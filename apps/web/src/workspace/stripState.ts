@@ -64,11 +64,11 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
+  const cls = s.live.machineClass;
+  if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: s.notices.change.text };
   }
-  const cls = s.live.machineClass;
-  if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   // A hold reported by the board is never "Machine idle" (first-time walk 2026-11-08, S3). A LIVE tab's own Pause
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };

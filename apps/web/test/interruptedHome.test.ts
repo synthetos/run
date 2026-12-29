@@ -51,6 +51,6 @@ it('a Stop without a byte cancels pending Home', async () => {
   let sent = false;
   const pending = worker.dispatch({ current: () => state, guard }, ['z'], () => null, () => { sent = true; return null; });
   guard.stops++;
-  expect((await pending).ok).toBe(false);
+  expect(await pending).toMatchObject({ ok: false, message: 'The request was not decided.' });
   expect(sent).toBe(false);
 });

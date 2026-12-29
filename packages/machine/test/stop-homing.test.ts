@@ -49,7 +49,7 @@ it.each(['disconnect', 'stop'])('ends the failed latch at stat 5 before %s', asy
   expect(s.notices.change).toMatchObject({ kind: 'failed', text: 'Homing failed on Z. Check the home switch and its wiring.' });
   expect(s.base).toBe('CONNECTED_UNKNOWN');
   expect(s.live.interruptedHome).toEqual(['z']);
-  expect(h.session.request({ intent: 'home', axes: ['z'] }).allowed).toBe(false);
+  expect(h.session.request({ intent: 'home', axes: ['z'] })).toMatchObject({ allowed: false, remedy: expect.stringContaining('Reset or power-cycle the controller') });
   if (action === 'stop') {
     expect(h.session.stopJob().allowed).toBe(true);
     await h.run(3500);
