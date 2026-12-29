@@ -15,6 +15,7 @@ async function endpoint(side: Side, seed = 1) {
   const received = signal();
   const status = signal();
   const burst = signal();
+  const drained = signal();
   const listener: Listener = {
     state(state, reason?: Reason) {
       if (reason) reasons.push(reason);
@@ -25,6 +26,7 @@ async function endpoint(side: Side, seed = 1) {
     watch(value) {
       messages.push(value);
       if (messages.length === 8) burst.resolve();
+      if (messages.length === 13) drained.resolve();
       if (value.kind === 'status') status.resolve();
       received.resolve();
     },
@@ -33,7 +35,7 @@ async function endpoint(side: Side, seed = 1) {
   const wire = wires.at(-1);
   if (!wire) throw new Error();
   return { link, wire, events, messages, reasons, ready: ready.promise, closed: closed.promise,
-    received: received.promise, status: status.promise, burst: burst.promise };
+    received: received.promise, status: status.promise, burst: burst.promise, drained: drained.promise };
 }
 
 async function pair(seed = 1, phoneSeed = seed) {
@@ -143,6 +145,17 @@ describe('relay admission', () => {
     }
   });
 
+  it('retires overdue links on resume before timers run', async () => {
+    const waiting = await endpoint('pc');
+    const { pc } = await linked();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(130000);
+    waiting.wire.notice('peer-joined');
+    expect(pc.link.send(log)).toBe(false);
+    clock.mockRestore();
+    expect(waiting.reasons).toEqual(['room-gone']);
+    expect(pc.reasons).toEqual(['link-lost']);
+  });
+
   it('bounds admission and handshake waits', async () => {
     const pc = await endpoint('pc');
     expect(pc.link.send(log)).toBe(false);
@@ -157,7 +170,7 @@ describe('relay admission', () => {
 });
 
 describe('late events and backpressure', () => {
-  it('bounds log bursts, keeps their order and appends the latest status', async () => {
+  it('keeps log order and updates pending status in its original slot', async () => {
     const { pc, phone } = await linked();
     const state = { kind: 'status', state: 'idle', position: null, progress: null } as const;
     const accepted: Watch[] = [];
@@ -170,7 +183,8 @@ describe('late events and backpressure', () => {
     await phone.burst;
     vi.advanceTimersByTime(300);
     await phone.status;
-    expect(phone.messages).toEqual([...accepted, { ...state, progress: 49 }]);
+    await phone.drained;
+    expect(phone.messages).toEqual([accepted[0], { ...state, progress: 49 }, ...accepted.slice(1)]);
     expect(pc.reasons).toEqual([]);
   });
 
@@ -311,9 +325,8 @@ describe('sealed link lifetime', () => {
 describe('timer throttling', () => {
   it.each(['pc', 'phone'])('keeps the link with one-second %s intervals', async (side) => {
     const interval = setInterval;
-    let count = 0;
     vi.stubGlobal('setInterval', (fn: () => void, ms: number) =>
-      interval(fn, (++count === 1 ? 'pc' : 'phone') === side ? 1000 : ms));
+      interval(fn, side === 'phone' ? 1000 : ms));
     const { pc, phone } = await linked();
     const cadence = side === 'phone' ? 1000 : 500;
     for (let i = 0; i < 10; i++) {

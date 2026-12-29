@@ -60,6 +60,15 @@ it('reports a new handshake version even when its record length changed', async 
   expect(pc.reasons).toEqual(['version-mismatch']);
 });
 
+it('retires the socket even if the listener throws on open and close', async () => {
+  await connect('pc', secret(), { state() { throw new Error(); }, watch() {} });
+  const socket = wires.at(-1);
+  if (!socket) throw new Error();
+  expect(() => socket.onopen()).not.toThrow();
+  expect(socket.closes).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it('rejects a reflected PC hello', async () => {
   const pc = await host();
   pc.wire.onmessage({ data: pc.hello.buffer });

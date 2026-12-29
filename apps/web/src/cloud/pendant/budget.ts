@@ -15,7 +15,7 @@ export function frameBudget(rate = 20, burst = 8) {
   };
 }
 
-/** Keep the latest status at its actual position relative to surviving logs.
+/** Replace a pending status in place so a log flood cannot starve it.
  * A full FIFO rejects new logs. Only one drain task is scheduled at a time. */
 export class Outbox {
   readonly #budget = frameBudget();
@@ -24,8 +24,13 @@ export class Outbox {
   #retry: ReturnType<typeof setTimeout> | undefined;
 
   push(message: Watch, schedule: () => void): boolean {
-    if (message.kind === 'status') this.#waiting = this.#waiting.filter(item => item.kind !== 'status');
-    else if (this.#waiting.filter(item => item.kind === 'log').length >= 12) return false;
+    if (message.kind === 'status') {
+      const index = this.#waiting.findIndex(item => item.kind === 'status');
+      if (index >= 0) {
+        this.#waiting[index] = message;
+        return true;
+      }
+    } else if (this.#waiting.filter(item => item.kind === 'log').length >= 12) return false;
     this.#waiting.push(message);
     if (!this.#scheduled) {
       this.#scheduled = true;
@@ -39,7 +44,8 @@ export class Outbox {
       this.#retry = setTimeout(schedule, 50);
       return;
     }
-    const first = this.#waiting.shift() as Watch;
+    const first = this.#waiting.shift();
+    if (!first) return;
     await send(first);
     // Yield to incoming traffic and heartbeats between records.
     if (this.#waiting.length > 0) schedule();

@@ -52,21 +52,31 @@ class Link {
   readonly #allowReply = frameBudget(8, 16);
   #deadline = performance.now() + 120_000;
   #timeout: ReturnType<typeof setTimeout> | undefined;
-  readonly #timer = setInterval(() => this.#tick(), TICK_MS);
+  readonly #timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(socket: WebSocket, side: Side, listener: Listener, handshake: Handshake) {
     this.#socket = socket;
     this.#side = side;
     this.#listener = listener;
     this.#handshake = handshake;
+    this.#timeout = setTimeout(() => this.#end('room-gone'), 120_000);
+    if (side === 'phone') this.#timer = setInterval(() => this.#tick(), TICK_MS);
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
       if (socket.protocol !== PROTOCOL) return this.#end('version-mismatch');
-      if (!this.#closed) listener.state('open');
+      if (!this.#closed) this.#notify(() => listener.state('open'));
     };
     socket.onclose = ({ code }) => this.#end(relayReason(code));
     socket.onerror = () => this.#end('link-lost');
     socket.onmessage = ({ data }: MessageEvent<unknown>) => this.#enqueue(() => this.#receive(data));
+  }
+
+  #notify(callback: () => void): void {
+    try {
+      callback();
+    } catch {
+      this.#end('local');
+    }
   }
 
   close(): void {
@@ -82,7 +92,7 @@ class Link {
     this.#handshake = undefined;
     this.#frames = undefined;
     this.#socket.close();
-    this.#listener.state('closed', reason);
+    this.#notify(() => this.#listener.state('closed', reason));
   }
 
   send(message: Watch): boolean {
@@ -107,7 +117,7 @@ class Link {
 
   #tick(): void {
     const channel = this.#frames;
-    if (!this.#expired() && this.#side === 'phone' && channel && this.#ready) {
+    if (!this.#expired() && channel && this.#ready) {
       this.#enqueue(() => this.#send(channel, { kind: 'tick' }));
     }
   }
@@ -136,13 +146,13 @@ class Link {
   async #notice(text: string): Promise<void> {
     if (text.length > 256) return this.#end('check-failed');
     const { relay } = JSON.parse(text) as { relay: unknown };
-    if (relay === 'join-refused' && this.#side === 'pc') return this.#listener.state('refused');
+    if (relay === 'join-refused' && this.#side === 'pc') return this.#notify(() => this.#listener.state('refused'));
     const expected = this.#side === 'pc' ? 'peer-joined' : 'joined';
     if (relay === 'peer-absent') return this.#end('peer-closed');
     if (this.#joined || relay !== expected) return this.#end('check-failed');
     this.#joined = true;
     this.#arm(10_000);
-    this.#listener.state('joined');
+    this.#notify(() => this.#listener.state('joined'));
     if (this.#side === 'pc' && this.#handshake) this.#write(await this.#handshake.start());
   }
 
@@ -166,7 +176,7 @@ class Link {
     if (this.#expired()) return;
     if (message.kind !== 'tick') {
       if (!this.#ready) return this.#end('check-failed');
-      return this.#listener.watch(message);
+      return this.#notify(() => this.#listener.watch(message));
     }
     this.#arm(SILENCE_MS);
     if (this.#side === 'pc') {
@@ -176,7 +186,7 @@ class Link {
     }
     if (!this.#ready) {
       this.#ready = true;
-      this.#listener.state('ready');
+      this.#notify(() => this.#listener.state('ready'));
     }
   }
 }
