@@ -215,6 +215,74 @@ function idle(patch: Record<string, string> = {}, options: { readonly unknown?: 
   return d;
 }
 
+it('a Stop during the final home read keeps precedence over its failed readback', () => {
+  const d = idle();
+  req(d, { intent: 'home', axes: ['x'] });
+  step(d, OK);
+  d.line('{"sr":{"stat":9}}');
+  d.answer(BASE, token => token === 'home');
+  expect(d.writing).toBe('home');
+  d.written();
+  expect(req(d, { intent: 'stopJob' }).allowed).toBe(true);
+  expect(d.realtime()).toContain(33);
+  d.line(num('home', 0));
+  expect(d.state.base).toBe('STOPPING_JOB');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(d.state.motion?.reason).toBe('stopJob');
+  const polls = d.answer(BASE);
+  expect(polls.filter(token => token === 'qr')).toHaveLength(2);
+  expect(d.state.motion).toBeNull();
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+});
+
+it('refuses to home a different axis while Z still needs to be recovered', () => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.open(null, new Map([['EN-1', ['z']]]));
+  d.answer({ ...BASE, id: '{"r":{"id":"EN-1"},"f":[3,0,10]}' });
+  req(d, { intent: 'read', tokens: ['x'] });
+  d.answer({ ...BASE, x: '{"r":{"x":{"am":1,"sn":0,"sx":1,"sv":500,"tn":0,"tm":100,"lb":2}},"f":[3,0,10]}' });
+  const from = d.effects.length;
+  expect(req(d, { intent: 'home', axes: ['x'] })).toMatchObject({ allowed: false, reason: 'Position not verified.' });
+  expect(d.effects.slice(from).some(e => e.kind === 'writeLine')).toBe(false);
+  expect(d.state.live.interruptedHome).toEqual(['z']);
+});
+
+it('a missing id preserves the anonymous quarantine and grants no motion', () => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.open(null, new Map([['', ['z']]]));
+  d.answer({ ...BASE, id: '{"r":{},"f":[3,100,10]}' });
+  expect(d.state.live.interruptedHome).toEqual(['z']);
+  expect(d.state.overlays).toContain('READ_ONLY');
+  expect(req(d, { intent: 'setMachinePosition', axes: ['z'] }).allowed).toBe(false);
+});
+
+it('a deferred failure preserves the outstanding stat reply and replaces the remaining poll with a single refresh', () => {
+  const d = idle();
+  req(d, { intent: 'home', axes: ['x'] });
+  step(d, OK);
+  expect(d.writing).toBe('stat');
+  d.written();
+  d.line('{"r":{},"msg":"Homing error - X axis","f":[3,240,11]}');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  d.line(num('stat', 3));
+  expect(d.answer(BASE)).toEqual(['hom', 'home', 'stat', 'hold', 'vel', 'qr']);
+  expect(d.state.fault).toBeNull();
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+});
+
+it.each(['{"unknown":1}', '{"r":null,"f":[3,240,11]}', '{"msg":"other","r":{},"f":[3,240,11]}'])(
+  'does not mistake damaged input %s for a deferred search failure', frame => {
+    const d = idle();
+    req(d, { intent: 'home', axes: ['x'] });
+    step(d, OK);
+    d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+    d.line(frame);
+    expect(d.state.base).toBe('HOMING');
+    expect(d.state.live.interruptedHome).toBeUndefined();
+  },
+);
+
 describe('T-S104: homing branches', () => {
   it('ends after three resting polls when the cycle was never seen running', () => {
     const d = idle();
