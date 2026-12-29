@@ -71,6 +71,10 @@ function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
 
 type Session = ReturnType<typeof useSession>;
 
+function jobEnded({ job, s }: Session): boolean {
+  return job?.phase === 'done' || job?.phase === 'stopped' || job?.phase === 'failed' || s?.overlays.includes('LOST') === true;
+}
+
 function useSessionEffects(session: Session) {
   const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
@@ -82,7 +86,7 @@ function useSessionEffects(session: Session) {
   }, [send, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
   // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
   const travelText = job?.report?.travel?.confirm?.text ?? null;
-  useEffect(() => setTicked(false), [hash]);
+  useEffect(() => setTicked(false), [hash, jobEnded(session)]);
   useEffect(() => setTravelOk(null), [travelText, hash]);
   // After Start: a job that failed before streaming (startFailed in the session) is said in the modal.
   useEffect(() => {
