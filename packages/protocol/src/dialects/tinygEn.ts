@@ -39,6 +39,7 @@ export const TINYG_EN: Dialect = deepFreeze<Dialect>({
     [13, 'BUFFER_FULL', 'bufferFull'],
     [17, 'FUNCTION_IS_STUBBED', 'stubbed'], // `spph`, `spde`, `coph` (@cite EN config_app.c:65-69)
     [100, 'UNRECOGNIZED_NAME', 'unrecognizedToken'],
+    [101, 'INVALID_OR_MALFORMED_COMMAND', 'error', 'invalid or malformed command'],
     [106, 'COMMAND_NOT_ACCEPTED', 'notAccepted'], // settings write in a cycle, refused jog, misused M400
     [107, 'INPUT_EXCEEDS_MAX_LENGTH', 'overlong'], // E087, no alarm
     [108, 'INPUT_LESS_THAN_MIN_VALUE', 'belowMinimum'], // E158
