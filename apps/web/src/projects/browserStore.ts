@@ -5,6 +5,7 @@
  * job changed in Run or Setup is written back into its project.
  */
 import { signal } from '@preact/signals';
+import { missingSource } from './jobSource.ts';
 import { jobPersistence } from '../workspace/jobModel.ts';
 import { browserRecordStore, type RecordStore } from '../workspace/storage.ts';
 import { encodeImage, sha256Hex } from './image.ts';
@@ -38,10 +39,13 @@ export function projectStore(): Promise<ProjectStore> {
     await s.load().catch(() => undefined);
     store = s;
     jobPersistence.value = (job) =>
-      projectStore().then(current => current.saveJob(job).then(() => publishProjects(current))).then(
-        () => true,
-        () => false,
-      );
+      projectStore().then(async current => {
+        const project = current.find(job.projectId!);
+        if (!project || missingSource(job, project)) return false;
+        await current.saveJob(job, project);
+        publishProjects(current);
+        return true;
+      }).catch(error => { reportProjectError(error); return false; });
     publishProjects(s);
     return s;
   })();

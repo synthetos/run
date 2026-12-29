@@ -330,10 +330,10 @@ export class ProjectStore extends ProjectDraftStore {
    * Writes a job into its project (added, or replaced by id). The project record is the authority for its
    * jobs; a write the store refuses leaves the record as it was.
    */
-  saveJob(job: Job): Promise<Project> {
+  saveJob(job: Job, base?: Project): Promise<Project> {
     return this.#serial(async () => {
       if (job.projectId === null) throw new Error('A draft job has no project.');
-      const p = await this.#need(job.projectId);
+      const p = await this.#need(job.projectId, base);
       const jobs = p.jobs.some((j) => j.id === job.id) ? p.jobs.map((j) => (j.id === job.id ? job : j)) : [...p.jobs, job];
       return this.#save({ ...p, jobs });
     });

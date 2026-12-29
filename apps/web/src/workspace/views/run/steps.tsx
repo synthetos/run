@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
+import { sourceProblem } from '../../../projects/jobSource.ts';
 import { activeJob, type Job } from '../../jobModel.ts';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { JOB_STEPS, jobStep } from '../../jobWorkflow.ts';
@@ -28,7 +29,7 @@ export function stepStatus(step: typeof JOB_STEPS[number]['id'], parts: PreviewP
       return `${size} × ${stock.thickness} mm`;
     }
     case 'place': return placementStatus({ job });
-    case 'check': return checkStatus({ result });
+    case 'check': return checkStatus({ result }, job);
     case 'run': return executionStatus({ ui });
   }
 }
@@ -37,8 +38,8 @@ function executionStatus({ ui }: { readonly ui: JobUi }): string {
   return ui.active ? PHASE_LABEL(ui.job?.phase ?? 'running') : ui.connected ? 'Review & start' : 'Connect machine';
 }
 
-function checkStatus({ result }: { readonly result: PreviewResult | null }): string {
-  return result === null ? 'Review the safety verdict' : result.summary.blocked ? 'Blocked' : result.summary.counts.warn > 0 ? 'Review findings' : 'File checked';
+function checkStatus({ result }: { readonly result: PreviewResult | null }, job: Job | null): string {
+  return result === null ? 'Review the safety verdict' : result.summary.blocked ? 'Blocked' : result.summary.counts.warn > 0 ? 'Review findings' : sourceProblem(job) ? 'Review the safety verdict' : 'File checked';
 }
 
 function placementStatus({ job }: { readonly job: Job | null }): string {
