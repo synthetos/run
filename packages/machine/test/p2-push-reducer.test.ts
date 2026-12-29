@@ -383,3 +383,13 @@ it.each(['spindle', 'mist', 'flood', 'resume'] as const)('a zero push cannot ove
   d.line(zeroPush);
   expect(d.state.live.outputsOff).toBe(true);
 });
+
+it('does not certify an initially running spindle from a filtered zero', () => {
+  const d = idle({ ...seed, spe: num('spe', 1) });
+  d.at++;
+  d.line('{"sr":{"spe":0}}');
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});

@@ -22,6 +22,10 @@ function starts(line: Pick<PendingRead, 'intent'>): boolean {
 
 const outputs = ['spe', 'spc', 'sps', 'cof', 'com'] as const;
 
+function initialContradiction(l: SessionState['live']): boolean {
+  return l.outputsOff === undefined && outputs.some(k => l[k] !== undefined && l[k] !== 0);
+}
+
 function startsOutput(e: SessionEffect): boolean {
   if (e.kind !== 'writeLine' || !e.motion) return false;
   return starts(e.motion);
@@ -36,7 +40,7 @@ export function withOutputProof(before: SessionState, event: SessionEvent, resul
   const l = s.live;
   if (s.classification?.dialectId !== 'tinyg-en') return result;
   const off = outputs.every(k => l[k] === 0);
-  const invalid = effects.some(startsOutput) || revoked(s, before);
+  const invalid = effects.some(startsOutput) || revoked(s, before) || initialContradiction(l);
   if (!invalid && l.outputsOff === undefined && !(s.base.startsWith('IDLE_') && off)) return result;
   if (!invalid && off && l.outputsOff !== undefined) return result;
   const outputsOff = !invalid && off;
