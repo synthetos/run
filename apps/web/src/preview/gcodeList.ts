@@ -151,6 +151,6 @@ export function toggleBreakpoint(lines: readonly number[], line: number): readon
  * Those lines are in the planner and cannot be recalled, so a breakpoint there does not take effect.
  */
 export function queuedBreakpoints(lines: readonly number[], executing: number | null, sentThrough: number | null): readonly number[] {
-  if (executing === null || sentThrough === null) return [];
-  return lines.filter((n) => n > executing && n <= sentThrough);
+  if (sentThrough === null) return [];
+  return lines.filter((n) => n > (executing ?? 0) && n <= sentThrough);
 }
