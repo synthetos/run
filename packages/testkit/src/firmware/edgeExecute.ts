@@ -4,7 +4,7 @@ import { motionInputStatus, type GcodeInput } from './gcodeInput.ts';
 import { AXES, zeroVec, type Vec } from './motion.ts';
 import { outputsInhibited } from './edgeCycle.ts';
 import { unitFactor, coordOffset, resolveTarget, straight, arc, queueMove, queueBlock, queueCommand, programStop, programEnd } from './edgeMoves.ts';
-import { boardTime } from './edgeOutput.ts';
+import { boardTime, respond } from './edgeOutput.ts';
 import { ST } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
@@ -61,11 +61,21 @@ function homing(board: EdgeState, g: GcodeInput): number {
     const end = toMin ? tn : tm;
     const sign = toMin ? -1 : 1;
     const bound = Math.abs(tm - tn) + Math.max(0, board.settings.num(`${a}lb`));
-    const search = Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
+    const missing = a === board.options.missingHomeSwitch;
+    const search = missing ? bound : Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
     if (search > 0) {
       const to = [...cur] as Vec;
       to[i] = (cur[i] as number) + sign * search;
       queueMove(board, { kind: 'line', from: cur, to, length: search }, board.settings.num(`${a}sv`));
+      if (missing) cur = to;
+    }
+    if (missing) {
+      queueCommand(board, 'homing failed', () => {
+        board.homed[i] = false;
+        board.homingCycle = false;
+        respond(board, 240, {}, { tid: undefined, msg: `Homing error - ${a.toUpperCase()} axis` });
+      });
+      break;
     }
     const homedAt = [...cur] as Vec;
     homedAt[i] = end;

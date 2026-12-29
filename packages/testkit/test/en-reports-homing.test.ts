@@ -383,3 +383,19 @@ function heartbeatTiming(): void {
   sim.clock.advance(5000);
   expect(hbLines(sim.host.take())).toEqual([]);
 }
+
+it('accepts a home then reports 240 after searching without switch contact', () => {
+  const sim = enSim({ missingHomeSwitch: 'z' });
+  for (const line of ['{"zsx":1}', '{"zsn":0}', '{"zsv":600}', '{"ztm":10}', '{"ztn":0}', '{"zlb":2}']) sim.host.sendLine(line);
+  sim.clock.advance(100);
+  sim.host.take();
+  sim.host.sendLine('G28.2 Z0');
+  sim.clock.advance(200);
+  expect(statuses(sim.host.take())).toEqual([0]);
+  sim.clock.advance(2000);
+  const lines = sim.host.take();
+  expect(statuses(lines)).toEqual([240]);
+  expect(lines.join('')).toContain('"msg":"Homing error - Z axis"');
+  expect(sim.device.snapshot().position[2]).toBe(12);
+  expect(get(sim, 'homz')).toBe(0);
+});
