@@ -77,6 +77,12 @@ describe('which paths need the safety review', () => {
     const files = ['workers/run/src/index.ts', 'workers/run/src/routes.ts', 'apps/web/src/machine-worker/transport.ts', 'apps/web/src/channel/bench.ts'];
     expect([...touchedSafetyPaths(files)].sort()).toEqual([...files].sort());
   });
+
+  it('covers the phone pendant relay (it carries data between the cloud and a PC tab)', () => {
+    const files = ['workers/run/src/pendantRoom.ts', 'workers/run/src/pendantRoute.ts', 'workers/run/src/pendantProtocol.ts', 'workers/run/src/pendantLimits.ts'];
+    expect([...touchedSafetyPaths(files)].sort()).toEqual([...files].sort());
+    expect(touchedSafetyPaths(['workers/run/src/pendant/x.ts', 'workers/run/src/authStore.ts'])).toEqual([]);
+  });
 });
 
 describe('the decision', () => {
