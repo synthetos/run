@@ -24,7 +24,7 @@ it('lists blocking findings before advice and links the original rejected line, 
   const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
   const blocks = blockingFindings(preview);
   expect(blocks.some(b => b.line === 3 && b.rule === 'mid-file-program-end')).toBe(true);
-  const html = renderToString(h(FixList, { report: preview.analysis, blocks, cam: null, estimate: null, advanced: false }));
+  const html = renderToString(h(FixList, { summary: preview.summary, report: preview.analysis, blocks, cam: null, estimate: null, advanced: false }));
   expect(html).toContain('Show in G-code');
   expect(html).not.toContain('Nothing to fix');
   expect(html).not.toContain('H35');

@@ -15,6 +15,17 @@ const bytes = new TextEncoder().encode(sample.text());
 const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
 afterEach(() => { currentFile.value = null; });
 
+it('withholds the all-clear while Check lists a warning without a blocker', () => {
+  const source = new TextEncoder().encode('G21 G90 G17\nG1 X4 F600\nM5\nM30\n');
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  expect(result.summary.counts.warn).toBeGreaterThan(0);
+  expect(result.summary.blocked).toBe(false);
+  currentFile.value = { name: 'warning.nc', bytes: source, preview: result };
+  const html = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
+  expect(html).not.toContain('File checks found nothing to fix.');
+  expect(html).toContain('Choose machine');
+});
+
 it('labels the count after cleanup as lines to send', () => {
   const rows = root(h('ul', null, jobChecks(preview, fileFacts(bytes))));
   expect(preview.fileLines).toBeGreaterThan(preview.sourceLines.length);

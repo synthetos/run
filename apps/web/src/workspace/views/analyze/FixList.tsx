@@ -1,5 +1,6 @@
 import { CuttingChoices } from './CuttingChoices.tsx';
 import type { Finding } from '@synthetos/gcode';
+import type { PreviewSummary } from '../../../gcode-worker/pipeline.ts';
 import { goToSourceLine } from '../../analysisState.ts';
 /**
  * Analyze → What to fix (docs/design/ANALYZE.md §3, slice 1): at most three findings in Simple, ranked, each with
@@ -56,7 +57,7 @@ function blocker(b: Finding, index: number, advanced: boolean) {
   };
 }
 
-export function FixList({ report, cam, estimate, advanced, blocks = [] }: { readonly blocks?: readonly Finding[]; readonly report: ProgramReport; readonly cam: string | null; readonly estimate: Estimate | null; readonly advanced: boolean }): ComponentChild {
+export function FixList({ report, cam, estimate, advanced, summary, blocks = [] }: { readonly summary: PreviewSummary | undefined; readonly blocks?: readonly Finding[]; readonly report: ProgramReport; readonly cam: string | null; readonly estimate: Estimate | null; readonly advanced: boolean }): ComponentChild {
   const fixes = fixesFor(report, cam, estimate);
   const shown = advanced ? fixes : fixes.slice(0, SIMPLE_COUNT);
   return h(
@@ -68,7 +69,7 @@ export function FixList({ report, cam, estimate, advanced, blocks = [] }: { read
       h('span', { class: 'blocked-total' }, `${blocks.length} blocking ${blocks.length === 1 ? 'finding' : 'findings'}.`)),
     shown.length === 0 && blocks.length === 0
       ? h('div', { 'data-analyze': 'no-fixes' },
-          h('p', { class: 'fine' }, 'File checks found nothing to fix.'),
+          summary && !summary.blocked && !summary.counts.block ? h('p', { class: 'fine' }, summary.counts.warn ? plural(summary.counts.warn, 'warning', 'warnings') : 'File checks found nothing to fix.') : null,
           h(CuttingChoices, null))
       : h(ResultList, {
           name: 'What to fix', list: 'analyze-fix-list',
