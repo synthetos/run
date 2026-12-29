@@ -65,11 +65,12 @@ function homing(board: EdgeState, g: GcodeInput): number {
     const end = toMin ? tn : tm;
     const sign = toMin ? -1 : 1;
     const bound = Math.abs(tm - tn) + Math.max(0, board.settings.num(`${a}lb`));
-    const missing = a === board.options.missingHomeSwitch || lostLatch(board, i, toMin);
-    const search = missing ? bound : Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
+    const closed = a === board.options.closedHomeSwitch;
+    const missing = closed || a === board.options.missingHomeSwitch || lostLatch(board, i, toMin);
+    const search = closed ? Math.max(0, board.settings.num(`${a}lb`)) : missing ? bound : Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
     if (search > 0) {
       const to = [...cur] as Vec;
-      to[i] = (cur[i] as number) + sign * search;
+      to[i] = (cur[i] as number) + (closed ? -sign : sign) * search;
       queueMove(board, { kind: 'line', from: cur, to, length: search }, board.settings.num(`${a}sv`));
       if (missing) cur = to;
     }
@@ -77,7 +78,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
       queueCommand(board, 'homing failed', () => {
         board.homed[i] = false;
         board.homingCycle = false;
-        respond(board, 240, {}, { tid: undefined, msg: `Homing error - ${a.toUpperCase()} axis` });
+        respond(board, closed ? 247 : 240, {}, { tid: undefined, msg: `Homing error - ${a.toUpperCase()} axis` });
       });
       break;
     }

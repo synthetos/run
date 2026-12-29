@@ -231,7 +231,9 @@ describe('T-S104: homing branches', () => {
     expect(d.state.motion?.phase).toBe('readback');
     d.answer({ ...BASE, home: num('home', 0) });
     expect(d.state.motion).toBeNull();
-    expect(d.state.notices.change?.text).toContain('does not report X, Y and Z all homed');
+    expect(d.state.notices.change?.text).toBe('Homing failed. Check the home switches and their wiring.');
+    expect(d.state.live.interruptedHome).toEqual(['x']);
+    expect(d.state.base).toBe('CONNECTED_UNKNOWN');
   });
 
   it('a pushed report: homing (stat 9) is seen; a resting stat asks for a confirming poll; an alarm during the read-back keeps ALARM', () => {
@@ -256,13 +258,13 @@ describe('T-S104: homing branches', () => {
     expect(d.state.base).toBe('ALARM');
   });
 
-  it('an asynchronous 240 with no named axis overrules an old homed flag', () => {
+  it.each([240, 241, 242, 243, 244, 245, 246, 247, 101])('an asynchronous %i with no named axis overrules an old homed flag', status => {
     const d = idle();
     req(d, { intent: 'home', axes: ['x'] });
     step(d, OK);
     d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
     d.line('{"sr":{"stat":9}}');
-    d.line('{"r":{},"msg":"Homing error","f":[3,240,11]}');
+    d.line(JSON.stringify({ r: {}, msg: 'Homing error', f: [3, status, 11] }));
     d.line('{"sr":{"stat":3}}');
     d.answer({ ...BASE, stat: num('stat', 3), hold: num('hold', 0), home: num('home', 1) });
     expect(d.state.base).toBe('CONNECTED_UNKNOWN');
