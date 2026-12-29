@@ -2,6 +2,7 @@ import { supportsAccountSync } from './syncHost.ts';
 import { effect } from '@preact/signals';
 import { allowed } from '@synthetos/safety';
 import { accountIdentity } from '../../live/account.ts';
+import { checkingSubject, retired } from '../../memberScope.ts';
 import { filesClient } from '../../cloud/filesClient.ts';
 import { localProjectContext } from '../../projects/browserStore.ts';
 import { recordsClient } from '../../cloud/recordsClient.ts';
@@ -12,6 +13,7 @@ export function mountLibrarySync(model: WorkspaceModel, hostname = location.host
   if (!supportsAccountSync(hostname)) return () => {};
   let active: ReturnType<typeof startLibrarySync> | null = null; let subject: string | null = null; let generation = 0;
   const canSync = () => {
+    if (checkingSubject.value || retired.value) return false;
     const snapshot = model.live.value.message?.snapshot;
     return allowed({ base: snapshot?.base ?? 'NOT_CONNECTED', overlays: snapshot?.overlays ?? [], classified: snapshot?.classification != null, enqCapable: false }, 'cloudSync').allowed;
   };

@@ -10,7 +10,7 @@
  * (live/deviceSafety.ts).
  */
 import { signal, type Signal } from '@preact/signals';
-import { memberKey, recordNamespace } from '../memberScope.ts';
+import { canEdit, memberKey, recordNamespace } from '../memberScope.ts';
 
 export const STORAGE_PREFIX = 'run.ws.';
 export const STORAGE_VERSION = 1;
@@ -54,7 +54,7 @@ export function readStored<T>(name: string, valid: (v: unknown) => v is T, stora
 
 /** Writes `name`; false when storage refused (the value then lasts for this page only). */
 export function writeStored<T>(name: string, value: T, storage: StorageLike | null = browserStorage()): boolean {
-  if (storage === null) return false;
+  if (!canEdit() || storage === null) return false;
   try {
     storage.setItem(STORAGE_PREFIX + name, JSON.stringify({ v: STORAGE_VERSION, value } satisfies Envelope<T>));
     return true;
@@ -127,6 +127,7 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
       return readStored(name, valid, storage()) ?? value.peek();
     },
     set(next: T) {
+      if (!canEdit()) return;
       const previous = value.value;
       value.value = next;
       if (cloudSave !== null) {

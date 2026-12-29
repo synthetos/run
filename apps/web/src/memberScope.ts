@@ -4,6 +4,16 @@ import { effect, signal } from '@preact/signals';
 let owner: string | null = null;
 export const storageReady = signal(true);
 export const retired = signal(false);
+export const checkingSubject = signal(false);
+
+/** Editors inherit the immutable subject of their document, including deferred blur and file callbacks. */
+export function canEdit(): boolean {
+  return !retired.peek();
+}
+
+export function requireEditor(): void {
+  if (!canEdit()) throw new Error('This account session has ended.');
+}
 
 /** The entire JS document (including future signals, closures and workers) belongs to one subject.
  * Never publish a second subject into it. Detach the workspace immediately, but keep a live port

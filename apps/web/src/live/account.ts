@@ -10,6 +10,7 @@
  *   show the wrong words, never let a request through.
  */
 import { batch, signal } from '@preact/signals';
+import { checkingSubject } from '../memberScope.ts';
 import { fetchAccount, onMissingSession, postSignOut, type AccountRead, type SignOutResult } from '../cloud/account.ts';
 
 export interface AccountState {
@@ -46,6 +47,7 @@ function publish(result: AccountRead, message: string | null = null): AccountSta
   return batch(() => {
     const accepted = acceptSubject(result.signedIn?.subject ?? null);
     accountIdentity.value = accepted ? result.signedIn : null;
+    checkingSubject.value = false;
     accountState.value = accepted ? { ...stateFrom(result), message }
       : { status: result.failed && result.signIn ? 'unavailable' : 'signed-out', signIn: true, display: null, message };
     return accountState.peek();
@@ -63,6 +65,7 @@ onMissingSession(() => {
 
 export async function refreshAccount(read: () => Promise<AccountRead> = () => fetchAccount()): Promise<AccountState> {
   const started = ++generation;
+  checkingSubject.value = true;
   const result = await read();
   return started === generation ? publish(result) : accountState.peek();
 }

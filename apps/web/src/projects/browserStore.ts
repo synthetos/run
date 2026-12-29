@@ -5,6 +5,7 @@
  * job changed in Run or Setup is written back into its project.
  */
 import { signal } from '@preact/signals';
+import { requireEditor } from '../memberScope.ts';
 import { jobPersistence } from '../workspace/jobModel.ts';
 import { browserRecordStore, type RecordStore } from '../workspace/storage.ts';
 import { encodeImage, sha256Hex } from './image.ts';
@@ -34,7 +35,10 @@ export function projectStore(): Promise<ProjectStore> {
     await s.load().catch(() => undefined);
     store = s;
     jobPersistence.value = (job) =>
-      projectStore().then(current => current.saveJob(job).then(() => publishProjects(current))).then(
+      projectStore().then(current => {
+        requireEditor();
+        return current.saveJob(job).then(() => publishProjects(current));
+      }).then(
         () => true,
         () => false,
       );
@@ -46,7 +50,9 @@ export function projectStore(): Promise<ProjectStore> {
 
 /** Runs one change on the store and republishes the list, whatever the outcome. */
 export async function withProjects<T>(fn: (s: ProjectStore) => Promise<T>): Promise<T> {
+  requireEditor();
   const s = await projectStore();
+  requireEditor();
   try {
     return await fn(s);
   } finally {
