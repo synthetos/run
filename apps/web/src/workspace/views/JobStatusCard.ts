@@ -13,7 +13,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { STOP_TEXT, w2Label } from '@synthetos/safety';
+import { STOP_TEXT, w2Label, w37 } from '@synthetos/safety';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
@@ -70,6 +70,7 @@ function jobFacts(job: JobSnapshot, ui: JobUi, line: string | null, units: strin
 
 function jobMessage(job: JobSnapshot, note: string | null): ComponentChild {
   const message = note ?? job.message;
+  if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
 }
 
