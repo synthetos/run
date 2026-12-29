@@ -229,6 +229,35 @@ it('offers fault verification, its refusal and the cause through Clear alarm', (
   expect(controlBlock(view(snap({ base: 'ALARM', notices })), CTX)?.lines).toContain(notices.limitHit);
 });
 
+describe('Stop not confirmed during a homing search', () => {
+  function card(ackFaultRefused?: string, cause = 'stopNotConfirmed') {
+    return controlBlock(view(snap({
+      overlays: ['FAULT'], fault: { cause, detail: 'the controller did not report the hold within 3 s' },
+      live: { stat: 5, hold: 0, qr: 31, interruptedHome: ['z'] }, notices: { ackFaultRefused },
+    })), CTX);
+  }
+
+  const reset = 'Reset or power-cycle the controller, then reload this page and connect again.';
+  it('replaces the Stop loop on the first short planner read, keeping the refusal and exits', () => {
+    expect(card()?.lines).not.toContain(reset);
+    const failed = card('hold is 0 and the planner has 31 of 32 buffers free: the board has not stopped');
+    expect(failed?.lines).toContain('The board has not stopped.');
+    expect(failed?.lines).toContain(reset);
+    expect(failed?.lines).not.toContain('Use Stop job at the top first.');
+    expect(failed?.actions.map(a => a.id)).toEqual(['ack-fault', 'disconnect']);
+  });
+
+  it('keeps the missing-read reason alongside the reset path', () => {
+    const failed = card('no answer to the qr read');
+    expect(failed?.lines).toContain('No answer from the board.');
+    expect(failed?.lines).toContain(reset);
+  });
+
+  it('does not redirect an unrelated fault just because there is a saved search', () => {
+    expect(card('no answer to the qr read', 'exceptionReport')?.lines).toContain('Use Stop job at the top first.');
+  });
+});
+
 it('keeps the failed job cause in the Job readout', () => {
   const message = 'The job ended. X max limit hit (input 2).';
   const strip = stripStatus(view(snap({ job: { phase: 'failed', message } })), null);

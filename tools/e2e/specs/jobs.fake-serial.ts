@@ -290,3 +290,12 @@ test('at connect, a board in line mode (the edge-next factory default) is left a
   expect((await session(worker)).rxm.pending).toBe(false);
   await expect(page.locator('[data-safety="W44"]')).toContainText('Run put it back to rxm 0');
 });
+
+test('Close job unloads a checked but unstarted file from the worker', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, zigzag(4));
+  await expect.poll(() => phase(worker)).toBe('ready');
+  await page.locator('[data-action="job-close"]').click();
+  await expect.poll(async () => (await session(worker)).job).toBeNull();
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
+});

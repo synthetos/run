@@ -299,6 +299,12 @@ describe('collected items and the G-code consent', () => {
 describe('notices that start a report', () => {
   const s = (extra: Record<string, unknown>) => ({ base: 'CONNECTED_UNKNOWN', overlays: [], fault: null, live: {}, ...extra }) as never;
 
+  it('shows the retained soft limit after fault acknowledgement', () => {
+    const limitHit = 'The board reported a soft limit.';
+    const notice = eventNotice(s({ base: 'ALARM', live: { machineClass: 'alarm' }, notices: { limitHit } }));
+    expect(notice).toMatchObject({ kind: 'alarm', detail: limitHit });
+  });
+
   it('settings reset to defaults at start-up (status 118) is a notice that names them, below a fault', () => {
     const n = eventNotice(s({ notices: { adviseEstop: false, settingsDefaulted: { text: 'Settings restored to defaults - xvm, yvm', at: 1 } } }));
     expect(n).toMatchObject({ kind: 'settings-defaulted', title: 'Some saved settings were reset to their defaults.', event: { code: 'STATUS 118' } });

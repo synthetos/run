@@ -43,6 +43,10 @@ export interface OpenFile {
 /** The file the Run view has open and checked, or null. */
 export const currentFile = signal<OpenFile | null>(null);
 
+// The worker may publish an empty job before the unload reply reaches the
+// page. Never auto-load that same preview while Close is awaiting its reply.
+export const closingPreviews = new WeakSet<PreviewResult>();
+
 /** The drawn path of the open file (for the Setup view's scene), or null. */
 export interface CurrentPreview {
   readonly name: string;

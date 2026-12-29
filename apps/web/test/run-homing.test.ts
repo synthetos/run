@@ -137,6 +137,16 @@ it('keeps the failed search visible after a stop timeout and offers only verifie
   expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain('The machine is not homed:');
 });
 
+it('keeps a soft limit in the machine check without claiming a switch hit', () => {
+  const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, machineClass: 'alarm' }, notices: { ...snap({}).notices, limitHit },
+  }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain(limitHit);
+  expect(html).not.toContain('last session ended');
+});
+
 it('points to reset when an interrupted search and an alarm bar all machine checks', () => {
   const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
     live: { ...snap({}).live, machineClass: 'alarm', interruptedHome: ['x'] },
@@ -167,5 +177,6 @@ it('reserves the previous-session explanation for an unresolved prior session', 
       notices: { ...snap({}).notices, ...(previousLiveSession ? { previousLiveSession: true as const } : {}) } }), HOMING);
     const html = renderToString(h(UnknownModal, { model: model(v) }));
     expect(html.includes('last session ended')).toBe(previousLiveSession);
+    expect(html.includes('The machine may have kept moving after this page stopped.')).toBe(previousLiveSession);
   }
 });
