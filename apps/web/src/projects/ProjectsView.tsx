@@ -7,7 +7,7 @@ import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
-import { withProjects as act, projectStore } from './browserStore.ts';
+import { withProjects as act, projectError, projectStore } from './browserStore.ts';
 import { formatBytes } from './limits.ts';
 import { projectsState, projectUsage } from './store.ts';
 
@@ -40,6 +40,7 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
       { class: 'view-head' },
       h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup.')),
       h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, librarySavedLine(state.persistent)),
+      projectError.value ? h('p', { role: 'alert', class: 'fine tone-warn' }, projectError.value) : null,
       h('div', { class: 'view-actions' }, h(AllProjectsZip, { disabled: !state.loaded, empty: state.list.length === 0 }), h(ImportProject, { onImported: setOpenId, disabled: !state.loaded }), h('button', { type: 'button', class: 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
     ),
     h(

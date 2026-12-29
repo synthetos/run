@@ -10,6 +10,10 @@ import { browserRecordStore, type RecordStore } from '../workspace/storage.ts';
 import { encodeImage, sha256Hex } from './image.ts';
 import { projectsState, ProjectStore } from './store.ts';
 
+export const projectError = signal('');
+export function reportProjectError(error: unknown): void {
+  projectError.value = error instanceof Error ? error.message : String(error);
+}
 export const projectScope = signal(0);
 export function refreshProjectImages(): void { projectScope.value++; }
 let store: ProjectStore | null = null;
@@ -47,6 +51,7 @@ export function projectStore(): Promise<ProjectStore> {
 /** Runs one change on the store and republishes the list, whatever the outcome. */
 export async function withProjects<T>(fn: (s: ProjectStore) => Promise<T>): Promise<T> {
   const s = await projectStore();
+  projectError.value = '';
   try {
     return await fn(s);
   } finally {
@@ -62,7 +67,7 @@ export async function localProjectContext(): Promise<{ records: RecordStore; loc
   return { records: localRecords!, local: store! };
 }
 export function activateProjectStore(next: ProjectStore | null): void {
-  if (accountStore !== next) refreshProjectImages();
+  if (accountStore !== next) { projectError.value = ''; refreshProjectImages(); }
   accountStore = next;
   if (next !== null) publishProjects(next);
   else if (store !== null) void store.load().then(() => publishProjects(store!));

@@ -5,7 +5,7 @@ import { ContextHelp } from '../shell/ContextHelp.tsx';
 import { executionLock, openProjectFile } from '../workspace/fileBridge.ts';
 import { Icon } from '../workspace/icons.ts';
 import { activeJob } from '../workspace/jobModel.ts';
-import { withProjects as act } from './browserStore.ts';
+import { reportProjectError, withProjects as act } from './browserStore.ts';
 import { isGcodeFile } from './limits.ts';
 import { projectUsage, type Project } from './store.ts';
 
@@ -41,13 +41,13 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(project.name);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<Project | null>(null);
   const cover = useBlobUrl(project.cover);
   const used = projectUsage(project);
   useEffect(() => {
     setName(project.name);
     setRenaming(false);
-    setConfirming(false);
+    setConfirming(null);
   }, [project.id]);
   const saveName = (): void => {
     void act((s) => s.rename(project.id, name)).then(
@@ -92,14 +92,14 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
           confirming
             ? [
                 h('span', { key: 'q', class: 'fine' }, `Delete “${project.name}” and its ${project.files.length + project.images.length} files?`),
-                h('button', { key: 'y', type: 'button', class: 'small danger', 'data-action': 'project-confirm-delete', onClick: () => void act((s) => s.remove(project.id)).then(onDeleted) }, 'Delete project'),
-                h('button', { key: 'n', type: 'button', class: 'small', 'data-action': 'project-cancel-delete', onClick: () => setConfirming(false) }, 'Keep it'),
+                h('button', { key: 'y', type: 'button', class: 'small danger', 'data-action': 'project-confirm-delete', onClick: () => void act((s) => s.remove(project.id, confirming)).then(onDeleted, reportProjectError) }, 'Delete project'),
+                h('button', { key: 'n', type: 'button', class: 'small', 'data-action': 'project-cancel-delete', onClick: () => setConfirming(null) }, 'Keep it'),
               ]
             : [
                 h(DownloadProject, { key: 'zip', project }),
                 h('button', { key: 's', type: 'button', class: 'small', disabled: true, 'aria-describedby': 'share-later', 'data-action': 'project-share' }, 'Share to forum'),
                 h('span', { key: 'sn', class: 'share-note', id: 'share-later' }, 'Forum sharing is not available yet.'),
-                h('button', { key: 'd', type: 'button', class: 'small quiet-link', 'data-action': 'project-delete', onClick: () => setConfirming(true) }, Icon('trash', 13), 'Delete'),
+                h('button', { key: 'd', type: 'button', class: 'small quiet-link', 'data-action': 'project-delete', onClick: () => setConfirming(project) }, Icon('trash', 13), 'Delete'),
               ],
         ),
       ),

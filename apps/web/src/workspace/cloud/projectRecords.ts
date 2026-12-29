@@ -1,4 +1,5 @@
 import { readProject, type Project } from '@synthetos/library';
+import { checkRevision } from '../../projects/projectRevision.ts';
 import type { ProjectRecordStore } from '../../projects/blobStore.ts';
 import { accountKey, accountPrefix, isBrowserKey, ownBlobIds, readAccountBlob } from './projectStorageKeys.ts';
 import type { RecordStore } from '../storage.ts';
@@ -24,31 +25,61 @@ async function browserProject(options: ProjectRecordsOptions, known: Set<string>
   return await options.records.get('projects', id) !== undefined;
 }
 
+function revisionOf(cache: CloudCache, id: string): number | undefined {
+  if (cache.pending.some(p => p.kind === 'project' && p.id === id)) return undefined;
+  return cache.records.find(r => r.kind === 'project' && r.id === id)?.rev;
+}
+
+function verifyHead(cache: CloudCache, base: Project): void {
+  const head = projectView(cache).find(p => p.id === base.id);
+  if (!head) throw new Error('That project no longer exists.');
+  checkRevision(base, head.content as Project, revisionOf(cache, base.id));
+}
+
+// The IndexedDB write may yield to an incoming account revision. Do not
+// let its recovery copy mask that newer revision after a conflict.
+function queueProject(options: ProjectRecordsOptions, key: string, value: Project, base?: Project | null): Promise<boolean> {
+  const { cache, records } = options;
+  if (base && cache.records.some(r => r.kind === 'project' && r.id === base.id)) {
+    try { verifyHead(cache, base); }
+    catch (error) {
+      return records.get('projects', key).then(async stored => {
+        if ((stored as Project | undefined)?.updatedAt === value.updatedAt) await records.delete('projects', key);
+        throw error;
+      });
+    }
+  }
+  enqueue(cache, 'project', value.id, value);
+  return Promise.resolve(options.persist());
+}
+
+async function listedProjects(options: ProjectRecordsOptions, known: Set<string>): Promise<Map<string, Project>> {
+  const result = new Map<string, Project>();
+  const { records, cache } = options;
+  const prefix = accountPrefix(options.subject);
+  for (const id of await records.keys('projects')) {
+    if (!isBrowserKey(id)) continue;
+    const value = await records.get('projects', id);
+    if (!known.has(id)) result.set(id, value as Project);
+  }
+  for (const r of projectView(cache, options.offline?.())) result.set(r.id, r.content as Project);
+  for (const key of await records.keys('projects')) if (key.startsWith(prefix)) {
+    const value = await records.get('projects', key) as Project;
+    result.set(value.id, value);
+  }
+  return result;
+}
+
 /** Account metadata lives in its cache; account bytes and refused drafts are isolated by subject in IndexedDB. */
 export function projectRecords(options: ProjectRecordsOptions): ProjectRecordStore {
   const { records, cache } = options;
   // A new ZIP needs its own browser bytes even if the account already holds that hash.
   const browserContent = (id: string) => options.offline?.() && /^content\/[a-f0-9]{64}$/.test(id);
-  const prefix = accountPrefix(options.subject);
+  const projects = () => listedProjects(options, accountIds());
   const key = (id: string) => accountKey(options.subject, id);
   const active = () => { if (!options.active()) throw new Error('This account session has ended.'); };
   const accountIds = () => new Set([...cache.records, ...cache.pending].filter(r => r.kind === 'project').map(r => r.id));
-  async function projects(): Promise<Map<string, Project>> {
-    const result = new Map<string, Project>();
-    const known = accountIds();
-    for (const id of await records.keys('projects')) {
-      if (!isBrowserKey(id)) continue;
-      const value = await records.get('projects', id);
-      if (!known.has(id)) result.set(id, value as Project);
-    }
-    for (const r of projectView(cache, options.offline?.())) result.set(r.id, r.content as Project);
-    for (const key of await records.keys('projects')) if (key.startsWith(prefix)) {
-      const value = await records.get('projects', key) as Project;
-      result.set(value.id, value);
-    }
-    return result;
-  }
-  async function putProject(id: string, value: unknown): Promise<void> {
+  async function putProject(id: string, value: unknown, base?: Project | null): Promise<void> {
     const read = readProject(value);
     const local = await browserProject(options, accountIds(), id);
     active();
@@ -58,8 +89,7 @@ export function projectRecords(options: ProjectRecordsOptions): ProjectRecordSto
       await records.put('projects', key(id), value);
       active();
       if (read.ok) {
-        enqueue(cache, 'project', id, read.value);
-        await options.persist();
+        await queueProject(options, key(id), read.value, base);
         active();
         await records.put('projects', downloadKey(options.subject, id), fileSignature(read.value));
         active();
@@ -71,6 +101,11 @@ export function projectRecords(options: ProjectRecordsOptions): ProjectRecordSto
     options.change();
   }
   return {
+    revision: id => revisionOf(cache, id), putProject,
+    async deleteProject(base) {
+      if (accountIds().has(base.id)) verifyHead(cache, base);
+      await this.delete('projects', base.id);
+    },
     get persistent() { return records.persistent; },
     async keys(kind) {
       active();
