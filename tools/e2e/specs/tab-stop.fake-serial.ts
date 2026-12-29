@@ -165,17 +165,17 @@ test('Escape reaches the wire as `!` in under 100 ms with a 1M-segment preview l
   expect(second).toBeLessThan(5000);
 });
 
-test('Escape before the page observes its machine lock pauses by broadcast alone', async ({ page }) => {
+test('Escape before the page observes its machine lock pauses directly and by broadcast', async ({ page }) => {
   await tracePage(page, true);
   const worker = await connectedTab(page);
   await traceWorker(worker);
-  await expect(page.locator('.stop-button.pause'), 'Early Escape setup: local Pause must still be disabled').toBeDisabled();
+  await expect(page.locator('.stop-button.pause'), 'Early Escape setup: an open port already enables Pause').toBeEnabled();
   const trace = await traceEscape(page, worker);
-  expect(trace.directPost).toBeNull();
-  expect(trace.directReceive).toBeNull();
+  expect(trace.directPost).not.toBeNull();
+  expect(trace.directReceive).not.toBeNull();
   expect(trace.broadcastPost).not.toBeNull();
   expect(trace.broadcastAck).not.toBeNull();
-  expect(trace.writes).toHaveLength(1);
+  expect(trace.writes).toHaveLength(2);
   expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
   expect(trace.writes[0]).toBeLessThan(100);
   await expectOwnPause(page, worker, BOARD);
