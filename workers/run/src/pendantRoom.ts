@@ -11,6 +11,10 @@
  * - The join notices tell each side when its peer connected (`peerSince`, relay clock), for a link-age display.
  * - When either side leaves (close or error), the room closes the other side too. Nothing is reopened: a later
  *   phone finds no PC and is refused. Liveness beyond that is the two ends' business, over their sealed channel.
+ * - Reconnection (not built; for 1c to decide): today a phone that locks or changes network must scan again. A short
+ *   rejoin window would keep the room open when the phone leaves, with the PC attachment holding a rejoin deadline and
+ *   the SHA-256 of a rejoin proof the two ends derive from their session, and the alarm ending the room when that
+ *   deadline passes. A rejoin restores watching only: it must never resume manual control by itself (spec §9).
  *
  * Sockets are accepted through the WebSocket Hibernation API, so an idle room is evicted from memory and not billed
  * for duration. All room state lives on the sockets (tags and attachments) and in the one alarm, so a fresh instance

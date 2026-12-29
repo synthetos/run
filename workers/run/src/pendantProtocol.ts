@@ -2,8 +2,9 @@
  * The phone pendant relay's wire rules (design study slice 1a): paths, the subprotocol that carries a side's token,
  * frames and the relay's own notices.
  *
- * - A room is `/pendant/<room>/<pc|phone>`, the room a canonical base64url 16-byte id the two sides derive from the
- *   QR code's key. The server never sees that key.
+ * - A room is `/api/pendant/<room>/<pc|phone>`, the room a canonical base64url 16-byte id the two sides derive from
+ *   the QR code's key. The server never sees that key. The socket lives under `/api` like the Worker's other
+ *   endpoints, so `/pendant` itself stays free for the pendant page.
  * - A side offers two subprotocols, `run-pendant.v1` and its token: the PC the base64url SHA-256 of the join value,
  *   the phone the join value itself. A header carries it, not the URL, so it stays out of URL logs.
  * - Clients send binary frames only. The relay passes each one on unread. Its own notices are small JSON text
@@ -18,7 +19,10 @@ export const PENDANT_PROTOCOL = 'run-pendant.v1';
 
 export type PendantSide = 'pc' | 'phone';
 
-const PATH = /^\/pendant\/([A-Za-z0-9_-]{22})\/(pc|phone)$/;
+/** The prefix routes.ts sends to the relay. */
+export const PENDANT_API_PREFIX = '/api/pendant';
+
+const PATH = /^\/api\/pendant\/([A-Za-z0-9_-]{22})\/(pc|phone)$/;
 
 /** The room and side of a pendant path, or null for anything else. */
 export function parsePendantPath(pathname: string): { room: string; side: PendantSide } | null {

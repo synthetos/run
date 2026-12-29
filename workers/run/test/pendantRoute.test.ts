@@ -33,13 +33,30 @@ async function harness(overrides: Partial<Env> = {}) {
 }
 
 type Side = 'pc' | 'phone';
-function upgrade(side: Side, token: string, extra: Record<string, string> = {}, path = `/pendant/${ROOM}/${side}`): Request {
+function upgrade(side: Side, token: string, extra: Record<string, string> = {}, path = `/api/pendant/${ROOM}/${side}`): Request {
   return new Request(`${STAGING_ORIGIN}${path}`, {
     headers: { upgrade: 'websocket', origin: STAGING_ORIGIN, 'sec-websocket-protocol': `run-pendant.v1, ${token}`, 'cf-connecting-ip': '203.0.113.7', ...extra },
   });
 }
 
-describe('the switch: everything under /pendant is a 404 unless the pendant is on here', () => {
+describe('the socket lives under /api, so /pendant stays free for the pendant page', () => {
+  it('with the pendant on, /pendant and /pendant/... go to the static assets, never to the relay', async () => {
+    const h = await harness();
+    const served: string[] = [];
+    h.env.ASSETS.fetch = (request) => {
+      served.push(new URL(request.url).pathname);
+      return Promise.resolve(new Response('page', { headers: { 'content-type': 'text/html' } }));
+    };
+    for (const path of ['/pendant', '/pendant/', `/pendant/${ROOM}/phone`]) {
+      const res = await route(upgrade('phone', h.join, {}, path), h.env);
+      expect(await res.text()).toBe('page');
+    }
+    expect(served).toEqual(['/pendant', '/pendant/', `/pendant/${ROOM}/phone`]);
+    expect(h.forwarded).toEqual([]);
+  });
+});
+
+describe('the switch: everything under /api/pendant is a 404 unless the pendant is on here', () => {
   it.each([
     ['the switch unset', { PENDANT: undefined }],
     ['the switch not exactly "on"', { PENDANT: 'true' }],
@@ -48,7 +65,7 @@ describe('the switch: everything under /pendant is a 404 unless the pendant is o
     ['sign-in not configured (no rate key, no session check)', { RUN_RATE_KEY: undefined }],
   ])('%s', async (_name, overrides) => {
     const h = await harness(overrides as Partial<Env>);
-    for (const request of [upgrade('pc', h.hash, { cookie: h.cookie }), upgrade('phone', h.join), new Request(`${STAGING_ORIGIN}/pendant`)]) {
+    for (const request of [upgrade('pc', h.hash, { cookie: h.cookie }), upgrade('phone', h.join), new Request(`${STAGING_ORIGIN}/api/pendant`)]) {
       const res = await route(request, h.env);
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: 'not_found' });
@@ -60,7 +77,7 @@ describe('the switch: everything under /pendant is a 404 unless the pendant is o
     const h = authEnv('production', now);
     const { rooms, forwarded } = fakeRooms();
     const env: Env = { ...h.env, PENDANT: 'on', PENDANT_ROOMS: rooms };
-    const res = await route(new Request(`https://run.synthetos.com/pendant/${ROOM}/phone`, { headers: { upgrade: 'websocket', origin: 'https://run.synthetos.com' } }), env);
+    const res = await route(new Request(`https://run.synthetos.com/api/pendant/${ROOM}/phone`, { headers: { upgrade: 'websocket', origin: 'https://run.synthetos.com' } }), env);
     expect(res.status).toBe(404);
     expect(forwarded).toEqual([]);
   });
@@ -69,7 +86,7 @@ describe('the switch: everything under /pendant is a 404 unless the pendant is o
 describe('request checks, in order', () => {
   it('refuses malformed paths with 404', async () => {
     const h = await harness();
-    for (const path of ['/pendant', `/pendant/${ROOM}`, `/pendant/${ROOM}/tablet`, '/pendant/short/pc', `/pendant/${ROOM}/pc/extra`]) {
+    for (const path of ['/api/pendant', `/api/pendant/${ROOM}`, `/api/pendant/${ROOM}/tablet`, '/api/pendant/short/pc', `/api/pendant/${ROOM}/pc/extra`]) {
       expect((await route(upgrade('phone', h.join, {}, path), h.env)).status).toBe(404);
     }
     expect(h.forwarded).toEqual([]);
@@ -77,14 +94,14 @@ describe('request checks, in order', () => {
 
   it('refuses other methods with 405', async () => {
     const h = await harness();
-    const res = await route(new Request(`${STAGING_ORIGIN}/pendant/${ROOM}/phone`, { method: 'POST', headers: { upgrade: 'websocket', origin: STAGING_ORIGIN } }), h.env);
+    const res = await route(new Request(`${STAGING_ORIGIN}/api/pendant/${ROOM}/phone`, { method: 'POST', headers: { upgrade: 'websocket', origin: STAGING_ORIGIN } }), h.env);
     expect(res.status).toBe(405);
     expect(res.headers.get('allow')).toBe('GET');
   });
 
   it('refuses a request that is not a WebSocket upgrade with 426', async () => {
     const h = await harness();
-    const res = await route(new Request(`${STAGING_ORIGIN}/pendant/${ROOM}/phone`, { headers: { origin: STAGING_ORIGIN } }), h.env);
+    const res = await route(new Request(`${STAGING_ORIGIN}/api/pendant/${ROOM}/phone`, { headers: { origin: STAGING_ORIGIN } }), h.env);
     expect(res.status).toBe(426);
   });
 

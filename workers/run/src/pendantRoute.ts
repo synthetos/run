@@ -1,7 +1,8 @@
 /**
- * `GET /pendant/<room>/<pc|phone>`: the WebSocket upgrades into a phone pendant room (design study slice 1a).
+ * `GET /api/pendant/<room>/<pc|phone>`: the WebSocket upgrades into a phone pendant room (design study slice 1a).
+ * `/pendant` itself is not this route: it is left to the static assets for the pendant page.
  *
- * Dark by default. Every `/pendant` path is a 404 unless all of these hold:
+ * Dark by default. Every `/api/pendant` path is a 404 unless all of these hold:
  * - the `PENDANT` variable is exactly `on`;
  * - `RUN_ENV` is `staging` or `development`, never `production` (whatever its variables say);
  * - the `PENDANT_ROOMS` Durable Object binding exists;
@@ -13,7 +14,9 @@
  * run.connect (403). The phone side needs no account: its join value is its only credential, and the room checks it.
  *
  * The room gets a fresh request with the side and the token only. The relay never drives a machine: it carries
- * frames between a phone and a PC tab and decides nothing about them (SAFETY §4.10).
+ * frames between a phone and a PC tab's main thread and decides nothing about them (SAFETY.md §4.10 rule 1, "The
+ * cloud never drives"). That rule's text predates the pendant; its amendment goes to the owner before any page opens
+ * this socket.
  */
 import { authConfig, type AuthConfig } from './authConfig.ts';
 import { keyedHash } from './authCrypto.ts';

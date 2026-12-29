@@ -4,25 +4,29 @@ import { MAX_FRAME_BYTES } from '../src/pendantLimits.ts';
 import { bytes, joinPair, ROOM } from './pendantHarness.ts';
 
 describe('pendant paths', () => {
-  it('accepts exactly /pendant/<16-byte base64url room>/<pc|phone>', () => {
-    expect(parsePendantPath(`/pendant/${ROOM}/pc`)).toEqual({ room: ROOM, side: 'pc' });
-    expect(parsePendantPath(`/pendant/${ROOM}/phone`)).toEqual({ room: ROOM, side: 'phone' });
+  it('accepts exactly /api/pendant/<16-byte base64url room>/<pc|phone>', () => {
+    expect(parsePendantPath(`/api/pendant/${ROOM}/pc`)).toEqual({ room: ROOM, side: 'pc' });
+    expect(parsePendantPath(`/api/pendant/${ROOM}/phone`)).toEqual({ room: ROOM, side: 'phone' });
   });
 
   it.each([
+    '/api/pendant',
+    '/api/pendant/',
+    // The pendant page's own paths are not the relay's.
     '/pendant',
     '/pendant/',
-    `/pendant/${ROOM}`,
-    `/pendant/${ROOM}/`,
-    `/pendant/${ROOM}/tablet`,
-    `/pendant/${ROOM}/pc/`,
-    `/pendant/${ROOM}/pc/x`,
-    `/pendant/${ROOM.slice(1)}/pc`,
-    `/pendant/${ROOM}A/pc`,
+    `/pendant/${ROOM}/pc`,
+    `/api/pendant/${ROOM}`,
+    `/api/pendant/${ROOM}/`,
+    `/api/pendant/${ROOM}/tablet`,
+    `/api/pendant/${ROOM}/pc/`,
+    `/api/pendant/${ROOM}/pc/x`,
+    `/api/pendant/${ROOM.slice(1)}/pc`,
+    `/api/pendant/${ROOM}A/pc`,
     // Not canonical: the last character carries stray low bits.
-    `/pendant/${ROOM.slice(0, -1)}x/pc`,
-    `/pendant/${ROOM.slice(0, -1)}%2F/pc`,
-    `/pendant//${ROOM}/pc`,
+    `/api/pendant/${ROOM.slice(0, -1)}x/pc`,
+    `/api/pendant/${ROOM.slice(0, -1)}%2F/pc`,
+    `/api/pendant//${ROOM}/pc`,
   ])('refuses %s', (path) => {
     expect(parsePendantPath(path)).toBeNull();
   });
