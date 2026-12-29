@@ -250,3 +250,19 @@ it('moving starts at the last stationary observation and velocity polls cannot e
   expect(moving.machineSource).toMatchObject({ ageMs: d.state.link.silenceMs, lag: 'red' });
   expect(moving.marker?.lag).toBe('red');
 });
+
+it('a full dwell HOLD retains the last segment velocity without ageing the display', () => {
+  const d = connectedDriver();
+  d.at = 100;
+  d.line('{"sr":{"vel":35,"mpox":2,"posx":2,"posy":0,"posz":0}}');
+  d.at = 200;
+  d.line('{"sr":{"stat":6,"hold":6}}');
+  d.at = 60_000;
+  d.line('{"ack":true}');
+  const s = snapshotOf(d.state);
+  expect(s.live.vel).toBe(35);
+  const view = droView(s, 63_200);
+  expect(view.machineSource).toMatchObject({ ageMs: 3200, lag: 'fresh' });
+  expect(view.marker?.lag).toBe('fresh');
+  expect(droView({ ...s, overlays: ['STALE'] }, 63_200).machineSource.lag).toBe('red');
+});
