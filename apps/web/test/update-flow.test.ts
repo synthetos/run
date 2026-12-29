@@ -131,3 +131,8 @@ it('offers Connect on recovery and never labels the old build as current', () =>
   expect(out).not.toContain('Firmware 450.01');
   expect(out).not.toContain('data-action="update-disconnect"');
 });
+it('removes Cancel after writing except during a recovery wait', () => {
+  expect(html({ message: flashing('write', { wrote: true }) })).not.toContain('Cancel update');
+  expect(html({ message: flashing('backup', { wrote: false }) })).toContain('Cancel update');
+  expect(html({ message: flashing('recovery', { wrote: true, countdown: 8 }) })).toContain('Cancel update');
+});

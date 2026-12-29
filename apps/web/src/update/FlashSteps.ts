@@ -81,13 +81,15 @@ export function progressStep({ busy, flash, act, controller }: UpdateView): Comp
           ? h('p', { role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown }))
           : null,
         h('p', null, 'Keep USB connected. Keep spindle mains off.'),
-        h('button', { onClick: () => act(() => controller!.hub!.actions.cancel()) }, 'Cancel update'),
+        (flash.phase === 'recovery' && flash.countdown !== null) || (!flash.wrote && flash.phase !== 'reconnecting')
+          ? h('button', { onClick: () => act(() => controller!.hub!.actions.cancel()) }, 'Cancel update')
+          : null,
       )
     : null;
 }
 
 export function recoveryStep({ flash, act, controller }: UpdateView): ComponentChild {
-  return flash?.phase === 'failed'
+  return flash?.phase === 'failed' && flash.bannerWait?.phase !== 'waiting'
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'recovery' },

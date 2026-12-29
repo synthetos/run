@@ -27,6 +27,10 @@ export interface UpdateState {
 }
 export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, connecting: false, backup: null, checklistBackup: null, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false });
 
+function samePhase(a: SnapshotMessage | null, b: SnapshotMessage | null): boolean {
+  return a?.flash?.id === b?.flash?.id && a?.flash?.phase === b?.flash?.phase;
+}
+
 export class UpdateController {
   readonly state = signal<UpdateState>(initialUpdateState());
   hub: FirmwareHub | null = null;
@@ -84,6 +88,7 @@ export class UpdateController {
         this.answerBackup(false);
         this.patch({ changes: [], checklistBackup: null });
       }
+      if (!samePhase(prior, post)) this.patch({ error: null });
       this.patch({ message: post, ...(prior?.postFlash?.boardId !== post.postFlash?.boardId ? { mainsConfirmed: false } : {}) });
       this.#backup.onSnapshot(post.snapshot);
       this.#applier.onSnapshot(post.snapshot);
@@ -151,7 +156,10 @@ export class UpdateController {
     if (result.kind === 'done') this.#readout.reread();
   }
   async action(run: () => Promise<string | null>): Promise<void> {
-    try { this.patch({ error: await run() }); } catch (e) { this.patch({ error: e instanceof Error ? e.message : String(e) }); }
+    const before = this.state.value.message;
+    let error: string | null;
+    try { error = await run(); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    if (samePhase(before, this.state.value.message)) this.patch({ error });
   }
   get settings(): Readonly<Record<string, SettingValue>> { return this.#readout.settings; }
 }
