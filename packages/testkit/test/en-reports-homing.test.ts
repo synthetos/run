@@ -425,3 +425,16 @@ it('450.07 unwired Z: feedhold emits the late 240 before stat and strands the se
   sim.clock.advance(500);
   expect(get(sim, 'stat')).toBe(5);
 });
+
+it('450.07 Z-min pulse: the switch reopens during latch, giving a late 240 without a host Stop', () => {
+  const sim = enSim({ build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10002 }, lostZLatch: true, holdDecelMs: 160,
+    eeprom: { __layout: 10002, zsx: 0, zsn: 1, zsv: 400, ztm: 78, ztn: 0, zlb: 2 } });
+  sim.host.sendLine('G28.2 Z0');
+  sim.clock.advance(3500);
+  expect(statuses(sim.host.take())).toEqual([0, 240]);
+  expect(get(sim, 'stat')).toBe(5);
+  expect(get(sim, 'hold')).toBe(0);
+  expect(get(sim, 'vel')).toBe(0);
+  expect(get(sim, 'mpoz')).toBe(-80);
+  expect(sim.device.snapshot().motors[2]).toBeGreaterThan(-25);
+});

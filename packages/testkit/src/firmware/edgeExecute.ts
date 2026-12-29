@@ -36,6 +36,10 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
 
 // ---- homing (model limit LIM-EN-HOMING)
 
+function lostLatch(board: EdgeState, axis: number, min: boolean): boolean {
+  return board.options.lostZLatch === true && axis === 2 && min && board.options.build?.fb === 450.07;
+}
+
 /**
  * G28.2: every named axis must have exactly one homing switch (mode 1 or 3), a search velocity and a mode
  * other than disabled, else the block fails with HOMING_ERROR_HOMING_INPUT_MISCONFIGURED (246) and nothing
@@ -61,7 +65,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
     const end = toMin ? tn : tm;
     const sign = toMin ? -1 : 1;
     const bound = Math.abs(tm - tn) + Math.max(0, board.settings.num(`${a}lb`));
-    const missing = a === board.options.missingHomeSwitch;
+    const missing = a === board.options.missingHomeSwitch || lostLatch(board, i, toMin);
     const search = missing ? bound : Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
     if (search > 0) {
       const to = [...cur] as Vec;

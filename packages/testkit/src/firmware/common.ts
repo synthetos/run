@@ -8,6 +8,8 @@ import type { EepromImage } from './settings.ts';
 import type { Vec } from './motion.ts';
 
 export interface TinyGModelOptions {
+  /** Bench H4b: Z-min pulse ends before the 450.07 latch check. */
+  readonly lostZLatch?: boolean;
   /** Configured input that never closes during the homing search (edge-next). */
   readonly missingHomeSwitch?: 'x' | 'y' | 'z' | 'a';
   /**

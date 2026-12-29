@@ -235,6 +235,8 @@ function dispatchGcode(board: EdgeState, line: string): void {
 // deceleration. Preserve its order behind the asynchronous homing error.
 function stoppedSearch(board: EdgeState, now: number): boolean {
   if (!interruptedSearch(board)) return false;
+  // r2-zhome-success-try, 215.113: the pulse starts the hold internally.
+  if (board.options.lostZLatch && board.hold === HOLD.OFF && board.motion.position(now)[2] <= -16.379) requestFeedhold(board);
   // Simulate only the final 55 ms window seen at 22.206–22.261.
   if (board.hold === HOLD.DECEL_TO_ZERO) return (board.motion.decelerationRemaining(now) ?? Infinity) <= 55;
   if (board.hold === HOLD.HOLD) {
