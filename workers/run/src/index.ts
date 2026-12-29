@@ -9,9 +9,11 @@
  * goes through `withSecurityHeaders`, including errors and any asset request
  * that reaches it.
  *
- * Routes live in routes.ts. This module exports only the handler: the
- * Workers runtime treats every named export of the main module as an
- * entrypoint.
+ * Routes live in routes.ts. This module exports only the handler and the
+ * pendant room class: the Workers runtime treats every named export of the
+ * main module as an entrypoint. PendantRoom is a Durable Object class, which
+ * Cloudflare uses only where wrangler.jsonc declares it (staging); it is not
+ * a service entrypoint and receives nothing but the relay's own requests.
  *
  * This Worker holds no machine logic and is never trusted for safety. It may
  * import only `contracts` (and `auth-core` later) (RUN_PLAN §5.3,
@@ -21,6 +23,8 @@
 import { grantsSerial, securityHeadersFor, withSecurityHeaders } from './headers.ts';
 import { serialSession } from './serialSession.ts';
 import { type Env, json, route } from './routes.ts';
+
+export { PendantRoom } from './pendantRoom.ts';
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
