@@ -104,6 +104,18 @@ it('ignores an empty drop and accepts a later dropped document', async () => {
   expect((await reload())?.files[0]?.name).toBe('notes.pdf');
 });
 
+it('shows the store error for a blank rename and lets the user correct it', async () => {
+  const { render, reload } = await fixture();
+  click(render(), 'rename');
+  const name = () => one(render(), byAttr('data-project', 'name-input'));
+  input(name(), '   ');
+  fire(one(render(), el => el.tag === 'form'), 'onSubmit');
+  await vi.waitFor(() => expect(text(render())).toContain('A project needs a name.'));
+  expect((await reload())?.name).toBe('Bracket');
+  input(name(), 'Plate');
+  expect(text(render())).not.toContain('A project needs a name.');
+});
+
 it('discards a cancelled name and persists a submitted rename', async () => {
   const { render, reload } = await fixture();
   const name = () => one(render(), byAttr('data-project', 'name-input'));
