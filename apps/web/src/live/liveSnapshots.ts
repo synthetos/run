@@ -4,6 +4,7 @@
  */
 import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts';
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
+import { startPagePulse } from '../machine-worker/pagePulse.ts';
 import { markerFrom } from './liveSamples.ts';
 import type { LiveContext } from './liveState.ts';
 
@@ -56,6 +57,7 @@ export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
 export function subscribeSnapshots(ctx: LiveContext): void {
   const worker = ctx.worker;
   if (worker === null) return;
+  const bind = startPagePulse(worker);
   const channel = new MessageChannel();
   channel.port1.onmessage = (event: MessageEvent) => {
     const message = event.data as SnapshotMessage | FlashBackupsPost | { kind?: unknown };
@@ -64,6 +66,8 @@ export function subscribeSnapshots(ctx: LiveContext): void {
       return;
     }
     if (message.kind !== 'snapshot') return;
+    const { epoch, base, overlays } = (message as SnapshotMessage).snapshot;
+    bind(epoch, base !== 'NOT_CONNECTED' && !overlays.includes('LOST'));
     onSnapshot(ctx, message as SnapshotMessage);
   };
   worker.postMessage({ v: RPC_VERSION, kind: 'subscribe' }, [channel.port2]);

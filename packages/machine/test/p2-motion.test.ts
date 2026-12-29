@@ -41,7 +41,7 @@ function req(h: Harness, r: SessionIntent) {
   return h.session.request(r);
 }
 
-const JOG_X = (distanceMm: number | null, feed = 600): SessionIntent => ({ intent: 'jog', axes: { x: 1 }, distanceMm, feed });
+const JOG_X = (distanceMm: number | null, feed = 600): SessionIntent => ({ intent: 'jog', axes: { x: 1 }, distanceMm, feed, owner: 'workspace', holdId: 'one' });
 
 describe('approved builds (P1-03) on the session', () => {
   it('useApprovedBuilds is taken only while not connected', async () => {
@@ -132,7 +132,7 @@ describe('T-S89: jog state machine', () => {
     req(h, JOG_X(null, 600));
     for (let i = 0; i < 10; i++) {
       await h.run(150);
-      expect(req(h, { intent: 'jog', renew: true }).allowed).toBe(true);
+      expect(req(h, { intent: 'jog', renew: true, owner: 'workspace', holdId: 'one' }).allowed).toBe(true);
     }
     expect(h.session.snapshot.motion).toMatchObject({ op: 'jog', hold: true });
     expect(req(h, { intent: 'feedhold', release: true }).allowed).toBe(true);

@@ -4,7 +4,7 @@ import { type MotionDeps, type MotionTx } from './contract.ts';
 import { message, queueLine, requestPoll, setMotion, tick } from './effects.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { returnBase } from './model.ts';
-import { beginHold } from './stops.ts';
+import { expireHold } from './stops.ts';
 
 /** The `motion` timer: keep-alive, deadlines, and the next poll. */
 export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
@@ -36,11 +36,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     t.arm('motion', MOTION_LIMITS.homingCheckMs);
     return;
   }
-  const jog = ctx.jog;
-  if (jog !== null && jog.remainingMm === null && ctx.phase === 'feed' && at - jog.renewedAt > MOTION_LIMITS.keepAliveMs) {
-    beginHold(t, 'keepalive', at);
-    return;
-  }
+  if (expireHold(t, at)) return;
   requestPoll(t);
   tick(t);
 }

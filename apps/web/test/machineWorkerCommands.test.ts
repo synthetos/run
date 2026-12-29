@@ -51,7 +51,7 @@ describe('Phase 2: motion commands through the worker (SAFETY §4.5b, T-S92, T-S
 describe('Motion command dispatch', () => {
   it('every command maps to its session intent; an unknown origin refuses them all and writes nothing', async () => {
     const commands = [
-      { op: 'jogRenew' },
+      { op: 'jogRenew', owner: 'workspace', holdId: 'one' },
       { op: 'jogRelease' },
       { op: 'spindleOn', direction: 'cw', rpm: 1000 },
       { op: 'coolantOn', which: 'mist' },
@@ -107,7 +107,7 @@ describe('Motion command dispatch', () => {
 describe('Motion command validation', () => {
   it('parses motion commands strictly', () => {
     const ok = [
-      { op: 'jog', axes: { x: 1, y: -1 }, distanceMm: null, feed: 600 },
+      { op: 'jog', axes: { x: 1, y: -1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 600 },
       { op: 'goToZero', axes: ['x', 'y', 'z'], safeZ: -1 },
       { op: 'setZero', axes: ['a'] },
       { op: 'spindleOn', direction: 'ccw', rpm: 5000 },

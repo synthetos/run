@@ -1,3 +1,5 @@
+import type { JogAxis, JogFeed } from './jogFeed.ts';
+export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, LiveState } from './liveState.ts';
 export type { Axis, LiveState } from './liveState.ts';
 import type { ChangeNotice, PendingRead, ProbeProgress } from './readTypes.ts';
@@ -202,7 +204,7 @@ export type FaultCause =
   /** Phase 3: the controller answered a job line with status 13, a damaged line (E162, H9). */
   | 'damagedLine'
   /** Phase 3: STALE for longer than the limit while a job runs (liveness, SAFETY §3, H71). */
-  | 'staleWhileRunning';
+  | 'pageSilent' | 'staleWhileRunning';
 
 export interface FaultInfo {
   readonly cause: FaultCause;
@@ -649,20 +651,6 @@ export interface SessionState {
   readonly alarmRestore: { readonly units: number | undefined; readonly cleared: boolean } | null;
 }
 
-export type JogAxis = 'x' | 'y' | 'z' | 'a';
-
-/** A jog being fed (SAFETY §4.5b, H50). */
-export interface JogFeed {
-  readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>;
-  /** Distance still to feed per axis, mm; null for a hold jog (until released). */
-  readonly remainingMm: number | null;
-  readonly feed: number;
-  /** Length of one piece, mm. */
-  readonly pieceMm: number;
-  /** When the page last renewed a hold jog. */
-  readonly renewedAt: number;
-}
-
 /**
  * `home`: G28.2 (amendment 2026-11-02). `change`: one line that changes a value but moves nothing (G10 L20, G92, G92.1, G28.3, G54..G59).
  * `typed`: one move typed in the terminal (H91, owner 2026-11-09; typedMove.ts).
@@ -778,8 +766,8 @@ export type SessionIntent =
   | { readonly intent: 'read'; readonly tokens: readonly string[] }
   // --- Phase 2 motion (SAFETY §4.5b). Denied by the matrix under any release without motion.
   /** Start a jog (`distanceMm` per axis; null = hold until released), or renew a hold jog's keep-alive. */
-  | { readonly intent: 'jog'; readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
-  | { readonly intent: 'jog'; readonly renew: true }
+  | { readonly intent: 'jog'; readonly owner?: string; readonly holdId?: string; readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
+  | { readonly intent: 'jog'; readonly renew: true; readonly owner: string; readonly holdId: string }
   | { readonly intent: 'goToZero'; readonly axes: readonly JogAxis[]; readonly safeZ: number }
   | { readonly intent: 'setWorkZero'; readonly axes: readonly JogAxis[] }
   // --- Amendment 2026-11-02: homing, set machine position, temporary offset, coordinate system.
@@ -858,8 +846,8 @@ export type SessionIntent =
 
 /** Everything that can happen to the session. */
 export type SessionEvent =
-  | LoadFinished | ModesFinished
-  | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent }
+  | LoadFinished | ModesFinished | { readonly type: 'pageSilent'; readonly at: number }
+  | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent; readonly pageVisible?: boolean }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }
   | { readonly type: 'opened'; readonly epoch: number; readonly info: TransportInfo }

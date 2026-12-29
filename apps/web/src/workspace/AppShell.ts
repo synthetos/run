@@ -27,6 +27,7 @@ import { DrawingWorker } from '../gcode-worker/drawingClient.ts';
 import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
+import { screenLock } from '../machine-worker/wakeLock.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -105,6 +106,20 @@ export interface AppShellProps {
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
 }
 
+function useJobLock(view: typeof INITIAL_LIVE_VIEW): void {
+  const snapshot = view.message?.snapshot;
+  const phase = snapshot?.job?.phase;
+  const interrupted = snapshot?.overlays.some(o => o === 'FAULT' || o === 'LOST') === true;
+  useEffect(() => {
+    screenLock.observe(phase, snapshot?.overlays ?? []);
+  }, [phase, interrupted, snapshot?.job?.endedAt]);
+  useEffect(() => {
+    const visible = () => { if (!document.hidden) void screenLock.visible(); };
+    document.addEventListener('visibilitychange', visible);
+    return () => document.removeEventListener('visibilitychange', visible);
+  }, []);
+}
+
 function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
   const model = props.model;
   if (!model || props.stopsOnly || retired.value || typeof location === 'undefined') return null;
@@ -120,6 +135,7 @@ function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): Co
 
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
+  useJobLock(view);
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;

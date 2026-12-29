@@ -49,7 +49,7 @@ async function untilIdle(h: Harness): Promise<void> {
 
 // 5 mm at 1000 mm/min is two 2.5 mm pieces and about 300 ms of travel: the first report prints during the move.
 const STEP_X: SessionIntent = { intent: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 1000 };
-const HOLD_Y: SessionIntent = { intent: 'jog', axes: { y: 1 }, distanceMm: null, feed: 1000 };
+const HOLD_Y: SessionIntent = { intent: 'jog', axes: { y: 1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 1000 };
 
 describe('the modes a jog puts back', () => {
   it('a hold jog started while the last report still shows the previous jog’s G91 ends with G90', async () => {
@@ -64,7 +64,7 @@ describe('the modes a jog puts back', () => {
     expect(h.session.request(HOLD_Y).allowed).toBe(true);
     for (let i = 0; i < 4; i++) {
       await h.run(150);
-      h.session.request({ intent: 'jog', renew: true });
+      h.session.request({ intent: 'jog', renew: true, owner: 'workspace', holdId: 'one' });
     }
     expect(h.session.request({ intent: 'feedhold', release: true }).allowed).toBe(true);
     await untilIdle(h);

@@ -6,9 +6,13 @@ import { plainKeys } from '../apps/web/src/machine-worker/plainKeys.ts';
 import { parseJobCommand } from '../apps/web/src/machine-worker/jobRpc.ts';
 import { MAX_TRUSTED_BUILDS, parseTrustedBuild, type TrustedBuild } from '../apps/web/src/machine-worker/approval.ts';
 import type { FlashSourceRequest } from '../apps/web/src/machine-worker/flashService.ts';
-import type { RequestKind, WindowIntent, MachineRequest as CurrentRequest, MotionAxis, MotionCommand, FlashCommand, Denial, RefusalCode, MachineReply } from '../apps/web/src/machine-worker/rpc.ts';
+import type { RequestKind, WindowIntent, MachineRequest as CurrentRequest, MotionAxis, MotionCommand as CurrentMotion, FlashCommand, Denial, RefusalCode, MachineReply } from '../apps/web/src/machine-worker/rpc.ts';
 
-type MachineRequest = Exclude<CurrentRequest, { kind: "settingWrite" }> | Omit<Extract<CurrentRequest, { kind: "settingWrite" }>, "guard">;
+// Preserve the pre-hold-id request types without changing the reference parser.
+type MotionCommand = Exclude<CurrentMotion, { op: 'jogRenew' }> | { readonly op: 'jogRenew' };
+type MachineRequest = Exclude<CurrentRequest, { kind: "settingWrite" | "motion" }>
+  | (Omit<Extract<CurrentRequest, { kind: "motion" }>, 'command'> & { command: MotionCommand })
+  | Omit<Extract<CurrentRequest, { kind: "settingWrite" }>, "guard">;
 
 const RPC_VERSION = 3;
 const REQUEST_KINDS = ['prepare', 'open', 'close', 'status', 'intent', 'read', 'subscribe', 'transcript', 'drift', 'motion', 'settingWrite', 'job', 'flash'] as const;
