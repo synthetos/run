@@ -44,9 +44,12 @@ Enforcement: **Active**.
 `mutation` runs separately from `verify`. The D40 ruleset below requires
 five checks (`tools/gates/test/owner-decisions-drift.test.ts`). A failed
 mutation job can therefore leave a PR eligible to merge under this template.
-It blocks attestation and both deploys in `ci.yml`. Verify the live ruleset
-in GitHub. Requiring mutation at merge time would need an owner decision,
-an updated ruleset and a matching change to the drift test.
+It no longer blocks attestation or either deploy in `ci.yml`: no job needs it
+(see [Incremental mutation gate](ci.md#incremental-mutation-gate)). On a PR
+that touches safety, protocol or testkit, its result is for the SAFETY §8
+item 17 review. A failed nightly run does not stop a deploy. Verify the live
+ruleset in GitHub. Requiring mutation at merge time would need an owner
+decision, an updated ruleset and a matching change to the drift test.
 
 **Ruleset for `main`** as JSON (save as `ruleset.json` outside the repository,
 then create it with the GitHub CLI):

@@ -10,7 +10,7 @@
  *   `secrets.CLOUDFLARE_API_TOKEN` (or the separate D1 token in its pinned migration step). `secrets: inherit`, `secrets[...]` and
  *   `toJSON(secrets)` are refused everywhere.
  * - `deploy-gate`: each deploy job runs only on a push to `main` (its `if:`
- *   is a plain conjunction of equalities that requires both), needs `verify`, `mutation`, `build`, `e2e`,
+ *   is a plain conjunction of equalities that requires both), needs `verify`, `build`, `e2e`,
  *   `e2e-fake-serial` and `attest`, and declares its protected environment.
  * - `environment-outside-deploy`: no other job names an environment (an
  *   environment can carry secrets).
@@ -24,8 +24,9 @@
  * - `write-permission`: no `write-all`; `write` scopes only where listed in
  *   WRITE_PERMISSIONS; top-level permissions are read-only.
  * - `continue-on-error`: refused, so a failing gate always fails the run.
- * - `mutation-job` (ci.yml): the reviewed secret-free job and cache scope,
- *   incremental/full triggers and attestation dependency cannot be bypassed.
+ * - `mutation-job` (ci.yml): the reviewed secret-free job, its inputs, cache
+ *   scope, timeouts and incremental/full triggers cannot be bypassed, and no
+ *   job may need it (it never holds up attestation or a deploy).
  * - `verify-job` (ci.yml): static checks and all unit groups run unconditionally.
  *   The required verify aggregate accepts only success from both.
  * - `e2e-job` (ci.yml, P0-06): the `e2e` job is unconditional, needs

@@ -8,11 +8,11 @@ ROADMAP P0-03, RUN_PLAN §6.2, SAFETY H12 and H46. The workflow is
 
 | Job | Runs on | Holds | What it does |
 |---|---|---|---|
-| `verify` | PRs targeting main, main pushes, weekly and manual runs | no secret, `contents: read` | Full install plus `ci/deploy-toolchain` for local restore tests (both `--frozen-lockfile --ignore-scripts`), then typecheck, lint, dependency-cruiser, licence gate, CI policy (`pnpm ci-policy`), unit tests |
-| `mutation` | PRs targeting main and main pushes (incremental); Sunday 06:00 UTC and manual dispatch (full) | no secret, `contents: read` | Safety mutation whole-score 90% gate; independent of `verify`, required by attestation and both deploys |
-| `build` | PRs targeting main, main pushes, weekly and manual runs | no secret, `contents: read` | Two clean checkouts (`a/`, `b/`). In each one it installs **only the production build toolchain** from a lockfile subset, then builds the web bundle and the Worker script (`tools/gates/src/build/worker-cli.ts`, P0-04). It fails unless the two `dist/` trees, and the two Worker builds, are byte-identical. Then it runs the bundle scan and uploads the artifact `run-web` (`run-web.tar`, `run-worker.tar` and their `.sha256` manifests) |
-| `e2e` | PRs targeting main, main pushes, weekly and manual runs | no secret, `contents: read` | Downloads the artifact and checks it against its manifests, then runs the Playwright suite against `wrangler dev` serving **that artifact** under the origin guard (T-S25), then the third-party canary. See "The e2e job" below |
-| `e2e-fake-serial` | PRs targeting main, main pushes, weekly and manual runs | no secret, `contents: read` | Builds the fake-serial TEST artifact from the same commit (before anything else lands in the checkout), downloads and verifies the production site, proves the two differ only in the transport seam chunk (`tools/gates/src/artifact/diff-cli.ts`), then runs the fake-serial Playwright suite against the test artifact. Uploads nothing; the test build is never attested or deployed. See docs/testing/fake-serial.md (P0-14) |
+| `verify` | PRs targeting main, main pushes, nightly and manual runs | no secret, `contents: read` | Full install plus `ci/deploy-toolchain` for local restore tests (both `--frozen-lockfile --ignore-scripts`), then typecheck, lint, dependency-cruiser, licence gate, CI policy (`pnpm ci-policy`), unit tests |
+| `mutation` | PRs targeting main that touch safety, protocol or testkit (incremental, 20 min); nightly 06:00 UTC and manual dispatch (full, 360 min). Steps skipped on main pushes | no secret, `contents: read` | Safety mutation whole-score 90% gate; independent of `verify`; nothing needs it, so attestation and deploys never wait for it |
+| `build` | PRs targeting main, main pushes, nightly and manual runs | no secret, `contents: read` | Two clean checkouts (`a/`, `b/`). In each one it installs **only the production build toolchain** from a lockfile subset, then builds the web bundle and the Worker script (`tools/gates/src/build/worker-cli.ts`, P0-04). It fails unless the two `dist/` trees, and the two Worker builds, are byte-identical. Then it runs the bundle scan and uploads the artifact `run-web` (`run-web.tar`, `run-worker.tar` and their `.sha256` manifests) |
+| `e2e` | PRs targeting main, main pushes, nightly and manual runs | no secret, `contents: read` | Downloads the artifact and checks it against its manifests, then runs the Playwright suite against `wrangler dev` serving **that artifact** under the origin guard (T-S25), then the third-party canary. See "The e2e job" below |
+| `e2e-fake-serial` | PRs targeting main, main pushes, nightly and manual runs | no secret, `contents: read` | Builds the fake-serial TEST artifact from the same commit (before anything else lands in the checkout), downloads and verifies the production site, proves the two differ only in the transport seam chunk (`tools/gates/src/artifact/diff-cli.ts`), then runs the fake-serial Playwright suite against the test artifact. Uploads nothing; the test build is never attested or deployed. See docs/testing/fake-serial.md (P0-14) |
 | `attest` | push to `main` only | `id-token: write`, `attestations: write` | Signs SLSA build provenance for `run-web.tar`, `run-worker.tar` and their manifests with `actions/attest-build-provenance`. It verifies the downloaded digests without checking out repository code |
 | `deploy-staging` | push to `main` and `vars.RUN_DEPLOY_ENABLED == 'true'` | `staging`, deploy credentials below, `actions: read` for asset retention | Installs pinned Wrangler without install scripts, verifies provenance and manifests, checks that staging is public, provisions data resources and merges retained assets. Applies migrations, deploys the data and site Workers, checks the site, saves deployment state and prepares the private backup Worker |
 | `deploy-production` | same gate after staging succeeds | `production` (owner review), same credential names and asset access | Promotes the same attested bytes using reviewed production identifiers and data preflight. See [Worker deployment and rollback](worker.md#a-deploy-step-by-step) |
@@ -45,28 +45,46 @@ requests from forks run only the secret-free jobs.
 ### Incremental mutation gate
 
 `verify` has a 60-minute timeout and no longer runs Stryker. The independent
-`mutation` job has a 360-minute timeout for cold/full runs. `attest` needs
-`verify`, `mutation` and `build`; both deploy jobs explicitly need `mutation`
-as well as their existing gates. A failed or cancelled mutation job blocks deployment.
+`mutation` job is off the deploy path: no job needs it, so `attest` and both
+deploys never wait for it, and a failed or cancelled mutation job does not
+block deployment. The `mutation-job` policy refuses any `needs:` that names it.
 
-Pushes to main and PRs targeting main use `--incremental`, with
-`packages/safety/reports/stryker-incremental.json` as the only cached file.
-No cached file means a full run. Stryker still evaluates the whole mutation
-score against the unchanged `thresholds.break: 90`; it does not gate only changed mutants.
-Sunday's scheduled run and `workflow_dispatch` use `--incremental --force`
-to retest every mutant and produce a new incremental file. Other secret-free
-jobs also run on those events; attestation and deploys remain main-push-only.
+It does real work in two cases:
+
+- **Nightly (06:00 UTC) and `workflow_dispatch`:** a full pass with
+  `--incremental --force`, which retests every mutant and writes a new
+  incremental file. Time limit 360 minutes. These are the only runs that save
+  the cache, and only on main.
+- **PRs targeting main that change `packages/safety/`, `packages/protocol/`,
+  `packages/testkit/`, or the two configs `packages/safety/stryker.config.json`
+  and `packages/safety/vitest.stryker.config.ts`:** an incremental pass
+  against the restored results. Time limit 20 minutes.
+
+On pushes to main and on other PRs the job starts, finds nothing to do and
+skips its steps. Editing SAFETY.md, `docs/safety/OLD-S.md`, `.nvmrc`,
+`package.json`, `pnpm-lock.yaml`, `test-fixtures/` or this workflow no longer
+starts a PR run. The nightly full pass covers those.
+
+`packages/safety/reports/stryker-incremental.json` is the only cached file.
+No cached file means a full pass, which does not fit a PR's 20 minutes. Stryker
+still evaluates the whole mutation score against the unchanged
+`thresholds.break: 90`; it does not gate only changed mutants. Other
+secret-free jobs also run on the nightly and manual events; attestation and
+deploys remain main-push-only. The workflow concurrency group includes the
+event name, so a long nightly or manual run on main never holds a main push
+as pending.
 
 The separate `actions/cache/restore` and `actions/cache/save` actions are pinned
 to v4.2.4 commit `0400d5f644dc74513175e3cd8d07132dd4860809`. Restore is read-only.
-Save runs only after success on main pushes or main weekly/manual runs; PRs
+Save runs only after success on main nightly/manual runs; PRs, main pushes
 and other branches never save. Manual runs on another branch still retest all
 mutants but do not publish cache results. GitHub's branch scoping prevents PR
-caches from replacing main's cache. Keys include OS, lockfile, Stryker/Vitest
-configuration, SAFETY.md and fixtures, plus run ID/attempt for immutable fresh
-entries; the restore prefix selects the newest compatible entry. Cache eviction
-only makes the next run slower. Weekly full runs also cover changes incremental
-analysis cannot detect (for example indirect dependencies).
+caches from replacing main's cache. Keys (`mutation-v2-`) include OS, lockfile
+and the two Stryker/Vitest configurations, plus run ID/attempt for immutable
+fresh entries; the restore prefix selects the newest compatible entry. SAFETY.md
+and fixtures are not hashed, so editing them keeps the results. Cache eviction
+only makes the next run slower. Nightly full runs also cover changes incremental
+analysis cannot detect (for example indirect dependencies or fixture files).
 
 The `mutation-job` policy pins the executable job shape, including setup,
 cache path/keys/save condition, event selection and exact Stryker commands.
@@ -92,7 +110,8 @@ References: [Stryker incremental mode](https://stryker-mutator.io/docs/stryker-j
   branch-protection.md). Keep deployment credentials in those environments.
 - `pnpm ci-policy` fails the `verify` job if any of this changes:
   - a deploy condition loses a term or gains `||`, `!` or a function;
-  - a deploy job stops needing `verify`, `mutation`, `build`, `e2e`, `e2e-fake-serial` and `attest`;
+  - a deploy job stops needing `verify`, `build`, `e2e`, `e2e-fake-serial` and `attest`;
+  - any job starts needing `mutation` (`mutation-job`);
   - another job in `ci.yml` names an environment or references secrets.
 
 **Proof in the logs** (ROADMAP acceptance, needs the GitHub repository).
@@ -167,7 +186,7 @@ restricted subset of YAML and rejects anchors, aliases, merge keys and tabs.
 | `expression-in-run` | No `${{ }}` inside a `run:` script. Values arrive through `env:`, so a PR title or branch name can never become shell code |
 | `write-permission` | Top-level permissions are read-only. Only `attest` may hold `id-token: write` and `attestations: write`. `write-all` is refused |
 | `continue-on-error` | Refused, so a failing gate always fails the run |
-| `mutation-job` | Reviewed unconditional mutation job, main-only cache save, incremental/full triggers, and attestation dependency |
+| `mutation-job` | Reviewed unconditional mutation job, PR inputs, 20/360-minute limits, nightly/manual-only cache save, incremental/full triggers; no job may need it |
 | `verify-job` | `ci.yml` runs on `pull_request`, and `verify` is unconditional and runs `pnpm -r test` |
 | `fake-serial-job` | `e2e-fake-serial` is unconditional, needs `build`, builds the test artifact before downloading anything, verifies the production site, runs the artifact diff, then the fake-serial suite; uploads nothing; never names `RUN_E2E_SITE`/`RUN_E2E_WORKER` |
 | `e2e-job` | `e2e` is unconditional, needs `build`, serves the extracted artifact (job-level `RUN_E2E_SITE`, `RUN_E2E_WORKER`, named nowhere else in the job), verifies it, then runs the suite, then the canary |

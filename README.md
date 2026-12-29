@@ -62,8 +62,9 @@ corepack pnpm --dir apps/web build
 ## Review and release
 
 1. Open a pull request against `main`. [CI](docs/ops/ci.md) runs the full
-   gates, including dependency and license checks, unit and mutation tests,
-   reproducible builds, bundle scans and browser tests.
+   gates, including dependency and license checks, unit tests, mutation tests
+   when safety, protocol or testkit code changes, reproducible builds, bundle
+   scans and browser tests.
 2. Under the [single-maintainer policy](docs/ops/branch-protection.md),
    GitHub requires zero PR approvals. Changes to [safety paths](tools/gates/src/shared/safetyPaths.ts)
    still require independent review. Complete the SAFETY §8 checklist and commit

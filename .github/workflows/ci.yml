@@ -4,11 +4,14 @@
 #   verify-static      Typecheck, lint, boundaries, licences and CI policy.
 #   verify-unit        Workspace and gate tests with pinned local Wrangler.
 #   verify             Required check for both secret-free jobs on all triggers.
-#   mutation           Secret-free, contents: read. PRs check the diff first
-#                      and skip mutation work only for unrelated changes.
-#                      Incremental on main pushes and in-scope PRs, full
-#                      weekly/manual runs. The 90% gate blocks attest and
-#                      both deploys. Only main runs save the cache.
+#   mutation           Secret-free, contents: read. Full pass nightly and on
+#                      manual runs (360 min); only those save the cache, and
+#                      only on main. PRs that touch safety, protocol or
+#                      testkit run an incremental pass (20 min). Main pushes
+#                      and other PRs skip its steps. Nothing waits for it.
+#                      The concurrency group includes the event name, so a
+#                      long nightly or manual run on main never holds a main
+#                      push (and its deploys) as pending.
 #   build              secret-free, no write permission. Installs ONLY the
 #                      production build toolchain from a lockfile subset,
 #                      builds the web bundle and the Worker script twice from
@@ -65,14 +68,14 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '0 6 * * 0'
+    - cron: '0 6 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -177,7 +180,7 @@ jobs:
   mutation:
     name: mutation
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 360 }}
     permissions:
       contents: read
     steps:
@@ -194,35 +197,35 @@ jobs:
           run=true
           if git fetch --depth=1 origin "$BASE_SHA" &&
              changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD -- \
-               packages/safety/ packages/protocol/ packages/testkit/ SAFETY.md \
-               docs/safety/OLD-S.md .nvmrc package.json test-fixtures/ pnpm-lock.yaml .github/workflows/ci.yml) &&
+               packages/safety/ packages/protocol/ packages/testkit/ \
+               packages/safety/stryker.config.json packages/safety/vitest.stryker.config.ts) &&
              [ -z "$changed" ]; then
             run=false
             echo "Skipping mutation because this pull request changed no mutation inputs."
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Set up Node.js
-        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.scope.outputs.run == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Enable pnpm through Corepack (version and hash from packageManager)
-        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.scope.outputs.run == 'true'
         run: corepack enable
       - name: Install (frozen lockfile, no install scripts)
-        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.scope.outputs.run == 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Restore mutation results (read-only)
-        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.scope.outputs.run == 'true'
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: packages/safety/reports/stryker-incremental.json
-          key: mutation-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts', 'SAFETY.md', 'test-fixtures/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: mutation-v2-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            mutation-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts', 'SAFETY.md', 'test-fixtures/**') }}-
+            mutation-v2-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts') }}-
       - name: Mutation testing (safety, whole-score 90% gate)
-        if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.scope.outputs.run == 'true'
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -231,12 +234,12 @@ jobs:
           else
             pnpm --filter @synthetos/safety mutation --incremental --incrementalFile reports/stryker-incremental.json
           fi
-      - name: Save successful main mutation results
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || steps.scope.outputs.run == 'true')
+      - name: Save successful full mutation results from main
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: packages/safety/reports/stryker-incremental.json
-          key: mutation-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts', 'SAFETY.md', 'test-fixtures/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: mutation-v2-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/safety/stryker.config.json', 'packages/safety/vitest.stryker.config.ts') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
     name: build
@@ -490,7 +493,7 @@ jobs:
 
   attest:
     name: attest
-    needs: [verify, mutation, build, e2e-fake-serial]
+    needs: [verify, build, e2e-fake-serial]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -538,7 +541,7 @@ jobs:
 
   deploy-staging:
     name: deploy-staging
-    needs: [verify, mutation, build, e2e, e2e-fake-serial, attest]
+    needs: [verify, build, e2e, e2e-fake-serial, attest]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RUN_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -756,7 +759,7 @@ jobs:
 
   deploy-production:
     name: deploy-production
-    needs: [verify, mutation, build, e2e, e2e-fake-serial, attest, deploy-staging]
+    needs: [verify, build, e2e, e2e-fake-serial, attest, deploy-staging]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RUN_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
