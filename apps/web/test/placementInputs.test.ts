@@ -56,6 +56,19 @@ function placement() {
   };
 }
 
+it('restores rejected X, Y and depth edits to the last placement', () => {
+  const place = placement();
+  const inputs = () => all(one(place.draw(), byAttr('data-setup', 'place-offset')), el => el.tag === 'input');
+  for (const input of inputs()) change(input, '5');
+  for (const input of inputs()) {
+    for (const value of ['', '-10001', '10001']) {
+      const currentTarget = { value };
+      (input.props.onChange as (event: unknown) => void)({ currentTarget });
+      expect(currentTarget.value).toBe('5');
+    }
+  }
+});
+
 it('edits signed X and Y on the stock, ignoring either value below the minimum', () => {
   const place = placement();
   const section = one(place.draw(), byAttr('data-setup', 'place-offset'));

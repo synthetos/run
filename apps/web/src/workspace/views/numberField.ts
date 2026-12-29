@@ -2,8 +2,8 @@
 import { h, type ComponentChild } from 'preact';
 
 export function field(label: string, value: number, onChange: (n: number) => void, {
-  unit = 'mm', step = 0.5, min = 0,
-}: { readonly unit?: string; readonly step?: number; readonly min?: number } = {}): ComponentChild {
+  unit = 'mm', step = 0.5, min = 0, max,
+}: { readonly unit?: string; readonly step?: number; readonly min?: number; readonly max?: number } = {}): ComponentChild {
   return h(
     'label',
     { class: 'field', key: label },
@@ -16,9 +16,12 @@ export function field(label: string, value: number, onChange: (n: number) => voi
         value,
         step,
         min,
+        max,
         onChange: (e: Event) => {
-          const n = Number.parseFloat((e.currentTarget as HTMLInputElement).value);
-          if (Number.isFinite(n) && n >= min) onChange(n);
+          const input = e.currentTarget as HTMLInputElement;
+          const n = Number.parseFloat(input.value);
+          if (Number.isFinite(n) && n >= min && (max === undefined || n <= max)) onChange(n);
+          else input.value = String(value);
         },
       }),
       h('i', null, unit),

@@ -126,7 +126,9 @@ function cuttingRow(t: MaterialCutting['toolMaterial'], c: CutForm, original: Ma
   const old = original?.cutting.find((x) => x.toolMaterial === t);
   const fzMin = parse(c.fzMin);
   const fzMax = parse(c.fzMax);
-  const chip = fzMin !== null && fzMax !== null ? keep<MaterialCutting['chipload']['value']>({ kind: 'factor', min: fzMin, max: fzMax }, old?.chipload) : old?.chipload;
+  const chip = fzMin !== null && fzMax !== null
+    ? keep<MaterialCutting['chipload']['value']>({ kind: 'factor', min: fzMin, max: fzMax }, old?.chipload)
+    : fzMin === null && fzMax === null ? old?.chipload : undefined;
   if (chip === undefined) return `Enter the chip load range for ${toolMaterialName(t)} tools.`;
   const engagement = frameValues(c, t);
   if (typeof engagement === 'string') return engagement;
@@ -151,19 +153,29 @@ function cuttingValues(f: MaterialFormState, original: Material | null): Materia
   return cutting;
 }
 
-const sizes = (s: string): number[] | string => {
+const sizes = (s: string, sheet = false): number[] | string => {
   const parts = s.split(/[,\s]+/).filter((x) => x !== '');
-  const out = parts.map((x) => Number.parseFloat(x));
-  return out.some((n) => !Number.isFinite(n) || n <= 0) ? 'Stock sizes are positive numbers in millimetres, separated by commas.' : out;
+  const out: number[] = [];
+  for (const part of parts) {
+    const n = Number(part);
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(part) || !Number.isFinite(n) || n <= 0) {
+      const message = 'Stock sizes are positive numbers in millimetres, separated by commas.';
+      return sheet ? `“${part}” — ${message}` : message;
+    }
+    out.push(n);
+  }
+  return out;
 };
 
 /** The form as material fields, or the first problem in plain words. */
 export function fieldsFromForm(f: MaterialFormState, original: Material | null): MaterialFields | string {
   if (f.name.trim() === '') return 'Give the material a name.';
+  const emptyNote = f.safety.findIndex(note => note.text.trim() === '');
+  if (emptyNote >= 0) return `Safety note ${emptyNote + 1}: enter text or remove the note.`;
   const physical = physicalValues(f, original);
   const cutting = cuttingValues(f, original);
   if (typeof cutting === 'string') return cutting;
-  const sheets = sizes(f.sheets);
+  const sheets = sizes(f.sheets, true);
   const bars = sizes(f.bars);
   if (typeof sheets === 'string') return sheets;
   if (typeof bars === 'string') return bars;
@@ -175,7 +187,7 @@ export function fieldsFromForm(f: MaterialFormState, original: Material | null):
     cutting,
     coolant: { need: f.coolantNeed, reason: f.coolantReason.trim().slice(0, 300) },
     behaviour: f.behaviour.filter((b) => b.text.trim() !== '').map((b) => ({ kind: b.kind, text: b.text.trim().slice(0, 300) })),
-    safety: f.safety.filter((s) => s.text.trim() !== '').map((s) => ({ severity: s.severity, text: s.text.trim().slice(0, 300) })),
+    safety: f.safety.map((s) => ({ severity: s.severity, text: s.text.trim().slice(0, 300) })),
     stockForms: [...sheets.map((thickness) => ({ kind: 'sheet' as const, thickness })), ...bars.map((diameter) => ({ kind: 'bar' as const, diameter }))],
     purchase: f.purchase,
     description: f.description.slice(0, 2000),

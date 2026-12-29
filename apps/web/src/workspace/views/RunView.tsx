@@ -24,7 +24,7 @@ import { playAllowedFor, playRapidOf } from '../../preview/playAllowed.ts';
 import { PreviewPanel, type LiveMarkerView, type PreviewParts } from '../../preview/PreviewPanel.tsx';
 import { jobScene, type JobScene } from '../../preview/sceneModel.ts';
 import { openSceneSettings, type ScenePart } from '../../preview/sceneSettings.ts';
-import { spinDirection } from '../../preview/spinDirection.ts';
+import { spindleState } from '../spindleReadout.ts';
 import { useLivePathFrame, useLivePlacement } from '../../preview/useLivePlacement.ts';
 import { openReport } from '../../report/state.ts';
 import { spindleToolChoice } from '../advisorState.ts';
@@ -90,7 +90,7 @@ function previewProps({ ui, spawn, spawnCarve, marker, tool, reportedLine, job, 
     scene,
     boardTool: snap?.live.tool ?? null,
     // The spindle spins the bit in the drawing (owner, 2026-11-10), the way the board reports it turning.
-    spin: spinDirection(snap?.live),
+    spin: spindleState(snap).spin,
     // Play preview (OD-25): never while this tab's job runs or the board moves.
     playAllowed: playAllowedFor(ui.active, snap === null ? null : { base: snap.base, overlays: snap.overlays }),
     ...(playRapidOf(selectedMachine.value) === undefined ? {} : { playRapid: playRapidOf(selectedMachine.value) as number }),

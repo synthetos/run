@@ -20,6 +20,7 @@ import { boardLabel } from '../workspace/status.ts';
 import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
 import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, saveDraft, type MachineDraft } from './machineDraft.ts';
 import { firmwareGate, firmwareState } from './firmwareStep.ts';
+import { memberWithoutConnect } from './WizardConnect.tsx';
 import { closeSetup, finishStep, setupAway, skipStep } from './setupActions.ts';
 import { pendingStatus } from '../workspace/cloud/PendingProjects.tsx';
 import { Done, DONE_LEAD, DONE_TITLE } from './steps/Done.tsx';
@@ -56,10 +57,10 @@ interface StepView {
   readonly inertFrame?: boolean;
 }
 
-/** Step 7's primary: the wizard is over; it never opens again on its own (Preferences brings it back). */
-function finishWizard(ctx: WizardContext): void {
+/** Complete setup before opening either Job or a topic destination. */
+function finishWizard(ctx: WizardContext, destination = 'job'): void {
   finishStep(7, { dismissed: true });
-  ctx.onView('job');
+  ctx.onView(destination);
 }
 
 /** Step 2: the draft from the record's machine (resume) or the first template; Next saves and binds the board. */
@@ -74,7 +75,7 @@ function machineStep(ctx: WizardContext): StepView {
     owner: owner !== null && owner.id !== record?.machineId ? owner : null,
     onUseOwner: (m) => { machineDraft.value = draftFromMachine(m); selectedMachineStore.set(m.id); saveSetup({ machineId: m.id }); },
   });
-  return { title: MACHINE_TITLE, lead: MACHINE_LEAD, body, nextDisabled: !draftValid(draft), next: () => { const id = saveDraft(draft, record?.machineId ?? null, boardId); finishStep(2, { machineId: id }); } };
+  return { title: MACHINE_TITLE, lead: memberWithoutConnect() ? 'Tell Run what is on the bench.' : MACHINE_LEAD, body, nextDisabled: !draftValid(draft), next: () => { const id = saveDraft(draft, record?.machineId ?? null, boardId); finishStep(2, { machineId: id }); } };
 }
 
 function draftFor(machineId: string | null, machines: readonly MachineProfile[]): MachineDraft {
@@ -193,7 +194,7 @@ function doneStepView(ctx: WizardContext): StepView {
   const record = setupView.value.record;
   const id = record?.done.includes(6) ? record.projectId : null;
   const made = id === null ? null : projectsState.value.list.find((p) => p.id === id) ?? null;
-  const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: ctx.onView });
+  const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: (view) => finishWizard(ctx, view) });
   const pending = pendingStatus();
   const ready = (made?.files.length ?? 0) > 0;
   const title = pending ? 'Project sync pending' : ready ? DONE_TITLE : 'Setup complete';

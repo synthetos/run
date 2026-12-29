@@ -18,6 +18,25 @@ const enabled = (el: El): El[] => all(el, (e) => ['input', 'select', 'button'].i
 
 beforeEach(() => clearDraft());
 
+describe('Board number edits', () => {
+  it('restores the current board value when a field is cleared and left', () => {
+    const input = one(render('xfr', boardView({ settings: { xfr: 800 } })), e => e.tag === 'input');
+    const currentTarget = { value: '' };
+    (input.props['onChange'] as (e: unknown) => void)({ currentTarget });
+    expect(currentTarget.value).toBe('800');
+    expect(draftStore.value.value).toEqual({});
+  });
+
+  it('drops edits equal at board precision, including a replacement for a pending edit', () => {
+    const view = boardView({ settings: { xfr: 800 } });
+    setDraft('xfr', 1234);
+    const input = one(render('xfr', view), e => e.tag === 'input');
+    (input.props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '800.00001' } });
+    expect(draftStore.value.value).toEqual({});
+  });
+
+});
+
 describe('SettingControl', () => {
   it('xsn renders five segments labelled from the data, the board value selected', () => {
     const el = render('xsn');

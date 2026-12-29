@@ -14,6 +14,12 @@ const AT = '2026-11-18T12:00:00.000Z';
 afterEach(() => { machineStore.set([]); selectedMachineStore.set(null); });
 
 describe('machine draft', () => {
+  it.each(['width', 'depth', 'thickness'])('enforces the 1 mm minimum for %s', key => {
+    const draft = draftFromTemplate(shapeoko);
+    expect(draftValid({ ...draft, [key]: 0.5 })).toBe(false);
+    expect(draftValid({ ...draft, [key]: 1 })).toBe(true);
+  });
+
   it('starts from a template: its name, travel as the bed, 19 mm thick', () => {
     expect(draftFromTemplate(shapeoko)).toEqual({ templateId: 'shapeoko', name: 'My Shapeoko', width: 425, depth: 425, thickness: 19 });
     expect(draftFromTemplate(CATALOGUE.find((t) => t.id === 'custom')!).name).toBe('My machine');

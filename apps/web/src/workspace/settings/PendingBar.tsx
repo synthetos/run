@@ -6,7 +6,7 @@
  * the tabs instead). The bar writes nothing.
  */
 import { h, type ComponentChild } from 'preact';
-import type { PlannedChange } from '@synthetos/schema';
+import { sameSetting, type PlannedChange } from '@synthetos/schema';
 import { clearDraft, draftStore } from '../boardFacts.ts';
 import type { LiveView, WorkspaceModel } from '../model.ts';
 import type { ApplyState } from '../../live/settingsApply.ts';
@@ -32,8 +32,11 @@ interface BarState {
 
 function barState(view: LiveView | null): BarState {
   const plan = pendingPlan(view);
+  const dialect = view?.readout.dialectId ?? null;
+  const drafts = Object.entries(draftStore.value.value).filter(([key, value]) =>
+    dialect === null || !sameSetting(dialect, key, view?.readout.settings[key], value));
   return {
-    drafts: Object.keys(draftStore.value.value).length,
+    drafts: drafts.length,
     apply: view?.apply ?? { kind: 'idle' },
     changes: plan !== null && plan.ok ? plan.changes : [],
     refused: plan === null || plan.ok ? 0 : new Set(plan.refused.map((r) => r.key)).size,

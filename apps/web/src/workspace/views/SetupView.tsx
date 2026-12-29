@@ -189,6 +189,25 @@ function materialField({ st, setStock }: Setup): ComponentChild {
   );
 }
 
+function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
+  label: string; value: number; save: (n: number) => void; min?: number; step?: number;
+}): ComponentChild {
+  const [error, setError] = useState(false);
+  const change = (e: Event): void => {
+    const input = e.currentTarget as HTMLInputElement;
+    const n = Number(input.value);
+    const valid = n > 0 && n >= min && n <= 10000;
+    setError(!valid);
+    if (valid) save(n);
+    else input.value = String(value);
+  };
+  return h('label', { class: 'field' }, h('span', null, label),
+    h('span', { class: 'unit-input' },
+      h('input', { type: 'number', value, min, max: 10000, step, onChange: change, 'aria-invalid': error }),
+      h('i', null, 'mm')),
+    error ? h('small', { class: 'field-error', role: 'alert' }, 'Enter a valid positive number.') : null);
+}
+
 function stockSection(state: Setup): ComponentChild {
   const { job, fits, fx, st, mat, setup, setStock } = state;
   return h(
@@ -202,7 +221,11 @@ function stockSection(state: Setup): ComponentChild {
           (['block', 'round', 'sheet'] as const).map((shape) => h('button', { type: 'button', key: shape, class: st.shape === shape ? 'selected' : undefined, 'aria-pressed': st.shape === shape ? 'true' : 'false', onClick: () => setStock({ shape }) }, shape === 'block' ? 'Block' : shape === 'round' ? 'Round' : 'Sheet')),
         )
       : h('div', { class: 'fixture-item', 'data-setup': 'stock-outline' }, h(FixtureThumb, { outline: job.setup.stockOutline.outline, holes: job.setup.stockOutline.holes }), h('div', null, h('strong', null, 'Outline from a drawing'), h('small', null, `${job.setup.stockOutline.source.file} · ${Math.round(st.width)} × ${Math.round(st.depth)} mm`), h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'stock-outline-remove', onClick: () => setup({ stockOutline: null }) }, 'Use a plain shape instead'))),
-    h('div', { class: 'field-grid' }, ...(st.shape === 'round' ? [field('Diameter', st.diameter ?? st.width, (diameter) => setStock({ diameter }))] : [field('Width X', st.width, (width) => setStock({ width })), field('Depth Y', st.depth, (depth) => setStock({ depth }))]), field('Thickness', st.thickness, (thickness) => setStock({ thickness }), { step: 0.05, min: 0.1 })),
+    h('div', { class: 'field-grid' }, ...(st.shape === 'round'
+      ? [h(StockDimension, { key: 'diameter', label: 'Diameter', value: st.diameter ?? st.width, save: (diameter) => setStock({ diameter }) })]
+      : [h(StockDimension, { key: 'width', label: 'Width X', value: st.width, save: (width) => setStock({ width }) }),
+         h(StockDimension, { key: 'depth', label: 'Depth Y', value: st.depth, save: (depth) => setStock({ depth }) })]),
+      h(StockDimension, { key: 'thickness', label: 'Thickness', value: st.thickness, min: 0.1, step: 0.05, save: (thickness) => setStock({ thickness }) })),
     materialField(state),
     mat === null ? null : h(SafetyNotes, { m: mat, compact: true }),
     h('div', { class: 'field-grid' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), { step: 1, min: -10000 }), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), { step: 1, min: -10000 })),

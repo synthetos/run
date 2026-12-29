@@ -21,7 +21,12 @@ export function stepStatus(step: typeof JOB_STEPS[number]['id'], parts: PreviewP
   const ui = jobUi(model?.live.value ?? null);
   switch (step) {
     case 'machine': return job?.machine?.name ?? 'Choose machine';
-    case 'stock': return job === null ? 'Define stock' : `${job.setup.stock.width} × ${job.setup.stock.depth} × ${job.setup.stock.thickness} mm`;
+    case 'stock': {
+      if (job === null) return 'Define stock';
+      const stock = job.setup.stock;
+      const size = stock.shape === 'round' ? `Ø${stock.diameter ?? stock.width}` : `${stock.width} × ${stock.depth}`;
+      return `${size} × ${stock.thickness} mm`;
+    }
     case 'place': return placementStatus({ job });
     case 'check': return checkStatus({ result });
     case 'run': return executionStatus({ ui });

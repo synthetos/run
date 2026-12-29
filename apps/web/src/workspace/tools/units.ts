@@ -1,7 +1,11 @@
 export type ToolUnit = 'mm' | 'in';
 export const MM_PER_INCH = 25.4;
 export function formatLength(mm: number, unit: ToolUnit): string {
-  return String(Number((unit === 'mm' ? mm : mm / MM_PER_INCH).toFixed(unit === 'mm' ? 3 : 4)));
+  const value = unit === 'mm' ? mm : mm / MM_PER_INCH;
+  const rounded = Number(value.toFixed(unit === 'mm' ? 3 : 4));
+  // Keep tiny positive lengths in decimal notation so the editor can read them back.
+  if (value > 0 && rounded === 0) return value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 10 });
+  return String(rounded);
 }
 /** Strict positive decimal, or (in inches) fraction and mixed fraction. Never accepts trailing junk. */
 export function parseLength(raw: string, unit: ToolUnit): number | null {

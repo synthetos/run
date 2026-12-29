@@ -24,7 +24,21 @@ export interface AccountRead {
 
 const READ: RequestInit = Object.freeze({ cache: 'no-store', credentials: 'same-origin', redirect: 'error' });
 
+// Capture the page's current listener at request start, so it can discard obsolete responses.
+let missingSession: (() => (read: AccountRead) => void) | undefined;
+
+export function onMissingSession(listener: () => (read: AccountRead) => void): void {
+  missingSession = listener;
+}
+
 export async function fetchAccount(fetchFn: FetchLike = (i, o) => fetch(i, o)): Promise<AccountRead> {
+  const notify = missingSession?.();
+  const read = await readSession(fetchFn);
+  if (read.signedIn === null && !read.failed) notify?.(read);
+  return read;
+}
+
+async function readSession(fetchFn: FetchLike): Promise<AccountRead> {
   try {
     const response = await fetchFn('/api/session', READ);
     if (response.status !== 200) return { signedIn: null, signIn: false, failed: true };

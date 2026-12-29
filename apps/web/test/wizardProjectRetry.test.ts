@@ -39,6 +39,17 @@ function click(action: string) {
   (one(view(), byAttr('data-action', action)).props['onClick'] as () => void)();
 }
 
+it('finishes setup when the Materials topic opens the library', () => {
+  resume('project');
+  saveSetup({ step: 7 });
+  const onView = vi.fn();
+  const done = root(SetupWizard({ model: null, onView }));
+  (one(done, byAttr('data-topic-go', 'materials-feeds')).props.onClick as () => void)();
+  expect(onView).toHaveBeenCalledExactlyOnceWith('materials');
+  expect(setupView.peek().record?.dismissed).toBe(true);
+  expect(setupView.peek().record?.done).toContain(7);
+});
+
 it('clears a deleted demo id and creates a replacement only after an explicit retry', async () => {
   resume('removed');
   vi.mocked(openExisting).mockResolvedValue({ ok: false, projectId: null, name: '', reason: 'That project no longer exists.' });

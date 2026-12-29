@@ -11,9 +11,9 @@ export interface CutBounds {
 
 /** The box of the cutting moves (feeds and arcs, not uncertain ones), in the path frame; null when nothing cuts. */
 export function scanCutBounds(list: Pick<SegmentList, 'vertices' | 'kinds'>): CutBounds | null {
-  const { vertices: v, kinds } = list;
+  const v = list.vertices;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  const take = (i: number): void => {
+  visitCutVertices(list, (i) => {
     const x = v[i * 3] as number;
     const y = v[i * 3 + 1] as number;
     const z = v[i * 3 + 2] as number;
@@ -23,7 +23,11 @@ export function scanCutBounds(list: Pick<SegmentList, 'vertices' | 'kinds'>): Cu
     if (y > maxY) maxY = y;
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
-  };
+  });
+  return minX === Infinity ? null : { minX, minY, maxX, maxY, minZ, maxZ };
+}
+
+export function visitCutVertices({ kinds }: Pick<SegmentList, 'kinds'>, take: (i: number) => void): void {
   for (let k = 1; k < kinds.length; k++) {
     const kind = kinds[k] as number;
     if ((kind & SEGMENT.UNCERTAIN) !== 0) continue;
@@ -31,5 +35,4 @@ export function scanCutBounds(list: Pick<SegmentList, 'vertices' | 'kinds'>): Cu
     take(k - 1);
     take(k);
   }
-  return minX === Infinity ? null : { minX, minY, maxX, maxY, minZ, maxZ };
 }
