@@ -139,7 +139,6 @@ export function OperationsCard({ rows, stock, problem, advanced, blocks = [] }: 
     h('div', { class: 'analyze-ops-head' },
       h('h2', { id: 'analyze-ops-title' }, `Operations${rows.length === 0 ? '' : ` (${rows.length})`}`),
       h('p', { class: 'fine' }, stock === null ? 'No material chosen.' : `Material: ${stock.name}.`),
-      stock?.safety.map((note) => h('p', { class: 'warn-text', key: note.text }, note.text)),
       blocks.length > 0 ? h('p', { class: 'warn-text' }, `Fix the blocked lines first (${blockedLines(blocks).length}). `, h('button', { type: 'button', class: 'link', onClick: () => goToSourceLine(blocks[0]!.line) }, 'Show')) : problem === null ? null : h('p', { class: 'warn-text' }, problem),
       shared === null ? null : h('p', { class: 'fine' }, 'To check cutting speeds:'),
       shared === null ? null : h(QuestionField, { question: shared, value: machineFields.value[shared.key] ?? '', onChange: setMachineField }),

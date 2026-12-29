@@ -14,7 +14,6 @@ import { h, type ComponentChild } from 'preact';
 import { DrawingWorker, readOutline } from '../../gcode-worker/drawingClient.ts';
 import { useContext, useState } from 'preact/hooks';
 import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, material, materialLabels, SAMPLE_HASH, sampleFixture, saveMachineBed, selectedMachineStore, type MachineBed } from '../library.ts';
-import { SafetyNotes } from './LibraryViews.ts';
 import { Icon } from '../icons.ts';
 import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
@@ -59,8 +58,6 @@ function useSetup() {
   const st = job.setup.stock;
   const fx = job.setup.fixture;
   const fits = fx === null || (st.shape === 'round' ? (st.diameter ?? st.width) : st.width) <= Math.max(...fx.outline.map((p) => p[0])) + 0.01;
-  const recordedMaterial = material(st.materialRef.id);
-  const mat = recordedMaterial?.version === st.materialRef.version ? recordedMaterial : null;
   const machines = machineStore.value.value;
   const machine = job.machine === null ? null : (machines.find((m) => m.id === job.machine?.id) ?? null);
   const behind = bedBehind(job, machine);
@@ -74,7 +71,7 @@ function useSetup() {
   return {
     spawn, job, edit, setup, advanced,
     machines, machine, behind, bed, setBed, bedNote, setBedNote,
-    st, fx, fits, mat, setStock, status, setStatus,
+    st, fx, fits, setStock, status, setStatus,
   };
 }
 
@@ -213,7 +210,7 @@ function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
 }
 
 function stockSection(state: Setup): ComponentChild {
-  const { job, fits, fx, st, mat, setup, setStock } = state;
+  const { job, fits, fx, st, setup, setStock } = state;
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
@@ -231,7 +228,6 @@ function stockSection(state: Setup): ComponentChild {
          h(StockDimension, { key: 'depth', label: 'Depth Y', value: st.depth, save: (depth) => setStock({ depth }) })]),
       h(StockDimension, { key: 'thickness', label: 'Thickness', value: st.thickness, min: 0.1, step: 0.05, save: (thickness) => setStock({ thickness }) })),
     materialField(state),
-    mat === null ? null : h(SafetyNotes, { m: mat, compact: true }),
     h('div', { class: 'field-grid corner-pair' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), { step: 1, min: -10000 }), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), { step: 1, min: -10000 })),
   );
 }
