@@ -40,7 +40,8 @@ export async function fetchAccount(fetchFn: FetchLike = fetchSession): Promise<A
   return read;
 }
 
-async function readSession(fetchFn: FetchLike): Promise<AccountRead> {
+/** A passive session check. The pendant cannot trigger global missing-session handlers. */
+export async function readSession(fetchFn: FetchLike = fetchSession): Promise<AccountRead> {
   try {
     const response = await fetchFn('/api/session', READ);
     if (response.status !== 200) return { signedIn: null, signIn: false, failed: true };
