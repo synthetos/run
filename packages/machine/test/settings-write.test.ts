@@ -408,3 +408,15 @@ describe('settings writes and Phase 2 motion share the link, never at once', () 
     expect(m.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toMatchObject({ allowed: false });
   });
 });
+
+it.each([40, 30])('only publishes verified Z homing jerk to the probe gate (readback %i)', zjh => {
+  const d = ready();
+  expect(d.intent({ intent: 'settingsWrite', key: 'zjh', value: 40 }).allowed).toBe(true);
+  passGate(d);
+  d.written();
+  d.line('{"r":{"zjh":40},"f":[3,0,10]}');
+  d.written();
+  d.line(JSON.stringify({ r: { zjh }, f: [3, 0, 10] }));
+  expect(d.state.settingWrite?.outcome).toBe(zjh === 40 ? 'verified' : 'mismatch');
+  expect(d.state.probeZ.settings.zjh).toBe(zjh === 40 ? 40 : null);
+});

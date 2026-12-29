@@ -132,7 +132,7 @@ export function onRead(t: ProbeTx, token: string, value: JsonValue | undefined, 
   onInput(t, readingOf(value), at);
 }
 
-function takeSetting(settings: ProbeSettings, token: string, value: JsonValue | undefined): ProbeSettings {
+export function takeSetting(settings: ProbeSettings, token: string, value: JsonValue | undefined): ProbeSettings {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : null;
   const switchIndex = SWITCH_TOKENS.indexOf(token);
   if (switchIndex >= 0) return { ...settings, modes: settings.modes.map((m, i) => (i === switchIndex ? n : m)) };
