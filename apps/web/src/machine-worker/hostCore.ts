@@ -176,6 +176,11 @@ export class MachineWorkerCore {
       if (this.#observer && !observerRequest(request)) {
         return Promise.resolve(refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere));
       }
+      if (request.kind === 'motion' && request.command.op === 'home') {
+        return this.#homes.dispatch(() => this.#session.state, request.command.axes,
+          () => this.#observer ? refusal('motion', 'denied', STOP_TEXT.controlledElsewhere) : this.#access.locked('motion'),
+          () => this.#role.extra(request, this.#session, kind => this.#access.locked(kind)));
+      }
       const extra = this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));
       if (extra !== null) return Promise.resolve(extra);
       switch (request.kind) {

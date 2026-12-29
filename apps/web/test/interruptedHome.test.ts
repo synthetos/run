@@ -7,6 +7,7 @@ it('keeps the interrupted axes through clean disconnect, reload and another boar
   const worker = new HomeRecords(store);
   const initial = initialState();
   const state = { ...initial, identity: { id: 'v8' }, live: { ...initial.live, interruptedHome: ['z'] as const } };
+  await worker.prepare(() => ({ ...initial, identity: state.identity }), ['z']);
   worker.observe({ ...initial, identity: state.identity,
     motion: { op: 'home', phase: 'homing', axes: ['z'] } as unknown as NonNullable<typeof initial.motion> });
   expect((await worker.load()).get('v8')).toEqual(['z']);
@@ -19,4 +20,26 @@ it('keeps the interrupted axes through clean disconnect, reload and another boar
   expect((await reload.load()).get('v8')).toEqual(['z']);
   reload.observe({ ...initial, identity: state.identity, notices: { ...initial.notices, position: { by: 'hand', at: 42 } } });
   expect((await new HomeRecords(store).load()).size).toBe(0);
+});
+
+it('commits before dispatch, refuses failed storage and never dispatches across a stop', async () => {
+  const store = new Map();
+  const worker = new HomeRecords(store);
+  const initial = initialState();
+  let state = { ...initial, identity: { id: 'v8' } };
+  const prepare = () => worker.prepare(() => state, ['z']);
+  const pending = prepare();
+  state = { ...state, sent: { ...state.sent, realtime: 1 } };
+  expect(await pending).toBe(false);
+  expect(await prepare()).toBe(true);
+  expect(store.get('v8')).toEqual(['z']);
+  store.set = () => { throw new Error('quota'); };
+  let sent = false;
+  const reply = await worker.dispatch(() => state, ['z'], () => null, () => { sent = true; return null; });
+  expect(reply).toMatchObject({ ok: false, message: 'Run could not save the board safety record.' });
+  expect(sent).toBe(false);
+});
+
+it('refuses to load a damaged record', async () => {
+  await expect(new HomeRecords(new Map([['v8', []]])).load()).rejects.toThrow();
 });

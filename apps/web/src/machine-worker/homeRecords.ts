@@ -1,3 +1,4 @@
+import { refusal, type MachineReply } from './rpc.ts';
 import type { JogAxis, SessionState } from '@synthetos/machine';
 import { safetyTransaction } from './bootloaderMark.ts';
 
@@ -48,17 +49,49 @@ export class HomeRecords {
     });
   }
 
+  #pending = false;
+
+  async dispatch(current: () => SessionState, axes: Axes, locked: () => MachineReply | null,
+    send: () => MachineReply | Promise<MachineReply> | null): Promise<MachineReply> {
+    const blocked = locked();
+    if (blocked) return blocked;
+    if (this.#pending) return refusal('motion', 'denied', 'Another move is still running.');
+    this.#pending = true;
+    const changed = refusal('motion', 'denied', 'The connection changed.');
+    try {
+      if (!await this.prepare(current, axes)) return changed;
+    } catch {
+      return refusal('motion', 'denied', 'Run could not save the board safety record.');
+    } finally {
+      this.#pending = false;
+    }
+    return locked() ?? send() ?? changed;
+  }
+
+  // Persist before the worker can dispatch G28.2. The normal session gates
+  // still run afterwards. Never resume a delayed Home across a stop or reconnect.
+  async prepare(current: () => SessionState, axes: Axes): Promise<boolean> {
+    const before = current();
+    if (!before.identity || before.motion || !valid(axes)) return false;
+    if (before.live.interruptedHome?.some(a => !axes.includes(a))) return false;
+    const write = this.#writes.then(() => this.#save(before.identity?.id ?? '', axes));
+    this.#writes = write.catch(() => { this.#failed = true; });
+    await write;
+    const after = current();
+    return after.epoch === before.epoch && after.identity === before.identity &&
+      after.sent.realtime === before.sent.realtime && after.base === before.base;
+  }
+
   observe(s: SessionState): void {
     if (!s.identity) { this.#seen = undefined; return; }
     const id = s.identity.id ?? '';
-    // Write at search start, before a tab can disappear during the abort.
     // A failed search or lost connection must never remove that record.
     const axes = s.live.interruptedHome ?? (s.motion?.op === 'home' ? s.motion.axes : undefined);
     const previous = this.#seen;
     if (axes === previous) return;
     if (axes) this.#prior = s.notices.position;
     this.#seen = axes;
-    if (!axes && (!s.notices.position || this.#prior === s.notices.position)) return;
+    if (axes || !s.notices.position || this.#prior === s.notices.position) return;
     this.#writes = this.#writes.then(() => this.#save(id, axes))
       .catch(() => { this.#failed = true; });
   }
