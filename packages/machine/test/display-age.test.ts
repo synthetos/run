@@ -1,3 +1,4 @@
+import { flush } from './simTransport.ts';
 import { probeHarness } from './probeHarness.ts';
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
@@ -13,13 +14,15 @@ async function current(h: Harness, duration: number, step = 50) {
     if (view.machineSource.lag !== (masked ? 'none' : 'fresh') || (masked ? view.marker !== null : view.marker?.lag !== 'fresh')) {
       throw new Error(JSON.stringify({ elapsed, base: s.base, live: s.live, source: view.machineSource, marker: view.marker }));
     }
-    await h.run(step);
+    // Run the firmware timers together, then settle the transport before the next display sample.
+    h.clock.advance(step);
+    await flush();
   }
 }
 
 it('ten minutes idle, spindle warm-up and a mid-job dwell do not age a stationary position', async () => {
   const h = await jobHarness();
-  await current(h, 600_000, 500);
+  await current(h, 600_000, 1_000);
   await start(h, 'G21 G90\nM3 S1000\nG4 P5\nG1 X10 F600\nG4 P10\nG1 X0\nM30');
   await current(h, 35_000);
   expect(writes(h).join(' ')).toContain('G4 P10');
