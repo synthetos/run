@@ -549,3 +549,24 @@ it.each(['home', 'setMachinePosition'] as const)('a Z-only %s resolves the searc
   expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);
   expect(d.state.notices.previousLiveSession).toBeUndefined();
 });
+
+it('does not revive a resolved saved search on limit acknowledgement in the same connection', () => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  const board = { ...BASE, id: '{"r":{"id":"EN-1"},"f":[3,0,10]}' };
+  d.open(null, new Map([['EN-1', ['z']]]));
+  d.answer(board);
+  expect(d.state.live.interruptedHome).toEqual(['z']);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }).allowed).toBe(true);
+  d.answer({ ...board, home: num('home', 0), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+  expect(d.state.live.interruptedHome).toBeUndefined();
+  d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit [$clear to reset] - input 2"}}');
+  d.line('{"sr":{"stat":2}}');
+  expect(req(d, { intent: 'ackFault' }).allowed).toBe(true);
+  d.answer(board);
+  d.fire('verify');
+  d.answer({ ...board, stat: num('stat', 2), sr: BASE.sr!.replace('"stat":1', '"stat":2') });
+  expect(d.state.live.interruptedHome).toBeUndefined();
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);
+  expect(d.state.base).toBe('ALARM');
+  expect(req(d, { intent: 'clearAlarm' }).allowed).toBe(true);
+});

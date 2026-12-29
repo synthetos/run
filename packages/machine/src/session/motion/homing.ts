@@ -113,7 +113,11 @@ function verifiedHome(t: MotionTx, then: FollowUp, at: number): boolean {
   if (then === 'positionSet' && t.s.notices.change?.kind !== 'done') return false;
   if (interruptedHome) {
     if (!interruptedHome.every(a => bits[a] === 1)) return false;
-    t.set({ live, notices: { ...t.s.notices, recoveredSearch: { at } } });
+    // Fault acknowledgement identifies again on this connection. Do not replay
+    // the resolved entry from Connect, or discard another board's obligation.
+    const interruptedHomes = new Map(t.s.interruptedHomes);
+    interruptedHomes.delete(t.s.identity?.id ?? '');
+    t.set({ live, interruptedHomes, notices: { ...t.s.notices, recoveredSearch: { at } } });
     if (!t.s.notices.positionCheckRequired) return true;
   }
   return then === 'positionSet' ? ['x', 'y', 'z'].every(axis => bits[axis] === 1) : live.home === 1;
