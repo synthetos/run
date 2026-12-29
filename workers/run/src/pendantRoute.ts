@@ -18,8 +18,9 @@
  *  7. the room id bound to the join hash H (pendantProtocol.ts roomFor): the PC offers H, the phone's join value is
  *     hashed here to H; a room id that is not H's is refused, the PC with 403 room_mismatch, the phone with the bare
  *     403 every phone refusal gets, so a phone learns nothing about the room;
- *  8. a per-address rate limit (429 rate_limited): a keyed hash of the IPv4 address or IPv6 /64 (rateAddress.ts),
- *     never the address; past the limit the bucket is only read, and expired buckets are pruned here (bounded);
+ *  8. a per-address rate limit (429 rate_limited): a keyed hash of the IPv4 address or IPv6 /64, and for IPv6 its
+ *     /48 at four times the limit (rateAddress.ts), never the address; past any limit the buckets are only read, and
+ *     expired buckets are pruned here (bounded);
  *  9. for the PC side, a signed-in run session (401 not_signed_in) with run.connect (403 connect_not_allowed), then
  *     a per-account limit on PC openings (429), keyed by a keyed hash of the account id.
  * Why this order: 1-7 read only the request, cheapest first, so a dark Worker answers a bare 404 and a malformed,
@@ -30,7 +31,7 @@
  *
  * Known limits, for the PC-page slice (red-team review of 1a):
  * - F7, a shared address: openings are counted per address before any other check, so people behind one NAT (or
- *   one IPv6 /64) share PENDANT_OPEN_LIMIT, and one of them can use it up for the others for a window. The
+ *   one IPv6 /64, or four times that per /48) share PENDANT_OPEN_LIMIT, and one of them can use it up for the others for a window. The
  *   trade-off fix, if it matters on staging, is a bucket per (address, room) next to a looser per-address one.
  * - F8, a session that ends while paired: the PC's session is checked once, at opening. A signed-out or revoked
  *   account keeps its room until PAIRED_LIFETIME_MS. The PC page must re-check its session on a timer and end the
@@ -48,7 +49,7 @@
  */
 import { authConfig, type AuthConfig } from './authConfig.ts';
 import { keyedHash } from './authCrypto.ts';
-import { addressKey } from './rateAddress.ts';
+import { addressBuckets } from './rateAddress.ts';
 import { runSessionIdentity } from './authSession.ts';
 import { AuthStore } from './authStore.ts';
 import { joinHashOf, offeredToken, parsePendantPath, type PendantSide, roomFor } from './pendantProtocol.ts';
@@ -78,19 +79,22 @@ function sameOrigin(request: Request, origin: string): boolean {
   return request.headers.get('origin') === origin && (site === null || site === 'same-origin');
 }
 
-/** Counts this opening for the edge address and side; true while under the limit. */
+/** Counts this opening for the edge address (and its /48) and side; true while under every limit. */
 async function withinLimit(request: Request, config: AuthConfig, side: PendantSide, now: number): Promise<boolean> {
-  // As in authLogin.ts: IPv6 counts per /64, and without CF-Connecting-IP every such request shares one bucket,
-  // which fails closed. Past the limit the bucket is only read. Expired buckets are pruned here too (bounded).
+  // As in authLogin.ts: IPv6 counts per /64 and, at four times the limit, per /48; without CF-Connecting-IP every
+  // such request shares one bucket, which fails closed. Past any limit the buckets are only read. Expired buckets
+  // are pruned here too (bounded).
   const store = new AuthStore(config.db);
-  if (!(await counted(store, `pendant:${side}:${await addressKey(config.rateKey, request.headers.get('cf-connecting-ip'))}`, PENDANT_OPEN_LIMIT, now))) return false;
+  const buckets = await addressBuckets(config.rateKey, request.headers.get('cf-connecting-ip'), PENDANT_OPEN_LIMIT);
+  if (!(await counted(store, buckets.map(({ key, limit }) => ({ name: `pendant:${side}:${key}`, limit })), now))) return false;
   await store.pruneRate(now);
   return true;
 }
 
-/** Counts one opening in this window's `name` bucket; false when it is over `limit` (then nothing was written). */
-async function counted(store: AuthStore, name: string, limit: number, now: number): Promise<boolean> {
-  return (await store.countLogin(`${name}:${Math.floor(now / PENDANT_WINDOW_SECONDS)}`, now, limit)) <= limit;
+/** Counts one opening in this window's bucket for each count; false when any is over its limit. */
+async function counted(store: AuthStore, counts: readonly { name: string; limit: number }[], now: number): Promise<boolean> {
+  const slot = Math.floor(now / PENDANT_WINDOW_SECONDS);
+  return store.countRate(counts.map(({ name, limit }) => ({ bucket: `${name}:${slot}`, limit })), now);
 }
 
 function rateLimited(): Response {
@@ -103,7 +107,7 @@ async function pcSession(request: Request, config: AuthConfig, now: number): Pro
   if (identity === null) return json(401, { error: 'not_signed_in' });
   if (!identity.canConnect) return json(403, { error: 'connect_not_allowed' });
   const account = (await keyedHash(config.rateKey, `pendant-account:${identity.subject}`)).slice(0, 32);
-  return (await counted(new AuthStore(config.db), `pendant:account:${account}`, PENDANT_ACCOUNT_OPEN_LIMIT, now)) ? null : rateLimited();
+  return (await counted(new AuthStore(config.db), [{ name: `pendant:account:${account}`, limit: PENDANT_ACCOUNT_OPEN_LIMIT }], now)) ? null : rateLimited();
 }
 
 interface Target {

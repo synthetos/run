@@ -8,10 +8,10 @@
  *   and the relay cannot read the ticks. The relay ends a room only when a side leaves, on a protocol fault, at the
  *   join deadline (JOIN_WINDOW_MS) or at the paired lifetime (PAIRED_LIFETIME_MS).
  * - Rooms per edge address: openings are counted per keyed hash of the IPv4 address or IPv6 /64 and per side,
- *   PENDANT_OPEN_LIMIT per PENDANT_WINDOW_SECONDS; past the limit nothing is written. An unjoined room lives 120 s,
- *   so one address holds at most 30 unjoined rooms at once; a paired room lives up to 12 h, so at most
- *   30 × 72 = 2160 paired rooms, and only with three or more run.connect accounts (below). Addresses behind one NAT
- *   share a count.
+ *   PENDANT_OPEN_LIMIT per PENDANT_WINDOW_SECONDS, and for IPv6 also per /48 at NETWORK_FACTOR (4) times that
+ *   (rateAddress.ts); past any limit nothing is written. An unjoined room lives 120 s, so one address holds at most
+ *   30 unjoined rooms at once (one /48: 120); a paired room lives up to 12 h, so at most 30 × 72 = 2160 paired rooms
+ *   (one /48: 8640), and only with three or more run.connect accounts (below). Addresses behind one NAT share a count.
  * - Rooms per PC account: PENDANT_ACCOUNT_OPEN_LIMIT PC openings per window, keyed by a keyed hash of the account
  *   id, counted after the session check: at most 10 unjoined and 10 × 72 = 720 paired rooms per account.
  * - Traffic: frames are at most MAX_FRAME_BYTES, and each socket sends at most FRAMES_PER_SECOND (burst FRAME_BURST):
@@ -24,7 +24,7 @@
  *   that belongs to the room is refused by the Worker and never reaches a room (pendantRoute.ts), and an ended
  *   room's id never opens again (its tombstone). The accounts are owner-granted; the
  *   numbers are a ceiling, not a budget, and a spending alert on the account is the backstop.
- * - When the counter store fails (countLogin throws), the route throws before forwarding; the Worker entry answers
+ * - When the counter store fails (countRate throws), the route throws before forwarding; the Worker entry answers
  *   500 `internal_error` with no detail (index.ts). Nothing reaches a room.
  * - Not bounded here, and left to the PC-page slice: a shared address's count (F7) and a session that ends while
  *   paired (F8). pendantRoute.ts says what that slice must do.
@@ -57,7 +57,7 @@ export const PAIRED_LIFETIME_MS = 12 * 60 * 60 * 1000;
 export const FRAMES_PER_SECOND = 50;
 export const FRAME_BURST = 100;
 
-/** Socket openings per edge address (IPv4, or IPv6 /64) and side (PC or phone) per window, before 429. */
+/** Socket openings per edge address (IPv4, or IPv6 /64; four times this per /48) and side per window, before 429. */
 export const PENDANT_OPEN_LIMIT = 30;
 /** PC openings per account per window, before 429; counted after the session check. */
 export const PENDANT_ACCOUNT_OPEN_LIMIT = 10;

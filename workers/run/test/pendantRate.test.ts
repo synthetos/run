@@ -1,8 +1,10 @@
 /**
- * The pendant's opening limits (red-team review of 1a, F1, F2): one count per IPv4 address or IPv6 /64 and side, no
- * write once a bucket is at its limit, and expired pendant buckets pruned on the pendant path.
+ * The pendant's opening limits (red-team reviews of 1a, F1, F2): one count per IPv4 address or IPv6 /64 and side, a
+ * coarser one per IPv6 /48, no write once any count is at its limit, and expired pendant buckets pruned on the
+ * pendant path.
  */
 import { describe, expect, it } from 'vitest';
+import { NETWORK_FACTOR } from '../src/rateAddress.ts';
 import { route } from '../src/routes.ts';
 import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_OPEN_LIMIT } from '../src/pendantLimits.ts';
 import { SESSION_COOKIE } from '../src/authCookies.ts';
@@ -51,6 +53,22 @@ describe('opening limit per address', () => {
     }
     expect((await route(upgrade('phone', h.join, { 'cf-connecting-ip': '2001:db8:1:2:aaaa::1' }), h.env)).status).toBe(429);
     expect((await route(upgrade('phone', h.join, { 'cf-connecting-ip': '2001:db8:1:3::1' }), h.env)).status).toBe(200);
+  });
+
+  it(`counts every /64 in one IPv6 /48 together too, at ${NETWORK_FACTOR} times the limit, with no write past it`, async () => {
+    const h = await harness();
+    const open = (ip: string) => route(upgrade('phone', h.join, { 'cf-connecting-ip': ip }), h.env);
+    for (let i = 0; i < PENDANT_OPEN_LIMIT * NETWORK_FACTOR; i += 1) expect((await open(`2001:db8:7:${(i + 1).toString(16)}::1`)).status, String(i)).toBe(200);
+    const before = rows(h);
+    for (let i = 0; i < 5; i += 1) expect((await open(`2001:db8:7:f${i}::1`)).status).toBe(429);
+    expect(rows(h)).toEqual(before);
+    expect((await open('2001:db8:8:1::1')).status).toBe(200);
+  });
+
+  it('counts a 6to4 address as the IPv4 address it embeds', async () => {
+    const h = await harness();
+    for (let i = 0; i < PENDANT_OPEN_LIMIT; i += 1) await route(upgrade('phone', h.join, { 'cf-connecting-ip': '203.0.113.7' }), h.env);
+    expect((await route(upgrade('phone', h.join, { 'cf-connecting-ip': '2002:cb00:7107:1::1' }), h.env)).status).toBe(429);
   });
 
   it('writes nothing once a bucket is at its limit', async () => {
