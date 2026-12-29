@@ -8,7 +8,7 @@ import { machineStore, placeholderBed, selectedMachineStore } from '../workspace
 import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
 
 export interface MachineDraft {
-  readonly edited?: Partial<Record<'width' | 'depth' | 'thickness', boolean>>;
+  readonly edited?: Partial<Record<'name' | 'width' | 'depth' | 'thickness', boolean>>;
   readonly templateId: string;
   readonly name: string;
   readonly width: number;
@@ -33,7 +33,9 @@ export function changeTemplate(d: MachineDraft, next: MachineTemplate): MachineD
   const old = templateOf(d.templateId);
   const width = d.edited?.width === true || d.width !== old.travel.x;
   const depth = d.edited?.depth === true || d.depth !== old.travel.y;
-  return { ...d, templateId: next.id, edited: { ...d.edited, width, depth },
+  const name = d.edited?.name === true || d.name !== draftFromTemplate(old).name;
+  return { ...d, templateId: next.id, edited: { ...d.edited, width, depth, name },
+    name: name ? d.name : draftFromTemplate(next).name,
     width: width ? d.width : next.travel.x, depth: depth ? d.depth : next.travel.y };
 }
 

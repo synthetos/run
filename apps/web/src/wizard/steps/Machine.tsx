@@ -55,7 +55,7 @@ export function Machine(p: MachineProps): ComponentChild {
       'div',
       { class: 'wizard-field-row' },
       h('label', { class: 'wizard-field wizard-select' }, h('span', null, 'Machine'), h('select', { value: p.draft.templateId, onChange: pickTemplate }, CATALOGUE.map((t) => h('option', { key: t.id, value: t.id }, t.name)))),
-      h('label', { class: 'wizard-field wizard-name' }, h('span', null, 'Machine name'), h('input', { value: p.draft.name, maxLength: 60, onInput: (e: Event) => p.onDraft({ ...p.draft, name: (e.currentTarget as HTMLInputElement).value }) })),
+      h('label', { class: 'wizard-field wizard-name' }, h('span', null, 'Machine name'), h('input', { value: p.draft.name, maxLength: 60, onInput: (e: Event) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, name: true }, name: (e.currentTarget as HTMLInputElement).value }) })),
     ),
     h('div', { class: 'wizard-field-row' }, numberField('Bed width', 'width', p), numberField('Bed depth', 'depth', p), numberField('Bed thickness', 'thickness', p)),
     on && view !== null

@@ -17,6 +17,17 @@ function pick(draft: MachineDraft, id: string): MachineDraft {
   return result;
 }
 
+it('updates a suggested name until the person types, even if they type the same name', () => {
+  const draft = draftFromTemplate(shapeoko);
+  expect(pick(draft, lead.id).name).toBe('My OpenBuilds LEAD');
+  expect(pick({ ...draft, name: 'Router' }, lead.id).name).toBe('Router');
+  let typed = draft;
+  const page = root(h(Machine, { model: null, draft, owner: null, onUseOwner: () => {}, onDraft: d => { typed = d; } }));
+  const input = one(page, e => e.tag === 'input' && e.props.value === draft.name);
+  (input.props.onInput as (e: unknown) => void)({ currentTarget: { value: draft.name } });
+  expect(pick(typed, lead.id).name).toBe(draft.name);
+});
+
 it('changes drive, travel and bed together on repeated setup', () => {
   const base = machineFromDraft(draftFromTemplate(shapeoko), null, null, at);
   const updated = machineFromDraft(pick(draftFromMachine(base), lead.id), base, null, at);
