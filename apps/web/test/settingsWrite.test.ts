@@ -16,7 +16,7 @@ import { clearDraft, setDraft } from '../src/workspace/boardFacts.ts';
 import { pendingPlan, settingsWriteBlocked, writableKey } from '../src/workspace/settings/pending.ts';
 import { editBlocked } from '../src/workspace/settings/editGate.ts';
 import { ReviewPanel } from '../src/workspace/settings/ReviewPanel.tsx';
-import { reviewOpen } from '../src/workspace/settings/reviewState.ts';
+import { confirming, reviewOpen } from '../src/workspace/settings/reviewState.ts';
 import { AllSettings, settingsGroup } from '../src/workspace/settings/AllSettings.tsx';
 import { ApplyConfirm } from '../src/workspace/settings/SettingsUi.tsx';
 
@@ -405,4 +405,18 @@ describe('the settings controls gate (enabled only with the phase switch on and 
 it('an unclassified board cannot accept a switch polarity edit', () => {
   expect(writableKey('st', null)).toBe(false);
   expect(writableKey('st', 'tinyg-449-stock')).toBe(false);
+});
+
+it('never shows a retired reverse diff or its confirmation', () => {
+  const model = createWorkspaceModel();
+  model.live.value = { ...view(snap()), apply: { kind: 'done', mode: 'apply', steps: [], backupName: 'saved', revert: null } };
+  const plan = { changes: [change('xfr', 1800, 2000)], guard: { epoch: 1, boardId: 'id', fb: 450, fbs: null, writeId: 1, expected: { xfr: 1800 } } };
+  try {
+    for (const stage of ['review', 'confirm'] as const) {
+      confirming.value = { stage, plan };
+      const html = renderToString(h(ReviewPanel, { model }));
+      expect(html).toContain('data-apply="done"');
+      expect(html).not.toMatch(/data-pending-key|confirm-apply/);
+    }
+  } finally { confirming.value = false; }
 });

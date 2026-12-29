@@ -101,8 +101,12 @@ function PlanNotes({ plan }: { readonly plan: ReturnType<typeof pendingPlan> }):
   return plan.changes.length === 0 && Object.keys(draftStore.value.value).length > 0 ? h('p', { class: 'fine' }, 'Every pending value already matches the board.') : null;
 }
 
-function reviewSelection(plan: ReturnType<typeof pendingPlan>) {
+function reviewSelection(plan: ReturnType<typeof pendingPlan>, state: LiveView['apply']) {
   const selected = confirming.value;
+  if (typeof selected === 'object' && !((state?.kind === 'done' || state?.kind === 'failed') && state.revert === selected.plan)) {
+    confirming.value = false;
+    return { reversing: false, changes: [], confirm: false };
+  }
   if (typeof selected === 'object') return { reversing: true, changes: selected.plan.changes, confirm: selected.stage === 'confirm' };
   return { reversing: false, changes: plan?.ok ? plan.changes : [], confirm: selected };
 }
@@ -116,7 +120,7 @@ export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }
   const plan = pendingPlan(view);
   const blocked = editBlocked(view) ?? settingsWriteBlocked(view);
   const running = apply.kind === 'backingUp' || apply.kind === 'writing';
-  const { changes, reversing, confirm } = reviewSelection(plan);
+  const { changes, reversing, confirm } = reviewSelection(plan, apply);
   return h(
     'section',
     { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title' },
