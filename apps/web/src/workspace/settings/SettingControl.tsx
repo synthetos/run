@@ -137,10 +137,11 @@ function NumberField({ c }: { readonly c: Ctx }): ComponentChild {
       title: rangeWords(c),
       style: `width: calc(${Math.max(4, shown.length + 1)}ch + 18px)`,
       onChange: (e: Event) => {
-        const raw = (e.currentTarget as HTMLInputElement).value.trim();
+        const field = e.currentTarget as HTMLInputElement;
+        const raw = field.value.trim();
         const n = Number(raw);
         const same = pick(c, raw === '' || !Number.isFinite(n) ? null : n);
-        if (same) (e.currentTarget as HTMLInputElement).value = shown;
+        if (same || raw === '') field.value = typeof c.board === 'number' ? String(c.board) : '';
       },
     }),
     unit === '' ? null : h('i', null, unit),
