@@ -204,7 +204,7 @@ export type FaultCause =
   /** Phase 3: the controller answered a job line with status 13, a damaged line (E162, H9). */
   | 'damagedLine'
   /** Phase 3: STALE for longer than the limit while a job runs (liveness, SAFETY §3, H71). */
-  | 'staleWhileRunning';
+  | 'pageSilent' | 'staleWhileRunning';
 
 export interface FaultInfo {
   readonly cause: FaultCause;
@@ -846,7 +846,7 @@ export type SessionIntent =
 
 /** Everything that can happen to the session. */
 export type SessionEvent =
-  | LoadFinished | ModesFinished
+  | LoadFinished | ModesFinished | { readonly type: 'pageSilent'; readonly at: number }
   | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }

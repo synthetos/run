@@ -45,7 +45,7 @@ export function onJobLinkLost(t: JobLayerTx, at: number): void {
  */
 export function onJobFault(t: JobLayerTx, ...[kind, detail, at, linkUsable]: [kind: 'integrity' | 'liveness', detail: string, at: number, linkUsable: boolean]): void {
   if (!jobActive(t.s)) return;
-  failJob(t, at, `The job ended. ${detail}.`);
+  failJob(t, at, t.s.fault?.cause === 'pageSilent' ? `The job ended. ${detail}` : `The job ended. ${detail}.`);
   if (!linkUsable) return;
   if (kind === 'liveness') {
     patchJob(t, { faultStopAt: at + JOB_LIMITS.faultGraceMs });
