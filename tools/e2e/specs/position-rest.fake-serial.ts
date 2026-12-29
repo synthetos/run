@@ -82,9 +82,8 @@ for (const scenario of ['X step', 'XY job', 'tool change']) {
 }
 
 test('warm-up and mid-job dwell keep the chip, DRO, marker and Planner current on every frame', async ({ page }) => {
-  test.setTimeout(90_000);
   await svgMarker(page);
-  const worker = await connect(page);
+  await connect(page);
   await open(page, 'G21 G90\nM3 S1000\nG4 P5\nG1 X10 F600\nG4 P10\nG1 X0\nM30\n');
   await expect(page.locator('[data-preview=marker]')).toBeAttached();
   await expect(page.locator('[data-insight-row=age]')).toContainText('Live ·');
@@ -113,7 +112,13 @@ test('warm-up and mid-job dwell keep the chip, DRO, marker and Planner current o
     };
   });
   await start(page);
-  await expect.poll(() => phase(worker), { timeout: 65_000 }).toBe('done');
+  // Observe both dwell exits. The separate job-end test covers draining.
+  for (const target of [10, 0]) {
+    await page.waitForFunction(x => {
+      const value = document.querySelector('[data-position-axis=x] [data-position=machine]')?.textContent;
+      return value && parseFloat(value) === x;
+    }, target);
+  }
   const result = await monitor.evaluate(stop => stop());
   expect(result.frames).toBeGreaterThan(10);
   expect(result.failures).toEqual([]);
