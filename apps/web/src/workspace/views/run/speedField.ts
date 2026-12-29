@@ -15,9 +15,12 @@ export function speedField(hk: Hooks, limits: Limits, message: string, id: strin
   const value = Number(text);
   const valid = Number.isInteger(value) && value >= limits.min && value <= limits.max;
   const show = committed && !valid;
-  const input = {
+  const field = {
     type: 'number', min: limits.min, max: limits.max, step: 1, value: text,
     'aria-invalid': show, 'aria-describedby': show ? id : undefined,
+  };
+  const input = (enabled: boolean) => !enabled ? { ...field, disabled: true } : {
+    ...field,
     onInput: (e: Event) => { setText((e.currentTarget as HTMLInputElement).value); setCommitted(false); },
     onBlur: () => setCommitted(true),
     onKeyDown: (e: KeyboardEvent) => {

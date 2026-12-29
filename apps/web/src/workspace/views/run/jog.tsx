@@ -183,8 +183,7 @@ function jogSettings({ units, enabled, setUnits, feed }: { readonly units: strin
       { class: 'jog-feed' },
       h('span', null, 'Jog speed'),
       h('input', {
-        ...feed.input,
-        disabled: !enabled,
+        ...feed.input(enabled),
         'aria-label': 'Jog speed, mm per minute',
         'data-machine-control': 'jog',
       }),

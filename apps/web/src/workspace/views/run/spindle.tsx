@@ -87,7 +87,7 @@ function spindleControls({ ui, off, run, on, start, speed, asking, setAsking, co
       'label',
       { class: 'spindle-speed' },
       h('span', { class: 'sr-only' }, 'Speed'),
-      h('input', { ...speed.input, disabled: !on, 'aria-label': 'Spindle speed, rpm (commanded)', 'data-machine-control': 'spindle' }),
+      h('input', { ...speed.input(on), 'aria-label': 'Spindle speed, rpm (commanded)', 'data-machine-control': 'spindle' }),
       h('small', null, 'rpm')
     ),
     // The readouts' meaning ("commanded, never measured; never rely on it for safety") beside the controls, visible in every pane.
