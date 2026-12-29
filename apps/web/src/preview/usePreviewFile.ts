@@ -40,7 +40,7 @@ export function usePreviewFile({ spawn, analysisDialect, analysisLocked = false 
     const c = client.current;
     if (c === null) return;
     lastFile.current = file;
-    setState((s) => ({ ...s, status: 'loading', progress: null, fileName: file.name, error: null, result: null, scrub: 0, dialect, mode }));
+    setState((s) => ({ ...s, status: 'loading', progress: null, fileName: file.name, error: null, result: null, scrub: 0, sourceLine: undefined, dialect, mode }));
     c.load(file, { dialect, mode }, (progress) => { setState((s) => (s.status === 'loading' ? { ...s, progress } : s)); }).then(
       (result: PreviewResult) => { setState((s) => ({ ...s, status: 'ready', result, progress: null })); },
       (e: unknown) => {

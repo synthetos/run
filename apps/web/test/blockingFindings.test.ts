@@ -7,6 +7,18 @@ import { FixList } from '../src/workspace/views/analyze/FixList.tsx';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { goToSourceLine, scrubRequest } from '../src/workspace/analysisState.ts';
 import { viewRequest } from '../src/workspace/boardNavigation.ts';
+import { scrubbedToolAt } from '../src/preview/previewMarker.ts';
+
+it('stops the preview at the last known position before a rejected line', () => {
+  const bytes = new TextEncoder().encode('G21 G90\nG1 X10 F600\n\nG1 X12.3.4\nG1 X40\nM30');
+  const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
+  currentFile.value = { name: 'broken.nc', bytes, preview };
+  goToSourceLine(4);
+  const sent = scrubRequest.value!.sent;
+  currentFile.value = null;
+  expect(scrubbedToolAt(preview.segments, sent)).toEqual([10, 0, 0]);
+});
+
 it('lists blocking findings before advice and links the original rejected line, not the next motion', () => {
   const bytes = new TextEncoder().encode('G21 G90\nG0 X1\nM30\nG0 X2\nM30\n');
   const preview = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;

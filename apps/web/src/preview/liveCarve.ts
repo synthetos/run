@@ -40,6 +40,11 @@ export function linesBefore(sourceLines: Uint32Array, fileLine: number): number 
   return lo;
 }
 
+/** A source line may produce zero or several sent lines. Never include a later move. */
+export function sourcePosition(sourceLines: Uint32Array, sourceLine: number) {
+  return { sourceLine, sent: linesBefore(sourceLines, sourceLine + 1) };
+}
+
 /** The live carve after a job update, or null when no started job of this file exists. */
 export function nextLiveCarve(prev: LiveCarve | null, job: LiveCarveJob | null, fileHash: string | null, sourceLines: Uint32Array): LiveCarve | null {
   if (job === null || job.startedAt === null || fileHash === null || job.hash !== fileHash) return null;
