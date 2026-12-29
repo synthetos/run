@@ -28,7 +28,7 @@ describe('T-S110: Pause, Resume and Stop job (SAFETY §4.4a)', () => {
   it('Stop job: !, % once held, M5, M9; "Stopped at line N"; nothing more is sent; rxm put back', async () => {
     const h = await jobHarness({ rxm: 0 });
     const before = await start(h, zigzag(30));
-    await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 6);
+    await runUntil(h, () => (h.session.state.job?.reportedLine ?? 0) > 0);
     expect(h.session.stopJob()).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped' && h.session.snapshot.footerRev === 2);
     const s = h.session.snapshot;

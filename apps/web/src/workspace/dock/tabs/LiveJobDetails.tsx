@@ -3,6 +3,7 @@ import { num } from '../../status.ts';
 import { duration as durationText, feedShareLine, PHASE_TEXT, type FeedReport } from '../../jobUi.ts';
 import { emptyQueueText, liveEventText, liveLineLabel } from '../../liveWords.ts';
 import type { LiveJobState } from './liveJobState.ts';
+import { jobLocation } from '../../views/jobStatusProgress.ts';
 
 const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;
 
@@ -24,6 +25,14 @@ const STAT_TEXT: Readonly<Record<string, string>> = {
   unknown: 'Unknown',
 };
 
+function progressLine(job: NonNullable<LiveJobState['job']>): ComponentChild {
+  const { stopped, at, refused } = jobLocation(job);
+  if (refused) return null;
+  const line = at !== null ? `File line ${num(at.line)} · ${num(at.n)} of ${num(job.total)}`
+    : stopped ? 'No line reported' : `${num(job.acked)} of ${num(job.total)} lines answered`;
+  return h('span', { class: 'live-sub', 'data-live': 'line' }, line);
+}
+
 export function liveProgress({ live, job, message, ui }: LiveJobState): ComponentChild {
   return h(
     'div',
@@ -31,13 +40,14 @@ export function liveProgress({ live, job, message, ui }: LiveJobState): Componen
     h('span', { class: 'live-big', 'data-live': 'stat' }, live.machineClass === undefined ? 'Unknown' : (STAT_TEXT[live.machineClass] ?? live.machineClass)),
     job === null
       ? h('span', { class: 'live-sub', 'data-live': 'line' }, typeof live.line === 'number' ? `Line ${num(live.line)} reported` : 'No line reported')
-      : h('span', { class: 'live-sub', 'data-live': 'line' }, job.executing === null ? `${num(job.acked)} of ${num(job.total)} lines answered` : `File line ${num(job.executing.line)} · ${num(job.executing.n)} of ${num(job.total)}`),
+      : progressLine(job),
     job === null
       ? h('p', { class: 'fine' }, message.jobs === true ? 'No job is running. Start one from the job card above.' : 'Running jobs is not enabled in this build.')
       : h(
           'p',
           { class: 'fine', 'data-live': 'job-time' },
-          `${PHASE_LABEL(job.phase)} · elapsed ${ui.elapsedMs === null ? 'unknown' : durationText(ui.elapsedMs / 1000)} · about ${durationText(job.remainingSeconds)} left (estimate)`,
+          `${PHASE_LABEL(job.phase)} · elapsed ${ui.elapsedMs === null ? 'unknown' : durationText(ui.elapsedMs / 1000)}`,
+          ui.active ? ` · about ${durationText(job.remainingSeconds)} left (estimate)` : null,
         ),
   );
 }

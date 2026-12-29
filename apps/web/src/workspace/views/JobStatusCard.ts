@@ -48,19 +48,20 @@ function jobHeading(job: JobSnapshot, { stopped, pct }: JobProgress): ComponentC
     'div',
     { class: 'job-status-head' },
     h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase),
-    h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
+    pct === null ? null : h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
   );
 }
 
 function progressBar({ stopped, pct }: JobProgress): ComponentChild {
+  if (pct === null) return null;
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 
-function jobFacts(job: JobSnapshot, ui: JobUi, line: string, units: string): ComponentChild {
+function jobFacts(job: JobSnapshot, ui: JobUi, line: string | null, units: string): ComponentChild {
   return h(
     'dl',
     { class: 'job-facts' },
-    h('div', null, h('dt', null, 'Line'), h('dd', { 'data-job': 'line' }, line)),
+    line === null ? null : h('div', null, h('dt', null, 'Line'), h('dd', { 'data-job': 'line' }, line)),
     h('div', null, h('dt', null, 'Elapsed'), h('dd', { 'data-job': 'elapsed' }, ui.elapsedMs === null ? 'Not started' : duration(ui.elapsedMs / 1000))),
     h('div', null, h('dt', null, 'Remaining'), h('dd', { 'data-job': 'remaining' }, jobActive(job) ? `about ${duration(job.remainingSeconds)} (estimate)` : 'Not running')),
     h('div', null, h('dt', null, 'Feed, actual / programmed'), h('dd', { 'data-job': 'feed' }, feedText(ui.snapshot, units))),

@@ -12,6 +12,28 @@ function render(model: DockContext['model']): string {
 }
 
 describe('Live job dock', () => {
+  it.each(['done', 'stopped', 'failed'] as const)('keeps elapsed time without a countdown after %s', phase => {
+    const { model } = liveModel(snap({ job: job({ phase, startedAt: 1, endedAt: 9, remainingSeconds: 66 }) }));
+    const html = render(model);
+    expect(html).toContain('elapsed 4 s');
+    expect(html).not.toContain('left (estimate)');
+  });
+
+  it('omits a line for a refused start', () => {
+    const { model } = liveModel(snap({ job: job({ phase: 'failed', startedAt: 0, endedAt: 2 }) }));
+    expect(render(model)).not.toContain('data-live="line"');
+  });
+  it.each(['stopped', 'failed'] as const)('uses the frozen line after a %s job despite a later board report', phase => {
+    const { model } = liveModel(snap({ job: job({ phase, startedAt: 1, endedAt: 9, total: 115,
+      stoppedAt: { n: 7, line: 12 }, executing: { n: 27, line: 32 }, acked: 27 }) }));
+    expect(render(model)).toContain('File line 12 · 7 of 115');
+  });
+
+  it('shows an unknown stop when only later reports and answers are available', () => {
+    const { model } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 1, endedAt: 9,
+      stoppedAt: null, executing: { n: 27, line: 32 }, acked: 27 }) }));
+    expect(render(model)).toContain('No line reported');
+  });
   it('distinguishes a missing connection from a connected board with no running job', () => {
     expect(render(null)).toContain('Connect to see live job data.');
     const { model } = liveModel(snap({ live: {}, classification: null }));

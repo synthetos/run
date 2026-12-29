@@ -25,6 +25,7 @@ vi.mock('preact/hooks', async original => ({
   useMemo: (read: () => unknown) => read(),
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => void) => hooks.effects.push(effect),
+  useLayoutEffect: (effect: () => void) => hooks.effects.push(effect),
 }));
 vi.mock('../src/workspace/notes/usePublishNotes.ts', () => ({
   usePublishNotes: (_source: string, notes: unknown[]) => { hooks.notes = notes; },

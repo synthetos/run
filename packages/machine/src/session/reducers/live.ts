@@ -18,6 +18,12 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
   t.set({ live });
+  // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
+  const job = t.s.job;
+  const n = fields['line'];
+  if (typeof n === 'number' && Number.isInteger(n) && n > 0 && job !== null && n <= job.next && !job.stopping && deps.features.jobActive?.(t.s)) {
+    deps.features.patchJob?.(t, { reportedLine: n });
+  }
 }
 
 export function withNumber(t: Tx, message: { live: LiveState; key: string; v: number; }, deps: ReducerDeps): LiveState {
