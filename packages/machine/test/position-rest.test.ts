@@ -20,9 +20,10 @@ it.each(['X', 'XY', 'M0', 'tool change'] as const)('stays current after %s even 
   const from = writes(h).length;
   await h.run(60_000);
   const s = h.session.snapshot;
-  // M0 suppresses quiet heartbeats. Its link can be amber between watchdog polls.
+  // M0 suppresses quiet heartbeats. The age still counts up while the watchdog waits.
   // Check that age follows the link and clears on the reply, not the minute-old coordinates.
   if (scenario === 'M0') {
+    expect(droView(s, h.clock.now()).machineSource.lag).toBe('fresh');
     expect(droView(s, h.clock.now()).machineSource.ageMs).toBe(h.clock.now() - s.live.lastRxAt!);
     expect(await runUntil(h, () => h.session.snapshot.live.lastRxAt !== s.live.lastRxAt, 3500)).toBe(true);
   }

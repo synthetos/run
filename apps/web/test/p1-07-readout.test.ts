@@ -5,6 +5,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
+import { lagThresholds } from '@synthetos/machine';
+import { ageText } from '../src/workspace/reportAge.ts';
+import { markerFrom } from '../src/live/liveSamples.ts';
 import { settingsReadGroups } from '@synthetos/schema';
 import { LiveReadout, referenceKey, type ReadoutDeps } from '../src/live/readout.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
@@ -223,6 +226,19 @@ describe('Dro panel', () => {
     expect(text(el)).toContain('Position, from the controller’s status reports: 0.3 s ago · current.');
     expect(text(el)).toContain('The controller reports a change; between changes the last value holds while it keeps talking.');
     expect(text(el)).not.toMatch(/polled|mpo/);
+  });
+
+  it.each(['HELD', 'PROGRAM_PAUSED'])('%s keeps the position chip, planner, badge and marker current until STALE', base => {
+    const sample = message({}, { base, live: { machineClass: base === 'HELD' ? 'held' : 'programStop', vel: 0 }, link: { silenceMs: 3000 } });
+    const lag = structuredClone(lagThresholds(sample.snapshot));
+    const shown = (elapsedMs: number, stale: boolean) => {
+      const m = stale ? { ...message({}, { overlays: ['STALE'] }), lag } : { ...sample, lag };
+      const view = { message: m, receivedAt: 0, now: elapsedMs } as Parameters<typeof ageText>[0];
+      const badge = root(h(Dro, { message: m, elapsedMs }));
+      return [ageText(view).lag, one(badge, e => e.props['data-lag'] !== undefined).props['data-lag'], markerFrom(m, 0, elapsedMs)?.lag];
+    };
+    for (const elapsed of [2300, 2800, 3100, 4700]) expect(shown(elapsed, false)).toEqual(['fresh', 'fresh', 'fresh']);
+    expect(shown(5000, true)).toEqual(['red', 'red', 'red']);
   });
 
   it('ages the badge in the window: amber from 1 s, red from 2 s or at STALE', () => {

@@ -24,7 +24,7 @@
  *
  * Pure: the same snapshot and `now` always give the same view.
  */
-import { positionTime } from './session/positionTime.ts';
+import { heldAtRest, positionTime } from './session/positionTime.ts';
 import { DEFAULT_TIMINGS, type Axis } from './session/types.ts';
 import type { SessionSnapshot } from './session/snapshot.ts';
 import { temporaryOffsetActive } from './temporaryOffset.ts';
@@ -36,7 +36,11 @@ export const LAG_RED_MS = DEFAULT_TIMINGS.reportSilenceMs;
 export const LAG_AMBER_MS = LAG_RED_MS * 0.8;
 
 /** The lag thresholds of a snapshot's silence window. */
-export function lagThresholds(s: Pick<SessionSnapshot, 'link'>): { readonly amberMs: number; readonly redMs: number } {
+export function lagThresholds(s: SessionSnapshot): { readonly amberMs: number; readonly redMs: number } {
+  // Holds suppress heartbeats. Keep the age visible, but only the watchdog's
+  // STALE overlay changes the colour while awaiting its ENQ reply. Structured
+  // clone preserves Infinity when the page ages these samples between updates.
+  if (heldAtRest(s)) return { amberMs: Infinity, redMs: Infinity };
   return { amberMs: s.link.silenceMs * 0.8, redMs: s.link.silenceMs };
 }
 
