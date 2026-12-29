@@ -399,3 +399,28 @@ it('accepts a home then reports 240 after searching without switch contact', () 
   expect(sim.device.snapshot().position[2]).toBe(12);
   expect(get(sim, 'homz')).toBe(0);
 });
+
+it('450.07 unwired Z: feedhold emits the late 240 before stat and strands the search endpoint', () => {
+  const sim = enSim({ build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10002 }, missingHomeSwitch: 'z', holdDecelMs: 446,
+    eeprom: { __layout: 10002, zsx: 1, zsn: 0, zsv: 400, ztm: 78, ztn: 0, zlb: 2 } });
+  sim.host.sendLine('G28.2 Z0');
+  sim.clock.advance(2500);
+  expect(statuses(sim.host.take())).toEqual([0]);
+  expect(sim.device.snapshot().position[2]).toBeLessThan(20);
+  sim.host.send('!');
+  expect(get(sim, 'stat')).toBe(9);
+  expect(get(sim, 'hold')).toBe(4);
+  sim.clock.advance(340);
+  sim.host.sendLine('{"stat":null}');
+  sim.clock.advance(500);
+  const lines = sim.host.take();
+  expect(statuses(lines)).toEqual([240, 0]);
+  expect(lines.join('')).toContain('"msg":"Homing error - Z axis"');
+  expect(replies(lines)[1]?.r).toEqual({ stat: 5 });
+  expect(get(sim, 'vel')).toBe(0);
+  expect(get(sim, 'mpoz')).toBe(80);
+  expect(sim.device.snapshot().motors[2]).toBeLessThan(20);
+  sim.host.send('!');
+  sim.clock.advance(500);
+  expect(get(sim, 'stat')).toBe(5);
+});

@@ -10,9 +10,16 @@ import type { EdgeState } from './edgeState.ts';
 // Canonical machine
 // =====================================================================
 
+export function interruptedSearch(board: EdgeState): boolean {
+  const next = board.motion.queue[1];
+  return board.homingCycle && board.options.build?.fb === 450.07 && board.options.missingHomeSwitch === 'z'
+    && next?.kind === 'command' && next.label === 'homing failed';
+}
+
 /** `cm_get_combined_state()` (@cite EN canonical_machine.c:184-220); @behaviour EN-STAT */
 export function machineStatus(board: EdgeState): number {
   // @behaviour EN-45005: N99 reports active work, without hiding alarm or program stop.
+  if (interruptedSearch(board) && board.hold === HOLD.DECEL_TO_ZERO) return 9;
   if (activeWork(board)) return board.motionState === 'hold' ? 6 : 5;
   switch (board.machine) {
     case 'initializing':
@@ -30,11 +37,15 @@ export function machineStatus(board: EdgeState): number {
     case 'panic':
       return 13;
     case 'cycle':
-      // @behaviour EN-PROBE-STAT: COMBINED_PROBE while the probe cycle runs, the hold included (@cite EN canonical_machine.c:194-196)
-      if (board.cycle === 'probe') return 7;
-      // COMBINED_HOMING while a homing cycle runs (model limit LIM-EN-HOMING)
-      return board.motionState === 'hold' ? 6 : board.homingCycle ? 9 : 5;
+      return cycleStatus(board);
   }
+}
+
+function cycleStatus(board: EdgeState): number {
+  // @behaviour EN-PROBE-STAT: COMBINED_PROBE while the probe cycle runs, the hold included (@cite EN canonical_machine.c:194-196)
+  if (board.cycle === 'probe') return 7;
+  // COMBINED_HOMING while a homing cycle runs (model limit LIM-EN-HOMING)
+  return board.motionState === 'hold' ? 6 : board.homingCycle ? 9 : 5;
 }
 
 /** `cm_is_alarmed()` (@cite EN canonical_machine.c:777-783). */

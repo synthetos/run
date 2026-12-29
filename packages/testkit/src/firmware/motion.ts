@@ -142,6 +142,11 @@ export class Motion extends MotionPlanner {
     return 'decel';
   }
 
+  decelerationRemaining(now: number): number | null {
+    const phase = this.runtime.current?.phase;
+    return phase?.kind === 'decel' ? phase.t0 + phase.duration - now : null;
+  }
+
   /** Leave a hold: a held move continues from where it stopped at cruise speed. */
   resume(t: number): void {
     const r = this.runtime.current;
