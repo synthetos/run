@@ -11,10 +11,12 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
   // Armed only while a motion is in a polling phase: complete, abandon, held and finish cancel it.
   const ctx = t.s.motion as MotionCtx;
   if (stopExpired(ctx, at)) {
-    const what = ctx.phase === 'hold' ? 'did not report the hold' : 'did not report an empty queue after the flush';
     t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
-    message(t, 'failed', 'Stop not confirmed: use your E-stop.', at);
-    deps.fault(t, 'stopNotConfirmed', 'integrity', `the controller ${what} within ${MOTION_LIMITS.stopStepMs / 1000} s`, at);
+    const failure = 'Stop not confirmed: use your E-stop.';
+    message(t, 'failed', failure, at);
+    // A partial hold (for example EN 4) is an answer but not a completed hold.
+    const detail = ctx.phase === 'hold' ? failure : `the controller did not report an empty queue after the flush within ${MOTION_LIMITS.stopStepMs / 1000} s`;
+    deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);
     return;
   }
   if (ctx.phase === 'check') {

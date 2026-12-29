@@ -1,3 +1,4 @@
+import { strandedSearch } from './interruptedSearch.ts';
 import { STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, unconfirmedMotion } from '../report/notice.ts';
@@ -71,7 +72,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
   if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
-  if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
+  if (cls !== undefined && MOVING.has(cls) && !strandedSearch(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: s.notices.change.text };
   }

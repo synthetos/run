@@ -5,6 +5,7 @@
  * It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
  */
+import { strandedSearch } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
 import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
@@ -46,7 +47,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
-  const available = hv.enabled && !alarm;
+  const available = hv.enabled && !alarm && !strandedSearch(s);
   const { reading, status } = positionStatus(s, alarm, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
@@ -86,6 +87,7 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 }
 
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean): string {
+  if (strandedSearch(s)) return RESET_AFTER_INTERRUPTED_HOME;
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
   return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
 }
