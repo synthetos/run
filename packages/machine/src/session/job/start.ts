@@ -22,7 +22,10 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
   // A fresh run (the first, or again after done, stopped or failed): the board's values are read again and the
   // file is checked again with them before anything is sent (R3): the lines checked at load may be stale after a
   // jog, an offset, a settings write or a mode change, and the earlier run itself changed the modal state.
+  // The last idle feed is not an observation of this run.
+  const { feed: _previousFeed, ...live } = s.live;
   t.set({
+    live,
     base: 'PREAMBLE',
     queue: [...s.queue, ...prepReads(s)],
     job: {

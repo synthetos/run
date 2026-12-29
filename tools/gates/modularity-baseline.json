@@ -138,9 +138,6 @@
       "max-classes-per-file $file": 2,
       "max-methods $/ClassDeclaration:BootloaderLink#1": 22
     },
-    "packages/machine/src/dro.ts": {
-      "complexity $/FunctionDeclaration:droView#1": 17
-    },
     "packages/machine/src/eventLog.ts": {
       "max-classes-per-file $file": 2
     },

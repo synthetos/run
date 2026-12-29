@@ -8,9 +8,8 @@
  *   the connect-time read (the `mpo` and `pos` groups) and then from pushed
  *   status reports, whose list the session set to carry `mpox`.. and
  *   `posx`... Reports are change-filtered: an unchanged value is not sent
- *   again, so a value is current as long as the link is alive. Its age is
- *   the time since the board last said anything (a report, a heartbeat or
- *   an answer), and the badge is amber at 80 % and red at 100 % of the
+ *   again. Each position ages from its last coordinate observation, even
+ *   when unrelated replies keep the link alive. The badge uses the
  *   session's silence window (STALE). Nothing polls.
  * - The marker is the work position as the board reports it (`posx`..,
  *   in its units): the coordinates the G-code is written in, a G92 offset
@@ -108,8 +107,7 @@ export function lagOf(ageMs: number | null, stale: boolean, thresholds: { readon
 export function droView(s: SessionSnapshot, now: number): DroView {
   const known = Object.keys(s.live.mpo).length > 0;
   const mpo = known ? s.live.mpo : null;
-  // Values exist only once a line was received, so its time is known.
-  const at = known ? (s.live.lastRxAt as number) : null;
+  const at = known ? s.live.mpoAt ?? null : null;
   const ageMs = at === null ? null : Math.max(0, now - at);
   const lag = lagOf(ageMs, s.overlays.includes('STALE'), lagThresholds(s));
   const hom = numbers(readOk(s, 'hom'));
@@ -129,12 +127,7 @@ export function droView(s: SessionSnapshot, now: number): DroView {
       homed: hom === null ? null : hom[axis] === 1,
     }),
   );
-  let marker: DroMarker | null = null;
-  const pos = s.live.pos;
-  const rxAge = s.live.lastRxAt === undefined ? null : Math.max(0, now - s.live.lastRxAt);
-  if (rxAge !== null && (['x', 'y', 'z'] as const).every((a) => typeof pos[a] === 'number' && Number.isFinite(pos[a]))) {
-    marker = Object.freeze({ x: pos.x as number, y: pos.y as number, z: pos.z as number, units, g92: temporaryOffsetActive(s) === true, ageMs: rxAge, lag: lagOf(rxAge, s.overlays.includes('STALE'), lagThresholds(s)) });
-  }
+  const marker = workMarker(s, now, units);
   return Object.freeze({
     axes: Object.freeze(axes),
     machineSource: Object.freeze({ label: 'status report', at, ageMs, lag }),
@@ -143,4 +136,14 @@ export function droView(s: SessionSnapshot, now: number): DroView {
     wcs: Object.freeze({ code, offsets, total }),
     marker,
   });
+}
+
+function workMarker(s: SessionSnapshot, now: number, units: DroView['units']): DroMarker | null {
+  let marker: DroMarker | null = null;
+  const pos = s.live.pos;
+  const rxAge = s.live.posAt === undefined ? null : Math.max(0, now - s.live.posAt);
+  if (rxAge !== null && (['x', 'y', 'z'] as const).every((a) => typeof pos[a] === 'number' && Number.isFinite(pos[a]))) {
+    marker = Object.freeze({ x: pos.x as number, y: pos.y as number, z: pos.z as number, units, g92: temporaryOffsetActive(s) === true, ageMs: rxAge, lag: lagOf(rxAge, s.overlays.includes('STALE'), lagThresholds(s)) });
+  }
+  return marker;
 }

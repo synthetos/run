@@ -316,7 +316,7 @@ export interface ProbeProgress {
 }
 
 /** Live values from status reports and reads (the DRO and state band source). */
-export interface LiveState {
+export interface LiveState extends Readonly<Partial<Record<'mpoAt' | 'posAt', number>>> {
   readonly stat?: number;
   readonly machineClass?: MachineClass;
   readonly hold?: number;

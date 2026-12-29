@@ -4,7 +4,7 @@
  *
  * - Machine and work position come from the connect-time read and then from
  *   pushed status reports (`live.mpo`, `live.pos`); nothing polls.
- * - Their age is the time since the board last said anything; the badge is
+ * - Their age is the time since the corresponding position observation; the badge is
  *   amber at 80 % and red at 100 % of the silence window, or at STALE.
  * - A drift report raises NEEDS_REVIEW for its own link only.
  */
@@ -33,8 +33,23 @@ function connectedDriver(): Driver {
   return d;
 }
 
+it('separates machine and work position age from link traffic', () => {
+  const d = connectedDriver();
+  d.at = 1000;
+  d.line('{"sr":{"mpox":9,"posx":4,"posy":3,"posz":2}}');
+  d.at = 1200;
+  d.line('{"sr":{"posy":7}}');
+  d.at = 1500;
+  d.line('{"sr":{"vel":50,"qr":18}}');
+  const snapshot = snapshotOf(d.state);
+  expect(snapshot.live.lastRxAt).toBe(1500);
+  const v = droView(snapshot, 1600);
+  expect(v.machineSource.ageMs).toBe(600);
+  expect(v.marker?.ageMs).toBe(400);
+});
+
 describe('droView: position from the connect-time read and pushed reports', () => {
-  it('a pushed status report with mpo* moves the machine DRO, aged from the last line received', () => {
+  it('a pushed status report with mpo* moves the machine DRO, aged from the last position', () => {
     const d = connectedDriver();
     d.at = 1000;
     d.line('{"sr":{"mpox":9,"mpoy":9,"mpoz":9,"posx":4}}');
@@ -55,7 +70,7 @@ describe('droView: position from the connect-time read and pushed reports', () =
     const { coor: _coor, ...live } = base.live;
     const s: SessionSnapshot = {
       ...base,
-      live: { ...live, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1000 },
+      live: { ...live, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1230, mpoAt: 1000, posAt: 1000 },
       values: {
         ofs: { value: { x: 100, y: 50, z: -10, a: 0 }, status: 0, at: 900 },
         g92: { value: { x: 0, y: 0, z: 0, a: 0 }, status: 0, at: 900 },
@@ -88,10 +103,10 @@ describe('droView: position from the connect-time read and pushed reports', () =
 
   it('shows no marker without a reported x, y and z; offsets only decide the G92 hint', () => {
     const base = snapshotOf(connectedDriver().state);
-    const live = { ...base.live, mpo: { x: 1, y: 2, z: 3 }, pos: { x: 1, y: 2, z: 3 }, lastRxAt: 10 };
+    const live = { ...base.live, mpo: { x: 1, y: 2, z: 3 }, pos: { x: 1, y: 2, z: 3 }, lastRxAt: 10, posAt: 10, mpoAt: 10 };
     expect(droView({ ...base, live: { ...live, pos: { x: 1, y: 2 } }, values: {} }, 20).marker).toBeNull();
     expect(droView({ ...base, live: { ...live, pos: { x: 1, y: 2, z: Number.NaN } }, values: {} }, 20).marker).toBeNull();
-    const { lastRxAt: _never, ...silent } = live;
+    const { posAt: _never, ...silent } = live;
     expect(droView({ ...base, live: silent, values: {} }, 20).marker).toBeNull();
     // Without the offsets read the hint cannot be told, so it is not shown.
     expect(droView({ ...base, live, values: {} }, 20).marker).toMatchObject({ x: 1, y: 2, z: 3, g92: false });
@@ -109,7 +124,7 @@ describe('droView: position from the connect-time read and pushed reports', () =
       g55: { value: { x: 40, y: 0, z: 0 }, status: 0, at: 1 },
       ...over,
     }) as SessionSnapshot['values'];
-    const at = (pos: Record<string, number>, mpo: Record<string, number>, values = read(), extra: Record<string, unknown> = {}): SessionSnapshot => ({ ...base, live: { ...rest, pos, mpo, unit: 1, lastRxAt: 10, ...extra }, values });
+    const at = (pos: Record<string, number>, mpo: Record<string, number>, values = read(), extra: Record<string, unknown> = {}): SessionSnapshot => ({ ...base, live: { ...rest, pos, mpo, unit: 1, lastRxAt: 10, posAt: 10, mpoAt: 10, ...extra }, values });
     const g92 = (s: SessionSnapshot): boolean | undefined => droView(s, 20).marker?.g92;
     // The braid bench run: work zero set at machine 0, then the file's G92 X0.327 Y-33.521 Z-1; ofs was read before it.
     const running = at({ x: -3.198, y: -50.068, z: -1 }, { x: -3.525, y: -16.547, z: 0 });

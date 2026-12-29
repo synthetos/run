@@ -4,6 +4,12 @@ import { jobHarness, jobLines, runUntil, start, writes, zigzag } from './jobHarn
 import { SMALL, model } from './jobLayerHarness.ts';
 
 describe('T-S110: Pause, Resume and Stop job (SAFETY §4.4a)', () => {
+  it('does not present an idle feed as observed in the new run', async () => {
+    const h = await jobHarness();
+    await start(h, zigzag(30));
+    expect(h.session.snapshot.live.feed).toBeUndefined();
+  });
+
   it('Pause writes ! and the job holds; Resume writes ~ and streaming goes on to the end', async () => {
     const h = await jobHarness();
     const before = await start(h, zigzag(30));

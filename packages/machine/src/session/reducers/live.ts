@@ -36,8 +36,8 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
   // These are the unchanged scalar cases; spindle/coolant values remain display-only.
   if (['hold', 'vel', 'qr', 'ex', 'line', 'unit', 'feed', 'tool', 'spe', 'spc', 'spd', 'sps', 'cof', 'com', 'home', 'coor', 'dist'].includes(key)) return { ...live, [key]: v };
   for (const axis of AXES) {
-    if (key === `pos${axis}`) return { ...live, pos: { ...live.pos, [axis]: v } };
-    if (key === `mpo${axis}`) return { ...live, mpo: { ...live.mpo, [axis]: v } };
+    if (key === `pos${axis}`) return { ...live, posAt: live.lastRxAt as number, pos: { ...live.pos, [axis]: v } };
+    if (key === `mpo${axis}`) return { ...live, mpoAt: live.lastRxAt as number, mpo: { ...live.mpo, [axis]: v } };
   }
   return live;
 }
