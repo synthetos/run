@@ -69,6 +69,16 @@ function layer(pkg, allowed, why) {
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
+    {
+      name: 'pendant-watch-only',
+      comment: 'The PC pendant sees read-only display types and job progress. No machine actions, stop paths or settings.',
+      severity: 'error',
+      from: { path: '^apps/web/src/(pendant|qr)/' },
+      to: {
+        path: '^(apps|workers|packages|tools)/',
+        pathNot: '^apps/web/src/((pendant|qr|cloud/pendant)/|cloud/account\\.ts$|workspace/(model|views/jobStatusProgress)\\.ts$|shell/SafetyBar\\.tsx$)',
+      },
+    },
     // --- Package layering (RUN_PLAN §5.3) --------------------------------
     layer('protocol', [], 'protocol is the bottom layer: it imports no other workspace package'),
     layer('safety', ['protocol'], 'safety imports protocol only'),
