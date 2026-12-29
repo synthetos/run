@@ -271,7 +271,7 @@ function parseSettingWrite(keys: string, key: unknown, value: unknown, raw: unkn
   const kind = 'settingWrite';
   if (typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  const guard = keys === 'guard,key,kind,v,value' ? parseSettingGuard(raw, key) : null;
+  const guard = keys === 'guard,key,kind,v,value' ? parseSettingGuard(raw, key, MAX_READ_TOKENS) : null;
   return guard && Object.freeze({ v: RPC_VERSION, kind, key, value, guard });
 }
 

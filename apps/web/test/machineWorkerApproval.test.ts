@@ -139,3 +139,13 @@ describe('settingWrite: the phase switch and the worker request', () => {
     expect(await roHost.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard })).toMatchObject({ ok: false, code: 'denied' });
   });
 });
+
+it('caps setting guards at 64 board characters and 32 expected settings', () => {
+  const parse = (size: number, count: number) => {
+    const expected = Object.fromEntries(Array.from({ length: count }, (_, i) => ['k' + i, i]));
+    return parseRequest({ v: 3, kind: 'settingWrite', key: 'k0', value: 1, guard: { ...initialGuard, boardId: 'b'.repeat(size), expected } });
+  };
+  expect(parse(64, 32)).not.toBeNull();
+  expect(parse(65, 32)).toBeNull();
+  expect(parse(64, 33)).toBeNull();
+});
