@@ -52,10 +52,10 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const [note, setNote] = hk.state<string | null>(null);
   const controller = hk.memo(
     () =>
-      new JogController((c) => {
-        void send?.(c).then((reason) => {
-          if (c.op === 'jog') setNote(reason);
-        });
+      new JogController(async (c) => {
+        const reason = send ? await send(c) : 'Not connected.';
+        if (c.op === 'jog') setNote(reason);
+        return reason;
       }, realTimers),
     [send],
   );

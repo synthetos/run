@@ -17,13 +17,14 @@ const base = [
   { kind: 'drift', epoch: 0 }, { kind: 'drift', epoch: 3, resolved: true },
 ];
 const motion: Fields[] = [
-  ...['jogRenew', 'jogRelease', 'spindleOff', 'coolantOff', 'resume', 'clearAlarm', 'positionVerify',
+  { op: 'jogRenew', owner: 'workspace', holdId: 'one' },
+  ...['jogRelease', 'spindleOff', 'coolantOff', 'resume', 'clearAlarm', 'positionVerify',
     'clearTempOffset', 'probeRetest', 'probeCancel', 'probePlateOff'].map(op => ({ op })),
   ...['home', 'setPosition', 'tempOffset', 'setZero'].map(op => ({ op, axes: ['z', 'x'] })),
   ...['cw', 'ccw'].map(direction => ({ op: 'spindleOn', direction, rpm: 100 })),
   ...['mist', 'flood'].map(which => ({ op: 'coolantOn', which })),
   ...[null, 'asTyped', 'raise'].map(lowZ => ({ op: 'typedMove', line: 'G1 X1', lowZ, travel: lowZ })),
-  ...[null, 0.2].map(distanceMm => ({ op: 'jog', distanceMm, feed: 50, axes: { x: 1, y: -1 } })),
+  ...[null, 0.2].map(distanceMm => ({ op: 'jog', ...(distanceMm === null ? { owner: 'workspace', holdId: 'one' } : {}), distanceMm, feed: 50, axes: { x: 1, y: -1 } })),
   { op: 'selectCoord', system: 1 }, { op: 'selectCoord', system: 6 },
   { op: 'goToZero', axes: ['a'], safeZ: 4 },
   { op: 'probeTouch', thicknessMm: 2, depthMm: 1, feed: 80 }, { op: 'probeStart', confirm: true },
@@ -151,13 +152,15 @@ function perturb(samples: Fields[]) {
 }
 
 it('matches the original RPC parsers on generated envelopes, commands and malformed fields', () => {
+  // Hold start and renewal now require identity. Compare all other shapes unchanged.
+  const comparable = motion.filter(c => !('holdId' in c));
   const messages = [
     // settingWrite now requires the board binding absent in the reference version.
     ...base.filter(r => r.kind !== 'settingWrite'), { kind: 'open', port, trusted: [trusted], preparation: 1, boardId: 'id' },
-    ...Object.entries({ motion, flash, job }).flatMap(([kind, commands]) => commands.map(command => ({ kind, command }))),
+    ...Object.entries({ motion: comparable, flash, job }).flatMap(([kind, commands]) => commands.map(command => ({ kind, command }))),
   ].map(fields => ({ v: 3, ...fields }));
   const inputs = fc.oneof(perturb(messages), fc.jsonValue(),
-    fc.record({ v: fc.constant(3), kind: fc.constant('motion'), command: perturb(motion) }),
+    fc.record({ v: fc.constant(3), kind: fc.constant('motion'), command: perturb(comparable) }),
     fc.record({ v: fc.constant(3), kind: fc.constant('flash'), command: perturb(flash) }));
   fc.assert(fc.property(inputs, input => {
     expect(result(current.parseRequest, input)).toStrictEqual(result(old.parseRequest, input));
@@ -240,5 +243,19 @@ it.each(['toString', '__proto__', 'constructor', 'hasOwnProperty', 'valueOf'])('
   expect(parseRequest({ v: 3, kind: 'intent', intent })).toBeNull();
   for (const kind of ['motion', 'job', 'flash']) {
     expect(parseRequest({ v: 3, kind, command: { op: intent } })).toBeNull();
+  }
+});
+
+it('changes only hold start and renewal to require a bounded workspace identity', () => {
+  for (const command of motion.filter(c => 'holdId' in c)) {
+    const envelope = (value: Fields) => ({ v: 3, kind: 'motion', command: value });
+    const { owner, holdId, ...legacy } = command;
+    expect(old.parseRequest(envelope(legacy))).not.toBeNull();
+    expect(current.parseRequest(envelope(legacy))).toBeNull();
+    expect(old.parseRequest(envelope(command))).toBeNull();
+    expect(current.parseRequest(envelope(command))).not.toBeNull();
+    for (const fields of [{ owner }, { holdId }, { owner: 'other', holdId }, { owner, holdId: 'a'.repeat(65) }, { owner, holdId: '' }]) {
+      expect(current.parseRequest(envelope({ ...legacy, ...fields }))).toBeNull();
+    }
   }
 });

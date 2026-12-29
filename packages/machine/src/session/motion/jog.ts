@@ -14,11 +14,12 @@ import { deny, motionLinesSettled, precondition, validAxes } from './model.ts';
 
 export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'jog' }>, at: number, s: SessionState): Decision {
   if ('renew' in request) {
-    return renewJog(t, s, at);
+    return renewJog(t, s, at, request);
   }
   const pre = precondition(s);
   if (pre !== undefined) return pre;
-  const { axes, distanceMm, feed } = request;
+  const { axes, distanceMm, feed, owner, holdId } = request;
+  if (distanceMm === null && (!owner || !holdId)) return deny('No hold jog is running.', 'Nothing to do.');
   if (!validAxes(axes)) return deny('A jog names one or more of X, Y, Z and A, each + or −.', 'Choose an axis.');
   // Review N2 (2026-11-08): Resume returns X, Y and Z to where the job stopped, never A.
   if (s.job?.phase === 'toolChange' && axes.a !== undefined) return deny(TOOL_CHANGE_JOG_A, 'Jog X, Y or Z, or stop the job.');
@@ -29,7 +30,7 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // OD (owner, 2026-11-09): a step is one move, so it runs smoothly instead of braking between pieces. A hold
   // jog keeps short pieces, so a lost release or link is bounded by the lookahead (H50, H54).
   const pieceMm = distanceMm !== null ? distanceMm : Math.max(0.001, (feed / 60) * (MOTION_LIMITS.pieceMs / 1000));
-  const jog: JogFeed = { axes: { ...axes }, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
+  const jog: JogFeed = { owner, holdId, axes: { ...axes }, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
   t.set({ motion: { ...newCtx(s, 'jog'), jog }, base: 'JOGGING' });
   clearMotionNotice(t);
   // The board's own units and distance mode, answered before anything of the jog changes them (modes.ts).
@@ -43,9 +44,9 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   return ALLOWED;
 }
 
-function renewJog(t: MotionTx, s: SessionState, at: number): Decision {
+function renewJog(t: MotionTx, s: SessionState, at: number, request: Extract<SessionIntent, { renew: true }>): Decision {
   const jog = s.motion?.jog;
-  if (jog === null || jog === undefined || jog.remainingMm !== null || s.motion?.phase !== 'feed') return deny('No hold jog is running.', 'Nothing to do.');
+  if (jog === null || jog === undefined || jog.remainingMm !== null || s.motion?.phase !== 'feed' || jog.owner !== request.owner || jog.holdId !== request.holdId) return deny('No hold jog is running.', 'Nothing to do.');
   setMotion(t, { jog: { ...jog, renewedAt: at } });
   return ALLOWED;
 }

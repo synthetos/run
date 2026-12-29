@@ -49,7 +49,7 @@ it('Go to zero and a continuous jog are refused while a step is in flight', asyn
   expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 10, feed: 600 }).allowed).toBe(true);
   expect(await runUntil(h, () => writes(h).some(line => line.includes('G1 X')))).toBe(true);
   expect(h.session.request({ intent: 'goToZero', axes: ['x'], safeZ: 0 })).toMatchObject({ allowed: false, reason: 'Another move is still running.' });
-  expect(h.session.request({ intent: 'jog', axes: { y: 1 }, distanceMm: null, feed: 600 })).toMatchObject({ allowed: false, reason: 'Another move is still running.' });
+  expect(h.session.request({ intent: 'jog', axes: { y: 1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 600 })).toMatchObject({ allowed: false, reason: 'Another move is still running.' });
   await h.run(500);
   expect(writes(h).join('')).not.toMatch(/G53 G0|G1 Y/);
 });

@@ -52,13 +52,17 @@ function intent(session: MachineSession, intent: WindowIntent): Decision {
   }
 
   /** A Phase 2 motion command, as the session intent it is (SAFETY §4.5b). The session decides it. */
+function holdOwner(c: Extract<MotionCommand, { op: 'jog' }>) {
+  return c.holdId ? { owner: 'workspace', holdId: c.holdId } : {};
+}
+
 function motion(session: MachineSession, c: MotionCommand): Decision | Promise<Decision> {
     const s = session;
     switch (c.op) {
       case 'jog':
-        return s.request({ intent: 'jog', axes: c.axes, distanceMm: c.distanceMm, feed: c.feed });
+        return s.request({ intent: 'jog', ...holdOwner(c), axes: c.axes, distanceMm: c.distanceMm, feed: c.feed });
       case 'jogRenew':
-        return s.request({ intent: 'jog', renew: true });
+        return s.request({ intent: 'jog', renew: true, owner: 'workspace', holdId: c.holdId });
       case 'jogRelease':
         return s.request({ intent: 'feedhold', release: true });
       case 'goToZero':

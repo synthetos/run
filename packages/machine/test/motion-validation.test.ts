@@ -12,7 +12,7 @@ describe('T-S92: request validation', () => {
     const d = connected();
     const from = d.effects.length;
     const bad: SessionIntent[] = [
-      { intent: 'jog', renew: true },
+      { intent: 'jog', renew: true, owner: 'workspace', holdId: 'one' },
       { intent: 'jog', axes: { q: 1 } as never, distanceMm: 1, feed: 600 },
       { intent: 'jog', axes: null as never, distanceMm: 1, feed: 600 },
       { intent: 'jog', axes: { x: 2 } as never, distanceMm: 1, feed: 600 },

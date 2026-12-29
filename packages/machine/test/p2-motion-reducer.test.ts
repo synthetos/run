@@ -32,7 +32,7 @@ describe('more branches', () => {
 describe('more branches', () => {
   it('a second release while the hold step runs sends nothing more', () => {
     const d = connected();
-    req(d, { intent: 'jog', axes: { y: -1 }, distanceMm: null, feed: 600 });
+    req(d, { intent: 'jog', axes: { y: -1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 600 });
     d.intent({ intent: 'feedhold', release: true });
     const n = realtimeNames(d).length;
     d.intent({ intent: 'feedhold', release: true });

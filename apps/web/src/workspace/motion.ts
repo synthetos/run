@@ -203,19 +203,19 @@ export interface JogSettings {
  * `release` ends a hold jog. Only one press is active at a time; a second press while one is active is ignored.
  */
 export class JogController {
-  readonly #send: (command: MotionCommand) => void;
+  readonly #send: (command: MotionCommand) => Promise<string | null>;
   readonly #timers: JogTimers;
   #renew: unknown = null;
-  #active = false;
+  #active: string | null = null;
 
-  constructor(send: (command: MotionCommand) => void, timers: JogTimers) {
+  constructor(send: (command: MotionCommand) => Promise<string | null>, timers: JogTimers) {
     this.#send = send;
     this.#timers = timers;
   }
 
   /** A hold jog is being held. */
   get holding(): boolean {
-    return this.#active;
+    return this.#active !== null;
   }
 
   press(axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, settings: JogSettings): void {
@@ -224,15 +224,22 @@ export class JogController {
       this.#send({ op: 'jog', axes, distanceMm: settings.stepMm, feed: settings.feed });
       return;
     }
-    this.#active = true;
-    this.#send({ op: 'jog', axes, distanceMm: null, feed: settings.feed });
-    this.#renew = this.#timers.setInterval(() => this.#send({ op: 'jogRenew' }), RENEW_MS);
+    const holdId = crypto.randomUUID();
+    this.#active = holdId;
+    const identity = { owner: 'workspace', holdId } as const;
+    void this.#send({ op: 'jog', ...identity, axes, distanceMm: null, feed: settings.feed }).then(reason => {
+      if (this.#active !== holdId) return;
+      if (reason !== null) { this.#active = null; return; }
+      this.#renew = this.#timers.setInterval(() => {
+        if (this.#active === holdId) void this.#send({ op: 'jogRenew', ...identity });
+      }, RENEW_MS);
+    });
   }
 
   /** End a hold jog: pointer-up, pointer-cancel, lost capture, key-up, blur, hidden. Harmless otherwise. */
   release(): void {
     if (!this.#active) return;
-    this.#active = false;
+    this.#active = null;
     if (this.#renew !== null) this.#timers.clearInterval(this.#renew);
     this.#renew = null;
     this.#send({ op: 'jogRelease' });
