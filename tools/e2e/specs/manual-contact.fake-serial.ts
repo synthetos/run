@@ -149,3 +149,21 @@ test.describe('idle controls', () => {
     });
   }
 });
+test('modifier chords cannot start a jog and a modifier ends a held jog before keyup', async ({ page }) => {
+  const worker = await jog(page);
+  await page.locator('[data-jog=panel]').focus();
+  const from = (await writes(worker)).length;
+  for (const key of ['Control', 'Alt', 'Shift', 'Meta']) await page.keyboard.press(key + '+ArrowRight');
+  await page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ }).click();
+  expect((await writes(worker)).slice(from).filter(line => line.includes('G91 G1'))).toEqual([]);
+  await page.locator('[data-jog=panel]').focus();
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(() => stepped(worker)).toBe(true);
+  await page.keyboard.down('Meta');
+  await expect.poll(() => writes(worker)).toContain('!');
+  await page.keyboard.up('Meta');
+  await page.waitForTimeout(650);
+  const lines = await writes(worker);
+  expect(lines.slice(lines.indexOf('!')).filter(line => line.includes('G91 G1'))).toEqual([]);
+  await page.keyboard.up('ArrowRight');
+});

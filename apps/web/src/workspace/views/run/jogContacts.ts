@@ -3,6 +3,7 @@ import { jogKey, type JogController } from '../../motion.ts';
 /** Capture across the document, including contacts outside the pad and on disabled controls.
  * A second contact ends the gesture. It cannot become a new first contact by lifting the other one. */
 export function jogContacts(controller: JogController) {
+  const modified = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
   const pointers = new Set<number>();
   const keys = new Set<string>();
   let blocked = false;
@@ -42,6 +43,12 @@ export function jogContacts(controller: JogController) {
       if (pointers.has(e.pointerId) && e.buttons !== 1) stop();
     }, capture);
     window.addEventListener('keydown', e => {
+      // macOS can swallow the arrow's keyup while Command is held.
+      if (modified(e)) {
+        keys.clear();
+        stop();
+        return;
+      }
       if (e.repeat || jogKey(e.key) === null) return;
       keys.add(e.key);
       down();
@@ -58,6 +65,6 @@ export function jogContacts(controller: JogController) {
   return {
     listen,
     pointer: (e: PointerEvent) => !blocked && e.isPrimary && e.button === 0 && e.buttons === 1 && pointers.has(e.pointerId),
-    key: (e: KeyboardEvent) => !blocked && keys.has(e.key),
+    key: (e: KeyboardEvent) => !modified(e) && !blocked && keys.has(e.key),
   };
 }
