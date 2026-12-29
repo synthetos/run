@@ -259,3 +259,40 @@ it('a disposed budget ignores a new redraw request', () => {
   budget.requestFrame(() => { throw new Error('draw after dispose'); });
   expect(clock.frames).toHaveLength(0);
 });
+
+describe('mixed frame costs and expiring retry penalties', () => {
+  it('cuts back after two blocking frames separated by one cheap frame, including during warm-up', () => {
+    const { budget, draw } = stream();
+    draw(1, 700);
+    draw(1, 30);
+    expect(budget.state.light).toBeNull();
+    draw(1, 700);
+    expect(budget.state.scale).toBe(0.5);
+  });
+
+  it('steps down for sustained alternating delays but ignores widely isolated spikes', () => {
+    const { budget, draw } = stream();
+    for (let i = 0; i < 20; i++) { draw(1, 300); draw(2, 8); }
+    expect(budget.state.light).toBeNull();
+    for (let i = 0; i < 18; i++) { draw(1, 85); draw(1, 12); }
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('allows a fresh trial after five minutes without another failed upgrade, only on fresh fast frames', () => {
+    const { budget, draw, clock } = stream();
+    draw(2, 300);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      draw(140, 10);
+      expect(budget.state.scale).toBe(1);
+      draw(2, 300);
+    }
+    draw(180, 10);
+    expect(budget.state.scale).toBe(0.5);
+    clock.advance(300_000);
+    expect(clock.frames).toHaveLength(0);
+    draw(3, 10);
+    expect(budget.state.scale).toBe(0.5);
+    draw(35, 10);
+    expect(budget.state.scale).toBe(1);
+  });
+});

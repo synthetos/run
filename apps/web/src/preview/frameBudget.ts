@@ -30,6 +30,7 @@ const FAST_SPAN_MS = 3000;
 const MAX_IDLE_MS = 1000;
 // Very costly frames must cut back even during warm-up or on a sparse stream.
 const BLOCKING_MS = 250;
+const PENALTY_MS = 5 * 60_000;
 const RETRY_WINDOW_MS = 10_000;
 const RECOVERY_SPANS = [FAST_SPAN_MS, FAST_SPAN_MS * 2, FAST_SPAN_MS * 4];
 /** The drawing resolution steps (a fraction of the device pixel ratio). Light mode starts at the second. */
@@ -75,9 +76,10 @@ export class FrameBudget {
   #light: LightReason | null;
   #scaleIndex: number;
   #costMs: number | null = null;
-  #blockingRun = 0;
+  #framesSinceBlock = Infinity;
+  #skippedFast = false;
   #lastUpgrade = Number.NEGATIVE_INFINITY;
-  readonly #failures = new Map<number, number>();
+  readonly #failures = new Map<number, { count: number; at: number }>();
   #period: number | null | undefined;
   #generation = 0;
   #warm = WARM_UP_FRAMES;
@@ -179,8 +181,10 @@ export class FrameBudget {
       if (this.#samples >= 2) this.#step(1);
       return;
     }
-    this.#blockingRun = cost >= BLOCKING_MS ? this.#blockingRun + 1 : 0;
-    if (this.#blockingRun >= 2) {
+    // Two blocking draws in the last three calls are enough, even across warm-up.
+    const recentBlock = this.#framesSinceBlock <= 1;
+    this.#framesSinceBlock = cost >= BLOCKING_MS ? 0 : this.#framesSinceBlock + 1;
+    if (recentBlock && cost >= BLOCKING_MS) {
       this.#step(1);
       return;
     }
@@ -193,6 +197,7 @@ export class FrameBudget {
 
   #adapt(start: number, end: number, cost: number): void {
     const direction = cost > SLOW_FRAME_MS ? 1 : cost < FAST_FRAME_MS ? -1 : 0;
+    if (this.#bridgeDelay(direction, start)) return;
     if (direction !== this.#direction || (direction < 0 && start - this.#lastEnd > MAX_IDLE_MS)) this.#samples = 0;
     this.#direction = direction;
     this.#lastEnd = end;
@@ -205,20 +210,34 @@ export class FrameBudget {
     } else if (this.#samples >= 8 && span >= this.#recoverySpan()) this.#step(-1);
   }
 
+  #bridgeDelay(direction: number, start: number): boolean {
+    // A cheap intervening redraw does not erase sustained delays. Only
+    // slow samples count toward a cutback. Recovery still needs a clean run.
+    const gap = start - this.#lastEnd;
+    if (this.#skippedFast && gap > MAX_IDLE_MS) this.#samples = 0;
+    this.#skippedFast = this.#direction > 0 && this.#samples > 0 && direction <= 0 && gap <= MAX_IDLE_MS && !this.#skippedFast;
+    return this.#skippedFast;
+  }
+
+  #recentFailures(level: number): number {
+    const failure = this.#failures.get(level);
+    return failure && this.#clock.now() - failure.at < PENALTY_MS ? failure.count : 0;
+  }
+
   #recoverySpan(): number {
-    const attempts = this.#failures.get(this.#scaleIndex - 1) ?? 0;
+    const attempts = this.#recentFailures(this.#scaleIndex - 1);
     return RECOVERY_SPANS[attempts] ?? Number.POSITIVE_INFINITY;
   }
 
   #step(direction: number): void {
     this.#samples = 0;
-    this.#blockingRun = 0;
+    this.#framesSinceBlock = Infinity;
     const next = this.#scaleIndex + direction;
     if (next < 0 || next >= SCALES.length) return;
-    // Retire only the level that repeatedly failed. Lower levels can still recover.
+    // Temporarily retire only the level that repeatedly failed. Lower levels can still recover.
     const now = this.#clock.now();
     if (direction > 0 && now - this.#lastUpgrade <= RETRY_WINDOW_MS) {
-      this.#failures.set(this.#scaleIndex, (this.#failures.get(this.#scaleIndex) ?? 0) + 1);
+      this.#failures.set(this.#scaleIndex, { count: this.#recentFailures(this.#scaleIndex) + 1, at: now });
     }
     this.#lastUpgrade = direction < 0 ? now : Number.NEGATIVE_INFINITY;
     this.#scaleIndex = next;
