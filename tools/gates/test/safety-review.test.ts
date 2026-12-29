@@ -79,7 +79,7 @@ describe('which paths need the safety review', () => {
   });
 
   it('covers the phone pendant relay (it carries data between the cloud and a PC tab)', () => {
-    const files = ['workers/run/src/pendantRoom.ts', 'workers/run/src/pendantRoute.ts', 'workers/run/src/pendantProtocol.ts', 'workers/run/src/pendantLimits.ts'];
+    const files = ['workers/run/src/pendantRoom.ts', 'workers/run/src/pendantRoute.ts', 'workers/run/src/pendantProtocol.ts', 'workers/run/src/pendantLimits.ts', 'workers/run/src/pendantSockets.ts'];
     expect([...touchedSafetyPaths(files)].sort()).toEqual([...files].sort());
     expect(touchedSafetyPaths(['workers/run/src/pendant/x.ts', 'workers/run/src/authStore.ts'])).toEqual([]);
   });
