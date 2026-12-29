@@ -229,3 +229,9 @@ it.each([['zsn','zsx'],['zsx','zsn']] as const)('releases %s before moving homin
   const plan = planSettingsWrite('tinyg-en', [{ key: newSide, value: 1 }, { key: 'xfr', value: 1400 }, { key: oldSide, value: 2 }], board);
   expect(plan.ok && plan.changes.map(c => c.key)).toEqual([oldSide, 'xfr', newSide]);
 });
+
+it.each(['zsx', 'xsx'])('releases the probe before assigning %s', next => {
+  const board = { ...BOARD, zsn: 4, [next]: 0 };
+  const plan = planSettingsWrite('tinyg-en', [{ key: next, value: 4 }, { key: 'xfr', value: 1400 }, { key: 'zsn', value: 0 }], board);
+  expect(plan.ok && plan.changes.map(c => c.key)).toEqual(['zsn', 'xfr', next]);
+});

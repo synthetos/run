@@ -57,17 +57,26 @@ function switchingHome(on: OrderedSetting, off: OrderedSetting): boolean {
   return (on.to === 1 || on.to === 3) && (off.from === 1 || off.from === 3) && (off.to === 0 || off.to === 2 || off.to === 4);
 }
 
+function needsRelease(on: OrderedSetting, off: OrderedSetting): boolean {
+  if (on === off) return false;
+  if (on.to === 4) return off.from === 4 && off.to !== 4;
+  return on.key[0] === off.key[0] && switchingHome(on, off);
+}
+
 export function orderWrites<T extends OrderedSetting>(items: readonly T[]): T[] {
   const rank = (key: string): number => (key === COMMS_LAST ? COMMS_KEYS.length + 1 : COMMS_KEYS.includes(key) ? 1 + COMMS_KEYS.indexOf(key) : 0);
   const ordered = items
     .map((item, index) => ({ item, index }))
     .sort((a, b) => rank(a.item.key) - rank(b.item.key) || a.index - b.index)
     .map((x) => x.item);
+  // A probe is unique across the board (253). Release each occupied
+  // function before assigning it, including a probe becoming a home switch.
+  const pending = ordered.filter(item => /^[xyzabc]s[nx]$/.test(item.key));
   for (const [i, item] of ordered.entries()) {
     if (!/^[xyzabc]s[nx]$/.test(item.key)) continue;
-    const other = item.key.slice(0, 2) + (item.key.endsWith('n') ? 'x' : 'n');
-    const j = ordered.findIndex(c => c.key === other);
-    if (j > i && switchingHome(item, ordered[j]!)) [ordered[i], ordered[j]] = [ordered[j]!, item];
+    const ready = pending.findIndex(on => !pending.some(off => needsRelease(on, off)));
+    // A direct swap with no legal first write stays subject to board refusal.
+    ordered[i] = pending.splice(ready < 0 ? 0 : ready, 1)[0]!;
   }
   return ordered;
 }
