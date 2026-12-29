@@ -38,7 +38,7 @@ function ProjectOpen({ project, onView }: { readonly project: Project; readonly 
 }
 
 function ProjectHero({ project, onView, onDeleted }: { readonly project: Project; readonly onView: (v: string) => void; readonly onDeleted: () => void }): ComponentChild {
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState<Project | null>(null);
   const [name, setName] = useState(project.name);
   const [nameError, setNameError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Project | null>(null);
@@ -46,12 +46,14 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
   const used = projectUsage(project);
   useEffect(() => {
     setName(project.name);
-    setRenaming(false);
+    setRenaming(null);
     setConfirming(null);
   }, [project.id]);
   const saveName = (): void => {
-    void act((s) => s.rename(project.id, name)).then(
-      () => setRenaming(false),
+    if (!renaming) return;
+    if (name === renaming.name) { setRenaming(null); return; }
+    void act((s) => s.rename(project.id, name, renaming)).then(
+      () => setRenaming(null),
       (error: unknown) => setNameError(error instanceof Error ? error.message : String(error)),
     );
   };
@@ -79,9 +81,9 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
               },
               h('input', { class: 'rename', type: 'text', value: name, maxLength: 120, 'aria-label': 'Project name', 'data-project': 'name-input', ref: (el: HTMLInputElement | null) => el?.focus(), onInput: (e: Event) => { setNameError(null); setName((e.currentTarget as HTMLInputElement).value); } }),
               h('button', { type: 'submit', class: 'small primary', 'data-action': 'project-save-name' }, 'Save'),
-              h('button', { type: 'button', class: 'small', 'data-action': 'project-cancel-rename', onClick: () => { setNameError(null); setName(project.name); setRenaming(false); } }, 'Cancel'),
+              h('button', { type: 'button', class: 'small', 'data-action': 'project-cancel-rename', onClick: () => { setNameError(null); setName(project.name); setRenaming(null); } }, 'Cancel'),
             )
-          : h('div', { class: 'project-title-row' }, h('h1', { id: 'project-name', 'data-project': 'name' }, project.name), h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': 'Rename the project', 'data-action': 'project-rename', onClick: () => setRenaming(true) }, Icon('edit', 16))),
+          : h('div', { class: 'project-title-row' }, h('h1', { id: 'project-name', 'data-project': 'name' }, project.name), h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': 'Rename the project', 'data-action': 'project-rename', onClick: () => { setName(project.name); setNameError(null); setRenaming(project); } }, Icon('edit', 16))),
         h('p', { class: 'project-meta' }, `Created ${dateText(project.createdAt)} · changed ${dateText(project.updatedAt)} · ${project.files.length} ${project.files.length === 1 ? 'file' : 'files'}${gcode === 0 ? '' : ` (${gcode} G-code)`} · ${project.images.length} ${project.images.length === 1 ? 'photo' : 'photos'}`),
         renaming && nameError !== null ? h('p', { class: 'fine tone-warn', role: 'alert' }, nameError) : null,
         h(ProjectOpen, { key: project.id, project, onView }),

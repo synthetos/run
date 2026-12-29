@@ -104,6 +104,21 @@ it('ignores an empty drop and accepts a later dropped document', async () => {
   expect((await reload())?.files[0]?.name).toBe('notes.pdf');
 });
 
+it('begins rename with the latest name and protects a draft from a later revision', async () => {
+  const { render, reload } = await fixture();
+  render();
+  await withProjects(s => s.rename(s.list[0]!.id, 'First'));
+  click(render(), 'rename');
+  const name = () => one(render(), byAttr('data-project', 'name-input'));
+  expect(name().props['value']).toBe('First');
+  input(name(), 'Second');
+  await withProjects(s => s.rename(s.list[0]!.id, 'Third'));
+  fire(one(render(), el => el.tag === 'form'), 'onSubmit');
+  await vi.waitFor(() => expect(text(render())).toContain('changed'));
+  expect(name().props['value']).toBe('Second');
+  expect((await reload())?.name).toBe('Third');
+});
+
 it('shows the store error for a blank rename and lets the user correct it', async () => {
   const { render, reload } = await fixture();
   click(render(), 'rename');

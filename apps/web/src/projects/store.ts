@@ -175,11 +175,11 @@ export class ProjectStore extends ProjectDraftStore {
     });
   }
 
-  rename(id: string, name: string): Promise<Project> {
+  rename(id: string, name: string, base?: Project): Promise<Project> {
     return this.#serial(async () => {
       const clean = cleanName(name);
       if (clean === '') throw new Error('A project needs a name.');
-      return this.#save({ ...await this.#need(id), name: clean });
+      return this.#save({ ...await this.#need(id, base), name: clean });
     });
   }
 
