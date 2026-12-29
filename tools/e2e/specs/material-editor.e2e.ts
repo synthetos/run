@@ -34,6 +34,25 @@ test('stock and cutting data distinguish grades of the same material', async ({ 
   expect((await choices.allTextContents()).sort()).toEqual(labels);
 });
 
+test('Escape preserves a changed material until discarded and ignores reverted edits', async ({ page }) => {
+  const open = await materials(page);
+  await open.click();
+  const name = page.locator('#mform-pane-basics').getByLabel('Name', { exact: true });
+  await name.fill('Shop stock');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action=dialog-keep-editing]').click({ timeout: 3000 });
+  await expect(name).toHaveValue('Shop stock');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action=dialog-discard]').click();
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(name).toHaveValue('');
+  await name.fill('Temp');
+  await name.clear();
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+});
+
 test('material dialog keeps focus and restores the opener on Escape and close', async ({ page }) => {
   const open = await materials(page);
   await open.click();

@@ -1,4 +1,5 @@
 import { useDialogDismiss } from '../../dialogs/useDialogDismiss.ts';
+import { DiscardChoice } from '../../dialogs/DialogWrap.tsx';
 import { catalogDraft, catalogDescription } from '../../tools/catalog.ts';
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -57,9 +58,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initi
     h(TabPane, { prefix: 'tool', id: 'cutting', current: tab, class: 'tool-modal-pane' }, h(ToolCuttingTab, { key: tool.id, tool, unit, ...(readOnly ? {} : { set, onEditing: setCuttingPending }) })),
     error === null ? null : h('p', { class: 'field-error', role: 'alert' }, error),
     h('footer', { class: 'dialog-actions' },
-      dismiss.asking ? h('div', { class: 'dialog-discard', role: 'status' }, 'Discard your changes?',
-        h('button', { type: 'button', 'data-action': 'dialog-keep-editing', onClick: dismiss.keepEditing }, 'Keep editing'),
-        h('button', { type: 'button', 'data-action': 'dialog-discard', onClick: dismiss.discard }, 'Discard')) : null,
+      h(DiscardChoice, { dismiss }),
       catalog === undefined ? null : h('button', { type: 'button', 'data-action': 'catalog-back', onClick: onClose }, 'Back to catalog'),
       !canDelete(entry, readOnly) ? null : h(ToolDelete, { id: entry.tool.id, label: `T${entry.number} · ${toolDisplayName(entry.tool)}`, onDeleted: onClose }),
       h('button', { type: 'button', 'data-action': 'cancel-tool', onClick: onClose }, 'Cancel'),
