@@ -347,3 +347,21 @@ it('does not describe Pause as idle while a job runs or carry the receipt throug
   c.setSnapshot(active);
   expect(c.view.value.outcome).toBeNull();
 });
+
+it.each(['toolChange', 'breakpoint', 'programStop', 'checking'])('Pause at a resting %s does not demand a hold answer', async phase => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('idle', { job: { phase, startedAt: 1 } }));
+  c.pause();
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  expect(c.view.value.band).not.toBe('pause-no-answer');
+});
+
+it('an M0 report with hold 6 is already paused', async () => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('programStop', { job: { phase: 'programStop' }, live: { machineClass: 'programStop', vel: 0, hold: 6 } }));
+  c.pause();
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  expect(c.view.value.band).not.toBe('pause-no-answer');
+});

@@ -17,7 +17,7 @@
  * Both happen synchronously in the event handler (T-S18, T-S19); nothing
  * is awaited first.
  */
-import { ACTIVE_JOB_PHASES } from '../workspace/jobUi.ts';
+
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { StopAction } from '../machine-worker/stopChannel.ts';
@@ -51,10 +51,12 @@ export function mayBeMoving(snapshot: SessionSnapshot | null): boolean {
   return live.machineClass !== undefined && MOVING_CLASSES.has(live.machineClass);
 }
 
+const QUEUED_PHASES = new Set(['preparing', 'running', 'draining', 'ending', 'pausing', 'resuming', 'refused', 'outputsOff']);
+
 /** True when the last report says the machine is at rest (idle or ended) with nothing queued from elsewhere. */
 export function atRest(snapshot: SessionSnapshot | null): boolean {
   if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || mayBeMoving(snapshot)) return false;
-  if (snapshot.job && ACTIVE_JOB_PHASES.has(snapshot.job.phase)) return false;
+  if (snapshot.job && QUEUED_PHASES.has(snapshot.job.phase)) return false;
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
@@ -228,7 +230,9 @@ export class StopControls {
   }
 
   #held(): boolean {
-    return this.#controls && !this.#disconnected() && this.#snapshot?.live.machineClass === 'held';
+    const s = this.#snapshot;
+    const stopped = s?.job?.phase === 'programStop' && s.live.machineClass === 'programStop' && s.live.hold === 6 && s.live.vel === 0;
+    return this.#controls && !this.#disconnected() && (s?.live.machineClass === 'held' || stopped);
   }
 
   #setPausePhase(phase: 'none' | 'pausing' | 'no-answer' | 'idle'): void {
