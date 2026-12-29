@@ -15,8 +15,9 @@ describe('Connect account display', () => {
     accountIdentity.value = { subject: 'usr_member', display: '@member', canConnect: false };
     for (const state of [{ step: 'idle' }, { step: 'c1', form: 'full', boxes: 0 }] as const) {
       const view = panel(state);
-      expect(text(view)).toBe('Connecting is open to testers for now.');
-      expect(all(view, e => e.tag === 'button')).toEqual([]);
+      expect(text(view)).toContain('Connecting is open to testers for now.');
+      expect(all(view, e => e.tag === 'button').map(text)).toEqual(state.step === 'idle' ? [] : ['Close']);
+      expect(all(view, byAttr('data-action', 'connect'))).toHaveLength(0);
     }
   });
   it('Connect is offered with the capability and signed-out behavior is retained', () => {

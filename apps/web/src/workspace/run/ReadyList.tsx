@@ -4,6 +4,7 @@
  * (owner, 2026-11-09). Presentation only.
  */
 import { h, type ComponentChild } from 'preact';
+import { accountIdentity, CONNECT_RESTRICTED } from '../../live/account.ts';
 import type { ReadyActionId, ReadyItem } from './readyModel.ts';
 import { MARK_TEXT, MARK_WORDS } from './runCopy.ts';
 
@@ -20,13 +21,14 @@ function actionAttrs(id: ReadyActionId): Record<string, string> {
 }
 
 function Item({ item, onAction }: { readonly item: ReadyItem; readonly onAction: (id: ReadyActionId) => void }): ComponentChild {
+  const restricted = item.actions.some(a => a.id === 'connect') && accountIdentity.value?.canConnect === false;
   return h(
     'li',
     { class: `ready-item mark-${item.mark}`, 'data-ready-item': item.id, 'data-mark': item.mark },
     h('span', { class: 'ready-mark', 'aria-hidden': 'true' }, MARK_TEXT[item.mark]),
     h('span', { class: 'sr-only' }, `${MARK_WORDS[item.mark]}: `),
-    h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, item.summary)),
-    item.actions.length === 0
+    h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, restricted ? CONNECT_RESTRICTED : item.summary)),
+    restricted || item.actions.length === 0
       ? null
       : h(
           'span',

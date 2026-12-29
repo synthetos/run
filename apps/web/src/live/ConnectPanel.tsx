@@ -59,7 +59,10 @@ export function refusedTitle(entry: EntryState | null): string {
 export function ConnectPanel(props: ConnectPanelProps): ComponentChild {
   const { state } = props;
   if (state.step !== 'live' && accountIdentity.value?.canConnect === false) {
-    return h('p', { class: 'fine', 'data-connect': 'role-required' }, CONNECT_RESTRICTED);
+    const notice = h('p', { class: 'fine', 'data-connect': 'role-required' }, CONNECT_RESTRICTED);
+    if (state.step !== 'refused' && state.step !== 'c1') return notice;
+    return h('div', { class: 'live-entry' }, notice,
+      h('button', { type: 'button', class: 'button', 'data-action': 'dismiss', onClick: props.onCancel }, 'Close'));
   }
   const connect = h('button', { type: 'button', class: 'button', 'data-action': 'connect', onClick: props.onConnect }, 'Connect');
   switch (state.step) {
