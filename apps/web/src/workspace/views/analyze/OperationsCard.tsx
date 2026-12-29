@@ -142,8 +142,7 @@ export function OperationsCard({ rows, stock, problem, advanced, blocks = [] }: 
       h('p', { class: 'fine' }, stock === null ? 'No material chosen.' : `Material: ${stock.name}.`),
       blocks.length > 0 ? h('p', { class: 'warn-text' }, `Fix the blocked lines first (${blockedLines(blocks).length}). `, h('button', { type: 'button', class: 'link', onClick: () => goToSourceLine(blocks[0]!.line) }, 'Show')) : problem === null ? null : h('p', { class: 'warn-text' }, problem),
       shared === null ? null : h('p', { class: 'fine' }, 'To check cutting speeds:'),
-      shared?.key === 'dial' || (machineFields.value['spindle'] === 'dial-router' && machineFields.value['dial'])
-        ? h(DialFields, { fields: machineFields.value, onChange: setMachineField }) : null,
+      dialTable(shared?.key),
       shared === null || shared.key === 'dial' ? null : h(QuestionField, { key: shared.key, question: shared, value: machineFields.value[shared.key] ?? '', onChange: setMachineField }),
     ),
     rows.length === 0 ? h('p', { class: 'fine' }, 'No cutting moves.') : h(ResultList, {
@@ -154,4 +153,11 @@ export function OperationsCard({ rows, stock, problem, advanced, blocks = [] }: 
       })),
     }),
   );
+}
+
+
+function dialTable(key: string | undefined): ComponentChild {
+  const fields = machineFields.value;
+  if (key !== 'dial' && !(fields['spindle'] === 'dial-router' && fields['dial'])) return null;
+  return h(DialFields, { fields, onChange: setMachineField });
 }
