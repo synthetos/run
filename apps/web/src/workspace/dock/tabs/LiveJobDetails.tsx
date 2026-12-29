@@ -82,7 +82,12 @@ function feedDetails(feed: FeedReport | null, finished: boolean): ComponentChild
 }
 
 function queueText({ job, starve, diagnosis }: LiveJobState): ComponentChild {
-  return job === null || job.executing === null || job.queuedSeconds === null ? null : h('p', { class: `fine${starve ? ' warn-text' : ''}`, 'data-live': 'queued' }, `Queued on the controller: about ${durationText(job.queuedSeconds)} of motion${job.queuedBoundMm === null ? '' : `, at most ${Math.round(job.queuedBoundMm)} mm`}${diagnosis !== null ? `. ${diagnosis}.` : starve ? '. Observational: the planner ran out of motion while cutting; the cause is not reported by this firmware.' : '.'}`);
+  if (!job) return null;
+  const estimate = job.executing === null || job.queuedSeconds === null ? '' :
+    `Queued on the controller: about ${durationText(job.queuedSeconds)} of motion${job.queuedBoundMm === null ? '' : `, at most ${Math.round(job.queuedBoundMm)} mm`}.`;
+  const note = diagnosis !== null ? `${diagnosis}.` : starve ? 'Observational: the planner ran out of motion while cutting; the cause is not reported by this firmware.' : '';
+  const text = [estimate, note].filter(Boolean).join(' ');
+  return text ? h('p', { class: `fine${starve ? ' warn-text' : ''}`, 'data-live': 'queued' }, text) : null;
 }
 
 export function liveFeed(state: LiveJobState): ComponentChild {
