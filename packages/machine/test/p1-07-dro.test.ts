@@ -220,3 +220,11 @@ it.each([
   expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
   expect(droView({ ...s, base, live: { ...live, vel: 1 } }, 60_002).machineSource.lag).toBe('red');
 });
+
+it.each(['UNKNOWN', 'NEEDS_REVIEW'] as const)('a stationary board stays current behind %s, unless the link goes stale', overlay => {
+  const s = snapshotOf(connectedDriver().state);
+  const live = { ...s.live, machineClass: 'idle' as const, vel: 0, mpoAt: 1, lastRxAt: 60_001 };
+  const rest = { ...s, base: 'CONNECTED_UNKNOWN' as const, live };
+  expect(droView({ ...rest, overlays: [overlay] }, 60_002).machineSource.lag).toBe('fresh');
+  expect(droView({ ...rest, overlays: [overlay, 'STALE'] }, 60_002).machineSource.lag).toBe('red');
+});
