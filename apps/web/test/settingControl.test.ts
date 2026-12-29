@@ -19,6 +19,14 @@ const enabled = (el: El): El[] => all(el, (e) => ['input', 'select', 'button'].i
 beforeEach(() => clearDraft());
 
 describe('SettingControl', () => {
+  it('drops edits equal at board precision, including a replacement for a pending edit', () => {
+    const view = boardView({ settings: { xfr: 800 } });
+    setDraft('xfr', 1234);
+    const input = one(render('xfr', view), e => e.tag === 'input');
+    (input.props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '800.00001' } });
+    expect(draftStore.value.value).toEqual({});
+  });
+
   it('xsn renders five segments labelled from the data, the board value selected', () => {
     const el = render('xsn');
     expect(el.props['data-control-kind']).toBe('segmented');

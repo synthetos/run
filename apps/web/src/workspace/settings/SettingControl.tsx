@@ -16,7 +16,7 @@
  * value, so a live snapshot never erases a number while it is typed.
  */
 import { h, type ComponentChild } from 'preact';
-import type { SettingValue, ValueDef } from '@synthetos/schema';
+import { sameSetting, type SettingValue, type ValueDef } from '@synthetos/schema';
 import { draftStore, setDraft } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
 import { boardBuild } from './defs.ts';
@@ -28,6 +28,7 @@ import { numberWords, unitWords } from './units.ts';
 export type ControlKind = 'segmented' | 'select' | 'number' | 'locked' | 'text';
 
 interface Ctx {
+  readonly dialect: string | null;
   readonly k: string;
   readonly meta: SettingMeta;
   readonly board: SettingValue | undefined;
@@ -53,9 +54,10 @@ export function controlKind(meta: SettingMeta, editable: boolean, inches: boolea
   return meta.values !== null && meta.access === 'read' ? 'locked' : 'text';
 }
 
-function pick(c: Ctx, v: number | null): void {
-  const same = v !== null && typeof c.board === 'number' && Math.abs(c.board - v) < 1e-9;
+function pick(c: Ctx, v: number | null): boolean {
+  const same = c.dialect !== null && sameSetting(c.dialect, c.k, c.board, v);
   setDraft(c.k, v === null || same ? null : v);
+  return same;
 }
 
 /** A value in words, lengths in inches when the board reports inches. */
@@ -137,7 +139,8 @@ function NumberField({ c }: { readonly c: Ctx }): ComponentChild {
       onChange: (e: Event) => {
         const raw = (e.currentTarget as HTMLInputElement).value.trim();
         const n = Number(raw);
-        pick(c, raw === '' || !Number.isFinite(n) ? null : n);
+        const same = pick(c, raw === '' || !Number.isFinite(n) ? null : n);
+        if (same) (e.currentTarget as HTMLInputElement).value = shown;
       },
     }),
     unit === '' ? null : h('i', null, unit),
@@ -184,7 +187,7 @@ function contextOf(k: string, view: LiveView | null): Ctx {
   const canEdit = writable && blocked === null;
   const draft = writable ? draftStore.value.value[k] : undefined;
   const current = draft ?? (typeof board === 'number' ? board : undefined);
-  return { k, meta, board, current, inches, canEdit, draft };
+  return { k, dialect: view?.readout.dialectId ?? null, meta, board, current, inches, canEdit, draft };
 }
 
 /** One setting's control. `locked` forces the locked rendering (a tab that never edits it). */
