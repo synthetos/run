@@ -119,3 +119,23 @@ it.each(['idle', 'jog'])('acknowledges a limit from %s without reconnecting', as
   await h.run(1000);
   expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
 });
+
+it.each(['limit', 'timeout'])('allows verification after an abandoned job stop (%s)', async cause => {
+  const h = await jobHarness();
+  await start(h, zigzag(60).replaceAll('F3000', 'F600'));
+  await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 5);
+  const board = model(h);
+  const receive = board.receive.bind(board);
+  if (cause === 'timeout') board.receive = (byte, overrun) => { if (byte !== 33) receive(byte, overrun); };
+  expect(h.session.stopJob().allowed).toBe(true);
+  expect(h.session.snapshot.job?.stopping).toBe(true);
+  if (cause === 'limit') board.injectLimitSwitch(2);
+  await h.run(3500);
+  expect(h.session.snapshot.fault?.cause).toBe(cause === 'limit' ? 'exceptionReport' : 'stopNotConfirmed');
+  expect(h.session.snapshot.job?.stopping).toBe(false);
+  if (cause === 'timeout') board.resetBoard();
+  await h.run(1500);
+  expect(h.session.ackFault().allowed).toBe(true);
+  await h.run(1500);
+  expect(h.session.snapshot.overlays).not.toContain('FAULT');
+});

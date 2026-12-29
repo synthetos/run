@@ -99,7 +99,7 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   const jobStopUsable = faultStopUsable(t, cause);
   if (t.s.rxm.step !== null) t.set({ rxm: { ...t.s.rxm, step: null, footerExpect: null, detail: 'a fault latched' } });
   const wasMoving = (t.s.motion !== null && t.s.motion.phase !== 'held') || t.s.base === 'RUNNING';
-  features.abandonMotion?.(t);
+  abandonFaultedMotion(t, cause, deps);
   features.abandonProbe?.(t, 'fault', at);
   t.addOverlay('FAULT');
   t.cancel('verify');
@@ -137,4 +137,12 @@ function faultMotion(t: Tx, wasMoving: boolean, deps: ReducerDeps): boolean {
   const { MOTION_CLASSES } = deps;
   const live = t.s.live;
   return wasMoving || (live.vel !== undefined && live.vel !== 0) || (live.machineClass !== undefined && MOTION_CLASSES.has(live.machineClass));
+}
+
+function abandonFaultedMotion(t: Tx, cause: FaultCause, deps: ReducerDeps): void {
+  // The timeout already discarded its motion context. Other faults abandon
+  // it here. Never release the gate for a new stop started by onJobFault.
+  const abandonedStop = t.s.motion?.reason === 'stopJob' || cause === 'stopNotConfirmed';
+  deps.features.abandonMotion?.(t);
+  if (abandonedStop && t.s.job?.stopping) t.set({ job: { ...t.s.job, stopping: false } });
 }
