@@ -13,6 +13,7 @@ import { positionEstablished } from '../../preview/livePlacement.ts';
 import { advisorSummary } from '../advisorState.ts';
 import { settingsOf } from '../boardFacts.ts';
 import { activeJob } from '../jobModel.ts';
+import { closingPreviews } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
@@ -84,6 +85,7 @@ function useSessionEffects(session: Session, fingerprint: string) {
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
   useEffect(() => {
     if (send === undefined || !ui.enabled || !idle || text === null || hash === null || state.fileName === null || ui.active) return;
+    if (session.result && closingPreviews.has(session.result)) return;
     if (job?.hash === hash) return;
     if (job?.phase === 'loading') return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
