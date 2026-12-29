@@ -201,6 +201,8 @@ test('interrupted update stays in recovery and retries the same checked image', 
     (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { disconnect(reason: string): void } } } }).__RUN_FAKE_SERIAL__.board.endpoint.disconnect('USB pulled');
   });
   await expect(page.locator('[data-step=recovery]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
+  await expect(page.locator('[data-step=board]')).not.toContainText('450.01');
   await shot(page, '10-interrupted');
   await page.getByRole('button', { name: 'Try the update again' }).click();
   await expect(page.locator('[data-safety=W49]')).toBeVisible({ timeout: 20_000 });
@@ -255,4 +257,17 @@ test('the update page lists five GitHub releases with dates and prerelease label
     await expect(row.locator('button')).toHaveText(`Install ${fb}`);
   }
   await shot(page, 'github-releases');
+});
+
+test('a bootloader link disconnects through the flasher and returns to Connect', async ({ page }) => {
+  const worker = await open(page);
+  await worker.evaluate(() => {
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { start: 'bootloader', id: 'SIM-UPDATE-1' } };
+  });
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: false });
+  await expect(page.locator('[data-step=bootloader]')).toBeVisible();
+  await shot(page, 'bootloader');
+  await page.locator('[data-action=update-disconnect]').click();
+  await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
+  await expect(page.locator('body')).not.toContainText('what it has queued');
 });

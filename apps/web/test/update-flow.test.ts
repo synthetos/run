@@ -121,3 +121,13 @@ it('a matching baseline alone cannot certify a cancelled update', () => {
   expect(restored).toContain('Your settings are restored.');
   expect(restored).not.toContain('switch check is complete');
 });
+function flashing(phase: string, patch = {}) {
+  return { ...message(null), flash: { phase, board: { fb: 450.01 }, boardId: 'board', target: { label: 'test', sha256: '00000000' }, ...patch } } as SnapshotMessage;
+}
+it('offers Connect on recovery and never labels the old build as current', () => {
+  const m = flashing('failed', { wrote: true, recoveryOffered: true });
+  const out = html({ message: { ...m, snapshot: snapshotOf(initialState()) } });
+  expect(out).toContain('data-action="update-connect"');
+  expect(out).not.toContain('Firmware 450.01');
+  expect(out).not.toContain('data-action="update-disconnect"');
+});

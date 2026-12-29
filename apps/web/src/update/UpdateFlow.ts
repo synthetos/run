@@ -24,8 +24,15 @@ function browserAdvice(failure: string | null): ComponentChild {
   );
 }
 
-function connectStep({ connected, flash, state, controller }: UpdateView, supported: boolean): ComponentChild {
-  return supported && !connected && !flash
+function connectStep({ connected, flash, state, controller, bootloader, busy }: UpdateView, supported: boolean): ComponentChild {
+  if (flash?.bannerWait?.phase === 'waiting') {
+    return h('section', { class: 'update-card' },
+      h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+      h('p', null, 'Press the Reset button on the board now (or switch the board’s power off and on, keeping USB connected).'),
+      h('p', { role: 'status' }, `Run is listening for the board to start: ${flash.bannerWait.seconds} s.`),
+      h('button', { onClick: () => void controller?.hub?.actions.cancel() }, 'Cancel'));
+  }
+  return supported && !connected && !busy && !bootloader
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'connect' },
@@ -54,7 +61,7 @@ function connectStep({ connected, flash, state, controller }: UpdateView, suppor
     : null;
 }
 
-function boardStep({ connected, flash, id, hv, busy, controller }: UpdateView): ComponentChild {
+function boardStep({ connected, flash, id, hv, busy, controller, bootloader }: UpdateView): ComponentChild {
   return connected || flash
     ? h(
         'section',
@@ -67,20 +74,22 @@ function boardStep({ connected, flash, id, hv, busy, controller }: UpdateView): 
           h(
             'p',
             null,
-            `Firmware ${typeof id?.fb === 'number' ? id.fb.toFixed(2) : (flash?.board?.fb?.toFixed(2) ?? 'not running')} · ${boardText(id?.id ?? flash?.boardId ?? 'identity not read')}`,
+            `${typeof id?.fb === 'number' ? 'Firmware ' + id.fb.toFixed(2) : 'Unknown firmware'} · ${boardText(id?.id ?? flash?.boardId ?? 'identity not read')}`,
           ),
         ),
-        h('button', { disabled: busy, onClick: () => void controller?.disconnect(), 'data-action': 'update-disconnect' }, 'Disconnect'),
+        connected || busy || bootloader
+          ? h('button', { disabled: busy, onClick: () => void controller?.disconnect(), 'data-action': 'update-disconnect' }, 'Disconnect')
+          : null,
       )
     : null;
 }
 
 function bootloaderStep(
-  { flash, busy, controller, act, hub }: UpdateView,
+  { flash, busy, controller, act, hub, bootloader }: UpdateView,
   hardware: string,
   setHardware: (value: string) => void,
 ): ComponentChild {
-  return flash?.bootloader !== undefined && !busy
+  return bootloader && flash?.bootloader && !busy
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'bootloader' },
@@ -118,10 +127,10 @@ function releaseStep(
   selecting: boolean,
   pick: (release: FirmwareRelease) => void,
 ): ComponentChild {
-  const { connected, flash, busy, done, post, state, hub, hv } = view;
+  const { connected, bootloader, busy, done, post, state, hub, hv } = view;
   const s = state.message?.snapshot;
-  const selectionBlocked = flash?.bootloader !== undefined ? null : backupBlocked(s ?? null);
-  return (connected || flash?.bootloader) && !busy && !done && !post && !image && !state.backup
+  const selectionBlocked = bootloader ? null : backupBlocked(s ?? null);
+  return (connected || bootloader) && !busy && !done && !post && !image && !state.backup
     ? h(UpdateReleaseChoices, { hub, hv, blocked: selectionBlocked, selecting, pick })
     : null;
 }

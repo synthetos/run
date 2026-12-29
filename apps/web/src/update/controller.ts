@@ -117,6 +117,13 @@ export class UpdateController {
   }
   async disconnect(): Promise<void> {
     this.answerBackup(false);
+    const message = this.state.value.message;
+    if (message?.snapshot.base === 'NOT_CONNECTED' && message.flash?.bootloader) {
+      // The flasher owns this link. Dismiss closes it without clearing its quarantine mark.
+      const error = await this.flash({ op: 'dismiss' });
+      this.patch({ error: error ? 'The board is in its bootloader.' : null });
+      return;
+    }
     const r = await this.call({ v: RPC_VERSION, kind: 'close' });
     if (!r.ok) this.patch({ error: r.message });
   }
