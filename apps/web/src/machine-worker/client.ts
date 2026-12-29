@@ -8,8 +8,7 @@
  * lets a page start a worker. Without Trusted Types (not a supported
  * browser) the worker is not started: fail closed.
  *
- * Phase 0 starts the worker and sends it nothing. The heartbeat, the
- * visibility messages and the connect flow come with Phase 1.
+ * The workspace snapshot subscription starts the page heartbeat (H17).
  */
 import type { RunTrustedTypes } from '../security/tt.ts';
 import machineWorkerUrl from './machine.worker.ts?worker&url';

@@ -205,6 +205,9 @@ function reduceFamily1(t: Tx, message: EventMessage, deps: ReducerDeps): boolean
     case 'writeFailed':
       reduceWriteFailed(t, { ...message, event }, deps);
       return true;
+    case 'pageSilent':
+      deps.enterFault(t, 'pageSilent', 'liveness', 'The page stopped responding for 5 s during the job.', event.at);
+      return true;
     case 'writeRefused':
       reduceWriteRefused(t, { ...message, event }, deps);
       return true;

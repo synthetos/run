@@ -327,6 +327,8 @@ export class SessionExecutor extends SessionCommands {
 
   // --- Writing --------------------------------------------------------------
 
+  protected beforeLine?: () => boolean;
+
   async #drainLines(): Promise<void> {
     if (this.#lineWorker) return;
     this.#lineWorker = true;
@@ -341,6 +343,14 @@ export class SessionExecutor extends SessionCommands {
         if (this.#state.probe !== null && this.#state.probe.settling !== 'none') {
           this.#note('not written: the board reset while this line waited; the probe starts again from {sr:null}');
           this.dispatch({ type: 'lineDropped', epoch: item.epoch, seq: item.seq });
+          continue;
+        }
+        // A deadline reached during a reducer turn queues the FAULT behind
+        // this transition. Drop this job line now and let the fault latch
+        // before the other lines from this same batch reach the write gate.
+        if (item.job !== undefined && this.beforeLine?.()) {
+          this.dispatch({ type: 'lineDropped', epoch: item.epoch, seq: item.seq, index: item.job });
+          await Promise.resolve();
           continue;
         }
         const check = this.#runtime.checkLine(this.#state, item.emitted, this.#config.release, item);
