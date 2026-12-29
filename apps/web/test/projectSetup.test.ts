@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
+import { SetupSection } from '../src/projects/projectSections.tsx';
 import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { activeJobStore, withSetup } from '../src/workspace/jobModel.ts';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +14,14 @@ const clock = { now: () => new Date('2026-11-13'), newId: () => 'job' };
 const machine: MachineProfile = { id: 'mill', name: 'My mill', templateId: 'custom', drive: 'screw', travel: { x: 400, y: 400, z: 100 }, spindle: '', createdAt: '', revision: 2 };
 const hardwood = BUILTIN_MATERIALS.find(m => m.id === 'builtin.hardwood')!;
 const records = { machines: [machine], materials: BUILTIN_MATERIALS };
+
+it('keeps recorded choices visible when a material changed and a cutter disappeared', () => {
+  const setup = { ...EMPTY_SETUP, material: { id: hardwood.id, version: 999, name: 'Old wood' },
+    tools: [{ id: 'mine.removed', version: 1, name: 'Old cutter', number: 7 }] };
+  const html = renderToString(h(SetupSection, { project: project(setup) }));
+  expect(html).toContain('Old wood (recorded version unavailable)');
+  expect(html).toContain('T7 Old cutter (recorded version unavailable)');
+});
 const project = (setup: Project['setup']): Project => ({ v: 1, id: 'p', name: 'Bracket', description: '', cover: null, images: [], files: [], links: [], setup, jobs: [], tags: [], createdAt: '', updatedAt: '' });
 describe('project setup resolution', () => {
   it('applies machine, actual stock dimensions and material', () => {

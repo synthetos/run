@@ -16,13 +16,13 @@ export interface FakeAccount {
 
 const key = (kind: string, id: string): string => `${kind}:${id}`;
 
-export async function stubAccount(page: Page, options: { readonly canConnect?: boolean; readonly subject?: string } = {}): Promise<void> {
+export async function stubAccount(page: Pick<Page, 'route'>, options: { readonly canConnect?: boolean; readonly subject?: string } = {}): Promise<void> {
   const subject = options.subject ?? 'usr_alice';
   await page.route('**/api/session', (route) => route.fulfill({ json: { account: { subject, display: '@alice', canConnect: options.canConnect ?? true }, signIn: true } }));
   await page.route('**/api/identity', (route) => route.fulfill({ json: { identity: { provider: 'run-session', subject, canConnect: options.canConnect ?? true } } }));
 }
 
-export async function fakeRecords(page: Page, seed: readonly CloudRecord[] = []): Promise<FakeAccount> {
+export async function fakeRecords(page: Pick<Page, 'route'>, seed: readonly CloudRecord[] = []): Promise<FakeAccount> {
   const records = new Map<string, CloudRecord>(seed.map((r) => [key(r.kind, r.id), r]));
   const files = new Map<string, Buffer>();
   const ofKind = (kind: string): CloudRecord[] => [...records.values()].filter((r) => r.kind === kind).sort((a, b) => a.id.localeCompare(b.id));

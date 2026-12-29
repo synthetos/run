@@ -23,7 +23,7 @@ import type { PreviewResult } from '../gcode-worker/pipeline.ts';
 import { sizeError } from '../gcode-worker/fileSize.ts';
 import type { Box3, SegmentList } from '@synthetos/gcode-view';
 import { projectStore } from '../projects/browserStore.ts';
-import type { ProjectStore } from '../projects/store.ts';
+import type { Project, ProjectStore } from '../projects/store.ts';
 import { sha256Hex } from '../projects/image.ts';
 import { activeJobStore, BROWSER_CLOCK, cloneJob, DRAFT_NAME, draftJobStore, newDraftJob, setActiveJob, type Job } from './jobModel.ts';
 import { selectedMachine, machineStore, allMaterials } from './library.ts';
@@ -103,9 +103,9 @@ export async function openJob(file: File, source: OpenSource, deps: OpenDeps = B
   return resolveJob(file, source, deps, ++openRequest);
 }
 
-async function saveProjectJob(projects: ProjectStore, job: Job, existing: Job | undefined): Promise<string | null> {
+async function saveProjectJob(projects: ProjectStore, job: Job, existing: Job | undefined, base: Project): Promise<string | null> {
   if (job === existing) return null;
-  try { await projects.saveJob(job); return null; }
+  try { await projects.saveJob(job, base); return null; }
   catch (e) { return e instanceof Error ? e.message : 'The job could not be saved to the project.'; }
 }
 
@@ -135,7 +135,7 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
       job = applied.job;
       projectNote = applied.note;
     }
-    const reason = await saveProjectJob(projects, job, existing);
+    const reason = await saveProjectJob(projects, job, existing, found.project);
     if (reason !== null) return { ok: false, reason };
   } else {
     job = draftForFile(ref, deps.clock);
@@ -239,7 +239,8 @@ export async function saveDraftToProject(projectId: string, deps: OpenDeps = BRO
     if (await deps.hash(bytes.buffer) !== job.file.hash) {
       return { ok: false, reason: 'The preview does not match this draft. Reopen the file and try again.' };
     }
-    const r = await projects.add(projectId, [new File([bytes], job.file.name, { type: 'text/plain' })]);
+    const r = await projects.add(projectId, [new File([bytes], job.file.name, { type: 'text/plain' })], project)
+      .catch((e: unknown) => ({ refused: [e instanceof Error ? e.message : 'The file was not stored.'] }));
     const refused = r.refused[0];
     if (refused !== undefined) return { ok: false, reason: refused };
     fileId = storedFileId(projects.find(projectId), job);
@@ -247,7 +248,7 @@ export async function saveDraftToProject(projectId: string, deps: OpenDeps = BRO
   }
   const saved = savedDraft(job, job.file, { projectId, fileId }, deps.clock);
   try {
-    await projects.saveJob(saved);
+    await projects.saveJob(saved, projects.find(projectId)!);
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : 'The job could not be saved.' };
   }

@@ -5,11 +5,25 @@
  * job changed in Run or Setup is written back into its project.
  */
 import { signal } from '@preact/signals';
+import { missingSource } from './jobSource.ts';
 import { jobPersistence } from '../workspace/jobModel.ts';
 import { browserRecordStore, type RecordStore } from '../workspace/storage.ts';
 import { encodeImage, sha256Hex } from './image.ts';
-import { projectsState, ProjectStore } from './store.ts';
+import { projectsState, ProjectStore, type Project } from './store.ts';
 
+// In memory only. A draft belongs to one project in the active account.
+export const descriptionDrafts = signal(new Map<string, { base: Project; text: string }>());
+export function rememberDescription(base: Project, text: string): void {
+  const drafts = new Map(descriptionDrafts.peek());
+  if (text === base.description) drafts.delete(base.id);
+  else drafts.set(base.id, { base, text });
+  descriptionDrafts.value = drafts;
+}
+
+export const projectError = signal('');
+export function reportProjectError(error: unknown): void {
+  projectError.value = error instanceof Error ? error.message : String(error);
+}
 export const projectScope = signal(0);
 export function refreshProjectImages(): void { projectScope.value++; }
 let store: ProjectStore | null = null;
@@ -20,6 +34,11 @@ let starting: Promise<ProjectStore> | null = null;
 /** Publishes the store's list to the views' signal. */
 export function publishProjects(s: ProjectStore): void {
   if (!isActiveProjectStore(s)) return;
+  const drafts = descriptionDrafts.peek();
+  if (drafts.size) {
+    const kept = new Map([...drafts].filter(([id]) => s.find(id)));
+    if (kept.size !== drafts.size) descriptionDrafts.value = kept;
+  }
   projectsState.value = { loaded: true, persistent: s.persistent, list: s.list };
 }
 export const isActiveProjectStore = (s: ProjectStore): boolean => s === (accountStore ?? store);
@@ -34,10 +53,13 @@ export function projectStore(): Promise<ProjectStore> {
     await s.load().catch(() => undefined);
     store = s;
     jobPersistence.value = (job) =>
-      projectStore().then(current => current.saveJob(job).then(() => publishProjects(current))).then(
-        () => true,
-        () => false,
-      );
+      projectStore().then(async current => {
+        const project = current.find(job.projectId!);
+        if (!project || missingSource(job, project)) return false;
+        await current.saveJob(job, project);
+        publishProjects(current);
+        return true;
+      }).catch(error => { reportProjectError(error); return false; });
     publishProjects(s);
     return s;
   })();
@@ -47,6 +69,7 @@ export function projectStore(): Promise<ProjectStore> {
 /** Runs one change on the store and republishes the list, whatever the outcome. */
 export async function withProjects<T>(fn: (s: ProjectStore) => Promise<T>): Promise<T> {
   const s = await projectStore();
+  projectError.value = '';
   try {
     return await fn(s);
   } finally {
@@ -62,7 +85,7 @@ export async function localProjectContext(): Promise<{ records: RecordStore; loc
   return { records: localRecords!, local: store! };
 }
 export function activateProjectStore(next: ProjectStore | null): void {
-  if (accountStore !== next) refreshProjectImages();
+  if (accountStore !== next) { descriptionDrafts.value = new Map(); projectError.value = ''; refreshProjectImages(); }
   accountStore = next;
   if (next !== null) publishProjects(next);
   else if (store !== null) void store.load().then(() => publishProjects(store!));
