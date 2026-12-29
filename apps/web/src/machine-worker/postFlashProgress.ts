@@ -1,12 +1,10 @@
 import { safetyTransaction } from './bootloaderMark.ts';
-import type { PostFlashView } from './flashTypes.ts';
 
 interface Progress {
   readonly fb: number | null;
   readonly verified: boolean;
   readonly restoreNeeded: boolean;
   readonly switchesChanged: boolean;
-  readonly inputs: PostFlashView['inputs'];
 }
 interface Pending {
   readonly boardId: string;
@@ -17,8 +15,8 @@ interface Pending {
 }
 const transaction = safetyTransaction();
 
-/** Only the worker records observations. Keep them inside the pre-flash record so
- * replacing that record, even with the same image, never reuses a switch test. */
+/** The board's pending record retains obligations only. Switch observations
+ * belong exclusively to the worker performing the current check (H82). */
 export class PostFlashProgress {
   #attempt: string | undefined;
   readonly #board: string;

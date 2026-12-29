@@ -79,6 +79,17 @@ test('clearing a firmware prerequisite requires every later step again in order'
   }
 });
 
+async function cycleInput(page: Page, worker: Worker, input: number, label: string) {
+  const row = page.locator('[data-step=switches] li').filter({ hasText: label });
+  for (const closed of [true, false]) {
+    await worker.evaluate(({ n, value }) => {
+      const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
+      r.board.device.setInput(n, value);
+    }, { n: input, value: closed });
+    await expect(row).toContainText(closed ? /release it|pressed and released/ : /pressed and released/);
+  }
+}
+
 test('open update completes with local backups, required restore and switch check', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
@@ -136,17 +147,13 @@ test('open update completes with local backups, required restore and switch chec
   await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): pressed and released');
   worker = await reopen(page, worker);
   await page.locator('[data-action=mains-confirm]').check();
-  await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): pressed and released');
+  await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): press it');
   await expect(page.locator('[data-action=switch-test-done]')).toBeDisabled();
   await shot(page, '08b-resumed');
   await page.locator('[data-action=switch-test-start]').click();
-  for (const closed of [true, false]) {
-    await worker.evaluate(value => {
-      const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
-      r.board.device.setInput(1, value);
-    }, closed);
-    if (closed) await expect(page.locator('[data-step=switches]')).toContainText('X min (input 1): pressed and released');
-  }
+  await cycleInput(page, worker, 1, 'X min');
+  await expect(page.locator('[data-action=switch-test-done]')).toBeDisabled();
+  await cycleInput(page, worker, 5, 'Z min');
   await expect(page.locator('[data-action=switch-test-done]')).toBeEnabled({ timeout: 10_000 });
   await page.locator('[data-action=switch-test-done]').click();
   await expect(page.locator('[data-step=done]')).toContainText('451.00');

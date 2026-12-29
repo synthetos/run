@@ -9,7 +9,6 @@ export class PostFlashLock {
   readonly #d: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>;
   #post: (PostFlashView & { readonly baseline: Readonly<Record<string, number | string>> }) | null = null;
   #progress: PostFlashProgress | null = null;
-  #saving = false;
 
   constructor(deps: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>) {
     this.#d = deps;
@@ -78,10 +77,10 @@ export class PostFlashLock {
         const phase: PostFlashPhase = differences.length ? 'restoreRequired' : switchesChanged ? 'switchCheck' : 'clear';
         const sameBuild = fb !== null && saved?.fb === fb;
         const verified = (installed !== undefined && installed === sha) || (sameBuild && saved.verified);
-        const inputs = phase === 'switchCheck' ? requiredInputs(board).map(input =>
-          (sameBuild && saved.inputs.find(i => i.input === input.input)) || input) : [];
+        // H82 requires each open and closed observation from this worker.
+        const inputs = phase === 'switchCheck' ? requiredInputs(board) : [];
         next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes };
-        return phase === 'clear' ? null : { fb, verified, restoreNeeded, switchesChanged, inputs };
+        return phase === 'clear' ? null : { fb, verified, restoreNeeded, switchesChanged };
       });
     } catch { return fail('Safety storage failed.'); }
     if (this.#post !== p) return fail('No update to check.');
@@ -105,20 +104,11 @@ export class PostFlashLock {
 
   observe(s: SessionSnapshot): void {
     const p = this.#post;
-    if (this.#saving || !this.#progress || p?.phase !== 'switchCheck' || s.identity?.id !== p.boardId) return;
+    if (p?.phase !== 'switchCheck' || s.identity?.id !== p.boardId) return;
     const seen: SeenInputs = new Map(p.inputs.map(i => [i.input, { open: i.seenOpen, closed: i.seenClosed }]));
     if (!observeInputs(p.inputs, s.values, seen)) return;
     const inputs = p.inputs.map(i => ({ ...i, seenOpen: seen.get(i.input)?.open === true, seenClosed: seen.get(i.input)?.closed === true }));
-    this.#saving = true;
-    void this.#progress.update(saved => {
-      if (!saved) throw new Error('Safety storage failed.');
-      return { ...saved, inputs };
-    }).then(() => {
-      if (this.#post !== p) return;
-      this.#post = { ...p, inputs };
-      this.#d.onChange();
-    }).catch(() => {
-      // Do not credit an uncommitted observation. The next poll can retry.
-    }).finally(() => { this.#saving = false; });
+    this.#post = { ...p, inputs };
+    this.#d.onChange();
   }
 }
