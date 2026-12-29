@@ -23,21 +23,47 @@ async function demo(page: Page, skipFirmware = false) {
   await expect(page.locator('[data-job-step=check]')).toContainText('File checked');
   await expect(page.getByRole('button', { name: 'X+', exact: true, includeHidden: true }).first()).toBeEnabled();
   await expect(page.locator('[data-region=position]')).toContainText('Not homed');
+  return worker;
 }
 
-test('Set work zero first transfers focus out of C41 to the XYZ control', async ({ page }) => {
-  await demo(page);
-  await expect(page.locator('[data-region=firmware-offer]')).toHaveCount(0);
-  await page.locator('[data-job-step=run]').click();
-  await page.locator('[data-job=confirm-start-box]').check();
-  await page.locator('[data-action=start-job]').click();
-  await page.locator('[data-action=travel-zero]').click();
-  await expect(page.locator('[data-safety=C41]')).toHaveCount(0);
-  const zero = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
-  await expect(zero).toBeFocused();
-  await expect(zero).toBeInViewport();
-  await expect(page.locator('[data-action=start-job]')).not.toBeFocused();
-});
+for (const theme of ['light', 'dark'] as const) {
+  test('Set work zero first absorbs repeated keys until deliberate Tab in ' + theme, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const worker = await demo(page);
+    const zeroWrites = () => worker.evaluate(() => {
+      type Entry = { kind: string; data: Uint8Array };
+      type Port = { endpoint: { transcript: { entries(): Entry[] } } };
+      const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__;
+      return registry.ports[0]!.endpoint.transcript.entries()
+        .filter(e => e.kind === 'host-write').map(e => String.fromCharCode(...e.data)).filter(line => /G10 *L20/i.test(line));
+    });
+    await expect(page.locator('[data-region=firmware-offer]')).toHaveCount(0);
+    await page.locator('[data-job-step=run]').click();
+    await page.locator('[data-job=confirm-start-box]').check();
+    await page.locator('[data-action=start-job]').click();
+    await page.locator('[data-action=travel-zero]').press('Enter');
+    await expect(page.locator('[data-safety=C41]')).toHaveCount(0);
+    const position = page.locator('[data-region=position]');
+    const zero = page.getByRole('button', { name: 'Set X, Y and Z work zero here', exact: true });
+    await expect(page.locator('[data-region=position]:focus-within')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Space');
+    expect(await zeroWrites()).toEqual([]);
+    await expect(position).toBeFocused();
+    await expect(zero).toBeInViewport({ ratio: 1 });
+    await expect(zero).toHaveCSS('outline-style', 'solid');
+    await expect(zero).toHaveCSS('outline-width', '2px');
+    await expect(page.getByRole('button', { name: 'Go to X, Y and Z zero', exact: true })).not.toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('Tab');
+    await expect(zero).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(zeroWrites).toHaveLength(1);
+  });
+}
 
 test('a skipped optional firmware offer stays dismissed through Done', async ({ page }) => {
   await demo(page, true);
