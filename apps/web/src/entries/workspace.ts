@@ -132,11 +132,24 @@ installTipPlacement(document);
 // Keep stop-class buttons live and leave ordinary input editing alone.
 const motionControl = [
   'button[data-machine-control]:not([data-output-off],[data-machine-control="stop"],[data-machine-control="job-pause"],[data-machine-control="job-stop"])',
-  'button[data-action^="probe-"]:not([data-action="probe-cancel"])',
+  'button[data-action^="probe-"]:not([data-action="probe-cancel"],[data-action="probe-close"])',
   'button[data-action="motion-confirm"]',
 ].join(',');
+// Pause and Stop already act on pointerdown. Click-only output and cancellation
+// controls also need the browser's separate event for non-left buttons.
+const stopClick = 'button[data-output-off],button[data-action="probe-cancel"],button[data-action="probe-close"],button[data-action="motion-cancel"],button[data-action="flash-cancel"],button[data-action="banner-cancel"]';
+document.addEventListener('auxclick', e => {
+  const control = e.target instanceof Element ? e.target.closest(stopClick) : null;
+  if (!(control instanceof HTMLButtonElement) || control.disabled) return;
+  e.preventDefault();
+  control.click();
+}, true);
 document.addEventListener('contextmenu', e => {
-  if (e.target instanceof Element && e.target.closest(motionControl)) e.preventDefault();
+  if (!(e.target instanceof Element)) return;
+  const control = e.target.closest(stopClick);
+  if (control || e.target.closest(motionControl)) e.preventDefault();
+  // On macOS Control + primary button produces a menu instead of click/auxclick.
+  if (control instanceof HTMLButtonElement && e.ctrlKey && e.button === 0) control.click();
 }, true);
 document.addEventListener('click', e => {
   if (e.ctrlKey && e.detail && e.target instanceof Element && e.target.closest(motionControl)) {

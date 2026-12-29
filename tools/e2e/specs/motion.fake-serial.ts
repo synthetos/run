@@ -429,3 +429,71 @@ test('Control-click keeps spindle Off and active coolant Off reachable', async (
   await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
   expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
 });
+
+test('auxiliary buttons with modifiers cancel, turn outputs off, pause and stop without starting motion', async ({ page }) => {
+  const worker = await connected(page);
+  const right: { button: "right"; modifiers: "Shift"[] } = { button: 'right', modifiers: ['Shift'] };
+  const middle: { button: "middle"; modifiers: "Alt"[] } = { button: 'middle', modifiers: ['Alt'] };
+  const from = (await writes(worker)).length;
+  await page.locator('[data-action=probe-open]').click();
+  await page.locator('[data-action=probe-cancel]').click(right);
+  await expect(page.locator('[data-action=probe-cancel]')).toHaveCount(0);
+  await tab(page, 'spindle');
+  const cw = page.getByRole('button', { name: 'CW', exact: true });
+  await cw.click();
+  await page.locator('[data-action=motion-cancel]').click(middle);
+  await expect(page.locator('[data-action=motion-confirm]')).toHaveCount(0);
+  expect(await motionWrites(worker, from)).toEqual([]);
+  await cw.click();
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+  await page.getByRole('button', { name: 'Off', exact: true }).click(right);
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+  const coolant = page.getByRole('button', { name: 'Coolant', exact: true });
+  await coolant.click();
+  await expect(coolant).toHaveAttribute('aria-pressed', 'true');
+  await coolant.click(middle);
+  await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
+  const stops = page.locator('[data-region=machine-strip] [data-machine-control=stop]');
+  const beforePause = (await writes(worker)).length;
+  await stops.first().click(middle);
+  await expect.poll(() => motionWrites(worker, beforePause)).toContain('!');
+  const beforeStop = (await writes(worker)).length;
+  await stops.last().click(right);
+  await expect.poll(() => motionWrites(worker, beforeStop)).toEqual(expect.arrayContaining(['M5\n', 'M9\n']));
+});
+
+test('native Control-click turns off an active output exactly once even when the browser sends a menu event', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'spindle');
+  const coolant = page.getByRole('button', { name: 'Coolant', exact: true });
+  const from = (await writes(worker)).length;
+  await coolant.click();
+  await expect(coolant).toHaveAttribute('aria-pressed', 'true');
+  await coolant.click({ modifiers: ['Control'] });
+  await expect(coolant).toHaveAttribute('aria-pressed', 'false');
+  expect(await motionWrites(worker, from)).toEqual(['M8\n', 'M9\n']);
+});
+
+test('workspace machine cancellation controls pass modified clicks and handle auxiliary clicks exactly once', async ({ page }) => {
+  await machineWorker(page);
+  const results = await page.evaluate(() => {
+    const actions = ['probe-cancel', 'probe-close', 'motion-cancel', 'flash-cancel', 'banner-cancel'];
+    return actions.map(action => {
+      const button = document.createElement('button');
+      button.dataset['action'] = action;
+      document.body.append(button);
+      let clicks = 0;
+      button.onclick = () => clicks++;
+      for (const number of [0, 1, 2, 3, 4]) {
+        button.dispatchEvent(new MouseEvent(number === 0 ? 'click' : 'auxclick', {
+          bubbles: true, detail: 1, ctrlKey: true, shiftKey: true, altKey: true, metaKey: true, button: number,
+        }));
+      }
+      button.remove();
+      return clicks;
+    });
+  });
+  expect(results).toEqual([5, 5, 5, 5, 5]);
+});
