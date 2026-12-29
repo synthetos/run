@@ -57,6 +57,16 @@ export class MachineSession extends SessionExecutor {
     return this.request({ intent: 'stopJob' });
   }
 
+  /** Delivery of this request's immediate stop byte. Stopping is verified separately by the polled sequence. */
+  async stopJobWritten(): Promise<boolean> {
+    const before = this.realtimeWrite;
+    const { epoch, overlays } = this.state;
+    const decision = this.stopJob();
+    const issued = this.realtimeWrite;
+    return decision.allowed && issued !== null && issued !== before && !overlays.includes('LOST') &&
+      await issued && this.state.epoch === epoch && !this.state.overlays.includes('LOST');
+  }
+
   /** Phase 1 / READ_ONLY: `!` plus "Use your E-stop" (SAFETY §4.4). */
   spindleOffNow(): Decision {
     return this.request({ intent: 'spindleOffNow' });
