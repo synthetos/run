@@ -237,8 +237,10 @@ export class SettingsApplier {
         return this.#fail(steps, i, mode, `${step.label}: no result within ${SETTING_WRITE_TIMEOUT_MS / 1000} s.`);
       }
       if (result.outcome !== 'verified') {
-        update(i, { status: 'failed', outcome: result.outcome, detail: outcomeWords(result) });
-        return this.#fail(steps, i, mode, `${step.label}: ${outcomeWords(result)}`);
+        // Status 117 describes one setting. Earlier writes have already been read back.
+        const detail = i === 0 ? outcomeWords(result) : outcomeWords(result).replace('Nothing changed; set it when', 'Set it when');
+        update(i, { status: 'failed', outcome: result.outcome, detail });
+        return this.#fail(steps, i, mode, `${step.label}: ${detail}`);
       }
       if (guard) guard = afterVerified(guard, step.key, step.to, result.id);
       update(i, { status: 'verified', outcome: 'verified', detail: outcomeWords(result) });
@@ -251,8 +253,10 @@ export class SettingsApplier {
   #fail(steps: ApplyStep[], at: number, mode: 'apply' | 'revert', message: string): ApplyState {
     for (let j = at + 1; j < steps.length; j++) steps[j] = { ...(steps[j] as ApplyStep), status: 'notRun' };
     const failed = steps[at] as ApplyStep;
-    const mayHaveChanged = steps.some((s) => s.status === 'verified') || failed.outcome !== 'refused';
-    this.#set({ kind: 'failed', steps: [...steps], backupName: this.#backupName, mode, message: `Stopped at the first problem. ${message}`, revertable: mode === 'apply' && this.#backup !== null && mayHaveChanged });
+    const verified = steps.filter((s) => s.status === 'verified').length;
+    const progress = verified > 0 ? `Written and read back: ${verified}/${steps.length}. ` : '';
+    const mayHaveChanged = verified > 0 || failed.outcome !== 'refused';
+    this.#set({ kind: 'failed', steps: [...steps], backupName: this.#backupName, mode, message: `Stopped at the first problem. ${progress}${message}`, revertable: mode === 'apply' && this.#backup !== null && mayHaveChanged });
     return this.#state;
   }
 }

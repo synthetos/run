@@ -154,6 +154,25 @@ describe('the apply sequencer', () => {
     expect(end.steps.map((s) => s.status)).toEqual(['verified', 'verified']);
   });
 
+  it('keeps status 117 scoped to the refused setting after a verified write', async () => {
+    const rig = new Rig();
+    const run = rig.applier.apply([change('xvm', 16000, 15000), change('xfr', 2000, 1800), change('xtm', 300, 280)]);
+    await tick();
+    rig.finish('verified');
+    await tick();
+    rig.finish('rejected', 'The board refused the write: a job is running or has moves queued (status 117). Nothing changed; set it when the machine is idle.');
+    const end = await run;
+    if (end.kind !== 'failed') throw new Error();
+    expect(end.steps.map((s) => s.status)).toEqual(['verified', 'failed', 'notRun']);
+    for (const text of [end.message, end.steps[1]?.detail]) {
+      expect(text).toContain('status 117');
+      expect(text).toContain('when the machine is idle');
+      expect(text).not.toContain('Nothing changed');
+    }
+    expect(end.message).toContain('Written and read back');
+    expect(end.message).toContain('1/3');
+  });
+
   it('writes nothing when the backup cannot be completed', async () => {
     const rig = new Rig();
     rig.failBackup = true;
