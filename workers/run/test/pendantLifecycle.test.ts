@@ -62,7 +62,9 @@ describe('overlapping termination', () => {
     await Promise.all([s.room.webSocketClose(s.pc, 1000, 'bye', true), s.room.webSocketClose(s.phone, 1001, 'away', true)]);
     expect(open(s.state)).toEqual([]);
     expect(deletes(s.state) - before).toBe(1);
-    expect([s.pc.closeCalls, s.phone.closeCalls]).toEqual([1, 1]);
+    // The PC's close is answered; the phone was closed by the room first and keeps that code (its own late close
+    // is answered too, which a closed socket ignores).
+    expect([s.pc.closed?.code, s.phone.closed?.code]).toEqual([1000, CLOSE.peerLeft]);
   });
 
   it('cleanup asked for twice (an error, then the close for the same socket): one cleanup, the peer closed once', async () => {
@@ -125,6 +127,42 @@ describe('after the end, while the runtime still lists the closing sockets', () 
     expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(404);
     expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(409);
     expect(s.state.sockets).toHaveLength(2);
+  });
+});
+
+describe('a late event for a socket the room already ended (red-team F5)', () => {
+  /** A live PC room with a stale phone socket from an earlier room still listed. */
+  async function withStale() {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    const stale = new FakeSocket();
+    s.state.acceptWebSocket(stale, ['phone']);
+    stale.serializeAttachment({ ended: true });
+    return { ...s, pc: s.state.socket('pc') as FakeSocket, stale, log: s.state.storageLog.length };
+  }
+
+  it('its close is answered and does nothing to the room', async () => {
+    const s = await withStale();
+    await s.room.webSocketClose(s.stale, 1000, 'late', true);
+    expect(s.stale.closed).toEqual({ code: 1000, reason: 'late' });
+    expect(s.pc.closed).toBeNull();
+    expect(s.state.storageLog.length).toBe(s.log);
+  });
+
+  it('its error does nothing to the room', async () => {
+    const s = await withStale();
+    await s.room.webSocketError(s.stale, new Error('late'));
+    expect(s.pc.closed).toBeNull();
+    expect(s.state.storageLog.length).toBe(s.log);
+  });
+
+  it('a PC cannot open while any socket of any side is still listed', async () => {
+    const s = await setup();
+    const lingering = new FakeSocket();
+    s.state.acceptWebSocket(lingering, ['phone']);
+    lingering.serializeAttachment({ ended: true });
+    expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(409);
+    expect(s.state.sockets).toHaveLength(1);
   });
 });
 

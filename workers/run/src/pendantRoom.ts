@@ -113,19 +113,16 @@ export class PendantRoom {
 
   /** Either side leaving ends the room. With watchers, a phone leaving would end only its own link. */
   async webSocketClose(ws: RoomSocket, code: number, reason: string, _wasClean: boolean): Promise<void> {
-    // Answer the client's close only if the room has not already sent its own; end the room first, while the
-    // runtime still lists this socket.
-    const answer = this.#sockets.isLive(ws);
-    const ended = this.#sockets.closeAll(CLOSE.peerLeft, 'peer left', ws);
-    if (answer) {
-      if (sendable(code)) tryClose(ws, code, reason);
-      else tryClose(ws);
-    }
+    // Only a live socket's close ends the room (first, while the runtime still lists it). A late close for a socket
+    // the room already ended does nothing to the room. Either way the client's close is answered.
+    const ended = this.#sockets.isLive(ws) && this.#sockets.closeAll(CLOSE.peerLeft, 'peer left', ws);
+    if (sendable(code)) tryClose(ws, code, reason);
+    else tryClose(ws);
     if (ended) await this.#bury();
   }
 
   async webSocketError(ws: RoomSocket, _error: unknown): Promise<void> {
-    await this.#end(CLOSE.peerLeft, 'peer left', ws);
+    if (this.#sockets.isLive(ws)) await this.#end(CLOSE.peerLeft, 'peer left', ws);
   }
 
   /** The deadlines: an unjoined room ends; a paired room ends at the end of its lifetime (an early alarm re-arms). */
@@ -141,8 +138,9 @@ export class PendantRoom {
   async #openPc(joinHash: string): Promise<Response> {
     // An ended room never opens again: a new pairing gets a new room id from its new QR code.
     if (await this.#isBuried()) return refuse(410);
-    // Any listed PC, even one still closing, keeps the room. Nothing awaits from here to acceptWebSocket.
-    if (this.#state.getWebSockets('pc').length > 0) return refuse(409);
+    // Any listed socket of either side, even one still closing, keeps the room. Nothing awaits from here to
+    // acceptWebSocket.
+    if (this.#state.getWebSockets().length > 0) return refuse(409);
     const { server, response } = this.#deps.upgrade();
     const openedAt = this.#deps.now();
     const expiresAt = openedAt + JOIN_WINDOW_MS;
