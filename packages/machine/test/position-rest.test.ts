@@ -1,3 +1,4 @@
+import { probeHarness, START, TOUCH } from './probeHarness.ts';
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
 import { jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
@@ -41,4 +42,24 @@ it('a silent Z move cannot be recovered by heartbeats or polls', async () => {
   expect(h.session.snapshot.motion).toBeNull();
   expect(h.session.snapshot.live.xyzAt).toBeUndefined();
   expect(h.session.request({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
+});
+
+it.each(['step', 'clearance', 'probe'] as const)('accepts the first %s after one filtered X jog without a page', async action => {
+  const h = await probeHarness();
+  expect(h.session.request(step).allowed).toBe(true);
+  await h.run(60_000);
+  const mark = writes(h).length;
+  if (action === 'probe') {
+    expect(h.session.request(TOUCH).allowed).toBe(true);
+    await h.run(600);
+    h.model.setProbeTouch(true);
+    await h.run(400);
+    h.model.setProbeTouch(false);
+    await h.run(400);
+    expect(h.session.request(START).allowed).toBe(true);
+  } else {
+    expect(h.session.request(action === 'step' ? step : { intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(true);
+  }
+  await h.run(1000);
+  expect(writes(h).slice(mark).join('')).toContain(action === 'probe' ? 'G38.2' : action === 'step' ? 'G1 X' : 'G0 X');
 });

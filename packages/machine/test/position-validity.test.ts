@@ -37,3 +37,18 @@ it('retains a sample for reads, outputs and mode-only changes', () => {
   }
   expect(invalid({ queue: [{ purpose: 'request', token: 'mpo' }] })).toBe(false);
 });
+
+it.each(['RUNNING', 'HOMING', 'JOGGING'] as const)('retires an intermediate sample at the end of %s (job, home, missed probe)', base => {
+  const before = { ...state, base, live: { ...state.live, xyzAt: 100, vel: 10 } };
+  const after: SessionState = { ...state, base: 'IDLE_UNHOMED', live: { ...before.live, vel: 0 },
+    probeZ: base === 'JOGGING' ? { ...state.probeZ, step: 'result', outcome: { kind: 'noContact', status: 250, travelMm: 5 } } : state.probeZ };
+  expect(invalidatesPosition(before, after, [], false)).toBe(true);
+});
+
+it('only a terminal report after the last job write survives completion, never a later intermediate XYZ', () => {
+  const live = { ...state.live, machineClass: 'end' as const, vel: 0, jobRestAt: 50, xyzAt: 50 };
+  const before = { ...state, base: 'RUNNING' as const, live };
+  const after = { ...state, base: 'IDLE_UNHOMED' as const, live };
+  expect(invalidatesPosition(before, after, [], false)).toBe(false);
+  expect(invalidatesPosition(before, { ...after, live: { ...live, xyzAt: 51 } }, [], false)).toBe(true);
+});
