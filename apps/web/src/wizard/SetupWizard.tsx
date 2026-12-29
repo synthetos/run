@@ -53,7 +53,7 @@ interface StepView {
   readonly title: string; readonly lead: string; readonly body: ComponentChild;
   readonly nextDisabled?: boolean; readonly next?: () => void; readonly nextLabel?: string | undefined;
   /** Overrides the step definition (the firmware step is not skippable while an update is needed). */
-  readonly skippable?: boolean;
+  readonly skippable?: boolean; readonly onPass?: () => void;
   /** A whole-page layer over the frame (step 5's catalog page or tool editor). */
   readonly overlay?: ComponentChild;
   /** The overlay covers the frame (the catalog page): the frame is inert under it. */
@@ -94,7 +94,14 @@ function firmwareStepView(ctx: WizardContext): StepView {
   const machine = machineStore.value.value.find((m) => m.id === setupView.value.record?.machineId) ?? null;
   const mismatch = boardMismatch(liveBoardId(ctx.model), machine);
   const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view) : null, mismatch });
-  return { title: FIRMWARE_TITLE, lead: FIRMWARE_LEAD, body, nextDisabled: !gate.nextEnabled || mismatch !== null, skippable: gate.skippable };
+  const onPass = () => {
+    const boardId = liveBoardId(ctx.model);
+    const epoch = view?.message?.snapshot.epoch;
+    if (ctx.model && state.kind === 'available' && boardId && epoch !== undefined && !mismatch) {
+      ctx.model.deferredFirmware.value = { boardId, epoch, fb: state.facts.release.fb };
+    }
+  };
+  return { onPass, title: FIRMWARE_TITLE, lead: FIRMWARE_LEAD, body, nextDisabled: !gate.nextEnabled || mismatch !== null, skippable: gate.skippable };
 }
 
 /**
@@ -250,12 +257,13 @@ export function SetupWizard(p: WizardContext & { readonly stopsOnly?: boolean })
       marks: railMarks(record),
       onVisit: projectBusy.value ? undefined : (target) => {
         resetStepState(true);
+        if (target > step) view.onPass?.();
         saveSetup({ step: target });
       },
       title: view.title,
       lead: view.lead,
-      primary: { label: view.nextLabel ?? NEXT_LABEL[step], onClick: () => { const go = view.next ?? (() => finishStep(step)); resetStepState(true); go(); }, disabled: view.nextDisabled === true },
-      onSkip: skippable ? () => { resetStepState(true); skipStep(step); } : null,
+      primary: { label: view.nextLabel ?? NEXT_LABEL[step], onClick: () => { const go = view.next ?? (() => finishStep(step)); view.onPass?.(); resetStepState(true); go(); }, disabled: view.nextDisabled === true },
+      onSkip: skippable ? () => { view.onPass?.(); resetStepState(true); skipStep(step); } : null,
       onClose: () => { resetStepState(false); closeSetup(); },
       overlay: view.overlay,
       inertFrame: view.inertFrame === true,
