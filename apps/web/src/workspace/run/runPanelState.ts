@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { startFingerprint } from './startConfirmation.ts';
 import { fileKey } from '../../preview/gcodeList.ts';
 import { currentBlock } from '../ControlBlockCard.tsx';
 import type { Asking } from '../homing.ts';
@@ -75,7 +76,7 @@ function jobEnded({ job, s }: Session): boolean {
   return job?.phase === 'done' || job?.phase === 'stopped' || job?.phase === 'failed' || s?.overlays.includes('LOST') === true;
 }
 
-function useSessionEffects(session: Session) {
+function useSessionEffects(session: Session, fingerprint: string) {
   const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
   useEffect(() => {
@@ -86,8 +87,11 @@ function useSessionEffects(session: Session) {
   }, [send, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
   // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
   const travelText = job?.report?.travel?.confirm?.text ?? null;
-  useEffect(() => setTicked(false), [hash, jobEnded(session)]);
-  useEffect(() => setTravelOk(null), [travelText, hash]);
+  useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session)]);
+  useLayoutEffect(() => {
+    setTravelOk(null);
+    if (session.modal === 'start' || session.modal === 'travel') setModal(null);
+  }, [travelText, fingerprint]);
   // After Start: a job that failed before streaming (startFailed in the session) is said in the modal.
   useEffect(() => {
     if (!starting) return;
@@ -179,9 +183,11 @@ function checklist(session: Session, facts: Facts) {
 
 export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
   const session = useSession(parts, model);
-  const travelText = useSessionEffects(session);
   const facts = useFacts(session, model);
   const ready = checklist(session, facts);
+  const fingerprint = startFingerprint({ file: session.key, job: activeJob.value, board: facts.board,
+    tools: toolStore.value.value, report: facts.report, zero: facts.zero, tick: ready.tick });
+  const travelText = useSessionEffects(session, fingerprint);
   const { ticked, send, ui, modal } = session;
   const { report, zero } = facts;
   const startsSpindle = report?.startsSpindle === true;
