@@ -22,7 +22,7 @@ function machineState(message: Message, band: StopBarView['band']): WatchState {
 }
 
 /** §4.10: build the public record from primitives, never copy an RPC object. */
-export function pendantView(view: LiveView, band: StopBarView['band']): Status {
+export function pendantView(view: LiveView, band: StopBarView['band'], now = view.now): Status {
   const message = view.message;
   if (!message || message.observer || message.snapshot.base === 'NOT_CONNECTED') {
     return { kind: 'status', state: 'disconnected', position: null, progress: null };
@@ -33,7 +33,7 @@ export function pendantView(view: LiveView, band: StopBarView['band']): Status {
   }
   return {
     kind: 'status', state: machineState(message, band),
-    position: workPosition(message, view.now - view.receivedAt),
+    position: workPosition(message, now - view.receivedAt),
     progress: job ? jobProgress(job).pct : null,
   };
 }

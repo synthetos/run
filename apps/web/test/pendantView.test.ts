@@ -28,6 +28,7 @@ it('projects only state, work XYZ in mm and percent, with the held band', () => 
   });
   expect(pendantView(view([], null), null).position).toBeNull();
   expect(pendantView(view([], 'mm', 1000), null).position).toBeNull();
+  expect(pendantView(view(), null, 1200).position).toBeNull();
 });
 
 it('marks unknown reports without inventing a position or progress', () => {
@@ -49,11 +50,38 @@ it.each(['STALE', 'LOST', 'FAULT'])('clears stale readings on %s', overlay => {
   });
 });
 
+it('publishes from live events and answered ticks with all timers suspended', () => {
+  vi.useFakeTimers();
+  const frames: Watch[] = [];
+  let live = view();
+  let notify = () => {};
+  const unsubscribe = vi.fn();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const publisher = publish(() => pendantView(live, null), item => frames.push(item), fn => {
+    notify = fn;
+    return unsubscribe;
+  });
+  live = { ...live, message: null };
+  clock.mockReturnValue(99);
+  notify();
+  expect(frames).toHaveLength(1);
+  clock.mockReturnValue(125);
+  notify();
+  expect(frames.at(-1)).toEqual({ kind: 'log', line: 'disconnected' });
+  live = view();
+  clock.mockReturnValue(500);
+  publisher.sample();
+  expect(frames.at(-1)).toEqual({ kind: 'log', line: 'running' });
+  publisher.stop();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  clock.mockRestore();
+});
+
 it('sends changed status at most ten times per second and logs only state transitions', () => {
   vi.useFakeTimers();
   const frames: Watch[] = [];
   let live = view();
-  const stop = publish(() => pendantView(live, null), item => frames.push(item));
+  const { stop } = publish(() => pendantView(live, null), item => frames.push(item), () => () => {});
   expect(frames).toEqual([{ kind: 'status', state: 'running', position: [1, 2, -1], progress: 25 }]);
   vi.advanceTimersByTime(200);
   live = { ...live, message: null };

@@ -15,6 +15,7 @@ function label(state: PairState | null): string {
 interface Props {
   subject: string;
   read: () => ReturnType<typeof pendantView>;
+  subscribe: (sample: () => void) => () => void;
 }
 
 function PairDialog(props: { state: PairState; act: () => void; dismiss: () => void; trigger: HTMLButtonElement | null }) {
@@ -24,7 +25,7 @@ function PairDialog(props: { state: PairState; act: () => void; dismiss: () => v
   </div>;
 }
 
-export function PendantChip({ subject, read }: Props) {
+export function PendantChip({ subject, read, subscribe }: Props) {
   const [state, setState] = useState<PairState | null>(null);
   const [open, setOpen] = useState(false);
   const stop = useRef<(() => void) | null>(null);
@@ -44,7 +45,7 @@ export function PendantChip({ subject, read }: Props) {
     stop.current?.();
     setOpen(true);
     let paired = false;
-    stop.current = startPairing({ subject, read, change(next) {
+    stop.current = startPairing({ subject, read, subscribe, change(next) {
       if (next.phase === 'connected' && !paired) {
         paired = true;
         setOpen(false);

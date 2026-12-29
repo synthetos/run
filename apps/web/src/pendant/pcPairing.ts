@@ -13,9 +13,11 @@ interface Options {
   readonly subject: string;
   readonly change: (value: PairState) => void;
   readonly read: Parameters<typeof publish>[0];
+  readonly subscribe: Parameters<typeof publish>[2];
 }
 
-export function startPairing({ subject, change, read }: Options): () => void {
+export function startPairing({ subject, change, read, subscribe }: Options): () => void {
+  let publisher: ReturnType<typeof publish>;
   let ended = false;
   let link: Link | undefined;
   let matrix: boolean[][] | undefined;
@@ -54,7 +56,8 @@ export function startPairing({ subject, change, read }: Options): () => void {
     if (event === 'ready') {
       connected = true;
       clearInterval(countdown);
-      cleanups.push(publish(read, item => link?.send(item)));
+      publisher = publish(read, item => link?.send(item), subscribe);
+      cleanups.push(publisher.stop);
     }
     refresh();
   };
@@ -63,7 +66,7 @@ export function startPairing({ subject, change, read }: Options): () => void {
     const key = crypto.getRandomValues(new Uint8Array(32));
     try {
       matrix = qr(pendantLink(location.origin, key));
-      link = await connect('pc', key, { state, watch: end });
+      link = await connect('pc', key, { state, watch: end, replied: () => publisher.sample() });
       if (ended) link.close();
     } finally {
       key.fill(0);

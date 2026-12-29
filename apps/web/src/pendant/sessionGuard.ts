@@ -12,7 +12,9 @@ export function guard(subject: string, admit: () => void, revoke: () => void) {
   let sequence = 0;
   const check = async () => {
     const current = ++sequence;
-    const account = await readSession();
+    let account = await readSession();
+    if (!active || current !== sequence) return;
+    if (account.failed) account = await readSession();
     if (!active || current !== sequence) return;
     if (eligible(location.hostname, account.signedIn) !== subject) return revoke();
     if (!admitted) {

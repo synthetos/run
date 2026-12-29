@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startPairing, type PairState } from '../src/pendant/pcPairing.ts';
 import { pendantLink } from '../src/qr/link.ts';
 import { connect } from '../src/cloud/pendant/socket.ts';
+import * as sockets from '../src/cloud/pendant/socket.ts';
 import { Wire, wires, signal } from './pendantWire.ts';
 import type { Watch } from '../src/cloud/pendant/messages.ts';
 
@@ -30,7 +31,7 @@ afterEach(() => {
   wires.length = 0;
 });
 
-function begin() {
+function begin(read: Parameters<typeof startPairing>[0]['read'] = state) {
   const states: PairState[] = [];
   const opened = signal();
   const socket = signal();
@@ -42,7 +43,7 @@ function begin() {
   }
   vi.stubGlobal('WebSocket', PcWire);
   const cancel = startPairing({
-    subject: grant.subject, read: state,
+    subject: grant.subject, read, subscribe: () => () => {},
     change(value) {
       states.push(value);
       if (value.phase === 'connected') opened.resolve();
@@ -51,8 +52,8 @@ function begin() {
   return { cancel, states, opened: opened.promise, socket: socket.promise };
 }
 
-async function openPc() {
-  const pc = begin();
+async function openPc(read?: Parameters<typeof startPairing>[0]['read']) {
+  const pc = begin(read);
   await pc.socket;
   const wire = wires[0];
   if (!wire) throw new Error();
@@ -155,17 +156,66 @@ it('reports only the approved state on QR overflow and clears the input', async 
   expect(bytes).toEqual(new Uint8Array(32));
 });
 
+it('retires the QR for the entire interval between admission and authentication', async () => {
+  const pc = await openPc();
+  pc.wire.notice('peer-joined');
+  await pc.wire.written.promise;
+  vi.advanceTimersByTime(2000);
+  expect(pc.states.map(s => s.phase)).toEqual(['opening', 'qr', 'pairing']);
+  pc.cancel();
+});
+
+it('keeps a link across a single failed read, closing after two consecutive failures', async () => {
+  const pc = await openPc();
+  const unavailable = async () => new Response(null, { status: 503 });
+  request.mockImplementationOnce(unavailable);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(pc.wire.closes).toBe(0);
+  expect(request).toHaveBeenCalledTimes(3);
+  request.mockImplementationOnce(unavailable).mockImplementationOnce(unavailable);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(request).toHaveBeenCalledTimes(5);
+  expect(pc.wire.closes).toBe(1);
+});
+
+it('ends the PC session if the transport hands it an inbound watch record', async () => {
+  const original = sockets.connect;
+  const listeners: sockets.Listener[] = [];
+  vi.spyOn(sockets, 'connect').mockImplementation((side, secret, listener) => {
+    listeners.push(listener);
+    return original(side, secret, listener);
+  });
+  const pc = await openPc();
+  listeners[0]?.watch(state());
+  expect(pc.states.at(-1)).toEqual({ phase: 'disconnected' });
+  expect(pc.wire.closes).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('discards a late retry when the viewer has cancelled', async () => {
+  const pc = await openPc();
+  request.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+    .mockImplementationOnce(async () => { pc.cancel(); return reply(); });
+  window.dispatchEvent(new Event('focus'));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(pc.wire.closes).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it('revalidates the session and closes on loss of permission', async () => {
   const pc = await openPc();
   request.mockImplementationOnce(async () => Response.json({ account: null }));
   await vi.advanceTimersByTimeAsync(30000);
   expect(pc.wire.closes).toBe(1);
   expect(pc.states.at(-1)?.phase).toBe('disconnected');
+  expect(request).toHaveBeenCalledTimes(2);
 });
 
 it('authenticates before publishing, removes QR and cleans up', async () => {
   const random = vi.spyOn(crypto, 'getRandomValues').mockReturnValueOnce(key());
-  const pc = await openPc();
+  const read = vi.fn(state);
+  const pc = await openPc(read);
   random.mockRestore();
   const data: Watch[] = [];
   const received = signal();
@@ -181,6 +231,15 @@ it('authenticates before publishing, removes QR and cleans up', async () => {
   await received.promise;
   expect(pc.states.at(-1)).toEqual({ phase: 'connected', refused: false });
   expect(data).toEqual([state()]);
+  // Ignore timer-driven reads and isolate the asynchronous authenticated reply.
+  const pending = signal();
+  const original = pc.wire.send.bind(pc.wire);
+  pc.wire.send = bytes => { original(bytes); pending.resolve(); };
+  vi.advanceTimersByTime(500);
+  read.mockClear();
+  await pending.promise;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).toHaveBeenCalledOnce();
   window.dispatchEvent(new Event('pagehide'));
   expect(vi.getTimerCount()).toBe(0);
 });

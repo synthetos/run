@@ -45,7 +45,7 @@ afterEach(() => {
 function render() {
   index = 0;
   cleanup.splice(1).forEach(fn => fn());
-  const el = root(h(PendantChip, { subject: 'tester', read: () => {
+  const el = root(h(PendantChip, { subject: 'tester', subscribe: () => () => {}, read: () => {
     throw new Error('Unexpected read');
   } }));
   const buttons = all(el, e => e.tag === 'button');

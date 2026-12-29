@@ -113,7 +113,8 @@ function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): Co
   return h(PendantChip, {
     key: subject,
     subject,
-    read: () => pendantView(model.live.peek(), props.stop?.peek().band ?? null),
+    read: () => pendantView(model.live.peek(), props.stop?.peek().band ?? null, performance.now()),
+    subscribe: sample => model.live.subscribe(sample),
   });
 }
 
