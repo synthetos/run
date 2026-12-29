@@ -119,7 +119,9 @@ export function restoreStep(view: UpdateView): ComponentChild {
         'section',
         { class: 'update-card', 'data-step': 'restore', 'data-post-flash': post.phase },
         h('h2', null, '6. Check your settings'),
-        post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading and comparing your settings with the backup…') : null,
+        state.hub?.step.kind === 'failed' && post.phase !== 'switchCheck'
+          ? h('p', { role: 'alert', class: 'update-error' }, state.hub.step.message)
+          : post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading and comparing your settings with the backup…') : null,
         restoreControls(view, post),
         state.apply.kind === 'writing' || state.apply.kind === 'backingUp'
           ? h('p', { role: 'status' }, 'Restoring one setting at a time and reading each back…')

@@ -68,3 +68,16 @@ it('a thrown begin releases its own pending record for retry', async () => {
   expect(await r.u.start(request)).toBe('send failed');
   expect(r.m.has(pendingKey(BOARD.id))).toBe(false);
 });
+
+it('ignores a late compare refusal after the worker has already advanced', async () => {
+  let reply!: (reason: string) => void;
+  const result = new Promise<string>(resolve => { reply = resolve; });
+  const r = updater(connected, { flash: () => result });
+  const snapshot = (phase: string) => ({ ...connected, postFlash: { boardId: BOARD.id, phase } } as SnapshotMessage);
+  r.u.onSnapshot(snapshot('awaitingRead'), true, 'first');
+  r.u.onSnapshot(snapshot('switchCheck'), true, 'first');
+  reply('No update to check.');
+  await result;
+  await Promise.resolve();
+  expect(r.u.step.kind).toBe('idle');
+});

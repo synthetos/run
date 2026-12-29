@@ -274,7 +274,12 @@ export class FirmwareUpdater {
     if ((post.phase === 'awaitingRead' || post.phase === 'restoreRequired') && readoutDone && (s.epoch !== this.#comparedEpoch || readoutAt !== this.#comparedReadAt)) {
       this.#comparedEpoch = s.epoch;
       this.#comparedReadAt = readoutAt;
-      void this.#d.flash({ op: 'compare' }).then(error => { if (error) void this.#fail(error); });
+      void this.#d.flash({ op: 'compare' }).then(error => {
+        const latest = this.#message;
+        if (latest?.snapshot.epoch !== s.epoch || this.#comparedReadAt !== readoutAt ||
+            latest.postFlash?.boardId !== id || latest.postFlash.phase !== post.phase) return;
+        if (error) void this.#fail(error);
+      });
     }
     // The worker clears the matching attempt in the same transaction as its final check.
     if (post.phase !== 'switchCheck') this.#stopPolling();

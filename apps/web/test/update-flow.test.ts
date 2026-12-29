@@ -155,3 +155,11 @@ it('does not present a retained identity as current after losing the updated boa
   const out = html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST'] } } });
   expect(out).not.toContain('Firmware 450.02');
 });
+
+it.each(['Safety storage failed.', 'No update to check.'])('shows compare refusal %s instead of perpetual progress', error => {
+  const m = message({ boardId: 'board', phase: 'awaitingRead', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
+  const hub = { step: { kind: 'failed', message: error }, settings: [] } as unknown as UpdateState['hub'];
+  const out = html({ message: m, hub });
+  expect(out).toContain(error);
+  expect(out).not.toContain('Reading and comparing');
+});
