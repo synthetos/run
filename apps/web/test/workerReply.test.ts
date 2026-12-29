@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RPC_VERSION } from '../src/machine-worker/rpc.ts';
 
-const { handle, Lock } = vi.hoisted(() => ({ handle: vi.fn(), Lock: vi.fn() }));
+const { handle, Lock, pulse } = vi.hoisted(() => ({ handle: vi.fn(), pulse: vi.fn(), Lock: vi.fn() }));
 vi.mock('../src/machine-worker/hostCore.ts', () => ({
-  realClock: vi.fn(), workerPlatform: vi.fn(), MachineWorkerCore: class { handle = handle; },
+  realClock: vi.fn(), workerPlatform: vi.fn(), MachineWorkerCore: class { handle = handle; get session() { return { watchPage: () => pulse }; } },
 }));
 vi.mock('../src/machine-worker/machineLock.ts', () => ({ MachineLock: Lock }));
 vi.mock('../src/machine-worker/stopService.ts', () => ({ MachineStopService: Lock }));
@@ -32,6 +32,13 @@ it.each(['machine', 'firmware'])('%s worker replies once on host rejection witho
   if (name === 'machine') await import('../src/machine-worker/machine.worker.ts');
   else await import('../src/machine-worker/firmware.worker.ts');
   const receive = listen.mock.calls.find(([type]) => type === 'message')![1];
+  if (name === 'machine') {
+    const data = { kind: 'pagePulse', epoch: 1, sequence: 2, visible: true };
+    receive({ data: { ...data, sequence: -1 }, ports: [] });
+    receive({ data: { ...data, visible: 'false' }, ports: [] });
+    receive({ data, ports: [] });
+    expect(pulse).toHaveBeenCalledExactlyOnceWith(1, 2, true);
+  }
   const reply = { postMessage: vi.fn(), close: vi.fn() };
   handle.mockRejectedValueOnce(new Error('private session details'));
   receive({ data: { v: RPC_VERSION, kind: 'status' }, ports: [reply] });

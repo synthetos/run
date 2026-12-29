@@ -327,6 +327,8 @@ export class SessionExecutor extends SessionCommands {
 
   // --- Writing --------------------------------------------------------------
 
+  protected beforeLine?: () => void;
+
   async #drainLines(): Promise<void> {
     if (this.#lineWorker) return;
     this.#lineWorker = true;
@@ -343,6 +345,7 @@ export class SessionExecutor extends SessionCommands {
           this.dispatch({ type: 'lineDropped', epoch: item.epoch, seq: item.seq });
           continue;
         }
+        this.beforeLine?.();
         const check = this.#runtime.checkLine(this.#state, item.emitted, this.#config.release, item);
         if (check !== undefined) {
           this.#note(check.reason);
