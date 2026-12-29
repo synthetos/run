@@ -51,6 +51,8 @@ export const SAFETY_REVIEW_PATHS: readonly string[] = [
   '/workers/run/src/index.ts',
   '/workers/run/src/routes.ts',
   '/workers/run/wrangler.jsonc',
+  // The phone pendant relay: it carries frames between the cloud and a PC tab (SAFETY §4.10 rule 1).
+  '/workers/run/src/pendant*.ts',
   '/apps/web/public/_headers',
   '/apps/web/src/security/',
   // Safety data and documents (SAFETY §8 CODEOWNERS list, ROADMAP P0-03).

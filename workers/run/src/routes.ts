@@ -10,7 +10,8 @@ import { dataRoute } from './dataRoute.ts';
  * /api/session` (the account panel's read, always 200). `GET /api/avatar`
  * serves the signed-in user's GitHub picture same-origin (avatarRoute.ts).
  * `/auth/*` is the sign-in handoff with accounts (authRoutes.ts), a 404 where
- * sign-in is off. Every other `/api/*` path is a 404.
+ * sign-in is off. `GET /api/pendant/<room>/<pc|phone>` is the phone pendant relay's WebSocket upgrade
+ * (pendantRoute.ts), a 404 unless the pendant is on. Every other `/api/*` path is a 404.
  *
  * `GET /firmware/<owner>/<name>/<tag>/<asset>` (OD-10) serves a listed
  * GitHub release asset through the firmware proxy (firmwareProxy.ts). The
@@ -24,6 +25,8 @@ import { authRoute } from './authRoutes.ts';
 import { identityOf, lookupSession, runSessionIdentity } from './authSession.ts';
 import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL } from './headers.ts';
 import { loadGithubReleases } from './githubReleaseRoute.ts';
+import { PENDANT_API_PREFIX } from './pendantProtocol.ts';
+import { pendantRoute, type PendantNamespace } from './pendantRoute.ts';
 
 export const VERSION = '0.0.0';
 
@@ -45,6 +48,10 @@ export interface Env extends AuthEnv {
   readonly PAUSE_ACCOUNT_WRITES?: string;
   /** Read-only GitHub key for public repositories; CI uploads it with the deploy (githubReleases.ts says why). */
   readonly GITHUB_RELEASES_TOKEN?: string;
+  /** The phone pendant relay's switch: exactly `on`, and never in production (pendantRoute.ts). */
+  readonly PENDANT?: string;
+  /** The pendant rooms (pendantRoom.ts). Absent: every /api/pendant path is a 404. */
+  readonly PENDANT_ROOMS?: PendantNamespace;
 }
 
 /** The TinyG release list for this request, keyed with the Worker's GitHub key when it has one. */
@@ -187,6 +194,8 @@ export async function route(request: Request, env: Env, firmwareDeps?: FirmwareP
   const url = new URL(request.url);
   const { pathname } = url;
   if (pathname === '/firmware' || pathname === '/firmware/') return new Response(null, { status: 302, headers: { location: '/update/', 'cache-control': 'no-store' } });
+  // The relay's sockets (pendantRoute.ts) sit under /api; /pendant itself is left to the assets for the pendant page.
+  if (under(pathname, PENDANT_API_PREFIX)) return pendantRoute(request, env, now());
   if (under(pathname, '/api')) return apiRoute(request, env, pathname, firmwareDeps);
   if (under(pathname, '/auth')) return authRoute(request, env, now());
   if (firmwareAssetPath(pathname) !== null) return firmware(request, env, pathname, { ...(firmwareDeps ?? liveFirmwareDeps(url.origin)), releases: releasesFor(env, firmwareDeps) });
