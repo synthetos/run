@@ -123,12 +123,23 @@ function observingBoard(view: LiveView | null, ctx: BlockContext): boolean {
   return message?.observer === true || (ctx.observing && (!message || message.snapshot.base === 'NOT_CONNECTED'));
 }
 
+function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
+  const lines = s.fault ? [s.fault.detail] : [];
+  const refusal = s.notices.ackFaultRefused;
+  if (refusal) {
+    lines.push(refusal.startsWith('no answer') || refusal.endsWith('no value') ? 'No answer from the board.' : 'The board has not stopped.');
+    lines.push('Use Stop job at the top first.');
+  }
+  const busy = s.ackVerifying || s.motion != null || s.job?.stopping;
+  return { kind: 'fault', title: 'Run stopped on a fault.', lines,
+    actions: busy || !s.classification ? [disconnect] : [{ id: 'ack-fault', label: 'Acknowledge fault', primary: true }, disconnect] };
+}
+
 function connectionBlock(s: Snapshot): ControlBlock | null {
   const disconnect: BlockAction = { id: 'disconnect', label: 'Disconnect' };
   const o = s.overlays;
   if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
-  if (o.includes('FAULT')) return { kind: 'fault', title: 'Run stopped on a fault.', lines: [s.fault?.detail, s.notices.ackFaultRefused].filter((line): line is string => !!line),
-    actions: s.ackVerifying || !s.classification ? [disconnect] : [{ id: 'ack-fault', label: 'Acknowledge fault', primary: true }, disconnect] };
+  if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { kind: 'orphaned', title: reason, lines: ['Look at the machine: if it moves, use your E-stop.'], actions: [] };
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };

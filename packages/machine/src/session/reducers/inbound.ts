@@ -134,7 +134,7 @@ function onInboundException(t: Tx, message: Omit<InboundMessage, 'event'> & { ev
 }
 
 function limitInput(t: Tx, status: number, message: string): string | undefined {
-  if (status !== 203 || t.s.dialect?.id !== 'tinyg-en') return undefined;
+  if (t.s.dialect?.id !== 'tinyg-en' || t.s.dialect.status.get(status)?.statusClass !== 'limitHit') return undefined;
   const input = Number(/\binput ([1-8])$/.exec(message)?.[1]);
   if (!input) return undefined;
   return `${'XYZA'[Math.floor((input - 1) / 2)]} ${input % 2 ? 'min' : 'max'} limit hit (input ${input}).`;

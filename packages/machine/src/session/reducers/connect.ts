@@ -1,3 +1,4 @@
+import { retireLimit } from '../limitHit.ts';
 import {
   type Banner
 } from '@synthetos/protocol';
@@ -66,6 +67,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).
   // An ENQ written before the reset was either answered before the banner (lines arrive in order) or
   // lost with the RX ring, so no `ack` is still owed.
+  retireLimit(t);
   t.set({ xoff: false, enqOutstanding: false });
   if (t.s.ready) {
     // SAFETY H19, T-S10: any banner after Ready means the board reset. FAULT, then UNKNOWN. A job is over (H72).

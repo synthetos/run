@@ -1,3 +1,4 @@
+import { retireLimit } from '../limitHit.ts';
 import { noteAlarmEnded, onAlarmEntered } from '../alarmRestore.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import { failJob, jobActive } from '../jobState.ts';
@@ -25,8 +26,8 @@ export function checkAlarm(t: MotionTx, at: number): boolean {
     return alarmMotion(t, s, at);
   }
   if (s.base === 'ALARM' && restingStat(dialect(s), s.live.stat as number, s.live.hold)) {
-    const { limitHit: _cleared, ...notices } = t.s.notices;
-    t.set({ base: idleBase(s), notices });
+    retireLimit(t);
+    t.set({ base: idleBase(s) });
   }
   return true;
 }

@@ -224,7 +224,8 @@ it('offers fault verification, its refusal and the cause through Clear alarm', (
   const notices = { limitHit: 'X max limit hit (input 2).', ackFaultRefused: 'hold is 4' };
   const fault = controlBlock(view(snap({ overlays: ['FAULT'], notices })), CTX);
   expect(fault?.actions.map(a => a.id)).toEqual(['ack-fault', 'disconnect']);
-  expect(fault?.lines).toContain(notices.ackFaultRefused);
+  expect(fault?.lines).toContain('Use Stop job at the top first.');
+  expect(fault?.lines).not.toContain(notices.ackFaultRefused);
   expect(controlBlock(view(snap({ base: 'ALARM', notices })), CTX)?.lines).toContain(notices.limitHit);
 });
 
@@ -232,4 +233,11 @@ it('keeps the failed job cause in the Job readout', () => {
   const message = 'The job ended. X max limit hit (input 2).';
   const strip = stripStatus(view(snap({ job: { phase: 'failed', message } })), null);
   expect(strip.readouts.find(row => row.label === 'Job')?.value).toBe(message);
+});
+
+it('waits for the motion and the job stop before offering verification', () => {
+  for (const pending of [{ motion: { phase: 'finish' } }, { job: { stopping: true } }]) {
+    const fault = controlBlock(view(snap({ overlays: ['FAULT'], ...pending })), CTX);
+    expect(fault?.actions.map(a => a.id)).toEqual(['disconnect']);
+  }
 });

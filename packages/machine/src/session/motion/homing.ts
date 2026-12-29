@@ -1,3 +1,4 @@
+import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
@@ -52,6 +53,7 @@ export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   const overlays = s.overlays.filter((o) => o !== 'UNKNOWN');
   const cls = machineClass(s);
   const checked = cls !== undefined && ALARMED.has(cls) ? 'ALARM' : idleBase(s);
+  if (checked !== 'ALARM') retireLimit(t);
   t.set({ overlays, base: motionCapable(s, t.config) && overlays.length === 0 ? checked : s.base });
   return ALLOWED;
 }
