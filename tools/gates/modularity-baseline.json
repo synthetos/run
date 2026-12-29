@@ -164,7 +164,7 @@
       "max-params $/FunctionDeclaration:firmwareWrite#1": 5
     },
     "packages/machine/src/session/jobSnapshot.ts": {
-      "complexity $/FunctionDeclaration:jobView#1": 32
+      "complexity $/FunctionDeclaration:jobView#1": 23
     },
     "packages/machine/src/session/jobState.ts": {
       "max-params $/FunctionDeclaration:jobEvent#1": 5

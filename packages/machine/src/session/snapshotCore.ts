@@ -39,8 +39,8 @@ export interface JobView {
   readonly endedAt: number | null;
   /** Modelled seconds (estimates, SAFETY §4.3): the whole job, still to run, and queued on the controller now. */
   readonly totalSeconds: number;
-  readonly remainingSeconds: number;
-  readonly queuedSeconds: number;
+  readonly remainingSeconds: number | null;
+  readonly queuedSeconds: number | null;
   /** An upper bound of the travel queued on the controller now, mm (W5), or null when it cannot be bounded. */
   readonly queuedBoundMm: number | null;
   readonly stop: { readonly kind: 'toolChange' | 'breakpoint' | 'barrier' | 'end'; readonly line: number } | null;

@@ -159,6 +159,11 @@ describe('the job snapshot', () => {
     }
   });
 
+  it('answers alone give no remaining or queued motion estimate', async () => {
+    const state = withJob(await readyState(), { phase: 'running', startedAt: 10, next: 3, acked: 3, reportedLine: null });
+    expect(snapshotOf(state).job).toMatchObject({ acked: 3, remainingSeconds: null, queuedSeconds: null, queuedBoundMm: null });
+  });
+
   it('caps long texts, bounds queued travel (unbounded when a line cannot be bounded), maps lines to file lines', async () => {
     const s = await readyState();
     const job = s.job as JobState;

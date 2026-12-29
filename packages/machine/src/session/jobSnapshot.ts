@@ -7,21 +7,13 @@ export function jobView(state: SessionState, job: JobState): JobView {
   const reported = job.reportedLine;
   const running = job.startedAt !== null;
   const exec = running && reported != null && Number.isInteger(reported) && reported >= 1 && reported <= Math.max(job.next, 1) && reported <= total ? reported : null;
-  const execIndex = exec === null ? Math.min(job.acked, total) : exec - 1;
   const fileLine = (i: number): number | null => (i >= 0 && i < total ? (job.lines[i] as JobState['lines'][number]).sourceLine : null);
   let inFlight = 0;
   for (const e of state.expected) if (e.purpose === 'job' && !e.late) inFlight++;
-  let bound: number | null = 0;
-  for (let i = execIndex; i < job.next && bound !== null; i++) {
-    const m = job.lines[i]?.motion;
-    if (m === null || m === undefined) continue;
-    bound = m.boundMm === null ? null : bound + m.boundMm;
-  }
-  const secondsAt = (i: number): number => job.secondsFrom[Math.min(Math.max(i, 0), total)] ?? 0;
   const tc = job.toolChange;
   const mpo = state.live.mpo;
   const moved = tc !== null && (['x', 'y', 'z'] as const).some((a) => tc.at[a] !== undefined && (mpo[a] === undefined || Math.abs((mpo[a] as number) - (tc.at[a] as number)) > 0.01));
-  const queuedLines = new Set(job.lines.slice(execIndex, job.next).map((l) => l.sourceLine));
+  const queuedLines = new Set(job.lines.slice(exec === null ? job.acked : exec - 1, job.next).map((l) => l.sourceLine));
   const active = ['running', 'draining', 'ending', 'pausing', 'paused', 'refused', 'outputsOff', 'toolChange', 'breakpoint', 'programStop', 'resuming'].includes(job.phase);
   return {
     id: job.id,
@@ -39,10 +31,7 @@ export function jobView(state: SessionState, job: JobState): JobView {
     ackedThrough: job.acked > 0 ? fileLine(job.acked - 1) : null,
     startedAt: job.startedAt,
     endedAt: job.endedAt,
-    totalSeconds: secondsAt(0),
-    remainingSeconds: running ? secondsAt(execIndex) : secondsAt(0),
-    queuedSeconds: running ? Math.max(0, secondsAt(execIndex) - secondsAt(job.next)) : 0,
-    queuedBoundMm: running ? bound : 0,
+    ...motionEstimates(job, exec, running),
     stop: job.stop === null ? null : { kind: job.stop.kind, line: fileLine(job.stop.index) as number },
     refused: job.refused === null ? null : { line: fileLine(job.refused.index) as number, status: job.refused.status, text: cap(job.refused.text) },
     toolChange: tc === null ? null : { line: fileLine(tc.index) as number, tool: tc.tool, spindle: tc.spindle, speed: tc.speed, mist: tc.mist, flood: tc.flood, restartsSpindle: tc.restartsSpindle, moved },
@@ -61,3 +50,20 @@ export function jobView(state: SessionState, job: JobState): JobView {
   };
 }
 
+function motionEstimates(job: JobState, exec: number | null, running: boolean) {
+  const total = job.lines.length;
+  const execIndex = exec === null ? 0 : exec - 1;
+  let bound: number | null = exec === null ? null : 0;
+  for (let i = execIndex; i < job.next && bound !== null; i++) {
+    const m = job.lines[i]?.motion;
+    if (m === null || m === undefined) continue;
+    bound = m.boundMm === null ? null : bound + m.boundMm;
+  }
+  const secondsAt = (i: number): number => job.secondsFrom[Math.min(Math.max(i, 0), total)] ?? 0;
+  return {
+    totalSeconds: secondsAt(0),
+    remainingSeconds: !running ? secondsAt(0) : exec === null ? null : secondsAt(execIndex),
+    queuedSeconds: !running ? 0 : exec === null ? null : Math.max(0, secondsAt(execIndex) - secondsAt(job.next)),
+    queuedBoundMm: running ? bound : 0,
+  };
+}
