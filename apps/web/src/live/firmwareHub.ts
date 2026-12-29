@@ -9,7 +9,7 @@ import { backupTarget } from '../firmware/backupTarget.ts';
 import { checkedImage, localCopyHint } from '../firmware/imageVerification.ts';
 import { releasePath } from '@synthetos/protocol';
 import { restoreChanges, settingsReadGroups, type PlannedChange, type SettingValue } from '@synthetos/schema';
-import { loadFirmwareCatalog } from './firmwareCatalog.ts';
+import { openFirmwareCatalog } from './firmwareCatalog.ts';
 import { fetchFirmwareImage } from '../cloud/live.ts';
 import { FirmwareUpdater } from '../firmware/updater.ts';
 import { installedKey, memoryRepository, NOT_MILLIMETRES, openRepository, parseBackupImport, settingsRecord, trustRecords, type BackupRepository, type InstalledRecord, type SettingsBackupRecord } from '../firmware/store.ts';
@@ -75,8 +75,7 @@ async function backupRepository(required: boolean): Promise<BackupRepository> {
 
 export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub> {
   const repo = await backupRepository(deps.requirePersistent === true);
-  const environment = approvalEnvironment(location.origin);
-  const releases = await loadFirmwareCatalog(environment);
+  const catalog = await openFirmwareCatalog(approvalEnvironment(location.origin), deps.onChange);
   let message: SnapshotMessage | null = null;
   let settings: FirmwareHubView['settings'] = [];
   let firmware: FirmwareHubView['firmware'] = [];
@@ -141,6 +140,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
 
 
   const actions: FirmwareActions = {
+    retryCatalog: catalog.retry,
     downloadRelease: async (release) => {
       if (download !== null && download.phase === 'fetching') return { ok: false, message: 'A download is already running.' };
       const path = releasePath(release);
@@ -261,7 +261,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     updater,
     actions,
     record,
-    view: () => ({ releases, step: updater.step, settings, firmware, trust, installed, pollingSwitches: updater.pollingSwitches, notice, compare, download }),
+    view: () => ({ releases: catalog.releases, step: updater.step, settings, firmware, trust, installed, pollingSwitches: updater.pollingSwitches, notice, compare, download }),
     onSnapshot(m, readoutDone, readoutSeq) {
       const before = message?.snapshot.identity?.id;
       if (!readoutDone || readSequence !== readoutSeq || before !== m.snapshot.identity?.id) compare = null;

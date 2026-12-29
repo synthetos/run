@@ -10,7 +10,26 @@ export function serveFirmwareCatalog(worker: Worker): void {
 }
 
 /** Keep catalog loading out of the firmware hub's stateful mount function. */
-export async function loadFirmwareCatalog(environment: import('@synthetos/protocol').ReleasesEnvironment | null): Promise<import('../workspace/model.ts').FirmwareHubView['releases']> {
+async function loadFirmwareCatalog(environment: import('@synthetos/protocol').ReleasesEnvironment | null): Promise<import('../workspace/model.ts').FirmwareHubView['releases']> {
   const verdict = await fetchFirmwareCatalog().then(file => verifyFirmwareReleases(file, { environment, now: new Date() })).catch(() => null);
   return verdict !== null && verdict.ok ? { ok: true, list: verdict.releases } : { ok: false, reason: verdict === null ? 'it could not be read' : verdict.rejection };
+}
+
+/** A failed list can be retried on entry without remounting the updater. */
+export async function openFirmwareCatalog(environment: Parameters<typeof loadFirmwareCatalog>[0], changed: () => void) {
+  let releases = await loadFirmwareCatalog(environment);
+  let loading = false;
+  return {
+    get releases() { return releases; },
+    async retry() {
+      if (releases.ok || loading) return;
+      loading = true;
+      try {
+        releases = await loadFirmwareCatalog(environment);
+      } finally {
+        loading = false;
+      }
+      changed();
+    },
+  };
 }
