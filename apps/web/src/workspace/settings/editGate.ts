@@ -8,7 +8,7 @@
  */
 import { connectHint } from '../../live/account.ts';
 import { settingsDefsFor } from '@synthetos/schema';
-import { UPDATE_FIXES } from '../../firmware/updateNeeded.ts';
+import { newerBuild, UPDATE_FIXES } from '../../firmware/updateNeeded.ts';
 import { fbText, newestRelease, numberOf } from '../../firmware/updateOffer.ts';
 import { draftStore } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
@@ -84,7 +84,7 @@ export function readOnlyNotice(view: LiveView | null): { readonly text: string; 
   if (m.settingsWrites !== true) return { text: 'Changing settings is not turned on here.', update: false };
   if (m.snapshot.classification === null || !readOnlyBoard(m, view.readout.dialectId)) return null;
   const head = `Run can't change settings on ${firmwareText(m)}. You can see every setting and back them up.`;
-  if (!updateHelps(m)) return { text: head, update: false };
+  if (newerBuild(m.snapshot) || !updateHelps(m)) return { text: head, update: false };
   const target = updateTarget(view, m);
   return { text: `${head} ${target === null ? 'Update the firmware to change them here.' : `Update to ${target} to change them here.`}`, update: true };
 }

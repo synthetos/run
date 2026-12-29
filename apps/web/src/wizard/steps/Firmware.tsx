@@ -7,6 +7,7 @@
  * here flashes or decides.
  */
 import { signal } from '@preact/signals';
+import { NEWER_BUILD } from '../../firmware/updateNeeded.ts';
 import { h, type ComponentChild } from 'preact';
 import { fbText, offerText } from '../../firmware/updateOffer.ts';
 import type { WorkspaceModel } from '../../workspace/model.ts';
@@ -82,6 +83,7 @@ function statusLine(s: Exclude<FirmwareState, Behind | { kind: 'disconnected' | 
   switch (s.kind) {
     case 'checking': return line(CHECKING_TEXT, 'checking');
     case 'list-failed': return line(LIST_FAILED_TEXT, 'list-failed');
+    case 'newer': return line(NEWER_BUILD, 'newer');
     case 'unlisted': return line(`No firmware is listed for this hardware (${typeof s.hv === 'number' ? `v${s.hv}` : s.hv}).`, 'unlisted');
     default: return line(`Firmware ${fbText(s.fb)} is current.`, 'current');
   }
