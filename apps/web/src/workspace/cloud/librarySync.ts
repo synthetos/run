@@ -6,7 +6,7 @@ import { type RecordsClient } from '../../cloud/recordsClient.ts';
 import { storedBinding, type StorageLike } from '../storage.ts';
 import { readCache, saveCache, saveUnderLock, watchCache } from './cloudCache.ts';
 import { LIBRARY_NAMES } from './libraryRecords.ts';
-import { type SyncStatus } from './syncQueue.ts';
+import { UNSAVED_RECORD, type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
 export interface SyncView { toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
@@ -62,7 +62,8 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   };
   const status = (value: SyncStatus) => {
     update({ status: value, browserOnly: browserOnly(), remaining: value === 'quota' ? pendingNames() : [] });
-    if (value === 'saved' && librarySyncView.peek().notice === PAUSE_NOTICE) update({ notice: null });
+    const current = librarySyncView.peek().notice;
+    if (value === 'saved' && (current === PAUSE_NOTICE || current?.startsWith(UNSAVED_RECORD))) update({ notice: null });
     if (value === 'quota') notice('Your account storage is full. These changes stayed in this browser. Free up space and try again.');
   };
   let previousNumbers = '';

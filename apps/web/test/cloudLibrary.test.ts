@@ -318,3 +318,18 @@ it('the setup record is an account kind the page reads and refuses like the othe
   expect(refusal('setup', { ...EMPTY_SETUP_RECORD, step: 0 })).toMatch(/^Not saved to your account: setup: \/step /);
   expect(browserCopy(EMPTY_SETUP_RECORD, 'copy.setup')).toEqual({ ...EMPTY_SETUP_RECORD, id: 'copy.setup' });
 });
+
+it('keeps a rejected record but saves the other tool and accepts a correction', async () => {
+  const api = client(); const cache = emptyCache(); const h = hooks();
+  const other = { ...tool, id: 'other', name: 'Other' };
+  enqueue(cache, 'tool', tool.id, tool);
+  enqueue(cache, 'tool', other.id, other);
+  vi.mocked(api.put).mockRejectedValueOnce(new RecordsError(400));
+  expect(await drainQueue(cache, api, () => true, signal(), h)).toBe('retry');
+  expect(cache.pending.map(p => p.id)).toEqual([tool.id]);
+  expect(cache.records.map(r => r.id)).toEqual([other.id]);
+  expect(h.notice).toHaveBeenCalledWith(expect.stringContaining(tool.name));
+  enqueue(cache, 'tool', tool.id, { ...tool, name: 'Corrected' });
+  expect(await drainQueue(cache, api, () => true, signal(), h)).toBe('saved');
+  expect(cache.pending).toHaveLength(0);
+});
