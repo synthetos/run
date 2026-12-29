@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connect } from '../src/cloud/pendant/socket.ts';
+import { connect, type Link, type Listener, type Reason } from '../src/cloud/pendant/socket.ts';
 import { credentials } from '../src/cloud/pendant/keys.ts';
 import { Handshake } from '../src/cloud/pendant/handshake.ts';
 import type { Side, Watch } from '../src/cloud/pendant/messages.ts';
@@ -8,15 +8,15 @@ import { Wire, wires, log, signal } from './pendantWire.ts';
 
 async function endpoint(side: Side, seed = 1) {
   const events: string[] = [];
-  const reasons: string[] = [];
+  const reasons: Reason[] = [];
   const messages: Watch[] = [];
   const ready = signal();
   const closed = signal();
   const received = signal();
   const status = signal();
   const burst = signal();
-  const link = await connect(side, new Uint8Array(32).fill(seed), {
-    state(state, reason?: string) {
+  const listener: Listener = {
+    state(state, reason?: Reason) {
       if (reason) reasons.push(reason);
       events.push(state);
       if (state === 'ready') ready.resolve();
@@ -28,7 +28,8 @@ async function endpoint(side: Side, seed = 1) {
       if (value.kind === 'status') status.resolve();
       received.resolve();
     },
-  });
+  };
+  const link: Link = await connect(side, new Uint8Array(32).fill(seed), listener);
   const wire = wires.at(-1);
   if (!wire) throw new Error();
   return { link, wire, events, messages, reasons, ready: ready.promise, closed: closed.promise,

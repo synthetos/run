@@ -9,7 +9,7 @@ const TICK_MS = 500;
 // Four 1 s background timer periods. See docs/pendant/wire-v1.md.
 const SILENCE_MS = 4000;
 
-type Reason = 'local' | 'link-lost' | 'peer-closed' | 'room-gone' | 'check-failed' | ProtocolFault['reason'];
+export type Reason = 'local' | 'link-lost' | 'peer-closed' | 'room-gone' | 'check-failed' | ProtocolFault['reason'];
 
 function relayReason(code: number): Reason {
   if (code === 4001 || code === 4003) return 'room-gone';
@@ -18,7 +18,7 @@ function relayReason(code: number): Reason {
   return 'link-lost';
 }
 
-interface Listener {
+export interface Listener {
   state(...event: ['open' | 'joined' | 'refused' | 'ready'] | ['closed', Reason]): void;
   watch(message: Watch): void;
 }
@@ -34,6 +34,8 @@ export async function connect(side: Side, secret: Uint8Array<ArrayBuffer>, liste
   const socket = new WebSocket(url.href, [PROTOCOL, tokens[side]]);
   return new Link(socket, side, listener, new Handshake(side, tokens.key));
 }
+
+export type { Link };
 
 class Link {
   readonly #socket: WebSocket;
