@@ -1,3 +1,4 @@
+import { expireHold } from './stops.ts';
 import { type Decision } from '@synthetos/safety';
 import { queueModeReads } from '../modes.ts';
 import {
@@ -47,6 +48,7 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
 function renewJog(t: MotionTx, s: SessionState, at: number, request: Extract<SessionIntent, { renew: true }>): Decision {
   const jog = s.motion?.jog;
   if (jog === null || jog === undefined || jog.remainingMm !== null || s.motion?.phase !== 'feed' || jog.owner !== request.owner || jog.holdId !== request.holdId) return deny('No hold jog is running.', 'Nothing to do.');
+  if (expireHold(t, at)) return deny('No hold jog is running.', 'Nothing to do.');
   setMotion(t, { jog: { ...jog, renewedAt: at } });
   return ALLOWED;
 }
@@ -56,7 +58,8 @@ function invalidJogFeed(feed: number): boolean { return typeof feed !== 'number'
 function invalidJogDistance(distanceMm: number | null): boolean { return distanceMm !== null && (typeof distanceMm !== 'number' || !Number.isFinite(distanceMm) || distanceMm < 0.001 || distanceMm > MOTION_LIMITS.maxStepMm); }
 
 /** Sends the next jog piece when fewer than the lookahead are believed queued and nothing is being written. */
-export function feedMore(t: MotionTx): void {
+export function feedMore(t: MotionTx, at: number): void {
+  if (expireHold(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
   if (ctx.queued < MOTION_LIMITS.lookahead && motionLinesSettled(t.s)) {
     if (ctx.op === 'typed') sendTypedPiece(t);

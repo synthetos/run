@@ -7,7 +7,7 @@ import { feeding, feedMore, sendTypedPiece } from './jog.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { atRestPolled, motionLinesSettled, planner } from './model.ts';
 
-export function pollFeed(t: MotionTx, { ctx, s, p }: PollContext): void {
+export function pollFeed(t: MotionTx, at: number, { ctx, s, p }: PollContext): void {
   // OD-31: a typed move resumed after a Pause feeds again; the base leaves HELD at the first poll after `~`, as in drain.
   if (s.base === 'HELD') t.set({ base: 'JOGGING' });
   // Every piece written before this poll's `qr` is counted in it (lines are answered in order).
@@ -16,7 +16,7 @@ export function pollFeed(t: MotionTx, { ctx, s, p }: PollContext): void {
   const unwritten = s.queue.filter((q) => q.purpose === 'motion').length;
   setMotion(t, { queued: planner(s) - p.qr + unwritten });
   if (feeding(ctx)) {
-    feedMore(t);
+    feedMore(t, at);
   } else {
     setMotion(t, { phase: 'drain', confirmed: 0 });
   }
