@@ -14,7 +14,8 @@ import '../marker.ts';
 export type BehaviourStatus = 'verified-source' | 'verified-bench' | 'UNVERIFIED';
 
 /** Pinned sources (vendor/firmware-pins.json): EN = edge-next a7489b79, TG = master d0418390 (440.21), EN3 = step-3 c7f9b7e2. EN45004 is the separate research commit below. */
-export type CitationSource = 'EN' | 'TG' | 'EN-HIL' | 'EN3' | 'EN45004' | 'EN45005' | 'EN45006';
+export type CitationSource = 'EN' | 'TG' | 'EN-HIL' | 'EN3' | 'EN45004' | 'EN45005' | 'EN45006' | 'EN45007';
+export const EN45007_COMMIT = 'a9a71affb301c61c59e361f1cb595eacda201acb';
 
 /** Research source only; does not alter vendor pins or approve a build. */
 export const EN45006_COMMIT = '0d8589e55080be6897364bbe0adea40421bd0981';

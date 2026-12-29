@@ -76,6 +76,7 @@ export { SpindleSection } from './run/spindle.tsx';
 function previewProps({ ui, spawn, spawnCarve, marker, tool, reportedLine, job, starve, sendJob, scene, snap, onView, model, stops }: { readonly ui: JobUi; readonly spawn: (() => WorkerLike) | null; readonly spawnCarve: (() => CarveWorkerLike) | null; readonly marker: ReadonlySignal<LiveMarkerView | null> | undefined; readonly tool: Vec3 | null; readonly reportedLine: number | null; readonly job: JobView | null; readonly starve: boolean; readonly sendJob: ((command: JobCommand) => Promise<string | null>) | undefined; readonly scene: JobScene | null; readonly snap: SessionSnapshot | null; readonly onView: (view: string) => void; readonly model: WorkspaceModel | null; readonly stops: StopHooks }): PreviewPanelProps {
   return {
     analysisDialect: analysisDialect(ui.connected, ui.snapshot?.classification?.dialectId).dialect,
+    ...(ui.connected && typeof ui.snapshot?.identity?.fb === 'number' ? { firmwareBuild: ui.snapshot.identity.fb } : {}),
     analysisLocked: ui.active,
     spawn,
     spawnCarve,

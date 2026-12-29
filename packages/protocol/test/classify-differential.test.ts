@@ -30,7 +30,7 @@ const footer = fc.constantFrom<Footer>(
 );
 const variation: fc.Arbitrary<Partial<ProbeResult>> = fc.oneof(
   fc.record({ fb: fc.constantFrom(99, 100, 101.06, 102.99, 103, 399.99, 400, 440.21, 448.99, 449, 449.99,
-    450, 450.03, 450.04, 450.05, 450.06) }),
+    450, 450.03, 450.04, 450.05, 450.06, 450.07, 450.08) }),
   fc.record({ hp: fc.constantFrom(1, 2, 'ArduinoDue'), fv: fc.constantFrom(0.97, 0.98, 0.99) }),
   fc.record({ banner: fc.constantFrom('r-footer', 'bare-sr', 'none'), footerRev: fc.constantFrom(1, 2, 3) }),
   fc.record({ spph: fc.constantFrom('stubbed', 'unrecognized', 'value', 'other') }),

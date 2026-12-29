@@ -30,7 +30,7 @@ signed. This does not defend against compromised same-origin page code. Never
 present digest comparison as an independent author signature.
 
 Supported versions are reviewed code in `packages/protocol/src/supportedFirmware.ts`,
-currently 450.01 through 450.06. Listing a newer GitHub release does not approve
+currently 450.01 through 450.07. Listing a newer GitHub release does not approve
 machine control; the page warns that an unknown version will connect read-only.
 The role and release-phase gates still apply. This task adds no override controls.
 450.06 override fields remain read-only in Board settings. The Run panel has a separate, bounded RAM-only feed/spindle control path during this tab’s running or held job (SAFETY live override amendment).

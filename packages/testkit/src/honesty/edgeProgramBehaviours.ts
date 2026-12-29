@@ -111,6 +111,16 @@ export const EDGE_PROGRAM: readonly Behaviour[] = Object.freeze([
   },
   ...OVERRIDE_BEHAVIOURS,
   {
+    id: 'EN-NAMED-RETURN', model: EN, status: 'verified-source',
+    summary: '450.07 G28 and G30 return only named axes on the stored leg, or all axes without words.',
+    cites: [{ src: 'EN45007', file: 'canonical_machine.c', lines: [344, 365], quote: '_straight_traverse(stored, named ? flags : FLAGS_ALL, true)' }],
+  },
+  {
+    id: 'EN-NUL-LINE', model: EN, status: 'verified-source',
+    summary: '450.07 refuses nonblank lines containing a NUL or its RX marker once, without executing a prefix.',
+    cites: [{ src: 'EN45007', file: 'controller.c', lines: [274, 290], quote: '(*c != RX_NUL_MARK) && (*c != SPC) && (*c != TAB)' }],
+  },
+  {
     id: 'EN-DWELL-IDLE', model: EN,
     summary: '450.02/450.04 pre-N99: a standalone G4 keeps the stored stat and frees its planner slot before its timer ends. Persisted SETs return 117 without changing RAM or EEPROM while work is pending. N99 is not inferred within build 450.04; 450.05 has its own profile.',
     status: 'verified-source',
