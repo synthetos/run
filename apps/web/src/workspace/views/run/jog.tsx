@@ -1,3 +1,4 @@
+import { positionReason } from '../../manualPosition.ts';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
@@ -21,6 +22,10 @@ const PAD: readonly { readonly label: string; readonly text: string; readonly ax
 ];
 
 const realTimers: JogTimers = { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>) };
+
+function padLive(controller: JogController, ui: MotionUi, available: boolean, valid: boolean): boolean {
+  return controller.holding || (available && (ui.busy || (ui.enabled && valid)));
+}
 
 function editing(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, select, [contenteditable]') !== null;
@@ -70,9 +75,12 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const steps = units === 'mm' ? STEPS_MM : STEPS_IN;
   const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed: feed.value });
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
-  const live = controller.holding || (available && (ui.busy || (ui.enabled && feed.valid)));
+  const stale = positionReason(view);
+  const stepBlocked = stepIndex !== null && stale !== null;
+  const reason = () => blocked ?? (stepBlocked && enabled ? stale : note);
+  const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
-    if (!enabled || !feed.valid) return;
+    if (!enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null, performance.now()))) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setNote(null);
     controller.press(axes, settings());
@@ -95,20 +103,18 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     const axes = jogKey(e.key);
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
-    if (e.repeat || !enabled || !feed.valid) return;
+    if (e.repeat || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null, performance.now()))) return;
     setNote(null);
     controller.press(axes, settings());
   };
-  const onKeyUp = (e: KeyboardEvent): void => {
-    if (jogKey(e.key) !== null) controller.release();
-  };
+  const onKeyUp = (e: KeyboardEvent): void => { if (jogKey(e.key) !== null) controller.release(); };
   return h(
     'section',
     { class: 'insp sec-jog', 'aria-labelledby': 'jog-title' },
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
-    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
+    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero: stale ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
     feed.error,
-    motionNote(blocked ?? note),
+    motionNote(reason()),
   );
 }
 

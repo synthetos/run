@@ -4,6 +4,7 @@
  * what it will allow.
  */
 import type { ProbeBlock, ProbeSnapshot } from '../../machine-worker/probeShared.ts';
+import { positionReason } from '../manualPosition.ts';
 import type { LiveView } from '../model.ts';
 
 /** How far `Lift Z` raises the tool after a probe, mm (the ordinary jog, on the owner's press only). */
@@ -50,5 +51,6 @@ export function probeView(view: LiveView | null): ProbeView {
   const probe = probeSnapshotOf(s);
   // Until the session publishes its probe view, or without the motion release, nothing can probe.
   if (probe === null || message.motion !== true) return Object.freeze({ block: 'motionOff', probe, boardId });
+  if (probe.block === null && positionReason(view)) return { block: 'stale', probe, boardId };
   return Object.freeze(probe.block === null ? { block: null, probe, boardId } : { block: probe.block, probe, boardId });
 }

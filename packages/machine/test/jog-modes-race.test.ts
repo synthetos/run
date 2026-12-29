@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 /**
  * The modes a motion puts back come from a polled read, never from the last pushed report (SAFETY §4.2, §4.5b, H50).
  *
@@ -78,6 +79,7 @@ describe('the modes a jog puts back', () => {
     await untilIdle(h);
     expect(h.session.snapshot.live.dist).toBe(1);
     const from = writes(h).length;
+    await refreshPosition(h);
     expect(h.session.request(STEP_X).allowed).toBe(true);
     await untilIdle(h);
     await h.run(500);

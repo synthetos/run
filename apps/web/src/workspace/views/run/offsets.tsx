@@ -1,3 +1,4 @@
+import { positionReason } from '../../manualPosition.ts';
 import { useLayoutEffect } from 'preact/hooks';
 import { zeroMove } from './zeroMove.ts';
 import type { SettingValue } from '@synthetos/schema';
@@ -49,7 +50,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     coordinateSystems({ off, tc, enabled, choose }),
     // Plain headings (owner, 2026-11-09): the heading word itself opens its help, no round "?".
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'work-zero-help', label: 'Work zero: what Zero and Go do', trigger: 'Work zero', below: true }, `Zero sets the ${system} offset so the axis reads 0 here (G10 L20, saved on the controller). Go moves there, Z rising to Safe Z first.`)),
-    offsetsTable({ system, settings, work, off, button, choose, safe, snap, tc }),
+    offsetsTable({ view, system, settings, work, off, button, choose, safe, snap, tc }),
     h(
       'label',
       { class: 'jog-feed' },
@@ -128,7 +129,7 @@ function temporaryOffsets({ settings, button, choose, tc, off }: { readonly sett
   );
 }
 
-function offsetsTable({ system, settings, work, off, button, choose, safe, snap, tc }: { readonly system: string; readonly settings: Readonly<Record<string, SettingValue>>; readonly work: (a: MotionAxis) => number | null; readonly off: OffsetsView; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly safe: number; readonly snap: SessionSnapshot | null; readonly tc: boolean }): ComponentChild {
+function offsetsTable({ view, system, settings, work, off, button, choose, safe, snap, tc }: { readonly view: LiveView | null; readonly system: string; readonly settings: Readonly<Record<string, SettingValue>>; readonly work: (a: MotionAxis) => number | null; readonly off: OffsetsView; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly safe: number; readonly snap: SessionSnapshot | null; readonly tc: boolean }): ComponentChild {
   return h(
     'table',
     { class: 'zero-table' },
@@ -142,7 +143,7 @@ function offsetsTable({ system, settings, work, off, button, choose, safe, snap,
         h('th', { scope: 'row' }, a.toUpperCase()),
         h('td', { class: 'num' }, coord(work(a))),
         h('td', { class: 'num', 'data-zero-offset': a }, coord(off.saved?.[a])),
-        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : null }))
+        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : positionReason(view) }))
       )
       )
     )

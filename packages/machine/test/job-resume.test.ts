@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 import { describe, expect, it } from 'vitest';
 import {
   onJobMotionAnswer,
@@ -22,6 +23,7 @@ describe('T-S112: manual tool change (H74)', () => {
     // The spindle was on and the file does not restart it: C35 first.
     expect(h.session.request({ intent: 'resume' })).toMatchObject({ allowed: false, reason: expect.stringContaining('Run starts it (M3 S12000)') });
     // Jog to a change position (Z up), then resume: back at a safe height, spindle on, M6, on.
+    await refreshPosition(h);
     expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.motion === null && h.session.snapshot.base === 'PROGRAM_PAUSED');
     expect(h.session.snapshot.job?.toolChange?.moved).toBe(true);
@@ -43,6 +45,7 @@ describe('T-S112: manual tool change (H74)', () => {
     await start(h, ['G21 G91', 'G1 X2 F600', 'T1 M6', 'G1 X2', 'M30'].join('\n'));
     await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange');
     const at = writes(h).length;
+    await refreshPosition(h);
     h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 });
     await runUntil(h, () => h.session.snapshot.motion === null && h.session.snapshot.base === 'PROGRAM_PAUSED');
     expect(writes(h).slice(at)).toContain('G91');

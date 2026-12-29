@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 import { expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { confirmFor, writes } from './jobHarness.ts';
@@ -94,10 +95,11 @@ for (const stage of ['prep', 'check']) {
 }
 
 it.each([['ready', 'G1 X1 F100'], ['blocked', 'G38.2 Z-1 F10']])('allows a fresh jog once %s', async (phase, text) => {
-  const { s, check, finish } = await load(false, text);
+  const { h, s, check, finish } = await load(false, text);
   await check();
   await finish();
   expect(s.state.job?.phase).toBe(phase);
+  await refreshPosition(h);
   expect(s.request(jog)).toEqual({ allowed: true });
 });
 
@@ -116,5 +118,6 @@ it.each(['feedhold', 'stopJob', 'disconnect'] as const)('releases the check guar
   }
   await finish();
   expect(s.state.job?.phase).not.toBe('loading');
+  await refreshPosition(h);
   expect(s.request(jog)).toEqual({ allowed: true });
 });

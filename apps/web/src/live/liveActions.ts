@@ -82,6 +82,7 @@ export function liveActions(ctx: LiveContext): LiveActions {
     motion: (command: MotionCommand) => sendCommand(worker, { kind: 'motion', command }),
     job: (command: JobCommand) => sendCommand(worker, { kind: 'job', command }),
     ...firmware,
+    position: { refresh: () => { void ctx.read(['mpo']).catch(() => undefined); } },
     consoleRead: (token: string) =>
       ctx.consoleReader.read(token, {
         snapshot: () => state.message?.snapshot ?? null,

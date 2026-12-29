@@ -102,7 +102,8 @@ export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps
   return;
 }
 
-export function onAnswerRequest(t: Tx, message: AnswerMessage, _deps: ReducerDeps): void {
+export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
+  if (message.r.footer.status === 0 && message.e.token === 'mpo') deps.mergeStateValue(t, 'mpo', message.value);
   const { e, r, at, value } = message;
 
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });

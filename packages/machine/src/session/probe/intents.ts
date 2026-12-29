@@ -3,6 +3,7 @@
  * the probe refuses of other intents while it owns the machine or while the plate is out.
  */
 import type { Decision } from '@synthetos/safety';
+import { freshPosition } from '../manualPosition.ts';
 import { requestPoll } from '../motion.ts';
 import type { SessionIntent, SessionState } from '../types.ts';
 import { finish, setProbe, tick, queueRead, type ProbeTx } from './common.ts';
@@ -65,7 +66,7 @@ export function onProbeIntent(t: ProbeTx, request: Extract<SessionIntent, { inte
   switch (request.step) {
     case 'touch': {
       if (probeRunning(p.step)) return deny('The probe is running.', 'Use Stop job to end it.');
-      const block = probeBlock(t.s, t.config);
+      const block = touchBlock(t, at);
       if (block !== null) return blocked(block);
       const plan = makePlan(request.thicknessMm, request.depthMm, request.feed, p.settings.zjh);
       if (typeof plan === 'string') return deny(plan, 'Change it and try again.');
@@ -111,6 +112,7 @@ function start(t: ProbeTx, confirm: unknown, at: number): Decision {
   const block = probeBlock(s, t.config);
   if (block !== null) return blocked(block);
   if (p.reading !== 'clear' || p.readingAt === null || at - p.readingAt > READING_FRESH_MS) return deny('The probe input does not read Not touching right now.', 'Raise the tool off the plate, then start.');
+  if (!freshPosition(s, at)) return blocked('stale');
   // The board's settings may have been read again since the plan: the stop distance must be the one C39 showed.
   const plan = makePlan(p.plan.thicknessMm, p.plan.depthMm, p.plan.feed, p.settings.zjh);
   if (typeof plan === 'string' || plan.stopMm !== p.plan.stopMm) return deny("The board's probe settings changed.", 'Run the touch test again.');
@@ -167,3 +169,7 @@ export function probeRefusal(s: SessionState, request: SessionIntent): Decision 
   return undefined;
 }
 
+
+function touchBlock(t: ProbeTx, at: number) {
+  return probeBlock(t.s, t.config) ?? (freshPosition(t.s, at) ? null : 'stale');
+}

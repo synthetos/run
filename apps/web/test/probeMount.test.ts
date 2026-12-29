@@ -28,7 +28,7 @@ function snapshot(probeZ: ProbeSnapshot | null, extra: Record<string, unknown> =
     identity: { fb: 450.02, fv: 0.97, hp: 1, hv: 8, id: 'SIM-PROBE-1' },
     classification: { dialectId: 'tinyg-en', mode: 'full', reason: 'en-approved', detail: '', upgradeOffer: false },
     footerRev: 3,
-    live: { machineClass: 'idle', stat: 1, hold: 0, vel: 0, home: 0, pos: {}, mpo: {} },
+    live: { xyzAt: 0, mpoAt: 0, machineClass: 'idle', stat: 1, hold: 0, vel: 0, home: 0, pos: {}, mpo: {} },
     values: {},
     fault: null,
     notices: { adviseEstop: false },
@@ -38,7 +38,7 @@ function snapshot(probeZ: ProbeSnapshot | null, extra: Record<string, unknown> =
 }
 
 function liveView(s: Snapshot): LiveView {
-  return { ...INITIAL_LIVE_VIEW, message: { v: 3, kind: 'snapshot', snapshot: s, dro: { axes: [], units: 'mm', wcs: { code: 'G54', offsets: null, total: null } }, motion: true } as unknown as LiveView['message'] };
+  return { ...INITIAL_LIVE_VIEW, receivedAt: performance.now(), message: { lag: { redMs: 3000 }, v: 3, kind: 'snapshot', snapshot: s, dro: { machineSource: { ageMs: 0 }, axes: [], units: 'mm', wcs: { code: 'G54', offsets: null, total: null } }, motion: true } as unknown as LiveView['message'] };
 }
 
 /** A recording pair of state hooks: values kept across renders by call order, as Preact does. */

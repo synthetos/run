@@ -14,6 +14,7 @@ import { uiLevel } from '../jobWorkflow.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { motionUi } from '../motion.ts';
 import { ProbeBlocked } from './ProbeBlocked.tsx';
+import { positionReason } from '../manualPosition.ts';
 import { BLOCK_COPY } from './probeCopy.ts';
 import { initialForm, type ProbeForm } from './probeForm.ts';
 import { lastThickness, rememberThickness } from './probeMemory.ts';
@@ -51,6 +52,10 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
   const current = form ?? initialForm(remembered);
 
   const run = (command: MotionCommand): void => {
+    if (command.op === 'probeTouch' || command.op === 'probeStart' || command.op === 'jog') {
+      const reason = positionReason(model?.live.peek() ?? null, performance.now());
+      if (reason) return setNote(reason);
+    }
     setNote(null);
     if (send === undefined) setNote('Connect a machine to use these controls.');
     else void send(command).then(setNote);
@@ -103,7 +108,7 @@ function probeRow(pv: ProbeView, done: string | null, begin: () => void, plateOf
   return h(
     'div',
     { class: 'probe-row' },
-    h('button', { type: 'button', class: `small probe-open${reason === null ? '' : ' muted'}`, 'data-action': 'probe-open', title: reason ?? 'Set Z zero from a touch plate', onClick: begin }, Icon('probe', 16), h('span', null, 'Probe Z')),
+    h('button', { type: 'button', class: `small probe-open${reason === null ? '' : ' muted'}`, 'data-action': 'probe-open', title: reason ?? 'Set Z zero from a touch plate', disabled: pv.block === 'stale', onClick: begin }, Icon('probe', 16), h('span', null, 'Probe Z')),
     probe?.plateOut === true
       ? h('span', { class: 'probe-plate-out', role: 'status' }, h('span', null, 'Touch plate still out'), h('button', { type: 'button', class: 'small', 'data-action': 'probe-plate-off', onClick: plateOff }, 'The plate is off'))
       : done === null

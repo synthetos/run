@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 /**
  * The independent review of 2026-11-03 (findings R1-R8, reviewed at 4f75f95): the reviewer's ten probes, inverted
  * so that each asserts the fixed behaviour, plus the edges of the fixes. Every case was reproduced against run's
@@ -41,12 +42,9 @@ function tx(s: SessionState): { t: JobLayerTx & MotionTx; fx: SessionEffect[] } 
   const t: JobLayerTx & MotionTx = {
     s,
     config: CONFIG,
-    set(patch) {
-      t.s = { ...t.s, ...patch };
-    },
+    set(patch) { t.s = { ...t.s, ...patch }; },
     emit: e => fx.push(e),
-    arm() {},
-    cancel() {},
+    arm() {}, cancel() {},
   };
   return { t, fx };
 }
@@ -197,6 +195,7 @@ describe('R1 (session): go to zero and the tool-change return establish G90 G21 
     await runUntil(h, () => h.session.snapshot.motion === null, 15_000);
     // No wait for the pushed report of the modes the jog put back: go to zero reads them itself (modes.ts).
     const from = writes(h).length;
+    await refreshPosition(h);
     expect(h.session.request({ intent: 'goToZero', axes: ['x', 'y'], safeZ: -5 })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.motion === null, 15_000);
     expect(motionWrites(h, from)).toEqual(['G90 G21', 'G53 G0 Z-5', 'G90 G0 X0 Y0', 'G90 G20']);
@@ -208,6 +207,7 @@ describe('R1 (session): go to zero and the tool-change return establish G90 G21 
     const h = await jobHarness({ rxm: 1 });
     await start(h, ['G21 G91', 'G1 X2 F600', 'T1 M6', 'G1 X2', 'M30'].join('\n'));
     await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 20_000);
+    await refreshPosition(h);
     expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.motion === null && h.session.snapshot.base === 'PROGRAM_PAUSED', 15_000);
     expect(h.session.snapshot.job?.toolChange?.moved).toBe(true);

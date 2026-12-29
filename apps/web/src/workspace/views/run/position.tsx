@@ -1,3 +1,4 @@
+import { positionReason } from '../../manualPosition.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -34,8 +35,25 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   };
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts).
   const snap = m?.snapshot ?? null;
-  const act = (icon: IconName, label: string, onClick: () => void, blocked: string | null = null): ComponentChild =>
-    h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
+  const stale = positionReason(view);
+  // Heartbeats omit coordinates. Ask once when an idle manual view lacks a fresh sample.
+  const refresh = stale && enabled && snap && (snap.base.startsWith('IDLE_') || atToolChange(snap)) && !snap.overlays.length;
+  hk.effect(() => {
+    if (!refresh || !model) return;
+    const read = () => {
+      const latest = model.live.peek();
+      if (document.visibilityState === 'visible' && latest.message?.snapshot.epoch === snap.epoch && positionReason(latest)) {
+        model.actions.peek()?.position?.refresh();
+      }
+    };
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [refresh, model, snap?.epoch]);
+  const act = (icon: IconName, label: string, onClick: () => void, restriction: string | null = null): ComponentChild => {
+    const blocked = restriction ?? (icon === 'goZero' ? stale : null);
+    return h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
+  };
   const move = zeroMove(model, hk, ui.homed, run);
   const choose = (v: PositionAction): void => {
     if (v.kind === 'set') run({ op: 'setZero', axes: v.axes });

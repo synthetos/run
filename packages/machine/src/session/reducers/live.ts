@@ -17,6 +17,10 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   for (const [key, v] of Object.entries(fields)) {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
+  // A filtered update for one axis cannot renew the other two for motion.
+  if (['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k])) && live.lastRxAt !== undefined) {
+    live = { ...live, xyzAt: live.lastRxAt };
+  }
   t.set({ live });
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;

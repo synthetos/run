@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 import { reduce } from '../src/index.ts';
 import { tx, withJob } from './jobLayerHarness.ts';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -80,6 +81,7 @@ it.each(['load', 'modes', 'start', 'resume'] as const)('settles a throwing %s ge
   const failurePhase = { load: 'blocked', modes: 'failed', start: 'failed', resume: 'toolChange' };
   expect(s.state.job?.phase).toBe(failurePhase[purpose]);
   if (purpose === 'resume') expect(await reply).toMatchObject({ allowed: false, reason: expect.stringContaining('could not be checked') });
+  await refreshPosition(h);
   expect(s.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
 });
 
@@ -131,6 +133,7 @@ it.each(['start', 'resume'] as const)('a lost link during %s cannot publish or s
 
 it('a jog during replay cancels the old return even after the jog ends', async () => {
   const { h, s, tasks, reply, from } = await parked('resume');
+  await refreshPosition(h);
   expect(s.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
   expect(await reply).toMatchObject({ allowed: false, reason: 'The check was interrupted.' });
   await h.run(3000);

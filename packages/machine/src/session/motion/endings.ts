@@ -64,6 +64,11 @@ export function complete(t: MotionTx, at: number): void {
     readBack(t, ['hom', 'mpo', 'pos', 'home']);
     if (ctx.reason === 'homeAbort') changeNotice(t, 'failed', 'Homing stopped by Pause. The machine is not homed: home again before relying on positions.', at);
   }
+  // A short move can finish before the old observation ages out. Wait for a post-move sample.
+  if (ctx.op === 'jog' || ctx.op === 'goToZero' || ctx.op === 'typed') {
+    const { xyzAt: _beforeMove, ...live } = t.s.live;
+    t.set({ live });
+  }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
   if (ctx.reason === 'stopJob') {
     message(t, 'stopped', STOP_TEXT.stopped, at);

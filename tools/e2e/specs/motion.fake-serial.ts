@@ -387,3 +387,22 @@ test('Pause holds this session\'s jog and Resume continues it; Stop job clears t
   expect((await board(worker)).spindle).toBe('off');
   await expect(page.locator('body')).not.toContainText(/requested/i);
 });
+
+test('clearance after a short jog uses a new observation even without pushed reports', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'jog');
+  await worker.evaluate(() => {
+    type Port = { endpoint: { device: { setReportSuppression(on: boolean): void } } };
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__;
+    registry.ports.at(-1)?.endpoint.device.setReportSuppression(true);
+  });
+  await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^10$/ }).click();
+  await page.getByRole('button', { name: 'Z up', exact: true }).click();
+  await expect.poll(async () => (await board(worker)).position[2]).toBeCloseTo(10);
+  await idle(worker);
+  const from = (await writes(worker)).length;
+  await page.locator('.sec-position').getByRole('button', { name: 'Go to X zero', exact: true }).click();
+  await expect(page.locator('[data-safety=C25]')).toContainText('Z stays at machine 10 mm');
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['G90 G21\n', 'G53 G0 Z10\n', 'G90 G0 X0\n', 'G90\n']);
+});

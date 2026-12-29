@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 /**
  * Phase 2 bench motion against the test-kit edge-next model (owner 2026-11-02; SAFETY §4.4, §4.5b,
  * H50–H56): T-S89 (jog state machine), T-S90 (stop sequence, Pause and Resume), T-S91 (go to zero),
@@ -251,10 +252,12 @@ describe('T-S91: go to zero, set zero', () => {
     await h.run(3000);
     req(h, { intent: 'setWorkZero', axes: ['x', 'y', 'z'] });
     await h.run(300);
+    await refreshPosition(h);
     req(h, { intent: 'jog', axes: { x: 1, z: -1 }, distanceMm: 2, feed: 3000 });
     await h.run(3000);
     expect(h.session.snapshot.live.pos.x).toBeCloseTo(2, 3);
     const from = writes(h).length;
+    await refreshPosition(h);
     expect(req(h, { intent: 'goToZero', axes: ['x', 'y', 'z'], safeZ: -5 }).allowed).toBe(true);
     await h.run(5000);
     // safeZ -5 is below the current machine Z (-2): Z is not lowered, it stays at -2 first.
