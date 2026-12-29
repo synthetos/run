@@ -227,21 +227,26 @@ export class JogController {
     const holdId = crypto.randomUUID();
     this.#active = holdId;
     const identity = { owner: 'workspace', holdId } as const;
-    void this.#send({ op: 'jog', ...identity, axes, distanceMm: null, feed: settings.feed }).then(reason => {
-      if (this.#active !== holdId) return;
-      if (reason !== null) { this.#active = null; return; }
-      this.#renew = this.#timers.setInterval(() => {
-        if (this.#active === holdId) void this.#send({ op: 'jogRenew', ...identity });
-      }, RENEW_MS);
-    });
+    // The start posts first. A slow answer must not consume the renewal window.
+    const started = this.#send({ op: 'jog', ...identity, axes, distanceMm: null, feed: settings.feed });
+    this.#renew = this.#timers.setInterval(() => {
+      if (this.#active === holdId) void this.#send({ op: 'jogRenew', ...identity });
+    }, RENEW_MS);
+    void started.then(reason => {
+      if (reason !== null && this.#active === holdId) this.#clear();
+    }, () => { if (this.#active === holdId) this.release(); });
+  }
+
+  #clear(): void {
+    this.#active = null;
+    if (this.#renew !== null) this.#timers.clearInterval(this.#renew);
+    this.#renew = null;
   }
 
   /** End a hold jog: pointer-up, pointer-cancel, lost capture, key-up, blur, hidden. Harmless otherwise. */
   release(): void {
     if (!this.#active) return;
-    this.#active = null;
-    if (this.#renew !== null) this.#timers.clearInterval(this.#renew);
-    this.#renew = null;
+    this.#clear();
     this.#send({ op: 'jogRelease' });
   }
 }
