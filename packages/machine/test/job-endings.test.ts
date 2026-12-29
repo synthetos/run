@@ -52,7 +52,7 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     // The alarm's `er` latches a FAULT; the controller has already flushed and turned its outputs off, so no
     // flush sequence is sent into the alarm.
     expect(h.session.snapshot.job?.phase).toBe('failed');
-    expect(h.session.snapshot.job?.message).toMatch(/^The job ended at line \d+: the board reported an exception \(status 203\)/);
+    expect(h.session.snapshot.job?.message).toMatch(/^The job ended\. the board reported an exception \(status 203\)/);
     expect(h.session.snapshot.job?.stopping).toBe(false);
   });
 });
@@ -68,6 +68,8 @@ describe('the guards of the job decisions', () => {
     const live = tx(withJob(s, { phase: 'running' }));
     onJobFault(live.t, 'liveness', 'no reports', 0, true);
     expect(live.t.s.job).toMatchObject({ phase: 'failed', faultStopAt: JOB_LIMITS.faultGraceMs });
+    expect(live.t.s.job?.message).toBe('The job ended. no reports.');
+    expect(live.t.s.job?.events.at(-1)?.line).toBeUndefined();
     const noLink = tx(withJob(s, { phase: 'running' }));
     onJobFault(noLink.t, 'integrity', 'gone', 0, false);
     expect(noLink.t.s.job?.stopping).toBe(false);

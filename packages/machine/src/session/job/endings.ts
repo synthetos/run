@@ -48,9 +48,7 @@ export function onJobLinkLost(t: JobLayerTx, at: number): void {
  */
 export function onJobFault(t: JobLayerTx, ...[kind, detail, at, linkUsable]: [kind: 'integrity' | 'liveness', detail: string, at: number, linkUsable: boolean]): void {
   if (!jobActive(t.s)) return;
-  const j = job(t.s);
-  const line = lastFileLine(j, t.s.live.line);
-  failJob(t, at, `The job ended at line ${line}: ${detail}.`);
+  failJob(t, at, `The job ended. ${detail}.`);
   if (!linkUsable) return;
   if (kind === 'liveness') {
     patchJob(t, { faultStopAt: at + JOB_LIMITS.faultGraceMs });
