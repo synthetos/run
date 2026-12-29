@@ -71,6 +71,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('dial speeds spread over the entered range and stay editable without Enter', async ({page}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await ready(page);
   await page.locator('[data-job-step=place]').click();
@@ -83,6 +84,7 @@ test('dial speeds spread over the entered range and stay editable without Enter'
   await showWorkspace(page, 'job');
   await page.locator('[data-job-step=machine]').click();
   await page.locator('[data-setup=machine]').selectOption({index:1});
+  await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-job-step=check]').click();
   await page.locator('[data-action=advisor-open]:visible').click();
   const field = (key: string) => page.locator(`[data-advisor-field="${key}"]`);
@@ -94,6 +96,10 @@ test('dial speeds spread over the entered range and stay editable without Enter'
   }
   const speeds = page.locator('[data-dial]');
   await expect(speeds).toHaveCount(6);
+  const first = (await speeds.first().boundingBox())!;
+  expect((await field('dial').boundingBox())!.width).toBeLessThan(first.width);
+  expect(first.width).toBeLessThanOrEqual(112);
+  expect((await speeds.nth(2).boundingBox())!.y).toBe(first.y);
   await field('dial').fill('3');
   await field('dial').press('Tab');
   await expect(speeds).toHaveCount(3);

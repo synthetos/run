@@ -84,5 +84,7 @@ p.analyze-question { display: block; }
   .analyze-scroll { padding: 10px 12px 20px; }
   .analyze-strip .analyze-headline { font-size: 20px; }
 }
-.dial-positions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dial-positions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 100px)); gap: 6px 10px; }
+.dial-positions input { display: block; width: min(100%, 96px); }
+.dial-positions [data-advisor-field="dial"] { width: min(100%, 64px); }
 .dial-positions label:first-child { grid-column: 1 / -1; }
