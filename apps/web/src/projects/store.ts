@@ -25,7 +25,7 @@ import {
   type ProjectSetup,
   type RecordRef,
 } from '@synthetos/library';
-import { checkRevision, rememberRevision } from './projectRevision.ts';
+import { checkRevision, rememberRevision, sameRevision } from './projectRevision.ts';
 import { DescriptionError } from './descriptionError.ts';
 import { signal } from '@preact/signals';
 import { safeExternalLink } from '../workspace/library.ts';
@@ -100,6 +100,9 @@ function serialChanges(local: boolean) {
 export class ProjectStore extends ProjectDraftStore {
   readonly #deps: ProjectDeps;
   #projects: Project[] = [];
+  // Only successful writes by this queue share a token with their base.
+  // A record loaded from another writer starts a new chain.
+  readonly #writes = new WeakMap<Project, symbol>();
   /** Every change runs after the one before, each from the stored record as it is then: no lost updates. */
   readonly #changes;
   readonly #serial;
@@ -141,7 +144,14 @@ export class ProjectStore extends ProjectDraftStore {
 
   load(): Promise<void> {
     return this.#serial(async () => {
-      this.#projects = await this.storedProjects();
+      const projects = await this.storedProjects();
+      const previous = new Map(this.#projects.map(p => [p.id, p]));
+      for (const project of projects) {
+        const prior = previous.get(project.id);
+        const chain = prior && this.#writes.get(prior);
+        if (prior && chain && sameRevision(prior, project)) this.#writes.set(project, chain);
+      }
+      this.#projects = projects;
     });
   }
 
@@ -153,6 +163,11 @@ export class ProjectStore extends ProjectDraftStore {
     const { records } = this.#deps;
     if (records.putProject) await records.putProject(next.id, next, base);
     else await records.put('projects', next.id, next);
+    if (base) {
+      const chain = this.#writes.get(base) ?? Symbol();
+      this.#writes.set(base, chain);
+      this.#writes.set(next, chain);
+    }
     this.#projects = [...this.#projects.filter((x) => x.id !== next.id), next];
     return next;
   }
@@ -163,7 +178,10 @@ export class ProjectStore extends ProjectDraftStore {
     if (p === null) throw new Error('That project no longer exists.');
     const loaded = this.find(id);
     if (loaded) checkRevision(loaded, p, records.revision?.(id));
-    if (base) checkRevision(base, p, records.revision?.(id));
+    // Always verify the head above. A queued edit may still name an earlier
+    // displayed snapshot if every intervening save came from this store.
+    const chain = loaded && this.#writes.get(loaded);
+    if (base && (!chain || this.#writes.get(base) !== chain)) checkRevision(base, p, records.revision?.(id));
     return loaded ?? p;
   }
 

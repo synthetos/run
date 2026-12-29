@@ -215,6 +215,31 @@ describe('Project images and links', () => {
 });
 
 describe('Project metadata and concurrent updates', () => {
+  it('queues a rename, immediate upload and note from the same displayed revision', async () => {
+    const { store, other } = harness();
+    const { id } = await store.create('Original');
+    await store.add(id, [new File(['G0'], 'part.nc')]);
+    const base = store.find(id)!;
+    const file = base.files[0]!.id;
+    const [renamed, upload, noted] = await Promise.all([
+      store.rename(id, 'Plate', base),
+      store.add(id, [new File(['drawing'], 'fixture.svg')], base),
+      store.updateFile(id, file, { note: 'Roughing' }, base),
+    ]);
+    expect(renamed.files).toHaveLength(1);
+    expect(upload.added).toEqual(['fixture.svg']);
+    expect(noted).toMatchObject({ name: 'Plate', files: [{ note: 'Roughing' }, { name: 'fixture.svg' }] });
+    await other.load();
+    expect(other.find(id)).toEqual(noted);
+    await store.load();
+    await expect(store.describe(id, 'Local draft', base)).resolves.toMatchObject({ name: 'Plate' });
+    await other.load();
+    await other.rename(id, 'External');
+    await expect(store.rename(id, 'Late', base)).rejects.toThrow('changed');
+    await store.load();
+    await expect(store.rename(id, 'Late', base)).rejects.toThrow('changed');
+  });
+
   it('rejects a stale file edit even after a refresh or a change to another field', async () => {
     const { store, other } = harness();
     const { id } = await store.create('Plate');
