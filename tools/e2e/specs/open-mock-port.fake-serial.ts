@@ -149,10 +149,13 @@ test('a subscribed port receives the session snapshots, at most 20 per second', 
   }
 });
 
-test('the page itself still shows NOT CONNECTED: the test build changes nothing outside the worker', async ({ page }) => {
+test('W7 is present before the worker opens its port and clears when the page sees the connection', async ({ page }) => {
   const worker = await machineWorker(page);
+  const disconnected = page.locator('[data-safety="W7"]');
+  await expect(disconnected).toHaveText(w7());
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
-  await expect(page.locator('[data-safety="W7"]')).toHaveText(w7());
+  await expect(page.locator('[data-action="disconnect"]')).toBeVisible();
+  await expect(disconnected).toHaveCount(0);
 });
 
 for (const rxm of [0, 1] as const) {

@@ -91,6 +91,7 @@ export class StopControls {
   readonly liveState: Signal<boolean> = signal(false);
   readonly #deps: StopControlsDeps;
   #live = false;
+  #observer = false;
   #holdWanted = false;
   #snapshot: SessionSnapshot | null = null;
   #outcome: StopBarView['outcome'] = null;
@@ -113,7 +114,7 @@ export class StopControls {
   }
 
   get live(): boolean {
-    return this.#live;
+    return this.#live && !this.#observer;
   }
 
   /**
@@ -121,7 +122,7 @@ export class StopControls {
    * connects without LIVE entry). Pause and Stop job are then this tab's own controls (D1, SAFETY §4.4).
    */
   get #controls(): boolean {
-    return this.#live || this.role.value.own.length > 0;
+    return !this.#observer && (this.#live || this.role.value.own.length > 0);
   }
 
   /** The W2 button and Escape. */
@@ -214,8 +215,10 @@ export class StopControls {
     }
   }
 
-  setSnapshot(snapshot: SessionSnapshot | null): void {
-    if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch)) this.#retirePause();
+  setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
+    this.#observer = observer;
+    const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
+    if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
     this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
@@ -256,6 +259,8 @@ export class StopControls {
   }
 
   setRole(role: TabRole): void {
+    const previous = this.role.value;
+    if (previous.observing && !this.#controls && previous.held.some(name => !role.held.includes(name))) this.#retirePause();
     this.role.value = role;
     this.#draw();
   }
@@ -289,4 +294,9 @@ export class StopControls {
       outcome: this.#outcome,
     });
   }
+}
+
+// Another worker's lock can be visible before the local subscription starts.
+function observerStartup(previous: SessionSnapshot | null, next: SessionSnapshot | null, controls: boolean, role: TabRole): boolean {
+  return !controls && role.observing && next?.base === 'NOT_CONNECTED' && (!previous || previous.base === 'NOT_CONNECTED');
 }

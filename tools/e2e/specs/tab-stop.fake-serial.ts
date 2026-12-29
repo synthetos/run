@@ -272,3 +272,19 @@ test('a lost owner cannot issue a delivered Pause receipt', async ({ page }) => 
   await expect(observer.locator('[data-stop-outcome="not-delivered"]')).toBeVisible();
   expect(bangs(await writes(worker))).toBe(before);
 });
+
+test('a second port reporting the same board cannot jog or answer for the owner', async ({ page }) => {
+  const first = await connectedTab(page);
+  const other = await page.context().newPage();
+  const second = await connectedTab(other);
+  expect((await writes(second)).some(isReportConfig)).toBe(false);
+  const before = (await writes(second)).length;
+  const offer = other.locator('[data-action="firmware-offer-later"]');
+  if (await offer.isVisible()) await offer.click();
+  const jog = await request(second, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } });
+  expect(jog).toMatchObject({ ok: false });
+  await expect(other.locator('[data-observer="controlled"]')).toContainText(STOP_TEXT.controlledElsewhere);
+  await other.locator('[data-action="pause-request"]').click();
+  await expect.poll(async () => bangs(await writes(first))).toBe(1);
+  expect((await writes(second)).slice(before).filter(line => line === '!' || /^G/.test(line))).toEqual([]);
+});

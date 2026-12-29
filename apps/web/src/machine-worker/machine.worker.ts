@@ -39,7 +39,7 @@ const origin = (globalThis as unknown as { location: { origin: string } }).locat
 // unknown origins remain read-only. Account state never enters this worker.
 const host = new MachineWorkerHost(createTransportSource(), realClock(), workerPlatform(), { file: null, origin, releases: releaseSource({ postMessage: (message, transfer) => postMessage(message, { transfer }) }, origin) }, releaseFor(origin));
 const stops = new MachineStopService({
-  session: host.session,
+  session: host.session, onLock: host.lockChanged,
   channel: openStopChannel(),
   locks: browserLocks(),
   instance: crypto.randomUUID(),

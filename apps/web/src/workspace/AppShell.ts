@@ -123,7 +123,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const view = props.model?.live.value ?? null;
   const snapshot = view?.message?.snapshot ?? null;
   const role = props.role?.value ?? null;
-  const live = props.liveTab?.value === true;
+  const live = props.liveTab?.value === true && !view?.message?.observer;
   const notice = eventNotice(snapshot);
   const [seen, setSeen] = useState<string | null>(null);
   // "Don't show this again" for an informational notice, per kind, in this browser (owner, 2026-11-04).

@@ -365,3 +365,18 @@ it('an M0 report with hold 6 is already paused', async () => {
   await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
   expect(c.view.value.band).not.toBe('pause-no-answer');
 });
+
+it('an observer’s initial disconnected snapshot is unrelated to the owner’s delivery', async () => {
+  const { c, settle } = controls();
+  const machine = 'synthetos-machine:A';
+  c.setRole({ held: [machine], own: [], released: [], observing: true });
+  c.request('pause');
+  const local = at('idle', { base: 'NOT_CONNECTED', epoch: 0 });
+  c.setSnapshot(local);
+  settle({ kind: 'delivered', action: 'pause', machines: [{ machine, delivered: true, accepted: true }] });
+  await flush();
+  c.setSnapshot(local);
+  expect(c.view.value.outcome?.kind).toBe('delivered');
+  c.setRole({ held: [], own: [], released: [machine], observing: false });
+  expect(c.view.value.outcome).toBeNull();
+});

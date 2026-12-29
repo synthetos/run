@@ -116,7 +116,7 @@ describe('MachineStopService (machine.worker)', () => {
     expect([...locks.held.keys()]).toEqual([]);
   });
 
-  it('does not take a lock another tab holds for the same board (contended) and still answers stops', async () => {
+  it('does not take a lock another tab holds for the same board (contended) or answer for its holder', async () => {
     const locks = new FakeLocks();
     locks.held.set('synthetos-machine:SIM-EN-0001', () => undefined);
     const { session, service, bus, channel } = setup('SIM-EN-0001', locks);
@@ -126,8 +126,8 @@ describe('MachineStopService (machine.worker)', () => {
     const tab = bus.channel();
     tab.postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'pause' });
     await flush();
-    expect(session.calls).toEqual(['feedhold']);
-    expect(channel.posted).toHaveLength(1);
+    expect(session.calls).toEqual([]);
+    expect(channel.posted).toHaveLength(0);
   });
 
   it('does not claim Stop delivery when the transport fails', async () => {

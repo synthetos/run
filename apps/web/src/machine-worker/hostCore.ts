@@ -39,7 +39,8 @@ import type { HostRole } from './hostRole.ts';
 import { browserBootloaderMarks, memoryBootloaderMarks, type BootloaderMarks } from './bootloaderMark.ts';
 import { boundedMarks } from './boundedMarks.ts';
 import { droView, lagThresholds, liveControlPlatform, type PortSelector, type Transport, type PlatformInfo, type SessionClock, type TransportSource } from '@synthetos/machine';
-import { PHASE_1_RELEASE, type Release } from '@synthetos/safety';
+import type { LockState } from './machineLock.ts';
+import { STOP_TEXT, PHASE_1_RELEASE, type Release } from '@synthetos/safety';
 import type { FirmwareReleases } from '@synthetos/protocol';
 import { approvalRecord, approvedBuildsFor, extraApprovals, releasesFor, type WorkerApproval, type TrustedBuild } from './approval.ts';
 import { FlashService, type FlashBackupsMessage } from './flashService.ts';
@@ -77,6 +78,10 @@ export class MachineWorkerCore {
   #subscriber: SnapshotPort | null = null;
   #lastPost = Number.NEGATIVE_INFINITY;
   #pending: number | null = null;
+  #observer = false;
+
+  readonly lockChanged: (state: LockState) => void;
+
   #trusted: readonly TrustedBuild[] = [];
   /** Called whenever the firmware update changes (the stop service keeps the machine lock during it). */
   flashListener: (() => void) | null = null;
@@ -91,12 +96,18 @@ export class MachineWorkerCore {
    * `PHASE_1_RELEASE` everywhere else (and by default).
    */
   constructor(role: HostRole, source: TransportSource, clock: SessionClock = realClock(), platform: PlatformInfo | undefined = workerPlatform(), approval: WorkerApproval | null = null, release: Release = PHASE_1_RELEASE, marks: BootloaderMarks = source.kind === 'serial' ? browserBootloaderMarks() : memoryBootloaderMarks()) {
+    this.lockChanged = state => {
+      this.#observer = state.kind !== 'none' && state.kind !== 'held';
+      this.#schedule();
+    };
     this.#role = role;
     this.#source = source;
     this.#release = release;
     this.#approval = approval;
     this.#clock = clock;
     this.#platform = platform;
+    // The connect-time report configuration can persist settings without a page request.
+    const canConfigure = () => !this.#observer && release.reports === true;
     this.#session = role.createSession({
       source: {
         kind: source.kind,
@@ -108,7 +119,7 @@ export class MachineWorkerCore {
         },
       },
       clock,
-      release,
+      release: { ...release, get reports() { return canConfigure(); } },
     });
     this.#flash = new FlashService({
       // Bounded: the flash service is busy (and holds the machine lock) until each call returns.
@@ -154,6 +165,9 @@ export class MachineWorkerCore {
     try {
       const request = this.#role.parse(data);
       if (request === null) return Promise.resolve(refusal('invalid', 'invalid-request', this.#role.invalidReason));
+      if (this.#observer && !['read', 'status', 'subscribe', 'transcript', 'close', 'drift'].includes(request.kind)) {
+        return Promise.resolve(refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere));
+      }
       const extra = this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));
       if (extra !== null) return Promise.resolve(extra);
       switch (request.kind) {
@@ -361,11 +375,12 @@ export class MachineWorkerCore {
           snapshot,
           dro: droView(snapshot, now),
           lag: Object.freeze(lagThresholds(snapshot)),
-          motion: this.#release.motion,
-          settingsWrites: this.#release.settings === true,
-          jobs: this.#release.jobs === true,
+          observer: this.#observer,
+          motion: !this.#observer && this.#release.motion,
+          settingsWrites: !this.#observer && this.#release.settings === true,
+          jobs: !this.#observer && this.#release.jobs === true,
           jobElapsedMs,
-          flasher: this.#release.flash === true,
+          flasher: !this.#observer && this.#release.flash === true,
           flash: this.#flash.view,
           postFlash: this.#flash.postFlash,
           oldFirmware: snapshot.base === 'NOT_CONNECTED' ? null : this.#access.oldFirmware(),

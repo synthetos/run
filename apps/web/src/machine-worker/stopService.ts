@@ -7,7 +7,7 @@
  *   board has given its id). The lock goes with the worker: if the tab
  *   closes or crashes, the browser releases it and observer tabs show W29.
  *   If another tab already holds the same board's lock, this worker holds
- *   none and says so in `lock` (`contended`); its stop path is unchanged.
+ *   none and says so in `lock` (`contended`); only the holder answers for that board.
  * - Every stop-class request on the channel is acted on at once (the
  *   session writes `!` in Phase 1) and acknowledged after
  *   the session call, well inside the 250 ms the requester waits. The worker
@@ -34,6 +34,7 @@ export interface StopServiceOptions {
   readonly locks: LockManagerLike | null;
   /** Unique to this worker (names an unidentified board's lock). */
   readonly instance: string;
+  readonly onLock?: (state: LockState) => void;
   /**
    * The board a firmware update holds while the session has no link (SAFETY H88): the lock stays with this tab
    * while the board is in its bootloader, so no other tab takes it or shows W29 then. Null when none.
@@ -60,7 +61,7 @@ export class MachineStopService {
     const request = parseStopRequest(data);
     if (request === null) return;
     const machine = this.machine;
-    if (machine === null) return;
+    if (machine === null || this.lock.kind !== 'held') return;
     const reply = (accepted: StopAck['accepted']) => {
       const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
       this.#channel?.postMessage(ack);

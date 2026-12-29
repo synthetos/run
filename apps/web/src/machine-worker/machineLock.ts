@@ -10,6 +10,7 @@ export interface MachineLockOptions {
   readonly session: LockSession;
   readonly locks: LockManagerLike | null;
   readonly instance: string;
+  readonly onLock?: (state: LockState) => void;
   readonly flashing?: () => { readonly boardId: string | null } | null;
   /** The tab token: when set, the owner lock wraps every machine lock (ownerLock.ts). */
   readonly owner?: string | null;
@@ -27,6 +28,11 @@ export class MachineLock {
   readonly #instance: string;
   readonly #flashing: () => { readonly boardId: string | null } | null;
   readonly #owner: string | null;
+  readonly #onLock: MachineLockOptions['onLock'];
+  #change(state: LockState): void {
+    this.#lock = state;
+    this.#onLock?.(state);
+  }
   #lock: LockState = { kind: 'none' };
   /** Ends the current lock request's hold (resolves the promise the lock callback returned). */
   #release: (() => void) | null = null;
@@ -34,6 +40,7 @@ export class MachineLock {
   #generation = 0;
 
   constructor(options: MachineLockOptions) {
+    this.#onLock = options.onLock;
     this.#session = options.session;
     this.#locks = options.locks;
     this.#instance = options.instance;
@@ -65,7 +72,7 @@ export class MachineLock {
     if (wanted === current) return;
     this.#let();
     if (wanted === null) {
-      this.#lock = { kind: 'none' };
+      this.#change({ kind: 'none' });
       return;
     }
     this.#take(wanted);
@@ -81,18 +88,18 @@ export class MachineLock {
   #take(name: string): void {
     const locks = this.#locks;
     if (locks === null) {
-      this.#lock = { kind: 'unavailable', name };
+      this.#change({ kind: 'unavailable', name });
       return;
     }
     const generation = this.#generation;
-    this.#lock = { kind: 'requesting', name };
+    this.#change({ kind: 'requesting', name });
     const granted = (lock: unknown): Promise<void> => {
       if (generation !== this.#generation) return Promise.resolve();
       if (lock === null) {
-        this.#lock = { kind: 'contended', name };
+        this.#change({ kind: 'contended', name });
         return Promise.resolve();
       }
-      this.#lock = { kind: 'held', name };
+      this.#change({ kind: 'held', name });
       return new Promise<void>((resolve) => {
         this.#release = resolve;
       });
@@ -102,7 +109,7 @@ export class MachineLock {
     // The owner lock is held for as long as the machine request runs: taken first, let go after.
     const request = owner === null ? machine() : locks.request(ownerLockName(owner, name), { ifAvailable: true }, (held) => (held === null ? granted(null) : machine()));
     request.catch(() => {
-      if (generation === this.#generation) this.#lock = { kind: 'unavailable', name };
+      if (generation === this.#generation) this.#change({ kind: 'unavailable', name });
     });
   }
 }

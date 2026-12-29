@@ -42,7 +42,7 @@ export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   state.staleSince = snapshot.overlays.includes('STALE') ? (state.staleSince ?? Date.now()) : null;
   if (snapshot.base === 'NOT_CONNECTED') state.disconnectRefused = null;
   ctx.alarm.sync(snapshot);
-  ctx.options.stopControls.setSnapshot(snapshot);
+  ctx.options.stopControls.setSnapshot(snapshot, message.observer);
   const kind = readout.phase.kind;
   if (kind !== state.readoutKind) {
     state.readoutKind = kind;
