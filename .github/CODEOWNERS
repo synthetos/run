@@ -77,6 +77,8 @@
 /apps/web/src/channel/                   @ril3y
 /workers/run/src/index.ts                @ril3y
 /workers/run/src/routes.ts               @ril3y
+# The phone pendant relay (SAFETY §4.10 rule 1: it carries frames, never drives).
+/workers/run/src/pendant*.ts             @ril3y
 /tools/e2e/fake-serial/                  @ril3y
 
 # --- H91: typed commands (owner 2026-11-09) ------------------------------
