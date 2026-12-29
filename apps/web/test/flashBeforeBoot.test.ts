@@ -31,6 +31,38 @@ it('keeps quarantine on cancellation after marking and clears it on a guarded Co
   expect(await r.marks.find(PORT)).toBeNull();
 });
 
+it('locks work before the mark commits, including a setting that would still be in the idle gate', async () => {
+  const r = await markedBoard({ freshFlash: true, markedId: null, release: releaseFor(BENCH_ORIGIN), approval: { origin: BENCH_ORIGIN, file: COMMITTED_MANIFEST } });
+  const { flash, session } = r.host;
+  await r.succeeds(OPEN);
+  expect(await r.until(() => session.snapshot.base.startsWith('IDLE_') || session.snapshot.base === 'CONNECTED_UNKNOWN')).toBe(true);
+  const { epoch, identity } = session.snapshot;
+  const put = r.marks.put;
+  let resume!: () => void;
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  const committing = vi.spyOn(r.marks, 'put').mockImplementationOnce(async mark => {
+    await paused;
+    await put(mark);
+  });
+  const hex = simHex(simImage('update'));
+  expect(await flash.begin({ source: { kind: 'custom', name: 'board.hex', confirmed: true }, hex, sha256: await sha256Hex(hex), settingsBackup: 'unreadable', baseline: null, recovery: false })).toEqual({ ok: true });
+  expect(committing).toHaveBeenCalledOnce();
+  const guard = { boardId: identity!.id, epoch, fb: identity!.fb, fbs: identity!.fbs ?? null, writeId: 0, expected: { xvm: 800 } };
+  const sent = session.snapshot.sent;
+  for (const request of [
+    { kind: 'settingWrite', key: 'xvm', value: 1234, guard },
+    { kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 50 } },
+    { kind: 'job', command: { op: 'load', name: 'job.nc', text: 'G21\nM30', c22: false } },
+  ]) {
+    expect(await r.host.handle({ v: 3, ...request })).toMatchObject({ ok: false, message: 'A firmware update is in progress.' });
+  }
+  expect(session.snapshot).toMatchObject({ epoch, sent, settingWrite: null });
+  expect(flash.cancel().ok).toBe(true);
+  resume();
+  expect(await r.until(() => flash.view?.phase === 'failed')).toBe(true);
+  expect(await r.marks.find(PORT)).not.toBeNull();
+});
+
 it('refuses direct begin during settings verification even with an idle base', async () => {
   const r = await markedBoard({ freshFlash: true, markedId: null, release: releaseFor(BENCH_ORIGIN), approval: { origin: BENCH_ORIGIN, file: COMMITTED_MANIFEST } });
   const { session } = r.host;
