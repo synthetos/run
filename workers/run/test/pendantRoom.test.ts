@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { PendantRoom } from '../src/pendantRoom.ts';
+import { CLOSE } from '../src/pendantProtocol.ts';
+import { JOIN_WINDOW_MS, MAX_FRAME_BYTES } from '../src/pendantLimits.ts';
+import { bytes, fakeUpgrade, FakeSocket, FakeState, joinPair, roomRequest } from './pendantHarness.ts';
+
+const T0 = 1_800_000_000_000;
+
+async function setup() {
+  const state = new FakeState();
+  const clock = { now: T0 };
+  const room = new PendantRoom(state, {}, { now: () => clock.now, upgrade: fakeUpgrade });
+  const pair = await joinPair();
+  return { state, clock, room, ...pair };
+}
+
+async function paired() {
+  const s = await setup();
+  expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(200);
+  expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(200);
+  return { ...s, pc: s.state.socket('pc') as FakeSocket, phone: s.state.socket('phone') as FakeSocket };
+}
+
+describe('opening a room', () => {
+  it('the PC opens it: one hibernatable socket tagged pc, the join deadline set as an alarm', async () => {
+    const s = await setup();
+    const res = await s.room.fetch(roomRequest('pc', s.hash));
+    expect(res.headers.get('x-fake-upgrade')).toBe('1');
+    expect(res.headers.get('sec-websocket-protocol')).toBe('run-pendant.v1');
+    expect(s.state.sockets.map((x) => x.tags)).toEqual([['pc']]);
+    expect(s.state.alarm).toBe(T0 + JOIN_WINDOW_MS);
+    expect(JOIN_WINDOW_MS).toBe(120_000);
+  });
+
+  it('a second PC socket for the same room is refused', async () => {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(409);
+    expect(s.state.sockets).toHaveLength(1);
+  });
+
+  it('a phone cannot open a room: with no PC there is nothing to join', async () => {
+    const s = await setup();
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(404);
+    expect(s.state.sockets).toHaveLength(0);
+  });
+
+  it('answers 404 for any other internal path', async () => {
+    const s = await setup();
+    expect((await s.room.fetch(roomRequest('tablet', s.hash))).status).toBe(404);
+    expect((await s.room.fetch(new Request('https://staging.run.synthetos.com/pc'))).status).toBe(400);
+  });
+});
+
+describe('joining', () => {
+  it('the right join value admits the phone once; the PC is told, the deadline is cleared', async () => {
+    const s = await paired();
+    expect(s.state.sockets.map((x) => x.tags)).toEqual([['pc'], ['phone']]);
+    expect(s.pc.notices()).toEqual(['peer-joined']);
+    expect(s.state.alarm).toBeNull();
+  });
+
+  it('a wrong join value is refused and the PC is told', async () => {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    const wrong = await joinPair(9);
+    expect((await s.room.fetch(roomRequest('phone', wrong.join))).status).toBe(403);
+    expect(s.state.sockets).toHaveLength(1);
+    expect(s.state.socket('pc')?.notices()).toEqual(['join-refused']);
+    // The right phone can still join after a refused attempt.
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(200);
+  });
+
+  it('a second phone is refused, even with the right join value, and the PC is told', async () => {
+    const s = await paired();
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(409);
+    expect(s.state.getWebSockets('phone')).toHaveLength(1);
+    expect(s.pc.notices()).toEqual(['peer-joined', 'join-refused']);
+  });
+
+  it('after the 120 s window a join is refused even before the alarm runs', async () => {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    s.clock.now = T0 + JOIN_WINDOW_MS;
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(410);
+    expect(s.state.getWebSockets('phone')).toHaveLength(0);
+  });
+
+  it('the alarm closes an unjoined room and leaves a joined one alone', async () => {
+    const lonely = await setup();
+    await lonely.room.fetch(roomRequest('pc', lonely.hash));
+    await lonely.room.alarm();
+    expect(lonely.state.socket('pc')?.closed?.code).toBe(CLOSE.expired);
+    const s = await paired();
+    await s.room.alarm();
+    expect(s.pc.closed).toBeNull();
+    expect(s.phone.closed).toBeNull();
+  });
+});
+
+describe('relaying', () => {
+  it('passes binary frames both ways unchanged, the same bytes, unread', async () => {
+    const s = await paired();
+    const up = bytes(MAX_FRAME_BYTES, 3);
+    const down = bytes(1, 4);
+    await s.room.webSocketMessage(s.phone, up);
+    await s.room.webSocketMessage(s.pc, down);
+    expect(s.pc.sent.at(-1)).toBe(up);
+    expect(s.phone.sent).toEqual([down]);
+  });
+
+  it('keeps no queue: a frame for an absent peer is dropped, the sender is told, and a later phone never gets it', async () => {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    const pc = s.state.socket('pc') as FakeSocket;
+    await s.room.webSocketMessage(pc, bytes(10));
+    expect(pc.notices()).toEqual(['peer-absent']);
+    await s.room.fetch(roomRequest('phone', s.join));
+    expect(s.state.socket('phone')?.sent).toEqual([]);
+  });
+
+  it('a peer whose socket fails to send counts as absent', async () => {
+    const s = await paired();
+    s.phone.throwOnSend = true;
+    await s.room.webSocketMessage(s.pc, bytes(10));
+    expect(s.pc.notices()).toEqual(['peer-joined', 'peer-absent']);
+  });
+
+  it('a frame over 2 KB ends the room on both sides', async () => {
+    const s = await paired();
+    await s.room.webSocketMessage(s.phone, bytes(MAX_FRAME_BYTES + 1));
+    expect(s.pc.sent.filter((m) => typeof m !== 'string')).toEqual([]);
+    expect(s.pc.closed?.code).toBe(CLOSE.tooLarge);
+    expect(s.phone.closed?.code).toBe(CLOSE.tooLarge);
+  });
+
+  it('a text frame from a client ends the room on both sides (only the relay sends text)', async () => {
+    const s = await paired();
+    await s.room.webSocketMessage(s.pc, '{"relay":"peer-joined"}');
+    expect(s.phone.sent).toEqual([]);
+    expect(s.pc.closed?.code).toBe(CLOSE.textFrame);
+    expect(s.phone.closed?.code).toBe(CLOSE.textFrame);
+  });
+
+  it('a frame from a socket the room does not know is ignored', async () => {
+    const s = await paired();
+    await s.room.webSocketMessage(new FakeSocket(), bytes(4));
+    expect(s.phone.sent).toEqual([]);
+    expect(s.pc.notices()).toEqual(['peer-joined']);
+  });
+});
+
+describe('leaving', () => {
+  it.each(['pc', 'phone'] as const)('when the %s leaves, the room closes both sides and clears its alarm', async (side) => {
+    const s = await paired();
+    const leaving = side === 'pc' ? s.pc : s.phone;
+    const staying = side === 'pc' ? s.phone : s.pc;
+    await s.room.webSocketClose(leaving, 1000, 'bye', true);
+    expect(leaving.closed).toEqual({ code: 1000, reason: 'bye' });
+    expect(staying.closed?.code).toBe(CLOSE.peerLeft);
+    expect(s.state.alarm).toBeNull();
+    // Nothing can join or reopen through the closed room's phone slot.
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(404);
+  });
+
+  it('a PC that leaves before any phone joined ends the room', async () => {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    const pc = s.state.socket('pc') as FakeSocket;
+    await s.room.webSocketClose(pc, 1006, '', false);
+    expect(pc.closed).toEqual({ code: undefined, reason: undefined });
+    expect(s.state.alarm).toBeNull();
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(404);
+  });
+
+  it('a socket error ends the room like a close', async () => {
+    const s = await paired();
+    await s.room.webSocketError(s.phone, new Error('reset'));
+    expect(s.pc.closed?.code).toBe(CLOSE.peerLeft);
+  });
+});
+
+describe('hibernation', () => {
+  it('a fresh instance on the same state (after eviction) knows the room from its sockets alone', async () => {
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    const woken = new PendantRoom(s.state, {}, { now: () => s.clock.now, upgrade: fakeUpgrade });
+    expect((await woken.fetch(roomRequest('phone', s.join))).status).toBe(200);
+    const again = new PendantRoom(s.state, {}, { now: () => s.clock.now, upgrade: fakeUpgrade });
+    expect((await again.fetch(roomRequest('phone', s.join))).status).toBe(409);
+    const phone = s.state.socket('phone') as FakeSocket;
+    await again.webSocketMessage(phone, bytes(8));
+    expect(s.state.socket('pc')?.sent.at(-1)).toEqual(bytes(8));
+  });
+});
