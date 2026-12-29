@@ -23,8 +23,13 @@ function generator(degree: number): number[] {
   let coefficients = [1];
   let root = 1;
   for (let i = 0; i < degree; i++) {
-    const next = coefficients.map((value, j) => value ^ product(coefficients[j - 1] ?? 0, root));
-    next.push(product(coefficients.at(-1) ?? 0, root));
+    let previous = 0;
+    const next = coefficients.map(value => {
+      const coefficient = value ^ product(previous, root);
+      previous = value;
+      return coefficient;
+    });
+    next.push(product(previous, root));
     coefficients = next;
     root = product(root, 2);
   }
@@ -32,12 +37,13 @@ function generator(degree: number): number[] {
 }
 
 function parity(block: number[], divisor: number[]): number[] {
-  let residue = divisor.map(() => 0);
+  const residue = new DataView(new ArrayBuffer(divisor.length + 1));
   for (const code of block) {
-    const lead = code ^ (residue.shift() ?? 0);
-    residue = divisor.map((value, i) => product(value, lead) ^ (residue[i] ?? 0));
+    const lead = code ^ residue.getUint8(0);
+    // The spare last byte stays zero for the left shift.
+    divisor.forEach((value, i) => residue.setUint8(i, product(value, lead) ^ residue.getUint8(i + 1)));
   }
-  return residue;
+  return divisor.map((_, i) => residue.getUint8(i));
 }
 
 function data(text: string, capacity: number): number[] {
@@ -61,12 +67,13 @@ export function encode(text: string, profile: Profile) {
   const divisor = generator(ecc);
   const blocks = Array.from({ length: count }, (_, i) => {
     const block = words.slice(i * length, (i + 1) * length);
-    return [...block, ...parity(block, divisor)];
+    return new DataView(Uint8Array.from([...block, ...parity(block, divisor)]).buffer);
   });
   const bits: number[] = [];
   for (let i = 0; i < length + ecc; i++) {
     for (const block of blocks) {
-      for (let bit = 7; bit >= 0; bit--) bits.push(((block[i] ?? 0) >> bit) & 1);
+      const byte = block.getUint8(i);
+      for (let bit = 7; bit >= 0; bit--) bits.push((byte >> bit) & 1);
     }
   }
   return { size, level, bits };
