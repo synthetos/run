@@ -16,7 +16,8 @@ export function trackMachineStrip(root: HTMLElement | null): void {
   const strip = document.querySelector<HTMLElement>('[data-region="machine-strip"]');
   if (!strip) return;
   const top = document.querySelector<HTMLElement>('.app > .topbar');
-  const notices = () => Array.from(strip.querySelectorAll('.stop-outcome, .strip-disconnect-refused'));
+  const container = strip.parentElement ?? strip;
+  const notices = () => Array.from(container.querySelectorAll(':scope > .stop-outcome, :scope > .strip-disconnect-refused'));
   let lines = notices();
   const measure = (): void => {
     const frame = Math.ceil(Math.max(0, strip.getBoundingClientRect().bottom,
@@ -28,7 +29,7 @@ export function trackMachineStrip(root: HTMLElement | null): void {
   observer = new ResizeObserver(measure);
   if (top) observer.observe(top);
   observer.observe(strip);
-  // Absolute messages do not resize the strip. Follow their own size and lifetime.
+  // Receipts are siblings of the strip. Follow their own size and lifetime.
   const sizes = observer;
   for (const line of lines) sizes.observe(line);
   messages = new MutationObserver(() => {
@@ -39,5 +40,5 @@ export function trackMachineStrip(root: HTMLElement | null): void {
     for (const line of lines) sizes.observe(line);
     measure();
   });
-  messages.observe(strip, { childList: true, subtree: true });
+  messages.observe(container, { childList: true });
 }
