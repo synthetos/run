@@ -10,8 +10,8 @@
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
-      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 192,
-      "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 24
+      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 176,
+      "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 23
     },
     "apps/web/src/live/liveMarker.ts": {
       "max-params $/FunctionDeclaration:installLiveLifecycle#1": 5

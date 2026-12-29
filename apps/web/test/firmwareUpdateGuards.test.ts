@@ -73,7 +73,7 @@ it('lists and exports only the connected board’s saved settings', () => {
   const backup = { trigger: 'before-update', dialect: 'tinyg-en', fv: 0.97, fb: 450.01, settingsCount: 1 } as const;
   const hub: FirmwareHubView = {
     releases: { ok: false, reason: 'offline' }, step: { kind: 'idle' }, firmware: [], trust: [], installed: null,
-    pollingSwitches: false, notice: null, compare: null, download: null,
+    pollingSwitches: false, notice: null, download: null,
     settings: [
       { ...backup, boardId: 'SIM-EN-0001', id: 'current', takenAt: '2026-01-01T12:00:00Z' },
       { ...backup, boardId: 'other', id: 'other', takenAt: '2026-02-02T12:00:00Z' },
