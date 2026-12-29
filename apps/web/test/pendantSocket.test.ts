@@ -287,10 +287,15 @@ describe('sealed link lifetime', () => {
     vi.advanceTimersByTime(120);
     pc.link.send(log);
     await phone.received;
+    // The phone has processed the PC tick ahead of the log. The reverse
+    // tick may still be decrypting, so isolate the phone from a PC close.
+    delete pc.wire.peer;
+    delete phone.wire.peer;
     vi.advanceTimersByTime(1499);
     expect(phone.events.at(-1)).toBe('ready');
     vi.advanceTimersByTime(1);
     expect(phone.events.at(-1)).toBe('closed');
+    expect(phone.reasons).toEqual(['link-lost']);
   });
 
   it('sends ticks and ignores relay hints for liveness', async () => {
