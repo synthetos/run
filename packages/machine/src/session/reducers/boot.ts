@@ -64,7 +64,7 @@ export function onBootGateAnswer(t: Tx, message: { token: string; r: Response; }
     refuseBoot(t, 'the dwell has not been confirmed finished');
     return;
   }
-  const verdict = judgeGate(dialect, { ...gate, unit: 1 }, restingUsesHold(dialect));
+  const verdict = judgeGate(dialect, { ...gate, unit: 1 }, restingUsesHold(dialect), 'flash');
   if (!verdict.ok) {
     refuseBoot(t, verdict.detail.replace('Not written: ', '').replace(', with nothing queued and in millimetres', ', with nothing queued'));
     return;
