@@ -19,8 +19,8 @@ function canDelete(entry: ToolEntry | null, readOnly: boolean): entry is ToolEnt
   return !readOnly && entry !== null && toolUnchanged(entry);
 }
 
-export function ToolModal({ entry, onClose, catalog, preview, focusTarget }: { readonly focusTarget?: HTMLElement | null; readonly preview?: { readonly tool: Tool; readonly existing?: ToolEntry; readonly onAdd: () => void; readonly onOpen: (entry: ToolEntry) => void }; readonly catalog?: Tool; readonly entry: ToolEntry | null; readonly onClose: () => void }): ComponentChild {
-  const [number, setNumber] = useState(() => entry?.number ?? freeToolNumber(toolStore.value.value));
+export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initialNumber }: { readonly initialNumber?: number; readonly focusTarget?: HTMLElement | null; readonly preview?: { readonly tool: Tool; readonly existing?: ToolEntry; readonly onAdd: () => void; readonly onOpen: (entry: ToolEntry) => void }; readonly catalog?: Tool; readonly entry: ToolEntry | null; readonly onClose: () => void }): ComponentChild {
+  const [number, setNumber] = useState(() => entry?.number ?? initialNumber ?? freeToolNumber(toolStore.value.value));
   const [tool, setTool] = useState<Tool>(() => preview?.tool ?? (entry === null ? (catalog === undefined ? newTool(number) : catalogDraft(catalog, toolStore.value.value).tool) : { ...entry.tool, name: customToolName(entry.tool.name) }));
   const [tab, setTab] = useState<Tab>('shape');
   const [error, setError] = useState<string | null>(null);

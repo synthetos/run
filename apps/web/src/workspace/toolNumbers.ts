@@ -25,8 +25,8 @@ export function setToolNumber(id: string, value: number): string | null {
   return null;
 }
 
-/** The tool the tool table view should select next (an id), set by `openToolNumber`; the view clears it. */
-export const toolFocus = signal<string | null>(null);
+/** The table consumes an existing tool id or a requested number for an unsaved draft. */
+export const toolFocus = signal<string | number | null>(null);
 
 /** The tool numbered `number`, made when the table has none, selected in the tool table view. Returns its id. */
 export function openToolNumber(number: number): string {
