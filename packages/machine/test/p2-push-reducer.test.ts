@@ -336,3 +336,21 @@ it.each(['spe','spc','sps','cof','com'])('a %s start contradicts the seeded off 
   d.line(JSON.stringify({ sr: { [key]: 0 } }));
   expect(d.state.live.outputsOff).toBe(false);
 });
+
+it('re-establishes off only from one fresh complete idle report after a spindle start', () => {
+  const off = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+  const d = idle(Object.fromEntries(Object.keys(off).map(k => [k, num(k, 0)])));
+  d.at = 500;
+  expect(d.intent({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 }).allowed).toBe(true);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.answer(BASE);
+  const report = (at: number, sr: object) => {
+    d.at = at;
+    d.line(JSON.stringify({ sr }));
+    return d.state.live.outputsOff;
+  };
+  expect(report(499, off)).toBe(false);
+  expect(report(501, { spe: 0, spc: 0, sps: 0, cof: 0 })).toBe(false);
+  expect(report(502, { ...off, hold: 6 })).toBe(false);
+  expect(report(503, { ...off, hold: 0, stat: 1, vel: 0 })).toBe(true);
+});

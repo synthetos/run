@@ -2,8 +2,9 @@ import type { MachineClass } from '@synthetos/protocol';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
-  /** Positive evidence for the warning display only. False until reconnect after any doubt. */
+  /** Positive evidence for the warning display only. Re-established only by a complete idle push. */
   readonly outputsOff?: boolean;
+  readonly outputsRevokedAt?: number;
   readonly mpoAt?: number;
   /** Reset on motion entry. Replies to polls do not establish a pushed status. */
   readonly pushedInMotion?: boolean;
