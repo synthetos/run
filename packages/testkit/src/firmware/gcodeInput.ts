@@ -6,7 +6,7 @@ export interface GcodeInput {
   override?: number;
   motion?: MotionMode;
   cancel?: boolean;
-  nextAction?: 'dwell' | 'motionSync' | 'setOrigin' | 'resetOrigin' | 'setCoord' | 'homing' | 'setAbsoluteOrigin' | 'probe';
+  nextAction?: '28' | '28.1' | '30' | '30.1' | 'dwell' | 'motionSync' | 'setOrigin' | 'resetOrigin' | 'setCoord' | 'homing' | 'setAbsoluteOrigin' | 'probe';
   l?: number;
   plane?: 17 | 18 | 19;
   units?: 'mm' | 'in';

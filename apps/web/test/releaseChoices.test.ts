@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { verifyFirmwareReleases } from '@synthetos/protocol';
 import { ReleaseChoices } from '../src/update/ReleaseChoices.tsx';
 import { FirmwareReleaseList } from '../src/workspace/views/FirmwareReleaseList.tsx';
-const row = { repo: 'synthetos/TinyG', tag: '450.07', file: 'tinyg-450.07.hex', date: '2026-11-15T00:00:00Z', notes: '# TinyG 450.07\nBuilt from `a9a71aff`\n**Known issue:** <img src=x onerror=alert(1)>', prerelease: true, sha256: null, size: 10, unavailable: 'GitHub did not provide a SHA-256 digest.' };
+const row = { repo: 'synthetos/TinyG', tag: '450.08', file: 'tinyg-450.08.hex', date: '2026-11-15T00:00:00Z', notes: '# TinyG 450.08\nBuilt from `a9a71aff`\n**Known issue:** <img src=x onerror=alert(1)>', prerelease: true, sha256: null, size: 10, unavailable: 'GitHub did not provide a SHA-256 digest.' };
 it('both release views escape GitHub notes, label prereleases and unknown control support, and disable missing digests', async () => {
   const verdict = await verifyFirmwareReleases({ format: 'synthetos-run/github-releases@1', releases: [row] }, { environment: 'staging', now: new Date() });
   if (!verdict.ok) throw Error('bad fixture');
@@ -15,11 +15,12 @@ it('both release views escape GitHub notes, label prereleases and unknown contro
     renderToString(h(FirmwareReleaseList, { hub, shown: { fb: 450.06, hv: 8, kind: 'live' }, advanced: true, focusRelease: null, blocked: null, running: false, fetching: false, enabled: true, pick, pickLocal: pick })),
   ];
   for (const html of views) {
+    expect(html).not.toContain('Recommended');
     expect(html).toContain('Pre-release');
     expect(html).toContain('2026-11-15');
     expect(html).toContain('Run will connect read-only to this version until Run is updated.');
     expect(html).toContain('&lt;img');
-    expect(html).toContain('TinyG 450.07');
+    expect(html).toContain('TinyG 450.08');
     expect(html).toContain('Built from a9a71aff');
     expect(html).toContain('Known issue:');
     expect(html).not.toMatch(/# TinyG|\*\*Known issue|`a9a71aff`/);

@@ -1,3 +1,4 @@
+import { tinyG45007OrLater } from '@synthetos/protocol';
 import {
   WCS_CODES,
   type Axis,
@@ -66,7 +67,7 @@ export function g10(ctx: InterpreterContext, ...[params, axisWords, src, n, i]: 
   }
 }
 
-/** G28/G30: an optional intermediate point, then the stored position on every axis (@cite EN canonical_machine.c:1390-1405). */
+/** G28/G30: an optional intermediate point, then the stored position on the selected axes (@cite EN canonical_machine.c:1390-1405). */
 export function storedMove(ctx: InterpreterContext, ...[code, axisWords, src, n, i]: [code: 'G28' | 'G30', axisWords: ReadonlyMap<Axis, number>, src: number, n: number, i: number]): void {
   if (axisWords.size > 0) {
     const to = { ...ctx.machine };
@@ -84,7 +85,10 @@ export function storedMove(ctx: InterpreterContext, ...[code, axisWords, src, n,
     addFinding(ctx, src, n, 'warn', 'stored-position-unknown', `the stored ${code} position was not read from the board: the preview cannot draw this move and every later position is uncertain`);
     return;
   }
-  linearMove(ctx, { ...stored }, 'G0', i);
+  const named = tinyG45007OrLater(ctx.dialect.id, ctx.options.start?.firmwareBuild) && axisWords.size > 0;
+  const target = named ? { ...ctx.machine } : { ...stored };
+  for (const axis of axisWords.keys()) target[axis] = stored[axis];
+  linearMove(ctx, target, 'G0', i);
 }
 
 export function applyModalMove(ctx: InterpreterContext, { has, axisWords, letters, params, src, n, i }: ApplyModalMoveInput): void {

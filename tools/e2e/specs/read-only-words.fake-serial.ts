@@ -1,10 +1,4 @@
-/**
- * Read-only states in a few words (owner, 2026-11-18, pictures 149 and 150): the machine
- * strip's text fits beside its pill at 1280 and never trails off, and the Position card says "Update required" with
- * one short line. The stand-in board cannot report stock 449 (it always carries the EN capability token), so the
- * board here is an unapproved 450.90 build: the same read-only branch and the same "Firmware X → Y" words, with the
- * target from the verified release list. readOnlyState.test.ts pins the stock-449 words.
- */
+/** Newer firmware stays read-only. Only the below-minimum board needs an update. */
 import { w50 } from '../../../packages/safety/src/strings.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
@@ -57,16 +51,16 @@ function textVisible(page: Page): Promise<boolean> {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`149, 150: the strip says the read-only state in words that fit, the card says "Update required" (${theme})`, async ({ page }) => {
+  test(`149, 150: the strip says the read-only state in words that fit, newer firmware has no downgrade action (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await connectUnapproved(page);
     const strip = page.locator('.statebar');
-    await expect(strip).toContainText('Update required');
+    await expect(strip).toContainText('Read only');
     const text = strip.locator('.meta-text');
-    await expect(text).toHaveText('Firmware 450.90 → 450.06', { timeout: 10_000 });
+    await expect(text).toHaveText('450.90 is newer than Run supports', { timeout: 10_000 });
     // The pill's words open the same text and the long reason (nothing is lost when the strip has no room).
-    await expect(strip.locator('.pill .help-copy')).toContainText('Firmware 450.90 → 450.06.');
-    await expect(strip.locator('.pill .help-copy')).toContainText('approved list');
+    await expect(strip.locator('.pill .help-copy')).toContainText('450.90 is newer than Run supports.');
+    await expect(strip.locator('.pill .help-copy')).toContainText("Run doesn't support this firmware yet. Read only for now.");
     await expect.poll(() => textFit(page)).toBe('whole-or-hidden');
     await expect.poll(() => nameFit(page)).toBe('whole-or-hidden');
     await expect(strip.locator('[data-strip="name"]')).toHaveAttribute('title', /firmware 450\.90/);
@@ -77,9 +71,9 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await textVisible(page)).toBe(true);
     await shot(page, SHOT_DIR, `read-only-${theme}-1700`);
     const card = page.locator('[data-region="position"] [data-region="control-block"]');
-    await expect(card.locator('strong')).toHaveText('Update required');
-    await expect(card).toContainText('450.90 is read only in Run. Install 450.06.');
-    await expect(card.locator('[data-action="block-update"]')).toBeVisible();
+    await expect(card.locator('strong')).toHaveText('Read only');
+    await expect(card).toContainText("Run doesn't support this firmware yet. Read only for now.");
+    await expect(card.locator('[data-action="block-update"]')).toHaveCount(0);
   });
 
   test(`review finding 2: the owner's 449.01 below the minimum once the list loads: "Update required", W50 whole or hidden (${theme})`, async ({ page }) => {

@@ -10,7 +10,7 @@
  * Pure. The page decides what "Not now" and "Don't show again" remember (offerMemory.ts).
  */
 import { releasesForHardware, supportsFirmware, type FirmwareRelease, type FirmwareReleases } from '@synthetos/protocol';
-import { firmwareNeeded, neededOfferAtRest } from './updateNeeded.ts';
+import { newerBuild, firmwareNeeded, neededOfferAtRest } from './updateNeeded.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 
 type Snapshot = SnapshotMessage['snapshot'];
@@ -112,14 +112,14 @@ export function updateOffer(input: OfferInput): UpdateOffer | null {
 /** What an offer says, without the moment it may be shown: the setup wizard shows these facts even when it is not. */
 export type OfferFacts = Pick<UpdateOffer, 'kind' | 'current' | 'release'>;
 
-/** The newest listed, supported release for this hardware: any for an update-needed board, newer ones otherwise. */
+/** The newest listed, supported release for this hardware: same or newer for an update-needed board, newer ones otherwise. */
 export function newestRelease(releases: FirmwareReleases, hv: number, fb: number, needed: boolean): FirmwareRelease | null {
-  const candidates = (releasesForHardware(releases, hv)?.releases ?? []).filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)) && (needed || hundredths(r.fb) > hundredths(fb)));
+  const candidates = (releasesForHardware(releases, hv)?.releases ?? []).filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)) && (hundredths(r.fb) > hundredths(fb) || (needed && r.fb === fb)));
   return candidates.length === 0 ? null : candidates.reduce((a, b) => (hundredths(b.fb) > hundredths(a.fb) ? b : a));
 }
 
 /** Where the board stands against the list, whatever it is doing: null until its hardware and build are read. */
-export type FirmwareStanding = OfferFacts | { readonly kind: 'current'; readonly fb: number } | { readonly kind: 'unlisted'; readonly hv: number | string };
+export type FirmwareStanding = OfferFacts | { readonly kind: 'newer' } | { readonly kind: 'current'; readonly fb: number } | { readonly kind: 'unlisted'; readonly hv: number | string };
 
 /**
  * The same rules as `updateOffer` (firmwareNeeded, newestRelease) without its "only at a quiet moment" checks: a
@@ -127,6 +127,7 @@ export type FirmwareStanding = OfferFacts | { readonly kind: 'current'; readonly
  * A hardware version that is text but not a number names no listed hardware: unlisted, never "checking" (review).
  */
 export function firmwareStanding(s: Snapshot, releases: FirmwareReleases): FirmwareStanding | null {
+  if (newerBuild(s)) return { kind: 'newer' };
   const raw = s.identity?.hv;
   const hv = numberOf(raw);
   const fb = numberOf(s.identity?.fb);

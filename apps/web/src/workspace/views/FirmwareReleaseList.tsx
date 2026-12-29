@@ -28,12 +28,16 @@ interface Props {
   readonly pickLocal: (release: FirmwareRelease, text: string) => void;
 }
 interface RowProps extends Props { readonly r: FirmwareRelease; readonly installed: boolean; readonly older: boolean }
+function recommended(r: FirmwareRelease): boolean {
+  return r.recommended && r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb));
+}
+
 function Version({ r, older }: RowProps): ComponentChild {
   return h('div', { class: 'rel-ver' },
     h('strong', null, fbText(r.fb)), h('small', null, r.date),
     r.prerelease ? h('span', { class: 'tag' }, 'Pre-release') : null,
-    r.recommended ? h('span', { class: 'tag ok' }, 'Recommended') : null,
-    older && !r.recommended ? h('span', { class: 'tag' }, 'Older') : null,
+    recommended(r) ? h('span', { class: 'tag ok' }, 'Recommended') : null,
+    older && !recommended(r) ? h('span', { class: 'tag' }, 'Older') : null,
     r.simulatorOnly ? h('span', { class: 'tag mock' }, 'Simulated board only') : null);
 }
 function ImageDetails({ r, installed }: RowProps): ComponentChild {
@@ -44,7 +48,7 @@ function RowActions({ r, blocked, running, fetching, enabled, installed, older, 
   const disabled = blocked !== null || running || fetching || r.unavailable !== undefined;
   const label = installed ? 'Flash again' : older ? `Install older version ${fbText(r.fb)} (downgrade)` : `Update to ${fbText(r.fb)}`;
   return h('div', { class: 'row-actions' },
-    h('button', { type: 'button', class: r.recommended ? 'primary small' : 'small', 'data-machine-control': 'flash', 'data-action': 'update-release', disabled: disabled || !enabled, title: blocked ?? undefined, onClick: () => pick(r) }, label),
+    h('button', { type: 'button', class: recommended(r) ? 'primary small' : 'small', 'data-machine-control': 'flash', 'data-action': 'update-release', disabled: disabled || !enabled, title: blocked ?? undefined, onClick: () => pick(r) }, label),
     h('label', { class: `small file-pick${disabled ? ' disabled' : ''}` }, 'Use a local copy…',
       h('input', { type: 'file', accept: '.hex', class: 'sr-only', disabled, 'data-machine-control': 'flash', 'data-action': 'release-local', onChange: (e: Event) => {
         const input = e.currentTarget as HTMLInputElement;
