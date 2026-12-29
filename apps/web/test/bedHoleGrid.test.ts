@@ -53,6 +53,7 @@ describe('display-only bed hole grid', () => {
     expect(html).toContain('importing a drawing replaces this grid');
     expect(html.match(/value="11"/g)).toHaveLength(2);
     expect(html).not.toContain("holes fall outside");
+    expect(html).toContain('aria-describedby="xcarve-grid-source"');
     expect(html).toContain('approximate, for placing stock and clamps');
   });
 });
