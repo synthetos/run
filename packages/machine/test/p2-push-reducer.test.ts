@@ -215,6 +215,27 @@ function idle(patch: Record<string, string> = {}, options: { readonly unknown?: 
   return d;
 }
 
+it('a Stop during the final home read keeps precedence over its failed readback', () => {
+  const d = idle();
+  req(d, { intent: 'home', axes: ['x'] });
+  step(d, OK);
+  d.line('{"sr":{"stat":9}}');
+  d.answer(BASE, token => token === 'home');
+  expect(d.writing).toBe('home');
+  d.written();
+  expect(req(d, { intent: 'stopJob' }).allowed).toBe(true);
+  expect(d.realtime()).toContain(33);
+  d.line(num('home', 0));
+  expect(d.state.base).toBe('STOPPING_JOB');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(d.state.motion?.reason).toBe('stopJob');
+  const polls = d.answer(BASE);
+  expect(polls.filter(token => token === 'qr')).toHaveLength(2);
+  expect(d.state.motion).toBeNull();
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+});
+
 describe('T-S104: homing branches', () => {
   it('ends after three resting polls when the cycle was never seen running', () => {
     const d = idle();
