@@ -257,6 +257,17 @@ it('a missing id preserves the anonymous quarantine and grants no motion', () =>
   expect(req(d, { intent: 'setMachinePosition', axes: ['z'] }).allowed).toBe(false);
 });
 
+it('an empty id can resolve its interrupted search without retiring another board’s record', () => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.open(null, new Map([['', ['z']], ['other', ['y']]]));
+  d.answer({ ...BASE, id: '{"r":{"id":""},"f":[3,0,10]}' });
+  expect(d.state.live.interruptedHome).toEqual(['z']);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['z'] })).toEqual({ allowed: true });
+  d.answer({ ...BASE, home: num('home', 0), hom: '{"r":{"hom":{"x":0,"y":0,"z":1}},"f":[3,0,10]}' });
+  expect(d.state.live.interruptedHome).toBeUndefined();
+  expect(d.state.interruptedHomes).toEqual(new Map([['other', ['y']]]));
+});
+
 it('a deferred failure preserves the outstanding stat reply and replaces the remaining poll with a single refresh', () => {
   const d = idle();
   req(d, { intent: 'home', axes: ['x'] });

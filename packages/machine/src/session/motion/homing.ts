@@ -2,7 +2,7 @@ import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
-import { homReads, noteHomed } from '../homedAxes.ts';
+import { homeRecordKey, homReads, noteHomed } from '../homedAxes.ts';
 import {
   homeLine,
   setPositionLine
@@ -119,7 +119,7 @@ function verifiedHome(t: MotionTx, then: FollowUp, at: number): boolean {
     // Fault acknowledgement identifies again on this connection. Do not replay
     // the resolved entry from Connect, or discard another board's obligation.
     const interruptedHomes = new Map(t.s.interruptedHomes);
-    interruptedHomes.delete(t.s.identity?.id ?? '');
+    interruptedHomes.delete(homeRecordKey(t.s.identity));
     t.set({ live, interruptedHomes, notices: { ...t.s.notices, recoveredSearch: { at } } });
     if (!t.s.notices.positionCheckRequired) return true;
   }
