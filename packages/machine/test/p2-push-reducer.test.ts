@@ -231,7 +231,9 @@ describe('T-S104: homing branches', () => {
     expect(d.state.motion?.phase).toBe('readback');
     d.answer({ ...BASE, home: num('home', 0) });
     expect(d.state.motion).toBeNull();
-    expect(d.state.notices.change?.text).toContain('does not report X, Y and Z all homed');
+    expect(d.state.notices.change?.text).toBe('Homing failed. Check the home switches and their wiring.');
+    expect(d.state.live.interruptedHome).toEqual(['x']);
+    expect(d.state.base).toBe('CONNECTED_UNKNOWN');
   });
 
   it('a pushed report: homing (stat 9) is seen; a resting stat asks for a confirming poll; an alarm during the read-back keeps ALARM', () => {
@@ -256,13 +258,13 @@ describe('T-S104: homing branches', () => {
     expect(d.state.base).toBe('ALARM');
   });
 
-  it('an asynchronous 240 with no named axis overrules an old homed flag', () => {
+  it.each([240, 241, 242, 243, 244, 245, 246, 247, 101])('an asynchronous %i with no named axis overrules an old homed flag', status => {
     const d = idle();
     req(d, { intent: 'home', axes: ['x'] });
     step(d, OK);
     d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
     d.line('{"sr":{"stat":9}}');
-    d.line('{"r":{},"msg":"Homing error","f":[3,240,11]}');
+    d.line(JSON.stringify({ r: {}, msg: 'Homing error', f: [3, status, 11] }));
     d.line('{"sr":{"stat":3}}');
     d.answer({ ...BASE, stat: num('stat', 3), hold: num('hold', 0), home: num('home', 1) });
     expect(d.state.base).toBe('CONNECTED_UNKNOWN');
@@ -510,4 +512,20 @@ it('offers reset instead of an unavailable Clear after an interrupted search in 
   expect(req(d, { intent: 'home', axes: ['x'] })).toMatchObject({
     allowed: false, remedy: 'Reset or power-cycle the controller, then reload this page and connect again.',
   });
+});
+
+it.each([0, 1])('recovers interrupted X by hand only with homx %i regardless of global home 0', x => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }).allowed).toBe(true);
+  d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 0),
+    hom: JSON.stringify({ r: { hom: { e: 0, x, y: 1, z: 1 } }, f: [3, 0, 10] }) });
+  expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
+  expect(d.state.base).toBe(x ? 'IDLE_UNHOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.live.home).toBe(0);
+  expect(d.state.notices.position?.by).toBe(x ? 'hand' : undefined);
+});
+
+it('distinguishes a prior live session from a failed search during this connection', () => {
+  expect(idle({}, { unknown: true }).state.notices.previousLiveSession).toBe(true);
+  expect(interruptedSearch().state.notices.previousLiveSession).toBeUndefined();
 });

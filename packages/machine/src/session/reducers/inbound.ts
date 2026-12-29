@@ -164,13 +164,15 @@ function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { even
   const frame = event.value;
   // EN answers G28.2 immediately, then reports a failed search separately.
   // Only the strict asynchronous envelope is independent of a pending poll.
-  if (ctx?.op === 'home' && deps.isObject(frame) && parseFooter(frame['f'])?.status === 240) {
+  // TinyG 450.07 firmware/tinyg/error.h:356-363 defines 240–247.
+  // Match the failed search by its envelope, not a particular failure code.
+  if (ctx?.op === 'home' && deps.isObject(frame) && (parseFooter(frame['f'])?.status ?? 0) > 0) {
     const axis = /^Homing error - ([XYZABC]) axis$/i.exec(String(frame['msg']))?.[1];
     const refusal = axis ? `Homing failed on ${axis.toUpperCase()}. Check the home switch and its wiring.`
       : 'Homing failed. Check the home switches and their wiring.';
     if (ctx.phase === 'homing') t.set({ motion: { ...ctx, refusal } });
     if (event.reason === 'unrecognized-shape' && deferredHomeError(t, frame, deps)) {
-      if (ctx.phase === 'homing') failedSearch(t, refusal, at);
+      if (ctx.phase === 'homing' || ctx.phase === 'readback') failedSearch(t, refusal, at);
       return;
     }
   }

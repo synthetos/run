@@ -1,6 +1,6 @@
 import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
-import { type Decision } from '@synthetos/safety';
+import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
 import { homReads, noteHomed } from '../homedAxes.ts';
 import {
@@ -30,11 +30,9 @@ export function onHome(t: MotionTx, request: Extract<SessionIntent, { readonly i
     const why = missing.map((a) => `${LETTER[a]}: ${config[a].reason as string}`).join('; ');
     return deny(`Homing is not configured for ${axisNames(missing)} (${why}).`, 'Configure the homing switch and search speed in the Board view, or set the machine position here (G28.3) on a machine without switches.');
   }
-  if (s.live.interruptedHome) {
-    if (missesSearch(s, request.axes)) return unverified();
-    const { hom: _old, ...values } = s.values;
-    t.set({ values });
-  }
+  if (missesSearch(s, request.axes)) return unverified();
+  const { hom: _old, ...values } = s.values;
+  t.set({ values });
   t.set({ motion: { ...newCtx(s, 'home'), phase: 'homing', axes: [...request.axes], seen: false }, base: 'HOMING' });
   clearMotionNotice(t);
   queueLine(t, homeLine(request.axes.map((a) => LETTER[a])), 'home');
@@ -73,13 +71,19 @@ export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   return ALLOWED;
 }
 
-function recordHomeFailure(t: MotionTx, at: number): void {
+function recordHomeFailure(t: MotionTx, at: number): boolean {
   const s = t.s;
-  if (s.motion?.refusal) {
+  const axes = s.motion?.axes;
+  if (!axes) return false;
+  if (s.motion?.refusal || !axes.every(a => homReads(s)[a] === 1)) {
     const { position: _old, ...notices } = s.notices;
-    const failure = { kind: 'failed', text: s.motion.refusal, at } as const;
-    t.set({ motion: null, live: { ...s.live, home: 0 }, notices: { ...notices, homedAxes: [], motion: failure, change: failure } });
+    const failure = { kind: 'failed', text: s.motion?.refusal ?? 'Homing failed. Check the home switches and their wiring.', at } as const;
+    t.set({ motion: null, live: { ...s.live, interruptedHome: axes, home: 0 },
+      overlays: OVERLAYS.filter(o => o === 'UNKNOWN' || s.overlays.includes(o)), notices: { ...notices, homedAxes: [], motion: failure, change: failure } });
+    if (SETTLE_BASES.has(s.base)) t.set({ base: 'CONNECTED_UNKNOWN' });
+    return true;
   }
+  return false;
 }
 
 /**
@@ -88,18 +92,12 @@ function recordHomeFailure(t: MotionTx, at: number): void {
  */
 export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, at: number): void {
   const s = t.s;
-  if (then === 'homed') recordHomeFailure(t, at);
+  if (then === 'homed' && recordHomeFailure(t, at)) return;
   const homed = verifiedHome(t, then);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
-  // Words only (S2): a G28.3 also reads back `home` 1, so say which of the two set the position.
+  // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
-  const ctx = t.s.motion;
-  if (then === 'homed' && ctx !== null && ctx.op === 'home' && ctx.phase === 'readback') {
-    noteHomed(t, ctx.axes as readonly JogAxis[]); // S2: known per axis, from the read-back (homedAxes.ts)
-    const axes = axisNames(ctx.axes as readonly JogAxis[]);
-    t.set({ motion: null });
-    changeNotice(t, homed ? 'done' : 'failed', homed ? `Homed ${axes}. Machine position is set from the switches.` : `Homing of ${axes} ended, but the board does not report X, Y and Z all homed.`, at);
-  }
+  if (then === 'homed') finishSearch(t, homed, at);
   // Nothing else of ours runs and the base is idle-class (an alarm meanwhile has moved it to ALARM): follow the homing state.
   if (t.s.motion !== null || !SETTLE_BASES.has(t.s.base)) return;
   t.set({ base: t.s.overlays.length === 0 ? idleBase(t.s) : 'CONNECTED_UNKNOWN' });
@@ -108,10 +106,12 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
 // A read of the stranded coordinate, even a complete one, cannot re-establish
 // position. Require a new home or G28.3 and the affected hom bits read back.
 function verifiedHome(t: MotionTx, then: FollowUp): boolean {
-  if (t.s.live.home !== 1) return false;
   const { interruptedHome, ...live } = t.s.live;
-  if (!interruptedHome) return true;
   const bits = homReads(t.s);
+  // 450.07 can confirm a manual origin per axis with global home still zero.
+  // Do not synthesize a switch homing or change the board’s global bit.
+  if (!interruptedHome) return live.home === 1 || (then === 'positionSet' &&
+    t.s.notices.change?.kind === 'done' && ['x', 'y', 'z'].every(axis => bits[axis] === 1));
   if (then === 'positionSet' && t.s.notices.change?.kind !== 'done') return false;
   if (!interruptedHome.every(a => bits[a] === 1)) return false;
   t.set({ live });
@@ -142,4 +142,14 @@ export function pollHoming(t: MotionTx, { ctx, s, p, confirm }: PollContext): vo
   t.cancel('motion');
   readBack(t, ['hom', 'pos', 'ofs', 'home'], 'homed');
   return;
+}
+
+function finishSearch(t: MotionTx, homed: boolean, at: number): void {
+  const ctx = t.s.motion;
+  if (ctx?.op === 'home' && ctx.phase === 'readback') {
+    noteHomed(t, ctx.axes as readonly JogAxis[]); // S2: known per axis, from the read-back (homedAxes.ts)
+    const axes = axisNames(ctx.axes as readonly JogAxis[]);
+    t.set({ motion: null });
+    changeNotice(t, homed ? 'done' : 'failed', homed ? `Homed ${axes}. Machine position is set from the switches.` : `Homing of ${axes} ended, but the board does not report X, Y and Z all homed.`, at);
+  }
 }

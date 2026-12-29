@@ -438,3 +438,12 @@ it('450.07 Z-min pulse: the switch reopens during latch, giving a late 240 witho
   expect(get(sim, 'mpoz')).toBe(-80);
   expect(sim.device.snapshot().motors[2]).toBeGreaterThan(-25);
 });
+
+it('450.07 G28.3 sets the named flags without asserting global home', () => {
+  const sim = enSim({ build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 } });
+  sim.host.sendLine('G28.3 X0 Y0 Z0');
+  sim.clock.advance(50);
+  expect(statuses(sim.host.take())).toEqual([0]);
+  expect(sim.device.snapshot().homed.slice(0, 3)).toEqual([true, true, true]);
+  expect(get(sim, 'home')).toBe(0);
+});

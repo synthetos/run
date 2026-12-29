@@ -1,4 +1,4 @@
-import type { Axis, Identity, LiveState } from './liveState.ts';
+import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
@@ -261,7 +261,7 @@ export interface TypedLowZ {
   readonly why: string | null;
 }
 
-export interface SessionNotices extends FaultNotices {
+export interface SessionNotices extends FaultNotices, ConnectionNotices {
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
   readonly pauseRequestedAt?: number;
   /** A Stop job or Spindle off was answered with `!` only: "Use your E-stop or the controller's own stop." */
@@ -285,8 +285,6 @@ export interface SessionNotices extends FaultNotices {
   readonly change?: ChangeNotice;
   /** The last typed move's result (H91, typedMove.ts). Pause and Stop job keep their words in `motion`. */
   readonly typed?: TypedMoveNotice;
-  /** The last connect attempt failed before the port opened. */
-  readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
   /**
    * The firmware update (SAFETY §4.8 as amended 2026-11-03): `{"boot":1}` went out at `at` on the port `port`, the
    * link was closed, and the board is resetting into its bootloader. The flasher takes the same port from here.

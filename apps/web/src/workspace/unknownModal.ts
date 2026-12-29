@@ -11,7 +11,7 @@ import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } fr
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
-import { confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
+import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
@@ -49,18 +49,19 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const available = hv.enabled && !alarm;
   const canHome = available && hv.configured.length > 0;
+  const { reading, status } = positionStatus(s, alarm, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, questionDetail(s, alarm, note)),
+    status,
     h(
       'div',
       { class: 'notice-actions' },
       canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
       s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
+      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );
@@ -70,11 +71,24 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
 export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
   const view = model?.live.value ?? null;
   if (!unknownApplies(view) || view?.message?.snapshot.classification?.dialectId === null) return null;
-  return h('p', { class: 'unknown-chip', 'data-position': 'unknown' }, h('strong', null, 'Position not verified.'), ' ', h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'));
+  return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
+    h('strong', null, 'Position not verified.'), ' ',
+    h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
+    laterFor.value === view?.message?.snapshot.epoch ? h(HomeQuick, { model }) : null);
+
 }
 
-function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null): string {
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null) {
+  const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
+  const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
+  const status = h('div', null,
+    h('p', null, questionDetail(s, alarm)),
+    reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
+  );
+  return { reading, status };
+}
+
+function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean): string {
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  const cause = s.notices.limitHit ?? w6QuestionBody();
-  return note === null ? cause : cause + ' ' + note;
+  return s.notices.limitHit ?? (s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
 }

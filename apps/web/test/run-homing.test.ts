@@ -145,3 +145,18 @@ it('points to reset when an interrupted search and an alarm bar all machine chec
   expect(html).toContain('Reset or power-cycle the controller, then reload this page and connect again.');
   expect(html).not.toMatch(/data-action="unknown-(home|position|verify)"/);
 });
+
+it('shows the manual position readback even when firmware leaves global home at zero', () => {
+  const text = 'Machine position set to 0 here for X, Y, Z (G28.3); position read back.';
+  const v = withSettings(snap({ base: 'IDLE_UNHOMED', notices: { ...snap({}).notices,
+    position: { by: 'hand', at: 22 }, change: { kind: 'done', at: 22, text } } }), HOMING);
+  expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain(text);
+});
+
+it('does not blame the last session for a failed search on this connection', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, interruptedHome: ['z'] } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('last session ended');
+  expect(html).toContain('The machine is not homed: home again before relying on positions.');
+});

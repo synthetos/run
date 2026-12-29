@@ -109,3 +109,15 @@ test('limit hit: verify the fault, check the machine and clear without reconnect
   await clear.click();
   await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
 });
+
+test('Later leaves Home and Set machine zero reachable, and 450.07 confirms hand placement without global home', async ({ page }) => {
+  const worker = await connect(page, { unknown: true, board: { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 } } });
+  await page.locator('[data-action="unknown-later"]').click();
+  const panel = inspector(page).locator('[data-region="home-quick"]');
+  await expect(panel.getByRole('button', { name: /Home all configured axes/ })).toBeVisible();
+  await panel.getByRole('button', { name: 'Set machine zero here, without homing' }).click();
+  await panel.locator('[data-safety="C26"] [data-action="motion-confirm"]').click();
+  await expect.poll(async () => (await session(worker)).overlays).toEqual([]);
+  await expect.poll(async () => (await session(worker)).live?.home).toBe(0);
+  await expect(inspector(page).locator('[data-home="note"]')).toContainText('position read back');
+});

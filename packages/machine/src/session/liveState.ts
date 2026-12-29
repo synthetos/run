@@ -76,3 +76,9 @@ export interface Identity {
   readonly id?: string;
   readonly fbs?: string;
 }
+
+export interface ConnectionNotices {
+  readonly previousLiveSession?: true;
+  /** The last connect attempt failed before the port opened. */
+  readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
+}
