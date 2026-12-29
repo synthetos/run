@@ -40,7 +40,8 @@ import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
 import { Icon, type IconName } from './icons.ts';
 import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
-import { selectedCoolant, selectedMachine } from './library.ts';
+import { stripMachine } from './run/reviewedRun.ts';
+import { selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
 import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
@@ -103,7 +104,7 @@ export interface AppShellProps {
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   const resume = resumeAction(props.model);
-  const status = retired.value ? stripStatus(view, null) : stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
+  const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {

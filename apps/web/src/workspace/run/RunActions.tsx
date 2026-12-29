@@ -95,7 +95,7 @@ function start(panel: PanelState): void {
   const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
   const travel = ready.travelAsk === null ? null : travelOk;
   const pastUnhomed = ready.travelAsk?.kind === 'past' && travel !== null;
-  if (panel.model) captureRun(panel.model, panel.tools);
+  if (panel.model) captureRun(panel.model, panel.tools, panel.machine);
   setStarting(true);
   // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
   // in a card: a plain title, the reason in a sentence, and OK.

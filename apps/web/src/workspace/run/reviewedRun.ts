@@ -1,13 +1,16 @@
 import { computed, signal } from '@preact/signals';
 import { retired } from '../../memberScope.ts';
 import { ACTIVE_JOB_PHASES } from '../jobUi.ts';
-import { toolStore, type ToolEntry } from '../libraryStores.ts';
+import { selectedMachine, selectedCoolant, machineRevision } from '../machineBeds.ts';
+import type { JobMachine } from '../jobModel.ts';
+import { machineStore, toolStore, type ToolEntry } from '../libraryStores.ts';
 import type { WorkspaceModel } from '../model.ts';
 
 interface Review {
   readonly model: WorkspaceModel;
   readonly epoch: number;
   readonly id: number;
+  readonly machine: { name: string | null; coolant: typeof selectedCoolant.value };
   readonly tools: readonly ToolEntry[];
 }
 
@@ -15,9 +18,11 @@ interface Review {
 // Keep the table reviewed at Start across navigation, including manual tool stops.
 const review = signal<Review | null>(null);
 
-export function captureRun(model: WorkspaceModel, tools: readonly ToolEntry[]): void {
+export function captureRun(model: WorkspaceModel, tools: readonly ToolEntry[], bound: JobMachine | null): void {
   const s = model.live.peek().message?.snapshot;
-  if (s?.job) review.value = { model, epoch: s.epoch, id: s.job.id, tools };
+  const profile = bound && machineStore.value.peek().find(m => m.id === bound.id && machineRevision(m) === bound.revision);
+  const machine = { name: bound?.name ?? null, coolant: profile?.coolant ?? null };
+  if (s?.job) review.value = { model, epoch: s.epoch, id: s.job.id, tools, machine };
 }
 
 const running = computed(() => {
@@ -29,3 +34,7 @@ const running = computed(() => {
 });
 
 export const runTools = computed(() => running.value?.tools ?? toolStore.value.value);
+
+export const stripMachine = computed(() => running.value?.machine ?? {
+  name: selectedMachine.value?.name ?? null, coolant: selectedCoolant.value,
+});
