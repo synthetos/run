@@ -32,7 +32,8 @@ test('feed +20% and spindle -20% are confirmed while running, and spindle cap is
     await spindle.getByRole('button', { name: 'Spindle minus 10%' }).click();
     await expect(spindle).toContainText(`${value}% requested`);
   }
-  await expect(feed).toContainText('120% in effect');
+  await expect(feed).toContainText(/120% requested · Feed [0-9.]+ mm\/min/);
+  await expect(feed).not.toContainText('120% in effect');
   await expect(spindle).toContainText('80% in effect');
   await screens(page, 'overrides-running');
   await spindle.getByRole('button', { name: 'Spindle 100%' }).click();

@@ -1,6 +1,7 @@
 /** Owner 2026-11-15: bounded live controls, no keyboard bindings or preview changes. */
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
+import { feedUnits, spindleState } from '../spindleReadout.ts';
 import type { WorkspaceModel } from '../model.ts';
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 type SessionSnapshot = SnapshotMessage['snapshot'];
@@ -14,19 +15,21 @@ export function overrideVisible(snapshot: SessionSnapshot | null): boolean {
 export function nextOverride(value: number, step: number): number {
   return Math.max(10, Math.min(150, Math.round((value + step) / 10) * 10));
 }
-function readout(reading: Reading | undefined): { text: string; reason: string | null; disabled: boolean; value: number } {
+function readout(reading: Reading | undefined, actual: string | undefined): { text: string; reason: string | null; disabled: boolean; value: number } {
   if (!reading || reading.requested === null || reading.effective === null || reading.permitted === null) return { text: '—', reason: 'Waiting for board values', disabled: true, value: 100 };
   return {
-    text: `${reading.requested}% requested · ${reading.effective}% in effect`,
+    text: actual === undefined ? `${reading.requested}% requested · ${reading.effective}% in effect`
+      : `${reading.requested}% requested · Feed ${actual}`,
     reason: !reading.permitted ? 'locked by the program' : reading.capped ? 'held at a speed limit' : null,
     disabled: !reading.permitted, value: reading.requested,
   };
 }
-function OverrideRow({ channel, reading, blocked, change }: {
+function OverrideRow({ channel, reading, blocked, change, actual }: {
+  readonly actual?: string;
   readonly channel: Channel; readonly reading: Reading | undefined; readonly blocked: boolean;
   readonly change: (channel: Channel, percent: number) => void;
 }) {
-  const r = readout(reading), disabled = blocked || r.disabled, label = channel === 'feed' ? 'Feed' : 'Spindle';
+  const r = readout(reading, actual), disabled = blocked || r.disabled, label = channel === 'feed' ? 'Feed' : 'Spindle';
   return h('div', { class: 'override-row', 'data-override': channel },
     h('strong', null, label), h('span', { 'aria-live': 'polite' }, r.text),
     h('div', { class: 'override-buttons', role: 'group', 'aria-label': `${label} override` },
@@ -40,6 +43,7 @@ export function OverrideControls({ model }: { readonly model: WorkspaceModel | n
   const snapshot = model?.live.value.message?.snapshot ?? null;
   if (!overrideVisible(snapshot) || !snapshot) return null;
   const view = snapshot.overrides, send = model?.actions.value?.job;
+  const actual = reportedFeed(snapshot, model);
   const blocked = controlsBlocked(snapshot, send === undefined);
   const change = (channel: Channel, percent: number): void => {
     setError(null);
@@ -47,11 +51,16 @@ export function OverrideControls({ model }: { readonly model: WorkspaceModel | n
   };
   return h('section', { class: 'override-controls', 'aria-label': 'Live overrides', 'data-region': 'overrides' },
     h('h3', null, 'Live overrides'),
-    h(OverrideRow, { channel: 'feed', reading: view?.feed, blocked, change }),
+    h(OverrideRow, { channel: 'feed', reading: view?.feed, blocked, change, actual }),
     h(OverrideRow, { channel: 'spindle', reading: view?.spindle, blocked, change }),
     error || view?.error ? h('p', { role: 'status' }, error ?? view?.error) : null);
 }
 
 function controlsBlocked(snapshot: SessionSnapshot, noSender: boolean): boolean {
   return snapshot.overlays.length !== 0 || snapshot.job?.stopping === true || snapshot.overrides?.busy === true || noSender;
+}
+
+function reportedFeed(snapshot: SessionSnapshot, model: WorkspaceModel | null): string {
+  const velocity = spindleState(snapshot).live?.vel;
+  return typeof velocity === 'number' ? `${velocity} ${feedUnits(model?.live.value ?? null)}` : 'Unknown';
 }
