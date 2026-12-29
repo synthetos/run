@@ -224,7 +224,7 @@ describe('StopControls: delivery and observers', () => {
 
 const status = stripStatus(INITIAL_LIVE_VIEW, null);
 const bar = (view: Omit<StopBarView, 'prominent'> & { prominent?: boolean }, onPause = (): void => undefined, onStopJob = (): void => undefined) =>
-  root(h(MachineStrip, { status, stop: { prominent: false, ...view }, previousSession: false, onPause, onStopJob }));
+  root(h('div', null, h(MachineStrip, { status, stop: { prominent: false, ...view }, previousSession: false, onPause, onStopJob })));
 
 describe('machine strip stop controls and observer panel', () => {
   it('a hold shows W30 with W10 and the plain "Paused" state, never "STOPPED"', () => {

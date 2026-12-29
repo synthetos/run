@@ -289,7 +289,7 @@ describe('Phase 1 control allowlist', () => {
     expect(CONNECT.has('disconnect')).toBe(true);
     // The strip's button calls the Disconnect action; a refusal says why, in the strip (every view).
     const status = stripStatus(INITIAL_LIVE_VIEW, null);
-    const strip = root(h(MachineStrip, { status, stop: null, previousSession: false, connection: { onDisconnect: disconnect, refused: 'Disconnecting now would leave the machine running what it has queued. Use Stop job.' } }));
+    const strip = root(h('div', null, h(MachineStrip, { status, stop: null, previousSession: false, connection: { onDisconnect: disconnect, refused: 'Disconnecting now would leave the machine running what it has queued. Use Stop job.' } })));
     (one(strip, byAttr('data-action', 'disconnect')).props['onClick'] as () => void)();
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(text(one(strip, byAttr('data-disconnect', 'refused')))).toContain('Disconnecting now would leave');

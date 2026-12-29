@@ -188,7 +188,7 @@ test('the notice raised after Stop job sits above the panels and the 3D canvas: 
   const covered = (selector: string): Promise<{ readonly points: number; readonly overCard: number; readonly hidden: readonly string[] }> =>
     tabB.locator(selector).first().evaluate((el) => {
       const r = el.getBoundingClientRect();
-      // The panels the notice lies over: the step bar, and since the machine pane became a rail (OD-13) that rail too.
+      // The panels immediately below the receipt: the step bar, and since the machine pane became a rail (OD-13) that rail too.
       const panels = ['.job-step-bar', '.run-inspector'].map((s) => document.querySelector(s)?.getBoundingClientRect() ?? null).filter((p): p is DOMRect => p !== null);
       const hidden: string[] = [];
       let points = 0;
@@ -207,8 +207,9 @@ test('the notice raised after Stop job sits above the panels and the 3D canvas: 
       return { points, overCard, hidden };
     });
   const n = await covered('[data-stop-outcome]');
-  // The notice lies over the job card or the machine pane (the panels that used to cover it), so the hit test means something.
-  expect(n.overCard).toBeGreaterThan(n.points / 3);
+  // Its own row must be completely clear of the job and machine controls.
+  expect(n.points).toBe(60);
+  expect(n.overCard).toBe(0);
   expect(n.hidden).toEqual([]);
   await expect(page.locator('[data-region="safety-bar"]')).toHaveCount(0);
 });

@@ -170,7 +170,6 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
     'div',
     { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly && !gatedDisconnect },
     h('button', { type: 'button', class: 'small strip-disconnect', 'data-action': 'disconnect', onClick: connection.onDisconnect, title: 'Close the serial port. The board keeps running what it already has.' }, 'Disconnect'),
-    connection.refused === null ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, connection.refused),
   );
 }
 
@@ -183,7 +182,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
   const reported = outcomeText(stop, motion);
   // The band already says "Paused: the machine was idle, nothing changed"; do not say it twice.
   const outcome = stop?.band === 'paused-idle' && reported?.text === STOP_TEXT.pausedIdle ? null : reported;
-  return h(
+  const strip = h(
     'section',
     { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
     h(
@@ -196,8 +195,11 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
     band(props),
     stripReadouts(status, stop),
     stopButtons(props),
+  );
+  return [strip,
+    !props.connection?.refused ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, props.connection.refused),
     outcome === null
       ? null
       : h('p', { class: `stop-outcome ${outcome.kind}`, 'data-stop-outcome': outcome.kind, role: outcome.kind === 'not-delivered' ? 'alert' : 'status' }, outcome.text),
-  );
+  ];
 }
