@@ -156,7 +156,7 @@ for (const id of ['SIM-EN-0001', 'SIM-EN-0002']) test(`a completed apply cannot 
   expect(await boardValue(worker, 'xfr', true)).toBe(950);
 });
 
-test('a stale second reverse step stops at the worker after the first read-back', async ({ page }) => {
+for (const stale of [false, true]) test(stale ? 'a stale second reverse step stops at the worker after the first read-back' : 'both reverse steps pass the worker after each verified read-back', async ({ page }) => {
   const worker = await connect(page);
   const click = (action: string) => page.locator(`[data-action="${action}"]`).click();
   await page.locator('[data-board-tab=axes]').click();
@@ -171,7 +171,7 @@ test('a stale second reverse step stops at the worker after the first read-back'
   await click('confirm-apply');
   await click('revert-settings');
   // Change only the second outgoing guard, after the page has validated it.
-  await page.evaluate(() => {
+  if (stale) await page.evaluate(() => {
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, options) {
       if (message.kind === 'settingWrite' && message.key === 'yfr') message.guard.expected.yfr = 999;
@@ -181,9 +181,10 @@ test('a stale second reverse step stops at the worker after the first read-back'
   await click('apply-settings');
   await click('confirm-apply');
   const result = page.locator('[data-apply-mode=revert]');
-  await expect(result).toHaveAttribute('data-apply', 'failed', { timeout: 15000 });
+  await expect(result).toHaveAttribute('data-apply', stale ? 'failed' : 'done', { timeout: 15000 });
   await expect(result.locator('[data-apply-step=xfr]')).toHaveAttribute('data-step-status', 'verified');
-  await expect(result.locator('[data-apply-step=yfr]')).toContainText("Reconnect and check the board's settings.");
+  if (!stale) await expect(result.locator('[data-apply-step=yfr]')).toHaveAttribute('data-step-status', 'verified');
+  else await expect(result.locator('[data-apply-step=yfr]')).toContainText("Reconnect and check the board's settings.");
   await expect(page.locator('[data-action=revert-settings]')).toHaveCount(0);
   const writes = await worker.evaluate(() => {
     type Entry = { kind: string; data: Uint8Array };
@@ -191,6 +192,6 @@ test('a stale second reverse step stops at the worker after the first read-back'
     return registry.ports.at(-1)?.endpoint.transcript.entries().filter(e => e.kind === 'host-write')
       .map(e => new TextDecoder().decode(e.data).trim()).filter(line => /^\{"[xy]fr":\d/.test(line));
   });
-  expect(writes).toEqual(['{"xfr":700}', '{"yfr":650}', '{"xfr":800}']);
-  expect(await boardValue(worker, 'yfr', true)).toBe(650);
+  expect(writes).toEqual(['{"xfr":700}', '{"yfr":650}', '{"xfr":800}', ...(stale ? [] : ['{"yfr":800}'])]);
+  expect(await boardValue(worker, 'yfr', true)).toBe(stale ? 650 : 800);
 });
