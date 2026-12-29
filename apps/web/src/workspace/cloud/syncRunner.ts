@@ -8,31 +8,37 @@ export const PAUSE_NOTICE = 'Account saves are paused. Pending edits stay in thi
 
 export interface RunnerOptions {
   cache: CloudCache; client: RecordsClient; allowed(): boolean; hooks: QueueHooks;
+  writesBlocked?(): boolean;
   status(status: SyncStatus): void; unavailable(status: 401 | 503): void; cleanup?(signal: AbortSignal): Promise<void>;
   setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void;
 }
+async function accountHeads(options: RunnerOptions, signal: AbortSignal) {
+  const records = [];
+  for (const kind of RECORD_KINDS) {
+    if (signal.aborted || !options.allowed()) return;
+    const page = await options.client.list(kind, signal);
+    if (signal.aborted) return;
+    for (const record of page) {
+      const issue = refusal(kind, record.content);
+      if (issue === null) records.push(record); else options.hooks.notice(issue);
+    }
+  }
+  return records;
+}
+
 /** Serial network lifetime, shared by all four record kinds and project file operations. */
 export function syncRunner(options: RunnerOptions) {
   let stopped = false; let busy = false; let paused = false; let refresh = true; let attempt = 0;
-  let waitingForWrites = false;
+  let waitingForWrites = false; let requested = false; let loaded = false;
   let timer: unknown; let abort: AbortController | null = null;
   function schedule(): void {
     options.clearTimeout(timer);
     timer = options.setTimeout(() => { timer = undefined; void run(); }, retryDelay(attempt++));
   }
   async function read(signal: AbortSignal): Promise<void> {
-    const records = [];
-    for (const kind of RECORD_KINDS) {
-      if (signal.aborted || !options.allowed()) return;
-      const page = await options.client.list(kind, signal);
-      if (stopped || signal.aborted) return;
-      for (const record of page) {
-        const issue = refusal(kind, record.content);
-        if (issue === null) records.push(record); else options.hooks.notice(issue);
-      }
-    }
-    if (signal.aborted || !options.allowed()) return;
-    options.cache.records = records; queueSeedCleanup(options.cache); refresh = false;
+    const records = await accountHeads(options, signal);
+    if (!records || stopped || signal.aborted || !options.allowed()) return;
+    options.cache.records = records; queueSeedCleanup(options.cache); refresh = false; loaded = true;
     const saved = options.hooks.persist();
     if (typeof saved !== 'boolean') await saved;
     if (!stopped && !signal.aborted) options.hooks.change();
@@ -49,6 +55,9 @@ export function syncRunner(options: RunnerOptions) {
       timer = options.setTimeout(() => { waitingForWrites = false; timer = undefined; void run(); }, 60_000);
       return;
     }
+    if (loaded && refresh && error instanceof RecordsError && error.status === 503) {
+      options.status('retry'); schedule(); return;
+    }
     if (error instanceof RecordsError && (error.status === 401 || error.status === 503)) {
       stopped = true; options.unavailable(error.status); return;
     }
@@ -59,6 +68,7 @@ export function syncRunner(options: RunnerOptions) {
     const interrupted = abort?.signal.aborted;
     busy = false; abort = null;
     if (interrupted && idle()) schedule();
+    else if (requested && idle()) void run();
   }
   async function flush(signal: AbortSignal): Promise<SyncStatus> {
     for (;;) {
@@ -74,8 +84,9 @@ export function syncRunner(options: RunnerOptions) {
     if (!idle()) return;
     busy = true; abort = new AbortController();
     try {
+      if (requested) { requested = false; refresh = true; }
       if (refresh) await read(abort.signal);
-      if (cancelled() || refresh) return;
+      if (cancelled() || refresh || options.writesBlocked?.()) return;
       const status = await flush(abort.signal);
       if (cancelled()) return;
       options.status(status);
@@ -84,7 +95,13 @@ export function syncRunner(options: RunnerOptions) {
     finally { finished(); }
   }
   return {
-    wake() { if (!options.allowed()) abort?.abort(); else void run(); },
+    // A focus/session check and a running job both close the same sync gate.
+    // Coalesce review opens during a write without dropping the next read.
+    refresh() { requested = true; void run(); },
+    wake() {
+      if (!options.allowed()) { refresh = true; abort?.abort(); }
+      else void run();
+    },
     pause(value: boolean) { paused = value; if (value) abort?.abort(); },
     stop() { stopped = true; abort?.abort(); options.clearTimeout(timer); },
   };

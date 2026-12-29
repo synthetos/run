@@ -18,9 +18,10 @@ export function mountLibrarySync(model: WorkspaceModel, hostname = location.host
     const snapshot = model.live.value.message?.snapshot;
     return allowed({ base: snapshot?.base ?? 'NOT_CONNECTED', overlays: snapshot?.overlays ?? [], classified: snapshot?.classification != null, enqCapable: false }, 'cloudSync').allowed;
   };
+  let lastAllowed: boolean | undefined;
   const dispose = effect(() => {
     const identity = accountIdentity.value;
-    canSync(); // Track machine transitions even before sign-in.
+    const enabled = canSync();
     if (subject !== (identity?.subject ?? null)) {
       generation++; active?.stop(); active = null; subject = identity?.subject ?? null;
       if (identity !== null) {
@@ -37,7 +38,9 @@ export function mountLibrarySync(model: WorkspaceModel, hostname = location.host
         });
       }
     }
-    active?.wake();
+    // A regular status report must not bypass the retry backoff.
+    if (enabled !== lastAllowed) active?.wake();
+    lastAllowed = enabled;
   });
   return () => { generation++; dispose(); active?.stop(); };
 }

@@ -10,7 +10,7 @@ import { type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
 export interface SyncView { toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
-export const librarySyncActions = { dismiss: () => {}, retry: () => {} };
+export const librarySyncActions = { refresh: () => {}, dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
   const v = librarySyncView.value;
   if (v.mode === 'local') return saved ? 'Saved in this browser' : 'Not saved. Keep this tab open. Free up space or allow storage, then save again.';
@@ -87,7 +87,8 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
     rows: () => browserWorkRows(bindings, projects?.local() ?? [], cache) });
   const unwatch = watchCache(options.storage, options.subject, cache, change);
   const detach = () => { unwatch(); uninstall(); for (const b of bindings) b.disconnect(); setup.stop(); };
-  const runner = syncRunner({ ...options, cache, hooks: { persist, change: () => { update({}); show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
+  const writesBlocked = () => ['quota', 'refused'].includes(librarySyncView.peek().status);
+  const runner = syncRunner({ ...options, cache, writesBlocked, hooks: { persist, change: () => { update({}); show(); setup.refreshed(); }, notice, ...(projects ? { prepare: projects.prepare } : {}) }, status,
     ...(projects ? { cleanup: projects.cleanup } : {}), unavailable(code) {
       offline = code;
       detach();
@@ -95,13 +96,14 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
       librarySyncView.value = { mode: 'local', status: 'saved', display: '', notice: pendingNotice(), pendingProjects: pendingProjects(), remaining: [], unavailable: code };
     },
   });
-  function wake(): void { if (stopped || offline) return; projects?.wake(); if (!['quota', 'refused'].includes(librarySyncView.peek().status)) runner.wake(); }
+  function wake(): void { if (stopped || offline) return; projects?.wake(); runner.wake(); }
   librarySyncView.value = { mode: 'account', pendingProjects: pendingProjects(), status: cache.pending.length ? 'saving' : 'saved', display: options.display, notice: null, remaining: [], browserOnly: browserOnly() };
   const machines = machinesBinding?.local();
   if (Array.isArray(machines)) for (const machine of machines) { const issue = refusal('machine', machine); if (issue !== null) notice(issue); }
   connectBindings(bindings, cache, { persist, change, notice });
   if (queueSeedCleanup(cache)) persist();
   show();
+  librarySyncActions.refresh = () => { if (!stopped && !offline) runner.refresh(); };
   librarySyncActions.dismiss = () => update({ notice: null, remaining: [], toolNotices: [] });
   librarySyncActions.retry = () => { if (offline) return; update({ status: 'saving' }); wake(); };
   wake();

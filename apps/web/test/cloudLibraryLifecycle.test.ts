@@ -16,15 +16,36 @@ vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({
 
 afterEach(() => vi.restoreAllMocks());
 
+const stops: (() => void)[] = []; afterEach(() => { for (const stop of stops.splice(0)) stop(); });
+function setup(api = client(), storage = memory()) {
+  const local = stored('tools.v2', [{ tool, number: 8, store: null }], (v): v is { tool: typeof tool; number: number; store: null }[] => Array.isArray(v), () => storage);
+  loadStoredLibraries(); let allowed = true;
+  const scheduled: (() => void)[] = [];
+  const sync = startLibrarySync({ subject: 'alice', display: '@alice', storage, client: api, allowed: () => allowed, setTimeout: fn => { scheduled.push(fn); return 1; }, clearTimeout: () => {} });
+  stops.push(sync.stop); return { local, sync, api, storage, scheduled, pause: () => { allowed = false; sync.wake(); }, resume: () => { allowed = true; sync.wake(); } };
+}
+
 describe('storage backend lifetime', () => {
-  const stops: (() => void)[] = []; afterEach(() => { for (const stop of stops.splice(0)) stop(); });
-  function setup(api = client(), storage = memory()) {
-    const local = stored('tools.v2', [{ tool, number: 8, store: null }], (v): v is { tool: typeof tool; number: number; store: null }[] => Array.isArray(v), () => storage);
-    loadStoredLibraries(); let allowed = true;
-    const scheduled: (() => void)[] = [];
-    const sync = startLibrarySync({ subject: 'alice', display: '@alice', storage, client: api, allowed: () => allowed, setTimeout: fn => { scheduled.push(fn); return 1; }, clearTimeout: () => {} });
-    stops.push(sync.stop); return { local, sync, api, storage, scheduled, pause: () => { allowed = false; sync.wake(); }, resume: () => { allowed = true; sync.wake(); } };
-  }
+  it('rereads account heads when the sync gate reopens and when the review opens', async () => {
+    const api = client();
+    let heads = [rec()];
+    vi.mocked(api.list).mockImplementation(async k => k === 'tool' ? heads : []);
+    const r = setup(api); await settle();
+    const names = () => r.local.value.value.map(e => e.tool.name);
+    expect(names()).toContain(tool.name);
+    r.pause();
+    heads = [rec({ ...tool, name: 'Updated' }, 2)];
+    r.sync.wake(); await settle();
+    expect(names()).toContain(tool.name);
+    r.resume(); await settle();
+    expect(names()).toContain('Updated');
+    heads = [];
+    librarySyncActions.refresh(); await settle();
+    expect(names()).not.toContain('Updated');
+  });
+});
+
+describe('storage fallback', () => {
   it('a legacy 503 keeps queued edits through fallback and reload', async () => {
     const r = setup(); await settle();
     vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(503));

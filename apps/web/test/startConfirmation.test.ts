@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { startFingerprint } from '../src/workspace/run/startConfirmation.ts';
+import { machine } from './syncFixtures.ts';
 import { job } from './jobFixtures.ts';
 
 const { setup, placement } = SEED_JOB;
@@ -26,4 +27,10 @@ it.each([
 
 it('preserves confirmation across identical reads and a job rename', () => {
   expect(startFingerprint(edit({ name: 'New label' }))).toBe(startFingerprint(structuredClone(original)));
+});
+
+it('retires the review on a remote profile revision or removal, without rewriting the job', () => {
+  const before = startFingerprint({ ...original, profile: machine });
+  expect(startFingerprint({ ...original, profile: { ...machine, revision: 5 } })).not.toBe(before);
+  expect(startFingerprint({ ...original, profile: null })).not.toBe(before);
 });

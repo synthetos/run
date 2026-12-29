@@ -1,3 +1,6 @@
+import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
+import { checkingSubject } from '../../memberScope.ts';
+import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { startFingerprint } from './startConfirmation.ts';
@@ -182,12 +185,24 @@ function checklist(session: Session, facts: Facts) {
   return readyModel(input);
 }
 
+function syncNote() {
+  const sync = librarySyncView.value;
+  const unsynced = sync.unavailable || (sync.mode === 'account' && (checkingSubject.value || sync.status === 'retry'));
+  return unsynced ? 'Account sync is unavailable.' : null;
+}
+
 export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
   const session = useSession(parts, model);
+  // Refresh in the background on review entry. Start and Stop never await I/O.
+  useEffect(() => {
+    if (!session.ui.active && session.key !== null) librarySyncActions.refresh();
+  }, [session.key, session.ui.active]);
   const facts = useFacts(session, model);
   const ready = checklist(session, facts);
   const tools = runTools.value;
-  const fingerprint = startFingerprint({ file: session.key, job: activeJob.value, board: facts.board,
+  const bound = activeJob.value?.machine;
+  const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
+  const fingerprint = startFingerprint({ profile, file: session.key, job: activeJob.value, board: facts.board,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
   const { ticked, send, ui, modal } = session;
@@ -196,7 +211,8 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const live = send !== undefined && ui.connected && ui.enabled;
   const canStart = !session.starting && live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
-  return { ...session, ...facts, tools, machine: activeJob.value?.machine ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart };
+  const note = session.note ?? syncNote();
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;
