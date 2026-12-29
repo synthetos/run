@@ -222,6 +222,19 @@ describe('TabStop (requesting tab)', () => {
     });
   });
 
+  it('a negative Stop receipt is not delivery', async () => {
+    const bus = new Bus();
+    const locks = new FakeLocks();
+    const session = fakeSession('BOARD-A');
+    session.stopJobWritten = async () => false;
+    new MachineStopService({ session, channel: bus.channel(), locks, instance: 'a' });
+    session.open();
+    await flush();
+    const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request('stopJob');
+    await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
+    expect(await result).toMatchObject({ kind: 'not-delivered', machines: [{ delivered: false }] });
+  });
+
   it('a held lock whose worker does not answer within 250 ms is STOP NOT DELIVERED (T-S73, HIL-1.11)', async () => {
     const bus = new Bus();
     const locks = new FakeLocks();

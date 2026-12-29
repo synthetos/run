@@ -31,6 +31,7 @@ export interface MachineOutcome {
   readonly machine: string;
   readonly delivered: boolean;
   readonly accepted: boolean;
+  readonly declined?: true;
 }
 
 export type StopOutcome =
@@ -96,7 +97,10 @@ export class TabStop {
 
 function outcome(action: StopAction, posted: boolean, held: readonly string[] | null, acks: ReadonlyMap<string, boolean>): StopOutcome {
   const names = [...new Set([...(held ?? []), ...acks.keys()])].sort();
-  const machines = names.map((machine) => ({ machine, delivered: acks.has(machine), accepted: acks.get(machine) === true }));
+  const machines = names.map(machine => {
+    if (action === 'stopJob' && acks.get(machine) === false) return { machine, delivered: false, accepted: false, declined: true as const };
+    return { machine, delivered: acks.has(machine), accepted: acks.get(machine) === true };
+  });
   if (held !== null && names.length === 0) return { kind: 'no-machine', action, machines: [] };
   // Locks unreadable and nobody answered, or the channel is missing: assume a machine may be there.
   if (!posted || machines.length === 0 || machines.some((m) => !m.delivered)) return { kind: 'not-delivered', action, machines };
