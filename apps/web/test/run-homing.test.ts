@@ -177,5 +177,6 @@ it('reserves the previous-session explanation for an unresolved prior session', 
       notices: { ...snap({}).notices, ...(previousLiveSession ? { previousLiveSession: true as const } : {}) } }), HOMING);
     const html = renderToString(h(UnknownModal, { model: model(v) }));
     expect(html.includes('last session ended')).toBe(previousLiveSession);
+    expect(html.includes('The machine may have kept moving after this page stopped.')).toBe(previousLiveSession);
   }
 });

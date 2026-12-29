@@ -168,7 +168,7 @@ export function w6Question(): string {
 
 /** The question's sentence. */
 export function w6QuestionBody(): string {
-  return "The last session ended while connected, so Run can't trust the position.";
+  return "The last session ended while connected, so Run can't trust the position. The machine may have kept moving after this page stopped.";
 }
 
 /** The question's confirming answer: the position is trusted again (positionVerify, one click). */
