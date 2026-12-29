@@ -28,6 +28,7 @@ it('retains the stat answer behind an interrupted Z search and never trusts its 
   const beforeFault = writes(h).length;
   await h.run(3500);
   expect(h.session.snapshot.fault?.cause).toBe('stopNotConfirmed');
+  expect(h.session.snapshot.fault?.detail).toBe('Stop not confirmed: use your E-stop.');
   // SAFETY §3 requires a separate feedhold on entry to FAULT.
   expect(writes(h).slice(beforeFault).filter(line => line === '!')).toEqual(['!']);
   expect(writes(h).slice(mark)).not.toContain('%');
