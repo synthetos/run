@@ -88,6 +88,7 @@ export class StopControls {
   #outcome: StopBarView['outcome'] = null;
   #clearOutcome: unknown = null;
   #requests = 0;
+  #connection = 0;
   /** The machine was at rest when the latest Pause was pressed (the message then says nothing changed). */
   #idleAtPress = false;
   /**
@@ -118,8 +119,10 @@ export class StopControls {
   pause(): void {
     this.#idleAtPress = this.#controls && atRest(this.#snapshot);
     if (this.#controls) {
-      this.#holdWanted = !this.#idleAtPress;
-      this.#setPausePhase(this.#idleAtPress ? 'idle' : this.#held() ? 'none' : 'pausing');
+      if (!this.#disconnected()) {
+        this.#holdWanted = !this.#idleAtPress;
+        this.#setPausePhase(this.#idleAtPress ? 'idle' : this.#held() ? 'none' : 'pausing');
+      }
       try {
         this.#deps.pauseOwnWorker();
       } catch {
@@ -151,10 +154,14 @@ export class StopControls {
   request(action: StopAction): void {
     if (action !== 'pause') this.#idleAtPress = false;
     const n = ++this.#requests;
+    const connection = this.#connection;
+    const lost = this.#controls && this.#disconnected();
     const sent = this.#deps.broadcast(action);
     this.#draw();
     void sent.then((outcome) => {
       if (n !== this.#requests) return; // A newer request owns the line.
+      // Keep failure reports even when the requesting connection has gone away.
+      if (action === 'pause' && outcome.kind === 'delivered' && (lost || connection !== this.#connection)) return;
       this.#show(outcome);
     });
   }
@@ -163,15 +170,25 @@ export class StopControls {
     if (live === this.#live) return;
     this.#live = live;
     this.liveState.value = live;
-    if (!live) {
-      this.#holdWanted = false;
-      this.#snapshot = null;
-      this.#setPausePhase('none');
-    }
+    if (!live) this.#retirePause();
     this.#draw();
   }
 
+  #disconnected(): boolean {
+    return this.#snapshot?.base === 'NOT_CONNECTED' || this.#snapshot?.overlays.includes('LOST') === true;
+  }
+
+  #retirePause(): void {
+    this.#connection++;
+    this.#holdWanted = false;
+    this.#idleAtPress = false;
+    this.#snapshot = null;
+    this.#setPausePhase('none');
+    if (this.#outcome?.action === 'pause' && this.#outcome.kind === 'delivered') this.#outcome = null;
+  }
+
   setSnapshot(snapshot: SessionSnapshot | null): void {
+    if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch)) this.#retirePause();
     this.#snapshot = snapshot;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held()) this.#setPausePhase('none');
@@ -185,7 +202,7 @@ export class StopControls {
   }
 
   #held(): boolean {
-    return this.#controls && this.#snapshot?.live.machineClass === 'held';
+    return this.#controls && !this.#disconnected() && this.#snapshot?.live.machineClass === 'held';
   }
 
   #setPausePhase(phase: 'none' | 'pausing' | 'no-answer' | 'idle'): void {
