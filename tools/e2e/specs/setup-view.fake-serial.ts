@@ -32,6 +32,8 @@ for (const theme of ['light', 'dark'] as const) {
     await fixture.getByRole('button', { name: 'Remove the fixture' }).click();
     await fixture.getByRole('button', { name: 'Use the sample plate' }).click();
     const x = fixture.getByRole('spinbutton', { name: /Corner X/ });
+    const height = fixture.getByRole('spinbutton', { name: /Height/ });
+    expect(Math.abs((await height.boundingBox())!.width - (await x.boundingBox())!.width)).toBeLessThan(1);
     await x.fill('27');
     await x.blur();
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="80mm" viewBox="0 0 100 80"><rect x="0" y="0" width="100" height="80"/></svg>';
