@@ -27,6 +27,10 @@ export function onSettingsWrite(t: Tx, message: { key: unknown; value: unknown; 
     t.decide('settingsWrite', deny('A move is in progress. Settings are written only while the machine is idle.', 'Wait for the move to finish.', 'SAFETY §4.6; §4.5b'));
     return;
   }
+  if (t.s.job !== null && !['done', 'failed', 'stopped'].includes(t.s.job.phase)) {
+    t.decide('settingsWrite', deny('Settings are written only while idle with no job loaded or armed.', 'Wait until the machine is idle and unload the job.', 'SAFETY §4.1 Settings write row'));
+    return;
+  }
   if (settingWriteActive(t.s)) {
     t.decide('settingsWrite', deny('One setting at a time: the last write has not finished.', 'Wait for its answer and read-back.', 'SAFETY §4.6 step 6; firmware maintainer 2026-11-02 (one token at a time)'));
     return;

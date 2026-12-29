@@ -469,6 +469,12 @@ it('permits a completed EN stat 3 with no hold or velocity, never a program paus
   }
 });
 
+it.each([[1, 'idle'], [3, 'programStop'], [4, 'end']] as const)('refuses a checked, unstarted file at rest in stat %i', (stat, machineClass) => {
+  const job = { phase: 'ready' } as NonNullable<Snapshot['job']>;
+  const live = { ...snap().live, machineClass, stat, vel: 0, hold: 0, qr: 32 };
+  expect(settingsWriteBlocked(view(snap({ live, job, base: 'IDLE_UNHOMED' })))).toBe('Settings are written only while idle with no job loaded or armed.');
+});
+
 it.each([false, true])('settings reopen at rest after a manual move at EN stat 3, finished job loaded = %s', finished => {
   const job = finished ? { phase: 'done' } as NonNullable<Snapshot['job']> : null;
   const live = { ...snap().live, machineClass: 'programStop' as const, stat: 3, vel: 0, hold: 0, qr: 32 };

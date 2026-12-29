@@ -71,12 +71,12 @@ function boardRefusal(s: NonNullable<LiveView['message']>['snapshot']): string |
 }
 
 function classRefusal(s: NonNullable<LiveView['message']>['snapshot']): string | null {
+  if (s.job && !['done', 'failed', 'stopped'].includes(s.job.phase)) return 'Settings are written only while idle with no job loaded or armed.';
   const { machineClass: cls, stat, hold, vel } = s.live;
   if (cls === undefined || cls === 'idle' || cls === 'end') return null;
   // SAFETY H14: on EN only, a cycle ending without M30 is stat 3 with no hold.
   // The worker independently polls all four fields immediately before writing.
-  const finished = !s.job || ['done', 'failed', 'stopped'].includes(s.job.phase);
-  if (finished && cls === 'programStop' && stat === 3 && s.classification?.dialectId === 'tinyg-en'
+  if (cls === 'programStop' && stat === 3 && s.classification?.dialectId === 'tinyg-en'
     && hold === 0 && vel === 0 && s.live.qr === dialectById('tinyg-en')!.limits.plannerBlocks) return null;
   return 'Settings are changed only while the machine is idle.';
 }
