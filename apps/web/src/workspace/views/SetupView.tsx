@@ -1,3 +1,4 @@
+import { reviewedMachine } from '../machineBeds.ts';
 /**
  * The Setup view: the active job's machine, stock, fixture, clamps and bed
  * (WORKSPACE_FEATURES "Workholding and bed", "Stock and material";
@@ -80,6 +81,7 @@ function useSetup() {
 type Setup = ReturnType<typeof useSetup>;
 
 function machinePicker({ job, machines, edit }: Setup): ComponentChild {
+  const reviewed = job.machine && reviewedMachine(job.machine);
   return h(
     'div',
     { class: 'view-actions' },
@@ -96,7 +98,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
             'aria-label': 'Machine for this job',
             'data-setup': 'machine',
             disabled: machines.length === 0 && job.machine === null,
-            value: job.machine?.id ?? '',
+            value: reviewed?.unavailable ? 'missing/' + job.machine?.id : job.machine?.id ?? '',
             onChange: (e: Event) => {
               const id = (e.currentTarget as HTMLSelectElement).value;
               const m = machines.find((x) => x.id === id) ?? null;
@@ -105,6 +107,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
             },
           },
           h('option', { value: '' }, machines.length === 0 ? 'No saved machines' : 'No machine: the draft’s own bed'),
+          reviewed?.unavailable ? h('option', { disabled: true, value: 'missing/' + job.machine?.id }, reviewed.label) : null,
           machines.map((m) => h('option', { key: m.id, value: m.id }, m.name)),
         ),
       ),
@@ -115,13 +118,15 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
 function bedOwner({ job, advanced, behind, machine, machines, bed }: Setup): string {
   if (job.machine === null && machines.length === 0) return 'This draft has its own bed. Choose or create a machine to use its bed.';
   if (job.machine === null || job.setup.bedFrom === 'own') return 'This draft uses its own bed. Choose a machine to use its bed.';
+  const reviewed = reviewedMachine(job.machine);
+  if (reviewed.unavailable) return reviewed.label;
   if (advanced) {
     const newer = behind ? ` (the machine now has revision ${machine === null ? '?' : bedOf(machine).revision})` : '';
-    return `Pinned from ${job.machine.name}, bed revision ${bed.revision}${newer}.`;
+    return `Pinned from ${reviewed.name}, bed revision ${bed.revision}${newer}.`;
   }
-  if (behind) return `${job.machine.name}’s bed has changed since this job was planned.`;
-  if (machine !== null && !sameBed(bed, bedOf(machine))) return `Unsaved changes: this job’s bed differs from ${job.machine.name}’s.`;
-  return `Saved: the same bed as ${job.machine.name}’s.`;
+  if (behind) return `${reviewed.name}’s bed has changed since this job was planned.`;
+  if (machine !== null && !sameBed(bed, bedOf(machine))) return `Unsaved changes: this job’s bed differs from ${reviewed.name}’s.`;
+  return `Saved: the same bed as ${reviewed.name}’s.`;
 }
 
 function saveBed({ job, machine, bed, setBedNote, edit, advanced }: Setup): void {
@@ -136,9 +141,9 @@ function saveBed({ job, machine, bed, setBedNote, edit, advanced }: Setup): void
   }
 }
 
-function bedHeader({ job, bed }: Setup): ComponentChild {
+function bedHeader({ job, bed, machine }: Setup): ComponentChild {
   const placeholder = bedIsPlaceholder(bed);
-  const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(job.machine));
+  const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(machine));
   return h('header', null, h('h2', null, 'Bed'), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
 }
 

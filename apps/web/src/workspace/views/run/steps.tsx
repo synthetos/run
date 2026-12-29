@@ -1,3 +1,4 @@
+import { reviewedMachine } from '../../machineBeds.ts';
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
@@ -21,7 +22,7 @@ export function stepStatus(step: typeof JOB_STEPS[number]['id'], parts: PreviewP
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const ui = jobUi(model?.live.value ?? null);
   switch (step) {
-    case 'machine': return job?.machine?.name ?? 'Choose machine';
+    case 'machine': return job?.machine ? reviewedMachine(job.machine).label : 'Choose machine';
     case 'stock': {
       if (job === null) return 'Define stock';
       const stock = job.setup.stock;

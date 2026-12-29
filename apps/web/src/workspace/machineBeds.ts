@@ -64,3 +64,12 @@ export function saveMachineBed(id: string, bed: Omit<MachineBed, 'revision' | 's
   updateMachine(id, { bed: next });
   return next;
 }
+
+/** Keep the reviewed revision even when the account renames or archives the profile. */
+export function reviewedMachine(ref: { id: string; name: string; revision: number }) {
+  const current = machineStore.value.value.find(m => m.id === ref.id);
+  const unavailable = !current || machineRevision(current) !== ref.revision;
+  const name = current?.name ?? ref.name;
+  const label = name + ', revision ' + ref.revision + (unavailable ? ' (recorded version unavailable)' : '');
+  return { name, label, unavailable };
+}
