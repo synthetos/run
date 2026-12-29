@@ -1,0 +1,80 @@
+import type { Intent } from '@synthetos/safety';
+
+export type ChangeNotice = { readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+
+/** Why a read is in flight. */
+/** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */
+/**
+ * `poll`: a polled read of the motion layer (SAFETY §4.2, §4.5b). `motion`: a motion line (Phase 2), never a GET.
+ * Settings writes (SAFETY §4.6, amendment 2026-11-02): `gate` is a polled read of the idle gate right before a
+ * write, `setting` is the write itself (`{"<key>":<value>}`), `readback` reads the key back.
+ */
+/**
+ * Push-driven state (amendment 2026-11-02): `seed` is the full state read once after identification and the
+ * single read-back after run changed a value (set zero, G92, G28.3, a coordinate system, homing); `report` is
+ * one line of the status-report configuration (a write, or its read-back GET).
+ */
+/**
+ * Phase 3 jobs (SAFETY §4.4a): `job` is one line of the running job (data, many may be owed at once in line
+ * mode), `jobPrep` a read taken when a job is loaded (the board's limits, offsets and modes for the sanitiser),
+ * `lineMode` the line-mode read, write or read-back (`rxm`, H77), `jobRuntime` a RAM-only `rt` line of the job
+ * (the job flag, the feed-limit window).
+ */
+export type ReadPurpose =
+  | 'splice'
+  | 'probe'
+  | 'reading'
+  | 'request'
+  | 'verify'
+  | 'liveness'
+  | 'poll'
+  | 'motion'
+  | 'gate'
+  | 'setting'
+  | 'readback'
+  | 'seed'
+  | 'report'
+  | 'job'
+  | 'jobPrep'
+  | 'lineMode'
+  | 'jobRuntime'
+  /** The firmware update (SAFETY §4.8 as amended 2026-11-03): the idle gate before `{"boot":1}`, and that line. */
+  | 'bootGate'
+  | 'boot'
+  /** OD-14: a setting the session needs to read the board at all (`{jv:4}` when GETs answer empty), written once at connect. */
+  | 'normalize'
+  /** Probe Z (SAFETY §4.5c): its settings reads, the input poll, its own lines (with `line`) and the zero's read-back. */
+  | 'probeZ'
+  /** `unit` and `dist` read before run changes them, so the modes put back are the board's own (modes.ts). */
+  | 'modes';
+
+/** Who a `modes` read is for: a jog, go to zero or Stop job (`motion`), the probe, or a job's tool change. */
+export type ModesOwner = 'motion' | 'probe' | 'toolChange';
+
+/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
+export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
+
+export interface ChangeReceipt {
+  readonly pending: ChangeNotice;
+  readonly tokens: readonly string[];
+  readonly text: string;
+  readonly epoch: number;
+}
+
+export interface PendingRead {
+  readonly receipt?: ChangeReceipt;
+  readonly token: string;
+  readonly purpose: ReadPurpose;
+  /** `motion` only: the exact line (without LF), checked again by the motion write gate. */
+  readonly line?: string;
+  /** `motion` only: the allow-matrix intent the line is checked against when it is written. */
+  readonly intent?: Intent;
+  /** The value of a `setting` line. */
+  readonly value?: number;
+  /** `seed` only: run after this read is answered (the last read-back of a homing or G28.3). */
+  readonly then?: FollowUp;
+  /** `job` only: the index of the job line. */
+  readonly index?: number;
+  /** `modes` only: where the answer is kept. */
+  readonly modesFor?: ModesOwner;
+}

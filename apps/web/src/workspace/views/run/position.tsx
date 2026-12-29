@@ -64,7 +64,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs, homed, tool, view, xyz, card, note });
+  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs, homed, tool, view, xyz, card, note: note ?? unverified(snap) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
@@ -179,3 +179,8 @@ export function PositionPanel(props: PositionProps = {}): ComponentChild {
 
 type SessionSnapshot = SnapshotMessage['snapshot'];
 type DroWcs = SnapshotMessage['dro']['wcs'];
+
+function unverified(s: SnapshotMessage['snapshot'] | null): string | null {
+  const change = s?.notices.change;
+  return change?.unverified ? change.text : null;
+}

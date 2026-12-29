@@ -34,9 +34,9 @@ export function message(t: MotionTx, kind: NonNullable<SessionState['notices']['
 }
 
 /** The single read-back after run changed a value (amendment 2026-11-02), through the read allowlist. */
-export function readBack(t: MotionTx, tokens: readonly string[], then?: FollowUp): void {
+export function readBack(t: MotionTx, tokens: readonly string[], then?: FollowUp, receipt?: PendingRead['receipt']): void {
   const d = dialect(t.s);
-  const reads: PendingRead[] = tokens.filter((tok) => isReadAllowed(d.id, tok)).map((token) => ({ token, purpose: 'seed' as const }));
+  const reads: PendingRead[] = tokens.filter((tok) => isReadAllowed(d.id, tok)).map((token) => ({ token, purpose: 'seed' as const, ...(receipt ? { receipt } : {}) }));
   const last = reads.at(-1);
   if (then !== undefined && last !== undefined) reads[reads.length - 1] = { ...last, then };
   t.set({ queue: [...t.s.queue, ...reads] });

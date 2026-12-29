@@ -1,0 +1,40 @@
+import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
+
+type Tx = { s: SessionState; set(values: Partial<SessionState>): void };
+type Change = NonNullable<SessionState['notices']['change']>;
+
+/** The queued reads carry the same receipt object through writing and matching. A late,
+ * skipped or unrelated GET cannot advance this sequence, even at the same clock tick. */
+export function beginReceipt(t: Tx, tokens: readonly string[], text: string, at: number): ChangeReceipt {
+  const pending: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+  const values = { ...t.s.values };
+  for (const token of tokens) delete values[token];
+  const { posAt: _previous, ...live } = t.s.live;
+  t.set({ values, live: { ...live, pos: {} }, notices: { ...t.s.notices, change: pending }, changeAnswers: {} });
+  return { pending, tokens, text, epoch: t.s.epoch };
+}
+
+function valid(token: string, read: ReadValue): boolean {
+  const v = read.value;
+  if (read.status !== 0) return false;
+  if (token === 'home' || token === 'coor') return typeof v === 'number' && Number.isFinite(v);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  return ['x', 'y', 'z'].every(axis => Number.isFinite((v as Record<string, unknown>)[axis]));
+}
+
+/** Publish groups together only after the last successful answer. */
+export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
+  const batch = e.receipt;
+  if (!batch) return true;
+  const prior = t.s.changeAnswers ?? {};
+  if (batch.pending !== t.s.notices.change || batch.epoch !== t.s.epoch ||
+      batch.tokens[Object.keys(prior).length] !== e.token || !valid(e.token, read)) return false;
+  const answers = { ...prior, [e.token]: read };
+  if (Object.keys(answers).length !== batch.tokens.length) {
+    t.set({ changeAnswers: answers });
+    return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
+  }
+  const change: Change = { kind: 'done', text: batch.text, at: read.at };
+  t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
+  return true;
+}
