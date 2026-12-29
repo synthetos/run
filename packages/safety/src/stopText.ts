@@ -26,3 +26,6 @@ export const STOP_TEXT = Object.freeze({
   /** §4.4 Resume, Phase 2 (§4.5b): `~` was written for a hold this session made. */
   resumed: 'Resumed',
 });
+
+/** Shared by interrupted homing and failed fault acknowledgement. */
+export const BOARD_NOT_STOPPED = 'The board has not stopped.';
