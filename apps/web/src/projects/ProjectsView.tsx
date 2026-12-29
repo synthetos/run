@@ -39,7 +39,7 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
       'div',
       { class: 'view-head' },
       h('div', { class: 'title-block' }, h('h1', null, 'Projects'), h('p', null, state.loaded && !state.persistent ? 'This browser refused storage: projects last for this page only.' : 'Files, photos, notes and setup.')),
-      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, librarySavedLine(state.persistent)),
+      h('p', { class: 'sync-line', 'data-project-saved': '', role: 'status' }, descriptionDrafts.value.size ? 'Not saved to your account yet' : librarySavedLine(state.persistent)),
       h('div', { class: 'view-actions' }, h(AllProjectsZip, { disabled: !state.loaded, empty: state.list.length === 0 }), h(ImportProject, { onImported: setOpenId, disabled: !state.loaded }), h('button', { type: 'button', class: 'primary', disabled: !state.loaded, 'data-action': 'project-new', onClick: create }, Icon('plus', 16), 'New project')),
     ),
     h(
@@ -76,3 +76,4 @@ export function ProjectsView({ onView }: { readonly onView: (v: string) => void 
   );
 }
 
+import { descriptionDrafts } from './descriptionDrafts.ts';
