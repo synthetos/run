@@ -155,6 +155,37 @@ test('open update completes with local backups, required restore and switch chec
   expect(errors).toEqual([]);
 });
 
+for (const cancel of [true, false]) test(cancel ? 'cancel before writing then reopen' : 'same layout needs no restore receipt', async ({ page }) => {
+  test.setTimeout(180_000);
+  const worker = await open(page);
+  await board(worker);
+  await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
+  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
+  for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
+  await page.locator('[data-action=confirm-flash]').click();
+  await page.locator('[data-action=backup-continue]').click();
+  if (cancel) {
+    await page.locator('[data-flash-phase=backup]').waitFor({ timeout: 45_000 });
+    await page.getByRole('button', { name: 'Cancel update' }).click();
+    // flashRun checks cancellation after finishing the read-only backup.
+    await expect(page.locator('[data-step=recovery]')).toContainText('Cancelled before anything was written.', { timeout: 45_000 });
+    expect(await worker.evaluate(() => {
+      const reg = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { xboot: { pageWrites: unknown[] } } } } }).__RUN_FAKE_SERIAL__;
+      return reg.board.device.xboot.pageWrites.length;
+    })).toBe(0);
+    await reopen(page, worker);
+    await expect(page.locator('[data-release="sim-edge-next-450.02.hex"] button')).toBeEnabled({ timeout: 20_000 });
+    await expect(page.locator('[data-step=done]')).toHaveCount(0);
+    await shot(page, 'cancel-return');
+  } else {
+    const receipt = page.locator('[data-step=done]');
+    await expect(receipt).toContainText('450.02', { timeout: 120_000 });
+    await expect(receipt).not.toContainText('restored');
+    await expect(receipt).not.toContainText('switch check');
+    await shot(page, 'same-layout');
+  }
+});
+
 test('interrupted update stays in recovery and retries the same checked image', async ({ page }) => {
   test.setTimeout(240_000);
   const worker = await open(page);

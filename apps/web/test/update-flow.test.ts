@@ -24,9 +24,9 @@ it('requires mains confirmation before showing switch controls, and shows links 
   expect(html({ message: message(post) })).not.toContain('data-action="switch-test-done"');
   expect(html({ message: message(post), mainsConfirmed: true })).toContain('data-action="switch-test-done"');
   expect(html({ message: message(post), mainsConfirmed: true })).not.toContain('href="/"');
-  expect(html({ message: message({ ...post, phase: 'clear' }) })).toContain('8. Done. Your TinyG runs 450.02.');
+  expect(html({ message: message({ ...post, phase: 'clear', verified: true }) })).toContain('8. Done. Your TinyG runs 450.02.');
   expect(html({ message: message(post) })).toContain('2. Your board and release');
-  expect(html({ message: message({ ...post, phase: 'clear' }) })).toContain('href="/"');
+  expect(html({ message: message({ ...post, phase: 'clear', verified: true }) })).toContain('href="/"');
 });
 it('offers the saved backup before continuing, never an account destination', () => {
   const out = html({ backup: { file: null } });
@@ -108,4 +108,16 @@ it('locks disconnect during recovery and gates the bootloader and retry controls
   expect(failed(false)).not.toContain('Try the update again');
   expect(failed(true)).toContain('Start firmware');
   expect(failed(true)).toContain('Try the update again');
+});
+
+it('a matching baseline alone cannot certify a cancelled update', () => {
+  const clear = { boardId: 'board', phase: 'clear' as const, differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 };
+  expect(html({ message: message(clear) })).not.toContain('8. Done.');
+  const verified = html({ message: message({ ...clear, verified: true }) });
+  expect(verified).toContain('8. Done.');
+  expect(verified).not.toContain('settings are restored');
+  expect(verified).not.toContain('switch check is complete');
+  const restored = html({ message: message({ ...clear, verified: true, restoreNeeded: true }) });
+  expect(restored).toContain('Your settings are restored.');
+  expect(restored).not.toContain('switch check is complete');
 });

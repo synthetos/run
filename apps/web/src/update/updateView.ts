@@ -14,7 +14,9 @@ export function updateView(controller: UpdateController | null, state: UpdateSta
   const act = (run: () => Promise<string | null>): void => {
     void controller?.action(run);
   };
-  const post = state.message?.postFlash;
+  const check = state.message?.postFlash;
+  const id = state.message?.snapshot.identity?.id;
+  const post = check?.boardId === id && (check?.phase !== 'clear' || check.verified) ? check : null;
   return { controller, state, act, post, done: post?.phase === 'clear', hub: state.hub, ...boardState(state) };
 }
 

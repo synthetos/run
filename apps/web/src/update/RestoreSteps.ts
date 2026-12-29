@@ -143,13 +143,14 @@ export function confirmRestore({ state, id, post, controller }: UpdateView): Com
     : null;
 }
 
-export function doneStep({ done, id }: UpdateView): ComponentChild {
+export function doneStep({ done, id, post }: UpdateView): ComponentChild {
   return done
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'done' },
         h('h2', null, `8. Done. Your TinyG runs ${id?.fb?.toFixed(2) ?? 'the checked firmware'}.`),
-        h('p', null, 'Your settings are restored and the switch check is complete.'),
+        post?.restoreNeeded ? h('p', null, 'Your settings are restored.') : null,
+        post?.switchesChanged ? h('p', null, 'The switch check is complete.') : null,
         h('a', { href: '/' }, 'Open the workspace'),
         h('div', { id: 'update-done-links' }),
       )
