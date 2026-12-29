@@ -165,3 +165,16 @@ describe('the tool radius the margins add', () => {
   });
 });
 
+
+it('summarizes a four-edge overrun once', () => {
+  expect(pastEdgesText({ left: -4, front: -3, right: -2, back: -1, radius: 2.5 })).toBe('The cut goes past all four edges.');
+});
+
+it('fits the mounting plate cut including the largest sample tool radius', async () => {
+  const { SAMPLES } = await import('../src/workspace/samples.ts');
+  const { analyseBytes } = await import('../src/gcode-worker/pipeline.ts');
+  const bytes = new TextEncoder().encode(SAMPLES.find(s => s.id === 'mounting-plate')!.text());
+  const result = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const cut = cutBounds(result.segments!)!;
+  expect(pastEdgesText(placeMargins(at('front-left', 0, 0), cut, 2.5))).toBeNull();
+});
