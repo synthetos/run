@@ -25,6 +25,12 @@ export interface AuthDatabase {
 
 /** Attempts per edge IP per window before `/auth/login` answers 429. */
 export const LOGIN_LIMIT = 20;
+/**
+ * An IPv6 /48 allows this many times LOGIN_LIMIT sign-in starts per window (rateAddress.ts). Sign-in starts are cheap
+ * (one counter row each, pruned), and the /48 count is there only to stop rotation across /64s, so the factor is
+ * large: 320 per /48 leaves room for a campus of several networks signing in at once.
+ */
+export const LOGIN_NETWORK_FACTOR = 16;
 export const LOGIN_WINDOW_SECONDS = 600;
 /** At most this many expired rows are pruned per sign-in start (bounded work per request). */
 export const PRUNE_LIMIT = 100;
@@ -61,20 +67,21 @@ export class AuthStore {
   }
 
   /**
-   * Counts one attempt against every one of `buckets` (each a keyed hash and window, with its own limit) and says
+   * Counts one attempt against `buckets`, finest first (each a keyed hash and window, with its own limit), and says
    * whether it is allowed. All are read first: when any is already at its limit the attempt is refused and nothing is
-   * written, so traffic past a limit costs no writes, not even to the other buckets. Otherwise each is counted, and
-   * the attempt is allowed when every new count is within its limit. Concurrent attempts may overshoot a count by a
-   * few; a count is capped at 1000.
+   * written, so traffic past a limit costs no writes, not even to the other buckets. Otherwise they are counted in
+   * order, and a bucket is counted only when every earlier one's new count was within its limit: an attempt a finer
+   * count refuses never reaches a coarser one, also under concurrency. Each new count value goes to one attempt, so
+   * one finer bucket adds at most its own limit to a coarser one. Concurrent attempts may overshoot the finest count
+   * that refuses them by their number; a count is capped at 1000.
    */
   async countRate(buckets: readonly RateCount[], now: number): Promise<boolean> {
     for (const { bucket, limit } of buckets) {
       const seen = await this.#db.prepare('SELECT count FROM login_rate WHERE bucket=?').bind(bucket).first<{ count: number }>();
       if (seen !== null && seen.count >= limit) return false;
     }
-    let allowed = true;
-    for (const { bucket, limit } of buckets) allowed = (await this.#countOne(bucket, now)) <= limit && allowed;
-    return allowed;
+    for (const { bucket, limit } of buckets) if ((await this.#countOne(bucket, now)) > limit) return false;
+    return true;
   }
 
   async #countOne(bucket: string, now: number): Promise<number> {

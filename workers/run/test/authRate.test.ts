@@ -4,8 +4,7 @@
  * pattern here).
  */
 import { describe, expect, it } from 'vitest';
-import { LOGIN_LIMIT, LOGIN_WINDOW_SECONDS } from '../src/authStore.ts';
-import { NETWORK_FACTOR } from '../src/rateAddress.ts';
+import { LOGIN_LIMIT, LOGIN_NETWORK_FACTOR, LOGIN_WINDOW_SECONDS } from '../src/authStore.ts';
 import { route } from '../src/routes.ts';
 import { authEnv } from './authHarness.ts';
 
@@ -28,9 +27,10 @@ describe('sign-in start limit', () => {
     expect(rows(h)).toHaveLength(3);
   });
 
-  it(`counts every /64 in one IPv6 /48 together too, at ${NETWORK_FACTOR} times the limit`, async () => {
+  it(`counts every /64 in one IPv6 /48 together too, at ${LOGIN_NETWORK_FACTOR} times the limit`, async () => {
+    expect(LOGIN_NETWORK_FACTOR).toBe(16);
     const h = authEnv('staging', clock);
-    const coarse = LOGIN_LIMIT * NETWORK_FACTOR;
+    const coarse = LOGIN_LIMIT * LOGIN_NETWORK_FACTOR;
     for (let i = 0; i < coarse; i += 1) expect((await start(h, `2001:db8:7:${(i + 1).toString(16)}::1`)).status, String(i)).toBe(302);
     expect((await start(h, '2001:db8:7:ffff::1')).status).toBe(429);
     expect((await start(h, '2001:db8:8:1::1')).status).toBe(302);
@@ -38,9 +38,9 @@ describe('sign-in start limit', () => {
 
   it('a full /48 refuses a new /64 with no write at all', async () => {
     const h = authEnv('staging', clock);
-    for (let i = 0; i < LOGIN_LIMIT * NETWORK_FACTOR; i += 1) await start(h, `2001:db8:7:${(i + 1).toString(16)}::1`);
+    for (let i = 0; i < LOGIN_LIMIT * LOGIN_NETWORK_FACTOR; i += 1) await start(h, `2001:db8:7:${(i + 1).toString(16)}::1`);
     const before = rows(h);
-    for (let i = 0; i < 5; i += 1) expect((await start(h, `2001:db8:7:f${i}::1`)).status).toBe(429);
+    for (let i = 0; i < 5; i += 1) expect((await start(h, `2001:db8:7:ff${i}::1`)).status).toBe(429);
     expect(rows(h)).toEqual(before);
   });
 

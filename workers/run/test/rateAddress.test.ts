@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressBuckets, NETWORK_FACTOR, rateAddress, rateNetwork } from '../src/rateAddress.ts';
+import { addressBuckets, rateAddress, rateNetwork } from '../src/rateAddress.ts';
 
 describe('rateAddress: the part of an edge address a rate limit counts', () => {
   it('keeps an IPv4 address as it is', () => {
@@ -60,24 +60,24 @@ describe('rateNetwork: the coarser count next to the address one', () => {
 describe('addressBuckets: the keyed counts one request takes, never the address', () => {
   const key = new Uint8Array(32).fill(7);
   it('IPv4: one count at the limit', async () => {
-    const [only, ...rest] = await addressBuckets(key, '203.0.113.7', 20);
+    const [only, ...rest] = await addressBuckets(key, '203.0.113.7', 20, 16);
     expect(rest).toEqual([]);
     expect(only?.limit).toBe(20);
     expect(only?.key).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  it(`IPv6: the /64 at the limit and the /48 at ${NETWORK_FACTOR} times it`, async () => {
-    const [a64, a48] = await addressBuckets(key, '2001:db8:1:2::1', 20);
-    expect([a64?.limit, a48?.limit]).toEqual([20, 20 * NETWORK_FACTOR]);
-    expect(NETWORK_FACTOR).toBe(4);
+  it('IPv6: the /64 at the limit and the /48 at the caller\'s factor times it, the /64 first', async () => {
+    const [a64, a48] = await addressBuckets(key, '2001:db8:1:2::1', 20, 16);
+    expect([a64?.limit, a48?.limit]).toEqual([20, 320]);
+    expect((await addressBuckets(key, '2001:db8:1:2::1', 30, 4)).map((b) => b.limit)).toEqual([30, 120]);
     expect(a64?.key).not.toBe(a48?.key);
-    const [b64, b48] = await addressBuckets(key, '2001:db8:1:3::1', 20);
+    const [b64, b48] = await addressBuckets(key, '2001:db8:1:3::1', 20, 16);
     expect(b64?.key).not.toBe(a64?.key);
     expect(b48?.key).toBe(a48?.key);
     expect(`${a64?.key}${a48?.key}`).not.toContain('2001');
   });
 
   it('a 6to4 address takes the same count as its IPv4 address', async () => {
-    expect(await addressBuckets(key, '2002:cb00:7107:9::1', 20)).toEqual(await addressBuckets(key, '203.0.113.7', 20));
+    expect(await addressBuckets(key, '2002:cb00:7107:9::1', 20, 16)).toEqual(await addressBuckets(key, '203.0.113.7', 20, 16));
   });
 });
