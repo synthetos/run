@@ -163,13 +163,8 @@ export function markerText(m: LiveMarkerView): string {
 
 const NO_OFFSET: Vec3 = [0, 0, 0];
 
-function useScrub(scrubTo: PreviewPanelProps['scrubTo'], { state, setState, result }: PreviewFile) {
-  // Analyze's region link: scrub to its line, but only for the file it was made for.
+function useScrub(scrubTo: PreviewPanelProps['scrubTo'], { state, result }: PreviewFile) {
   const scrubRequest = scrubTo?.value ?? null;
-  useEffect(() => {
-    if (scrubRequest === null || result === null || scrubRequest.preview !== result) return;
-    setState((s) => ({ ...s, scrub: Math.min(scrubRequest.sent, result.sourceLines.length), sourceLine: scrubRequest.sourceLine }));
-  }, [scrubRequest, result]);
   // The highlighted range, drawn with the planner overlay's band (amber) while no job owns that overlay.
   const range = scrubRequest !== null && scrubRequest.preview === result ? scrubRequest.range : null;
   const highlight = state.scrub - 1;
@@ -198,7 +193,7 @@ function usePreviewTool(props: PreviewPanelProps, file: PreviewFile, live: LiveM
   const activeTool = useActiveTool(result, state.scrub, job, boardTool, spindleTool);
   // No board position at all: the tool is drawn as a preview at the end of the scrubbed line.
   // Play preview (OD-25): the tool along the moves at programmed speeds; the scrubber follows the lines done.
-  const play = usePlay({ segments: state.drawing === 'webgl' ? segments : null, feeds: result?.feeds ?? null, allowed: playAllowed, ...(playRapid === undefined ? {} : { rapidMmPerMin: playRapid }), onLines: (done) => { setState((s) => ({ ...s, scrub: done, sourceLine: undefined })); } });
+  const play = usePlay({ segments: state.drawing === 'webgl' ? segments : null, feeds: result?.feeds ?? null, allowed: playAllowed, ...(playRapid === undefined ? {} : { rapidMmPerMin: playRapid }), onLines: (done) => { setState((s) => s.scrub === done ? s : { ...s, scrub: done, sourceLine: undefined }); } });
   // While Play runs its own tool shows the place; the scrubbed preview marker steps aside.
   const previewMarker = tool === null && live === null && !play.active ? scrubbedToolAt(segments, state.scrub) : null;
   return { activeTool, play, previewMarker };
@@ -305,8 +300,8 @@ function previewActions({ analysisLocked = false, analysisDialect }: PreviewPane
     },
     onRapids: (showRapids) => { setState((s) => ({ ...s, showRapids })); },
     onScrub: (scrub, sourceLine) => {
-      setState((s) => ({ ...s, scrub, sourceLine }));
       if (play.active) play.seekLine(scrub);
+      setState((s) => ({ ...s, scrub, sourceLine }));
     },
     onFit: () => { setFitRequest((n) => n + 1); },
     onView: (preset) => { setView((v) => ({ preset, seq: v.seq + 1 })); },
@@ -333,6 +328,13 @@ export function PreviewPanel(props: PreviewPanelProps): ComponentChild {
   const { drawing, activeTool, play, previewMarker, toolColors, toolInPath, carve } = usePreviewDrawing(props, file, lines, live);
   const readout = live === null ? undefined : h('p', { class: `pv-marker-readout lag-${live.lag}`, 'data-preview': 'marker-readout', role: 'status' }, markerText(live));
   const actions = previewActions(props, file, play);
+  // Analyze and the slider move the same playhead, only for the file the link came from.
+  const request = props.scrubTo?.value;
+  const result = file.result;
+  useEffect(() => {
+    if (!request || result === null || request.preview !== result) return;
+    actions.onScrub?.(Math.min(request.sent, result.sourceLines.length), request.sourceLine);
+  }, [request, result]);
   const slots = previewSlots(props, lines, { drawing, readout, fetchFindings });
   return layout === undefined ? h(PreviewView, { state, actions, slots }) : layout({ state, actions, slots, live, scene, toolInPath, estimate, tool: activeTool, markerPreview: previewMarker !== null && state.drawing === 'webgl', carve: carve.info, tools: toolColors, play, planner: jobPlanner, starved, spin: spin !== null && toolInPath === null ? 0 : spin });
 }
