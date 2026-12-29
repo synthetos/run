@@ -28,6 +28,10 @@ const WARM_UP_FRAMES = 3;
 const SLOW_SPAN_MS = 1250;
 const FAST_SPAN_MS = 3000;
 const MAX_IDLE_MS = 1000;
+// Very costly frames must cut back even during warm-up or on a sparse stream.
+const BLOCKING_MS = 250;
+const RETRY_WINDOW_MS = 10_000;
+const RECOVERY_SPANS = [FAST_SPAN_MS, FAST_SPAN_MS * 2, FAST_SPAN_MS * 4];
 /** The drawing resolution steps (a fraction of the device pixel ratio). Light mode starts at the second. */
 export const SCALES: readonly number[] = [1, 0.5, 0.35, 0.25];
 
@@ -71,6 +75,9 @@ export class FrameBudget {
   #light: LightReason | null;
   #scaleIndex: number;
   #costMs: number | null = null;
+  #blockingRun = 0;
+  #lastUpgrade = Number.NEGATIVE_INFINITY;
+  readonly #failures = new Map<number, number>();
   #period: number | null | undefined;
   #generation = 0;
   #warm = WARM_UP_FRAMES;
@@ -172,6 +179,11 @@ export class FrameBudget {
       if (this.#samples >= 2) this.#step(1);
       return;
     }
+    this.#blockingRun = cost >= BLOCKING_MS ? this.#blockingRun + 1 : 0;
+    if (this.#blockingRun >= 2) {
+      this.#step(1);
+      return;
+    }
     if (this.#warm > 0) {
       this.#warm--;
       return;
@@ -181,22 +193,34 @@ export class FrameBudget {
 
   #adapt(start: number, end: number, cost: number): void {
     const direction = cost > SLOW_FRAME_MS ? 1 : cost < FAST_FRAME_MS ? -1 : 0;
-    if (direction !== this.#direction || start - this.#lastEnd > MAX_IDLE_MS) this.#samples = 0;
+    if (direction !== this.#direction || (direction < 0 && start - this.#lastEnd > MAX_IDLE_MS)) this.#samples = 0;
     this.#direction = direction;
     this.#lastEnd = end;
     if (direction === 0) return;
     if (this.#samples === 0) this.#runStart = start;
     this.#samples++;
     const span = start - this.#runStart;
-    if (direction > 0 ? this.#samples >= 5 && span >= SLOW_SPAN_MS : this.#samples >= 8 && span >= FAST_SPAN_MS) {
-      this.#step(direction);
-    }
+    if (direction > 0) {
+      if (this.#samples >= 5 && span >= SLOW_SPAN_MS) this.#step(1);
+    } else if (this.#samples >= 8 && span >= this.#recoverySpan()) this.#step(-1);
+  }
+
+  #recoverySpan(): number {
+    const attempts = this.#failures.get(this.#scaleIndex - 1) ?? 0;
+    return RECOVERY_SPANS[attempts] ?? Number.POSITIVE_INFINITY;
   }
 
   #step(direction: number): void {
     this.#samples = 0;
+    this.#blockingRun = 0;
     const next = this.#scaleIndex + direction;
     if (next < 0 || next >= SCALES.length) return;
+    // Retire only the level that repeatedly failed. Lower levels can still recover.
+    const now = this.#clock.now();
+    if (direction > 0 && now - this.#lastUpgrade <= RETRY_WINDOW_MS) {
+      this.#failures.set(this.#scaleIndex, (this.#failures.get(this.#scaleIndex) ?? 0) + 1);
+    }
+    this.#lastUpgrade = direction < 0 ? now : Number.NEGATIVE_INFINITY;
     this.#scaleIndex = next;
     if (this.#light !== 'software') this.#light = next === 0 ? null : 'slow';
     this.warmUp();

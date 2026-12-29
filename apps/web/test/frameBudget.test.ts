@@ -106,10 +106,10 @@ function stream(software = false) {
 describe('FrameBudget: slow frames and recovery', () => {
   it('ignores startup, short stalls and isolated expensive redraws', () => {
     const { budget, draw } = stream();
-    draw(3, 700);
+    draw(3, 160);
     draw(16, SLOW_FRAME_MS + 10);
     draw(1, 8);
-    draw(12, 90, 5000);
+    draw(2, 90, 5000);
     expect(budget.state.light).toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe('FrameBudget: slow frames and recovery', () => {
       draw(12, 100);
       expect(budget.state.light).toBeNull();
       change();
-      draw(3, 500);
+      draw(3, 180);
       expect(budget.state.light).toBeNull();
     }
     draw(20, 100);
@@ -163,6 +163,43 @@ describe('FrameBudget: slow frames and recovery', () => {
     draw(40, 5);
     expect(budget.state.light).toBe('software');
     expect(budget.intervalMs).toBe(1000 / LIGHT_JOB_FPS);
+  });
+});
+
+describe('slow and fill-bound renderers', () => {
+  it.each([true, false])('counts sparse 1.2 s frames, job %s', job => {
+    const { budget, clock, draw } = stream();
+    budget.setJobRunning(job);
+    draw(1, 1200);
+    draw(1, 1200, 1300);
+    expect(clock.t).toBe(3700);
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('protects an unnamed software renderer even through repeated warm-ups', () => {
+    const { budget, clock, draw } = stream();
+    budget.setJobRunning(true);
+    draw(1, 700);
+    budget.warmUp();
+    draw(1, 700);
+    expect(budget.state.scale).toBe(0.5);
+    expect(clock.t).toBe(1400);
+  });
+
+  it.each([60, 72])('backs off and retires unsuccessful full-resolution retries at %i ms', cost => {
+    const { budget, draw, clock, seen } = stream();
+    const retries: number[] = [];
+    budget.setJobRunning(cost === 60);
+    while (clock.t < 120_000) {
+      const before = budget.state.scale;
+      const ms = cost * before ** 2;
+      draw(1, ms, cost === 60 ? 250 - ms : 0);
+      if (before < 1 && budget.state.scale === 1) retries.push(clock.t);
+    }
+    expect(retries).toHaveLength(3);
+    expect(retries[1]! - retries[0]!).toBeGreaterThan(6000);
+    expect(retries[2]! - retries[1]!).toBeGreaterThan(12000);
+    expect(seen.map(s => s.scale)).toEqual([0.5, 1, 0.5, 1, 0.5, 1, 0.5]);
   });
 });
 

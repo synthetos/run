@@ -227,7 +227,7 @@ function usePath(props: Preview3DProps, state: DrawingState): void {
       painted,
       onProgress: (stage, fraction) => {
         if (controller.signal.aborted) return;
-        budget.current?.warmUp();
+        if (stage !== 'refining') budget.current?.warmUp();
         setDetailState({ stage, fraction });
         props.onProgress?.(fraction);
         if (canvas.current !== null) {
