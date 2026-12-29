@@ -9,10 +9,11 @@ import { PENDANT_OPEN_LIMIT } from '../src/pendantLimits.ts';
 import type { AuthDatabase } from '../src/authStore.ts';
 import { STAGING_ORIGIN } from './authHarness.ts';
 import { ROOM } from './pendantHarness.ts';
-import { harness, type Side, upgrade } from './pendantRouteHarness.ts';
+import { harness, PAIR_ROOM, type Side, upgrade } from './pendantRouteHarness.ts';
 
 type H = Awaited<ReturnType<typeof harness>>;
-const PATH = (side: Side) => `/api/pendant/${ROOM}/${side}`;
+/** The pair's own room; the 'room' fault uses another valid room id, not bound to the pair's hash. */
+const PATH = (side: Side, room = PAIR_ROOM) => `/api/pendant/${room}/${side}`;
 
 /** A request with every listed fault; the others are as a browser on the right page would send them. */
 function faulty(h: H, side: Side, faults: readonly string[]): Request {
@@ -22,7 +23,8 @@ function faulty(h: H, side: Side, faults: readonly string[]): Request {
   if (has('origin')) headers.set('origin', 'https://evil.example');
   if (has('protocol')) headers.set('sec-websocket-protocol', 'run-pendant.v2, x');
   if (side === 'pc' && !has('session')) headers.set('cookie', h.cookie);
-  return new Request(`${STAGING_ORIGIN}${has('path') ? '/api/pendant/x/phone' : PATH(side)}`, { method: has('method') ? 'POST' : 'GET', headers });
+  const path = has('path') ? '/api/pendant/x/phone' : PATH(side, has('room') ? ROOM : PAIR_ROOM);
+  return new Request(`${STAGING_ORIGIN}${path}`, { method: has('method') ? 'POST' : 'GET', headers });
 }
 
 async function exhaust(h: H, side: Side): Promise<void> {
@@ -40,6 +42,9 @@ describe('precedence when two checks fail', () => {
     ['pc', ['limit', 'session'], 429, 'rate_limited'],
     ['phone', ['limit', 'origin'], 403, 'cross_origin'],
     ['phone', ['limit', 'protocol'], 400, 'bad_protocol'],
+    ['pc', ['protocol', 'room'], 400, 'bad_protocol'],
+    ['pc', ['room', 'limit'], 403, 'room_mismatch'],
+    ['pc', ['room', 'session'], 403, 'room_mismatch'],
   ])('%s with %j: %i %s', async (side, faults, status, error) => {
     const h = await harness();
     if (faults.includes('limit')) await exhaust(h, side);

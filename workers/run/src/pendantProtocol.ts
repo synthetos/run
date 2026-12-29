@@ -2,11 +2,17 @@
  * The phone pendant relay's wire rules (design study slice 1a): paths, the subprotocol that carries a side's token,
  * frames and the relay's own notices.
  *
- * - A room is `/api/pendant/<room>/<pc|phone>`, the room a canonical base64url 16-byte id the two sides derive from
- *   the QR code's key. The server never sees that key. The socket lives under `/api` like the Worker's other
- *   endpoints, so `/pendant` itself stays free for the pendant page.
- * - A side offers two subprotocols, `run-pendant.v1` and its token: the PC the base64url SHA-256 of the join value,
- *   the phone the join value itself. A header carries it, not the URL, so it stays out of URL logs.
+ * - A room is `/api/pendant/<room>/<pc|phone>`, the room a canonical base64url 16-byte id. The socket lives under
+ *   `/api` like the Worker's other endpoints, so `/pendant` itself stays free for the pendant page.
+ * - A side offers two subprotocols, `run-pendant.v1` and its token: the PC the join hash H (base64url SHA-256 of the
+ *   join value's 32 bytes), the phone the join value itself. A header carries it, not the URL, so it stays out of URL
+ *   logs. The Worker hashes the phone's value at once and forwards only H: the room never sees a join value.
+ * - The room id is bound to H: room = base64url(first 16 bytes of SHA-256("run-pendant room" || H's 32 bytes))
+ *   (roomFor). The Worker refuses any other room id for that H, so knowing a room id is not enough to open it, and
+ *   a phone value that does not belong to the room never reaches it. For 1b this fixes the derivation order: the
+ *   two ends derive the join value from the QR code's key K (for example HKDF(K, "join")), then H from the join
+ *   value, then the room from H. The room is no longer a separate derivation of K. The server never sees K.
+ * - A room id is used once: an ended room leaves a tombstone (pendantRoom.ts), so a new pairing needs a new QR code.
  * - Clients send binary frames only. The relay passes each one on unread. Its own notices are small JSON text
  *   frames, so a client can always tell them from its peer's frames; they are hints, never authenticated.
  *
@@ -75,13 +81,32 @@ export const CLOSE = {
   tooFast: 4004,
 } as const;
 
-/** True when `join` is a token whose SHA-256 is `joinHash`. Compares every character. */
-export async function joinMatches(join: string, joinHash: string): Promise<boolean> {
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+}
+
+/** The join hash H: base64url SHA-256 of the join value's 32 bytes, or null when `join` is not a token. */
+export async function joinHashOf(join: string): Promise<string | null> {
   const bytes = isToken(join) ? fromBase64url(join) : null;
-  if (bytes === null) return false;
-  const actual = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
-  if (actual.length !== joinHash.length) return false;
+  return bytes === null ? null : base64url(await sha256(bytes));
+}
+
+/** Equality of two join hashes, comparing every character. */
+export function sameHash(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
   let diff = 0;
-  for (let i = 0; i < actual.length; i += 1) diff |= actual.charCodeAt(i) ^ joinHash.charCodeAt(i);
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+const ROOM_LABEL = new TextEncoder().encode('run-pendant room');
+
+/** The room id bound to join hash H: the first 16 bytes of SHA-256("run-pendant room" || H's 32 bytes), or null. */
+export async function roomFor(joinHash: string): Promise<string | null> {
+  const bytes = isToken(joinHash) ? fromBase64url(joinHash) : null;
+  if (bytes === null) return null;
+  const input = new Uint8Array(ROOM_LABEL.length + bytes.length);
+  input.set(ROOM_LABEL);
+  input.set(bytes, ROOM_LABEL.length);
+  return base64url((await sha256(input)).subarray(0, 16));
 }

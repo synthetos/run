@@ -3,7 +3,7 @@ import { route, type Env } from '../src/routes.ts';
 import { PENDANT_OPEN_LIMIT } from '../src/pendantLimits.ts';
 import { authEnv, STAGING_ORIGIN } from './authHarness.ts';
 import { ROOM } from './pendantHarness.ts';
-import { fakeRooms, harness, now, upgrade } from './pendantRouteHarness.ts';
+import { fakeRooms, harness, now, PAIR_ROOM, upgrade } from './pendantRouteHarness.ts';
 
 describe('the socket lives under /api, so /pendant stays free for the pendant page', () => {
   it('with the pendant on, /pendant and /pendant/... go to the static assets, never to the relay', async () => {
@@ -124,7 +124,7 @@ describe('who may open which side', () => {
     const h = await harness();
     await route(upgrade('pc', h.hash, { cookie: h.cookie, 'x-pendant-token': 'smuggled' }), h.env);
     const [sent] = h.forwarded;
-    expect(sent?.name).toBe(ROOM);
+    expect(sent?.name).toBe(PAIR_ROOM);
     expect(new URL(sent?.request.url ?? '').pathname).toBe('/pc');
     expect(sent?.request.headers.get('x-pendant-token')).toBe(h.hash);
     expect(sent?.request.headers.get('upgrade')).toBe('websocket');

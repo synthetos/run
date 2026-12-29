@@ -16,6 +16,6 @@ export async function setup() {
 export async function paired() {
   const s = await setup();
   expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(200);
-  expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(200);
+  expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(200);
   return { ...s, pc: s.state.socket('pc') as FakeSocket, phone: s.state.socket('phone') as FakeSocket };
 }

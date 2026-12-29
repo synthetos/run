@@ -1,10 +1,12 @@
 /**
  * The phone pendant relay room: one Durable Object per pairing (design study slice 1a).
  *
- * - The PC opens the room with the SHA-256 of the join value. Exactly one PC socket; the room then waits
- *   JOIN_WINDOW_MS (120 s) for its phone, an alarm ends it otherwise.
- * - Phones join by presenting the join value, at most MAX_PHONE_JOINS times per room (one for now). A wrong value,
- *   a phone over that count or a late phone is refused and the PC is told (`join-refused`).
+ * - The PC opens the room with the join hash H. Exactly one PC socket; the room then waits JOIN_WINDOW_MS (120 s)
+ *   for its phone, an alarm ends it otherwise. The Worker has already checked that the room id is bound to H.
+ * - Phones join with the hash the Worker computed from their join value (the room never sees the value), at most
+ *   MAX_PHONE_JOINS times per room (one for now). A wrong hash, a phone over that count or a late phone is refused
+ *   and the PC is told (`join-refused`).
+ * - An ended room writes a tombstone, so its id never opens again: any later open or join is refused (410).
  * - Binary frames of at most MAX_FRAME_BYTES pass between the two sides unread. A frame for an absent peer is
  *   dropped and its sender told (`peer-absent`): nothing is queued, so nothing old is ever delivered late. A text
  *   frame or a larger frame ends the room. The runtime answers a client `ping` with `pong` without waking the room.
@@ -15,8 +17,8 @@
  *   The relay cannot read ticks, and a relay timer cannot stop a machine.
  * - An ended room marks each socket ended before closing it (pendantSockets.ts): the runtime may go on listing a
  *   closing socket, and its client may still send. Ended sockets relay nothing, admit nothing and are not ended twice.
- * - A phone join awaits the hash check, so other events may run meanwhile; the join checks the room again after it
- *   and admits without awaiting, so two joins at once admit one phone at most.
+ * - An open or a join awaits only the tombstone read, first; every check after it reads the room as it is then and
+ *   nothing awaits until the socket is accepted, so two joins at once admit one phone at most.
  * - Reconnection (not built; for 1c to decide): today a phone that locks or changes network must scan again. A short
  *   rejoin window would keep the room open when the phone leaves, with the PC attachment holding a rejoin deadline and
  *   the SHA-256 of a rejoin proof the two ends derive from their session, and the alarm ending the room when that
@@ -24,12 +26,13 @@
  *
  * Sockets are accepted through the WebSocket Hibernation API, so an idle room is evicted from memory and not billed
  * for duration. All room state lives on the sockets (tags and attachments) and in the one alarm, so a fresh instance
- * after eviction knows the room from `getWebSockets()` alone. Nothing is written to storage but the alarm.
+ * after eviction knows the room from `getWebSockets()` alone. Storage holds the alarm and, once the room ended, the
+ * tombstone: one small key kept for good per used room id.
  *
  * A plain class with `constructor(state, env)`: the Worker build takes local modules only, so it cannot import
  * `DurableObject` from `cloudflare:workers` (tools/gates/src/build/worker.ts).
  */
-import { CLOSE, frameVerdict, joinMatches, notice, PENDANT_PROTOCOL, PING, PONG, type NoticeKind } from './pendantProtocol.ts';
+import { CLOSE, frameVerdict, notice, PENDANT_PROTOCOL, PING, PONG, sameHash, type NoticeKind } from './pendantProtocol.ts';
 import { JOIN_WINDOW_MS, MAX_PHONE_JOINS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
 import { FrameBudget } from './pendantBudget.ts';
 import { type Pc, type PcAttachment, RoomSockets, type RoomSocket, type RoomState, tryClose, trySend } from './pendantSockets.ts';
@@ -61,6 +64,9 @@ function workerPingPair(): unknown {
 }
 
 const DEFAULT_DEPS: RoomDeps = { now: () => Date.now(), upgrade: workerUpgrade, pingPair: workerPingPair };
+
+/** The one storage key besides the alarm: set when the room ends, so its id never opens again. */
+const TOMBSTONE = 'ended';
 
 function refuse(status: number): Response {
   return new Response(null, { status });
@@ -115,7 +121,7 @@ export class PendantRoom {
       if (sendable(code)) tryClose(ws, code, reason);
       else tryClose(ws);
     }
-    if (ended) await this.#state.storage.deleteAlarm();
+    if (ended) await this.#bury();
   }
 
   async webSocketError(ws: RoomSocket, _error: unknown): Promise<void> {
@@ -133,7 +139,9 @@ export class PendantRoom {
   }
 
   async #openPc(joinHash: string): Promise<Response> {
-    // Any listed PC, even one still closing, keeps the room: a new pairing gets a new room id from its new QR code.
+    // An ended room never opens again: a new pairing gets a new room id from its new QR code.
+    if (await this.#isBuried()) return refuse(410);
+    // Any listed PC, even one still closing, keeps the room. Nothing awaits from here to acceptWebSocket.
     if (this.#state.getWebSockets('pc').length > 0) return refuse(409);
     const { server, response } = this.#deps.upgrade();
     const openedAt = this.#deps.now();
@@ -144,18 +152,17 @@ export class PendantRoom {
     return response;
   }
 
-  async #joinPhone(join: string): Promise<Response> {
-    const first = this.#sockets.pc();
-    if (first === null) return refuse(404);
-    const full = this.#fullOrLate(first);
-    if (full !== null) return full;
-    const matches = await joinMatches(join, first.attachment.joinHash);
-    // The await lets other events run (another join, a close, the room ending), so look again before admitting.
-    // From here to acceptWebSocket nothing awaits: the checks and the admission are one step.
+  /** The phone's join, with the join hash the Worker computed from its value: the room never sees the value. */
+  async #joinPhone(joinHash: string): Promise<Response> {
+    if (await this.#isBuried()) return refuse(410);
+    // The tombstone read is the only await: other events may run during it, so every check below reads the room
+    // as it is now, and nothing awaits from here to acceptWebSocket. The checks and the admission are one step.
     const pc = this.#sockets.pc();
-    if (pc === null || pc.ws !== first.ws) return refuse(404);
-    if (!matches) return this.#refuseJoin(pc.ws, 403);
-    return this.#fullOrLate(pc) ?? this.#admit(pc);
+    if (pc === null) return refuse(404);
+    const full = this.#fullOrLate(pc);
+    if (full !== null) return full;
+    if (!sameHash(joinHash, pc.attachment.joinHash)) return this.#refuseJoin(pc.ws, 403);
+    return this.#admit(pc);
   }
 
   /** The join-count and deadline refusals (409, 410), or null when a phone may still join. */
@@ -186,8 +193,18 @@ export class PendantRoom {
     trySend(ws, notice(kind, this.#deps.now(), peerSince));
   }
 
-  /** Ends the room once (RoomSockets.closeAll), then clears the alarm. With nothing live left it does nothing. */
+  /** Ends the room once (RoomSockets.closeAll), then buries it. With nothing live left it does nothing. */
   async #end(code: number, reason: string, except?: RoomSocket): Promise<void> {
-    if (this.#sockets.closeAll(code, reason, except)) await this.#state.storage.deleteAlarm();
+    if (this.#sockets.closeAll(code, reason, except)) await this.#bury();
+  }
+
+  /** Writes the tombstone (this room id never opens again) and clears the alarm. */
+  async #bury(): Promise<void> {
+    await this.#state.storage.put(TOMBSTONE, true);
+    await this.#state.storage.deleteAlarm();
+  }
+
+  async #isBuried(): Promise<boolean> {
+    return (await this.#state.storage.get(TOMBSTONE)) === true;
   }
 }

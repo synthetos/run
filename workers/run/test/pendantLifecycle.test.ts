@@ -18,7 +18,7 @@ describe('overlapping admission', () => {
   it('two phones joining at once with the right value: exactly one is admitted', async () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
-    const statuses = (await Promise.all([s.room.fetch(roomRequest('phone', s.join)), s.room.fetch(roomRequest('phone', s.join))])).map((r) => r.status);
+    const statuses = (await Promise.all([s.room.fetch(roomRequest('phone', s.hash)), s.room.fetch(roomRequest('phone', s.hash))])).map((r) => r.status);
     expect(statuses.sort()).toEqual([200, 409]);
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(1);
     expect(s.state.socket('pc')?.notices().sort()).toEqual(['join-refused', 'peer-joined']);
@@ -28,8 +28,8 @@ describe('overlapping admission', () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     const wrong = await joinPair(9);
-    const [right, other] = await Promise.all([s.room.fetch(roomRequest('phone', s.join)), s.room.fetch(roomRequest('phone', wrong.join))]);
-    expect([right?.status, other?.status]).toEqual([200, 403]);
+    const [right, other] = await Promise.all([s.room.fetch(roomRequest('phone', s.hash)), s.room.fetch(roomRequest('phone', wrong.hash))]);
+    expect([right?.status, other?.status]).toEqual([200, 409]);
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(1);
   });
 
@@ -37,7 +37,7 @@ describe('overlapping admission', () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     const pc = s.state.socket('pc') as FakeSocket;
-    const joining = s.room.fetch(roomRequest('phone', s.join));
+    const joining = s.room.fetch(roomRequest('phone', s.hash));
     await s.room.webSocketClose(pc, 1000, 'bye', true);
     expect((await joining).status).toBe(404);
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(0);
@@ -48,7 +48,7 @@ describe('overlapping admission', () => {
   it('the room ending (text frame) while a phone join is being checked: the phone is refused', async () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
-    const joining = s.room.fetch(roomRequest('phone', s.join));
+    const joining = s.room.fetch(roomRequest('phone', s.hash));
     await s.room.webSocketMessage(s.state.socket('pc') as FakeSocket, 'text');
     expect((await joining).status).toBe(404);
     expect(open(s.state)).toEqual([]);
@@ -102,7 +102,7 @@ describe('after the end, while the runtime still lists the closing sockets', () 
 
   it('a new phone cannot join the ended room', async () => {
     const s = await endedButListed();
-    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(404);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
   });
 
   it('an unjoined room ended by a text frame cannot be joined while its PC is still closing', async () => {
@@ -110,13 +110,21 @@ describe('after the end, while the runtime still lists the closing sockets', () 
     s.state.listClosing = true;
     await s.room.fetch(roomRequest('pc', s.hash));
     await s.room.webSocketMessage(s.state.socket('pc') as FakeSocket, 'text');
-    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(404);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
     expect(s.state.sockets).toHaveLength(1);
   });
 
   it('a PC cannot reopen the room while the old PC is still closing', async () => {
     const s = await endedButListed();
+    expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(410);
+  });
+
+  it('without the tombstone, the ended marks alone still refuse a join and a reopen (two guards)', async () => {
+    const s = await endedButListed();
+    s.state.stored.clear();
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(404);
     expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(409);
+    expect(s.state.sockets).toHaveLength(2);
   });
 });
 
@@ -139,6 +147,6 @@ describe('waking from hibernation with an event pending', () => {
     const sent = s.pc.sent.length;
     await woken.webSocketMessage(s.phone, bytes(8));
     expect(s.pc.sent.length).toBe(sent);
-    expect((await woken.fetch(roomRequest('phone', s.join))).status).toBe(404);
+    expect((await woken.fetch(roomRequest('phone', s.hash))).status).toBe(410);
   });
 });

@@ -39,7 +39,7 @@ import { keyedHash } from './authCrypto.ts';
 import { addressKey } from './rateAddress.ts';
 import { runSessionIdentity } from './authSession.ts';
 import { AuthStore } from './authStore.ts';
-import { offeredToken, parsePendantPath, type PendantSide } from './pendantProtocol.ts';
+import { joinHashOf, offeredToken, parsePendantPath, type PendantSide, roomFor } from './pendantProtocol.ts';
 import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
 import { json, type Env } from './routes.ts';
 
@@ -115,7 +115,20 @@ export async function pendantRoute(request: Request, env: Env, now: number): Pro
   if (!sameOrigin(request, on.config.runOrigin)) return json(403, { error: 'cross_origin' });
   const token = offeredToken(request.headers.get('sec-websocket-protocol'));
   if (token === null) return json(400, { error: 'bad_protocol' });
+  const hash = await boundHash(target, token);
+  if (typeof hash !== 'string') return hash;
   if (!(await withinLimit(request, on.config, target.side, now))) return rateLimited();
   const refused = target.side === 'pc' ? await pcSession(request, on.config, now) : null;
-  return refused ?? forward(request, on.rooms, { ...target, token });
+  return refused ?? forward(request, on.rooms, { ...target, token: hash });
+}
+
+/**
+ * The join hash H for this side (the PC offers H; the phone offers the join value, hashed here so the room never
+ * sees it), when the room id is the one bound to H; else the refusal. The phone's refusal is the room's own bare
+ * 403, so it says nothing about whether the room exists.
+ */
+async function boundHash({ room, side }: { room: string; side: PendantSide }, token: string): Promise<string | Response> {
+  const hash = side === 'pc' ? token : await joinHashOf(token);
+  if (hash !== null && (await roomFor(hash)) === room) return hash;
+  return side === 'pc' ? json(403, { error: 'room_mismatch' }) : new Response(null, { status: 403 });
 }

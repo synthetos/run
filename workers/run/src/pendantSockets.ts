@@ -23,7 +23,12 @@ export interface RoomState {
   acceptWebSocket(ws: RoomSocket, tags: string[]): void;
   getWebSockets(tag?: string): RoomSocket[];
   setWebSocketAutoResponse(pair: unknown): void;
-  readonly storage: { setAlarm(scheduledTime: number): Promise<void>; deleteAlarm(): Promise<void> };
+  readonly storage: {
+    get(key: string): Promise<unknown>;
+    put(key: string, value: unknown): Promise<void>;
+    setAlarm(scheduledTime: number): Promise<void>;
+    deleteAlarm(): Promise<void>;
+  };
 }
 
 export interface PcAttachment {

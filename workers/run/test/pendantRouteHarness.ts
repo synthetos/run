@@ -2,10 +2,19 @@
 import type { Env } from '../src/routes.ts';
 import { SESSION_COOKIE } from '../src/authCookies.ts';
 import type { PendantNamespace } from '../src/pendantRoute.ts';
+import { createHash } from 'node:crypto';
 import { authEnv, STAGING_ORIGIN } from './authHarness.ts';
-import { joinPair, ROOM } from './pendantHarness.ts';
+import { joinPair } from './pendantHarness.ts';
 
 export const now = () => Math.floor(Date.now() / 1000);
+
+/** The room id bound to a join hash, computed here independently of the Worker's code. */
+export function roomOf(hash: string): string {
+  return createHash('sha256').update(Buffer.concat([Buffer.from('run-pendant room', 'utf8'), Buffer.from(hash, 'base64url')])).digest().subarray(0, 16).toString('base64url');
+}
+
+/** The room of the harness's join pair. */
+export const PAIR_ROOM = roomOf((await joinPair()).hash);
 
 export function fakeRooms() {
   const forwarded: { name: string; request: Request }[] = [];
@@ -33,7 +42,7 @@ export async function harness(overrides: Partial<Env> = {}) {
 
 export type Side = 'pc' | 'phone';
 
-export function upgrade(side: Side, token: string, extra: Record<string, string> = {}, path = `/api/pendant/${ROOM}/${side}`): Request {
+export function upgrade(side: Side, token: string, extra: Record<string, string> = {}, path = `/api/pendant/${PAIR_ROOM}/${side}`): Request {
   return new Request(`${STAGING_ORIGIN}${path}`, {
     headers: { upgrade: 'websocket', origin: STAGING_ORIGIN, 'sec-websocket-protocol': `run-pendant.v1, ${token}`, 'cf-connecting-ip': '203.0.113.7', ...extra },
   });

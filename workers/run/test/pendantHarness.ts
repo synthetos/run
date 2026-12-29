@@ -24,7 +24,15 @@ export class FakeState implements RoomState {
   setWebSocketAutoResponse(pair: unknown): void {
     this.autoResponse = pair;
   }
+  /** The room's stored keys (the tombstone). */
+  readonly stored = new Map<string, unknown>();
   readonly storage = {
+    get: (key: string): Promise<unknown> => Promise.resolve(this.stored.get(key)),
+    put: (key: string, value: unknown): Promise<void> => {
+      this.stored.set(key, value);
+      this.storageLog.push(`put ${key}`);
+      return Promise.resolve();
+    },
     setAlarm: (at: number): Promise<void> => {
       this.alarm = at;
       this.storageLog.push(`setAlarm ${at}`);
