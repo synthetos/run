@@ -114,6 +114,19 @@ async function reserveRestore(d: UpdaterDeps, boardId: string | null, file: Back
   return true;
 }
 
+function pendingReason(message: SnapshotMessage | null): string {
+  return message?.postFlash?.phase === 'switchCheck'
+    ? 'Check your limit switches. The update changed the switch settings.'
+    : 'Restore your settings first: the update changed them.';
+}
+
+// A rejected send (including a synchronous postMessage failure) never started
+// the worker. Route it through the same reservation cleanup as a refusal.
+async function begin(d: UpdaterDeps, command: Extract<FlashCommand, { op: 'begin' }>): Promise<string | null> {
+  try { return await d.flash(command); }
+  catch (error) { return error instanceof Error ? error.message : String(error); }
+}
+
 export class FirmwareUpdater {
   readonly #d: UpdaterDeps;
   #step: UpdaterStep = { kind: 'idle' };
@@ -166,10 +179,10 @@ export class FirmwareUpdater {
       const parsed = parseIntelHex(req.hex, X192A3);
       if (!parsed.ok) return this.#fail(`The image was refused: ${parsed.error.message}`);
       const sha256 = await sha256Hex(req.hex);
-      if (!await reserveRestore(this.#d, boardId, file, sha256)) return this.#fail('An update is already in progress.');
+      if (!await reserveRestore(this.#d, boardId, file, sha256)) return this.#fail(pendingReason(this.#message));
       this.#request = req;
       this.#set({ kind: 'flashing' });
-      const refused = await this.#d.flash({ op: 'begin', source: req.source, hex: req.hex, sha256, settingsBackup: file === null ? 'unreadable' : 'saved', baseline: file?.tokens ?? null, recovery: bootloader });
+      const refused = await begin(this.#d, { op: 'begin', source: req.source, hex: req.hex, sha256, settingsBackup: file === null ? 'unreadable' : 'saved', baseline: file?.tokens ?? null, recovery: bootloader });
       if (refused !== null) {
         if (boardId !== null && file !== null) await this.#d.store.delete(pendingKey(boardId)).catch(() => undefined);
         return this.#fail(refused);

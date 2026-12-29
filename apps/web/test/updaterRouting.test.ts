@@ -5,14 +5,14 @@
  */
 import { expect, it } from 'vitest';
 import type { FlashCommand, SnapshotMessage } from '../src/machine-worker/rpc.ts';
-import { memoryRepository } from '../src/firmware/store.ts';
-import { FirmwareUpdater } from '../src/firmware/updater.ts';
+import { memoryRepository, pendingKey } from '../src/firmware/store.ts';
+import { FirmwareUpdater, type UpdaterDeps } from '../src/firmware/updater.ts';
 import { simHex, simImage } from '@synthetos/testkit';
 
 const BOARD = { id: '3Y2462-WWR', hv: 8, fb: 449.01, fv: 0.97 };
 const STALE = { phase: 'failed', bootloader: { startAllowed: false }, board: BOARD, recoveryOffered: true, marked: true };
 
-function updater(message: SnapshotMessage) {
+function updater(message: SnapshotMessage, deps: Partial<UpdaterDeps> = {}) {
   const sent: FlashCommand[] = [];
   let backups = 0;
   const m = new Map<string, unknown>();
@@ -29,9 +29,10 @@ function updater(message: SnapshotMessage) {
     readInputs: () => Promise.resolve(null),
     setInterval: () => null,
     clearInterval: () => undefined,
+    ...deps,
   });
   u.onSnapshot(message, false, '');
-  return { u, sent, backups: () => backups };
+  return { u, sent, m, backups: () => backups };
 }
 
 const request = { source: { kind: 'release' as const, hv: 8, fb: 450.06, file: 'tinyg-450.06.hex' }, hex: simHex(simImage('update')), name: 'tinyg-450.06.hex' };
@@ -48,4 +49,22 @@ it('not connected, a board found in its bootloader with its hardware confirmed: 
   expect(await r.u.start(request)).toBeNull();
   expect(r.backups()).toBe(0);
   expect(r.sent).toEqual([expect.objectContaining({ op: 'begin', recovery: true })]);
+});
+
+const connected = { snapshot: { base: 'CONNECTED_UNKNOWN', epoch: 1, identity: BOARD } } as unknown as SnapshotMessage;
+it.each(['restoreRequired', 'switchCheck'])('reports the outstanding %s without replacing the backup', async phase => {
+  const r = updater({ ...connected, postFlash: { boardId: BOARD.id, phase } } as SnapshotMessage);
+  r.m.set(pendingKey(BOARD.id), 'original');
+  expect(await r.u.start(request)).toBe(phase === 'switchCheck' ? 'Check your limit switches. The update changed the switch settings.' : 'Restore your settings first: the update changed them.');
+  expect(r.m.get(pendingKey(BOARD.id))).toBe('original');
+  expect(r.sent).toEqual([]);
+});
+
+it('a thrown begin releases its own pending record for retry', async () => {
+  const r = updater(connected, {
+    settingsBackup: async () => ({ board: BOARD, tokens: {}, takenAt: '2026-11-19T10:00:00Z' }) as never,
+    flash: async () => { throw new Error('send failed'); },
+  });
+  expect(await r.u.start(request)).toBe('send failed');
+  expect(r.m.has(pendingKey(BOARD.id))).toBe(false);
 });
