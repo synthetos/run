@@ -51,7 +51,25 @@ it.each(fixtures)('matches the reference matrix for $profile', ({ profile, text,
   expect(rows).toContain(matrix.map(row => BigInt('0b' + row.map(Number).join('')).toString(16)).join('.'));
 });
 
+it('matches an independent 14-H matrix for the staging link before overlay', async () => {
+  const matrix = qr('https://staging.run.synthetos.com/p/#' + 'A'.repeat(43));
+  expect(matrix).toHaveLength(73);
+  const bytes = new TextEncoder().encode(matrix.flat().map(Number).join(''));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  // qrcode-terminal makeImpl(false, mask), one row-major bit string for each mask.
+  expect([
+    '0da0a5db1841dc2534f3df9424474675a5aa1ea0a944514f78cde68f3ca84c15',
+    '29e951833d0c69a570dde9cd567d685bfa1128b91862c96aa4281d502ad86959',
+    '30f2f83d7d3230850c8d3ad85061085c0cb41bca70a79fd1cfc6f9cf7112fcdf',
+    'b43e4ec639373c3f72f835c766e3ca0edd59ae45ad1e99c3650540c435dc8398',
+    '94f22a1c1f5f5c38280db0c947e9af2ca82e1b7bd236de2db98cbe397f726345',
+    '5c3f22c5fe23635bebb54c472357bd95a05928e3dc103360b91fccae328955ae',
+    '27ebbfffe13346414b26d624e369fa1aa188c90af0d2a92209d179a510e8bcd0',
+    '6c2ae392cac1667846f491fd42e4a60eab0832e143227b347937dd0c035383d1',
+  ]).toContain(Array.from(hash, n => n.toString(16).padStart(2, '0')).join(''));
+});
+
 it('selects a mask and bounds the encoded byte length', () => {
-  expect(qr('x'.repeat(84))).toHaveLength(37);
-  expect(() => qr('é'.repeat(43))).toThrow();
+  expect(qr('x'.repeat(194))).toHaveLength(73);
+  expect(() => qr('é'.repeat(98))).toThrow();
 });

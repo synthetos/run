@@ -2,6 +2,30 @@ import { encode, type Profile } from './encode.ts';
 
 type SetCell = (x: number, y: number, bit: boolean) => void;
 
+function alignment(cx: number, cy: number, set: SetCell) {
+  for (let y = -2; y <= 2; y++) {
+    for (let x = -2; x <= 2; x++) {
+      set(cx + x, cy + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+    }
+  }
+}
+
+function version14(set: SetCell) {
+  const centres = [6, 26, 46, 66];
+  for (const x of centres) {
+    for (const y of centres) {
+      if (x + y === 12 || (x === 6 && y === 66) || (x === 66 && y === 6)) continue;
+      alignment(x, y, set);
+    }
+  }
+  // BCH version information mirrored beside both outer finders.
+  for (let i = 0; i < 18; i++) {
+    const bit = ((0x0e60d >> i) & 1) === 1;
+    set(62 + i % 3, Math.floor(i / 3), bit);
+    set(Math.floor(i / 3), 62 + i % 3, bit);
+  }
+}
+
 function fixed(size: number, set: SetCell): void {
   for (let i = 0; i < size; i++) {
     set(i, 6, i % 2 === 0);
@@ -16,12 +40,8 @@ function fixed(size: number, set: SetCell): void {
       }
     }
   }
-  if (size === 21) return;
-  for (let y = -2; y <= 2; y++) {
-    for (let x = -2; x <= 2; x++) {
-      set(size - 7 + x, size - 7 + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
-    }
-  }
+  if (size === 73) version14(set);
+  else if (size !== 21) alignment(size - 7, size - 7, set);
 }
 
 function format(size: number, code: number, set: SetCell): void {
@@ -94,7 +114,7 @@ function penalty(grid: boolean[][]): number {
   return cost + 10 * Math.floor(Math.abs(20 * dark / (grid.length ** 2) - 10));
 }
 
-export function qr(text: string, profile: Profile = '5M'): boolean[][] {
+export function qr(text: string, profile: Profile = '14H'): boolean[][] {
   const payload = encode(text, profile);
   let best = place(payload, 0);
   let min = penalty(best);

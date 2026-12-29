@@ -146,7 +146,7 @@ it('discards a socket that arrives after cancellation', async () => {
 it('reports only the approved state on QR overflow and clears the input', async () => {
   const bytes = key();
   vi.spyOn(crypto, 'getRandomValues').mockReturnValueOnce(bytes);
-  vi.stubGlobal('location', { hostname: host, origin: origin + 'x'.repeat(100) });
+  vi.stubGlobal('location', { hostname: host, origin: origin + 'x'.repeat(200) });
   const error = vi.spyOn(console, 'error');
   const pc = begin();
   await vi.advanceTimersByTimeAsync(1);
