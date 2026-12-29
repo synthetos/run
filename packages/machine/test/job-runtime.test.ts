@@ -3,6 +3,12 @@ import { JOB_LIMITS, feedAccountingSafe } from '../src/index.ts';
 import { JOBS_RELEASE_NO_FI, jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
 import { model } from './jobLayerHarness.ts';
 
+// Done is terminal. Sample it less often, keeping every intervening
+// firmware timer and transport callback on the virtual clock.
+async function finishFeedJob(h: Awaited<ReturnType<typeof jobHarness>>) {
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60_000, 250)).toBe(true);
+}
+
 describe('the job flag and the feed-limit window (capability seams)', () => {
   it('no job flag is ever sent without the capability (edge-next a7489b79 has none)', async () => {
     const h = await jobHarness();
@@ -35,7 +41,7 @@ describe('the job flag and the feed-limit window (capability seams)', () => {
   it('with fi: the window opens at the start, summaries reach the job, and it closes at the end', async () => {
     const h = await jobHarness({ device: { start: 'ready', rxm: 0, feedLimit: true } });
     const before = await start(h, zigzag(12));
-    await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60_000);
+    await finishFeedJob(h);
     await h.run(500);
     const w = writes(h).slice(before);
     expect(w).toContain(`{"rt":{"fi":${JOB_LIMITS.feedLimitS}}}`);
@@ -48,7 +54,7 @@ describe('the job flag and the feed-limit window (capability seams)', () => {
   it('a board with fi gets no fi line unless the release turns feed accounting on (firmware bug N66)', async () => {
     const h = await jobHarness({ device: { start: 'ready', rxm: 0, feedLimit: true }, session: { release: JOBS_RELEASE_NO_FI } });
     const before = await start(h, zigzag(12));
-    await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60_000);
+    await finishFeedJob(h);
     await h.run(500);
     expect(writes(h).slice(before).filter((w) => w.includes('"fi"'))).toEqual([]);
     expect(h.session.snapshot.job?.feedLimit ?? null).toBeNull();
@@ -61,7 +67,7 @@ describe('the job flag and the feed-limit window (capability seams)', () => {
     const h = await jobHarness({ device: { start: 'ready', rxm: 0, feedLimit: true, build: { fb: 450.02, fv: 0.97, hv: 8, layout: 10002 } }, session: { release: JOBS_RELEASE_NO_FI, manifest: approved } });
     expect(feedAccountingSafe(h.session.state)).toBe(true);
     const before = await start(h, zigzag(12));
-    await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60_000);
+    await finishFeedJob(h);
     await h.run(500);
     expect(writes(h).slice(before)).toContain(`{"rt":{"fi":${JOB_LIMITS.feedLimitS}}}`);
   });
@@ -71,7 +77,7 @@ it('step 3 probes fg, opts in with fi, pairs summaries, and clears the opt-in at
   const h = await jobHarness({ device: { start: 'ready', rxm: 0, feedLimit: true, feedLimitStep3: true } });
   expect(h.session.snapshot.rtLeaves).toEqual(expect.arrayContaining(['fg', 'job', 'fi']));
   const before = await start(h, zigzag(12));
-  await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60_000);
+  await finishFeedJob(h);
   await h.run(1000);
   const w = writes(h).slice(before);
   expect(w.filter(s => s.includes('"fg"'))).toEqual(['{"rt":{"fg":1}}', '{"rt":{"fg":0}}']);
