@@ -12,6 +12,7 @@
  * Escape is never handled here, so it still pauses. Typing only fills the line: nothing is sent before Enter.
  */
 import { h, type ComponentChild } from 'preact';
+import { JOB_STREAMING } from '../console/translate.ts';
 import { useMemo } from 'preact/hooks';
 import { openReport } from '../report/state.ts';
 import { Icon } from '../workspace/icons.ts';
@@ -88,8 +89,10 @@ function terminalHeader({ isConnected, snapshot, filter, setFilter }: TerminalSt
   );
 }
 
-function terminalLog({ transcript, filter, log }: TerminalState) {
+function terminalLog({ transcript, filter, log, ctx, snapshot }: TerminalState) {
   const shown = visible(transcript, filter);
+  if (shown.length === 0 && snapshot?.overlays.includes('LOST')) return null;
+  if (shown.length === 0 && ctx.jobStreaming) return h('p', { class: 'cl-empty' }, JOB_STREAMING);
   return shown.length === 0
     ? h(
         'p',
@@ -162,7 +165,7 @@ function suggestions({ choices, pick, text, setText, setChoices }: TerminalState
 }
 
 function commandForm(
-  { search, choices, pick, isConnected, text, setSearch, setText, setChoices }: TerminalState,
+  { search, choices, pick, isConnected, text, setSearch, setText, setChoices, ctx }: TerminalState,
   { onPaste }: ReturnType<typeof terminalCommands>,
   { onKey, searchHit, submit }: ReturnType<typeof terminalKeys>,
   preview: string | null,
@@ -192,7 +195,7 @@ function commandForm(
         search !== null
           ? 'Search history (Ctrl-R again for older, Enter to take it)'
           : isConnected
-            ? 'g0 x10   g1 x20 f500   ?   $xvm'
+            ? (ctx.jobStreaming ? '' : 'g0 x10   g1 x20 f500   ?   $xvm')
             : 'Connect a board to use the terminal',
       value: search !== null ? search.query : text,
       maxLength: 254,
@@ -219,7 +222,7 @@ function commandForm(
         'data-machine-control': 'terminal',
         'data-action': 'terminal-send',
         disabled: !isConnected || (text.trim() === '' && search === null),
-        title: isConnected ? 'Send the line: it does what its button does' : 'Connect a board first',
+        title: ctx.jobStreaming ? JOB_STREAMING : isConnected ? 'Send the line: it does what its button does' : 'Connect a board first',
       },
       'Send',
     ),
