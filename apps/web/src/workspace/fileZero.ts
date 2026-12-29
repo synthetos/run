@@ -1,3 +1,4 @@
+import { DEMO_ZERO, isDemoProgram } from '../wizard/demoProgram.ts';
 /**
  * Where the file's own zero is (owner, 2026-11-09, OD-28: CAM owns the toolpath and the file's zero; run owns
  * where that zero goes on the real stock and never rewrites coordinates). Read from the cutting moves' bounds,
@@ -84,6 +85,7 @@ const n = (v: number): string => `${v < 0 ? '−' : v > 0 ? '+' : ''}${String(Ma
 
 /** The file's zero from its cutting bounds, and from its header comments when they name it. */
 export function guessFileZero(box: CutBox, header = ''): FileZero {
+  if (isDemoProgram(header)) return { corner: 'front-left', height: 'top', confidence: 'clear', note: DEMO_ZERO };
   const x = sideOf(box.minX, box.maxX);
   const y = sideOf(box.minY, box.maxY);
   const corner = x.side === null || y.side === null ? null : (CORNER_OF[`${x.side}/${y.side}`] ?? null);

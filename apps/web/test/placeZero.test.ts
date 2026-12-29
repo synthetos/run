@@ -1,3 +1,4 @@
+import { demoGcode } from '../src/wizard/demoProject.ts';
 /**
  * Place job and the file's own zero (owner, 2026-11-09, OD-28: CAM owns the toolpath and the file's zero; run owns
  * where that zero goes on the stock, and never rewrites coordinates): reading the zero from the cut and the header,
@@ -254,4 +255,15 @@ it('a conflicting height overrides a matching corner in mixed-case notes', () =>
   const origin = guessFileZero(box([0, 30], [0, 30]), '(DaTuM: FrOnt-left, Stock Bottom)');
   expect(origin).toMatchObject({ corner: null, height: 'top', confidence: 'unclear' });
   expect(origin.note).toContain('notes and its moves disagree');
+});
+
+it('uses the demo’s declared stock zero even when the pocket sits inside the stock', () => {
+  const guess = guessFileZero(box([63.175, 116.825], [48.175, 71.825]), demoGcode(8));
+  expect(guess).toMatchObject({ corner: 'front-left', height: 'top', confidence: 'clear' });
+  expect(guess.note).toContain('front-left corner');
+});
+
+it('does not preselect a corner on the strength of a copied demo header', () => {
+  const changed = demoGcode(8).replace('G0 X0 Y0', 'G0 X2 Y0');
+  expect(guessFileZero(box([63, 117], [48, 72]), changed).confidence).toBe('unclear');
 });

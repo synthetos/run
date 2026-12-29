@@ -92,7 +92,9 @@ function toolChangeCard({ tc, s, onZeroZ, asking, setAsking, restart, setRestart
       h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? 'Stopped (Run sent M5 and M9)' : 'Run sent M5 and M9: wait until it has stopped')),
       h('div', null, h('dt', null, 'Moved since the stop'), h('dd', { 'data-job': 'tool-moved' }, tc.moved ? 'Yes: Resume returns at a safe height first' : 'No')),
     ),
-    h('p', { class: 'fine' }, 'Use the Jog tab to move to a change position. After the change you can re-zero Z here; it is saved as the Z work offset.'),
+    h('p', { class: 'fine' }, onZeroZ === undefined
+      ? 'Use the jog pad below to move to a change position. After the change, use Zero on the Z row under Position.'
+      : 'Use the Jog tab to move to a change position. After the change you can re-zero Z here; it is saved as the Z work offset.'),
     h(
       'div',
       { class: 'job-controls' },

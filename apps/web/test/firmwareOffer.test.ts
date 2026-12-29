@@ -1,3 +1,4 @@
+import { createWorkspaceModel } from '../src/workspace/model.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { FirmwareOffer } from '../src/workspace/FirmwareOffer.ts';
@@ -204,4 +205,17 @@ it('renders the available and required updates with their respective actions', (
 it('never offers an older release to a newer unapproved board', () => {
   expect(updateOffer(input({ snapshot: unapproved({ classification: { dialectId: 'tinyg-en', mode: 'readOnly', reason: 'en-not-approved' },
     identity: { id: 'B-1', hv: 8, fb: 450.08 } }) }))).toBeNull();
+});
+
+it('a wizard deferral covers only the optional release on the same board connection', () => {
+  const model = createWorkspaceModel();
+  const show = (snapshot: Snap) => {
+    model.live.value = { message: { flasher: true, snapshot }, firmware: { releases: { ok: true, list: LIST } } } as unknown as typeof model.live.value;
+    return renderToString(h(FirmwareOffer, { model, role: null, live: true }));
+  };
+  expect(show(snap())).toContain('Firmware update available');
+  model.deferredFirmware.value = { boardId: 'B-1', epoch: 1, fb: 450.06 };
+  expect(show(snap())).toBe('');
+  expect(show(unapproved())).toContain('Firmware update needed');
+  expect(show(snap({ epoch: 2 }))).toContain('Firmware update available');
 });
