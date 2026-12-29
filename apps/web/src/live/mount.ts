@@ -1,3 +1,4 @@
+import { confirming } from '../workspace/settings/reviewState.ts';
 /**
  * Wires LIVE entry into the workspace page (ROADMAP P1-05). Called by the
  * workspace entry after hydration with the build channel and the machine
@@ -130,9 +131,9 @@ type ApplierParts = Pick<LiveContext, 'worker' | 'read' | 'backup' | 'readout' |
 function createApplier(ctx: ApplierParts): SettingsApplier {
   const { worker, state } = ctx;
   return new SettingsApplier({
-    writeSetting: async (key, value) => {
+    writeSetting: async (key, value, guard) => {
       if (worker === null) return UNAVAILABLE;
-      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'settingWrite', key, value });
+      const reply = await callMachineWorker(worker, { v: RPC_VERSION, kind: 'settingWrite', key, value, ...(guard ? { guard } : {}) });
       if (reply.ok && reply.kind === 'settingWrite') return { ok: true as const, id: reply.id };
       return { ok: false as const, message: reply.ok ? 'unexpected reply' : reply.message };
     },
@@ -140,8 +141,9 @@ function createApplier(ctx: ApplierParts): SettingsApplier {
     saveBackup: (file) => saveBackupBeforeApply(ctx, file),
     ...TIMERS,
     onChange: (next) => {
+      if (typeof confirming.peek() === 'object') confirming.value = false;
       state.apply = next;
-      if (next.kind === 'done' || next.kind === 'failed') {
+      if ((next.kind === 'done' || next.kind === 'failed') && next.revert !== null) {
         // Verified changes are on the board now: drop them from the pending tray, and read the settings again.
         if (next.mode === 'apply') clearDraft(next.steps.filter((x) => x.status === 'verified').map((x) => x.key));
         if (next.steps.some((x) => x.status !== 'pending' && x.status !== 'notRun')) ctx.readout.reread();

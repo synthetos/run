@@ -28,6 +28,7 @@ function StepsLine({ k, view }: { readonly k: string; readonly view: LiveView | 
 function DiffTable({ changes, view, running }: { readonly changes: readonly PlannedChange[]; readonly view: LiveView | null; readonly running: boolean }): ComponentChild {
   const dialect = view?.readout.dialectId ?? null;
   const fb = boardBuild(view);
+  const reversing = typeof confirming.value === 'object';
   return h(
     'table',
     { class: 'cfg-table pending-table' },
@@ -42,8 +43,8 @@ function DiffTable({ changes, view, running }: { readonly changes: readonly Plan
           h('th', { scope: 'row' }, c.label, h('code', { class: 'raw-key' }, c.key)),
           h('td', null, plainValue(c.key, c.from ?? undefined, dialect, fb) ?? 'Not read'),
           h('td', { class: 'new-value' }, plainValue(c.key, c.to, dialect, fb) ?? String(c.to)),
-          h('td', { class: 'change-words' }, riskTag(c), h(StepsLine, { k: c.key, view }), c.risk.consequence === null ? null : h('small', { class: 'block' }, c.risk.consequence)),
-          h('td', null, h('button', { type: 'button', class: 'icon-button quiet', 'data-action': 'remove-pending', 'aria-label': `Remove the change to ${c.label}`, disabled: running, onClick: () => setDraft(c.key, null) }, '×')),
+          h('td', { class: 'change-words' }, riskTag(c), reversing ? null : h(StepsLine, { k: c.key, view }), c.risk.consequence === null ? null : h('small', { class: 'block' }, c.risk.consequence)),
+          h('td', null, reversing ? null : h('button', { type: 'button', class: 'icon-button quiet', 'data-action': 'remove-pending', 'aria-label': `Remove the change to ${c.label}`, disabled: running, onClick: () => setDraft(c.key, null) }, '×')),
         ),
       ),
     ),
@@ -51,13 +52,18 @@ function DiffTable({ changes, view, running }: { readonly changes: readonly Plan
 }
 
 function confirmDialog(model: WorkspaceModel | null, view: LiveView | null, changes: readonly PlannedChange[]): ComponentChild {
+  const selected = confirming.value;
+  const reverse = typeof selected === 'object' ? selected.plan : null;
+  const state = view?.apply;
+  if (reverse && !((state?.kind === 'done' || state?.kind === 'failed') && state.revert === reverse)) return null;
   return h(ApplyConfirm, {
-    changes,
+    changes: reverse?.changes ?? changes,
     view,
     onCancel: () => { confirming.value = false; },
     onConfirm: () => {
       confirming.value = false;
-      model?.actions.value?.applySettings(changes);
+      if (reverse) model?.actions.value?.revertSettings(reverse);
+      else model?.actions.value?.applySettings(changes);
     },
   });
 }
@@ -74,8 +80,14 @@ function ReviewHead({ blocked, running, count }: { readonly blocked: string | nu
     h('h2', { id: 'review-title' }, 'Review changes'),
     h('span', { class: 'review-why fine', 'data-settings-write': blocked === null ? 'ready' : 'blocked' }, blocked ?? 'The board is idle. Apply backs up first, then writes one setting at a time.'),
     h('span', { class: 'grow' }),
-    h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'settings-write', 'data-action': 'apply-settings', disabled: blocked !== null || running || count === 0, title: blocked ?? `Write ${count} settings`, onClick: () => { confirming.value = true; } }, applyWords(running, count)),
-    h('button', { type: 'button', class: 'small quiet', 'data-action': 'close-review', disabled: running, onClick: () => { reviewOpen.value = false; } }, 'Close'),
+    h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'settings-write', 'data-action': 'apply-settings', disabled: blocked !== null || running || count === 0, title: blocked ?? `Write ${count} settings`, onClick: () => {
+      const selected = confirming.value;
+      confirming.value = typeof selected === 'object' ? { plan: selected.plan, stage: 'confirm' } : true;
+    } }, applyWords(running, count)),
+    h('button', { type: 'button', class: 'small quiet', 'data-action': 'close-review', disabled: running, onClick: () => {
+      if (typeof confirming.value === 'object') confirming.value = false;
+      else reviewOpen.value = false;
+    } }, 'Close'),
   );
 }
 
@@ -89,6 +101,12 @@ function PlanNotes({ plan }: { readonly plan: ReturnType<typeof pendingPlan> }):
   return plan.changes.length === 0 && Object.keys(draftStore.value.value).length > 0 ? h('p', { class: 'fine' }, 'Every pending value already matches the board.') : null;
 }
 
+function reviewSelection(plan: ReturnType<typeof pendingPlan>) {
+  const selected = confirming.value;
+  if (typeof selected === 'object') return { reversing: true, changes: selected.plan.changes, confirm: selected.stage === 'confirm' };
+  return { reversing: false, changes: plan?.ok ? plan.changes : [], confirm: selected };
+}
+
 /** The review panel: open after Review and apply…, and while a run or its result is shown. */
 export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }): ComponentChild {
   const view = model?.live.value ?? null;
@@ -98,14 +116,14 @@ export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }
   const plan = pendingPlan(view);
   const blocked = editBlocked(view) ?? settingsWriteBlocked(view);
   const running = apply.kind === 'backingUp' || apply.kind === 'writing';
-  const changes = plan !== null && plan.ok ? plan.changes : [];
+  const { changes, reversing, confirm } = reviewSelection(plan);
   return h(
     'section',
     { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title' },
     h(ReviewHead, { blocked, running, count: changes.length }),
-    h(PlanNotes, { plan }),
+    reversing ? null : h(PlanNotes, { plan }),
     changes.length === 0 ? null : h(DiffTable, { changes, view, running }),
-    h(ApplyProgress, { state: apply, model, blocked }),
-    confirming.value ? confirmDialog(model, view, changes) : null,
+    reversing ? null : h(ApplyProgress, { state: apply, model, blocked }),
+    confirm && changes.length > 0 ? confirmDialog(model, view, changes) : null,
   );
 }

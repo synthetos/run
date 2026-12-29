@@ -116,6 +116,41 @@ test('an approved board: X min to "Homing and limit", review, C5, backup first, 
   await expect.poll(() => boardValue(worker, 'xsn', true), { timeout: 10_000 }).toBe(3);
 
   await panel.locator('[data-action="revert-settings"]').click();
+  await expect(panel.locator('[data-pending-key="xsn"]')).toBeVisible();
+  await panel.locator('[data-action="apply-settings"]').click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-action=confirm-apply]")).toBeDisabled();
+  expect(await boardValue(worker, "xsn", true)).toBe(3);
+  await dialog.locator("input[type=checkbox]").first().check();
+  await expect(dialog.locator("[data-action=confirm-apply]")).toBeDisabled();
+  await dialog.locator("#apply-typed").fill("WRITE");
+  await dialog.locator("[data-action=confirm-apply]").click();
   await expect(panel.locator('[data-apply="done"][data-apply-mode="revert"]')).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => boardValue(worker, 'xsn', true), { timeout: 10_000 }).toBe(old);
+});
+
+for (const id of ['SIM-EN-0001', 'SIM-EN-0002']) test(`a completed apply cannot follow a new connection to ${id}`, async ({ page }) => {
+  const worker = await connect(page);
+  await page.locator('[data-board-tab=axes]').click();
+  await page.locator('#board-pane-axes [data-subtab=x]').click();
+  const field = page.locator('#board-pane-axes [data-setting-control=xfr] input');
+  await expect(field).toBeEnabled({ timeout: 15_000 });
+  await field.fill('700');
+  await field.blur();
+  await page.locator('[data-action=review-apply]').click();
+  await page.locator('[data-action=apply-settings]').click();
+  await page.locator('[data-action=confirm-apply]').click();
+  const revert = page.locator('[data-action=revert-settings]');
+  await expect(revert).toBeEnabled({ timeout: 20_000 });
+  await page.locator('.strip-disconnect').click();
+  await expect(revert).toHaveCount(0);
+  await worker.evaluate(boardId => {
+    const reg = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { next: unknown } }).__RUN_FAKE_SERIAL__;
+    reg.next = { id: boardId, eeprom: { __layout: 10002, xfr: 950 } };
+  }, id);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect(field).toHaveValue('950', { timeout: 15_000 });
+  await expect(revert).toHaveCount(0);
+  await expect(page.locator('[data-apply=done]')).toContainText('The connection changed.');
+  expect(await boardValue(worker, 'xfr', true)).toBe(950);
 });

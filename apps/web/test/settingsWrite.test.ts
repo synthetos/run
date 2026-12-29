@@ -90,6 +90,7 @@ class Rig {
   applier: SettingsApplier;
   epoch = 1;
 
+  current = { ...BOARD };
   constructor() {
     const deps: ApplyDeps = {
       writeSetting: async (key, value) => {
@@ -102,7 +103,7 @@ class Rig {
         this.calls.push('backup');
         this.backups += 1;
         if (this.failBackup) throw new Error('the board did not answer');
-        return BACKUP;
+        return { ...BACKUP, tokens: { ...this.current } };
       },
       saveBackup: async (file) => {
         this.calls.push('save');
@@ -126,7 +127,8 @@ class Rig {
   finish(outcome: SettingWrite['outcome'], detail = ''): void {
     const p = this.pending.shift();
     if (p === undefined) throw new Error('no pending write');
-    this.applier.onSnapshot(snap({ epoch: this.epoch, settingWrite: { id: p.id, key: p.key, value: p.value, phase: 'done', gate: {}, outcome, detail } as SettingWrite }));
+    if (outcome === 'verified') Object.assign(this.current, { [p.key]: p.value });
+    this.applier.onSnapshot(snap({ epoch: this.epoch, values: { x: { status: 0, at: p.id, value: { vm: this.current.xvm, fr: this.current.xfr } } }, settingWrite: { id: p.id, key: p.key, value: p.value, phase: 'done', gate: {}, outcome, detail } as SettingWrite }));
   }
 }
 
@@ -174,7 +176,62 @@ describe('the apply sequencer', () => {
 });
 
 describe('Apply sequencer: failure and interruption', () => {
-  it('stops at the first failure, marks the rest not written, and offers revert; revert writes the backed-up values back', async () => {
+  it.each([
+    ['another board', { identity: { ...snap().identity, id: 'OTHER' } }],
+    ['new connection', { epoch: 2 }],
+    ['loss', { overlays: ['LOST'] }],
+    ['disconnect', { base: 'NOT_CONNECTED' }],
+    ['new build', { identity: { ...snap().identity, fb: 450.02 } }],
+    ['changed feed', { values: { x: { status: 0, at: 3, value: { fr: 950 } }, xfr: { status: 0, at: 1, value: 1800 } } }],
+  ] as const)('retires the result on %s even if the old values later return', async (_, patch) => {
+    const rig = new Rig();
+    const run = rig.applier.apply([change('xfr', 2000, 1800)]);
+    await tick();
+    rig.finish('verified');
+    const end = await run;
+    if (end.kind !== 'done' || !end.revert) throw new Error('missing reverse plan');
+    rig.applier.onSnapshot(snap({ values: { x: { status: 0, at: 2, value: { fr: 1800 } } },
+      settingWrite: { id: 1 } as SettingWrite, ...patch as Partial<Snapshot> }));
+    rig.applier.onSnapshot(snap({ values: { x: { status: 0, at: 4, value: { fr: 1800 } } } }));
+    expect(rig.applier.state).toMatchObject({ revert: null, revertReason: expect.any(String) });
+    await rig.applier.revert(end.revert);
+    expect(rig.calls.filter(c => c.startsWith('write'))).toHaveLength(1);
+  });
+
+  it('cannot replay a previously reviewed plan after another apply begins', async () => {
+    const rig = new Rig();
+    const run = rig.applier.apply([change('xfr', 2000, 1800)]);
+    await tick();
+    rig.finish('verified');
+    const end = await run;
+    if (end.kind !== 'done' || !end.revert) throw new Error('missing reverse plan');
+    const next = rig.applier.apply([change('xvm', 16000, 15000)]);
+    await tick();
+    rig.finish('verified');
+    await next;
+    await rig.applier.revert(end.revert);
+    expect(rig.backups).toBe(2);
+    expect(rig.calls.filter(c => c.startsWith('write'))).toHaveLength(2);
+  });
+
+  it('checks the fresh backup and all keys before the first reverse write', async () => {
+    const rig = new Rig();
+    const run = rig.applier.apply([change('xvm', 16000, 15000), change('xfr', 2000, 1800)]);
+    await tick();
+    rig.finish('verified');
+    await tick();
+    rig.finish('verified');
+    const end = await run;
+    if (end.kind !== 'done' || !end.revert) throw new Error('missing reverse plan');
+    rig.current.xfr = 950;
+    expect(await rig.applier.revert(end.revert)).toMatchObject({ kind: 'failed' });
+    expect(rig.calls.filter(c => c.startsWith('write'))).toHaveLength(2);
+  });
+
+});
+
+describe('Apply results', () => {
+  it('stops on a read-back mismatch and withholds automatic revert until values are known', async () => {
     const rig = new Rig();
     const run = rig.applier.apply([change('xvm', 16000, 15000), change('xfr', 2000, 1800), change('xtm', 300, 280)]);
     await tick();
@@ -182,22 +239,35 @@ describe('Apply sequencer: failure and interruption', () => {
     await tick();
     rig.finish('mismatch', 'Written, but the board reads back 1700, not 1800.');
     const end = await run;
-    expect(end).toMatchObject({ kind: 'failed', mode: 'apply', revertable: true });
+    expect(end).toMatchObject({ kind: 'failed', mode: 'apply', revertable: false });
     if (end.kind !== 'failed') throw new Error();
     expect(end.steps.map((s) => s.status)).toEqual(['verified', 'failed', 'notRun']);
     expect(end.message).toMatch(/Stopped at the first problem/);
     expect(rig.calls.filter((c) => c.startsWith('write'))).toEqual(['write xvm=15000', 'write xfr=1800']);
 
-    const back = rig.applier.revert();
+    expect(end.revertReason).toBeTruthy();
+    expect(end.revert).toBeUndefined();
+  });
+
+  it('backs up again and verifies each reverse step before advancing', async () => {
+    const rig = new Rig();
+    const run = rig.applier.apply([change('xvm', 16000, 15000), change('xfr', 2000, 1800)]);
+    await tick();
+    rig.finish('verified');
+    await tick();
+    rig.finish('verified');
+    const end = await run;
+    if (end.kind !== 'done' || !end.revert) throw new Error('missing reverse plan');
+    const back = rig.applier.revert(end.revert);
     await tick();
     rig.finish('verified');
     await tick();
     rig.finish('verified');
     const reverted = await back;
     expect(reverted).toMatchObject({ kind: 'done', mode: 'revert' });
-    // Both the verified write and the mismatched one (it may have been stored) are written back from the backup.
+    // Both verified writes are reversed through the same pipeline.
     expect(rig.calls.filter((c) => c.startsWith('write')).slice(2)).toEqual(['write xvm=16000', 'write xfr=2000']);
-    expect(rig.backups).toBe(1);
+    expect(rig.backups).toBe(2);
   });
 
   it('a refused first write changed nothing: no revert is offered', async () => {

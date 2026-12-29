@@ -48,6 +48,7 @@ it('distinguishes a failed write from skipped steps and shows why revert is bloc
     model: null, blocked,
     state: {
       kind: 'failed', mode: 'apply', message: 'Read failed', backupName: 'before.json', revertable,
+      revert: revertable ? { guard: { writeId: 1, boardId: 'test', fb: 450.02, fbs: null, epoch: 1, expected: { xvm: 2 } }, changes: [] } : null,
       steps: [
         { ...step, key: 'xvm', label: 'X', status: 'failed', detail: 'No reply' },
         { ...step, key: 'yvm', label: 'Y', status: 'notRun' },

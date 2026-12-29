@@ -1,3 +1,4 @@
+import type { RevertPlan } from '../live/settingsRevert.ts';
 /**
  * The workspace's document-lifetime session model (WORKSPACE_SPEC
  * "Architecture": one session owner sits above the views).
@@ -169,7 +170,7 @@ export interface LiveActions {
   /** Backs up, then writes the changes one at a time with read-backs (live/settingsApply.ts). */
   readonly applySettings: (changes: readonly PlannedChange[]) => void;
   /** Writes the backed-up values back for what the last apply changed. */
-  readonly revertSettings: () => void;
+  readonly revertSettings: (plan: RevertPlan) => void;
   /** Clears a finished apply result. */
   readonly clearApply: () => void;
   /**

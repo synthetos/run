@@ -1,3 +1,5 @@
+import { afterVerified, checkBackup, reversePlan, type RevertPlan, type RevertResult } from './settingsRevert.ts';
+import { guardFailure, LINK_CHANGED, type SettingGuard } from '../machine-worker/settingGuard.ts';
 /**
  * Apply pending settings changes (SAFETY §4.6, H57-H63, amendment
  * 2026-11-02; WORKSPACE_FEATURES "Restore (PW)").
@@ -16,10 +18,10 @@
  *    one done (gate read, write answered, read-back compared). Communication
  *    settings go last and `jv` very last (schema `orderWrites`).
  * 3. **Stop at the first failure.** Anything but `verified` stops the run.
- *    The steps already written (and the one that failed, which may have been
- *    stored) can be reverted: the backed-up values are written back through
- *    the same path, one at a time, with read-backs. A run that succeeded can
- *    be reverted the same way (undo).
+ *    A reverse plan is offered only while the same link, board, firmware
+ *    and current values still match. It takes the same review, confirmation,
+ *    backup and read-back path. The original backup remains available for
+ *    manual comparison when automatic reversal cannot be established.
  *
  * Restore from a backup file uses the same path (schema `restoreChanges`
  * maps it by token name and skips identity, read-only and forbidden keys).
@@ -52,12 +54,12 @@ export type ApplyState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'backingUp'; readonly done: number; readonly of: number }
   | { readonly kind: 'writing'; readonly steps: readonly ApplyStep[]; readonly backupName: string; readonly mode: 'apply' | 'revert' }
-  | { readonly kind: 'done'; readonly steps: readonly ApplyStep[]; readonly backupName: string; readonly mode: 'apply' | 'revert' }
-  | { readonly kind: 'failed'; readonly steps: readonly ApplyStep[]; readonly backupName: string | null; readonly mode: 'apply' | 'revert'; readonly message: string; readonly revertable: boolean };
+  | RevertResult & { readonly kind: 'done'; readonly steps: readonly ApplyStep[]; readonly backupName: string; readonly mode: 'apply' | 'revert' }
+  | RevertResult & { readonly kind: 'failed'; readonly steps: readonly ApplyStep[]; readonly backupName: string | null; readonly mode: 'apply' | 'revert'; readonly message: string; readonly revertable: boolean };
 
 export interface ApplyDeps {
   /** The worker's `settingWrite`. */
-  readonly writeSetting: (key: string, value: number) => Promise<{ readonly ok: true; readonly id: number } | { readonly ok: false; readonly message: string }>;
+  readonly writeSetting: (key: string, value: number, guard?: SettingGuard) => Promise<{ readonly ok: true; readonly id: number } | { readonly ok: false; readonly message: string }>;
   /** Reads the full backup (live/backup.ts). Throws when it cannot. */
   readonly backup: (onProgress: (done: number, of: number) => void) => Promise<BackupFile>;
   /** Keeps the backup on this computer and offers it as a download; returns the file name. */
@@ -93,6 +95,7 @@ export class SettingsApplier {
   readonly #waiters = new Set<() => void>();
   #state: ApplyState = { kind: 'idle' };
   #backup: BackupFile | null = null;
+  #epoch = 0;
   #backupName: string | null = null;
 
   constructor(deps: ApplyDeps) {
@@ -113,6 +116,10 @@ export class SettingsApplier {
   }
 
   #set(state: ApplyState): void {
+    if ((state.kind === 'done' || state.kind === 'failed') && state.mode === 'apply' && this.#snapshot && this.#backup) {
+      const result = reversePlan(this.#snapshot, this.#epoch, this.#backup, state.steps);
+      state = state.kind === 'failed' ? { ...state, ...result, revertable: !!result.revert } : { ...state, ...result };
+    }
     this.#state = state;
     this.#deps.onChange(state);
   }
@@ -125,6 +132,14 @@ export class SettingsApplier {
 
   onSnapshot(s: SessionSnapshot): void {
     this.#snapshot = s;
+    const last = this.#state;
+    if ((last.kind === 'done' || last.kind === 'failed') && last.revert) {
+      const reason = guardFailure(s, last.revert.guard);
+      if (reason) {
+        this.#state = { ...last, revert: null, revertReason: reason, ...(last.kind === 'failed' ? { revertable: false } : {}) };
+        this.#deps.onChange(this.#state);
+      }
+    }
     for (const w of [...this.#waiters]) w();
   }
 
@@ -155,53 +170,42 @@ export class SettingsApplier {
    * Backs up, then writes `changes` one at a time (communication settings last). Resolves when the run
    * ends; the outcome is in `state`.
    */
-  async apply(changes: readonly PlannedChange[]): Promise<ApplyState> {
+  apply(changes: readonly PlannedChange[]): Promise<ApplyState> {
+    return this.#apply(changes);
+  }
+
+  async revert(plan: RevertPlan): Promise<ApplyState> {
+    const last = this.#state;
+    if ((last.kind !== 'failed' && last.kind !== 'done') || !plan || last.revert !== plan) return last;
+    return this.#apply(plan.changes, plan.guard);
+  }
+
+  async #apply(changes: readonly PlannedChange[], guard?: SettingGuard): Promise<ApplyState> {
+    const mode = guard ? 'revert' : 'apply';
     if (this.running) return this.#state;
     const start = this.#snapshot;
     if (start === null || changes.length === 0) return this.#state;
+    this.#epoch = start.epoch;
+    this.#backup = null;
     this.#set({ kind: 'backingUp', done: 0, of: 1 });
     let file: BackupFile;
     let name: string;
     try {
       file = await this.#deps.backup((done, of) => this.#set({ kind: 'backingUp', done, of }));
       if (file.unanswered.length > 0) throw new Error(`${file.unanswered.length} settings groups did not answer (${file.unanswered.map((u) => u.token).join(', ')})`);
+      if (guard) checkBackup(file, guard);
       name = await this.#deps.saveBackup(file);
     } catch (e) {
-      this.#set({ kind: 'failed', steps: [], backupName: null, mode: 'apply', message: `Nothing was written: the backup could not be completed. ${e instanceof Error ? e.message : String(e)}`, revertable: false });
+      this.#set({ kind: 'failed', steps: [], backupName: null, mode, message: `Nothing was written: the backup could not be completed. ${e instanceof Error ? e.message : String(e)}`, revertable: false });
       return this.#state;
     }
     this.#backup = file;
     this.#backupName = name;
     const steps: ApplyStep[] = orderWrites(changes).map((c) => ({ key: c.key, label: c.label, from: c.from, to: c.to, words: c.words, status: 'pending' }));
-    return this.#run(steps, 'apply', start.epoch);
+    return this.#run(steps, mode, start.epoch, guard);
   }
 
-  /**
-   * Writes the backed-up values back for every step of the last apply that was written or may have been
-   * (verified, mismatched, unconfirmed or interrupted), through the same path.
-   */
-  async revert(): Promise<ApplyState> {
-    const last = this.#state;
-    const file = this.#backup;
-    const start = this.#snapshot;
-    if (this.running || file === null || start === null || (last.kind !== 'failed' && last.kind !== 'done') || last.mode !== 'apply') return this.#state;
-    // A refused write never reached the board. A rejected one may still have changed the RAM value
-    // (edge-next sets it before the save is refused, EN-SETTINGS-GATE), so it is written back too.
-    const touched = last.steps.filter((s) => s.status === 'verified' || (s.status === 'failed' && s.outcome !== 'refused'));
-    const steps: ApplyStep[] = [];
-    for (const s of touched) {
-      const old = file.tokens[s.key];
-      if (typeof old !== 'number') continue;
-      steps.push({ key: s.key, label: s.label, from: s.to, to: old, words: `${s.to} → ${old} (from the backup)`, status: 'pending' });
-    }
-    if (steps.length === 0) {
-      this.#set({ kind: 'failed', steps: [], backupName: this.#backupName, mode: 'revert', message: 'Nothing to revert: no setting was changed.', revertable: false });
-      return this.#state;
-    }
-    return this.#run(orderWrites(steps), 'revert', start.epoch);
-  }
-
-  async #run(initial: readonly ApplyStep[], mode: 'apply' | 'revert', epoch: number): Promise<ApplyState> {
+  async #run(initial: readonly ApplyStep[], mode: 'apply' | 'revert', epoch: number, guard?: SettingGuard): Promise<ApplyState> {
     const steps = [...initial];
     const backupName = this.#backupName ?? '';
     const update = (i: number, patch: Partial<ApplyStep>): void => {
@@ -212,7 +216,13 @@ export class SettingsApplier {
       const step = steps[i] as ApplyStep;
       update(i, { status: 'writing' });
       this.#set({ kind: 'writing', steps: [...steps], backupName, mode });
-      const reply = await this.#deps.writeSetting(step.key, step.to).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+      const snapshot = this.#snapshot;
+      const stale = !snapshot || snapshot.epoch !== epoch ? LINK_CHANGED : guard && guardFailure(snapshot, guard);
+      if (stale) {
+        update(i, { status: 'failed', outcome: 'refused', detail: stale });
+        return this.#fail(steps, i, mode, stale);
+      }
+      const reply = await this.#deps.writeSetting(step.key, step.to, guard).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
       if (!reply.ok) {
         update(i, { status: 'failed', outcome: 'refused', detail: reply.message });
         return this.#fail(steps, i, mode, `${step.label}: ${reply.message}`);
@@ -230,6 +240,7 @@ export class SettingsApplier {
         update(i, { status: 'failed', outcome: result.outcome, detail: outcomeWords(result) });
         return this.#fail(steps, i, mode, `${step.label}: ${outcomeWords(result)}`);
       }
+      if (guard) guard = afterVerified(guard, step.key, step.to, result.id);
       update(i, { status: 'verified', outcome: 'verified', detail: outcomeWords(result) });
       this.#set({ kind: 'writing', steps: [...steps], backupName, mode });
     }

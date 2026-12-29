@@ -133,6 +133,10 @@ test('edit a setting, apply: backup downloaded first, written once and read back
 
   // Revert writes the backed-up value back, read back the same way.
   await tray.locator('[data-action="revert-settings"]').click();
+  await expect(tray.locator('[data-pending-key="xfr"]')).toBeVisible();
+  await tray.locator('[data-action="apply-settings"]').click();
+  await expect(dialog).toBeVisible();
+  await dialog.locator("[data-action=confirm-apply]").click();
   await expect(tray.locator('[data-apply="done"][data-apply-mode="revert"]')).toBeVisible({ timeout: 20_000 });
   after = await board(worker);
   expect(after.eeprom['xfr']).toBe(old);
