@@ -20,8 +20,8 @@ import { ApplyConfirm } from './SettingsUi.tsx';
 import { stepsChange } from './stepsChange.ts';
 
 /** The steps-per-unit result of a scale change, so it is seen before Apply. */
-function StepsLine({ k, view }: { readonly k: string; readonly view: LiveView | null }): ComponentChild {
-  const line = stepsChange(k, view);
+function StepsLine({ k, view, reverse }: { readonly reverse: Record<string, number> | undefined; readonly k: string; readonly view: LiveView | null }): ComponentChild {
+  const line = stepsChange(k, view, reverse);
   return line === null ? null : h('strong', { class: 'block steps-change', 'data-steps-change': '' }, line);
 }
 
@@ -29,6 +29,7 @@ function DiffTable({ changes, view, running }: { readonly changes: readonly Plan
   const dialect = view?.readout.dialectId ?? null;
   const fb = boardBuild(view);
   const reversing = typeof confirming.value === 'object';
+  const reverse = reversing ? Object.fromEntries(changes.map(c => [c.key, c.to])) : undefined;
   return h(
     'table',
     { class: 'cfg-table pending-table' },
@@ -43,7 +44,7 @@ function DiffTable({ changes, view, running }: { readonly changes: readonly Plan
           h('th', { scope: 'row' }, c.label, h('code', { class: 'raw-key' }, c.key)),
           h('td', null, plainValue(c.key, c.from ?? undefined, dialect, fb) ?? 'Not read'),
           h('td', { class: 'new-value' }, plainValue(c.key, c.to, dialect, fb) ?? String(c.to)),
-          h('td', { class: 'change-words' }, riskTag(c), reversing ? null : h(StepsLine, { k: c.key, view }), c.risk.consequence === null ? null : h('small', { class: 'block' }, c.risk.consequence)),
+          h('td', { class: 'change-words' }, riskTag(c), h(StepsLine, { k: c.key, view, reverse }), c.risk.consequence === null ? null : h('small', { class: 'block' }, c.risk.consequence)),
           h('td', null, reversing ? null : h('button', { type: 'button', class: 'icon-button quiet', 'data-action': 'remove-pending', 'aria-label': `Remove the change to ${c.label}`, disabled: running, onClick: () => setDraft(c.key, null) }, '×')),
         ),
       ),

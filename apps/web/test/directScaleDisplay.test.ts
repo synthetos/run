@@ -36,3 +36,8 @@ it('omits unchanged, unrelated and unavailable changes and distinguishes an unre
   const partial = boardView({ settings: { '1sa': 1.8, '1tr': 2 } });
   expect(stepsChange('1mi', partial)).toBe('Steps per mm: Not read → 1 600');
 });
+
+it('uses all reversed scale values instead of unrelated drafts', () => {
+  setDraft('1ma', 3);
+  expect(stepsChange('1mi', boardView({ settings }), { '1mi': 16, '1tr': 1 })).toBe('Steps per mm: 800 → 3 200');
+});
