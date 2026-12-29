@@ -218,7 +218,11 @@ describe('format', () => {
   it('the travel question: Home, Move anyway, Cancel, and the finding to send back', () => {
     const past: TravelFinding = { kind: 'outside', line: 1, text: 'line 1: X would reach machine 160 mm, beyond its travel limit of 150 mm, and …', past: { axis: 'X', reach: 160, limit: 150, unit: 'mm', more: 0 } };
     const q = travelQuestion(past);
-    expect(q.text).toBe("X isn't homed, so Run can't check its travel. X would reach 160 mm, past its 150 mm limit. Move only if you have checked where it is.");
+    expect(q.text).toBe("X wasn't homed in this connection. From the reported position, X would reach 160 mm, past its 150 mm limit. Move only if you have checked where it is.");
+    expect(typedResult({ ...notice('confirm'), travel: past }).text).toBe(q.text);
+    const rotary: TravelFinding = { ...past, past: { axis: 'A', reach: -5.5, limit: 0, unit: '°', more: 0 } };
+    expect(typedResult({ ...notice('confirm'), travel: rotary }).text).toContain('A would reach -5.5 °, past its 0 ° limit.');
+    expect(typedResult({ ...notice('confirm'), travel: rotary }).text).toBe(travelQuestion(rotary).text);
     expect(q.choices.map((c) => c.label)).toEqual(['Home', 'Move anyway', 'Cancel']);
     expect(q.finding).toBe(past.text);
     const unchecked: TravelFinding = { kind: 'unchecked', line: null, text: 'the travel limits of X were not read' };
