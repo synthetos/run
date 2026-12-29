@@ -51,10 +51,11 @@ function profileForTemplate(base: MachineProfile, next: MachineTemplate): Machin
   return { ...base, drive, travel, bed: { ...bed, toMachine: { ...bed.toMachine, z: -travel.z } } };
 }
 
-const positive = (n: number): boolean => Number.isFinite(n) && n > 0;
+export const MIN_BED_MM = 1;
+const validSize = (n: number): boolean => Number.isFinite(n) && n >= MIN_BED_MM;
 
 export function draftValid(d: MachineDraft): boolean {
-  return d.name.trim() !== '' && positive(d.width) && positive(d.depth) && positive(d.thickness);
+  return d.name.trim() !== '' && validSize(d.width) && validSize(d.depth) && validSize(d.thickness);
 }
 
 function templateOf(id: string): MachineTemplate {
