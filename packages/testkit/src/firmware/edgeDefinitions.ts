@@ -164,6 +164,8 @@ export interface GcodeModel {
   linenum: number;
   /** cm.gmx.position: where the last queued move ends, machine coordinates. */
   position: Vec;
+  g28: Vec;
+  g30: Vec;
   g92: Vec;
   g92Enabled: boolean;
 }
@@ -183,6 +185,7 @@ export function EN_FRESH_GCODE(): GcodeModel {
     tool: 0,
     linenum: 0,
     position: zeroVec(),
+    g28: zeroVec(), g30: zeroVec(),
     g92: zeroVec(),
     g92Enabled: false,
   };

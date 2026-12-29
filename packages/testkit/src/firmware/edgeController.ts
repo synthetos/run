@@ -151,6 +151,7 @@ function dispatchFrom(board: EdgeState, read: ReadResult): void {
 
 /** `_dispatch_kernel()` (@cite EN controller.c:359-422). */
 function dispatchKernel(board: EdgeState, raw: string): void {
+  if (rejectMalformed(board, raw)) return;
   let line = raw.replace(/^[ \t"]+/, '');
   // @behaviour EN-TEXT-MODE: a stray leading `?` is stripped and the rest runs (E053, :367-371)
   if (line.startsWith('?') && line.length > 1) line = line.slice(1);
@@ -228,4 +229,10 @@ function dispatchGcode(board: EdgeState, line: string): void {
   // controller_defer_motion_response(): an accepted M400 answers when drained (@cite EN controller.c:576-585)
   if (board.motionSyncRequested !== null && status !== 0) board.motionSyncRequested = null;
   if (board.motionSyncRequested === null) respondGcode(board, status, line);
+}
+
+function rejectMalformed(board: EdgeState, raw: string): boolean {
+  if (board.options.build?.fb !== 450.07 || !(raw.includes('\0') || raw.includes('\xff'))) return false;
+  if (raw.replace(/[\0\s]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
+  return true;
 }

@@ -127,7 +127,15 @@ function parseAction(code: string, g: GcodeInput): number {
   } else if (code === '38.2') {
     if (g.nextAction !== undefined) return ST('GCODE_MODAL_GROUP_VIOLATION');
     g.nextAction = 'probe';
-  } else if (['28', '28.1', '28.4', '30', '30.1', '43.1', '92.2', '92.3', '93'].includes(code)) {
+  } else return parseStored(code, g);
+  return 0;
+}
+
+function parseStored(code: string, g: GcodeInput): number {
+  if (code === '28' || code === '28.1' || code === '30' || code === '30.1') {
+    if (g.nextAction !== undefined) return ST('GCODE_MODAL_GROUP_VIOLATION');
+    g.nextAction = code;
+  } else if (['28.4', '43.1', '92.2', '92.3', '93'].includes(code)) {
     throw new ModelGapError(`edge-next G${code}`);
   } else {
     return ST('GCODE_COMMAND_UNSUPPORTED');

@@ -128,7 +128,8 @@ function inputValue(board: EdgeState, { info, p, axis, key }: Reading): OutValue
   const input = /^in([1-8])$/.exec(key);
   if (input !== null) return board.probe.read(Number(input[1])) ?? board.options.inputs?.(Number(input[1])) ?? 0;
   if (info.group === 'hom' && axis >= 0) return board.homed[axis] ? 1 : 0;
-  // The active G92 offset (0 while G92 is off); g28/g30 read their (unset, 0) stored positions below.
+  if (storedGroup(info.group) && axis >= 0) return fixed(printedUnits(board, key, board.gm[info.group][axis]!), p);
+  // The active G92 offset (0 while G92 is off).
   if (info.group === 'g92' && axis >= 0) return fixed(printedUnits(board, key, board.gm.g92Enabled ? (board.gm.g92[axis] as number) : 0), p);
   if (['get_flt', 'get_ui8', 'get_int', 'get_u32', 'get_data', 'cm_get_am'].includes(info.get)) {
     const v = board.settings.get(key);
@@ -158,3 +159,5 @@ export function groupValues(board: EdgeState, group: string): OutObject {
   }
   return out;
 }
+
+function storedGroup(group: unknown): group is 'g28' | 'g30' { return group === 'g28' || group === 'g30'; }

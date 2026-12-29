@@ -171,20 +171,20 @@ function runAction(board: EdgeState, g: GcodeInput, hasAxes: boolean): number {
   const gm = board.gm;
   let status = 0;
   switch (g.nextAction) {
+    case '28.1':
+    case '30.1':
+    case '28':
+    case '30':
+      status = storedAction(board, g, g.nextAction);
+      break;
     case 'motionSync':
       // controller_request_motion_sync() (@cite EN controller.c:563-574)
       if (board.motionSync !== null) return ST('COMMAND_NOT_ACCEPTED');
       board.motionSyncRequested = { tid: board.currentTid };
       break;
-    case 'setOrigin': {
-      const pos = gm.position;
-      for (let i = 0; i < 6; i++) {
-        const t = g.target[i];
-        if (t !== undefined) gm.g92[i] = (pos[i] as number) - (coordOffset(board, gm.coord)[i] as number) - t * unitFactor(board, undefined, i);
-      }
-      gm.g92Enabled = true;
+    case 'setOrigin':
+      setOrigin(board, g);
       break;
-    }
     case 'resetOrigin':
       gm.g92 = zeroVec();
       gm.g92Enabled = false;
@@ -221,4 +221,37 @@ function finishBlock(board: EdgeState, g: GcodeInput): void {
     // @behaviour EN-M1-OS: M1 stops only with `os`=1 (@cite EN canonical_machine.c:2287-2290)
     if (board.settings.num('os') === 1) programStop(board);
   } else if (g.programFlow === 'end') programEnd(board);
+}
+
+// TinyG #320 (20fffd1f). Both legs use the normal planner and soft limits.
+function storedReturn(board: EdgeState, g: GcodeInput, stored: Vec): number {
+  const named = g.target.some(value => value !== undefined);
+  if (named) {
+    const status = straight(board, g, true);
+    if (status !== 0) return status;
+  }
+  const selective = named && board.options.build?.fb === 450.07;
+  const target = stored.map((value, i) => {
+    if (selective && g.target[i] === undefined) return undefined;
+    const delta = board.gm.distance === 'inc' ? value - board.gm.position[i]! : value;
+    return delta / unitFactor(board, undefined, i);
+  });
+  return straight(board, { ...g, target, absoluteOverride: true }, true);
+}
+
+function storedAction(board: EdgeState, g: GcodeInput, code: string): number {
+  const key = code.startsWith('28') ? 'g28' : 'g30';
+  if (!code.endsWith('.1')) return storedReturn(board, g, board.gm[key]);
+  board.gm[key] = [...board.gm.position];
+  return 0;
+}
+
+function setOrigin(board: EdgeState, g: GcodeInput): void {
+  const gm = board.gm;
+  const pos = gm.position;
+  for (let i = 0; i < 6; i++) {
+    const t = g.target[i];
+    if (t !== undefined) gm.g92[i] = (pos[i] as number) - (coordOffset(board, gm.coord)[i] as number) - t * unitFactor(board, undefined, i);
+  }
+  gm.g92Enabled = true;
 }
