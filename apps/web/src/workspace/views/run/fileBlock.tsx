@@ -42,7 +42,7 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
       'div',
       { class: 'job-file-actions' },
       picker({ actions, disabled, result, setNote, hidden: !here }),
-      open ? closeButton({ actions, locked, setNote }) : null,
+      open ? closeButton({ actions, locked, setNote, model }) : null,
       executionLock.value === null ? null : h(ContextHelp, { id: 'job-file-lock-help', label: 'Why closing or replacing the job is unavailable' }, `${executionLock.value} Stop the current job before closing it or opening another file.`),
     ),
     h(JobProjectLine, { job: activeJob.value, fileOpen: result !== null, onNote: setNote }),
@@ -92,9 +92,15 @@ function picker({ actions, disabled, result, setNote, hidden }: PickerProps): Co
   );
 }
 
-function closeButton({ actions, locked, setNote }: { readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }): ComponentChild {
+function closeButton({ actions, locked, setNote, model }: { readonly model: WorkspaceModel | null; readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }): ComponentChild {
   return h('button', {
-    type: 'button', class: 'small', 'data-action': 'job-close', disabled: locked || actions.onCancel === undefined, onClick: () => {
+    type: 'button', class: 'small', 'data-action': 'job-close', disabled: locked || actions.onCancel === undefined, onClick: async () => {
+      // A finished run remains a receipt. Only unload the unstarted check.
+      const job = jobUi(model?.live.value ?? null).job;
+      if (job && ['loading', 'ready', 'blocked'].includes(job.phase)) {
+        const refusal = await model?.actions.value?.job?.({ op: 'unload' });
+        if (refusal) { setNote(refusal); return; }
+      }
       const result = closeJob();
       if (!result.ok) { setNote(result.reason); return; }
       actions.onCancel?.();
