@@ -60,6 +60,8 @@ export function writeStored<T>(name: string, value: T, storage: StorageLike | nu
 /** A signal backed by storage: starts from `seed`, loads the stored value in `loadStoredLibraries`, saves on every `set`. */
 export interface Stored<T> {
   readonly value: Signal<T>;
+  /** Exclude edits that are only in memory from the Preferences count. */
+  kept(): T;
   /** Read immediately before editing. Account records and unsaved changes belong to this page. */
   current(): T;
   set(next: T): void;
@@ -87,12 +89,13 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
   let local: T = seed;
   let localSaved = true;
   let cloudSave: ((next: unknown, previous: unknown) => boolean) | null = null;
+  let accountValue = seed;
   bindings.set(name, {
     name, local: () => local,
     keepLocal(next) { if (!valid(next)) return false; local = next; localSaved = writeStored(name, next, storage()); return localSaved; },
-    show(next) { if (valid(next)) value.value = next; },
+    show(next) { if (valid(next)) { accountValue = next; value.value = next; } },
     connect(save) { cloudSave = save; },
-    disconnect() { cloudSave = null; value.value = local; saved.value = localSaved; },
+    disconnect() { cloudSave = null; accountValue = seed; value.value = local; saved.value = localSaved; },
   });
   loaders.push(() => {
     const s = storage();
@@ -103,6 +106,10 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
   return {
     value,
     saved,
+    kept() {
+      if (saved.value) return value.value;
+      return cloudSave === null ? readStored(name, valid, storage()) ?? seed : accountValue;
+    },
     current() {
       if (cloudSave !== null || !localSaved) return value.peek();
       return readStored(name, valid, storage()) ?? value.peek();
@@ -110,8 +117,10 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
     set(next: T) {
       const previous = value.value;
       value.value = next;
-      if (cloudSave !== null) saved.value = cloudSave(next, previous);
-      else { local = next; localSaved = writeStored(name, next, storage()); saved.value = localSaved; }
+      if (cloudSave !== null) {
+        saved.value = cloudSave(next, previous);
+        if (saved.value) accountValue = next;
+      } else { local = next; localSaved = writeStored(name, next, storage()); saved.value = localSaved; }
     },
   };
 }
