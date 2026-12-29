@@ -1,4 +1,5 @@
 import { h, type ComponentChild } from 'preact';
+import { screenLock, canStartAwake, WAKE_REFUSAL } from '../wakeLock.ts';
 import { captureRun } from './reviewedRun.ts';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { blockAction } from '../ControlBlockCard.tsx';
@@ -91,6 +92,12 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
 function start(panel: PanelState): void {
   const { send, job, setModal, key, ready, travelOk, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
   if (send === undefined || job === null || panel.startLock.current) return;
+  if (!canStartAwake()) {
+    void screenLock.arm();
+    setModal({ refused: WAKE_REFUSAL });
+    return;
+  }
+  screenLock.running(true);
   setModal(null);
   const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
   const travel = ready.travelAsk === null ? null : travelOk;
@@ -101,6 +108,7 @@ function start(panel: PanelState): void {
   // in a card: a plain title, the reason in a sentence, and OK.
   void send({ op: 'start', breakpoints, confirm: { unhomed: s?.live.home === 1 || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel } }).then((refusal) => {
     if (refusal !== null) {
+      screenLock.running(false);
       setStarting(false);
       setModal({ refused: refusal });
     }

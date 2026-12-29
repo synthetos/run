@@ -47,7 +47,9 @@ export const test = base.extend<Fixtures>({
   // W29 (an observer tab after the controlling tab is gone) never belongs on the spec's own page: a port opened
   // from that page's worker is its own lock, never another tab's (ownerLock.ts). Seeing W29 there fails the test.
   // A spec that asserts W29 does so on a second page of its own (tab-stop, workspace), which this does not watch.
-  page: async ({ page }, use) => {
+  page: async ({ page, served, baseURL }, use) => {
+    // Headless Chromium denies this by default. Use a real sentinel for fake-board jobs.
+    if (served.kind === 'fake-serial') await page.context().grantPermissions(['screen-wake-lock'], { origin: originOf(baseURL) });
     await stubFirmwareCatalog(page);
     const w29Seen = await watchW29(page);
     // The firmware update offer (owner, 2026-11-09) opens after a connect when the signed list has a newer build for

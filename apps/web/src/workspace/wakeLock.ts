@@ -1,0 +1,74 @@
+import { signal } from '@preact/signals';
+import { TYPED_WORDS } from '@synthetos/safety';
+
+type Sentinel = Pick<WakeLockSentinel, 'released' | 'release' | 'addEventListener'>;
+export const WAKE_REFUSAL = 'Could not keep the screen awake. Try Start again.';
+
+// C21 has no eligible user until Run has an expert mode.
+export function expertOverride(expert: boolean, typed: string): boolean {
+  return expert && typed === TYPED_WORDS.noWakeLock;
+}
+
+export class ScreenLock {
+  readonly status = signal<'ON' | 'OFF' | null>(null);
+  readonly #request: () => Promise<Sentinel>;
+  #lock: Sentinel | null = null;
+  #generation = 0;
+  #running = false;
+  #pending = false;
+
+  constructor(request: () => Promise<Sentinel>) { this.#request = request; }
+
+  held(): boolean { return this.#lock?.released === false; }
+
+  async arm(): Promise<void> {
+    if (this.held() || this.#pending) return;
+    this.status.value = 'OFF';
+    const generation = this.#generation;
+    this.#pending = true;
+    try {
+      const lock = await this.#request();
+      if (generation !== this.#generation) {
+        await lock.release();
+        return;
+      }
+      if (lock.released) return;
+      this.#lock = lock;
+      lock.addEventListener('release', () => {
+        if (lock !== this.#lock) return;
+        this.#lock = null;
+        this.status.value = 'OFF';
+      }, { once: true });
+      this.status.value = 'ON';
+    } catch {
+      // The same refusal applies to unsupported browsers and denied requests.
+    } finally {
+      if (generation === this.#generation) this.#pending = false;
+    }
+  }
+
+  visible(): Promise<void> | undefined {
+    return this.status.value === null ? undefined : this.arm();
+  }
+
+  running(active: boolean): void {
+    this.#running = active;
+    if (!active) this.disarm();
+  }
+
+  disarm(): void {
+    if (this.#running) return;
+    this.#generation++;
+    this.#pending = false;
+    const old = this.#lock;
+    this.#lock = null;
+    this.status.value = null;
+    void old?.release().catch(() => {});
+  }
+}
+
+export const screenLock = new ScreenLock(() => navigator.wakeLock.request('screen'));
+
+export function canStartAwake(): boolean {
+  return screenLock.held() || expertOverride(false, '');
+}

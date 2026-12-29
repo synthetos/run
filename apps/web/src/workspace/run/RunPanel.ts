@@ -8,6 +8,8 @@
  * The file goes to the worker to be checked with this board, and Start sends every confirmation the session requires
  * (unhomed, work zero, spindle, travel); the session decides again (SAFETY §4.4a, H73).
  */
+import { useEffect } from 'preact/hooks';
+import { screenLock } from '../wakeLock.ts';
 import type { ComponentChild } from 'preact';
 import type { PreviewParts } from '../../preview/PreviewPanel.tsx';
 import type { WorkspaceModel } from '../model.ts';
@@ -17,6 +19,11 @@ import { runActions } from './RunActions.tsx';
 
 export function RunPanel({ parts, model, onAnalyze }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onAnalyze?: () => void }): ComponentChild {
   const panel = useRunPanelState(parts, model);
+  const review = panel.ui.connected && panel.ui.enabled && panel.job?.phase === 'ready' && !panel.ready.blocked;
+  useEffect(() => {
+    if (review) void screenLock.arm();
+    return () => screenLock.disarm();
+  }, [review, panel.key]);
   useRunWarnings(panel);
   return runActions(panel, onAnalyze);
 }

@@ -1,8 +1,9 @@
+import { screenLock, WAKE_REFUSAL } from '../src/workspace/wakeLock.ts';
 import { checkingSubject } from '../src/memberScope.ts';
 import { librarySyncView } from '../src/workspace/cloud/librarySync.ts';
 import { createHash } from 'node:crypto';
 import { BASE_STATES, OVERLAYS } from '@synthetos/safety';
-import { onTestFinished, expect, it, vi } from 'vitest';
+import { beforeEach, onTestFinished, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
@@ -33,6 +34,27 @@ vi.mock('../src/workspace/notes/usePublishNotes.ts', () => ({
   usePublishNotes: (_source: string, notes: unknown[]) => { hooks.notes = notes; },
 }));
 vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({ useDialogDismiss: () => ({ ref: { current: null } }) }));
+
+beforeEach(() => {
+  const held = vi.spyOn(screenLock, 'held').mockReturnValue(true);
+  onTestFinished(() => { held.mockRestore(); screenLock.running(false); });
+});
+
+it('rechecks the sentinel on Start and does not dispatch a job on a late grant', async () => {
+  const draw = matchingPlan('accepted');
+  vi.mocked(screenLock.held).mockReturnValue(false);
+  const request = vi.spyOn(screenLock, 'arm').mockResolvedValue();
+  onTestFinished(() => request.mockRestore());
+  click(draw(), 'start-job');
+  await Promise.resolve();
+  expect(request).toHaveBeenCalledOnce();
+  expect(hooks.events.filter(e => !Array.isArray(e))).toEqual([]);
+  expect(hooks.values[1]).toEqual({ refused: WAKE_REFUSAL });
+  vi.mocked(screenLock.held).mockReturnValue(true);
+  click(draw(), 'refused-ok');
+  click(draw(), 'start-job');
+  expect(hooks.events.filter(e => !Array.isArray(e))).toHaveLength(1);
+});
 
 const sample = 'G0 X1\nM30';
 const past = { kind: 'outside', text: 'X exceeds travel', line: 2, past: { axis: 'X', reach: 120, limit: 100, unit: 'mm', more: 0 } };
