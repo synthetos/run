@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.ts';
-import { next, open, step } from './wizardPage.ts';
+import { connect, next, open, step, wizard } from './wizardPage.ts';
 
 for (const occupied of [false, true]) {
   test('demo resolves its own tool on Job with T7 ' + (occupied ? 'occupied' : 'free'), async ({ page }) => {
@@ -25,3 +25,22 @@ for (const occupied of [false, true]) {
     await expect.poll(() => [...account.files.values()].some(file => file.toString().includes(`T${number} M6\n`))).toBe(true);
   });
 }
+
+test('a lost board cannot bind a machine or offer its firmware', async ({ page }) => {
+  const { account, worker } = await open(page);
+  await next(page).click();
+  await connect(worker);
+  await expect(wizard(page).locator('[data-wizard=board]')).toBeVisible();
+  await worker.evaluate(() => {
+    const fake = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(reason: string): void } }[] } }).__RUN_FAKE_SERIAL__;
+    fake.ports.at(-1)!.endpoint.disconnect('USB pulled');
+  });
+  await expect(wizard(page)).toContainText('Connection lost');
+  await page.locator('.wizard-select select').selectOption('lead');
+  await next(page).click();
+  await expect(step(page, 3)).toBeVisible();
+  await expect(wizard(page)).toContainText('Connection lost');
+  await expect(wizard(page).locator('[data-action=wizard-update]')).toHaveCount(0);
+  await expect.poll(() => account.ofKind('machine').length).toBe(1);
+  expect(account.ofKind('machine')[0]?.content).not.toHaveProperty('boardId');
+});

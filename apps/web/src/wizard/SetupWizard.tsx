@@ -15,7 +15,7 @@ import type { MachineCoolant, MachineProfile } from '@synthetos/library';
 import { projectsState } from '../projects/store.ts';
 import { saveSetup } from '../workspace/cloud/setupSync.ts';
 import { machineStore, selectedMachineStore, toolStore, updateMachine, type ToolEntry } from '../workspace/library.ts';
-import { connected } from '../workspace/model.ts';
+import { wizardConnected } from './connection.ts';
 import { boardLabel } from '../workspace/status.ts';
 import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
 import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, saveDraft, type MachineDraft } from './machineDraft.ts';
@@ -90,7 +90,7 @@ function firmwareStepView(ctx: WizardContext): StepView {
   const gate = firmwareGate(state);
   const machine = machineStore.value.value.find((m) => m.id === setupView.value.record?.machineId) ?? null;
   const mismatch = boardMismatch(liveBoardId(ctx.model), machine);
-  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: view !== null && connected(view) ? boardLabel(view) : null, mismatch });
+  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view) : null, mismatch });
   return { title: FIRMWARE_TITLE, lead: FIRMWARE_LEAD, body, nextDisabled: !gate.nextEnabled || mismatch !== null, skippable: gate.skippable };
 }
 

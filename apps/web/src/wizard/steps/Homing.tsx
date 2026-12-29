@@ -10,7 +10,8 @@
 import { h, type ComponentChild } from 'preact';
 import type { HomingChoice } from '@synthetos/library';
 import { HomeQuick } from '../../workspace/homing.ts';
-import { connected, type WorkspaceModel } from '../../workspace/model.ts';
+import { wizardConnected } from '../connection.ts';
+import type { WorkspaceModel } from '../../workspace/model.ts';
 import { WizardConnect } from '../WizardConnect.tsx';
 import { CoolantQuestion, type CoolantQuestionProps } from '../CoolantQuestion.tsx';
 import { PickCard } from '../PickCard.tsx';
@@ -43,7 +44,7 @@ function controls(p: HomingProps): ComponentChild {
 
 export function Homing(p: HomingProps): ComponentChild {
   const view = p.model?.live.value ?? null;
-  const on = view !== null && connected(view);
+  const on = wizardConnected(view);
   return h(
     'div',
     { class: 'wizard-homing', 'data-choice': p.choice ?? 'switches' },
