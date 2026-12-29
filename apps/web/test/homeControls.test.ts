@@ -20,3 +20,10 @@ it('shows the configured axes and their actions without sending motion', () => {
   expect(renderToString(h(HomeSection, { model }))).toMatchSnapshot();
   expect(motion).not.toHaveBeenCalled();
 });
+
+it('keeps a failed home visible at the Simple Home control', () => {
+  const model = createWorkspaceModel();
+  const failure = { kind: 'failed', at: 123, text: 'Homing failed on Z. Check the home switch and its wiring.' };
+  model.live.value = view(snap({ notices: { change: failure, motion: failure } }), true);
+  expect(renderToString(h(HomeQuick, { model }))).toContain(failure.text);
+});

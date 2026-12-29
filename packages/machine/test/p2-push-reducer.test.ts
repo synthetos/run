@@ -256,6 +256,19 @@ describe('T-S104: homing branches', () => {
     expect(d.state.base).toBe('ALARM');
   });
 
+  it('an asynchronous 240 with no named axis overrules an old homed flag', () => {
+    const d = idle();
+    req(d, { intent: 'home', axes: ['x'] });
+    step(d, OK);
+    d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+    d.line('{"sr":{"stat":9}}');
+    d.line('{"r":{},"msg":"Homing error","f":[3,240,11]}');
+    d.line('{"sr":{"stat":3}}');
+    d.answer({ ...BASE, stat: num('stat', 3), hold: num('hold', 0), home: num('home', 1) });
+    expect(d.state.base).toBe('IDLE_UNHOMED');
+    expect(d.state.notices.motion?.text).toBe('Homing failed. Check the home switches and their wiring.');
+  });
+
   it('a G28.2 the board refuses ends the homing without a hold, and reads the homing state back', () => {
     const d = idle();
     req(d, { intent: 'home', axes: ['x'] });
