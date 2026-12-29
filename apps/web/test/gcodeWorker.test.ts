@@ -239,3 +239,10 @@ it('keeps blank lines and byte offsets across mixed paired line endings', () => 
   const spans = lineSpans(bytes);
   expect([0, 1, 2, 3].map(i => lineText(bytes, spans, i))).toEqual(['G0', '', 'G1', 'M30']);
 });
+
+it('previews a stored return with the identified firmware on the same dialect', () => {
+  const bytes = bytesOf('G21 G90\nG0 X4 Z3\nG91 G28 Z0\n');
+  const end = (firmwareBuild: number) => Array.from(analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full', firmwareBuild }).result.segments!.vertices.slice(-3));
+  expect(end(450.06)).toEqual([0, 0, 0]);
+  expect(end(450.07)).toEqual([4, 0, 0]);
+});
