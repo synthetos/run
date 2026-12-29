@@ -21,3 +21,12 @@ describe('line words (C5)', () => {
     expect(idle.readouts.find((r) => r.label === 'Job')?.value).toBe('No job running');
   });
 });
+
+it('a zero-speed running report can be a dwell and only identifies the last reported line', () => {
+  const v = view(snap({ base: 'RUNNING', live: { stat: 5, vel: -0, line: 5, pos: {}, mpo: {}, machineClass: 'running' },
+    job: job({ phase: 'running', startedAt: 0, acked: 9, executing: { n: 5, line: 5 } }) }));
+  const strip = stripStatus({ ...v, message: { ...v.message, dro: { units: 'mm', axes: [] } } as unknown as typeof v.message }, null);
+  expect(strip.title).toBe('Running');
+  expect(strip.readouts.find(r => r.label === 'Job')).toMatchObject({ value: 'file line 5', title: 'Last reported file line 5' });
+  expect(strip.readouts.find(r => r.label === 'Feed')?.value).toMatch(/^0 /);
+});

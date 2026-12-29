@@ -162,5 +162,5 @@ function jobReadout(view: LiveView, boardLine: number | null): Readout {
     return { label: 'Job', value: 'No job running', title: 'No job is running.' };
   }
   const at = job.executing;
-  return at === null ? { label: 'Job', value: job.acked > 0 ? 'Waiting for the board’s report' : 'Starting', title: 'The board has not reported a job line yet.' } : { label: 'Job', value: `file line ${num(at.line)}`, title: 'The file line the board reports executing.' };
+  return at === null ? { label: 'Job', value: job.acked > 0 ? 'Waiting for the board’s report' : 'Starting', title: 'The board has not reported a job line yet.' } : { label: 'Job', value: `file line ${num(at.line)}`, title: `Last reported file line ${num(at.line)}` };
 }
