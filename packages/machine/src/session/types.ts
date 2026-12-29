@@ -847,7 +847,7 @@ export type SessionIntent =
 /** Everything that can happen to the session. */
 export type SessionEvent =
   | LoadFinished | ModesFinished | { readonly type: 'pageSilent'; readonly at: number }
-  | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent }
+  | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent; readonly pageVisible?: boolean }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }
   | { readonly type: 'opened'; readonly epoch: number; readonly info: TransportInfo }

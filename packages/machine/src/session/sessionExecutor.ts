@@ -139,9 +139,9 @@ export class SessionExecutor extends SessionCommands {
 
   // --- Event loop -----------------------------------------------------------
 
-  protected decide(request: SessionIntent): Decision {
+  protected decide(request: SessionIntent, pageVisible = true): Decision {
     this.#lastDecision = null;
-    this.dispatch({ type: 'intent', at: this.#clock.now(), request });
+    this.dispatch({ type: 'intent', at: this.#clock.now(), request, pageVisible });
     const decided = this.#lastDecision as { readonly intent: Intent; readonly decision: Decision } | null;
     /* c8 ignore next -- every intent transition carries exactly one decision (session-reducer tests); fail closed regardless */
     return decided?.decision ?? { allowed: false, reason: 'The request was not decided.', remedy: 'Reload the page.', citation: 'ROADMAP P1-02 (fail closed)' };

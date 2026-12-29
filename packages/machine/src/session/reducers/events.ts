@@ -46,6 +46,13 @@ function reduceIntent(t: Tx, message: Omit<EventMessage, 'event'> & { event: Ext
   const { event } = message;
   const { onIntent } = deps;
 
+  if (event.request.intent === 'jog' && event.pageVisible === false) {
+    const reason = 'Not available now.';
+    const citation = 'SAFETY H50';
+    t.emit({ kind: 'log', text: `jog refused: ${reason} (${citation})` });
+    t.decide('jog', deps.deny(reason, '', citation));
+    return;
+  }
   onIntent(t, event.request, event.at);
 }
 

@@ -31,10 +31,7 @@ export class MachineSession extends SessionExecutor {
   }
 
   protected override decide(request: SessionIntent): Decision {
-    if (request.intent === 'jog' && this.#watching && !this.#page.visible) {
-      return { allowed: false, reason: 'Not available now.', remedy: '', citation: 'SAFETY §4.1' };
-    }
-    return super.decide(request);
+    return super.decide(request, !this.#watching || this.#page.visible);
   }
 
   readonly #checks: LoadRunner;

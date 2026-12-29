@@ -8,7 +8,9 @@ it('requires visible evidence for this epoch and releases a held jog without hel
   const identity = { owner: 'workspace', holdId: 'a' };
   const jog = { intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 600, ...identity } as const;
   const mark = writes(h).length;
-  expect(h.session.request(jog).allowed).toBe(false);
+  const refusal = h.session.request(jog);
+  expect(h.session.log().at(-1)).toMatchObject({ dir: 'note', text: 'jog refused: Not available now. (SAFETY H50)' });
+  expect(refusal).toMatchObject({ allowed: false, citation: 'SAFETY H50' });
   pulse(epoch, 2, false);
   pulse(epoch, 1, true);
   pulse(epoch - 1, 3, true);
