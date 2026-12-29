@@ -101,7 +101,7 @@ export function machineLockName(boardId: string | undefined, instance: string): 
 
 /** The parts of `LockManager` this app uses (injected, so tests use a fake). */
 export interface LockManagerLike {
-  request(name: string, options: { readonly ifAvailable: true }, callback: (lock: unknown) => Promise<void>): Promise<void>;
+  request(name: string, options: { readonly ifAvailable: boolean; readonly signal?: AbortSignal }, callback: (lock: unknown) => Promise<void>): Promise<void>;
   query(): Promise<{ readonly held?: readonly { readonly name?: string; readonly clientId?: string }[] }>;
 }
 

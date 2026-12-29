@@ -380,3 +380,13 @@ it('an observer’s initial disconnected snapshot is unrelated to the owner’s 
   c.setRole({ held: [], own: [], released: [machine], observing: false });
   expect(c.view.value.outcome).toBeNull();
 });
+
+it('a contended tab with a local port sends both stops directly as well as broadcasting', () => {
+  const { c, own, stopOwn, sent } = controls();
+  c.setSnapshot(at('running', { port: { kind: 'sim' } }), true);
+  c.pause();
+  c.stopJob();
+  expect(own).toHaveBeenCalledOnce();
+  expect(stopOwn).toHaveBeenCalledOnce();
+  expect(sent).toEqual(['pause', 'stopJob']);
+});

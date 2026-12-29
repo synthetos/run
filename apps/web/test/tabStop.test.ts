@@ -126,8 +126,19 @@ describe('MachineStopService (machine.worker)', () => {
     const tab = bus.channel();
     tab.postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'pause' });
     await flush();
-    expect(session.calls).toEqual([]);
-    expect(channel.posted).toHaveLength(0);
+    expect(session.calls).toEqual(['feedhold']);
+    expect(channel.posted).toMatchObject([{ machine: machineLockName(undefined, 'w1'), accepted: true }]);
+  });
+
+  it('without Web Locks the worker still writes stops and reports its own port', async () => {
+    const bus = new Bus(), session = fakeSession('X'), channel = bus.channel();
+    const service = new MachineStopService({ session, channel, locks: null, instance: 'alone' });
+    session.open();
+    expect(service.lock.kind).toBe('unavailable');
+    bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
+    await flush();
+    expect(session.calls).toEqual(['stopJob']);
+    expect(channel.posted).toMatchObject([{ accepted: true }]);
   });
 
   it('does not claim Stop delivery when the transport fails', async () => {

@@ -61,6 +61,12 @@ const PREPARATION_MS = 15_000;
 
 export type { WorkerApproval } from './approval.ts';
 
+// All window intents are stop or acknowledgement requests. The session still applies its own gates.
+function observerRequest(request: MachineRequest): boolean {
+  if (request.kind === 'motion') return ['jogRelease', 'spindleOff', 'coolantOff'].includes(request.command.op);
+  return ['intent', 'read', 'status', 'subscribe', 'transcript', 'close', 'drift'].includes(request.kind);
+}
+
 type OpenRequest = Extract<MachineRequest, { kind: 'open' }>;
 
 export class MachineWorkerCore {
@@ -97,7 +103,7 @@ export class MachineWorkerCore {
    */
   constructor(role: HostRole, source: TransportSource, clock: SessionClock = realClock(), platform: PlatformInfo | undefined = workerPlatform(), approval: WorkerApproval | null = null, release: Release = PHASE_1_RELEASE, marks: BootloaderMarks = source.kind === 'serial' ? browserBootloaderMarks() : memoryBootloaderMarks()) {
     this.lockChanged = state => {
-      this.#observer = state.kind !== 'none' && state.kind !== 'held';
+      this.#observer = state.kind === 'contended';
       this.#schedule();
     };
     this.#role = role;
@@ -165,7 +171,7 @@ export class MachineWorkerCore {
     try {
       const request = this.#role.parse(data);
       if (request === null) return Promise.resolve(refusal('invalid', 'invalid-request', this.#role.invalidReason));
-      if (this.#observer && !['read', 'status', 'subscribe', 'transcript', 'close', 'drift'].includes(request.kind)) {
+      if (this.#observer && !observerRequest(request)) {
         return Promise.resolve(refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere));
       }
       const extra = this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));

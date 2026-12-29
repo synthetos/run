@@ -38,6 +38,7 @@ export class MachineLock {
   #release: (() => void) | null = null;
   /** Bumped on every lock change, so a late grant for an old name is let go at once. */
   #generation = 0;
+  #waiting: AbortController | null = null;
 
   constructor(options: MachineLockOptions) {
     this.#onLock = options.onLock;
@@ -80,6 +81,8 @@ export class MachineLock {
 
   #let(): void {
     this.#generation += 1;
+    this.#waiting?.abort();
+    this.#waiting = null;
     const release = this.#release;
     this.#release = null;
     release?.();
@@ -88,7 +91,7 @@ export class MachineLock {
   // A duplicate ID ends identification too. Keep the token visible without claiming a board.
   #markObserver(locks: LockManagerLike, owner: string, generation: number): void {
     void locks.request('synthetos-observer:' + owner, { ifAvailable: true }, held =>
-      held && generation === this.#generation ? new Promise<void>(resolve => { this.#release = resolve; }) : Promise.resolve(),
+      held && generation === this.#generation && this.#lock.kind === 'contended' ? new Promise<void>(resolve => { this.#release = resolve; }) : Promise.resolve(),
     ).catch(() => undefined);
   }
 
@@ -103,10 +106,15 @@ export class MachineLock {
     const granted = (lock: unknown): Promise<void> => {
       if (generation !== this.#generation) return Promise.resolve();
       if (lock === null) {
+        if (this.#waiting) return Promise.resolve();
         this.#change({ kind: 'contended', name });
         if (owner && renamed) this.#markObserver(locks, owner, generation);
-        return Promise.resolve();
+        // Remain contended until the browser grants the lock. Closing or renaming cancels the waiter.
+        this.#waiting = new AbortController();
+        return locks.request(name, { ifAvailable: false, signal: this.#waiting.signal }, granted);
       }
+      this.#waiting = null;
+      this.#release?.();
       this.#change({ kind: 'held', name });
       return new Promise<void>((resolve) => {
         this.#release = resolve;

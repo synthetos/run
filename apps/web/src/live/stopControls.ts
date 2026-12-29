@@ -122,12 +122,12 @@ export class StopControls {
    * connects without LIVE entry). Pause and Stop job are then this tab's own controls (D1, SAFETY §4.4).
    */
   get #controls(): boolean {
-    return !this.#observer && (this.#live || this.role.value.own.length > 0);
+    return this.#snapshot?.port != null || this.live || this.role.value.own.length > 0;
   }
 
   /** The W2 button and Escape. */
   pause(): void {
-    this.#idleAtPress = this.#controls && atRest(this.#snapshot);
+    this.#idleAtPress = !this.#observer && this.#controls && atRest(this.#snapshot);
     if (this.#controls) {
       if (!this.#disconnected()) {
         this.#holdWanted = !this.#idleAtPress;

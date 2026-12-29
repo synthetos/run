@@ -286,5 +286,26 @@ test('a second port reporting the same board cannot jog or answer for the owner'
   await expect(other.locator('[data-observer="controlled"]')).toContainText(STOP_TEXT.controlledElsewhere);
   await other.locator('[data-action="pause-request"]').click();
   await expect.poll(async () => bangs(await writes(first))).toBe(1);
-  expect((await writes(second)).slice(before).filter(line => line === '!' || /^G/.test(line))).toEqual([]);
+  await expect.poll(async () => bangs(await writes(second))).toBeGreaterThan(0);
+  expect((await writes(second)).slice(before).filter(line => /^G/.test(line))).toEqual([]);
+});
+
+test('a contended live link stops even when the lock holder is LOST and takes over on release', async ({ page }) => {
+  const first = await connectedTab(page);
+  await first.evaluate(() => {
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(): void } }[] } }).__RUN_FAKE_SERIAL__;
+    registry.ports[0]!.endpoint.disconnect();
+  });
+  await expect.poll(() => request(first, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { overlays: expect.arrayContaining(['LOST']) } } });
+  const other = await page.context().newPage();
+  const second = await connectedTab(other);
+  await expect(other.locator('[data-observer=controlled]')).toBeVisible();
+  await other.locator('[data-action=stop-job-request]').click();
+  await expect.poll(async () => bangs(await writes(second))).toBeGreaterThan(0);
+  await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText(BOARD);
+  await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText('unidentified-');
+  await page.close();
+  await expect.poll(() => heldLocks(other, 'synthetos-machine:')).toEqual(['synthetos-machine:' + BOARD]);
+  await expect(other.locator('[data-observer=controlled]')).toHaveCount(0);
+  await expect(other.locator('[data-safety=W29]')).toHaveCount(0);
 });

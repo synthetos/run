@@ -18,7 +18,7 @@
  */
 import type { SessionSnapshot } from '@synthetos/machine';
 import { MachineLock, type LockState } from './machineLock.ts';
-import { parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { machineLockName, parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
 export interface StopSession {
@@ -48,9 +48,11 @@ export class MachineStopService {
   readonly #session: StopSession;
   readonly #channel: BroadcastChannelLike | null;
   readonly #lock: MachineLock;
+  readonly #port: string;
   constructor(options: StopServiceOptions) {
     this.#session = options.session;
     this.#channel = options.channel;
+    this.#port = machineLockName(undefined, options.instance);
     this.#lock = new MachineLock(options);
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }
@@ -60,8 +62,10 @@ export class MachineStopService {
   #onMessage(data: unknown): void {
     const request = parseStopRequest(data);
     if (request === null) return;
-    const machine = this.machine;
-    if (machine === null || this.lock.kind !== 'held') return;
+    const target = this.machine;
+    if (target === null) return;
+    // A second open port acts too, but its receipt must never stand in for the holder.
+    const machine = this.lock.kind === 'held' ? target : this.#port;
     const reply = (accepted: StopAck['accepted']) => {
       const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
       this.#channel?.postMessage(ack);
@@ -74,7 +78,7 @@ export class MachineStopService {
     void written.then(ok => {
       clearTimeout(timer);
       const s = this.#session.snapshot;
-      if (!answered) reply(s.epoch === epoch && this.machine === machine && !s.overlays.includes('LOST') ? ok : false);
+      if (!answered) reply(s.epoch === epoch && this.machine === target && !s.overlays.includes('LOST') ? ok : false);
     });
   }
 }
