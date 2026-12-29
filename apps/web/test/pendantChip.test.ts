@@ -6,6 +6,11 @@ import { PairPopover } from '../src/pendant/PairPopover.tsx';
 import { qr } from '../src/qr/matrix.ts';
 import { all, root, text } from './tree.ts';
 
+let dismiss: () => void;
+vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({
+  useDialogDismiss(close: () => void) { dismiss = close; return { ref: null }; },
+}));
+
 const slots: unknown[] = [];
 let index = 0;
 let change: (state: PairState) => void;
@@ -56,10 +61,7 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   expect(render().labels).toEqual(['Pair pendant']);
   render().click();
   expect(render().labels).toEqual(['Pairing…', 'Cancel']);
-  const key = (value: string) => document.dispatchEvent(Object.assign(new Event('keydown'), { key: value }));
-  key('Enter');
-  expect(render().labels).toHaveLength(2);
-  expect(key('Escape')).toBe(true);
+  dismiss();
   expect(render().labels).toEqual(['Pair pendant']);
   render().click();
   change({ phase: 'pairing' });
@@ -69,11 +71,7 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   change({ phase: 'connected', refused: false });
   expect(render().labels).toEqual(['Pendant connected', 'Disconnect pendant']);
   const calls = stop.mock.calls.length;
-  vi.stubGlobal('Node', Error);
-  document.dispatchEvent(new Event('pointerdown'));
-  expect(render().labels).toHaveLength(2);
-  vi.stubGlobal('Node', EventTarget);
-  document.dispatchEvent(new Event('pointerdown'));
+  dismiss();
   expect(stop).toHaveBeenCalledTimes(calls);
   expect(render().labels).toEqual(['Pendant connected']);
   render().click();
@@ -94,7 +92,9 @@ it('renders modules only and preserves a four-module quiet zone', () => {
   expect(JSON.stringify(panel)).not.toContain(url.split('#')[1]);
   expect(text(panel)).toContain('Scan to watch');
   expect(text(panel)).toContain('119 s');
-  expect(all(panel, el => el.tag === 'svg')[0]?.props.viewBox).toBe('0 0 45 45');
+  expect(panel.props.role).toBe('dialog');
+  expect(all(panel, el => el.tag === 'svg')[0]?.props.viewBox).toBe('0 0 81 81');
+  expect(all(panel, el => el.tag === 'circle')).toHaveLength(1);
   expect(all(panel, el => el.tag === 'button').map(text)).toEqual(['Cancel']);
 });
 

@@ -6,7 +6,7 @@ export function PairPopover({ state, act }: { state: PairState; act: () => void 
   const connected = state.phase === 'connected';
   const lost = state.phase === 'disconnected';
   const action = connected ? 'Disconnect pendant' : lost ? 'Pair pendant' : 'Cancel';
-  return <div class="pendant-panel" id="pendant-panel" role="group" aria-labelledby="pendant-title">
+  return <div class="dialog pendant-panel" id="pendant-panel" role="dialog" aria-modal="true" aria-labelledby="pendant-title">
     <strong id="pendant-title">{connected ? 'Pendant connected' : lost ? 'Pendant disconnected' : 'Pair pendant'}</strong>
     {state.phase === 'qr' && <>
       <QrSvg matrix={state.matrix} />

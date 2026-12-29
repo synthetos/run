@@ -76,7 +76,7 @@ module.exports = {
       from: { path: '^apps/web/src/(pendant|qr)/' },
       to: {
         path: '^(apps|workers|packages|tools)/',
-        pathNot: '^apps/web/src/((pendant|qr|cloud/pendant)/|cloud/account\\.ts$|workspace/(model|views/jobStatusProgress)\\.ts$|shell/SafetyBar\\.tsx$)',
+        pathNot: '^apps/web/src/((pendant|qr|cloud/pendant)/|cloud/account\\.ts$|brand/RunWordmark\\.tsx$|workspace/(model|views/jobStatusProgress|dialogs/useDialogDismiss)\\.ts$|shell/SafetyBar\\.tsx$)',
       },
     },
     // --- Package layering (RUN_PLAN §5.3) --------------------------------

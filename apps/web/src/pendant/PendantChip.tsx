@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useDialogDismiss } from '../workspace/dialogs/useDialogDismiss.ts';
 import { PairPopover } from './PairPopover.tsx';
 import { startPairing, type PairState } from './pcPairing.ts';
 import type { pendantView } from './pendantView.ts';
@@ -16,11 +17,17 @@ interface Props {
   read: () => ReturnType<typeof pendantView>;
 }
 
+function PairDialog(props: { state: PairState; act: () => void; dismiss: () => void; trigger: HTMLButtonElement | null }) {
+  const { ref } = useDialogDismiss(props.dismiss, false, props.trigger);
+  return <div class="dialog-wrap pendant-wrap" role="presentation" ref={ref}>
+    <PairPopover state={props.state} act={props.act} />
+  </div>;
+}
+
 export function PendantChip({ subject, read }: Props) {
   const [state, setState] = useState<PairState | null>(null);
   const [open, setOpen] = useState(false);
   const stop = useRef<(() => void) | null>(null);
-  const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const connected = state?.phase === 'connected';
 
@@ -32,23 +39,6 @@ export function PendantChip({ subject, read }: Props) {
     }
     setOpen(false);
   }
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) dismiss();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      dismiss();
-      button.current?.focus();
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open, state?.phase]);
 
   function pair() {
     stop.current?.();
@@ -67,7 +57,7 @@ export function PendantChip({ subject, read }: Props) {
     else if (state) setOpen(true);
     else pair();
   }
-  return <div class="pendant" ref={root} data-phase={state?.phase ?? 'idle'}>
+  return <div class="pendant" data-phase={state?.phase ?? 'idle'}>
     <button type="button" class="pendant-chip" ref={button} onClick={toggle}
       aria-expanded={open} aria-controls={open ? 'pendant-panel' : undefined} aria-label={label(state)} title={label(state)}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -76,6 +66,6 @@ export function PendantChip({ subject, read }: Props) {
       </svg>
       <span>{label(state)}</span>
     </button>
-    {open && state && <PairPopover state={state} act={act} />}
+    {open && state && <PairDialog state={state} act={act} dismiss={dismiss} trigger={button.current} />}
   </div>;
 }
