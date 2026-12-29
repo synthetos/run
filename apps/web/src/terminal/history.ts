@@ -32,7 +32,7 @@ function load(storage: StorageLike | null, key: string): string[] {
 }
 
 function save(storage: StorageLike | null, key: string, lines: readonly string[]): boolean {
-  if (storage === null) return false;
+  if (!canEdit() || storage === null) return false;
   try {
     storage.setItem(key, JSON.stringify(lines));
     return true;
@@ -106,4 +106,4 @@ export class History {
     return null;
   }
 }
-import { memberKey } from '../memberScope.ts';
+import { canEdit, memberKey } from '../memberScope.ts';

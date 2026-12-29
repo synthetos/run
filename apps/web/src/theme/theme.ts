@@ -54,7 +54,7 @@ export function toggleTheme(host: ThemeHost, storage: () => StorageLike, prefers
   const next: Theme = currentTheme(host, prefersDark) === 'dark' ? 'light' : 'dark';
   host.documentElement.setAttribute('data-theme', next);
   try {
-    storage().setItem(memberKey(THEME_KEY), next);
+    if (canEdit()) storage().setItem(memberKey(THEME_KEY), next);
   } catch {
     // Storage is unavailable: the choice lasts for this page only.
   }
@@ -82,4 +82,4 @@ export function startTheme(): void {
   applyStoredTheme(document, storage);
   wireThemeToggle(document, storage, prefersDark);
 }
-import { memberKey } from '../memberScope.ts';
+import { canEdit, memberKey } from '../memberScope.ts';

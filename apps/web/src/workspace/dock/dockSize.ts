@@ -7,7 +7,7 @@
  * Presentation only; nothing here touches the machine.
  */
 import type { StorageLike } from '../storage.ts';
-import { memberKey } from '../../memberScope.ts';
+import { canEdit, memberKey } from '../../memberScope.ts';
 
 export const DOCK_HEIGHT_KEY = 'run.dock.height';
 /** Lowest panel height, px: the tab content keeps a few rows. */
@@ -58,7 +58,7 @@ export function loadDockHeight(storage: StorageLike | null = browserStorage()): 
 
 /** Remembers `px`; false when storage refused (then it lasts for this page only). */
 export function saveDockHeight(px: number, storage: StorageLike | null = browserStorage()): boolean {
-  if (storage === null) return false;
+  if (!canEdit() || storage === null) return false;
   try {
     storage.setItem(memberKey(DOCK_HEIGHT_KEY), String(Math.round(px)));
     return true;

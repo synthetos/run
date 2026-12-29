@@ -39,7 +39,7 @@ export function offerDismissed(boardId: string, version: string, storage: Storag
 
 /** Remembers "don't show again" for `version` on `boardId`; false when storage refused. */
 export function dismissOffer(boardId: string, version: string, storage: StorageLike | null = browserStorage()): boolean {
-  if (storage === null) return false;
+  if (!canEdit() || storage === null) return false;
   const now = read(storage);
   const next = { ...now, [boardId]: [...new Set([...(now[boardId] ?? []), version])] };
   try {
@@ -49,4 +49,4 @@ export function dismissOffer(boardId: string, version: string, storage: StorageL
     return false;
   }
 }
-import { memberKey } from '../memberScope.ts';
+import { canEdit, memberKey } from '../memberScope.ts';
