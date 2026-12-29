@@ -3,10 +3,13 @@ import type { MachineClass } from '@synthetos/protocol';
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
   readonly mpoAt?: number;
+  /** Last line received at zero speed, for display age only. */
+  readonly lastRestAt?: number;
   readonly posAt?: number;
   readonly xyzAt?: number;
   readonly pairedAxes?: readonly ('x' | 'y' | 'z')[];
-  /** Filtered reports can omit stationary axes. Only retained within a continuous link. */
+  /** Endpoints omitted from the final status, retained across a read attempt. */
+  readonly missingAxes?: readonly string[];
   readonly awaitingAxes?: readonly ('x' | 'y' | 'z')[] | 'read' | 'requested' | 'retry';
   readonly stat?: number;
   readonly machineClass?: MachineClass;

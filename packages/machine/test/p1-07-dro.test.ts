@@ -36,7 +36,7 @@ function connectedDriver(): Driver {
 it('separates machine and work position age from link traffic', () => {
   const d = connectedDriver();
   d.at = 1000;
-  d.line('{"sr":{"mpox":9,"posx":4,"posy":3,"posz":2}}');
+  d.line('{"sr":{"vel":50,"mpox":9,"posx":4,"posy":3,"posz":2}}');
   d.at = 1200;
   d.line('{"sr":{"posy":7}}');
   d.at = 1500;
@@ -67,7 +67,7 @@ describe('droView: position from the connect-time read and pushed reports', () =
 
   it('the marker is the reported work position, with source and age (amended 2026-11-07: no longer mpo minus the read ofs)', () => {
     const base = snapshotOf(connectedDriver().state);
-    const { coor: _coor, ...live } = base.live;
+    const { coor: _coor, lastRestAt: _rest, ...live } = base.live;
     const s: SessionSnapshot = {
       ...base,
       live: { ...live, machineClass: 'running', vel: 42, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1230, mpoAt: 1000, posAt: 1000 },
@@ -193,7 +193,7 @@ describe('reportDrift: NEEDS_REVIEW', () => {
   });
 });
 
-it('a stationary sample stays current through ten seconds of heartbeats, never through outstanding motion', () => {
+it('a stationary sample stays current through heartbeats and zero-speed phases', () => {
   const base = snapshotOf(connectedDriver().state);
   const xyz = { x: 1, y: 2, z: 3 };
   const live = { ...base.live, machineClass: 'idle' as const, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 10_001 };
@@ -202,7 +202,10 @@ it('a stationary sample stays current through ten seconds of heartbeats, never t
     expect(sample).toMatchObject({ ageMs: 1, lag: 'fresh' });
   }
   for (const phase of ['JOGGING', 'RUNNING'] as const) {
-    const moving = droView({ ...rest, base: phase }, 10_002);
+    const waiting = droView({ ...rest, base: phase }, 13_502);
+    expect(waiting.marker?.lag).toBe('fresh');
+    expect(waiting.machineSource.lag).toBe('fresh');
+    const moving = droView({ ...rest, base: phase, live: { ...live, vel: 42 } }, 10_002);
     expect(moving.machineSource.lag).toBe('red');
     expect(moving.marker?.lag).toBe('red');
   }
@@ -217,7 +220,10 @@ it.each([
   const live = { ...last, machineClass, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 60_001 };
   const dro = droView({ ...s, base, live }, 60_002);
   expect(dro.machineSource).toMatchObject({ ageMs: 1, lag: 'fresh' });
-  expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
+  if (base === 'IDLE_UNHOMED') {
+    expect(dro.axes[0]?.machine).toBeNull();
+    expect(dro.marker).toBeNull();
+  } else expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
   expect(droView({ ...s, base, live: { ...live, vel: 1 } }, 60_002).machineSource.lag).toBe('red');
 });
 
@@ -227,4 +233,20 @@ it.each(['UNKNOWN', 'NEEDS_REVIEW'] as const)('a stationary board stays current 
   const rest = { ...s, base: 'CONNECTED_UNKNOWN' as const, live };
   expect(droView({ ...rest, overlays: [overlay] }, 60_002).machineSource.lag).toBe('fresh');
   expect(droView({ ...rest, overlays: [overlay, 'STALE'] }, 60_002).machineSource.lag).toBe('red');
+});
+
+it('moving starts at the last stationary observation and velocity polls cannot extend it', () => {
+  const d = connectedDriver();
+  d.at = 100;
+  d.line('{"sr":{"vel":0,"mpox":1,"posx":1,"posy":0,"posz":0}}');
+  d.at = 60_000;
+  d.line('{"sr":{"vel":0}}');
+  d.at = 60_100;
+  d.line('{"sr":{"vel":12}}');
+  expect(droView(snapshotOf(d.state), d.at).machineSource.ageMs).toBe(100);
+  d.at = 60_000 + d.state.link.silenceMs;
+  d.line('{"sr":{"vel":24}}');
+  const moving = droView(snapshotOf(d.state), d.at);
+  expect(moving.machineSource).toMatchObject({ ageMs: d.state.link.silenceMs, lag: 'red' });
+  expect(moving.marker?.lag).toBe('red');
 });

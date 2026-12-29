@@ -24,7 +24,7 @@
  *
  * Pure: the same snapshot and `now` always give the same view.
  */
-import { heldAtRest, positionTime } from './session/positionTime.ts';
+import { stationaryDisplay, positionTime } from './session/positionTime.ts';
 import { DEFAULT_TIMINGS, type Axis } from './session/types.ts';
 import type { SessionSnapshot } from './session/snapshot.ts';
 import { temporaryOffsetActive } from './temporaryOffset.ts';
@@ -37,10 +37,10 @@ export const LAG_AMBER_MS = LAG_RED_MS * 0.8;
 
 /** The lag thresholds of a snapshot's silence window. */
 export function lagThresholds(s: SessionSnapshot): { readonly amberMs: number; readonly redMs: number } {
-  // Holds suppress heartbeats. Keep the age visible, but only the watchdog's
+  // Busy states can suppress heartbeats. Keep the age visible, but only the watchdog's
   // STALE overlay changes the colour while awaiting its ENQ reply. Structured
   // clone preserves Infinity when the page ages these samples between updates.
-  if (heldAtRest(s)) return { amberMs: Infinity, redMs: Infinity };
+  if (stationaryDisplay(s)) return { amberMs: Infinity, redMs: Infinity };
   return { amberMs: s.link.silenceMs * 0.8, redMs: s.link.silenceMs };
 }
 
@@ -124,15 +124,9 @@ export function droView(s: SessionSnapshot, now: number): DroView {
   // follows the live view; nothing written depends on it.
   const unitValue = s.live.unit ?? readOk(s, 'unit');
   const units = unitValue === 1 ? 'mm' : unitValue === 0 ? 'in' : null;
-  const axes = DRO_AXES.map((axis) =>
-    Object.freeze({
-      axis,
-      machine: mpo?.[axis] ?? null,
-      work: s.live.pos[axis] ?? null,
-      homed: hom === null ? null : hom[axis] === 1,
-    }),
-  );
-  const marker = workMarker(s, now, units);
+  const missing = missingEndpoints(s);
+  const axes = axisRows(s, mpo, hom, missing);
+  const marker = workMarker(s, now, units, missing);
   return Object.freeze({
     axes: Object.freeze(axes),
     machineSource: Object.freeze({ label: 'status report', at, ageMs, lag }),
@@ -143,7 +137,28 @@ export function droView(s: SessionSnapshot, now: number): DroView {
   });
 }
 
-function workMarker(s: SessionSnapshot, now: number, units: DroView['units']): DroMarker | null {
+function axisRows(s: SessionSnapshot, mpo: SessionSnapshot['live']['mpo'] | null, hom: ReturnType<typeof numbers>, missing: readonly string[]) {
+  return DRO_AXES.map((axis) =>
+    Object.freeze({
+      axis,
+      machine: missing.includes(axis) ? null : mpo?.[axis] ?? null,
+      work: missing.includes(axis) ? null : s.live.pos[axis] ?? null,
+      homed: hom === null ? null : hom[axis] === 1,
+    }),
+  );
+}
+
+// After settling, mask only the unresolved coordinates. During motion the
+// marker and the DRO keep the most recent actual sample and its own age.
+function missingEndpoints(s: SessionSnapshot): readonly string[] {
+  const { awaitingAxes, missingAxes } = s.live;
+  if (!s.base.startsWith('IDLE_') || s.live.xyzAt !== undefined) return [];
+  if (Array.isArray(awaitingAxes)) return awaitingAxes;
+  return missingAxes ?? ['x', 'y', 'z'];
+}
+
+function workMarker(s: SessionSnapshot, now: number, units: DroView['units'], missing: readonly string[]): DroMarker | null {
+  if (missing.length) return null;
   let marker: DroMarker | null = null;
   const pos = s.live.pos;
   const at = positionTime(s, s.live.posAt);

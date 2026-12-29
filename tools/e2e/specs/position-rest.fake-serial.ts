@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
 
-test('the live marker survives every animation frame while lines stream', async ({ page }) => {
+async function svgMarker(page: import('@playwright/test').Page) {
   // Use the SVG renderer so that each displayed marker is observable in the DOM.
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
@@ -11,6 +11,10 @@ test('the live marker survives every animation frame while lines stream', async 
       },
     });
   });
+}
+
+test('the live marker survives every animation frame while lines stream', async ({ page }) => {
+  await svgMarker(page);
   const worker = await connect(page);
   await open(page, zigzag(180).replaceAll('F800', 'F3000'));
   await expect(page.locator('[data-preview=marker]')).toBeAttached();
@@ -76,3 +80,41 @@ for (const scenario of ['X step', 'XY job', 'tool change']) {
     await expect(page.locator('[data-action=probe-spindle]')).toBeVisible();
   });
 }
+
+test('warm-up and mid-job dwell keep the chip, DRO, marker and Planner current on every frame', async ({ page }) => {
+  test.setTimeout(90_000);
+  await svgMarker(page);
+  const worker = await connect(page);
+  await open(page, 'G21 G90\nM3 S1000\nG4 P5\nG1 X10 F600\nG4 P10\nG1 X0\nM30\n');
+  await expect(page.locator('[data-preview=marker]')).toBeAttached();
+  await expect(page.locator('[data-insight-row=age]')).toContainText('Live ·');
+  const monitor = await page.evaluateHandle(() => {
+    const failures = new Set<string>();
+    let frames = 0;
+    let frame = 0;
+    function sample() {
+      frames++;
+      for (const selector of ['[data-position=freshness]', '[data-region=dro] [data-lag]', '[data-preview=marker]']) {
+        const el = document.querySelector(selector);
+        // Once the job ends, the planned marker is neutral until the
+        // endpoint read restores the missing coordinate.
+        const x = document.querySelector('[data-position-axis=x] [data-position=machine]')?.textContent;
+        if (selector === '[data-preview=marker]' && el?.classList.contains('lag-none') && x && !/\d/.test(x)) continue;
+        if (!el?.classList.contains('lag-fresh')) failures.add(selector + ': ' + String(el?.getAttribute('class')));
+      }
+      const age = document.querySelector('[data-insight-row=age]')?.textContent;
+      if (!age?.includes('Live ·')) failures.add(String(age));
+      frame = requestAnimationFrame(sample);
+    }
+    sample();
+    return () => {
+      cancelAnimationFrame(frame);
+      return { frames, failures: Array.from(failures) };
+    };
+  });
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 65_000 }).toBe('done');
+  const result = await monitor.evaluate(stop => stop());
+  expect(result.frames).toBeGreaterThan(10);
+  expect(result.failures).toEqual([]);
+});
