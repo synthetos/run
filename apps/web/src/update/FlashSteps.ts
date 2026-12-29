@@ -5,12 +5,12 @@ import { ConfirmFlash, Progress } from '../firmware/FlashViews.tsx';
 import type { ReleaseImage } from '../workspace/model.ts';
 
 export function checklistStep(
-  { state, act, controller, connected, lost, bootloader }: UpdateView,
+  { state, act, controller, connected, lost, bootloader, workRefusal }: UpdateView,
   image: ReleaseImage | null,
   setImage: (image: null) => void,
 ): ComponentChild {
   const m = state.message;
-  return image && m && !lost && (connected || bootloader)
+  return image && m && !lost && workRefusal === null && (connected || bootloader)
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'checklist' },

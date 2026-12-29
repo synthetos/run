@@ -12,7 +12,7 @@ import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { ConfirmFlash, useConfirmInView, type Target } from '../../firmware/FlashViews.tsx';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../model.ts';
 import { subTabChoice } from './board/subTabs.tsx';
-import { flashBlocked } from './FirmwareViews.ts';
+import { flashBlocked, useFlashTarget } from './firmwareUpdate.ts';
 
 const fbText = (fb: number | null | undefined): string => (typeof fb === 'number' ? fb.toFixed(2) : 'unknown');
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
@@ -31,12 +31,17 @@ interface Ctx {
   readonly setTarget: (t: Target) => void;
 }
 
+function hubNotice(hub: FirmwareHubView | null): ComponentChild {
+  return hub?.notice === null || hub?.notice === undefined ? null : h('p', { class: `backup-progress ${hub.notice.kind === 'ok' ? 'ok' : 'danger'}`, role: 'status' }, hub.notice.text);
+}
+
 /** The confirmation, the last message and the hub's notice, then the part's sections. */
 function Frame({ model, region, children }: { readonly model: WorkspaceModel | null; readonly region: string; readonly children: (c: Ctx) => ComponentChild }): ComponentChild {
   const view = model?.live.value ?? null;
   const fw = model?.actions.value?.firmware;
   const hub = view?.firmware ?? null;
-  const [target, setTarget] = useState<Target | null>(null);
+  const blocked = flashBlocked(view);
+  const { target, setTarget } = useFlashTarget(blocked);
   const column = useConfirmInView<HTMLDivElement>(target !== null);
   const [msg, setMsg] = useState<string | null>(null);
   const confirm = (t: Target): void => {
@@ -51,8 +56,9 @@ function Frame({ model, region, children }: { readonly model: WorkspaceModel | n
     { tabindex: 0, class: 'hub', 'data-region': region, ref: column },
     view !== null && target !== null ? h(ConfirmFlash, { view, target, wide: true, onCancel: () => setTarget(null), onConfirm: () => confirm(target) }) : null,
     msg === null ? null : h('p', { class: 'backup-progress', role: 'status', 'data-hub-message': 'true' }, msg),
-    hub?.notice === null || hub?.notice === undefined ? null : h('p', { class: `backup-progress ${hub.notice.kind === 'ok' ? 'ok' : 'danger'}`, role: 'status' }, hub.notice.text),
-    children({ view, fw, hub, blocked: flashBlocked(view), setTarget }),
+    hubNotice(hub),
+    blocked && h('p', { class: 'fine' }, blocked),
+    children({ view, fw, hub, blocked, setTarget }),
   );
 }
 
