@@ -36,7 +36,8 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     await h.run(100);
     expect(h.session.snapshot.overlays).toContain('LOST');
     expect(h.session.snapshot.job?.phase).toBe('failed');
-    expect(h.session.snapshot.job?.message).toMatch(/^The connection was lost at line/);
+    expect(h.session.snapshot.job?.message).toBe('The connection was lost. The machine may keep running what it had queued.');
+    expect(h.session.state.job?.events.at(-1)?.line).toBe(h.session.snapshot.job?.stoppedAt?.line);
   });
 });
 

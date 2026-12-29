@@ -18,7 +18,7 @@ import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
 import { duration, jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
-import { feedText, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
+import { feedText, jobLocation, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
 import { feedUnits } from '../spindleReadout.ts';
 import { pressHandlers } from '../pressAction.ts';
 
@@ -82,13 +82,14 @@ function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStop
   );
 }
 
-// H71: the controller may continue through the queue. Only executing comes from a line report.
+// H71: the controller may continue through the queue. Use the same frozen execution report as Live job.
 function lostDuringJob(ui: JobUi): boolean {
   return ui.job?.phase === 'failed' && ui.snapshot?.overlays.includes('LOST') === true;
 }
 
 function lostStatus(job: JobSnapshot): ComponentChild {
-  const line = job.executing === null ? 'No line reported' : `Last reported file line ${job.executing.line}`;
+  const { at } = jobLocation(job);
+  const line = at === null ? 'No line reported' : `Last reported file line ${at.line}`;
   return h('section', { class: 'job-status phase-failed', 'data-job': 'status', 'data-phase': job.phase, 'aria-label': 'Job' },
     h('div', { class: 'job-status-grid' },
       h('strong', { 'data-job': 'phase' }, 'Connection lost'),
