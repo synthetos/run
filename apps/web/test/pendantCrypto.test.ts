@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { credentials, directions, proof } from '../src/cloud/pendant/keys.ts';
 import { Handshake } from '../src/cloud/pendant/handshake.ts';
-import { Frames } from '../src/cloud/pendant/seal.ts';
+import { Frames, nextCounter } from '../src/cloud/pendant/seal.ts';
 import { parse } from '../src/cloud/pendant/messages.ts';
 import fixture from './fixtures/pendant-v1.json';
 
@@ -92,16 +92,10 @@ describe('pendant records', () => {
     await expect(phone.open(frame)).rejects.toThrow();
   });
 
-  it('refuses exhaustion in either direction', async () => {
-    const { key } = await credentials(secret());
-    const keys = await directions(key, secret(), secret());
-    const pc = new Frames('pc', keys, 0xfffffffe);
-    const phone = new Frames('phone', keys, 0xfffffffe);
-    const last = await pc.seal(tick);
-    expect(await phone.open(last)).toEqual(tick);
-    await expect(pc.seal(tick)).rejects.toMatchObject({ reason: 'counter-exhausted' });
-    last.fill(255, 2, 6);
-    await expect(phone.open(last)).rejects.toMatchObject({ reason: 'counter-exhausted' });
+  it('refuses to advance either direction through the reserved maximum', () => {
+    const exhausted = nextCounter(0xfffffffe);
+    expect(exhausted).toBe(0xffffffff);
+    expect(() => nextCounter(exhausted)).toThrow(expect.objectContaining({ reason: 'counter-exhausted' }));
   });
 
   it('rejects non-SEC1 point prefixes even in authenticated messages', async () => {

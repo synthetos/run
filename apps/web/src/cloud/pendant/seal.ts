@@ -23,6 +23,11 @@ export function prepareWatch(input: unknown): Watch | null {
   }
 }
 
+export function nextCounter(current: number): number {
+  if (current >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
+  return current + 1;
+}
+
 function params(header: Bytes): AesGcmParams {
   const iv = new Uint8Array(12);
   iv.set(header.subarray(2), 8);
@@ -35,21 +40,21 @@ export class Frames {
   readonly #keys: Record<Side, CryptoKey>;
   readonly #self: Side;
   readonly #peer: Side;
-  #out: number;
-  #in: number;
+  #out = 0;
+  #in = 0;
 
-  constructor(side: Side, keys: Record<Side, CryptoKey>, initial = 0) {
+  constructor(side: Side, keys: Record<Side, CryptoKey>) {
     this.#self = side;
     this.#peer = side === 'pc' ? 'phone' : 'pc';
     this.#keys = keys;
-    this.#out = this.#in = initial;
   }
 
   async seal(message: Message): Promise<Bytes> {
     const body = encode(parse(message, this.#self));
-    if (this.#out >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
+    const counter = this.#out;
+    this.#out = nextCounter(counter);
     const header = new Uint8Array([1, 4, 0, 0, 0, 0]);
-    new DataView(header.buffer).setUint32(2, this.#out++);
+    new DataView(header.buffer).setUint32(2, counter);
     const ciphertext = await crypto.subtle.encrypt(params(header), this.#keys[this.#self], body);
     return new Uint8Array([...header, ...new Uint8Array(ciphertext)]);
   }
@@ -59,9 +64,9 @@ export class Frames {
     if (frame.length < HEADER + TAG || frame.length > LIMIT) throw new Error();
     if (frame[1] !== 4) throw new Error();
     const counter = new DataView(frame.buffer, frame.byteOffset).getUint32(2);
-    if (this.#in >= 0xffffffff) throw new ProtocolFault('counter-exhausted');
+    const next = nextCounter(this.#in);
     if (counter !== this.#in) throw new Error();
-    this.#in++;
+    this.#in = next;
     const body = await crypto.subtle.decrypt(params(frame.slice(0, HEADER)), this.#keys[this.#peer], frame.subarray(HEADER));
     return parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)), this.#peer);
   }
