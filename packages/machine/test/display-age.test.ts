@@ -9,7 +9,8 @@ async function current(h: Harness, duration: number, step = 50) {
   for (let elapsed = 0; elapsed < duration; elapsed += step) {
     const s = h.session.snapshot;
     const view = droView(s, h.clock.now());
-    if (view.machineSource.lag !== 'fresh' || (view.marker === null ? !s.base.startsWith('IDLE_') || view.axes[0]?.machine !== null : view.marker.lag !== 'fresh')) {
+    const masked = s.base.startsWith('IDLE_') && view.axes[0]?.machine === null;
+    if (view.machineSource.lag !== (masked ? 'none' : 'fresh') || (masked ? view.marker !== null : view.marker?.lag !== 'fresh')) {
       throw new Error(JSON.stringify({ elapsed, base: s.base, live: s.live, source: view.machineSource, marker: view.marker }));
     }
     await h.run(step);

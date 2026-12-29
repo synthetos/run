@@ -3,8 +3,9 @@ import type { MachineClass } from '@synthetos/protocol';
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
   readonly mpoAt?: number;
-  /** Last line received at zero speed, for display age only. */
+  /** Reset on motion entry. Replies to polls do not establish a pushed status. */
   readonly pushedInMotion?: boolean;
+  /** Last line received at rest, for display age only. */
   readonly lastRestAt?: number;
   readonly posAt?: number;
   readonly xyzAt?: number;

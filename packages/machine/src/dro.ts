@@ -109,12 +109,19 @@ export function lagOf(ageMs: number | null, stale: boolean, thresholds: { readon
   return ageMs >= thresholds.amberMs ? 'amber' : 'fresh';
 }
 
+function machineSource(s: SessionSnapshot, now: number, known: boolean, missing: readonly string[]): DroView['machineSource'] {
+  // Preserve the watchdog warning during an outage. After recovery wait for
+  // the endpoint read before labelling a partially masked position live.
+  const at = positionTime(s, known && (!missing.length || s.overlays.includes('STALE')) ? s.live.mpoAt : undefined) ?? null;
+  const ageMs = at === null ? null : Math.max(0, now - at);
+  const lag = lagOf(ageMs, s.overlays.includes('STALE'), lagThresholds(s));
+  return Object.freeze({ label: 'status report', at, ageMs, lag });
+}
+
 export function droView(s: SessionSnapshot, now: number): DroView {
   const known = Object.keys(s.live.mpo).length > 0;
   const mpo = known ? s.live.mpo : null;
-  const at = positionTime(s, known ? s.live.mpoAt : undefined) ?? null;
-  const ageMs = at === null ? null : Math.max(0, now - at);
-  const lag = lagOf(ageMs, s.overlays.includes('STALE'), lagThresholds(s));
+  const missing = missingEndpoints(s);
   const hom = numbers(readOk(s, 'hom'));
   const coor = s.live.coor ?? readOk(s, 'coor');
   const code = typeof coor === 'number' && Number.isInteger(coor) && coor >= 0 && coor <= 6 ? `G${53 + coor}` : null;
@@ -124,12 +131,11 @@ export function droView(s: SessionSnapshot, now: number): DroView {
   // follows the live view; nothing written depends on it.
   const unitValue = s.live.unit ?? readOk(s, 'unit');
   const units = unitValue === 1 ? 'mm' : unitValue === 0 ? 'in' : null;
-  const missing = missingEndpoints(s);
   const axes = axisRows(s, mpo, hom, missing);
   const marker = workMarker(s, now, units, missing);
   return Object.freeze({
     axes: Object.freeze(axes),
-    machineSource: Object.freeze({ label: 'status report', at, ageMs, lag }),
+    machineSource: machineSource(s, now, known, missing),
     workSource: Object.freeze({ label: 'status report' }),
     units,
     wcs: Object.freeze({ code, offsets, total }),

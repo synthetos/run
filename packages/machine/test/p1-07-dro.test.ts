@@ -196,7 +196,7 @@ describe('reportDrift: NEEDS_REVIEW', () => {
 it('a stationary sample stays current through heartbeats and zero-speed phases', () => {
   const base = snapshotOf(connectedDriver().state);
   const xyz = { x: 1, y: 2, z: 3 };
-  const live = { ...base.live, machineClass: 'idle' as const, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 10_001 };
+  const live = { ...base.live, machineClass: 'idle' as const, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, xyzAt: 1, lastRxAt: 10_001 };
   const rest = { ...base, base: 'IDLE_UNHOMED' as const, live };
   for (const sample of [droView(rest, 10_002).machineSource, droView(rest, 10_002).marker]) {
     expect(sample).toMatchObject({ ageMs: 1, lag: 'fresh' });
@@ -219,11 +219,14 @@ it.each([
   const xyz = { x: 5, y: 2, z: 3 };
   const live = { ...last, machineClass, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 60_001 };
   const dro = droView({ ...s, base, live }, 60_002);
-  expect(dro.machineSource).toMatchObject({ ageMs: 1, lag: 'fresh' });
   if (base === 'IDLE_UNHOMED') {
+    expect(dro.machineSource.lag).toBe('none');
     expect(dro.axes[0]?.machine).toBeNull();
     expect(dro.marker).toBeNull();
-  } else expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
+    return;
+  }
+  expect(dro.machineSource.lag).toBe('fresh');
+  expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
   expect(droView({ ...s, base, live: { ...live, vel: 1 } }, 60_002).machineSource.lag).toBe('red');
 });
 

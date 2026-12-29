@@ -98,13 +98,16 @@ it('continuous jog without a baseline cannot restore Z from an X-only report', a
   expect(h.session.read(['unit']).allowed).toBe(true);
   expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'))).toBe(true);
   h.endpoint.hostWrite = send;
+  const first = delayPosition(h);
   expect(await runUntil(h, () => h.session.snapshot.overlays.length === 0)).toBe(true);
   expect(h.session.read(['stat']).allowed).toBe(true);
   await h.run(300);
   expect(h.session.snapshot.live.xyzAt).toBeUndefined();
   const mark = writes(h).length;
   expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 100 }).allowed).toBe(true);
-  await h.run(3000);
+  first.answer();
+  delayPosition(h);
+  await h.run(2000);
   expect(writes(h).slice(mark).join('')).toContain('G1 X');
   expect(h.session.request(go).allowed).toBe(false);
 });
@@ -180,4 +183,24 @@ it('only the missing jog axis is unknown while an overlay delays the read', asyn
   await h.run(500);
   expect(writes(h).slice(mark).filter(line => line === get)).toHaveLength(1);
   expect(h.session.snapshot.live.mpo.x).toBe(1);
+});
+
+it('idle STALE recovery reads once and masks the display until the answer', async () => {
+  const h = await probeHarness();
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = () => {};
+  expect(h.session.read(['unit']).allowed).toBe(true);
+  expect(await runUntil(h, () => h.session.snapshot.overlays.includes('STALE'))).toBe(true);
+  h.endpoint.hostWrite = send;
+  const read = delayPosition(h);
+  expect(await runUntil(h, () => !h.session.snapshot.overlays.length)).toBe(true);
+  await h.run(100);
+  expect(read.requests).toHaveLength(1);
+  const view = droView(h.session.snapshot, h.clock.now());
+  expect(view.axes[2]?.machine).toBeNull();
+  expect(view.machineSource.lag).toBe('none');
+  read.answer();
+  await h.run(500);
+  expect(droView(h.session.snapshot, h.clock.now()).machineSource.lag).toBe('fresh');
+  expect(h.session.request(go).allowed).toBe(true);
 });

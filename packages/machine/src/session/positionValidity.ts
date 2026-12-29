@@ -53,7 +53,7 @@ export function withPositionValidity(before: SessionState, event: SessionEvent, 
   // After an interruption even axes omitted from a jog cannot be assumed
   // unchanged. Retain an outstanding read, but never replay a timed-out GET.
   const awaiting = interrupted(before, state, reset)
-    ? (Array.isArray(pending) ? 'read' as const : pending === 'requested' ? 'retry' as const : pending)
+    ? (Array.isArray(pending) || (pending === undefined && state.base.startsWith('IDLE_')) ? 'read' as const : pending === 'requested' ? 'retry' as const : pending)
     : pendingAxes(state);
   if (started) Object.assign(sample, { pushedInMotion: false, lastRestAt: sample.lastRxAt });
   const live = awaiting === undefined ? sample : { ...sample, awaitingAxes: awaiting };
@@ -65,7 +65,6 @@ function pendingAxes(state: SessionState) {
   const jog = state.motion?.jog;
   // A hold jog can start without XYZ. Its filtered report cannot establish
   // an unrelated axis that was already missing before the jog.
-  if (!jog || typeof state.live.awaitingAxes === 'string') return state.live.awaitingAxes === 'requested' ? 'requested' as const : 'read' as const;
-  if (state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return undefined;
+  if (!jog || typeof state.live.awaitingAxes === 'string' || state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return state.live.awaitingAxes === 'requested' ? 'requested' as const : 'read' as const;
   return (['x', 'y', 'z'] as const).filter(axis => jog.axes[axis] !== undefined);
 }
