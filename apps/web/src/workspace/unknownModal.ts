@@ -57,7 +57,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
       'div',
       { class: 'notice-actions' },
       canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
-      h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
+      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
       hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),

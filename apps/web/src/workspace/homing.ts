@@ -114,9 +114,7 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { hv, asking, setAsking, enabled, run } = controls;
-  const notices = controls.view?.message?.snapshot.notices;
-  const failed = notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at;
-  const note = controls.note ?? (failed ? notices.motion.text : null);
+  const note = controls.note ?? searchFailure(controls.view);
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
@@ -152,4 +150,11 @@ export function HomeSection(props: HomeProps = {}): ComponentChild {
 export function unknownApplies(view: LiveView | null): boolean {
   const s = view !== null && connected(view) ? (view.message?.snapshot ?? null) : null;
   return s !== null && s.primaryOverlay === 'UNKNOWN' && s.base === 'CONNECTED_UNKNOWN' && s.classification !== null && !s.overlays.includes('READ_ONLY');
+}
+
+function searchFailure(view: LiveView | null | undefined): string | null {
+  const s = view?.message?.snapshot;
+  const notices = s?.notices;
+  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') return notices.change.text;
+  return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
 }

@@ -1,6 +1,6 @@
 import { STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
-import { unconfirmedMotion } from '../report/notice.ts';
+import { UNEXPECTED_REPLY, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
 import { readOnlyWhy } from './readOnlyWhy.ts';
 import type { Readout } from './spindleReadout.ts';
@@ -48,7 +48,7 @@ function readOnlyReleases(view: LiveView): import('@synthetos/protocol').Firmwar
 function linkStatus(s: Snapshot, base: Base): StripStatus | null {
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
-  if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.fault?.detail ?? 'The session stopped trusting the link.' };
+  if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: 'Look at the machine: if it moves, use your E-stop.' };
   if (o.includes('ORPHANED_MOTION')) return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. To clear them, reset or power-cycle the controller, then reload this page and connect again." };
@@ -115,4 +115,8 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
     ?? motionStatus(s, base)
     ?? updateStatus(view, s, base)
     ?? idleStatus(view, s, base);
+}
+
+function faultText(s: Snapshot): string {
+  return s.fault?.cause === 'unexpectedResponse' ? UNEXPECTED_REPLY : s.fault?.detail ?? 'The session stopped trusting the link.';
 }
