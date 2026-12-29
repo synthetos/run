@@ -61,7 +61,7 @@ export function advisorMachine(profile: MachineProfile | null, fields: AdvisorFi
   const maxFeed = feedLimits(profile, fields);
   if (!maxFeed) return missing('Enter maximum XY and Z feeds, or set them in the machine profile.');
   const dial = routerDial(fields);
-  if (kind === 'dial-router' && (dial.length === 0 || dial.some((d) => d.setting === '' || !Number.isFinite(d.rpm) || d.rpm < minRpm || d.rpm > maxRpm || d.rpm <= 0) || new Set(dial.map((d) => d.setting)).size !== dial.length)) return missing('Enter the router’s dial table as setting=rpm pairs within its speed range.');
+  if (kind === 'dial-router' && (dial.length === 0 || dial.some((d) => d.setting === '' || !Number.isFinite(d.rpm) || d.rpm < minRpm || d.rpm > maxRpm || d.rpm <= 0) || new Set(dial.map((d) => d.setting)).size !== dial.length)) return missing('Keep each dial speed within the spindle speed range.');
   return { problem: null, machine: {
     frameClass, spindle: { kind, minRpm, maxRpm, powerKw, sControlled: kind !== 'dial-router', ...(kind === 'dial-router' ? { dial } : {}) }, maxFeed, ...motionLimits(profile, fields),
   } };
@@ -96,7 +96,7 @@ function feedLimits(profile: MachineProfile, fields: AdvisorFields) {
   return { xy, z: zFeed };
 }
 
-function routerDial(fields: AdvisorFields) {
+export function routerDial(fields: AdvisorFields) {
   return (fields['dial'] ?? '').split(',').filter((v) => v.trim() !== '').map((pair) => {
     const [setting, speed] = pair.split('=');
     return { setting: setting?.trim() ?? '', rpm: Number(speed) };
