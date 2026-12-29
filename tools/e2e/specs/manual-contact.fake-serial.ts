@@ -56,7 +56,7 @@ test('a second jog key stops Hold until both keys are up', async ({ page }) => {
   await page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ }).click();
   await page.locator('[data-jog=panel]').focus();
   await page.keyboard.down('ArrowRight');
-  await expect.poll(async () => (await writes(worker)).some(line => line.includes('G91 G1 X'))).toBe(true);
+  await expect.poll(() => stepped(worker)).toBe(true);
   await page.keyboard.down('ArrowUp');
   await expect.poll(() => writes(worker)).toContain('%');
   await page.keyboard.up('ArrowRight');
@@ -71,7 +71,7 @@ test('releasing the initiating button ends a jog while the other button is still
   await page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ }).click();
   await page.getByRole('button', { name: 'X+', exact: true }).hover();
   await page.mouse.down();
-  await expect.poll(async () => (await writes(worker)).some(line => line.includes('G91 G1 X'))).toBe(true);
+  await expect.poll(() => stepped(worker)).toBe(true);
   await page.mouse.down({ button: 'right' });
   await page.mouse.up({ button: 'left' });
   await expect.poll(() => writes(worker)).toContain('%');
@@ -96,4 +96,56 @@ test('auxiliary buttons cannot jog or open a motion confirmation', async ({ page
     await page.locator('[data-tab=jog]').click();
   }
   expect((await writes(worker)).slice(from).filter(line => /^G|^M/.test(line))).toEqual([]);
+});
+
+function controls(page: Page) {
+  return page.locator('[data-machine-control], [data-action=probe-open], [data-action=probe-lift]').evaluateAll(nodes => nodes.map(n => [n.getAttribute('aria-label'), n.matches(':disabled')]));
+}
+async function stepped(worker: Worker) {
+  return (await writes(worker)).some(line => line.includes('G91 G1 X'));
+}
+
+test.describe('idle controls', () => {
+  test.use({ hasTouch: true });
+
+  for (const input of ['mouse', 'touch', 'keyboard'] as const) {
+    test(`idle position and Probe stay usable on the first ${input} action`, async ({ page }) => {
+      await page.clock.install();
+      const worker = await jog(page);
+      const press = async (button: ReturnType<Page['locator']>) => {
+        if (input === 'keyboard') await button.press('Enter');
+        else if (input === 'touch') await button.tap();
+        else await button.click();
+      };
+      const step = page.getByRole('button', { name: 'X+', exact: true }).first();
+      const go = page.getByRole('button', { name: 'Go to X zero', exact: true }).first();
+      const probe = page.locator('[data-action=probe-open]');
+      await expect(step).toBeEnabled();
+      const before = await controls(page);
+      await page.locator('[data-jog=panel]').focus();
+      await page.clock.fastForward(60_000);
+      await expect(page.locator('[data-position=freshness]')).toHaveClass(/lag-fresh/);
+      expect(await controls(page)).toEqual(before);
+      if (input === 'keyboard') await page.keyboard.press('ArrowRight');
+      else await press(step);
+      await expect.poll(() => stepped(worker)).toBe(true);
+      await expect(go).toBeEnabled();
+      await page.clock.fastForward(30_000);
+      await press(go);
+      await expect(page.locator('[data-safety=C25]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.clock.fastForward(30_000);
+      await press(probe);
+      await page.locator('[data-region=position] input').first().fill('1.5');
+      await page.locator('[data-action=probe-spindle]').check();
+      await press(page.locator('[data-action=probe-touch]'));
+      const card = page.locator('[data-probe-step=touch]');
+      await expect(card).toBeVisible();
+      const locked = await controls(page);
+      await page.clock.fastForward(60_000);
+      await expect(card).toBeVisible();
+      await expect(page.locator('[data-position=freshness]')).toHaveClass(/lag-fresh/);
+      expect(await controls(page)).toEqual(locked);
+    });
+  }
 });

@@ -19,7 +19,7 @@ function requiresPosition(request: SessionIntent): boolean {
  */
 export function onMotionIntent(t: MotionTx, request: SessionIntent, at: number): Decision {
   const s = t.s;
-  if (requiresPosition(request) && !freshPosition(s, at)) {
+  if (requiresPosition(request) && !freshPosition(s)) {
     return precondition(s) ?? deny('No status from the machine.', 'Wait for it to answer.');
   }
   switch (request.intent) {

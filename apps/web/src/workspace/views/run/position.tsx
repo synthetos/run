@@ -189,7 +189,7 @@ function manualReads(model: WorkspaceModel, epoch: number): () => void {
     const now = performance.now();
     if (!canReadPosition(s, epoch)) return;
     if (event && !manualTarget(event.target)) return;
-    if (now - lastRead < 500 || !positionReason(latest, now)) return;
+    if (now - lastRead < 500 || !positionReason(latest)) return;
     lastRead = now;
     model.actions.peek()?.position?.refresh();
   };

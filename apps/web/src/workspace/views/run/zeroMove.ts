@@ -37,7 +37,7 @@ export function zeroMove(model: WorkspaceModel | null | undefined, hk: Hooks, ho
   }, [stale, pending, epoch]);
   const canPlan = () => {
     const latest = model?.live.peek() ?? null;
-    return latest?.message?.snapshot.epoch === epoch && !positionReason(latest, performance.now())
+    return latest?.message?.snapshot.epoch === epoch && !positionReason(latest)
       && machineZ(latest) === zNow && JSON.stringify(offsetsView(latest)) === JSON.stringify(offsetsView(view));
   };
   const plan = (axes: Axes) => {

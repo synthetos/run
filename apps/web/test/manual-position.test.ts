@@ -5,10 +5,11 @@ import { STATIC_HOOKS } from '../src/workspace/views/run/motionHooks.tsx';
 import { zeroMove } from '../src/workspace/views/run/zeroMove.ts';
 import { snap, view } from './runMotionHarness.ts';
 
-it('a newer partial position does not extend the clearance deadline', () => {
-  const live = view(snap({ live: { mpoAt: 900, xyzAt: 0 } }));
-  expect(positionReason(live, live.receivedAt + 1099)).toBeNull();
-  expect(positionReason(live, live.receivedAt + 1100)).toBe(POSITION_STALE);
+it('a stationary sample survives a minute, while loss of validity or link refuses it', () => {
+  const idle = view(snap({ live: { mpoAt: 900, xyzAt: 0 } }));
+  expect(positionReason({ ...idle, now: idle.receivedAt + 60_000 })).toBeNull();
+  expect(positionReason(view(snap({ live: { mpoAt: 900 } })))).toBe(POSITION_STALE);
+  expect(positionReason(view(snap({ overlays: ['STALE'] })))).toBe(POSITION_STALE);
 });
 
 it('C25 expires between rendering the card and confirming, and cannot reappear after refresh', () => {
@@ -25,12 +26,12 @@ it('C25 expires between rendering the card and confirming, and cannot reappear a
   render().go(['x']);
   const card = render().card;
   expect(card).toBeTruthy();
-  model.live.value = { ...fresh, receivedAt: performance.now() - 2001, now: performance.now() };
+  model.live.value = view(snap({ live: { mpoAt: 1 } }));
   (card?.props as { onConfirm(): void }).onConfirm();
   expect(send).not.toHaveBeenCalled();
   model.live.value = fresh;
   render().go(['x']);
-  model.live.value = { ...fresh, now: fresh.receivedAt + 2001 };
+  model.live.value = view(snap({ overlays: ['STALE'] }));
   expect(render().card).toBeNull();
   model.live.value = fresh;
   expect(render().card).toBeNull();

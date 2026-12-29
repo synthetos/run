@@ -17,7 +17,7 @@ import type { StorageLike } from '../src/workspace/storage.ts';
 
 function view(snapshot: Record<string, unknown> | null, motion = true): LiveView {
   if (snapshot === null) return INITIAL_LIVE_VIEW;
-  return { ...INITIAL_LIVE_VIEW, message: { lag: { redMs: 3000 }, dro: { machineSource: { ageMs: 0 } }, snapshot: { live: { xyzAt: 0, mpoAt: 0 }, base: 'IDLE_UNHOMED', identity: { id: 'SIM-1' }, probe: null, ...snapshot }, motion } as unknown as LiveView['message'] };
+  return { ...INITIAL_LIVE_VIEW, message: { lag: { redMs: 3000 }, dro: { machineSource: { ageMs: 0 } }, snapshot: { overlays: [], live: { xyzAt: 0, mpoAt: 0 }, base: 'IDLE_UNHOMED', identity: { id: 'SIM-1' }, probe: null, ...snapshot }, motion } as unknown as LiveView['message'] };
 }
 
 it('keeps the general controls locked until the probe is finished and the plate is off', () => {

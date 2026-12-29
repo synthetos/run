@@ -69,7 +69,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const reason = () => blocked ?? (stepBlocked && enabled ? stale : note);
   const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
-    if (!contacts.pointer(e) || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null, performance.now()))) return;
+    if (!contacts.pointer(e) || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setNote(null);
     controller.press(axes, settings());
@@ -92,7 +92,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     const axes = jogKey(e.key);
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
-    if (!contacts.key(e) || e.repeat || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null, performance.now()))) return;
+    if (!contacts.key(e) || e.repeat || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     setNote(null);
     controller.press(axes, settings());
   };

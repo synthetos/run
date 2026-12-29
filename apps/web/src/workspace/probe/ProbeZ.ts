@@ -53,7 +53,7 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
 
   const run = (command: MotionCommand): void => {
     if (command.op === 'probeTouch' || command.op === 'probeStart' || command.op === 'jog') {
-      const reason = positionReason(model?.live.peek() ?? null, performance.now());
+      const reason = positionReason(model?.live.peek() ?? null);
       if (reason) return setNote(reason);
     }
     setNote(null);
