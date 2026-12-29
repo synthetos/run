@@ -3,7 +3,7 @@
  * controls it carried (the picker, the file name, Close job, Save to project) live in step 3, "Open & place job".
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { WorkspaceModel } from '../src/workspace/model.ts';
+import { createWorkspaceModel, type WorkspaceModel } from '../src/workspace/model.ts';
 import { h, options } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
@@ -82,7 +82,7 @@ it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'no reply'])
       overlays: ['FAULT', 'UNKNOWN', 'LOST'].includes(state) ? [state] : [],
       job: { phase: state === 'loading' ? 'loading' : 'ready', startedAt: null, endedAt: null },
     };
-    const model = { live: { value: { message: { snapshot } } }, actions: { value: { job } } } as unknown as WorkspaceModel;
+    const model = { jobStarting: { value: false }, live: { value: { message: { snapshot } } }, actions: { value: { job } } } as unknown as WorkspaceModel;
     const previous = options.vnode;
     const buttons: Array<{ disabled: boolean; onClick: () => void }> = [];
     options.vnode = node => {
@@ -103,3 +103,15 @@ it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'no reply'])
       else delete options.vnode;
     }
   });
+
+it('locks Close while Start is awaiting its first worker snapshot', () => {
+  const model = createWorkspaceModel();
+  const view = parts('part.nc');
+  const props = { model, step: 'place' as const, parts: { ...view, actions: { ...view.actions, onCancel: vi.fn() } } };
+  const close = () => renderToString(h(JobFileBlock, props)).match(/<button[^>]*data-action="job-close"[^>]*>/)?.[0];
+  expect(close()).not.toContain('disabled');
+  model.jobStarting.value = true;
+  expect(close()).toContain('disabled');
+  model.jobStarting.value = false;
+  expect(close()).not.toContain('disabled');
+});
