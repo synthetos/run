@@ -34,13 +34,13 @@ const inspector = (page: Page) => page.locator('.run-inspector');
 
 for (const level of ['simple', 'advanced'] as const) {
   test(`${level}: a build that is not approved gets one card with the way out, and no controls that cannot work`, async ({ page }) => {
-    const worker = await connect(page, { board: { build: { fb: 450.9, fv: 0.97, hv: 8, layout: 10002 } }, level });
+    const worker = await connect(page, { board: { build: { fb: 449.01, fv: 0.97, hv: 8, layout: 10002 } }, level });
     expect((await session(worker)).overlays).toContain('READ_ONLY');
     const card = page.locator('[data-region="position"] [data-region="control-block"]');
     await expect(card).toHaveAttribute('data-block', 'not-approved');
     // Owner 150: the state in two words and one short line; the long reason sits behind the card's "?".
     await expect(card).toContainText('Update required');
-    await expect(card).toContainText('450.90 is read only in Run. Install 450.06.');
+    await expect(card).toContainText('449.01 is read only in Run. Install 450.06.');
     for (const sel of ['[data-jog="panel"]', '[data-machine-control="zero"]', '[data-machine-control="jog"]', '.sec-home', '[data-region="home-quick"]', '#insp-tab-jog']) {
       await expect(inspector(page).locator(sel), sel).toHaveCount(0);
     }
