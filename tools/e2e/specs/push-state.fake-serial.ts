@@ -21,7 +21,7 @@ const HOMING_EEPROM = { __layout: 10002, xsx: 1, xsv: 1500, xtm: 20, zsx: 1, zsv
 interface Session {
   readonly base: string;
   readonly overlays: readonly string[];
-  readonly live: { readonly coor?: number; readonly home?: number; readonly srList?: readonly string[] };
+  readonly live: { readonly xyzAt?: number; readonly coor?: number; readonly home?: number; readonly srList?: readonly string[] };
   readonly reports: { readonly phase: string; readonly heartbeatMs: number | null };
   readonly motion: unknown;
 }
@@ -145,6 +145,8 @@ test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear
   await expect.poll(async () => (await writes(worker)).includes('G10 L20 P2 X0\n')).toBe(true);
   await expect.poll(async () => (await writes(worker)).includes('{"g55":null}\n')).toBe(true);
   await expect.poll(async () => (await session(worker)).motion).toBeNull();
+  // G10 invalidates the position. The direct worker request must wait for the same read as the pad.
+  await expect.poll(async () => (await session(worker)).live.xyzAt).toBeDefined();
   // Move Y off zero so the temporary offset is not 0.
   expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { y: 1 }, distanceMm: 2, feed: 1000 } })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
