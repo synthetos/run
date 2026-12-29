@@ -8,6 +8,7 @@ import {
   type ProbeResult
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
+import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
 import { restingStat, restingUsesHold } from '../resting.ts';
 import type { LiveState } from '../types.ts';
@@ -70,7 +71,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null }, queue: [] });
     return;
   }
-  const interruptedHome = t.s.interruptedHomes?.get(identity.id ?? '');
+  const interruptedHome = t.s.interruptedHomes?.get(homeRecordKey(identity));
   if (interruptedHome) {
     t.set({ live: { ...t.s.live, interruptedHome } });
     t.addOverlay('UNKNOWN');

@@ -174,10 +174,9 @@ function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { even
 function failedSearch(t: Tx, text: string, at: number): void {
   const { position: _old, ...notices } = t.s.notices;
   const failure = { kind: 'failed', text, at } as const;
-  const queue = t.s.queue.filter(q => q.purpose !== 'motion' && q.purpose !== 'poll');
-  for (const token of ['hom', 'home', 'stat', 'hold', 'vel', 'qr']) {
-    if (isReadAllowed('tinyg-en', token)) queue.push({ token, purpose: 'seed' });
-  }
+  const queue = t.s.queue.filter(q => !['motion', 'poll'].includes(q.purpose));
+  const reads = ['hom', 'home', 'stat', 'hold', 'vel', 'qr'].filter(token => isReadAllowed('tinyg-en', token));
+  for (const token of reads) queue.push({ token, purpose: 'seed' });
   t.cancel('motion');
   t.addOverlay('UNKNOWN');
   t.set({ motion: null, base: 'CONNECTED_UNKNOWN', queue,
