@@ -13,7 +13,7 @@ import { activeJob } from '../jobModel.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
-import { toolStore } from '../library.ts';
+import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
 import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
 import { liveWorkZero } from '../liveZero.ts';
@@ -126,7 +126,7 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const block = currentBlock(model);
   const wait = waitText(session, block);
   // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
-  const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], toolStore.value.value), [result, toolStore.value.value]);
+  const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], runTools.value), [result, runTools.value]);
   const firstMismatch = mismatches[0];
   return { board, established, sp, zero, mine, report, hv, canHome, homeable, block, wait, mismatches, firstMismatch };
 }
@@ -185,8 +185,9 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const session = useSession(parts, model);
   const facts = useFacts(session, model);
   const ready = checklist(session, facts);
+  const tools = runTools.value;
   const fingerprint = startFingerprint({ file: session.key, job: activeJob.value, board: facts.board,
-    tools: toolStore.value.value, report: facts.report, zero: facts.zero, tick: ready.tick });
+    tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
   const { ticked, send, ui, modal } = session;
   const { report, zero } = facts;
@@ -194,7 +195,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const live = send !== undefined && ui.connected && ui.enabled;
   const canStart = !session.starting && live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
-  return { ...session, ...facts, model, travelText, ready, startsSpindle, zeroDone, canStart };
+  return { ...session, ...facts, tools, model, travelText, ready, startsSpindle, zeroDone, canStart };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

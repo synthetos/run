@@ -1,0 +1,31 @@
+import { computed, signal } from '@preact/signals';
+import { retired } from '../../memberScope.ts';
+import { ACTIVE_JOB_PHASES } from '../jobUi.ts';
+import { toolStore, type ToolEntry } from '../libraryStores.ts';
+import type { WorkspaceModel } from '../model.ts';
+
+interface Review {
+  readonly model: WorkspaceModel;
+  readonly epoch: number;
+  readonly id: number;
+  readonly tools: readonly ToolEntry[];
+}
+
+// One document, one machine worker. Library edits replace immutable versions.
+// Keep the table reviewed at Start across navigation, including manual tool stops.
+const review = signal<Review | null>(null);
+
+export function captureRun(model: WorkspaceModel, tools: readonly ToolEntry[]): void {
+  const s = model.live.peek().message?.snapshot;
+  if (s?.job) review.value = { model, epoch: s.epoch, id: s.job.id, tools };
+}
+
+const running = computed(() => {
+  const r = review.value;
+  if (!r || retired.value) return null;
+  const s = r.model.live.value.message?.snapshot;
+  if (!s?.job || s.epoch !== r.epoch || s.job.id !== r.id || !ACTIVE_JOB_PHASES.has(s.job.phase)) return null;
+  return r;
+});
+
+export const runTools = computed(() => running.value?.tools ?? toolStore.value.value);

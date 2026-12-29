@@ -7,7 +7,8 @@ import { h, type ComponentChild } from 'preact';
 import { DIALECTS } from '@synthetos/protocol';
 import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
 import { ageText } from '../reportAge.ts';
-import { material, toolStore } from '../library.ts';
+import { material } from '../library.ts';
+import { runTools } from '../run/reviewedRun.ts';
 import { activeJob } from '../jobModel.ts';
 import { plannerRows } from './plannerModel.ts';
 import { cuttingRows, type CuttingRows } from './cuttingModel.ts';
@@ -36,7 +37,7 @@ function liveCutting(m: Message, fileTool: number | null): CuttingRows {
     toolNumber: reading(live.tool),
     toolLive: live.srList?.includes('tool') === true,
     fileTool: job !== null && job.startedAt !== null && job.endedAt === null ? fileTool : null,
-    tools: toolStore.value.value,
+    tools: runTools.value,
     materialId: materialId === '' ? null : materialId,
     material: materialId === null || materialId === '' ? null : material(materialId),
     vel: reading(live.vel),

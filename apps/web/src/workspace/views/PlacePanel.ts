@@ -14,7 +14,7 @@ import { effectiveZero, fixtureTop, withDatum, withMachineZero, type Job } from 
 import { currentFile } from '../fileBridge.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { liveWorkZero } from '../liveZero.ts';
-import { toolStore } from '../library.ts';
+import { runTools } from '../run/reviewedRun.ts';
 import { spindleToolChoice } from '../advisorState.ts';
 import { cutBounds, placeMargins } from '../placeMargins.ts';
 import { fitSuggestion } from '../placeFit.ts';
@@ -63,7 +63,7 @@ function placementFacts(job: Job) {
   const zero = effectiveZero(job, live);
   const preview = file?.preview ?? null;
   const cut = preview?.segments == null ? null : cutBounds(preview.segments, job.setup.stock.shape === 'round');
-  const radius = preview === null ? null : cutToolRadius(preview, toolStore.value.value, spindleToolChoice.value);
+  const radius = preview === null ? null : cutToolRadius(preview, runTools.value, spindleToolChoice.value);
   const margins = cut === null ? null : placeMargins(job, cut, radius, zero);
   const guess = fileZeroOf(file);
   // At the machine's work zero there is no point on the stock to pick, so no "Use …": the margins say where the cut goes.

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Rgba, ToolColors } from '@synthetos/gcode-view';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
-import { toolStore } from '../workspace/library.ts';
+import { runTools } from '../workspace/run/reviewedRun.ts';
 import { parseColor, tokenReader } from './colors.ts';
 import { toolLegend, type LegendEntry } from './toolSlots.ts';
 import { toolPalette } from './toolPalette.ts';
@@ -34,7 +34,7 @@ function useThemeTick(): number {
 }
 
 export function useToolColors(result: PreviewResult | null, spindleTool: number | null): ToolColorView {
-  const table = toolStore.value.value;
+  const table = runTools.value;
   const theme = useThemeTick();
   const [focus, setFocus] = useState<number | null>(null);
   const segments = result?.segments ?? null;
