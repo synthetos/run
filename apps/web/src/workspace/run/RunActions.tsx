@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import { screenLock, canStartAwake, WAKE_REFUSAL } from '../wakeLock.ts';
+import { screenLock, canStartAwake, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
 import { captureRun } from './reviewedRun.ts';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { blockAction } from '../ControlBlockCard.tsx';
@@ -108,10 +108,14 @@ function start(panel: PanelState): void {
   // in a card: a plain title, the reason in a sentence, and OK.
   void send({ op: 'start', breakpoints, confirm: { unhomed: s?.live.home === 1 || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel } }).then((refusal) => {
     if (refusal !== null) {
-      screenLock.running(false);
+      screenLock.refused();
       setStarting(false);
       setModal({ refused: refusal });
     }
+  }).catch(() => {
+    screenLock.running(false);
+    setStarting(false);
+    setModal({ refused: 'The worker could not complete the request.' });
   });
 }
 

@@ -27,7 +27,7 @@ import { DrawingWorker } from '../gcode-worker/drawingClient.ts';
 import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
-import { screenLock } from './wakeLock.ts';
+import { screenLock } from '../machine-worker/wakeLock.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -107,7 +107,7 @@ function useJobLock(view: typeof INITIAL_LIVE_VIEW): void {
   const phase = snapshot?.job?.phase;
   const interrupted = snapshot?.overlays.some(o => o === 'FAULT' || o === 'LOST') === true;
   useEffect(() => {
-    if (interrupted || !phase || ['done', 'failed', 'stopped'].includes(phase)) screenLock.running(false);
+    screenLock.observe(phase, snapshot?.overlays ?? []);
   }, [phase, interrupted, snapshot?.job?.endedAt]);
   useEffect(() => {
     const visible = () => { if (!document.hidden) void screenLock.visible(); };

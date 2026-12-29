@@ -22,7 +22,7 @@
  * A pure function of its props.
  */
 import { h, type ComponentChild } from 'preact';
-import { screenLock } from './wakeLock.ts';
+import { screenLock } from '../machine-worker/wakeLock.ts';
 import { STOP_TEXT, w10, w2Label, w2Tooltip, w30, w7 } from '@synthetos/safety';
 import { machineLabel, STOP_UNAVAILABLE, type StopBarView } from '../shell/SafetyBar.tsx';
 import { ContextHelp } from '../shell/ContextHelp.tsx';

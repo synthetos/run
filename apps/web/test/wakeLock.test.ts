@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { ScreenLock, expertOverride } from '../src/workspace/wakeLock.ts';
+import { ScreenLock, expertOverride } from '../src/machine-worker/wakeLock.ts';
 
 function sentinel() {
   return Object.assign(new EventTarget(), { released: false, release: vi.fn(async () => {}) });
@@ -51,4 +51,27 @@ it('denial and absence leave the start gate closed, retry can succeed', async ()
   expect(expertOverride(false, 'NO WAKE LOCK')).toBe(false);
   expect(expertOverride(true, 'no wake lock')).toBe(false);
   expect(expertOverride(true, 'NO WAKE LOCK')).toBe(true);
+});
+
+it('keeps the review lock when Start is refused for another reason', async () => {
+  const active = sentinel();
+  const lock = new ScreenLock(async () => active);
+  await lock.arm();
+  lock.running(true);
+  lock.refused();
+  expect(lock.held()).toBe(true);
+  lock.disarm();
+  expect(active.release).toHaveBeenCalledOnce();
+});
+
+it.each(['FAULT', 'LOST'])('%s ends a running lock and a ready review can acquire again', async overlay => {
+  const active = sentinel();
+  const lock = new ScreenLock(vi.fn().mockResolvedValueOnce(active).mockResolvedValueOnce(sentinel()));
+  await lock.arm();
+  lock.running(true);
+  lock.observe('running', [overlay]);
+  expect(active.release).toHaveBeenCalledOnce();
+  expect(lock.status.value).toBeNull();
+  await lock.arm();
+  expect(lock.held()).toBe(true);
 });

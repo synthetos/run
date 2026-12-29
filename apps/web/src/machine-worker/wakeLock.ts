@@ -15,6 +15,7 @@ export class ScreenLock {
   #lock: Sentinel | null = null;
   #generation = 0;
   #running = false;
+  #review = false;
   #pending = false;
 
   constructor(request: () => Promise<Sentinel>) { this.#request = request; }
@@ -22,6 +23,7 @@ export class ScreenLock {
   held(): boolean { return this.#lock?.released === false; }
 
   async arm(): Promise<void> {
+    this.#review = true;
     if (this.held() || this.#pending) return;
     this.status.value = 'OFF';
     const generation = this.#generation;
@@ -56,7 +58,19 @@ export class ScreenLock {
     if (!active) this.disarm();
   }
 
+  refused(): void {
+    this.#running = false;
+    if (!this.#review) this.disarm();
+  }
+
+  observe(phase: string | undefined, overlays: readonly string[]): void {
+    if (!phase || ['done', 'failed', 'stopped'].includes(phase) || overlays.some(o => o === 'FAULT' || o === 'LOST')) {
+      this.running(false);
+    }
+  }
+
   disarm(): void {
+    this.#review = false;
     if (this.#running) return;
     this.#generation++;
     this.#pending = false;
