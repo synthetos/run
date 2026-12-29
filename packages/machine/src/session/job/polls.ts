@@ -1,5 +1,5 @@
 import { mapStat } from '@synthetos/protocol';
-import { ACTIVE_PHASES, jobEvent, lastFileLine, patchJob } from '../jobState.ts';
+import { ACTIVE_PHASES, jobEvent, patchJob, stopLocation } from '../jobState.ts';
 import { MOTION_LIMITS, atRestPolled, beginHold, completedPoll, heldPolled, requestPoll } from '../motion.ts';
 import type { JobState, PolledValues, SessionState } from '../types.ts';
 import { type JobDeps, type JobLayerTx } from './contract.ts';
@@ -124,7 +124,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
   t.set({ base: 'HELD', notices: { ...t.s.notices, motion: { kind: 'paused', text: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused', at } } });
   if (j.phase === 'pausing') {
     patchJob(t, { phase: 'paused', message: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused' });
-    jobEvent(t, at, 'info', 'Paused.', lastFileLine(j, s.live.line));
+    jobEvent(t, at, 'info', 'Paused.', stopLocation(j)?.line);
   }
   return;
 }

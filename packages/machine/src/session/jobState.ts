@@ -60,7 +60,7 @@ export function forgetJobLines(t: JobTx): void {
   t.set({ expected: t.s.expected.map((e) => (e.purpose === 'job' ? { ...e, late: true } : e)) });
 }
 
-function stopLocation(job: JobState) {
+export function stopLocation(job: JobState) {
   const n = job.reportedLine;
   return n == null ? null : { n, line: (job.lines[n - 1] as SentLine).sourceLine };
 }
