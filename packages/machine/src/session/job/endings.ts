@@ -1,11 +1,9 @@
-import {
-  w40
-} from '@synthetos/safety';
-import { ACTIVE_PHASES, failJob, jobActive, lastFileLine, patchJob } from '../jobState.ts';
+import { w40 } from '@synthetos/safety';
+import { ACTIVE_PHASES, failJob, jobActive, patchJob } from '../jobState.ts';
 import { beginHold, idleBase } from '../motion.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { job, jobsCapable } from './shared.ts';
+import { jobsCapable } from './shared.ts';
 
 /** Stop job / Spindle off during a job: the motion layer's flush sequence; this marks the job as stopping. */
 export function onJobStop(t: JobLayerTx, at: number): boolean {
@@ -31,15 +29,14 @@ export function onJobStop(t: JobLayerTx, at: number): boolean {
 /** The board reset during the job (H72): everything queued is gone. */
 export function onJobReset(t: JobLayerTx, at: number): void {
   if (!jobActive(t.s)) return;
-  const j = job(t.s);
-  failJob(t, at, w40({ line: lastFileLine(j, t.s.live.line) }));
+  failJob(t, at, w40());
   t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
 }
 
 /** The link dropped during the job (H71). */
 export function onJobLinkLost(t: JobLayerTx, at: number): void {
   if (!jobActive(t.s)) return;
-  failJob(t, at, `The connection was lost at line ${lastFileLine(job(t.s), t.s.live.line)}. The machine may keep running what it had queued.`);
+  failJob(t, at, 'The connection was lost. The machine may keep running what it had queued.');
 }
 
 /**
@@ -48,9 +45,7 @@ export function onJobLinkLost(t: JobLayerTx, at: number): void {
  */
 export function onJobFault(t: JobLayerTx, ...[kind, detail, at, linkUsable]: [kind: 'integrity' | 'liveness', detail: string, at: number, linkUsable: boolean]): void {
   if (!jobActive(t.s)) return;
-  const j = job(t.s);
-  const line = lastFileLine(j, t.s.live.line);
-  failJob(t, at, `The job ended at line ${line}: ${detail}.`);
+  failJob(t, at, `The job ended. ${detail}.`);
   if (!linkUsable) return;
   if (kind === 'liveness') {
     patchJob(t, { faultStopAt: at + JOB_LIMITS.faultGraceMs });

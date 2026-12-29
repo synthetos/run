@@ -216,6 +216,17 @@ describe('the console read: one allowlisted GET, the answer from the next snapsh
     expect(await p).toEqual({ ok: false, message: 'The connection changed before the board answered.' });
   });
 
+  it('shows one complete raw reply across receives, preserving its formatting and footer', () => {
+    const reply = '{"r":{"xvm":800.00},"f":[3,0,10]}';
+    const rows = (...chunks: string[]) => chunks.map(chunk => JSON.stringify({ dir: 'rx', hex: hex(chunk) })).join('\n');
+    for (let split = 1; split < reply.length; split++) {
+      expect(rawAnswer(rows('{"r":{"xvm":2}}\n' + reply.slice(0, split), reply.slice(split) + '\r\n{"sr":{"xvm":3}}\n'), 'xvm')).toBe(reply);
+    }
+    expect(rawAnswer(rows('{"r":{"xvm":'), 'xvm')).toBeNull();
+    expect(rawAnswer(rows('{"r":{"xvm":2}}\n', '{"r":{"xvm":'), 'xvm')).toBeNull();
+    expect(rawAnswer(rows('{"r":{"sr":', '{"stat":1}}}\n'), 'sr')).toBe('{"r":{"sr":{"stat":1}}}');
+  });
+
   it('rawAnswer finds the last rx line naming the token', () => {
     const jsonl = [JSON.stringify({ t: 1, dir: 'tx', hex: hex('{"xvm":null}\n') }), JSON.stringify({ t: 2, dir: 'rx', hex: hex('{"r":{"xvm":1}}\n') })].join('\n');
     expect(rawAnswer(jsonl, 'xvm')).toBe('{"r":{"xvm":1}}');

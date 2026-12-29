@@ -10,6 +10,16 @@ import type { ReportEvent } from './collect.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
 
+export const NO_IDENTIFICATION = 'The board did not answer the identification questions.';
+
+// The overlay outlives a motion report. Only a silent first probe can be distinguished
+// here: the session records lastRxAt on every inbound line, including unsolicited reports.
+export function unconfirmedMotion(s: Pick<SessionSnapshot, 'base' | 'live' | 'overlays'> & Partial<Pick<SessionSnapshot, 'probe'>>): string | null {
+  return s.overlays.includes('ORPHANED_MOTION') && s.base === 'IDENTIFYING' &&
+    s.probe?.answered === 0 && s.probe.banner === 'none' && s.live.lastRxAt === undefined
+    ? NO_IDENTIFICATION : null;
+}
+
 export interface EventNotice {
   readonly kind: 'fault' | 'unexpected-response' | 'orphaned-motion' | 'alarm' | 'settings-defaulted';
   readonly title: string;
@@ -30,11 +40,18 @@ const CAUSE_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** The notice to show for this snapshot, or null. FAULT first, then ORPHANED_MOTION, then an alarm. */
-export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices'>>) | null): EventNotice | null {
+export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices' | 'probe'>>) | null): EventNotice | null {
   if (s === null || s.base === 'NOT_CONNECTED') return null;
   const context = { state: s.base, overlays: [...s.overlays], line: typeof s.live.line === 'number' ? s.live.line : null, stat: typeof s.live.stat === 'number' ? s.live.stat : null };
   if (s.overlays.includes('FAULT')) return faultNotice(s, context);
   if (s.overlays.includes('ORPHANED_MOTION')) {
+    const reason = unconfirmedMotion(s);
+    if (reason !== null) return {
+      kind: 'orphaned-motion',
+      title: reason,
+      detail: 'Look at the machine: if it moves, use your E-stop.',
+      event: { code: 'ORPHANED_MOTION', message: reason, ...context },
+    };
     return {
       kind: 'orphaned-motion',
       title: 'Motion this page did not send.',

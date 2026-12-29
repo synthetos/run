@@ -1,4 +1,5 @@
 import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
+import { DialogWrap } from './dialogs/DialogWrap.tsx';
 /**
  * The workspace shell (Stage 1; WORKSPACE_TENETS 1, WORKSPACE_SPEC): one
  * page that never reloads or scrolls.
@@ -134,8 +135,8 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   // Owner, 2026-11-04 (OD-16): messages that ask for action are one modal below the strip, not full-width bars.
   // The strip and Pause and Stop job stay uncovered; the modal hides itself when it has nothing to say.
   const modal = () => h(
-    'div',
-    { class: 'dialog-wrap confirm-modal banner-modal', role: 'presentation', ref: belowStrip },
+    DialogWrap,
+    { class: 'dialog-wrap confirm-modal banner-modal', role: 'presentation', setup: belowStrip },
     h(
       'div',
       { class: 'dialog banner-stack', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Machine message' },

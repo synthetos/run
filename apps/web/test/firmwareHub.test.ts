@@ -280,6 +280,15 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     expect([...(h.view().compare?.diffs ?? [])].sort((a, b) => a.key.localeCompare(b.key))).toEqual([{ key: '1mi', backup: 4, board: 8 }, { key: 'xvm', backup: 12000, board: 16000 }]);
   });
 
+  it.each([{ xvm: 16000 }, { xvm: 12000 }])('restore replaces pending edits with only backup differences %j', async (tokens) => {
+    const h = await mounted();
+    await h.actions.importSettings(file({ tokens }));
+    await settle();
+    draftStore.set({ xvm: 600, '1mi': 2 });
+    expect(await h.actions.stageSettings(h.view().settings[0]?.id as string)).toBeNull();
+    expect(draftStore.value.value).toEqual(tokens.xvm === 16000 ? {} : tokens);
+  });
+
   it('restore stages through restoreChanges (identity keys skipped); a backup read in inches is refused', async () => {
     const h = await mounted();
     await h.actions.importSettings(file());

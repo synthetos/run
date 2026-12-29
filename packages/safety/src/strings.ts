@@ -431,9 +431,9 @@ export function w39(): string {
 }
 
 /** W40: the controller reset during a job (Phase 3, H72). A FAULT. */
-export function w40(p: { readonly line: number }): string {
+export function w40(): string {
   return (
-    `DANGER — The controller reset during the job at line ${count('line', p.line)}. Everything queued is gone and the machine ` +
+    'DANGER — The controller reset during the job. Everything queued is gone and the machine ' +
     'position is unknown. Outputs may have switched during the reset. Check the machine before doing anything.'
   );
 }

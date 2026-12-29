@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { PROBE_LIMITS, probeStopMm, type ProbeBlock, type ProbeOutcome } from '@synthetos/machine';
 import { probeSnap } from './probeFixture.ts';
 import { INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
-import { probeSnapshotOf, probeView } from '../src/workspace/probe/probeView.ts';
+import { probeControlReason, probeSnapshotOf, probeView } from '../src/workspace/probe/probeView.ts';
 import { checkForm, initialForm, parseNumber, probeSeconds } from '../src/workspace/probe/probeForm.ts';
 import { lastThickness, rememberThickness } from '../src/workspace/probe/probeMemory.ts';
 import { BLOCK_COPY, outcomeCopy, outcomeStatus } from '../src/workspace/probe/probeCopy.ts';
@@ -19,6 +19,16 @@ function view(snapshot: Record<string, unknown> | null, motion = true): LiveView
   if (snapshot === null) return INITIAL_LIVE_VIEW;
   return { ...INITIAL_LIVE_VIEW, message: { snapshot: { base: 'IDLE_UNHOMED', identity: { id: 'SIM-1' }, probe: null, ...snapshot }, motion } as unknown as LiveView['message'] };
 }
+
+it('keeps the general controls locked until the probe is finished and the plate is off', () => {
+  for (const control of ['jog', 'spindle'] as const) {
+    for (const step of ['touch', 'ready', 'starting', 'probing', 'zeroing'] as const) {
+      expect(probeControlReason({ step, plateOut: false }, control)).toBeTruthy();
+    }
+    expect(probeControlReason({ step: 'result', plateOut: true }, control)).toContain('plate');
+    expect(probeControlReason({ step: 'result', plateOut: false }, control)).toBeNull();
+  }
+});
 
 describe('probeView: the probe view off the snapshot', () => {
   it('not connected without a snapshot or with the port closed', () => {

@@ -31,7 +31,7 @@ export function plannerList(p: PlannerRows, age: string): ComponentChild {
           ),
     ),
     row('queued', 'Queued motion', p.queued === null ? 'None' : `about ${duration(p.queued.seconds)}${p.queued.mm === null ? '' : ` / ${n0(p.queued.mm)} mm`}`),
-    p.lines === null ? null : row('lines', 'Lines', `sent ${n0(p.lines.sent)} · answered ${n0(p.lines.acked)} · running N${p.lines.executing === null ? '–' : n0(p.lines.executing)}`),
+    p.lines === null ? null : row('lines', 'Lines', `sent ${n0(p.lines.sent)} · answered ${n0(p.lines.acked)} · ${p.lines.state} N${p.lines.executing === null ? '–' : n0(p.lines.executing)}`),
     row('age', 'Status reports', age),
   );
 }

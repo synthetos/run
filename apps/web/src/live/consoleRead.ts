@@ -35,28 +35,33 @@ export interface ConsoleReadDeps {
   readonly clearTimeout: (handle: unknown) => void;
 }
 
-function hexText(hex: string): string {
-  let s = '';
-  for (let i = 0; i + 1 < hex.length; i += 2) {
-    const c = Number.parseInt(hex.slice(i, i + 2), 16);
-    if (c >= 32 && c !== 127) s += String.fromCharCode(c);
+/** Receive records are arbitrary byte chunks. Decode after joining, keeping line boundaries. */
+function receivedLines(jsonl: string): string[] {
+  const bytes: number[] = [];
+  for (const row of jsonl.trim().split('\n').slice(-400)) {
+    try {
+      const e = JSON.parse(row) as { dir?: unknown; hex?: unknown };
+      if (e.dir !== 'rx') continue;
+      if (typeof e.hex !== 'string' || !/^(?:[0-9a-f]{2})*$/i.test(e.hex)) return [];
+      for (let i = 0; i < e.hex.length; i += 2) bytes.push(Number.parseInt(e.hex.slice(i, i + 2), 16));
+    } catch {
+      // Never join bytes across a gap in the transcript.
+      bytes.length = 0;
+    }
   }
-  return s;
+  return new TextDecoder().decode(Uint8Array.from(bytes)).split(/[\r\n]+/);
 }
 
-/** The last line the board sent that answers `token` (`{"r":{"xvm":…}…}`), from the transcript, or null. */
+/** Preserve the board's formatting. Only complete replies can replace the parsed fallback. */
 export function rawAnswer(jsonl: string | null, token: string): string | null {
   if (jsonl === null) return null;
-  const rows = jsonl.trim().split('\n');
-  const needle = `"${token}"`;
-  for (let i = rows.length - 1; i >= 0 && i >= rows.length - 400; i--) {
+  for (const line of receivedLines(jsonl).reverse()) {
+    if (!line.trim()) continue;
     try {
-      const e = JSON.parse(rows[i] as string) as { dir?: unknown; hex?: unknown };
-      if (e.dir !== 'rx' || typeof e.hex !== 'string') continue;
-      const text = hexText(e.hex).trim();
-      if (text.includes(needle)) return text;
+      const reply = (JSON.parse(line) as { r?: unknown })?.r;
+      if (reply && typeof reply === 'object' && Object.hasOwn(reply, token)) return line;
     } catch {
-      // A damaged row is skipped.
+      if (line.includes(JSON.stringify(token))) return null;
     }
   }
   return null;

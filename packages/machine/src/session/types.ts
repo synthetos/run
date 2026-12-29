@@ -1,4 +1,5 @@
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
+import type { JobLocationState } from './jobLocationState.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -566,7 +567,7 @@ export interface JobReportSummary {
 
 export type LoadFinished = LoadResult<Pick<JobState, 'lines' | 'secondsFrom' | 'startModes'> & { report: NonNullable<JobState['report']> }>;
 
-export interface JobState extends LoadSource {
+export interface JobState extends LoadSource, JobLocationState {
   readonly phase: JobPhase;
   /** The sanitised lines, frozen (SAFETY §4.7 single source of truth). Empty until sanitised. */
   readonly lines: readonly SentLine[];
@@ -629,11 +630,6 @@ export interface JobState extends LoadSource {
   readonly feedLimit: FeedLimitState | null;
   /** A liveness FAULT stops the job with the spindle off at this time unless it is stopped first (W33). */
   readonly faultStopAt: number | null;
-  /**
-   * Where the job ended early (Stop job, Spindle off, a fault): the last line the board took, as it was when the
-   * job ended, so the card's progress holds there (first-time walk 2026-11-08, S7). Absent until then.
-   */
-  readonly stoppedAt?: { readonly n: number; readonly line: number };
   /** Set when a stop sequence for this job is under way (Stop job, a fault). */
   readonly stopping: boolean;
   /** The offsets were queued to be read again after the job ended (jobOffsets.ts). */

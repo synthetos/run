@@ -13,6 +13,7 @@ export interface Job {
   readonly total: number;
   readonly sent: number;
   readonly acked: number;
+  readonly executing: { readonly n: number; readonly line: number } | null;
   readonly message: string | null;
   readonly refused: { readonly line: number } | null;
 }

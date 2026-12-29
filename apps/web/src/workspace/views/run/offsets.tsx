@@ -1,17 +1,14 @@
 import { useLayoutEffect } from 'preact/hooks';
-import { answered, remember } from '../../../live/motionAnswers.ts';
-import { c25, c25HandSet } from '@synthetos/safety';
+import { zeroMove } from './zeroMove.ts';
 import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { settingsOf } from '../../boardFacts.ts';
 import { type LiveView, type WorkspaceModel } from '../../model.ts';
-import { axesText, goToZeroPath, machineAxes, machineZ, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
-import { goToZeroSafeZ } from '../../safeZ.ts';
+import { machineAxes, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
 import { coord, UNKNOWN } from '../../status.ts';
 import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
-import { ConfirmCard } from '../../ui.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 /**
@@ -21,15 +18,10 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
  * board reported them. Every change is read back by the session.
  */
 function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): ComponentChild {
-  const { ui, view, ztm, zNow, send, settings } = offsetsMachine({ model });
-  const [safeZ, setSafeZ] = hk.state<number | null>(null);
-  // OD-23: lift to ztm − 1 only after a homing seen in this connection (safeZ.ts).
-  const { safe, handSet } = offsetsSafeZ({ ui, view, ztm, zNow, safeZ });
-  const [confirm, setConfirm] = hk.state<readonly MotionAxis[] | null>(null);
+  const { ui, view, send, settings } = offsetsMachine({ model });
   const [note, setNote] = hk.state<string | null>(null);
   const { enabled, system, off, work } = offsetsReadouts({ view, ui, send });
   const run = (command: MotionCommand): void => {
-    setConfirm(null);
     setNote(null);
     void send?.(command).then(setNote);
   };
@@ -38,25 +30,18 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
   const tc = atToolChange(snap);
   const button = (label: string, aria: string, onClick: () => void, { control = 'zero', ok = true, blocked = null }: OffsetButtonOptions = {}): ComponentChild =>
     h('button', { type: 'button', class: 'small', 'aria-label': aria, 'data-machine-control': control, ...(blocked === null ? {} : { title: blocked, 'data-blocked': 'tool-change' }), ...(enabled && ok && blocked === null ? { onClick } : { disabled: true }) }, label);
-  const choose = (command: MotionCommand): void => {
-    if (command.op === 'goToZero' && (handSet || !answered('C25'))) setConfirm(command.axes);
-    else run(command);
-  };
-  // Jog uses the current offsets handler. Never replay a stored request on a later mount.
+  const { safe, setSafeZ, go: requestGo, card } = zeroMove(model, hk, ui.homed, run);
+  const confirmCard = enabled ? card : null;
+  const choose = (command: MotionCommand): void => command.op === 'goToZero' ? requestGo(command.axes) : run(command);
   hk.effect(() => {
     if (!go || !enabled || tc) return;
-    go.current = axes => choose({ op: 'goToZero', axes, safeZ: safe });
+    go.current = requestGo;
     return () => { go.current = null; };
-  }, [go, enabled, tc, safe, handSet, send]);
-  const confirmCard = confirm === null || !enabled ? null : h(ConfirmCard, {
-    text: `${c25({ axes: axesText(confirm), path: goToZeroPath(confirm, safe, zNow) })}${handSet ? ` ${c25HandSet()}` : ''}`,
-    confirm: 'Go to zero', safety: 'C25', onCancel: () => setConfirm(null),
-    onConfirm: () => { remember('C25'); run({ op: 'goToZero', axes: confirm, safeZ: safe }); },
-  });
+  }, [go, enabled, tc, requestGo]);
   const offsetLine = (o: Readonly<Partial<Record<MotionAxis, number>>> | null): string =>
     o === null ? UNKNOWN : machineAxes(settings).map((a) => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
   // Simple: only the Go-to-zero confirmation the jog pad asked for (C25), in place; nothing else of the Offsets tab.
-  if (goOnly) return confirm === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
+  if (goOnly) return confirmCard === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
   return h(
     'section',
     { class: 'insp sec-zero', 'aria-labelledby': 'zero-title' },
@@ -96,24 +81,13 @@ function offsetsReadouts({ view, ui, send }: { readonly view: LiveView | null; r
   return { enabled, system, off, work };
 }
 
-function offsetsSafeZ({ ui, view, ztm, zNow, safeZ }: { readonly ui: MotionUi; readonly view: LiveView | null; readonly ztm: number | null; readonly zNow: number | null; readonly safeZ: number | null }) {
-  const planned = goToZeroSafeZ({ homed: ui.homed, zHomedHere: (view?.message?.snapshot.notices.homedAxes ?? []).includes('z'), ztm, zNow });
-  const safe = safeZ ?? planned.safe;
-  // A chosen lift height does not establish the machine's position.
-  const handSet = planned.handSet;
-  return { safe, handSet };
-}
-
 function offsetsMachine({ model }: { readonly model: WorkspaceModel | null | undefined }) {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
   const settings = settingsOf(view);
-  const zNow = machineZ(view);
-  const ztm = typeof settings['ztm'] === 'number' ? (settings['ztm'] as number) : null;
-  return { ui, view, ztm, zNow, send, settings };
+  return { ui, view, send, settings };
 }
-
 
 function safeZInput({ safe, enabled, setSafeZ }: { readonly safe: number; readonly enabled: boolean; readonly setSafeZ: (v: number | null) => void }): ComponentChild {
   return h('input', {

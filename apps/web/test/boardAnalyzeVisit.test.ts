@@ -5,6 +5,20 @@ import { expect, it } from 'vitest';
 import { OverviewTab } from '../src/workspace/views/board/overview.tsx';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 
+import { accountIdentity } from '../src/live/account.ts';
+
+it('does not point members without permission at an absent Connect button', () => {
+  const prior = accountIdentity.value;
+  try {
+    accountIdentity.value = { subject: 'usr_member', display: '@member', canConnect: false };
+    const page = renderToString(h(OverviewTab, { view: null }));
+    expect(page).toContain('Connecting is open to testers for now.');
+    expect(page).not.toContain('Use Connect');
+  } finally {
+    accountIdentity.value = prior;
+  }
+});
+
 it('offers a path past the drawing before its first terminal and names the visible Connect control', () => {
   const page = renderToString(h(OverviewTab, { view: null }));
   expect(page).toContain('Skip to board details');

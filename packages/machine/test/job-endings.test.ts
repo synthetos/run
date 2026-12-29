@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { JOB_LIMITS, type JobState } from '../src/index.ts';
+import { JOB_LIMITS } from '../src/index.ts';
 import {
   onJobFault,
   onJobLinkLost,
   onJobReset
 } from '../src/session/job.ts';
-import { failJob, jobStopped, lastFileLine } from '../src/session/jobState.ts';
+import { failJob, jobStopped } from '../src/session/jobState.ts';
 import { jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
 import { model, ready, tx, withJob } from './jobLayerHarness.ts';
 
@@ -22,7 +22,7 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     expect(s.fault?.cause).toBe('bannerAfterReady');
     expect(s.overlays).toContain('UNKNOWN');
     expect(s.job?.phase).toBe('failed');
-    expect(s.job?.message).toMatch(/^DANGER — The controller reset during the job at line \d+\. Everything queued is gone/);
+    expect(s.job?.message).toMatch(/^DANGER — The controller reset during the job\. Everything queued is gone/);
     expect(writes(h).slice(at).some((w) => w.startsWith('N'))).toBe(false);
   });
 });
@@ -36,7 +36,8 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     await h.run(100);
     expect(h.session.snapshot.overlays).toContain('LOST');
     expect(h.session.snapshot.job?.phase).toBe('failed');
-    expect(h.session.snapshot.job?.message).toMatch(/^The connection was lost at line/);
+    expect(h.session.snapshot.job?.message).toBe('The connection was lost. The machine may keep running what it had queued.');
+    expect(h.session.state.job?.events.at(-1)?.line).toBe(h.session.snapshot.job?.stoppedAt?.line);
   });
 });
 
@@ -51,7 +52,7 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     // The alarm's `er` latches a FAULT; the controller has already flushed and turned its outputs off, so no
     // flush sequence is sent into the alarm.
     expect(h.session.snapshot.job?.phase).toBe('failed');
-    expect(h.session.snapshot.job?.message).toMatch(/^The job ended at line \d+: the board reported an exception \(status 203\)/);
+    expect(h.session.snapshot.job?.message).toMatch(/^The job ended\. the board reported an exception \(status 203\)/);
     expect(h.session.snapshot.job?.stopping).toBe(false);
   });
 });
@@ -67,6 +68,8 @@ describe('the guards of the job decisions', () => {
     const live = tx(withJob(s, { phase: 'running' }));
     onJobFault(live.t, 'liveness', 'no reports', 0, true);
     expect(live.t.s.job).toMatchObject({ phase: 'failed', faultStopAt: JOB_LIMITS.faultGraceMs });
+    expect(live.t.s.job?.message).toBe('The job ended. no reports.');
+    expect(live.t.s.job?.events.at(-1)?.line).toBeUndefined();
     const noLink = tx(withJob(s, { phase: 'running' }));
     onJobFault(noLink.t, 'integrity', 'gone', 0, false);
     expect(noLink.t.s.job?.stopping).toBe(false);
@@ -74,19 +77,15 @@ describe('the guards of the job decisions', () => {
 });
 
 describe('the guards of the job decisions', () => {
-  it('job state helpers: the last file line, a stop of an idle job, a failed job that was being stopped', async () => {
+  it('job state helpers: a stop of an idle job, a failed job that was being stopped', async () => {
     const s = await ready();
-    const j = s.job as JobState;
-    expect(lastFileLine(j, undefined)).toBe(1);
-    expect(lastFileLine({ ...j, acked: 2 }, 99)).toBe(2);
-    expect(lastFileLine({ ...j, lines: [] }, undefined)).toBe(0);
     const idle = tx(s);
     jobStopped(idle.t, 0);
     failJob(idle.t, 0, 'x');
     expect(idle.t.s.job?.phase).toBe('ready');
     const failed = tx(withJob(s, { phase: 'failed', stopping: true, message: null, endedAt: null }));
     jobStopped(failed.t, 5);
-    expect(failed.t.s.job?.message).toMatch(/^The job ended\. Stopped at line/);
+    expect(failed.t.s.job?.message).toBe('The job ended. Stopped: queue cleared, spindle and coolant off.');
     expect(failed.t.s.job?.endedAt).toBe(5);
   });
 });

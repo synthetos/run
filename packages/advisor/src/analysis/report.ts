@@ -9,7 +9,7 @@
  * a saved reading or the profile. Pure.
  */
 import { DENSE_LINES_PER_SECOND, SLOW_RULES, denseRegions, densityBuckets, runsOf } from './density.ts';
-import { feedSeconds, isFeedMove, isRapid, isRotary } from './moves.ts';
+import { belowThreshold, feedSeconds, isFeedMove, isRapid, isRotary } from './moves.ts';
 import { operations } from './operations.ts';
 import { TAPE_FLAG, TAPE_KIND, type Evidence, type MoveLengths, type MotionInputs, type MotionTime, type ProgramReport, type ProgramTape, type Region, type ReportOptions, type XyzAxis } from './types.ts';
 
@@ -46,7 +46,7 @@ function moveLengths(t: ProgramTape): MoveLengths {
   const sorted = Float64Array.from(lengths).sort();
   const at = (q: number): number | null => (sorted.length === 0 ? null : (sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] as number));
   let under01 = 0;
-  while (under01 < sorted.length && (sorted[under01] as number) < 0.1) under01++;
+  while (under01 < sorted.length && belowThreshold(sorted[under01] as number, 0.1)) under01++;
   return { moves: sorted.length, under01, median: at(0.5), quarter: at(0.25) };
 }
 

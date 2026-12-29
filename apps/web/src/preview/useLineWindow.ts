@@ -3,7 +3,7 @@ import type { Finding } from '@synthetos/gcode';
 import { listWindow, scrollTopFor } from '@synthetos/gcode-view';
 import { worstByLine, type ListData } from './lineRows.tsx';
 import {
-  followReducer, followScrollTop, loadBreakpoints, queuedBreakpoints,
+  followReducer, followScrollTop, lineInView, loadBreakpoints, queuedBreakpoints,
   saveBreakpoints, showJumpToCurrent, toggleBreakpoint,
 } from './gcodeList.ts';
 
@@ -75,7 +75,7 @@ export function useLineWindow({ data, revealLine, fetchFindings, fileKey = null,
   useEffect(() => {
     if (revealLine < 1 || box.current === null || height === 0) return;
     const top = scrollTopFor(revealLine - 1, { count, rowHeight: ROW_HEIGHT, viewportHeight: height });
-    if (Math.abs(box.current.scrollTop - top) > height / 2) scrollTo(top, false);
+    if (!lineInView(revealLine, { count, rowHeight: ROW_HEIGHT, viewportHeight: height, scrollTop: box.current.scrollTop })) scrollTo(top, false);
   }, [revealLine, count, height]);
 
   useEffect(() => {

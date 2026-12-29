@@ -1,6 +1,6 @@
 import { noteAlarmEnded, onAlarmEntered } from '../alarmRestore.ts';
 import { forgetHomed } from '../homedAxes.ts';
-import { failJob, jobActive, lastFileLine } from '../jobState.ts';
+import { failJob, jobActive } from '../jobState.ts';
 import { restingStat } from '../resting.ts';
 import { typedAlarmed } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
@@ -38,7 +38,7 @@ function alarmMotion(t: MotionTx, s: SessionState, at: number): boolean {
   t.cancel('motion');
   if (moving) message(t, 'failed', 'The controller alarmed and stopped the move. Read the alarm, then clear it.', at);
   // Phase 3: an alarm ends the job (on edge-next the controller has already flushed and turned its outputs off).
-  if (jobActive(t.s)) failJob(t, at, `The controller alarmed at line ${lastFileLine(t.s.job as NonNullable<SessionState['job']>, t.s.live.line)} and stopped the job. Read the alarm, then clear it.`);
+  if (jobActive(t.s)) failJob(t, at, 'The controller alarmed and stopped the job. Read the alarm, then clear it.');
   return false;
 }
 

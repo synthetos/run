@@ -4,6 +4,16 @@ import { expect, it } from 'vitest';
 import { c6Boxes } from '@synthetos/safety';
 import { ConfirmSettings } from '../src/firmware/ConfirmSettings.tsx';
 import { ConfirmFlash } from '../src/firmware/FlashViews.tsx';
+
+it('restarts the checklist for a new custom filename or new contents under the same name', () => {
+  const key = (name: string, sha256: string) => {
+    const card = ConfirmFlash({ view: { message: null }, target: { kind: 'custom', name, sha256, text: '' }, onCancel: () => {}, onConfirm: () => {} });
+    return card.key;
+  };
+  expect(key('a.hex', 'one')).not.toEqual(key('b.hex', 'one'));
+  expect(key('a.hex', 'one')).not.toEqual(key('a.hex', 'two'));
+});
+
 it('numbers the final mains checkbox without changing the registered C6 text', () => {
   const boxes = c6Boxes().boxes;
   const rendered = renderToString(h(ConfirmFlash, {

@@ -264,7 +264,7 @@ test('a reset mid-job is a FAULT with W40; nothing more is written', async ({ pa
   await page.waitForTimeout(1500);
   expect((await writes(worker)).slice(at).some((w) => w.startsWith('N'))).toBe(false);
   expect(await phase(worker)).toBe('failed');
-  await expect(page.locator('[data-job="message"]')).toContainText('The controller reset during the job at line');
+  await expect(page.locator('[data-job="message"]')).toContainText('The controller reset during the job.');
 });
 
 test('at connect, a board in line mode (the edge-next factory default) is left as found without a record; a pending record puts it back', async ({ page }) => {

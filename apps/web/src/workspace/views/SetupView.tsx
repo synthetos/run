@@ -12,7 +12,7 @@ import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { h, type ComponentChild } from 'preact';
 import { DrawingWorker, readOutline } from '../../gcode-worker/drawingClient.ts';
 import { useContext, useState } from 'preact/hooks';
-import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, material, SAMPLE_HASH, sampleFixture, saveMachineBed, selectedMachineStore, type MachineBed } from '../library.ts';
+import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, material, materialLabels, SAMPLE_HASH, sampleFixture, saveMachineBed, selectedMachineStore, type MachineBed } from '../library.ts';
 import { SafetyNotes } from './LibraryViews.ts';
 import { Icon } from '../icons.ts';
 import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
@@ -183,7 +183,7 @@ function materialField({ st, setStock }: Setup): ComponentChild {
           },
         },
         !allMaterials.value.some(v => v.material.id === st.materialRef.id && v.material.version === st.materialRef.version && !doNotMachine(v.material)) ? h('option', { value: `missing/${st.materialRef.id}/${st.materialRef.version}` }, `${st.materialRef.id} version ${st.materialRef.version} (unavailable)`) : null,
-        allMaterials.value.filter((v) => !doNotMachine(v.material)).map((v) => h('option', { value: v.material.id, key: v.material.id }, v.material.name)),
+        allMaterials.value.filter((v) => !doNotMachine(v.material)).map((v) => h('option', { value: v.material.id, key: v.material.id }, materialLabels.value.get(v.material.id))),
       ),
     ),
   );

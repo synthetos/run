@@ -25,6 +25,7 @@ vi.mock('preact/hooks', async original => ({
   useMemo: (read: () => unknown) => read(),
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => void) => hooks.effects.push(effect),
+  useLayoutEffect: (effect: () => void) => hooks.effects.push(effect),
 }));
 vi.mock('../src/workspace/notes/usePublishNotes.ts', () => ({
   usePublishNotes: (_source: string, notes: unknown[]) => { hooks.notes = notes; },
@@ -49,8 +50,7 @@ function snapshot(base: string, flag: string) {
     job: flag === 'no-job' ? null : { ...job(), report: flag === 'refused-load' ? null : report, phase, message: 'Board refused.', hash: flag === 'other-file' ? 'other' : job().hash } });
 }
 
-function scenario(base: string, flag: string) {
-  const s = snapshot(base, flag);
+function scenario(base: string, flag: string, s = snapshot(base, flag)) {
   const { model } = liveModel(s);
   const v = view(s, flag !== 'jobs-off');
   model.live.value = { ...v, message: { ...v.message!, motion: flag !== 'motion-off' },
@@ -67,11 +67,11 @@ function scenario(base: string, flag: string) {
   return { model, parts: { state } as unknown as PreviewParts };
 }
 
-function panel(base: string, flag: string, ticked: boolean, modal: unknown = null) {
+function panel(base: string, flag: string, ticked: boolean, { modal = null, s }: { modal?: unknown; s?: ReturnType<typeof snap> } = {}) {
   hooks.lock.current = null;
   hooks.values = [ticked, modal, null, null, 0, flag === 'failed'];
   hooks.events = [];
-  const props = scenario(base, flag);
+  const props = scenario(base, flag, s);
   return () => {
     hooks.index = 0;
     hooks.effects = [];
@@ -150,7 +150,7 @@ it('preserves start refusals and clears an alarm directly', async () => {
   failed();
   for (const effect of hooks.effects) effect();
   expect(text(root(failed()))).toContain('Board refused.');
-  expect(text(root(panel('IDLE_HOMED', 'plain', true, { refused: '' })()))).toContain('Run stopped before the first line.');
+  expect(text(root(panel('IDLE_HOMED', 'plain', true, { modal: { refused: '' } })()))).toContain('Run stopped before the first line.');
   const alarm = panel('ALARM', 'plain', false);
   click(alarm(), 'ready-clear-alarm');
   expect(hooks.events).toEqual([ { op: 'clearAlarm' }]);
@@ -172,7 +172,7 @@ it('pins the questions, safety details and refusal dialogs', () => {
     ['past', 'travel'], ['unchecked', 'travel'], ['spindle', 'start'],
     ['plain', { refused: 'The job did not start. check zero.' }], ['plain', { home: { kind: 'home', axes: ['x'] } }],
   ] as const;
-  const html = dialogs.map(([flag, modal]) => renderToString(h('div', null, panel('IDLE_UNHOMED', flag, true, modal)())));
+  const html = dialogs.map(([flag, modal]) => renderToString(h('div', null, panel('IDLE_UNHOMED', flag, true, { modal })())));
   expect(html.map(value => createHash('sha256').update(value).digest('hex'))).toMatchInlineSnapshot(`
     [
       "6b765959a8d67aa706f8086d336c3fe7fe592eb20f181e8252d71076e8df2b20",
@@ -185,6 +185,17 @@ it('pins the questions, safety details and refusal dialogs', () => {
 });
 
 // One digest per base. Include all rendered controls, refusal text, notes and load effects.
+it('distinguishes a silent first probe from a latched motion warning in the machine summary', () => {
+  const summary = (lastRxAt?: number) => {
+    const s = snap({ ...snapshot('IDENTIFYING', 'ORPHANED_MOTION'), identity: null, classification: null,
+      live: { pos: {}, mpo: {}, lastRxAt }, probe: { answered: 0, of: 10, banner: 'none', restarts: 0 } });
+    const node = panel('IDENTIFYING', 'ORPHANED_MOTION', false, { s })();
+    return text(one(root(node), byAttr('data-ready-summary', 'machine')));
+  };
+  expect(summary()).toBe('The board did not answer the identification questions.');
+  expect(summary(0)).toBe('The machine is moving and this page didn’t start it.');
+});
+
 it('pins the state × flag × tick matrix', async () => {
   const sums: Record<string, string> = {};
   for (const base of BASE_STATES) {

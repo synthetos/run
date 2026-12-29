@@ -48,9 +48,9 @@ export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => voi
             'div',
             { class: 'analyze-page' },
             h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null, missing: profile === null ? missingPlannerSettings(reading) : [] }),
-            h(FixList, { blocks, report: view.report, cam, estimate, advanced }),
+            h(FixList, { blocks, summary: file?.preview?.summary, report: view.report, cam, estimate, advanced }),
             h(OperationsCard, { blocks, rows: advisorRows.value, stock: advisorStock.value, problem: advisorOperations.value.problem, advanced }),
-            advanced ? h(DetailsCard, { view }) : null,
+            advanced ? h(DetailsCard, { view, motion: file?.preview?.motionCoverage }) : null,
           ),
     ),
   );

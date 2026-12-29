@@ -33,6 +33,15 @@ export function probeSnapshotOf(snapshot: unknown): ProbeSnapshot | null {
   return isProbeSnapshot(probeZ) ? probeZ : null;
 }
 
+/** Keep the general controls unavailable until plate removal. The result card has its own Lift Z. */
+export function probeControlReason(probe: Pick<ProbeSnapshot, 'step' | 'plateOut'> | null, control: 'jog' | 'spindle'): string | null {
+  if (probe === null) return null;
+  if (probe.step !== 'closed' && probe.step !== 'result') {
+    return control === 'jog' ? 'Jog is off during the touch test and the probe: a hand may be at the tool.' : 'Probe Z is in progress.';
+  }
+  return probe.plateOut ? 'Take the touch plate and lead off first, then confirm it under Position.' : null;
+}
+
 export function probeView(view: LiveView | null): ProbeView {
   const message = view?.message ?? null;
   const s = message?.snapshot ?? null;

@@ -96,7 +96,17 @@ function Boxes({ boxes, ticked, setTicked }: { readonly boxes: readonly string[]
  * warnings and the boxes are two blocks in reading order; `wide` sets them side by side so the whole confirm fits
  * the Board → Firmware page without scrolling (owner 167). The texts and their order are the same either way.
  */
-export function ConfirmFlash({ view, target, openUpdate = false, wide = false, onCancel, onConfirm }: { readonly view: Pick<LiveView, 'message'>; readonly target: Target; readonly openUpdate?: boolean; readonly wide?: boolean; readonly onCancel: () => void; readonly onConfirm: () => void }): ComponentChild {
+type Confirmation = { readonly view: Pick<LiveView, 'message'>; readonly target: Target; readonly openUpdate?: boolean; readonly wide?: boolean; readonly onCancel: () => void; readonly onConfirm: () => void };
+
+export function ConfirmFlash(props: Confirmation) {
+  const { view, target } = props;
+  const image = target.kind === 'release' ? target.image.release : target;
+  const name = target.kind === 'custom' ? target.name : target.kind === 'backup' ? target.id : target.image.release.file;
+  const key = JSON.stringify([view.message?.snapshot.identity?.id, target.kind, name, image.sha256]);
+  return h(Checklist, { ...props, key });
+}
+
+function Checklist({ view, target, openUpdate = false, wide = false, onCancel, onConfirm }: Confirmation): ComponentChild {
   // Owner decision, SAFETY §4.8: the open updater has no motion controls.
   const boxes = c6Boxes().boxes.map((text, i) => openUpdate && i === 4 ? '5. The tool is clear of the work.' : text);
   const [ticked, setTicked] = useState<boolean[]>(boxes.map(() => false));

@@ -10,6 +10,7 @@ import type { BannerWaitView } from '../../../machine-worker/bannerWait.ts';
 import type { FlashView } from '../../../machine-worker/flashService.ts';
 import type { LiveActions } from '../../model.ts';
 import { belowStrip } from '../../ui.ts';
+import { DialogWrap } from '../../dialogs/DialogWrap.tsx';
 import { w28 } from '@synthetos/safety';
 import { signalText } from '../../../shell/signal.tsx';
 
@@ -68,7 +69,7 @@ export function BannerWaitDialog({ flash, actions, where }: DialogProps): Compon
   if (wait === null || flash === null || flash === undefined) return null;
   const waiting = wait.phase === 'waiting';
   const title = `banner-wait-title-${where}`;
-  return h('div', { class: 'dialog-wrap confirm-modal', role: 'presentation', ref: belowStrip, 'data-banner-host': where },
+  return h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, 'data-banner-host': where },
     h('div', { class: 'dialog banner-wait', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': title, 'data-region': 'banner-wait', 'data-banner-wait': wait.phase },
       h('div', { class: 'dialog-head' }, h('h2', { id: title }, waiting ? 'Press Reset on the board' : 'The board did not start')),
       waiting ? h(Waiting, { seconds: wait.seconds, actions }) : h(Expired, { flashId: flash.id, actions })));

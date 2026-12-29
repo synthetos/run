@@ -36,7 +36,8 @@ test('after Stop job the card holds the stop line and its progress, and the bar 
   const worker = await connect(page);
   await open(page, zigzag(60));
   await start(page);
-  await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(6);
+  // A full answer queue can precede the first report. This case needs a numbered stop.
+  await expect.poll(async () => (await session(worker)).job?.executing?.n ?? 0, { timeout: 20_000 }).toBeGreaterThan(0);
   await page.locator('[data-region="machine-strip"] [data-action="stop-job"]').click();
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
   await expect(page.locator('[data-job="confirm-start-box"]')).not.toBeChecked();

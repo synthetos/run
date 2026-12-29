@@ -1,3 +1,4 @@
+import { connectHint } from '../../../live/account.ts';
 import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
 import { connected, type LiveView } from '../../model.ts';
@@ -11,5 +12,5 @@ export function fact(label: string, value: string, raw: string, attr?: string): 
 }
 
 export function Empty({ view }: { readonly view: LiveView | null }): ComponentChild {
-  return h('p', { class: 'board-empty' }, view !== null && connected(view) ? 'Waiting for board settings.' : NOT_CONNECTED_TEXT);
+  return h('p', { class: 'board-empty' }, view !== null && connected(view) ? 'Waiting for board settings.' : connectHint(NOT_CONNECTED_TEXT));
 }

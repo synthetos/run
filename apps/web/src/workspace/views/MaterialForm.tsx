@@ -1,6 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { DialogWrap } from '../dialogs/DialogWrap.tsx';
+import { DiscardChoice } from '../dialogs/DialogWrap.tsx';
+import { useDialogDismiss } from '../dialogs/useDialogDismiss.ts';
 import { toolMaterialLabel as toolMaterialName } from '../tools/labels.ts';
 import { PurchaseLine, AddLink } from './PurchaseLinks.tsx';
 import { Icon } from '../icons.ts';
@@ -29,7 +30,7 @@ interface TextAreaOptions {
 }
 
 function textArea({ label, value, onChange, max, rows }: TextAreaOptions): ComponentChild {
-  return h('label', { class: 'field', key: label }, h('span', null, label), h('textarea', { class: 'text-area', rows, maxLength: max, value, onChange: (e: Event) => onChange((e.currentTarget as HTMLTextAreaElement).value.slice(0, max)) }));
+  return h('label', { class: 'field', key: label }, h('span', null, label), h('textarea', { class: 'text-area', rows, maxLength: max, value, onInput: (e: Event) => onChange((e.currentTarget as HTMLTextAreaElement).value.slice(0, max)) }));
 }
 
 const numIn = (label: string, value: string, onInput: (s: string) => void, unit = ''): ComponentChild =>
@@ -159,25 +160,17 @@ function stockPane({ f, set, tab }: Pane): ComponentChild {
   );
 }
 
-function cycleMaterialFocus(event: KeyboardEvent): void {
-  if (event.key !== 'Tab' || !(event.currentTarget instanceof HTMLFormElement)) return;
-  const fields = [...event.currentTarget.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')]
-    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
-  const first = fields[0], last = fields.at(-1);
-  if (!first || !last || event.target !== (event.shiftKey ? first : last)) return;
-  event.preventDefault();
-  (event.shiftKey ? last : first).focus();
-}
-
 export function MaterialForm({ initial, onClose, onSave }: { readonly initial: Material | null; readonly onClose: () => void; readonly onSave: (f: MaterialFields) => string | null }): ComponentChild {
-  const [f, setF] = useState<MaterialFormState>(() => materialFormOf(initial));
+  const [original] = useState(() => materialFormOf(initial));
+  const [f, setF] = useState(original);
+  const dismiss = useDialogDismiss(onClose, JSON.stringify(f) !== JSON.stringify(original));
   const [tab, setTab] = useState<FormTab>('basics');
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<MaterialFormState>): void => setF({ ...f, ...patch });
   const pane = { f, set, tab };
   return h(
-    DialogWrap,
-    { class: 'dialog-wrap', role: 'presentation', onDismiss: onClose },
+    'div',
+    { class: 'dialog-wrap', role: 'presentation', ref: dismiss.ref },
     h(
       'form',
       {
@@ -188,7 +181,6 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
         'data-region': 'material-form',
         // Native submission cannot focus an invalid number in a hidden tab.
         noValidate: true,
-        onKeyDown: cycleMaterialFocus,
         onSubmit: (e: Event) => {
           e.preventDefault();
           const form = e.currentTarget as HTMLFormElement;
@@ -233,7 +225,7 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
       h(
         'div',
         { class: 'dialog-actions' },
-        h('span', { class: 'fine grow' }, 'Run marks these values as yours.'),
+        dismiss.asking ? h(DiscardChoice, { dismiss }) : h('span', { class: 'fine grow' }, 'Run marks these values as yours.'),
         h('button', { type: 'button', 'data-action': 'cancel-material', onClick: onClose }, 'Cancel'),
         h('button', { type: 'submit', class: 'primary', 'data-action': 'save-material' }, initial === null ? 'Create material' : 'Save changes'),
       ),

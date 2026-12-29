@@ -4,7 +4,7 @@
  * Reads the displayed account grant; live/liveEntry.ts holds entry state. C1 text
  * comes from @synthetos/safety only (T-S32).
  */
-import { accountIdentity } from './account.ts';
+import { accountIdentity, CONNECT_RESTRICTED } from './account.ts';
 import { h, type ComponentChild } from 'preact';
 import type { AdvisoryCheck } from './advisoryGate.ts';
 import { ACCOUNT_TITLE } from './accountNotice.tsx';
@@ -59,7 +59,7 @@ export function refusedTitle(entry: EntryState | null): string {
 export function ConnectPanel(props: ConnectPanelProps): ComponentChild {
   const { state } = props;
   if (state.step !== 'live' && accountIdentity.value?.canConnect === false) {
-    return h('p', { class: 'fine', 'data-connect': 'role-required' }, 'Connecting is open to testers for now.');
+    return h('p', { class: 'fine', 'data-connect': 'role-required' }, CONNECT_RESTRICTED);
   }
   const connect = h('button', { type: 'button', class: 'button', 'data-action': 'connect', onClick: props.onConnect }, 'Connect');
   switch (state.step) {

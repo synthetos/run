@@ -1466,7 +1466,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .spindle-controls > .inline-field, .spindle-controls > .motion-confirm { grid-column: 1 / -1; }
 .spindle-controls > .inline-field { margin-top: 0; }
 .spindle-speed { display: flex; align-items: center; gap: 4px; font-size: 11px; }
-.spindle-speed input { width: 70px; min-height: 30px; text-align: right; }
+.spindle-speed input { width: 70px; min-height: 30px; padding-inline: 3px; text-align: right; }
 
 .viewer-help { display: flex; justify-content: flex-end; pointer-events: none; }
 .viewer-help .context-help { pointer-events: auto; }

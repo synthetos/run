@@ -89,6 +89,32 @@ async function idle(worker: Worker): Promise<void> {
   await expect.poll(async () => (await status(worker)).base, { timeout: 15_000 }).toMatch(/^IDLE_/);
 }
 
+test('typed jog feed is preserved, invalid drafts cannot jog', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'jog');
+  const speed = page.getByLabel('Jog speed, mm per minute');
+  const plus = page.getByRole('button', { name: 'X+', exact: true });
+  for (const value of ['25', '100', '50']) {
+    await speed.selectText();
+    await speed.pressSequentially(value);
+    await expect(speed).toHaveValue(value);
+  }
+  const from = (await writes(worker)).length;
+  await plus.click();
+  await expect.poll(() => motionWrites(worker, from)).toContain('G21 G91 G1 X1 F50\n');
+  await idle(worker);
+  const end = (await writes(worker)).length;
+  for (const value of ['0', '', '9', '5001']) {
+    await speed.fill(value);
+    await speed.blur();
+    await expect(page.locator('.sec-jog .field-error')).toBeVisible();
+    await expect(plus).toBeDisabled();
+    await page.locator('[data-jog=panel]').focus();
+    await page.keyboard.press('ArrowRight');
+  }
+  expect(await motionWrites(worker, end)).toEqual([]);
+});
+
 test('a jog step from the panel, with the unhomed warning; a hold jog stops on release with ! then %', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
@@ -198,6 +224,27 @@ test('jog keys edit fields without sending motion or moving focus', async ({ pag
   expect((await board(worker)).position).toEqual(initial);
 });
 
+for (const panel of ['.sec-position', '.sec-zero']) {
+  test('shared clearance and fresh C25 for a changed move from ' + panel, async ({ page }) => {
+    const worker = await connected(page);
+    await tab(page, 'zero');
+    const safe = page.getByLabel('Safe Z height in machine coordinates, mm');
+    const go = page.locator(panel).getByRole('button', { name: 'Go to X zero', exact: true });
+    for (const height of [5, 7]) {
+      await safe.fill(String(height));
+      const from = (await writes(worker)).length;
+      await go.click();
+      await expect(page.locator('[data-safety=C25]')).toContainText('Z up to machine ' + height + ' mm');
+      expect(await motionWrites(worker, from)).toEqual([]);
+      await page.locator('[data-action=motion-confirm]').click();
+      await expect.poll(() => motionWrites(worker, from)).toEqual(['G90 G21\n', 'G53 G0 Z' + height + '\n', 'G90 G0 X0\n', 'G90\n']);
+      await idle(worker);
+    }
+    await page.locator(panel).getByRole('button', { name: 'Go to Y zero', exact: true }).click();
+    await expect(page.locator('[data-safety=C25]')).toContainText('Y to work 0');
+  });
+}
+
 test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only Go confirmed', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
@@ -236,6 +283,36 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
   await expect.poll(async () => (await motionWrites(worker, again))[0]).toBe('G90 G21\n');
 });
 
+test('typed spindle speeds are validated before C24 and on every later start', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'spindle');
+  const speed = page.getByLabel('Spindle speed, rpm (commanded)');
+  const cw = page.getByRole('button', { name: 'CW', exact: true });
+  const ccw = page.getByRole('button', { name: 'CCW', exact: true });
+  const from = (await writes(worker)).length;
+  for (const value of ['0', '', '100001', '1.5']) {
+    await speed.fill(value);
+    await speed.blur();
+    await expect(cw).toBeDisabled();
+    await expect(ccw).toBeDisabled();
+    await expect(page.locator('.sec-spindle .field-error')).toBeVisible();
+    await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
+  }
+  await speed.fill('12000');
+  expect(await speed.evaluate(input => (input as HTMLInputElement).validity.valid)).toBe(true);
+  await cw.click();
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n']);
+  await speed.fill('0');
+  await expect(ccw).toBeDisabled();
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n', 'M5\n']);
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+  await speed.fill('2345');
+  await ccw.click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n', 'M5\n', 'M4 S2345\n']);
+});
+
 test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off M9', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'spindle');
@@ -261,6 +338,22 @@ test('spindle on asks C24 and sends M3 S; Off sends M5; coolant mist M7 and off 
   await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
   await page.getByRole('button', { name: 'Off', exact: true }).click();
   await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+});
+
+test('touch test locks the jog pad and spindle starts before confirmation', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'jog');
+  await page.locator('[data-action=probe-open]').click();
+  await page.locator('[data-region=position] input').first().fill('1.5');
+  await page.locator('[data-action=probe-spindle]').check();
+  const from = (await writes(worker)).length;
+  await page.locator('[data-action=probe-touch]').click();
+  await expect(page.getByRole('button', { name: 'X+', exact: true })).toBeDisabled();
+  await tab(page, 'spindle');
+  await expect(page.getByRole('button', { name: 'CW', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Off', exact: true })).toBeEnabled();
+  await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
+  expect(await motionWrites(worker, from)).toEqual([]);
 });
 
 test('Pause holds this session\'s jog and Resume continues it; Stop job clears the queue, then spindle and coolant off', async ({ page }) => {
