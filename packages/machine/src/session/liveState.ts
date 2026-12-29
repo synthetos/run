@@ -2,6 +2,8 @@ import type { MachineClass } from '@synthetos/protocol';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
+  /** EN may report the search endpoint instead of the stop position after hold. */
+  readonly interruptedHome?: readonly ('x' | 'y' | 'z' | 'a')[];
   readonly mpoAt?: number;
   /** Reset on motion entry. Replies to polls do not establish a pushed status. */
   readonly pushedInMotion?: boolean;

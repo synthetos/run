@@ -1,7 +1,7 @@
 import { mapStat } from '@synthetos/protocol';
 import { type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
-import { noteHomed } from '../homedAxes.ts';
+import { homReads, noteHomed } from '../homedAxes.ts';
 import {
   homeLine,
   setPositionLine
@@ -29,6 +29,11 @@ export function onHome(t: MotionTx, request: Extract<SessionIntent, { readonly i
     const why = missing.map((a) => `${LETTER[a]}: ${config[a].reason as string}`).join('; ');
     return deny(`Homing is not configured for ${axisNames(missing)} (${why}).`, 'Configure the homing switch and search speed in the Board view, or set the machine position here (G28.3) on a machine without switches.');
   }
+  if (s.live.interruptedHome) {
+    if (missesSearch(s, request.axes)) return unverified();
+    const { hom: _old, ...values } = s.values;
+    t.set({ values });
+  }
   t.set({ motion: { ...newCtx(s, 'home'), phase: 'homing', axes: [...request.axes], seen: false }, base: 'HOMING' });
   clearMotionNotice(t);
   queueLine(t, homeLine(request.axes.map((a) => LETTER[a])), 'home');
@@ -43,10 +48,20 @@ export function onSetMachinePosition(t: MotionTx, request: Extract<SessionIntent
   /* c8 ignore next -- defence in depth, as for home */
   if (!motionCapable(s, t.config)) return deny('This board is not approved for motion in this session.', 'Use an approved firmware build.');
   if (!validAxisList(request.axes)) return deny('Set machine position names one or more of X, Y, Z and A.', 'Choose an axis.');
+  if (missesSearch(s, request.axes)) return unverified();
   return startChange(t, 'setPosition', setPositionLine(request.axes.map((a) => LETTER[a])), 'setMachinePosition', request.axes);
 }
 
+function missesSearch(s: SessionState, axes: readonly JogAxis[]): boolean {
+  return s.live.interruptedHome?.some(a => !axes.includes(a)) === true;
+}
+
+function unverified(): Decision {
+  return deny('Position not verified.', 'The machine is not homed: home again before relying on positions.');
+}
+
 export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
+  if (s.live.interruptedHome) return unverified();
   // positionVerify (the reducer passes nothing else here). The user has checked the machine: UNKNOWN clears.
   // Without motion (a read-only release or board) the base stays CONNECTED_UNKNOWN; nothing moves either way.
   const overlays = s.overlays.filter((o) => o !== 'UNKNOWN');
@@ -70,7 +85,7 @@ function recordHomeFailure(t: MotionTx, at: number): void {
 export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, at: number): void {
   const s = t.s;
   if (then === 'homed') recordHomeFailure(t, at);
-  const homed = t.s.live.home === 1;
+  const homed = verifiedHome(t, then);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
   // Words only (S2): a G28.3 also reads back `home` 1, so say which of the two set the position.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
@@ -84,6 +99,19 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
   // Nothing else of ours runs and the base is idle-class (an alarm meanwhile has moved it to ALARM): follow the homing state.
   if (t.s.motion !== null || !SETTLE_BASES.has(t.s.base)) return;
   t.set({ base: t.s.overlays.length === 0 ? idleBase(t.s) : 'CONNECTED_UNKNOWN' });
+}
+
+// A read of the stranded coordinate, even a complete one, cannot re-establish
+// position. Require a new home or G28.3 and the affected hom bits read back.
+function verifiedHome(t: MotionTx, then: FollowUp): boolean {
+  if (t.s.live.home !== 1) return false;
+  const { interruptedHome, ...live } = t.s.live;
+  if (!interruptedHome) return true;
+  const bits = homReads(t.s);
+  if (then === 'positionSet' && t.s.notices.change?.kind !== 'done') return false;
+  if (!interruptedHome.every(a => bits[a] === 1)) return false;
+  t.set({ live });
+  return true;
 }
 
 /** A pushed status report during homing: a resting or alarmed state asks for confirming polls (pushed stat is never proof). */

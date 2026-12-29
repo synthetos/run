@@ -328,3 +328,48 @@ describe('the write gate: report configuration lines (H64)', () => {
     expect(checkWrite(d.state, d.state, { ...PHASE_2_RELEASE, reports: false }, enc(srListLine()), 'configureReports')).toMatchObject({ kind: 'denied' });
   });
 });
+
+function interruptedSearch(): Driver {
+  const d = idle();
+  req(d, { intent: 'home', axes: ['x'] });
+  step(d, OK);
+  req(d, { intent: 'stopJob' });
+  expect(d.state.writing?.token).toBe('stat');
+  d.written();
+  d.line('{"r":{},"msg":"Homing error - X axis","f":[3,240,11]}');
+  expect(d.state.expected[0]?.token).toBe('stat');
+  d.line(num('stat', 5));
+  expect(d.state.fault).toBeNull();
+  d.answer({ ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32) });
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  return d;
+}
+
+it('preserves the outstanding stat poll across a second EN homing error and requires verified position recovery', () => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['y'] }).allowed).toBe(false);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(true);
+  d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+  expect(d.state.base).toBe('IDLE_HOMED');
+  expect(d.state.live.interruptedHome).toBeUndefined();
+});
+
+it.each([0, 1])('requires the interrupted axis in a fresh homing readback (homx %i)', x => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  expect(d.state.values['hom']).toBeUndefined();
+  const answers = { ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32),
+    home: num('home', 1), hom: JSON.stringify({ r: { hom: { x, y: 1, z: 1 } }, f: [3, 0, 10] }) };
+  d.answer(answers);
+  if (d.state.motion) { d.fire('motion'); d.answer(answers); }
+  expect(d.state.motion).toBeNull();
+  expect(d.state.base).toBe(x ? 'IDLE_HOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
+});
+
+it('masks unowned coordinates on reconnect to an active cycle', () => {
+  const d = idle({ stat: num('stat', 5), vel: num('vel', 0), qr: num('qr', 31) });
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(snapshotOf(d.state).live.mpo).toEqual({});
+});

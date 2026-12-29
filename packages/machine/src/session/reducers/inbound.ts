@@ -1,7 +1,9 @@
 import {
   checkFooterForDialect,
   classifyLine,
+  parseFooter,
   type ClassifiedLine,
+  type JsonObject,
   type Inbound
 } from '@synthetos/protocol';
 import { stationaryDisplay } from '../positionTime.ts';
@@ -147,22 +149,38 @@ function onInboundAck(t: Tx, message: Omit<InboundMessage, 'event'> & { event: E
 }
 
 function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'Garbled'; }>; }, deps: ReducerDeps): void {
-  const { at } = message;
-  const { onGarbled } = deps;
-
-  // TinyG can emit a second frame after accepting G28.2. Its top-level
-  // msg is not a normal reply. Use it only as negative evidence, never
-  // to satisfy a pending read or to skip the usual integrity handling.
+  const { event, at } = message;
   const ctx = t.s.motion;
-  const frame = message.event.value;
-  if (ctx?.op === 'home' && deps.isObject(frame) && Array.isArray(frame['f']) && frame['f'][1] === 240) {
+  const frame = event.value;
+  // EN answers G28.2 immediately, then reports a failed search separately.
+  // Only the strict asynchronous envelope is independent of a pending poll.
+  if (ctx?.op === 'home' && deps.isObject(frame) && parseFooter(frame['f'])?.status === 240) {
     const axis = /^Homing error - ([XYZABC]) axis$/i.exec(String(frame['msg']))?.[1];
     const refusal = axis ? `Homing failed on ${axis.toUpperCase()}. Check the home switch and its wiring.`
       : 'Homing failed. Check the home switches and their wiring.';
     t.set({ motion: { ...ctx, refusal } });
+    if (event.reason === 'unrecognized-shape' && deferredHomeError(t, frame, deps)) {
+      if (ctx.phase === 'hold') interruptHome(t, ctx, refusal, at);
+      return;
+    }
   }
-  onGarbled(t, at);
-  return;
+  deps.onGarbled(t, at);
+}
+
+function deferredHomeError(t: Tx, frame: JsonObject, deps: ReducerDeps): boolean {
+  return t.s.dialect?.id === 'tinyg-en' && parseFooter(frame['f'])?.rev === t.s.footerRev &&
+    Object.keys(frame).length === 3 && deps.isObject(frame['r']) && Object.keys(frame['r']).length === 0 &&
+    typeof frame['msg'] === 'string' && /^Homing error(?: - [XYZABC] axis)?$/.test(frame['msg']) &&
+    !t.s.queue.some(e => e.intent === 'home') && !deps.owedAnswers(t.s).some(e => e.intent === 'home');
+}
+
+function interruptHome(t: Tx, ctx: NonNullable<Tx['s']['motion']>, text: string, at: number): void {
+  const { position: _old, ...notices } = t.s.notices;
+  const failure = { kind: 'failed', text, at } as const;
+  t.set({ motion: { ...ctx, refusal: text, returnTo: 'CONNECTED_UNKNOWN' },
+    live: { ...t.s.live, interruptedHome: ctx.axes!, home: 0 },
+    notices: { ...notices, homedAxes: [], change: failure, motion: failure } });
+  t.addOverlay('UNKNOWN');
 }
 
 function onInboundRxReport(_t: Tx, _message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'RxReport' | 'Text'; }>; }, _deps: ReducerDeps): void {
