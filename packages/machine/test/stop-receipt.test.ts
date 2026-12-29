@@ -21,3 +21,29 @@ it('accepts stopping during the recheck without a stop byte', async () => {
   expect(h.session.snapshot.job?.phase).toBe('stopped');
   expect(writes(h).slice(before)).not.toContain('!');
 });
+
+it('rejects delivery on loss during a write and records no further Stop byte on LOST', async () => {
+  const h = await jobHarness();
+  await start(h, zigzag(30));
+  await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 5);
+  const transport = h.transports.at(-1)!;
+  const send = transport.writeLine.bind(transport);
+  let finish!: (result: void) => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  transport.writeLine = async bytes => {
+    await send(bytes);
+    if (bytes[0] === 33) await pending;
+  };
+  const before = writes(h).length;
+  const delivered = h.session.stopJobWritten();
+  await runUntil(h, () => writes(h).length > before, 100);
+  expect(writes(h).slice(before)).toEqual(['!']);
+  h.endpoint.disconnect();
+  await h.run(100);
+  expect(h.session.snapshot.overlays).toContain('LOST');
+  finish();
+  expect(await delivered).toBe(false);
+  const lost = writes(h).length;
+  expect(await h.session.stopJobWritten()).toBe(false);
+  expect(writes(h).slice(lost)).toEqual([]);
+});
