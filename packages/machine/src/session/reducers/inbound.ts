@@ -150,6 +150,17 @@ function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { even
   const { at } = message;
   const { onGarbled } = deps;
 
+  // TinyG can emit a second frame after accepting G28.2. Its top-level
+  // msg is not a normal reply. Use it only as negative evidence, never
+  // to satisfy a pending read or to skip the usual integrity handling.
+  const ctx = t.s.motion;
+  const frame = message.event.value;
+  if (ctx?.op === 'home' && deps.isObject(frame) && Array.isArray(frame['f']) && frame['f'][1] === 240) {
+    const axis = /^Homing error - ([XYZABC]) axis$/i.exec(String(frame['msg']))?.[1];
+    const refusal = axis ? `Homing failed on ${axis.toUpperCase()}. Check the home switch and its wiring.`
+      : 'Homing failed. Check the home switches and their wiring.';
+    t.set({ motion: { ...ctx, refusal } });
+  }
   onGarbled(t, at);
   return;
 }

@@ -105,7 +105,10 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 /** Simple (OD-13): Home all and Set machine zero here on one row, with their confirmations in place. */
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
-  const { hv, asking, setAsking, note, enabled, run } = controls;
+  const { hv, asking, setAsking, enabled, run } = controls;
+  const notices = controls.view?.message?.snapshot.notices;
+  const failed = notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at;
+  const note = controls.note ?? (failed ? notices.motion.text : null);
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },

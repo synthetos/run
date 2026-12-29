@@ -54,17 +54,27 @@ export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   return ALLOWED;
 }
 
+function recordHomeFailure(t: MotionTx, at: number): void {
+  const s = t.s;
+  if (s.motion?.refusal) {
+    const { position: _old, ...notices } = s.notices;
+    const failure = { kind: 'failed', text: s.motion.refusal, at } as const;
+    t.set({ motion: null, live: { ...s.live, home: 0 }, notices: { ...notices, homedAxes: [], motion: failure, change: failure } });
+  }
+}
+
 /**
  * A follow-up after the last read-back of a homing (`homed`) or a G28.3 (`positionSet`): with all of X, Y and Z
  * homed (`home` 1) the position is trusted, so UNKNOWN clears and the base is IDLE_HOMED.
  */
 export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, at: number): void {
   const s = t.s;
-  const homed = s.live.home === 1;
+  if (then === 'homed') recordHomeFailure(t, at);
+  const homed = t.s.live.home === 1;
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
   // Words only (S2): a G28.3 also reads back `home` 1, so say which of the two set the position.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
-  const ctx = s.motion;
+  const ctx = t.s.motion;
   if (then === 'homed' && ctx !== null && ctx.op === 'home' && ctx.phase === 'readback') {
     noteHomed(t, ctx.axes as readonly JogAxis[]); // S2: known per axis, from the read-back (homedAxes.ts)
     const axes = axisNames(ctx.axes as readonly JogAxis[]);
