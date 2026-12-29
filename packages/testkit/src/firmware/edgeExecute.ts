@@ -224,7 +224,7 @@ function finishBlock(board: EdgeState, g: GcodeInput): void {
   } else if (g.programFlow === 'end') programEnd(board);
 }
 
-// TinyG #320 (20fffd1f). Both legs use the normal planner and soft limits.
+// @behaviour EN-NAMED-RETURN: TinyG #320 (20fffd1f). Both legs use the normal planner and soft limits.
 function storedReturn(board: EdgeState, g: GcodeInput, stored: Vec): number {
   const named = g.target.some(value => value !== undefined);
   if (named) {

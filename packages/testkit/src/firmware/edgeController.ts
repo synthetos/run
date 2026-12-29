@@ -232,8 +232,9 @@ function dispatchGcode(board: EdgeState, line: string): void {
   if (board.motionSyncRequested === null) respondGcode(board, status, line);
 }
 
+// @behaviour EN-NUL-LINE: TinyG #322.
 function rejectMalformed(board: EdgeState, raw: string): boolean {
   if (!tinyG45007OrLater('tinyg-en', board.options.build?.fb) || !(raw.includes('\0') || raw.includes('\xff'))) return false;
-  if (raw.replace(/[\0\s]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
+  if (raw.replace(/[\0\xff \t]/g, '')) respondGcode(board, ST('INVALID_OR_MALFORMED_COMMAND'), '');
   return true;
 }
