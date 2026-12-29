@@ -130,7 +130,7 @@ describe('settings write refusal order', () => {
     ['Set the board to millimetres (G21) to change lengths.', 'unit', 0],
     ['Settings are changed only while the machine is idle.', 'base', 'RUNNING'],
     ['A move is in progress. Settings are changed only while the machine is idle.', 'motion', true],
-    ['The machine is alarm. Settings are changed only while it is idle.', 'machineClass', 'alarm'],
+    ['Settings are changed only while the machine is idle.', 'machineClass', 'alarm'],
     ['The machine is moving. Settings are changed only while it is idle.', 'vel', 1],
     ['The machine is holding. Settings are changed only while it is idle.', 'hold', 1],
     [read, 'phase', 'reading'],

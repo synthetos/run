@@ -1,7 +1,8 @@
+import { flush } from './simTransport.ts';
 import { probeHarness, START, TOUCH } from './probeHarness.ts';
 import { expect, it } from 'vitest';
 import { droView } from '../src/index.ts';
-import { jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
+import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
 
 const step = { intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } as const;
 
@@ -13,12 +14,21 @@ it.each(['X', 'XY', 'M0', 'tool change'] as const)('stays current after %s even 
     expect(await runUntil(h, () => h.session.snapshot.motion === null)).toBe(true);
   } else {
     const stop = scenario === 'M0' ? 'M0' : 'T2 M6';
-    await start(h, scenario === 'XY' ? zigzag(10) : ['G21 G90', 'G1 X2 F600', stop, 'G1 X3', 'M30'].join('\n'));
+    // Two short XY segments still reverse X, change Y and leave Z unreported.
+    const xy = 'G21 G90\nG1 X0.5 Y0.25 F600\nG1 X0 Y0.5\nM30';
+    await start(h, scenario === 'XY' ? xy : ['G21 G90', 'G1 X2 F600', stop, 'G1 X3', 'M30'].join('\n'));
     const phase = scenario === 'XY' ? 'done' : scenario === 'M0' ? 'programStop' : 'toolChange';
     expect(await runUntil(h, () => h.session.snapshot.job?.phase === phase)).toBe(true);
   }
   const from = writes(h).length;
-  await h.run(60_000);
+  if (scenario === 'XY') {
+    // Settle the final read normally. Group quiet timers between heartbeats for the rest of the minute.
+    await h.run(1000);
+    for (let t = 1000; t < 60_000; t += 1000) {
+      h.clock.advance(1000);
+      await flush();
+    }
+  } else await h.run(60_000);
   const s = h.session.snapshot;
   // M0 suppresses quiet heartbeats. The age still counts up while the watchdog waits.
   // Check that age follows the link and clears on the reply, not the minute-old coordinates.

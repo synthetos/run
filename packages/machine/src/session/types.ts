@@ -1,5 +1,5 @@
-import type { Axis, LiveState } from './liveState.ts';
-export type { Axis, LiveState } from './liveState.ts';
+import type { Axis, Identity, LiveState } from './liveState.ts';
+export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
@@ -222,15 +222,6 @@ export interface ClassificationInfo {
   readonly buildIdentity?: 'fbs' | 'fbOnly';
   /** Where a full session's approval came from (absent: the signed manifest; SAFETY H87). */
   readonly approvalSource?: 'release-list' | 'trusted';
-}
-
-export interface Identity {
-  readonly fb?: number;
-  readonly fv?: number;
-  readonly hp?: number | string;
-  readonly hv?: number | string;
-  readonly id?: string;
-  readonly fbs?: string;
 }
 
 /** A value read by a request, with the footer status it came with. */
@@ -573,6 +564,7 @@ export interface SessionState {
   readonly expectedDeviceId: string | null;
   /** The next connect starts with the UNKNOWN overlay (after LOST; SAFETY §3). */
   readonly unknownOnNextConnect: boolean;
+  readonly interruptedHomes?: ReadonlyMap<string, readonly JogAxis[]>;
   /** The board has said XOFF and not yet XON (lines wait; realtime bytes do not). */
   readonly xoff: boolean;
   /** Footer revision of the first response on this link; a change is a FAULT (SAFETY §3). */
@@ -765,7 +757,7 @@ export type SessionIntent =
    * `unknown`: the window knows the previous session ended without a clean disconnect (a reload or
    * discard while LIVE, W6), so this connect starts in the UNKNOWN overlay (SAFETY §3).
    */
-  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean }
+  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean; readonly interruptedHomes?: SessionState['interruptedHomes'] }
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
   | { readonly intent: 'stopJob' }

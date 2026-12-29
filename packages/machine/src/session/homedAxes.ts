@@ -18,7 +18,7 @@ interface NoticeTx {
   set(patch: Partial<SessionState>): void;
 }
 
-function homReads(s: SessionState): Readonly<Record<string, unknown>> {
+export function homReads(s: SessionState): Readonly<Record<string, unknown>> {
   const v = s.values['hom'];
   return v !== undefined && v.status === 0 && typeof v.value === 'object' && v.value !== null ? (v.value as Readonly<Record<string, unknown>>) : {};
 }

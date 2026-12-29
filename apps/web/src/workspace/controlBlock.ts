@@ -14,6 +14,7 @@ import { type EventNotice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
 import { buildText, readOnlyWhy } from './readOnlyWhy.ts';
+import { newerBuild } from '../firmware/updateNeeded.ts';
 import { readOnlyCard } from './readOnlyState.ts';
 
 export { buildText, readOnlyWhy };
@@ -90,7 +91,7 @@ function notApproved(s: Snapshot, view: LiveView | null, ctx: BlockContext): Con
     const noValues = s.identity?.fb === undefined;
     return { kind: 'unidentified', reason: c?.reason ?? 'unknown', title, lines: [why, ...(noValues ? ['If its replies carry no values, set $jv to 4 on TinyG.'] : []), 'Then connect again.'], actions: [disconnect], detail };
   }
-  if (c.reason === 'g2core-read-only') return { kind: 'not-approved', reason: c.reason, title, lines: [why], actions: [], detail };
+  if (c.reason === 'g2core-read-only' || newerBuild(s)) return { kind: 'not-approved', reason: c.reason, title, lines: [why], actions: [], detail };
   return { kind: 'not-approved', reason: c.reason, title, ...wayOut(c.reason, view, ctx, { why, line }), detail };
 }
 

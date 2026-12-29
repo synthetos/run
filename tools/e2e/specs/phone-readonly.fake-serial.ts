@@ -4,8 +4,8 @@ import { connect, TABS } from './boardSetup.ts';
 
 const sizes = [[320, 568], [360, 640], [390, 844]] as const;
 
-async function readOnly(page: Page) {
-  await connect(page, { build: { fb: 450.9, fv: 0.97, hv: 8, layout: 10002 } });
+async function readOnly(page: Page, fb = 450.9) {
+  await connect(page, { build: { fb, fv: 0.97, hv: 8, layout: 10002 } });
   await expect(page.locator('[data-action=notice-backup]')).toBeEnabled();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -32,7 +32,7 @@ async function reachable(control: Locator) {
 }
 
 test('the read-only notice gives the text a full row above both actions', async ({ page }) => {
-  await readOnly(page);
+  await readOnly(page, 449.01);
   const notice = page.locator('[data-region=read-only-notice]');
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });

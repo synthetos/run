@@ -312,6 +312,8 @@ describe('notices that start a report', () => {
     expect(eventNotice(null)).toBeNull();
     const unexpected = eventNotice(s({ overlays: ['FAULT'], fault: { cause: 'unexpectedResponse', kind: 'integrity', detail: 'r without a request', at: 1 }, live: { line: 12, stat: 5 } }));
     expect(unexpected?.kind).toBe('unexpected-response');
+    expect(unexpected?.detail).toBe('The board sent an answer run did not expect.');
+    expect(unexpected?.event.message).toContain('r without a request');
     expect(unexpected?.event).toMatchObject({ code: 'FAULT unexpectedResponse', state: 'CONNECTED_UNKNOWN', overlays: ['FAULT'], line: 12, stat: 5 });
     expect(eventNotice(s({ overlays: ['FAULT'], fault: { cause: 'bannerAfterReady', kind: 'integrity', detail: 'banner', at: 1 } }))?.kind).toBe('fault');
     expect(eventNotice(s({ overlays: ['ORPHANED_MOTION'] }))?.event.code).toBe('ORPHANED_MOTION');

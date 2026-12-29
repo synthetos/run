@@ -338,3 +338,16 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
 });
 
 export type { SanitizeResult };
+
+it('rechecks travel after a verified work zero without reloading the same file', async () => {
+  const h = await jobHarness({ rxm: 1 });
+  await load(h, 'G21 G90 G54\nG1 Z-0.5 F100\nM30');
+  expect(h.session.snapshot.job?.report?.travel?.confirm?.past).toMatchObject({ axis: 'Z', reach: -0.5 });
+  expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 11, feed: 600 }).allowed).toBe(true);
+  await h.run(2500);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] }).allowed).toBe(true);
+  await h.run(1000);
+  expect(h.session.snapshot.notices.change?.kind).toBe('done');
+  expect(h.session.snapshot.job?.phase).toBe('ready');
+  expect(h.session.snapshot.job?.report?.travel?.confirm).toBeNull();
+});

@@ -123,3 +123,16 @@ it('omits homing setup only for the profile that chose no limit switches', () =>
     selectedMachineStore.set(selected);
   }
 });
+
+it('keeps the failed search visible after a stop timeout and offers only verified recovery', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, interruptedHome: ['x'] },
+    notices: { ...snap({}).notices, change: { kind: 'failed', at: 10, text: 'The machine is not homed: home again before relying on positions.' },
+      motion: { kind: 'failed', at: 20, text: 'Stop not confirmed: use your E-stop.' } },
+  }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain('data-action="unknown-home"');
+  expect(html).toContain('data-action="unknown-position"');
+  expect(html).not.toContain('data-action="unknown-verify"');
+  expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain('The machine is not homed:');
+});

@@ -53,12 +53,12 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, `${s.notices.limitHit ?? w6QuestionBody()}${note === null ? '' : ` ${note}`}`),
+    h('p', null, questionDetail(s.notices.limitHit, note)),
     h(
       'div',
       { class: 'notice-actions' },
       canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
-      h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
+      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
       available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
@@ -70,4 +70,9 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   const view = model?.live.value ?? null;
   if (!unknownApplies(view) || view?.message?.snapshot.classification?.dialectId === null) return null;
   return h('p', { class: 'unknown-chip', 'data-position': 'unknown' }, h('strong', null, 'Position not verified.'), ' ', h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'));
+}
+
+function questionDetail(limit: string | undefined, note: string | null): string {
+  const cause = limit ?? w6QuestionBody();
+  return note === null ? cause : cause + ' ' + note;
 }

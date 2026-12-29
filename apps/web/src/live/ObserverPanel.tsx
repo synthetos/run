@@ -30,8 +30,8 @@ export function ObserverPanel(props: ObserverPanelProps): ComponentChild {
     role.released.length > 0
       ? h(
           'div',
-          { class: 'overlay-banner overlay-banner-warn', 'data-safety': 'W29', role: 'alert' },
-          h('p', null, ...signalText(w29())),
+          role.quietRelease ? { class: 'overlay-banner', role: 'status' } : { class: 'overlay-banner overlay-banner-warn', 'data-safety': 'W29', role: 'alert' },
+          role.quietRelease ? h('p', null, STOP_TEXT.noController) : h('p', null, ...signalText(w29())),
           h('p', { 'data-machines': '' }, role.released.map(machineLabel).join(', ')),
           h('button', { type: 'button', class: 'button', 'data-action': 'dismiss-w29', onClick: props.onDismiss }, 'OK'),
         )

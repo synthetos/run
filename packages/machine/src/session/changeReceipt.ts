@@ -44,5 +44,12 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   }
   const change: Change = { kind: 'done', text: batch.text, at: read.at };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
+  // A loaded plan was checked with the old offsets. Re-run the existing
+  // asynchronous load check on the verified values, without any port IO.
+  // A tool stop belongs to Resume's own recheck, never to this path.
+  const job = t.s.job;
+  if (job && (job.phase === 'ready' || job.phase === 'blocked')) {
+    t.set({ job: { ...job, phase: 'loading', report: null, check: { purpose: 'load', epoch: t.s.epoch, source: job.source } } });
+  }
   return true;
 }

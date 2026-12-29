@@ -142,6 +142,15 @@ export class Motion extends MotionPlanner {
     return 'decel';
   }
 
+  // Model the 450.07 interrupted search: one block remains occupied.
+  // Only the reported coordinate jumps. The motor stopped partway along it.
+  strandSearch(): void {
+    const r = this.runtime.current;
+    if (r?.block.kind !== 'move' || r.phase.kind !== 'held') throw new Error('expected a stopped homing move');
+    this.queue.splice(1);
+    r.phase = { kind: 'held', d: r.block.path.length };
+  }
+
   /** Leave a hold: a held move continues from where it stopped at cruise speed. */
   resume(t: number): void {
     const r = this.runtime.current;

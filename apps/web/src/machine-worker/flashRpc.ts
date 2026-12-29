@@ -22,7 +22,7 @@ export type FlashCommand =
     }
   | { readonly op: 'bootloaderHardware'; readonly hv: number }
   | { readonly op: 'backupsSaved'; readonly sha256: string }
-  | { readonly op: 'cancel' | 'recover' | 'reconnect' | 'startFirmware' | 'compare' | 'restorePositionVerify' | 'switchCheckDone' | 'dismiss' }
+  | { readonly op: 'checkFlash' | 'cancel' | 'recover' | 'reconnect' | 'startFirmware' | 'compare' | 'restorePositionVerify' | 'switchCheckDone' | 'dismiss' }
   | { readonly op: 'lock'; readonly boardId: string; readonly baseline: Readonly<Record<string, number | string>> };
 
 /** Largest `.hex` text, and most baseline tokens, the window may send. */
@@ -70,18 +70,8 @@ export function parseFlashCommand(value: unknown): FlashCommand | null {
     case 'begin': return begin(c, keys);
     case 'bootloaderHardware': return hardware(c, keys);
     case 'backupsSaved': return backupsSaved(c, keys);
-    case 'cancel':
-    case 'recover':
-    case 'reconnect':
-    case 'startFirmware':
-    case 'compare':
-    case 'restorePositionVerify':
-    case 'switchCheckDone':
-    case 'dismiss':
-      return keys === 'op' ? Object.freeze({ op: c['op'] }) : null;
     case 'lock': return lock(c, keys);
-    default:
-      return null;
+    default: return simpleCommand(c['op'], keys);
   }
 }
 
@@ -125,4 +115,20 @@ function lock(c: Record<string, unknown>, keys: string): FlashCommand | null {
   const baseline = parseBaseline(c['baseline']);
   if (keys !== 'baseline,boardId,op' || typeof c['boardId'] !== 'string' || c['boardId'].length === 0 || c['boardId'].length > MAX_BOARD_ID_LENGTH || baseline === null) return null;
   return Object.freeze({ op: 'lock', boardId: c['boardId'], baseline });
+}
+
+function simpleCommand(op: unknown, keys: string): FlashCommand | null {
+  switch (op) {
+    case 'checkFlash':
+    case 'cancel':
+    case 'recover':
+    case 'reconnect':
+    case 'startFirmware':
+    case 'compare':
+    case 'restorePositionVerify':
+    case 'switchCheckDone':
+    case 'dismiss':
+      return keys === 'op' ? Object.freeze({ op }) : null;
+    default: return null;
+  }
 }

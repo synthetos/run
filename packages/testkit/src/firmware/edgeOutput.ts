@@ -24,7 +24,7 @@ export function relaxedJson(board: EdgeState): boolean {
  * line mode prints `[3,status,free line headers]`; character mode
  * `[2,status,bytes read since the previous reply]` (E164).
  */
-export function respond(board: EdgeState, status: number, body: OutObject, { tid, forceBody = false }: { tid: number | undefined; forceBody?: boolean }): void {
+export function respond(board: EdgeState, status: number, body: OutObject, { tid, forceBody = false, msg }: { tid: number | undefined; forceBody?: boolean; msg?: string }): void {
   const jv = board.settings.num('jv');
   if (jv === 0) {
     board.linelen = 0;
@@ -39,7 +39,8 @@ export function respond(board: EdgeState, status: number, body: OutObject, { tid
   const relaxed = relaxedJson(board);
   const q = (k: string): string => (relaxed ? k : `"${k}"`);
   const tidPart = tid !== undefined ? `,${q('tid')}:${tid}` : '';
-  const line = `{${q('r')}:${serialize(shown, relaxed)}${tidPart},${q('f')}:[${rev},${status},${field3}]}`;
+  const msgPart = msg === undefined ? '' : `,${q('msg')}:${JSON.stringify(msg)}`;
+  const line = `{${q('r')}:${serialize(shown, relaxed)}${tidPart}${msgPart},${q('f')}:[${rev},${status},${field3}]}`;
   // @behaviour EN-REPLY-OVERFLOW: a reply that does not fit the 512-byte output buffer loses its body; the
   // line still gets `{"r":{},..}` with its tid and footer, and an OK becomes 13 (@cite EN json_parser.c:973-979,
   // controller.h:32). The command has already run. Model approximation: the line plus LF and NUL must fit.

@@ -35,6 +35,7 @@ export type FirmwareState =
   | { readonly kind: 'updating' }
   | { readonly kind: 'checking' }
   | { readonly kind: 'list-failed' }
+  | { readonly kind: 'newer' }
   | { readonly kind: 'unlisted'; readonly hv: number | string }
   | Behind<'needed'>
   | Behind<'available'>
@@ -81,7 +82,7 @@ function connectedState(view: LiveView): FirmwareState {
   const snapshot = view.message?.snapshot ?? null;
   const standing = snapshot === null ? null : firmwareStanding(snapshot, releases.list);
   if (standing === null) return { kind: 'checking' };
-  if (standing.kind === 'current' || standing.kind === 'unlisted') return standing;
+  if (!('release' in standing)) return standing;
   const offer = updateOffer(offerInput(view));
   const held = offer === null ? heldReason(view, standing.kind) : null;
   return standing.kind === 'needed' ? { kind: 'needed', facts: offer ?? standing, offer, held } : { kind: 'available', facts: offer ?? standing, offer, held };

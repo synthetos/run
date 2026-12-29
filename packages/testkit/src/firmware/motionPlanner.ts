@@ -60,6 +60,11 @@ export abstract class MotionPlanner {
     return pointAt(r.block.path, travelDistance(r, now));
   }
 
+  decelerationRemaining(now: number): number | null {
+    const phase = this.runtime.current?.phase;
+    return phase?.kind === 'decel' ? phase.t0 + phase.duration - now : null;
+  }
+
   /** Velocity now, mm/min. */
   velocity(now: number): number {
     const r = this.#runtime.current;

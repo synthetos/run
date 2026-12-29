@@ -56,15 +56,18 @@ export interface MachineStripProps {
 // What Stop job does (stopJobText.ts, shared with the Safety view so the two never disagree).
 export { STOP_JOB_PHASE1, STOP_JOB_PHASE2 };
 
-function band({ gatedDisconnect, status, stop: view, previousSession, onResume, stopsOnly }: MachineStripProps): ComponentChild {
-  if (view?.band === 'held') {
-    return h(
-      'div',
-      { class: 'state-meta state-band', 'data-state': 'held', 'data-safety': 'W30', role: 'alert' },
-      h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
-      onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
-    );
-  }
+function holdBand({ gatedDisconnect, onResume, stopsOnly }: Pick<MachineStripProps, 'gatedDisconnect' | 'onResume' | 'stopsOnly'>, off: boolean): ComponentChild {
+  return h(
+    'div',
+    { class: 'state-meta state-band', 'data-state': 'held', ...(off ? { role: 'status' } : { 'data-safety': 'W30', role: 'alert' }) },
+    off ? h('strong', { class: 'band-text' }, STOP_TEXT.paused) : h('span', { class: 'band-text' }, h('strong', null, w30()), h('span', { class: 'state-band-note', 'data-safety': 'W10' }, ` ${w10()}`)),
+    onResume === undefined ? null : h('button', { type: 'button', class: 'small resume', disabled: stopsOnly, title: gatedDisconnect ? 'Signed out' : stopsOnly ? 'Close setup to resume' : undefined, 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
+  );
+}
+
+function band(props: MachineStripProps): ComponentChild {
+  const { status, stop: view, previousSession, stopsOnly } = props;
+  if (view?.band === 'held') return holdBand(props, view.outputsOff === true);
   if (view?.band === 'pausing') {
     return h('div', { class: 'state-meta state-band', 'data-state': 'pausing', role: 'status' }, h('span', { class: 'band-text' }, h('strong', null, STOP_TEXT.pausing)));
   }

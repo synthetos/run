@@ -155,7 +155,7 @@ export function Progress({ flash }: { readonly flash: FlashView }): ComponentChi
 }
 
 /** The release image on its way from this site's own origin (OD-10), then its check against the signed entry. */
-export function DownloadCard({ download }: { readonly download: FirmwareDownload }): ComponentChild {
+export function DownloadCard({ download, retry }: { readonly download: FirmwareDownload; readonly retry?: (() => void) | null }): ComponentChild {
   const pct = download.total !== null && download.total > 0 ? Math.min(100, Math.round((download.received / download.total) * 100)) : null;
   const words: Record<FirmwareDownload['phase'], string> = { fetching: 'Downloading', checking: 'Checking the SHA-256', ready: 'Downloaded and checked', failed: 'Not downloaded' };
   return h(
@@ -169,6 +169,7 @@ export function DownloadCard({ download }: { readonly download: FirmwareDownload
       pct === null ? null : h('div', { class: 'flash-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${pct}%` } })),
       h('p', { class: 'fine' }, `${Math.round(download.received / 1024)} KB${download.total === null ? '' : ` of ${Math.round(download.total / 1024)} KB`} from this site`),
     ),
+    retry ? h('button', { type: 'button', class: 'small', onClick: retry }, 'Try again') : null,
     download.message === null ? null : h('p', { class: 'backup-progress danger', role: 'alert' }, download.message),
   );
 }

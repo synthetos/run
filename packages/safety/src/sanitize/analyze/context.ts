@@ -8,6 +8,7 @@ import { emptyPos, type Pos, type Unc } from './positions.ts';
 
 export class ModelState {
 
+  readonly _namedStoredReturn!: boolean;
   readonly _job!: DialectJobGcode;
 
   readonly _rules!: readonly GcodeRule[];

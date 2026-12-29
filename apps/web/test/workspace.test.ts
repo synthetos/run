@@ -310,3 +310,8 @@ it('refuses overlapping reads, abandons a changed link and permits another backu
   expect(file.units).toMatchObject({ unit: null, label: 'unknown' });
   expect(file.unanswered[0]).toEqual({ token: 'unit', reason: 'offline' });
 });
+
+it('does not print a protocol frame in the fault strip', () => {
+  const fault = { cause: 'unexpectedResponse', kind: 'integrity', at: 1, detail: 'a response nobody asked for: {"r":{"stat":5}}' } as const;
+  expect(stripStatus(view(snap({ overlays: ['FAULT'], fault })), null).text).toBe('The board sent an answer run did not expect.');
+});

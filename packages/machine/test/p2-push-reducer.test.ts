@@ -256,6 +256,19 @@ describe('T-S104: homing branches', () => {
     expect(d.state.base).toBe('ALARM');
   });
 
+  it('an asynchronous 240 with no named axis overrules an old homed flag', () => {
+    const d = idle();
+    req(d, { intent: 'home', axes: ['x'] });
+    step(d, OK);
+    d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+    d.line('{"sr":{"stat":9}}');
+    d.line('{"r":{},"msg":"Homing error","f":[3,240,11]}');
+    d.line('{"sr":{"stat":3}}');
+    d.answer({ ...BASE, stat: num('stat', 3), hold: num('hold', 0), home: num('home', 1) });
+    expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+    expect(d.state.notices.motion?.text).toBe('Homing failed. Check the home switches and their wiring.');
+  });
+
   it('a G28.2 the board refuses ends the homing without a hold, and reads the homing state back', () => {
     const d = idle();
     req(d, { intent: 'home', axes: ['x'] });
@@ -358,4 +371,135 @@ it('does not acknowledge over the closing lines of a stop', () => {
   expect(req(d, { intent: 'stopJob' }).allowed).toBe(true);
   expect(d.state.motion).not.toBeNull();
   expect(req(d, { intent: 'ackFault' }).allowed).toBe(false);
+});
+
+function interruptedSearch(): Driver {
+  const d = idle();
+  req(d, { intent: 'home', axes: ['x'] });
+  step(d, OK);
+  req(d, { intent: 'stopJob' });
+  expect(d.state.writing?.token).toBe('stat');
+  d.written();
+  d.line('{"r":{},"msg":"Homing error - X axis","f":[3,240,11]}');
+  expect(d.state.expected[0]?.token).toBe('stat');
+  d.line(num('stat', 5));
+  expect(d.state.fault).toBeNull();
+  d.answer({ ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32) });
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  return d;
+}
+
+it('preserves the outstanding stat poll across a second EN homing error and requires verified position recovery', () => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['y'] }).allowed).toBe(false);
+  expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(true);
+  d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+  expect(d.state.base).toBe('IDLE_HOMED');
+  expect(d.state.live.interruptedHome).toBeUndefined();
+});
+
+it.each([0, 1])('requires the interrupted axis in a fresh homing readback (homx %i)', x => {
+  const d = interruptedSearch();
+  expect(req(d, { intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  expect(d.state.values['hom']).toBeUndefined();
+  const answers = { ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32),
+    home: num('home', 1), hom: JSON.stringify({ r: { hom: { x, y: 1, z: 1 } }, f: [3, 0, 10] }) };
+  d.answer(answers);
+  if (d.state.motion) { d.fire('motion'); d.answer(answers); }
+  expect(d.state.motion).toBeNull();
+  expect(d.state.base).toBe(x ? 'IDLE_HOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
+});
+
+it('masks unowned coordinates on reconnect to an active cycle', () => {
+  const d = idle({ stat: num('stat', 5), vel: num('vel', 0), qr: num('qr', 31) });
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(snapshotOf(d.state).live.mpo).toEqual({});
+});
+
+it('applies an interrupted search only to the identified board even if it now reports idle and homed', () => {
+  for (const id of ['EN-1', 'EN-2']) {
+    const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+    d.open(null, new Map([['EN-1', ['z']]]));
+    d.answer({ ...BASE, id: JSON.stringify({ r: { id }, f: [3, 0, 10] }), home: num('home', 1) });
+    if (id === 'EN-2') {
+      expect(d.state.overlays).not.toContain('UNKNOWN');
+      expect(snapshotOf(d.state).live.mpo).toHaveProperty('x');
+      continue;
+    }
+    expect(d.state.overlays).toContain('UNKNOWN');
+    expect(snapshotOf(d.state).live.mpo).toEqual({});
+    expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+    expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(false);
+    expect(req(d, { intent: 'setMachinePosition', axes: ['z'] }).allowed).toBe(true);
+    d.answer({ ...BASE, home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
+    expect(d.state.live.interruptedHome).toBeUndefined();
+    expect(d.state.overlays).not.toContain('UNKNOWN');
+  }
+});
+
+it.each(['spe','spc','sps','cof','com'])('a %s start contradicts the seeded off state even after a filtered zero', key => {
+  const d = idle(Object.fromEntries(['spe','spc','sps','cof','com'].map(k => [k,num(k,0)])));
+  expect(d.state.live.outputsOff).toBe(true);
+  d.line(JSON.stringify({ sr: { [key]: 1 } }));
+  d.line(JSON.stringify({ sr: { [key]: 0 } }));
+  expect(d.state.live.outputsOff).toBe(false);
+});
+
+it('re-establishes off only from one fresh complete idle report after a spindle start', () => {
+  const off = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+  const d = idle(Object.fromEntries(Object.keys(off).map(k => [k, num(k, 0)])));
+  d.at = 500;
+  expect(d.intent({ intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 }).allowed).toBe(true);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.answer(BASE);
+  const report = (at: number, sr: object) => {
+    d.at = at;
+    d.line(JSON.stringify({ sr }));
+    return d.state.live.outputsOff;
+  };
+  expect(report(499, off)).toBe(false);
+  expect(report(501, { spe: 0, spc: 0, sps: 0, cof: 0 })).toBe(false);
+  expect(report(502, { ...off, hold: 6 })).toBe(false);
+  expect(report(503, { ...off, hold: 0, stat: 1, vel: 0 })).toBe(true);
+});
+
+const zeros = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+const zeroPush = JSON.stringify({ sr: zeros });
+const seed = Object.fromEntries(Object.keys(zeros).map(k => [k, num(k, 0)]));
+
+it.each(['spindle', 'mist', 'flood', 'resume'] as const)('a zero push cannot overtake a %s answer', output => {
+  const d = idle(seed);
+  d.at = 501;
+  const start = output === 'mist' || output === 'flood' ? { intent: 'spindleOn', output } as const
+    : { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 } as const;
+  expect(d.intent(start).allowed).toBe(true);
+  // A tool-change restart queues the same M3 with Resume as its intent.
+  if (output === 'resume') d.state = { ...d.state, writing: { ...d.state.writing!, intent: 'resume' } };
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.written();
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(OK);
+  expect(d.state.live.outputsRevokedAt).toBe(d.at);
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});
+
+it('does not certify an initially running spindle from a filtered zero', () => {
+  const d = idle({ ...seed, spe: num('spe', 1) });
+  d.at++;
+  d.line('{"sr":{"spe":0}}');
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
 });

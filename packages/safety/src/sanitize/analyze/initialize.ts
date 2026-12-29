@@ -1,3 +1,4 @@
+import { tinyG45007OrLater } from '@synthetos/protocol';
 import type { Dialect, DialectJobGcode } from '@synthetos/protocol';
 import {
   ROTARY,
@@ -13,6 +14,7 @@ import { INCH_MM } from './tables.ts';
 
 export function initialize(ctx: ModelContext, dialect: Dialect, job: DialectJobGcode, options: SanitizeOptions): void {
   ctx._job = job;
+  ctx._namedStoredReturn = tinyG45007OrLater(dialect.id, options.start?.firmwareBuild);
   ctx._manualToolChange = dialect.id === 'tinyg-en';
   ctx._rules = dialect.gcode.blocked;
   ctx._lWords = dialect.gcode.lWords;

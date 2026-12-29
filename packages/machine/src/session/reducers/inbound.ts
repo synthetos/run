@@ -1,7 +1,10 @@
+import { isReadAllowed } from '@synthetos/schema';
 import {
   checkFooterForDialect,
   classifyLine,
+  parseFooter,
   type ClassifiedLine,
+  type JsonObject,
   type Inbound
 } from '@synthetos/protocol';
 import { stationaryDisplay } from '../positionTime.ts';
@@ -156,11 +159,44 @@ function onInboundAck(t: Tx, message: Omit<InboundMessage, 'event'> & { event: E
 }
 
 function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'Garbled'; }>; }, deps: ReducerDeps): void {
-  const { at } = message;
-  const { onGarbled } = deps;
+  const { event, at } = message;
+  const ctx = t.s.motion;
+  const frame = event.value;
+  // EN answers G28.2 immediately, then reports a failed search separately.
+  // Only the strict asynchronous envelope is independent of a pending poll.
+  if (ctx?.op === 'home' && deps.isObject(frame) && parseFooter(frame['f'])?.status === 240) {
+    const axis = /^Homing error - ([XYZABC]) axis$/i.exec(String(frame['msg']))?.[1];
+    const refusal = axis ? `Homing failed on ${axis.toUpperCase()}. Check the home switch and its wiring.`
+      : 'Homing failed. Check the home switches and their wiring.';
+    if (ctx.phase === 'homing') t.set({ motion: { ...ctx, refusal } });
+    if (event.reason === 'unrecognized-shape' && deferredHomeError(t, frame, deps)) {
+      if (ctx.phase === 'homing') failedSearch(t, refusal, at);
+      return;
+    }
+  }
+  deps.onGarbled(t, at);
+}
 
-  onGarbled(t, at);
-  return;
+// A failed latch may leave EN reporting RUN indefinitely at a fictitious endpoint.
+function failedSearch(t: Tx, text: string, at: number): void {
+  const { position: _old, ...notices } = t.s.notices;
+  const failure = { kind: 'failed', text, at } as const;
+  const queue = t.s.queue.filter(q => q.purpose !== 'motion' && q.purpose !== 'poll');
+  for (const token of ['hom', 'home', 'stat', 'hold', 'vel', 'qr']) {
+    if (isReadAllowed('tinyg-en', token)) queue.push({ token, purpose: 'seed' });
+  }
+  t.cancel('motion');
+  t.addOverlay('UNKNOWN');
+  t.set({ motion: null, base: 'CONNECTED_UNKNOWN', queue,
+    live: { ...t.s.live, interruptedHome: t.s.motion!.axes!, home: 0 },
+    notices: { ...notices, homedAxes: [], change: failure, motion: failure } });
+}
+
+function deferredHomeError(t: Tx, frame: JsonObject, deps: ReducerDeps): boolean {
+  return t.s.dialect?.id === 'tinyg-en' && parseFooter(frame['f'])?.rev === t.s.footerRev &&
+    Object.keys(frame).length === 3 && deps.isObject(frame['r']) && Object.keys(frame['r']).length === 0 &&
+    typeof frame['msg'] === 'string' && /^Homing error(?: - [XYZABC] axis)?$/.test(frame['msg']) &&
+    !t.s.queue.some(e => e.intent === 'home') && !deps.owedAnswers(t.s).some(e => e.intent === 'home');
 }
 
 function onInboundRxReport(_t: Tx, _message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'RxReport' | 'Text'; }>; }, _deps: ReducerDeps): void {

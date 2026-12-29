@@ -172,3 +172,21 @@ describe('old P1-03 goldens', () => {
     expect(G2CORE_EDGE.gcode.lWords).toContain(20);
   });
 });
+
+it.each(['G28', 'G30'])('%s on 450.07 preserves unmentioned axes', code => {
+  const stored = { X: 5, Y: 6, Z: 7, A: 0, B: 0, C: 0 };
+  const run = (firmwareBuild: number, words: string) => interpretJob(unchecked(['G91 ' + code + words], TINYG_EN), TINYG_EN,
+    { start: { ...start(), firmwareBuild, g28: stored, g30: stored } }).end.machine;
+  expect(run(450.07, ' Z0')).toMatchObject({ X: 0, Y: 0, Z: 7 });
+  expect(run(450.06, ' Z0')).toMatchObject(stored);
+  expect(run(450.07, '')).toMatchObject(stored);
+});
+
+it.each(['A', 'B', 'C'] as const)('returns only %s on later EN builds and every axis without build information', axis => {
+  const g30 = { X: 2, Y: 4, Z: 6, A: 8, B: 10, C: 12 };
+  const job = unchecked(['G90 G30 ' + axis + '5'], TINYG_EN);
+  const initial = { ...start(), g30 };
+  expect(interpretJob(job, TINYG_EN, { start: initial }).end.machine).toEqual(g30);
+  expect(interpretJob(job, TINYG_EN, { start: { ...initial, firmwareBuild: 450.08 } }).end.machine)
+    .toEqual({ X: 0, Y: 0, Z: 0, A: 0, B: 0, C: 0, [axis]: g30[axis] });
+});

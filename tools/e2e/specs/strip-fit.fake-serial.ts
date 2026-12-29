@@ -200,7 +200,7 @@ async function prepare(page: Page, scenario: string): Promise<void> {
     await expect(page.locator('[data-strip="state"]')).toHaveText('Moving');
     await page.locator('[data-region="rail"] [data-view="board"]').click();
   }
-  if (locked) await expect(page.locator('.statebar .meta-text')).toHaveText('Firmware 450.90 → 450.06');
+  if (locked) await expect(page.locator('.statebar .meta-text')).toHaveText('450.90 is newer than Run supports');
   if (state === 'long') await expect(page.locator('.statebar .name-parts')).toContainText(longName);
   if (state === 'lost' || state === 'fault') {
     await worker.evaluate(mode => {

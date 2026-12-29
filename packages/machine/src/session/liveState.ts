@@ -2,6 +2,11 @@ import type { MachineClass } from '@synthetos/protocol';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
+  /** EN may report the search endpoint instead of the stop position after hold. */
+  readonly interruptedHome?: readonly ('x' | 'y' | 'z' | 'a')[];
+  /** Positive evidence for the warning display only. Re-established only by a complete idle push. */
+  readonly outputsOff?: boolean;
+  readonly outputsRevokedAt?: number;
   readonly mpoAt?: number;
   /** Reset on motion entry. Replies to polls do not establish a pushed status. */
   readonly pushedInMotion?: boolean;
@@ -62,3 +67,12 @@ export interface LiveState {
 }
 
 export type Axis = 'x' | 'y' | 'z' | 'a' | 'b' | 'c';
+
+export interface Identity {
+  readonly fb?: number;
+  readonly fv?: number;
+  readonly hp?: number | string;
+  readonly hv?: number | string;
+  readonly id?: string;
+  readonly fbs?: string;
+}

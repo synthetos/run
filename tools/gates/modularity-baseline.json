@@ -6,12 +6,12 @@
     },
     "apps/web/src/firmware/updater.ts": {
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 32,
-      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 24,
+      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 23,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
-      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 192,
-      "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 24
+      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 176,
+      "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 23
     },
     "apps/web/src/live/liveMarker.ts": {
       "max-params $/FunctionDeclaration:installLiveLifecycle#1": 5
@@ -197,7 +197,7 @@
       "complexity $/FunctionDeclaration:snapshotOf#1": 18
     },
     "packages/machine/src/session/types.ts": {
-      "max-lines $file": 538
+      "max-lines $file": 531
     },
     "packages/machine/src/session/workspaceReducerFeatures.ts": {
       "max-methods $/ObjectExpression:Object.freeze()[0]#1": 58
@@ -367,7 +367,7 @@
       "max-params $/FunctionDeclaration:splitLinear#1": 5
     },
     "packages/safety/src/strings.ts": {
-      "max-lines $file": 622
+      "max-lines $file": 611
     },
     "packages/safety/test/allowMatrix.test.ts": {
       "max-depth $/FunctionDeclaration:cells#1": 5,

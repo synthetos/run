@@ -3,6 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
 import { HomeQuick, HomeSection } from '../src/workspace/homing.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
+import { stripStatus } from '../src/workspace/status.ts';
 import { snap, view } from './runMotionHarness.ts';
 
 it('keeps quick and per-axis controls disabled before a connection', () => {
@@ -19,4 +20,16 @@ it('shows the configured axes and their actions without sending motion', () => {
   expect(renderToString(h(HomeQuick, { model }))).toMatchSnapshot();
   expect(renderToString(h(HomeSection, { model }))).toMatchSnapshot();
   expect(motion).not.toHaveBeenCalled();
+});
+
+it('keeps a failed home visible at the Simple Home control', () => {
+  const model = createWorkspaceModel();
+  const failure = { kind: 'failed', at: 123, text: 'Homing failed on Z. Check the home switch and its wiring.' };
+  model.live.value = view(snap({ notices: { change: failure, motion: failure } }), true);
+  expect(renderToString(h(HomeQuick, { model }))).toContain(failure.text);
+  const failed = snap({ base: 'CONNECTED_UNKNOWN', live: { ...snap().live, interruptedHome: ['z'], machineClass: 'running' },
+    notices: { change: failure, motion: failure }, overlays: ['UNKNOWN'] });
+  expect(stripStatus(view(failed), null).title).toBe('Moving');
+  const resting = snap({ ...failed, live: { ...failed.live, machineClass: 'idle' } });
+  expect(stripStatus(view(resting), null).text).toContain(failure.text);
 });

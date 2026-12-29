@@ -8,6 +8,10 @@ import type { EepromImage } from './settings.ts';
 import type { Vec } from './motion.ts';
 
 export interface TinyGModelOptions {
+  /** Bench H4b: Z-min pulse ends before the 450.07 latch check. */
+  readonly lostZLatch?: boolean;
+  /** Configured input that never closes during the homing search (edge-next). */
+  readonly missingHomeSwitch?: 'x' | 'y' | 'z' | 'a';
   /**
    * The EEPROM image. Pass the same object to a new model to keep settings
    * across a power cycle, or an image another build wrote. Default: empty
