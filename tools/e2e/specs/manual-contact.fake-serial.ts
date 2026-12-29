@@ -179,3 +179,19 @@ test('context menu is suppressed on motion controls, including Ctrl-click', asyn
   }
   expect((await writes(worker)).slice(from).filter(line => /^G|^M/.test(line))).toEqual([]);
 });
+
+test('ArrowRight immediately after choosing Hold keeps jogging until keyup', async ({ page }) => {
+  const worker = await jog(page);
+  const hold = page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ });
+  await hold.click();
+  await expect(hold).toBeFocused();
+  const start = (await writes(worker)).length;
+  await page.keyboard.down('ArrowRight');
+  try {
+    await expect.poll(async () => (await writes(worker)).slice(start).filter(line => line.includes('G91 G1 X')).length).toBeGreaterThan(1);
+    expect((await writes(worker)).slice(start)).not.toContain('!');
+  } finally {
+    await page.keyboard.up('ArrowRight');
+  }
+  await expect.poll(async () => (await writes(worker)).slice(start)).toContain('!');
+});

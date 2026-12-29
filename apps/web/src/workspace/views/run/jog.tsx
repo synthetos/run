@@ -93,6 +93,8 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
     if (!contacts.key(e) || e.repeat || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
+    // The selected step button disables during motion. Keep focus inside the pad.
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     setNote(null);
     controller.press(axes, settings());
   };
