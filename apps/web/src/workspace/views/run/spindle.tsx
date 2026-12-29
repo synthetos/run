@@ -9,7 +9,8 @@ import { answered, remember } from '../../../live/motionAnswers.ts';
 import type { MachineCoolant } from '@synthetos/library';
 import { coolantIsOn, coolantReadout } from '../../coolant.ts';
 import { selectedCoolant } from '../../library.ts';
-import { COOLANT_TITLE, displayReadouts, NOT_REPORTED, SPINDLE_TITLE, spindleText, UNKNOWN } from '../../status.ts';
+import { COOLANT_TITLE, displayReadouts, NOT_REPORTED, SPINDLE_TITLE, UNKNOWN } from '../../status.ts';
+import { spindleState } from '../../spindleReadout.ts';
 import { CoolantToggle } from './coolantToggle.tsx';
 import { ConfirmCard } from '../../ui.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -21,7 +22,7 @@ import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx'
  * send M3/M4 with S, M5, M7, M8 and M9; Spindle on asks C24 first once per browser.
  */
 function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): ComponentChild {
-  const { view, r, spindle, spindleLine, snapshot, coolant, kind } = spindleReadouts({ model });
+  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost } = spindleReadouts({ model });
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
   const [rpm, setRpm] = hk.state(10000);
@@ -46,7 +47,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     // The inspector panes hide this header (workspace.css .insp-pane > .insp > header), so nothing a person needs lives in it.
     h('header', null, h('h2', { id: 'spindle-title' }, 'Spindle and coolant'), h('span', { class: 'tag' }, 'Commanded')),
     compact ? null : spindleReadout({ spindle, spindleLine, snapshot, coolant }),
-    spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow }),
+    spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow, lost }),
     note === null ? null : h('p', { class: 'motion-note', role: 'status' }, note),
   );
 }
@@ -57,11 +58,11 @@ function spindleReadouts({ model }: { readonly model: WorkspaceModel | null | un
   const view = model?.live.value ?? null;
   const snapshot = view !== null && connected(view) ? view.message?.snapshot : undefined;
   const r = displayReadouts(snapshot);
-  const spindle = spindleText(r);
+  const { text: spindle, live, lost } = spindleState(snapshot);
   const spindleLine = snapshot === undefined ? 'Not connected' : spindle === UNKNOWN ? 'Unknown' : spindle;
   const kind = selectedCoolant.value;
-  const coolant = coolantLine(snapshot === undefined ? null : r, kind);
-  return { view, r, spindle, spindleLine, snapshot, coolant, kind };
+  const coolant = coolantLine(snapshot === undefined ? null : live, kind);
+  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost };
 }
 
 /** The card's coolant line: "Flood on", "Coolant off", "Coolant: not reported"; none when nothing is wired and it is off. */
@@ -72,12 +73,12 @@ function coolantLine(r: ReturnType<typeof displayReadouts> | null, kind: Machine
   return text === NOT_REPORTED || text === 'Unknown' ? `Coolant: ${text === 'Unknown' ? 'unknown' : text}` : text;
 }
 
-function spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow }: { readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly rpm: number; readonly setRpm: (v: number) => void; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
+function spindleControls({ ui, off, run, on, start, rpm, setRpm, asking, setAsking, coolantRow, lost }: { readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly rpm: number; readonly setRpm: (v: number) => void; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
   return h(
     'div',
     { class: 'spindle-controls', title: ui.reason ?? undefined },
     spindleDirection({ off, run, on, start }),
-    h(
+    lost ? null : h(
       'label',
       { class: 'spindle-speed' },
       h('span', { class: 'sr-only' }, 'Speed'),

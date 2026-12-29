@@ -4,6 +4,7 @@ import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type ToolEntry, toolStore, toolsByNumber, TOOL_KINDS } from '../../library.ts';
 import { personalTools } from '../../libraryBackup.ts';
+import { freeToolNumber } from '../../tools/freeNumber.ts';
 import { toolFocus } from '../../toolNumbers.ts';
 import { toolDisplayName } from '../../tools/displayName.ts';
 import { formatLength } from '../../tools/units.ts';
@@ -22,14 +23,21 @@ export function ToolsView(): ComponentChild {
   const term = query.trim().toLowerCase();
   // Keep the entry that opened the dialog so a refresh cannot advance the draft's base.
   const [current, setSelected] = useState<ToolEntry | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<number | null>(null);
   const focus = toolFocus.value;
-  useEffect(() => { if (focus !== null) { setFilter('all'); setQuery(''); setSelected(tools.find(t => t.tool.id === focus) ?? null); toolFocus.value = null; } }, [focus]);
+  useEffect(() => {
+    if (focus === null) return;
+    setFilter('all'); setQuery('');
+    const existing = tools.find(t => typeof focus === 'number' ? t.number === focus : t.tool.id === focus);
+    setSelected(existing ?? null);
+    setAdding(!existing && typeof focus === 'number' ? focus : null);
+    toolFocus.value = null;
+  }, [focus]);
   const shown = toolsByNumber(tools.filter(t => matchesTool(t, filter, term)));
   const personal = new Set(personalTools(shown));
   const unit = toolUnits.value.value;
   return h('div', { class: 'tools-view' },
-    h('div', { class: 'view-head' }, h('div', { class: 'title-block' }, h('h1', null, 'Tool library')), h('div', { class: 'view-actions' }, h('button', { type: 'button', class: 'primary', 'data-action': 'add-tool', onClick: () => setAdding(true) }, 'Add a tool'))),
+    h('div', { class: 'view-head' }, h('div', { class: 'title-block' }, h('h1', null, 'Tool library')), h('div', { class: 'view-actions' }, h('button', { type: 'button', class: 'primary', 'data-action': 'add-tool', onClick: () => setAdding(freeToolNumber(tools)) }, 'Add a tool'))),
     h('div', { class: 'list-panel' }, h('div', { class: 'filter-row', role: 'group', 'aria-label': 'Filter tools' },
       h('input', { type: 'search', 'aria-label': 'Search my tools', placeholder: 'Name or part number', value: query,
         onInput: (event: Event) => setQuery((event.currentTarget as HTMLInputElement).value) }),
@@ -43,6 +51,9 @@ export function ToolsView(): ComponentChild {
           h('td', { class: 't-art' }, h(ToolDrawing, { tool: e.tool, thumb: true })),
           h('td', null, h('button', { type: 'button', class: 'row-link', 'aria-haspopup': 'dialog', onClick: () => setSelected(e) }, h('strong', null, `T${e.number} · ${toolDisplayName(e.tool)}`)), h('small', null, TOOL_KINDS[e.tool.type], personal.has(e) ? null : ' · Built-in')),
           h('td', { class: 'num' }, `${formatLength(e.tool.geometry.diameter, unit)} ${unit}`), h('td', null, String(e.tool.geometry.flutes)), h('td', null, `${toolMaterialLabel(e.tool.toolMaterial)}${e.tool.coating === 'uncoated' ? '' : ` · ${toolCoatingLabel(e.tool.coating)}`}`), h('td', { class: 'used' }, e.tool.notes || 'No notes'))))))),
-    adding || current !== null ? h(ToolModal, { key: current?.tool.id ?? 'new', entry: adding ? null : current, onClose: () => { setAdding(false); setSelected(null); } }) : null,
+    adding !== null || current !== null ? h(ToolModal, {
+      key: current?.tool.id ?? 'new', entry: current, ...(adding === null ? {} : { initialNumber: adding }),
+      onClose: () => { setAdding(null); setSelected(null); },
+    }) : null,
   );
 }

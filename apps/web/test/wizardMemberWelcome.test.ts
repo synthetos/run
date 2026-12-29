@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { accountIdentity, accountState, CHECKING } from '../src/live/account.ts';
 import { SetupWizard } from '../src/wizard/SetupWizard.tsx';
 import { emptyCache } from '../src/workspace/cloud/cloudCache.ts';
-import { connectSetup, setupView } from '../src/workspace/cloud/setupSync.ts';
+import { connectSetup, saveSetup, setupView } from '../src/workspace/cloud/setupSync.ts';
 import { all, byAttr, one, root, text } from './tree.ts';
 
 vi.mock('preact/hooks', async original => ({
@@ -36,6 +36,13 @@ it.each([['tools', 'My tools'], ['projects', 'Projects']])('lets a member leave 
   (shortcut.props['onClick'] as () => void)();
   expect(setupView.peek().record).toMatchObject({ dismissed: true, step: 1, done: [] });
   expect(onView).toHaveBeenCalledExactlyOnceWith(view);
+});
+
+it.each([2, 3, 4] as const)('does not ask a member to connect in step %s', step => {
+  welcome(false);
+  saveSetup({ step });
+  const page = root(SetupWizard({ model: null, onView: vi.fn() }));
+  expect(text(page)).not.toMatch(/connect once|Connect the machine|Connect your TinyG/);
 });
 
 it('keeps the regular machine setup path for testers', () => {

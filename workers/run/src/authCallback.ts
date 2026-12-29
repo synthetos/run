@@ -2,7 +2,7 @@
  * `GET /auth/callback` (ROADMAP A1-06; RUN_PLAN §3.3 "Login from run", step 3; accounts docs/RP_CONTRACT.md).
  *
  * In this order, and refusing at the first failure:
- * 1. `state` and the `__Host-run_oauth` cookie are present and well formed (T-S79: no cookie, no sign-in);
+ * 1. `state` and the `__Host-run_oauth_<state hash>` cookie are present and well formed (T-S79: no cookie, no sign-in);
  * 2. the pending sign-in is consumed once, only for this browser's nonce, only before it expires (authStore.ts);
  *    this happens BEFORE any code is exchanged;
  * 3. the PKCE verifier is decrypted (bound to the state hash);
@@ -18,7 +18,7 @@
  * never echoes the code, the state or any upstream text. Logs: this Worker writes none.
  */
 import type { AccountsBinding, AuthConfig, ExchangeResult } from './authConfig.ts';
-import { clearPreauthCookie, PREAUTH_COOKIE, readCookie, SESSION_COOKIE, sessionCookie } from './authCookies.ts';
+import { clearPreauthCookie, preauthName, readCookie, SESSION_COOKIE, sessionCookie } from './authCookies.ts';
 import { fromBase64url, isToken, randomToken, sha256Hex, unseal } from './authCrypto.ts';
 import { failedSignIn } from './authPages.ts';
 import { AuthStore, type ConsumedSignIn } from './authStore.ts';
@@ -97,26 +97,27 @@ async function dropQuietly(store: AuthStore, deviceId: string): Promise<void> {
 }
 
 /** The refusal page. It clears the pre-auth cookie only when it matched a pending sign-in (that sign-in is spent). */
-function refused(clearPreauth: boolean, pending: ConsumedSignIn | null = null): Response {
+function refused(stateHash: string | null, pending: ConsumedSignIn | null = null): Response {
   const response = failedSignIn(pending);
-  if (clearPreauth) response.headers.append('set-cookie', clearPreauthCookie());
+  if (stateHash !== null) response.headers.append('set-cookie', clearPreauthCookie(stateHash));
   return response;
 }
 
 export async function callback(request: Request, config: AuthConfig, now: number): Promise<Response> {
   const url = new URL(request.url);
   const state = single(url, 'state');
-  const browserNonce = readCookie(request, PREAUTH_COOKIE);
-  if (state === null || browserNonce === null) return refused(false);
-  const store = new AuthStore(config.db);
+  if (state === null) return refused(null);
   const stateHash = await sha256Hex(state);
+  const browserNonce = readCookie(request, preauthName(stateHash));
+  if (browserNonce === null) return refused(null);
+  const store = new AuthStore(config.db);
   const pending = await store.consumeSignIn(stateHash, await sha256Hex(browserNonce), now);
   // Another flow's cookie, a replay or an expired state: this browser's own pending sign-in (if any) stays usable.
-  if (pending === null) return refused(false);
-  if (url.searchParams.has('error')) return refused(true, pending);
+  if (pending === null) return refused(null);
+  if (url.searchParams.has('error')) return refused(stateHash, pending);
   const code = single(url, 'code');
   const verifier = await unseal(config.stateKey, pending.verifierSealed, stateHash);
-  if (code === null || verifier === null) return refused(true, pending);
+  if (code === null || verifier === null) return refused(stateHash, pending);
 
   const deviceId = `dev_${randomToken()}`;
   await store.createDevice(deviceId, deviceLabel(request.headers.get('user-agent')), now);
@@ -125,7 +126,7 @@ export async function callback(request: Request, config: AuthConfig, now: number
     result = await config.accounts.exchangeCode(code, verifier, { redirectUri: config.redirectUri, deviceRecordId: deviceId, sharedComputer: pending.sharedComputer });
   } catch {
     await dropQuietly(store, deviceId);
-    return refused(true, pending);
+    return refused(stateHash, pending);
   }
   // Every step after exchange, including response construction, shares the revoke-on-failure path.
   try {
@@ -135,7 +136,7 @@ export async function callback(request: Request, config: AuthConfig, now: number
     // Build the complete response before replacing the previous browser session.
     const headers = new Headers({ location: pending.returnTo, 'cache-control': 'no-store' });
     headers.append('set-cookie', sessionCookie(result.sessionToken, result.session.absoluteExpiresAt, now, pending.sharedComputer));
-    headers.append('set-cookie', clearPreauthCookie());
+    headers.append('set-cookie', clearPreauthCookie(stateHash));
     const response = new Response(null, { status: 303, headers });
     const previous = readCookie(request, SESSION_COOKIE);
     if (previous !== null && previous !== result.sessionToken) await revokeQuietly(config.accounts, previous);
@@ -143,6 +144,6 @@ export async function callback(request: Request, config: AuthConfig, now: number
   } catch {
     await revokeQuietly(config.accounts, (result as Partial<ExchangeResult> | null)?.sessionToken);
     await dropQuietly(store, deviceId);
-    return refused(true, pending);
+    return refused(stateHash, pending);
   }
 }

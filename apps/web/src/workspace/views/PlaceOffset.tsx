@@ -28,8 +28,10 @@ export function ZeroDepth({ job, edit }: { readonly job: Job; readonly edit: Edi
         step: 0.1,
         'aria-label': top ? 'Zero depth below the stock top' : 'Zero height above the stock bottom',
         onChange: (e: Event) => {
-          const n = Number.parseFloat((e.currentTarget as HTMLInputElement).value);
+          const input = e.currentTarget as HTMLInputElement;
+          const n = Number.parseFloat(input.value);
           if (Number.isFinite(n) && Math.abs(n) <= 10000) edit((j) => withOffset(j, { ...placementOffset(j), z: n }));
+          else input.value = String(o.z);
         },
       }),
       h('i', null, 'mm'),
@@ -47,7 +49,7 @@ export function PlaceOffset({ job, edit }: { readonly job: Job; readonly edit: E
     'div',
     { class: 'place-offset', 'data-setup': 'place-offset' },
     h('span', { class: 'place-offset-label' }, 'Move it on the stock'),
-    h('div', { class: 'field-grid' }, field('X', o.x, (x) => set({ x }), { step: 0.5, min: -10000 }), field('Y', o.y, (y) => set({ y }), { step: 0.5, min: -10000 })),
+    h('div', { class: 'field-grid' }, field('X', o.x, (x) => set({ x }), { min: -10000, max: 10000 }), field('Y', o.y, (y) => set({ y }), { min: -10000, max: 10000 })),
     h('p', { class: 'fine' }, centre ? 'X and Y move it in the machine’s directions.' : 'Positive moves the job in, toward the middle of the stock.'),
     h(ZeroDepth, { job, edit }),
   );

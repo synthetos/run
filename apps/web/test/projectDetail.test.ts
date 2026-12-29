@@ -62,6 +62,14 @@ async function fixture() {
   return { render, reload, onDeleted, records };
 }
 
+it('distinguishes duplicate G-code names without renaming the files', async () => {
+  const { render, reload } = await fixture();
+  const files = ['G0 X1', 'G0 X2'].map(line => new File([line], 'plate.nc'));
+  fire(one(render(), byAttr('data-project', 'file-input')), 'onChange', { currentTarget: { files } });
+  await vi.waitFor(() => expect(text(one(render(), byAttr('data-project', 'open-file')))).toContain('plate.nc (2)'));
+  expect((await reload())?.files.map(f => f.name)).toEqual(['plate.nc', 'plate.nc']);
+});
+
 it('reports mixed file results, resets the picker and keeps only the accepted bytes on reload', async () => {
   const { render, reload, records } = await fixture();
   const large = Object.defineProperty(new File([], 'large.nc'), 'size', { value: 51 * 1024 * 1024 });
@@ -94,6 +102,18 @@ it('ignores an empty drop and accepts a later dropped document', async () => {
   fire(zone(), 'onDrop', { dataTransfer: { files: [new File(['notes'], 'notes.pdf')] } });
   await vi.waitFor(() => expect(text(render())).toContain('Added notes.pdf.'));
   expect((await reload())?.files[0]?.name).toBe('notes.pdf');
+});
+
+it('shows the store error for a blank rename and lets the user correct it', async () => {
+  const { render, reload } = await fixture();
+  click(render(), 'rename');
+  const name = () => one(render(), byAttr('data-project', 'name-input'));
+  input(name(), '   ');
+  fire(one(render(), el => el.tag === 'form'), 'onSubmit');
+  await vi.waitFor(() => expect(text(render())).toContain('A project needs a name.'));
+  expect((await reload())?.name).toBe('Bracket');
+  input(name(), 'Plate');
+  expect(text(render())).not.toContain('A project needs a name.');
 });
 
 it('discards a cancelled name and persists a submitted rename', async () => {

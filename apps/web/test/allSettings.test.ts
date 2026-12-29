@@ -33,6 +33,13 @@ beforeEach(() => {
 });
 
 describe('allSettingsRows', () => {
+  it('searches pending values by input or displayed words alongside the original', () => {
+    for (const text of ['1234', '1 234', '800']) {
+      const groups = allSettingsRows(d450, SETTINGS, { xvm: 1234 }, { ...Q, text, pendingOnly: true });
+      expect(groups.flatMap(g => g.rows)).toEqual(['xvm']);
+    }
+  });
+
   it('lists every reported key once, in the data\'s groups, with "No definition yet" last', () => {
     const groups = allSettingsRows(d450, SETTINGS, {}, Q);
     expect(groups.flatMap((g) => g.rows).sort()).toEqual(Object.keys(SETTINGS).sort());

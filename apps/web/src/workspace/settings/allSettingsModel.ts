@@ -50,7 +50,12 @@ export function allSettingsRows(defs: SettingsFile | null, settings: Settings, d
   return grouped(defs, settings)
     .filter((g) => q.level === 'advanced' || g.group.level !== 'advanced')
     .filter((g) => q.group === null || g.group.id === q.group)
-    .map((g) => ({ group: g.group, rows: g.rows.filter((k) => (!q.pendingOnly || drafts[k] !== undefined) && matches(defs, settings, k, text)) }))
+    .map((g) => ({ group: g.group, rows: g.rows.filter((k) => {
+      if (!q.pendingOnly) return matches(defs, settings, k, text);
+      const draft = drafts[k];
+      return draft !== undefined && (matches(defs, settings, k, text) ||
+        String(draft).includes(text) || words(defs, k, draft).toLowerCase().includes(text));
+    }) }))
     .filter((g) => g.rows.length > 0);
 }
 

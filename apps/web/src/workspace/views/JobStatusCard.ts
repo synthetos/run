@@ -12,6 +12,7 @@
  * to the last line queued, so a stopped job read "100 %" and "34 of 34".
  */
 import { h, type ComponentChild } from 'preact';
+import { useState } from 'preact/hooks';
 import { STOP_TEXT, w2Label } from '@synthetos/safety';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { signalText } from '../../shell/signal.tsx';
@@ -66,8 +67,9 @@ function jobFacts(job: JobSnapshot, ui: JobUi, line: string, units: string): Com
   );
 }
 
-function jobMessage(job: JobSnapshot): ComponentChild {
-  return job.message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(job.message));
+function jobMessage(job: JobSnapshot, note: string | null): ComponentChild {
+  const message = note ?? job.message;
+  return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
 }
 
 function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {
@@ -103,8 +105,7 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
   const s = ui.snapshot;
   if (lostDuringJob(ui)) return lostStatus(job);
   const progress = jobProgress(job);
-  const resume = job.phase === 'paused' && actions?.job !== undefined ? () => void actions.job?.({ op: 'resume', skip: false, spindleRestart: false }) : null;
-  return h(
+  const card = (resume: (() => void) | null, note: string | null) => h(
     'section',
     { class: `job-status phase-${job.phase}`, 'data-job': 'status', 'data-phase': job.phase, 'aria-label': 'Job' },
     // The section is the size container (job-status.css); this grid inside it is what the width rearranges.
@@ -116,8 +117,20 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
       progressBar(progress),
       jobFacts(job, ui, progress.line, feedUnits(view)),
       showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
-      jobMessage(job),
+      jobMessage(job, note),
       jobActive(job) ? jobControls(onPause, onStopJob) : null,
     ),
   );
+  const send = actions?.job;
+  if (job.phase !== 'paused' || send === undefined) return card(null, null);
+  return h(PausedCard, { key: job.startedAt, card, request: () => send({ op: 'resume', skip: false, spindleRestart: false }) });
+}
+
+/** Unmount when the pause ends so a late reply cannot describe another pause. */
+function PausedCard({ request, card }: {
+  readonly request: () => Promise<string | null>;
+  readonly card: (resume: () => void, note: string | null) => ComponentChild;
+}): ComponentChild {
+  const [note, setNote] = useState<string | null>(null);
+  return card(() => request().then(setNote), note);
 }

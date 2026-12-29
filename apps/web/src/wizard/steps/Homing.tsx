@@ -11,7 +11,7 @@ import { h, type ComponentChild } from 'preact';
 import type { HomingChoice } from '@synthetos/library';
 import { HomeQuick } from '../../workspace/homing.ts';
 import { connected, type WorkspaceModel } from '../../workspace/model.ts';
-import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
+import { WizardConnect } from '../WizardConnect.tsx';
 import { CoolantQuestion, type CoolantQuestionProps } from '../CoolantQuestion.tsx';
 import { PickCard } from '../PickCard.tsx';
 
@@ -48,7 +48,7 @@ export function Homing(p: HomingProps): ComponentChild {
     'div',
     { class: 'wizard-homing', 'data-choice': p.choice ?? 'switches' },
     CARDS.map((c) => h(PickCard, { key: c.value, name: 'wizard-homing', value: c.value, title: c.title, text: c.text, checked: p.choice === c.value, onChange: () => p.onChoice(c.value) })),
-    on ? controls(p) : h('div', null, h('p', { class: 'wizard-line' }, CONNECT_FOR_HOMING), h(ConnectNotice, { model: p.model })),
+    on ? controls(p) : h(WizardConnect, { model: p.model, prompt: CONNECT_FOR_HOMING }),
     h(CoolantQuestion, { coolant: p.coolant ?? null, onCoolant: p.onCoolant ?? null }),
   );
 }

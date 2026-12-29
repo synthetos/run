@@ -57,7 +57,7 @@ export interface PreviewParts {
   /** The planner has starved for longer than half a second while the job runs (the "Planner starved" chip). */
   readonly starved: boolean;
   /** The spindle as the board reports it (the marker turns; under reduced motion a badge says so). */
-  readonly spin: SpinDirection;
+  readonly spin: SpinDirection | null;
 }
 
 export interface PreviewPanelProps extends PreviewFileOptions {
@@ -108,7 +108,7 @@ export interface PreviewPanelProps extends PreviewFileOptions {
   /** The machine's rapid rate for Play at programmed speeds, mm/min, or undefined for the stated default. */
   readonly playRapid?: number;
   /** The spindle as the board reports it (spinDirection.ts): the live marker turns while it is on. */
-  readonly spin?: SpinDirection;
+  readonly spin?: SpinDirection | null;
   /**
    * A request to show a sent line (1-based), from Analyze's region links. Applied only while the panel still shows
    * the `preview` the request was made for: a link for another file is ignored.
@@ -259,7 +259,7 @@ function usePreviewDrawing(props: PreviewPanelProps, file: PreviewFile, lines: P
           view,
           planner: plannerView,
           toolMarker: toolInPath,
-          toolSpin: toolInPath === null ? 0 : spin,
+          toolSpin: toolInPath === null ? 0 : (spin ?? 0),
           scene: scene?.layers ?? null,
           pathOffset: scene?.pathOffset ?? [0, 0, 0],
           carve: carve.feed,
@@ -334,5 +334,5 @@ export function PreviewPanel(props: PreviewPanelProps): ComponentChild {
   const readout = live === null ? undefined : h('p', { class: `pv-marker-readout lag-${live.lag}`, 'data-preview': 'marker-readout', role: 'status' }, markerText(live));
   const actions = previewActions(props, file, play);
   const slots = previewSlots(props, lines, { drawing, readout, fetchFindings });
-  return layout === undefined ? h(PreviewView, { state, actions, slots }) : layout({ state, actions, slots, live, scene, toolInPath, estimate, tool: activeTool, markerPreview: previewMarker !== null && state.drawing === 'webgl', carve: carve.info, tools: toolColors, play, planner: jobPlanner, starved, spin: toolInPath === null ? 0 : spin });
+  return layout === undefined ? h(PreviewView, { state, actions, slots }) : layout({ state, actions, slots, live, scene, toolInPath, estimate, tool: activeTool, markerPreview: previewMarker !== null && state.drawing === 'webgl', carve: carve.info, tools: toolColors, play, planner: jobPlanner, starved, spin: spin !== null && toolInPath === null ? 0 : spin });
 }

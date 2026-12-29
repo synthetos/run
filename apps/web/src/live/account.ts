@@ -9,8 +9,8 @@
  * - None of this is the D1 gate: authGate.ts asks the Worker again at every gated request. A stale state here can only
  *   show the wrong words, never let a request through.
  */
-import { signal } from '@preact/signals';
-import { fetchAccount, postSignOut, type AccountRead, type SignOutResult } from '../cloud/account.ts';
+import { batch, signal } from '@preact/signals';
+import { fetchAccount, onMissingSession, postSignOut, type AccountRead, type SignOutResult } from '../cloud/account.ts';
 
 export interface AccountState {
   readonly status: 'checking' | 'signed-in' | 'signed-out' | 'unavailable';
@@ -33,12 +33,39 @@ export function stateFrom(read: AccountRead): AccountState {
   return { status: read.failed ? 'unavailable' : 'signed-out', display: null, signIn: read.signIn, message: null };
 }
 
-export async function refreshAccount(read: () => Promise<AccountRead> = () => fetchAccount()): Promise<AccountState> {
-  const result = await read();
-  accountIdentity.value = result.signedIn;
+let generation = 0;
+
+function publish(result: AccountRead): AccountState {
   const next = stateFrom(result);
-  accountState.value = next;
+  batch(() => {
+    accountIdentity.value = result.signedIn;
+    accountState.value = next;
+  });
   return next;
+}
+
+onMissingSession(() => {
+  const started = generation;
+  return read => {
+    if (started !== generation) return;
+    generation++;
+    publish(read);
+  };
+});
+
+export async function refreshAccount(read: () => Promise<AccountRead> = () => fetchAccount()): Promise<AccountState> {
+  const started = ++generation;
+  const result = await read();
+  return started === generation ? publish(result) : accountState.peek();
+}
+
+/** Installed once by the document-lifetime live entry, only on builds with session routes. */
+export function watchAccount(): void {
+  const refresh = (): void => { void refreshAccount().catch(() => undefined); };
+  const resume = (): void => { if (document.visibilityState === 'visible') refresh(); };
+  window.addEventListener('focus', resume);
+  document.addEventListener('visibilitychange', resume);
+  refresh();
 }
 
 /** The Worker's return-path rule (workers/run/src/authLogin.ts `safeReturnPath`). */
@@ -63,6 +90,7 @@ export async function signOut(isLive: () => boolean, post: () => Promise<SignOut
     accountState.value = { ...accountState.value, message: SIGN_OUT_FAILED };
     return false;
   }
+  generation++;
   accountIdentity.value = null;
   const message = result === 'local-only'
     ? 'Run cleared this browser’s session. We could not confirm that the session ended on the server. When Accounts is available, choose “Sign out everywhere” there.'

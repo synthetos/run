@@ -39,6 +39,20 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+for (const event of ['focus', 'visibilitychange']) {
+  test(`a revoked account loses its displayed session on ${event}`, async ({ page }) => {
+    let active = true;
+    await page.route('**/api/session', route => route.fulfill({ json: {
+      account: active ? { subject: 'usr_member', display: '@member', canConnect: false } : null, signIn: true,
+    } }));
+    await page.goto('/'); await ready(page);
+    await expect(page.locator('.account-button')).toBeVisible();
+    active = false;
+    await page.evaluate(type => (type === 'focus' ? window : document).dispatchEvent(new Event(type)), event);
+    await expect(page.locator('[data-gate="sign-in"]')).toBeVisible();
+  });
+}
+
 test('a signed-in account sees no gate', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { account: { subject: 'usr_owner', display: '@owner', canConnect: true }, signIn: true } }));
   await page.goto('/'); await ready(page);

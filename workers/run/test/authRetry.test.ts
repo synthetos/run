@@ -1,14 +1,46 @@
 import { expect, it } from 'vitest';
-import { PREAUTH_COOKIE, SESSION_COOKIE } from '../src/authCookies.ts';
+import { SESSION_COOKIE } from '../src/authCookies.ts';
 import worker from '../src/index.ts';
 import { route } from '../src/routes.ts';
-import { authEnv, cookieValue, setCookie } from './authHarness.ts';
+import { authEnv, cookieValue, loginCookieName, setCookie } from './authHarness.ts';
 
 function retryLink(body: string): string {
   const href = /<a [^>]*href="([^"]+)"[^>]*>Try again<\/a>/.exec(body)?.[1];
   expect(href).toBeDefined();
   return (href ?? '').replaceAll('&amp;', '&');
 }
+
+it.each(['success', 'retry'])('keeps both tabs’ destinations and shared choices on %s', async kind => {
+  const clock = () => 2_000_000_000;
+  const { origin, env, accounts } = authEnv('staging', clock);
+  const jar = new Map<string, string>();
+  async function visit(path: string) {
+    const cookie = [...jar.values()].join('; ');
+    const res = await route(new Request(origin + path, { headers: { cookie } }), env, undefined, clock);
+    for (const header of res.headers.getSetCookie()) {
+      const pair = header.split(';')[0] ?? '';
+      const name = pair.split('=')[0] ?? '';
+      if (header.includes('Max-Age=0')) jar.delete(name);
+      else jar.set(name, pair);
+    }
+    return res;
+  }
+  async function start(path: string) {
+    const location = (await visit(path)).headers.get('location') ?? '';
+    const state = new URL(location).searchParams.get('state');
+    return (cancel = false) => visit('/auth/callback?state=' + state + (cancel ? '&error=access_denied' : '&code=' + accounts.authorize(location)));
+  }
+  let first = await start('/auth/login?return_to=/library&shared=1');
+  const second = await start('/auth/login?return_to=/projects');
+  if (kind === 'retry') first = await start(retryLink(await (await first(true)).text()));
+  const a = await first();
+  expect(a.headers.get('location')).toBe('/library');
+  expect(setCookie(a, SESSION_COOKIE)).toMatch(/SameSite=Lax$/);
+  const b = await second();
+  expect(b.headers.get('location')).toBe('/projects');
+  expect(setCookie(b, SESSION_COOKIE)).toContain('Max-Age=');
+  expect([...jar.keys()]).toEqual([SESSION_COOKIE]);
+});
 
 function browser() {
   let now = 2_000_000_000;
@@ -19,9 +51,9 @@ function browser() {
     expect(login.status).toBe(302);
     const location = login.headers.get('location') ?? '';
     const state = new URL(location).searchParams.get('state') ?? '';
-    const nonce = cookieValue(setCookie(login, PREAUTH_COOKIE));
+    const nonce = cookieValue(setCookie(login, loginCookieName(state)));
     const callback = (params: string) => route(new Request(origin + '/auth/callback?state=' + state + '&' + params, {
-      headers: { cookie: PREAUTH_COOKIE + '=' + nonce },
+      headers: { cookie: loginCookieName(state) + '=' + nonce },
     }), env, undefined, clock);
     return { location, state, nonce, callback };
   }

@@ -62,7 +62,7 @@ function placementFacts(job: Job) {
   const onMachine = job.placement.zeroFrom === 'machine' && live !== null;
   const zero = effectiveZero(job, live);
   const preview = file?.preview ?? null;
-  const cut = preview?.segments == null ? null : cutBounds(preview.segments);
+  const cut = preview?.segments == null ? null : cutBounds(preview.segments, job.setup.stock.shape === 'round');
   const radius = preview === null ? null : cutToolRadius(preview, toolStore.value.value, spindleToolChoice.value);
   const margins = cut === null ? null : placeMargins(job, cut, radius, zero);
   const guess = fileZeroOf(file);

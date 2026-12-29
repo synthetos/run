@@ -8,6 +8,7 @@ import { machineStore, placeholderBed, selectedMachineStore } from '../workspace
 import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
 
 export interface MachineDraft {
+  readonly edited?: Partial<Record<'name' | 'width' | 'depth' | 'thickness', boolean>>;
   readonly templateId: string;
   readonly name: string;
   readonly width: number;
@@ -24,13 +25,37 @@ export function draftFromTemplate(t: MachineTemplate): MachineDraft {
 
 export function draftFromMachine(m: MachineProfile): MachineDraft {
   const bed = m.bed ?? placeholderBed(m);
-  return { templateId: m.templateId, name: m.name, width: bed.width, depth: bed.depth, thickness: bed.thickness };
+  return { templateId: m.templateId, name: m.name, width: bed.width, depth: bed.depth, thickness: bed.thickness,
+    ...(bed.source.kind === 'placeholder' ? {} : { edited: { width: true, depth: true } }) };
 }
 
-const positive = (n: number): boolean => Number.isFinite(n) && n > 0;
+export function changeTemplate(d: MachineDraft, next: MachineTemplate): MachineDraft {
+  const old = templateOf(d.templateId);
+  const width = d.edited?.width === true || d.width !== old.travel.x;
+  const depth = d.edited?.depth === true || d.depth !== old.travel.y;
+  const name = d.edited?.name === true || d.name !== draftFromTemplate(old).name;
+  return { ...d, templateId: next.id, edited: { ...d.edited, width, depth, name },
+    name: name ? d.name : draftFromTemplate(next).name,
+    width: width ? d.width : next.travel.x, depth: depth ? d.depth : next.travel.y };
+}
+
+function profileForTemplate(base: MachineProfile, next: MachineTemplate): MachineProfile {
+  if (base.templateId === next.id) return base;
+  const old = templateOf(base.templateId);
+  const axis = (k: keyof MachineProfile['travel']): number =>
+    base.travel[k] === old.travel[k] ? next.travel[k] : base.travel[k];
+  const travel = { x: axis('x'), y: axis('y'), z: axis('z') };
+  const drive = base.drive === old.drive ? next.drive : base.drive;
+  const bed = base.bed;
+  if (bed?.source.kind !== 'placeholder' || bed.toMachine.z !== -base.travel.z) return { ...base, drive, travel };
+  return { ...base, drive, travel, bed: { ...bed, toMachine: { ...bed.toMachine, z: -travel.z } } };
+}
+
+export const MIN_BED_MM = 1;
+const validSize = (n: number): boolean => Number.isFinite(n) && n >= MIN_BED_MM;
 
 export function draftValid(d: MachineDraft): boolean {
-  return d.name.trim() !== '' && positive(d.width) && positive(d.depth) && positive(d.thickness);
+  return d.name.trim() !== '' && validSize(d.width) && validSize(d.depth) && validSize(d.thickness);
 }
 
 function templateOf(id: string): MachineTemplate {
@@ -45,8 +70,9 @@ function bedFor(d: MachineDraft, previous: MachineBed | undefined, travel: Machi
 }
 
 /** The record for a draft: a new one, or `base` revised; `boardId` binds it to the connected board (R4). */
-export function machineFromDraft(d: MachineDraft, base: MachineProfile | null, boardId: string | null, at: string): MachineProfile {
+export function machineFromDraft(d: MachineDraft, previous: MachineProfile | null, boardId: string | null, at: string): MachineProfile {
   const t = templateOf(d.templateId);
+  const base = previous === null ? null : profileForTemplate(previous, t);
   const travel = base?.travel ?? t.travel;
   const bed = bedFor(d, base?.bed, travel, at);
   const head: MachineProfile = base ?? { id: `m-${t.id}-${Date.parse(at).toString(36)}`, name: d.name, templateId: t.id, drive: t.drive, travel, spindle: 'Trim router', createdAt: at, revision: 0, homeFrame: 'front-left-top' };

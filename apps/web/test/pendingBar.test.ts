@@ -47,6 +47,14 @@ beforeEach(() => {
 });
 
 describe('PendingBar', () => {
+  it('counts only drafts that differ at the board precision', () => {
+    const view = boardView({ settings: { xfr: 800, xsn: 1 } });
+    setDraft('xfr', 800.00001);
+    expect(bar(view)).toBeNull();
+    setDraft('xsn', 2);
+    expect(text(one(bar(view)!, byAttr('data-pending-count')))).toBe('1 change pending');
+  });
+
   it('no bar without pending changes or a run in progress', () => {
     expect(bar(boardView({ settings: BOARD }))).toBeNull();
   });

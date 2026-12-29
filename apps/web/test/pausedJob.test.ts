@@ -6,7 +6,9 @@
  * A stopped job (S7): the card holds the line and progress where the job stopped, and the bar says Stopped.
  */
 import { describe, expect, it } from 'vitest';
-import { h } from 'preact';
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
+import { renderToString } from 'preact-render-to-string';
 import { STOP_TEXT } from '@synthetos/safety';
 import { stripStatus } from '../src/workspace/status.ts';
 import { JobStatus } from '../src/workspace/views/JobViews.ts';
@@ -37,9 +39,29 @@ describe('a held machine in the strip (S3)', () => {
 describe('Resume at the top of the paused job card (B2)', () => {
   const paused = snap({ base: 'HELD', live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) });
 
-  it('shows one Resume, before the progress bar, with the spindle state, and sends the session resume', () => {
-    const { model, job: jobFn } = liveModel(paused);
-    const tree = root(h(JobStatus, { model, onPause: () => undefined, onStopJob: () => undefined }));
+  async function resumeCard(reply: string | null) {
+    const { model, job: send } = liveModel(paused);
+    send.mockResolvedValue(reply);
+    const host = { childNodes: [] } as unknown as HTMLElement;
+    let tree!: El;
+    function Probe() {
+      tree = root(h(JobStatus, { model, onPause: () => undefined, onStopJob: () => undefined }));
+      return null;
+    }
+    try {
+      await act(() => { render(h(Probe, {}), host); });
+      const before = tree;
+      await act(async () => {
+        await (one(tree, byAttr('data-machine-control', 'resume')).props['onClick'] as () => Promise<void>)();
+      });
+      return { before, after: tree, send };
+    } finally {
+      await act(() => { render(null, host); });
+    }
+  }
+
+  it('shows one Resume, before the progress bar, with the spindle state, and sends the session resume', async () => {
+    const { before: tree, send: jobFn } = await resumeCard(null);
     const grid = one(tree, (e) => e.props['class'] === 'job-status-grid');
     const kids = grid.children.filter((c): c is El => typeof c !== 'string');
     const rowAt = kids.findIndex((c) => c.props['data-job'] === 'resume-row');
@@ -49,8 +71,13 @@ describe('Resume at the top of the paused job card (B2)', () => {
     expect(text(kids[rowAt] as El)).toContain(STOP_TEXT.pausedSpindleOn);
     const resumes = all(tree, byAttr('data-machine-control', 'resume'));
     expect(resumes).toHaveLength(1);
-    (resumes[0]?.props['onClick'] as () => void)();
     expect(jobFn).toHaveBeenCalledWith({ op: 'resume', skip: false, spindleRestart: false });
+  });
+
+  it('shows the returned Resume refusal in the job message without retrying', async () => {
+    const { after, send } = await resumeCard('The controller is still answering.');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(text(one(after, byAttr('data-job', 'message')))).toContain('The controller is still answering.');
   });
 
   it('has no Resume row while the job runs', () => {
@@ -87,7 +114,6 @@ describe('a stopped job holds where it stopped (S7)', () => {
 it('450.04 adds spin-up help; older builds keep their card', () => {
   for (const fb of [450.02, 450.04]) {
     const { model } = liveModel(snap({ identity: { fb }, job: job({ phase: 'paused', startedAt: 0 }), live: { ...HELD, spe: 0 } }));
-    const tree = root(h(JobStatus, { model }));
-    expect(text(tree).includes('spindle spin-up')).toBe(fb >= 450.04);
+    expect(renderToString(h(JobStatus, { model })).includes('spindle spin-up')).toBe(fb >= 450.04);
   }
 });

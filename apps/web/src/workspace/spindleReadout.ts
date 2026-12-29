@@ -1,5 +1,6 @@
 import type { MachineCoolant } from '@synthetos/library';
 import type { LiveView } from './model.ts';
+import { spinDirection } from '../preview/spinDirection.ts';
 import { coolantReadout } from './coolant.ts';
 
 export const UNKNOWN = '—';
@@ -105,7 +106,7 @@ export function coolantText(live: Live | undefined): string {
 
 /** The board reports the spindle on (`spe` 1). Only for the "Paused · spindle still on" wording; never a decision. */
 export function spindleReportedOn(view: LiveView): boolean {
-  return displayReadouts(view.message?.snapshot)?.spe === 1;
+  return spindleState(view.message?.snapshot).live?.spe === 1;
 }
 
 export function feedUnits(view: LiveView | null): string {
@@ -119,13 +120,15 @@ function coolantReadoutOf(live: Live | undefined, kind: MachineCoolant | null | 
   return { label: 'Coolant', value, title: COOLANT_TITLE, ...(value === 'Not used' || value.endsWith(' off') ? { quiet: true } : {}) };
 }
 
-function connectedReadouts(view: LiveView): Live | undefined {
-  const snapshot = view.message?.snapshot;
-  return snapshot?.overlays.includes('LOST') ? undefined : displayReadouts(snapshot);
+/** A lost connection leaves the old report in the snapshot. Never animate or label it as current. */
+export function spindleState(snapshot: Snapshot | null | undefined) {
+  const lost = snapshot?.overlays.includes('LOST') === true;
+  const live = lost ? undefined : displayReadouts(snapshot);
+  return { live, lost, text: spindleText(live), spin: lost ? null : spinDirection(live) };
 }
 
 export function readouts(view: LiveView, coolant: MachineCoolant | null | undefined): readonly Readout[] {
-  const live = connectedReadouts(view);
+  const { live, text } = spindleState(view.message?.snapshot);
   const feed = typeof live?.feed === 'number' ? live.feed : null;
   const vel = typeof live?.vel === 'number' ? live.vel : null;
   const line = typeof live?.line === 'number' && live.line > 0 ? live.line : null;
@@ -137,7 +140,7 @@ export function readouts(view: LiveView, coolant: MachineCoolant | null | undefi
       unit: feedValue === 'Unknown' ? '' : feedUnits(view),
       title: 'Actual / commanded feed reported by the controller.',
     },
-    { label: 'Spindle', value: spindleText(live), title: SPINDLE_TITLE },
+    { label: 'Spindle', value: text, title: SPINDLE_TITLE },
     coolantReadoutOf(live, coolant),
     jobReadout(view, line),
   ];

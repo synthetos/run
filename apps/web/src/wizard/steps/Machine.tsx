@@ -6,11 +6,11 @@
 import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import type { MachineProfile } from '@synthetos/library';
-import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
+import { memberWithoutConnect, WizardConnect } from '../WizardConnect.tsx';
 import { CATALOGUE } from '../../workspace/machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../../workspace/model.ts';
 import { boardLabel } from '../../workspace/status.ts';
-import type { MachineDraft } from '../machineDraft.ts';
+import { changeTemplate, MIN_BED_MM, type MachineDraft } from '../machineDraft.ts';
 
 export const MACHINE_TITLE = 'Your machine';
 export const MACHINE_LEAD = 'Tell Run what is on the bench, then connect once.';
@@ -38,7 +38,7 @@ export function liveBoardId(model: WorkspaceModel | null): string | null {
 }
 
 function numberField(label: string, key: 'width' | 'depth' | 'thickness', p: MachineProps): ComponentChild {
-  return h('label', { class: 'wizard-field wizard-num' }, h('span', null, label), h('span', { class: 'wizard-unit' }, h('input', { type: 'number', min: 1, step: 'any', value: p.draft[key], onInput: (e: Event) => p.onDraft({ ...p.draft, [key]: Number.parseFloat((e.currentTarget as HTMLInputElement).value) }) }), h('i', null, 'mm')));
+  return h('label', { class: 'wizard-field wizard-num' }, h('span', null, label), h('span', { class: 'wizard-unit' }, h('input', { type: 'number', min: MIN_BED_MM, step: 'any', value: p.draft[key], onInput: (e: Event) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, [key]: true }, [key]: Number.parseFloat((e.currentTarget as HTMLInputElement).value) }) }), h('i', null, 'mm')));
 }
 
 export function Machine(p: MachineProps): ComponentChild {
@@ -46,7 +46,7 @@ export function Machine(p: MachineProps): ComponentChild {
   const on = view !== null && connected(view);
   const pickTemplate = (e: Event): void => {
     const t = CATALOGUE.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value);
-    if (t !== undefined) p.onDraft({ ...p.draft, templateId: t.id, width: t.travel.x, depth: t.travel.y });
+    if (t !== undefined) p.onDraft(changeTemplate(p.draft, t));
   };
   return h(
     'div',
@@ -55,13 +55,13 @@ export function Machine(p: MachineProps): ComponentChild {
       'div',
       { class: 'wizard-field-row' },
       h('label', { class: 'wizard-field wizard-select' }, h('span', null, 'Machine'), h('select', { value: p.draft.templateId, onChange: pickTemplate }, CATALOGUE.map((t) => h('option', { key: t.id, value: t.id }, t.name)))),
-      h('label', { class: 'wizard-field wizard-name' }, h('span', null, 'Machine name'), h('input', { value: p.draft.name, maxLength: 60, onInput: (e: Event) => p.onDraft({ ...p.draft, name: (e.currentTarget as HTMLInputElement).value }) })),
+      h('label', { class: 'wizard-field wizard-name' }, h('span', null, 'Machine name'), h('input', { value: p.draft.name, maxLength: 60, onInput: (e: Event) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, name: true }, name: (e.currentTarget as HTMLInputElement).value }) })),
     ),
     h('div', { class: 'wizard-field-row' }, numberField('Bed width', 'width', p), numberField('Bed depth', 'depth', p), numberField('Bed thickness', 'thickness', p)),
     on && view !== null
       ? h('p', { class: 'wizard-line', 'data-wizard': 'board' }, `Connected · ${boardLabel(view)}`)
-      : h(ConnectNotice, { model: p.model }),
+      : h(WizardConnect, { model: p.model }),
     p.owner === null ? null : h('p', { class: 'wizard-line', role: 'status' }, 'This board is ', h('strong', null, p.owner.name), '. ', h('button', { type: 'button', class: 'small', 'data-action': 'wizard-use-machine', onClick: () => p.onUseOwner(p.owner as MachineProfile) }, 'Continue with it')),
-    h('p', { class: 'wizard-line' }, BOARD_NOTE, ' ', MORE_BOARDS),
+    memberWithoutConnect() ? null : h('p', { class: 'wizard-line' }, BOARD_NOTE, ' ', MORE_BOARDS),
   );
 }

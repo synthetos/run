@@ -141,6 +141,14 @@ export function authEnv(environment: 'staging' | 'production', clock: () => numb
 }
 
 /** The `name=value` of a Set-Cookie for `name`, and the full header. */
+export function loginCookie(response: Response): string | undefined {
+  return response.headers.getSetCookie().find(c => /^__Host-run_oauth_[a-f0-9]{64}=/.test(c));
+}
+
+export function loginCookieName(state: string): string {
+  return '__Host-run_oauth_' + createHash('sha256').update(state).digest('hex');
+}
+
 export function setCookie(response: Response, name: string): string | undefined {
   return response.headers.getSetCookie().find((c) => c.startsWith(`${name}=`));
 }

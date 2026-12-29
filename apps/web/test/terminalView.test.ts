@@ -17,11 +17,17 @@ afterEach(async () => {
   resetFirstMoveNotice();
 });
 
-async function mount() {
+it('explains the streaming restriction instead of suggesting moves', async () => {
+  const terminal = await mount(true);
+  expect(terminal.output()).toContain('A job is streaming');
+  expect(terminal.input()['placeholder']).not.toContain('g0 x10');
+});
+
+async function mount(streaming = false) {
   vi.stubGlobal('requestAnimationFrame', vi.fn());
   vi.stubGlobal('localStorage', undefined);
   const motion = vi.fn(async (): Promise<string | null> => 'Refused by test session.');
-  const snapshot = snapshotOf({ ...initialState(), base: 'CONNECTED_UNKNOWN' });
+  const snapshot = snapshotOf({ ...initialState(), base: streaming ? 'RUNNING' : 'CONNECTED_UNKNOWN' });
   const message = { snapshot };
   const model = { live: { value: { message } }, actions: { value: { motion } } } as unknown as WorkspaceModel;
   const stops = { onPause: vi.fn(), onStopJob: vi.fn() };

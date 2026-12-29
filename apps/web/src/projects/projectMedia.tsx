@@ -11,6 +11,12 @@ import { formatBytes, isGcodeFile, LIMITS, ROLE_LABEL, type FileRole } from './l
 import { type Project, type ProjectFile } from './store.ts';
 import { JOB_ROLE_LABEL, rolesFor, type JobRole } from './useInJob.ts';
 
+export function fileLabel(project: Project, file: ProjectFile): string {
+  const matches = project.files.filter(f => f.name === file.name);
+  if (matches.length < 2) return file.name;
+  return `${file.name} (${matches.findIndex(f => f.id === file.id) + 1})`;
+}
+
 /** URLs are scoped to the current project session and revoked when the image or account changes. */
 export function useBlobUrl(id: string | null): string | null {
   const key = `${projectScope.value}/${id}`;
@@ -142,7 +148,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
     h(
       'div',
       { class: 'file-name' },
-      h('strong', { title: file.name }, file.name),
+      h('strong', { title: file.name }, fileLabel(project, file)),
       h('small', null, fileMetaText(formatBytes(file.size), dateText(file.addedAt), file.hash, uiLevel.value.value === 'advanced')),
       error === null ? null : h('small', { class: 'tone-warn', role: 'alert' }, error),
     ),
