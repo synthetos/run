@@ -69,6 +69,8 @@ export const CLOSE = {
   tooLarge: 1009,
   expired: 4001,
   peerLeft: 4002,
+  /** The paired room reached PAIRED_LIFETIME_MS. */
+  lifetime: 4003,
 } as const;
 
 /** True when `join` is a token whose SHA-256 is `joinHash`. Compares every character. */

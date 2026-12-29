@@ -3,7 +3,8 @@
  * tags, attachments and one alarm). Node has no WebSocketPair and cannot build a 101 response, so the room's upgrade
  * is replaced by `fakeUpgrade`.
  */
-import type { RoomDeps, RoomSocket, RoomState, Upgrade } from '../src/pendantRoom.ts';
+import type { RoomDeps, Upgrade } from '../src/pendantRoom.ts';
+import type { RoomSocket, RoomState } from '../src/pendantSockets.ts';
 import { FakeSocket } from './pendantSocket.ts';
 
 export { FakeSocket };
@@ -12,6 +13,13 @@ export class FakeState implements RoomState {
   readonly sockets: { ws: FakeSocket; tags: string[] }[] = [];
   alarm: number | null = null;
   autoResponse: unknown = null;
+  /** Every storage call, in order: the room's only writes. */
+  readonly storageLog: string[] = [];
+  /**
+   * The runtime may keep listing a socket after the room closed it, while the close handshake is pending
+   * (CLOSING); its client may still send. True models that; false lists only sockets that have not closed.
+   */
+  listClosing = false;
 
   setWebSocketAutoResponse(pair: unknown): void {
     this.autoResponse = pair;
@@ -19,10 +27,12 @@ export class FakeState implements RoomState {
   readonly storage = {
     setAlarm: (at: number): Promise<void> => {
       this.alarm = at;
+      this.storageLog.push(`setAlarm ${at}`);
       return Promise.resolve();
     },
     deleteAlarm: (): Promise<void> => {
       this.alarm = null;
+      this.storageLog.push('deleteAlarm');
       return Promise.resolve();
     },
   };
@@ -31,9 +41,9 @@ export class FakeState implements RoomState {
     this.sockets.push({ ws: ws as FakeSocket, tags });
   }
 
-  /** Like the runtime: accepted sockets that have not closed. */
+  /** Like the runtime: accepted sockets that have not disconnected. */
   getWebSockets(tag?: string): RoomSocket[] {
-    return this.sockets.filter((s) => s.ws.closed === null && (tag === undefined || s.tags.includes(tag))).map((s) => s.ws);
+    return this.sockets.filter((s) => (this.listClosing || s.ws.closed === null) && (tag === undefined || s.tags.includes(tag))).map((s) => s.ws);
   }
 
   socket(tag: string): FakeSocket | undefined {

@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import { CLOSE } from '../src/pendantProtocol.ts';
-import { JOIN_WINDOW_MS, MAX_FRAME_BYTES, MAX_PHONE_JOINS } from '../src/pendantLimits.ts';
-import { bytes, FAKE_PING_PAIR, FakeSocket, FakeState, joinPair, roomDeps, roomRequest } from './pendantHarness.ts';
-
-const T0 = 1_800_000_000_000;
-
-async function setup() {
-  const state = new FakeState();
-  const clock = { now: T0 };
-  const room = new PendantRoom(state, {}, roomDeps(() => clock.now));
-  const pair = await joinPair();
-  return { state, clock, room, ...pair };
-}
-
-async function paired() {
-  const s = await setup();
-  expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(200);
-  expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(200);
-  return { ...s, pc: s.state.socket('pc') as FakeSocket, phone: s.state.socket('phone') as FakeSocket };
-}
+import { JOIN_WINDOW_MS, MAX_FRAME_BYTES, MAX_PHONE_JOINS, PAIRED_LIFETIME_MS } from '../src/pendantLimits.ts';
+import { bytes, FAKE_PING_PAIR, FakeSocket, joinPair, roomDeps, roomRequest } from './pendantHarness.ts';
+import { paired, setup, T0 } from './pendantRoomSetup.ts';
 
 describe('opening a room', () => {
   it('the PC opens it: one hibernatable socket tagged pc, the join deadline set as an alarm', async () => {
@@ -58,11 +42,11 @@ describe('opening a room', () => {
 });
 
 describe('joining', () => {
-  it('the right join value admits the phone once; the PC is told, the deadline is cleared', async () => {
+  it('the right join value admits the phone once; the PC is told, the join deadline gives way to the paired lifetime', async () => {
     const s = await paired();
     expect(s.state.sockets.map((x) => x.tags)).toEqual([['pc'], ['phone']]);
     expect(s.pc.notices()).toEqual(['peer-joined']);
-    expect(s.state.alarm).toBeNull();
+    expect(s.state.alarm).toBe(T0 + PAIRED_LIFETIME_MS);
   });
 
   it('each side learns when its peer connected, on the relay clock, so it can show connection age', async () => {
@@ -102,15 +86,41 @@ describe('joining', () => {
     expect(s.state.getWebSockets('phone')).toHaveLength(0);
   });
 
-  it('the alarm closes an unjoined room and leaves a joined one alone', async () => {
+  it('the alarm closes an unjoined room', async () => {
     const lonely = await setup();
     await lonely.room.fetch(roomRequest('pc', lonely.hash));
     await lonely.room.alarm();
     expect(lonely.state.socket('pc')?.closed?.code).toBe(CLOSE.expired);
+  });
+});
+
+describe('the paired lifetime', () => {
+  it(`a paired room lives at most ${PAIRED_LIFETIME_MS / 3_600_000} h from the join: the join re-arms the alarm for it`, async () => {
+    expect(PAIRED_LIFETIME_MS).toBe(12 * 3_600_000);
+    const s = await setup();
+    await s.room.fetch(roomRequest('pc', s.hash));
+    s.clock.now = T0 + 5_000;
+    await s.room.fetch(roomRequest('phone', s.join));
+    expect(s.state.alarm).toBe(T0 + 5_000 + PAIRED_LIFETIME_MS);
+  });
+
+  it('an alarm before the end of the lifetime leaves the pair open and re-arms for the end', async () => {
     const s = await paired();
+    s.clock.now = T0 + PAIRED_LIFETIME_MS - 1;
     await s.room.alarm();
     expect(s.pc.closed).toBeNull();
     expect(s.phone.closed).toBeNull();
+    expect(s.state.alarm).toBe(T0 + PAIRED_LIFETIME_MS);
+  });
+
+  it('at the end of the lifetime the alarm closes both sides', async () => {
+    const s = await paired();
+    s.clock.now = T0 + PAIRED_LIFETIME_MS;
+    await s.room.alarm();
+    expect(s.pc.closed?.code).toBe(CLOSE.lifetime);
+    expect(s.phone.closed?.code).toBe(CLOSE.lifetime);
+    expect(s.state.alarm).toBeNull();
+    expect((await s.room.fetch(roomRequest('phone', s.join))).status).toBe(404);
   });
 });
 
