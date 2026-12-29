@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { FRAME_BURST, FRAMES_PER_SECOND } from '../../../workers/run/src/pendantLimits.ts';
 import { FrameBudget } from '../../../workers/run/src/pendantBudget.ts';
-import { frameBudget, Outbox } from '../src/cloud/pendant/budget.ts';
+import { frameBudget, Outbox, replyBudget } from '../src/cloud/pendant/budget.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -49,6 +49,9 @@ it('discards a scheduled drain after clear', async () => {
   box.clear();
   await box.drain(async value => { seen.push(value.kind); }, () => {});
   expect(seen).toEqual([]);
+  const schedule = vi.fn();
+  box.push({ kind: 'log', line: 'next' }, schedule);
+  expect(schedule).toHaveBeenCalledOnce();
 });
 
 it('keeps sustained watch traffic and ticks within the actual relay budget', () => {
@@ -56,15 +59,21 @@ it('keeps sustained watch traffic and ticks within the actual relay budget', () 
   const relay = new FrameBudget();
   const socket = {};
   const budget = frameBudget();
+  const reply = replyBudget();
+  let replies = 0;
   let sent = 0;
   let refused = 0;
   for (let now = 0; now < 10000; now += 5) {
-    if (now % 125 === 0 && !relay.take(socket, now)) refused++;
+    while (reply(now)) {
+      replies++;
+      if (!relay.take(socket, now)) refused++;
+    }
     if (budget(now)) {
       sent++;
       if (!relay.take(socket, now)) refused++;
     }
   }
   expect(sent).toBe(207);
+  expect(replies).toBe(95);
   expect(refused).toBe(0);
 });

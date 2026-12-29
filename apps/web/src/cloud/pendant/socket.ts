@@ -1,4 +1,4 @@
-import { frameBudget, Outbox } from './budget.ts';
+import { Outbox, replyBudget } from './budget.ts';
 import { Handshake } from './handshake.ts';
 import { credentials } from './keys.ts';
 import { type Message, ProtocolFault, type Side, type Watch } from './messages.ts';
@@ -49,7 +49,7 @@ class Link {
   #queue = Promise.resolve();
   #pending = 0;
   readonly #outbox = new Outbox();
-  readonly #allowReply = frameBudget(8, 16);
+  readonly #allowReply = replyBudget();
   #deadline = performance.now() + 120_000;
   #timeout: ReturnType<typeof setTimeout> | undefined;
   readonly #timer: ReturnType<typeof setInterval> | undefined;

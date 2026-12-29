@@ -15,6 +15,10 @@ export function frameBudget(rate = 20, burst = 8) {
   };
 }
 
+export function replyBudget() {
+  return frameBudget(8, 16);
+}
+
 /** Replace a pending status in place so a log flood cannot starve it.
  * A full FIFO rejects new logs. Only one drain task is scheduled at a time. */
 export class Outbox {
@@ -54,6 +58,7 @@ export class Outbox {
 
   clear(): void {
     clearTimeout(this.#retry);
+    this.#scheduled = false;
     this.#waiting = [];
   }
 }
