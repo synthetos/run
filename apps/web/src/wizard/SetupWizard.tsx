@@ -56,10 +56,10 @@ interface StepView {
   readonly inertFrame?: boolean;
 }
 
-/** Step 7's primary: the wizard is over; it never opens again on its own (Preferences brings it back). */
-function finishWizard(ctx: WizardContext): void {
+/** Complete setup before opening either Job or a topic destination. */
+function finishWizard(ctx: WizardContext, destination = 'job'): void {
   finishStep(7, { dismissed: true });
-  ctx.onView('job');
+  ctx.onView(destination);
 }
 
 /** Step 2: the draft from the record's machine (resume) or the first template; Next saves and binds the board. */
@@ -193,7 +193,7 @@ function doneStepView(ctx: WizardContext): StepView {
   const record = setupView.value.record;
   const id = record?.done.includes(6) ? record.projectId : null;
   const made = id === null ? null : projectsState.value.list.find((p) => p.id === id) ?? null;
-  const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: ctx.onView });
+  const body = h(Done, { projectName: made?.name ?? null, hasFile: (made?.files.length ?? 0) > 0, onView: (view) => finishWizard(ctx, view) });
   const pending = pendingStatus();
   const ready = (made?.files.length ?? 0) > 0;
   const title = pending ? 'Project sync pending' : ready ? DONE_TITLE : 'Setup complete';
