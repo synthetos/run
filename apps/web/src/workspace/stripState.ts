@@ -60,13 +60,17 @@ function linkStatus(s: Snapshot, base: Base): StripStatus | null {
   return null;
 }
 
+// A G4 dwell keeps stat 5 with zero velocity. No file line can be inferred from that.
+function runningAtZeroSpeed(s: Snapshot): boolean {
+  return s.live.machineClass === 'running' && s.job?.phase === 'running' && s.live.vel === 0;
+}
+
 function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
-  // A G4 dwell keeps stat 5 with zero velocity. No file line can be inferred from that.
-  if (cls === 'running' && s.job?.phase === 'running' && s.live.vel === 0) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
+  if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
   if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: s.notices.change.text };
