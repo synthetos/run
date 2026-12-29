@@ -138,11 +138,18 @@ function saveBed({ job, machine, bed, setBedNote, edit, advanced }: Setup): void
   }
 }
 
-function bedHeader({ job, bed, machine }: Setup): ComponentChild {
+function bedHeader(state: Setup): ComponentChild {
+  const { job, bed, machine } = state;
   const placeholder = bedIsPlaceholder(bed);
   const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(machine));
   return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'About this bed', trigger: 'Bed' }, bedSourceText(bed), ' ',
+    pinnedBed(state) ? bedOwner(state) + ' ' : null,
+    bed.holeGrid === undefined ? null : `Hole grid measured by the owner. ${bed.holeGrid.description.offsetMeasured ? 'First-hole offset measured.' : 'First-hole offset not measured: measure this.'} Display only. `,
     'Bed coordinates start at the front-left corner of the bed’s top. Enter its height in machine coordinates.')), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
+}
+
+function pinnedBed(state: Setup): boolean {
+  return state.advanced && !state.behind && state.machine !== null && state.job.machine !== null && state.job.setup.bedFrom !== 'own';
 }
 
 function bedSection(state: Setup): ComponentChild {
@@ -151,12 +158,11 @@ function bedSection(state: Setup): ComponentChild {
     'section',
     { class: 'insp', 'data-setup': 'bed', 'data-setup-section': 'bed' },
     bedHeader(state),
-    h('p', { class: 'fine', 'data-bed': 'owner' }, bedOwner(state)),
+    pinnedBed(state) ? null : h('p', { class: 'fine', 'data-bed': 'owner' }, bedOwner(state)),
     behind && machine !== null ? h('button', { type: 'button', class: 'small', 'data-action': 'job-take-bed', onClick: () => edit((j) => withMachine(j, machine)) }, advanced ? `Use the machine’s bed revision ${bedOf(machine).revision}` : 'Use the machine’s new bed') : null,
     h('div', { class: 'field-grid three' }, field('Width', bed.width, (width) => setBed({ width }), { step: 1, min: 1 }), field('Depth', bed.depth, (depth) => setBed({ depth }), { step: 1, min: 1 }), field('Thickness', bed.thickness, (thickness) => setBed({ thickness }))),
     h('div', { class: 'field-grid' }, field('Bed top, machine Z', bed.toMachine.z, (z) => setBed({ z }), { step: 0.1, min: -100000 })),
     outsideBedHoleNote(bed) === null ? null : h('p', { class: 'fine tone-warn', 'data-bed': 'outside-holes' }, outsideBedHoleNote(bed)),
-    bed.holeGrid === undefined ? null : h('p', { class: 'fine' }, `Hole grid measured by the owner. ${bed.holeGrid.description.offsetMeasured ? 'First-hole offset measured.' : 'First-hole offset not measured: measure this.'} Display only.`),
     bed.outline === null ? null : h('p', { class: 'fine' }, `Outline from a drawing: ${bed.outline.length} points, ${bed.holes.length} holes.`),
     job.machine !== null && machine !== null
       ? h('button', { type: 'button', class: 'small', 'data-action': 'bed-save-machine', onClick: () => saveBed(state) }, advanced ? `Save as bed revision ${bedOf(machine).revision + 1}` : 'Save bed to machine')

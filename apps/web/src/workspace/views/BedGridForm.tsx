@@ -2,12 +2,12 @@
 import { outsideBedHoleNote } from '../bedHoles.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { gridHoles, holeGridMm, XCARVE_HOLE_GRID, type BedHoleGrid } from '../bedHoleGrid.ts';
+import { defaultGrid, gridHoles, holeGridMm, XCARVE_HOLE_GRID, type BedHoleGrid } from '../bedHoleGrid.ts';
 import { bedOf, saveMachineBed, type MachineProfile } from '../library.ts';
 
 export function BedGridForm({ machine }: { readonly machine: MachineProfile }): ComponentChild {
   const bed = bedOf(machine);
-  const [grid, setGrid] = useState<BedHoleGrid>(bed.holeGrid?.description ?? (machine.templateId === 'xcarve' ? XCARVE_HOLE_GRID : { ...XCARVE_HOLE_GRID, columns: 1, rows: 1 }));
+  const [grid, setGrid] = useState<BedHoleGrid>(bed.holeGrid?.description ?? (machine.templateId === 'xcarve' ? defaultGrid(bed.width, bed.depth) : { ...XCARVE_HOLE_GRID, columns: 1, rows: 1 }));
   const [units, setUnits] = useState<'mm' | 'in'>('mm');
   const [note, setNote] = useState('');
   const outside = outsideBedHoleNote({ ...bed, holes: gridHoles(grid, units) });

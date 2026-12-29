@@ -66,3 +66,9 @@ it('does not draw out-of-bed hole centres or discard them from the saved pattern
   expect(outsideBedHoleNote({ ...bed, width: 825, depth: 900 })).toBeNull();
   expect(visibleBedHoles({ ...bed, holes: [[-1, 0, 3], [0, -1, 3], [0, 0, 3], [750, 750, 3]] })).toEqual([[0, 0, 3], [750, 750, 3]]);
 });
+
+it('fits an unsaved X-Carve grid to the bed without changing the measured pattern', async () => {
+  const { defaultGrid } = await import('../src/workspace/bedHoleGrid.ts');
+  expect(defaultGrid(750, 750)).toMatchObject({ columns: 11, rows: 11, pitchX: 75, pitchY: 75 });
+  expect(defaultGrid(900, 900)).toEqual(XCARVE_HOLE_GRID);
+});
