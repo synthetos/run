@@ -10,6 +10,16 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
+function positionSample(live: LiveState, fields: JsonObject): LiveState {
+  // A filtered update for one axis cannot renew the other two for motion.
+  const pairedAxes = (['x', 'y', 'z'] as const).filter(a => Number.isFinite(fields['pos' + a]) && Number.isFinite(fields['mpo' + a]));
+  if (pairedAxes.length) live = { ...live, pairedAxes };
+  if (['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k])) && live.lastRxAt !== undefined) {
+    live = { ...live, xyzAt: live.lastRxAt };
+  }
+  return live;
+}
+
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   const { withNumber } = deps;
@@ -17,10 +27,7 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   for (const [key, v] of Object.entries(fields)) {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
-  // A filtered update for one axis cannot renew the other two for motion.
-  if (['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k])) && live.lastRxAt !== undefined) {
-    live = { ...live, xyzAt: live.lastRxAt };
-  }
+  live = positionSample(live, fields);
   t.set({ live });
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
@@ -40,8 +47,8 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
   // These are the unchanged scalar cases; spindle/coolant values remain display-only.
   if (['hold', 'vel', 'qr', 'ex', 'line', 'unit', 'feed', 'tool', 'spe', 'spc', 'spd', 'sps', 'cof', 'com', 'home', 'coor', 'dist'].includes(key)) return { ...live, [key]: v };
   for (const axis of AXES) {
-    if (key === `pos${axis}`) return { ...live, posAt: live.lastRxAt as number, pos: { ...live.pos, [axis]: v } };
-    if (key === `mpo${axis}`) return { ...live, mpoAt: live.lastRxAt as number, mpo: { ...live.mpo, [axis]: v } };
+    if (key === `pos${axis}`) return { ...live, pairedAxes: [], posAt: live.lastRxAt as number, pos: { ...live.pos, [axis]: v } };
+    if (key === `mpo${axis}`) return { ...live, pairedAxes: [], mpoAt: live.lastRxAt as number, mpo: { ...live.mpo, [axis]: v } };
   }
   return live;
 }

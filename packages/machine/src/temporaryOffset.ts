@@ -55,6 +55,9 @@ function savedOffset(s: SessionSnapshot, coor: number | undefined): Xyz | null {
 
 /** The G92 offset the board applies now, mm, X Y Z, with the units it reports in; null when the reports or reads needed are missing. */
 function estimate(s: SessionSnapshot): { readonly g92: Xyz; readonly unit: number } | null {
+  // Separate reads can share a clock tick. Only a single complete report establishes a pair.
+  const paired = s.live.pairedAxes;
+  if (!paired) return null;
   const mpo = liveXyz(s.live.mpo);
   const pos = liveXyz(s.live.pos);
   const ofs = readXyz(s, 'ofs');
@@ -70,7 +73,7 @@ function estimate(s: SessionSnapshot): { readonly g92: Xyz; readonly unit: numbe
   const from = savedOffset(s, coorRead);
   const to = savedOffset(s, s.live.coor ?? coorRead);
   const out = { x: 0, y: 0, z: 0 };
-  for (const a of XYZ) {
+  for (const a of paired) {
     const saved = from === null || to === null ? 0 : (to[a] - from[a]) * kRead;
     out[a] = g92[a] * kRead + (mpo[a] - pos[a] * k - ofs[a]) - saved;
   }
@@ -79,13 +82,22 @@ function estimate(s: SessionSnapshot): { readonly g92: Xyz; readonly unit: numbe
 
 /** The G92 offset the board applies now, mm, X Y Z; null when the reports or reads needed are missing. */
 export function temporaryOffsetNow(s: SessionSnapshot): Xyz | null {
-  return estimate(s)?.g92 ?? null;
+  return s.live.pairedAxes?.length === XYZ.length ? estimate(s)?.g92 ?? null : null;
 }
 
 /** True when the board's work position includes a G92 offset now; null when it cannot be told. */
 export function temporaryOffsetActive(s: SessionSnapshot): boolean | null {
   const e = estimate(s);
-  if (e === null) return null;
+  // The job-end GET can establish G92 directly even when no paired report followed Stop.
+  if (e === null || !s.live.pairedAxes?.length) {
+    const ended = s.job?.endedAt;
+    const read = s.values['g92'];
+    const offset = readXyz(s, 'g92');
+    if (ended == null || !read || read.at < ended || !offset) return null;
+    return XYZ.some(a => offset[a] !== 0);
+  }
   const tol = offsetToleranceMm(e.unit);
-  return XYZ.some((a) => Math.abs(e.g92[a]) > tol);
+  // A single matching pair can prove a shift. Only all three can rule it out.
+  if (s.live.pairedAxes?.some(a => Math.abs(e.g92[a]) > tol)) return true;
+  return s.live.pairedAxes?.length === XYZ.length ? false : null;
 }

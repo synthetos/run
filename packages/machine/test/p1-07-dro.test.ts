@@ -124,7 +124,7 @@ describe('droView: position from the connect-time read and pushed reports', () =
       g55: { value: { x: 40, y: 0, z: 0 }, status: 0, at: 1 },
       ...over,
     }) as SessionSnapshot['values'];
-    const at = (pos: Record<string, number>, mpo: Record<string, number>, values = read(), extra: Record<string, unknown> = {}): SessionSnapshot => ({ ...base, live: { ...rest, pos, mpo, unit: 1, lastRxAt: 10, posAt: 10, mpoAt: 10, ...extra }, values });
+    const at = (pos: Record<string, number>, mpo: Record<string, number>, values = read(), extra: Record<string, unknown> = {}): SessionSnapshot => ({ ...base, live: { ...rest, pos, mpo, pairedAxes: ['x', 'y', 'z'], unit: 1, lastRxAt: 10, posAt: 10, mpoAt: 10, ...extra }, values });
     const g92 = (s: SessionSnapshot): boolean | undefined => droView(s, 20).marker?.g92;
     // The braid bench run: work zero set at machine 0, then the file's G92 X0.327 Y-33.521 Z-1; ofs was read before it.
     const running = at({ x: -3.198, y: -50.068, z: -1 }, { x: -3.525, y: -16.547, z: 0 });
