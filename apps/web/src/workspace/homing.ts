@@ -1,3 +1,5 @@
+import { setupView } from './cloud/setupSync.ts';
+import { selectedMachineStore } from './library.ts';
 /**
  * Homing, set machine position, and the ways out of "state unknown" (owner 2026-11-02; SAFETY §3 and §4.5b as
  * amended, H65-H67, C4, C26).
@@ -84,6 +86,12 @@ function homeState({ model }: HomeProps, hk: Hooks) {
   return { view, hv, asking, setAsking: (a: Asking) => requestHome(a, setAsking, run), note, enabled, run };
 }
 
+function showSetup(hv: HomingView): boolean {
+  const record = setupView.value.record;
+  const noSwitches = record?.homing === 'none' && record.machineId !== null && record.machineId === selectedMachineStore.value.value;
+  return !noSwitches && hv.read && hv.configured.length === 0;
+}
+
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { view, hv, asking, setAsking, note, enabled, run } = controls;
@@ -94,7 +102,7 @@ function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
     h('header', null, h('h2', { id: 'home-title' }, 'Home'), hv.read ? null : h('span', { class: 'tag', 'data-home': 'unread' }, 'Settings not read yet')),
     homeTable(controls, view),
     homeButtons(controls),
-    enabled && hv.read && hv.configured.length === 0 ? h(HomingOffNote, null) : null,
+    enabled && showSetup(hv) ? h(HomingOffNote, null) : null,
     enabled ? confirmFor(asking, hv, run, () => setAsking(null)) : null,
     note === null && change === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-home': 'note' }, note ?? change),
   );
@@ -110,7 +118,7 @@ function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
     quickButtons(controls, props.zeroOnly),
-    !props.zeroOnly && enabled && hv.read && hv.configured.length === 0 ? h(HomingOffNote, null) : null,
+    !props.zeroOnly && enabled && showSetup(hv) ? h(HomingOffNote, null) : null,
     enabled ? confirmFor(asking, hv, run, () => setAsking(null)) : null,
     note === null ? null : h('p', { class: 'motion-note', role: 'status', 'data-home': 'note' }, note),
   );

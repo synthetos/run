@@ -1,3 +1,7 @@
+import { setupView } from '../src/workspace/cloud/setupSync.ts';
+import { selectedMachineStore } from '../src/workspace/library.ts';
+import { EMPTY_SETUP_RECORD } from '@synthetos/library';
+import { HomeQuick } from '../src/workspace/homing.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
@@ -100,4 +104,22 @@ it('puts the available exits in order and keeps Later last even without homing',
   expect(exits({ xam: 1, xsn: 0, xsx: 0 })).toEqual(['verify', 'position', 'later']);
   expect(exits(HOMING, false)).toEqual(['verify', 'later']);
   expect(renderToString(h(UnknownModal, { model: null }))).toBe('');
+});
+
+it('omits homing setup only for the profile that chose no limit switches', () => {
+  const m = model(withSettings(snap(), { ...HOMING, xsx: 0, ysn: 0 }));
+  const prior = setupView.peek();
+  const selected = selectedMachineStore.value.peek();
+  const html = () => renderToString(h(HomeQuick, { model: m }));
+  try {
+    selectedMachineStore.set('bench');
+    expect(html()).toContain('homing-setup');
+    setupView.value = { ...prior, record: { ...EMPTY_SETUP_RECORD, machineId: 'bench', homing: 'none' } };
+    expect(html()).not.toContain('homing-setup');
+    selectedMachineStore.set('other');
+    expect(html()).toContain('homing-setup');
+  } finally {
+    setupView.value = prior;
+    selectedMachineStore.set(selected);
+  }
 });

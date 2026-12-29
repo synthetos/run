@@ -44,3 +44,9 @@ test('a skipped optional firmware offer stays dismissed through Done', async ({ 
   await expect(page.locator('.wizard')).toHaveCount(0);
   await expect(page.locator('[data-region=firmware-offer]')).toHaveCount(0);
 });
+
+test('no limit switches keeps homing setup out of the matching Job controls', async ({ page }) => {
+  await demo(page);
+  await expect(page.locator('[data-region=home-quick]')).toBeAttached();
+  await expect(page.locator('[data-action=homing-setup]')).toHaveCount(0);
+});
