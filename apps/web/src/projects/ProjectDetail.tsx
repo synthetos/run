@@ -10,7 +10,7 @@ import { isGcodeFile } from './limits.ts';
 import { projectUsage, type Project } from './store.ts';
 
 import { DrawingImport, JobRow } from './projectJobs.tsx';
-import { dateText, Dropzone, FileRow, ImageTile, UsageMeter, useBlobUrl, type ImportRequest } from './projectMedia.tsx';
+import { dateText, Dropzone, fileLabel, FileRow, ImageTile, UsageMeter, useBlobUrl, type ImportRequest } from './projectMedia.tsx';
 import { DescriptionSection, LinksSection, SetupSection } from './projectSections.tsx';
 import { DownloadProject } from './ProjectZipActions.tsx';
 function ProjectOpen({ project, onView }: { readonly project: Project; readonly onView: (view: string) => void }): ComponentChild {
@@ -31,7 +31,7 @@ function ProjectOpen({ project, onView }: { readonly project: Project; readonly 
   return h('div', { class: 'project-open' },
     h('div', { class: 'project-open-controls' },
       h('label', { class: 'field' }, h('span', null, 'G-code file'), h('select', { 'data-project': 'open-file', value: file?.id ?? '', disabled: busy || files.length === 0, onChange: (e: Event) => setSelected((e.currentTarget as HTMLSelectElement).value) },
-        files.length === 0 ? h('option', { value: '' }, 'Add G-code with Choose files') : files.map((f) => h('option', { key: f.id, value: f.id }, f.name)))),
+        files.length === 0 ? h('option', { value: '' }, 'Add G-code with Choose files') : files.map((f) => h('option', { key: f.id, value: f.id }, fileLabel(project, f))))),
       h('button', { type: 'button', class: 'small primary', 'data-action': 'project-open', disabled: file === undefined || busy || executionLock.value !== null, onClick: open }, Icon('run', 14), busy ? 'Opening…' : 'Open in Job'),
       executionLock.value === null ? null : h(ContextHelp, { id: `project-open-locked-${project.id}`, label: 'Why opening another job is unavailable' }, `${executionLock.value} Stop the current job before opening another file.`)),
     error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error));

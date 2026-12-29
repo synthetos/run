@@ -62,6 +62,14 @@ async function fixture() {
   return { render, reload, onDeleted, records };
 }
 
+it('distinguishes duplicate G-code names without renaming the files', async () => {
+  const { render, reload } = await fixture();
+  const files = ['G0 X1', 'G0 X2'].map(line => new File([line], 'plate.nc'));
+  fire(one(render(), byAttr('data-project', 'file-input')), 'onChange', { currentTarget: { files } });
+  await vi.waitFor(() => expect(text(one(render(), byAttr('data-project', 'open-file')))).toContain('plate.nc (2)'));
+  expect((await reload())?.files.map(f => f.name)).toEqual(['plate.nc', 'plate.nc']);
+});
+
 it('reports mixed file results, resets the picker and keeps only the accepted bytes on reload', async () => {
   const { render, reload, records } = await fixture();
   const large = Object.defineProperty(new File([], 'large.nc'), 'size', { value: 51 * 1024 * 1024 });
