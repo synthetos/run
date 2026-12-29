@@ -271,3 +271,17 @@ test('a bootloader link disconnects through the flasher and returns to Connect',
   await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
   await expect(page.locator('body')).not.toContainText('what it has queued');
 });
+
+test('loss retires a fully ticked checklist before confirmation', async ({ page }) => {
+  const worker = await open(page);
+  await board(worker);
+  await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
+  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
+  for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
+  await expect(page.locator('[data-action=confirm-flash]')).toBeEnabled();
+  await worker.evaluate(() => {
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { disconnect(reason: string): void } } } }).__RUN_FAKE_SERIAL__.board.endpoint.disconnect('USB pulled');
+  });
+  await expect(page.locator('[data-region=flash-confirm]')).toHaveCount(0);
+  await expect(page.locator('body')).toContainText('The connection was lost. Reconnect to back up the settings.');
+});

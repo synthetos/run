@@ -146,6 +146,7 @@ export class UpdateController {
     const file = await this.runBackup();
     if (file.unanswered.length > 0) throw new Error('Some settings did not answer. Reconnect and complete the backup before updating.');
     await this.hub!.record(file, 'manual');
+    if (this.state.value.message?.snapshot.overlays.includes('LOST')) throw new Error('The connection was lost. Reconnect to back up the settings.');
     if (this.state.value.message?.snapshot.epoch !== epoch) throw new Error('The connection changed. Choose the release again.');
     this.patch({ checklistBackup: file });
   }

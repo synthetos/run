@@ -1,3 +1,5 @@
+import { checklistStep } from '../src/update/FlashSteps.ts';
+import { updateView } from '../src/update/updateView.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
@@ -135,4 +137,21 @@ it('removes Cancel after writing except during a recovery wait', () => {
   expect(html({ message: flashing('write', { wrote: true }) })).not.toContain('Cancel update');
   expect(html({ message: flashing('backup', { wrote: false }) })).toContain('Cancel update');
   expect(html({ message: flashing('recovery', { wrote: true, countdown: 8 }) })).toContain('Cancel update');
+});
+it('immediately explains a lost connection even without release choices', () => {
+  const m = message(null);
+  const out = html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST'] } } });
+  expect(out).toContain('The connection was lost. Reconnect to back up the settings.');
+});
+
+it('removes the selected image confirmation on link loss', () => {
+  const m = message(null);
+  const state = { ...initialUpdateState(), message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST' as const] } } };
+  const view = updateView(null, state);
+  expect(checklistStep(view, { release: { file: 'test', sha256: '00000000' } } as NonNullable<Parameters<typeof checklistStep>[1]>, () => {})).toBeNull();
+});
+it('does not present a retained identity as current after losing the updated board', () => {
+  const m = flashing('failed', { wrote: true });
+  const out = html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST'] } } });
+  expect(out).not.toContain('Firmware 450.02');
 });

@@ -13,7 +13,8 @@ function boardState(state: UpdateState) {
   const connected = s !== undefined && s.base !== 'NOT_CONNECTED';
   const busy = flash !== null && flash !== undefined && flash.phase !== 'done' && flash.phase !== 'failed';
   const hv = id?.hv ?? flash?.board?.hv ?? null;
-  return { connected, busy, hv, id, flash, bootloader: foundBootloader(flash) };
+  const lost = s?.overlays.includes('LOST') === true;
+  return { connected, lost, busy, hv, id: lost ? null : id, flash, bootloader: foundBootloader(flash) };
 }
 
 export function updateView(controller: UpdateController | null, state: UpdateState) {
@@ -21,9 +22,10 @@ export function updateView(controller: UpdateController | null, state: UpdateSta
     void controller?.action(run);
   };
   const check = state.message?.postFlash;
-  const id = state.message?.snapshot.identity?.id;
+  const board = boardState(state);
+  const id = board.id?.id;
   const post = check?.boardId === id && (check?.phase !== 'clear' || check.verified) ? check : null;
-  return { controller, state, act, post, done: post?.phase === 'clear', hub: state.hub, ...boardState(state) };
+  return { controller, state, act, post, done: post?.phase === 'clear', hub: state.hub, ...board };
 }
 
 export type UpdateView = ReturnType<typeof updateView>;

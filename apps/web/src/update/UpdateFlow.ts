@@ -150,8 +150,8 @@ export function UpdateFlow({
   const [hardware, setHardware] = useState('');
   const m = state.message;
   const s = m?.snapshot;
-  useEffect(() => setImage(null), [s?.epoch]);
   const view = updateView(controller, state);
+  useEffect(() => setImage(null), [s?.epoch, view.lost, view.connected, view.bootloader]);
   const { hub, done } = view;
   const pick = (release: FirmwareRelease): void => {
     if (controller?.hub === null || controller === null) return;
@@ -166,7 +166,8 @@ export function UpdateFlow({
           return;
         }
         await controller.prepareChecklist();
-        setImage(result.image);
+        const current = controller.state.value.message?.snapshot;
+        if (current?.epoch === s?.epoch && !current?.overlays.includes('LOST')) setImage(result.image);
       })
       .catch((e) => controller.patch({ error: String(e) }))
       .finally(() => setSelecting(false));
