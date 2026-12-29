@@ -2,6 +2,8 @@
 import { pageSize } from './layoutEvidence.ts';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
+import { PORT, session } from './jobFlow.ts';
+import { machineWorker, request } from './machineWorker.ts';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`Setup preserves dimensions and the fixture corner across steps (${theme})`, async ({ page }) => {
@@ -42,5 +44,41 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(diameter).toHaveValue('45');
     await expect(x).toHaveValue('27');
     await expect(fixture.locator('.fixture-item strong')).toHaveText('plate');
+  });
+}
+
+for (const label of ['Width X', 'Corner X']) {
+  test(`Stock keeps the draft in ${label} across incoming board reports`, async ({ page }) => {
+    const worker = await machineWorker(page);
+    expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+    await expect.poll(async () => (await session(worker)).reports.phase).toBe('done');
+    await page.locator('[data-job-step="stock"]').click();
+    const input = page.locator('[data-setup-section="stock"]').getByRole('spinbutton', { name: new RegExp(label) });
+    const received = async () => ((await session(worker)).live as { lastRxAt: number }).lastRxAt;
+    const report = async () => {
+      const previous = await received();
+      expect(await request(worker, { v: 3, kind: 'read', tokens: ['sr'] })).toMatchObject({ ok: true });
+      await expect.poll(received).toBeGreaterThan(previous);
+      await expect(input).toBeFocused();
+    };
+    await input.selectText();
+    for (const [digit, expected] of [['1', '1'], ['2', '12']] as const) {
+      await input.press(digit);
+      const before = await received();
+      await expect.poll(received).toBeGreaterThan(before);
+      await report();
+      expect(await input.inputValue()).toBe(expected);
+    }
+    await input.blur();
+    await page.locator('[data-job-step="machine"]').click();
+    await page.locator('[data-job-step="stock"]').click();
+    await expect(input).toHaveValue('12');
+    await input.press('Home');
+    await input.press('ArrowRight');
+    await input.press('3');
+    await report();
+    expect(await input.inputValue()).toBe('132');
+    await input.blur();
+    await expect(input).toHaveValue('132');
   });
 }
