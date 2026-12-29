@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IconName } from './icons.ts';
 
 export type ViewId = 'job' | 'library' | 'board' | 'projects' | 'analyze' | 'settings' | 'safety';
@@ -37,31 +37,64 @@ function indexOf(state: unknown): number | null {
   return typeof index === 'number' && Number.isSafeInteger(index) ? index : null;
 }
 
-export function useViewHistory(): readonly [ViewId, (view: ViewId) => void] {
+export function restoreView([current, here]: readonly [ViewId, number | null], hash: string, state: unknown, show: (id: ViewId) => void): void {
+  const view = readView(hash);
+  if (!view || view === current) return;
+  if (blocked(view)) {
+    const target = indexOf(state);
+    if (target !== null && here !== null && target !== here) history.go(here - target);
+    return;
+  }
+  show(view);
+}
+
+function focusHeading(view: ViewId): void {
+  const pane = document.querySelector<HTMLElement>(`[data-screen="${view}"]`);
+  const heading = Array.from(pane?.querySelectorAll<HTMLElement>('h1, h2, h3') ?? [])
+    .find(el => el.getClientRects().length > 0) ?? pane;
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+}
+
+export function useViewHistory(needsCheck: boolean, identified: boolean): readonly [ViewId, (view: ViewId) => void] {
   const [current, show] = useState<ViewId>('job');
+  const landing = useRef(false);
+  const focus = useRef(false);
   useLayoutEffect(() => {
     const initial = readView(location.hash);
-    if (initial) show(initial);
+    if (!initial) return;
+    landing.current = initial !== 'job';
+    show(initial);
     if (indexOf(history.state) === null) history.replaceState({ ...history.state, runView: 0 }, '');
   }, []);
+  // Only the restored landing view yields to the initial machine check. A deliberate
+  // visit to Board (including a firmware reconnect) keeps its normal behaviour.
   useLayoutEffect(() => {
+    if (!landing.current) return;
+    if (needsCheck) {
+      history.replaceState(history.state, '', '#job');
+      show('job');
+    }
+    if (needsCheck || identified) landing.current = false;
+  }, [needsCheck, identified]);
+  useLayoutEffect(() => {
+    if (focus.current) focusHeading(current);
+    focus.current = false;
     const here = indexOf(history.state);
     const restore = (event: PopStateEvent): void => {
-      const view = readView(location.hash);
-      if (!view || view === current) return;
-      const target = indexOf(event.state);
-      if (blocked(view)) {
-        // Undo the traversal, preserving the dialog, its focus and the forward stack.
-        if (target !== null && here !== null && target !== here) history.go(here - target);
-        else history.replaceState({ runView: here }, '', '#' + current);
-        return;
-      }
-      show(view);
+      restoreView([current, here], location.hash, event.state, view => {
+        landing.current = false;
+        focus.current = true;
+        show(view);
+      });
     };
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, [current]);
   return [current, view => {
+    landing.current = false;
     if (view === current) return;
     history.pushState({ runView: (indexOf(history.state) ?? 0) + 1 }, '', '#' + view);
     show(view);

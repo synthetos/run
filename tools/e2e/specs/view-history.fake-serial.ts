@@ -19,3 +19,17 @@ test('Back stays on the same running job with Pause and Stop reachable', async (
   await controls.locator('[data-action="stop-job"]').click();
   await expect.poll(() => phase(worker)).toBe('stopped');
 });
+
+test('a restored Board view yields to the position check on the first connection', async ({page}) => {
+  const { MACHINE_WORKER_PATH, request } = await import('./machineWorker.ts');
+  await page.goto('/#board');
+  await expect(page.locator('[data-screen=board]')).toBeVisible();
+  const started = page.waitForEvent('worker', {predicate:w => MACHINE_WORKER_PATH.test(new URL(w.url()).pathname)});
+  await page.reload();
+  const worker = await started;
+  await expect(page.locator('[data-screen=board]')).toBeVisible();
+  const port = {usbVendorId:0x0403, usbProductId:0x6015, grantIndex:0};
+  expect(await request(worker, {v:3,kind:'open',port,previousSessionEnded:true})).toMatchObject({ok:true});
+  await expect(page.locator('[data-region=unknown-exits]')).toBeVisible();
+  await expect(page).toHaveURL(/#job$/);
+});

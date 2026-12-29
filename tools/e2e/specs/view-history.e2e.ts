@@ -12,6 +12,7 @@ test('Analyze from Check returns to the open file, Forward and reload restore An
   await page.goBack();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('keep.nc');
   await expect(page.locator('[data-preview="summary"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-screen=job]'))).toBe(true);
   await page.goForward();
   await page.reload();
   await ready(page);

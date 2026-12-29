@@ -56,6 +56,7 @@ import { FirmwareOffer } from './FirmwareOffer.ts';
 import { BoardView } from './views/BoardView.tsx';
 import { boardTab, viewRequest } from './boardNavigation.ts';
 import { observingElsewhere } from './tabControl.ts';
+import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
 import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
@@ -290,7 +291,7 @@ function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | n
 }
 
 export function AppShell(props: AppShellProps): ComponentChild {
-  const [current, setCurrent] = useViewHistory();
+  const [current, setCurrent] = useShellHistory(props);
   const focusShortcut = useShortcutFocus(current);
   const onView = (v: string): void => {
     focusShortcut.request(v);
@@ -415,4 +416,10 @@ function releasedBanner(role: TabRole | null, live: boolean, props: AppShellProp
 
 function jobPane(props: AppShellProps, model: WorkspaceModel | null, onView: (v: string) => void): ComponentChild {
   return h(JobView, { model, spawn: props.spawn ?? null, spawnCarve: props.spawnCarve ?? null, ...(props.marker === undefined ? {} : { marker: props.marker }), onView, ...(props.onPause === undefined ? {} : { onPause: props.onPause }), ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }) });
+}
+
+function useShellHistory(props: AppShellProps) {
+  const live = props.model?.live.value ?? null;
+  const base = live?.message?.snapshot.base;
+  return useViewHistory(unknownApplies(live), base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED');
 }

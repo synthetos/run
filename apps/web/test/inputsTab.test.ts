@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 /**
  * The Inputs tab built from the settings file (Board settings spec §5.4):
  * switch contact once, one row per input with every mode by meaning, the
@@ -93,7 +94,12 @@ describe('InputsTab', () => {
       ['a', '#board-axis-z-homing', 'Z homes towards max · J8.4'],
       ['a', '#board-axis-a-homing', 'A homes towards min · J8.5'],
     ]);
-    (chips[2]?.props['onClick'] as () => void)();
+    let prevented = false;
+    const link = { preventDefault: () => { prevented = true; }, currentTarget: { hash:'#board-axis-z-homing' } };
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    try { (chips[2]?.props['onClick'] as (e: unknown) => void)(link); }
+    finally { vi.unstubAllGlobals(); }
+    expect(prevented).toBe(true);
     expect(boardTab.value).toBe('axes');
     expect(subTabChoice.axes.value).toBe('z');
     subTabChoice.axes.value = null;
