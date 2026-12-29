@@ -3,6 +3,7 @@
  * each release is one fixed-height row (version and tags, title and one line of detail, its actions), and the rows
  * page to fit the panel. The technical notes are the title's tooltip at Simple, one line at Advanced.
  */
+import { connectHint } from '../../live/account.ts';
 import { h, type ComponentChild } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
@@ -99,7 +100,7 @@ export function FirmwareReleaseList(props: Props): ComponentChild {
   const content = hub === null || !hub.releases.ok
     ? h('p', { class: 'fine pad', 'data-releases': 'none' }, hub === null || hub.releases.ok ? 'Loading the GitHub release list…' : `No GitHub release list for this site: ${hub.releases.reason}.`)
     : hw === null || hw.releases.length === 0
-      ? h('p', { class: 'fine pad', 'data-releases': 'empty' }, shown.kind !== 'none' ? `No release for hardware version ${shown.hv ?? 'unknown'} yet.` : 'Connect a board to see the releases for its hardware.')
+      ? h('p', { class: 'fine pad', 'data-releases': 'empty' }, shown.kind !== 'none' ? `No release for hardware version ${shown.hv ?? 'unknown'} yet.` : connectHint('Connect a board to see the releases for its hardware.'))
       : h(Rows, { ...props, releases: hw.releases });
   return h('div', { class: 'release-list' }, h('div', { class: 'section-heading tight' }, h('h2', null, 'Releases'), h('span', { class: 'fine' }, 'GitHub releases for this board’s hardware')), content);
 }

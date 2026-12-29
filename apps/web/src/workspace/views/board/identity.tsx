@@ -1,3 +1,4 @@
+import { connectHint } from '../../../live/account.ts';
 import { boardText } from '@synthetos/safety';
 import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
@@ -40,7 +41,7 @@ export function BoardFacts({ view }: { readonly view: LiveView | null }): Compon
     boardFactsHeader({ on, c, readOnly }),
     on
       ? boardFactsList({ id, dialect, units, settings, view, wcs, c })
-      : h('p', { class: 'fine' }, NOT_CONNECTED_TEXT),
+      : h('p', { class: 'fine' }, connectHint(NOT_CONNECTED_TEXT)),
     on && readOnly && c?.detail !== undefined && c.detail !== ''
       ? h('p', { class: 'fine', 'data-board-fact': 'read-only' }, h('small', { class: 'raw-key block' }, boardText(c.detail)))
       : null,

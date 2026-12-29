@@ -6,6 +6,7 @@
  * source. Writing still needs the full gate (`settingsWriteBlocked`) and the
  * session's own checks.
  */
+import { connectHint } from '../../live/account.ts';
 import { settingsDefsFor } from '@synthetos/schema';
 import { UPDATE_FIXES } from '../../firmware/updateNeeded.ts';
 import { fbText, newestRelease, numberOf } from '../../firmware/updateOffer.ts';
@@ -39,7 +40,7 @@ function readOnlyBoard(m: Message, readDialect: string | null): boolean {
  * the controls and for every path that stages pending changes (Restore).
  */
 export function editBlockedFor(m: Message | null, settings: Readonly<Record<string, unknown>>, readDialect: string | null): string | null {
-  if (m === null || m.snapshot.base === 'NOT_CONNECTED') return 'Connect a board to change its settings.';
+  if (m === null || m.snapshot.base === 'NOT_CONNECTED') return connectHint('Connect a board to change its settings.');
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
   // Not classified yet: neutral and still locked, never "can't change" before the board is known (review finding 8).
   if (m.snapshot.classification === null) return READING_BOARD;

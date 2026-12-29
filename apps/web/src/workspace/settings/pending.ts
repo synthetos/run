@@ -11,6 +11,7 @@
  * session checks all of this again, with fresh polled reads, before every
  * single write: this gate only keeps the controls honest.
  */
+import { connectHint } from '../../live/account.ts';
 import { isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
 import { unknownApplies } from '../homing.ts';
@@ -43,7 +44,7 @@ const OVERLAY_WORDS: Readonly<Record<string, string>> = {
 /** Why the settings controls are disabled now, in plain words, or null when they may be used. */
 export function settingsWriteBlocked(view: LiveView | null): string | null {
   const m = view?.message ?? null;
-  if (view === null || m === null || !connected(view)) return 'Connect a board to change its settings.';
+  if (view === null || m === null || !connected(view)) return connectHint('Connect a board to change its settings.');
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
   if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Position not verified. Job → Check…';
   const refusal = boardRefusal(m.snapshot);

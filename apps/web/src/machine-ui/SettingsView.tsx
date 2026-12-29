@@ -14,6 +14,7 @@
  *
  * A pure function of its props.
  */
+import { connectHint } from '../live/account.ts';
 import { h, type ComponentChild } from 'preact';
 import { boardText } from '@synthetos/safety';
 import { settingsReadGroups, settingsSchemaFor, type SettingValue } from '@synthetos/schema';
@@ -40,7 +41,7 @@ export function SettingsStatus({ phase, onKeep }: { readonly phase: ReadoutPhase
 function status(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
   switch (phase.kind) {
     case 'idle':
-      return h('p', { 'data-settings': 'idle' }, 'Connect a board to read its settings.');
+      return h('p', { 'data-settings': 'idle' }, connectHint('Connect a board to read its settings.'));
     case 'reading':
       return h('p', { role: 'status', 'data-settings': 'reading' }, 'Reading the settings through the read allowlist…');
     case 'incomplete':
