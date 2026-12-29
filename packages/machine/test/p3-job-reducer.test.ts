@@ -88,7 +88,8 @@ describe('reducer edges of the job layer', () => {
     const t = { s: running, config: CONFIG, set(p: Partial<SessionState>) { t.s = { ...t.s, ...p }; }, emit() {}, arm() {}, cancel() {} };
     expect(checkAlarm(t, 1)).toBe(false);
     expect(t.s.base).toBe('ALARM');
-    expect(t.s.job?.message).toMatch(/^The controller alarmed at line \d+ and stopped the job/);
+    expect(t.s.job?.message).toBe('The controller alarmed and stopped the job. Read the alarm, then clear it.');
+    expect(t.s.job?.events.at(-1)?.line).toBeUndefined();
   });
 
   it('a line in character mode waits while any line is owed; a footer that changes when no change is expected is a FAULT', async () => {
