@@ -30,6 +30,7 @@ export function showHoldHelp(job: JobSnapshot, s: JobUi['snapshot']): boolean {
 }
 
 export function feedText(s: JobUi['snapshot'], units: string): string {
+  if (s?.overlays.includes('LOST')) return `unknown / unknown ${units}`;
   const feed = s?.live.feed;
   const vel = s?.live.vel;
   return `${typeof vel === 'number' ? Math.round(vel) : 'unknown'} / ${typeof feed === 'number' ? Math.round(feed) : 'unknown'} ${units}`;

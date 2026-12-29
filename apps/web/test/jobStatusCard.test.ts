@@ -82,3 +82,14 @@ describe('JobStatus progress and board reports', () => {
     expect(items.find(item => item.label === 'Job')?.value).toBe('Connection lost');
   });
 });
+
+it('does not present the last feed as current when a stopped job loses its link', () => {
+  const { model } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 1, endedAt: 2 }),
+    overlays: ['LOST'], live: { vel: 0, feed: 800 } }));
+  expect(renderToString(h(JobStatus, { model }))).toContain('unknown / unknown');
+});
+
+it('keeps missing programmed feed distinct from a reported zero actual speed', () => {
+  const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }), live: { vel: 0 } }));
+  expect(readouts(model.live.value, null)[0]?.value).toBe('0 / Unknown');
+});
