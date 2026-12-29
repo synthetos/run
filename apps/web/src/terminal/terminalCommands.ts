@@ -1,3 +1,4 @@
+import { probeBusy, probeControlReason, probeSnapshotOf } from '../workspace/operationState.ts';
 import type { MotionCommand } from '../machine-worker/rpc.ts';
 import { openJob } from '../workspace/fileBridge.ts';
 import { resumeAction } from '../workspace/resumeAction.ts';
@@ -80,6 +81,8 @@ export function terminalCommands(state: TerminalState, stops: StopHooks) {
   const { ask, setAsk, setPaste, note, history, setText, setChoices, setSearch, ctx } = state;
   const { send, sendMove, read, realtime } = sessionActions(state, stops);
   const run = (command: TerminalCommand): void => {
+    const blocked = probeRefusal(state.snapshot, command);
+    if (blocked) return note('error', blocked);
     switch (command.kind) {
       case 'empty':
         return;
@@ -150,4 +153,13 @@ export function openAsJob({ setPaste, note }: TerminalState, lines: readonly str
   void openJob(new File([asProgram(lines)], 'pasted.nc', { type: 'text/plain' }), { kind: 'picker' }).then((r) =>
     note(r.ok ? 'note' : 'error', r.ok ? `${SYMBOL.done} Opened the pasted lines as a job. Check it in Run before you start.` : r.reason),
   );
+}
+
+function probeRefusal(snapshot: unknown, command: TerminalCommand): string | null {
+  if (command.kind === 'move') return probeBusy(snapshot);
+  if (!('command' in command)) return null;
+  const op = command.command.op;
+  if (op === 'spindleOff' || op === 'coolantOff') return null;
+  if (op === 'spindleOn') return probeControlReason(probeSnapshotOf(snapshot), 'spindle');
+  return probeBusy(snapshot);
 }

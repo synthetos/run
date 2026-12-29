@@ -1,3 +1,5 @@
+import { probeSnapshotOf } from '../operationState.ts';
+export { probeSnapshotOf, probeControlReason } from '../operationState.ts';
 /**
  * Probe Z (SAFETY §4.5c, H90): what the page reads of the session's probe view (`SessionSnapshot.probeZ`; `probe` is
  * the identification progress). The session decides every command again; this only keeps the card honest about
@@ -19,29 +21,6 @@ interface ProbeViewBase {
 export type ProbeView =
   | (ProbeViewBase & { readonly block: null; readonly probe: ProbeSnapshot })
   | (ProbeViewBase & { readonly block: ProbeBlock; readonly probe: ProbeSnapshot | null });
-
-function isProbeSnapshot(v: unknown): v is ProbeSnapshot {
-  if (typeof v !== 'object' || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return typeof o['step'] === 'string' && typeof o['touch'] === 'object' && o['touch'] !== null && typeof o['plateOut'] === 'boolean';
-}
-
-/** The probe view on the snapshot (`probeZ`), or null until the session publishes one. */
-export function probeSnapshotOf(snapshot: unknown): ProbeSnapshot | null {
-  if (typeof snapshot !== 'object' || snapshot === null) return null;
-  const o = snapshot as Record<string, unknown>;
-  const probeZ = o['probeZ'];
-  return isProbeSnapshot(probeZ) ? probeZ : null;
-}
-
-/** Keep the general controls unavailable until plate removal. The result card has its own Lift Z. */
-export function probeControlReason(probe: Pick<ProbeSnapshot, 'step' | 'plateOut'> | null, control: 'jog' | 'spindle'): string | null {
-  if (probe === null) return null;
-  if (probe.step !== 'closed' && probe.step !== 'result') {
-    return control === 'jog' ? 'Jog is off during the touch test and the probe: a hand may be at the tool.' : 'Probe Z is in progress.';
-  }
-  return probe.plateOut ? 'Take the touch plate and lead off first, then confirm it under Position.' : null;
-}
 
 export function probeView(view: LiveView | null): ProbeView {
   const message = view?.message ?? null;

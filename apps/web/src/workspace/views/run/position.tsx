@@ -1,3 +1,4 @@
+import { probeSnapshotOf } from '../../operationState.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
@@ -36,20 +37,12 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts).
   const snap = m?.snapshot ?? null;
   const stale = positionReason(view);
-  // Heartbeats omit coordinates. Ask once when an idle manual view lacks a fresh sample.
-  const refresh = stale && enabled && snap && (snap.base.startsWith('IDLE_') || atToolChange(snap)) && !snap.overlays.length;
+  const phase = probeSnapshotOf(snap)?.step;
+  const idle = enabled || phase === 'touch' || phase === 'ready';
   hk.effect(() => {
-    if (!refresh || !model) return;
-    const read = () => {
-      const latest = model.live.peek();
-      if (document.visibilityState === 'visible' && latest.message?.snapshot.epoch === snap.epoch && positionReason(latest)) {
-        model.actions.peek()?.position?.refresh();
-      }
-    };
-    read();
-    document.addEventListener('visibilitychange', read);
-    return () => document.removeEventListener('visibilitychange', read);
-  }, [refresh, model, snap?.epoch]);
+    if (!model || !snap || !idle || snap.overlays.length || !(snap.base.startsWith('IDLE_') || atToolChange(snap))) return;
+    return manualReads(model, snap.epoch);
+  }, [model, idle, snap?.epoch, snap?.base, snap?.overlays.length, snap?.live.xyzAt === undefined]);
   const act = (icon: IconName, label: string, onClick: () => void, restriction: string | null = null): ComponentChild => {
     const blocked = restriction ?? (icon === 'goZero' ? stale : null);
     return h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
@@ -183,4 +176,33 @@ type DroWcs = SnapshotMessage['dro']['wcs'];
 function unverified(s: SnapshotMessage['snapshot'] | null): string | null {
   const change = s?.notices.change;
   return change?.unverified ? change.text : null;
+}
+
+// No idle polling (§4.2). Read once after a move invalidated XYZ or at a tool stop.
+// Age alone never sends a GET. Approaching a manual control can refresh the sample,
+// but a refused gesture is never replayed and cannot turn into delayed motion.
+function manualReads(model: WorkspaceModel, epoch: number): () => void {
+  let lastRead = -Infinity;
+  const read = (event?: Event) => {
+    const latest = model.live.peek();
+    const s = latest.message?.snapshot;
+    const now = performance.now();
+    if (s?.job?.phase === 'loading' || s?.job?.phase === 'checking') return;
+    if (!s || s.epoch !== epoch || s.overlays.length || document.visibilityState !== 'visible') return;
+    if (event && !manualTarget(event.target)) return;
+    if (now - lastRead < 500 || !positionReason(latest, now)) return;
+    lastRead = now;
+    model.actions.peek()?.position?.refresh();
+  };
+  const s = model.live.peek().message?.snapshot;
+  if (s && (s.live.xyzAt === undefined || atToolChange(s))) read();
+  const abort = new AbortController();
+  for (const type of ['pointerover', 'pointerdown', 'focusin', 'keydown']) {
+    document.addEventListener(type, read, { capture: true, signal: abort.signal });
+  }
+  return () => abort.abort();
+}
+
+function manualTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('.sec-position, .sec-jog, .sec-zero, [data-tab=jog], [data-tab=zero]');
 }

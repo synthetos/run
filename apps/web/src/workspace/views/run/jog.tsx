@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'preact/hooks';
 import { jogContacts } from './jogContacts.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
@@ -180,7 +181,7 @@ function jogSettings({ units, enabled, setUnits, feed }: { readonly units: strin
 }
 
 function JogLive(props: JogProps): ComponentChild {
-  return jogBody(props, LIVE_HOOKS);
+  return jogBody(props, { ...LIVE_HOOKS, effect: useLayoutEffect });
 }
 
 export function JogSection(props: JogProps = {}): ComponentChild {

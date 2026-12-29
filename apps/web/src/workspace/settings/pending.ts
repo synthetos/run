@@ -11,6 +11,7 @@
  * session checks all of this again, with fresh polled reads, before every
  * single write: this gate only keeps the controls honest.
  */
+import { probeBusy } from '../operationState.ts';
 import { currentSettings } from '../../machine-worker/settingGuard.ts';
 import { connectHint } from '../../live/account.ts';
 import { boardSettingsFrom, isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
@@ -48,7 +49,7 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
   if (view === null || m === null || !connected(view)) return connectHint('Connect a board to change its settings.');
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
   if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Position not verified. Job → Check…';
-  const refusal = boardRefusal(m.snapshot);
+  const refusal = boardRefusal(m.snapshot) ?? probeBusy(m.snapshot);
   if (refusal !== null) return refusal;
   if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
   if (Object.keys(view.readout.settings).length === 0) return 'Wait for the settings read to finish.';

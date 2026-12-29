@@ -1,3 +1,4 @@
+import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { startFingerprint } from './startConfirmation.ts';
 import { fileKey } from '../../preview/gcodeList.ts';
@@ -124,7 +125,7 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const canHome = hv.enabled && hv.configured.length > 0 && motion !== undefined;
   const homeable = (axis: string): boolean => canHome && hv.configured.includes(axis.toLowerCase() as MotionAxis);
   const block = currentBlock(model);
-  const wait = waitText(session, block);
+  const wait = waitText(session, block) ?? probeControlReason(probeSnapshotOf(s), 'spindle');
   // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
   const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], runTools.value), [result, runTools.value]);
   const firstMismatch = mismatches[0];

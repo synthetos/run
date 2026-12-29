@@ -348,9 +348,12 @@ test('touch test locks the jog pad and spindle starts before confirmation', asyn
   await page.locator('[data-action=probe-spindle]').check();
   const from = (await writes(worker)).length;
   await page.locator('[data-action=probe-touch]').click();
+  await expect(page.getByRole('button', { name: 'Go to X zero', exact: true }).first()).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Set X work zero here' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'X+', exact: true })).toBeDisabled();
   await tab(page, 'spindle');
   await expect(page.getByRole('button', { name: 'CW', exact: true })).toBeDisabled();
+  await expect(page.locator('[data-machine-control=coolant]')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Off', exact: true })).toBeEnabled();
   await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
   expect(await motionWrites(worker, from)).toEqual([]);
