@@ -62,6 +62,9 @@ describe('Live job dock', () => {
     expect(html).toContain('class="act" points="150.0,52.0 300.0,68.0"');
   });
 
+});
+
+describe('Live job event log', () => {
   it('limits events to the newest 30 and keeps queue warnings separate from the log', () => {
     const events = Array.from({ length: 32 }, (_, t) => ({ t, kind: 'info' as const, text: 'Pause: feedhold sent.', line: t }));
     const { model } = liveModel(snap({
@@ -72,7 +75,9 @@ describe('Live job dock', () => {
     expect(html).toContain('1 of 2 lines answered');
     expect(html).toContain('Job running · elapsed 4 s');
     expect(html).toContain('data-starving="true"');
-    expect(html).toContain('at most 3 mm. Observational:');
+    expect(html).not.toContain('at most 3 mm');
+    expect(html).toContain('Observational: the planner ran out of motion');
+    expect(html).not.toContain('left (estimate)');
     expect(html.match(/data-event="info"/g)).toHaveLength(30);
     expect(html.indexOf('line 31<')).toBeLessThan(html.indexOf('line 30<'));
     expect(html).not.toContain('line 1<');

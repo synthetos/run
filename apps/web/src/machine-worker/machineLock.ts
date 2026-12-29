@@ -10,6 +10,7 @@ export interface MachineLockOptions {
   readonly session: LockSession;
   readonly locks: LockManagerLike | null;
   readonly instance: string;
+  readonly onLock?: (state: LockState) => void;
   readonly flashing?: () => { readonly boardId: string | null } | null;
   /** The tab token: when set, the owner lock wraps every machine lock (ownerLock.ts). */
   readonly owner?: string | null;
@@ -27,13 +28,20 @@ export class MachineLock {
   readonly #instance: string;
   readonly #flashing: () => { readonly boardId: string | null } | null;
   readonly #owner: string | null;
+  readonly #onLock: MachineLockOptions['onLock'];
+  #change(state: LockState): void {
+    this.#lock = state;
+    this.#onLock?.(state);
+  }
   #lock: LockState = { kind: 'none' };
   /** Ends the current lock request's hold (resolves the promise the lock callback returned). */
   #release: (() => void) | null = null;
   /** Bumped on every lock change, so a late grant for an old name is let go at once. */
   #generation = 0;
+  #waiting: AbortController | null = null;
 
   constructor(options: MachineLockOptions) {
+    this.#onLock = options.onLock;
     this.#session = options.session;
     this.#locks = options.locks;
     this.#instance = options.instance;
@@ -65,34 +73,49 @@ export class MachineLock {
     if (wanted === current) return;
     this.#let();
     if (wanted === null) {
-      this.#lock = { kind: 'none' };
+      this.#change({ kind: 'none' });
       return;
     }
-    this.#take(wanted);
+    this.#take(wanted, current === machineLockName(undefined, this.#instance));
   }
 
   #let(): void {
     this.#generation += 1;
+    this.#waiting?.abort();
+    this.#waiting = null;
     const release = this.#release;
     this.#release = null;
     release?.();
   }
 
-  #take(name: string): void {
+  // A duplicate ID ends identification too. Keep the token visible without claiming a board.
+  #markObserver(locks: LockManagerLike, owner: string, generation: number): void {
+    void locks.request('synthetos-observer:' + owner, { ifAvailable: true }, held =>
+      held && generation === this.#generation && this.#lock.kind === 'contended' ? new Promise<void>(resolve => { this.#release = resolve; }) : Promise.resolve(),
+    ).catch(() => undefined);
+  }
+
+  #take(name: string, renamed: boolean): void {
     const locks = this.#locks;
     if (locks === null) {
-      this.#lock = { kind: 'unavailable', name };
+      this.#change({ kind: 'unavailable', name });
       return;
     }
     const generation = this.#generation;
-    this.#lock = { kind: 'requesting', name };
+    this.#change({ kind: 'requesting', name });
     const granted = (lock: unknown): Promise<void> => {
       if (generation !== this.#generation) return Promise.resolve();
       if (lock === null) {
-        this.#lock = { kind: 'contended', name };
-        return Promise.resolve();
+        if (this.#waiting) return Promise.resolve();
+        this.#change({ kind: 'contended', name });
+        if (owner && renamed) this.#markObserver(locks, owner, generation);
+        // Remain contended until the browser grants the lock. Closing or renaming cancels the waiter.
+        this.#waiting = new AbortController();
+        return locks.request(name, { ifAvailable: false, signal: this.#waiting.signal }, granted);
       }
-      this.#lock = { kind: 'held', name };
+      this.#waiting = null;
+      this.#release?.();
+      this.#change({ kind: 'held', name });
       return new Promise<void>((resolve) => {
         this.#release = resolve;
       });
@@ -102,7 +125,7 @@ export class MachineLock {
     // The owner lock is held for as long as the machine request runs: taken first, let go after.
     const request = owner === null ? machine() : locks.request(ownerLockName(owner, name), { ifAvailable: true }, (held) => (held === null ? granted(null) : machine()));
     request.catch(() => {
-      if (generation === this.#generation) this.#lock = { kind: 'unavailable', name };
+      if (generation === this.#generation) this.#change({ kind: 'unavailable', name });
     });
   }
 }

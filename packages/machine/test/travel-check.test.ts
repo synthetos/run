@@ -159,7 +159,8 @@ describe('the edges of the check', () => {
     expect(h.session.snapshot.job?.report?.travel).toEqual({ block: null, confirm: null });
     // The machine moves 60 mm in X before Start: the incremental file now reaches X 160.
     h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 60, feed: 3000 });
-    await runUntil(h, () => h.session.state.motion === null, 20_000);
+    // A filtered final jog report can leave a one-shot position read in flight.
+    expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.live.xyzAt !== undefined, 20_000)).toBe(true);
     expect(h.session.startJob([], { ...CONFIRM, travel: null })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'failed', 10_000);
     expect(h.session.snapshot.job?.message).toContain('Confirm C40 to start');

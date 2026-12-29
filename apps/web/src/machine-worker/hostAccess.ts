@@ -1,3 +1,4 @@
+import { guardFailure } from './settingGuard.ts';
 import type { SessionExecutor } from '@synthetos/machine';
 import { belowMinimum, type FirmwareReleases } from '@synthetos/protocol';
 import type { HostRole } from './hostRole.ts';
@@ -27,6 +28,8 @@ export function hostAccess(role: HostRole, session: SessionExecutor, flash: Flas
     if (reason !== null) return refusal('settingWrite', 'denied', reason);
     const blocked = locked('setting', { key: request.key, value: request.value });
     if (blocked !== null) return blocked;
+    const stale = guardFailure(session.snapshot, request.guard);
+    if (stale) return refusal('settingWrite', 'denied', stale);
     const decision = session.writeSetting(request.key, request.value);
     if (!decision.allowed) return denied('settingWrite', decision);
     return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'settingWrite', id: session.snapshot.settingWrite?.id ?? 0 });

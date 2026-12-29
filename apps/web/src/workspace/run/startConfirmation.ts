@@ -4,6 +4,7 @@ import type { ToolEntry } from '../library.ts';
 import type { RunZeroCheck } from '../zeroPlan.ts';
 
 interface StartInputs {
+  readonly profile?: import('@synthetos/library').MachineProfile | null | undefined;
   readonly file: string | null;
   readonly job: Job | null;
   readonly board: ZeroPoint | null;
@@ -14,6 +15,6 @@ interface StartInputs {
 }
 
 /** Use the file and the facts being confirmed, independent of UI navigation and job labels. */
-export function startFingerprint({ file, job, board, tools, report, zero, tick }: StartInputs): string {
-  return JSON.stringify([file, job?.file, job?.machine, job?.placement, job?.setup, board, tools, report, zero, tick]);
+export function startFingerprint({ profile, file, job, board, tools, report, zero, tick }: StartInputs): string {
+  return JSON.stringify([file, profile, job?.file, job?.machine, job?.placement, job?.setup, board, tools, report, zero, tick]);
 }

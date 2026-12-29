@@ -187,9 +187,9 @@ function lowerBound(sourceLines: Uint32Array, line: number): number {
 /** The planner view of a running job, from file lines, in the preview's line indices; null when nothing runs. */
 export function plannerRanges(job: JobSnapshot | null, sourceLines: Uint32Array, starving: boolean): PlannerRanges | null {
   if (job === null || job.startedAt === null || !ACTIVE_JOB_PHASES.has(job.phase) || job.phase === 'checking' || job.phase === 'preparing') return null;
-  const exec = job.executing?.line ?? job.ackedThrough ?? 0;
+  const exec = job.executing?.line ?? 0;
   const cutEnd = lowerBound(sourceLines, exec);
-  const execEnd = Math.max(cutEnd, lowerBound(sourceLines, exec + 1));
+  const execEnd = job.executing === null ? 0 : Math.max(cutEnd, lowerBound(sourceLines, exec + 1));
   const queuedEnd = Math.max(execEnd, lowerBound(sourceLines, (job.ackedThrough ?? 0) + 1));
   const sentEnd = Math.max(queuedEnd, lowerBound(sourceLines, (job.sentThrough ?? 0) + 1));
   return { cutEnd, execEnd, queuedEnd, sentEnd, starving };

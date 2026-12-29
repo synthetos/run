@@ -280,6 +280,8 @@ describe('T-S106: offset branches', () => {
     step(d, '{"r":{},"f":[3,100,10]}');
     expect(d.state.notices.change).toMatchObject({ kind: 'refused', text: 'The controller refused G92 X0 (status 100).' });
     expect(d.state.motion).toBeNull();
+    expect(d.writing).toBe('mpo');
+    d.answer(BASE);
     req(d, { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 1000 });
     step(d, '{"r":{},"f":[3,100,10]}');
     expect(d.state.notices.motion).toMatchObject({ kind: 'refused' });

@@ -149,10 +149,26 @@ test('a subscribed port receives the session snapshots, at most 20 per second', 
   }
 });
 
-test('the page itself still shows NOT CONNECTED: the test build changes nothing outside the worker', async ({ page }) => {
+test('W7 is present before the worker opens its port and clears when the page sees the connection', async ({ page }) => {
   const worker = await machineWorker(page);
+  // A raw open uses the workspace worker too. Its subscribed snapshots replace W7 with Disconnect.
+  const seen = await page.evaluateHandle(() => {
+    const cards: string[] = [];
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof Element && (node.matches('[data-observer=controlled]') || node.querySelector('[data-observer=controlled]'))) cards.push(node.tagName);
+      }
+    }).observe(document.body, { subtree: true, childList: true });
+    return cards;
+  });
+  const disconnected = page.locator('[data-safety="W7"]');
+  await expect(disconnected).toHaveText(w7());
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
-  await expect(page.locator('[data-safety="W7"]')).toHaveText(w7());
+  await expect(page.locator('[data-action="disconnect"]')).toBeVisible();
+  await expect(disconnected).toHaveCount(0);
+  await expect.poll(() => request(worker, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { identity: { id: expect.any(String) } } } });
+  await expect(page.locator('[data-observer=controlled]')).toHaveCount(0);
+  expect(await seen.jsonValue()).toEqual([]);
 });
 
 for (const rxm of [0, 1] as const) {

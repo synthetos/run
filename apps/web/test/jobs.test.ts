@@ -54,7 +54,7 @@ describe('the planner view and the live numbers', () => {
     expect(plannerRanges(job({ phase: 'running', startedAt: 0, executing: { n: 3, line: 2 }, ackedThrough: 4, sentThrough: 4 }), sourceLines, false)?.sentEnd).toBe(5);
     expect(plannerRanges(job(), sourceLines, false)).toBeNull();
     expect(plannerRanges(job({ phase: 'preparing', startedAt: 0 }), sourceLines, false)).toBeNull();
-    expect(plannerRanges(job({ phase: 'paused', startedAt: 0, ackedThrough: 6 }), sourceLines, true)).toEqual({ cutEnd: 6, execEnd: 7, queuedEnd: 7, sentEnd: 7, starving: true });
+    expect(plannerRanges(job({ phase: 'paused', startedAt: 0, ackedThrough: 6 }), sourceLines, true)).toEqual({ cutEnd: 0, execEnd: 0, queuedEnd: 7, sentEnd: 7, starving: true });
   });
 
   it('starving: cutting with the planner almost empty and lines still to send', () => {

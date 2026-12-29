@@ -7,7 +7,7 @@
  */
 import { useMemo } from 'preact/hooks';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
-import { toolStore } from '../workspace/library.ts';
+import { runTools } from '../workspace/run/reviewedRun.ts';
 import { activeTool, previewToolLine, toolNumbered, withJobChange, type ActiveTool } from './activeTool.ts';
 
 export interface ActiveToolJob {
@@ -18,7 +18,7 @@ export interface ActiveToolJob {
 }
 
 export function useActiveTool(result: PreviewResult | null, scrub: number, job: ActiveToolJob | null, boardTool: number | null = null, spindleTool: number | null = null): ActiveTool | null {
-  const table = toolStore.value.value;
+  const table = runTools.value;
   const scrubLine = scrub > 0 && result !== null ? (result.sourceLines[scrub - 1] ?? 0) : 0;
   const change = job?.toolChange ?? null;
   const executing = job?.executing ?? null;

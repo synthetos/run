@@ -105,8 +105,8 @@ it('Board → Firmware says the board is marked and that Connect, then Reset, cl
   expect(html).toContain('data-safety="W28"');
 });
 
-it('the recovery countdown offers Cancel (Run only waits there) and keeps W28; no Try again while it counts', () => {
-  const f: FlashView = { ...flash(null), phase: 'recovery', countdown: 31, message: null };
+it.each([null, 31])('offers Cancel and W28 throughout recovery, countdown %s', countdown => {
+  const f: FlashView = { ...flash(null), phase: 'recovery', countdown, message: null };
   const html = renderToString(h(FirmwareTab, { view: { message: { snapshot: { base: 'NOT_CONNECTED', identity: null, classification: null, values: {} }, flash: f, flasher: true } } as unknown as LiveView }));
   expect(html).toContain('data-action="flash-cancel"');
   expect(html).toContain('data-safety="W28"');
@@ -121,4 +121,10 @@ it.each([
   const html = renderToString(h(FirmwareTab, { view: { message: { snapshot: { base: 'NOT_CONNECTED', identity: null, classification: null, values: {} }, flash: f, flasher: true } } as unknown as LiveView }));
   expect(html).toContain(recoveryOffered ? 'data-region="flash-recovery"' : 'data-region="flash-failed"');
   expect(html.split('may still be in its bootloader').length - 1).toBe(1);
+});
+
+it('offers neither Cancel nor retry during the handoff from recovery to writing', () => {
+  const html = page({ ...flash(null), phase: 'recovery', canCancel: false, note: 'The bootloader answered.' });
+  expect(html).not.toContain('data-action="flash-cancel"');
+  expect(html).not.toContain('data-action="flash-recover"');
 });

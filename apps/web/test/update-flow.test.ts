@@ -1,3 +1,5 @@
+import { checklistStep } from '../src/update/FlashSteps.ts';
+import { updateView } from '../src/update/updateView.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { signal } from '@preact/signals';
@@ -24,9 +26,9 @@ it('requires mains confirmation before showing switch controls, and shows links 
   expect(html({ message: message(post) })).not.toContain('data-action="switch-test-done"');
   expect(html({ message: message(post), mainsConfirmed: true })).toContain('data-action="switch-test-done"');
   expect(html({ message: message(post), mainsConfirmed: true })).not.toContain('href="/"');
-  expect(html({ message: message({ ...post, phase: 'clear' }) })).toContain('8. Done. Your TinyG runs 450.02.');
+  expect(html({ message: message({ ...post, phase: 'clear', verified: true }) })).toContain('8. Done. Your TinyG runs 450.02.');
   expect(html({ message: message(post) })).toContain('2. Your board and release');
-  expect(html({ message: message({ ...post, phase: 'clear' }) })).toContain('href="/"');
+  expect(html({ message: message({ ...post, phase: 'clear', verified: true }) })).toContain('href="/"');
 });
 it('offers the saved backup before continuing, never an account destination', () => {
   const out = html({ backup: { file: null } });
@@ -108,4 +110,73 @@ it('locks disconnect during recovery and gates the bootloader and retry controls
   expect(failed(false)).not.toContain('Try the update again');
   expect(failed(true)).toContain('Start firmware');
   expect(failed(true)).toContain('Try the update again');
+});
+
+it('a matching baseline alone cannot certify a cancelled update', () => {
+  const clear = { boardId: 'board', phase: 'clear' as const, differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 };
+  expect(html({ message: message(clear) })).not.toContain('8. Done.');
+  const verified = html({ message: message({ ...clear, verified: true }) });
+  expect(verified).toContain('8. Done.');
+  expect(verified).not.toContain('settings are restored');
+  expect(verified).not.toContain('switch check is complete');
+  const restored = html({ message: message({ ...clear, verified: true, restoreNeeded: true }) });
+  expect(restored).toContain('Your settings are restored.');
+  expect(restored).not.toContain('switch check is complete');
+});
+function flashing(phase: string, patch = {}) {
+  return { ...message(null), flash: { phase, board: { fb: 450.01 }, boardId: 'board', target: { label: 'test', sha256: '00000000' }, ...patch } } as SnapshotMessage;
+}
+it('offers Connect on recovery and never labels the old build as current', () => {
+  const m = flashing('failed', { wrote: true, recoveryOffered: true });
+  const out = html({ message: { ...m, snapshot: snapshotOf(initialState()) } });
+  expect(out).toContain('data-action="update-connect"');
+  expect(out).not.toContain('Firmware 450.01');
+  expect(out).not.toContain('data-action="update-disconnect"');
+});
+it('removes Cancel after writing except during a recovery wait', () => {
+  expect(html({ message: flashing('write', { wrote: true }) })).not.toContain('Cancel update');
+  expect(html({ message: flashing('backup', { wrote: false }) })).toContain('Cancel update');
+  expect(html({ message: flashing('recovery', { wrote: true, countdown: 8 }) })).toContain('Cancel update');
+});
+it('immediately explains a lost connection even without release choices', () => {
+  const m = message(null);
+  const out = html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST'] } } });
+  expect(out).toContain('The connection was lost. Reconnect to back up the settings.');
+});
+
+it('removes the selected image confirmation on link loss', () => {
+  const m = message(null);
+  const state = { ...initialUpdateState(), message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST' as const] } } };
+  const view = updateView(null, state);
+  expect(checklistStep(view, { release: { file: 'test', sha256: '00000000' } } as NonNullable<Parameters<typeof checklistStep>[1]>, () => {})).toBeNull();
+});
+it('does not present a retained identity as current after losing the updated board', () => {
+  const m = flashing('failed', { wrote: true });
+  const out = html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST'] } } });
+  expect(out).not.toContain('Firmware 450.02');
+});
+
+it.each(['Safety storage failed.', 'No update to check.'])('shows compare refusal %s instead of perpetual progress', error => {
+  const m = message({ boardId: 'board', phase: 'awaitingRead', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
+  const hub = { step: { kind: 'failed', source: 'compare', message: error }, settings: [] } as unknown as UpdateState['hub'];
+  const out = html({ message: m, hub });
+  expect(out).toContain(error);
+  expect(out).not.toContain('Reading and comparing');
+});
+
+it('allows cancellation during the first recovery probe before the countdown', () => {
+  expect(html({ message: flashing('recovery', { wrote: true, countdown: null }) })).toContain('Cancel update');
+});
+
+it('does not repeat the previous flash failure during restore', () => {
+  const m = message({ boardId: 'board', phase: 'restoreRequired', differences: [], inputs: [], switchesChanged: false, baselineKeys: 1 });
+  const hub = { step: { kind: 'failed', message: 'Previous flash failure' }, settings: [] } as unknown as UpdateState['hub'];
+  const out = html({ message: m, hub });
+  expect(out).toContain('Restore my settings');
+  expect(out).not.toContain('Previous flash failure');
+});
+
+it('withdraws Cancel once the bootloader answered and writing cannot be cancelled', () => {
+  const message = flashing('recovery', { wrote: true, countdown: null, canCancel: false, note: 'The bootloader answered.' });
+  expect(html({ message })).not.toContain('Cancel update');
 });

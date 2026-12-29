@@ -129,12 +129,17 @@ describe('T-S108: pushed fs and fl lines are not responses, acks or motion, in e
     pushFeedLimit(d, 'FAULT');
   });
 
-  it('STALE: a feed-limit line is proof of life (it clears STALE) and changes nothing else', () => {
+  it('STALE: proof of life triggers only the idle recovery read', () => {
     const d = connected();
     d.at += W;
     d.fire('watchdog');
     expect(d.state.overlays).toContain('STALE');
-    pushFeedLimit(d, 'STALE');
+    const before = invariants(d.state);
+    const from = d.effects.length;
+    d.line(FEED_LIMIT_LINES[0]!);
+    expect(writes(d.effects.slice(from))).toEqual([expect.objectContaining({ kind: 'writeLine', line: '{"mpo":null}' })]);
+    expect(invariants(d.state)).toEqual({ ...before, writing: { purpose: 'request', seq: expect.any(Number), token: 'mpo' } });
+    pushFeedLimit(d, 'recovery read outstanding');
     expect(d.state.overlays).not.toContain('STALE');
   });
 

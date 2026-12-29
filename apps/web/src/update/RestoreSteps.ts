@@ -119,7 +119,9 @@ export function restoreStep(view: UpdateView): ComponentChild {
         'section',
         { class: 'update-card', 'data-step': 'restore', 'data-post-flash': post.phase },
         h('h2', null, '6. Check your settings'),
-        post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading and comparing your settings with the backup…') : null,
+        state.hub?.step.kind === 'failed' && state.hub.step.source === 'compare' && post.phase !== 'switchCheck'
+          ? h('p', { role: 'alert', class: 'update-error' }, state.hub.step.message)
+          : post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading and comparing your settings with the backup…') : null,
         restoreControls(view, post),
         state.apply.kind === 'writing' || state.apply.kind === 'backingUp'
           ? h('p', { role: 'status' }, 'Restoring one setting at a time and reading each back…')
@@ -143,13 +145,14 @@ export function confirmRestore({ state, id, post, controller }: UpdateView): Com
     : null;
 }
 
-export function doneStep({ done, id }: UpdateView): ComponentChild {
+export function doneStep({ done, id, post }: UpdateView): ComponentChild {
   return done
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'done' },
         h('h2', null, `8. Done. Your TinyG runs ${id?.fb?.toFixed(2) ?? 'the checked firmware'}.`),
-        h('p', null, 'Your settings are restored and the switch check is complete.'),
+        post?.restoreNeeded ? h('p', null, 'Your settings are restored.') : null,
+        post?.switchesChanged ? h('p', null, 'The switch check is complete.') : null,
         h('a', { href: '/' }, 'Open the workspace'),
         h('div', { id: 'update-done-links' }),
       )

@@ -1,3 +1,4 @@
+import { atToolChange } from '../../toolChangeControls.ts';
 import { speedField, type SpeedField } from './speedField.ts';
 import { c24 } from '@synthetos/safety';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
@@ -24,16 +25,17 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
  * send M3/M4 with S, M5, M7, M8 and M9; Spindle on asks C24 first once per browser.
  */
 function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): ComponentChild {
-  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost } = spindleReadouts({ model });
+  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops } = spindleReadouts({ model });
   const ui = motionUi(view);
-  const blocked = probeControlReason(probeSnapshotOf(view?.message?.snapshot), 'spindle');
+  const toolChange = atToolChange(snapshot);
+  const blocked = toolChange ? 'Only allowed while the machine is idle.' : probeControlReason(probeSnapshotOf(snapshot), 'spindle');
   const send = model?.actions.value?.motion;
   const speed = speedField(hk, { min: 1, max: 100000, default: 10000 }, 'Spindle speed must be 1 to 100000.', 'spindle-rpm-error');
   const [asking, setAsking] = hk.state<'cw' | 'ccw' | null>(null);
   const [note, setNote] = hk.state<string | null>(null);
   const on = ui.enabled && send !== undefined && blocked === null;
   // Spindle and coolant off are stop-class: offered whenever a motion session is connected, never gated.
-  const off = send !== undefined && ui.flag && ui.connected;
+  const off = send !== undefined && outputStops && ui.connected;
   const run = (command: MotionCommand): void => {
     setNote(null);
     void send?.(command).then(setNote);
@@ -44,7 +46,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     else setAsking(direction);
   };
   // One coolant toggle named by what the machine says is wired (owner 2026-11-18, 151 and 152; coolantToggle.ts).
-  const coolantRow = h(CoolantToggle, { kind, pressed: coolantIsOn(r), canOn: ui.enabled && send !== undefined, canOff: off, run });
+  const coolantRow = h(CoolantToggle, { kind, pressed: coolantIsOn(r), canOn: ui.enabled && send !== undefined && !toolChange, canOff: off, run });
   return h(
     'section',
     { class: `insp sec-spindle${compact ? ' compact' : ''}`, 'aria-labelledby': 'spindle-title' },
@@ -67,7 +69,8 @@ function spindleReadouts({ model }: { readonly model: WorkspaceModel | null | un
   const spindleLine = snapshot === undefined ? 'Not connected' : spindle === UNKNOWN ? 'Unknown' : spindle;
   const kind = selectedCoolant.value;
   const coolant = coolantLine(snapshot === undefined ? null : live, kind);
-  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost };
+  const outputStops = (view?.message?.outputStops ?? view?.message?.motion) === true;
+  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops };
 }
 
 /** The card's coolant line: "Flood on", "Coolant off", "Coolant: not reported"; none when nothing is wired and it is off. */
@@ -121,7 +124,7 @@ function spindleDirection({ off, run, on, start }: { readonly off: boolean; read
   return h(
     'div',
     { class: 'seg full', role: 'group', 'aria-label': 'Spindle direction' },
-    h('button', { type: 'button', key: 'off', 'data-machine-control': 'spindle', ...(off ? { onClick: () => run({ op: 'spindleOff' }) } : { disabled: true }) }, 'Off'),
+    h('button', { type: 'button', key: 'off', 'data-output-off': '', 'data-machine-control': 'spindle', ...(off ? { onClick: () => run({ op: 'spindleOff' }) } : { disabled: true }) }, 'Off'),
     h('button', { type: 'button', key: 'cw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('cw') } : { disabled: true }) }, 'CW'),
     h('button', { type: 'button', key: 'ccw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('ccw') } : { disabled: true }) }, 'CCW')
   );

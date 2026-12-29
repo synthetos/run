@@ -18,6 +18,7 @@ export interface UpdateState {
   readonly message: SnapshotMessage | null;
   readonly hub: FirmwareHubView | null;
   readonly error: string | null;
+  readonly bootloaderDisconnected: boolean;
   readonly connecting: boolean;
   readonly backup: { readonly file: BackupFile | null } | null;
   readonly changes: readonly PlannedChange[];
@@ -25,7 +26,15 @@ export interface UpdateState {
   readonly apply: ApplyState;
   readonly mainsConfirmed: boolean;
 }
-export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, connecting: false, backup: null, checklistBackup: null, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false });
+export const initialUpdateState = (): UpdateState => ({ message: null, hub: null, error: null, bootloaderDisconnected: false, connecting: false, backup: null, checklistBackup: null, changes: [], apply: { kind: 'idle' }, mainsConfirmed: false });
+
+function identified({ snapshot }: SnapshotMessage): boolean {
+  return !!snapshot.identity?.id && snapshot.base !== 'NOT_CONNECTED' && !snapshot.overlays.includes('LOST');
+}
+
+function samePhase(a: SnapshotMessage | null, b: SnapshotMessage | null): boolean {
+  return a?.flash?.id === b?.flash?.id && a?.flash?.phase === b?.flash?.phase;
+}
 
 export class UpdateController {
   readonly state = signal<UpdateState>(initialUpdateState());
@@ -70,8 +79,8 @@ export class UpdateController {
     this.hub = await mountFirmware({ store, requirePersistent: true, flash: c => this.flash(c), read: t => this.read(t), runBackup: () => this.runBackup(), confirmBackup: file => new Promise(resolve => {
       this.#backupAnswer = resolve; this.patch({ backup: { file } });
     }), boardSettings: () => this.#readout.settings, stageRestore: changes => this.patch({ changes }), reread: () => this.#readout.reread(), onChange: this.#changed });
-    this.#applier = new SettingsApplier({ writeSetting: async (key, value) => {
-      const r = await this.call({ v: RPC_VERSION, kind: 'settingWrite', key, value });
+    this.#applier = new SettingsApplier({ writeSetting: async (key, value, guard) => {
+      const r = await this.call({ v: RPC_VERSION, kind: 'settingWrite', key, value, guard });
       return r.ok && r.kind === 'settingWrite' ? { ok: true, id: r.id } : { ok: false, message: r.ok ? 'No write result.' : r.message };
     }, backup: () => this.runBackup(), saveBackup: async file => { await this.hub!.record(file, 'before-apply'); return backupFileName(file.board.id, new Date(file.takenAt)); }, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: h => clearTimeout(h as ReturnType<typeof setTimeout>), onChange: apply => this.patch({ apply }) });
     const channel = new MessageChannel();
@@ -84,7 +93,9 @@ export class UpdateController {
         this.answerBackup(false);
         this.patch({ changes: [], checklistBackup: null });
       }
-      this.patch({ message: post, ...(prior?.postFlash?.boardId !== post.postFlash?.boardId ? { mainsConfirmed: false } : {}) });
+      if (!samePhase(prior, post)) this.patch({ error: null });
+      this.patch({ message: post, bootloaderDisconnected: this.state.value.bootloaderDisconnected && !identified(post),
+        ...(prior?.postFlash?.boardId !== post.postFlash?.boardId ? { mainsConfirmed: false } : {}) });
       this.#backup.onSnapshot(post.snapshot);
       this.#applier.onSnapshot(post.snapshot);
       this.#readout.onSnapshot(post.snapshot);
@@ -117,6 +128,14 @@ export class UpdateController {
   }
   async disconnect(): Promise<void> {
     this.answerBackup(false);
+    const message = this.state.value.message;
+    if (message?.snapshot.base === 'NOT_CONNECTED' && message.flash?.bootloader) {
+      // The flasher owns this link. Dismiss closes it without clearing its quarantine mark.
+      this.patch({ bootloaderDisconnected: true });
+      const error = await this.flash({ op: 'dismiss' });
+      this.patch({ error: error ? 'The board is in its bootloader.' : null });
+      return;
+    }
     const r = await this.call({ v: RPC_VERSION, kind: 'close' });
     if (!r.ok) this.patch({ error: r.message });
   }
@@ -134,6 +153,7 @@ export class UpdateController {
     const file = await this.runBackup();
     if (file.unanswered.length > 0) throw new Error('Some settings did not answer. Reconnect and complete the backup before updating.');
     await this.hub!.record(file, 'manual');
+    if (this.state.value.message?.snapshot.overlays.includes('LOST')) throw new Error('The connection was lost. Reconnect to back up the settings.');
     if (this.state.value.message?.snapshot.epoch !== epoch) throw new Error('The connection changed. Choose the release again.');
     this.patch({ checklistBackup: file });
   }
@@ -144,7 +164,10 @@ export class UpdateController {
     if (result.kind === 'done') this.#readout.reread();
   }
   async action(run: () => Promise<string | null>): Promise<void> {
-    try { this.patch({ error: await run() }); } catch (e) { this.patch({ error: e instanceof Error ? e.message : String(e) }); }
+    const before = this.state.value.message;
+    let error: string | null;
+    try { error = await run(); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    if (samePhase(before, this.state.value.message)) this.patch({ error });
   }
   get settings(): Readonly<Record<string, SettingValue>> { return this.#readout.settings; }
 }

@@ -1,3 +1,4 @@
+import { beginReceipt } from '../changeReceipt.ts';
 import { STOP_TEXT } from '@synthetos/safety';
 import { noteSetByHand } from '../homedAxes.ts';
 import { jobStopped } from '../jobState.ts';
@@ -56,13 +57,19 @@ export function complete(t: MotionTx, at: number): void {
   if (ctx.op === 'change' && ctx.reason === null && ctx.refusal === null) {
     const change = ctx.change as ChangeKind;
     if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
-    readBack(t, CHANGE_READBACK[change](t.s), change === 'setPosition' ? 'positionSet' : undefined);
-    changeNotice(t, 'done', CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
+    const tokens = CHANGE_READBACK[change](t.s);
+    const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
+    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, receipt);
   }
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
-    readBack(t, ['hom', 'mpo', 'pos', 'home']);
+    readBack(t, ['hom', 'pos', 'home']);
     if (ctx.reason === 'homeAbort') changeNotice(t, 'failed', 'Homing stopped by Pause. The machine is not homed: home again before relying on positions.', at);
+  }
+  // Unlike a jog, these moves have no per-axis completion evidence.
+  if (ctx.op === 'goToZero' || ctx.op === 'typed') {
+    const { xyzAt: _beforeMove, ...live } = t.s.live;
+    t.set({ live });
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
   if (ctx.reason === 'stopJob') {

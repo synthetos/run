@@ -1,3 +1,4 @@
+import { requestWithPosition } from './refreshPosition.ts';
 /**
  * T-S129 (Probe Z, SAFETY §4.5c "Touch test", H90 mitigation 2): only inactive → active → inactive passes; it lapses
  * after 2 minutes and on a position, state or input change; jog is refused from the touch test to the result; the
@@ -122,7 +123,6 @@ describe('T-S129 (M): the touch test on the model', () => {
     const lapsed = reduce(config, changed, { type: 'intent', at: 0, request: { intent: 'read', tokens: ['stat'] } });
     expect(lapsed.state.probeZ.step).toBe('touch');
   });
-
   it('jog, and every other move or change, is refused from the touch test until the result; jog is back at the result', async () => {
     const h = await probeHarness();
     const jog: SessionIntent = { intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 };
@@ -139,7 +139,7 @@ describe('T-S129 (M): the touch test on the model', () => {
     const n = inputReads(h);
     await h.run(2000);
     expect(inputReads(h)).toBe(n);
-    expect(h.session.request(jog)).toEqual({ allowed: true });
+    expect(await requestWithPosition(h, jog)).toEqual({ allowed: true });
   });
 
   it('a block that arrives during the test drops the pass; the test starts again once it clears', async () => {

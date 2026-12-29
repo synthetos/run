@@ -109,14 +109,18 @@ function wayOut(reason: string, view: LiveView | null, ctx: BlockContext, words:
  */
 export function controlBlock(view: LiveView | null, ctx: BlockContext): ControlBlock | null {
   const s = view?.message?.snapshot ?? null;
-  if (s === null || s.base === 'NOT_CONNECTED') {
-    return ctx.observing ? { kind: 'observer', title: 'Another tab controls the machine.', lines: ['Use that tab, or close it and connect here.'], actions: [] } : null;
-  }
+  if (observingBoard(view, ctx)) return { kind: 'observer', title: 'Another tab controls the machine.', lines: ['Use that tab, or close it and connect here.'], actions: [] };
+  if (s === null || s.base === 'NOT_CONNECTED') return null;
   if (view?.message?.motion !== true) {
     const readOnly = s.overlays.includes('READ_ONLY') && s.classification !== null ? [readOnlyWhy(s)] : [];
     return { kind: 'flag-off', title: 'Run doesn’t move machines on this site yet.', lines: [...readOnly, 'Positions and settings are read only.'], actions: [] };
   }
   return connectionBlock(s) ?? boardBlock(s, view, ctx);
+}
+
+function observingBoard(view: LiveView | null, ctx: BlockContext): boolean {
+  const message = view?.message;
+  return message?.observer === true || (ctx.observing && (!message || message.snapshot.base === 'NOT_CONNECTED'));
 }
 
 function connectionBlock(s: Snapshot): ControlBlock | null {

@@ -44,6 +44,21 @@ function controls() {
 const at = (machineClass: string, extra: Record<string, unknown> = {}): SessionSnapshot =>
   ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, ...extra }) as unknown as SessionSnapshot;
 
+it.each(['loss', 'lost before', 'restart', 'restart before'])('retires Stop delivery on %s', async when => {
+  const { c, settle, stopOwn } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('idle', { epoch: 1 }));
+  const next = when.startsWith('lost') || when === 'loss' ? at('running', { overlays: ['LOST'], epoch: 1 }) : at('running', { job: { phase: 'checking', startedAt: 1 }, epoch: 1 });
+  if (when === 'lost before') c.setSnapshot(next);
+  c.stopJob();
+  expect(stopOwn).toHaveBeenCalledOnce();
+  if (when === 'restart before') c.setSnapshot(next);
+  settle({ kind: 'delivered', action: 'stopJob', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
+  await flush();
+  if (!when.endsWith('before')) c.setSnapshot(next);
+  expect(c.view.value.outcome).toBeNull();
+});
+
 describe('StopControls', () => {
   it.each(['before', 'after', 'replace'])('retires Pause on loss or replacement (%s) without gating dispatch', async (when) => {
     const { c, sent, own, settle } = controls();
@@ -209,7 +224,7 @@ describe('StopControls: delivery and observers', () => {
 
 const status = stripStatus(INITIAL_LIVE_VIEW, null);
 const bar = (view: Omit<StopBarView, 'prominent'> & { prominent?: boolean }, onPause = (): void => undefined, onStopJob = (): void => undefined) =>
-  root(h(MachineStrip, { status, stop: { prominent: false, ...view }, previousSession: false, onPause, onStopJob }));
+  root(h('div', null, h(MachineStrip, { status, stop: { prominent: false, ...view }, previousSession: false, onPause, onStopJob })));
 
 describe('machine strip stop controls and observer panel', () => {
   it('a hold shows W30 with W10 and the plain "Paused" state, never "STOPPED"', () => {
@@ -316,3 +331,62 @@ describe('Machine strip stop buttons and observer panel', () => {
 });
 
 // ---------------------------------------------------------------- storage
+
+it('does not describe Pause as idle while a job runs or carry the receipt through hold and resume', async () => {
+  const { c, settle } = controls();
+  c.setLive(true);
+  const active = at('idle', { base: 'RUNNING', job: { phase: 'running', startedAt: 1 } });
+  c.setSnapshot(active);
+  c.pause();
+  expect(c.view.value.band).toBe('pausing');
+  settle({ kind: 'delivered', action: 'pause', machines: [] });
+  await flush();
+  expect(c.view.value.outcome?.idle).not.toBe(true);
+  c.setSnapshot(at('held', { base: 'HELD', job: { phase: 'paused', startedAt: 1 } }));
+  expect(c.view.value.outcome).toBeNull();
+  c.setSnapshot(active);
+  expect(c.view.value.outcome).toBeNull();
+});
+
+it.each(['toolChange', 'breakpoint', 'programStop', 'checking'])('Pause at a resting %s does not demand a hold answer', async phase => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('idle', { job: { phase, startedAt: 1 } }));
+  c.pause();
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  expect(c.view.value.band).not.toBe('pause-no-answer');
+});
+
+it('an M0 report with hold 6 is already paused', async () => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('programStop', { job: { phase: 'programStop' }, live: { machineClass: 'programStop', vel: 0, hold: 6 } }));
+  c.pause();
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  expect(c.view.value.band).not.toBe('pause-no-answer');
+});
+
+it('an observer’s initial disconnected snapshot is unrelated to the owner’s delivery', async () => {
+  const { c, settle } = controls();
+  const machine = 'synthetos-machine:A';
+  c.setRole({ held: [machine], own: [], released: [], observing: true });
+  c.request('pause');
+  const local = at('idle', { base: 'NOT_CONNECTED', epoch: 0 });
+  c.setSnapshot(local);
+  settle({ kind: 'delivered', action: 'pause', machines: [{ machine, delivered: true, accepted: true }] });
+  await flush();
+  c.setSnapshot(local);
+  expect(c.view.value.outcome?.kind).toBe('delivered');
+  c.setRole({ held: [], own: [], released: [machine], observing: false });
+  expect(c.view.value.outcome).toBeNull();
+});
+
+it('a contended tab with a local port sends both stops directly as well as broadcasting', () => {
+  const { c, own, stopOwn, sent } = controls();
+  c.setSnapshot(at('running', { port: { kind: 'sim' } }), true);
+  c.pause();
+  c.stopJob();
+  expect(own).toHaveBeenCalledOnce();
+  expect(stopOwn).toHaveBeenCalledOnce();
+  expect(sent).toEqual(['pause', 'stopJob']);
+});

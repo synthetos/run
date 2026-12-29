@@ -70,7 +70,7 @@ export async function ready(): Promise<R> {
   const h = await probeHarness();
   await passTouch(h);
   const s = h.session.state;
-  return new R({ ...s, queue: [], expected: [], writing: null, timers: {}, probeZ: { ...s.probeZ, readingAt: 1_000_000 } });
+  return new R({ ...s, live: { ...s.live, xyzAt: 1_000_000 }, queue: [], expected: [], writing: null, timers: {}, probeZ: { ...s.probeZ, readingAt: 1_000_000 } });
 }
 
 /** From ready to the probe running (the G38.2 answered). */

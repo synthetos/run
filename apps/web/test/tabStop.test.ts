@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import { machineLockName, parseStopAck, parseStopRequest, STOP_ACK_TIMEOUT_MS } from '../src/machine-worker/stopChannel.ts';
 import { MachineStopService, type StopSession } from '../src/machine-worker/stopService.ts';
 import { forgetDeviceSafety, memoryDeviceSafety } from '../src/live/deviceSafety.ts';
@@ -29,11 +28,10 @@ class Bus {
   }
 }
 
-const allowed = { allowed: true } as unknown as Decision;
 
 function fakeSession(id: string | undefined): StopSession & { calls: string[]; open(): void; close(): void; setId(id: string): void } {
   const listeners: (() => void)[] = [];
-  let snapshot = { port: null, identity: null, live: { pos: {}, mpo: {} } } as unknown as SessionSnapshot;
+  let snapshot = { overlays: [], port: null, identity: null, live: { pos: {}, mpo: {} } } as unknown as SessionSnapshot;
   const set = (patch: Partial<Record<string, unknown>>): void => {
     snapshot = { ...snapshot, ...patch } as SessionSnapshot;
     for (const l of listeners) l();
@@ -45,9 +43,7 @@ function fakeSession(id: string | undefined): StopSession & { calls: string[]; o
       return snapshot;
     },
     subscribe: (l: () => void) => listeners.push(l),
-    feedhold: () => (calls.push('feedhold'), allowed),
-    stopJob: () => (calls.push('stopJob'), allowed),
-    spindleOffNow: () => (calls.push('spindleOffNow'), allowed),
+    stopWritten: async intent => (calls.push(intent), true),
     open: () => set({ port: { kind: 'sim', usbVendorId: 1, usbProductId: 2 }, identity: id === undefined ? null : { id } }),
     close: () => set({ port: null, identity: null }),
     setId: (next: string) => set({ identity: { id: next } }),
@@ -105,13 +101,6 @@ describe('stop channel protocol', () => {
 // ---------------------------------------------------------------- worker
 
 describe('MachineStopService (machine.worker)', () => {
-  function setup(id: string | null = 'SIM-EN-0001', locks = new FakeLocks(), bus = new Bus()) {
-    const session = fakeSession(id ?? undefined);
-    const channel = bus.channel();
-    const service = new MachineStopService({ session, channel, locks, instance: 'w1' });
-    return { session, channel, service, locks, bus };
-  }
-
   it('holds synthetos-machine:<board id> while a port is open and releases it on close', async () => {
     const { session, locks, service } = setup(null);
     expect(service.lock).toEqual({ kind: 'none' });
@@ -127,7 +116,7 @@ describe('MachineStopService (machine.worker)', () => {
     expect([...locks.held.keys()]).toEqual([]);
   });
 
-  it('does not take a lock another tab holds for the same board (contended) and still answers stops', async () => {
+  it('does not take a lock another tab holds for the same board (contended) or answer for its holder', async () => {
     const locks = new FakeLocks();
     locks.held.set('synthetos-machine:SIM-EN-0001', () => undefined);
     const { session, service, bus, channel } = setup('SIM-EN-0001', locks);
@@ -138,10 +127,30 @@ describe('MachineStopService (machine.worker)', () => {
     tab.postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'pause' });
     await flush();
     expect(session.calls).toEqual(['feedhold']);
-    expect(channel.posted).toHaveLength(1);
+    expect(channel.posted).toMatchObject([{ machine: machineLockName(undefined, 'w1'), accepted: true }]);
   });
 
-  it('acts on each stop-class request and acknowledges it at once (T-S29: no window thread involved)', async () => {
+  it('without Web Locks the worker still writes stops and reports its own port', async () => {
+    const bus = new Bus(), session = fakeSession('X'), channel = bus.channel();
+    const service = new MachineStopService({ session, channel, locks: null, instance: 'alone' });
+    session.open();
+    expect(service.lock.kind).toBe('unavailable');
+    bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
+    await flush();
+    expect(session.calls).toEqual(['stopJob']);
+    expect(channel.posted).toMatchObject([{ accepted: true }]);
+  });
+
+  it('does not claim Stop delivery when the transport fails', async () => {
+    const { session, channel, bus } = setup();
+    session.open();
+    Object.assign(session, { stopWritten: async () => false });
+    bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
+    await flush();
+    expect(channel.posted).toMatchObject([{ accepted: false }]);
+  });
+
+  it('acts on each stop-class request and acknowledges the Stop write asynchronously (T-S29: no window thread involved)', async () => {
     const { session, channel, bus } = setup();
     session.open();
     await flush();
@@ -211,6 +220,19 @@ describe('TabStop (requesting tab)', () => {
         { machine: 'synthetos-machine:BOARD-B', delivered: true, accepted: true },
       ],
     });
+  });
+
+  it('a negative Stop receipt is not delivery', async () => {
+    const bus = new Bus();
+    const locks = new FakeLocks();
+    const session = fakeSession('BOARD-A');
+    session.stopWritten = async () => false;
+    new MachineStopService({ session, channel: bus.channel(), locks, instance: 'a' });
+    session.open();
+    await flush();
+    const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request('stopJob');
+    await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
+    expect(await result).toMatchObject({ kind: 'not-delivered', machines: [{ delivered: false }] });
   });
 
   it('a held lock whose worker does not answer within 250 ms is STOP NOT DELIVERED (T-S73, HIL-1.11)', async () => {
@@ -347,4 +369,51 @@ it('accepts exactly 64 characters in a stop request id without truncating the ac
   const id = 'z'.repeat(64);
   expect(parseStopRequest({ v: 1, kind: 'stop-request', id, action: 'pause' })?.id).toBe(id);
   expect(parseStopAck({ v: 1, kind: 'stop-ack', id, machine: 'synthetos-machine:X', accepted: false })?.id).toBe(id);
+});
+
+function setup(id: string | null = 'SIM-EN-0001', locks = new FakeLocks(), bus = new Bus()) {
+  const session = fakeSession(id ?? undefined);
+  const channel = bus.channel();
+  const service = new MachineStopService({ session, channel, locks, instance: 'w1' });
+  return { session, channel, service, locks, bus };
+}
+
+it('bounds Stop write acknowledgement at 200 ms and ignores a late success', async () => {
+  const { session, channel, bus } = setup();
+  session.open();
+  let finish!: (result: boolean) => void;
+  const pending = new Promise<boolean>(resolve => { finish = resolve; });
+  session.stopWritten = () => pending;
+  bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
+  await flush();
+  await vi.advanceTimersByTimeAsync(199);
+  expect(channel.posted).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(channel.posted).toMatchObject([{ accepted: false }]);
+  finish(true);
+  await flush();
+  expect(channel.posted).toHaveLength(1);
+});
+
+it('a preflight cancellation reports neither a delivery nor a failed write', async () => {
+  const bus = new Bus();
+  const locks = new FakeLocks();
+  const session = fakeSession('BOARD-A');
+  session.stopWritten = async () => 'not-needed' as const;
+  new MachineStopService({ session, channel: bus.channel(), locks, instance: 'a' });
+  session.open();
+  await flush();
+  const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request('stopJob');
+  await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
+  expect(await result).toMatchObject({ kind: 'no-machine', machines: [] });
+});
+
+it.each(['pause', 'spindleOff'] as const)('does not claim delivery when %s writes nothing', async action => {
+  const { session, locks, bus } = setup();
+  session.open();
+  await flush();
+  session.stopWritten = async () => false;
+  const result = new TabStop({ channel: bus.channel(), locks, timers: realTimers, newId }).request(action);
+  await vi.advanceTimersByTimeAsync(STOP_ACK_TIMEOUT_MS);
+  expect(await result).toMatchObject({ kind: 'not-delivered', machines: [{ delivered: false }] });
 });

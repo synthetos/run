@@ -41,7 +41,7 @@ export interface MachineLockSplit {
  * (`clientId`): while this worker's request for a lock another tab holds is refused, its owner lock is held
  * for a moment, and the other tab's lock must still read as another tab's. Null owner: every lock is another's.
  */
-export async function splitMachineLocks(locks: LockManagerLike | null, owner: string | null): Promise<MachineLockSplit | null> {
+export async function splitMachineLocks(locks: LockManagerLike | null, owner: string | null, identities?: Map<string, string>): Promise<MachineLockSplit | null> {
   if (locks === null) return null;
   let held: readonly { readonly name?: string; readonly clientId?: string }[];
   try {
@@ -51,6 +51,17 @@ export async function splitMachineLocks(locks: LockManagerLike | null, owner: st
   }
   const holders = new Map(held.filter((l) => typeof l.name === 'string').map((l) => [l.name as string, l.clientId]));
   const machines = [...holders.keys()].filter(isMachineLockName).sort();
+  if (identities) recordOwners(holders, identities);
   const mine = (name: string): boolean => owner !== null && holders.has(ownerLockName(owner, name)) && holders.get(ownerLockName(owner, name)) === holders.get(name);
   return { others: machines.filter((n) => !mine(n)), own: machines.filter(mine) };
+}
+
+/** Only a matching holder ties a provisional name to a named machine. A refused worker
+ * can announce its completed identification, but never counts as holding that machine. */
+function recordOwners(holders: Map<string, string | undefined>, identities: Map<string, string>): void {
+  for (const [name, client] of holders) {
+    const parts = /^synthetos-tab:([a-zA-Z0-9-]+):(synthetos-machine:.+)$/.exec(name);
+    if (parts && holders.has(parts[2]!) && holders.get(parts[2]!) === client) identities.set(parts[2]!, parts[1]!);
+    if (name.startsWith('synthetos-observer:')) identities.set(name, name.slice('synthetos-observer:'.length));
+  }
 }

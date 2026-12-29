@@ -48,6 +48,10 @@ export async function accountRequest(request: Request, env: Env, rules: GateRule
   const config = authConfig(env, new URL(request.url));
   const identity = config === null ? null : await runSessionIdentity(request, config);
   if (identity === null || config === null) return refuse(json(401, { error: 'not_signed_in' }));
+  // Rollout 1: pages opened before deployment still omit this precondition.
+  // Require it after those clients have drained. Only the session selects the actor.
+  const subject = request.headers.get('X-Synthetos-Subject');
+  if (subject !== null && subject !== identity.subject) return refuse(json(409, { error: 'subject_mismatch' }));
   if (!allow.includes(request.method)) return refuse(json(405, { error: 'method_not_allowed' }, { allow: allow.join(', ') }));
   const origin = request.headers.get('origin');
   const site = request.headers.get('sec-fetch-site');

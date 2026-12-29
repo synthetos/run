@@ -7,9 +7,9 @@
  *   board has given its id). The lock goes with the worker: if the tab
  *   closes or crashes, the browser releases it and observer tabs show W29.
  *   If another tab already holds the same board's lock, this worker holds
- *   none and says so in `lock` (`contended`); its stop path is unchanged.
+ *   none and says so in `lock` (`contended`); only the holder answers for that board.
  * - Every stop-class request on the channel is acted on at once (the
- *   session writes `!` in Phase 1) and acknowledged synchronously after
+ *   session writes `!` in Phase 1) and acknowledged after
  *   the session call, well inside the 250 ms the requester waits. The worker
  *   runs on its own thread, so a busy loop in its tab's window does not
  *   delay this (T-S29, HIL-1.7).
@@ -17,17 +17,14 @@
  *   answered. A worker with no port open answers nothing: it has no machine.
  */
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import { MachineLock, type LockState } from './machineLock.ts';
-import { parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, type StopAction } from './stopChannel.ts';
+import { machineLockName, parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
 export interface StopSession {
   readonly snapshot: SessionSnapshot;
   subscribe(listener: () => void): unknown;
-  feedhold(): Decision;
-  stopJob(): Decision;
-  spindleOffNow(): Decision;
+  stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow'): Promise<StopAck['accepted']>;
 }
 
 export type { LockState } from './machineLock.ts';
@@ -37,6 +34,7 @@ export interface StopServiceOptions {
   readonly locks: LockManagerLike | null;
   /** Unique to this worker (names an unidentified board's lock). */
   readonly instance: string;
+  readonly onLock?: (state: LockState) => void;
   /**
    * The board a firmware update holds while the session has no link (SAFETY H88): the lock stays with this tab
    * while the board is in its bootloader, so no other tab takes it or shows W29 then. Null when none.
@@ -50,9 +48,11 @@ export class MachineStopService {
   readonly #session: StopSession;
   readonly #channel: BroadcastChannelLike | null;
   readonly #lock: MachineLock;
+  readonly #port: string;
   constructor(options: StopServiceOptions) {
     this.#session = options.session;
     this.#channel = options.channel;
+    this.#port = machineLockName(undefined, options.instance);
     this.#lock = new MachineLock(options);
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }
@@ -62,22 +62,23 @@ export class MachineStopService {
   #onMessage(data: unknown): void {
     const request = parseStopRequest(data);
     if (request === null) return;
-    const machine = this.machine;
-    if (machine === null) return;
-    const decision = this.#act(request.action);
-    const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted: decision.allowed };
-    this.#channel?.postMessage(ack);
+    const target = this.machine;
+    if (target === null) return;
+    // A second open port acts too, but its receipt must never stand in for the holder.
+    const machine = this.lock.kind === 'held' ? target : this.#port;
+    const reply = (accepted: StopAck['accepted']) => {
+      const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
+      this.#channel?.postMessage(ack);
+    };
+    const epoch = this.#session.snapshot.epoch;
+    const written = this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : request.action === 'stopJob' ? 'stopJob' : 'spindleOffNow');
+    // Do not wait for physical standstill. A hung write must still answer within the acknowledgement window.
+    let answered = false;
+    const timer = setTimeout(() => { answered = true; reply(false); }, STOP_ACK_TIMEOUT_MS - 50);
+    void written.then(ok => {
+      clearTimeout(timer);
+      const s = this.#session.snapshot;
+      if (!answered) reply(s.epoch === epoch && this.machine === target && !s.overlays.includes('LOST') ? ok : false);
+    });
   }
-
-  #act(action: StopAction): Decision {
-    switch (action) {
-      case 'pause':
-        return this.#session.feedhold();
-      case 'stopJob':
-        return this.#session.stopJob();
-      case 'spindleOff':
-        return this.#session.spindleOffNow();
-    }
-  }
-
 }

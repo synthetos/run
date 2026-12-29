@@ -1,3 +1,4 @@
+import { backupTarget } from '../firmware/backupTarget.ts';
 /**
  * The Firmware and Backups tabs on the page (SAFETY §4.8 as amended 2026-11-03 and 2026-11-09): wires
  * the records (firmware/store.ts), the page side of an update
@@ -220,16 +221,15 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       return null;
     },
     stageSettings: async (id) => {
+      const target = backupTarget(message);
       const r = (await repo.listSettings()).find((x) => x.id === id);
+      if (target !== backupTarget(message)) return 'The connection changed.';
       const dialect = message?.snapshot.classification?.dialectId ?? null;
       // The edit gate at the source: a board Run can't change gets no pending changes (review finding 7).
       const refused = editBlockedFor(message, deps.boardSettings(), dialect) ?? restoreRefusal(r, dialect);
       if (refused !== null || r === undefined || dialect === null) return refused;
       const result = restoreChanges(dialect, r.file.tokens, deps.boardSettings(), message?.snapshot.identity?.fb);
-      // Replace the entire plan atomically. The pending bar owns the live count.
-      const plan = Object.fromEntries(result.changes.map(({ key, value }) => [key, value]));
-      draftStore.set(plan);
-      return null;
+      return replaceDraft(result);
     },
     downloadFirmware: async (id) => {
       const r = (await repo.listFirmware()).find((f) => f.id === id);
@@ -274,4 +274,9 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       void updater.onBackups(post.backups).then(() => changed());
     },
   };
+}
+
+function replaceDraft(result: ReturnType<typeof restoreChanges>): null {
+  draftStore.set(Object.fromEntries(result.changes.map(({ key, value }) => [key, value])));
+  return null;
 }

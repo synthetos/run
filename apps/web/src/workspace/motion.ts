@@ -13,6 +13,7 @@
  * Pure apart from the timers `JogController` is given. The page sees the session only through the worker
  * RPC (T-S39).
  */
+import { probeBusy } from './operationState.ts';
 import { homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { LiveView } from './model.ts';
@@ -69,7 +70,7 @@ function snapshotOf(view: LiveView | null): Snapshot | null {
 function why(s: Snapshot | null, flag: boolean): string | null {
   if (s === null) return 'Connect a machine to use these controls.';
   if (!flag) return 'Motion control is not enabled in this build. Positions and settings are read only.';
-  return connectionRefusal(s) ?? statusRefusal(s) ?? activityRefusal(s);
+  return connectionRefusal(s) ?? statusRefusal(s) ?? probeBusy(s) ?? activityRefusal(s);
 }
 
 function connectionRefusal(s: Snapshot): string | null {
@@ -305,7 +306,7 @@ export function homingView(view: LiveView | null, settings: Readonly<Record<stri
   const read = Object.keys(settings).length > 0;
   const searches = configured.map((a) => axes[a].searchMm).filter((v): v is number => v !== null);
   const searchMm = searches.length === 0 ? null : Math.max(...searches);
-  const reason = homeRefusal(s, flag);
+  const reason = homeRefusal(s, flag) ?? probeBusy(s);
   return Object.freeze({ enabled: reason === null, reason, axes, configured, read, homing: s?.base === 'HOMING', searchMm });
 }
 

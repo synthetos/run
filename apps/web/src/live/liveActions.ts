@@ -77,11 +77,12 @@ export function liveActions(ctx: LiveContext): LiveActions {
       return reply.ok && reply.kind === 'transcript' ? reply : null;
     },
     applySettings: (changes: readonly PlannedChange[]) => void applier.apply(changes),
-    revertSettings: () => void applier.revert(),
+    revertSettings: (plan: Parameters<LiveActions['revertSettings']>[0]) => void applier.revert(plan),
     clearApply: () => applier.reset(),
     motion: (command: MotionCommand) => sendCommand(worker, { kind: 'motion', command }),
     job: (command: JobCommand) => sendCommand(worker, { kind: 'job', command }),
     ...firmware,
+    position: { refresh: () => { void ctx.read(['mpo']).catch(() => undefined); } },
     consoleRead: (token: string) =>
       ctx.consoleReader.read(token, {
         snapshot: () => state.message?.snapshot ?? null,

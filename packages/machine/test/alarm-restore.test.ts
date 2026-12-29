@@ -47,6 +47,14 @@ function alarmedJog(unit = 1): Driver {
   return d;
 }
 
+function jogAfterPosition(d: ReturnType<typeof alarmedJog>): void {
+  expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(false);
+  d.line('{"sr":{"mpox":1,"mpoy":0,"mpoz":0}}');
+  // Even a pushed XYZ cannot complete the idle GET. Continuous jog does not plan a step.
+  expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(false);
+  expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: null, feed: 600 }).allowed).toBe(true);
+}
+
 describe('Clear alarm after an alarm ended a jog', () => {
   it('G90 G20 goes out right after the clear is answered, ahead of the polls, and the note is done once answered', () => {
     const d = alarmedJog(0);
@@ -99,10 +107,10 @@ describe('Clear alarm after an alarm ended a jog', () => {
       d.written();
       d.line(BASE['clear'] as string);
       expect(d.state.writing?.line).toBe('G90');
-      // A pushed report says the board is idle before the G90's answer: the base is idle, a jog is allowed.
+      // Idle alone after interrupted motion cannot authorise a new step.
       d.line('{"sr":{"stat":1}}');
       expect(d.state.base).toBe('IDLE_UNHOMED');
-      expect(d.intent({ intent: 'jog', axes: { y: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(true);
+      jogAfterPosition(d);
       d.written();
       d.line(`{"r":{},"f":[3,${status},10]}`);
       expect(d.state.motion).toMatchObject({ op: 'jog', phase: 'feed' });

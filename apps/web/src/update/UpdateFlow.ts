@@ -3,6 +3,7 @@ import { UpdateReleaseChoices } from './ReleaseChoices.tsx';
 import { h, type ComponentChild } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type FirmwareRelease } from '@synthetos/protocol';
+import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE } from '../machine-worker/bootloaderAdvice.ts';
 import { boardText, w28 } from '@synthetos/safety';
 import { signalText } from '../shell/signal.tsx';
 import { DownloadCard } from '../firmware/FlashViews.tsx';
@@ -24,8 +25,24 @@ function browserAdvice(failure: string | null): ComponentChild {
   );
 }
 
-function connectStep({ connected, flash, state, controller }: UpdateView, supported: boolean): ComponentChild {
-  return supported && !connected && !flash
+function disconnectedRecovery(view: UpdateView): ComponentChild {
+  return view.state.bootloaderDisconnected && !view.bootloader && !view.flash?.bannerWait
+    ? h('section', { class: 'update-card', 'data-step': 'recovery' },
+      h('h2', null, 'Update stopped'),
+      h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+      h('p', { role: 'alert' }, view.flash?.message === PORT_STUCK_ADVICE ? PORT_STUCK_ADVICE : BOOTLOADER_ADVICE))
+    : null;
+}
+
+function connectStep({ connected, flash, state, controller, bootloader, busy }: UpdateView, supported: boolean): ComponentChild {
+  if (flash?.bannerWait?.phase === 'waiting') {
+    return h('section', { class: 'update-card' },
+      h('p', { 'data-safety': 'W28' }, ...signalText(w28())),
+      h('p', null, 'Press the Reset button on the board now (or switch the board’s power off and on, keeping USB connected).'),
+      h('p', { role: 'status' }, `Run is listening for the board to start: ${flash.bannerWait.seconds} s.`),
+      h('button', { onClick: () => void controller?.hub?.actions.cancel() }, 'Cancel'));
+  }
+  return supported && !connected && !busy && !bootloader
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'connect' },
@@ -54,7 +71,7 @@ function connectStep({ connected, flash, state, controller }: UpdateView, suppor
     : null;
 }
 
-function boardStep({ connected, flash, id, hv, busy, controller }: UpdateView): ComponentChild {
+function boardStep({ connected, flash, id, hv, busy, controller, bootloader }: UpdateView): ComponentChild {
   return connected || flash
     ? h(
         'section',
@@ -67,20 +84,22 @@ function boardStep({ connected, flash, id, hv, busy, controller }: UpdateView): 
           h(
             'p',
             null,
-            `Firmware ${typeof id?.fb === 'number' ? id.fb.toFixed(2) : (flash?.board?.fb?.toFixed(2) ?? 'not running')} · ${boardText(id?.id ?? flash?.boardId ?? 'identity not read')}`,
+            `${typeof id?.fb === 'number' ? 'Firmware ' + id.fb.toFixed(2) : 'Unknown firmware'} · ${boardText(id?.id ?? flash?.boardId ?? 'identity not read')}`,
           ),
         ),
-        h('button', { disabled: busy, onClick: () => void controller?.disconnect(), 'data-action': 'update-disconnect' }, 'Disconnect'),
+        connected || busy || bootloader
+          ? h('button', { disabled: busy, onClick: () => void controller?.disconnect(), 'data-action': 'update-disconnect' }, 'Disconnect')
+          : null,
       )
     : null;
 }
 
 function bootloaderStep(
-  { flash, busy, controller, act, hub }: UpdateView,
+  { flash, busy, controller, act, hub, bootloader }: UpdateView,
   hardware: string,
   setHardware: (value: string) => void,
 ): ComponentChild {
-  return flash?.bootloader !== undefined && !busy
+  return bootloader && flash?.bootloader && !busy
     ? h(
         'section',
         { class: 'update-card', 'data-step': 'bootloader' },
@@ -118,10 +137,10 @@ function releaseStep(
   selecting: boolean,
   pick: (release: FirmwareRelease) => void,
 ): ComponentChild {
-  const { connected, flash, busy, done, post, state, hub, hv } = view;
+  const { connected, bootloader, busy, done, post, state, hub, hv } = view;
   const s = state.message?.snapshot;
-  const selectionBlocked = flash?.bootloader !== undefined ? null : backupBlocked(s ?? null);
-  return (connected || flash?.bootloader) && !busy && !done && !post && !image && !state.backup
+  const selectionBlocked = bootloader ? null : backupBlocked(s ?? null);
+  return (connected || bootloader) && !busy && !done && !post && !image && !state.backup
     ? h(UpdateReleaseChoices, { hub, hv, blocked: selectionBlocked, selecting, pick })
     : null;
 }
@@ -141,8 +160,8 @@ export function UpdateFlow({
   const [hardware, setHardware] = useState('');
   const m = state.message;
   const s = m?.snapshot;
-  useEffect(() => setImage(null), [s?.epoch]);
   const view = updateView(controller, state);
+  useEffect(() => setImage(null), [s?.epoch, view.lost, view.connected, view.bootloader]);
   const { hub, done } = view;
   const pick = (release: FirmwareRelease): void => {
     if (controller?.hub === null || controller === null) return;
@@ -157,7 +176,8 @@ export function UpdateFlow({
           return;
         }
         await controller.prepareChecklist();
-        setImage(result.image);
+        const current = controller.state.value.message?.snapshot;
+        if (current?.epoch === s?.epoch && !current?.overlays.includes('LOST')) setImage(result.image);
       })
       .catch((e) => controller.patch({ error: String(e) }))
       .finally(() => setSelecting(false));
@@ -182,7 +202,7 @@ export function UpdateFlow({
     backupStep(view),
     progressStep(view),
     hub?.step.kind === 'preparing' && !state.backup ? h('p', { role: 'status' }, hub.step.what) : null,
-    recoveryStep(view),
+    disconnectedRecovery(view) ?? recoveryStep(view),
     restoreStep(view),
     confirmRestore(view),
     doneStep(view),

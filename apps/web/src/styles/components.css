@@ -396,6 +396,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .settings-explain, .settings-desc { color: var(--muted); font-size: 0.9rem; }
 .settings-read { overflow-x: auto; }
 .preview-svg .pv-marker { fill: var(--live); stroke: var(--sheet); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.preview-svg .pv-marker.lag-none { fill: var(--muted); }
 .preview-svg .pv-marker.lag-amber { fill: var(--warn); }
 .preview-svg .pv-marker.lag-red { fill: var(--danger); }
 .pv-marker-readout { font-family: var(--mono); margin: 4px 0; overflow-wrap: anywhere; }

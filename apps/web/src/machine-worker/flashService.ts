@@ -43,7 +43,7 @@
 import { EventLog, type BootloaderLink, type PortSelector } from '@synthetos/machine';
 import { X192A3, XbootClient, authorizeFlash, planFlash, runFlash, type FlashAuthorization, type FlashOutcome } from '@synthetos/flasher';
 import type { BootloaderMark } from './bootloaderMark.ts';
-import { BOOTLOADER_ADVICE, withAdvice } from './bootloaderAdvice.ts';
+import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, withAdvice } from './bootloaderAdvice.ts';
 import { FlashConnection } from './flashConnection.ts';
 import { FlashLifecycle } from './flashLifecycle.ts';
 import { FlashEntryTrace } from './flashEntryTrace.ts';
@@ -188,19 +188,26 @@ export class FlashService extends FlashConnection {
   }
 
   /** The page read the settings after the update: compare them with the backup. */
-  compare(): FlashReply {
-    return this.#state.post.compare();
+  compare(): Promise<FlashReply> {
+    const view = this.view;
+    const verified = view?.result && view.boardId === this.postFlash?.boardId && view.versionCheck?.ok;
+    return this.#state.post.compare(verified ? view.target.sha256 : undefined);
   }
 
   /** The user says every switch was pressed: allowed only when this worker saw each one open and closed. */
-  switchCheckDone(): FlashReply {
+  switchCheckDone(): Promise<FlashReply> {
     return this.#state.post.switchCheckDone();
   }
 
-  dismiss(): FlashReply {
+  async dismiss(): Promise<FlashReply> {
     if (this.#state.running) return fail('The update is still running.');
-    void this.closeBootloader();
-    this.#state.view = null;
+    this.#state.running = true;
+    let closed: boolean;
+    try { closed = await this.closeBootloader(); } finally { this.#state.running = false; }
+    if (!closed && this.#state.view) {
+      const { bootloader: _link, ...view } = this.#state.view;
+      this.#state.view = { ...view, recoveryOffered: false, message: PORT_STUCK_ADVICE };
+    } else this.#state.view = null;
     this.#state.post.dismiss();
     this.#state.deps.onChange();
     return { ok: true };
@@ -295,10 +302,12 @@ export class FlashService extends FlashConnection {
     if (recovery) {
       let held: BootloaderLink | null = null;
       this.#state.stopWait = () => { this.#state.cancelled = true; void held?.close(); };
+      this.#state.deps.onChange();
       const found = await recoveryEntry(d, auth, port, {
         waiting: () => this.#state.takeBootloader(),
         firmware: async (transport) => {
           this.#state.stopWait = null;
+          this.#state.deps.onChange();
           // The board to recover, read before the session connects (a connected session updates #board).
           const before = this.#state.board;
           const want = before?.id ?? null;
@@ -311,8 +320,15 @@ export class FlashService extends FlashConnection {
           this.#state.board = before;
           return reply.ok ? `This is board ${got ?? 'unknown'}, not board ${want ?? 'unknown'}. Nothing was written. Connect board ${want ?? 'unknown'} to recover it.` : reply.message;
         },
-        wait: { alive: () => this.#state.view?.id === id && !this.#state.cancelled, show: (patch) => this.#state.set(patch), holding: (link) => { held = link; } },
-      }).finally(() => { this.#state.stopWait = null; });
+        wait: { alive: () => this.#state.view?.id === id && !this.#state.cancelled, show: (patch) => {
+          // A null countdown ends the wait. Publish the answer and its controls together.
+          if (patch.countdown === null) this.#state.stopWait = null;
+          this.#state.set(patch);
+        }, holding: (link) => { held = link; } },
+      }).finally(() => {
+        this.#state.stopWait = null;
+        this.#state.deps.onChange();
+      });
       if (found !== 'firmware') return typeof found === 'string' ? found : { link: found, viaBoot: false };
     }
     if (this.#state.entryTrace !== null) this.#state.entryTrace.viaBoot = true;

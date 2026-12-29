@@ -301,6 +301,8 @@ describe('firmware hub: settings backups (Board settings spec §5.8)', () => {
     expect(draftStore.value.value).toEqual({ xvm: 12000, '1mi': 4 });
   });
 
+  it('a pending backup lookup cannot stage changes after switching boards', staleBackup);
+
   it('restore refuses at the source when the board may not be edited (review finding 7)', async () => {
     const h = await mounted();
     await h.actions.importSettings(file());
@@ -331,3 +333,15 @@ it('an unavailable firmware image never hands a flash command to the worker', as
     vi.unstubAllGlobals();
   }
 });
+
+async function staleBackup() {
+  const h = await mounted();
+  await h.actions.importSettings(file());
+  await settle();
+  const staging = h.actions.stageSettings(h.view().settings[0]!.id);
+  const m = boardView({ settings: BOARD }).message as SnapshotMessage;
+  h.onSnapshot({ ...m, snapshot: { ...m.snapshot, epoch: m.snapshot.epoch + 1,
+    identity: { ...m.snapshot.identity, id: 'OTHER' } } }, true, 2);
+  expect(await staging).toBe('The connection changed.');
+  expect(draftStore.value.value).toEqual({});
+}

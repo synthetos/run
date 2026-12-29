@@ -9,7 +9,6 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import type { LockManagerLike } from '../src/machine-worker/stopChannel.ts';
 import { MachineStopService } from '../src/machine-worker/stopService.ts';
 import { ownerLockName, splitMachineLocks } from '../src/machine-worker/ownerLock.ts';
@@ -57,15 +56,12 @@ class ClientLocks {
 function worker(locks: LockManagerLike, owner: string): { open(): void } {
   const listeners: (() => void)[] = [];
   let snapshot = { port: null, identity: null } as unknown as SessionSnapshot;
-  const allowed = { allowed: true } as unknown as Decision;
   const session = {
     get snapshot() {
       return snapshot;
     },
     subscribe: (l: () => void) => listeners.push(l),
-    feedhold: () => allowed,
-    stopJob: () => allowed,
-    spindleOffNow: () => allowed,
+    stopWritten: async () => true,
   };
   new MachineStopService({ session, channel: null, locks, instance: 'w1', owner });
   return {

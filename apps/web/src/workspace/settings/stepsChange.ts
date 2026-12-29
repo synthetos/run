@@ -20,11 +20,11 @@ function steps(s: Settings, m: string): number | null {
 }
 
 /** "Steps per mm: 1 280 → 640" for a pending scale change, or null when the key is not a scale key or nothing moves. */
-export function stepsChange(key: string, view: LiveView | null): string | null {
+export function stepsChange(key: string, view: LiveView | null, reverse?: Settings): string | null {
   const m = SCALE_KEY.exec(key)?.[1];
   if (m === undefined || view === null) return null;
   const board = view.readout.settings;
-  const planned = { ...board, ...plannedDrafts(view) };
+  const planned = { ...board, ...(reverse ?? plannedDrafts(view)) };
   const before = steps(board, m);
   const after = steps(planned, m);
   if (before === after) return null;

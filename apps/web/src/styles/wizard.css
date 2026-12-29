@@ -4,7 +4,8 @@
    catalog and editor, HomeQuick); a bare `h2`, `p`, `label`, `input` or `.field` rule
    would reach into them (owner 145). The app's base input rules reach the wizard from workspace.css. */
 /* Lift only the machine strip and its result messages over the setup frame. */
-.statebar[data-setup-stops="true"] { z-index: calc(var(--z-dialog) + 3); }
+.statebar[data-setup-stops="true"],
+.statebar[data-setup-stops="true"] ~ :is(.stop-outcome, .strip-disconnect-refused) { position: relative; z-index: calc(var(--z-dialog) + 3); }
 .statebar[data-setup-stops="true"] .strip-connection[inert] > :not(.strip-disconnect-refused) { opacity: 0.5; }
 .wizard { position: fixed; inset: var(--wizard-top, 0px) 0 0; z-index: calc(var(--z-dialog) + 2); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .wizard-dialog { position: relative; width: 960px; height: 520px; max-width: 100%; max-height: 100%; padding: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; border-radius: 10px; background: var(--sheet); border: 1px solid var(--rule); box-shadow: var(--pop); text-align: left; }

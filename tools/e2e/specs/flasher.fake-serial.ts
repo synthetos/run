@@ -128,7 +128,7 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await serveSim(page);
-  const worker = await machineWorker(page);
+  let worker = await machineWorker(page);
   await flashableBoard(worker, { __layout: 10002, st: 1, zsn: 1 });
   await connect(page, worker);
   expect((await status(worker)).session.identity?.fb).toBe(450.01);
@@ -168,6 +168,18 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   if ((await typed.count()) > 0) await typed.fill('WRITE');
   await apply.locator('[data-action="confirm-apply"]').click();
   await expect(page.locator('[data-post-flash="switchCheck"]')).toBeVisible({ timeout: 60_000 });
+  // Reopen the member workspace without carrying worker state across navigation.
+  const saved = await worker.evaluate(() => {
+    const device = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { memory: Uint8Array; eeprom: Record<string, number> } } } }).__RUN_FAKE_SERIAL__.board.device;
+    return { flash: Array.from(device.memory.slice(0, 0x30000)), eeprom: { ...device.eeprom } };
+  });
+  worker = await machineWorker(page);
+  await worker.evaluate(board => {
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { flash: new Uint8Array(board.flash), eeprom: board.eeprom, id: 'SIM-FLASH-1' } };
+  }, saved);
+  await connect(page, worker);
+  await openFirmware(page);
+  await expect(page.locator('[data-post-flash="switchCheck"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-safety="W46"]')).toContainText('Check your limit switches. The update changed the switch settings.');
   await page.locator('[data-action="switch-test-start"]').click();
   await boardDo(worker, 'press', 5);

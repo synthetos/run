@@ -63,6 +63,7 @@ export class SessionExecutor extends SessionCommands {
   #state: SessionState;
   #snapshot: SessionSnapshot;
   #link: Link | null = null;
+  protected realtimeWrite: Promise<boolean> | null = null;
   readonly #events: SessionEvent[] = [];
   #processing = false;
   readonly #timers = new Map<TimerId, number>();
@@ -187,7 +188,7 @@ export class SessionExecutor extends SessionCommands {
         return;
       }
       case 'writeRealtime':
-        void this.#writeRealtime(effect.epoch, effect.name, effect.byte, effect.intent);
+        this.realtimeWrite = this.#writeRealtime(effect.epoch, effect.name, effect.byte, effect.intent);
         return;
       case 'tightenLineCap': {
         const guarded = this.#currentGuarded(effect.epoch);
@@ -368,24 +369,26 @@ export class SessionExecutor extends SessionCommands {
     }
   }
 
-  async #writeRealtime(epoch: number, name: RealtimeName, byte: number, issuedBy?: Intent): Promise<void> {
+  async #writeRealtime(epoch: number, name: RealtimeName, byte: number, issuedBy?: Intent): Promise<boolean> {
     const guarded = this.#currentGuarded(epoch);
     const bytes = Uint8Array.of(byte);
     const check = this.#runtime.checkRealtime(this.#state, this.#config.release, bytes, name, issuedBy);
     /* c8 ignore start -- a realtime byte is written in the same turn the reducer allowed it on an open link, so the link cannot be closing and the matrix cannot have changed; the reducer only emits ! and an allowed ENQ. checkWrite's own tests cover every outcome. */
-    if (guarded === null) return;
+    if (guarded === null) return false;
     if (check !== undefined) {
       this.#note(check.reason);
       if (check.kind === 'refused') this.dispatch({ type: 'writeRefused', epoch, at: this.#clock.now(), detail: check.reason });
-      return;
+      return false;
     }
     /* c8 ignore stop */
     this.append({ t: this.#clock.now(), dir: 'tx', text: escape(bytes) }, this.#logLimit);
     this.#wireTx(bytes);
     try {
       await guarded.writeLine(bytes);
+      return this.#currentGuarded(epoch) === guarded && !this.#state.overlays.includes('LOST');
     } catch (error) {
       this.dispatch({ type: 'writeFailed', epoch, at: this.#clock.now(), detail: describe(error) });
+      return false;
     }
   }
 

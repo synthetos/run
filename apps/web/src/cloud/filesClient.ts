@@ -18,7 +18,7 @@ const advances = (prev: StoredFile | undefined, last: StoredFile): boolean =>
   !prev || last.createdAt > prev.createdAt || (last.createdAt === prev.createdAt && last.sha256 > prev.sha256);
 
 /** Same-origin session requests only. Fetch sets Content-Length from the Blob, including zero bytes. */
-export function filesClient(fetchFn: FetchLike = (i, o) => fetch(i, o)): FilesClient {
+export function filesClient(fetchFn: FetchLike): FilesClient {
   async function request(hash: string | null, method: string, signal: AbortSignal, { blob, query = '' }: { blob?: Blob; query?: string } = {}): Promise<Response> {
     if (hash !== null && !validHash(hash)) throw new FilesError(422, 'invalid');
     const response = await fetchFn(`/api/files${hash === null ? query : `/${hash}`}`, {

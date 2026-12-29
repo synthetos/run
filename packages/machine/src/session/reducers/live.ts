@@ -1,3 +1,4 @@
+import { reportedMotion } from '../probeMotion.ts';
 import {
   mapStat,
   type JsonObject,
@@ -10,6 +11,16 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
+function positionSample(live: LiveState, fields: JsonObject): LiveState {
+  // Only a single report can establish a work/machine coordinate pair.
+  const pairedAxes = (['x', 'y', 'z'] as const).filter(a => Number.isFinite(fields['pos' + a]) && Number.isFinite(fields['mpo' + a]));
+  if (pairedAxes.length) live = { ...live, pairedAxes };
+  if (live.awaitingAxes === undefined && ['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k])) && live.lastRxAt !== undefined) {
+    live = { ...live, xyzAt: live.lastRxAt };
+  }
+  return live;
+}
+
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   const { withNumber } = deps;
@@ -17,6 +28,7 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   for (const [key, v] of Object.entries(fields)) {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
+  live = positionSample(live, fields);
   t.set({ live });
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
@@ -36,16 +48,35 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
   // These are the unchanged scalar cases; spindle/coolant values remain display-only.
   if (['hold', 'vel', 'qr', 'ex', 'line', 'unit', 'feed', 'tool', 'spe', 'spc', 'spd', 'sps', 'cof', 'com', 'home', 'coor', 'dist'].includes(key)) return { ...live, [key]: v };
   for (const axis of AXES) {
-    if (key === `pos${axis}`) return { ...live, pos: { ...live.pos, [axis]: v } };
-    if (key === `mpo${axis}`) return { ...live, mpo: { ...live.mpo, [axis]: v } };
+    if (key === `pos${axis}`) return { ...live, pairedAxes: [], posAt: live.lastRxAt as number, pos: { ...live.pos, [axis]: v } };
+    if (key === `mpo${axis}`) return { ...live, pairedAxes: [], mpoAt: live.lastRxAt as number, mpo: { ...live.mpo, [axis]: v } };
   }
   return live;
+}
+
+// Only pushed reports carry filtered position evidence. A heartbeat or a scalar
+// poll can establish liveness, but neither confirms a moved axis.
+function filteredPosition(t: Tx, sr: JsonObject, at: number, prior: LiveState): void {
+  const { awaitingAxes, ...live } = t.s.live;
+  if (awaitingAxes === undefined || typeof awaitingAxes === 'string') return;
+  // Do not accumulate intermediate reports. An unchanged copy of the starting
+  // point or a terminal stat without the moved axes cannot verify the endpoint.
+  if (live.vel !== 0 || !['idle', 'end', 'programStop', 'held'].some(kind => kind === live.machineClass)) return;
+  if (t.s.motion && !Number.isFinite(sr['stat']) && sr['vel'] !== 0) return;
+  if (!awaitingAxes.every(a => Number.isFinite(sr['mpo' + a]) && live.mpo[a] !== prior.mpo[a])) return;
+  t.set({ live: { ...live, xyzAt: at } });
 }
 
 export function onStatusReport(t: Tx, message: { report: StatusReport; at: number; }, deps: ReducerDeps): void {
   const { report, at } = message;
   const { mergeLive, features, MOTION_CLASSES } = deps;
+  // Before a dialect is known, stat 5–10 are the common RUN through JOG entries (PN §8).
+  // Remember positive evidence across later quiet reports, only for this identification attempt.
+  if (t.s.probe && reportedMotion(report.sr)) t.set({ probe: { ...t.s.probe, motionReported: true } });
+  const prior = t.s.live;
   mergeLive(t, report.sr);
+  filteredPosition(t, report.sr, at, prior);
+  t.set({ live: { ...t.s.live, pushedInMotion: true } });
   // Homing (amendment 2026-11-02): a pushed report says when the cycle may have ended; polled reads confirm it.
   features.onMotionReport?.(t, report.sr, at);
   if (t.s.base !== 'IDENTIFYING' && t.s.base !== 'READING') return;
@@ -69,6 +100,10 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
   if ((token === 'mpo' || token === 'pos') && isObject(value)) {
     const fields: Record<string, JsonValue> = {};
     for (const [axis, v] of Object.entries(value)) fields[`${token}${axis}`] = v;
+    if (token === 'mpo' && ['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k]))) {
+      const { awaitingAxes: _pending, missingAxes: _missing, ...live } = t.s.live;
+      t.set({ live });
+    }
     mergeLive(t, fields);
   }
 }

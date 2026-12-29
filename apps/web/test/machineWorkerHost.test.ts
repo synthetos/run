@@ -283,3 +283,17 @@ describe('MachineWorkerHost: subscription lifecycle', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
 });
+
+it.each(['requesting', 'unavailable', 'contended'] as const)('an open port accepts Pause during lock state %s', async kind => {
+  const board = new BoardTransport();
+  const host = new MachineWorkerHost(source('fake', () => board));
+  await host.handle(OPEN);
+  await settle();
+  host.lockChanged({ kind, name: 'synthetos-machine:EN-1' });
+  const posted: SnapshotMessage[] = [];
+  await host.handle({ v: 3, kind: 'subscribe' }, { postMessage: m => posted.push(m) });
+  expect(posted[0]?.observer).toBe(kind === 'contended');
+  expect(await host.handle({ v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
+  await settle();
+  expect(board.writes).toContain('!');
+});

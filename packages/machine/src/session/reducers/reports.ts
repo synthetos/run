@@ -3,6 +3,7 @@ import {
 } from '@synthetos/protocol';
 import { allowed } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
+import { acceptReadback } from '../changeReceipt.ts';
 import { noteModeRead } from '../boardModes.ts';
 import { noteHomingRead } from '../homedAxes.ts';
 import { HEARTBEAT_INTERVAL_MS, REPORT_DIALECTS, SEED_TOKENS, reportSteps, srListMatches, type ReportStep } from '../reports.ts';
@@ -42,6 +43,7 @@ export function onSeedAnswer(t: Tx, message: { e: PendingRead; r: Response; at: 
   const { e, r, at } = message;
   const { mergeStateValue, features, seedAnswered } = deps;
   const value = r.r[e.token];
+  if (!acceptReadback(t, e, { value: value ?? null, status: r.footer.status, at })) return;
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
   noteModeRead(t, e.token, r.footer.status, value);
   noteHomingRead(t, e.token, r.footer.status, value); // S1: a home or hom of 0 forgets what was homed here

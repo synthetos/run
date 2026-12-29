@@ -1,6 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import type { MotionCommand } from '../../machine-worker/rpc.ts';
 import { JOG_FEED, type MotionUi } from '../motion.ts';
+import { BLOCK_COPY } from './probeCopy.ts';
 import { ProbeBlocked } from './ProbeBlocked.tsx';
 import { ProbeCard } from './ProbeCard.tsx';
 import { ProbeReady } from './ProbeReady.tsx';
@@ -45,7 +46,7 @@ export function sessionCard({ probe, block }: ProbeView, props: SessionCardProps
     return h(ProbeCard, { title: 'Probe Z', stage: null, step: 'result' }, h('p', { role: 'status' }, 'Waiting for the board.'));
   }
   return h(ProbeResult, {
-    outcome, system, alarm: ui.alarm, liftBlocked: ui.enabled ? null : ui.reason, advanced,
+    outcome, system, alarm: ui.alarm, liftBlocked: block === 'stale' ? BLOCK_COPY.stale.reason : ui.enabled ? null : ui.reason, advanced,
     onLift: () => run({ op: 'jog', axes: { z: 1 }, distanceMm: LIFT_MM, feed: JOG_FEED.default }),
     onClear, onPlateOff: plateOff,
   });

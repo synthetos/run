@@ -24,7 +24,10 @@ export abstract class FlashConnection {
   }
 
   get view(): FlashView | null {
-    return this.#state.view;
+    const view = this.#state.view;
+    return view?.phase === 'recovery'
+      ? { ...view, canCancel: this.#state.stopWait !== null || !view.wrote }
+      : view;
   }
 
   get busy(): boolean {
@@ -174,7 +177,10 @@ export abstract class FlashConnection {
     return PORT_STUCK_ADVICE;
   }
 
-  async closeBootloader(): Promise<void> { await (await this.#state.takeBootloader())?.close(); }
+  async closeBootloader(): Promise<boolean> {
+    const link = await this.#state.takeBootloader();
+    return link === null ? true : link.close();
+  }
 
   #restoreMark(mark: BootloaderMark, port: PortSelector): void {
     const saved = mark.recovery as { begin: FlashBegin | null; view: FlashView };

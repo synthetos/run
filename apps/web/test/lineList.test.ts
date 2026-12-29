@@ -167,5 +167,6 @@ describe('breakpoints', () => {
   it('a breakpoint inside the queued band is reported: those lines cannot be recalled', () => {
     expect(queuedBreakpoints([5, 12, 40], 10, 30)).toEqual([12]);
     expect(queuedBreakpoints([5, 12], null, null)).toEqual([]);
+    expect(queuedBreakpoints([5, 12], null, 10)).toEqual([5]);
   });
 });

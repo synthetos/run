@@ -11,7 +11,7 @@ import { emptyCache, saveCache } from '../src/workspace/cloud/cloudCache.ts';
 import { librarySyncView, startLibrarySync } from '../src/workspace/cloud/librarySync.ts';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';
 import { enqueue } from '../src/workspace/cloud/syncQueue.ts';
-import { api, memory, project } from './syncFixtures.ts';
+import { api, machine, memory, project, record } from './syncFixtures.ts';
 
 vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({ useDialogDismiss: () => ({ ref: { current: null } }) }));
 let stop: (() => void) | undefined;
@@ -69,4 +69,31 @@ it('lets the user cancel before signing out with unsynced projects', () => {
   click('sign-out');
   (one(warning(), byAttr('data-action', 'confirm-sign-out')).props['onClick'] as () => void)();
   expect(onSignOut).toHaveBeenCalledOnce();
+});
+
+it('keeps Try again in the account menu after a quota dismissal', () => {
+  pending();
+  librarySyncView.value = { ...librarySyncView.peek(), status: 'quota', notice: null };
+  const menu = root(h(AccountMenuView, { state: accountState.value, live: false, open: true, onToggle: vi.fn(), onSignOut: vi.fn(), onReport: vi.fn() }));
+  expect(text(menu)).toContain('Try again');
+});
+
+it.each(['edit', 'delete'])('asks before signing out with only an unsynced machine %s', action => {
+  vi.stubGlobal('location', { hostname: 'localhost', origin: 'https://localhost', pathname: '/' });
+  const storage = memory();
+  const cache = emptyCache();
+  cache.records = [record('machine', machine)];
+  enqueue(cache, 'machine', machine.id, action === 'edit' ? machine : null);
+  saveCache(storage, 'alice', cache);
+  stop = startLibrarySync({ subject: 'alice', display: '@alice', storage, allowed: () => false, client: api(), setTimeout: vi.fn(), clearTimeout: vi.fn() }).stop;
+  accountState.value = { status: 'signed-in', display: '@alice', signIn: true, message: null };
+  const onSignOut = vi.fn();
+  const menu = root(h(AccountMenuView, { state: accountState.value, live: false, open: true, onToggle: vi.fn(), onSignOut, onReport: vi.fn() }));
+  (one(menu, byAttr('data-action', 'sign-out')).props['onClick'] as () => void)();
+  expect(onSignOut).not.toHaveBeenCalled();
+  const warning = root(h(LibrarySyncNotice, null));
+  expect(text(warning)).toContain(machine.name);
+  expect(text(warning)).toContain('Signing out pauses uploads.');
+  (one(warning, byAttr('data-action', 'cancel-sign-out')).props['onClick'] as () => void)();
+  expect(onSignOut).not.toHaveBeenCalled();
 });

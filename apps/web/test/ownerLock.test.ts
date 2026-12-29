@@ -9,7 +9,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { SessionSnapshot } from '@synthetos/machine';
-import type { Decision } from '@synthetos/safety';
 import type { LockManagerLike } from '../src/machine-worker/stopChannel.ts';
 import { MachineStopService, type StopSession } from '../src/machine-worker/stopService.ts';
 import { ownerLockName, workerOwner } from '../src/machine-worker/ownerLock.ts';
@@ -37,7 +36,6 @@ class FakeLocks implements LockManagerLike {
   }
 }
 
-const allowed = { allowed: true } as unknown as Decision;
 
 function session(id: string): StopSession & { open(): void; close(): void } {
   const listeners: (() => void)[] = [];
@@ -51,9 +49,7 @@ function session(id: string): StopSession & { open(): void; close(): void } {
       return snapshot;
     },
     subscribe: (l: () => void) => listeners.push(l),
-    feedhold: () => allowed,
-    stopJob: () => allowed,
-    spindleOffNow: () => allowed,
+    stopWritten: async () => true,
     open: () => set({ port: { kind: 'sim', usbVendorId: 1, usbProductId: 2 }, identity: { id } }),
     close: () => set({ port: null, identity: null }),
   };
@@ -149,4 +145,25 @@ describe('tab token', () => {
     expect(workerOwner('machine:')).toBeNull();
     expect(workerOwner(undefined)).toBeNull();
   });
+});
+
+it('identification retires only that owner’s provisional name, including a poll between locks', async () => {
+  const locks = new FakeLocks();
+  const watcher = new LockWatcher({ locks, owner: 'observer', isLive: () => false, timers, onChange: () => undefined });
+  const hold = (owner: string, name: string) => {
+    locks.held.set(name, () => undefined);
+    locks.held.set(ownerLockName(owner, name), () => undefined);
+  };
+  const first = 'synthetos-machine:unidentified-first';
+  const other = 'synthetos-machine:unidentified-other';
+  hold('a', first);
+  hold('b', other);
+  await watcher.poll();
+  locks.held.clear();
+  await watcher.poll();
+  expect(watcher.role.released).toEqual([]);
+  hold('a', MACHINE);
+  await watcher.poll();
+  expect(watcher.role.released).toEqual([other]);
+  expect(watcher.role.held).toEqual([MACHINE]);
 });

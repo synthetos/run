@@ -5,6 +5,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { h } from 'preact';
+import { lagThresholds } from '@synthetos/machine';
+import { ageText } from '../src/workspace/reportAge.ts';
+import { markerFrom } from '../src/live/liveSamples.ts';
 import { settingsReadGroups } from '@synthetos/schema';
 import { LiveReadout, referenceKey, type ReadoutDeps } from '../src/live/readout.ts';
 import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
@@ -225,6 +228,19 @@ describe('Dro panel', () => {
     expect(text(el)).not.toMatch(/polled|mpo/);
   });
 
+  it.each(['HELD', 'PROGRAM_PAUSED'])('%s keeps the position chip, planner, badge and marker current until STALE', base => {
+    const sample = message({}, { base, live: { machineClass: base === 'HELD' ? 'held' : 'programStop', vel: 0 }, link: { silenceMs: 3000 } });
+    const lag = structuredClone(lagThresholds(sample.snapshot));
+    const shown = (elapsedMs: number, stale: boolean) => {
+      const m = stale ? { ...message({}, { overlays: ['STALE'] }), lag } : { ...sample, lag };
+      const view = { message: m, receivedAt: 0, now: elapsedMs } as Parameters<typeof ageText>[0];
+      const badge = root(h(Dro, { message: m, elapsedMs }));
+      return [ageText(view).lag, one(badge, e => e.props['data-lag'] !== undefined).props['data-lag'], markerFrom(m, 0, elapsedMs)?.lag];
+    };
+    for (const elapsed of [2300, 2800, 3100, 4700]) expect(shown(elapsed, false)).toEqual(['fresh', 'fresh', 'fresh']);
+    expect(shown(5000, true)).toEqual(['red', 'red', 'red']);
+  });
+
   it('ages the badge in the window: amber from 1 s, red from 2 s or at STALE', () => {
     const lagOf = (elapsedMs: number, overlays: string[] = []): unknown =>
       one(root(h(Dro, { message: message({}, { overlays }), elapsedMs })), (e) => e.props['data-lag'] !== undefined).props['data-lag'];
@@ -330,6 +346,8 @@ describe('the preview marker', () => {
     expect(m.props['cx']).toBe(4);
     expect(m.props['cy']).toBe(-3);
     expect(m.props['class']).toContain('lag-amber');
+    const unknown = root(h(PreviewSvg, { segments: segments as never, showRapids: true, highlight: -1, envelope: null, marker: { x: 4, y: 3, lag: null } }));
+    expect(one(unknown, e => e.props['data-preview'] === 'marker').props['class']).toContain('lag-none');
     expect(all(root(h(PreviewSvg, { segments: segments as never, showRapids: true, highlight: -1, envelope: null })), (e) => e.props['data-preview'] === 'marker')).toEqual([]);
     expect(markerRadius('0 0 100 50')).toBe(1.5);
     expect(markerRadius(null)).toBe(0.015);

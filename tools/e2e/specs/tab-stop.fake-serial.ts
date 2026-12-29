@@ -165,17 +165,17 @@ test('Escape reaches the wire as `!` in under 100 ms with a 1M-segment preview l
   expect(second).toBeLessThan(5000);
 });
 
-test('Escape before the page observes its machine lock pauses by broadcast alone', async ({ page }) => {
+test('Escape before the page observes its machine lock pauses directly and by broadcast', async ({ page }) => {
   await tracePage(page, true);
   const worker = await connectedTab(page);
   await traceWorker(worker);
-  await expect(page.locator('.stop-button.pause'), 'Early Escape setup: local Pause must still be disabled').toBeDisabled();
+  await expect(page.locator('.stop-button.pause'), 'Early Escape setup: an open port already enables Pause').toBeEnabled();
   const trace = await traceEscape(page, worker);
-  expect(trace.directPost).toBeNull();
-  expect(trace.directReceive).toBeNull();
+  expect(trace.directPost).not.toBeNull();
+  expect(trace.directReceive).not.toBeNull();
   expect(trace.broadcastPost).not.toBeNull();
   expect(trace.broadcastAck).not.toBeNull();
-  expect(trace.writes).toHaveLength(1);
+  expect(trace.writes).toHaveLength(2);
   expect(trace.writes[0]).toBeGreaterThanOrEqual(0);
   expect(trace.writes[0]).toBeLessThan(100);
   await expectOwnPause(page, worker, BOARD);
@@ -257,3 +257,55 @@ for (const offset of offsets) {
     expect(second).toBeLessThan(5000);
   });
 }
+
+test('a lost owner cannot issue a delivered Pause receipt', async ({ page }) => {
+  const worker = await connectedTab(page);
+  const observer = await page.context().newPage();
+  await observer.goto('/');
+  await expect(observer.locator('[data-observer="controlled"]')).toBeVisible();
+  const before = bangs(await writes(worker));
+  await worker.evaluate(() => {
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(): void } }[] } }).__RUN_FAKE_SERIAL__;
+    registry.ports[0]!.endpoint.disconnect();
+  });
+  await observer.locator('[data-action="pause-request"]').click();
+  await expect(observer.locator('[data-stop-outcome="not-delivered"]')).toBeVisible();
+  expect(bangs(await writes(worker))).toBe(before);
+});
+
+test('a second port reporting the same board cannot jog or answer for the owner', async ({ page }) => {
+  const first = await connectedTab(page);
+  const other = await page.context().newPage();
+  const second = await connectedTab(other);
+  expect((await writes(second)).some(isReportConfig)).toBe(false);
+  const before = (await writes(second)).length;
+  const offer = other.locator('[data-action="firmware-offer-later"]');
+  if (await offer.isVisible()) await offer.click();
+  const jog = await request(second, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } });
+  expect(jog).toMatchObject({ ok: false });
+  await expect(other.locator('[data-observer="controlled"]')).toContainText(STOP_TEXT.controlledElsewhere);
+  await other.locator('[data-action="pause-request"]').click();
+  await expect.poll(async () => bangs(await writes(first))).toBe(1);
+  await expect.poll(async () => bangs(await writes(second))).toBeGreaterThan(0);
+  expect((await writes(second)).slice(before).filter(line => /^G/.test(line))).toEqual([]);
+});
+
+test('a contended live link stops even when the lock holder is LOST and takes over on release', async ({ page }) => {
+  const first = await connectedTab(page);
+  await first.evaluate(() => {
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(): void } }[] } }).__RUN_FAKE_SERIAL__;
+    registry.ports[0]!.endpoint.disconnect();
+  });
+  await expect.poll(() => request(first, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { overlays: expect.arrayContaining(['LOST']) } } });
+  const other = await page.context().newPage();
+  const second = await connectedTab(other);
+  await expect(other.locator('[data-observer=controlled]')).toBeVisible();
+  await other.locator('[data-action=stop-job-request]').click();
+  await expect.poll(async () => bangs(await writes(second))).toBeGreaterThan(0);
+  await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText(BOARD);
+  await expect(other.locator('[data-stop-outcome=not-delivered]')).toContainText('unidentified-');
+  await page.close();
+  await expect.poll(() => heldLocks(other, 'synthetos-machine:')).toEqual(['synthetos-machine:' + BOARD]);
+  await expect(other.locator('[data-observer=controlled]')).toHaveCount(0);
+  await expect(other.locator('[data-safety=W29]')).toHaveCount(0);
+});

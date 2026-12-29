@@ -16,15 +16,48 @@ vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({
 
 afterEach(() => vi.restoreAllMocks());
 
+const stops: (() => void)[] = []; afterEach(() => { for (const stop of stops.splice(0)) stop(); });
+function setup(api = client(), storage = memory()) {
+  const local = stored('tools.v2', [{ tool, number: 8, store: null }], (v): v is { tool: typeof tool; number: number; store: null }[] => Array.isArray(v), () => storage);
+  loadStoredLibraries(); let allowed = true;
+  const scheduled: (() => void)[] = [];
+  const sync = startLibrarySync({ subject: 'alice', display: '@alice', storage, client: api, allowed: () => allowed, setTimeout: fn => { scheduled.push(fn); return 1; }, clearTimeout: () => {} });
+  stops.push(sync.stop); return { local, sync, api, storage, scheduled, pause: () => { allowed = false; sync.wake(); }, resume: () => { allowed = true; sync.wake(); } };
+}
+
 describe('storage backend lifetime', () => {
-  const stops: (() => void)[] = []; afterEach(() => { for (const stop of stops.splice(0)) stop(); });
-  function setup(api = client(), storage = memory()) {
-    const local = stored('tools.v2', [{ tool, number: 8, store: null }], (v): v is { tool: typeof tool; number: number; store: null }[] => Array.isArray(v), () => storage);
-    loadStoredLibraries(); let allowed = true;
-    const scheduled: (() => void)[] = [];
-    const sync = startLibrarySync({ subject: 'alice', display: '@alice', storage, client: api, allowed: () => allowed, setTimeout: fn => { scheduled.push(fn); return 1; }, clearTimeout: () => {} });
-    stops.push(sync.stop); return { local, sync, api, storage, scheduled, pause: () => { allowed = false; sync.wake(); }, resume: () => { allowed = true; sync.wake(); } };
-  }
+  it('a failed background read preserves quota and pending work until an explicit retry', async () => {
+    const r = setup(); await settle();
+    vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(413));
+    r.local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool, number: 8, store: null }]);
+    await settle();
+    vi.mocked(r.api.list).mockRejectedValueOnce(Error('offline'));
+    librarySyncActions.refresh(); await settle();
+    expect(librarySyncView.value).toMatchObject({ status: 'quota', readFailed: true });
+    librarySyncActions.refresh(); await settle();
+    expect(librarySyncView.value).toMatchObject({ status: 'quota', readFailed: false });
+    expect(r.api.put).toHaveBeenCalledOnce();
+  });
+  it('rereads account heads when the sync gate reopens and when the review opens', async () => {
+    const api = client();
+    let heads = [rec()];
+    vi.mocked(api.list).mockImplementation(async k => k === 'tool' ? heads : []);
+    const r = setup(api); await settle();
+    const names = () => r.local.value.value.map(e => e.tool.name);
+    expect(names()).toContain(tool.name);
+    r.pause();
+    heads = [rec({ ...tool, name: 'Updated' }, 2)];
+    r.sync.wake(); await settle();
+    expect(names()).toContain(tool.name);
+    r.resume(); await settle();
+    expect(names()).toContain('Updated');
+    heads = [];
+    librarySyncActions.refresh(); await settle();
+    expect(names()).not.toContain('Updated');
+  });
+});
+
+describe('storage fallback', () => {
   it('a legacy 503 keeps queued edits through fallback and reload', async () => {
     const r = setup(); await settle();
     vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(503));
@@ -84,6 +117,15 @@ describe('storage backend lifetime', () => {
     const r = setup(api, storage); expect(r.local.value.value.some(e => e.tool.name === 'Cached')).toBe(true); await settle();
     r.pause(); r.local.set(r.local.value.value.map(e => e.tool.id === tool.id ? { ...e, tool: { ...e.tool, name: 'Offline edit' } } : e)); expect(api.put).not.toHaveBeenCalled(); expect(librarySavedText(true)).toBe('Saving…');
     r.resume(); await settle(); expect(api.put).toHaveBeenCalledOnce();
+  });
+  it('clears the storage-full notice after a successful retry without dismissal', async () => {
+    const r = setup(); await settle();
+    vi.mocked(r.api.put).mockRejectedValueOnce(new RecordsError(413));
+    r.local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool, number: 8, store: null }]);
+    await settle();
+    expect(librarySyncView.value.notice).toContain('storage is full');
+    librarySyncActions.retry(); await settle();
+    expect(librarySyncView.value).toMatchObject({ status: 'saved', notice: null, remaining: [] });
   });
   it('retains pending edits offline and retries; quota lists what stayed local', async () => {
     const api = client(); const r = setup(api); await settle(); vi.mocked(api.put).mockRejectedValueOnce(Error('offline'));

@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 /** Shared helpers of the Probe Z tests (SAFETY §4.5c): a motion and jobs session on an edge-next 450.02 model with a Z-min probe input. */
 import type { ApprovedBuilds } from '@synthetos/protocol';
 import type { TinyGEdgeNextModel, TinyGModelOptions } from '@synthetos/testkit';
@@ -41,6 +42,7 @@ export const START = Object.freeze({ intent: 'probeZ', step: 'start', confirm: t
 
 /** The touch test, passed: the owner touches the plate to the tool, then lets go. */
 export async function passTouch(h: ProbeHarness, plan: SessionIntent = TOUCH): Promise<void> {
+  await refreshPosition(h);
   expect(h.session.request(plan)).toEqual({ allowed: true });
   await h.run(600);
   h.model.setProbeTouch(true);

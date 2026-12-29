@@ -1,3 +1,5 @@
+import { probeSnapshotOf } from '../../operationState.ts';
+import { positionReason } from '../../manualPosition.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -34,8 +36,17 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   };
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts).
   const snap = m?.snapshot ?? null;
-  const act = (icon: IconName, label: string, onClick: () => void, blocked: string | null = null): ComponentChild =>
-    h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
+  const stale = positionReason(view);
+  const phase = probeSnapshotOf(snap)?.step;
+  const idle = enabled || phase === 'touch' || phase === 'ready';
+  hk.effect(() => {
+    if (!model || !snap || !idle || snap.overlays.length || !(snap.base.startsWith('IDLE_') || atToolChange(snap))) return;
+    return manualReads(model, snap.epoch);
+  }, [model, idle, snap?.epoch, snap?.base, snap?.overlays.length, snap?.live.xyzAt === undefined]);
+  const act = (icon: IconName, label: string, onClick: () => void, restriction: string | null = null): ComponentChild => {
+    const blocked = restriction ?? (icon === 'goZero' ? stale : null);
+    return h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
+  };
   const move = zeroMove(model, hk, ui.homed, run);
   const choose = (v: PositionAction): void => {
     if (v.kind === 'set') run({ op: 'setZero', axes: v.axes });
@@ -46,7 +57,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs, homed, tool, view, xyz, card, note });
+  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs, homed, tool, view, xyz, card, note: note ?? unverified(snap) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
@@ -62,7 +73,7 @@ function positionSection({ m, age, block, model, actions, advanced, units, axes,
       h(
         'span',
         { class: 'pos-head-right' },
-        m === null ? null : h('span', { class: `source lag-${age.lag}`, 'data-position': 'freshness', title: `${age.text}. The age is the time since the controller last said anything.` }, age.lag === 'none' ? age.text : age.text.slice(age.text.indexOf('·') + 2))
+        m === null ? null : h('span', { class: `source lag-${age.lag}`, 'data-position': 'freshness', title: age.text }, age.lag === 'none' ? age.text : age.text.slice(age.text.indexOf('·') + 2))
       )
     ),
     // UNKNOWN's exits also under another card: "I've checked the machine" clears it without motion (T-S105).
@@ -161,3 +172,44 @@ export function PositionPanel(props: PositionProps = {}): ComponentChild {
 
 type SessionSnapshot = SnapshotMessage['snapshot'];
 type DroWcs = SnapshotMessage['dro']['wcs'];
+
+function unverified(s: SnapshotMessage['snapshot'] | null): string | null {
+  const change = s?.notices.change;
+  return change?.unverified ? change.text : null;
+}
+
+// The worker requests omitted endpoints at idle. The panel reads once at
+// a manual tool stop and can retry an unanswered request on interaction.
+// Age alone never sends a GET. Approaching a manual control can refresh the sample,
+// but a refused gesture is never replayed and cannot turn into delayed motion.
+function manualReads(model: WorkspaceModel, epoch: number): () => void {
+  let lastRead = -Infinity;
+  const read = (event?: Event) => {
+    const latest = model.live.peek();
+    const s = latest.message?.snapshot;
+    const now = performance.now();
+    if (!canReadPosition(s, epoch, document.visibilityState === 'visible')) return;
+    if (event && !manualTarget(event.target)) return;
+    if (now - lastRead < 500 || !positionReason(latest)) return;
+    lastRead = now;
+    model.actions.peek()?.position?.refresh();
+  };
+  const s = model.live.peek().message?.snapshot;
+  if (s && atToolChange(s)) read();
+  const abort = new AbortController();
+  for (const type of ['pointerover', 'pointerdown', 'focusin', 'keydown']) {
+    document.addEventListener(type, read, { capture: true, signal: abort.signal });
+  }
+  return () => abort.abort();
+}
+
+function manualTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('.sec-position, .sec-jog, .sec-zero, [data-tab=jog], [data-tab=zero]');
+}
+
+export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoch: number, visible: boolean): boolean {
+  if (!s || s.epoch !== epoch || s.overlays.length || !visible || s.motion !== null) return false;
+  if (s.base.startsWith('IDLE_') && s.live.awaitingAxes !== undefined && s.live.awaitingAxes !== 'retry') return false;
+  const phase = s.job?.phase;
+  return phase !== 'loading' && phase !== 'checking' && (s.base.startsWith('IDLE_') || atToolChange(s));
+}

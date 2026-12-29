@@ -1,3 +1,4 @@
+import { refreshPosition } from './refreshPosition.ts';
 /**
  * At a manual tool change only Z can be re-zeroed (H74 as amended 2026-11-08): an X, Y or A zero would shift the rest
  * of the job, which was checked at Start against the old offsets. Go to zero, G92 and the coordinate system are
@@ -31,6 +32,7 @@ describe('Set zero at a manual tool change', () => {
 
   it('Go to zero, a temporary offset, a coordinate system and an A jog are refused there; X, Y and Z jogs are not', async () => {
     const h = await atToolChange();
+    await refreshPosition(h);
     expect(h.session.request({ intent: 'jog', axes: { a: 1 }, distanceMm: 1, feed: 600 })).toMatchObject({ allowed: false, reason: TOOL_CHANGE_JOG_A });
     expect(h.session.request({ intent: 'jog', axes: { x: 1, a: -1 }, distanceMm: 1, feed: 600 })).toMatchObject({ allowed: false, reason: TOOL_CHANGE_JOG_A });
     expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });

@@ -19,7 +19,7 @@ export interface PreviewSvgProps {
   readonly highlight: number;
   readonly envelope: Box3 | null;
   /** P1-07: the live position (work coordinates, from the reported machine position), or null. */
-  readonly marker?: { readonly x: number; readonly y: number; readonly lag: string } | null;
+  readonly marker?: { readonly x: number; readonly y: number; readonly lag: string | null } | null;
   readonly scene?: SceneLayers | null;
   readonly pathOffset?: Vec3;
   readonly zero?: Vec3;
@@ -74,6 +74,8 @@ function sameGeometry(previous: TopView, next: TopView): boolean {
   return previous.list === next.list && key(previous) === key(next);
 }
 
+function markerLag(lag: string | null): string { return lag ?? 'none'; }
+
 function figure({ envelope, marker = null, scene = null, pathOffset = [0, 0, 0], zero, label, onPick, pickLabel }: PreviewSvgProps, { p, grid }: DrawingResult, busy = false): ComponentChild {
   const sc = svgScene(scene);
   const translate = `translate(${fmt(pathOffset[0])} ${fmt(-pathOffset[1])})`;
@@ -105,7 +107,7 @@ function figure({ envelope, marker = null, scene = null, pathOffset = [0, 0, 0],
         h('path', { class: 'pv-uncertain', d: p.uncertain }),
         h('path', { class: 'pv-oob', d: p.outOfBounds }),
         h('path', { class: 'pv-highlight', d: p.highlight }),
-        marker === null ? null : h('circle', { class: `pv-marker lag-${marker.lag}`, 'data-preview': 'marker', cx: marker.x, cy: -marker.y, r }),
+        marker === null ? null : h('circle', { class: `pv-marker lag-${markerLag(marker.lag)}`, 'data-preview': 'marker', cx: marker.x, cy: -marker.y, r }),
       ),
       zero === undefined ? null : h('g', { class: 'pv-zero', 'data-preview': 'zero' }, h('path', { class: 'pv-axis-x', d: `M${fmt(zero[0])} ${fmt(-zero[1])}L${fmt(zero[0] + r * 4)} ${fmt(-zero[1])}` }), h('path', { class: 'pv-axis-y', d: `M${fmt(zero[0])} ${fmt(-zero[1])}L${fmt(zero[0])} ${fmt(-zero[1] - r * 4)}` })),
     ),

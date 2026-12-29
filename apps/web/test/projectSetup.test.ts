@@ -1,8 +1,11 @@
+import { uiLevel } from '../src/workspace/jobWorkflow.ts';
+import { bedOf } from '../src/workspace/machineBeds.ts';
+import { machineStore } from '../src/workspace/libraryStores.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { SetupSection } from '../src/projects/projectSections.tsx';
 import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
-import { activeJobStore, withSetup } from '../src/workspace/jobModel.ts';
+import { activeJobStore, withMachine, withSetup } from '../src/workspace/jobModel.ts';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_MATERIALS } from '@synthetos/library';
 import { EMPTY_SETUP, type Project } from '../src/projects/store.ts';
@@ -73,4 +76,38 @@ it('a missing material cannot silently display the first option (Aluminium)', ()
     expect(html).toContain('selected value="missing/deleted-hardwood/2"');
     expect(html).toContain('deleted-hardwood version 2 (unavailable)');
   } finally { activeJobStore.value.value = before; }
+});
+
+it('names the reviewed revision with the current name and never compares an archived machine', () => {
+  const before = activeJobStore.value.value;
+  const list = machineStore.value.value;
+  const render = () => renderToString(h(JobSetupPanel, { step: 'machine', locked: false, onView: () => undefined }));
+  try {
+    activeJobStore.value.value = withMachine(newDraftJob(clock), machine, clock);
+    machineStore.value.value = [];
+    expect(render()).not.toContain('Saved: the same bed');
+    expect(render()).toContain('My mill, revision 2 (recorded version unavailable)');
+    machineStore.value.value = [{ ...machine, name: 'Updated', revision: 3 }];
+    expect(render()).toContain('Updated, revision 2 (recorded version unavailable)');
+    expect(render()).toContain('value="mill">Updated');
+    expect(activeJobStore.value.value.machine?.revision).toBe(2);
+  } finally { activeJobStore.value.value = before; machineStore.value.value = list; }
+});
+
+it('a newer profile keeps the changed-bed explanation and the original pinned revision', () => {
+  const before = activeJobStore.value.value, list = machineStore.value.value, level = uiLevel.value.value;
+  const render = () => renderToString(h(JobSetupPanel, { step: 'machine', locked: false, onView: () => undefined }));
+  try {
+    const bed = bedOf(machine);
+    activeJobStore.value.value = withMachine(newDraftJob(clock), machine, clock);
+    machineStore.value.value = [{ ...machine, revision: 3, bed: { ...bed, width: bed.width + 10, revision: bed.revision + 1 } }];
+    uiLevel.value.value = 'simple';
+    expect(render()).toContain('My mill’s bed has changed since this job was planned.');
+    expect(render()).toContain('Use the machine’s new bed');
+    expect(render()).toContain('My mill, revision 2 (recorded version unavailable)');
+    uiLevel.value.value = 'advanced';
+    expect(render()).toContain(`Pinned from My mill, bed revision ${bed.revision} (the machine now has revision ${bed.revision + 1}).`);
+    machineStore.value.value = [];
+    expect(render()).toContain('data-bed="owner">My mill, revision 2 (recorded version unavailable)');
+  } finally { activeJobStore.value.value = before; machineStore.value.value = list; uiLevel.value.value = level; }
 });

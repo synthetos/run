@@ -112,10 +112,16 @@ export function outcomeText(view: StopBarView | null, motion = false): { readonl
   if (outcome === null || outcome === undefined) return null;
   if (outcome.kind === 'not-delivered') {
     const missing = outcome.machines.filter((m) => !m.delivered).map((m) => machineLabel(m.machine));
-    return { kind: 'not-delivered', text: missing.length > 0 ? `${STOP_TEXT.notDelivered} (${missing.join(', ')})` : STOP_TEXT.notDelivered };
+    const failure = missing.length > 0 ? `${STOP_TEXT.notDelivered} (${missing.join(', ')})` : STOP_TEXT.notDelivered;
+    const sent = outcome.machines.filter(m => m.delivered).map(m => machineLabel(m.machine));
+    const receipt = sent.length ? delivery(outcome, sent.join(', '), motion).text : '';
+    return { kind: 'not-delivered', text: receipt ? failure + ' ' + receipt : failure };
   }
-  const machines = outcome.machines.map((m) => machineLabel(m.machine)).join(', ');
-  if (outcome.action === 'pause') return { kind: 'delivered', text: outcome.idle === true ? STOP_TEXT.pausedIdle : `${w2Label()} went out to ${machines}` };
+  return delivery(outcome, outcome.machines.map(m => machineLabel(m.machine)).join(', '), motion);
+}
+
+function delivery(outcome: NonNullable<StopBarView['outcome']>, machines: string, motion: boolean): { kind: 'delivered'; text: string } {
+  if (outcome.action === 'pause') return { kind: 'delivered', text: outcome.idle === true && outcome.machines.length === 1 ? STOP_TEXT.pausedIdle : `${w2Label()} went out to ${machines}` };
   // Phase 2: the session runs the flush sequence and reports "Stopped: …" in the strip from polled state.
   if (motion) return { kind: 'delivered', text: `${outcome.action === 'stopJob' ? STOP_TEXT.stopJob : 'Spindle off'} delivered to ${machines}.` };
   // Phase 1: every session answers Stop job and Spindle off with `!` only (machine reducer, SAFETY §4.4), so
@@ -170,7 +176,6 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
     'div',
     { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly && !gatedDisconnect },
     h('button', { type: 'button', class: 'small strip-disconnect', 'data-action': 'disconnect', onClick: connection.onDisconnect, title: 'Close the serial port. The board keeps running what it already has.' }, 'Disconnect'),
-    connection.refused === null ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, connection.refused),
   );
 }
 
@@ -183,7 +188,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
   const reported = outcomeText(stop, motion);
   // The band already says "Paused: the machine was idle, nothing changed"; do not say it twice.
   const outcome = stop?.band === 'paused-idle' && reported?.text === STOP_TEXT.pausedIdle ? null : reported;
-  return h(
+  const strip = h(
     'section',
     { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
     h(
@@ -196,8 +201,11 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
     band(props),
     stripReadouts(status, stop),
     stopButtons(props),
+  );
+  return [strip,
+    !props.connection?.refused ? null : h('p', { class: 'strip-disconnect-refused', role: 'alert', 'data-disconnect': 'refused' }, props.connection.refused),
     outcome === null
       ? null
       : h('p', { class: `stop-outcome ${outcome.kind}`, 'data-stop-outcome': outcome.kind, role: outcome.kind === 'not-delivered' ? 'alert' : 'status' }, outcome.text),
-  );
+  ];
 }

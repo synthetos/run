@@ -30,7 +30,7 @@ export function plannerList(p: PlannerRows, age: string): ComponentChild {
             p.diagnosis != null ? h('span', { class: 'planner-warn' }, p.diagnosis) : b.starving ? h('span', { class: 'planner-warn' }, '⚠ Starving') : null,
           ),
     ),
-    row('queued', 'Queued motion', p.queued === null ? 'None' : `about ${duration(p.queued.seconds)}${p.queued.mm === null ? '' : ` / ${n0(p.queued.mm)} mm`}`),
+    row('queued', 'Queued motion', p.queued === null ? (p.lines ? 'Not known' : 'None') : `about ${duration(p.queued.seconds)}${p.queued.mm === null ? '' : ` / ${n0(p.queued.mm)} mm`}`),
     p.lines === null ? null : row('lines', 'Lines', `sent ${n0(p.lines.sent)} · answered ${n0(p.lines.acked)} · ${p.lines.state} N${p.lines.executing === null ? '–' : n0(p.lines.executing)}`),
     row('age', 'Status reports', age),
   );

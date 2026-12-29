@@ -17,6 +17,7 @@
  * Both happen synchronously in the event handler (T-S18, T-S19); nothing
  * is awaited first.
  */
+
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { StopAction } from '../machine-worker/stopChannel.ts';
@@ -50,9 +51,12 @@ export function mayBeMoving(snapshot: SessionSnapshot | null): boolean {
   return live.machineClass !== undefined && MOVING_CLASSES.has(live.machineClass);
 }
 
+const QUEUED_PHASES = new Set(['preparing', 'running', 'draining', 'ending', 'pausing', 'resuming', 'refused', 'outputsOff']);
+
 /** True when the last report says the machine is at rest (idle or ended) with nothing queued from elsewhere. */
 export function atRest(snapshot: SessionSnapshot | null): boolean {
   if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || mayBeMoving(snapshot)) return false;
+  if (snapshot.job && QUEUED_PHASES.has(snapshot.job.phase)) return false;
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
@@ -76,6 +80,10 @@ export interface StopControlsDeps {
   readonly timers: Timers;
 }
 
+function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | null): boolean {
+  return next?.base === 'HELD' || previous?.base === 'HELD' || next?.job?.phase === 'resuming';
+}
+
 export class StopControls {
   readonly view: Signal<StopBarView> = signal(IDLE_VIEW);
   readonly role: Signal<TabRole> = signal(NO_ROLE);
@@ -83,12 +91,14 @@ export class StopControls {
   readonly liveState: Signal<boolean> = signal(false);
   readonly #deps: StopControlsDeps;
   #live = false;
+  #observer = false;
   #holdWanted = false;
   #snapshot: SessionSnapshot | null = null;
   #outcome: StopBarView['outcome'] = null;
   #clearOutcome: unknown = null;
   #requests = 0;
   #connection = 0;
+  #pauseGeneration = 0;
   /** The machine was at rest when the latest Pause was pressed (the message then says nothing changed). */
   #idleAtPress = false;
   /**
@@ -104,7 +114,7 @@ export class StopControls {
   }
 
   get live(): boolean {
-    return this.#live;
+    return this.#live && !this.#observer;
   }
 
   /**
@@ -112,12 +122,12 @@ export class StopControls {
    * connects without LIVE entry). Pause and Stop job are then this tab's own controls (D1, SAFETY §4.4).
    */
   get #controls(): boolean {
-    return this.#live || this.role.value.own.length > 0;
+    return this.#snapshot?.port != null || this.live || this.role.value.own.length > 0;
   }
 
   /** The W2 button and Escape. */
   pause(): void {
-    this.#idleAtPress = this.#controls && atRest(this.#snapshot);
+    this.#idleAtPress = !this.#observer && this.#controls && atRest(this.#snapshot);
     if (this.#controls) {
       if (!this.#disconnected()) {
         this.#holdWanted = !this.#idleAtPress;
@@ -155,13 +165,18 @@ export class StopControls {
     if (action !== 'pause') this.#idleAtPress = false;
     const n = ++this.#requests;
     const connection = this.#connection;
+    const generation = this.#pauseGeneration;
     const lost = this.#controls && this.#disconnected();
     const sent = this.#deps.broadcast(action);
     this.#draw();
     void sent.then((outcome) => {
       if (n !== this.#requests) return; // A newer request owns the line.
       // Keep failure reports even when the requesting connection has gone away.
-      if (action === 'pause' && outcome.kind === 'delivered' && (lost || connection !== this.#connection)) return;
+      if (outcome.kind === 'delivered' && (lost || connection !== this.#connection)) return;
+      // A lost link already has its own warning. Never hide a missing acknowledgement or another board's failure.
+      if (this.#disconnected() && outcome.machines.length === 1 && outcome.machines[0]?.declined &&
+          this.role.value.own.includes(outcome.machines[0].machine)) return;
+      if (action === 'pause' && outcome.kind === 'delivered' && generation !== this.#pauseGeneration) return;
       this.#show(outcome);
     });
   }
@@ -184,11 +199,27 @@ export class StopControls {
     this.#idleAtPress = false;
     this.#snapshot = null;
     this.#setPausePhase('none');
-    if (this.#outcome?.action === 'pause' && this.#outcome.kind === 'delivered') this.#outcome = null;
+    if (this.#outcome?.kind === 'delivered') this.#outcome = null;
   }
 
-  setSnapshot(snapshot: SessionSnapshot | null): void {
-    if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch)) this.#retirePause();
+  #updateReceipts(snapshot: SessionSnapshot | null): void {
+    const job = snapshot?.job;
+    if (job && job.startedAt !== null && job.startedAt !== this.#snapshot?.job?.startedAt) {
+      this.#connection++;
+      if (this.#outcome?.kind === 'delivered') this.#outcome = null;
+    }
+    if (crossesHold(this.#snapshot, snapshot)) {
+      this.#pauseGeneration++;
+      this.#idleAtPress = false;
+      if (this.#outcome?.action === 'pause' && this.#outcome.kind === 'delivered') this.#outcome = null;
+    }
+  }
+
+  setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
+    this.#observer = observer;
+    const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
+    if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
+    this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held()) this.#setPausePhase('none');
@@ -202,7 +233,9 @@ export class StopControls {
   }
 
   #held(): boolean {
-    return this.#controls && !this.#disconnected() && this.#snapshot?.live.machineClass === 'held';
+    const s = this.#snapshot;
+    const stopped = s?.job?.phase === 'programStop' && s.live.machineClass === 'programStop' && s.live.hold === 6 && s.live.vel === 0;
+    return this.#controls && !this.#disconnected() && (s?.live.machineClass === 'held' || stopped);
   }
 
   #setPausePhase(phase: 'none' | 'pausing' | 'no-answer' | 'idle'): void {
@@ -226,6 +259,8 @@ export class StopControls {
   }
 
   setRole(role: TabRole): void {
+    const previous = this.role.value;
+    if (previous.observing && !this.#controls && previous.held.some(name => !role.held.includes(name))) this.#retirePause();
     this.role.value = role;
     this.#draw();
   }
@@ -259,4 +294,9 @@ export class StopControls {
       outcome: this.#outcome,
     });
   }
+}
+
+// Another worker's lock can be visible before the local subscription starts.
+function observerStartup(previous: SessionSnapshot | null, next: SessionSnapshot | null, controls: boolean, role: TabRole): boolean {
+  return !controls && role.observing && next?.base === 'NOT_CONNECTED' && (!previous || previous.base === 'NOT_CONNECTED');
 }

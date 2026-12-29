@@ -14,7 +14,7 @@ it('preserves the queued-motion warning after the board reports idle', () => {
 });
 
 it('keeps the interlock without attributing motion to a silent port', () => {
-  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {} }, probe: { answered: 0, of: 10, banner: 'none', restarts: 0 } });
+  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {} }, probe: { silentTimeout: true, answered: 0, of: 10, banner: 'none', restarts: 0 } });
   const message = 'The board did not answer the identification questions.';
   expect(stripStatus(view(s), null)).toMatchObject({ title: message, tone: 'alarm' });
   expect(eventNotice(s)?.title).toBe(message);
@@ -61,4 +61,18 @@ it('prefers unknown state over pending checks, then current-board checks over ol
   expect(stripStatus({ ...current, message }, null).title).toBe('Firmware update needed');
   const unknown = snap({ overlays: ['UNKNOWN', 'NEEDS_REVIEW'] });
   expect(stripStatus({ ...current, message: { ...pending.message, snapshot: unknown } }, null).title).toBe('Connected · state unknown');
+});
+
+it('a boot banner proves neither identification nor motion', () => {
+  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {}, lastRxAt: 100 },
+    probe: { silentTimeout: true, answered: 0, of: 12, banner: 'bare-sr', restarts: 1 } });
+  expect(stripStatus(view(s), null).title).toBe('The board did not answer the identification questions.');
+  expect(eventNotice(s)?.title).toBe('The board did not answer the identification questions.');
+});
+
+it('a possible spliced command retains the stop warning even without a moving report', () => {
+  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {}, lastRxAt: 10 },
+    probe: { answered: 0, of: 12, banner: 'none', restarts: 0 } });
+  expect(stripStatus(view(s), null).title).toBe("Moves this page didn't send");
+  expect(eventNotice(s)?.title).toBe('Motion this page did not send.');
 });

@@ -1,3 +1,6 @@
+import type { Axis, LiveState } from './liveState.ts';
+export type { Axis, LiveState } from './liveState.ts';
+import type { ChangeNotice, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -21,7 +24,7 @@ import type { JobLocationState } from './jobLocationState.ts';
  */
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
-import type { ApprovedBuilds, Banner, ClassifyReason, Dialect, DialectId, FooterRev, Inbound, JsonValue, MachineClass, ProbeKey, Response } from '@synthetos/protocol';
+import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound, JsonValue } from '@synthetos/protocol';
 import type { BaseState, Decision, Intent, Overlay, Release, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
@@ -131,74 +134,7 @@ export interface SessionConfig {
   readonly timings: SessionTimings;
 }
 
-/** Why a read is in flight. */
-/** `liveness`: the watchdog's proof-of-life GET where ENQ is not available (SAFETY §4.2). */
-/**
- * `poll`: a polled read of the motion layer (SAFETY §4.2, §4.5b). `motion`: a motion line (Phase 2), never a GET.
- * Settings writes (SAFETY §4.6, amendment 2026-11-02): `gate` is a polled read of the idle gate right before a
- * write, `setting` is the write itself (`{"<key>":<value>}`), `readback` reads the key back.
- */
-/**
- * Push-driven state (amendment 2026-11-02): `seed` is the full state read once after identification and the
- * single read-back after run changed a value (set zero, G92, G28.3, a coordinate system, homing); `report` is
- * one line of the status-report configuration (a write, or its read-back GET).
- */
-/**
- * Phase 3 jobs (SAFETY §4.4a): `job` is one line of the running job (data, many may be owed at once in line
- * mode), `jobPrep` a read taken when a job is loaded (the board's limits, offsets and modes for the sanitiser),
- * `lineMode` the line-mode read, write or read-back (`rxm`, H77), `jobRuntime` a RAM-only `rt` line of the job
- * (the job flag, the feed-limit window).
- */
-export type ReadPurpose =
-  | 'splice'
-  | 'probe'
-  | 'reading'
-  | 'request'
-  | 'verify'
-  | 'liveness'
-  | 'poll'
-  | 'motion'
-  | 'gate'
-  | 'setting'
-  | 'readback'
-  | 'seed'
-  | 'report'
-  | 'job'
-  | 'jobPrep'
-  | 'lineMode'
-  | 'jobRuntime'
-  /** The firmware update (SAFETY §4.8 as amended 2026-11-03): the idle gate before `{"boot":1}`, and that line. */
-  | 'bootGate'
-  | 'boot'
-  /** OD-14: a setting the session needs to read the board at all (`{jv:4}` when GETs answer empty), written once at connect. */
-  | 'normalize'
-  /** Probe Z (SAFETY §4.5c): its settings reads, the input poll, its own lines (with `line`) and the zero's read-back. */
-  | 'probeZ'
-  /** `unit` and `dist` read before run changes them, so the modes put back are the board's own (modes.ts). */
-  | 'modes';
-
-/** Who a `modes` read is for: a jog, go to zero or Stop job (`motion`), the probe, or a job's tool change. */
-export type ModesOwner = 'motion' | 'probe' | 'toolChange';
-
-/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
-export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
-
-export interface PendingRead {
-  readonly token: string;
-  readonly purpose: ReadPurpose;
-  /** `motion` only: the exact line (without LF), checked again by the motion write gate. */
-  readonly line?: string;
-  /** `motion` only: the allow-matrix intent the line is checked against when it is written. */
-  readonly intent?: Intent;
-  /** The value of a `setting` line. */
-  readonly value?: number;
-  /** `seed` only: run after this read is answered (the last read-back of a homing or G28.3). */
-  readonly then?: FollowUp;
-  /** `job` only: the index of the job line. */
-  readonly index?: number;
-  /** `modes` only: where the answer is kept. */
-  readonly modesFor?: ModesOwner;
-}
+export type { ChangeReceipt, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress } from './readTypes.ts';
 
 /** How a settings write ended. */
 export type SettingWriteOutcome =
@@ -297,76 +233,6 @@ export interface Identity {
   readonly fbs?: string;
 }
 
-/** Progress of the capability probe (PN §2.3). */
-export interface ProbeProgress {
-  /** Index into `PROBE_STEPS` of the next GET to send. */
-  readonly next: number;
-  readonly answers: readonly (readonly [ProbeKey, Response])[];
-  readonly banner: Banner | undefined;
-  /** The single `{sr:null}` repeat after an error answer has been used (PN §2.3 step 0). */
-  readonly spliceRetried: boolean;
-  /** A boot banner arrived: waiting for the board to settle before the probe restarts. */
-  readonly settling: 'none' | 'boot' | 'ready';
-  readonly restarts: number;
-  /** Lines read before the first answer on this link: a previous program's unread output, discarded (H49 amendment 2026-11-03). */
-  readonly backlog: number;
-  /** OD-14: `{jv:4}` was written on this link because GETs answered empty (once per link), and whether it is in flight. */
-  readonly normalized: boolean;
-  readonly normalizing: boolean;
-}
-
-/** Live values from status reports and reads (the DRO and state band source). */
-export interface LiveState {
-  readonly stat?: number;
-  readonly machineClass?: MachineClass;
-  readonly hold?: number;
-  readonly vel?: number;
-  readonly qr?: number;
-  /** Flow control mode, read once in READING (0 off, 1 XON/XOFF, 2 RTS/CTS). */
-  readonly ex?: number;
-  readonly line?: number;
-  /** Commanded feed rate (`feed` in a status report), in the board's units per minute, as reported. */
-  readonly feed?: number;
-  /** The active tool number (`tool` in a status report), as reported; never inferred from G-code. */
-  readonly tool?: number;
-  /**
-   * Spindle and coolant readouts (edge-next `spe`, `spc`, `spd`, `sps`, `cof`, `com`), as reported, when the
-   * board's status list carries them. DISPLAY ONLY: they report the outputs as last driven, each field is
-   * sampled on its own, and an M5/M9/M30 queued behind a move reads "on" until it runs. Nothing that decides
-   * a write, a stop or an overlay may read them (SAFETY §4.4).
-   */
-  /** Spindle enabled: 1 on, 0 off. */
-  readonly spe?: number;
-  /** Spindle control: 0 off, 1 CW, 2 CCW. */
-  readonly spc?: number;
-  /** Direction last driven: 0 CW, 1 CCW (kept while off). */
-  readonly spd?: number;
-  /** Speed in use after the clamp: commanded, never measured (TinyG has no speed sensor). */
-  readonly sps?: number;
-  /** Flood coolant output: 1 on, 0 off. */
-  readonly cof?: number;
-  /** Mist coolant output: 1 on, 0 off. */
-  readonly com?: number;
-  /**
-   * The keys of the full status report the board sent in answer to `{sr:null}`: the fields its status list
-   * carries. Undefined until that answer arrives. Updated by the read-back after the session set the list.
-   */
-  readonly srList?: readonly string[];
-  /** Overall homing state (`home`, read at connect and after homing): 1 homed. Shown, and decides W34. */
-  readonly home?: number;
-  /** Active coordinate system (`coor`): 1 = G54 .. 6 = G59, 0 = G53. */
-  readonly coor?: number;
-  /** Distance mode (`dist`): 0 absolute (G90), 1 incremental (G91). */
-  readonly dist?: number;
-  /** Work position (`posx`..`posc`) and machine position (`mpox`..`mpoc`), as reported. */
-  readonly pos: Readonly<Partial<Record<Axis, number>>>;
-  readonly mpo: Readonly<Partial<Record<Axis, number>>>;
-  readonly unit?: number;
-  readonly lastRxAt?: number;
-}
-
-export type Axis = 'x' | 'y' | 'z' | 'a' | 'b' | 'c';
-
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
   readonly value: JsonValue | null;
@@ -427,7 +293,7 @@ export interface SessionNotices {
   /** Axes a homing cycle this connection sent homed, as read back, less those a G28.3 set by hand since (homedAxes.ts). */
   readonly homedAxes?: readonly JogAxis[];
   /** Homing, set machine position and offsets (amendment 2026-11-02): the last result in plain words. */
-  readonly change?: { readonly kind: 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+  readonly change?: ChangeNotice;
   /** The last typed move's result (H91, typedMove.ts). Pause and Stop job keep their words in `motion`. */
   readonly typed?: TypedMoveNotice;
   /** The last connect attempt failed before the port opened. */
@@ -723,6 +589,7 @@ export interface SessionState {
   /** The opened port's identity. */
   readonly portInfo: TransportInfo | null;
   /** Reads waiting to be written, in order. One line is in flight at a time. */
+  readonly changeAnswers: Readonly<Record<string, ReadValue>>;
   readonly queue: readonly PendingRead[];
   /** Written lines whose answers are owed, oldest first. */
   readonly expected: readonly Expected[];

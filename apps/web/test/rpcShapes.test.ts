@@ -13,7 +13,7 @@ const base = [
   ...['close', 'status', 'subscribe', 'transcript'].map(kind => ({ kind })),
   ...['feedhold', 'stopJob', 'spindleOffNow', 'ackFault', 'acknowledgeLost'].map(intent => ({ kind: 'intent', intent })),
   { kind: 'prepare', port }, { kind: 'read', tokens: ['x', 'y'] },
-  { kind: 'settingWrite', key: 'x', value: -1 },
+  { kind: 'settingWrite', key: 'x', value: -1, guard: { boardId: 'EN-1', epoch: 1, fb: 450.01, fbs: null, writeId: 0, expected: { x: 16000 } } },
   { kind: 'drift', epoch: 0 }, { kind: 'drift', epoch: 3, resolved: true },
 ];
 const motion: Fields[] = [
@@ -152,7 +152,8 @@ function perturb(samples: Fields[]) {
 
 it('matches the original RPC parsers on generated envelopes, commands and malformed fields', () => {
   const messages = [
-    ...base, { kind: 'open', port, trusted: [trusted], preparation: 1, boardId: 'id' },
+    // settingWrite now requires the board binding absent in the reference version.
+    ...base.filter(r => r.kind !== 'settingWrite'), { kind: 'open', port, trusted: [trusted], preparation: 1, boardId: 'id' },
     ...Object.entries({ motion, flash, job }).flatMap(([kind, commands]) => commands.map(command => ({ kind, command }))),
   ].map(fields => ({ v: 3, ...fields }));
   const inputs = fc.oneof(perturb(messages), fc.jsonValue(),
@@ -196,7 +197,7 @@ it('accepts exact image, typed line, travel, read and setting limits', () => {
     { kind: 'flash', command: { ...begin, hex: 'a'.repeat(2 * 1024 * 1024) } },
     { kind: 'motion', command: { op: 'typedMove', line: 'x'.repeat(254), travel: 'x'.repeat(1000), lowZ: null } },
     { kind: 'read', tokens: Array<string>(32).fill('x'.repeat(16)) },
-    { kind: 'settingWrite', key: 'x'.repeat(16), value: 1 },
+    { kind: 'settingWrite', key: 'x'.repeat(16), value: 1, guard: { boardId: 'EN-1', epoch: 1, fb: 450.01, fbs: null, writeId: 0, expected: { ['x'.repeat(16)]: 16000 } } },
   ]) expect(parseRequest({ v: 3, ...fields }), fields.kind).not.toBeNull();
 });
 

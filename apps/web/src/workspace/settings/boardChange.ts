@@ -1,3 +1,4 @@
+import { settingBoardId } from '../../machine-worker/settingGuard.ts';
 /**
  * Pending changes belong to one board (Board settings spec §5.2, Review Focus
  * 3): they survive a tab switch and a reload, but when a different board
@@ -45,8 +46,7 @@ export function reconcileDrafts(boardId: string | null): boolean {
 export function boardIdOf(view: LiveView): string | null {
   const s = view.message?.snapshot;
   if (s === undefined || !connected(view) || s.identity === null || s.identity === undefined) return null;
-  const id = s.identity.id;
-  return typeof id === 'string' && id !== '' ? id : `no-id@${s.epoch}`;
+  return settingBoardId(s.identity.id, s.epoch);
 }
 
 /** Runs `reconcileDrafts` whenever the connected board changes. Returns the stop function. */

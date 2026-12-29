@@ -1,8 +1,16 @@
+import { currentSettings } from '../src/machine-worker/settingGuard.ts';
 import commandModeFixture from '../../../packages/testkit/fixtures/xboot-command-mode.json';
 import { describe, expect, it } from 'vitest';
 import { SIM_IMAGES } from '@synthetos/testkit';
 import type { FlashBackupsPost, MachineReply, SnapshotMessage } from '../src/machine-worker/rpc.ts';
 import { PORT, sim, releaseList, rig, type Rig, flash, flashLines } from './firmwareRig.ts';
+
+function guard(r: Rig, key: string) {
+  const s = r.host.session.snapshot;
+  const value = currentSettings(s, 'tinyg-en')[key];
+  return { boardId: s.identity?.id ?? '', epoch: s.epoch, fb: s.identity?.fb ?? 0, fbs: s.identity?.fbs ?? null,
+    writeId: s.settingWrite?.id ?? 0, expected: { [key]: Number(value ?? 0) } };
+}
 
 /**
  * The firmware update in the machine worker, against the test kit's flashable
@@ -93,13 +101,13 @@ describe('Firmware update: EEPROM layout changes', () => {
     await r.readAll();
     expect(await r.call({ v: 3, kind: 'flash', command: { op: 'compare' } })).toMatchObject({ ok: true });
     expectRestoreRequired(r);
-    expect(await r.call({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied' });
-    expect(await r.call({ v: 3, kind: 'settingWrite', key: 'st', value: 0 })).toMatchObject({ ok: false, code: 'denied' });
+    expect(await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, 'xvm'), key: 'xvm', value: 1234 })).toMatchObject({ ok: false, code: 'denied' });
+    expect(await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, 'st'), key: 'st', value: 0 })).toMatchObject({ ok: false, code: 'denied' });
     // The restore: only the backup's values.
     // The board reset: the position is untrusted (UNKNOWN) until the user confirms the machine; that moves nothing.
     expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: true });
     for (const [key, value] of [['st', 1], ['zsn', 1]] as const) {
-      const w = await r.call({ v: 3, kind: 'settingWrite', key, value });
+      const w = await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, key), key, value });
       expect(w, key).toMatchObject({ ok: true });
       await r.until(() => r.host.session.snapshot.settingWrite?.phase === 'done', 30_000);
       expect(r.host.session.snapshot.settingWrite?.outcome, key).toBe('verified');
@@ -175,7 +183,7 @@ describe('Firmware update: gate checks', () => {
     const snap = r.posted.filter((m): m is SnapshotMessage => m.kind === 'snapshot').at(-1);
     expect(snap?.oldFirmware).toEqual({ fb: 450.01, minimumFb: 450.02 });
     expect(await r.call({ v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } })).toMatchObject({ ok: false, message: expect.stringContaining('older than the minimum') });
-    expect(await r.call({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1000 })).toMatchObject({ ok: false });
+    expect(await r.call({ v: 3, kind: 'settingWrite', guard: guard(r, 'xvm'), key: 'xvm', value: 1000 })).toMatchObject({ ok: false });
     expect(await r.call({ v: 3, kind: 'job', command: { op: 'load', name: 'a.nc', text: 'G0 X1\n', c22: false } })).toMatchObject({ ok: false });
     expect(await r.call({ v: 3, kind: 'read', tokens: ['xvm'] })).toMatchObject({ ok: true });
     await r.readAll();

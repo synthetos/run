@@ -1,3 +1,6 @@
+import { useLayoutEffect } from 'preact/hooks';
+import { jogContacts } from './jogContacts.ts';
+import { positionReason } from '../../manualPosition.ts';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
@@ -5,7 +8,7 @@ import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { speedField, type SpeedField } from './speedField.ts';
 import { JOG_FEED, JogController, jogKey, MM_PER_IN, motionUi, STEPS_IN, STEPS_MM, type JogTimers, type MotionUi } from '../../motion.ts';
-import { jogBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, jogBlocked } from '../../toolChangeControls.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 const PAD: readonly { readonly label: string; readonly text: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>> | null }[] = [
@@ -22,6 +25,10 @@ const PAD: readonly { readonly label: string; readonly text: string; readonly ax
 
 const realTimers: JogTimers = { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>) };
 
+function padLive(controller: JogController, ui: MotionUi, available: boolean, valid: boolean): boolean {
+  return controller.holding || (available && (ui.busy || (ui.enabled && valid)));
+}
+
 function editing(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, select, [contenteditable]') !== null;
 }
@@ -34,7 +41,8 @@ function editing(target: EventTarget | null): boolean {
 function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
-  const blocked = probeControlReason(probeSnapshotOf(view?.message?.snapshot), 'jog');
+  const snapshot = view?.message?.snapshot;
+  const blocked = probeControlReason(probeSnapshotOf(snapshot), 'jog');
   const send = model?.actions.value?.motion;
   const available = send !== undefined && blocked === null;
   const enabled = ui.enabled && available;
@@ -51,28 +59,17 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
       }, realTimers),
     [send],
   );
-  hk.effect(() => {
-    // Any held jog stops when the window loses focus or the page is hidden, or on any pointer-up (H50).
-    const release = (): void => controller.release();
-    const hidden = releaseJogOnBlur({ controller });
-    addEventListener('blur', release);
-    addEventListener('pointerup', release);
-    addEventListener('pointercancel', release);
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      controller.release();
-      removeEventListener('blur', release);
-      removeEventListener('pointerup', release);
-      removeEventListener('pointercancel', release);
-      document.removeEventListener('visibilitychange', hidden);
-    };
-  }, [controller]);
+  const contacts = hk.memo(() => jogContacts(controller), [controller]);
+  hk.effect(contacts.listen, [contacts]);
   const steps = units === 'mm' ? STEPS_MM : STEPS_IN;
   const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed: feed.value });
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
-  const live = controller.holding || (available && (ui.busy || (ui.enabled && feed.valid)));
+  const stale = positionReason(view);
+  const stepBlocked = stepIndex !== null && stale !== null;
+  const reason = () => blocked ?? (stepBlocked && enabled ? stale : note);
+  const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
-    if (!enabled || !feed.valid) return;
+    if (!contacts.pointer(e) || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setNote(null);
     controller.press(axes, settings());
@@ -95,30 +92,22 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     const axes = jogKey(e.key);
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
-    if (e.repeat || !enabled || !feed.valid) return;
+    if (!contacts.key(e) || e.repeat || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     setNote(null);
     controller.press(axes, settings());
   };
-  const onKeyUp = (e: KeyboardEvent): void => {
-    if (jogKey(e.key) !== null) controller.release();
-  };
+  const onKeyUp = (e: KeyboardEvent): void => { if (jogKey(e.key) !== null) controller.release(); };
   return h(
     'section',
     { class: 'insp sec-jog', 'aria-labelledby': 'jog-title' },
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
-    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
+    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero: stale || atToolChange(snapshot) ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
     feed.error,
-    motionNote(blocked ?? note),
+    motionNote(reason()),
   );
 }
 
 type JogProps = { readonly model?: WorkspaceModel | null; readonly onGoToZero?: (axes: readonly MotionAxis[]) => void };
-
-function releaseJogOnBlur({ controller }: { readonly controller: JogController }) {
-  return (): void => {
-    if (document.visibilityState !== 'visible') controller.release();
-  };
-}
 
 function jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly live: boolean; readonly ui: MotionUi; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
   return h(
@@ -193,7 +182,7 @@ function jogSettings({ units, enabled, setUnits, feed }: { readonly units: strin
 }
 
 function JogLive(props: JogProps): ComponentChild {
-  return jogBody(props, LIVE_HOOKS);
+  return jogBody(props, { ...LIVE_HOOKS, effect: useLayoutEffect });
 }
 
 export function JogSection(props: JogProps = {}): ComponentChild {

@@ -1,3 +1,6 @@
+import { toolStore } from '../src/workspace/library.ts';
+import { view } from './jobFixtures.ts';
+import { captureRun, runTools, stripMachine } from '../src/workspace/run/reviewedRun.ts';
 import { expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -28,4 +31,25 @@ it('requires stop details and never infers a reported tool or a stopped spindle'
     const empty = liveModel(snap({ job: job({ phase: missing }) }));
     expect(renderToString(h(JobStopCard, { model: empty.model }))).toBe('');
   }
+});
+
+it('keeps the reviewed cutter during a tool stop even after Library replacement', () => {
+  const toolChange = { line: 5, tool: 1, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
+  const { model } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 3, toolChange }) }));
+  const table = toolStore.value.value;
+  try {
+    captureRun(model, table, null);
+    toolStore.set([]);
+    expect(renderToString(h(JobStopCard, { model }))).toContain('(3.175 mm)');
+    model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
+    expect(runTools.value).toEqual([]);
+  } finally { toolStore.set(table); }
+});
+
+it('keeps the job’s bound machine in the strip until it ends', () => {
+  const { model } = liveModel(snap({ job: job({ phase: 'paused', startedAt: 1 }) }));
+  captureRun(model, [], { id: 'bench', name: 'Bench', revision: 2 });
+  expect(stripMachine.value.name).toBe('Bench');
+  model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
+  expect(stripMachine.value.name).not.toBe('Bench');
 });

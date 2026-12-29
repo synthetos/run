@@ -29,12 +29,18 @@ export function visibleRecords(cache: CloudCache): LibraryRecord[] {
 export function enqueue(cache: CloudCache, kind: RecordKind, id: string, content: unknown | null, createOnly = false): void {
   putPending(cache, { kind, id, content, createOnly });
 }
+export const UNSAVED_RECORD = 'Not saved to your account yet: ';
+export function pendingName(cache: CloudCache, p: PendingWrite): string {
+  const item = p.content ?? cache.records.find(r => r.kind === p.kind && r.id === p.id)?.content;
+  return (item as { name?: string } | undefined)?.name ?? p.id;
+}
+
 interface QueueRun { cache: CloudCache; client: RecordsClient; allowed(): boolean; signal: AbortSignal; hooks: QueueHooks }
 async function writeOne(run: QueueRun, pending: PendingWrite): Promise<void> {
   const { cache, client, signal, hooks } = run;
   const seed = pending.kind === 'tool' ? SEED_TOOLS.find(e => e.tool.id === pending.id) : undefined;
   if (pending.content === null && pending.parent === null) {
-    if (seed === undefined) { cache.pending.shift(); return; }
+    if (seed === undefined) { cache.pending = cache.pending.filter(p => p.token !== pending.token); return; }
     const record = await client.put('tool', pending.id, null, seed.tool, signal);
     if (!signal.aborted) accept(cache, pending, record, false);
     return;
@@ -67,19 +73,37 @@ async function failure(error: unknown, run: QueueRun, pending: PendingWrite): Pr
   }
   return null;
 }
+function recordRefused(error: unknown): boolean {
+  return error instanceof RecordsError && !(error instanceof FilesError) && [400, 422].includes(error.status);
+}
+
 /** One request at a time. Every iteration rechecks the safety gate; cancellation keeps pending edits. */
 export async function drainQueue(cache: CloudCache, client: RecordsClient, allowed: () => boolean, signal: AbortSignal, hooks: QueueHooks): Promise<SyncStatus> {
   const run = { cache, client, allowed, signal, hooks };
+  // Skip only this exact rejected edit for the rest of this pass. A correction
+  // gets a new token, and later independent records can still be acknowledged.
+  const rejected = new Set<string>();
   const cancelled = () => signal.aborted || !allowed();
   while (cache.pending.length > 0) {
     if (cancelled()) return 'saving';
     const before = hooks.persist();
     if (!(typeof before === 'boolean' ? before : await before)) return 'retry';
     if (cancelled()) return 'saving';
-    const pending = cache.pending[0];
-    if (!pending) break; // Another tab acknowledged the last write.
+    const pending = cache.pending.find(p => !rejected.has(p.token));
+    if (!pending) {
+      if (!cache.pending.length) break;
+      hooks.notice(UNSAVED_RECORD + cache.pending.map(p => pendingName(cache, p)).join(', ') + '. Check the fields and save again.');
+      return 'retry';
+    }
     try { await writeOne(run, pending); }
-    catch (error) { const status = await failure(error, run, pending); if (status !== null) return status; }
+    catch (error) {
+      if (recordRefused(error)) {
+        rejected.add(pending.token);
+        continue;
+      }
+      const status = await failure(error, run, pending);
+      if (status !== null) return status;
+    }
     if (cancelled()) return 'saving';
     const after = hooks.persist();
     if (!(typeof after === 'boolean' ? after : await after)) return 'retry';

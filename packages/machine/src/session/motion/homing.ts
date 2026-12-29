@@ -98,6 +98,6 @@ export function pollHoming(t: MotionTx, { ctx, s, p, confirm }: PollContext): vo
   }
   setMotion(t, { phase: 'readback', confirmed: 0, seen });
   t.cancel('motion');
-  readBack(t, ['hom', 'mpo', 'pos', 'ofs', 'home'], 'homed');
+  readBack(t, ['hom', 'pos', 'ofs', 'home'], 'homed');
   return;
 }

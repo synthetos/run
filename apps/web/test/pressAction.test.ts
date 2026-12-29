@@ -18,7 +18,7 @@ describe('pressHandlers', () => {
     expect(n).toBe(1);
   });
 
-  it('a keyboard click (no press) acts; a pointer click long after its press acts; other buttons and touches pass', () => {
+  it('a keyboard click (no press) acts; a pointer click long after its press acts', () => {
     let t = 0;
     let n = 0;
     const h = pressHandlers('stop-job', () => n++, () => t);
@@ -28,9 +28,6 @@ describe('pressHandlers', () => {
     h.onClick();
     expect(n).toBe(2);
     n = 1;
-    h.onPointerDown(down({ button: 2 }));
-    h.onPointerDown(down({ isPrimary: false }));
-    expect(n).toBe(1);
     h.onPointerDown(down());
     t += PRESS_CLICK_MS + 1;
     h.onClick(click(1));
@@ -40,4 +37,14 @@ describe('pressHandlers', () => {
     pressHandlers('stop-job', () => n++, () => t).onClick(click(1));
     expect(n).toBe(5);
   });
+});
+
+it.each(['pause', 'stop-job', 'job-pause', 'job-stop', 'pause-request', 'stop-job-request', 'observer-pause-request', 'observer-stop-job-request'])('%s acts for each button and any contact with modifiers', key => {
+  resetPresses();
+  let calls = 0;
+  const handlers = pressHandlers(key, () => calls++);
+  for (const button of [0, 1, 2, 3, 4]) {
+    handlers.onPointerDown(down({ button, isPrimary: false, ctrlKey: true, metaKey: true, altKey: true, shiftKey: true }));
+    expect(calls).toBe(button + 1);
+  }
 });

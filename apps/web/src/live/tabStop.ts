@@ -31,6 +31,7 @@ export interface MachineOutcome {
   readonly machine: string;
   readonly delivered: boolean;
   readonly accepted: boolean;
+  readonly declined?: true;
 }
 
 export type StopOutcome =
@@ -49,7 +50,8 @@ export interface TabStopOptions {
 }
 
 interface Pending {
-  readonly acks: Map<string, boolean>;
+  readonly action: StopAction;
+  readonly acks: Map<string, boolean | 'not-needed'>;
 }
 
 export class TabStop {
@@ -67,14 +69,16 @@ export class TabStop {
     this.#channel?.addEventListener('message', (event) => {
       const ack = parseStopAck(event.data);
       if (ack === null) return;
-      this.#pending.get(ack.id)?.acks.set(ack.machine, ack.accepted);
+      const pending = this.#pending.get(ack.id);
+      if (ack.accepted === 'not-needed' && pending?.action !== 'stopJob') return;
+      pending?.acks.set(ack.machine, ack.accepted);
     });
   }
 
   /** Sends the request now, then resolves with each machine's outcome after the acknowledgement window. */
   request(action: StopAction): Promise<StopOutcome> {
     const id = this.#newId().slice(0, 64);
-    const pending: Pending = { acks: new Map() };
+    const pending: Pending = { action, acks: new Map() };
     this.#pending.set(id, pending);
     const message: StopRequest = { v: STOP_PROTOCOL_VERSION, kind: 'stop-request', id, action };
     let posted = false;
@@ -94,9 +98,15 @@ export class TabStop {
   }
 }
 
-function outcome(action: StopAction, posted: boolean, held: readonly string[] | null, acks: ReadonlyMap<string, boolean>): StopOutcome {
+function outcome(action: StopAction, posted: boolean, held: readonly string[] | null, acks: ReadonlyMap<string, boolean | 'not-needed'>): StopOutcome {
   const names = [...new Set([...(held ?? []), ...acks.keys()])].sort();
-  const machines = names.map((machine) => ({ machine, delivered: acks.has(machine), accepted: acks.get(machine) === true }));
+  // A preflight cancellation needed no wire byte. Neither claim delivery nor report a missing worker.
+  const targets = names.filter(name => action !== 'stopJob' || acks.get(name) !== 'not-needed');
+  if (posted && names.length && !targets.length) return { kind: 'no-machine', action, machines: [] };
+  const machines = targets.map(machine => {
+    if (acks.get(machine) === false) return { machine, delivered: false, accepted: false, declined: true as const };
+    return { machine, delivered: acks.get(machine) === true, accepted: acks.get(machine) === true };
+  });
   if (held !== null && names.length === 0) return { kind: 'no-machine', action, machines: [] };
   // Locks unreadable and nobody answered, or the channel is missing: assume a machine may be there.
   if (!posted || machines.length === 0 || machines.some((m) => !m.delivered)) return { kind: 'not-delivered', action, machines };
@@ -138,6 +148,8 @@ export class LockWatcher {
   readonly #timers: Timers;
   readonly #onChange: (role: TabRole) => void;
   #role: TabRole = NO_ROLE;
+  #identifying = new Map<string, string>();
+  #betweenLocks = new Set<string>();
   #watched = new Set<string>();
   #handle: unknown = null;
 
@@ -174,8 +186,27 @@ export class LockWatcher {
     this.#set({ ...this.#role, released: [] });
   }
 
+  #followIdentification(held: readonly string[], identities: Map<string, string>): void {
+    for (const [name, owner] of this.#identifying) {
+      if (held.includes(name)) continue;
+      // The lock-manager query may fall between releasing the temporary name and taking the ID.
+      if ([...identities.values()].includes(owner)) this.#watched.delete(name);
+      else if (!this.#betweenLocks.has(name)) {
+        this.#betweenLocks.add(name);
+        continue;
+      }
+      this.#identifying.delete(name);
+      this.#betweenLocks.delete(name);
+    }
+    for (const name of held) {
+      const token = identities.get(name);
+      if (token && name.startsWith('synthetos-machine:unidentified-')) this.#identifying.set(name, token);
+    }
+  }
+
   async poll(): Promise<void> {
-    const split = await splitMachineLocks(this.#locks, this.#owner);
+    const identities = new Map<string, string>();
+    const split = await splitMachineLocks(this.#locks, this.#owner, identities);
     if (split === null) return; // Cannot tell: keep what is shown.
     const { others: held, own } = split;
     // A lock this tab's worker now holds is controlled here: it is no longer watched, and its going is not W29.
@@ -183,11 +214,14 @@ export class LockWatcher {
     if (this.#isLive()) {
       // This tab controls its machine; it watches nothing as an observer.
       this.#watched.clear();
+      this.#identifying.clear();
+      this.#betweenLocks.clear();
       this.#set({ held, own, released: [], observing: false });
       return;
     }
+    this.#followIdentification(held, identities);
     for (const name of held) this.#watched.add(name);
-    const released = [...this.#watched].filter((n) => !held.includes(n)).sort();
+    const released = [...this.#watched].filter((n) => !held.includes(n) && !this.#betweenLocks.has(n)).sort();
     this.#set({ held, own, released, observing: held.length > 0 });
   }
 

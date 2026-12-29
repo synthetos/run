@@ -86,7 +86,7 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   // Setup edits the same job and shows the same scene with the path on it.
   await show(page, 'setup');
   // Simple names the job's machine on step 1, and the viewer's menu gives the bed's size.
-  await expect(machineStep).toHaveText('My X-Carve');
+  await expect(machineStep).toHaveText('My X-Carve, revision 1');
   await expect(page.locator('[data-screen="job"] [data-preview="viewer-menu"] [data-scene="bed"]')).toContainText('750 × 750 mm');
   await expect(page.locator('[data-screen="job"] [data-preview="canvas"], [data-screen="job"] [data-preview="svg"]')).toHaveCount(1);
   await page.locator('[data-job-step="place"]').click();

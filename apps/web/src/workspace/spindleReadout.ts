@@ -132,7 +132,7 @@ export function readouts(view: LiveView, coolant: MachineCoolant | null | undefi
   const feed = typeof live?.feed === 'number' ? live.feed : null;
   const vel = typeof live?.vel === 'number' ? live.vel : null;
   const line = typeof live?.line === 'number' && live.line > 0 ? live.line : null;
-  const feedValue = feed === null && vel === null ? 'Unknown' : vel !== null && feed !== null ? `${num(vel)} / ${num(feed)}` : num((feed ?? vel) as number);
+  const feedValue = feed === null && vel === null ? 'Unknown' : `${vel === null ? 'Unknown' : num(vel)} / ${feed === null ? 'Unknown' : num(feed)}`;
   return [
     {
       label: 'Feed',
@@ -162,5 +162,5 @@ function jobReadout(view: LiveView, boardLine: number | null): Readout {
     return { label: 'Job', value: 'No job running', title: 'No job is running.' };
   }
   const at = job.executing;
-  return at === null ? { label: 'Job', value: 'Starting', title: 'The board has not reported a job line yet.' } : { label: 'Job', value: `file line ${num(at.line)}`, title: 'The file line the board reports executing.' };
+  return at === null ? { label: 'Job', value: job.acked > 0 ? 'Waiting for the board’s report' : 'Starting', title: 'The board has not reported a job line yet.' } : { label: 'Job', value: `file line ${num(at.line)}`, title: 'The file line the board reports executing.' };
 }

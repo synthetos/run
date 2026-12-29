@@ -43,7 +43,7 @@ export function CoolantToggle(p: CoolantToggleProps): ComponentChild {
     h(
       'span',
       { class: 'seg', role: 'group', 'aria-label': 'Coolant output' },
-      h('button', { type: 'button', class: p.pressed ? 'selected' : undefined, 'aria-pressed': p.pressed ? 'true' : 'false', 'data-machine-control': 'coolant', ...(enabled ? { onClick: click } : { disabled: true }) }, label),
+      h('button', { type: 'button', class: p.pressed ? 'selected' : undefined, 'aria-pressed': p.pressed ? 'true' : 'false', 'data-machine-control': 'coolant', 'data-output-off': p.pressed ? '' : undefined, ...(enabled ? { onClick: click } : { disabled: true }) }, label),
     ),
     h(ContextHelp, { id: 'coolant-help', label: 'What the coolant button sends', end: true }, coolantHelp(p.kind)),
     p.kind === null ? h('button', { type: 'button', class: 'link', 'data-action': 'coolant-set-wiring', onClick: openWiring }, SET_WIRING) : null,

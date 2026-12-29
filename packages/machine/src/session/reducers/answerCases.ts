@@ -4,6 +4,7 @@ import {
   type ProbeKey,
   type Response
 } from '@synthetos/protocol';
+import { reportedMotion } from '../probeMotion.ts';
 import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { noteHomingRead } from '../homedAxes.ts';
@@ -41,6 +42,7 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
   }
   if (r.footer.status === 0) {
     if (isObject(value)) {
+      if (reportedMotion(value)) probe = { ...probe, motionReported: true };
       mergeLive(t, value);
       t.set({ live: { ...t.s.live, srList: Object.freeze(Object.keys(value)) } });
     }
@@ -102,7 +104,15 @@ export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps
   return;
 }
 
-export function onAnswerRequest(t: Tx, message: AnswerMessage, _deps: ReducerDeps): void {
+export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
+  if (message.e.token === 'mpo') {
+    // The Console can read during a move. Keep that answer in the transcript,
+    // but only a settled position can be used for the next clearance.
+    if (t.s.live.awaitingAxes === 'requested') t.set({ live: { ...t.s.live, awaitingAxes: 'retry' } });
+    if (message.r.footer.status === 0 && !t.s.motion && (t.s.base.startsWith('IDLE_') || t.s.job?.phase === 'toolChange')) {
+      deps.mergeStateValue(t, 'mpo', message.value);
+    }
+  }
   const { e, r, at, value } = message;
 
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });

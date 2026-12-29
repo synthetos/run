@@ -33,9 +33,19 @@ async function open(page: Page): Promise<Worker> {
 }
 async function board(worker: Worker) {
   await worker.evaluate(() => {
-    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { eeprom: { __layout: 10002, st: 1, zsn: 1 }, id: 'SIM-UPDATE-1' } };
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { eeprom: { __layout: 10002, st: 1, zsn: 1, xsn: 1 }, id: 'SIM-UPDATE-1' } };
   });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+}
+async function reopen(page: Page, worker: Worker): Promise<Worker> {
+  const savedBoard = await worker.evaluate(() => {
+    const d = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { memory: Uint8Array; eeprom: Record<string, number> } } } }).__RUN_FAKE_SERIAL__.board.device;
+    return { flash: Array.from(d.memory.slice(0, 0x30000)), eeprom: { ...d.eeprom } };
+  });
+  worker = await open(page);
+  await worker.evaluate(saved => { (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { flash: new Uint8Array(saved.flash), eeprom: saved.eeprom, id: 'SIM-UPDATE-1' } }; }, savedBoard);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  return worker;
 }
 async function checklist(page: Page) {
   await page.locator('[data-release="sim-edge-next-451.00.hex"] button').click();
@@ -69,6 +79,17 @@ test('clearing a firmware prerequisite requires every later step again in order'
   }
 });
 
+async function cycleInput(page: Page, worker: Worker, input: number, label: string) {
+  const row = page.locator('[data-step=switches] li').filter({ hasText: label });
+  for (const closed of [true, false]) {
+    await worker.evaluate(({ n, value }) => {
+      const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
+      r.board.device.setInput(n, value);
+    }, { n: input, value: closed });
+    await expect(row).toContainText(closed ? /release it|pressed and released/ : /pressed and released/);
+  }
+}
+
 test('open update completes with local backups, required restore and switch check', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
@@ -92,13 +113,7 @@ test('open update completes with local backups, required restore and switch chec
   await shot(page, '06-restore');
   await page.locator('[data-action=restore-position-verify]').click();
   // Closing the page must not discard the required restore. Preserve only the fake board's hardware state.
-  const savedBoard = await worker.evaluate(() => {
-    const d = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { memory: Uint8Array; eeprom: Record<string, number> } } } }).__RUN_FAKE_SERIAL__.board.device;
-    return { flash: Array.from(d.memory.slice(0, 0x30000)), eeprom: { ...d.eeprom } };
-  });
-  worker = await open(page);
-  await worker.evaluate(saved => { (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { flash: new Uint8Array(saved.flash), eeprom: saved.eeprom, id: 'SIM-UPDATE-1' } }; }, savedBoard);
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  worker = await reopen(page, worker);
   await expect(page.locator('[data-post-flash=restoreRequired]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('a[href="/"]')).toHaveCount(0);
   await shot(page, '06b-resumed-restore');
@@ -114,6 +129,8 @@ test('open update completes with local backups, required restore and switch chec
   if (await page.locator('#apply-typed').count()) await page.locator('#apply-typed').fill('WRITE');
   await page.locator('[data-action=confirm-apply]').click();
   await expect(page.locator('[data-step=mains]')).toBeVisible({ timeout: 60_000 });
+  worker = await reopen(page, worker);
+  await expect(page.locator('[data-step=mains]')).toBeVisible({ timeout: 15_000 });
   await shot(page, '07-mains');
   await page.locator('[data-action=mains-confirm]').check();
   await page.locator('[data-action=switch-test-start]').click();
@@ -127,12 +144,53 @@ test('open update completes with local backups, required restore and switch chec
     const r = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { setInput(n: number, closed: boolean): void } } } }).__RUN_FAKE_SERIAL__;
     r.board.device.setInput(5, false);
   });
+  await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): pressed and released');
+  worker = await reopen(page, worker);
+  await page.locator('[data-action=mains-confirm]').check();
+  await expect(page.locator('[data-step=switches]')).toContainText('Z min (input 5): press it');
+  await expect(page.locator('[data-action=switch-test-done]')).toBeDisabled();
+  await shot(page, '08b-resumed');
+  await page.locator('[data-action=switch-test-start]').click();
+  await cycleInput(page, worker, 1, 'X min');
+  await expect(page.locator('[data-action=switch-test-done]')).toBeDisabled();
+  await cycleInput(page, worker, 5, 'Z min');
   await expect(page.locator('[data-action=switch-test-done]')).toBeEnabled({ timeout: 10_000 });
   await page.locator('[data-action=switch-test-done]').click();
   await expect(page.locator('[data-step=done]')).toContainText('451.00');
   await expect(page.locator('[data-step=done] a')).toHaveCount(2);
   await shot(page, '09-done');
   expect(errors).toEqual([]);
+});
+
+for (const cancel of [true, false]) test(cancel ? 'cancel before writing then reopen' : 'same layout needs no restore receipt', async ({ page }) => {
+  test.setTimeout(180_000);
+  const worker = await open(page);
+  await board(worker);
+  await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
+  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
+  for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
+  await page.locator('[data-action=confirm-flash]').click();
+  await page.locator('[data-action=backup-continue]').click();
+  if (cancel) {
+    await page.locator('[data-flash-phase=backup]').waitFor({ timeout: 45_000 });
+    await page.getByRole('button', { name: 'Cancel update' }).click();
+    // flashRun checks cancellation after finishing the read-only backup.
+    await expect(page.locator('[data-step=recovery]')).toContainText('Cancelled before anything was written.', { timeout: 45_000 });
+    expect(await worker.evaluate(() => {
+      const reg = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { xboot: { pageWrites: unknown[] } } } } }).__RUN_FAKE_SERIAL__;
+      return reg.board.device.xboot.pageWrites.length;
+    })).toBe(0);
+    await reopen(page, worker);
+    await expect(page.locator('[data-release="sim-edge-next-450.02.hex"] button')).toBeEnabled({ timeout: 20_000 });
+    await expect(page.locator('[data-step=done]')).toHaveCount(0);
+    await shot(page, 'cancel-return');
+  } else {
+    const receipt = page.locator('[data-step=done]');
+    await expect(receipt).toContainText('450.02', { timeout: 120_000 });
+    await expect(receipt).not.toContainText('restored');
+    await expect(receipt).not.toContainText('switch check');
+    await shot(page, 'same-layout');
+  }
 });
 
 test('interrupted update stays in recovery and retries the same checked image', async ({ page }) => {
@@ -150,6 +208,8 @@ test('interrupted update stays in recovery and retries the same checked image', 
     (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { disconnect(reason: string): void } } } }).__RUN_FAKE_SERIAL__.board.endpoint.disconnect('USB pulled');
   });
   await expect(page.locator('[data-step=recovery]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
+  await expect(page.locator('[data-step=board]')).not.toContainText('450.01');
   await shot(page, '10-interrupted');
   await page.getByRole('button', { name: 'Try the update again' }).click();
   await expect(page.locator('[data-safety=W49]')).toBeVisible({ timeout: 20_000 });
@@ -204,4 +264,37 @@ test('the update page lists five GitHub releases with dates and prerelease label
     await expect(row.locator('button')).toHaveText(`Install ${fb}`);
   }
   await shot(page, 'github-releases');
+});
+
+test('a bootloader link disconnects through the flasher and returns to Connect', async ({ page }) => {
+  const worker = await open(page);
+  await worker.evaluate(() => {
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = { ports: [], flashable: { start: 'bootloader', id: 'SIM-UPDATE-1' } };
+  });
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: false });
+  await expect(page.locator('[data-step=bootloader]')).toBeVisible();
+  await shot(page, 'bootloader');
+  await page.locator('[data-action=update-disconnect]').click();
+  await expect(page.locator('[data-action=update-connect]')).toBeEnabled();
+  await expect(page.locator('body')).not.toContainText('what it has queued');
+  await expect(page.locator('[data-step=recovery]')).toBeVisible();
+  await expect(page.locator('[data-safety=W28]')).toBeVisible();
+  await expect(page.locator('[data-step=bootloader]')).toHaveCount(0);
+  await shot(page, 'bootloader-disconnected');
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: false });
+  await expect(page.locator('[data-step=bootloader]')).toBeVisible();
+});
+
+test('loss retires a fully ticked checklist before confirmation', async ({ page }) => {
+  const worker = await open(page);
+  await board(worker);
+  await page.locator('[data-release="sim-edge-next-450.02.hex"] button').click({ timeout: 20_000 });
+  await expect(page.locator('[data-region=flash-confirm]')).toBeVisible();
+  for (const box of await page.locator('[data-region=flash-confirm] input[type=checkbox]').all()) await box.check();
+  await expect(page.locator('[data-action=confirm-flash]')).toBeEnabled();
+  await worker.evaluate(() => {
+    (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { endpoint: { disconnect(reason: string): void } } } }).__RUN_FAKE_SERIAL__.board.endpoint.disconnect('USB pulled');
+  });
+  await expect(page.locator('[data-region=flash-confirm]')).toHaveCount(0);
+  await expect(page.locator('body')).toContainText('The connection was lost. Reconnect to back up the settings.');
 });

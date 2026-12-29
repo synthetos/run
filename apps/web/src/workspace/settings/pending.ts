@@ -11,8 +11,10 @@
  * session checks all of this again, with fresh polled reads, before every
  * single write: this gate only keeps the controls honest.
  */
+import { probeBusy } from '../operationState.ts';
+import { currentSettings } from '../../machine-worker/settingGuard.ts';
 import { connectHint } from '../../live/account.ts';
-import { isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
+import { boardSettingsFrom, isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
 import { unknownApplies } from '../homing.ts';
 import { draftStore } from '../boardFacts.ts';
@@ -47,7 +49,7 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
   if (view === null || m === null || !connected(view)) return connectHint('Connect a board to change its settings.');
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
   if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Position not verified. Job → Check…';
-  const refusal = boardRefusal(m.snapshot);
+  const refusal = boardRefusal(m.snapshot) ?? probeBusy(m.snapshot);
   if (refusal !== null) return refusal;
   if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
   if (Object.keys(view.readout.settings).length === 0) return 'Wait for the settings read to finish.';
@@ -83,9 +85,20 @@ export function pendingPlan(view: LiveView | null): SettingsPlan | null {
   const dialect = view?.readout.dialectId ?? null;
   const drafts = draftStore.value.value;
   if (dialect === null || Object.keys(drafts).length === 0) return null;
+  const settings = { ...view?.readout.settings };
+  const snapshot = view?.message?.snapshot;
+  const missing = Object.keys(drafts).filter(key => settings[key] === undefined);
+  if (snapshot && missing.length) {
+    const latest = currentSettings(snapshot, dialect);
+    const groups = boardSettingsFrom(dialect, snapshot.values).settings;
+    for (const key of missing) {
+      const value = latest[key];
+      if (typeof value === 'number' && groups[key] === value) settings[key] = value;
+    }
+  }
   return planSettingsWrite(
     dialect,
     Object.entries(drafts).map(([key, value]) => ({ key, value })),
-    view?.readout.settings ?? {},
+    settings,
   );
 }

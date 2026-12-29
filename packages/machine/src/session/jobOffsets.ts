@@ -18,12 +18,31 @@ export const JOB_END_OFFSET_TOKENS: readonly string[] = Object.freeze(['unit', '
 
 export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   const s = t.s;
+  if (!allowedNow || requestEndpoint(t)) return;
   const job = s.job;
-  if (!allowedNow || job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
+  if (job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
   if (s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late) || s.rxm.step !== null) return;
   const d = s.dialect as Dialect;
   const reads: PendingRead[] = JOB_END_OFFSET_TOKENS.filter((token) => isReadAllowed(d.id, token)).map((token) => ({ token, purpose: 'seed' }));
   patchJob(t, { offsetsReread: true });
   t.set({ queue: [...s.queue, ...reads] });
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
+}
+
+// Filtered reports sometimes omit even a commanded jog axis. Recover it
+// through the same quiet, one-shot read as homing, probe and job endpoints.
+function requestEndpoint(t: JobTx): boolean {
+  const { live } = t.s;
+  const pending = live.awaitingAxes;
+  if (pending !== 'read' && !Array.isArray(pending)) return false;
+  if (!readyForPosition(t.s)) return false;
+  const missingAxes = pending === 'read' ? ['x', 'y', 'z'] : pending;
+  t.set({ live: { ...live, missingAxes, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'request' }] });
+  return true;
+}
+
+function readyForPosition(s: JobTx['s']): boolean {
+  return s.base.startsWith('IDLE_') && s.motion === null && !jobActive(s) &&
+    ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length &&
+    !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
 }

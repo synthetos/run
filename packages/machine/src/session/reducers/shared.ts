@@ -39,6 +39,7 @@ export function initialState(deps: ReducerDeps): SessionState {
     stale: null,
     live: EMPTY_LIVE,
     values: Object.freeze({}),
+    changeAnswers: Object.freeze({}),
     fault: null,
     ackVerify: null,
     blocked: null,

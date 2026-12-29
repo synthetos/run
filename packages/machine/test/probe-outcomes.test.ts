@@ -1,3 +1,4 @@
+import { requestWithPosition } from './refreshPosition.ts';
 /**
  * T-S131 (Probe Z, SAFETY §4.5c, H90): outcomes from the edge-next model: contact, no contact, already tripped, soft
  * limit, limit, a refused reply, Pause, Stop job, a lost link, no report, a refused or unconfirmed zero; Start job
@@ -241,7 +242,6 @@ describe('T-S131: outcomes', () => {
     await h.run(1000);
     expect(writes(h).slice(from).includes('~')).toBe(false);
   });
-
   it('while the plate is out Start job and Spindle on are refused; Pause, Stop job and Spindle off never are', async () => {
     const h = await probeHarness();
     await probed(h);
@@ -256,7 +256,7 @@ describe('T-S131: outcomes', () => {
       await h.run(3000);
     }
     // Lift Z is the ordinary jog, on the owner's press only.
-    expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
+    expect(await requestWithPosition(h, { intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
     await h.run(3000);
     expect(h.session.request({ intent: 'probeZClose', step: 'plateOff' })).toEqual({ allowed: true });
     expect(h.session.snapshot.probeZ).toMatchObject({ step: 'closed', plateOut: false, outcome: { kind: 'contactZeroSet' } });

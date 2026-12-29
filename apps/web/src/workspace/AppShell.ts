@@ -40,7 +40,8 @@ import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
 import { Icon, type IconName } from './icons.ts';
 import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
-import { selectedCoolant, selectedMachine } from './library.ts';
+import { stripMachine } from './run/reviewedRun.ts';
+import { selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
 import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
@@ -103,7 +104,7 @@ export interface AppShellProps {
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   const resume = resumeAction(props.model);
-  const status = retired.value ? stripStatus(view, null) : stripStatus(view, selectedMachine.value?.name ?? null, selectedCoolant.value);
+  const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
   const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
@@ -122,7 +123,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const view = props.model?.live.value ?? null;
   const snapshot = view?.message?.snapshot ?? null;
   const role = props.role?.value ?? null;
-  const live = props.liveTab?.value === true;
+  const live = props.liveTab?.value === true && !view?.message?.observer;
   const notice = eventNotice(snapshot);
   const [seen, setSeen] = useState<string | null>(null);
   // "Don't show this again" for an informational notice, per kind, in this browser (owner, 2026-11-04).
@@ -311,9 +312,9 @@ export function AppShell(props: AppShellProps): ComponentChild {
           pane('analyze', h(AnalysisPane, { active: current === 'analyze', model, onView, onReady: focusShortcut.focus })),
           pane('settings', h(OnFirstVisit, { active: current === 'settings' }, h(PreferencesView, { backupActive: current === 'settings', build: props.build, model }))),
           pane('safety', h(SafetyView, { model })),
+          h(LibrarySyncNotice, null),
         ),
       ),
-      h(LibrarySyncNotice, null),
       h(ProjectSetupChoice, null),
       h(ReportDialog, { build: props.build, model, view: current, spawn: props.spawn }),
     ),
@@ -336,7 +337,7 @@ function stripControls(props: AppShellProps, view: LiveView, resume: ReturnType<
     ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }),
     // Resume (`~`): a hold of this session's motion (SAFETY §4.5b) or a paused job (§4.4a); the terminal's `~` uses the same.
     ...(resume === null ? {} : { onResume: resume }),
-    motion: view.message?.motion === true,
+    motion: (view.message?.outputStops ?? view.message?.motion) === true,
     holdOutputs: view.message?.snapshot.classification?.dialectId === 'tinyg-en' && (view.message.snapshot.identity?.fb ?? 0) >= 450.04,
   };
 }

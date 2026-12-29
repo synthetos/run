@@ -21,8 +21,8 @@ const pressedAt = new Map<string, number>();
 
 export function pressHandlers(key: string, action: () => void, now: () => number = () => performance.now()): PressHandlers {
   return {
-    onPointerDown: (event) => {
-      if (event.button !== 0 || !event.isPrimary) return;
+    onPointerDown: () => {
+      // Only Pause, Stop and their observer requests use this helper. Every contact counts.
       pressedAt.set(key, now());
       action();
     },

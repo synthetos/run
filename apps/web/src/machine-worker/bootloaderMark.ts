@@ -29,7 +29,7 @@ export function memoryBootloaderMarks(): BootloaderMarks {
 }
 
 /** No memory fallback: unavailable storage refuses both flashing and normal connection. Await transaction COMMIT. */
-export function browserBootloaderMarks(factory: () => IDBFactory = () => indexedDB): BootloaderMarks {
+export function safetyTransaction(factory: () => IDBFactory = () => indexedDB) {
   let database: Promise<IDBDatabase> | undefined;
   const db = (): Promise<IDBDatabase> => database ??= new Promise((resolve, reject) => {
     const r = factory().open('device-safety', 1);
@@ -48,6 +48,11 @@ export function browserBootloaderMarks(factory: () => IDBFactory = () => indexed
       run(tx.objectStore('kv'), v => { value = v; });
     });
   };
+  return transaction;
+}
+
+export function browserBootloaderMarks(factory?: () => IDBFactory): BootloaderMarks {
+  const transaction = safetyTransaction(factory);
   return {
     find: (p, id) => transaction('readonly', (s, done) => {
       const r = s.openCursor(IDBKeyRange.bound('bootloader#', 'bootloader$'));

@@ -151,11 +151,24 @@ describe('the write gate of the job line kinds', () => {
 });
 
 describe('the job snapshot', () => {
+  it('a previous run’s line stays ineligible as the repeat sends past it', async () => {
+    const s = await readyState();
+    for (const next of [1, 2, 3]) {
+      const state = withJob(s, { phase: 'running', startedAt: 10, next, reportedLine: null });
+      expect(snapshotOf({ ...state, live: { ...s.live, line: 2 } }).job?.executing).toBeNull();
+    }
+  });
+
+  it('answers alone give no remaining or queued motion estimate', async () => {
+    const state = withJob(await readyState(), { phase: 'running', startedAt: 10, next: 3, acked: 3, reportedLine: null });
+    expect(snapshotOf(state).job).toMatchObject({ acked: 3, remainingSeconds: null, queuedSeconds: null, queuedBoundMm: null });
+  });
+
   it('caps long texts, bounds queued travel (unbounded when a line cannot be bounded), maps lines to file lines', async () => {
     const s = await readyState();
     const job = s.job as JobState;
     const lines = job.lines.map((l, i) => (i === 1 ? { ...l, motion: { plannerLength: 1, boundMm: null, seconds: 1 } } : l));
-    const st: SessionState = { ...withJob(s, { phase: 'running', startedAt: 0, next: 3, lines, message: 'x'.repeat(700) }), live: { ...s.live, line: 1 } };
+    const st: SessionState = { ...withJob(s, { phase: 'running', startedAt: 0, next: 3, reportedLine: 1, lines, message: 'x'.repeat(700) }), live: { ...s.live, line: 1 } };
     const v = snapshotOf(st).job;
     expect(v?.message?.length).toBe(601);
     expect(v?.queuedBoundMm).toBeNull();

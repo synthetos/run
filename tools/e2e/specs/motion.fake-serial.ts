@@ -257,7 +257,8 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
   await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
   await expect(page.locator('[data-safety="C16"]')).toHaveCount(0);
   await expect.poll(async () => motionWrites(worker, from)).toEqual(['G10 L20 P1 X0 Y0 Z0\n']);
-  await expect(page.locator('[data-zero-offset="x"]')).not.toHaveText('—', { timeout: 5000 });
+  // The old zero also passes a non-dash check. Both Go actions must use the same confirmed G54.
+  for (const axis of ['x', 'y']) await expect(page.locator(`[data-zero-offset="${axis}"]`)).toHaveText('10.000');
 
   await tab(page, 'jog');
   await page.getByRole('button', { name: 'X−', exact: true }).click();
@@ -348,9 +349,12 @@ test('touch test locks the jog pad and spindle starts before confirmation', asyn
   await page.locator('[data-action=probe-spindle]').check();
   const from = (await writes(worker)).length;
   await page.locator('[data-action=probe-touch]').click();
+  await expect(page.getByRole('button', { name: 'Go to X zero', exact: true }).first()).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Set X work zero here' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'X+', exact: true })).toBeDisabled();
   await tab(page, 'spindle');
   await expect(page.getByRole('button', { name: 'CW', exact: true })).toBeDisabled();
+  await expect(page.locator('[data-machine-control=coolant]')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Off', exact: true })).toBeEnabled();
   await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
   expect(await motionWrites(worker, from)).toEqual([]);
@@ -386,4 +390,110 @@ test('Pause holds this session\'s jog and Resume continues it; Stop job clears t
   expect((await board(worker)).hold).toBe(0);
   expect((await board(worker)).spindle).toBe('off');
   await expect(page.locator('body')).not.toContainText(/requested/i);
+});
+
+test('clearance after a short jog uses a new observation even without pushed reports', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'jog');
+  await worker.evaluate(() => {
+    type Port = { endpoint: { device: { setReportSuppression(on: boolean): void } } };
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__;
+    registry.ports.at(-1)?.endpoint.device.setReportSuppression(true);
+  });
+  await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^10$/ }).click();
+  await page.getByRole('button', { name: 'Z up', exact: true }).click();
+  await expect.poll(async () => (await board(worker)).position[2]).toBeCloseTo(10);
+  await idle(worker);
+  const from = (await writes(worker)).length;
+  await page.locator('.sec-position').getByRole('button', { name: 'Go to X zero', exact: true }).click();
+  await expect(page.locator('[data-safety=C25]')).toContainText('Z stays at machine 10 mm');
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect.poll(() => motionWrites(worker, from)).toEqual(['G90 G21\n', 'G53 G0 Z10\n', 'G90 G0 X0\n', 'G90\n']);
+});
+
+test('Control-click keeps spindle Off and active coolant Off reachable', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'spindle');
+  const from = (await writes(worker)).length;
+  await page.getByRole('button', { name: 'CW', exact: true }).click();
+  await page.locator('[data-action="motion-confirm"]').click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+  // macOS opens a native menu instead. Exercise the Ctrl+click delivered on Windows/Linux.
+  const ctrlClick = { ctrlKey: true, detail: 1, button: 0 };
+  await page.getByRole('button', { name: 'Off', exact: true }).dispatchEvent('click', ctrlClick);
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+  const coolant = page.getByRole('button', { name: 'Coolant', exact: true });
+  await coolant.click();
+  await expect(coolant).toHaveAttribute('aria-pressed', 'true');
+  await coolant.dispatchEvent('click', ctrlClick);
+  await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
+});
+
+test('auxiliary buttons with modifiers cancel, turn outputs off, pause and stop without starting motion', async ({ page }) => {
+  const worker = await connected(page);
+  const right: { button: "right"; modifiers: "Shift"[] } = { button: 'right', modifiers: ['Shift'] };
+  const middle: { button: "middle"; modifiers: "Alt"[] } = { button: 'middle', modifiers: ['Alt'] };
+  const from = (await writes(worker)).length;
+  await page.locator('[data-action=probe-open]').click();
+  await page.locator('[data-action=probe-cancel]').click(right);
+  await expect(page.locator('[data-action=probe-cancel]')).toHaveCount(0);
+  await tab(page, 'spindle');
+  const cw = page.getByRole('button', { name: 'CW', exact: true });
+  await cw.click();
+  await page.locator('[data-action=motion-cancel]').click(middle);
+  await expect(page.locator('[data-action=motion-confirm]')).toHaveCount(0);
+  expect(await motionWrites(worker, from)).toEqual([]);
+  await cw.click();
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect.poll(async () => (await board(worker)).spindle).toBe('cw');
+  await page.getByRole('button', { name: 'Off', exact: true }).click(right);
+  await expect.poll(async () => (await board(worker)).spindle).toBe('off');
+  const coolant = page.getByRole('button', { name: 'Coolant', exact: true });
+  await coolant.click();
+  await expect(coolant).toHaveAttribute('aria-pressed', 'true');
+  await coolant.click(middle);
+  await expect.poll(async () => (await board(worker)).coolant.flood).toBe(false);
+  expect(await motionWrites(worker, from)).toEqual(['M3 S10000\n', 'M5\n', 'M8\n', 'M9\n']);
+  const stops = page.locator('[data-region=machine-strip] [data-machine-control=stop]');
+  const beforePause = (await writes(worker)).length;
+  await stops.first().click(middle);
+  await expect.poll(() => motionWrites(worker, beforePause)).toContain('!');
+  const beforeStop = (await writes(worker)).length;
+  await stops.last().click(right);
+  await expect.poll(() => motionWrites(worker, beforeStop)).toEqual(expect.arrayContaining(['M5\n', 'M9\n']));
+});
+
+test('native Control-click turns off an active output exactly once even when the browser sends a menu event', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'spindle');
+  const coolant = page.getByRole('button', { name: 'Coolant', exact: true });
+  const from = (await writes(worker)).length;
+  await coolant.click();
+  await expect(coolant).toHaveAttribute('aria-pressed', 'true');
+  await coolant.click({ modifiers: ['Control'] });
+  await expect(coolant).toHaveAttribute('aria-pressed', 'false');
+  expect(await motionWrites(worker, from)).toEqual(['M8\n', 'M9\n']);
+});
+
+test('workspace machine cancellation controls pass modified clicks and handle auxiliary clicks exactly once', async ({ page }) => {
+  await machineWorker(page);
+  const results = await page.evaluate(() => {
+    const actions = ['probe-cancel', 'probe-close', 'motion-cancel', 'flash-cancel', 'banner-cancel'];
+    return actions.map(action => {
+      const button = document.createElement('button');
+      button.dataset['action'] = action;
+      document.body.append(button);
+      let clicks = 0;
+      button.onclick = () => clicks++;
+      for (const number of [0, 1, 2, 3, 4]) {
+        button.dispatchEvent(new MouseEvent(number === 0 ? 'click' : 'auxclick', {
+          bubbles: true, detail: 1, ctrlKey: true, shiftKey: true, altKey: true, metaKey: true, button: number,
+        }));
+      }
+      button.remove();
+      return clicks;
+    });
+  });
+  expect(results).toEqual([5, 5, 5, 5, 5]);
 });

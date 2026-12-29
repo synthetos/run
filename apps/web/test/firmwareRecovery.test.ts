@@ -123,7 +123,7 @@ it('open-page restore confirmation does not verify position for a later workspac
   const id = firmware.session.snapshot.identity!.id!;
   expect(firmware.session.snapshot.overlays).toContain('UNKNOWN');
   await r.readAll();
-  expect(firmware.flash.compare()).toMatchObject({ ok: true });
+  expect(await firmware.flash.compare()).toMatchObject({ ok: true });
   expect(firmware.flash.postFlash?.phase).toBe('restoreRequired');
   const before = firmware.session.snapshot.sent;
   expect(await confirmFirmwareRestore(store, async () => {

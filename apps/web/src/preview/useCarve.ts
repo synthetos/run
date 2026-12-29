@@ -22,7 +22,7 @@ import { signal, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createCarveClient, sameSpec, type CarveClient, type CarveFeed, type CarveWorkerLike, type GridSpec, type SceneLayers, type Vec3 } from '@synthetos/gcode-view';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
-import { toolStore } from '../workspace/library.ts';
+import { runTools } from '../workspace/run/reviewedRun.ts';
 import { carveGrid } from './carveStock.ts';
 import { carvePlan } from './carveTools.ts';
 import type { CarveTarget, TipSource } from './carveFollow.ts';
@@ -104,7 +104,7 @@ export function useCarve({ spawn, result, layers, pathOffset, target, enabled, s
   const next = useMemo(() => (segments === null ? null : carveGrid(layers, pathOffset)), [segments, layers, pathOffset[0], pathOffset[1], pathOffset[2]]);
   if (!sameSpec(held.current, next)) held.current = next;
   const grid = held.current;
-  const table = toolStore.value.value;
+  const table = runTools.value;
   const plan = useMemo(() => (result === null || segments === null ? null : carvePlan(result.tools, result.sourceLines, segments, table, spindleTool)), [result, segments, table, spindleTool]);
   const lines = segments === null ? 0 : segments.lineToVertex.length - 1;
   const goal = target === null ? lines : Math.min(lines, Math.max(0, target));

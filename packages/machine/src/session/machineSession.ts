@@ -27,6 +27,10 @@ export class MachineSession extends SessionExecutor {
   }
 
   protected override dispatch(event: SessionEvent): void {
+    const writing = this.state.writing;
+    if (writing?.offWrite && event.type === 'lineWritten' && event.seq === writing.seq && event.epoch === this.state.epoch) {
+      this.#offWrites.get(writing.offWrite)?.(true);
+    }
     super.dispatch(event);
     this.#checks.observe();
     if (this.#reply && this.#reply.ticket !== this.state.job?.check) {
@@ -55,6 +59,36 @@ export class MachineSession extends SessionExecutor {
   /** Phase 1 / READ_ONLY: `!` plus "Use your E-stop" (SAFETY §4.4). */
   stopJob(): Decision {
     return this.request({ intent: 'stopJob' });
+  }
+
+  readonly #offWrites = new WeakMap<object, (done: boolean) => void>();
+
+  /** Idle Spindle off queues M5 and M9 instead of a realtime byte. Wait for both transport completions. */
+  #pendingOff(): object[] {
+    return [this.state.writing, ...this.state.queue].flatMap(line => line?.offWrite ? [line.offWrite] : []);
+  }
+
+  #sameLink(epoch: number): boolean {
+    return this.state.epoch === epoch && !this.state.overlays.includes('LOST');
+  }
+
+  /** Delivery only. Physical standstill is verified separately by the polled sequence. */
+  async stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow' = 'stopJob'): Promise<boolean | 'not-needed'> {
+    const before = this.realtimeWrite;
+    const { epoch, overlays, job } = this.state;
+    const prior = new Set(this.#pendingOff());
+    const decision = this[intent]();
+    const issued = this.realtimeWrite;
+    const checking = job?.phase === 'checking' || job?.phase === 'preparing';
+    if (!decision.allowed || overlays.includes('LOST')) return false;
+    const off = this.#pendingOff().filter(key => !prior.has(key));
+    if (off.length === 2) {
+      await Promise.all(off.map(key => new Promise<boolean>(resolve => this.#offWrites.set(key, resolve))));
+      return this.#sameLink(epoch);
+    }
+    if (checking && this.state.job?.phase === 'stopped' && issued === before) return 'not-needed';
+    return issued !== before && issued !== null &&
+      await issued && this.#sameLink(epoch);
   }
 
   /** Phase 1 / READ_ONLY: `!` plus "Use your E-stop" (SAFETY §4.4). */

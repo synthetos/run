@@ -23,7 +23,7 @@ export interface RecordsClient {
   archive(kind: RecordKind, id: string, parent: number, signal: AbortSignal): Promise<CloudRecord>;
 }
 /** Only same-origin requests, with the session cookie and the mutation CSRF header. */
-export function recordsClient(fetchFn: FetchLike = (i, o) => fetch(i, o)): RecordsClient {
+export function recordsClient(fetchFn: FetchLike): RecordsClient {
   async function request(kind: RecordKind, suffix: string, signal: AbortSignal, mutation?: { method: 'PUT' | 'DELETE'; body: unknown }): Promise<Record<string, unknown>> {
     const { method = 'GET', body } = mutation ?? {};
     const response = await fetchFn(`/api/records/${kind}${suffix}`, { method, signal, credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json', 'x-synthetos-request': '1' }, body: JSON.stringify(body) }) });

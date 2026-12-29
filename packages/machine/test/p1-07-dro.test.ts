@@ -4,7 +4,7 @@
  *
  * - Machine and work position come from the connect-time read and then from
  *   pushed status reports (`live.mpo`, `live.pos`); nothing polls.
- * - Their age is the time since the board last said anything; the badge is
+ * - Their age is the time since the corresponding position observation; the badge is
  *   amber at 80 % and red at 100 % of the silence window, or at STALE.
  * - A drift report raises NEEDS_REVIEW for its own link only.
  */
@@ -33,8 +33,23 @@ function connectedDriver(): Driver {
   return d;
 }
 
+it('separates machine and work position age from link traffic', () => {
+  const d = connectedDriver();
+  d.at = 1000;
+  d.line('{"sr":{"vel":50,"mpox":9,"posx":4,"posy":3,"posz":2}}');
+  d.at = 1200;
+  d.line('{"sr":{"posy":7}}');
+  d.at = 1500;
+  d.line('{"sr":{"vel":50,"qr":18}}');
+  const snapshot = snapshotOf(d.state);
+  expect(snapshot.live.lastRxAt).toBe(1500);
+  const v = droView(snapshot, 1600);
+  expect(v.machineSource.ageMs).toBe(600);
+  expect(v.marker?.ageMs).toBe(400);
+});
+
 describe('droView: position from the connect-time read and pushed reports', () => {
-  it('a pushed status report with mpo* moves the machine DRO, aged from the last line received', () => {
+  it('a pushed status report with mpo* moves the machine DRO, aged from the last position', () => {
     const d = connectedDriver();
     d.at = 1000;
     d.line('{"sr":{"mpox":9,"mpoy":9,"mpoz":9,"posx":4}}');
@@ -52,10 +67,10 @@ describe('droView: position from the connect-time read and pushed reports', () =
 
   it('the marker is the reported work position, with source and age (amended 2026-11-07: no longer mpo minus the read ofs)', () => {
     const base = snapshotOf(connectedDriver().state);
-    const { coor: _coor, ...live } = base.live;
+    const { coor: _coor, lastRestAt: _rest, ...live } = base.live;
     const s: SessionSnapshot = {
       ...base,
-      live: { ...live, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1000 },
+      live: { ...live, machineClass: 'running', vel: 42, mpo: { x: 110, y: 52, z: -5, a: 0 }, pos: { x: 10, y: 2, z: 5, a: 0 }, unit: 1, lastRxAt: 1230, mpoAt: 1000, posAt: 1000 },
       values: {
         ofs: { value: { x: 100, y: 50, z: -10, a: 0 }, status: 0, at: 900 },
         g92: { value: { x: 0, y: 0, z: 0, a: 0 }, status: 0, at: 900 },
@@ -88,10 +103,10 @@ describe('droView: position from the connect-time read and pushed reports', () =
 
   it('shows no marker without a reported x, y and z; offsets only decide the G92 hint', () => {
     const base = snapshotOf(connectedDriver().state);
-    const live = { ...base.live, mpo: { x: 1, y: 2, z: 3 }, pos: { x: 1, y: 2, z: 3 }, lastRxAt: 10 };
+    const live = { ...base.live, mpo: { x: 1, y: 2, z: 3 }, pos: { x: 1, y: 2, z: 3 }, lastRxAt: 10, posAt: 10, mpoAt: 10 };
     expect(droView({ ...base, live: { ...live, pos: { x: 1, y: 2 } }, values: {} }, 20).marker).toBeNull();
     expect(droView({ ...base, live: { ...live, pos: { x: 1, y: 2, z: Number.NaN } }, values: {} }, 20).marker).toBeNull();
-    const { lastRxAt: _never, ...silent } = live;
+    const { posAt: _never, ...silent } = live;
     expect(droView({ ...base, live: silent, values: {} }, 20).marker).toBeNull();
     // Without the offsets read the hint cannot be told, so it is not shown.
     expect(droView({ ...base, live, values: {} }, 20).marker).toMatchObject({ x: 1, y: 2, z: 3, g92: false });
@@ -109,7 +124,7 @@ describe('droView: position from the connect-time read and pushed reports', () =
       g55: { value: { x: 40, y: 0, z: 0 }, status: 0, at: 1 },
       ...over,
     }) as SessionSnapshot['values'];
-    const at = (pos: Record<string, number>, mpo: Record<string, number>, values = read(), extra: Record<string, unknown> = {}): SessionSnapshot => ({ ...base, live: { ...rest, pos, mpo, unit: 1, lastRxAt: 10, ...extra }, values });
+    const at = (pos: Record<string, number>, mpo: Record<string, number>, values = read(), extra: Record<string, unknown> = {}): SessionSnapshot => ({ ...base, live: { ...rest, pos, mpo, pairedAxes: ['x', 'y', 'z'], unit: 1, lastRxAt: 10, posAt: 10, mpoAt: 10, ...extra }, values });
     const g92 = (s: SessionSnapshot): boolean | undefined => droView(s, 20).marker?.g92;
     // The braid bench run: work zero set at machine 0, then the file's G92 X0.327 Y-33.521 Z-1; ofs was read before it.
     const running = at({ x: -3.198, y: -50.068, z: -1 }, { x: -3.525, y: -16.547, z: 0 });
@@ -176,4 +191,81 @@ describe('reportDrift: NEEDS_REVIEW', () => {
     expect(h.session.snapshot.overlays).not.toContain('NEEDS_REVIEW');
     expect((h.transports.at(-1) as { writes: unknown[] }).writes.length).toBe(writes);
   });
+});
+
+it('a stationary sample stays current through heartbeats and zero-speed phases', () => {
+  const base = snapshotOf(connectedDriver().state);
+  const xyz = { x: 1, y: 2, z: 3 };
+  const live = { ...base.live, machineClass: 'idle' as const, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, xyzAt: 1, lastRxAt: 10_001 };
+  const rest = { ...base, base: 'IDLE_UNHOMED' as const, live };
+  for (const sample of [droView(rest, 10_002).machineSource, droView(rest, 10_002).marker]) {
+    expect(sample).toMatchObject({ ageMs: 1, lag: 'fresh' });
+  }
+  for (const phase of ['JOGGING', 'RUNNING'] as const) {
+    const waiting = droView({ ...rest, base: phase }, 13_502);
+    expect(waiting.marker?.lag).toBe('red');
+    expect(waiting.machineSource.lag).toBe('red');
+    const moving = droView({ ...rest, base: phase, live: { ...live, vel: 42 } }, 10_002);
+    expect(moving.machineSource.lag).toBe('red');
+    expect(moving.marker?.lag).toBe('red');
+  }
+});
+
+it.each([
+  ['IDLE_UNHOMED', 'idle'], ['HELD', 'held'], ['PROGRAM_PAUSED', 'programStop'], ['PROGRAM_PAUSED', 'idle'],
+] as const)('keeps the filtered position current at rest in %s (%s), independently of manual eligibility', (base, machineClass) => {
+  const s = snapshotOf(connectedDriver().state);
+  const { xyzAt: _gate, ...last } = s.live;
+  const xyz = { x: 5, y: 2, z: 3 };
+  const live = { ...last, machineClass, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 60_001 };
+  const dro = droView({ ...s, base, live }, 60_002);
+  if (base === 'IDLE_UNHOMED') {
+    expect(dro.machineSource.lag).toBe('none');
+    expect(dro.axes[0]?.machine).toBeNull();
+    expect(dro.marker).toBeNull();
+    return;
+  }
+  expect(dro.machineSource.lag).toBe('fresh');
+  expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
+  expect(droView({ ...s, base, live: { ...live, vel: 1 } }, 60_002).machineSource.lag).toBe('red');
+});
+
+it.each(['UNKNOWN', 'NEEDS_REVIEW'] as const)('a stationary board stays current behind %s, unless the link goes stale', overlay => {
+  const s = snapshotOf(connectedDriver().state);
+  const live = { ...s.live, machineClass: 'idle' as const, vel: 0, mpoAt: 1, lastRxAt: 60_001 };
+  const rest = { ...s, base: 'CONNECTED_UNKNOWN' as const, live };
+  expect(droView({ ...rest, overlays: [overlay] }, 60_002).machineSource.lag).toBe('fresh');
+  expect(droView({ ...rest, overlays: [overlay, 'STALE'] }, 60_002).machineSource.lag).toBe('red');
+});
+
+it('moving starts at the last stationary observation and velocity polls cannot extend it', () => {
+  const d = connectedDriver();
+  d.at = 100;
+  d.line('{"sr":{"vel":0,"mpox":1,"posx":1,"posy":0,"posz":0}}');
+  d.at = 60_000;
+  d.line('{"sr":{"vel":0}}');
+  d.at = 60_100;
+  d.line('{"sr":{"vel":12}}');
+  expect(droView(snapshotOf(d.state), d.at).machineSource.ageMs).toBe(100);
+  d.at = 60_000 + d.state.link.silenceMs;
+  d.line('{"sr":{"vel":24}}');
+  const moving = droView(snapshotOf(d.state), d.at);
+  expect(moving.machineSource).toMatchObject({ ageMs: d.state.link.silenceMs, lag: 'red' });
+  expect(moving.marker?.lag).toBe('red');
+});
+
+it('a full dwell HOLD retains the last segment velocity without ageing the display', () => {
+  const d = connectedDriver();
+  d.at = 100;
+  d.line('{"sr":{"vel":35,"mpox":2,"posx":2,"posy":0,"posz":0}}');
+  d.at = 200;
+  d.line('{"sr":{"stat":6,"hold":6}}');
+  d.at = 60_000;
+  d.line('{"ack":true}');
+  const s = snapshotOf(d.state);
+  expect(s.live.vel).toBe(35);
+  const view = droView(s, 63_200);
+  expect(view.machineSource).toMatchObject({ ageMs: 3200, lag: 'fresh' });
+  expect(view.marker?.lag).toBe('fresh');
+  expect(droView({ ...s, overlays: ['STALE'] }, 63_200).machineSource.lag).toBe('red');
 });

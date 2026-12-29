@@ -138,9 +138,6 @@
       "max-classes-per-file $file": 2,
       "max-methods $/ClassDeclaration:BootloaderLink#1": 22
     },
-    "packages/machine/src/dro.ts": {
-      "complexity $/FunctionDeclaration:droView#1": 17
-    },
     "packages/machine/src/eventLog.ts": {
       "max-classes-per-file $file": 2
     },
@@ -164,7 +161,7 @@
       "max-params $/FunctionDeclaration:firmwareWrite#1": 5
     },
     "packages/machine/src/session/jobSnapshot.ts": {
-      "complexity $/FunctionDeclaration:jobView#1": 32
+      "complexity $/FunctionDeclaration:jobView#1": 23
     },
     "packages/machine/src/session/jobState.ts": {
       "max-params $/FunctionDeclaration:jobEvent#1": 5
@@ -197,10 +194,10 @@
       "max-params $/FunctionDeclaration:settingRefusal#1": 5
     },
     "packages/machine/src/session/snapshotCore.ts": {
-      "complexity $/FunctionDeclaration:snapshotOf#1": 21
+      "complexity $/FunctionDeclaration:snapshotOf#1": 18
     },
     "packages/machine/src/session/types.ts": {
-      "max-lines $file": 606
+      "max-lines $file": 539
     },
     "packages/machine/src/session/workspaceReducerFeatures.ts": {
       "max-methods $/ObjectExpression:Object.freeze()[0]#1": 58
