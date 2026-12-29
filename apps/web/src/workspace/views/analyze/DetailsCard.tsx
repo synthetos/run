@@ -6,13 +6,14 @@
 import { h, type ComponentChild } from 'preact';
 import type { Evidence } from '@synthetos/advisor';
 import type { MotionView } from '../../analysisState.ts';
+import type { MotionCoverage } from '../../../gcode-worker/motionCoverage.ts';
 import { plural, whole } from './format.ts';
 
 function cell(e: Evidence<number>): ComponentChild {
   return h('td', null, e.value === null ? '—' : `${whole(e.value)} mm/min`, e.value === null ? null : h('small', { class: 'analyze-source' }, e.label));
 }
 
-export function DetailsCard({ view }: { readonly view: MotionView }): ComponentChild {
+export function DetailsCard({ view, motion }: { readonly view: MotionView; readonly motion?: MotionCoverage | undefined }): ComponentChild {
   const { report } = view;
   const known = view.settings.some((s) => s.rapid.value !== null || s.feed.value !== null);
   const most = Math.max(1, ...report.density.buckets.map((b) => b.lines));
@@ -36,6 +37,6 @@ export function DetailsCard({ view }: { readonly view: MotionView }): ComponentC
       h('caption', { class: 'fine' }, `Lines per second each cut needs. Over ${whole(report.density.threshold.value ?? 0)} is dense (a guess for now).`),
       h('tbody', null, report.density.buckets.map((b) => h('tr', { key: b.label }, h('th', { scope: 'row' }, b.label), h('td', { class: 'num' }, whole(b.lines)), h('td', { class: 'analyze-bar-cell', 'aria-hidden': 'true' }, h('span', { class: 'analyze-bar', style: { width: `${(b.lines / most) * 100}%` } }))))),
     ),
-    h('p', { class: 'fine', 'data-analyze': 'model' }, `${whole(report.coverage.supported)} of ${plural(report.coverage.events, 'line', 'lines')} modelled. Arcs measured exactly.`),
+    motion?.total ? h('p', { class: 'fine', 'data-analyze': 'model' }, `${whole(motion.modelled)} of ${plural(motion.total, 'motion line', 'motion lines')} modelled.${motion.arcsMeasured ? ' Arcs measured exactly.' : ''}`) : null,
   );
 }

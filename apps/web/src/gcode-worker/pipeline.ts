@@ -31,6 +31,7 @@ import { fileTools, type FileTool } from './camTools.ts';
 import { scanCutBounds, type CutBounds } from './cutBounds.ts';
 import { fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
+import { motionCoverage, type MotionCoverage } from './motionCoverage.ts';
 
 import { sizeError } from './fileSize.ts';
 export { MAX_FILE_BYTES } from './fileSize.ts';
@@ -174,6 +175,7 @@ export interface PreviewResult {
    * drawing detail. Part of this result, so it can never belong to another file.
    */
   readonly analysis: ProgramReport;
+  readonly motionCoverage: MotionCoverage;
   /** The CAM program the file's header names (Analyze words its CAM tip for it), or null. */
   readonly cam: string | null;
   /** The tools the file's comments describe, by T number (camTools.ts): compared with the tool table. Display only. */
@@ -268,6 +270,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
         wcsOrigin: [ZERO.X, ZERO.Y, ZERO.Z],
       },
       analysis: report,
+      motionCoverage: motionCoverage(analysis.events, analysis.findings, bytes, spans),
       cam: camName(bytes, spans),
       fileTools: fileTools(bytes, spans),
     },
