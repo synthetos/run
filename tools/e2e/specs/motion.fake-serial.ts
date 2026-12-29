@@ -257,7 +257,8 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
   await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
   await expect(page.locator('[data-safety="C16"]')).toHaveCount(0);
   await expect.poll(async () => motionWrites(worker, from)).toEqual(['G10 L20 P1 X0 Y0 Z0\n']);
-  await expect(page.locator('[data-zero-offset="x"]')).not.toHaveText('—', { timeout: 5000 });
+  // The old zero also passes a non-dash check. Both Go actions must use the same confirmed G54.
+  for (const axis of ['x', 'y']) await expect(page.locator(`[data-zero-offset="${axis}"]`)).toHaveText('10.000');
 
   await tab(page, 'jog');
   await page.getByRole('button', { name: 'X−', exact: true }).click();

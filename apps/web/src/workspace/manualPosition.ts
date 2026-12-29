@@ -10,5 +10,8 @@ export function positionReason(view: LiveView | null, now = view?.now ?? 0): str
   const age = m.dro.machineSource.ageMs;
   if (xyzAt === undefined || mpoAt === undefined || age === null) return POSITION_STALE;
   const elapsed = Math.max(0, now - view.receivedAt);
-  return age + (mpoAt - xyzAt) + elapsed < m.lag.redMs ? null : POSITION_STALE;
+  // A newer partial coordinate is not a new complete observation. The DRO's clock
+  // can include stationary heartbeats, so recover the original sample age in that case.
+  const partial = mpoAt === xyzAt ? 0 : Math.max(mpoAt, m.dro.machineSource.at ?? mpoAt) - xyzAt;
+  return age + partial + elapsed < m.lag.redMs ? null : POSITION_STALE;
 }

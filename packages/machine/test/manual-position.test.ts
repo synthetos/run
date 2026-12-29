@@ -21,3 +21,19 @@ it('a fresh plate input does not confirm a stale position', async () => {
   expect(r.intent(START).fx.find(e => e.kind === 'decision')).toMatchObject({ decision: { allowed: false, reason: 'No status from the machine.' } });
   expect(r.s.probeZ.step).toBe('ready');
 });
+
+it('keeps the stationary XYZ through idle heartbeats, retires it when motion starts and never revives it on an idle heartbeat', () => {
+  const d = connected();
+  d.line('{"sr":{"stat":1,"vel":0,"hold":0,"posx":0,"posy":0,"posz":0}}');
+  expect(d.state.live.posAt).toBeDefined();
+  for (let i = 0; i < 10; i++) {
+    d.at += 1000;
+    d.line('{"hb":{"stat":1,"hold":0}}');
+  }
+  expect(d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 }).allowed).toBe(true);
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.state.live.posAt).toBeUndefined();
+  d.line('{"hb":{"stat":1,"hold":0}}');
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.state.live.posAt).toBeUndefined();
+});

@@ -2,7 +2,7 @@ import { type Decision } from '@synthetos/safety';
 import type { SessionIntent } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { freshPosition } from '../manualPosition.ts';
-import { deny } from './model.ts';
+import { deny, precondition } from './model.ts';
 import { onHome, onPositionVerify, onSetMachinePosition } from './homing.ts';
 import { onJog } from './jog.ts';
 import { onClearAlarm, onSpindleOn } from './outputs.ts';
@@ -20,7 +20,7 @@ function requiresPosition(request: SessionIntent): boolean {
 export function onMotionIntent(t: MotionTx, request: SessionIntent, at: number): Decision {
   const s = t.s;
   if (requiresPosition(request) && !freshPosition(s, at)) {
-    return deny('No status from the machine.', 'Wait for it to answer.');
+    return precondition(s) ?? deny('No status from the machine.', 'Wait for it to answer.');
   }
   switch (request.intent) {
     case 'jog': {
