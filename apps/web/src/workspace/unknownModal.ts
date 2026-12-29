@@ -1,7 +1,7 @@
 /**
  * After a reconnect (UNKNOWN), one question on connect (owner, 2026-11-09; registered with W6, OD-32): "Has the machine moved since last time?",
- * with its ways out as buttons (SAFETY §3 as amended; W6 is given here once after connecting, OD-18): Home (C4) when
- * homing is configured, It hasn't moved (positionVerify, one click: the question is the confirmation, owner
+ * with non-motion exits only (SAFETY §3 as amended, OD-18). Home stays on the Position card after Later.
+ * It hasn't moved (positionVerify, one click: the question is the confirmation, owner
  * 2026-11-04), and Set position… (G28.3, C26). No banner. Later closes it until the next connect; the Position panel
  * keeps a small button that opens it again. It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
@@ -46,7 +46,6 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
-  const canHome = hv.enabled && hv.configured.length > 0;
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
@@ -56,7 +55,6 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     h(
       'div',
       { class: 'notice-actions' },
-      canHome ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-home', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'home', axes: hv.configured }, setAsking, run) }, 'Home') : null,
       h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
       hv.enabled ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),

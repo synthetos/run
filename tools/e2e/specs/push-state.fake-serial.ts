@@ -121,11 +121,20 @@ test('after a reconnect one question offers its exits: "It hasn\'t moved" clears
   await expect(banner).toHaveCount(0);
 });
 
-test('the UNKNOWN question\'s Home homes the configured axes and clears UNKNOWN only when X, Y and Z are homed', async ({ page }) => {
+for (const theme of ['light', 'dark'] as const) test('Position alone offers Home after Later in ' + theme, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: theme });
   const worker = await connect(page, { unknown: true, board: { eeprom: { ...HOMING_EEPROM, ysx: 1, ysv: 1500, ytm: 20 } } });
+  await page.setViewportSize({ width: 1280, height: 800 });
   const banner = page.locator('[data-region="unknown-exits"]');
-  await expect(banner.locator('[data-action="unknown-home"]')).toBeVisible({ timeout: 10_000 });
-  await banner.locator('[data-action="unknown-home"]').click();
+  await expect(banner.locator('[data-action="unknown-position"]')).toBeVisible();
+  const folder = process.env['CAPTURE_HOME'];
+  if (folder) await page.screenshot({ path: folder + '/' + theme + '.png' });
+  await expect(banner.locator('[data-action="unknown-home"]')).toHaveCount(0);
+  await banner.locator('[data-action="unknown-later"]').click();
+  const home = page.locator('[data-position="unknown"]').getByRole('button', { name: /^Home all configured axes/ });
+  await expect(home).toBeEnabled();
+  if (folder) await page.screenshot({ path: folder + '/position-' + theme + '.png' });
+  await home.click();
   await confirm(page, 'C4');
   await expect.poll(async () => (await session(worker)).base, { timeout: 15_000 }).toBe('IDLE_HOMED');
   expect((await session(worker)).overlays).toEqual([]);
