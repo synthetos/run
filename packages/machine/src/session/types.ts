@@ -607,7 +607,7 @@ export interface SessionState {
   /** The opened port's identity. */
   readonly portInfo: TransportInfo | null;
   /** Reads waiting to be written, in order. One line is in flight at a time. */
-  readonly changeAnswers?: Readonly<Record<string, ReadValue>>;
+  readonly changeAnswers: Readonly<Record<string, ReadValue>>;
   readonly queue: readonly PendingRead[];
   /** Written lines whose answers are owed, oldest first. */
   readonly expected: readonly Expected[];

@@ -65,8 +65,8 @@ export class MachineSession extends SessionExecutor {
     const issued = this.realtimeWrite;
     const checking = job?.phase === 'checking' || job?.phase === 'preparing';
     if (!decision.allowed || overlays.includes('LOST')) return false;
-    if (issued === before) return checking && this.state.job?.phase === 'stopped' ? 'not-needed' : false;
-    return issued !== null &&
+    if (checking && this.state.job?.phase === 'stopped' && issued === before) return 'not-needed';
+    return issued !== before && issued !== null &&
       await issued && this.state.epoch === epoch && !this.state.overlays.includes('LOST');
   }
 

@@ -17,7 +17,8 @@ export function positionTime(s: PositionState, sample: number | undefined): numb
   const paused = s.base === 'HELD' || s.base === 'PROGRAM_PAUSED';
   if (!paused && (s.motion || !['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'].includes(s.base))) return sample;
   if (!stationary(s, paused)) return sample;
-  return Math.max(sample, s.live.lastRxAt ?? sample);
+  // Inbound stamps lastRxAt before merging any coordinates from that same reply.
+  return s.live.lastRxAt;
 }
 
 function stationary(s: PositionState, paused: boolean): boolean {

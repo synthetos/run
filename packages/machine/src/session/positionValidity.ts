@@ -9,7 +9,7 @@ function changesPosition(line: string): boolean {
 }
 
 function queued(read: PendingRead): boolean {
-  if (read.purpose === 'job') return true;
+  // Streamed job lines go straight to the transport and are checked by issued().
   return (read.purpose === 'motion' || read.purpose === 'probeZ') && read.line !== undefined && changesPosition(read.line);
 }
 

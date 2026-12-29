@@ -58,7 +58,7 @@ export function withNumber(t: Tx, message: { live: LiveState; key: string; v: nu
 function filteredPosition(t: Tx, sr: JsonObject, at: number): void {
   const { awaitingAxes, ...live } = t.s.live;
   if (awaitingAxes === undefined) return;
-  const rest = live.vel === 0 && ['idle', 'end', 'programStop', 'held'].includes(live.machineClass ?? '');
+  const rest = live.vel === 0 && ['idle', 'end', 'programStop', 'held'].some(kind => kind === live.machineClass);
   const final = Number.isFinite(sr['stat']) || sr['vel'] === 0;
   if (awaitingAxes === 'job') {
     // A completed stream reports the final state even when Z never changed.

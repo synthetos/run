@@ -112,7 +112,7 @@ export function lagOf(ageMs: number | null, stale: boolean, thresholds: { readon
 export function droView(s: SessionSnapshot, now: number): DroView {
   const known = Object.keys(s.live.mpo).length > 0;
   const mpo = known ? s.live.mpo : null;
-  const at = known ? positionTime(s, s.live.mpoAt) ?? null : null;
+  const at = positionTime(s, known ? s.live.mpoAt : undefined) ?? null;
   const ageMs = at === null ? null : Math.max(0, now - at);
   const lag = lagOf(ageMs, s.overlays.includes('STALE'), lagThresholds(s));
   const hom = numbers(readOk(s, 'hom'));

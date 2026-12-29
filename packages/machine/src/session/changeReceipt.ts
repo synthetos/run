@@ -34,7 +34,7 @@ export function failReadback(t: Tx, e: PendingRead, at: number): false {
 export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean {
   const batch = e.receipt;
   if (!batch) return true;
-  const prior = t.s.changeAnswers ?? {};
+  const prior = t.s.changeAnswers;
   if (batch.pending !== t.s.notices.change || batch.epoch !== t.s.epoch ||
       batch.tokens[Object.keys(prior).length] !== e.token || !valid(e.token, read)) return failReadback(t, e, read.at);
   const answers = { ...prior, [e.token]: read };

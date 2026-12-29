@@ -17,8 +17,6 @@ import { ALLOWED, LETTER, TOOL_CHANGE_ZERO } from './limits.ts';
 import { activeSystem, deny, machineZ, precondition, validAxisList } from './model.ts';
 
 export function onGoToZero(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'goToZero' }>, s: SessionState): Decision {
-  const pre = precondition(s);
-  if (pre !== undefined) return pre;
   const { axes, safeZ } = request;
   if (!validAxisList(axes)) return deny('Go to zero names one or more of X, Y, Z and A.', 'Choose an axis.');
   const letters = axes.map((a) => LETTER[a]);
