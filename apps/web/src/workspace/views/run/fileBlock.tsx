@@ -101,15 +101,15 @@ async function unloadCheck(model: WorkspaceModel | null): Promise<string | null>
 
 function closeButton({ actions, locked, setNote, model }: { readonly model: WorkspaceModel | null; readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }, preview: PreviewResult | null): ComponentChild {
   return h('button', {
-    type: 'button', class: 'small', 'data-action': 'job-close', disabled: locked || actions.onCancel === undefined, onClick: async () => {
+    type: 'button', class: 'small', 'data-action': 'job-close', disabled: locked || actions.onCancel === undefined, onClick: () => {
       if (preview && closingPreviews.has(preview)) return;
       if (preview) closingPreviews.add(preview);
       let closed = false;
       try {
-        const refusal = await unloadCheck(model);
-        if (refusal) return setNote(refusal);
         const result = closeJob();
         if (!result.ok) return setNote(result.reason);
+        // Close is local. A refused or unanswered worker unload must not trap the file.
+        void unloadCheck(model).catch(() => null);
         closed = true;
         actions.onCancel?.();
         setNote(null);
