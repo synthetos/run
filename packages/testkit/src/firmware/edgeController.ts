@@ -238,8 +238,7 @@ function stoppedSearch(board: EdgeState, now: number): boolean {
   // Simulate only the final 55 ms window seen at 22.206–22.261.
   if (board.hold === HOLD.DECEL_TO_ZERO) return (board.motion.decelerationRemaining(now) ?? Infinity) <= 55;
   if (board.hold === HOLD.HOLD) {
-    board.motion.flush(now);
-    board.motion.setPosition(board.gm.position);
+    board.motion.strandSearch();
     board.homed[2] = false;
     board.homingCycle = false;
     board.motionState = 'stop';

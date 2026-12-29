@@ -419,6 +419,7 @@ it('450.07 unwired Z: feedhold emits the late 240 before stat and strands the se
   expect(replies(lines)[1]?.r).toEqual({ stat: 5 });
   expect(get(sim, 'vel')).toBe(0);
   expect(get(sim, 'mpoz')).toBe(80);
+  expect(get(sim, 'qr')).toBe(31);
   expect(sim.device.snapshot().motors[2]).toBeLessThan(20);
   sim.host.send('!');
   sim.clock.advance(500);
