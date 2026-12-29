@@ -26,6 +26,7 @@ export function currentBlock(model: WorkspaceModel | null | undefined): ControlB
  * the machines list, or disconnects.
  */
 export function blockAction(id: BlockActionId, model: WorkspaceModel | null): void {
+  const actions = model?.actions.value;
   switch (id) {
     case 'trust':
       openFirmwareUpdate();
@@ -42,11 +43,14 @@ export function blockAction(id: BlockActionId, model: WorkspaceModel | null): vo
     case 'machines':
       viewRequest.value = 'machines';
       return;
+    case 'ack-fault':
+      void actions?.ackFault?.();
+      return;
     case 'clear-alarm':
-      void model?.actions.value?.motion?.({ op: 'clearAlarm' });
+      void actions?.motion?.({ op: 'clearAlarm' });
       return;
     default:
-      model?.actions.value?.disconnect();
+      actions?.disconnect();
       return;
   }
 }
@@ -56,7 +60,7 @@ export function ControlBlockCard({ block, model }: { readonly block: ControlBloc
   const detail = block.detail ?? null;
   usePublishNotes('control-block', detail === null ? [] : [{ id: `block-${block.kind}`, topic: 'Connection', title: 'What the board said.', body: 'Run’s own words about this board, for help.', detail, link: { kind: 'board', tab: 'overview', label: 'Board' }, tone: 'info' }]);
   // A button that needs the LIVE actions (Clear alarm, Disconnect) is left out without them, never shown dead.
-  const usable = block.actions.filter((a) => (a.id === 'clear-alarm' ? actions?.motion !== undefined : a.id === 'disconnect' ? actions !== null : true));
+  const usable = block.actions.filter((a) => (a.id === 'ack-fault' ? actions?.ackFault !== undefined : a.id === 'clear-alarm' ? actions?.motion !== undefined : a.id === 'disconnect' ? actions !== null : true));
   return h(
     'div',
     { class: 'control-block', 'data-region': 'control-block', 'data-block': block.kind, ...(block.reason === undefined ? {} : { 'data-reason': block.reason }), role: 'status' },

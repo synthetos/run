@@ -89,6 +89,27 @@ test('a normal board: no card, one plain status line, and the X, Y and Z actions
   expect(Math.abs((perAxis?.x ?? 0) + (perAxis?.width ?? 0) - ((all?.x ?? 0) + (all?.width ?? 0))), JSON.stringify({ perAxis, all })).toBeLessThan(1);
 });
 
+test('limit hit: verify the fault, check the machine and clear without reconnecting', async ({ page }) => {
+  const worker = await connect(page);
+  await worker.evaluate(() => {
+    const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { devices: { injectLimitSwitch(input: number): void }[] } };
+    scope.__RUN_FAKE_SERIAL__.devices.at(-1)!.injectLimitSwitch(2);
+  });
+  const reason = 'X max limit hit (input 2).';
+  await expect(page.locator('[data-block="fault"]')).toContainText(reason);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Acknowledge fault' }).click();
+  await expect(page.locator('[data-region="unknown-exits"]')).toContainText(reason);
+  await expect.soft(page.locator('[data-region="unknown-exits"]')).not.toContainText('The last session ended');
+  await page.locator('[data-action="unknown-verify"]').click();
+  await expect(page.locator('[data-block="alarm"]')).toContainText(reason);
+  const alarm = page.getByRole('alertdialog');
+  await expect(alarm).toContainText(reason);
+  const clear = alarm.getByRole('button', { name: 'Clear alarm' });
+  await expect(clear).toHaveAttribute('data-machine-control', 'clear-alarm');
+  await clear.click();
+  await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+});
+
 test('Later leaves Home and Set machine zero reachable, and 450.07 confirms hand placement without global home', async ({ page }) => {
   const worker = await connect(page, { unknown: true, board: { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 } } });
   await page.locator('[data-action="unknown-later"]').click();

@@ -24,6 +24,7 @@ export function workerRead(worker: WorkerLike | null): Read {
 }
 
 type Command =
+  | { readonly kind: 'intent'; readonly intent: 'ackFault' }
   | { readonly kind: 'motion'; readonly command: MotionCommand }
   | { readonly kind: 'job'; readonly command: JobCommand }
   | { readonly kind: 'flash'; readonly command: FlashCommand };

@@ -100,3 +100,9 @@ export interface ProbeProgress {
   readonly normalized: boolean;
   readonly normalizing: boolean;
 }
+
+export interface FaultNotices {
+  /** Why the last `ackFault` did not complete (it stays latched). */
+  readonly ackFaultRefused?: string;
+  readonly limitHit?: string;
+}

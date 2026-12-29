@@ -8,7 +8,7 @@ import { type ApprovedBuilds } from '@synthetos/protocol';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TIMINGS, HEARTBEAT_INTERVAL_MS, HEARTBEAT_S, RUN_SR_FIELDS, checkWrite, droView, phase1WriteVerdict, reportSteps, snapshotOf, srListLine, srListMatches, type SessionEffect, type SessionIntent } from '../src/index.ts';
-import { Driver, EN_ANSWERS, TG_ANSWERS } from './sessionDriver.ts';
+import { Driver, EN_ANSWERS, EN_READY_BANNER, TG_ANSWERS } from './sessionDriver.ts';
 
 const EN_APPROVED: ApprovedBuilds = {
   environment: 'staging',
@@ -331,6 +331,50 @@ describe('the write gate: report configuration lines (H64)', () => {
   });
 });
 
+it('keeps the limit cause through verification and machine check until explicit Clear', () => {
+  const d = idle();
+  d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit [$clear to reset] - input 2"}}');
+  d.line('{"sr":{"stat":2}}');
+  expect(d.state.fault?.detail).toBe('X max limit hit (input 2).');
+  expect(req(d, {intent:'ackFault'}).allowed).toBe(true);
+  d.answer(BASE);
+  d.fire('verify');
+  d.answer({ ...BASE, stat: num('stat',2), sr: BASE.sr!.replace('"stat":1','"stat":2') });
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(req(d, {intent: 'home', axes: ['x']}).allowed).toBe(false);
+  expect(req(d, {intent:'positionVerify'}).allowed).toBe(true);
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.notices.limitHit).toBe('X max limit hit (input 2).');
+  expect(req(d, {intent:'clearAlarm'}).allowed).toBe(true);
+});
+
+it.each([true, false])('retires the limit when verification finds a resting board (banner %s)', banner => {
+  const d = idle();
+  d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit [$clear to reset] - input 2"}}');
+  expect(d.state.notices.limitHit).toBeDefined();
+  if (banner) {
+    d.line(EN_READY_BANNER);
+    expect(d.state.notices.limitHit).toBeUndefined();
+  }
+  expect(req(d, { intent: 'ackFault' }).allowed).toBe(true);
+  d.answer(BASE);
+  d.fire('verify');
+  d.answer(BASE);
+  expect(d.state.notices.limitHit).toBeUndefined();
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(true);
+  d.line('{"sr":{"stat":2}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.notices.limitHit).toBeUndefined();
+});
+
+it('does not acknowledge over the closing lines of a stop', () => {
+  const d = idle();
+  d.line(EN_READY_BANNER);
+  expect(req(d, { intent: 'stopJob' }).allowed).toBe(true);
+  expect(d.state.motion).not.toBeNull();
+  expect(req(d, { intent: 'ackFault' }).allowed).toBe(false);
+});
+
 function interruptedSearch(): Driver {
   const d = idle();
   req(d, { intent: 'home', axes: ['x'] });
@@ -460,6 +504,14 @@ it('does not certify an initially running spindle from a filtered zero', () => {
   d.at++;
   d.line(zeroPush);
   expect(d.state.live.outputsOff).toBe(true);
+});
+
+it('offers reset instead of an unavailable Clear after an interrupted search in alarm', () => {
+  const d = interruptedSearch();
+  d.line('{"sr":{"stat":2}}');
+  expect(req(d, { intent: 'home', axes: ['x'] })).toMatchObject({
+    allowed: false, remedy: 'Reset or power-cycle the controller, then reload this page and connect again.',
+  });
 });
 
 it.each([0, 1])('recovers interrupted X by hand only with homx %i regardless of global home 0', x => {

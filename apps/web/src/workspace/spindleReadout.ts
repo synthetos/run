@@ -155,13 +155,16 @@ const JOB_ACTIVE = new Set(['running', 'draining', 'ending', 'pausing', 'paused'
 function jobReadout(view: LiveView, boardLine: number | null): Readout {
   if (view.message?.snapshot.overlays.includes('LOST')) return { label: 'Job', value: 'Connection lost', title: 'Connection lost' };
   const job = view.message?.snapshot.job ?? null;
-  if (job === null || !JOB_ACTIVE.has(job.phase)) {
-    // Moves this page did not send (another program): the board's own line count, said as such.
-    const moving = view.message?.snapshot.live.machineClass === 'running';
-    if (moving && boardLine !== null) return { label: 'Job', value: `board line ${num(boardLine)}`, title: 'The board is running moves this page did not send; this is its own line count, not a file line.' };
-    return { label: 'Job', value: 'No job running', title: 'No job is running.' };
-  }
+  if (job?.phase === 'failed' && job.message) return { label: 'Job', value: job.message, title: job.message };
+  if (job === null || !JOB_ACTIVE.has(job.phase)) return outsideJob(view, boardLine);
   if (job.phase === 'toolChange' && job.toolChange) return { label: 'Job', value: `Tool change at line ${job.toolChange.line}`, title: 'Tool change' };
   const at = job.executing;
   return at === null ? { label: 'Job', value: job.acked > 0 ? 'Waiting for the board’s report' : 'Starting', title: 'The board has not reported a job line yet.' } : { label: 'Job', value: `file line ${num(at.line)}`, title: 'The file line the board reports executing.' };
+}
+
+function outsideJob(view: LiveView, boardLine: number | null): Readout {
+  // Moves this page did not send (another program): the board's own line count, said as such.
+  const moving = view.message?.snapshot.live.machineClass === 'running';
+  if (moving && boardLine !== null) return { label: 'Job', value: `board line ${num(boardLine)}`, title: 'The board is running moves this page did not send; this is its own line count, not a file line.' };
+  return { label: 'Job', value: 'No job running', title: 'No job is running.' };
 }

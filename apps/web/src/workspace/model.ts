@@ -146,6 +146,7 @@ export interface LiveActions {
   readonly connect: () => void;
   readonly confirm: (ticked: readonly boolean[]) => void;
   readonly cancel: () => void;
+  readonly ackFault?: () => Promise<string | null>;
   readonly disconnect: () => void;
   readonly saveTranscript: () => void;
   readonly keepBoardSettings: () => void;

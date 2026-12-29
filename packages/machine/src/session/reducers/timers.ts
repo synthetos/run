@@ -108,6 +108,7 @@ function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: 
   const pendingReading = t.s.queue.some((q) => q.purpose === 'reading') || missed.purpose === 'reading';
   t.set({ queue: [] });
   if (missed.purpose === 'verify' || t.s.ackVerify !== null) {
+    t.emit({ kind: 'log', text: `no answer to the ${missed.token} read` });
     t.set({ ackVerify: null, notices: { ...t.s.notices, ackFaultRefused: `no answer to the ${missed.token} read` } });
   }
   if (t.s.base === 'READING' && pendingReading) finishReading(t);

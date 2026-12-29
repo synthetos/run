@@ -9,7 +9,8 @@
  * a block, and its controls stay in place, disabled, with the reason in their titles.
  */
 import type { LiveView } from './model.ts';
-import { unconfirmedMotion } from '../report/notice.ts';
+import { BOARD_NOT_STOPPED } from '@synthetos/safety';
+import { type EventNotice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
 import { buildText, readOnlyWhy } from './readOnlyWhy.ts';
@@ -34,7 +35,7 @@ export type BlockKind =
   | 'alarm';
 
 /** What a block's button does. The card wires each to an existing flow; none is new machine logic. */
-export type BlockActionId = 'trust' | 'update' | 'review' | 'machines' | 'clear-alarm' | 'disconnect';
+export type BlockActionId = 'trust' | 'update' | 'review' | 'machines' | 'ack-fault' | 'clear-alarm' | 'disconnect';
 
 export interface BlockAction {
   readonly id: BlockActionId;
@@ -124,10 +125,30 @@ function observingBoard(view: LiveView | null, ctx: BlockContext): boolean {
   return message?.observer === true || (ctx.observing && (!message || message.snapshot.base === 'NOT_CONNECTED'));
 }
 
+/** The notice selects the action. The live block must still permit it. */
+export function noticeAction(kind: EventNotice['kind'], block: ControlBlock | null): BlockAction | undefined {
+  if (kind === 'alarm') return block?.actions.find(a => a.id === 'clear-alarm');
+  if (kind === 'fault' || kind === 'unexpected-response') return block?.actions.find(a => a.id === 'ack-fault');
+  return undefined;
+}
+
+function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
+  const lines = s.fault ? [s.fault.detail] : [];
+  const refusal = s.notices.ackFaultRefused;
+  if (refusal) {
+    lines.push(refusal.startsWith('no answer') || refusal.endsWith('no value') ? 'No answer from the board.' : BOARD_NOT_STOPPED);
+    lines.push('Use Stop job at the top first.');
+  }
+  const busy = s.ackVerifying || s.motion != null || s.job?.stopping;
+  return { kind: 'fault', title: 'Run stopped on a fault.', lines,
+    actions: busy || !s.classification ? [disconnect] : [{ id: 'ack-fault', label: 'Acknowledge fault', primary: true }, disconnect] };
+}
+
 function connectionBlock(s: Snapshot): ControlBlock | null {
+  const disconnect: BlockAction = { id: 'disconnect', label: 'Disconnect' };
   const o = s.overlays;
   if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
-  if (o.includes('FAULT')) return { kind: 'fault', title: 'Run stopped on a fault.', lines: ['Check the machine, then disconnect and connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
+  if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { kind: 'orphaned', title: reason, lines: ['Look at the machine: if it moves, use your E-stop.'], actions: [] };
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };
@@ -143,7 +164,7 @@ function boardBlock(s: Snapshot, view: LiveView | null, ctx: BlockContext): Cont
   if (o.includes('UNKNOWN')) return { kind: 'unknown', title: 'Position not verified.', lines: [], actions: [] };
   if (o.includes('NEEDS_REVIEW')) return { kind: 'needs-review', title: 'The board’s settings differ from this machine’s.', lines: ['Keep the board’s settings or review them before moving.'], actions: [{ id: 'review', label: 'Review settings', primary: true }] };
   if (s.base === 'BLOCKED') return { kind: 'wrong-board', title: 'This isn’t the board saved for this machine.', lines: ['Choose the machine that uses this board, or connect the right board.'], actions: [{ id: 'machines', label: 'Choose the machine', primary: true }] };
-  if (s.base === 'ALARM') return { kind: 'alarm', title: 'The controller is in alarm, so it stopped.', lines: ['Clear the alarm before moving.'], actions: [{ id: 'clear-alarm', label: 'Clear alarm', primary: true }] };
+  if (s.base === 'ALARM') return { kind: 'alarm', title: 'The controller is in alarm, so it stopped.', lines: [s.notices.limitHit ?? 'Clear the alarm before moving.'], actions: [{ id: 'clear-alarm', label: 'Clear alarm', primary: true }] };
   return null;
 }
 

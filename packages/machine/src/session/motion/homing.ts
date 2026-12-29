@@ -1,3 +1,4 @@
+import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
@@ -10,7 +11,7 @@ import { sessionSettings } from '../settingWrite.ts';
 import type { FollowUp, JogAxis, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx, type PollContext } from './contract.ts';
 import { changeNotice, clearMotionNotice, newCtx, queueLine, readBack, requestPoll, setMotion, startChange } from './effects.ts';
-import { ALLOWED, LETTER, MOTION_LIMITS, SETTLE_BASES } from './limits.ts';
+import { ALARMED, ALLOWED, LETTER, MOTION_LIMITS, SETTLE_BASES } from './limits.ts';
 import { atRestPolled, axisNames, deny, dialect, idleBase, machineClass, motionCapable, motionLinesSettled, precondition, validAxisList } from './model.ts';
 
 export function onHome(t: MotionTx, request: Extract<SessionIntent, { readonly intent: 'home' }>, s: SessionState): Decision {
@@ -63,7 +64,10 @@ export function onPositionVerify(t: MotionTx, s: SessionState): Decision {
   // positionVerify (the reducer passes nothing else here). The user has checked the machine: UNKNOWN clears.
   // Without motion (a read-only release or board) the base stays CONNECTED_UNKNOWN; nothing moves either way.
   const overlays = s.overlays.filter((o) => o !== 'UNKNOWN');
-  t.set({ overlays, base: motionCapable(s, t.config) && overlays.length === 0 ? idleBase(s) : s.base });
+  const cls = machineClass(s);
+  const checked = cls !== undefined && ALARMED.has(cls) ? 'ALARM' : idleBase(s);
+  if (checked !== 'ALARM') retireLimit(t);
+  t.set({ overlays, base: motionCapable(s, t.config) && overlays.length === 0 ? checked : s.base });
   return ALLOWED;
 }
 

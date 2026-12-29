@@ -17,6 +17,10 @@ import type { Tx } from './transaction.ts';
 export function onAckFault(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const { dialectOf, deny, VERIFY_TOKENS } = deps;
   const dialect = dialectOf(t.s);
+  if (t.s.motion !== null || t.s.job?.stopping) {
+    t.decide('ackFault', deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.', 'SAFETY §3 FAULT exits'));
+    return;
+  }
   if (t.s.ackVerify !== null) {
     t.decide('ackFault', deny('The fault is already being verified.', 'Wait for the verification to finish.', 'SAFETY §3 FAULT exits'));
     return;
@@ -59,6 +63,11 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
     t.arm('verify', t.config.timings.verifyIntervalMs);
     return;
   }
+  // A Stop can start between the two polls. Never discard its closing lines.
+  if (t.s.motion !== null || t.s.job?.stopping) {
+    refuseAck(t, 'Another move is still running.');
+    return;
+  }
   // Verified twice: the fault is acknowledged. Identify the board again from `{sr:null}`; the position is not trusted.
   t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING', queue: [] });
   t.removeOverlay('FAULT');
@@ -69,6 +78,7 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
 }
 
 export function refuseAck(t: Tx, why: string, _deps: ReducerDeps): void {
+  t.emit({ kind: 'log', text: why });
   t.cancel('verify');
   t.set({ ackVerify: null, queue: t.s.queue.filter((q) => q.purpose !== 'verify'), notices: { ...t.s.notices, ackFaultRefused: why } });
 }
@@ -89,7 +99,7 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   const jobStopUsable = faultStopUsable(t, cause);
   if (t.s.rxm.step !== null) t.set({ rxm: { ...t.s.rxm, step: null, footerExpect: null, detail: 'a fault latched' } });
   const wasMoving = (t.s.motion !== null && t.s.motion.phase !== 'held') || t.s.base === 'RUNNING';
-  features.abandonMotion?.(t);
+  abandonFaultedMotion(t, cause, deps);
   features.abandonProbe?.(t, 'fault', at);
   t.addOverlay('FAULT');
   t.cancel('verify');
@@ -127,4 +137,12 @@ function faultMotion(t: Tx, wasMoving: boolean, deps: ReducerDeps): boolean {
   const { MOTION_CLASSES } = deps;
   const live = t.s.live;
   return wasMoving || (live.vel !== undefined && live.vel !== 0) || (live.machineClass !== undefined && MOTION_CLASSES.has(live.machineClass));
+}
+
+function abandonFaultedMotion(t: Tx, cause: FaultCause, deps: ReducerDeps): void {
+  // The timeout already discarded its motion context. Other faults abandon
+  // it here. Never release the gate for a new stop started by onJobFault.
+  const abandonedStop = t.s.motion?.reason === 'stopJob' || cause === 'stopNotConfirmed';
+  deps.features.abandonMotion?.(t);
+  if (abandonedStop && t.s.job?.stopping) t.set({ job: { ...t.s.job, stopping: false } });
 }

@@ -67,7 +67,7 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     return {
       kind: 'alarm',
       title: 'The controller reports an alarm.',
-      detail: `Machine state: ${cls}.`,
+      detail: s.notices?.limitHit ?? `Machine state: ${cls}.`,
       event: { code: `ALARM ${cls}`, message: `The controller reported machine state ${cls}.`, ...context },
     };
   }
