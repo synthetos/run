@@ -89,6 +89,32 @@ async function idle(worker: Worker): Promise<void> {
   await expect.poll(async () => (await status(worker)).base, { timeout: 15_000 }).toMatch(/^IDLE_/);
 }
 
+test('typed jog feed is preserved, invalid drafts cannot jog', async ({ page }) => {
+  const worker = await connected(page);
+  await tab(page, 'jog');
+  const speed = page.getByLabel('Jog speed, mm per minute');
+  const plus = page.getByRole('button', { name: 'X+', exact: true });
+  for (const value of ['25', '100', '50']) {
+    await speed.selectText();
+    await speed.pressSequentially(value);
+    await expect(speed).toHaveValue(value);
+  }
+  const from = (await writes(worker)).length;
+  await plus.click();
+  await expect.poll(() => motionWrites(worker, from)).toContain('G21 G91 G1 X1 F50\n');
+  await idle(worker);
+  const end = (await writes(worker)).length;
+  for (const value of ['0', '', '9', '5001']) {
+    await speed.fill(value);
+    await speed.blur();
+    await expect(page.locator('.sec-jog .field-error')).toBeVisible();
+    await expect(plus).toBeDisabled();
+    await page.locator('[data-jog=panel]').focus();
+    await page.keyboard.press('ArrowRight');
+  }
+  expect(await motionWrites(worker, end)).toEqual([]);
+});
+
 test('a jog step from the panel, with the unhomed warning; a hold jog stops on release with ! then %', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
