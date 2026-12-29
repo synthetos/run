@@ -15,7 +15,7 @@ import { installedKey, memoryRepository, NOT_MILLIMETRES, openRepository, parseB
 import { approvalEnvironment } from '../machine-worker/approval.ts';
 import type { FlashBackupsPost, FlashCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { FirmwareActions, FirmwareDownload, FirmwareHubView } from '../workspace/model.ts';
-import { setDraft } from '../workspace/boardFacts.ts';
+import { draftStore } from '../workspace/boardFacts.ts';
 import { editBlockedFor } from '../workspace/settings/editGate.ts';
 import type { BackupFile } from './backup.ts';
 import type { DeviceSafetyStore } from './deviceSafety.ts';
@@ -226,8 +226,9 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       const refused = editBlockedFor(message, deps.boardSettings(), dialect) ?? restoreRefusal(r, dialect);
       if (refused !== null || r === undefined || dialect === null) return refused;
       const result = restoreChanges(dialect, r.file.tokens, deps.boardSettings(), message?.snapshot.identity?.fb);
-      for (const c of result.changes) setDraft(c.key, c.value);
-      say('ok', `${result.changes.length} settings are now pending changes. Review and apply them from the bar at the bottom.`);
+      // Replace the entire plan atomically. The pending bar owns the live count.
+      const plan = Object.fromEntries(result.changes.map(({ key, value }) => [key, value]));
+      draftStore.set(plan);
       return null;
     },
     downloadFirmware: async (id) => {
