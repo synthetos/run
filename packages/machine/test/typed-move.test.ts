@@ -410,6 +410,25 @@ describe('H91 on the reducer', () => {
   });
 });
 
+describe('H91 on the reducer: soft limits', () => {
+  it('keeps a soft limit during the check generic when no piece has been sent', () => {
+    const d = driver();
+    d.intent({ intent: 'typedMove', line: 'G1 X1 F600' });
+    d.line('{"er":{"st":220,"msg":"Soft limit"}}');
+    expect(d.state.notices.limitHit).toBe('The board reported a soft limit.');
+    expect(d.state.notices.typed).toBeUndefined();
+  });
+
+  it('a 220 answer without an exception does not attribute a generated line to the member', () => {
+    const d = driver();
+    d.intent({ intent: 'typedMove', line: 'G1 X1 F600' });
+    d.answer(BASE, token => token === 'gc');
+    d.written();
+    d.line('{"r":{},"f":[3,220,10]}');
+    expect(d.state.motion?.refusal).toBe('The board reported a soft limit.');
+  });
+});
+
 describe('OD-31 on the reducer: Raise Z first', () => {
   const HOMED: Record<string, string> = { ...BASE, hom: group('hom', { x: 1, y: 1, z: 1, a: 0 }), home: num('home', 1) };
 

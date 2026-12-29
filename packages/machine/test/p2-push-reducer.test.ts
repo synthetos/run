@@ -331,6 +331,16 @@ describe('the write gate: report configuration lines (H64)', () => {
   });
 });
 
+it('reports an unattributed soft limit without claiming a typed move or a switch hit', () => {
+  const d = idle();
+  d.line('{"er":{"fb":450.01,"st":220,"msg":"Soft limit - G0 X150.7692"}}');
+  expect(d.state.fault?.detail).toBe('The board reported a soft limit.');
+  expect(d.state.notices.limitHit).toBe(d.state.fault?.detail);
+  expect(d.state.notices.typed).toBeUndefined();
+  d.line(EN_READY_BANNER);
+  expect(d.state.notices.limitHit).toBeUndefined();
+});
+
 it('keeps the limit cause through verification and machine check until explicit Clear', () => {
   const d = idle();
   d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit [$clear to reset] - input 2"}}');

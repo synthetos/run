@@ -1,4 +1,5 @@
 import { onClearAnswered } from '../alarmRestore.ts';
+import { motionRefusal } from '../limitHit.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, setMotion } from './effects.ts';
@@ -18,8 +19,7 @@ export function onMotionAnswer(t: MotionTx, line: string | undefined, status: nu
     return retryOffset(t, ctx, line, at);
   }
   if (status !== 0) {
-    const meaning = t.s.dialect?.status.get(status)?.meaning;
-    const text = `The controller refused ${String(line)}${meaning === undefined ? '' : `: ${meaning}`} (status ${status}).`;
+    const text = motionRefusal(t.s, line, status);
     if (ctx !== null && (ctx.op === 'change' || (ctx.op === 'home' && ctx.phase === 'homing'))) {
       // Nothing was started: end without a hold, and say why.
       t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
