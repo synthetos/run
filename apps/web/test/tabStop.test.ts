@@ -33,7 +33,7 @@ const allowed = { allowed: true } as unknown as Decision;
 
 function fakeSession(id: string | undefined): StopSession & { calls: string[]; open(): void; close(): void; setId(id: string): void } {
   const listeners: (() => void)[] = [];
-  let snapshot = { port: null, identity: null, live: { pos: {}, mpo: {} } } as unknown as SessionSnapshot;
+  let snapshot = { overlays: [], port: null, identity: null, live: { pos: {}, mpo: {} } } as unknown as SessionSnapshot;
   const set = (patch: Partial<Record<string, unknown>>): void => {
     snapshot = { ...snapshot, ...patch } as SessionSnapshot;
     for (const l of listeners) l();
@@ -46,7 +46,7 @@ function fakeSession(id: string | undefined): StopSession & { calls: string[]; o
     },
     subscribe: (l: () => void) => listeners.push(l),
     feedhold: () => (calls.push('feedhold'), allowed),
-    stopJob: () => (calls.push('stopJob'), allowed),
+    stopJobWritten: async () => (calls.push('stopJob'), true),
     spindleOffNow: () => (calls.push('spindleOffNow'), allowed),
     open: () => set({ port: { kind: 'sim', usbVendorId: 1, usbProductId: 2 }, identity: id === undefined ? null : { id } }),
     close: () => set({ port: null, identity: null }),
@@ -141,6 +141,15 @@ describe('MachineStopService (machine.worker)', () => {
     expect(channel.posted).toHaveLength(1);
   });
 
+  it('does not claim Stop delivery when the transport fails', async () => {
+    const { session, channel, bus } = setup();
+    session.open();
+    Object.assign(session, { stopJobWritten: async () => false });
+    bus.channel().postMessage({ v: 1, kind: 'stop-request', id: 'r', action: 'stopJob' });
+    await flush();
+    expect(channel.posted).toMatchObject([{ accepted: false }]);
+  });
+
   it('acts on each stop-class request and acknowledges it at once (T-S29: no window thread involved)', async () => {
     const { session, channel, bus } = setup();
     session.open();
@@ -152,7 +161,7 @@ describe('MachineStopService (machine.worker)', () => {
     await flush();
     expect(session.calls).toEqual(['feedhold', 'stopJob', 'spindleOffNow']);
     expect(channel.posted).toEqual(
-      ['r1', 'r2', 'r3'].map((id) => ({ v: 1, kind: 'stop-ack', id, machine: 'synthetos-machine:SIM-EN-0001', accepted: true })),
+      ['r1', 'r3', 'r2'].map((id) => ({ v: 1, kind: 'stop-ack', id, machine: 'synthetos-machine:SIM-EN-0001', accepted: true })),
     );
   });
 

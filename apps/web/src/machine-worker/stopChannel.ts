@@ -50,7 +50,7 @@ export interface StopAck {
   readonly id: string;
   /** The machine lock name of the answering worker. */
   readonly machine: string;
-  /** Whether the session accepted the intent (the allow-matrix always allows stop-class intents while connected). */
+  /** For Stop job, the immediate stop byte was written on this connection. Otherwise the session accepted the intent. */
   readonly accepted: boolean;
 }
 

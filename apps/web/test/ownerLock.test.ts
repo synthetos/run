@@ -52,7 +52,7 @@ function session(id: string): StopSession & { open(): void; close(): void } {
     },
     subscribe: (l: () => void) => listeners.push(l),
     feedhold: () => allowed,
-    stopJob: () => allowed,
+    stopJobWritten: async () => true,
     spindleOffNow: () => allowed,
     open: () => set({ port: { kind: 'sim', usbVendorId: 1, usbProductId: 2 }, identity: { id } }),
     close: () => set({ port: null, identity: null }),

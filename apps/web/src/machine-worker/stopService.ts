@@ -9,7 +9,7 @@
  *   If another tab already holds the same board's lock, this worker holds
  *   none and says so in `lock` (`contended`); its stop path is unchanged.
  * - Every stop-class request on the channel is acted on at once (the
- *   session writes `!` in Phase 1) and acknowledged synchronously after
+ *   session writes `!` in Phase 1) and acknowledged after
  *   the session call, well inside the 250 ms the requester waits. The worker
  *   runs on its own thread, so a busy loop in its tab's window does not
  *   delay this (T-S29, HIL-1.7).
@@ -19,14 +19,14 @@
 import type { SessionSnapshot } from '@synthetos/machine';
 import type { Decision } from '@synthetos/safety';
 import { MachineLock, type LockState } from './machineLock.ts';
-import { parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, type StopAction } from './stopChannel.ts';
+import { parseStopRequest, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
 export interface StopSession {
   readonly snapshot: SessionSnapshot;
   subscribe(listener: () => void): unknown;
   feedhold(): Decision;
-  stopJob(): Decision;
+  stopJobWritten(): Promise<boolean>;
   spindleOffNow(): Decision;
 }
 
@@ -64,20 +64,23 @@ export class MachineStopService {
     if (request === null) return;
     const machine = this.machine;
     if (machine === null) return;
-    const decision = this.#act(request.action);
-    const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted: decision.allowed };
-    this.#channel?.postMessage(ack);
-  }
-
-  #act(action: StopAction): Decision {
-    switch (action) {
-      case 'pause':
-        return this.#session.feedhold();
-      case 'stopJob':
-        return this.#session.stopJob();
-      case 'spindleOff':
-        return this.#session.spindleOffNow();
+    const reply = (accepted: boolean) => {
+      const ack: StopAck = { v: STOP_PROTOCOL_VERSION, kind: 'stop-ack', id: request.id, machine, accepted };
+      this.#channel?.postMessage(ack);
+    };
+    if (request.action !== 'stopJob') {
+      reply((request.action === 'pause' ? this.#session.feedhold() : this.#session.spindleOffNow()).allowed);
+      return;
     }
+    const epoch = this.#session.snapshot.epoch;
+    const written = this.#session.stopJobWritten();
+    // Do not wait for physical standstill. A hung write must still answer within the acknowledgement window.
+    let answered = false;
+    const timer = setTimeout(() => { answered = true; reply(false); }, STOP_ACK_TIMEOUT_MS - 50);
+    void written.then(ok => {
+      clearTimeout(timer);
+      const s = this.#session.snapshot;
+      if (!answered) reply(ok && s.epoch === epoch && this.machine === machine && !s.overlays.includes('LOST'));
+    });
   }
-
 }

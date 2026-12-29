@@ -64,7 +64,7 @@ function worker(locks: LockManagerLike, owner: string): { open(): void } {
     },
     subscribe: (l: () => void) => listeners.push(l),
     feedhold: () => allowed,
-    stopJob: () => allowed,
+    stopJobWritten: async () => true,
     spindleOffNow: () => allowed,
   };
   new MachineStopService({ session, channel: null, locks, instance: 'w1', owner });
