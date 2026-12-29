@@ -42,11 +42,22 @@ export function frameVerdict(message: string | ArrayBuffer): FrameVerdict {
   return message.byteLength > MAX_FRAME_BYTES ? 'too-large' : 'relay';
 }
 
-export type NoticeKind = 'peer-joined' | 'peer-absent' | 'join-refused';
+export type NoticeKind = 'joined' | 'peer-joined' | 'peer-absent' | 'join-refused';
 
-export function notice(kind: NoticeKind): string {
-  return JSON.stringify({ relay: kind });
+/**
+ * A relay notice. `at` is the relay's clock (ms) when it was sent; the join notices add `peerSince`, when the peer's
+ * socket opened, so each side can show the link's age. Fresh data is the two ends' own check, over their sealed frames.
+ */
+export function notice(kind: NoticeKind, at: number, peerSince?: number): string {
+  return JSON.stringify(peerSince === undefined ? { relay: kind, at } : { relay: kind, at, peerSince });
 }
+
+/**
+ * The one text frame a client may send: the runtime answers `ping` with `pong` itself (Hibernation auto-response),
+ * so link timing costs no wake-up and never reaches the room. Any other client text ends the room.
+ */
+export const PING = 'ping';
+export const PONG = 'pong';
 
 /** Close codes the room sends. 1003 and 1009 are RFC 6455's; the 4000s are the relay's own. */
 export const CLOSE = {

@@ -25,8 +25,18 @@ export class FakeSocket implements RoomSocket {
     return structuredClone(this.#attachment);
   }
 
-  /** The relay's own notices (text frames) this socket received. */
+  /** The kinds of the relay's own notices (text frames) this socket received. */
   notices(): string[] {
-    return this.sent.filter((m): m is string => typeof m === 'string').map((m) => (JSON.parse(m) as { relay: string }).relay);
+    return this.noticeBodies().map((n) => n['relay'] as string);
+  }
+
+  /** The relay's notices, parsed. */
+  noticeBodies(): Record<string, unknown>[] {
+    return this.sent.filter((m): m is string => typeof m === 'string').map((m) => JSON.parse(m) as Record<string, unknown>);
+  }
+
+  /** The relayed (binary) frames this socket received. */
+  frames(): ArrayBuffer[] {
+    return this.sent.filter((m): m is ArrayBuffer => typeof m !== 'string');
   }
 }

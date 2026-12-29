@@ -3,10 +3,12 @@
  *
  * - The PC opens the room with the SHA-256 of the join value. Exactly one PC socket; the room then waits
  *   JOIN_WINDOW_MS (120 s) for its phone, an alarm ends it otherwise.
- * - One phone joins, once, by presenting the join value. A wrong value, a second phone or a late phone is refused
- *   and the PC is told (`join-refused`).
+ * - Phones join by presenting the join value, at most MAX_PHONE_JOINS times per room (one for now). A wrong value,
+ *   a phone over that count or a late phone is refused and the PC is told (`join-refused`).
  * - Binary frames of at most MAX_FRAME_BYTES pass between the two sides unread. A frame for an absent peer is
- *   dropped and its sender told (`peer-absent`): nothing is queued. A text frame or a larger frame ends the room.
+ *   dropped and its sender told (`peer-absent`): nothing is queued, so nothing old is ever delivered late. A text
+ *   frame or a larger frame ends the room. The runtime answers a client `ping` with `pong` without waking the room.
+ * - The join notices tell each side when its peer connected (`peerSince`, relay clock), for a link-age display.
  * - When either side leaves (close or error), the room closes the other side too. Nothing is reopened: a later
  *   phone finds no PC and is refused. Liveness beyond that is the two ends' business, over their sealed channel.
  *
@@ -17,8 +19,8 @@
  * A plain class with `constructor(state, env)`: the Worker build takes local modules only, so it cannot import
  * `DurableObject` from `cloudflare:workers` (tools/gates/src/build/worker.ts).
  */
-import { CLOSE, frameVerdict, joinMatches, notice, PENDANT_PROTOCOL, type NoticeKind } from './pendantProtocol.ts';
-import { JOIN_WINDOW_MS } from './pendantLimits.ts';
+import { CLOSE, frameVerdict, joinMatches, notice, PENDANT_PROTOCOL, PING, PONG, type NoticeKind } from './pendantProtocol.ts';
+import { JOIN_WINDOW_MS, MAX_PHONE_JOINS } from './pendantLimits.ts';
 
 /** The Hibernation API's server-side socket, as far as the room uses it. */
 export interface RoomSocket {
@@ -32,6 +34,7 @@ export interface RoomSocket {
 export interface RoomState {
   acceptWebSocket(ws: RoomSocket, tags: string[]): void;
   getWebSockets(tag?: string): RoomSocket[];
+  setWebSocketAutoResponse(pair: unknown): void;
   readonly storage: { setAlarm(scheduledTime: number): Promise<void>; deleteAlarm(): Promise<void> };
 }
 
@@ -44,13 +47,17 @@ export interface Upgrade {
 export interface RoomDeps {
   readonly now: () => number;
   readonly upgrade: () => Upgrade;
+  /** The runtime's `WebSocketRequestResponsePair(PING, PONG)`. */
+  readonly pingPair: () => unknown;
 }
 
 interface PcAttachment {
   readonly role: 'pc';
   readonly joinHash: string;
+  readonly openedAt: number;
   readonly expiresAt: number;
-  readonly joined: boolean;
+  /** Phones admitted so far, ever: the count MAX_PHONE_JOINS bounds. */
+  readonly joins: number;
 }
 
 /** The runtime's socket pair. `WebSocketPair` and the `webSocket` response field are Workers-only, so not typed here. */
@@ -61,7 +68,12 @@ function workerUpgrade(): Upgrade {
   return { server: pair[1], response: new Response(null, init as ResponseInit) };
 }
 
-const DEFAULT_DEPS: RoomDeps = { now: () => Date.now(), upgrade: workerUpgrade };
+function workerPingPair(): unknown {
+  const Pair = (globalThis as unknown as { WebSocketRequestResponsePair: new (request: string, response: string) => unknown }).WebSocketRequestResponsePair;
+  return new Pair(PING, PONG);
+}
+
+const DEFAULT_DEPS: RoomDeps = { now: () => Date.now(), upgrade: workerUpgrade, pingPair: workerPingPair };
 
 function refuse(status: number): Response {
   return new Response(null, { status });
@@ -69,8 +81,8 @@ function refuse(status: number): Response {
 
 function pcAttachment(ws: RoomSocket): PcAttachment | null {
   const value = ws.deserializeAttachment() as Partial<PcAttachment> | null;
-  if (value?.role !== 'pc' || typeof value.joinHash !== 'string' || typeof value.expiresAt !== 'number') return null;
-  return { role: 'pc', joinHash: value.joinHash, expiresAt: value.expiresAt, joined: value.joined === true };
+  if (value?.role !== 'pc' || typeof value.joinHash !== 'string' || typeof value.expiresAt !== 'number' || typeof value.openedAt !== 'number') return null;
+  return { role: 'pc', joinHash: value.joinHash, openedAt: value.openedAt, expiresAt: value.expiresAt, joins: typeof value.joins === 'number' ? value.joins : MAX_PHONE_JOINS };
 }
 
 /** Sends, and reports whether the socket took it (a closed or failed socket did not). */
@@ -104,6 +116,7 @@ export class PendantRoom {
   constructor(state: RoomState, _env: unknown, deps: RoomDeps = DEFAULT_DEPS) {
     this.#state = state;
     this.#deps = deps;
+    state.setWebSocketAutoResponse(deps.pingPair());
   }
 
   /** The route's internal upgrade request: `/pc` or `/phone`, with the side's token in `x-pendant-token`. */
@@ -121,10 +134,12 @@ export class PendantRoom {
     const verdict = frameVerdict(message);
     if (verdict === 'text') return this.#end(CLOSE.textFrame, 'text frame');
     if (verdict === 'too-large') return this.#end(CLOSE.tooLarge, 'frame too large');
+    // One peer per side while MAX_PHONE_JOINS is 1. More watchers need the PC's frames addressed to one phone.
     const peer = this.#state.getWebSockets(role === 'pc' ? 'phone' : 'pc')[0];
     if (peer === undefined || !trySend(peer, message)) this.#tell(ws, 'peer-absent');
   }
 
+  /** Either side leaving ends the room. With watchers, a phone leaving would end only its own link. */
   async webSocketClose(ws: RoomSocket, code: number, reason: string, _wasClean: boolean): Promise<void> {
     if (sendable(code)) tryClose(ws, code, reason);
     else tryClose(ws);
@@ -138,15 +153,16 @@ export class PendantRoom {
   /** The join deadline: an unjoined room ends; a joined room has nothing left to time. */
   async alarm(): Promise<void> {
     const pc = this.#pc();
-    if (pc !== null && !pc.attachment.joined) await this.#end(CLOSE.expired, 'not joined in time');
+    if (pc !== null && pc.attachment.joins === 0) await this.#end(CLOSE.expired, 'not joined in time');
   }
 
   async #openPc(joinHash: string): Promise<Response> {
     if (this.#state.getWebSockets('pc').length > 0) return refuse(409);
     const { server, response } = this.#deps.upgrade();
-    const expiresAt = this.#deps.now() + JOIN_WINDOW_MS;
+    const openedAt = this.#deps.now();
+    const expiresAt = openedAt + JOIN_WINDOW_MS;
     this.#state.acceptWebSocket(server, ['pc']);
-    server.serializeAttachment({ role: 'pc', joinHash, expiresAt, joined: false } satisfies PcAttachment);
+    server.serializeAttachment({ role: 'pc', joinHash, openedAt, expiresAt, joins: 0 } satisfies PcAttachment);
     await this.#state.storage.setAlarm(expiresAt);
     return response;
   }
@@ -155,15 +171,17 @@ export class PendantRoom {
     const pc = this.#pc();
     if (pc === null) return refuse(404);
     const { ws, attachment } = pc;
-    if (attachment.joined || this.#state.getWebSockets('phone').length > 0) return this.#refuseJoin(ws, 409);
-    if (this.#deps.now() >= attachment.expiresAt) return this.#refuseJoin(ws, 410);
+    if (attachment.joins >= MAX_PHONE_JOINS || this.#state.getWebSockets('phone').length >= MAX_PHONE_JOINS) return this.#refuseJoin(ws, 409);
+    const now = this.#deps.now();
+    if (now >= attachment.expiresAt) return this.#refuseJoin(ws, 410);
     if (!(await joinMatches(join, attachment.joinHash))) return this.#refuseJoin(ws, 403);
     const { server, response } = this.#deps.upgrade();
     this.#state.acceptWebSocket(server, ['phone']);
-    server.serializeAttachment({ role: 'phone' });
-    ws.serializeAttachment({ ...attachment, joined: true } satisfies PcAttachment);
+    server.serializeAttachment({ role: 'phone', openedAt: now });
+    ws.serializeAttachment({ ...attachment, joins: attachment.joins + 1 } satisfies PcAttachment);
     await this.#state.storage.deleteAlarm();
-    this.#tell(ws, 'peer-joined');
+    this.#tell(ws, 'peer-joined', now);
+    this.#tell(server, 'joined', attachment.openedAt);
     return response;
   }
 
@@ -183,8 +201,8 @@ export class PendantRoom {
     return this.#state.getWebSockets('phone').includes(ws) ? 'phone' : null;
   }
 
-  #tell(ws: RoomSocket, kind: NoticeKind): void {
-    trySend(ws, notice(kind));
+  #tell(ws: RoomSocket, kind: NoticeKind, peerSince?: number): void {
+    trySend(ws, notice(kind, this.#deps.now(), peerSince));
   }
 
   /** Ends the room: every other socket closed with `code`, the alarm cleared. */

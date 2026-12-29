@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameVerdict, joinMatches, notice, offeredToken, parsePendantPath, PENDANT_PROTOCOL } from '../src/pendantProtocol.ts';
+import { frameVerdict, joinMatches, notice, offeredToken, parsePendantPath, PENDANT_PROTOCOL, PING, PONG } from '../src/pendantProtocol.ts';
 import { MAX_FRAME_BYTES } from '../src/pendantLimits.ts';
 import { bytes, joinPair, ROOM } from './pendantHarness.ts';
 
@@ -60,9 +60,16 @@ describe('frames', () => {
   });
 
   it('notices are small JSON text frames, so a client can always tell them from relayed binary frames', () => {
-    expect(JSON.parse(notice('peer-absent'))).toEqual({ relay: 'peer-absent' });
-    expect(JSON.parse(notice('peer-joined'))).toEqual({ relay: 'peer-joined' });
-    expect(JSON.parse(notice('join-refused'))).toEqual({ relay: 'join-refused' });
+    // Every notice carries the relay's clock (`at`, ms); join notices also say when the peer connected.
+    expect(JSON.parse(notice('peer-absent', 1000))).toEqual({ relay: 'peer-absent', at: 1000 });
+    expect(JSON.parse(notice('join-refused', 1000))).toEqual({ relay: 'join-refused', at: 1000 });
+    expect(JSON.parse(notice('peer-joined', 2000, 2000))).toEqual({ relay: 'peer-joined', at: 2000, peerSince: 2000 });
+    expect(JSON.parse(notice('joined', 2000, 1000))).toEqual({ relay: 'joined', at: 2000, peerSince: 1000 });
+  });
+
+  it('a client may ping the relay for link timing without waking the room (Hibernation auto-response)', () => {
+    expect(PING).toBe('ping');
+    expect(PONG).toBe('pong');
   });
 });
 

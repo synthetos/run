@@ -3,7 +3,7 @@
  * tags, attachments and one alarm). Node has no WebSocketPair and cannot build a 101 response, so the room's upgrade
  * is replaced by `fakeUpgrade`.
  */
-import type { RoomSocket, RoomState, Upgrade } from '../src/pendantRoom.ts';
+import type { RoomDeps, RoomSocket, RoomState, Upgrade } from '../src/pendantRoom.ts';
 import { FakeSocket } from './pendantSocket.ts';
 
 export { FakeSocket };
@@ -11,6 +11,11 @@ export { FakeSocket };
 export class FakeState implements RoomState {
   readonly sockets: { ws: FakeSocket; tags: string[] }[] = [];
   alarm: number | null = null;
+  autoResponse: unknown = null;
+
+  setWebSocketAutoResponse(pair: unknown): void {
+    this.autoResponse = pair;
+  }
   readonly storage = {
     setAlarm: (at: number): Promise<void> => {
       this.alarm = at;
@@ -39,6 +44,13 @@ export class FakeState implements RoomState {
 /** The room's upgrade with a plain 200 marker response (node refuses status 101). */
 export function fakeUpgrade(): Upgrade {
   return { server: new FakeSocket(), response: new Response(null, { status: 200, headers: { 'x-fake-upgrade': '1', 'sec-websocket-protocol': 'run-pendant.v1' } }) };
+}
+
+/** Stands in for the runtime's `WebSocketRequestResponsePair('ping', 'pong')`. */
+export const FAKE_PING_PAIR = { request: 'ping', response: 'pong' };
+
+export function roomDeps(now: () => number): RoomDeps {
+  return { now, upgrade: fakeUpgrade, pingPair: () => FAKE_PING_PAIR };
 }
 
 export const ROOM = 'AAECAwQFBgcICQoLDA0ODw';
