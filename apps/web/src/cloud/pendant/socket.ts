@@ -1,3 +1,4 @@
+import { Outbox } from './budget.ts';
 import { Handshake } from './handshake.ts';
 import { credentials } from './keys.ts';
 import { type Message, ProtocolFault, type Side, type Watch } from './messages.ts';
@@ -44,6 +45,7 @@ class Link {
   #closed = false;
   #queue = Promise.resolve();
   #pending = 0;
+  readonly #outbox = new Outbox();
   #deadline = performance.now() + 120_000;
   #timeout: ReturnType<typeof setTimeout> | undefined;
   readonly #timer = setInterval(() => this.#tick(), TICK_MS);
@@ -70,6 +72,7 @@ class Link {
   #end(reason: Reason): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#outbox.clear();
     clearInterval(this.#timer);
     clearTimeout(this.#timeout);
     this.#handshake = undefined;
@@ -83,8 +86,8 @@ class Link {
     if (this.#side !== 'pc' || !this.#ready || !channel || this.#expired()) return false;
     const value = prepareWatch(message);
     if (!value) return false;
-    this.#enqueue(() => this.#send(channel, value));
-    return !this.#closed;
+    const schedule = () => this.#enqueue(() => this.#outbox.drain(item => this.#send(channel, item), schedule));
+    return this.#outbox.push(value, schedule) && !this.#closed;
   }
 
   #arm(duration: number): void {

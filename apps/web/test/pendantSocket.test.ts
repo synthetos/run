@@ -29,7 +29,8 @@ class Wire {
   send(bytes: Uint8Array<ArrayBuffer>) {
     this.sent.push(bytes);
     this.written.resolve();
-    this.peer?.onmessage({ data: bytes.slice().buffer });
+    const data = bytes.slice().buffer;
+    void Promise.resolve().then(() => this.peer?.onmessage({ data }));
   }
 
   close() {
@@ -60,6 +61,8 @@ async function endpoint(side: Side, seed = 1) {
   const ready = signal();
   const closed = signal();
   const received = signal();
+  const status = signal();
+  const burst = signal();
   const link = await connect(side, new Uint8Array(32).fill(seed), {
     state(state, reason?: string) {
       if (reason) reasons.push(reason);
@@ -69,12 +72,15 @@ async function endpoint(side: Side, seed = 1) {
     },
     watch(value) {
       messages.push(value);
+      if (messages.length === 8) burst.resolve();
+      if (value.kind === 'status') status.resolve();
       received.resolve();
     },
   });
   const wire = wires.at(-1);
   if (!wire) throw new Error();
-  return { link, wire, events, messages, reasons, ready: ready.promise, closed: closed.promise, received: received.promise };
+  return { link, wire, events, messages, reasons, ready: ready.promise, closed: closed.promise,
+    received: received.promise, status: status.promise, burst: burst.promise };
 }
 
 async function pair(seed = 1, phoneSeed = seed) {
@@ -198,6 +204,23 @@ describe('relay admission', () => {
 });
 
 describe('late events and backpressure', () => {
+  it('bounds log bursts, keeps their order and appends the latest status', async () => {
+    const { pc, phone } = await linked();
+    const state = { kind: 'status', state: 'idle', position: null, progress: null } as const;
+    const accepted: Watch[] = [];
+    for (let i = 0; i < 150; i++) {
+      const entry = { ...log, line: String(i) };
+      if (pc.link.send(entry)) accepted.push(entry);
+      expect(pc.link.send({ ...state, progress: i % 100 })).toBe(true);
+    }
+    expect(accepted).toHaveLength(12);
+    await phone.burst;
+    vi.advanceTimersByTime(300);
+    await phone.status;
+    expect(phone.messages).toEqual([...accepted, { ...state, progress: 49 }]);
+    expect(pc.reasons).toEqual([]);
+  });
+
   it('refuses invalid sends synchronously without consuming a counter or losing the link', async () => {
     const { pc, phone } = await linked();
     const invalid = { kind: 'status', state: 'idle', position: [NaN, 2, 3], progress: null } as const;
@@ -212,6 +235,9 @@ describe('late events and backpressure', () => {
     expect(pc.reasons).toEqual([]);
   });
 
+});
+
+describe('late transport events', () => {
   it('ignores late opens and notices in local development', async () => {
     vi.stubGlobal('location', { origin: 'http://localhost' });
     const { wire, link, events } = await endpoint('pc');
@@ -252,6 +278,7 @@ describe('late events and backpressure', () => {
     pc.wire.written = signal();
     pc.link.send(log);
     await pc.wire.written.promise;
+    await Promise.resolve();
     await Promise.resolve();
     phone.link.close();
     await linked(2);
