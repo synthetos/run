@@ -10,7 +10,7 @@ import { ConnectNotice } from '../../workspace/views/run/connect.tsx';
 import { CATALOGUE } from '../../workspace/machineDrawings.ts';
 import { connected, type WorkspaceModel } from '../../workspace/model.ts';
 import { boardLabel } from '../../workspace/status.ts';
-import type { MachineDraft } from '../machineDraft.ts';
+import { changeTemplate, type MachineDraft } from '../machineDraft.ts';
 
 export const MACHINE_TITLE = 'Your machine';
 export const MACHINE_LEAD = 'Tell Run what is on the bench, then connect once.';
@@ -38,7 +38,7 @@ export function liveBoardId(model: WorkspaceModel | null): string | null {
 }
 
 function numberField(label: string, key: 'width' | 'depth' | 'thickness', p: MachineProps): ComponentChild {
-  return h('label', { class: 'wizard-field wizard-num' }, h('span', null, label), h('span', { class: 'wizard-unit' }, h('input', { type: 'number', min: 1, step: 'any', value: p.draft[key], onInput: (e: Event) => p.onDraft({ ...p.draft, [key]: Number.parseFloat((e.currentTarget as HTMLInputElement).value) }) }), h('i', null, 'mm')));
+  return h('label', { class: 'wizard-field wizard-num' }, h('span', null, label), h('span', { class: 'wizard-unit' }, h('input', { type: 'number', min: 1, step: 'any', value: p.draft[key], onInput: (e: Event) => p.onDraft({ ...p.draft, edited: { ...p.draft.edited, [key]: true }, [key]: Number.parseFloat((e.currentTarget as HTMLInputElement).value) }) }), h('i', null, 'mm')));
 }
 
 export function Machine(p: MachineProps): ComponentChild {
@@ -46,7 +46,7 @@ export function Machine(p: MachineProps): ComponentChild {
   const on = view !== null && connected(view);
   const pickTemplate = (e: Event): void => {
     const t = CATALOGUE.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value);
-    if (t !== undefined) p.onDraft({ ...p.draft, templateId: t.id, width: t.travel.x, depth: t.travel.y });
+    if (t !== undefined) p.onDraft(changeTemplate(p.draft, t));
   };
   return h(
     'div',
