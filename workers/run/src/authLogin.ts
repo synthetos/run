@@ -17,7 +17,7 @@ import { preauthCookie, PREAUTH_SECONDS } from './authCookies.ts';
 import { pkceChallenge, randomToken, seal, sha256Hex } from './authCrypto.ts';
 import { authProblem } from './authPages.ts';
 import { AuthStore, LOGIN_LIMIT, LOGIN_WINDOW_SECONDS } from './authStore.ts';
-import { addressKey } from './rateAddress.ts';
+import { addressBuckets } from './rateAddress.ts';
 
 /** RUN_PLAN §3.3: a same-origin local path, lower-case letters, digits, `/`, `_` and `-` only, never `//` or `/\`. */
 const RETURN_PATH = /^\/(?![/\\])[a-z0-9/_-]*$/;
@@ -63,9 +63,11 @@ export async function login(request: Request, config: AuthConfig, now: number): 
   const store = new AuthStore(config.db);
   // Cloudflare always sets CF-Connecting-IP on a request from the internet. Without it (only a request that did
   // not come through Cloudflare's edge), every such request shares the one 'unknown' bucket: the limit then holds
-  // for all of them together, which fails closed (more refusals, never fewer). IPv6 counts per /64 (rateAddress.ts).
-  const bucket = `${await addressKey(config.rateKey, request.headers.get('cf-connecting-ip'))}:${Math.floor(now / LOGIN_WINDOW_SECONDS)}`;
-  if ((await store.countLogin(bucket, now, LOGIN_LIMIT)) > LOGIN_LIMIT) {
+  // for all of them together, which fails closed (more refusals, never fewer). IPv6 counts per /64 and, at four
+  // times the limit, per /48 (rateAddress.ts).
+  const slot = Math.floor(now / LOGIN_WINDOW_SECONDS);
+  const buckets = await addressBuckets(config.rateKey, request.headers.get('cf-connecting-ip'), LOGIN_LIMIT);
+  if (!(await store.countRate(buckets.map(({ key, limit }) => ({ bucket: `${key}:${slot}`, limit })), now))) {
     return authProblem(429, 'Too many sign-in attempts from here. Wait a few minutes and try again.', { 'retry-after': String(LOGIN_WINDOW_SECONDS) });
   }
   await store.prune(now);

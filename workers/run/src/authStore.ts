@@ -29,6 +29,12 @@ export const LOGIN_WINDOW_SECONDS = 600;
 /** At most this many expired rows are pruned per sign-in start (bounded work per request). */
 export const PRUNE_LIMIT = 100;
 
+/** One rate count: its bucket name (at most 96 characters) and its limit. */
+export interface RateCount {
+  readonly bucket: string;
+  readonly limit: number;
+}
+
 export interface PendingSignIn {
   readonly stateHash: string;
   readonly browserNonceHash: string;
@@ -55,13 +61,23 @@ export class AuthStore {
   }
 
   /**
-   * Counts one attempt for `bucket` (a keyed address hash and window) and returns the count so far. A bucket already
-   * at `limit` is only read: the attempt is refused (the result is over `limit`) and nothing is written, so traffic
-   * past a limit costs no writes. Concurrent attempts may overshoot by a few; the count is capped at 1000.
+   * Counts one attempt against every one of `buckets` (each a keyed hash and window, with its own limit) and says
+   * whether it is allowed. All are read first: when any is already at its limit the attempt is refused and nothing is
+   * written, so traffic past a limit costs no writes, not even to the other buckets. Otherwise each is counted, and
+   * the attempt is allowed when every new count is within its limit. Concurrent attempts may overshoot a count by a
+   * few; a count is capped at 1000.
    */
-  async countLogin(bucket: string, now: number, limit: number): Promise<number> {
-    const seen = await this.#db.prepare('SELECT count FROM login_rate WHERE bucket=?').bind(bucket).first<{ count: number }>();
-    if (seen !== null && seen.count >= limit) return seen.count + 1;
+  async countRate(buckets: readonly RateCount[], now: number): Promise<boolean> {
+    for (const { bucket, limit } of buckets) {
+      const seen = await this.#db.prepare('SELECT count FROM login_rate WHERE bucket=?').bind(bucket).first<{ count: number }>();
+      if (seen !== null && seen.count >= limit) return false;
+    }
+    let allowed = true;
+    for (const { bucket, limit } of buckets) allowed = (await this.#countOne(bucket, now)) <= limit && allowed;
+    return allowed;
+  }
+
+  async #countOne(bucket: string, now: number): Promise<number> {
     const row = await this.#db
       .prepare(
         `INSERT INTO login_rate(bucket,count,expires_at) VALUES(?,1,?)
