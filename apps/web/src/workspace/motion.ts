@@ -178,7 +178,7 @@ export function goToZeroPath(axes: readonly MotionAxis[], safeZ: number, current
 }
 
 function fmt(v: number): string {
-  return (Math.round(v * 1000) / 1000).toString();
+  return (Math.round(v * 10000) / 10000).toString();
 }
 
 // --- Jog controller ---------------------------------------------------------------

@@ -198,6 +198,27 @@ test('jog keys edit fields without sending motion or moving focus', async ({ pag
   expect((await board(worker)).position).toEqual(initial);
 });
 
+for (const panel of ['.sec-position', '.sec-zero']) {
+  test('shared clearance and fresh C25 for a changed move from ' + panel, async ({ page }) => {
+    const worker = await connected(page);
+    await tab(page, 'zero');
+    const safe = page.getByLabel('Safe Z height in machine coordinates, mm');
+    const go = page.locator(panel).getByRole('button', { name: 'Go to X zero', exact: true });
+    for (const height of [5, 7]) {
+      await safe.fill(String(height));
+      const from = (await writes(worker)).length;
+      await go.click();
+      await expect(page.locator('[data-safety=C25]')).toContainText('Z up to machine ' + height + ' mm');
+      expect(await motionWrites(worker, from)).toEqual([]);
+      await page.locator('[data-action=motion-confirm]').click();
+      await expect.poll(() => motionWrites(worker, from)).toEqual(['G90 G21\n', 'G53 G0 Z' + height + '\n', 'G90 G0 X0\n', 'G90\n']);
+      await idle(worker);
+    }
+    await page.locator(panel).getByRole('button', { name: 'Go to Y zero', exact: true }).click();
+    await expect(page.locator('[data-safety=C25]')).toContainText('Y to work 0');
+  });
+}
+
 test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only Go confirmed', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'jog');
