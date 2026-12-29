@@ -132,7 +132,7 @@ describe('the planner rows', () => {
   it('queued motion and lines only while a job is under way', () => {
     const r = plannerRows({ qr: 10, plannerBlocks: 32, job: job({}) });
     expect(r.queued).toEqual({ seconds: 3.2, mm: 41.4 });
-    expect(r.lines).toEqual({ sent: 120, acked: 110, total: 400, executing: 104 });
+    expect(r.lines).toEqual({ state: 'running', sent: 120, acked: 110, total: 400, executing: 104 });
     expect(plannerRows({ qr: 10, plannerBlocks: 32, job: job({ endedAt: 5 }) }).lines).toBeNull();
   });
 });
@@ -155,5 +155,7 @@ describe('the rows as drawn', () => {
     expect(p).toContain('data-starving="true"');
     expect(p).toContain('⚠ Starving');
     expect(p).toContain('sent 120 · answered 110 · running N104');
+    const held = plannerRows({ qr: 30, plannerBlocks: 32, job: job({ phase: 'paused' }) });
+    expect(renderToString(plannerList(held, 'Live') as never)).toContain('sent 120 · answered 110 · Paused N104');
   });
 });
