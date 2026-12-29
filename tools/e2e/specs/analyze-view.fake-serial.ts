@@ -1,4 +1,5 @@
 /** The empty state and the order of the Analyze sections in both UI levels. */
+import { showWorkspace } from './workspace-navigation.ts';
 import { pageSize } from './layoutEvidence.ts';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
@@ -19,7 +20,8 @@ for (const theme of ['light', 'dark'] as const) {
     for (const level of ['simple', 'advanced']) {
       await page.locator(`[data-action=ui-level-${level}]`).click();
       await expect(panel.locator('[data-analyze=summary]')).toBeVisible();
-      await expect(panel.locator('.analyze-ops .warn-text').first()).toBeInViewport();
+      await expect(panel.locator('.analyze-ops').getByText('Material: MDF.')).toBeInViewport();
+      await expect(panel.locator('.analyze-fixes').getByText('1 warning', { exact: true })).toBeInViewport();
       if (level === 'advanced') await expect(panel.locator('[data-analyze=histogram]')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expectFit(panel);
@@ -67,3 +69,37 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('dial speeds spread over the entered range and stay editable without Enter', async ({page}) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-job-step=place]').click();
+  await page.locator('[data-sample=mounting-plate]').click();
+  await showWorkspace(page, 'machines');
+  await page.locator('[data-tab=catalogue]').click();
+  await page.locator('[data-template=xcarve] [data-action=copy-machine]').click();
+  await page.locator('[data-bed=hole-grid] summary').click();
+  await page.locator('[data-action=bed-grid-save]').click();
+  await showWorkspace(page, 'job');
+  await page.locator('[data-job-step=machine]').click();
+  await page.locator('[data-setup=machine]').selectOption({index:1});
+  await page.locator('[data-job-step=check]').click();
+  await page.locator('[data-action=advisor-open]:visible').click();
+  const field = (key: string) => page.locator(`[data-advisor-field="${key}"]`);
+  await field('frame').selectOption('hobby');
+  await field('spindle').selectOption('dial-router');
+  for (const [key,value] of Object.entries({minRpm:'10000',maxRpm:'30000',powerKw:'1.2'})) {
+    await field(key).fill(value);
+    await field(key).press('Tab');
+  }
+  const speeds = page.locator('[data-dial]');
+  await expect(speeds).toHaveCount(6);
+  await field('dial').fill('3');
+  await field('dial').press('Tab');
+  await expect(speeds).toHaveCount(3);
+  await expect(speeds.nth(1)).toHaveValue('20000');
+  await speeds.nth(1).fill('18500');
+  await speeds.nth(1).press('Tab');
+  await expect(speeds.nth(1)).toHaveValue('18500');
+  await expect(speeds.last()).toHaveValue('30000');
+});
