@@ -32,6 +32,7 @@ import { stripReadouts } from './stripReadouts.ts';
 import { pressHandlers } from './pressAction.ts';
 
 export interface MachineStripProps {
+  readonly pendant?: ComponentChild;
   /** Setup keeps the stop buttons live while other machine actions remain locked. */
   readonly stopsOnly?: boolean;
   readonly gatedDisconnect?: boolean;
@@ -198,6 +199,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
       h('div', null, h('strong', { 'data-strip': 'state' }, title), nameLine(status.name)),
     ),
     connectionArea(props),
+    props.pendant,
     band(props),
     stripReadouts(status, stop),
     stopButtons(props),
