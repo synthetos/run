@@ -96,7 +96,9 @@ async function changeZero(worker: Worker) {
   // The motion ends before the three setZero read-backs arrive. Wait for the last one.
   await expect.poll(async () => {
     const { motion, values } = await stateOf(worker);
-    return motion === null && values['g54']!.at > before && (values['pos']?.at ?? 0) >= values['g54']!.at;
+    // The old group is removed while the readback is pending.
+    const offset = values['g54'];
+    return motion === null && offset !== undefined && offset.at > before && (values['pos']?.at ?? 0) >= offset.at;
   }, { timeout: 10_000 }).toBe(true);
 }
 
