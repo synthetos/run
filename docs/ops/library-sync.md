@@ -48,7 +48,8 @@ same account in this profile to retry. Keep the original files.
 
 ## Copy existing browser work
 
-Signing in leaves existing browser work in place. On the same host and in the
+Only work saved locally under the signed-in account is listed. Signed-out and
+pre-account records stay separate. On the same host and in the
 same browser profile, open the account menu and select **Work in this browser**.
 The library status line also opens this list when browser work is flagged.
 It can surface local tools and materials hidden by account records. Local

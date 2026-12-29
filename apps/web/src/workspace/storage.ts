@@ -79,7 +79,6 @@ const loaders: (() => void)[] = [];
 export interface StoredBinding {
   readonly name: string;
   local(): unknown;
-  browserOriginal?(): unknown;
   keepLocal(value: unknown): boolean;
   show(value: unknown): void;
   connect(save: (next: unknown, previous: unknown) => boolean): void;
@@ -99,11 +98,6 @@ export function stored<T>(name: string, seed: T, valid: (v: unknown) => v is T, 
   let accountValue = seed;
   bindings.set(name, {
     name, local: () => local,
-    browserOriginal() {
-      // Explicit browser-work list only. Never seed the member's Library from unowned records.
-      if (memberKey('') === '' || name === 'machines') return local;
-      try { return readStored(name, valid, globalThis.localStorage) ?? local; } catch { return local; }
-    },
     keepLocal(next) { if (!valid(next)) return false; local = next; localSaved = writeStored(name, next, storage()); return localSaved; },
     show(next) { if (valid(next)) { accountValue = next; value.value = next; } },
     connect(save) { cloudSave = save; },
