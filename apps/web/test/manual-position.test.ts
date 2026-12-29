@@ -36,3 +36,13 @@ it('C25 expires between rendering the card and confirming, and cannot reappear a
   model.live.value = fresh;
   expect(render().card).toBeNull();
 });
+
+it('rechecks the current motion and base immediately before a manual read', async () => {
+  const { canReadPosition } = await import('../src/workspace/views/run/position.tsx');
+  expect(canReadPosition(snap(), 1, true)).toBe(true);
+  for (const base of ['HOMING', 'RUNNING', 'PREAMBLE', 'JOGGING']) {
+    expect(canReadPosition(snap({ base }), 1, true)).toBe(false);
+  }
+  expect(canReadPosition(snap({ motion: { op: 'home' } }), 1, true)).toBe(false);
+  expect(canReadPosition(snap({ job: { phase: 'checking' } }), 1, true)).toBe(false);
+});

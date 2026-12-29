@@ -187,7 +187,7 @@ function manualReads(model: WorkspaceModel, epoch: number): () => void {
     const latest = model.live.peek();
     const s = latest.message?.snapshot;
     const now = performance.now();
-    if (!canReadPosition(s, epoch)) return;
+    if (!canReadPosition(s, epoch, document.visibilityState === 'visible')) return;
     if (event && !manualTarget(event.target)) return;
     if (now - lastRead < 500 || !positionReason(latest)) return;
     lastRead = now;
@@ -206,8 +206,8 @@ function manualTarget(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('.sec-position, .sec-jog, .sec-zero, [data-tab=jog], [data-tab=zero]');
 }
 
-function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoch: number): boolean {
-  if (!s || s.epoch !== epoch || s.overlays.length || document.visibilityState !== 'visible') return false;
+export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoch: number, visible: boolean): boolean {
+  if (!s || s.epoch !== epoch || s.overlays.length || !visible || s.motion !== null) return false;
   const phase = s.job?.phase;
-  return phase !== 'loading' && phase !== 'checking';
+  return phase !== 'loading' && phase !== 'checking' && (s.base.startsWith('IDLE_') || atToolChange(s));
 }
