@@ -139,7 +139,7 @@ function releaseStep(
 ): ComponentChild {
   const { connected, bootloader, busy, done, post, state, hub, hv } = view;
   const s = state.message?.snapshot;
-  const selectionBlocked = bootloader ? null : backupBlocked(s ?? null);
+  const selectionBlocked = bootloader ? null : backupBlocked(s ?? null) ?? view.workRefusal;
   return (connected || bootloader) && !busy && !done && !post && !image && !state.backup
     ? h(UpdateReleaseChoices, { hub, hv, blocked: selectionBlocked, selecting, pick })
     : null;
@@ -161,7 +161,7 @@ export function UpdateFlow({
   const m = state.message;
   const s = m?.snapshot;
   const view = updateView(controller, state);
-  useEffect(() => setImage(null), [s?.epoch, view.lost, view.connected, view.bootloader]);
+  useEffect(() => setImage(null), [s?.epoch, view.lost, view.connected, view.bootloader, view.workRefusal]);
   const { hub, done } = view;
   const pick = (release: FirmwareRelease): void => {
     if (controller?.hub === null || controller === null) return;
@@ -175,9 +175,11 @@ export function UpdateFlow({
           controller.patch({ error: result.message });
           return;
         }
+        if (updateView(controller, controller.state.value).workRefusal !== null) return;
         await controller.prepareChecklist();
         const current = controller.state.value.message?.snapshot;
-        if (current?.epoch === s?.epoch && !current?.overlays.includes('LOST')) setImage(result.image);
+        if (current?.epoch === s?.epoch && !current?.overlays.includes('LOST') &&
+          updateView(controller, controller.state.value).workRefusal === null) setImage(result.image);
       })
       .catch((e) => controller.patch({ error: String(e) }))
       .finally(() => setSelecting(false));
