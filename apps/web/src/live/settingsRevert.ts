@@ -1,6 +1,6 @@
 import { MAX_READ_TOKENS } from '../machine-worker/settingGuardRpc.ts';
 import { planSettingsWrite, type PlannedChange } from '@synthetos/schema';
-import { CHECK_BOARD, LINK_CHANGED, currentSettings, guardFailure, valuesMatch, type SettingGuard } from '../machine-worker/settingGuard.ts';
+import { CHECK_BOARD, LINK_CHANGED, settingBoardId, currentSettings, guardFailure, valuesMatch, type SettingGuard } from '../machine-worker/settingGuard.ts';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
 import type { BackupFile } from './backup.ts';
 
@@ -22,9 +22,9 @@ interface Written {
 }
 
 export function forwardGuard(s: Snapshot, changes: readonly PlannedChange[]): SettingGuard {
-  const id = s.identity?.id;
+  const id = settingBoardId(s.identity?.id, s.epoch);
   const fb = s.identity?.fb;
-  if (!id || typeof fb !== 'number') throw new Error(LINK_CHANGED);
+  if (typeof fb !== 'number') throw new Error(LINK_CHANGED);
   const expected: Record<string, number> = {};
   for (const { key, from } of changes) {
     if (typeof from !== 'number') throw new Error(CHECK_BOARD);
@@ -46,9 +46,9 @@ export function reversePlan(s: Snapshot, epoch: number, file: BackupFile, steps:
   // be reviewed and restored through the ordinary forward path.
   if (!touched.length || touched.length > MAX_READ_TOKENS) return {};
   const { id, fb, fbs, dialect } = file.board;
-  if (!s.settingWrite || !id || fb === null || dialect !== s.classification?.dialectId) return { revertReason: LINK_CHANGED };
+  if (!s.settingWrite || fb === null || dialect !== s.classification?.dialectId) return { revertReason: LINK_CHANGED };
   const expected = Object.fromEntries(touched.map(x => [x.key, x.to]));
-  const guard = { writeId: s.settingWrite.id, boardId: id, epoch, fb, fbs, expected };
+  const guard = { writeId: s.settingWrite.id, boardId: settingBoardId(id, epoch), epoch, fb, fbs, expected };
   const reason = guardFailure(s, guard);
   if (reason) return { revertReason: reason };
   const proposed = [];
@@ -66,7 +66,7 @@ export function reversePlan(s: Snapshot, epoch: number, file: BackupFile, steps:
 // changed. Never overwrite an intervening edit discovered during that read.
 export function checkBackup(file: BackupFile, guard: SettingGuard): void {
   const { id, fb, fbs, dialect } = file.board;
-  if (id !== guard.boardId || fb !== guard.fb || fbs !== guard.fbs) throw new Error(LINK_CHANGED);
+  if (settingBoardId(id, guard.epoch) !== guard.boardId || fb !== guard.fb || fbs !== guard.fbs) throw new Error(LINK_CHANGED);
   if (!valuesMatch(dialect, guard, file.tokens)) throw new Error(CHECK_BOARD);
 }
 

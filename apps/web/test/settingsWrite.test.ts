@@ -92,7 +92,9 @@ class Rig {
   epoch = 1;
 
   current = { ...BOARD };
-  constructor() {
+  readonly boardId: string | null;
+  constructor(boardId = BACKUP.board.id) {
+    this.boardId = boardId;
     const deps: ApplyDeps = {
       writeSetting: async (key, value) => {
         this.calls.push(`write ${key}=${value}`);
@@ -104,7 +106,7 @@ class Rig {
         this.calls.push('backup');
         this.backups += 1;
         if (this.failBackup) throw new Error('the board did not answer');
-        return { ...BACKUP, tokens: { ...this.current } };
+        return { ...BACKUP, board: { ...BACKUP.board, id: this.boardId }, tokens: { ...this.current } };
       },
       saveBackup: async (file) => {
         this.calls.push('save');
@@ -121,15 +123,17 @@ class Rig {
       onChange: (s) => this.states.push(s),
     };
     this.applier = new SettingsApplier(deps);
-    this.applier.onSnapshot(snap());
+    this.applier.onSnapshot(snap({ identity: this.identity() }));
   }
+
+  identity(): Snapshot['identity'] { return { ...snap().identity!, id: this.boardId ?? '' }; }
 
   /** Finishes the oldest pending write with `outcome`. */
   finish(outcome: SettingWrite['outcome'], detail = ''): void {
     const p = this.pending.shift();
     if (p === undefined) throw new Error('no pending write');
     if (outcome === 'verified') Object.assign(this.current, { [p.key]: p.value });
-    this.applier.onSnapshot(snap({ epoch: this.epoch, values: { x: { status: 0, at: p.id, value: { vm: this.current.xvm, fr: this.current.xfr } } }, settingWrite: { id: p.id, key: p.key, value: p.value, phase: 'done', gate: {}, outcome, detail } as SettingWrite }));
+    this.applier.onSnapshot(snap({ identity: this.identity(), epoch: this.epoch, values: { x: { status: 0, at: p.id, value: { vm: this.current.xvm, fr: this.current.xfr } } }, settingWrite: { id: p.id, key: p.key, value: p.value, phase: 'done', gate: {}, outcome, detail } as SettingWrite }));
   }
 }
 
@@ -138,6 +142,26 @@ const tick = async (): Promise<void> => {
 };
 
 describe('the apply sequencer', () => {
+  it.each([false, true])('no id permits revert only on the same link (reconnect %s)', async reconnect => {
+    const rig = new Rig(null);
+    const run = rig.applier.apply([change('xvm', 16000, 15000)]);
+    await tick();
+    expect(rig.calls.at(-1)).toBe('write xvm=15000');
+    rig.finish('verified');
+    const result = await run;
+    if (result.kind !== 'done' || !result.revert) throw new Error('missing revert');
+    expect(result.revert.guard.boardId).toBe('no-id@1');
+    if (reconnect) rig.applier.onSnapshot(snap({ identity: rig.identity(), epoch: 2 }));
+    const reverse = rig.applier.revert(result.revert);
+    await tick();
+    if (reconnect) expect(rig.calls).toEqual(['backup', 'save', 'write xvm=15000']);
+    else {
+      expect(rig.calls.at(-1)).toBe('write xvm=16000');
+      rig.finish('verified');
+    }
+    await reverse;
+  });
+
   it('backs up first, then writes one setting at a time, each only after the previous result', async () => {
     const rig = new Rig();
     const run = rig.applier.apply([change('xvm', 16000, 15000), change('xfr', 2000, 1800)]);

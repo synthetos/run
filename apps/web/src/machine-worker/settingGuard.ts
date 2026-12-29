@@ -29,10 +29,16 @@ export function currentSettings(s: SessionSnapshot, dialect: string): Record<str
   return board;
 }
 
+// Keep the synthetic namespace distinct even if a board reports a literal no-id@… id.
+export function settingBoardId(id: string | null | undefined, epoch: number): string {
+  if (!id) return `no-id@${epoch}`;
+  return /^!*no-id@/.test(id) ? `!${id}` : id;
+}
+
 export function guardFailure(s: SessionSnapshot, guard: SettingGuard): string | null {
   const { identity, classification } = s;
   if (s.base === 'NOT_CONNECTED' || s.overlays.includes('LOST') || s.epoch !== guard.epoch ||
-      identity?.id !== guard.boardId || identity.fb !== guard.fb || (identity.fbs ?? null) !== guard.fbs) return LINK_CHANGED;
+      !identity || settingBoardId(identity.id, s.epoch) !== guard.boardId || identity.fb !== guard.fb || (identity.fbs ?? null) !== guard.fbs) return LINK_CHANGED;
   const dialect = classification?.dialectId;
   if ((s.settingWrite?.id ?? 0) !== guard.writeId || !dialect) return CHECK_BOARD;
   const board = currentSettings(s, dialect);

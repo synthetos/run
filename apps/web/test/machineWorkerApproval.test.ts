@@ -67,6 +67,26 @@ describe('the worker uses reviewed supported builds, not supplied release approv
 
 const initialGuard = { boardId: 'EN-1', epoch: 1, fb: 450.02, fbs: null, writeId: 0, expected: { xvm: 16000 } };
 
+it('binds an unidentified device to this connection for forward and reverse writes', async () => {
+  const t = new BoardTransport(undefined, { ...EN, id: '{"r":{"id":""},"f":[3,0,10]}', home: '{"r":{"home":0},"f":[3,0,10]}' });
+  const host = approvingHost(t, COMMITTED_MANIFEST, BENCH_ORIGIN, releaseFor(BENCH_ORIGIN));
+  await classifyWith(t, host);
+  await host.handle({ v: 3, kind: 'read', tokens: ['xvm'] });
+  await settle();
+  const write = { v: 3, kind: 'settingWrite', key: 'xvm', value: 1234 };
+  const guard = { ...initialGuard, boardId: 'no-id@1' };
+  const before = [...t.writes];
+  for (const stale of [initialGuard, { ...guard, boardId: 'no-id@0', epoch: 0 }]) {
+    expect(await host.handle({ ...write, guard: stale })).toMatchObject({ ok: false });
+  }
+  expect(t.writes).toEqual(before);
+  expect(await host.handle({ ...write, guard })).toMatchObject({ ok: true });
+  await settle();
+  expect(await host.handle({ ...write, value: 16000, guard: { ...guard, writeId: 1, expected: { xvm: 1234 } } })).toMatchObject({ ok: true });
+  await settle();
+  expect(t.writes.filter(line => /^\{"xvm":\d/.test(line))).toEqual(['{"xvm":1234}\n', '{"xvm":16000}\n']);
+});
+
 describe('settingWrite: the phase switch and the worker request', () => {
   it('refuses an unbound write before even the gate reads', async () => {
     const t = new BoardTransport(undefined, { ...EN, home: '{"r":{"home":0},"f":[3,0,10]}' });
@@ -126,7 +146,7 @@ describe('settingWrite: the phase switch and the worker request', () => {
     const guard = { epoch, writeId: 1, boardId: identity?.id, fb: identity?.fb, fbs: identity?.fbs ?? null, expected: { xvm: 1234 } };
     const revert = { v: 3, kind: 'settingWrite', key: 'xvm', value: 800 };
     const count = t.writes.length;
-    for (const stale of [{ writeId: 0 }, { boardId: 'OTHER' }, { epoch: epoch + 1 }, { fb: 999 }, { expected: { xvm: 800 } }, { expected: { xvm: 1234, xfr: 777 } }]) {
+    for (const stale of [{ writeId: 0 }, { boardId: 'OTHER' }, { boardId: 'no-id@1' }, { epoch: epoch + 1 }, { fb: 999 }, { expected: { xvm: 800 } }, { expected: { xvm: 1234, xfr: 777 } }]) {
       expect(await host.handle({ ...revert, guard: { ...guard, ...stale } })).toMatchObject({ ok: false, code: 'denied' });
     }
     expect(t.writes).toHaveLength(count);
