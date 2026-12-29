@@ -367,6 +367,30 @@ it.each([true, false])('retires the limit when verification finds a resting boar
   expect(d.state.notices.limitHit).toBeUndefined();
 });
 
+it('does not name a limit input from an out-of-range number', () => {
+  const d = idle();
+  d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit - input 9"}}');
+  expect(d.state.fault).toMatchObject({ cause: 'exceptionReport', detail: expect.stringContaining('input 9') });
+  expect(d.state.notices.limitHit).toBeUndefined();
+});
+
+it('a Stop arriving while the last verification read is in flight takes precedence over fault acknowledgement', () => {
+  const d = idle();
+  d.line(EN_READY_BANNER);
+  expect(req(d, { intent: 'ackFault' }).allowed).toBe(true);
+  d.answer(BASE);
+  d.at += 250;
+  d.fire('verify');
+  d.answer(BASE, t => t === 'qr');
+  expect(d.writing).toBe('qr');
+  d.written();
+  expect(req(d, { intent: 'stopJob' }).allowed).toBe(true);
+  d.line(num('qr', 32));
+  expect(d.state.overlays).toContain('FAULT');
+  expect(d.state.notices.ackFaultRefused).toBe('Another move is still running.');
+  expect(d.state.motion?.reason).toBe('stopJob');
+});
+
 it('does not acknowledge over the closing lines of a stop', () => {
   const d = idle();
   d.line(EN_READY_BANNER);
