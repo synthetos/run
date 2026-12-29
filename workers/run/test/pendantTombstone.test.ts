@@ -91,7 +91,9 @@ describe('a room id opens once: the PC opening marks it used', () => {
     const woken = new PendantRoom(s.state, {}, roomDeps(() => s.clock.now));
     expect((await woken.fetch(roomRequest('pc', s.hash))).status).toBe(410);
   });
+});
 
+describe('the used mark in storage', () => {
   it('is written once, by the PC opening, before its socket is accepted; ending writes nothing more', async () => {
     const s = await setup();
     const put = s.state.storage.put;
@@ -107,6 +109,18 @@ describe('a room id opens once: the PC opening marks it used', () => {
     await s.room.webSocketError(phone, new Error('reset'));
     await s.room.webSocketClose(phone, 1006, '', false);
     expect(s.state.storageLog.filter((c) => c.startsWith('put'))).toEqual(['put used']);
+  });
+
+  it('when the used write fails, the accepted PC socket is closed and no phone can join (red-team T2)', async () => {
+    const s = await setup();
+    s.state.storage.put = () => Promise.reject(new Error('storage unavailable'));
+    await expect(s.room.fetch(roomRequest('pc', s.hash))).rejects.toThrow('storage unavailable');
+    const pc = s.state.socket('pc') as FakeSocket;
+    expect(pc.closed).not.toBeNull();
+    expect(pc.deserializeAttachment()).toEqual({ ended: true });
+    expect(s.state.alarm).toBeNull();
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
+    expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(0);
   });
 
   it('a phone joining stores nothing and reads nothing', async () => {

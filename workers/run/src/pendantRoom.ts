@@ -151,7 +151,14 @@ export class PendantRoom {
     const expiresAt = openedAt + JOIN_WINDOW_MS;
     this.#state.acceptWebSocket(server, ['pc']);
     server.serializeAttachment({ role: 'pc', joinHash, openedAt, expiresAt, joins: 0 } satisfies PcAttachment);
-    await marked;
+    try {
+      await marked;
+    } catch (error) {
+      // The id is not marked used, so the accepted socket must not stay: end the room (no phone can join it) and
+      // fail the opening; the Worker answers 500 and the client never gets the socket.
+      this.#sockets.closeAll(CLOSE.peerLeft, 'not opened');
+      throw error;
+    }
     await this.#state.storage.setAlarm(expiresAt);
     return response;
   }
