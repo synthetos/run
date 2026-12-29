@@ -1,0 +1,47 @@
+import { type Message, parse, type Side } from './messages.ts';
+
+type Bytes = Uint8Array<ArrayBuffer>;
+const LIMIT = 2048;
+const HEADER = 6;
+const TAG = 16;
+
+function params(header: Bytes): AesGcmParams {
+  const iv = new Uint8Array(12);
+  iv.set(header.subarray(2), 8);
+  return { name: 'AES-GCM', iv, additionalData: header, tagLength: TAG * 8 };
+}
+
+/** One per handshake. Reserve counters before awaiting. The socket serializes
+ * each direction and discards the entire channel on any rejection. */
+export class Frames {
+  readonly #keys: Record<Side, CryptoKey>;
+  readonly #self: Side;
+  readonly #peer: Side;
+  #out: number;
+  #in: number;
+
+  constructor(side: Side, keys: Record<Side, CryptoKey>, initial = 0) {
+    this.#self = side;
+    this.#peer = side === 'pc' ? 'phone' : 'pc';
+    this.#keys = keys;
+    this.#out = this.#in = initial;
+  }
+
+  async seal(message: Message): Promise<Bytes> {
+    const body = new TextEncoder().encode(JSON.stringify(parse(message, this.#self)));
+    if (body.length + HEADER + TAG > LIMIT || this.#out >= 0xffffffff) throw new Error();
+    const header = new Uint8Array([1, 4, 0, 0, 0, 0]);
+    new DataView(header.buffer).setUint32(2, this.#out++);
+    const ciphertext = await crypto.subtle.encrypt(params(header), this.#keys[this.#self], body);
+    return new Uint8Array([...header, ...new Uint8Array(ciphertext)]);
+  }
+
+  async open(frame: Bytes): Promise<Message> {
+    if (frame.length < HEADER + TAG || frame.length > LIMIT || frame[0] !== 1 || frame[1] !== 4) throw new Error();
+    const counter = new DataView(frame.buffer, frame.byteOffset).getUint32(2);
+    if (counter !== this.#in || counter === 0xffffffff) throw new Error();
+    this.#in++;
+    const body = await crypto.subtle.decrypt(params(frame.slice(0, HEADER)), this.#keys[this.#peer], frame.subarray(HEADER));
+    return parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)), this.#peer);
+  }
+}
