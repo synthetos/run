@@ -158,9 +158,8 @@ function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { even
     const axis = /^Homing error - ([XYZABC]) axis$/i.exec(String(frame['msg']))?.[1];
     const refusal = axis ? `Homing failed on ${axis.toUpperCase()}. Check the home switch and its wiring.`
       : 'Homing failed. Check the home switches and their wiring.';
-    t.set({ motion: { ...ctx, refusal } });
+    if (ctx.phase === 'homing') t.set({ motion: { ...ctx, refusal } });
     if (event.reason === 'unrecognized-shape' && deferredHomeError(t, frame, deps)) {
-      if (ctx.phase === 'hold') interruptHome(t, ctx, refusal, at);
       return;
     }
   }
@@ -172,15 +171,6 @@ function deferredHomeError(t: Tx, frame: JsonObject, deps: ReducerDeps): boolean
     Object.keys(frame).length === 3 && deps.isObject(frame['r']) && Object.keys(frame['r']).length === 0 &&
     typeof frame['msg'] === 'string' && /^Homing error(?: - [XYZABC] axis)?$/.test(frame['msg']) &&
     !t.s.queue.some(e => e.intent === 'home') && !deps.owedAnswers(t.s).some(e => e.intent === 'home');
-}
-
-function interruptHome(t: Tx, ctx: NonNullable<Tx['s']['motion']>, text: string, at: number): void {
-  const { position: _old, ...notices } = t.s.notices;
-  const failure = { kind: 'failed', text, at } as const;
-  t.set({ motion: { ...ctx, refusal: text, returnTo: 'CONNECTED_UNKNOWN' },
-    live: { ...t.s.live, interruptedHome: ctx.axes!, home: 0 },
-    notices: { ...notices, homedAxes: [], change: failure, motion: failure } });
-  t.addOverlay('UNKNOWN');
 }
 
 function onInboundRxReport(_t: Tx, _message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'RxReport' | 'Text'; }>; }, _deps: ReducerDeps): void {

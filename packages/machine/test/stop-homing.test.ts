@@ -21,11 +21,14 @@ it('retains the stat answer behind an interrupted Z search and never trusts its 
   expect(h.model.snapshot().motors[2]).toBeLessThan(20);
   expect(h.model.snapshot().position[2]).toBe(80);
   expect(s.fault).toBeNull();
-  expect(s.notices.change?.text).toBe('Homing failed on Z. Check the home switch and its wiring.');
+  expect(s.notices.change?.text).toBe('The machine is not homed: home again before relying on positions.');
   expect(s.live.stat).toBe(5);
   expect(droView(s, 0).axes.find(a => a.axis === 'z')?.machine).toBeNull();
+  expect(writes(h).slice(mark).filter(line => line === '!')).toEqual(['!']);
+  const beforeFault = writes(h).length;
   await h.run(3500);
   expect(h.session.snapshot.fault?.cause).toBe('stopNotConfirmed');
-  expect(writes(h).slice(mark)).toContain('!');
+  // SAFETY §3 requires a separate feedhold on entry to FAULT.
+  expect(writes(h).slice(beforeFault).filter(line => line === '!')).toEqual(['!']);
   expect(writes(h).slice(mark)).not.toContain('%');
 });
