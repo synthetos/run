@@ -4,6 +4,11 @@
  */
 import { TAPE_FLAG, TAPE_KIND, type ProgramTape } from './types.ts';
 
+/** Ignore coordinate subtraction noise only at report boundaries (mm or lines/s). */
+export function belowThreshold(value: number, threshold: number): boolean {
+  return value < threshold - 1e-9;
+}
+
 /** A feed move (G1/G2/G3) that moves X, Y or Z. */
 export function isFeedMove(t: ProgramTape, e: number): boolean {
   const k = t.kinds[e];

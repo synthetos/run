@@ -155,6 +155,13 @@ describe('operations', () => {
 });
 
 describe('density and slow sections', () => {
+  it.each([[99, 100, 4], [100, 100, 4], [101, 100, 3], [100, 49998, 4]] as const)('classifies %i micron steps across %i moves at F600', (step, count, bucket) => {
+    const x = (i: number) => (1000 - Math.abs(i % 2000 - 1000)) * step / 1000;
+    const t = tape(Array.from({ length: count }, (_, i) => cut(i + 1, [x(i + 1) - x(i), 0, 0], 600)));
+    expect(analyzeProgram(t).moveLengths.under01).toBe(step < 100 ? count : 0);
+    expect(densityBuckets(t)[bucket]?.lines).toBe(count);
+  });
+
   const short = (line: number, feed = 3000): Ev => cut(line, [0.5, 0, 0], feed); // 100 lines/s at 3000 mm/min
 
   it('counts feed lines per lines-per-second bucket', () => {
