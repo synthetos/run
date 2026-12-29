@@ -96,7 +96,7 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
     const fields: Record<string, JsonValue> = {};
     for (const [axis, v] of Object.entries(value)) fields[`${token}${axis}`] = v;
     if (token === 'mpo' && ['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k]))) {
-      const { awaitingAxes: _pending, ...live } = t.s.live;
+      const { awaitingAxes: _pending, missingAxes: _missing, ...live } = t.s.live;
       t.set({ live });
     }
     mergeLive(t, fields);

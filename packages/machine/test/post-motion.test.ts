@@ -16,7 +16,7 @@ function delayPosition(h: Harness) {
     requests.push(h.session.snapshot.base);
     held = bytes;
   };
-  return { requests, answer() {
+  return { requests, release() { h.endpoint.hostWrite = send; }, answer() {
     h.endpoint.hostWrite = send;
     if (held) send(held);
   } };
@@ -53,7 +53,13 @@ it.each(['job', 'home', 'probe', 'timeout'] as const)('a single idle read establ
     await h.run(7000);
     expect(read.requests).toHaveLength(1);
     expect(h.session.request(go).allowed).toBe(false);
-    expect(droView(h.session.snapshot, h.clock.now()).machineSource.lag).toBe('red');
+    expect(h.session.snapshot.live.awaitingAxes).toBe('retry');
+    expect(droView(h.session.snapshot, h.clock.now()).axes[2]?.machine).toBeNull();
+    read.release();
+    expect(h.session.read(['mpo']).allowed).toBe(true);
+    await h.run(500);
+    expect(h.session.snapshot.live.mpo.z).toBe(5);
+    expect(h.session.request(go).allowed).toBe(true);
     return;
   }
   const z = h.device.snapshot().position[2];
@@ -76,7 +82,10 @@ it('a Console read during a silent Z jog cannot verify its endpoint', async () =
   await h.run(300);
   const mark = writes(h).length;
   expect(h.session.read(['mpo']).allowed).toBe(true);
-  await h.run(3500);
+  await h.run(300);
+  const read = delayPosition(h);
+  await h.run(3200);
+  expect(read.requests).toHaveLength(1);
   expect(writes(h).slice(mark)).toContain(get);
   expect(h.session.snapshot.motion).toBeNull();
   expect(h.session.request(go).allowed).toBe(false);
@@ -98,4 +107,77 @@ it('continuous jog without a baseline cannot restore Z from an X-only report', a
   await h.run(3000);
   expect(writes(h).slice(mark).join('')).toContain('G1 X');
   expect(h.session.request(go).allowed).toBe(false);
+});
+
+it('recovers a missing X after the jog settles, without a mounted Position panel', async () => {
+  const h = await probeHarness();
+  const read = delayPosition(h);
+  h.device.setReportSuppression(true);
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(true);
+  await h.run(1200);
+  expect(read.requests).toEqual(['IDLE_UNHOMED']);
+  expect(droView(h.session.snapshot, h.clock.now()).axes[0]?.machine).toBeNull();
+  read.answer();
+  await h.run(300);
+  expect(h.session.snapshot.live.mpo.x).toBe(1);
+  expect(h.session.request(go).allowed).toBe(true);
+});
+
+it('a hold jog cannot replace a lost job Z with X-only evidence', async () => {
+  const h = await probeHarness();
+  await start(h, 'G21 G90\nG1 Z5 F600\nM30');
+  expect(await runUntil(h, () => jobLines(h).length > 0)).toBe(true);
+  h.device.setReportSuppression(true);
+  const first = delayPosition(h);
+  expect(await runUntil(h, () => first.requests.length > 0)).toBe(true);
+  expect(h.session.snapshot.live.mpo.z).not.toBe(5);
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 100 }).allowed).toBe(true);
+  first.answer();
+  const second = delayPosition(h);
+  h.device.setReportSuppression(false);
+  await h.run(2200);
+  expect(h.session.snapshot.motion).toBeNull();
+  expect(h.session.request(go).allowed).toBe(false);
+  expect(second.requests).toHaveLength(1);
+  second.answer();
+  await h.run(500);
+  expect(h.session.snapshot.live.mpo.z).toBe(5);
+  expect(h.session.request(go).allowed).toBe(true);
+  await h.run(500);
+  expect(writes(h)).toContain('G53 G0 Z5');
+});
+
+it('holds a completed move’s endpoint read until profile review clears', async () => {
+  const h = await probeHarness();
+  const mark = writes(h).length;
+  expect(h.session.request(go).allowed).toBe(true);
+  expect(await runUntil(h, () => writes(h).slice(mark).includes('G90'), 3000, 1)).toBe(true);
+  const epoch = h.session.snapshot.epoch;
+  h.session.reportDrift(epoch);
+  await h.run(1500);
+  expect(h.session.snapshot.overlays).toContain('NEEDS_REVIEW');
+  expect(h.session.snapshot.motion).toBeNull();
+  expect(h.session.snapshot.live.awaitingAxes).toBe('read');
+  expect(writes(h).slice(mark)).not.toContain(get);
+  h.session.resolveDrift(epoch);
+  await h.run(1000);
+  expect(writes(h).slice(mark).filter(line => line === get)).toHaveLength(1);
+  expect(h.session.snapshot.live.xyzAt).toBeDefined();
+});
+
+it('only the missing jog axis is unknown while an overlay delays the read', async () => {
+  const h = await probeHarness();
+  const mark = writes(h).length;
+  h.device.setReportSuppression(true);
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 }).allowed).toBe(true);
+  expect(await runUntil(h, () => writes(h).slice(mark).includes('G90'), 3000, 1)).toBe(true);
+  h.session.reportDrift(h.session.snapshot.epoch);
+  await h.run(500);
+  const view = droView(h.session.snapshot, h.clock.now());
+  expect(view.axes.slice(0, 3).map(a => a.machine)).toEqual([null, 0, 0]);
+  expect(writes(h).slice(mark)).not.toContain(get);
+  h.session.resolveDrift(h.session.snapshot.epoch);
+  await h.run(500);
+  expect(writes(h).slice(mark).filter(line => line === get)).toHaveLength(1);
+  expect(h.session.snapshot.live.mpo.x).toBe(1);
 });

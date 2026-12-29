@@ -8,6 +8,11 @@ import { harness } from './sessionHarness.ts';
 it('never acts on the previous Z after a silent step, even when polls keep the link alive', async () => {
   const h = await probeHarness();
   h.device.setReportSuppression(true);
+  // Drop the automatic recovery GET as well as the pushed reports.
+  const send = h.endpoint.hostWrite.bind(h.endpoint);
+  h.endpoint.hostWrite = data => {
+    if (new TextDecoder().decode(data).trim() !== '{"mpo":null}') send(data);
+  };
   const step = { intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 600 } as const;
   expect(h.session.request(step).allowed).toBe(true);
   await h.run(5000);

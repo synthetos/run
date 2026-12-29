@@ -35,14 +35,16 @@ it.each(['X', 'XY', 'M0', 'tool change'] as const)('stays current after %s even 
   }
 });
 
-it('a silent Z move cannot be recovered by heartbeats or polls', async () => {
+it('a silent Z move is recovered by a single idle position read', async () => {
   const h = await jobHarness();
   h.device.setReportSuppression(true);
+  const mark = writes(h).length;
   expect(h.session.request({ ...step, axes: { z: 1 } }).allowed).toBe(true);
   await h.run(5000);
   expect(h.session.snapshot.motion).toBeNull();
-  expect(h.session.snapshot.live.xyzAt).toBeUndefined();
-  expect(h.session.request({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
+  expect(writes(h).slice(mark).filter(line => line === '{"mpo":null}')).toHaveLength(1);
+  expect(h.session.snapshot.live.mpo.z).toBe(1);
+  expect(h.session.request({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(true);
 });
 
 it.each(['step', 'clearance', 'probe'] as const)('accepts the first %s after one filtered X jog without a page', async action => {

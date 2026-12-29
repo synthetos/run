@@ -72,7 +72,9 @@ function onGarbledReading(t: Tx, message: GarbledMessage, deps: ReducerDeps): vo
 
 function onGarbledRequest(t: Tx, message: GarbledMessage, _deps: ReducerDeps): void {
   const { entry, at } = message;
-
+  if (entry.token === 'mpo' && t.s.live.awaitingAxes === 'requested') {
+    t.set({ live: { ...t.s.live, awaitingAxes: 'retry' } });
+  }
   t.set({ values: { ...t.s.values, [entry.token]: { value: null, status: -1, at } } });
   return;
 }

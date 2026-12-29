@@ -292,11 +292,12 @@ describe('R3: Start reads the board again and checks the file again before anyth
     expect(sum(lines, (l) => l.motion?.boundMm ?? 0)).toBeCloseTo(1, 3);
     const secondsPerMm = sum(lines, (l) => l.motion?.seconds ?? 0);
     expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 100, feed: 5000 })).toEqual({ allowed: true });
-    await runUntil(h, () => h.session.state.motion === null, 15_000);
+    // A filtered final jog report can leave a one-shot position read in flight.
+    expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.live.xyzAt !== undefined, 15_000)).toBe(true);
     expect(h.device.snapshot().position[0]).toBeCloseTo(100);
     expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
     expect(h.session.state.job?.phase).toBe('checking');
-    await runUntil(h, () => h.session.state.job?.phase !== 'checking', 10_000);
+    await runUntil(h, () => h.session.state.job?.phase !== 'checking', 10_000, 1);
     expect(h.session.state.job?.phase).toBe('preparing');
     const checked = h.session.state.job?.lines as JobState['lines'];
     expect(checked).not.toEqual(lines);

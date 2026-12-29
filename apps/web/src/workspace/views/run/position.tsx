@@ -178,8 +178,8 @@ function unverified(s: SnapshotMessage['snapshot'] | null): string | null {
   return change?.unverified ? change.text : null;
 }
 
-// The worker reads back non-jog moves. Only an incomplete jog report or
-// a manual tool stop still needs the panel's one-shot fallback (§4.2).
+// The worker requests omitted endpoints at idle. The panel reads once at
+// a manual tool stop and can retry an unanswered request on interaction.
 // Age alone never sends a GET. Approaching a manual control can refresh the sample,
 // but a refused gesture is never replayed and cannot turn into delayed motion.
 function manualReads(model: WorkspaceModel, epoch: number): () => void {
@@ -195,7 +195,7 @@ function manualReads(model: WorkspaceModel, epoch: number): () => void {
     model.actions.peek()?.position?.refresh();
   };
   const s = model.live.peek().message?.snapshot;
-  if (s && (Array.isArray(s.live.awaitingAxes) || atToolChange(s))) read();
+  if (s && atToolChange(s)) read();
   const abort = new AbortController();
   for (const type of ['pointerover', 'pointerdown', 'focusin', 'keydown']) {
     document.addEventListener(type, read, { capture: true, signal: abort.signal });
@@ -209,7 +209,7 @@ function manualTarget(target: EventTarget | null): boolean {
 
 export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoch: number, visible: boolean): boolean {
   if (!s || s.epoch !== epoch || s.overlays.length || !visible || s.motion !== null) return false;
-  if (s.base.startsWith('IDLE_') && (s.live.awaitingAxes === 'read' || s.live.awaitingAxes === 'requested')) return false;
+  if (s.base.startsWith('IDLE_') && s.live.awaitingAxes !== undefined && s.live.awaitingAxes !== 'retry') return false;
   const phase = s.job?.phase;
   return phase !== 'loading' && phase !== 'checking' && (s.base.startsWith('IDLE_') || atToolChange(s));
 }

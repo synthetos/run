@@ -40,7 +40,7 @@ it('C25 expires between rendering the card and confirming, and cannot reappear a
 it('rechecks the current motion and base immediately before a manual read', async () => {
   const { canReadPosition } = await import('../src/workspace/views/run/position.tsx');
   expect(canReadPosition(snap(), 1, true)).toBe(true);
-  expect(canReadPosition(snap({ live: { awaitingAxes: ['z'] } }), 1, true)).toBe(true);
+  expect(canReadPosition(snap({ live: { awaitingAxes: ['z'] } }), 1, true)).toBe(false);
   expect(canReadPosition(snap({ live: { awaitingAxes: 'read' } }), 1, true)).toBe(false);
   expect(canReadPosition(snap({ live: { awaitingAxes: 'requested' } }), 1, true)).toBe(false);
   expect(canReadPosition(snap({ live: { awaitingAxes: 'retry' } }), 1, true)).toBe(true);

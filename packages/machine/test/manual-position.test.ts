@@ -45,9 +45,10 @@ it('keeps the stationary XYZ through idle heartbeats, retires it when motion sta
 it('a filtered final X report completes a step without resending Y and Z or asking for mpo', () => {
   const d = connected();
   d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 });
-  d.answer(answers());
+  d.answer(answers(), () => d.state.motion?.phase === 'finish');
+  d.line('{"sr":{"stat":1,"vel":0,"mpox":3.5,"posx":2.5}}');
+  expect(d.answer(answers())).not.toContain('mpo');
   expect(d.state.motion).toBeNull();
-  d.line('{"sr":{"mpox":3.5,"posx":2.5}}');
   expect(d.state.live.mpo).toMatchObject({ x: 3.5, y: 0, z: 0 });
   expect(d.state.live.xyzAt).toBeDefined();
 });
@@ -55,17 +56,19 @@ it('a filtered final X report completes a step without resending Y and Z or aski
 it('a filtered XY report after a Z jog cannot confirm pre-motion Z', () => {
   const d = connected();
   d.intent({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 100 });
-  d.answer(answers());
+  d.answer(answers(), token => token === 'mpo');
   d.line('{"sr":{"stat":1,"vel":0,"mpox":1,"mpoy":2}}');
   expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
   d.line('{"sr":{"mpoz":1}}');
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.answer(answers())).toContain('mpo');
   expect(d.state.live.xyzAt).toBeDefined();
 });
 
 it('a final idle status alone cannot confirm intermediate axis values', () => {
   const d = connected();
   d.intent({ intent: 'jog', axes: { x: 1, y: 1 }, distanceMm: 1, feed: 100 });
-  d.answer(answers());
+  d.answer(answers(), token => token === 'mpo');
   d.line('{"sr":{"stat":10,"vel":60,"mpox":3}}');
   d.line('{"sr":{"mpoy":4}}');
   expect(d.state.live.xyzAt).toBeUndefined();
@@ -104,7 +107,33 @@ it('a queued jog does not accept a delayed copy of the position at dispatch', ()
   d.intent({ intent: 'jog', axes: { z: 1 }, distanceMm: 1, feed: 100 });
   d.answer(answers(), token => token === 'gc' && d.state.writing?.line?.includes('G1 Z') === true);
   d.line(JSON.stringify({ sr: { stat: 1, vel: 0, mpoz: z } }));
-  d.answer(answers());
+  d.answer(answers(), token => token === 'mpo');
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
+});
+
+it('a damaged endpoint reply releases the one-shot request for a manual retry', () => {
+  const d = connected();
+  d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 1 });
+  d.answer(answers(), token => token === 'mpo');
+  expect(d.writing).toBe('mpo');
+  d.written();
+  d.line('{"r":{"mpo":');
+  expect(d.state.live.xyzAt).toBeUndefined();
+  expect(d.state.live.awaitingAxes).toBe('retry');
+  expect(d.intent({ intent: 'read', tokens: ['mpo'] }).allowed).toBe(true);
+  expect(d.answer(answers())).toContain('mpo');
+  expect(d.state.live.xyzAt).toBeDefined();
+});
+
+it('a stale link during an X jog retires the old Y and Z baseline too', () => {
+  const d = connected();
+  expect(d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 }).allowed).toBe(true);
+  d.answer(answers(), token => token === 'gc' && d.state.writing?.line?.includes('G1 X') === true);
+  d.written();
+  d.fire('answer');
+  expect(d.state.overlays).toContain('STALE');
+  d.line('{"sr":{"stat":1,"vel":0,"mpox":1}}');
   expect(d.state.live.xyzAt).toBeUndefined();
   expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);
 });
