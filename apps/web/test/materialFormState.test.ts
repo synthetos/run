@@ -39,6 +39,18 @@ it('validates speed, chip load and frame engagement in order', () => {
   });
 });
 
+it.each(['1/2', '6oops', '3e', '2.5.1', '0x10', '0', '-1', 'Infinity'])('names invalid sheet entry %s instead of saving a prefix', entry => {
+  const result = fieldsFromForm({ ...blank, name: 'Test', sheets: `3, ${entry}, 6` }, null);
+  expect(typeof result).toBe('string');
+  expect(result).toContain(entry);
+});
+
+it('accepts complete decimal thicknesses in millimetres', () => {
+  expect(fieldsFromForm({ ...blank, name: 'Test', sheets: '.5, 6.35' }, null)).toMatchObject({
+    stockForms: [{ thickness: 0.5 }, { thickness: 6.35 }],
+  });
+});
+
 it('omits cutting data for prohibited materials and preserves stock and safety wording', () => {
   const form = { ...blank, name: ' Sample ', cutting: { [tool]: cut }, sheets: '3, 6', bars: '10 12',
     safety: [{ severity: 'do-not-machine' as const, text: ' Avoid ' }] };

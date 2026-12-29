@@ -153,10 +153,18 @@ function cuttingValues(f: MaterialFormState, original: Material | null): Materia
   return cutting;
 }
 
-const sizes = (s: string): number[] | string => {
+const sizes = (s: string, sheet = false): number[] | string => {
   const parts = s.split(/[,\s]+/).filter((x) => x !== '');
-  const out = parts.map((x) => Number.parseFloat(x));
-  return out.some((n) => !Number.isFinite(n) || n <= 0) ? 'Stock sizes are positive numbers in millimetres, separated by commas.' : out;
+  const out: number[] = [];
+  for (const part of parts) {
+    const n = Number(part);
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(part) || !Number.isFinite(n) || n <= 0) {
+      const message = 'Stock sizes are positive numbers in millimetres, separated by commas.';
+      return sheet ? `“${part}” — ${message}` : message;
+    }
+    out.push(n);
+  }
+  return out;
 };
 
 /** The form as material fields, or the first problem in plain words. */
@@ -167,7 +175,7 @@ export function fieldsFromForm(f: MaterialFormState, original: Material | null):
   const physical = physicalValues(f, original);
   const cutting = cuttingValues(f, original);
   if (typeof cutting === 'string') return cutting;
-  const sheets = sizes(f.sheets);
+  const sheets = sizes(f.sheets, true);
   const bars = sizes(f.bars);
   if (typeof sheets === 'string') return sheets;
   if (typeof bars === 'string') return bars;
