@@ -5,10 +5,12 @@ type PositionState = Pick<SessionState, 'base' | 'live' | 'classification' | 'ov
 /** A stationary board filters unchanged coordinates. Only extend an actual observation,
  * never the last idle report while motion is outstanding or the link is suspect. */
 export function positionTime(s: PositionState, sample: number | undefined): number | undefined {
-  if (s.live.xyzAt === undefined || sample === undefined || s.motion || s.overlays.some(o => o !== 'READ_ONLY')) return sample;
-  if (!['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'].includes(s.base)) return sample;
+  if (sample === undefined || s.motion || s.overlays.some(o => o !== 'READ_ONLY')) return sample;
+  const paused = s.base === 'HELD' || s.base === 'PROGRAM_PAUSED';
+  if (!paused && !['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'].includes(s.base)) return sample;
   const { machineClass, vel, hold, lastRxAt } = s.live;
   const ended = s.classification?.dialectId === 'tinyg-en' && machineClass === 'programStop' && hold === 0;
-  if (vel !== 0 || !(ended || machineClass === 'idle' || machineClass === 'end')) return sample;
+  const stopped = paused && (machineClass === 'held' || machineClass === 'programStop');
+  if (vel !== 0 || !(stopped || ended || machineClass === 'idle' || machineClass === 'end')) return sample;
   return Math.max(sample, lastRxAt ?? sample);
 }

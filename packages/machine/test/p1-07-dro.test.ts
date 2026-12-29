@@ -207,3 +207,16 @@ it('a stationary sample stays current through ten seconds of heartbeats, never t
     expect(moving.marker?.lag).toBe('red');
   }
 });
+
+it.each([
+  ['IDLE_UNHOMED', 'idle'], ['HELD', 'held'], ['PROGRAM_PAUSED', 'programStop'], ['PROGRAM_PAUSED', 'idle'],
+] as const)('keeps the filtered position current at rest in %s (%s), independently of manual eligibility', (base, machineClass) => {
+  const s = snapshotOf(connectedDriver().state);
+  const { xyzAt: _gate, ...last } = s.live;
+  const xyz = { x: 5, y: 2, z: 3 };
+  const live = { ...last, machineClass, vel: 0, pos: xyz, mpo: xyz, posAt: 1, mpoAt: 1, lastRxAt: 60_001 };
+  const dro = droView({ ...s, base, live }, 60_002);
+  expect(dro.machineSource).toMatchObject({ ageMs: 1, lag: 'fresh' });
+  expect(dro.marker).toMatchObject({ ageMs: 1, lag: 'fresh' });
+  expect(droView({ ...s, base, live: { ...live, vel: 1 } }, 60_002).machineSource.lag).toBe('red');
+});
