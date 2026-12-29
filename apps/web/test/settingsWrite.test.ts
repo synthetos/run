@@ -468,3 +468,10 @@ it('permits a completed EN stat 3 with no hold or velocity, never a program paus
     expect(message).not.toContain('programStop');
   }
 });
+
+it.each([false, true])('settings reopen at rest after a manual move at EN stat 3, finished job loaded = %s', finished => {
+  const job = finished ? { phase: 'done' } as NonNullable<Snapshot['job']> : null;
+  const live = { ...snap().live, machineClass: 'programStop' as const, stat: 3, vel: 0, hold: 0, qr: 32 };
+  expect(settingsWriteBlocked(view(snap({ live, job, base: 'JOGGING' })))).toContain('idle');
+  expect(settingsWriteBlocked(view(snap({ live, job, base: 'IDLE_UNHOMED' })))).toBeNull();
+});
