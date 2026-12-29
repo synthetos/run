@@ -8,9 +8,8 @@ import { selectedMachineStore } from './library.ts';
  *   switch and homing settings are configured; C4 first, naming the axes and that the machine moves to its
  *   switches. When homing is not configured it says why per axis and offers "Set machine position here (G28.3)"
  *   behind C26, for machines without switches.
- * - `UnknownExits` (the banner above every view): "Connected · state unknown" with its primary actions, "I've
- *   checked the machine" (with a short explanation) and "Home machine" (or, without homing, set the position
- *   here). UNKNOWN never traps the user.
+ * - After Later, the Position card offers Home through HomeQuick. The UNKNOWN question itself
+ *   offers verification where allowed and Set position, without starting motion.
  *
  * The session decides every request again; this only shows what will be allowed. Confirmations are inline, never a
  * modal over the stop controls (SAFETY §4.1 UI rules); Cancel has the focus.

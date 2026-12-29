@@ -163,7 +163,7 @@ function boardBlock(s: Snapshot, view: LiveView | null, ctx: BlockContext): Cont
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING' || s.base === 'OPENING' || s.base === 'PORT_REQUEST') return null;
   if (o.includes('READ_ONLY') || s.classification.mode !== 'full') return notApproved(s, view, ctx);
   if (o.includes('STALE')) return null;
-  // UNKNOWN's card is the Position panel's existing exits (homing.ts UnknownExits): verify, home, or set machine zero.
+  // UNKNOWN uses the machine check. After Later, Home is in the Position card.
   if (o.includes('UNKNOWN')) return { kind: 'unknown', title: 'Position not verified.', lines: [], actions: [] };
   if (o.includes('NEEDS_REVIEW')) return { kind: 'needs-review', title: 'The board’s settings differ from this machine’s.', lines: ['Keep the board’s settings or review them before moving.'], actions: [{ id: 'review', label: 'Review settings', primary: true }] };
   if (s.base === 'BLOCKED') return { kind: 'wrong-board', title: 'This isn’t the board saved for this machine.', lines: ['Choose the machine that uses this board, or connect the right board.'], actions: [{ id: 'machines', label: 'Choose the machine', primary: true }] };

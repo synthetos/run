@@ -1,9 +1,8 @@
 /**
  * After a reconnect (UNKNOWN), one question on connect (owner, 2026-11-09; registered with W6, OD-32): "Has the machine moved since last time?",
- * with its ways out as buttons (SAFETY §3 as amended; W6 is given here once after connecting, OD-18): Home (C4) when
- * homing is configured, It hasn't moved (positionVerify, one click: the question is the confirmation, owner
- * 2026-11-04), and Set position… (G28.3, C26). No banner. Later closes it until the next connect; the Position panel
- * keeps a small button that opens it again. It is drawn inside the one machine-message modal (AppShell's banner
+ * with verification ("It hasn't moved", one click where allowed) and Set position… (G28.3, C26).
+ * Later leaves Home (C4) in the Position card when configured. Check… reopens the question.
+ * It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
  */
 import { h, type ComponentChild } from 'preact';
