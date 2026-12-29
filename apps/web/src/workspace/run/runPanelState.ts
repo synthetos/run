@@ -1,5 +1,4 @@
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
-import { checkingSubject } from '../../memberScope.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -187,7 +186,7 @@ function checklist(session: Session, facts: Facts) {
 
 function syncNote() {
   const sync = librarySyncView.value;
-  const unsynced = sync.unavailable || (sync.mode === 'account' && (checkingSubject.value || sync.readFailed));
+  const unsynced = sync.unavailable || (sync.mode === 'account' && sync.readFailed);
   return unsynced ? 'Account sync is unavailable.' : null;
 }
 

@@ -1,3 +1,5 @@
+import { checkingSubject } from '../src/memberScope.ts';
+import { librarySyncView } from '../src/workspace/cloud/librarySync.ts';
 import { createHash } from 'node:crypto';
 import { BASE_STATES, OVERLAYS } from '@synthetos/safety';
 import { onTestFinished, expect, it, vi } from 'vitest';
@@ -244,4 +246,21 @@ it('pins the state × flag × tick matrix', async () => {
       "STOPPING_JOB": "8ef7c4d5f0e456fa9efff8af2d8e7f682102deba2de1bdb046fa83f87d6bd9a4",
     }
   `);
+});
+
+it('focus checks stay quiet until a failed read or an account fallback', () => {
+  const previous = librarySyncView.value, checking = checkingSubject.value;
+  onTestFinished(() => { librarySyncView.value = previous; checkingSubject.value = checking; });
+  const render = () => renderToString(h('div', null, panel('IDLE_UNHOMED', 'plain', false)()));
+  const message = 'Account sync is unavailable.';
+  librarySyncView.value = { ...previous, mode: 'account' };
+  checkingSubject.value = true;
+  expect(render()).not.toContain(message);
+  checkingSubject.value = false;
+  librarySyncView.value = { ...previous, mode: 'account', readFailed: true };
+  expect(render()).toContain(message);
+  for (const unavailable of [401, 503] as const) {
+    librarySyncView.value = { ...previous, mode: 'local', unavailable };
+    expect(render()).toContain(message);
+  }
 });

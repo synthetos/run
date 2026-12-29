@@ -119,13 +119,13 @@ function bedOwner({ job, advanced, behind, machine, machines, bed }: Setup): str
   if (job.machine === null && machines.length === 0) return 'This draft has its own bed. Choose or create a machine to use its bed.';
   if (job.machine === null || job.setup.bedFrom === 'own') return 'This draft uses its own bed. Choose a machine to use its bed.';
   const reviewed = reviewedMachine(job.machine);
-  if (reviewed.unavailable) return reviewed.label;
+  if (machine === null) return reviewed.label;
   if (advanced) {
-    const newer = behind ? ` (the machine now has revision ${machine === null ? '?' : bedOf(machine).revision})` : '';
+    const newer = behind ? ` (the machine now has revision ${bedOf(machine).revision})` : '';
     return `Pinned from ${reviewed.name}, bed revision ${bed.revision}${newer}.`;
   }
   if (behind) return `${reviewed.name}’s bed has changed since this job was planned.`;
-  if (machine !== null && !sameBed(bed, bedOf(machine))) return `Unsaved changes: this job’s bed differs from ${reviewed.name}’s.`;
+  if (!sameBed(bed, bedOf(machine))) return `Unsaved changes: this job’s bed differs from ${reviewed.name}’s.`;
   return `Saved: the same bed as ${reviewed.name}’s.`;
 }
 
