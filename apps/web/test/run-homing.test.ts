@@ -169,3 +169,13 @@ it('reserves the previous-session explanation for an unresolved prior session', 
     expect(html.includes('last session ended')).toBe(previousLiveSession);
   }
 });
+
+it('shows the reset exit for a failed search stranded at stat 5 without reporting idle', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, stat: 5, vel: 0, hold: 0, interruptedHome: ['z'], machineClass: 'running' },
+    notices: { change: { kind: 'failed', at: 1, text: 'Homing failed on Z. Check the home switch and its wiring.' } } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain('Reset or power-cycle the controller');
+  expect(html).not.toContain('data-action="unknown-position"');
+  expect(html).toContain('data-action="unknown-later"');
+});

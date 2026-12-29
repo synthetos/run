@@ -30,6 +30,10 @@ it('keeps a failed home visible at the Simple Home control', () => {
   const failed = snap({ base: 'CONNECTED_UNKNOWN', live: { ...snap().live, interruptedHome: ['z'], machineClass: 'running' },
     notices: { change: failure, motion: failure }, overlays: ['UNKNOWN'] });
   expect(stripStatus(view(failed), null).title).toBe('Moving');
+  const stuck = snap({ ...failed, live: { ...failed.live, stat: 5, vel: 0, hold: 0 } });
+  expect(stripStatus(view(stuck), null).text).toContain(failure.text);
+  const moving = snap({ ...stuck, live: { ...stuck.live, vel: 1 } });
+  expect(stripStatus(view(moving), null).title).toBe('Moving');
   const resting = snap({ ...failed, live: { ...failed.live, machineClass: 'idle' } });
   expect(stripStatus(view(resting), null).text).toContain(failure.text);
 });
