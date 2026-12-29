@@ -1,3 +1,5 @@
+import type { SettingGuard } from './settingGuard.ts';
+import { parseSettingGuard } from './settingGuardRpc.ts';
 import { plainKeys } from './plainKeys.ts';
 import { parseJobCommand, type JobCommand } from './jobRpc.ts';
 /**
@@ -94,7 +96,7 @@ export type MachineRequest =
    * release, the allow-matrix, the schema, the idle gate) and reports the result in `snapshot.settingWrite`
    * under the id the reply carries.
    */
-  | { readonly v: typeof RPC_VERSION; readonly kind: 'settingWrite'; readonly key: string; readonly value: number }
+  | { readonly v: typeof RPC_VERSION; readonly kind: 'settingWrite'; readonly key: string; readonly value: number; readonly guard?: SettingGuard }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'motion'; readonly command: MotionCommand }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'job'; readonly command: JobCommand }
   | { readonly v: typeof RPC_VERSION; readonly kind: 'flash'; readonly command: FlashCommand };
@@ -219,7 +221,7 @@ export function parseBaseRequest(data: unknown): MachineRequest | null {
     case 'intent':
       return parseIntent(keys, intent);
     case 'read': return parseRead(keys, tokens);
-    case 'settingWrite': return parseSettingWrite(keys, key, value);
+    case 'settingWrite': return parseSettingWrite(keys, key, value, (data as Fields)['guard']);
     case 'flash': return parseFlash(keys, command);
     case 'drift': return parseDrift(data as Fields, keys, epoch);
     default:
@@ -265,11 +267,13 @@ function parseRead(keys: string, tokens: unknown): MachineRequest | null {
   return Object.freeze({ v: RPC_VERSION, kind, tokens: Object.freeze([...(list as string[])]) });
 }
 
-function parseSettingWrite(keys: string, key: unknown, value: unknown): MachineRequest | null {
+function parseSettingWrite(keys: string, key: unknown, value: unknown, raw: unknown): MachineRequest | null {
   const kind = 'settingWrite';
-  if (keys !== 'key,kind,v,value' || typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
+  if (typeof key !== 'string' || key.length === 0 || key.length > MAX_TOKEN_LENGTH) return null;
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Object.freeze({ v: RPC_VERSION, kind, key, value });
+  if (keys === 'key,kind,v,value') return Object.freeze({ v: RPC_VERSION, kind, key, value });
+  const guard = keys === 'guard,key,kind,v,value' ? parseSettingGuard(raw, key) : null;
+  return guard && Object.freeze({ v: RPC_VERSION, kind, key, value, guard });
 }
 
 function parseFlash(keys: string, command: unknown): MachineRequest | null {

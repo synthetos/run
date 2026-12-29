@@ -105,6 +105,16 @@ describe('settingWrite: the phase switch and the worker request', () => {
     expect(host.session.snapshot.settingWrite).toMatchObject({ id: 1, key: 'xvm', outcome: 'verified' });
     const after = t.writes.slice(t.writes.indexOf('{"stat":null}\n', t.writes.length - 8));
     expect(after).toEqual(['{"stat":null}\n', '{"hold":null}\n', '{"vel":null}\n', '{"qr":null}\n', '{"unit":null}\n', '{"xvm":1234}\n', '{"xvm":null}\n']);
+    const { epoch, identity } = host.session.snapshot;
+    const guard = { epoch, writeId: 1, boardId: identity?.id, fb: identity?.fb, fbs: identity?.fbs ?? null, expected: { xvm: 1234 } };
+    const revert = { v: 3, kind: 'settingWrite', key: 'xvm', value: 800 };
+    const count = t.writes.length;
+    for (const stale of [{ writeId: 0 }, { boardId: 'OTHER' }, { epoch: epoch + 1 }, { fb: 999 }, { expected: { xvm: 800 } }, { expected: { xvm: 1234, xfr: 777 } }]) {
+      expect(await host.handle({ ...revert, guard: { ...guard, ...stale } })).toMatchObject({ ok: false, code: 'denied' });
+    }
+    expect(t.writes).toHaveLength(count);
+    expect(await host.handle({ ...revert, guard })).toMatchObject({ ok: true });
+    await settle();
     // An unapproved board (READ_ONLY) on the bench is not written.
     const ro = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.07},"f":[3,0,10]}' });
     const roHost = approvingHost(ro, COMMITTED_MANIFEST, BENCH_ORIGIN, releaseFor(BENCH_ORIGIN));
