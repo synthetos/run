@@ -32,5 +32,15 @@ export async function memberPage(page: Page, theme: 'light' | 'dark', canConnect
     const dir = process.env['RUN_VIEW_SHOTS'];
     if (dir) await page.screenshot({ path: dir + '/' + name + '-' + theme + '.png', animations: 'disabled' });
   }
-  return { alice, seed, view, act, change, refresh, picture };
+  async function failedRead() {
+    await page.route('**/api/session', route => route.fulfill({ status: 503, json: { unavailable: true } }), { times: 1 });
+    const failed = page.waitForResponse(r => r.url().endsWith('/api/session') && r.status() === 503);
+    await refresh('alice');
+    await failed;
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+  }
+  return { alice, seed, view, act, change, refresh, picture, failedRead };
 }

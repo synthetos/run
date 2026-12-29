@@ -100,6 +100,15 @@ describe('the account state', () => {
     expect(accountState.value).toEqual({ status: 'signed-out', display: null, signIn: true, message: null });
   });
 
+  it('keeps a confirmed member and displayed state across a failed read', async () => {
+    const member = { subject: 'alice', display: '@alice', canConnect: true };
+    const state = await refreshAccount(async () => ({ signedIn: member, signIn: true, failed: false }));
+    for (const signIn of [true, false]) {
+      expect(await refreshAccount(async () => ({ signedIn: null, signIn, failed: true }))).toBe(state);
+      expect(accountIdentity.peek()).toBe(member);
+    }
+  });
+
   it('distinguishes a local logout from an unrelated service failure', async () => {
     await refreshAccount(async () => ({ signedIn: { subject: 'user', display: '@user' }, signIn: true, failed: false }));
     expect(await postSignOut(replying(503, { error: 'unavailable' }))).toBe(false);

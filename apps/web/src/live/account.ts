@@ -45,11 +45,18 @@ let acceptSubject: (next: string | null) => boolean = () => true;
 
 function publish(result: AccountRead, message: string | null = null): AccountState {
   return batch(() => {
+    // An outage says nothing about who owns this page. Leave sync paused until a definite answer,
+    // without taking the draft, job pane or Resume away from the current operator.
+    if (result.failed) {
+      const status = accountState.peek().status;
+      if (status === 'checking' || status === 'unavailable') accountState.value = stateFrom(result);
+      return accountState.peek();
+    }
     const accepted = acceptSubject(result.signedIn?.subject ?? null);
     accountIdentity.value = accepted ? result.signedIn : null;
     checkingSubject.value = false;
     accountState.value = accepted ? { ...stateFrom(result), message }
-      : { status: result.failed && result.signIn ? 'unavailable' : 'signed-out', signIn: true, display: null, message };
+      : { status: 'signed-out', signIn: true, display: null, message };
     return accountState.peek();
   });
 }
