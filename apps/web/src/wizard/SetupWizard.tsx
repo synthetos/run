@@ -29,7 +29,7 @@ import { Done, DONE_LEAD, DONE_TITLE } from './steps/Done.tsx';
 import { Firmware, FIRMWARE_LEAD, FIRMWARE_TITLE, firmwareUpdating, startUpdate } from './steps/Firmware.tsx';
 import { boardMismatch } from './homingStep.ts';
 import { Homing, HOMING_LEAD, HOMING_TITLE } from './steps/Homing.tsx';
-import { isDemoFile } from './demoProject.ts';
+import { isDemoFile } from './demoProgram.ts';
 import { createDemo, createNamed, openExisting, type CreateResult } from './createDemo.ts';
 import { CREATE_LABEL, FirstProject, PROJECT_LEAD, PROJECT_TITLE, projectBusy, projectChoice, projectError, projectName, type ProjectChoice } from './steps/FirstProject.tsx';
 import { newToolSince } from './toolChoice.ts';

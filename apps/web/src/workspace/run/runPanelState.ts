@@ -31,7 +31,7 @@ function speedRange(job: JobSnapshot | null): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf(job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean | 'unverified'): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
@@ -161,6 +161,11 @@ function position({ s }: Session, { zero, established }: Facts) {
   };
 }
 
+function zeroAction(zero: Facts['zero'], established: boolean): boolean | 'unverified' {
+  if (zero.state === 'unknown' || (!established && zero.source === 'setup')) return 'unverified';
+  return zero.state !== 'match';
+}
+
 function checklist(session: Session, facts: Facts) {
   const { ui, state, s, job } = session;
   const { block, wait, canHome, report, homeable, zero, firstMismatch, mismatches } = facts;
@@ -175,7 +180,7 @@ function checklist(session: Session, facts: Facts) {
     canHome,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(job, homeable, zeroAction(zero, facts.established)) ?? { kind: 'fits' }),
     modes: s?.boardModes.text ?? null,
     feeds: advisorSummary.value,
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(job) },

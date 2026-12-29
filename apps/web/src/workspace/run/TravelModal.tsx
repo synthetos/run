@@ -13,11 +13,11 @@ import { travelPastText, travelUncheckedText } from './runCopy.ts';
 export function TravelModal({ ask, onHome, onZero, onStart, onCancel }: { readonly ask: TravelAsk; readonly onHome?: () => void; readonly onZero?: () => void; readonly onStart: () => void; readonly onCancel: () => void }): ComponentChild {
   if (ask.kind === 'past') {
     const t = travelPastText(ask);
-    // The board's work zero is not the plan's: that is the likely cause, so setting it leads; Start anyway follows.
-    const zeroFirst = ask.zeroFirst === true && onZero !== undefined;
+    // C41 adds its mismatch sentence only for a measured difference. Keep the corrective action first either way.
+    const zeroFirst = !!ask.zeroFirst && onZero !== undefined;
     return h(ChoiceModal, { onDismiss: onCancel,
       title: t.title,
-      body: zeroFirst ? `${t.body} ${c41ZeroFirst()}` : t.body,
+      body: zeroFirst && ask.zeroFirst === true ? `${t.body} ${c41ZeroFirst()}` : t.body,
       safety: 'C41',
       details: h(Details, { texts: [{ safety: 'C41', text: c41({ axis: ask.axis, line: ask.line, reach: ask.reach, limit: ask.limit, unit: ask.unit, more: ask.more }) }] }),
       choices: [
