@@ -37,6 +37,8 @@ export function withPositionValidity(before: SessionState, event: SessionEvent, 
   const { state, effects } = result;
   const reset = event.type === 'inbound' && event.epoch === state.epoch && event.event.kind === 'Banner';
   if (!startsMotion(before, state) && !invalidatesPosition(before, state, effects, reset)) return result;
-  const { xyzAt: _old, posAt: _work, pairedAxes: _pair, ...live } = state.live;
+  // Streaming retires planning evidence, not the displayed position or its timestamp.
+  const { xyzAt: _old, pairedAxes: _pair, ...live } = state.live;
+  if (state.base !== 'RUNNING' && !effects.some(e => e.kind === 'writeLine' && e.intent === 'jobLine')) delete live.posAt;
   return { state: Object.freeze({ ...state, live: Object.freeze(live) }), effects };
 }
