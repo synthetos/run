@@ -10,7 +10,7 @@ import { DEMO_FILE_NAME, demoGcode, demoNumber as f } from './demoProgram.ts';
 import { SEED_SETUP, type ToolEntry } from '../workspace/library.ts';
 
 export const DEMO_NAME = 'Name plate';
-export { DEMO_FILE_NAME, demoGcode } from './demoProgram.ts';
+export { demoGcode } from './demoProgram.ts';
 
 /** The catalog ¼" two-flute flat end mill, as a tool record (R9). */
 export const DEMO_TOOL: Tool = Object.freeze({
