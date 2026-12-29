@@ -15,6 +15,15 @@ afterEach(() => toolStore.set(SEED_TOOLS));
 describe('tool units', () => {
   it.each([['0.25', 6.35], ['1/4', 6.35], ['1 1/4', 31.75]])('accepts %s inches', (raw, mm) => expect(parseLength(raw, 'in')).toBe(mm));
   it.each(['1/0', '1/4junk', '-1', 'Infinity', '', '1e2', '1 2', '1//4'])('refuses %s', raw => expect(parseLength(raw, 'in')).toBeNull());
+  it('keeps a positive diameter visible and editable below the usual rounding threshold', () => {
+    expect(formatLength(0.0001, 'mm')).toBe('0.0001');
+    for (const unit of ['mm', 'in'] as const) {
+      const shown = formatLength(0.0001, unit);
+      expect(parseLength(shown, unit)).toBeCloseTo(0.0001, 8);
+      expect(formatLength(0, unit)).toBe('0');
+    }
+  });
+
   it('round trips a quarter inch exactly and trims display precision', () => {
     expect(formatLength(6.35, 'in')).toBe('0.25'); expect(parseLength(formatLength(6.35, 'in'), 'in')).toBe(6.35);
     expect(formatLength(6.35, 'mm')).toBe('6.35'); expect(formatLength(3.175, 'in')).toBe('0.125');
