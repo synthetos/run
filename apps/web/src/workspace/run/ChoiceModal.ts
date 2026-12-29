@@ -31,7 +31,7 @@ export function ChoiceModal({ title, body, choices, safety, details, region, onD
   // Blockers without an explicit Cancel/Not now must retain their original mandatory choices.
   const cancellable = choices.some(c => c.label === 'Cancel' || c.label === 'Not now');
   return onDismiss === undefined || !cancellable
-    ? h('div', { class: 'dialog-wrap confirm-modal', role: 'presentation', ref: belowStrip }, dialog)
+    ? h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip }, dialog)
     : h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, onDismiss }, dialog);
 }
 

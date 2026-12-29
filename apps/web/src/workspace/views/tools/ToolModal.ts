@@ -47,14 +47,7 @@ export function ToolModal({ entry, onClose, catalog, preview, focusTarget, initi
     const result = saveToolDraft(entry, tool, number); setError(result);
     if (result === null) onClose();
   };
-  const key = (e: KeyboardEvent): void => {
-    if (e.key !== 'Tab') return;
-    const items = [...root.current?.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]') ?? []].filter(el => el.getClientRects().length > 0 && !el.matches(':disabled'));
-    const first = items[0]; const last = items.at(-1);
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-  };
-  return h('div', { class: 'dialog-wrap confirm-modal tool-modal-wrap', onKeyDown: key, ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
+  return h('div', { class: 'dialog-wrap confirm-modal tool-modal-wrap', ref: root, onInput: () => { if (!readOnly) setTouched(true); } }, h('div', { class: 'dialog tool-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tool-modal-title', 'aria-label': 'Selected tool', 'data-tool': tool.id },
     h('header', { class: 'dialog-head' }, h('h2', { id: 'tool-modal-title' }, modalTitle(entry === null ? null : number, preview, tool, unit)), h('div', { class: 'seg', role: 'group', 'aria-label': 'Length units' }, ...(['mm', 'in'] as const).map(u => h('button', { type: 'button', 'data-action': `tool-units-${u}`, class: u === unit ? 'selected' : undefined, 'aria-pressed': u === unit ? 'true' : 'false', onClick: () => toolUnits.set(u) }, u)))),
     catalog === undefined ? null : h('p', { class: 'catalog-banner' }, `From the Onsrud catalog: ${catalog.partNumber}, ${catalogDescription(catalog, unit)}. It becomes T${number}. Change anything before you add it.`),
     h(TabBar<Tab>, { label: 'Tool', prefix: 'tool', variant: 'underline', current: tab, onSelect: setTab, tabs: [ { id: 'shape', label: 'Shape' }, { id: 'details', label: 'Details' }, { id: 'buy', label: 'Where to buy' }, { id: 'cutting', label: 'Cutting data' }] }),

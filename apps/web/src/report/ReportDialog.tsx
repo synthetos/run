@@ -23,6 +23,7 @@ import { h, type ComponentChild } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type BuildInfo, shortSha } from '../build-info/buildInfo.ts';
 import { Icon } from '../workspace/icons.ts';
+import { DialogWrap } from '../workspace/dialogs/DialogWrap.tsx';
 import { currentFile, type OpenFile } from '../workspace/fileBridge.ts';
 import type { WorkspaceModel } from '../workspace/model.ts';
 import { reportActions } from './ReportActions.tsx';
@@ -56,7 +57,7 @@ function ConsentDialog({ onWhole, onExcerpt }: { readonly onWhole: () => void; r
   const excerpt = useRef<HTMLButtonElement>(null);
   useEffect(() => excerpt.current?.focus(), []);
   return h(
-    'div',
+    DialogWrap,
     { class: 'consent-wrap', role: 'presentation' },
     h(
       'div',
@@ -171,7 +172,7 @@ function ReportBody({ build, model, view, spawn, request }: ReportDialogProps & 
   });
 
   return h(
-    'div',
+    DialogWrap,
     { class: 'report-wrap', role: 'presentation', 'data-region': 'report' },
     h(
       'div',

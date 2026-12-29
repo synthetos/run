@@ -159,16 +159,6 @@ function stockPane({ f, set, tab }: Pane): ComponentChild {
   );
 }
 
-function cycleMaterialFocus(event: KeyboardEvent): void {
-  if (event.key !== 'Tab' || !(event.currentTarget instanceof HTMLFormElement)) return;
-  const fields = [...event.currentTarget.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]')]
-    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
-  const first = fields[0], last = fields.at(-1);
-  if (!first || !last || event.target !== (event.shiftKey ? first : last)) return;
-  event.preventDefault();
-  (event.shiftKey ? last : first).focus();
-}
-
 export function MaterialForm({ initial, onClose, onSave }: { readonly initial: Material | null; readonly onClose: () => void; readonly onSave: (f: MaterialFields) => string | null }): ComponentChild {
   const [f, setF] = useState<MaterialFormState>(() => materialFormOf(initial));
   const [tab, setTab] = useState<FormTab>('basics');
@@ -188,7 +178,6 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
         'data-region': 'material-form',
         // Native submission cannot focus an invalid number in a hidden tab.
         noValidate: true,
-        onKeyDown: cycleMaterialFocus,
         onSubmit: (e: Event) => {
           e.preventDefault();
           const form = e.currentTarget as HTMLFormElement;

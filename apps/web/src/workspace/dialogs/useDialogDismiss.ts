@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { containFocus, dialogSelector } from './containFocus.ts';
 
 /** Bubble phase only: T-S18's capture-phase Escape pause must run unchanged. */
 export function listenDialogDismiss(root: HTMLElement, dismiss: () => void, plainCard = false): () => void {
   const doc = root.ownerDocument;
   let pressedOutside = false;
   const top = (): boolean => {
-    const dialogs = [...doc.querySelectorAll<HTMLElement>('.dialog-wrap')].filter(el => el.getClientRects().length > 0);
+    const dialogs = [...doc.querySelectorAll<HTMLElement>(dialogSelector)].filter(el => el.getClientRects().length > 0);
     return plainCard ? dialogs.length === 0 && root.getClientRects().length > 0 : dialogs.at(-1) === root;
   };
   const key = (e: KeyboardEvent): void => {
@@ -19,11 +20,13 @@ export function listenDialogDismiss(root: HTMLElement, dismiss: () => void, plai
     if (!plainCard && outside && top()) dismiss();
   };
   doc.addEventListener('keydown', key);
+  const release = plainCard ? undefined : containFocus(root, top);
   root.addEventListener('pointerdown', down);
   root.addEventListener('pointercancel', cancel);
   root.addEventListener('click', click);
   return () => {
     doc.removeEventListener('keydown', key);
+    release?.();
     root.removeEventListener('pointerdown', down);
     root.removeEventListener('pointercancel', cancel);
     root.removeEventListener('click', click);
@@ -48,7 +51,7 @@ export function useDialogDismiss(onClose: () => void, dirty = false, returnFocus
       stop();
       if (plainCard) return; // An inline card never owns or restores focus.
       queueMicrotask(() => {
-        if (root.ownerDocument.activeElement?.closest('.dialog-wrap') != null) return;
+        if (root.ownerDocument.activeElement?.closest(dialogSelector) != null) return;
         if (opener.current?.isConnected) opener.current.focus();
         else root.ownerDocument.querySelector<HTMLElement>('[data-action="add-tool"]')?.focus();
       });
