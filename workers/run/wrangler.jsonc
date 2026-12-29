@@ -66,7 +66,14 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "staging.run.synthetos.com", "custom_domain": true }],
-      "vars": { "RUN_ENV": "staging", "PAUSE_ACCOUNT_WRITES": "false" },
+      "vars": { "RUN_ENV": "staging", "PAUSE_ACCOUNT_WRITES": "false", "PENDANT": "on" },
+      // The phone pendant relay (workers/run/src/pendantRoute.ts), staging only: PENDANT turns it on, PENDANT_ROOMS
+      // binds the rooms to this Worker's own PendantRoom class, and the one migration creates that class with
+      // SQLite storage. Production declares none of these (a top-level migration would be inherited here too);
+      // tools/gates/src/deploy/pendantConfig.ts pins all three. The deploy that first carries the migration
+      // cannot be rolled back automatically (docs/ops/worker.md, "What rolls back").
+      "durable_objects": { "bindings": [{ "name": "PENDANT_ROOMS", "class_name": "PendantRoom" }] },
+      "migrations": [{ "tag": "pendant-v1", "new_sqlite_classes": ["PendantRoom"] }],
       // Sign-in (A1-06/A1-07): the one service binding run may hold is accounts' named RunEntrypoint (the
       // entrypoint pins the client in accounts' code; D39, tools/gates/src/bindings/check.ts). RUN_AUTH is run's
       // own D1 database for pending sign-ins and device rows (workers/run/migrations). Its id is a placeholder

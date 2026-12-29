@@ -208,6 +208,11 @@ A migration, data deploy, site deploy or later backup failure alone cannot
 trigger that step. The job stays failed after a successful undo. This operation
 leaves the data Worker, D1 migrations, R2 objects and backup Worker untouched.
 
+The undo cannot cross the staging deploy that first adds the PendantRoom
+Durable Object class (migration `pendant-v1`): Cloudflare refuses a rollback
+across a class change, so if that one deploy fails its smoke test, staging
+stays on it and the step reports "STILL LIVE"; fix forward with a new deploy.
+
 The following are the workflow's alternatives, shown for log comparison only.
 The job supplies the Cloudflare credentials and the generated site config.
 
