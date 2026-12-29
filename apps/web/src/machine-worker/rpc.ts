@@ -164,6 +164,8 @@ export interface SnapshotMessage {
   /** The motion capability flag of this worker (Phase 2: bench and staging origins only, SAFETY §4.5b). */
   readonly motion: boolean;
   readonly observer?: boolean;
+  /** Stop capability of the port, independent of who may start motion. */
+  readonly outputStops?: boolean;
   /** The jobs phase switch of this worker (Phase 3: bench and staging only, never production). */
   readonly jobs?: boolean;
   /** Time since the job started (or its run time once ended), ms on the worker's clock at post time; null without one. */

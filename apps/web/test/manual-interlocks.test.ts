@@ -7,9 +7,10 @@ import { PositionPanel, SpindleSection, ZeroSection, JogSection } from '../src/w
 import { snap, view } from './runMotionHarness.ts';
 import { probeSnap } from './probeFixture.ts';
 
-function controls(extra: Record<string, unknown>) {
+function controls(extra: Record<string, unknown>, observer = false) {
   const model = createWorkspaceModel();
-  model.live.value = view(snap(extra));
+  const state = view(snap(extra), !observer);
+  model.live.value = observer ? { ...state, message: { ...state.message!, observer, outputStops: true } } : state;
   model.actions.value = { motion: async () => null } as unknown as LiveActions;
   const html = renderToString(h('div', null,
     h(PositionPanel, { model }), h(ZeroSection, { model }), h(SpindleSection, { model }),
@@ -53,4 +54,11 @@ it('manual tool change permits jog and Z re-zero only, with output stops still a
   expect(enabled('Set Z work zero here')).toBe(true);
   expect(enabled('Set X work zero here')).toBe(false);
   expect(enabled('Probe Z')).toBe(false);
+});
+
+it('an observer with an open motion port can turn the spindle off but cannot start it', () => {
+  const { enabled } = controls({}, true);
+  expect(enabled('Off')).toBe(true);
+  expect(enabled('CW')).toBe(false);
+  expect(enabled('CCW')).toBe(false);
 });

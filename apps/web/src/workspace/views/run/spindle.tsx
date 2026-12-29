@@ -25,7 +25,7 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
  * send M3/M4 with S, M5, M7, M8 and M9; Spindle on asks C24 first once per browser.
  */
 function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): ComponentChild {
-  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost } = spindleReadouts({ model });
+  const { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops } = spindleReadouts({ model });
   const ui = motionUi(view);
   const toolChange = atToolChange(snapshot);
   const blocked = toolChange ? 'Only allowed while the machine is idle.' : probeControlReason(probeSnapshotOf(snapshot), 'spindle');
@@ -35,7 +35,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
   const [note, setNote] = hk.state<string | null>(null);
   const on = ui.enabled && send !== undefined && blocked === null;
   // Spindle and coolant off are stop-class: offered whenever a motion session is connected, never gated.
-  const off = send !== undefined && ui.flag && ui.connected;
+  const off = send !== undefined && outputStops && ui.connected;
   const run = (command: MotionCommand): void => {
     setNote(null);
     void send?.(command).then(setNote);
@@ -69,7 +69,8 @@ function spindleReadouts({ model }: { readonly model: WorkspaceModel | null | un
   const spindleLine = snapshot === undefined ? 'Not connected' : spindle === UNKNOWN ? 'Unknown' : spindle;
   const kind = selectedCoolant.value;
   const coolant = coolantLine(snapshot === undefined ? null : live, kind);
-  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost };
+  const outputStops = (view?.message?.outputStops ?? view?.message?.motion) === true;
+  return { view, r, spindle, spindleLine, snapshot, coolant, kind, lost, outputStops };
 }
 
 /** The card's coolant line: "Flood on", "Coolant off", "Coolant: not reported"; none when nothing is wired and it is off. */

@@ -382,6 +382,7 @@ export class MachineWorkerCore {
           dro: droView(snapshot, now),
           lag: Object.freeze(lagThresholds(snapshot)),
           observer: this.#observer,
+          outputStops: this.#release.motion,
           motion: !this.#observer && this.#release.motion,
           settingsWrites: !this.#observer && this.#release.settings === true,
           jobs: !this.#observer && this.#release.jobs === true,
