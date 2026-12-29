@@ -70,11 +70,7 @@ onMissingSession(() => {
   };
 });
 
-function readSession(): Promise<AccountRead> {
-  return fetchAccount((url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(10_000) }));
-}
-
-export async function refreshAccount(read: () => Promise<AccountRead> = readSession): Promise<AccountState> {
+export async function refreshAccount(read: () => Promise<AccountRead> = fetchAccount): Promise<AccountState> {
   const started = ++generation;
   checkingSubject.value = true;
   const result = await read();

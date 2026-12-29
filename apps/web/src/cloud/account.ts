@@ -31,7 +31,9 @@ export function onMissingSession(listener: () => (read: AccountRead) => void): v
   missingSession = listener;
 }
 
-export async function fetchAccount(fetchFn: FetchLike = (i, o) => fetch(i, o)): Promise<AccountRead> {
+const fetchSession: FetchLike = (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(10_000) });
+
+export async function fetchAccount(fetchFn: FetchLike = fetchSession): Promise<AccountRead> {
   const notify = missingSession?.();
   const read = await readSession(fetchFn);
   if (read.signedIn === null && !read.failed) notify?.(read);
