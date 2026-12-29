@@ -45,6 +45,24 @@ const at = (machineClass: string, extra: Record<string, unknown> = {}): SessionS
   ({ base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'], live: { machineClass, vel: 0, pos: {}, mpo: {} }, ...extra }) as unknown as SessionSnapshot;
 
 describe('StopControls', () => {
+  it.each(['before', 'after', 'replace'])('retires Pause on loss or replacement (%s) without gating dispatch', async (when) => {
+    const { c, sent, own, settle } = controls();
+    c.setLive(true);
+    c.setSnapshot(at('running', { epoch: 1 }));
+    const lost = at('running', { epoch: 1, overlays: ['LOST'] });
+    if (when === 'before') c.setSnapshot(lost);
+    c.pause();
+    expect(own).toHaveBeenCalledOnce();
+    expect(sent).toEqual(['pause']);
+    if (when === 'after') c.setSnapshot(lost);
+    if (when === 'replace') c.setSnapshot(at('idle', { epoch: 2 }));
+    settle({ kind: 'delivered', action: 'pause', machines: [{ machine: 'synthetos-machine:A', delivered: true, accepted: true }] });
+    await flush();
+    expect(c.view.value).toMatchObject({ band: null, outcome: null });
+    c.setSnapshot(at('idle', { epoch: 3 }));
+    expect(c.view.value).toMatchObject({ band: null, outcome: null });
+  });
+
   it('Stop job in a LIVE tab goes to its own worker and to every worker, synchronously (OD-6: never gated)', () => {
     const { c, sent, stopOwn } = controls();
     c.stopJob();

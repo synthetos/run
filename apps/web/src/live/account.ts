@@ -26,6 +26,12 @@ export const CHECKING: AccountState = Object.freeze({ status: 'checking', displa
 
 export const accountIdentity = signal<AccountRead['signedIn']>(null);
 
+export const CONNECT_RESTRICTED = 'Connecting is open to testers for now.';
+
+export function connectHint(instruction: string): string {
+  return accountIdentity.value?.canConnect === false ? CONNECT_RESTRICTED : instruction;
+}
+
 export const accountState = signal<AccountState>(CHECKING);
 
 export function stateFrom(read: AccountRead): AccountState {

@@ -10,6 +10,16 @@ import type { ReportEvent } from './collect.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
 
+export const NO_IDENTIFICATION = 'The board did not answer the identification questions.';
+
+// ORPHANED_MOTION is also a precaution on silence or a damaged reply.
+export function unconfirmedMotion(s: Pick<SessionSnapshot, 'live' | 'overlays'>): string | null {
+  if (!s.overlays.includes('ORPHANED_MOTION')) return null;
+  const { machineClass, vel, hold, stat } = s.live;
+  if ((vel ?? 0) !== 0 || (hold ?? 0) !== 0 || ['running', 'held', 'jogging', 'homing', 'probing'].includes(machineClass ?? '')) return null;
+  return stat === undefined && machineClass === undefined ? NO_IDENTIFICATION : 'Check the machine';
+}
+
 export interface EventNotice {
   readonly kind: 'fault' | 'unexpected-response' | 'orphaned-motion' | 'alarm' | 'settings-defaulted';
   readonly title: string;
@@ -35,6 +45,13 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
   const context = { state: s.base, overlays: [...s.overlays], line: typeof s.live.line === 'number' ? s.live.line : null, stat: typeof s.live.stat === 'number' ? s.live.stat : null };
   if (s.overlays.includes('FAULT')) return faultNotice(s, context);
   if (s.overlays.includes('ORPHANED_MOTION')) {
+    const reason = unconfirmedMotion(s);
+    if (reason !== null) return {
+      kind: 'orphaned-motion',
+      title: reason,
+      detail: 'Look at the machine: if it moves, use your E-stop.',
+      event: { code: 'ORPHANED_MOTION', message: reason, ...context },
+    };
     return {
       kind: 'orphaned-motion',
       title: 'Motion this page did not send.',

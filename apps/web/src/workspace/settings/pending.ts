@@ -11,9 +11,12 @@
  * session checks all of this again, with fresh polled reads, before every
  * single write: this gate only keeps the controls honest.
  */
+import { connectHint } from '../../live/account.ts';
 import { isForbiddenKey, planSettingsWrite, settingsSchemaFor, type SettingsPlan } from '@synthetos/schema';
 import { connected, type LiveView } from '../model.ts';
+import { unknownApplies } from '../homing.ts';
 import { draftStore } from '../boardFacts.ts';
+import { unconfirmedMotion } from '../../report/notice.ts';
 
 export const SETTINGS_WRITES_UNAVAILABLE = 'Changing settings is not turned on for this origin.';
 export const INCHES_BLOCKED = 'Set the board to millimetres (G21) to change lengths.';
@@ -41,8 +44,9 @@ const OVERLAY_WORDS: Readonly<Record<string, string>> = {
 /** Why the settings controls are disabled now, in plain words, or null when they may be used. */
 export function settingsWriteBlocked(view: LiveView | null): string | null {
   const m = view?.message ?? null;
-  if (view === null || m === null || !connected(view)) return 'Connect a board to change its settings.';
+  if (view === null || m === null || !connected(view)) return connectHint('Connect a board to change its settings.');
   if (m.settingsWrites !== true) return SETTINGS_WRITES_UNAVAILABLE;
+  if (unknownApplies(view) && m.snapshot.classification?.dialectId !== null) return 'Position not verified. Job → Check…';
   const refusal = boardRefusal(m.snapshot);
   if (refusal !== null) return refusal;
   if (view.readout.phase.kind === 'reading') return 'Wait for the settings read to finish.';
@@ -51,7 +55,10 @@ export function settingsWriteBlocked(view: LiveView | null): string | null {
 }
 
 function boardRefusal(s: NonNullable<LiveView['message']>['snapshot']): string | null {
-  for (const o of ['LOST', 'FAULT', 'ORPHANED_MOTION', 'UNKNOWN', 'STALE'] as const) if (s.overlays.includes(o)) return OVERLAY_WORDS[o] as string;
+  for (const o of ['LOST', 'FAULT', 'ORPHANED_MOTION', 'UNKNOWN', 'STALE'] as const) if (s.overlays.includes(o)) {
+    if (o === 'ORPHANED_MOTION') return unconfirmedMotion(s) ?? OVERLAY_WORDS[o] as string;
+    return OVERLAY_WORDS[o] as string;
+  }
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING') return 'Wait until the board is identified and read.';
   if (s.base === 'BLOCKED') return 'This board is not the machine you selected.';
   if (s.overlays.includes('READ_ONLY') || s.classification.mode !== 'full') return 'This board is read-only here: its firmware build is not approved for changes.';

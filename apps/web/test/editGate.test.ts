@@ -152,6 +152,7 @@ describe('settings write refusal order', () => {
       else if (['unit', 'machineClass', 'vel', 'hold'].includes(field)) Object.assign(s.live, { [field]: value });
       else Object.assign(s, { [field]: value });
     }
+    if (overlays.includes('ORPHANED_MOTION')) Object.assign(s.live, { hold: 1 });
     Object.assign(s, { overlays });
     return settingsWriteBlocked(view);
   }

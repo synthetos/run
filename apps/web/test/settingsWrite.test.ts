@@ -227,11 +227,17 @@ describe('Apply sequencer: failure and interruption', () => {
 });
 
 describe('the settings controls gate (enabled only with the phase switch on and the machine idle)', () => {
+  it('directs recoverable reconnects to the position check in Job', () => {
+    const s = snap({ primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'] });
+    expect(settingsWriteBlocked(view(s))).toBe('Position not verified. Job → Check…');
+    expect(settingsWriteBlocked(view({ ...s, overlays: ['UNKNOWN', 'READ_ONLY'] }))).toContain('disconnect and connect again');
+  });
+
   it('blocks with plain words for every state that is not an approved, idle, read board', () => {
     expect(settingsWriteBlocked(null)).toMatch(/Connect a board/);
     for (const blocked of [settingsWriteBlocked, editBlocked]) expect(blocked(view(snap(), false))).toBe('Changing settings is not turned on for this origin.');
     expect(settingsWriteBlocked(view(snap({ overlays: ['READ_ONLY'], classification: { dialectId: 'tinyg-en', mode: 'readOnly', reason: 'en-not-approved', detail: '', upgradeOffer: false } } as Partial<Snapshot>)))).toMatch(/read-only/);
-    expect(settingsWriteBlocked(view(snap({ overlays: ['ORPHANED_MOTION'] } as Partial<Snapshot>)))).toMatch(/motion left/);
+    expect(settingsWriteBlocked(view(snap({ overlays: ['ORPHANED_MOTION'], live: { ...snap().live, machineClass: 'held' } } as Partial<Snapshot>)))).toMatch(/motion left/);
     expect(settingsWriteBlocked(view(snap({ overlays: ['FAULT'] } as Partial<Snapshot>)))).toMatch(/fault/);
     expect(settingsWriteBlocked(view(snap({ overlays: ['UNKNOWN'] } as Partial<Snapshot>)))).toMatch(/not trusted/);
     expect(settingsWriteBlocked(view(snap({ overlays: ['STALE'] } as Partial<Snapshot>)))).toMatch(/stopped answering/);

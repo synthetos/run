@@ -10,6 +10,7 @@
  * - an update stopped: the board as last read, and that the update stopped;
  * - otherwise: not connected.
  */
+import { connectHint } from '../../live/account.ts';
 import type { FlashView } from '../../machine-worker/flashService.ts';
 
 export interface LiveIdentity {
@@ -56,7 +57,7 @@ export function shownBoard(on: boolean, live: LiveIdentity | null, flash: FlashV
   if (on && live !== null) return liveBoard(live, text);
   const board = flash?.board ?? null;
   if (flash === null || board === null) {
-    return { kind: 'none', heading: 'Firmware not read', detail: 'Connect a board to read its firmware version.', fb: null, hv: null, id: null };
+    return { kind: 'none', heading: 'Firmware not read', detail: connectHint('Connect a board to read its firmware version.'), fb: null, hv: null, id: null };
   }
   const id = board.id;
   const who = id === null ? 'the board' : text(id);
