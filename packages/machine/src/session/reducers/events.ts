@@ -21,11 +21,6 @@ export function reduce(config: SessionConfig, message: { state: SessionState; ev
   pump(t);
   features.pumpJob?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'jobLine', t.config.release).allowed);
   features.syncProbe?.(t);
-  // A resting heartbeat cannot validate the pre-move sample after an unobserved move.
-  if (startsMotion(state, t.s)) {
-    const { xyzAt: _old, posAt: _work, pairedAxes: _pair, ...live } = t.s.live;
-    t.set({ live });
-  }
   syncWatchdog(t);
   return t.done();
 }
@@ -241,10 +236,4 @@ function reduceFamily2(t: Tx, message: EventMessage, deps: ReducerDeps): void {
 function dispatchEvent(t: Tx, message: EventMessage, deps: ReducerDeps): void {
   if (reduceFamily1(t, message, deps)) return;
   reduceFamily2(t, message, deps);
-}
-
-// A typed move's initial check may time out or be declined without sending any motion.
-function startsMotion(before: SessionState, after: SessionState): boolean {
-  if (after.motion?.op === 'typed') return before.motion?.phase === 'check' && after.motion.typed?.sent === true;
-  return before.base !== after.base && ['JOGGING', 'HOMING', 'RUNNING'].includes(after.base);
 }
