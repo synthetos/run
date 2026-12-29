@@ -24,6 +24,7 @@ import { machineLockName, parseStopRequest, STOP_PROTOCOL_VERSION, type Broadcas
 /** The parts of `MachineSession` the stop service uses. */
 export interface StopSession {
   readonly snapshot: SessionSnapshot;
+  beforeActuation?: () => void;
   subscribe(listener: () => void): unknown;
   stopWritten(intent: 'stopJob' | 'feedhold' | 'spindleOffNow'): Promise<StopAck['accepted']>;
 }
@@ -60,6 +61,7 @@ export class MachineStopService {
       options.onLock?.(lock);
       this.#rest.update(lock);
     } });
+    this.#session.beforeActuation = () => this.#rest.retire();
     this.#session.subscribe(() => this.#rest.update(this.lock));
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }

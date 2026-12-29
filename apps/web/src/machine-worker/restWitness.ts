@@ -30,6 +30,16 @@ export class RestWitness {
     return this.#at;
   }
 
+  retire(): void {
+    if (!this.#name) return;
+    this.#release?.();
+    this.#release = undefined;
+    const name = this.#name;
+    this.#name = '';
+    try { this.#options.channel?.postMessage({ kind: 'rest-revoked', name }); }
+    catch { /* A closed channel cannot delay any machine command. */ }
+  }
+
   update(lock: LockState): void {
     const { session, owner, locks, channel, flashing } = this.#options;
     if (!owner || !locks || !channel) return;
@@ -38,11 +48,10 @@ export class RestWitness {
     const name = lock.kind === 'held' && !flashing?.() && s.identity?.id && confirmedRest(s)
       ? `synthetos_rest:${owner}:${s.epoch}:${at}:${lock.name}` : '';
     if (name === this.#name) return;
+    if (!name) return this.retire();
     this.#release?.();
     this.#release = undefined;
-    if (this.#name && !name) channel.postMessage({ kind: 'rest-revoked', name: this.#name });
     this.#name = name;
-    if (!name) return;
     void locks.request(name, { ifAvailable: true }, grant =>
       grant && this.#name === name ? new Promise<void>(done => { this.#release = done; }) : Promise.resolve(),
     ).catch(() => undefined);

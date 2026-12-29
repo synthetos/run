@@ -63,6 +63,8 @@ export class SessionExecutor extends SessionCommands {
   #state: SessionState;
   #snapshot: SessionSnapshot;
   #link: Link | null = null;
+  /** The observer witness must be retired before handing motion or output bytes to the transport. */
+  beforeActuation?: () => void;
   protected realtimeWrite: Promise<boolean> | null = null;
   readonly #events: SessionEvent[] = [];
   #processing = false;
@@ -164,6 +166,7 @@ export class SessionExecutor extends SessionCommands {
       for (let next = this.#events.shift(); next !== undefined; next = this.#events.shift()) {
         const { state, effects } = this.#runtime.reduce(this.#config, this.#state, next);
         this.#state = state;
+        if (effects.some(startsActivity)) this.beforeActuation?.();
         for (const effect of effects) this.#run(effect);
       }
     } finally {
@@ -416,4 +419,9 @@ export class SessionExecutor extends SessionCommands {
 
 function currentGuarded(link: Link | null, epoch: number): GuardedTransport | null {
   return link !== null && link.epoch === epoch && !link.closing ? link.guarded : null;
+}
+
+function startsActivity(effect: SessionEffect): boolean {
+  if (effect.kind === 'writeRealtime') return effect.name === 'resume';
+  return effect.kind === 'writeLine' && (effect.motion !== undefined || effect.intent === 'jobLine');
 }
