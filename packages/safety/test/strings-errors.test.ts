@@ -78,7 +78,6 @@ const VALID: Record<string, Params> = {
   c28: { system: 'G54' },
   c29: { system: 'G55' },
   w38: { line: 12, status: 221, meaning: 'outside the soft limits' },
-  w40: { line: 40 },
   w41: { line: 40 },
   w42: { line: 40 },
   w43: { line: 40 },

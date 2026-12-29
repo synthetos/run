@@ -38,18 +38,6 @@ export function jobEvent(t: JobTx, at: number, kind: JobEvent['kind'], text: str
   patchJob(t, { events: [...job.events, event].slice(-MAX_JOB_EVENTS) });
 }
 
-/** Diagnostics that accept the last answered line when there is no execution report. */
-export function lastTaken(job: JobState, executing: number | undefined): { readonly n: number; readonly line: number } {
-  if (executing !== undefined && executing >= 1 && executing <= job.lines.length) return { n: executing, line: (job.lines[executing - 1] as SentLine).sourceLine };
-  const byAnswer = job.acked > 0 ? job.lines[job.acked - 1]?.sourceLine : job.lines[0]?.sourceLine;
-  return { n: job.acked, line: byAnswer ?? 0 };
-}
-
-/** Last known file context for diagnostics, never evidence of a stop location. */
-export function lastFileLine(job: JobState, executing: number | undefined): number {
-  return lastTaken(job, executing).line;
-}
-
 /**
  * Every job line still owed an answer is marked late: after `%` (the board drops its line buffers), an alarm
  * (the board rejects them one by one) or a fault, their answers may or may not come. A late answer is consumed;

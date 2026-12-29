@@ -107,7 +107,7 @@ exports[`W and C strings > render exactly as pinned 1`] = `
   "w38": "WARNING — The controller refused line 12 (status 221: outside the soft limits). The job is paused and nothing after that line is sent. Lines sent before it may still run. Use "Stop job", or skip the line and continue.",
   "w39": "NOTICE — Run changed a board setting for this job: it sends the job one line at a time (saved on the board). Run puts the setting back when the job ends; if this page closes during the job, the next connect from this browser puts it back. Programs that count characters need the old setting.",
   "w4": "WARNING — No status from the machine for 2 s. Commands are blocked. What you see may be out of date.",
-  "w40": "DANGER — The controller reset during the job at line 40. Everything queued is gone and the machine position is unknown. Outputs may have switched during the reset. Check the machine before doing anything.",
+  "w40": "DANGER — The controller reset during the job. Everything queued is gone and the machine position is unknown. Outputs may have switched during the reset. Check the machine before doing anything.",
   "w41": "Line 40 is already queued on the controller, so a breakpoint there cannot stop the job.",
   "w42": "Stopped at line 40: queue cleared, spindle and coolant off",
   "w43": "Stopped at breakpoint · line 40",

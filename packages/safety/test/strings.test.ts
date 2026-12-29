@@ -207,7 +207,7 @@ c({
   subs: (e) => [['<line>', String(e.line)], ['<status>', String(e.status)], ['<meaning>', e.meaning]],
 });
 fixed('W39', 'w39', S.w39);
-c({ doc: 'S', id: 'W40', segment: 1, exports: ['w40'], examples: [{ line: 40 }, { line: 7 }], render: S.w40, subs: (e) => [['<line>', String(e.line)]] });
+fixed('W40', 'w40', S.w40, 1);
 c({ doc: 'S', id: 'W41', segment: 0, exports: ['w41'], examples: [{ line: 40 }, { line: 7 }], render: S.w41, subs: (e) => [['<line>', String(e.line)]] });
 c({ doc: 'S', id: 'W42', segment: 0, exports: ['w42'], examples: [{ line: 40 }, { line: 7 }], render: S.w42, subs: (e) => [['<line>', String(e.line)]] });
 c({ doc: 'S', id: 'W43', segment: 0, exports: ['w43'], examples: [{ line: 40 }, { line: 7 }], render: S.w43, subs: (e) => [['<line>', String(e.line)]] });

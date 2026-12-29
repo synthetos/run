@@ -142,7 +142,7 @@ describe('W and C strings', () => {
     w37: S.w37(),
     w38: S.w38({ line: 12, status: 221, meaning: 'outside the soft limits' }),
     w39: S.w39(),
-    w40: S.w40({ line: 40 }),
+    w40: S.w40(),
     w41: S.w41({ line: 40 }),
     w42: S.w42({ line: 40 }),
     w43: S.w43({ line: 40 }),
