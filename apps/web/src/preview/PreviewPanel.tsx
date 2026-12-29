@@ -7,6 +7,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import type { ReadonlySignal } from '@preact/signals';
+import type { Finding } from '@synthetos/gcode';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { Estimate, PlannerProfile } from '@synthetos/advisor';
 import { usePreviewFile, type PreviewFile, type PreviewFileOptions } from './usePreviewFile.ts';
@@ -113,7 +114,7 @@ export interface PreviewPanelProps extends PreviewFileOptions {
    * A request to show a sent line (1-based), from Analyze's region links. Applied only while the panel still shows
    * the `preview` the request was made for: a link for another file is ignored.
    */
-  readonly scrubTo?: ReadonlySignal<{ readonly preview: PreviewResult; readonly sent: number; readonly sourceLine?: number; readonly range: { readonly from: number; readonly to: number } | null; readonly seq: number } | null>;
+  readonly scrubTo?: ReadonlySignal<{ readonly preview: PreviewResult; readonly sent: number; readonly sourceLine?: number; readonly finding?: Finding | undefined; readonly range: { readonly from: number; readonly to: number } | null; readonly seq: number } | null>;
 }
 
 /** The planner view the 3D drawing shows during a job (gcode-view `PlannerOverlay`). */
@@ -169,12 +170,13 @@ function useScrub(scrubTo: PreviewPanelProps['scrubTo'], { state, result }: Prev
   const range = scrubRequest !== null && scrubRequest.preview === result ? scrubRequest.range : null;
   const highlight = state.scrub - 1;
   const highlightLine = state.sourceLine ?? result?.sourceLines[state.scrub - 1] ?? 0;
-  return { range, highlight, highlightLine };
+  const finding = scrubRequest?.preview === result && scrubRequest.sourceLine === state.sourceLine ? scrubRequest.finding : undefined;
+  return { range, highlight, highlightLine, finding };
 }
 
 function usePreviewLines({ scrubTo, reportedLine = null, job = null, planner }: PreviewPanelProps, file: PreviewFile) {
   const { state, result } = file;
-  const { range, highlight, highlightLine } = useScrub(scrubTo, file);
+  const { range, highlight, highlightLine, finding } = useScrub(scrubTo, file);
   const listData = useMemo(() => (result === null ? null : { bytes: result.bytes, spans: result.spans, verdicts: result.verdicts }), [result]);
   const listKey = useMemo(() => (result === null || state.fileName === null ? null : fileKey(state.fileName, result.bytes, result.hash)), [result, state.fileName]);
   const executingLine = result === null ? null : job !== null ? job.executing : executingFileLine(reportedLine, result.sourceLines);
@@ -182,7 +184,7 @@ function usePreviewLines({ scrubTo, reportedLine = null, job = null, planner }: 
   const plannerView = jobPlanner ?? (range === null ? null : { cutEnd: range.from, execEnd: range.from, queuedEnd: range.to + 1, starving: true });
   // The "Planner starved" chip: starving for longer than half a second while the job runs (owner, 2026-11-10).
   const starved = useSustained(jobPlanner?.starving === true, 500);
-  return { listData, listKey, highlight, highlightLine, executingLine, jobPlanner, plannerView, starved };
+  return { listData, listKey, highlight, highlightLine, finding, executingLine, jobPlanner, plannerView, starved };
 }
 
 type PreviewLines = ReturnType<typeof usePreviewLines>;
@@ -314,7 +316,7 @@ function previewSlots({ job = null, onReportLine, onBreakpoints }: PreviewPanelP
   return {
     ...(drawing === undefined ? {} : { drawing }),
     ...(readout === undefined ? {} : { marker: readout }),
-    ...(listData === null ? {} : { list: h(LineList, { data: listData, highlightLine, revealLine: highlightLine, fetchFindings, fileKey: listKey, executingLine, sentThrough: job?.sentThrough ?? null, ...(onReportLine === undefined ? {} : { onReportLine }), ...(onBreakpoints === undefined ? {} : { onBreakpoints }) }) }),
+    ...(listData === null ? {} : { list: h(LineList, { data: listData, highlightLine, revealLine: highlightLine, finding: lines.finding, fetchFindings, fileKey: listKey, executingLine, sentThrough: job?.sentThrough ?? null, ...(onReportLine === undefined ? {} : { onReportLine }), ...(onBreakpoints === undefined ? {} : { onBreakpoints }) }) }),
   };
 }
 
