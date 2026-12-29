@@ -75,13 +75,20 @@ it('returns an immediate open refusal before a following status reply', async ()
 it('blocks prepare during open and releases it after Disconnect cancels the attempt', async () => {
   let finish!: () => void;
   const pending = new Promise<null>(resolve => { finish = () => resolve(null); });
+  // Open loads interrupted searches first. Synchronize with the actual transport request.
+  let requested!: () => void;
+  const started = new Promise<void>(resolve => { requested = resolve; });
   let calls = 0;
   const host = new MachineWorkerHost({
-    kind: 'fake', request: () => ++calls === 1 ? pending : Promise.resolve(null),
+    kind: 'fake', request: () => {
+      requested();
+      return ++calls === 1 ? pending : Promise.resolve(null);
+    },
   }, undefined, desktop);
   const opening = host.handle({ v: 3, kind: 'open', port });
   const prepare = { v: 3, kind: 'prepare', port };
   expect(await host.handle(prepare)).toMatchObject({ ok: false, code: 'unavailable', message: 'A connection is opening.' });
+  await started;
   expect(calls).toBe(1);
   await host.handle({ v: 3, kind: 'close' });
   finish();
