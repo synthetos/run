@@ -6,6 +6,7 @@ import { signal } from '@preact/signals';
 import { h, type ComponentChild } from 'preact';
 import { PickCard } from '../PickCard.tsx';
 
+export const DEMO_ACTION = 'This job starts the spindle and cuts the stock with one tool change.';
 export const PROJECT_TITLE = 'First project';
 export const PROJECT_LEAD = 'Start from the demo or from your own files.';
 export const CREATE_LABEL = 'Create project';
@@ -17,7 +18,7 @@ export const projectError = signal<string | null>(null);
 export const projectBusy = signal(false);
 
 const CARDS: readonly { readonly value: ProjectChoice; readonly title: string; readonly text: string }[] = [
-  { value: 'demo', title: 'Demo project', text: 'Name plate, 60 × 30 mm pocket and text. File, tool and stock already set. Good for a first dry run.' },
+  { value: 'demo', title: 'Demo project', text: 'Name plate, 60 × 30 mm pocket and text. File, tool and stock already set. ' + DEMO_ACTION },
   { value: 'new', title: 'New project', text: 'Name it, then add your own G-code files. You can drop files in later too.' },
 ];
 

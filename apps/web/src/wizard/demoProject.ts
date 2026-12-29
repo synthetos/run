@@ -85,6 +85,14 @@ export function demoGcode(number: number): string {
   return `${out.join('\n')}\n`;
 }
 
+/** Match the generated program, including its assigned tool, even on repeated setup. */
+export function isDemoFile(bytes: Uint8Array | undefined): boolean {
+  if (!bytes || bytes.length > 4096) return false;
+  const program = new TextDecoder().decode(bytes);
+  const slot = /^T(\d+) M6$/m.exec(program);
+  return slot !== null && program === demoGcode(Number(slot[1]));
+}
+
 export function demoFile(number: number): File {
   return new File([demoGcode(number)], DEMO_FILE_NAME, { type: 'text/plain' });
 }
