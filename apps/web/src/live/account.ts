@@ -70,7 +70,11 @@ onMissingSession(() => {
   };
 });
 
-export async function refreshAccount(read: () => Promise<AccountRead> = () => fetchAccount()): Promise<AccountState> {
+function readSession(): Promise<AccountRead> {
+  return fetchAccount((url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(10_000) }));
+}
+
+export async function refreshAccount(read: () => Promise<AccountRead> = readSession): Promise<AccountState> {
   const started = ++generation;
   checkingSubject.value = true;
   const result = await read();
@@ -90,6 +94,7 @@ export function watchAccount(boundary: typeof acceptSubject): Promise<void> {
   const refresh = (): void => { void refreshAccount().catch(() => undefined); };
   const resume = (): void => { if (document.visibilityState === 'visible') refresh(); };
   window.addEventListener('focus', resume);
+  window.addEventListener('online', resume);
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', resume);
   refresh();
