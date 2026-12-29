@@ -127,8 +127,17 @@ function onInboundException(t: Tx, message: Omit<InboundMessage, 'event'> & { ev
   }
   // Probe Z: the alarm a probe ends in (250, 220, 203, 207) is its outcome; the owner clears it (C13).
   if (features.onProbeAlarm?.(t, event, at)) return;
-  enterFault(t, 'exceptionReport', 'integrity', `the board reported an exception (status ${event.st}): ${event.msg.slice(0, 80)}`, at);
+  const limit = limitInput(t, event.st, event.msg);
+  if (limit) t.set({ live: { ...t.s.live, home: 0 }, notices: { ...t.s.notices, limitHit: limit, homedAxes: [] } });
+  enterFault(t, 'exceptionReport', 'integrity', limit ?? `the board reported an exception (status ${event.st}): ${event.msg.slice(0, 80)}`, at);
   return;
+}
+
+function limitInput(t: Tx, status: number, message: string): string | undefined {
+  if (status !== 203 || t.s.dialect?.id !== 'tinyg-en') return undefined;
+  const input = Number(/\binput ([1-8])$/.exec(message)?.[1]);
+  if (!input) return undefined;
+  return `${'XYZA'[Math.floor((input - 1) / 2)]} ${input % 2 ? 'min' : 'max'} limit hit (input ${input}).`;
 }
 
 function onInboundProbeReport(t: Tx, message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'ProbeReport'; }>; }, deps: ReducerDeps): void {

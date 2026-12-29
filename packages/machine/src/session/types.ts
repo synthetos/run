@@ -1,6 +1,6 @@
 import type { Axis, LiveState } from './liveState.ts';
 export type { Axis, LiveState } from './liveState.ts';
-import type { ChangeNotice, PendingRead, ProbeProgress } from './readTypes.ts';
+import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -270,13 +270,11 @@ export interface TypedLowZ {
   readonly why: string | null;
 }
 
-export interface SessionNotices {
+export interface SessionNotices extends FaultNotices {
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
   readonly pauseRequestedAt?: number;
   /** A Stop job or Spindle off was answered with `!` only: "Use your E-stop or the controller's own stop." */
   readonly adviseEstop: boolean;
-  /** Why the last `ackFault` did not complete (it stays latched). */
-  readonly ackFaultRefused?: string;
   /**
    * Phase 2 (SAFETY §4.4, §4.5b): the last motion result in plain words, decided from polled state only
    * ("Paused", "Stopped: queue cleared, spindle and coolant off", "Resumed", or why a move ended).

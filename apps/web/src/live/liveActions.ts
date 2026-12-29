@@ -65,6 +65,7 @@ export function liveActions(ctx: LiveContext): LiveActions {
     connect: () => void entry.begin(),
     confirm: (ticked: readonly boolean[]) => void entry.confirm(ticked),
     cancel: () => entry.reset(),
+    ...commands(worker),
     disconnect: () => void disconnect(ctx),
     saveTranscript: () => void saveTranscript(ctx),
     keepBoardSettings: () => void readout.keepBoardSettings().catch(() => undefined),
@@ -79,8 +80,6 @@ export function liveActions(ctx: LiveContext): LiveActions {
     applySettings: (changes: readonly PlannedChange[]) => void applier.apply(changes),
     revertSettings: (plan: Parameters<LiveActions['revertSettings']>[0]) => void applier.revert(plan),
     clearApply: () => applier.reset(),
-    motion: (command: MotionCommand) => sendCommand(worker, { kind: 'motion', command }),
-    job: (command: JobCommand) => sendCommand(worker, { kind: 'job', command }),
     ...firmware,
     position: { refresh: () => { void ctx.read(['mpo']).catch(() => undefined); } },
     consoleRead: (token: string) =>
@@ -91,4 +90,12 @@ export function liveActions(ctx: LiveContext): LiveActions {
         ...TIMERS,
       }),
   });
+}
+
+function commands(worker: LiveContext['worker']) {
+  return {
+    ackFault: () => sendCommand(worker, { kind: 'intent', intent: 'ackFault' }),
+    motion: (command: MotionCommand) => sendCommand(worker, { kind: 'motion', command }),
+    job: (command: JobCommand) => sendCommand(worker, { kind: 'job', command }),
+  };
 }

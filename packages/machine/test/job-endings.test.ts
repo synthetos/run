@@ -52,8 +52,19 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     // The alarm's `er` latches a FAULT; the controller has already flushed and turned its outputs off, so no
     // flush sequence is sent into the alarm.
     expect(h.session.snapshot.job?.phase).toBe('failed');
-    expect(h.session.snapshot.job?.message).toMatch(/^The job ended\. the board reported an exception \(status 203\)/);
+    expect(h.session.snapshot.job?.message).toBe('The job ended. X min limit hit (input 1).');
     expect(h.session.snapshot.job?.stopping).toBe(false);
+    expect(h.session.ackFault()).toEqual({ allowed: true });
+    await h.run(1500);
+    expect(h.session.snapshot.notices.ackFaultRefused).toBeUndefined();
+    expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
+    expect(h.session.request({ intent: 'positionVerify' }).allowed).toBe(true);
+    expect(h.session.snapshot.base).toBe('ALARM');
+    expect(h.session.request({ intent: 'clearAlarm' }).allowed).toBe(true);
+    await h.run(1000);
+    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
+    expect(h.session.snapshot.notices.limitHit).toBeUndefined();
+    expect(h.session.snapshot.job?.message).toContain('X min limit hit (input 1).');
   });
 });
 
@@ -88,4 +99,23 @@ describe('the guards of the job decisions', () => {
     expect(failed.t.s.job?.message).toBe('The job ended. Stopped: queue cleared, spindle and coolant off.');
     expect(failed.t.s.job?.endedAt).toBe(5);
   });
+});
+
+it.each(['idle', 'jog'])('acknowledges a limit from %s without reconnecting', async phase => {
+  const h = await jobHarness();
+  if (phase === 'jog') {
+    expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 600 }).allowed).toBe(true);
+    await h.run(100);
+  }
+  model(h).injectLimitSwitch(2);
+  await h.run(1000);
+  expect(h.session.snapshot.fault?.detail).toBe('X max limit hit (input 2).');
+  expect(h.session.ackFault().allowed).toBe(true);
+  await h.run(1500);
+  expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
+  expect(h.session.request({ intent: 'positionVerify' }).allowed).toBe(true);
+  expect(h.session.snapshot.base).toBe('ALARM');
+  expect(h.session.request({ intent: 'clearAlarm' }).allowed).toBe(true);
+  await h.run(1000);
+  expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
 });

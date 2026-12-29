@@ -315,3 +315,20 @@ describe('the write gate: report configuration lines (H64)', () => {
     expect(checkWrite(d.state, d.state, { ...PHASE_2_RELEASE, reports: false }, enc(srListLine()), 'configureReports')).toMatchObject({ kind: 'denied' });
   });
 });
+
+it('keeps the limit cause through verification and machine check until explicit Clear', () => {
+  const d = idle();
+  d.line('{"er":{"fb":450.01,"st":203,"msg":"Limit hit [$clear to reset] - input 2"}}');
+  d.line('{"sr":{"stat":2}}');
+  expect(d.state.fault?.detail).toBe('X max limit hit (input 2).');
+  expect(req(d, {intent:'ackFault'}).allowed).toBe(true);
+  d.answer(BASE);
+  d.fire('verify');
+  d.answer({ ...BASE, stat: num('stat',2), sr: BASE.sr!.replace('"stat":1','"stat":2') });
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(req(d, {intent: 'home', axes: ['x']}).allowed).toBe(false);
+  expect(req(d, {intent:'positionVerify'}).allowed).toBe(true);
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.notices.limitHit).toBe('X max limit hit (input 2).');
+  expect(req(d, {intent:'clearAlarm'}).allowed).toBe(true);
+});

@@ -155,6 +155,7 @@ const JOB_ACTIVE = new Set(['running', 'draining', 'ending', 'pausing', 'paused'
 function jobReadout(view: LiveView, boardLine: number | null): Readout {
   if (view.message?.snapshot.overlays.includes('LOST')) return { label: 'Job', value: 'Connection lost', title: 'Connection lost' };
   const job = view.message?.snapshot.job ?? null;
+  if (job?.phase === 'failed' && job.message) return { label: 'Job', value: job.message, title: job.message };
   if (job === null || !JOB_ACTIVE.has(job.phase)) {
     // Moves this page did not send (another program): the board's own line count, said as such.
     const moving = view.message?.snapshot.live.machineClass === 'running';
