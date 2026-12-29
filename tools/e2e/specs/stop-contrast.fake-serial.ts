@@ -22,7 +22,35 @@ async function readable(button: Locator, state: string): Promise<void> {
   expect.soft((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), detail).toBeGreaterThanOrEqual(4.5);
 }
 
+async function legibleText(element: Locator): Promise<void> {
+  const colours = await element.evaluate(el => {
+    let background = getComputedStyle(el).backgroundColor;
+    for (let p = el.parentElement; p && background === 'rgba(0, 0, 0, 0)'; p = p.parentElement) {
+      background = getComputedStyle(p).backgroundColor;
+    }
+    return { text: getComputedStyle(el).color, background };
+  });
+  const a = luminance(colours.text);
+  const b = luminance(colours.background);
+  expect.soft((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), JSON.stringify(colours)).toBeGreaterThanOrEqual(4.5);
+}
+
 for (const theme of ['light', 'dark'] as const) {
+  test(`enabled jog arrows and the received line time are readable in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await connect(page);
+    await page.locator('[data-region="rail"] [data-view="job"]').click();
+    await page.locator('[data-tab="terminal"]').click();
+    await page.locator('#terminal-input').fill('$xvm');
+    await page.locator('#terminal-input').press('Enter');
+    const time = page.locator('.console .rx time').last();
+    await expect(time).toBeVisible();
+    const arrows = page.locator('.jog .j.diag:enabled');
+    await expect(arrows).toHaveCount(4);
+    for (const arrow of await arrows.all()) await legibleText(arrow);
+    await legibleText(time);
+  });
+
   for (const label of ['Pause', 'Stop job']) {
     test(`${label} stays readable on focus, hover and press in ${theme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme });
