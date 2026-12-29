@@ -1,8 +1,9 @@
+import { screenLock, WAKE_REFUSAL } from '../src/machine-worker/wakeLock.ts';
 import { checkingSubject } from '../src/memberScope.ts';
 import { librarySyncView } from '../src/workspace/cloud/librarySync.ts';
 import { createHash } from 'node:crypto';
 import { BASE_STATES, OVERLAYS } from '@synthetos/safety';
-import { onTestFinished, expect, it, vi } from 'vitest';
+import { beforeEach, onTestFinished, expect, it, vi } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { RunPanel } from '../src/workspace/run/RunPanel.ts';
@@ -34,6 +35,27 @@ vi.mock('../src/workspace/notes/usePublishNotes.ts', () => ({
 }));
 vi.mock('../src/workspace/dialogs/useDialogDismiss.ts', () => ({ useDialogDismiss: () => ({ ref: { current: null } }) }));
 
+beforeEach(() => {
+  const held = vi.spyOn(screenLock, 'held').mockReturnValue(true);
+  onTestFinished(() => { held.mockRestore(); screenLock.running(false); });
+});
+
+it('rechecks the sentinel on Start and does not dispatch a job on a late grant', async () => {
+  const draw = matchingPlan('accepted');
+  vi.mocked(screenLock.held).mockReturnValue(false);
+  const request = vi.spyOn(screenLock, 'arm').mockResolvedValue();
+  onTestFinished(() => request.mockRestore());
+  click(draw(), 'start-job');
+  await Promise.resolve();
+  expect(request).toHaveBeenCalledOnce();
+  expect(hooks.events.filter(e => !Array.isArray(e))).toEqual([]);
+  expect(hooks.values[1]).toEqual({ refused: WAKE_REFUSAL });
+  vi.mocked(screenLock.held).mockReturnValue(true);
+  click(draw(), 'refused-ok');
+  click(draw(), 'start-job');
+  expect(hooks.events.filter(e => !Array.isArray(e))).toHaveLength(1);
+});
+
 const sample = 'G0 X1\nM30';
 const past = { kind: 'outside', text: 'X exceeds travel', line: 2, past: { axis: 'X', reach: 120, limit: 100, unit: 'mm', more: 0 } };
 const flags = ['plain', 'no-file', 'no-zero', 'no-job', 'jobs-off', 'motion-off', 'no-actions', 'busy', 'pending', 'loading', 'other-file',
@@ -59,6 +81,7 @@ function scenario(base: string, flag: string, s = snapshot(base, flag)) {
     readout: { ...v.readout, settings: { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2 } } };
   const send = async (command: unknown) => {
     hooks.events.push(command);
+    if (flag === 'send-error') throw new Error('worker disconnected');
     return flag === 'accepted' ? null : 'The job did not start. check the board. Confirm C31 to start.';
   };
   model.actions.value = flag === 'no-actions' ? null : { job: send, motion: send } as unknown as LiveActions;
@@ -263,4 +286,16 @@ it('focus checks stay quiet until a failed read or an account fallback', () => {
     librarySyncView.value = { ...previous, mode: 'local', unavailable };
     expect(render()).toContain(message);
   }
+});
+
+it('releases the lock and exits Starting if the message fails', async () => {
+  const end = vi.spyOn(screenLock, 'running');
+  onTestFinished(() => end.mockRestore());
+  const draw = matchingPlan('send-error');
+  click(draw(), 'start-job');
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(end).toHaveBeenLastCalledWith(false);
+  expect(hooks.values[5]).toBe(false);
+  expect(hooks.values[1]).toEqual({ refused: 'The worker could not complete the request.' });
 });

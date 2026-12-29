@@ -96,7 +96,7 @@ it('waits for firmware before subscribing and exposing actions, then forwards ba
   expect(h.actions.value).toBeNull();
   ready(h.hub as unknown as FirmwareHub);
   await mounting;
-  expect(h.postMessage).toHaveBeenCalledExactlyOnceWith({ v: RPC_VERSION, kind: 'subscribe' }, [{}]);
+  expect(h.postMessage.mock.calls).toEqual([[{ kind: 'pagePulse', epoch: 0, sequence: 1, visible: true }, []], [{ v: RPC_VERSION, kind: 'subscribe' }, [{}]]]);
   expect(h.actions.value?.firmware).toBe(h.hub.actions);
   h.emit({ kind: 'flashBackups' });
   expect(h.hub.onBackups).toHaveBeenCalledExactlyOnceWith({ kind: 'flashBackups' });

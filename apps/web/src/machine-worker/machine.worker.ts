@@ -7,8 +7,7 @@
  * Each message is one request (rpc.ts) with a reply port in `ports[0]`; the
  * answer goes back on that port, which is then closed, except after a
  * successful `subscribe`: that port stays open and receives the session
- * snapshots. A message without a reply port gets no answer and does
- * nothing.
+ * snapshots. Only a page pulse is accepted without a reply port.
  *
  * The worker also holds the machine Web Lock while a port is open and
  * answers stop-class requests from any tab on the stop BroadcastChannel
@@ -46,10 +45,16 @@ const stops = new MachineStopService({
   flashing: () => (host.flash.busy ? { boardId: host.flash.view?.boardId ?? null } : null),
   owner: workerOwner((globalThis as unknown as { name?: string }).name),
 });
+const pulse = host.session.watchPage();
 host.flashListener = () => stops.sync();
 
 (globalThis as unknown as WorkerScope).addEventListener('message', (event) => {
   const reply = event.ports[0];
-  if (reply === undefined) return;
+  if (reply === undefined) {
+    const m = event.data;
+    if (m?.kind === 'pagePulse' && Number.isSafeInteger(m.epoch) && Number.isSafeInteger(m.sequence)
+      && m.sequence > 0 && typeof m.visible === 'boolean') pulse(m.epoch, m.sequence, m.visible);
+    return;
+  }
   sendReply(host.handle(event.data, reply), reply, event.data);
 });

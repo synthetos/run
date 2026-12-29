@@ -46,6 +46,13 @@ function reduceIntent(t: Tx, message: Omit<EventMessage, 'event'> & { event: Ext
   const { event } = message;
   const { onIntent } = deps;
 
+  if (event.request.intent === 'jog' && event.pageVisible === false) {
+    const reason = 'Not available now.';
+    const citation = 'SAFETY H50';
+    t.emit({ kind: 'log', text: `jog refused: ${reason} (${citation})` });
+    t.decide('jog', deps.deny(reason, '', citation));
+    return;
+  }
   onIntent(t, event.request, event.at);
 }
 
@@ -204,6 +211,9 @@ function reduceFamily1(t: Tx, message: EventMessage, deps: ReducerDeps): boolean
       return true;
     case 'writeFailed':
       reduceWriteFailed(t, { ...message, event }, deps);
+      return true;
+    case 'pageSilent':
+      deps.enterFault(t, 'pageSilent', 'liveness', 'The page stopped responding for 5 s during the job.', event.at);
       return true;
     case 'writeRefused':
       reduceWriteRefused(t, { ...message, event }, deps);

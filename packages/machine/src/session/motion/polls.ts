@@ -22,7 +22,7 @@ export function onPollDone(t: MotionTx, at: number): void {
   const confirm = (ok: boolean): number => (ok ? ctx.confirmed + 1 : 0);
   switch (ctx.phase) {
     case 'feed': {
-      return pollFeed(t, { ctx, s, p, confirm });
+      return pollFeed(t, at, { ctx, s, p, confirm });
     }
     case 'drain': {
       return pollDrain(t, at, { ctx, s, p, confirm });

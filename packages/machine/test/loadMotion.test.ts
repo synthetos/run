@@ -11,8 +11,8 @@ const moves: [string, SessionIntent][] = [
   ['zero XY', { intent: 'goToZero', axes: ['x', 'y'], safeZ: 0 }],
   ['zero Z', { intent: 'goToZero', axes: ['z'], safeZ: 0 }],
   ['step jog', jog],
-  ['hold jog', { ...jog, distanceMm: null }],
-  ['hold renewal', { intent: 'jog', renew: true }],
+  ['hold jog', { ...jog, distanceMm: null, owner: 'workspace', holdId: 'one' }],
+  ['hold renewal', { intent: 'jog', renew: true, owner: 'workspace', holdId: 'one' }],
   ['typed move', { intent: 'typedMove', line: 'G1 X1 F100' }],
   ['probe start', START],
 ];

@@ -44,7 +44,7 @@ export const NAVIGATOR_NAMES: readonly string[] = ['navigator', 'clientInformati
  * leads to no device API. Never an object that leads to a device API.
  * Adding one is a safety-path change (SAFETY §8).
  */
-export const NAVIGATOR_ALLOWED_PROPERTIES: readonly string[] = ['language', 'languages', 'locks', 'onLine', 'userAgent'];
+export const NAVIGATOR_ALLOWED_PROPERTIES: readonly string[] = ['language', 'languages', 'locks', 'onLine', 'userAgent', 'wakeLock'];
 
 /** Global names that denote a window or worker global object. */
 export const GLOBAL_OBJECT_NAMES: readonly string[] = ['globalThis', 'window', 'self', 'global', 'top', 'parent', 'frames', 'opener'];

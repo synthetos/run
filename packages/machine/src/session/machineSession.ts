@@ -5,6 +5,8 @@ import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
 import { workspaceReducerFeatures } from './workspaceReducerFeatures.ts';
 import type { OverrideRequest } from './overrides/model.ts';
 import type { LoadTicket } from './job/loadTicket.ts';
+import { PageWatch } from './pageWatch.ts';
+import { jobActive } from './jobState.ts';
 import { LoadRunner } from './job/loadRunner.ts';
 import type { SessionIntent, SessionEvent } from './types.ts';
 import type { Decision } from '@synthetos/safety';
@@ -12,11 +14,32 @@ export { escape } from './sessionExecutor.ts';
 export type { ConnectOutcome, LogEntry, MachineSessionOptions, SessionClock, TranscriptExport } from './sessionExecutor.ts';
 
 export class MachineSession extends SessionExecutor {
+  readonly #page: PageWatch;
+  #watching = false;
+
+  watchPage(): (epoch: number, sequence: number, visible: boolean) => void {
+    this.#watching = true;
+    this.#page.sync(this.state.epoch, this.state.fault === null && jobActive(this.state));
+    this.beforeLine = () => this.#page.check();
+    return (epoch, sequence, visible) => {
+      const wasVisible = this.#page.visible;
+      this.#page.pulse(epoch, sequence, visible);
+      if (wasVisible && !this.#page.visible && this.state.motion?.jog?.remainingMm === null) {
+        this.request({ intent: 'feedhold', release: true });
+      }
+    };
+  }
+
+  protected override decide(request: SessionIntent): Decision {
+    return super.decide(request, !this.#watching || this.#page.visible);
+  }
+
   readonly #checks: LoadRunner;
   #reply?: { ticket: LoadTicket; resolve: (decision: Decision) => void } | undefined;
   constructor(options: MachineSessionOptions) {
     assertWorkspaceFeatures(workspaceReducerFeatures);
     super(options, workspaceRuntime);
+    this.#page = new PageWatch(options.clock, at => this.dispatch({ type: 'pageSilent', at }));
     this.#checks = new LoadRunner(options.clock, () => this.state, event => {
       if (event.type !== 'intent') return this.dispatch(event);
       const reply = this.#reply;
@@ -27,11 +50,13 @@ export class MachineSession extends SessionExecutor {
   }
 
   protected override dispatch(event: SessionEvent): void {
+    this.#page.check();
     const writing = this.state.writing;
     if (writing?.offWrite && event.type === 'lineWritten' && event.seq === writing.seq && event.epoch === this.state.epoch) {
       this.#offWrites.get(writing.offWrite)?.(true);
     }
     super.dispatch(event);
+    if (this.#watching) this.#page.sync(this.state.epoch, this.state.fault === null && jobActive(this.state));
     this.#checks.observe();
     if (this.#reply && this.#reply.ticket !== this.state.job?.check) {
       this.#reply.resolve({ allowed: false, reason: 'The check was interrupted.', remedy: 'Check the machine before resuming.', citation: 'SAFETY §4.4a' });

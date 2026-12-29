@@ -104,7 +104,7 @@ it('continuous jog without a baseline cannot restore Z from an X-only report', a
   await h.run(300);
   expect(h.session.snapshot.live.xyzAt).toBeUndefined();
   const mark = writes(h).length;
-  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 100 }).allowed).toBe(true);
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 100 }).allowed).toBe(true);
   first.answer();
   delayPosition(h);
   await h.run(2000);
@@ -134,7 +134,7 @@ it('a hold jog cannot replace a lost job Z with X-only evidence', async () => {
   const first = delayPosition(h);
   expect(await runUntil(h, () => first.requests.length > 0)).toBe(true);
   expect(h.session.snapshot.live.mpo.z).not.toBe(5);
-  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, feed: 100 }).allowed).toBe(true);
+  expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: null, owner: 'workspace', holdId: 'one', feed: 100 }).allowed).toBe(true);
   first.answer();
   const second = delayPosition(h);
   h.device.setReportSuppression(false);
