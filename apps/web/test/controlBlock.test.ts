@@ -247,6 +247,12 @@ describe('Stop not confirmed during a homing search', () => {
     expect(failed?.actions.map(a => a.id)).toEqual(['ack-fault', 'disconnect']);
   });
 
+  it('does not ask for a reset when Stop begins between verification polls', () => {
+    const lines = card('Another move is still running.')?.lines;
+    expect(lines).not.toContain(reset);
+    expect(lines).toContain('Use Stop job at the top first.');
+  });
+
   it('keeps the missing-read reason alongside the reset path', () => {
     const failed = card('no answer to the qr read');
     expect(failed?.lines).toContain('No answer from the board.');

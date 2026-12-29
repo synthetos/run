@@ -136,8 +136,10 @@ function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
   const lines = s.fault ? [s.fault.detail] : [];
   const refusal = s.notices.ackFaultRefused;
   if (refusal) {
-    lines.push(refusal.startsWith('no answer') || refusal.endsWith('no value') ? 'No answer from the board.' : BOARD_NOT_STOPPED);
-    const stuckHome = s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome;
+    const missing = refusal.startsWith('no answer') || refusal.endsWith('no value');
+    lines.push(missing ? 'No answer from the board.' : BOARD_NOT_STOPPED);
+    const failedRestCheck = missing || refusal.endsWith('the board has not stopped');
+    const stuckHome = failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome;
     lines.push(stuckHome ? RESET_AFTER_INTERRUPTED_HOME : 'Use Stop job at the top first.');
   }
   const busy = s.ackVerifying || s.motion != null || s.job?.stopping;
