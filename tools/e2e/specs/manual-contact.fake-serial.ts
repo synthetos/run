@@ -1,0 +1,67 @@
+import type { Page, Worker } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { connect } from './boardSetup.ts';
+import { fakeRecords, setupRecord, stubAccount } from './accountRecords.ts';
+
+function writes(worker: Worker): Promise<string[]> {
+  return worker.evaluate(() => {
+    type Entry = { readonly kind: string; readonly data: Uint8Array };
+    type Port = { endpoint: { transcript: { entries(): readonly Entry[] } } };
+    const port = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: Port[] } }).__RUN_FAKE_SERIAL__.ports.at(-1);
+    if (port === undefined) throw new Error('Missing fake serial port');
+    return port.endpoint.transcript.entries()
+      .filter(e => e.kind === 'host-write')
+      .map(e => String.fromCharCode(...e.data));
+  });
+}
+
+async function jog(page: Page): Promise<Worker> {
+  await stubAccount(page, { canConnect: true, subject: 'usr_member' });
+  await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+  const worker = await connect(page);
+  await page.locator('[data-region=rail] [data-view=job]').first().click();
+  await page.locator('[data-action=ui-level-advanced]').first().click();
+  await page.locator('[data-tab=jog]').first().click();
+  return worker;
+}
+
+for (const width of [390, 820]) {
+  test(`a second touch stops the held jog at ${width}px`, async ({ page }) => {
+    const worker = await jog(page);
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ }).click();
+    const x = page.getByRole('button', { name: 'X+', exact: true }).first();
+    await x.scrollIntoViewIfNeeded();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 3 });
+    const a = await x.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
+    });
+    const pieces = async () => (await writes(worker)).filter(line => line.includes('G91 G1')).length;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
+    await expect.poll(pieces).toBeGreaterThan(1);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a, { x: 15, y: 180, id: 2 }] });
+    await expect.poll(() => writes(worker)).toContain('!');
+    const stopped = await pieces();
+    await page.waitForTimeout(650);
+    expect(await pieces()).toBe(stopped);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  });
+}
+
+test('a second jog key stops Hold until both keys are up', async ({ page }) => {
+  const worker = await jog(page);
+  await page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ }).click();
+  await page.locator('[data-jog=panel]').focus();
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(async () => (await writes(worker)).some(line => line.includes('G91 G1 X'))).toBe(true);
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(() => writes(worker)).toContain('%');
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.press('PageUp');
+  await page.keyboard.up('ArrowUp');
+  const lines = await writes(worker);
+  expect(lines.slice(lines.indexOf('!')).some(line => line.includes('G91 G1'))).toBe(false);
+});
