@@ -354,3 +354,32 @@ it('re-establishes off only from one fresh complete idle report after a spindle 
   expect(report(502, { ...off, hold: 6 })).toBe(false);
   expect(report(503, { ...off, hold: 0, stat: 1, vel: 0 })).toBe(true);
 });
+
+const zeros = { spe: 0, spc: 0, sps: 0, cof: 0, com: 0 };
+const zeroPush = JSON.stringify({ sr: zeros });
+const seed = Object.fromEntries(Object.keys(zeros).map(k => [k, num(k, 0)]));
+
+it.each(['spindle', 'mist', 'flood', 'resume'] as const)('a zero push cannot overtake a %s answer', output => {
+  const d = idle(seed);
+  d.at = 501;
+  const start = output === 'mist' || output === 'flood' ? { intent: 'spindleOn', output } as const
+    : { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 } as const;
+  expect(d.intent(start).allowed).toBe(true);
+  // A tool-change restart queues the same M3 with Resume as its intent.
+  if (output === 'resume') d.state = { ...d.state, writing: { ...d.state.writing!, intent: 'resume' } };
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.written();
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(OK);
+  expect(d.state.live.outputsRevokedAt).toBe(d.at);
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(false);
+  d.at++;
+  d.line(zeroPush);
+  expect(d.state.live.outputsOff).toBe(true);
+});

@@ -1,5 +1,5 @@
 import { jobActive } from './jobState.ts';
-import type { SessionEffect, SessionEvent, SessionState, Transition } from './types.ts';
+import type { PendingRead, SessionEffect, SessionEvent, SessionState, Transition } from './types.ts';
 
 // Display evidence only. EN seeds all five fields at identification and
 // pushes changes. TG cannot prove both coolant outputs. A filtered zero,
@@ -7,14 +7,24 @@ import type { SessionEffect, SessionEvent, SessionState, Transition } from './ty
 function revoked(s: SessionState, before: SessionState): boolean {
   return jobActive(s) || jobActive(before) || ['PREAMBLE', 'RUNNING', 'ALARM'].includes(s.base)
     || s.overlays.some(o => ['STALE', 'LOST', 'FAULT', 'ORPHANED_MOTION'].includes(o))
-    || s.queue.some(q => q.intent === 'spindleOn');
+    || pendingStart(s) || pendingStart(before);
+}
+
+// The board may have made an idle report before parsing the start. Include
+// the transition consuming its ordered answer in the revocation window.
+function pendingStart(s: SessionState): boolean {
+  return (s.writing !== null && starts(s.writing)) || s.queue.some(starts) || s.expected.some(starts);
+}
+
+function starts(line: Pick<PendingRead, 'intent'>): boolean {
+  return line.intent === 'spindleOn' || line.intent === 'resume';
 }
 
 const outputs = ['spe', 'spc', 'sps', 'cof', 'com'] as const;
 
 function startsOutput(e: SessionEffect): boolean {
   if (e.kind !== 'writeLine' || !e.motion) return false;
-  return e.motion.intent === 'spindleOn' || e.motion.intent === 'resume';
+  return starts(e.motion);
 }
 
 function revokedAt(event: SessionEvent, previous = 0): number {
