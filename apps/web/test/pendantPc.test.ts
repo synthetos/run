@@ -11,8 +11,6 @@ const key = () => new Uint8Array(32).fill(42);
 const grant = { subject: 'tester', canConnect: true };
 const reply = (subject = 'tester') => Response.json({ account: { ...grant, subject }, signIn: true, pendant: true });
 const request = vi.fn(async () => reply());
-const release = vi.fn(async () => {});
-const wake = vi.fn(async () => ({ release }));
 const state = () => ({ kind: 'status', state: 'idle', position: null, progress: null } as const);
 
 beforeEach(() => {
@@ -20,7 +18,6 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', Wire);
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
-  vi.stubGlobal('navigator', { wakeLock: { request: wake } });
   vi.stubGlobal('location', { origin, hostname: host });
   vi.stubGlobal('fetch', request);
 });
@@ -115,7 +112,7 @@ it('revalidates the session and closes on loss of permission', async () => {
   expect(pc.states.at(-1)?.phase).toBe('disconnected');
 });
 
-it('authenticates before publishing, removes QR, holds the screen and cleans up', async () => {
+it('authenticates before publishing, removes QR and cleans up', async () => {
   const random = vi.spyOn(crypto, 'getRandomValues').mockReturnValueOnce(key());
   const pc = await openPc();
   random.mockRestore();
@@ -133,8 +130,6 @@ it('authenticates before publishing, removes QR, holds the screen and cleans up'
   await received.promise;
   expect(pc.states.at(-1)).toEqual({ phase: 'connected', refused: false });
   expect(data).toEqual([state()]);
-  expect(wake).toHaveBeenCalledOnce();
   window.dispatchEvent(new Event('pagehide'));
-  expect(release).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
 });

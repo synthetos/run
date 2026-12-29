@@ -3,7 +3,6 @@ import { pendantLink } from '../qr/link.ts';
 import { qr } from '../qr/matrix.ts';
 import { publish } from './publish.ts';
 import { guard } from './sessionGuard.ts';
-import { keepScreen } from './wake.ts';
 
 export type PairState =
   | { phase: 'opening' | 'pairing' | 'disconnected' }
@@ -44,7 +43,7 @@ export function startPairing({ subject, change, read }: Options): () => void {
   const countdown = setInterval(refresh, 1000);
   cleanups.push(() => clearInterval(countdown));
 
-  const state: Listener['state'] = (event) => {
+  const state: Listener['state'] = (...[event]) => {
     if (ended) return;
     if (event === 'closed') return end();
     if (event === 'open') openRoom = true;
@@ -56,7 +55,7 @@ export function startPairing({ subject, change, read }: Options): () => void {
     if (event === 'ready') {
       connected = true;
       clearInterval(countdown);
-      cleanups.push(keepScreen(), publish(read, item => link?.send(item)));
+      cleanups.push(publish(read, item => link?.send(item)));
     }
     refresh();
   };
