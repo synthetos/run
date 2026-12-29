@@ -151,22 +151,25 @@ export class PendantRoom {
   }
 
   /** The phone's join, with the join hash the Worker computed from its value: the room never sees the value. */
+  /**
+   * The phone's join, with the join hash the Worker computed from its value: the room never sees the value. Every
+   * refusal is the same bare 403 (no room, ended, full, late or wrong), so a phone learns nothing about the room;
+   * the PC, when there is one, is told.
+   */
   async #joinPhone(joinHash: string): Promise<Response> {
-    if (await this.#isBuried()) return refuse(410);
+    if (await this.#isBuried()) return refuse(403);
     // The tombstone read is the only await: other events may run during it, so every check below reads the room
     // as it is now, and nothing awaits from here to acceptWebSocket. The checks and the admission are one step.
     const pc = this.#sockets.pc();
-    if (pc === null) return refuse(404);
-    const full = this.#fullOrLate(pc);
-    if (full !== null) return full;
-    if (!sameHash(joinHash, pc.attachment.joinHash)) return this.#refuseJoin(pc.ws, 403);
+    if (pc === null) return refuse(403);
+    if (!this.#mayJoin(pc) || !sameHash(joinHash, pc.attachment.joinHash)) return this.#refuseJoin(pc.ws);
     return this.#admit(pc);
   }
 
-  /** The join-count and deadline refusals (409, 410), or null when a phone may still join. */
-  #fullOrLate(pc: Pc): Response | null {
-    if (pc.attachment.joins >= MAX_PHONE_JOINS || this.#sockets.live('phone').length >= MAX_PHONE_JOINS) return this.#refuseJoin(pc.ws, 409);
-    return this.#deps.now() >= pc.attachment.expiresAt ? this.#refuseJoin(pc.ws, 410) : null;
+  /** Whether a phone may still join: under the join count and before the deadline. */
+  #mayJoin(pc: Pc): boolean {
+    if (pc.attachment.joins >= MAX_PHONE_JOINS || this.#sockets.live('phone').length >= MAX_PHONE_JOINS) return false;
+    return this.#deps.now() < pc.attachment.expiresAt;
   }
 
   async #admit({ ws, attachment }: Pc): Promise<Response> {
@@ -182,9 +185,9 @@ export class PendantRoom {
     return response;
   }
 
-  #refuseJoin(pc: RoomSocket, status: number): Response {
+  #refuseJoin(pc: RoomSocket): Response {
     this.#tell(pc, 'join-refused');
-    return refuse(status);
+    return refuse(403);
   }
 
   #tell(ws: RoomSocket, kind: NoticeKind, peerSince?: number): void {

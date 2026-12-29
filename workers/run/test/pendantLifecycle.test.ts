@@ -19,7 +19,7 @@ describe('overlapping admission', () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     const statuses = (await Promise.all([s.room.fetch(roomRequest('phone', s.hash)), s.room.fetch(roomRequest('phone', s.hash))])).map((r) => r.status);
-    expect(statuses.sort()).toEqual([200, 409]);
+    expect(statuses.sort()).toEqual([200, 403]);
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(1);
     expect(s.state.socket('pc')?.notices().sort()).toEqual(['join-refused', 'peer-joined']);
   });
@@ -29,7 +29,7 @@ describe('overlapping admission', () => {
     await s.room.fetch(roomRequest('pc', s.hash));
     const wrong = await joinPair(9);
     const [right, other] = await Promise.all([s.room.fetch(roomRequest('phone', s.hash)), s.room.fetch(roomRequest('phone', wrong.hash))]);
-    expect([right?.status, other?.status]).toEqual([200, 409]);
+    expect([right?.status, other?.status]).toEqual([200, 403]);
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(1);
   });
 
@@ -39,7 +39,7 @@ describe('overlapping admission', () => {
     const pc = s.state.socket('pc') as FakeSocket;
     const joining = s.room.fetch(roomRequest('phone', s.hash));
     await s.room.webSocketClose(pc, 1000, 'bye', true);
-    expect((await joining).status).toBe(404);
+    expect((await joining).status).toBe(403);
     expect(s.state.sockets.filter((x) => x.tags.includes('phone'))).toHaveLength(0);
     expect(open(s.state)).toEqual([]);
     expect(s.state.alarm).toBeNull();
@@ -50,7 +50,7 @@ describe('overlapping admission', () => {
     await s.room.fetch(roomRequest('pc', s.hash));
     const joining = s.room.fetch(roomRequest('phone', s.hash));
     await s.room.webSocketMessage(s.state.socket('pc') as FakeSocket, 'text');
-    expect((await joining).status).toBe(404);
+    expect((await joining).status).toBe(403);
     expect(open(s.state)).toEqual([]);
   });
 });
@@ -104,7 +104,7 @@ describe('after the end, while the runtime still lists the closing sockets', () 
 
   it('a new phone cannot join the ended room', async () => {
     const s = await endedButListed();
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
   });
 
   it('an unjoined room ended by a text frame cannot be joined while its PC is still closing', async () => {
@@ -112,7 +112,7 @@ describe('after the end, while the runtime still lists the closing sockets', () 
     s.state.listClosing = true;
     await s.room.fetch(roomRequest('pc', s.hash));
     await s.room.webSocketMessage(s.state.socket('pc') as FakeSocket, 'text');
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
     expect(s.state.sockets).toHaveLength(1);
   });
 
@@ -124,7 +124,7 @@ describe('after the end, while the runtime still lists the closing sockets', () 
   it('without the tombstone, the ended marks alone still refuse a join and a reopen (two guards)', async () => {
     const s = await endedButListed();
     s.state.stored.clear();
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(404);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
     expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(409);
     expect(s.state.sockets).toHaveLength(2);
   });
@@ -185,6 +185,6 @@ describe('waking from hibernation with an event pending', () => {
     const sent = s.pc.sent.length;
     await woken.webSocketMessage(s.phone, bytes(8));
     expect(s.pc.sent.length).toBe(sent);
-    expect((await woken.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await woken.fetch(roomRequest('phone', s.hash))).status).toBe(403);
   });
 });

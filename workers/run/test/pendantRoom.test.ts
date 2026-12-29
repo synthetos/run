@@ -30,7 +30,7 @@ describe('opening a room', () => {
 
   it('a phone cannot open a room: with no PC there is nothing to join', async () => {
     const s = await setup();
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(404);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
     expect(s.state.sockets).toHaveLength(0);
   });
 
@@ -73,7 +73,7 @@ describe('joining', () => {
     // The one place the join rule lives: one phone per room for now.
     expect(MAX_PHONE_JOINS).toBe(1);
     const s = await paired();
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(409);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
     expect(s.state.getWebSockets('phone')).toHaveLength(1);
     expect(s.pc.notices()).toEqual(['peer-joined', 'join-refused']);
   });
@@ -82,7 +82,7 @@ describe('joining', () => {
     const s = await setup();
     await s.room.fetch(roomRequest('pc', s.hash));
     s.clock.now = T0 + JOIN_WINDOW_MS;
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
     expect(s.state.getWebSockets('phone')).toHaveLength(0);
   });
 
@@ -120,7 +120,7 @@ describe('the paired lifetime', () => {
     expect(s.pc.closed?.code).toBe(CLOSE.lifetime);
     expect(s.phone.closed?.code).toBe(CLOSE.lifetime);
     expect(s.state.alarm).toBeNull();
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
   });
 });
 
@@ -187,7 +187,7 @@ describe('leaving', () => {
     expect(staying.closed?.code).toBe(CLOSE.peerLeft);
     expect(s.state.alarm).toBeNull();
     // Nothing can join or reopen through the closed room's phone slot.
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
   });
 
   it('a PC that leaves before any phone joined ends the room', async () => {
@@ -197,7 +197,7 @@ describe('leaving', () => {
     await s.room.webSocketClose(pc, 1006, '', false);
     expect(pc.closed).toEqual({ code: undefined, reason: undefined });
     expect(s.state.alarm).toBeNull();
-    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    expect((await s.room.fetch(roomRequest('phone', s.hash))).status).toBe(403);
   });
 
   it('a socket error ends the room like a close', async () => {
@@ -215,7 +215,7 @@ describe('hibernation', () => {
     expect((await woken.fetch(roomRequest('phone', s.hash))).status).toBe(200);
     expect(s.state.socket('phone')?.noticeBodies()[0]?.['peerSince']).toBe(T0);
     const again = new PendantRoom(s.state, {}, roomDeps(() => s.clock.now));
-    expect((await again.fetch(roomRequest('phone', s.hash))).status).toBe(409);
+    expect((await again.fetch(roomRequest('phone', s.hash))).status).toBe(403);
     const phone = s.state.socket('phone') as FakeSocket;
     await again.webSocketMessage(phone, bytes(8));
     expect(s.state.socket('pc')?.sent.at(-1)).toEqual(bytes(8));

@@ -58,7 +58,8 @@ describe('an ended room leaves a tombstone', () => {
     expect((await s.room.fetch(roomRequest('pc', s.hash))).status).toBe(410);
     const woken = new PendantRoom(s.state, {}, roomDeps(() => s.clock.now));
     expect((await woken.fetch(roomRequest('pc', s.hash))).status).toBe(410);
-    expect((await woken.fetch(roomRequest('phone', s.hash))).status).toBe(410);
+    // The phone's refusal is the bare 403 every phone refusal gets (F9).
+    expect((await woken.fetch(roomRequest('phone', s.hash))).status).toBe(403);
   });
 
   it('an unjoined room that expired never opens again either', async () => {

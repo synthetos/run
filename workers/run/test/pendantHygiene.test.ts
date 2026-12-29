@@ -68,6 +68,41 @@ describe('in the room', () => {
   });
 });
 
+describe('a refused phone learns nothing about the room (red-team F9)', () => {
+  type S = Awaited<ReturnType<typeof setup>>;
+  const cases: [string, (s: S) => Promise<string>][] = [
+    ['no PC', (s) => Promise.resolve(s.hash)],
+    ['a wrong join hash', async () => (await joinPair(9)).hash],
+    ['a phone already joined', async (s) => {
+      await s.room.fetch(roomRequest('phone', s.hash));
+      return s.hash;
+    }],
+    ['the join window over', (s) => {
+      s.clock.now = T0 + 10 * 60_000;
+      return Promise.resolve(s.hash);
+    }],
+    ['the room ended', async (s) => {
+      await s.room.webSocketMessage(s.state.socket('pc') as FakeSocket, 'text');
+      return s.hash;
+    }],
+  ];
+
+  it('every phone refusal is the same bare 403; the PC is still told when it is there', async () => {
+    const answers = new Set<string>();
+    for (const [name, arrange] of cases) {
+      const s = await setup();
+      if (name !== 'no PC') await s.room.fetch(roomRequest('pc', s.hash));
+      const token = await arrange(s);
+      const res = await s.room.fetch(roomRequest('phone', token));
+      answers.add(await seen(res));
+      if (name === 'a wrong join hash' || name === 'a phone already joined' || name === 'the join window over') {
+        expect(s.state.socket('pc')?.notices(), name).toContain('join-refused');
+      }
+    }
+    expect([...answers]).toEqual([JSON.stringify({ status: 403, headers: [], body: '' })]);
+  });
+});
+
 describe('in the route', () => {
   it('forwards only the hash of the join value, in x-pendant-token: the raw value never reaches the room', async () => {
     const h = await harness();
