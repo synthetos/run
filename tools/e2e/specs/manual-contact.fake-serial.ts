@@ -80,3 +80,20 @@ test('releasing the initiating button ends a jog while the other button is still
   expect(lines.slice(lines.indexOf('!')).filter(line => line.includes('G91 G1'))).toEqual([]);
   await page.mouse.up({ button: 'right' });
 });
+
+test('auxiliary buttons cannot jog or open a motion confirmation', async ({ page }) => {
+  const worker = await jog(page);
+  const from = (await writes(worker)).length;
+  for (const button of ['middle', 'right'] as const) {
+    for (const name of ['X+', 'Go to X zero']) {
+      await page.getByRole('button', { name, exact: true }).first().click({ button });
+    }
+    await page.locator('[data-action=probe-open]').click({ button });
+    await expect(page.locator('[data-action=probe-touch], [data-safety=C25]')).toHaveCount(0);
+    await page.locator('[data-tab=spindle]').click();
+    await page.getByRole('button', { name: 'CW', exact: true }).click({ button });
+    await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
+    await page.locator('[data-tab=jog]').click();
+  }
+  expect((await writes(worker)).slice(from).filter(line => /^G|^M/.test(line))).toEqual([]);
+});
