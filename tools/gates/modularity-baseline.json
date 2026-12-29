@@ -6,7 +6,7 @@
     },
     "apps/web/src/firmware/updater.ts": {
       "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 32,
-      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 24,
+      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 23,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
