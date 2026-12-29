@@ -65,3 +65,18 @@ test('a second jog key stops Hold until both keys are up', async ({ page }) => {
   const lines = await writes(worker);
   expect(lines.slice(lines.indexOf('!')).some(line => line.includes('G91 G1'))).toBe(false);
 });
+
+test('releasing the initiating button ends a jog while the other button is still down', async ({ page }) => {
+  const worker = await jog(page);
+  await page.locator('.sec-jog [aria-label="Step size"] button').filter({ hasText: /^Hold$/ }).click();
+  await page.getByRole('button', { name: 'X+', exact: true }).hover();
+  await page.mouse.down();
+  await expect.poll(async () => (await writes(worker)).some(line => line.includes('G91 G1 X'))).toBe(true);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'left' });
+  await expect.poll(() => writes(worker)).toContain('%');
+  await page.waitForTimeout(650);
+  const lines = await writes(worker);
+  expect(lines.slice(lines.indexOf('!')).filter(line => line.includes('G91 G1'))).toEqual([]);
+  await page.mouse.up({ button: 'right' });
+});

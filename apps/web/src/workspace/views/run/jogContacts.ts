@@ -33,6 +33,11 @@ export function jogContacts(controller: JogController) {
     window.addEventListener('pointerup', pointerEnd, capture);
     window.addEventListener('pointercancel', pointerEnd, capture);
     // A mouse chord changes buttons without a second pointerdown.
+    // Chromium may coalesce the intermediate pointermoves of a fast button chord.
+    window.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.buttons !== 1) stop();
+    }, capture);
+    window.addEventListener('mouseup', () => stop(), capture);
     window.addEventListener('pointermove', e => {
       if (pointers.has(e.pointerId) && e.buttons !== 1) stop();
     }, capture);
