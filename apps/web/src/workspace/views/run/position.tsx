@@ -1,5 +1,4 @@
-import { answered, remember } from '../../../live/motionAnswers.ts';
-import { c25, c25HandSet } from '@synthetos/safety';
+import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import { settingsOf } from '../../boardFacts.ts';
@@ -8,14 +7,13 @@ import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.tsx';
 import { type IconName } from '../../icons.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
-import { axesText, goToZeroPath, machineAxes, machineZ, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
+import { axesText, machineAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
 import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
-import { goToZeroSafeZ } from '../../safeZ.ts';
 import { coord } from '../../status.ts';
 import { atToolChange, TC_GO_REASON, zeroBlocked } from '../../toolChangeControls.ts';
-import { ConfirmCard, IconButton } from '../../ui.ts';
+import { IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
@@ -27,16 +25,10 @@ import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx'
  * drawn at all (owner, 2026-11-09); a passing gate (a move or a job running) leaves them in place, disabled.
  */
 function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
-  const { m, view, axes, ui, settings, send, enabled } = positionMachine({ model });
+  const { m, view, axes, ui, send, enabled } = positionMachine({ model });
   const { row, age, units, wcs, homed, tool }: { row: (a: MotionAxis) => { readonly work: number | null; readonly machine: number | null; readonly homed: boolean | null; }; age: { readonly text: string; readonly lag: string; }; units: string | null; wcs: DroWcs | null; homed: boolean | null; tool: number | undefined; } = positionReadouts({ m, view, axes, ui });
-  const zNow = machineZ(view);
-  const ztm = typeof settings['ztm'] === 'number' ? (settings['ztm'] as number) : null;
-  // OD-23: lift to ztm − 1 only after a homing seen in this connection (safeZ.ts).
-  const { safe, handSet } = goToZeroSafeZ({ homed: ui.homed, zHomedHere: (m?.snapshot.notices.homedAxes ?? []).includes('z'), ztm, zNow });
-  const [confirm, setConfirm] = hk.state<readonly MotionAxis[] | null>(null);
   const [note, setNote] = hk.state<string | null>(null);
   const run = (command: MotionCommand): void => {
-    setConfirm(null);
     setNote(null);
     void send?.(command).then(setNote);
   };
@@ -44,16 +36,12 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const snap = m?.snapshot ?? null;
   const act = (icon: IconName, label: string, onClick: () => void, blocked: string | null = null): ComponentChild =>
     h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
+  const move = zeroMove(model, hk, ui.homed, run);
   const choose = (v: PositionAction): void => {
     if (v.kind === 'set') run({ op: 'setZero', axes: v.axes });
-    else if (handSet || !answered('C25')) setConfirm(v.axes);
-    else run({ op: 'goToZero', axes: v.axes, safeZ: safe });
+    else move.go(v.axes);
   };
-  const card = confirm === null || !enabled ? null : h(ConfirmCard, {
-    text: `${c25({ axes: axesText(confirm), path: goToZeroPath(confirm, safe, zNow) })}${handSet ? ` ${c25HandSet()}` : ''}`,
-    confirm: 'Go to zero', safety: 'C25', onCancel: () => setConfirm(null),
-    onConfirm: () => { remember('C25'); run({ op: 'goToZero', axes: confirm, safeZ: safe }); },
-  });
+  const card = enabled ? move.card : null;
   const xyz: readonly MotionAxis[] = ['x', 'y', 'z'];
   const block = currentBlock(model);
   const actions = block === null;
@@ -110,7 +98,7 @@ function positionMachine({ model }: { readonly model: WorkspaceModel | null | un
   const enabled = ui.enabled && send !== undefined;
   const settings = settingsOf(view);
   const axes = machineAxes(settings);
-  return { m, view, axes, ui, settings, send, enabled };
+  return { m, view, axes, ui, send, enabled };
 }
 
 type PositionAction = { readonly kind: 'set' | 'go'; readonly axes: readonly MotionAxis[] };

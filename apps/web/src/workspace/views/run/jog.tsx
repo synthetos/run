@@ -1,7 +1,9 @@
+import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
+import { speedField, type SpeedField } from './speedField.ts';
 import { JOG_FEED, JogController, jogKey, MM_PER_IN, motionUi, STEPS_IN, STEPS_MM, type JogTimers, type MotionUi } from '../../motion.ts';
 import { jogBlocked } from '../../toolChangeControls.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -32,11 +34,13 @@ function editing(target: EventTarget | null): boolean {
 function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
+  const blocked = probeControlReason(probeSnapshotOf(view?.message?.snapshot), 'jog');
   const send = model?.actions.value?.motion;
-  const enabled = ui.enabled && send !== undefined;
+  const available = send !== undefined && blocked === null;
+  const enabled = ui.enabled && available;
   const [units, setUnits] = hk.state<'mm' | 'in'>('mm');
   const [stepIndex, setStepIndex] = hk.state<number | null>(2);
-  const [feed, setFeed] = hk.state<number>(JOG_FEED.default);
+  const feed = speedField(hk, { ...JOG_FEED, arrowStep: 10 }, 'Jog speed must be 10 to 5000 mm/min.', 'jog-feed-error');
   const [note, setNote] = hk.state<string | null>(null);
   const controller = hk.memo(
     () =>
@@ -64,11 +68,11 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     };
   }, [controller]);
   const steps = units === 'mm' ? STEPS_MM : STEPS_IN;
-  const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed });
+  const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed: feed.value });
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
-  const live = send !== undefined && (ui.enabled || ui.busy || controller.holding);
+  const live = controller.holding || (available && (ui.busy || (ui.enabled && feed.valid)));
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
-    if (!enabled) return;
+    if (!enabled || !feed.valid) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setNote(null);
     controller.press(axes, settings());
@@ -91,7 +95,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     const axes = jogKey(e.key);
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
-    if (e.repeat || !enabled) return;
+    if (e.repeat || !enabled || !feed.valid) return;
     setNote(null);
     controller.press(axes, settings());
   };
@@ -102,8 +106,9 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     'section',
     { class: 'insp sec-jog', 'aria-labelledby': 'jog-title' },
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
-    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed, setFeed }),
-    motionNote(note),
+    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
+    feed.error,
+    motionNote(blocked ?? note),
   );
 }
 
@@ -115,16 +120,16 @@ function releaseJogOnBlur({ controller }: { readonly controller: JogController }
   };
 }
 
-function jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed, setFeed }: { readonly live: boolean; readonly ui: MotionUi; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: number; readonly setFeed: (v: number) => void }): ComponentChild {
+function jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly live: boolean; readonly ui: MotionUi; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
   return h(
     'div',
     {
       class: 'jog',
-      'aria-disabled': live ? 'false' : 'true',
+      'aria-disabled': enabled || live ? 'false' : 'true',
       tabindex: live ? 0 : -1,
       'data-jog': 'panel',
       'aria-label': 'Jog pad. Arrow keys jog X and Y, Page Up and Page Down jog Z, while this panel has focus.',
-      ...(live ? {} : { title: ui.reason ?? undefined }),
+      ...(live ? {} : { title: feed.reason ?? ui.reason ?? undefined }),
       ...(live
         ? {
           onKeyDown,
@@ -138,7 +143,7 @@ function jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero,
     },
     jogPads({ enabled, onGoToZero, jogButton }),
     jogSteps({ steps, units, stepIndex, enabled, setStepIndex }),
-    jogSettings({ units, enabled, setUnits, feed, setFeed })
+    jogSettings({ units, enabled, setUnits, feed })
   );
 }
 
@@ -168,7 +173,7 @@ function jogSteps({ steps, units, stepIndex, enabled, setStepIndex }: { readonly
   );
 }
 
-function jogSettings({ units, enabled, setUnits, feed, setFeed }: { readonly units: string; readonly enabled: boolean; readonly setUnits: (v: "mm" | "in") => void; readonly feed: number; readonly setFeed: (v: number) => void }): ComponentChild {
+function jogSettings({ units, enabled, setUnits, feed }: { readonly units: string; readonly enabled: boolean; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
   return h(
     'div',
     { class: 'jog-settings' },
@@ -178,12 +183,7 @@ function jogSettings({ units, enabled, setUnits, feed, setFeed }: { readonly uni
       { class: 'jog-feed' },
       h('span', null, 'Jog speed'),
       h('input', {
-        type: 'number',
-        min: JOG_FEED.min,
-        max: JOG_FEED.max,
-        step: 10,
-        value: feed,
-        ...(enabled ? { onInput: (e: Event) => setFeed(Math.min(JOG_FEED.max, Math.max(JOG_FEED.min, Number((e.currentTarget as HTMLInputElement).value) || JOG_FEED.default))) } : { disabled: true }),
+        ...feed.input(enabled),
         'aria-label': 'Jog speed, mm per minute',
         'data-machine-control': 'jog',
       }),
