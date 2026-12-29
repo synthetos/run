@@ -11,6 +11,7 @@ export function watchReviewReads(model: WorkspaceModel): () => void {
   const busy = signal(false);
   const attempted = new Set<string>();
   return effect(() => {
+    if (reverseReview(model)) return;
     if (!reviewOpen.value) { attempted.clear(); return; }
     if (busy.value || confirming.value !== false) return;
     const view = model.live.value;
@@ -28,4 +29,12 @@ export function watchReviewReads(model: WorkspaceModel): () => void {
     // Only the worker snapshot can supply the value. A refusal leaves Apply blocked.
     untracked(() => void actions.consoleRead(group.token).finally(() => { busy.value = false; }));
   });
+}
+
+function reverseReview(model: WorkspaceModel): boolean {
+  const selected = confirming.value;
+  if (typeof selected !== 'object') return false;
+  const state = model.live.value.apply;
+  if (!((state.kind === 'done' || state.kind === 'failed') && state.revert === selected.plan)) confirming.value = false;
+  return true;
 }

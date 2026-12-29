@@ -441,6 +441,7 @@ it('never shows a retired reverse diff or its confirmation', () => {
       confirming.value = { stage, plan };
       const html = renderToString(h(ReviewPanel, { model }));
       expect(html).toContain('data-apply="done"');
+      expect(confirming.value).toEqual({ stage, plan });
       expect(html).not.toMatch(/data-pending-key|confirm-apply/);
     }
   } finally { confirming.value = false; }

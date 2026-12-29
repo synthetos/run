@@ -106,7 +106,6 @@ function PlanNotes({ plan }: { readonly plan: ReturnType<typeof pendingPlan> }):
 function reviewSelection(plan: ReturnType<typeof pendingPlan>, state: LiveView['apply']) {
   const selected = confirming.value;
   if (typeof selected === 'object' && !((state?.kind === 'done' || state?.kind === 'failed') && state.revert === selected.plan)) {
-    confirming.value = false;
     return { reversing: false, changes: [], confirm: false };
   }
   if (typeof selected === 'object') return { reversing: true, changes: selected.plan.changes, confirm: selected.stage === 'confirm' };
