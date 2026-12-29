@@ -1,15 +1,17 @@
 import { sessionSettings, type SessionSnapshot } from '@synthetos/machine';
 import { categoryOf, restoreChanges } from '@synthetos/schema';
 import { fail, type FlashReply, type FlashServiceDeps, type PostFlashPhase, type PostFlashView } from './flashTypes.ts';
+import { PostFlashProgress } from './postFlashProgress.ts';
 import { observeInputs, requiredInputs, type SeenInputs } from './switchInputs.ts';
 
 /** Board-specific restore and switch evidence. A new flash always installs its own baseline. */
 export class PostFlashLock {
-  readonly #d: Pick<FlashServiceDeps, 'session' | 'onChange'>;
+  readonly #d: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>;
   #post: (PostFlashView & { readonly baseline: Readonly<Record<string, number | string>> }) | null = null;
-  #seen: SeenInputs = new Map();
+  #progress: PostFlashProgress | null = null;
+  #saving = false;
 
-  constructor(deps: Pick<FlashServiceDeps, 'session' | 'onChange'>) {
+  constructor(deps: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>) {
     this.#d = deps;
   }
 
@@ -45,6 +47,7 @@ export class PostFlashLock {
   }
 
   arm(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
+    this.#progress = new PostFlashProgress(boardId, this.#d.source.kind === 'fake');
     this.#post = { boardId, phase: 'awaitingRead', differences: [], switchesChanged: false, inputs: [], baselineKeys: Object.keys(baseline).length, baseline };
   }
 
@@ -53,56 +56,69 @@ export class PostFlashLock {
   }
 
   /** The page read the settings after the update: compare them with the backup. */
-  compare(): FlashReply {
+  async compare(installed?: string): Promise<FlashReply> {
     const p = this.#post;
     const s = this.#d.session.snapshot;
-    if (p === null) return fail('No update to check.');
+    if (p === null || !this.#progress || p.phase === 'clear' || p.phase === 'switchCheck') return fail('No update to check.');
     if (s.identity?.id !== p.boardId) return fail('This is not the board that was updated.');
     const dialect = s.classification?.dialectId ?? null;
     if (dialect === null) return fail('The board was not identified after the update, so its settings cannot be compared.');
     const board = sessionSettings(dialect, s.values);
     const diff = restoreChanges(dialect, p.baseline, board, s.identity?.fb);
     const differences = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
-    const switchesChanged = p.switchesChanged || differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
-    let phase: PostFlashPhase;
-    if (differences.length > 0) phase = 'restoreRequired';
-    else if (switchesChanged) phase = 'switchCheck';
-    else phase = 'clear';
-    const inputs = phase === 'switchCheck' ? requiredInputs(board) : [];
-    if (phase === 'switchCheck' && p.phase !== 'switchCheck') this.#seen.clear();
-    this.#post = { ...p, phase, differences, switchesChanged, inputs, restoreNotes: [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))] };
-    this.#refreshInputs();
+    const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
+    const fb = s.identity.fb ?? null;
+    const restoreNotes = [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))];
+    let next = p;
+    // Commit the obligation before exposing a restore write, even if the page exits immediately.
+    try {
+      await this.#progress.update((saved, sha) => {
+        const switchesChanged = changed || saved?.switchesChanged === true || p.switchesChanged;
+        const restoreNeeded = differences.length > 0 || saved?.restoreNeeded === true;
+        const phase: PostFlashPhase = differences.length ? 'restoreRequired' : switchesChanged ? 'switchCheck' : 'clear';
+        const sameBuild = fb !== null && saved?.fb === fb;
+        const verified = (installed !== undefined && installed === sha) || (sameBuild && saved.verified);
+        const inputs = phase === 'switchCheck' ? requiredInputs(board).map(input =>
+          (sameBuild && saved.inputs.find(i => i.input === input.input)) || input) : [];
+        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes };
+        return phase === 'clear' ? null : { fb, verified, restoreNeeded, switchesChanged, inputs };
+      });
+    } catch { return fail('Safety storage failed.'); }
+    if (this.#post !== p) return fail('No update to check.');
+    this.#post = next;
     this.#d.onChange();
     return { ok: true };
   }
 
   /** The user says every switch was pressed: allowed only when this worker saw each one open and closed. */
-  switchCheckDone(): FlashReply {
+  async switchCheckDone(): Promise<FlashReply> {
     const p = this.#post;
-    if (p === null || p.phase !== 'switchCheck') return fail('There is no switch check to finish.');
+    if (!this.#progress || p?.phase !== 'switchCheck' || p.boardId !== this.#d.session.snapshot.identity?.id) return fail('There is no switch check to finish.');
     const missing = p.inputs.filter((i) => !(i.seenOpen && i.seenClosed));
     if (missing.length > 0) return fail(`Not seen changing yet: ${missing.map((m) => m.label).join(', ')}. Press and release each one.`);
+    try { await this.#progress.update(() => null); } catch { return fail('Safety storage failed.'); }
+    if (this.#post !== p) return fail('There is no switch check to finish.');
     this.#post = { ...p, phase: 'clear' };
     this.#d.onChange();
     return { ok: true };
   }
 
-  #refreshInputs(): void {
-    const p = this.#post;
-    if (p === null || p.phase !== 'switchCheck') return;
-    const inputs = p.inputs.map((i) => {
-      const seen = this.#seen.get(i.input);
-      return { ...i, seenOpen: seen?.open === true, seenClosed: seen?.closed === true };
-    });
-    this.#post = { ...p, inputs };
-  }
-
   observe(s: SessionSnapshot): void {
     const p = this.#post;
-    if (p === null || p.phase !== 'switchCheck' || s.identity?.id !== p.boardId) return;
-    if (observeInputs(p.inputs, s.values, this.#seen)) {
-      this.#refreshInputs();
+    if (this.#saving || !this.#progress || p?.phase !== 'switchCheck' || s.identity?.id !== p.boardId) return;
+    const seen: SeenInputs = new Map(p.inputs.map(i => [i.input, { open: i.seenOpen, closed: i.seenClosed }]));
+    if (!observeInputs(p.inputs, s.values, seen)) return;
+    const inputs = p.inputs.map(i => ({ ...i, seenOpen: seen.get(i.input)?.open === true, seenClosed: seen.get(i.input)?.closed === true }));
+    this.#saving = true;
+    void this.#progress.update(saved => {
+      if (!saved) throw new Error('Safety storage failed.');
+      return { ...saved, inputs };
+    }).then(() => {
+      if (this.#post !== p) return;
+      this.#post = { ...p, inputs };
       this.#d.onChange();
-    }
+    }).catch(() => {
+      // Do not credit an uncommitted observation. The next poll can retry.
+    }).finally(() => { this.#saving = false; });
   }
 }

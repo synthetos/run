@@ -188,12 +188,14 @@ export class FlashService extends FlashConnection {
   }
 
   /** The page read the settings after the update: compare them with the backup. */
-  compare(): FlashReply {
-    return this.#state.post.compare();
+  compare(): Promise<FlashReply> {
+    const view = this.view;
+    const verified = view?.result && view.boardId === this.postFlash?.boardId && view.versionCheck?.ok;
+    return this.#state.post.compare(verified ? view.target.sha256 : undefined);
   }
 
   /** The user says every switch was pressed: allowed only when this worker saw each one open and closed. */
-  switchCheckDone(): FlashReply {
+  switchCheckDone(): Promise<FlashReply> {
     return this.#state.post.switchCheckDone();
   }
 

@@ -29,14 +29,14 @@ it('keeps a remembered post-flash lock private and scoped to the identified boar
   flash.restoreLock(BOARD, { xvm: 20 });
   flash.restoreLock(BOARD, { xvm: 30, st: 1 });
   expect(flash.postFlash).toEqual({ boardId: BOARD, baselineKeys: 1, phase: 'awaitingRead', differences: [], switchesChanged: false, inputs: [] });
-  expect(flash.compare()).toEqual({ ok: false, message: 'This is not the board that was updated.' });
+  expect(await flash.compare()).toEqual({ ok: false, message: 'This is not the board that was updated.' });
   expect(flash.lockReason('motion')).toBeNull();
   await r.succeeds(OPEN);
   expect(await r.until(() => r.host.session.snapshot.identity?.id === BOARD)).toBe(true);
   expect(flash.dismiss()).toEqual({ ok: true });
   expect(flash.lockReason('job')).toBe('Run is reading the settings after the update.');
   expect(flash.lockReason('setting', { key: 'xvm', value: 20 })).toBe('Run is reading the settings after the update.');
-  expect(flash.switchCheckDone()).toEqual({ ok: false, message: 'There is no switch check to finish.' });
+  expect(await flash.switchCheckDone()).toEqual({ ok: false, message: 'There is no switch check to finish.' });
 });
 
 it('settles a disconnect during the marked banner wait before releasing busy', async () => {
