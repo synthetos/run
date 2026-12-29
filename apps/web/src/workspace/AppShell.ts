@@ -40,7 +40,7 @@ import { machineLabel, type StopBarView } from '../shell/SafetyBar.tsx';
 import { signalText } from '../shell/signal.tsx';
 import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
-import { Icon, type IconName } from './icons.ts';
+import { Icon } from './icons.ts';
 import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { stripMachine } from './run/reviewedRun.ts';
 import { selectedMachine } from './library.ts';
@@ -73,17 +73,8 @@ import { readStored, writeStored } from './storage.ts';
 import { ConnectNotice } from './views/RunView.tsx';
 import { pressHandlers } from './pressAction.ts';
 
-export type ViewId = 'job' | 'library' | 'board' | 'projects' | 'analyze' | 'settings' | 'safety';
-
-export const VIEWS: readonly { readonly id: ViewId; readonly label: string; readonly icon: IconName; readonly bottom?: boolean }[] = [
-  { id: 'job', label: 'Job', icon: 'setup' },
-  { id: 'library', label: 'Library', icon: 'materials' },
-  { id: 'board', label: 'Board', icon: 'board' },
-  { id: 'projects', label: 'Projects', icon: 'projects' },
-  { id: 'analyze', label: 'Analyze', icon: 'analyze' },
-  { id: 'settings', label: 'Preferences', icon: 'settings', bottom: true },
-  { id: 'safety', label: 'Safety', icon: 'safety' },
-];
+import { VIEWS, routeView, useViewHistory, type ViewId } from './viewHistory.ts';
+export { VIEWS, type ViewId } from './viewHistory.ts';
 
 export interface AppShellProps {
   readonly build: BuildInfo;
@@ -299,13 +290,14 @@ function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | n
 }
 
 export function AppShell(props: AppShellProps): ComponentChild {
-  const [current, setCurrent] = useState<ViewId>('job');
+  const [current, setCurrent] = useViewHistory();
   const focusShortcut = useShortcutFocus(current);
   const onView = (v: string): void => {
     focusShortcut.request(v);
-    if (v === 'run' || v === 'setup') { jobStep.value = v === 'setup' ? 'stock' : 'run'; setCurrent('job'); }
-    else if (v === 'machines' || v === 'tools' || v === 'materials') { librarySection.value = v as LibrarySection; setCurrent('library'); }
-    else if (VIEWS.some((x) => x.id === v)) setCurrent(v as ViewId);
+    if (v === 'run' || v === 'setup') jobStep.value = v === 'setup' ? 'stock' : 'run';
+    if (v === 'machines' || v === 'tools' || v === 'materials') librarySection.value = v as LibrarySection;
+    const target = routeView(v);
+    if (target) setCurrent(target);
   };
   useEffect(() => {
     document.documentElement.dataset['view'] = current;
