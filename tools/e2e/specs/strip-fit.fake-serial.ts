@@ -159,6 +159,18 @@ for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'runni
       const viewport = { width, height };
       await page.setViewportSize(viewport);
       await page.evaluate(() => document.fonts.ready);
+      // setViewportSize can return before the resize event updates belowStrip.
+      // Check the first frame after resize, without retrying a covered button.
+      if (state.endsWith('orphan')) {
+        const edges = await page.evaluate(async () => {
+          await new Promise<number>(resolve => requestAnimationFrame(resolve));
+          return {
+            top: document.querySelector('.banner-modal')!.getBoundingClientRect().top,
+            bottom: document.querySelector('.statebar')!.getBoundingClientRect().bottom,
+          };
+        });
+        expect(edges.top).toBeGreaterThanOrEqual(Math.round(edges.bottom));
+      }
       const strip = await page.locator('.statebar').boundingBox();
       const title = await page.locator('.statebar .state-title').boundingBox();
       expect(title?.width, JSON.stringify({ title, strip, viewport })).toBeGreaterThanOrEqual(150);
