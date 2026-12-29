@@ -46,16 +46,14 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
-  const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
-  const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
+  const { reading, status } = positionStatus(s, note);
   const canHome = hv.enabled && hv.configured.length > 0;
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
-    h('p', null, s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody()),
-    reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
+    status,
     h(
       'div',
       { class: 'notice-actions' },
@@ -76,4 +74,14 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
     h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
     laterFor.value === view?.message?.snapshot.epoch ? h(HomeQuick, { model }) : null);
 
+}
+
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, note: string | null) {
+  const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
+  const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
+  const status = h('div', null,
+    h('p', null, s.live.interruptedHome && !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody()),
+    reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
+  );
+  return { reading, status };
 }

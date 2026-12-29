@@ -97,6 +97,6 @@ test('Later leaves Home and Set machine zero reachable, and 450.07 confirms hand
   await panel.getByRole('button', { name: 'Set machine zero here, without homing' }).click();
   await panel.locator('[data-safety="C26"] [data-action="motion-confirm"]').click();
   await expect.poll(async () => (await session(worker)).overlays).toEqual([]);
-  await expect.poll(async () => (await session(worker)).live.home).toBe(0);
+  await expect.poll(async () => (await session(worker)).live?.home).toBe(0);
   await expect(inspector(page).locator('[data-home="note"]')).toContainText('position read back');
 });

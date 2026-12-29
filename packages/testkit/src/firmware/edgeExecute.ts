@@ -67,7 +67,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
     const bound = Math.abs(tm - tn) + Math.max(0, board.settings.num(`${a}lb`));
     const closed = a === board.options.closedHomeSwitch;
     const missing = closed || a === board.options.missingHomeSwitch || lostLatch(board, i, toMin);
-    const search = closed ? Math.max(0, board.settings.num(`${a}lb`)) : missing ? bound : Math.min(bound, Math.max(0, sign * (end - (cur[i] as number))));
+    const search = searchLength({ closed, missing, backoff: board.settings.num(`${a}lb`), bound, distance: sign * (end - (cur[i] as number)) });
     if (search > 0) {
       const to = [...cur] as Vec;
       to[i] = (cur[i] as number) + (closed ? -sign : sign) * search;
@@ -271,4 +271,9 @@ function setOrigin(board: EdgeState, g: GcodeInput): void {
     if (t !== undefined) gm.g92[i] = (pos[i] as number) - (coordOffset(board, gm.coord)[i] as number) - t * unitFactor(board, undefined, i);
   }
   gm.g92Enabled = true;
+}
+
+function searchLength({ closed, missing, backoff, bound, distance }: { closed: boolean; missing: boolean; backoff: number; bound: number; distance: number }): number {
+  if (closed) return Math.max(0, backoff);
+  return missing ? bound : Math.min(bound, Math.max(0, distance));
 }

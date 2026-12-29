@@ -114,10 +114,7 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { hv, asking, setAsking, enabled, run } = controls;
-  const notices = controls.view?.message?.snapshot.notices;
-  const change = notices?.change;
-  const manual = change?.kind === 'done' && notices?.position?.by === 'hand' && notices.position.at === change.at;
-  const note = controls.note ?? (manual ? change.text : searchFailure(controls.view));
+  const note = quickNote(controls);
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
@@ -160,4 +157,11 @@ function searchFailure(view: LiveView | null | undefined): string | null {
   const notices = s?.notices;
   if (s?.live.interruptedHome && notices?.change?.kind === 'failed') return notices.change.text;
   return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
+}
+
+function quickNote(controls: ReturnType<typeof homeState>): string | null {
+  const notices = controls.view?.message?.snapshot.notices;
+  const change = notices?.change;
+  const manual = change?.kind === 'done' && notices?.position?.by === 'hand' && notices.position.at === change.at;
+  return controls.note ?? (manual ? change.text : searchFailure(controls.view));
 }
