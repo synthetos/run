@@ -220,16 +220,15 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       return null;
     },
     stageSettings: async (id) => {
+      const target = backupTarget(message);
       const r = (await repo.listSettings()).find((x) => x.id === id);
+      if (target !== backupTarget(message)) return 'The connection changed.';
       const dialect = message?.snapshot.classification?.dialectId ?? null;
       // The edit gate at the source: a board Run can't change gets no pending changes (review finding 7).
       const refused = editBlockedFor(message, deps.boardSettings(), dialect) ?? restoreRefusal(r, dialect);
       if (refused !== null || r === undefined || dialect === null) return refused;
       const result = restoreChanges(dialect, r.file.tokens, deps.boardSettings(), message?.snapshot.identity?.fb);
-      // Replace the entire plan atomically. The pending bar owns the live count.
-      const plan = Object.fromEntries(result.changes.map(({ key, value }) => [key, value]));
-      draftStore.set(plan);
-      return null;
+      return replaceDraft(result);
     },
     downloadFirmware: async (id) => {
       const r = (await repo.listFirmware()).find((f) => f.id === id);
@@ -274,4 +273,16 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       void updater.onBackups(post.backups).then(() => changed());
     },
   };
+}
+
+// A deliberately selected file can belong to another board. The destination
+// of that selection must not change during the asynchronous repository read.
+function backupTarget(message: SnapshotMessage | null): string {
+  const s = message?.snapshot;
+  return JSON.stringify([s?.epoch, s?.identity?.id, s?.identity?.fb, s?.identity?.fbs]);
+}
+
+function replaceDraft(result: ReturnType<typeof restoreChanges>): null {
+  draftStore.set(Object.fromEntries(result.changes.map(({ key, value }) => [key, value])));
+  return null;
 }
