@@ -54,8 +54,14 @@ export class AuthStore {
     this.#db = db;
   }
 
-  /** Counts one sign-in start for `bucket` (a keyed IP hash and window); returns the count so far. */
-  async countLogin(bucket: string, now: number): Promise<number> {
+  /**
+   * Counts one attempt for `bucket` (a keyed address hash and window) and returns the count so far. A bucket already
+   * at `limit` is only read: the attempt is refused (the result is over `limit`) and nothing is written, so traffic
+   * past a limit costs no writes. Concurrent attempts may overshoot by a few; the count is capped at 1000.
+   */
+  async countLogin(bucket: string, now: number, limit: number): Promise<number> {
+    const seen = await this.#db.prepare('SELECT count FROM login_rate WHERE bucket=?').bind(bucket).first<{ count: number }>();
+    if (seen !== null && seen.count >= limit) return seen.count + 1;
     const row = await this.#db
       .prepare(
         `INSERT INTO login_rate(bucket,count,expires_at) VALUES(?,1,?)
@@ -69,11 +75,16 @@ export class AuthStore {
   /** Removes a bounded number of expired pending sign-ins, rate buckets and never-bound device rows. */
   async prune(now: number): Promise<void> {
     await this.#db.prepare(`DELETE FROM auth_requests WHERE rowid IN (SELECT rowid FROM auth_requests WHERE expires_at<=? LIMIT ${PRUNE_LIMIT})`).bind(now).run();
-    await this.#db.prepare(`DELETE FROM login_rate WHERE rowid IN (SELECT rowid FROM login_rate WHERE expires_at<=? LIMIT ${PRUNE_LIMIT})`).bind(now).run();
+    await this.pruneRate(now);
     await this.#db
       .prepare(`DELETE FROM devices WHERE rowid IN (SELECT rowid FROM devices WHERE user_sub IS NULL AND created_at<=? LIMIT ${PRUNE_LIMIT})`)
       .bind(now - LOGIN_WINDOW_SECONDS)
       .run();
+  }
+
+  /** Removes at most PRUNE_LIMIT expired rate buckets (bounded work per request). */
+  async pruneRate(now: number): Promise<void> {
+    await this.#db.prepare(`DELETE FROM login_rate WHERE rowid IN (SELECT rowid FROM login_rate WHERE expires_at<=? LIMIT ${PRUNE_LIMIT})`).bind(now).run();
   }
 
   async createSignIn(p: PendingSignIn): Promise<void> {
