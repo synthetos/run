@@ -37,7 +37,7 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // Millimetres first, on a line of its own that is answered before the first piece goes out (R2): the
   // board may be in inches (a job, another sender), and the firmware reads a piece's F before its G21.
   queueLine(t, UNITS_LINE, 'jog');
-  sendPiece(t);
+  sendPiece(t, distanceMm === null);
   requestPoll(t);
   tick(t);
   return ALLOWED;
@@ -80,7 +80,7 @@ function moreToFeed(jog: JogFeed): boolean {
   return jog.remainingMm === null || jog.remainingMm > 1e-9;
 }
 
-function sendPiece(t: MotionTx): void {
+function sendPiece(t: MotionTx, firstHold = false): void {
   const ctx = t.s.motion as MotionCtx;
   const jog = ctx.jog as JogFeed;
   const d = jog.remainingMm === null ? jog.pieceMm : Math.min(jog.pieceMm, jog.remainingMm);
@@ -89,6 +89,8 @@ function sendPiece(t: MotionTx): void {
     const sign = jog.axes[axis];
     if (sign !== undefined) move[LETTER[axis]] = sign * d;
   }
-  queueLine(t, jogLine(move, jog.feed), 'jog');
-  setMotion(t, { jog: { ...jog, remainingMm: jog.remainingMm === null ? null : Math.max(0, jog.remainingMm - d) }, queued: ctx.queued + 1 });
+  // The first reply starts the second piece before the four poll GETs.
+  // The planner locks the first exit speed at execution (TinyG plan_exec.c:480).
+  queueLine(t, jogLine(move, jog.feed), 'jog', jog.awaitingFirstAck);
+  setMotion(t, { jog: { ...jog, awaitingFirstAck: firstHold, remainingMm: jog.remainingMm === null ? null : Math.max(0, jog.remainingMm - d) }, queued: ctx.queued + 1 });
 }
