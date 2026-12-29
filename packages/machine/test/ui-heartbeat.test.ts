@@ -1,5 +1,5 @@
 import { PageWatch } from '../src/session/pageWatch.ts';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { jobHarness, start, zigzag, writes } from './jobHarness.ts';
 
 it('T-S65 visible silence stops feeding even when the board keeps answering', async () => {
@@ -56,4 +56,21 @@ it('a late burst cannot conceal expiry even if the timer task has not run', () =
   now += 5001;
   watch.check();
   expect(faults).toEqual([5000, 10001]);
+});
+
+it('the deadline reached inside a transition before the first line stops that very write', async () => {
+  const h = await jobHarness();
+  const pulse = h.session.watchPage();
+  pulse(h.session.snapshot.epoch, 1, true);
+  const original = h.clock.now.bind(h.clock);
+  let stalled = false;
+  vi.spyOn(h.clock, 'now').mockImplementation(() => {
+    if (h.session.state.expected.some(line => line.purpose === 'job')) stalled = true;
+    return original() + (stalled ? 5000 : 0);
+  });
+  const mark = await start(h, zigzag(10));
+  for (let i = 0; !stalled && i < 100; i++) await h.run(10);
+  expect(stalled).toBe(true);
+  expect(writes(h).slice(mark).filter(line => /^N\d/.test(line))).toEqual([]);
+  expect(h.session.snapshot.fault?.cause).toBe('pageSilent');
 });

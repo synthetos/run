@@ -35,13 +35,14 @@ export class PageWatch {
     this.#schedule();
   }
 
-  check(): void {
-    if (this.#timer === undefined) return;
+  check(): boolean {
+    if (this.#timer === undefined) return false;
     const now = this.#clock.now();
-    if (now < this.#deadline) return;
+    if (now < this.#deadline) return false;
     this.#running = false;
     this.#schedule();
     this.#fault(now);
+    return true;
   }
 
   #schedule(): void {
