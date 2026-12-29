@@ -8,10 +8,25 @@
  * - the `PENDANT_ROOMS` Durable Object binding exists;
  * - sign-in is configured for this host (authConfig.ts): it gives the origin, the rate key and the session check.
  *
- * Then, in order: the path (404), GET (405), a WebSocket upgrade (426), this host's exact Origin and, when sent, a
- * same-origin Sec-Fetch-Site (403), the `run-pendant.v1, <token>` subprotocol offer (400), a per-address rate limit
- * (429, keyed hash of the edge address, never the address), and for the PC side a signed-in run session (401) with
- * run.connect (403). The phone side needs no account: its join value is its only credential, and the room checks it.
+ * The check order, fixed: the first check that fails answers, and pendantRouteOrder.test.ts pins it when two fail.
+ *  1. the switch above (404 not_found);
+ *  2. the path (404 not_found);
+ *  3. GET (405 method_not_allowed);
+ *  4. a WebSocket upgrade (426 upgrade_required);
+ *  5. this host's exact Origin and, when sent, a same-origin Sec-Fetch-Site (403 cross_origin);
+ *  6. the `run-pendant.v1, <token>` subprotocol offer (400 bad_protocol);
+ *  7. a per-address rate limit (429 rate_limited; keyed hash of the edge address, never the address);
+ *  8. for the PC side, a signed-in run session (401 not_signed_in) with run.connect (403 connect_not_allowed).
+ * Why this order: 1-6 read only the request, cheapest first, so a dark Worker answers a bare 404 and a malformed or
+ * cross-site request writes nothing and calls nothing. Origin comes before the subprotocol so a cross-site page learns
+ * nothing about token parsing. The rate limit is the first write (a counter row) and comes before the session check,
+ * so the call to accounts is itself rate-limited. The phone side needs no account: its join value is its only
+ * credential, and the room checks it.
+ *
+ * Headers are compared exactly as browsers send them: header names are case-insensitive (Headers), the Upgrade value
+ * is compared lower-cased, Origin, Sec-Fetch-Site and the subprotocol byte for byte. A repeated header arrives joined
+ * with ", " and so fails its check. Origin is a browser policy, not authentication: a non-browser client can send
+ * the right one, and still needs a run.connect session for the PC side or the join value for the phone side.
  *
  * The room gets a fresh request with the side and the token only. The relay never drives a machine: it carries
  * frames between a phone and a PC tab's main thread and decides nothing about them (SAFETY.md §4.10 rule 1, "The
