@@ -6,6 +6,13 @@ import { MOTION_LIMITS } from './limits.ts';
 import { returnBase } from './model.ts';
 import { beginHold } from './stops.ts';
 
+function stopDetail(t: MotionTx, ctx: MotionCtx, failure: string): string {
+  const seconds = MOTION_LIMITS.stopStepMs / 1000;
+  if (ctx.phase !== 'hold') return `the controller did not report an empty queue after the flush within ${seconds} s`;
+  t.emit({ kind: 'log', text: `No completed hold within ${seconds} s (last hold ${String(t.s.live.hold)}).` });
+  return failure;
+}
+
 /** The `motion` timer: keep-alive, deadlines, and the next poll. */
 export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
   // Armed only while a motion is in a polling phase: complete, abandon, held and finish cancel it.
@@ -15,7 +22,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     const failure = 'Stop not confirmed: use your E-stop.';
     message(t, 'failed', failure, at);
     // A partial hold (for example EN 4) is an answer but not a completed hold.
-    const detail = ctx.phase === 'hold' ? failure : `the controller did not report an empty queue after the flush within ${MOTION_LIMITS.stopStepMs / 1000} s`;
+    const detail = stopDetail(t, ctx, failure);
     deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);
     return;
   }
