@@ -19,6 +19,13 @@ it.each(['do-not-machine', 'caution'] as const)('refuses blank %s notes without 
   });
 });
 
+it.each(['fzMin', 'fzMax'])('refuses a missing %s even when the material has saved chip loads', field => {
+  const form = materialFormOf(mdf);
+  const key = mdf.cutting[0]!.toolMaterial;
+  const row = { ...form.cutting[key]!, fzMin: '0.001', fzMax: '0.02', [field]: '' };
+  expect(fieldsFromForm({ ...form, cutting: { ...form.cutting, [key]: row } }, mdf)).toMatch(/^Enter the chip load range/);
+});
+
 it('validates speed, chip load and frame engagement in order', () => {
   const fields = (patch: Partial<typeof cut>) => fieldsFromForm({ ...blank, name: 'Test', cutting: { [tool]: { ...cut, ...patch } } }, null);
   expect(fields({})).toMatch(/^Enter the surface speed range/);

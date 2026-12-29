@@ -126,7 +126,9 @@ function cuttingRow(t: MaterialCutting['toolMaterial'], c: CutForm, original: Ma
   const old = original?.cutting.find((x) => x.toolMaterial === t);
   const fzMin = parse(c.fzMin);
   const fzMax = parse(c.fzMax);
-  const chip = fzMin !== null && fzMax !== null ? keep<MaterialCutting['chipload']['value']>({ kind: 'factor', min: fzMin, max: fzMax }, old?.chipload) : old?.chipload;
+  const chip = fzMin !== null && fzMax !== null
+    ? keep<MaterialCutting['chipload']['value']>({ kind: 'factor', min: fzMin, max: fzMax }, old?.chipload)
+    : fzMin === null && fzMax === null ? old?.chipload : undefined;
   if (chip === undefined) return `Enter the chip load range for ${toolMaterialName(t)} tools.`;
   const engagement = frameValues(c, t);
   if (typeof engagement === 'string') return engagement;
