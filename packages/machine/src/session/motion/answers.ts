@@ -58,6 +58,6 @@ function continueAfterAnswer(t: MotionTx, status: number, at: number): void {
 
   const now = t.s.motion;
   // A piece was taken: top the planner up at once rather than waiting for the next poll (no stutter).
-  if (status === 0 && now !== null && now.phase === 'feed' && (now.jog !== null || now.op === 'typed') && feeding(now)) feedMore(t);
+  if (status === 0 && now !== null && now.phase === 'feed' && (now.jog !== null || now.op === 'typed') && feeding(now)) feedMore(t, at);
   if (now !== null && now.phase === 'finish' && motionLinesSettled(t.s)) complete(t, at);
 }

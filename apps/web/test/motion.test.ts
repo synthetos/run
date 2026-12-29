@@ -67,11 +67,11 @@ describe('T-S92: motionUi decides when the motion controls are enabled', () => {
 
 
 describe('T-S89: the jog controller (press, hold, release)', () => {
-  function rig() {
+  function rig(reply: Promise<string | null> = Promise.resolve(null)) {
     const sent: MotionCommand[] = [];
     const intervals = new Map<number, () => void>();
     let next = 1;
-    const c = new JogController((m) => sent.push(m), {
+    const c = new JogController((m) => { sent.push(m); return reply; }, {
       setInterval: (fn, ms) => {
         expect(ms).toBe(RENEW_MS);
         intervals.set(next, fn);
@@ -91,10 +91,12 @@ describe('T-S89: the jog controller (press, hold, release)', () => {
     expect(c.holding).toBe(false);
   });
 
-  it('a hold press starts a hold jog and renews it until released; a second press meanwhile is ignored', () => {
+  it('a hold press starts a hold jog and renews it until released; a second press meanwhile is ignored', async () => {
     const { c, sent, intervals } = rig();
     c.press({ z: -1 }, { stepMm: null, feed: 300 });
     expect(c.holding).toBe(true);
+    expect(intervals.size).toBe(0);
+    await Promise.resolve();
     for (const fn of intervals.values()) {
       fn();
       fn();
@@ -102,8 +104,20 @@ describe('T-S89: the jog controller (press, hold, release)', () => {
     c.press({ x: 1 }, { stepMm: null, feed: 300 });
     c.release();
     c.release();
-    expect(sent).toEqual([{ op: 'jog', axes: { z: -1 }, distanceMm: null, feed: 300 }, { op: 'jogRenew' }, { op: 'jogRenew' }, { op: 'jogRelease' }]);
+    const identity = { owner: 'workspace', holdId: (sent[0] as { holdId: string }).holdId };
+    expect(identity.holdId).toBeTruthy();
+    expect(sent).toEqual([{ op: 'jog', axes: { z: -1 }, distanceMm: null, feed: 300, ...identity }, { op: 'jogRenew', ...identity }, { op: 'jogRenew', ...identity }, { op: 'jogRelease' }]);
     expect(intervals.size).toBe(0);
+  });
+
+  it('a refused press and acceptance after release cannot start a renewal timer', async () => {
+    const refused = rig(Promise.resolve('Busy'));
+    const released = rig();
+    for (const { c } of [refused, released]) c.press({ x: 1 }, { stepMm: null, feed: 300 });
+    released.c.release();
+    await Promise.resolve();
+    expect(refused.intervals.size + released.intervals.size).toBe(0);
+    expect(refused.c.holding).toBe(false);
   });
 
   it('jog keys: arrows for X and Y, Page Up and Page Down for Z, nothing else', () => {

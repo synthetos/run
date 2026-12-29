@@ -92,3 +92,13 @@ export function onResume(t: MotionTx, at: number, s: SessionState): Decision {
   tick(t);
   return ALLOWED;
 }
+
+// An answer or a renewal can run ahead of an overdue timer. None may
+// authorise another piece after the last accepted renewal has expired.
+export function expireHold(t: MotionTx, at: number): boolean {
+  const ctx = t.s.motion as MotionCtx;
+  const jog = ctx.jog;
+  if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || at - jog.renewedAt < MOTION_LIMITS.keepAliveMs) return false;
+  beginHold(t, 'keepalive', at);
+  return true;
+}

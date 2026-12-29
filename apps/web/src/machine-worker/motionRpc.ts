@@ -10,8 +10,9 @@ export type MotionAxis = (typeof MOTION_AXES)[number];
  * every one is denied. `jogRelease`, `spindleOff` and `coolantOff` are stop-class and never gated.
  */
 export type MotionCommand =
-  | { readonly op: 'jog'; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
-  | { readonly op: 'jogRenew' | 'jogRelease' | 'spindleOff' | 'coolantOff' | 'resume' | 'clearAlarm' | 'positionVerify' }
+  | { readonly op: 'jog'; readonly owner?: 'workspace'; readonly holdId?: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
+  | { readonly op: 'jogRenew'; readonly owner: 'workspace'; readonly holdId: string }
+  | { readonly op: 'jogRelease' | 'spindleOff' | 'coolantOff' | 'resume' | 'clearAlarm' | 'positionVerify' }
   | { readonly op: 'goToZero'; readonly axes: readonly MotionAxis[]; readonly safeZ: number }
   | { readonly op: 'setZero'; readonly axes: readonly MotionAxis[] }
   /** Amendment 2026-11-02: G28.2 homing, G28.3 set machine position, G92 / G92.1 temporary offset, G54..G59. */
@@ -45,7 +46,10 @@ export function parseMotionCommand(value: unknown): MotionCommand | null {
   const op = c['op'];
   switch (op) {
     case 'jog': return jog(c, keys);
-    case 'jogRenew':
+    case 'jogRenew': {
+      const hold = holdIdentity(c);
+      return keys === 'holdId,op,owner' && hold ? Object.freeze({ op, ...hold }) : null;
+    }
     case 'jogRelease':
     case 'spindleOff':
     case 'coolantOff':
@@ -94,8 +98,16 @@ function accessoryCommand(op: unknown, c: Record<string, unknown>, keys: string)
   }
 }
 
+function holdIdentity(c: Record<string, unknown>) {
+  const holdId = c['holdId'];
+  if (c['owner'] !== 'workspace' || typeof holdId !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(holdId)) return null;
+  return { owner: 'workspace' as const, holdId };
+}
+
 function jog(c: Record<string, unknown>, keys: string): MotionCommand | null {
-  if (keys !== 'axes,distanceMm,feed,op' || !finite(c['feed']) || (c['distanceMm'] !== null && !finite(c['distanceMm']))) return null;
+  const hold = c['distanceMm'] === null ? holdIdentity(c) : null;
+  if (!finite(c['feed'])) return null;
+  if (hold ? keys !== 'axes,distanceMm,feed,holdId,op,owner' : keys !== 'axes,distanceMm,feed,op' || !finite(c['distanceMm'])) return null;
   const axesKeys = plainKeys(c['axes']);
   if (axesKeys === null || axesKeys === '') return null;
   const axes = c['axes'] as Record<string, unknown>;
@@ -104,7 +116,7 @@ function jog(c: Record<string, unknown>, keys: string): MotionCommand | null {
     if (!(MOTION_AXES as readonly string[]).includes(k) || (d !== 1 && d !== -1)) return null;
     out[k as MotionAxis] = d;
   }
-  return Object.freeze({ op: 'jog', axes: Object.freeze(out), distanceMm: c['distanceMm'] as number | null, feed: c['feed'] });
+  return Object.freeze({ op: 'jog', ...hold, axes: Object.freeze(out), distanceMm: c['distanceMm'] as number | null, feed: c['feed'] });
 }
 
 function selectCoord(c: Record<string, unknown>, keys: string): MotionCommand | null {
