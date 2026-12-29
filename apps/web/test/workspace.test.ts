@@ -315,3 +315,12 @@ it('does not print a protocol frame in the fault strip', () => {
   const fault = { cause: 'unexpectedResponse', kind: 'integrity', at: 1, detail: 'a response nobody asked for: {"r":{"stat":5}}' } as const;
   expect(stripStatus(view(snap({ overlays: ['FAULT'], fault })), null).text).toBe('The board sent an answer run did not expect.');
 });
+
+it('names Go to zero between its legs until the operation ends, without hiding a hold or loss', () => {
+  const motion = { op: 'goToZero', phase: 'drain', hold: false, held: false, stopping: false } as const;
+  const title = (extra: Partial<Snapshot>) => stripStatus(view(snap({ base: 'JOGGING', overlays: [], motion, ...extra })), null).title;
+  expect(title({})).toBe('Go to zero');
+  expect(title({ overlays: ['LOST'] })).toBe('Connection lost');
+  expect(title({ live: { ...snap().live, machineClass: 'held' } })).toMatch(/paused/i);
+  expect(title({ base: 'IDLE_UNHOMED', motion: null })).toBe('Machine idle');
+});

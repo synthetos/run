@@ -223,3 +223,15 @@ it('classifies motor and axis suffixes only within the supported key ranges', ()
   expect(['', '0mi', '7mi', '1', '1MI', '6xx', 'x', 'xother', 'Xvm', 'dvm'].map(categoryOf))
     .toEqual(Array(10).fill('other'));
 });
+
+it.each([['zsn','zsx'],['zsx','zsn']] as const)('releases %s before moving homing to %s', (oldSide, newSide) => {
+  const board = { ...BOARD, [oldSide]: 3, [newSide]: 0 };
+  const plan = planSettingsWrite('tinyg-en', [{ key: newSide, value: 1 }, { key: 'xfr', value: 1400 }, { key: oldSide, value: 2 }], board);
+  expect(plan.ok && plan.changes.map(c => c.key)).toEqual([oldSide, 'xfr', newSide]);
+});
+
+it.each(['zsx', 'xsx'])('releases the probe before assigning %s', next => {
+  const board = { ...BOARD, zsn: 4, [next]: 0 };
+  const plan = planSettingsWrite('tinyg-en', [{ key: next, value: 4 }, { key: 'xfr', value: 1400 }, { key: 'zsn', value: 0 }], board);
+  expect(plan.ok && plan.changes.map(c => c.key)).toEqual(['zsn', 'xfr', next]);
+});

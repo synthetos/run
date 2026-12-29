@@ -29,7 +29,7 @@ async function mount(streaming = false) {
   const motion = vi.fn(async (): Promise<string | null> => 'Refused by test session.');
   const snapshot = snapshotOf({ ...initialState(), base: streaming ? 'RUNNING' : 'CONNECTED_UNKNOWN' });
   const message = { snapshot };
-  const model = { live: { value: { message } }, actions: { value: { motion } } } as unknown as WorkspaceModel;
+  const model = { live: { value: { message, readout: { settings: {} } } }, actions: { value: { motion } } } as unknown as WorkspaceModel;
   const stops = { onPause: vi.fn(), onStopJob: vi.fn() };
   let tree: El;
   let refresh: () => void;
@@ -298,4 +298,13 @@ it.each([
   await t.key('Enter');
   expect(t.ask()['ask']).toBeNull();
   expect(t.motion.mock.calls).toEqual([[command]]);
+});
+
+it.each([0, 1])('only offers an X search for a configured homing switch (xsx %i)', xsx => {
+  const snapshot = snapshotOf({ ...initialState(), base: 'IDLE_UNHOMED' });
+  const settings = { xam: 1, xsn: 0, xsx, xsv: 500, xtn: 0, xtm: 150, xlb: 2 };
+  const model = { live: { value: { message: { snapshot }, readout: { settings } } } } as unknown as WorkspaceModel;
+  const finding = { kind: 'outside', line: 1, text: 'Past X travel.', past: { axis: 'X', reach: -40.339, limit: 0, unit: 'mm', more: 0 } } as const;
+  const modal = rootUntil(TerminalAsk({ model, ask: { kind: 'travel', line: 'G0 X-72', finding, lowZ: null }, onResult: vi.fn() }), [ChoiceModal]);
+  expect((modal.props['choices'] as { id: string }[]).some(c => c.id === 'terminal-travel-home')).toBe(xsx === 1);
 });

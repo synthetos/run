@@ -1,4 +1,5 @@
 /** Newer firmware stays read-only. Only the below-minimum board needs an update. */
+import { w50 } from '../../../packages/safety/src/strings.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
@@ -81,7 +82,10 @@ for (const theme of ['light', 'dark'] as const) {
     const strip = page.locator('.statebar');
     await expect(strip.locator('[data-strip="state"]')).toHaveText('Firmware update needed', { timeout: 10_000 });
     await expect(strip.locator('.pill .help-trigger')).toHaveText('Update required');
-    await expect(strip.locator('.pill .help-copy')).toContainText('older than the minimum');
+    const warning = w50({ fb: '449.01', minimum: '450.01' });
+    await expect(strip.locator('.meta-text')).toHaveText(warning);
+    await expect(strip.locator('.pill .help-copy')).toContainText(warning);
+    await expect(page.locator('[data-region="position"] [data-region="control-block"]')).toContainText('449.01 is read only in Run. Install 450.06.');
     await expect.poll(() => textFit(page)).toBe('whole-or-hidden');
     await expect.poll(() => nameFit(page)).toBe('whole-or-hidden');
     await expect(page.locator('[data-region="position"] [data-region="control-block"] strong')).toHaveText('Update required');

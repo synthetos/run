@@ -187,3 +187,19 @@ describe('T-S128 (M): the session refuses Probe Z with its reason', () => {
     expect(h.session.snapshot.probeZ).toMatchObject({ step: 'touch', plan: { depthMm: 3 } });
   });
 });
+
+it('uses verified Z switch changes in both directions without reconnecting', async () => {
+  const h = await probeHarness({ eeprom: { zsn: 0 }, session: { release: { ...JOBS_RELEASE_NO_FI, settings: true } } });
+  h.session.read(['x', 'y', 'z', 'a']);
+  await h.run(500);
+  const epoch = h.session.snapshot.epoch;
+  expect(h.session.snapshot.probeZ.block).toBe('noInput');
+  for (const value of [4, 0]) {
+    expect(h.session.request({ intent: 'settingsWrite', key: 'zsn', value })).toEqual({ allowed: true });
+    expect(h.session.snapshot.probeZ.block).toBe(value ? 'noInput' : null);
+    await h.run(500);
+    expect(h.session.snapshot.settingWrite).toMatchObject({ outcome: 'verified', readBack: value });
+    expect(h.session.snapshot.epoch).toBe(epoch);
+    expect(h.session.snapshot.probeZ.block).toBe(value ? null : 'noInput');
+  }
+});

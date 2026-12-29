@@ -65,6 +65,8 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
+  // A G4 dwell keeps stat 5 with zero velocity. No file line can be inferred from that.
+  if (cls === 'running' && s.job?.phase === 'running' && s.live.vel === 0) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
   if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: s.notices.change.text };
@@ -107,10 +109,14 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // in words that fit beside the pill (owner 2026-11-18, picture 149); the Position card has the rest.
   if (o.includes('READ_ONLY')) return { ...base, title: 'Connected · read only', tone: 'live', pill: readOnlyStripPill(s, readOnlyStrip(s, readOnlyReleases(view))), text: readOnlyStrip(s, readOnlyReleases(view)) };
   const title = s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle';
+  // The board can report idle between the clearance, traverse and final Z moves.
+  const action = s.motion?.op === 'goToZero' && !s.motion.stopping;
+  const status = action ? { title: 'Go to zero', tone: 'run' as const, text: null }
+    : { title, tone: 'live' as const, text: idleNotice(s) };
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
-  if (trusted) return { ...base, title, tone: 'live', pill: { text: w48(), tone: 'warn' }, text: idleNotice(s) ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
+  if (trusted) return { ...base, ...status, pill: { text: w48(), tone: 'warn' }, text: status.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
-  return { ...base, title, tone: 'live', pill: null, text: idleNotice(s) };
+  return { ...base, ...status, pill: null };
 }
 
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */
