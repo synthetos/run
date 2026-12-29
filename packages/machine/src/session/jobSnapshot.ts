@@ -4,9 +4,9 @@ import type { SessionState, JobState } from './types.ts';
 
 export function jobView(state: SessionState, job: JobState): JobView {
   const total = job.lines.length;
-  const reported = state.live.line;
+  const reported = job.reportedLine;
   const running = job.startedAt !== null;
-  const exec = running && reported !== undefined && Number.isInteger(reported) && reported >= 1 && reported <= Math.max(job.next, 1) && reported <= total ? reported : null;
+  const exec = running && reported != null && Number.isInteger(reported) && reported >= 1 && reported <= Math.max(job.next, 1) && reported <= total ? reported : null;
   const execIndex = exec === null ? Math.min(job.acked, total) : exec - 1;
   const fileLine = (i: number): number | null => (i >= 0 && i < total ? (job.lines[i] as JobState['lines'][number]).sourceLine : null);
   let inFlight = 0;
