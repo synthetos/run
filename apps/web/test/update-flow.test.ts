@@ -163,3 +163,7 @@ it.each(['Safety storage failed.', 'No update to check.'])('shows compare refusa
   expect(out).toContain(error);
   expect(out).not.toContain('Reading and comparing');
 });
+
+it('allows cancellation during the first recovery probe before the countdown', () => {
+  expect(html({ message: flashing('recovery', { wrote: true, countdown: null }) })).toContain('Cancel update');
+});
