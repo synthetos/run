@@ -50,13 +50,26 @@ export function isCommsKey(key: string): boolean {
   return key === COMMS_LAST || COMMS_KEYS.includes(key);
 }
 
-/** Stable order: every other key first (as given), then `js ee ec ej ex rxm` in that order, then `jv`. */
-export function orderWrites<T extends { readonly key: string }>(items: readonly T[]): T[] {
+// EN rejects an intermediate pair of homing switches on one axis (246).
+// Exchange only the two sides, retaining unrelated positions and comms last.
+type OrderedSetting = { readonly key: string; readonly from?: unknown; readonly to?: unknown };
+function switchingHome(on: OrderedSetting, off: OrderedSetting): boolean {
+  return (on.to === 1 || on.to === 3) && (off.from === 1 || off.from === 3) && (off.to === 0 || off.to === 2 || off.to === 4);
+}
+
+export function orderWrites<T extends OrderedSetting>(items: readonly T[]): T[] {
   const rank = (key: string): number => (key === COMMS_LAST ? COMMS_KEYS.length + 1 : COMMS_KEYS.includes(key) ? 1 + COMMS_KEYS.indexOf(key) : 0);
-  return items
+  const ordered = items
     .map((item, index) => ({ item, index }))
     .sort((a, b) => rank(a.item.key) - rank(b.item.key) || a.index - b.index)
     .map((x) => x.item);
+  for (const [i, item] of ordered.entries()) {
+    if (!/^[xyzabc]s[nx]$/.test(item.key)) continue;
+    const other = item.key.slice(0, 2) + (item.key.endsWith('n') ? 'x' : 'n');
+    const j = ordered.findIndex(c => c.key === other);
+    if (j > i && switchingHome(item, ordered[j]!)) [ordered[i], ordered[j]] = [ordered[j]!, item];
+  }
+  return ordered;
 }
 
 export type RiskCategory = 'switch' | 'homing' | 'motor' | 'motorMap' | 'scale' | 'axisMode' | 'travel' | 'comms' | 'polarity' | 'motion' | 'other';
@@ -263,7 +276,7 @@ export function planSettingsWrite(dialectId: string, proposed: readonly Proposed
   const changed = proposed.filter((p) => !sameSetting(dialectId, p.key, p.value, board[p.key]));
   const screened = screenWritePlan(changed, schema, { base: board });
   if (!screened.ok) return { ok: false, refused: screened.refused };
-  const changes = orderWrites(screened.writes).map((w): PlannedChange => {
+  const changes = screened.writes.map((w): PlannedChange => {
     const def = schema.settings.get(w.key);
     const from = board[w.key] ?? null;
     return Object.freeze({
@@ -275,7 +288,7 @@ export function planSettingsWrite(dialectId: string, proposed: readonly Proposed
       risk: changeRisk(dialectId, w.key, from ?? undefined, w.value),
     });
   });
-  return { ok: true, changes: Object.freeze(changes) };
+  return { ok: true, changes: Object.freeze(orderWrites(changes)) };
 }
 
 export interface RestoreSkip {
@@ -345,5 +358,5 @@ export function restoreChanges(dialectId: string, tokens: Readonly<Record<string
     }
     changes.push({ key, value });
   }
-  return { changes: Object.freeze(changes), same, skipped: Object.freeze(skipped) };
+  return { changes: Object.freeze(orderWrites(changes)), same, skipped: Object.freeze(skipped) };
 }
