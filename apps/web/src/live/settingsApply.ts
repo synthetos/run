@@ -39,6 +39,7 @@ export const SETTING_WRITE_TIMEOUT_MS = 10_000;
 export type StepStatus = 'pending' | 'writing' | 'verified' | 'failed' | 'notRun';
 
 export interface ApplyStep {
+  readonly afterWrite?: PlannedChange['risk']['afterWrite'];
   readonly key: string;
   readonly label: string;
   readonly from: SettingValue | null;
@@ -202,7 +203,7 @@ export class SettingsApplier {
     }
     this.#backup = file;
     this.#backupName = name;
-    const steps: ApplyStep[] = orderWrites(changes).map((c) => ({ key: c.key, label: c.label, from: c.from, to: c.to, words: c.words, status: 'pending' }));
+    const steps: ApplyStep[] = orderWrites(changes).map((c) => ({ key: c.key, afterWrite: c.risk.afterWrite, label: c.label, from: c.from, to: c.to, words: c.words, status: 'pending' }));
     return this.#run(steps, mode, start.epoch, guard);
   }
 
