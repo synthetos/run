@@ -177,7 +177,11 @@ export class MachineWorkerCore {
         return Promise.resolve(refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere));
       }
       if (request.kind === 'motion' && request.command.op === 'home') {
-        return this.#homes.dispatch(() => this.#session.state, request.command.axes,
+        const check = this.#session.homeCheck;
+        const decision = check.preview(request.command.axes);
+        if (!decision) return Promise.resolve(refusal('motion', 'denied', 'The request was not decided.'));
+        if (!decision.allowed) return Promise.resolve(denied('motion', decision));
+        return this.#homes.dispatch({ current: () => this.#session.state, guard: check }, request.command.axes,
           () => this.#observer ? refusal('motion', 'denied', STOP_TEXT.controlledElsewhere) : this.#access.locked('motion'),
           () => this.#role.extra(request, this.#session, kind => this.#access.locked(kind)));
       }

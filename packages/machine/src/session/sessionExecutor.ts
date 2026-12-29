@@ -137,6 +137,17 @@ export class SessionExecutor extends SessionCommands {
     return true;
   }
 
+  // The worker checks the identical pure transition before committing the
+  // interrupted-search record. Only dispatch may execute its effects.
+  readonly homeCheck = {
+    stops: 0,
+    preview: (axes: Extract<SessionIntent, { intent: 'home' }>['axes']) => {
+      const request = { intent: 'home', axes } as const;
+      const result = this.#runtime.reduce(this.#config, this.#state, { type: 'intent', at: this.#clock.now(), request });
+      return result.effects.find(e => e.kind === 'decision')?.decision;
+    },
+  };
+
   // --- Event loop -----------------------------------------------------------
 
   protected decide(request: SessionIntent): Decision {
@@ -148,7 +159,10 @@ export class SessionExecutor extends SessionCommands {
   }
 
   protected dispatch(event: SessionEvent): void {
-    if (event.type === 'intent' && (event.request.intent === 'feedhold' || event.request.intent === 'stopJob')) this.transcript.interrupt();
+    if (event.type === 'intent' && (event.request.intent === 'feedhold' || event.request.intent === 'stopJob')) {
+      this.homeCheck.stops++;
+      this.transcript.interrupt();
+    }
     this.#events.push(event);
     if (this.#processing) return;
     this.#processing = true;

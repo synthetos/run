@@ -35,11 +35,22 @@ it('commits before dispatch, refuses failed storage and never dispatches across 
   expect(store.get('v8')).toEqual(['z']);
   store.set = () => { throw new Error('quota'); };
   let sent = false;
-  const reply = await worker.dispatch(() => state, ['z'], () => null, () => { sent = true; return null; });
+  const reply = await worker.dispatch({ current: () => state, guard: { stops: 0 } }, ['z'], () => null, () => { sent = true; return null; });
   expect(reply).toMatchObject({ ok: false, message: 'Run could not save the board safety record.' });
   expect(sent).toBe(false);
 });
 
 it('refuses to load a damaged record', async () => {
   await expect(new HomeRecords(new Map([['v8', []]])).load()).rejects.toThrow();
+});
+
+it('a Stop without a byte cancels pending Home', async () => {
+  const state = { ...initialState(), identity: { id: 'v8' } };
+  const worker = new HomeRecords(new Map());
+  const guard = { stops: 0 };
+  let sent = false;
+  const pending = worker.dispatch({ current: () => state, guard }, ['z'], () => null, () => { sent = true; return null; });
+  guard.stops++;
+  expect((await pending).ok).toBe(false);
+  expect(sent).toBe(false);
 });

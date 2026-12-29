@@ -51,8 +51,9 @@ export class HomeRecords {
 
   #pending = false;
 
-  async dispatch(current: () => SessionState, axes: Axes, locked: () => MachineReply | null,
+  async dispatch({ current, guard }: { current: () => SessionState; guard: { readonly stops: number } }, axes: Axes, locked: () => MachineReply | null,
     send: () => MachineReply | Promise<MachineReply> | null): Promise<MachineReply> {
+    const stopCount = guard.stops;
     const blocked = locked();
     if (blocked) return blocked;
     if (this.#pending) return refusal('motion', 'denied', 'Another move is still running.');
@@ -65,6 +66,7 @@ export class HomeRecords {
     } finally {
       this.#pending = false;
     }
+    if (guard.stops !== stopCount) return refusal('motion', 'denied', 'Stopped.');
     return locked() ?? send() ?? changed;
   }
 
