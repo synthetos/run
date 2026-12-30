@@ -78,6 +78,11 @@ describe('which paths need the safety review', () => {
     expect([...touchedSafetyPaths(files)].sort()).toEqual([...files].sort());
   });
 
+  it('requires review for the pendant worker and its helpers', () => {
+    const files = ['apps/web/src/pendant-worker/pair.worker.ts', 'apps/web/src/pendant-worker/pairAndroid.ts'];
+    expect(touchedSafetyPaths(files).sort()).toEqual(files.sort());
+  });
+
   it('covers the phone pendant relay (it carries data between the cloud and a PC tab)', () => {
     const files = ['workers/run/src/pendantRoom.ts', 'workers/run/src/pendantRoute.ts', 'workers/run/src/pendantProtocol.ts', 'workers/run/src/pendantLimits.ts', 'workers/run/src/pendantSockets.ts'];
     expect([...touchedSafetyPaths(files)].sort()).toEqual([...files].sort());
