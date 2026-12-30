@@ -3,7 +3,7 @@ import '../marker.ts';
 import type { DeviceIo } from '../device.ts';
 import type { SideEffect } from './common.ts';
 import { fixed, serialize, type OutObject } from './output.ts';
-import { T, TX_CAPACITY, JV_MESSAGES, FW_BUILD, FW_VERSION, HW_PLATFORM, HW_VERSION, checksum440 } from './tgDefinitions.ts';
+import { T, TX_CAPACITY, JV_MESSAGES, FW_VERSION, HW_PLATFORM, HW_VERSION, checksum440 } from './tgDefinitions.ts';
 import type { TgState } from './tgState.ts';
 
 /**
@@ -29,7 +29,7 @@ export function respond(board: TgState, status: number, body: OutObject): void {
  * filter is commented out, @cite TG json_parser.c:490-511).
  */
 export function banner(board: TgState, status: number, msg: string, filtered: boolean): void {
-  const identity: OutObject = { fv: fixed(FW_VERSION, 3), fb: fixed(FW_BUILD, 2), hp: HW_PLATFORM, hv: HW_VERSION, id: board.options.id ?? 'SIM-TG-0001' };
+  const identity: OutObject = { fv: fixed(FW_VERSION, 3), fb: fixed(board.build, 2), hp: HW_PLATFORM, hv: HW_VERSION, id: board.options.id ?? 'SIM-TG-0001' };
   const body: OutObject = filtered && board.settings.num('jv') < JV_MESSAGES ? identity : { ...identity, msg };
   board.linelen = 0;
   respond(board, status, body);
@@ -38,7 +38,7 @@ export function banner(board: TgState, status: number, msg: string, filtered: bo
 /** `rpt_exception()` (@cite TG report.c:57-69). */
 export function exception(board: TgState, status: number): void {
   const name = Object.entries(T.status).find(([, c]) => c === status)?.[0] ?? 'ERROR';
-  println(board, serialize({ er: { fb: fixed(FW_BUILD, 2), st: status, msg: name } }, board.settings.num('js') === 0));
+  println(board, serialize({ er: { fb: fixed(board.build, 2), st: status, msg: name } }, board.settings.num('js') === 0));
 }
 
 export function textPrompt(board: TgState): void {

@@ -155,6 +155,17 @@ describe('ByteBuffer', () => {
   });
 });
 
+it.each(['flash', 'eeprom'] as const)('cancelling after a %s address prevents even the first block request', async memory => {
+  const clock = new ManualClock();
+  const link = new ScriptLink(clock, goodXboot);
+  const c = new XbootClient(link, clock, X192A3);
+  const check = () => { if (link.frames.length) throw new Error('cancelled'); };
+  const read = memory === 'flash' ? c.readFlash(0, 1024, undefined, check) : c.readEeprom(0, 1024, check);
+  await expect(read).rejects.toThrow('cancelled');
+  expect(link.frames).toHaveLength(1);
+  expect(link.frames[0]?.[0]).toBe(0x48);
+});
+
 describe('XbootClient', () => {
   it('enters with ESC then S, identifies the part, reads, writes, CRCs and exits', async () => {
     const clock = new ManualClock();

@@ -179,28 +179,34 @@ export class XbootClient {
   }
 
   /** Read `length` bytes of flash from `byteAddress`, a page at a time. */
-  async readFlash(byteAddress: number, length: number, onPage?: (done: number) => void): Promise<Uint8Array> {
+  async readFlash(byteAddress: number, length: number, onPage?: (done: number) => void, checkpoint?: () => void): Promise<Uint8Array> {
     await this.#exchange.leave(this.#t.replyMs);
+    checkpoint?.();
     const out = new Uint8Array(length);
     const page = this.#part.pageBytes;
     for (let at = 0; at < length; at += page) {
       const size = Math.min(page, length - at);
       await this.setFlashAddress(byteAddress + at);
+      checkpoint?.();
       out.set(await this.command({ op: 'readBlock', memory: 'flash', size }, this.#t.blockReadMs), at);
+      checkpoint?.();
       onPage?.(at + size);
     }
     return out;
   }
 
   /** Read `length` bytes of EEPROM from `byteAddress`, a page-sized block at a time. */
-  async readEeprom(byteAddress: number, length: number): Promise<Uint8Array> {
+  async readEeprom(byteAddress: number, length: number, checkpoint?: () => void): Promise<Uint8Array> {
     await this.#exchange.leave(this.#t.replyMs);
+    checkpoint?.();
     const out = new Uint8Array(length);
     const page = this.#part.pageBytes;
     for (let at = 0; at < length; at += page) {
       const size = Math.min(page, length - at);
       await this.setEepromAddress(byteAddress + at);
+      checkpoint?.();
       out.set(await this.command({ op: 'readBlock', memory: 'eeprom', size }, this.#t.blockReadMs), at);
+      checkpoint?.();
     }
     return out;
   }

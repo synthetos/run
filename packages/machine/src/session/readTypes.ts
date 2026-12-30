@@ -103,6 +103,8 @@ export interface ProbeProgress {
   readonly restarts: number;
   /** Lines read before the first answer on this link: a previous program's unread output, discarded (H49 amendment 2026-11-03). */
   readonly backlog: number;
+  /** Display hint only. Never identity or permission to send another probe. */
+  readonly legacySyntax?: true;
   /** OD-14: `{jv:4}` was written on this link because GETs answered empty (once per link), and whether it is in flight. */
   readonly normalized: boolean;
   readonly normalizing: boolean;

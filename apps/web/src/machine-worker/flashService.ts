@@ -1,3 +1,4 @@
+import { stockBackupMissing, INCOMPLETE_STOCK_BACKUP } from './stockBackup.ts';
 /**
  * The firmware update in `machine.worker` (SAFETY §4.8 as amended 2026-11-03,
  * H79-H88; WORKSPACE_FEATURES "Firmware update").
@@ -77,7 +78,17 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
   if (snapshot.base === 'NOT_CONNECTED' || snapshot.portSelector === null) return 'Connect the board first.';
   const gate = state.deps.session.flashDecision();
   if (!gate.allowed) return gate.reason;
-  return { port: snapshot.portSelector, board: boardFacts(snapshot) };
+  const board = boardFacts(snapshot);
+  if (stockBackupMissing(board.fb, begin)) return INCOMPLETE_STOCK_BACKUP;
+  return { port: snapshot.portSelector, board };
+}
+
+// Recovery of an already-written image keeps its original pending record.
+// Earlier marks without backup metadata already reserved it on the page.
+function restoreBeforeWrite(mark: BootloaderMark, begin: FlashBegin, sourceFb: number | null = null) {
+  if (mark.wrote || !mark.boardId || !begin.baseline || !begin.backupAt) return undefined;
+  return { sourceFb, boardId: mark.boardId, baseline: begin.baseline, backupId: `settings/${mark.boardId}/${begin.backupAt}`,
+    at: begin.backupAt, unit: begin.backupUnit ?? null, sha256: begin.sha256 };
 }
 
 export class FlashService extends FlashConnection {
@@ -139,6 +150,8 @@ export class FlashService extends FlashConnection {
     }
     this.#auth?.finish();
     this.#auth = auth.authorization;
+    // Retire a completed comparison only. An outstanding restore lock must survive.
+    this.#state.post.dismiss();
     this.#state.begin = b;
     this.#state.port = port;
     this.#state.board = board;
@@ -182,8 +195,9 @@ export class FlashService extends FlashConnection {
       return { ok: true };
     }
     if (!this.#state.running) return fail('Nothing to cancel.');
-    if (this.#state.view?.wrote === true) return fail('Writing has started: it cannot be cancelled. Let it finish.');
+    if (this.#state.view?.wrote === true || (this.#state.view?.phase === 'saving' && this.#state.view.canCancel === false)) return fail('Writing has started: it cannot be cancelled. Let it finish.');
     this.#state.cancelled = true;
+    this.#state.set({ cancelling: true });
     this.#state.saved.drop(new Error('cancelled'));
     return { ok: true };
   }
@@ -229,6 +243,7 @@ export class FlashService extends FlashConnection {
     this.#state.transcript = new EventLog(this.#state.deps.clock.now());
     this.#state.entryTrace = new FlashEntryTrace(id, recovery);
     try {
+      const markSource = this.#state.board?.fb;
       const mark: BootloaderMark = { nonce: crypto.randomUUID(), port, boardId: this.#state.board?.id ?? null, recovery: { begin, view: this.#state.view }, wrote: startsWritten(recovery, this.#state.view) };
       await this.#state.deps.marks.put(mark);
       this.#state.set({ marked: true });
@@ -257,7 +272,9 @@ export class FlashService extends FlashConnection {
           // cancel is refused, so the view and the mark agree (a restored card reads the mark).
           backupsReady: async (backups) => {
             await this.#state.saved.save(id, this.#state.board, backups);
-            await this.#state.deps.marks.put({ ...mark, wrote: true });
+            if (this.#state.cancelled) return;
+            this.#state.set({ canCancel: false });
+            await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin, markSource));
             this.#state.set({ wrote: true });
           },
           cancelled: () => this.#state.cancelled,
@@ -295,7 +312,7 @@ export class FlashService extends FlashConnection {
     const boardId = this.#state.board?.id;
     if (boardId === null || boardId === undefined) return;
     this.#installed.set(boardId, { sha256: auth.sha256, fb: this.#state.view?.target.fb ?? null });
-    if (begin.baseline !== null) this.#state.post.arm(boardId, begin.baseline);
+    if (begin.baseline !== null) this.#state.post.arm(boardId, begin.baseline, this.#state.board?.fb);
   }
 
   #finish(id: number, patch: Partial<FlashView>): void {

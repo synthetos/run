@@ -57,7 +57,7 @@ describe('the session enters the bootloader only through `flash`', () => {
     expect(effects.some((e) => e.kind === 'close')).toBe(true);
     expect(d.state.base).toBe('NOT_CONNECTED');
     expect(d.state.notices.bootloaderEntered).toEqual({ at: 1234, port: PORT, boardId: 'EN-1' });
-    expect(d.state.unknownOnNextConnect).toBe(true);
+    expect(d.state.unknownOnNextConnect).toBe('update');
     expect(d.state.bootEntry).toBeNull();
   });
 

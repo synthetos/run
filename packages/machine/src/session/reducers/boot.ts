@@ -86,7 +86,7 @@ export function onBootWritten(t: Tx, at: number, deps: ReducerDeps): void {
   t.emit({ kind: 'log', text: 'bootloader entry: {"boot":1} written; the board resets into its bootloader; the link closes' });
   t.emit({ kind: 'close', epoch: t.s.epoch });
   // The board resets: position, homing and every RAM setting are gone. The next connect starts in UNKNOWN.
-  resetToNotConnected(t, true);
+  resetToNotConnected(t, 'update');
   t.set({ notices: { ...t.s.notices, bootloaderEntered: { at, port, boardId } } });
 }
 
