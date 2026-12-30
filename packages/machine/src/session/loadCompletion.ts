@@ -13,7 +13,7 @@ function completeLoad(config: SessionConfig, state: SessionState, event: LoadFin
   if (event.ticket.purpose === 'resume' || !ownsCheck(state, event.ticket)) return { state, effects: [] };
   if ((event.type === 'modesFinished') !== (event.ticket.purpose === 'modes')) return { state, effects: [] };
   const t = new Tx(config, state);
-  patchJob(t, { check: undefined });
+  if (event.type === 'modesFinished' || event.plan) patchJob(t, { check: undefined });
   if (event.type === 'modesFinished') {
     if (event.needs) finishModes(t, event.at, event.needs);
     else abandonLoad(t, event.at, 'the check failed');
@@ -92,7 +92,6 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   if (!interrupt(event) && !(check && invalidated(before, s))) return result;
   if (check?.purpose === 'resume') return clearTicket(config, result);
   const t = new Tx(config, s);
-  patchJob(t, { check: undefined });
   const at = 'at' in event ? event.at : undefined;
   abandonLoad(t, at ?? 0, 'the check was interrupted');
   return { state: t.done().state, effects: [...result.effects, ...t.fx] };

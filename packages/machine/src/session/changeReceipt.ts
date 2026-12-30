@@ -52,7 +52,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   const { phase } = job;
   const ended = phase === 'done' || phase === 'stopped' || phase === 'failed';
   if (phase === 'ready' || phase === 'blocked' || ended) {
-    t.set({ job: { ...job, phase: 'loading', report: null, check: {
+    t.set({ job: { ...job, phase: 'loading', report: ended ? job.report : null, check: {
       purpose: 'load', epoch: t.s.epoch, source: job.source, ...(ended ? { previousEnd: phase } : {}),
     } } });
   }
