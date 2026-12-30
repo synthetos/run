@@ -3,7 +3,7 @@
  * option a). Staging only:
  * - `durable_objects`: exactly one binding, PENDANT_ROOMS, to this Worker's own PendantRoom class;
  * - `migrations`: exactly one step creating that class with SQLite storage, and no other class lifecycle change;
- * - `vars.PENDANT`: 'on' or 'off' (workers/run/src/pendantRoute.ts serves nothing unless it is 'on').
+ * - `vars.PENDANT`: 'v2' for the native app or 'off' to disable it.
  * The binding and the migration come together or not at all. Production holds none of them: the top-level allowlist
  * (wranglerConfig.ts) refuses both keys there, and `migrations` would otherwise be inherited by every environment.
  *
@@ -21,7 +21,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 export function checkPendantStaging(scope: Record<string, unknown>, add: (message: string) => void): void {
   const bound = 'durable_objects' in scope;
   const migrated = 'migrations' in scope;
-  if (!bound && !migrated) return;
+  const vars = scope['vars'] as Record<string, unknown> | undefined;
+  if (!bound && !migrated && vars?.['PENDANT'] !== 'v2') return;
   if (!same(scope['durable_objects'], EXPECTED_PENDANT_DURABLE_OBJECTS)) {
     add(`durable_objects must be exactly ${JSON.stringify(EXPECTED_PENDANT_DURABLE_OBJECTS)} (the pendant rooms, this Worker's own class)`);
   }
@@ -30,8 +31,8 @@ export function checkPendantStaging(scope: Record<string, unknown>, add: (messag
   }
 }
 
-/** The PENDANT variable: absent anywhere, or 'on' / 'off' on staging only. */
+/** The browser relay is retired. Production must omit the switch. */
 export function validPendantVar(value: unknown, environment: 'production' | 'staging'): boolean {
   if (value === undefined) return true;
-  return environment === 'staging' && (value === 'on' || value === 'off');
+  return environment === 'staging' && (value === 'v2' || value === 'off');
 }

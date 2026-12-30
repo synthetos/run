@@ -21,7 +21,7 @@ describe('the committed configuration', () => {
     const c = load();
     expect(c.env.staging['durable_objects']).toEqual({ bindings: [{ name: 'PENDANT_ROOMS', class_name: 'PendantRoom' }] });
     expect(c.env.staging['migrations']).toEqual([{ tag: 'pendant-v1', new_sqlite_classes: ['PendantRoom'] }]);
-    expect((c.env.staging['vars'] as Scope)['PENDANT']).toBe('on');
+    expect((c.env.staging['vars'] as Scope)['PENDANT']).toBe('v2');
     expect(EXPECTED_PENDANT_DURABLE_OBJECTS).toEqual(c.env.staging['durable_objects']);
     expect(EXPECTED_PENDANT_MIGRATIONS).toEqual(c.env.staging['migrations']);
   });
@@ -43,7 +43,9 @@ describe('the check refuses', () => {
     ['a production migration', (c) => (c['migrations'] = EXPECTED_PENDANT_MIGRATIONS), /^migrations: /],
     ['production exports', (c) => (c['exports'] = { PendantRoom: { type: 'durable-object', storage: 'sqlite' } }), /^exports: /],
     ['the switch in production, even off', (c) => ((c['vars'] as Scope)['PENDANT'] = 'off'), /^vars: /],
-    ['a staging switch other than on or off', (c) => ((c.env.staging['vars'] as Scope)['PENDANT'] = 'true'), /^env\.staging\.vars: /],
+    ['v2 in production', (c) => ((c['vars'] as Scope)['PENDANT'] = 'v2'), /^vars: /],
+    ['the retired browser relay', (c) => ((c.env.staging['vars'] as Scope)['PENDANT'] = 'on'), /^env\.staging\.vars: /],
+    ['an unknown staging switch', (c) => ((c.env.staging['vars'] as Scope)['PENDANT'] = 'true'), /^env\.staging\.vars: /],
     ['staging exports (the legacy migrations flow is used; the two cannot mix)', (c) => (c.env.staging['exports'] = {}), /^env\.staging\.exports: /],
     ['a staging binding to another class', (c) => (c.env.staging['durable_objects'] = { bindings: [{ name: 'PENDANT_ROOMS', class_name: 'Other' }] }), /^env\.staging: durable_objects/],
     ['a staging binding to another Worker\'s class', (c) => (c.env.staging['durable_objects'] = { bindings: [{ name: 'PENDANT_ROOMS', class_name: 'PendantRoom', script_name: 'accounts' }] }), /^env\.staging: durable_objects/],
@@ -59,10 +61,12 @@ describe('the check refuses', () => {
     expect(findings(c).some((f) => where.test(f))).toBe(true);
   });
 
-  it('accepts staging with neither the binding nor the migration (the relay then stays a 404)', () => {
+  it('requires the room binding and migration while v2 is enabled', () => {
     const c = load();
     delete c.env.staging['durable_objects'];
     delete c.env.staging['migrations'];
+    expect(findings(c)).toHaveLength(2);
+    (c.env.staging['vars'] as Scope)['PENDANT']='off';
     expect(findings(c)).toEqual([]);
   });
 });
@@ -72,7 +76,7 @@ describe('the deployment configuration', () => {
     const out = deployConfig(load(), { requireRealAccount: false, authReady: true }) as Config;
     expect(out.env.staging['durable_objects']).toEqual(EXPECTED_PENDANT_DURABLE_OBJECTS);
     expect(out.env.staging['migrations']).toEqual(EXPECTED_PENDANT_MIGRATIONS);
-    expect((out.env.staging['vars'] as Scope)['PENDANT']).toBe('on');
+    expect((out.env.staging['vars'] as Scope)['PENDANT']).toBe('v2');
     for (const key of ['durable_objects', 'migrations', 'exports']) expect(out).not.toHaveProperty(key);
     expect(out['vars']).not.toHaveProperty('PENDANT');
   });
