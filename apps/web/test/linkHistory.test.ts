@@ -107,6 +107,9 @@ it.each(['ALARM', 'read-only', 'unclassified', 'legacy', 'update owed'])('both s
   if (!v.message) throw new Error('missing snapshot');
   for (const history of [undefined, lostJob]) {
     const state = { ...v, ...(history ? { lostJob: history } : {}), message: { ...v.message, oldFirmware: reason === 'update owed' ? { fb: 440.20, minimumFb: 450.07 } : null } };
+    const observer = { ...state, message: { ...state.message, observer: true } };
+    expect(stripStatus(observer, null).text).not.toMatch(/reset or power-cycle/i);
+    if (history && reason !== 'unclassified') expect(stripStatus(state, null).text).toContain('moves left in the board');
     for (const advice of [controlBlock(state, ctx)?.lines.join(' '), stripStatus(state, null).text]) {
       expect(advice).toMatch(/reset or power-cycle/i);
       expect(advice).not.toContain('Use Stop job');
