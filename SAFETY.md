@@ -1560,7 +1560,7 @@ OLD-S §4.9 rows still apply, with SIM read as NOT CONNECTED. Rows added or chan
    - `cloud-cache:<userId>` is cleared on logout or switch.
    - `pendant:<userId>` (this browser's pendant key, and each paired pendant's public key, name, kind and pairing hash) is device-local, never synced, used only while that account is signed in, and kept across logout.
 8. **No deep link arms anything.**
-   - A pendant pairing link opens the pendant page and pairs. It never arms, connects a machine or grants control.
+   - A pendant pairing link opens the Run app and pairs. It never arms, connects a machine or grants control.
    - URLs may open a project or machine page.
    - They may never load, select or arm a job, apply a profile, or start a connection.
 9. **No sharing at launch.** When it comes, shared items arrive as copies with provenance, in the NEW state, with full local checks.
