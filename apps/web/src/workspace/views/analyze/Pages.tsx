@@ -32,13 +32,13 @@ function pageInputs(blocks: readonly Finding[], fixes: number, advanced: boolean
   };
 }
 
-/** The open card, kept until the user picks another or a new file opens. */
-function usePage(inputs: PageInputs, report: unknown) {
-  const [picked, pick] = useState<{ report: unknown; page: Page } | null>(null);
-  const start = useMemo<Page>(() => startPage(inputs), [report]);
+/** The open card, kept until the user picks another or a new file opens. Reading the same file again keeps it. */
+function usePage(inputs: PageInputs, file: unknown) {
+  const [picked, pick] = useState<{ file: unknown; page: Page } | null>(null);
+  const start = useMemo<Page>(() => startPage(inputs), [file]);
   const pages = pageOrder(inputs);
-  const wanted = picked !== null && picked.report === report ? picked.page : start;
-  return { pages, page: pages.includes(wanted) ? wanted : 'machine' as const, open: (page: Page) => pick({ report, page }) };
+  const wanted = picked !== null && picked.file === file ? picked.page : start;
+  return { pages, page: pages.includes(wanted) ? wanted : 'machine' as const, open: (page: Page) => pick({ file, page }) };
 }
 
 function Footer({ page, pages, onStep, onJob }: { readonly page: Page; readonly pages: readonly Page[]; readonly onStep: (page: Page) => void; readonly onJob?: (() => void) | undefined }) {
@@ -58,7 +58,7 @@ export function Pages({ analysis, view, onJob }: PagesProps) {
   const { file, advanced, estimate, blocks, cam } = analysis;
   const rows = advisorRows.value;
   const fixes = fixesFor(view.report, cam, estimate).length;
-  const { page, pages, open } = usePage(pageInputs(blocks, fixes, advanced), view.report);
+  const { page, pages, open } = usePage(pageInputs(blocks, fixes, advanced), analysis.fileKey);
   const card = useRef<HTMLDivElement>(null);
   const stepped = useRef(false);
   // The footer's button leaves with its card: move the keyboard to the new one. On a phone this also scrolls to it.

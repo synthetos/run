@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals';
-import { currentFile, type OpenFile } from './fileBridge.ts';
+import { analysisFile } from './analysisFile.ts';
+import { currentFile } from './fileBridge.ts';
 import { material, selectedMachine, toolStore } from './library.ts';
 import { advisorCheck, advisorFile, advisorMachine, advisorRow, type AdvisorFields, type FileOperation } from './advisorModel.ts';
 import { cutKind } from './cutKind.ts';
@@ -9,9 +10,11 @@ import { isObject, stored } from './storage.ts';
 const validFields = (v: unknown): v is Record<string, AdvisorFields> => isObject(v) && Object.values(v).every((f) => isObject(f) && Object.values(f).every((s) => typeof s === 'string'));
 /** Supplements only: existing profile axis limits always take precedence. */
 export const advisorProfiles = stored<Record<string, AdvisorFields>>('advisor.profiles.v1', {}, validFields);
-const operationInputs = signal<{ file: OpenFile | null; fields: Record<string, AdvisorFields> }>({ file: null, fields: {} });
+/** Answers belong to one file, whichever reading of it is shown (analysisFile.ts). */
+const operationInputs = signal<{ key: unknown; fields: Record<string, AdvisorFields> }>({ key: null, fields: {} });
+const fileKey = (): unknown => analysisFile.value?.key ?? null;
 export const advisorOperations = computed(() => {
-  const preview = currentFile.value?.preview;
+  const preview = analysisFile.value?.file.preview;
   return preview === undefined ? { operations: [], problem: null } : advisorFile(preview);
 });
 /** The active job's stock material (the Job record owns the setup; the seed draft before any job exists). */
@@ -19,11 +22,11 @@ export const advisorStock = computed(() => material((activeJob.value ?? SEED_JOB
 export const machineFields = computed(() => advisorProfiles.value.value[selectedMachine.value?.id ?? ''] ?? {});
 export const machineInput = computed(() => advisorMachine(selectedMachine.value, machineFields.value));
 export function operationFields(id: string): AdvisorFields {
-  return operationInputs.value.file === currentFile.value ? operationInputs.value.fields[id] ?? {} : {};
+  return operationInputs.value.key === fileKey() ? operationInputs.value.fields[id] ?? {} : {};
 }
 export function setOperationField(id: string, key: string, value: string): void {
-  const fields = operationInputs.value.file === currentFile.value ? operationInputs.value.fields : {};
-  operationInputs.value = { file: currentFile.value, fields: { ...fields, [id]: { ...fields[id], [key]: value } } };
+  const fields = operationInputs.value.key === fileKey() ? operationInputs.value.fields : {};
+  operationInputs.value = { key: fileKey(), fields: { ...fields, [id]: { ...fields[id], [key]: value } } };
 }
 /** An operation's answers: what the user set, with the kind of cut its own name states until they change it. */
 export function operationAnswers(operation: FileOperation): AdvisorFields {
