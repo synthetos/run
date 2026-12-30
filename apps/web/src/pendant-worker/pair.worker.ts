@@ -111,6 +111,7 @@ async function manage(d:Dialog,book:PairBook,signal:AbortSignal){
     data=await book.load(Date.now());
     if(!data) throw new Error('Removal failed');
     if(data.peers.some(peer=>peer.id===id)) await watch?.restore(data);
+    else await watch?.removed(id);
   }
   return data;
 }
