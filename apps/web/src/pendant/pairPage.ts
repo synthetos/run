@@ -1,10 +1,6 @@
 import type {PairState} from './pcPairing.ts';
 
 type Account={subject:string;canConnect?:boolean;pendantV2?:true};
-export function pairSubject(host:string,account:Account|null,live:boolean,owned:number){
-  return live && owned>0 ? pairAccount(host,account) : null;
-}
-
 export function pairAccount(host:string,account:Account|null){
   return host==='staging.run.synthetos.com' && account?.canConnect && account.pendantV2
     ? account.subject:null;
@@ -95,4 +91,13 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
   change({phase:'opening'});
   worker.postMessage({ticket,start:true});
   return stop;
+}
+
+export function pairOnce(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){
+  const page=livePage(subject,spawn);
+  page.pair(state=>{
+    if(['saved','full','notSaved','elsewhere'].includes(state.phase)) page.close();
+    change(state);
+  });
+  return ()=>page.close();
 }
