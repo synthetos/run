@@ -1,7 +1,30 @@
 import { expect, it, vi } from 'vitest';
 import { accountDecision, updateLedger, type Ledger } from '../src/pendantLedger.ts';
-import { FakeState } from './pendantHarness.ts';
+import { FakeState, joinPair, roomDeps } from './pendantHarness.ts';
+import { PendantRoom } from '../src/pendantRoom.ts';
 import type { PendantNamespace } from '../src/pendantRoute.ts';
+
+it('uses the incoming origin for account calls, lease probes and release after eviction', async () => {
+  const state = new FakeState();
+  const account = new FakeState();
+  const ledger: Ledger = { pc: [], phone: [], rooms: [] };
+  for (let i=0;i<8;i++) accountDecision(ledger,{op:'pc',room:String(i),lease:String(i)},0);
+  account.stored.set('session-account',ledger);
+  const urls:string[] = [];
+  const rooms: PendantNamespace = {
+    idFromName:name=>name,
+    get:id=>({fetch:async request=>{
+      urls.push(request.url);
+      return id === 'session-account:shop' ? updateLedger(account,request,1,rooms) : new Response(null,{status:410});
+    }}),
+  };
+  const create = () => new PendantRoom(state,{PENDANT_ROOMS:rooms},roomDeps(()=>1));
+  const headers = {'x-pendant-token':(await joinPair()).hash,'x-account':'shop','x-room':'new'};
+  const origin = 'http://127.0.0.1:39727';
+  expect((await create().fetch(new Request(origin+'/s/pc',{headers}))).status).toBe(200);
+  await create().webSocketClose(state.socket('pc')!,1000,'',true);
+  expect(urls).toEqual([origin+'/account',...Array(8).fill(origin+'/lease'),origin+'/account']);
+});
 
 it('waits one second total for eight unanswered rooms, then admits a replacement', async () => {
   vi.useFakeTimers();

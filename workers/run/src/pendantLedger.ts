@@ -50,12 +50,12 @@ async function read(state: RoomState): Promise<Ledger> {
   return (await state.storage.get(KEY) as Ledger | undefined) ?? { pc: [], phone: [], rooms: [] };
 }
 
-async function vacant(rooms: PendantNamespace, { room, lease }: Lease) {
+async function vacant(rooms: PendantNamespace, { room, lease }: Lease, base: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const controller = new AbortController();
   try {
     const stub = rooms.get(rooms.idFromName('v2:s:' + room));
-    const request = new Request('https://room.invalid/lease', { signal: controller.signal });
+    const request = new Request(new URL('/lease', base), { signal: controller.signal });
     const deadline = new Promise<null>(resolve => {
       timer = setTimeout(() => { resolve(null); controller.abort(); }, 1000);
     });
@@ -81,7 +81,7 @@ export async function updateLedger(state: RoomState, request: Request, now: numb
   let data = await read(state);
   if (rooms && op === 'pc' && data.rooms.length >= 8 && !data.rooms.some(r => r.room === room)
       && data.pc.filter(at => now - at < WINDOW).length < 160) {
-    const dead = new Set(await Promise.all(data.rooms.slice(0,8).map(r => vacant(rooms, r))));
+    const dead = new Set(await Promise.all(data.rooms.slice(0,8).map(r => vacant(rooms, r, request.url))));
     data = await read(state);
     data.rooms = data.rooms.filter(r => !dead.has(r.lease));
   }
@@ -103,10 +103,10 @@ export async function expireLedger(state: RoomState, now: number): Promise<boole
   return true;
 }
 
-export async function accountCall(rooms: PendantNamespace, account: string, call: Call): Promise<number> {
+export async function accountCall(rooms: PendantNamespace, account: string, call: Call, origin: string): Promise<number> {
   const stub = rooms.get(rooms.idFromName('session-account:' + account));
   const internal = new Headers({ 'x-operation': call.op, 'x-room': call.room, 'x-lease': call.lease });
   if (call.op === 'phone' && call.expiresAt) internal.set('x-pc-expires', String(call.expiresAt));
-  const response = await stub.fetch(new Request('https://room.invalid/account', { headers: internal }));
+  const response = await stub.fetch(new Request(new URL('/account', origin), { headers: internal }));
   return response.status;
 }

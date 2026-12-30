@@ -8,7 +8,7 @@ import { type PcAttachment, type RoomSockets, type RoomState, trySend } from './
 
 const OWNER = 'v2-owner';
 const UNUSED = 30 * 86400000;
-type Owner = { account: string; room: string; lease: string; until: number; pair: boolean };
+type Owner = { account: string; room: string; lease: string; until: number; pair: boolean; origin: string };
 type Resources = { state: RoomState; sockets: RoomSockets; deps: RoomDeps; rooms: PendantNamespace };
 const refuse = (status: number) => new Response(null, { status });
 
@@ -23,7 +23,7 @@ export class V2Room {
   }
 
   async fetch(request: Request, hash: string): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, origin } = new URL(request.url);
     const account = request.headers.get('x-account');
     const room = request.headers.get('x-room');
     if (!account || !room || !/^\/[ps]\/(pc|phone)$/.test(pathname)) return refuse(403);
@@ -37,7 +37,8 @@ export class V2Room {
       if (pair && owner) return refuse(410);
       const lease = crypto.randomUUID();
       const until = this.#r.deps.now() + UNUSED;
-      return await this.#open({ account, room, lease, until, pair }, hash);
+      // A close or alarm after hibernation has no request. Keep only its origin.
+      return await this.#open({ account, room, lease, until, pair, origin }, hash);
     } finally {
       this.#busy = false;
     }
@@ -49,7 +50,7 @@ export class V2Room {
 
   async #charge(owner: Owner, op: 'pc' | 'phone' | 'release' | 'cancel-join', expiresAt?: number) {
     if (owner.pair) return 204;
-    return accountCall(this.#r.rooms, owner.account, { op, room: owner.room, lease: owner.lease, expiresAt });
+    return accountCall(this.#r.rooms, owner.account, { op, room: owner.room, lease: owner.lease, expiresAt }, owner.origin);
   }
 
   async #open(owner: Owner, joinHash: string) {
