@@ -1,3 +1,4 @@
+import {stripMachine} from '../workspace/run/reviewedRun.ts';
 import { serveFirmwareCatalog } from '../live/firmwareCatalog.ts';
 /**
  * Entry point for https://run.synthetos.com/ (the workspace page).
@@ -121,7 +122,8 @@ renderGuarded(
         onDismissReleased: () => watcher.dismissReleased(),
         spawn: gcodeWorkerSpawner(trustedTypes),
         spawnCarve: carveWorkerSpawner(trustedTypes),
-        pairTicket: mountPendant(stopControls.liveState, pairingSpawner(trustedTypes)),
+        pairTicket: mountPendant(stopControls.liveState, pairingSpawner(trustedTypes),
+          {view:model.live,locks:stopControls.role,machine:stripMachine}),
         marker,
       }),
       root,

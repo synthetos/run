@@ -1,0 +1,73 @@
+import {expect,it,vi} from 'vitest';
+import {encode} from '../../../packages/pendant-wire/src/index.ts';
+import {reportSource} from '../src/pendant/report.ts';
+import type {LiveView} from '../src/workspace/model.ts';
+
+function view(board='one',phase='running'){
+  return {
+    readout:{settings:{xam:1,yam:1,zam:0,aam:1},phase:{kind:'match'}},
+    staleSince:null,receivedAt:50,now:100,
+    message:{
+      observer:false,lag:{amberMs:2400,redMs:3000},
+      dro:{marker:{units:'mm',ageMs:7,lag:'fresh',x:3,y:5,z:9}},
+      snapshot:{
+        epoch:1,identity:{id:board},base:'IDLE_UNHOMED',overlays:[],motion:null,
+        live:{machineClass:'running',vel:320},
+        job:{stoppedAt:null,startedAt:20,phase,total:4,executing:{n:1,line:13},name:'private.nc'},
+      },
+    },
+  } as unknown as LiveView;
+}
+
+it('publishes only the named machine, board axes, position and active job',async()=>{
+  const read=reportSource();
+  const a=await read(view(),'Shop','synthetos-machine:one',100);
+  expect(a?.info).toMatchObject({axes:3,name:'Shop',lagMs:2400,staleMs:3000});
+  expect(a?.status).toMatchObject({state:3,progress:2500,x:3000,y:5000,z:0,posAge:57});
+  expect(a?.status.jobRun).toBeGreaterThan(0);
+  expect(JSON.stringify(a)).not.toContain('private');
+  expect(encode('pc',{...a!.info,seq:1},3)).not.toBeNull();
+  expect(encode('pc',{...a!.status,seq:1},3)).not.toBeNull();
+  const paused=await read(view('one','paused'),'Shop','synthetos-machine:one',110);
+  expect(paused!.status.jobRun).toBe(a!.status.jobRun);
+  expect(paused!.status.state).toBe(4);
+  const stopped=await read(view('one','stopped'),'Shop','synthetos-machine:one',115);
+  expect(stopped!.status.jobRun).toBe(0);
+  expect(stopped!.status.valid & 8).toBe(0);
+  const other=await read(view('two'),'Mill','synthetos-machine:two',120);
+  expect(other!.info.machine).not.toBe(a!.info.machine);
+  expect(other!.status.machine).toBe(other!.info.machine);
+});
+
+it('withholds machine information on unknown axes, port loss and mismatched ownership',async()=>{
+  const read=reportSource();
+  const sample=view();
+  const lock='synthetos-machine:one';
+  expect(await read(sample,'Shop','synthetos-machine:two',100)).toBeNull();
+  expect(await read({...sample,message:null},'Shop',lock,100)).toBeNull();
+  expect(await read({...sample,readout:{...sample.readout,settings:{}}},'Shop',lock,100)).toBeNull();
+  const stale=await read({...sample,staleSince:1},'Shop',lock,100);
+  expect(stale?.status).toMatchObject({valid:0,x:0,y:0,z:0});
+  const late=await read(sample,'Shop',lock,4100);
+  expect(late!.status.valid & 1).toBe(0);
+});
+
+it('uses the latest mark and invalidates the old report on port loss',async()=>{
+  const {watchFeed}=await import('../src/pendant/watchFeed.ts');
+  const {signal}=await import('@preact/signals');
+  const current=signal(view());
+  const target=new EventTarget();
+  const sent:unknown[]=[];
+  const worker=Object.assign(target,{postMessage:(data:unknown)=>sent.push(data)});
+  const stop=watchFeed({view:current,machine:signal({name:'Shop'}),
+    locks:signal({own:['synthetos-machine:one']})})(worker as unknown as Worker);
+  target.dispatchEvent(new MessageEvent('message',{data:{mark:5}}));
+  await vi.waitFor(()=>expect(sent.length).toBe(1));
+  expect(sent).toMatchObject([{mark:5,sample:{info:{name:'Shop'}}}]);
+  current.value={...current.peek(),message:null};
+  await vi.waitFor(()=>expect(sent.at(-1)).toEqual({mark:5,sample:null}));
+  stop();
+  target.dispatchEvent(new MessageEvent('message',{data:{mark:6}}));
+  await Promise.resolve();
+  expect(sent).toHaveLength(2);
+});

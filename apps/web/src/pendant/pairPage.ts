@@ -12,7 +12,8 @@ export function pairAccount(host:string,account:Account|null){
 
 export type PageState=PairState|{phase:'saved';names:string[]}|{phase:'full'|'elsewhere'};
 
-export function livePage(subject:string,spawn:()=>Worker){
+export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)=>()=>void){
+  let detach:(()=>void)|undefined;
   let worker:Worker|undefined;
   let ticket=0;
   let cancel:(()=>void)|undefined;
@@ -22,6 +23,8 @@ export function livePage(subject:string,spawn:()=>Worker){
   let failed:(()=>void)|undefined;
   function restart(){
     if(ended || retry!==undefined) return;
+    detach?.();
+    detach=undefined;
     worker?.terminate();
     worker=undefined;
     failed?.();
@@ -36,6 +39,7 @@ export function livePage(subject:string,spawn:()=>Worker){
       const current=worker=spawn();
       current.onerror=()=>{if(worker===current) restart();};
       current.onmessage=({data})=>{if(worker===current && data?.restart) restart();};
+      detach=attach?.(current);
       current.postMessage({subject});
     }catch{restart();}
   }
@@ -57,7 +61,9 @@ export function livePage(subject:string,spawn:()=>Worker){
       ended=true;
       clearTimeout(retry);
       cancel?.();
-      worker?.terminate();
+      detach?.();
+    detach=undefined;
+    worker?.terminate();
       worker=undefined;
     },
   };
