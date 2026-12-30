@@ -54,7 +54,7 @@ async function exchange(w:Wire,local:Local,room:string,psk:Bytes) {
   return {read,send,code,pub:keys.remote,h:keys.h};
 }
 
-async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchange>>,book:PairBook) {
+export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchange>>,book:PairBook) {
   w.timeout(60000);
   const cancelled=new Promise<never>((_,reject)=>{
     w.signal.throwIfAborted();
@@ -77,7 +77,8 @@ async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchange>>,bo
     await pair.read(34);
     w.signal.throwIfAborted();
     const saved=await book.confirm(pending.id,Date.now());
-    await pair.send({id:83,reason:1});
+    // Confirmation is durable. A phone may already have closed after its storage ack.
+    await pair.send({id:83,reason:1}).catch(()=>{});
     return saved;
   } catch(error){await book.abort(pending.id);throw error;}
 }

@@ -1,5 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {open} from '../src/cloud/pendantV2/pairSocket.ts';
+import {confirm} from '../src/pendant-worker/pairAndroid.ts';
+import type {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
 
 class Socket {
   static latest:Socket;
@@ -10,6 +12,25 @@ class Socket {
   constructor(){Socket.latest=this;}
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
+
+it('keeps a confirmed pairing when the phone closes during durable storage',async()=>{
+  const {room,ws,controller,show}=trial();
+  ws.onmessage!({data:'peer-joined'});
+  const abort=vi.fn();
+  const saved={id:'one',state:'confirmed'};
+  const book={
+    pair:async()=>({id:'one'}),abort,
+    confirm:async()=>{room.close();await Promise.resolve();return saved;},
+  } as unknown as PairBook;
+  const pair={
+    code:'123456',pub:new Uint8Array(65),h:new Uint8Array(32),
+    read:async(id:number)=>({id,answer:1,ok:1}),
+    send:async()=>{room.signal.throwIfAborted();},
+  };
+  const ui={origin:'https://run.example',name:'test',pcName:'PC',signal:controller.signal,show,compare:async()=>true};
+  await expect(confirm(room,ui,pair,book)).resolves.toEqual(saved);
+  expect(abort).not.toHaveBeenCalled();
+});
 
 function trial(){
   vi.useFakeTimers();
