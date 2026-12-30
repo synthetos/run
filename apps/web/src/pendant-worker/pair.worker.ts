@@ -6,7 +6,8 @@ import type {PairBook} from '../cloud/pendantV2/pairBook.ts';
 import {pairAndroid} from './pairAndroid.ts';
 
 type Host=Parameters<Parameters<typeof hostRooms>[3]>[0];
-type Dialog={ticket:number; control:AbortController; answer?: (yes:boolean)=>void};
+type Choice={revision?:number;index?:number};
+type Dialog={ticket:number;control:AbortController;answer?:(yes:boolean)=>void;choose?:(choice:Choice)=>void};
 const live=new AbortController();
 let dialog:Dialog|undefined;
 let host:Host|undefined;
@@ -70,11 +71,54 @@ function post(d:Dialog,message:object){
   if(dialog===d) globalThis.postMessage({...message,ticket:d.ticket});
 }
 
-async function pair(d:Dialog,book:PairBook){
-  const signal=AbortSignal.any([live.signal,d.control.signal]);
+async function manage(d:Dialog,book:PairBook,signal:AbortSignal){
   await check();
   signal.throwIfAborted();
-  const data=await book.load(Date.now());
+  let data=await book.load(Date.now());
+  let revision=0;
+  while(data){
+    signal.throwIfAborted();
+    const peers=data.peers.filter(p=>p?.state==='confirmed');
+    if(!revision && !peers.length) break;
+    const full=data.peers.length>=4;
+    const rows=peers.map(({name,lastUsedAt})=>({name,lastUsedAt}));
+    revision++;
+    const index=await new Promise<number>((resolve,reject)=>{
+      const cancel=()=>reject(signal.reason);
+      signal.addEventListener('abort',cancel,{once:true});
+      d.choose=choice=>{
+        if(choice.revision!==revision || !Number.isSafeInteger(choice.index)) return;
+        const i=choice.index!;
+        if(i===-1?full:!peers[i]) return;
+        signal.removeEventListener('abort',cancel);
+        delete d.choose;
+        resolve(i);
+      };
+      post(d,{phase:'list',revision,rows,full});
+    });
+    await check();
+    signal.throwIfAborted();
+    if(index===-1) break;
+    const id=peers[index]!.id;
+    try{
+      if(watch) await watch.remove(id);
+      else await book.remove(id);
+    }catch{
+      // A write can fail before or after commit. Re-read before offering another choice.
+      await check();
+    }
+    signal.throwIfAborted();
+    data=await book.load(Date.now());
+    if(!data) throw new Error('Removal failed');
+    if(data.peers.some(peer=>peer.id===id)) await watch?.restore(data);
+    else await watch?.removed(id);
+  }
+  return data;
+}
+
+async function pair(d:Dialog,book:PairBook){
+  const signal=AbortSignal.any([live.signal,d.control.signal]);
+  const data=await manage(d,book,signal);
   signal.throwIfAborted();
   if(data && data.peers.length>=4) return post(d,{phase:'full'});
   const saved=await pairAndroid(book,{
@@ -87,7 +131,7 @@ async function pair(d:Dialog,book:PairBook){
       return yes && !signal.aborted;
     },
   });
-  const names=data?.peers.filter(p=>p.state==='confirmed').map(p=>p.name)??[];
+  const names=data?.peers.filter(p=>p?.state==='confirmed').map(p=>p.name)??[];
   post(d,{phase:'saved',names:[...names,saved.name]});
   // The peer is already durable. Session failures restart hosting only.
   if(watch) void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
@@ -112,7 +156,7 @@ function begin(ticket:number){
   else opening=setTimeout(()=>dismiss(waiting?'elsewhere':'notSaved'),10000);
 }
 
-function request(data:{ticket:number; start?:boolean; cancel?:boolean; answer?:boolean}){
+function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; answer?:boolean}){
   const ticket=data?.ticket;
   if(!subject || live.signal.aborted || !Number.isSafeInteger(ticket)) return;
   if(data.start===true && ticket>last && !dialog){
@@ -123,7 +167,8 @@ function request(data:{ticket:number; start?:boolean; cancel?:boolean; answer?:b
       dialog.control.abort();
       dialog.answer?.(false);
       dialog=undefined;
-    }else if(typeof data.answer==='boolean'){
+    }else if(dialog.choose) dialog.choose(data);
+    else if(typeof data.answer==='boolean'){
       const resolve=dialog.answer;
       delete dialog.answer;
       resolve?.(data.answer);

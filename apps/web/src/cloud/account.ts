@@ -15,7 +15,7 @@ import type { FetchLike } from './live.ts';
 
 export interface AccountRead {
   /** The run session's account, or null (signed out, or the read failed). */
-  readonly signedIn: { readonly subject: string; readonly display: string; readonly canConnect?: boolean; readonly pendant?: true; readonly pendantV2?: true } | null;
+  readonly signedIn: { readonly subject: string; readonly display: string; readonly canConnect?: boolean; readonly pendantV2?: true } | null;
   /** This host offers sign-in (`/auth/login`). Who is admitted is accounts' decision (D37). */
   readonly signIn: boolean;
   /** The read itself failed (offline, an error): not the same as "signed out". */
@@ -42,7 +42,7 @@ export async function fetchAccount(fetchFn: FetchLike = fetchSession): Promise<A
 
 function pendantGrant(body: Partial<SessionBody> | null, allowed:boolean) {
   if (body?.pendantV2 === true && allowed) return { pendantV2:true } as const;
-  return body?.pendant === true ? { pendant:true } as const : {};
+  return {};
 }
 
 /** A passive session check. The pendant cannot trigger global missing-session handlers. */

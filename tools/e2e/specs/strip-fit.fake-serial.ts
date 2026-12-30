@@ -5,7 +5,7 @@
  * wholly inside the window, at their full size, and nothing in the strip covers them. The readouts give way
  * instead (they shrink and end in an ellipsis, with the whole value as a title).
  */
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect as connectBoard } from './boardSetup.ts';
 import { heldLocks, machineWorker, request } from './machineWorker.ts';
@@ -15,51 +15,48 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { FAKE_SERIAL_SITE, REPO_ROOT } from '../src/served.ts';
 
-function installPendantRelay() {
-  class Relay {
-    protocol = 'run-pendant.v1';
-    onopen = () => {};
-    constructor() { setTimeout(() => this.onopen(), 5); }
-    close() {}
-  }
-  Object.defineProperty(globalThis, 'WebSocket', { value: Relay });
+async function localPairing(context: BrowserContext, baseURL: string | undefined) {
+  const account = { subject: 'usr_alice', canConnect: true, display: '@alice' };
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== baseURL) return route.abort();
+    if (url.pathname === '/api/session') return route.fulfill({ json: { account, signIn: true, pendantV2: true } });
+    if (url.pathname === '/api/identity') return route.fulfill({ json: { identity: { ...account, provider: 'run-session' } } });
+    const file = join(REPO_ROOT, FAKE_SERIAL_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
+    if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return route.fulfill({ status: 404, body: '' });
+    if (url.pathname.includes('/pair.worker-')) {
+      const body = "globalThis.WebSocket = class { protocol='run-pendant.v2'; " +
+        "constructor(){setTimeout(()=>this.onopen(),5)} close(){} };\n" + readFileSync(file, 'utf8');
+      return route.fulfill({ body, contentType: 'text/javascript' });
+    }
+    return route.fulfill({ path: file });
+  });
+}
+
+function pairButton(page: Page) {
+  return page.getByRole('button', { name: 'Pair a pendant', exact: true });
 }
 
 test.describe('Watch-only pairing', () => {
   // Simulate the eligible origin entirely from local fake-serial assets.
   test.use({ baseURL: 'https://staging.run.synthetos.com', serviceWorkers: 'block' });
   test('an eligible account opens its pairing code before any board connects', async ({ page, context, baseURL }) => {
-    const account = { subject: 'usr_alice', canConnect: true, display: '@alice' };
-    await context.route('**/*', async route => {
-      const url = new URL(route.request().url());
-      if (url.origin !== baseURL) return route.abort();
-      if (url.pathname === '/api/session') return route.fulfill({ json: { account, signIn: true, pendantV2: true } });
-      if (url.pathname === '/api/identity') return route.fulfill({ json: { identity: { ...account, provider: 'run-session' } } });
-      const file = join(REPO_ROOT, FAKE_SERIAL_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
-      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return route.fulfill({ status: 404, body: '' });
-      if (url.pathname.includes('/pair.worker-')) {
-        const body = "globalThis.WebSocket = class { protocol='run-pendant.v2'; " +
-          "constructor(){setTimeout(()=>this.onopen(),5)} close(){} };\n" + readFileSync(file, 'utf8');
-        return route.fulfill({ body, contentType: 'text/javascript' });
-      }
-      return route.fulfill({ path: file });
-    });
+    await localPairing(context, baseURL);
     await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
     const other = await context.newPage();
     await fakeRecords(other, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
     await machineWorker(page);
     await machineWorker(other);
-    const button = (tab: Page) => tab.getByRole('button', { name: 'Pair a pendant', exact: true });
-    await expect(button(page)).toBeVisible();
-    await expect(button(other)).toBeVisible();
-    await button(page).click();
+    await expect(pairButton(page)).toBeVisible();
+    await expect(pairButton(other)).toBeVisible();
+    await pairButton(page).click();
     await expect(page.locator('.pendant-panel > svg')).toBeVisible();
-    await button(other).click();
+    await pairButton(other).click();
     await expect(other.getByText('Pendants run in another Run tab.')).toBeVisible();
     await other.locator('.pendant-panel').getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect.poll(() => heldLocks(page, 'synthetos-pendant:')).toEqual([]);
-    await button(other).click();
+    await pairButton(other).click();
     await expect(other.locator('.pendant-panel > svg')).toBeVisible();
     await other.close();
   });
@@ -70,30 +67,24 @@ test.describe('Pendant strip fit', () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     test('pendant fit ' + colorScheme, async ({ page, context, baseURL }) => {
       await page.emulateMedia({ colorScheme });
-      await context.route('**/*', async r => {
-        const url = new URL(r.request().url());
-        if (url.origin !== baseURL) return r.abort();
-        const file = join(REPO_ROOT, FAKE_SERIAL_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
-        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return r.fulfill({ status: 404, body: '' });
-        return r.fulfill({ path: file });
-      });
+      await localPairing(context, baseURL);
       await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
-      const account = { subject: 'usr_alice', canConnect: true, display: '@alice' };
-      await page.route('**/api/session', r => r.fulfill({ json: { account, signIn: true, pendant: true } }));
-      await page.route('**/api/identity', r => r.fulfill({ json: { identity: { ...account, provider: 'run-session' } } }));
-      await page.addInitScript(installPendantRelay);
+      const button = pairButton(page);
+      const dialog = page.getByRole('dialog', { name: 'Pair a pendant', exact: true });
+      const code = dialog.getByRole('img', { name: 'Scan this code with your phone.', exact: true });
       const worker = await connect(page);
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.locator('[data-tab=spindle]').click();
       const off = '[data-output-off][data-machine-control=spindle]';
       await expect(page.locator(off)).toBeEnabled();
       const idle = await measure(page, off);
-      await page.locator('.pendant-chip').click();
-      await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+      await button.click();
+      await expect(code).toBeVisible();
       expect(await measure(page, off)).toEqual({ ...idle, uncovered: true });
+      await expect(page.locator(off)).toBeEnabled();
       await page.locator(off).click();
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await expect(page.locator('.pendant-chip')).toBeFocused();
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(button).toBeFocused();
       await open(page, zigzag(100, [], ['M3 S16000', 'M8']).replace('M30', 'M5\nM9\nM30'));
       await start(page);
       await expect.poll(() => phase(worker)).toBe('running');
@@ -101,15 +92,16 @@ test.describe('Pendant strip fit', () => {
       const controls = () => Promise.all([measure(page, PAUSE), measure(page, STOP), measure(page, off)]);
       const before = await controls();
       expect(before.every(control => control.uncovered)).toBe(true);
-      await page.locator('.pendant-chip').click();
-      await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+      await button.click();
+      await expect(code).toBeVisible();
       await expectStopsWhole(page, 1280);
       expect(await controls()).toEqual(before);
       await expect(page.locator(off)).toBeEnabled();
+      await page.locator(off).click({ trial: true });
       expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([1280, 800]);
       await page.locator(PAUSE).click();
       await expect.poll(() => phase(worker)).toBe('paused');
-      await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+      await expect(code).toBeVisible();
       await expectStopsWhole(page, 1280);
       await page.locator(STOP).click();
       await expect.poll(() => phase(worker)).toBe('stopped');

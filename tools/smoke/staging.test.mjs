@@ -39,7 +39,7 @@ function fixture(edit = () => {}) {
       r.body = JSON.stringify({
         '/api/health': { status: 'ok', service: 'run', version: '0.1', env: 'staging' },
         '/api/session': { account: null, signIn: origin !== run },
-        [association]: { webcredentials: { apps: ['YJ6Y72HALX.com.synthetos.pendant.staging'] } },
+        [association]: { applinks: { details: [{ appIDs: ['YJ6Y72HALX.com.synthetos.pendant.staging'], components: [{ '/': '/p/' }] }] }, webcredentials: { apps: ['YJ6Y72HALX.com.synthetos.pendant.staging'] } },
         '/jwks': { keys: [key] },
       }[pathname]);
     }

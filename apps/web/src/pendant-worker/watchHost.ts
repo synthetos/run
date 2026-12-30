@@ -80,13 +80,24 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     const token=epoch;
     void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link);});
   }
-  return {dial,close};
+  async function removed(){
+    // The durable delete already succeeded. A lost socket cannot undo it.
+    closed=true;
+    try{
+      if(confirmed && link) await link.send({id:83,reason:2});
+    }catch{
+      // The next join no longer has a pairing to authenticate against.
+    }finally{reset(false);}
+  }
+  return {dial,close,removed};
 }
 
 export function watchHost(owner:Owner,post:(mark:number)=>void){
   const hub=reports(post);
   const peers=new Map<string,ReturnType<typeof watchPeer>>();
   let closed=false;
+  // Invalidate snapshots already being walked before waiting for durable deletion.
+  const removing=new Set<string>();
   let tail=Promise.resolve();
   function advance(id:string,n:number){
     const save=tail.then(()=>owner.pairings.saveCounter(id,n,Date.now()));
@@ -96,7 +107,7 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
   async function restore(data:Snapshot|null){
     if(!data || closed) return;
     for(const peer of data.peers){
-      if(!peer || peer.state!=='confirmed' || peer.kind===1 || peers.has(peer.id)) continue;
+      if(!peer || peer.state!=='confirmed' || peer.kind===1 || removing.has(peer.id) || peers.has(peer.id)) continue;
       const current=watchPeer({owner,hub,advance},data.local,peer);
       peers.set(peer.id,current);
       try{await current.dial();}
@@ -108,7 +119,31 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
       if(closed) return;
     }
   }
-  return {restore,publish:hub.publish,close(){
+  async function removed(id:string){
+    removing.add(id);
+    const peer=peers.get(id);
+    if(!peer) return;
+    await peer.removed();
+    owner.remove(id);
+    peers.delete(id);
+  }
+  async function remove(id:string){
+    if(closed) throw new Error('Closed');
+    removing.add(id);
+    const drop=tail.then(()=>owner.pairings.remove(id));
+    tail=drop.catch(()=>{});
+    try{await drop;}
+    catch(error){
+      // A failed read-back may follow a successful commit. Keep stale restores blocked.
+      const data=await owner.pairings.load(Date.now()).catch(()=>null);
+      if(!data || data.peers.some(p=>p.id===id)){
+        removing.delete(id);
+        throw error;
+      }
+    }
+    await removed(id);
+  }
+  return {restore,remove,removed,publish:hub.publish,close(){
     closed=true;
     for(const [id,peer] of peers){peer.close();owner.remove(id);}
     peers.clear();

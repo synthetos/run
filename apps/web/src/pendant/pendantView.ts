@@ -1,10 +1,16 @@
-import type { Watch, WatchState } from '../cloud/pendant/messages.ts';
 import type { LiveView } from '../workspace/model.ts';
 import type { StopBarView } from '../shell/SafetyBar.tsx';
 import { jobProgress } from '../workspace/views/jobStatusProgress.ts';
 
-type Status = Extract<Watch, { kind: 'status' }>;
 type Message = NonNullable<LiveView['message']>;
+
+type WatchState = NonNullable<Message['snapshot']['live']['machineClass']> | 'disconnected' | 'unknown' | 'stale' | 'held';
+type Status = {
+  kind:'status';
+  state:WatchState;
+  position:[number,number,number] | null;
+  progress:number | null;
+};
 
 function workPosition(message: Message, elapsed: number): Status['position'] {
   const marker = message.dro.marker;

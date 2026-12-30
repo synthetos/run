@@ -10,7 +10,7 @@ import { PENDANT_OPEN_LIMIT } from '../src/pendantLimits.ts';
 import { STAGING_ORIGIN } from './authHarness.ts';
 import { bytes, type FakeSocket, joinPair, roomRequest } from './pendantHarness.ts';
 import { setup, T0 } from './pendantRoomSetup.ts';
-import { harness, upgrade } from './pendantRouteHarness.ts';
+import { pairingHarness as harness } from './pendantRouteHarness.ts';
 
 async function seen(response: Response): Promise<string> {
   return JSON.stringify({ status: response.status, headers: [...response.headers], body: await response.text() });
@@ -106,7 +106,7 @@ describe('a refused phone learns nothing about the room (red-team F9)', () => {
 describe('in the route', () => {
   it('forwards only the hash of the join value, in x-pendant-token: the raw value never reaches the room', async () => {
     const h = await harness();
-    await route(upgrade('phone', h.join), h.env);
+    await route(h.open('phone', h.join), h.env);
     const [sent] = h.forwarded;
     const everything = JSON.stringify({ url: sent?.request.url, headers: [...(sent?.request.headers ?? [])], body: await sent?.request.text() });
     expect(everything).not.toContain(h.join);
@@ -118,19 +118,19 @@ describe('in the route', () => {
   it('no refusal echoes the join value, in its body or its headers', async () => {
     const h = await harness();
     const refusals = [
-      upgrade('phone', h.join, { origin: 'https://evil.example' }),
-      upgrade('phone', h.join, { 'sec-websocket-protocol': `run-pendant.v2, ${h.join}` }),
-      upgrade('phone', h.join, {}, `/api/pendant/x/phone`),
+      h.open('phone', h.join, { origin: 'https://evil.example' }),
+      h.open('phone', h.join, { 'sec-websocket-protocol': `run-pendant.v1, ${h.join}` }),
+      h.open('phone', h.join, {}, `/api/pendant/x/phone`),
       new Request(`${STAGING_ORIGIN}/api/pendant/AAECAwQFBgcICQoLDA0ODw/phone`, { headers: { 'sec-websocket-protocol': `run-pendant.v1, ${h.join}` } }),
-      upgrade('pc', h.join),
+      h.open('pc', h.join),
     ];
     for (const request of refusals) {
       const response = await route(request, h.env);
       expect(response.status).toBeGreaterThanOrEqual(400);
       expect(await seen(response)).not.toContain(h.join);
     }
-    for (let i = 0; i < PENDANT_OPEN_LIMIT; i += 1) await route(upgrade('phone', h.join), h.env);
-    const limited = await route(upgrade('phone', h.join), h.env);
+    for (let i = 0; i < PENDANT_OPEN_LIMIT; i += 1) await route(h.open('phone', h.join), h.env);
+    const limited = await route(h.open('phone', h.join), h.env);
     expect(limited.status).toBe(429);
     expect(await seen(limited)).not.toContain(h.join);
     // The rate store keeps a keyed hash of the address and the side, never a token.

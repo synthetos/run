@@ -48,6 +48,72 @@ it('owns one host even without a chip and cancels tickets on account, LIVE and p
   expect(workers.at(-1)!.terminate).toHaveBeenCalledOnce();
 });
 
+it('an idle tab can request the dialog only on the ready LIVE host, without sharing any fields',()=>{
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+  vi.stubGlobal('window',new EventTarget());
+  const sent:unknown[]=[];
+  const channels=new Set<Channel>();
+  class Channel {
+    onmessage?:(e:{data:unknown})=>void;
+    readonly name:string;
+    constructor(name:string){this.name=name;channels.add(this);}
+    postMessage(data:unknown){
+      sent.push(data);
+      for(const c of channels) if(c!==this && c.name===this.name) c.onmessage?.({data});
+    }
+    close(){channels.delete(this);}
+  }
+  vi.stubGlobal('BroadcastChannel',Channel);
+  const workers:Worker[]=[];
+  const spawn=()=>{
+    const w=Object.assign(new EventTarget(),{postMessage:vi.fn(),terminate:vi.fn()}) as unknown as Worker;
+    workers.push(w);
+    return w;
+  };
+  accountIdentity.value=account('private-subject');
+  const sample=(base:string,vel=0,job:unknown=null)=>({message:{observer:false,snapshot:{base,job,live:{vel}}}} as unknown as import('../src/workspace/model.ts').LiveView);
+  const view=signal(sample('IDLE_UNHOMED'));
+  const owner=mountPendant(signal(true),spawn,{view,locks:signal({own:['a']}),machine:signal({name:'Mill'})})!;
+  const queued=mountPendant(signal(true),spawn)!;
+  const idle=mountPendant(signal(false),spawn)!;
+  const open=vi.fn(),other=vi.fn();
+  const unsubscribe=owner.listen!('private-subject',open);
+  queued.listen!('private-subject',other);
+  const deliver=(w:Worker,data:object)=>w.onmessage!(new MessageEvent('message',{data}));
+  const request=()=>{
+    const change=vi.fn();
+    const close=idle('private-subject',change);
+    deliver(workers.at(-1)!,{ticket:1,phase:'elsewhere',secret:'never forward'});
+    expect(change).toHaveBeenLastCalledWith(expect.objectContaining({phase:'elsewhere'}));
+    close();
+  };
+  try{
+    request();
+    expect(open).not.toHaveBeenCalled();
+    deliver(workers[0]!,{ready:true});
+    request();
+    expect(open).toHaveBeenCalledOnce();
+    expect(sent).toEqual(['open-pairing','open-pairing']);
+    expect([...channels].every(c=>c.name==='run-pendant-dialog')).toBe(true);
+    for(const reading of [sample('JOGGING'),sample('RUNNING'),sample('IDLE_HOMED',3),sample('IDLE_HOMED',0,{phase:'running'})]){
+      view.value=reading;
+      request();
+      expect(open).toHaveBeenCalledOnce();
+    }
+    view.value=sample('IDLE_UNHOMED');
+    for(const c of channels) c.onmessage?.({data:{answer:true}});
+    expect(open).toHaveBeenCalledOnce();
+    deliver(workers[0]!,{restart:true});
+    request();
+    expect(open).toHaveBeenCalledOnce();
+    unsubscribe();
+    request();
+    expect(open).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
+  }finally{owner.dispose();idle.dispose();queued.dispose();}
+  expect(channels.size).toBe(0);
+});
+
 it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
   vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
   vi.stubGlobal('window',new EventTarget());
