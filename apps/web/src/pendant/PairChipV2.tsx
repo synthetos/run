@@ -44,12 +44,24 @@ export function PairChipV2({subject,spawn}:{subject:string;spawn:()=>Worker}){
     <button type="button" class="pendant-chip" ref={trigger} onClick={toggle}
       aria-expanded={!!state} aria-controls={state?'pendant-panel':undefined}
       aria-label="Pair a pendant" title="Pair a pendant">
+      {pairLabel()}
+    </button>
+    {state && <Dialog state={state} close={close} trigger={trigger.current}/>}
+  </div>;
+}
+
+export function PairSpace(){
+  return <div class="pendant pair-space" aria-hidden="true">
+    <button type="button" class="pendant-chip" disabled>{pairLabel()}</button>
+  </div>;
+}
+
+function pairLabel(){
+  return <>
       <svg class="pair-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
         <rect x="3.5" y="1.5" width="9" height="13" rx="2"/>
         <path d="M6 6h4M8 4v4M6.5 12h3"/>
       </svg>
       <span>Pair a pendant</span>
-    </button>
-    {state && <Dialog state={state} close={close} trigger={trigger.current}/>}
-  </div>;
+  </>;
 }

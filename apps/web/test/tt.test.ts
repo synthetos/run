@@ -63,7 +63,15 @@ describe('rs-worker: Vite development URLs', () => {
     }
   });
 
-  it.each([worker, '/src/carve-worker/carve.worker.ts', '/src/machine-worker/machine.worker.ts',
+  it('refuses the pairing source URL outside development and any suffix in development', () => {
+    const url = '/src/pendant-worker/pair.worker.ts' + query;
+    vi.stubEnv('DEV', false);
+    expect(() => checkWorkerScriptUrl(url, origin)).toThrow(TrustedTypesError);
+    vi.stubEnv('DEV', true);
+    expect(() => checkWorkerScriptUrl(url + '&v=1', origin)).toThrow(TrustedTypesError);
+  });
+
+  it.each([worker, '/src/pendant-worker/pair.worker.ts', '/src/carve-worker/carve.worker.ts', '/src/machine-worker/machine.worker.ts',
     '/src/machine-worker/firmware.worker.ts'])('accepts the exact Vite module URL for %s in development', path => {
     vi.stubEnv('DEV', true);
     expect(checkWorkerScriptUrl(path + query, origin)).toBe(origin + path + query);

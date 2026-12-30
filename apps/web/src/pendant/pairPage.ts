@@ -2,7 +2,11 @@ import type {PairState} from './pcPairing.ts';
 
 type Account={subject:string;canConnect?:boolean;pendantV2?:true};
 export function pairSubject(host:string,account:Account|null,live:boolean,owned:number){
-  return host==='staging.run.synthetos.com' && live && owned>0 && account?.canConnect && account.pendantV2
+  return live && owned>0 ? pairAccount(host,account) : null;
+}
+
+export function pairAccount(host:string,account:Account|null){
+  return host==='staging.run.synthetos.com' && account?.canConnect && account.pendantV2
     ? account.subject:null;
 }
 
