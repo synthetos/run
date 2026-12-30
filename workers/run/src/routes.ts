@@ -48,7 +48,7 @@ export interface Env extends AuthEnv {
   readonly PAUSE_ACCOUNT_WRITES?: string;
   /** Read-only GitHub key for public repositories; CI uploads it with the deploy (githubReleases.ts says why). */
   readonly GITHUB_RELEASES_TOKEN?: string;
-  /** The phone pendant relay's switch: exactly `on`, and never in production (pendantRoute.ts). */
+  /** Staging only. `on` enables v1, `v2` selects the separate v2 relay. */
   readonly PENDANT?: string;
   /** The pendant rooms (pendantRoom.ts). Absent: every /api/pendant path is a 404. */
   readonly PENDANT_ROOMS?: PendantNamespace;

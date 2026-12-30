@@ -1,0 +1,132 @@
+import { expect } from 'vitest';
+import { start } from '../../src/cloud/pendantV2/noise.ts';
+import { aes, agree, digest, generate, hkdf, type Bytes } from '../../src/cloud/pendantV2/crypto.ts';
+import { fresh, hmac } from './primitives.ts';
+import { Sender } from '../../../../packages/pendant-wire/src/frames.ts';
+import { Receiver } from '../../../../packages/pendant-wire/src/receiver.ts';
+import type { decodeStructure } from '../../../../packages/pendant-wire/src/index.ts';
+
+type Row = NonNullable<ReturnType<typeof decodeStructure>>;
+type Keys = Awaited<ReturnType<Awaited<ReturnType<typeof start>>['finish']>>;
+type Local = Awaited<ReturnType<typeof generate>>;
+const label = (s:string, ...data:Bytes[]) =>
+  new Uint8Array([...new TextEncoder().encode('run-pendant '+s), ...data.flatMap(b=>Array.from(b))]);
+
+async function room(key:Bytes, session=0) {
+  const j = await hmac(key,label('v2 join',new Uint8Array(session?[0,0,0,session]:[])));
+  return Buffer.from(await digest(label('room',await digest(j)))).subarray(0,16).toString('base64url');
+}
+
+// Node's built-in WebSocket connects only to the Dart test listener (adb forward on Android).
+async function socket() {
+  const ws = new WebSocket('ws://127.0.0.1:39726/');
+  ws.binaryType = 'arraybuffer';
+  const queue:Bytes[] = [];
+  let wake: (()=>void) | undefined;
+  let closed = false;
+  ws.onmessage = e => {
+    if (!(e.data instanceof ArrayBuffer) || e.data.byteLength > 2048 || queue.length >= 16) {
+      closed = true;
+      ws.close();
+    } else queue.push(new Uint8Array(e.data));
+    wake?.();
+  };
+  ws.onclose = ws.onerror = () => { closed=true; wake?.(); };
+  await new Promise<void>((resolve,reject)=>{
+    ws.onopen = () => resolve();
+    wake = () => reject(new Error('Dart listener unavailable'));
+  });
+  async function next(timeoutMs=10000) {
+    if (!queue.length && !closed) {
+      await new Promise<void>((resolve,reject)=>{
+        const timer = setTimeout(()=>reject(new Error('Dart timeout')),timeoutMs);
+        wake = () => { clearTimeout(timer); resolve(); };
+      });
+    }
+    const b = queue.shift();
+    if (!b) throw new Error('Dart closed');
+    return b;
+  }
+  return {next, write:(b:Bytes)=>ws.send(b), close:()=>ws.close()};
+}
+type Wire = Awaited<ReturnType<typeof socket>>;
+
+async function channel(w:Wire, keys:Keys) {
+  const sender = new Sender((await aes(keys.sendKey)).seal);
+  const batch:Row[] = [];
+  const rx = new Receiver((await aes(keys.receiveKey)).open,{
+    deliver(records){ batch.push(...records); }, end:w.close,
+  });
+  const ctx = {channel:'relay',features:0,axes:7} as const;
+  async function read(id?:number) {
+    await rx.receive({...ctx,from:'phone'},1,await w.next());
+    const record = batch.shift();
+    if (!record || (id!==undefined && record.id !== id) || batch.length) throw new Error('Expected single record '+id);
+    return record;
+  }
+  async function send(...records:unknown[]) {
+    const frame = await sender.send({...ctx,from:'pc'},records);
+    if (typeof frame === 'string') throw new Error(frame);
+    w.write(frame);
+  }
+  return {read,send,close:w.close};
+}
+
+async function pair(w:Wire,local:Local,psk:Bytes) {
+  const noise = await start({pc:true,mode:'pair',room:await room(psk),local,psk});
+  w.write(await noise.write(new Uint8Array([2,2,0,0,0,0,0,0])));
+  const answer = await noise.read(await w.next());
+  expect(answer[1]).toBe(3);
+  const nonce = fresh(32);
+  w.write(await noise.write(nonce));
+  const keys = await noise.finish();
+  const c = await channel(w,keys);
+  const reveal = await c.read(32);
+  const phone = new Uint8Array(reveal.nonce as number[]);
+  expect(await digest(label('v2 sas commit',phone))).toEqual(answer.slice(8));
+  const hash = await digest(label('v2 sas',keys.h,nonce,phone));
+  // Test-only out-of-band comparator stands in for the two matching screens.
+  expect(await w.next()).toEqual(new Uint8Array([ ...new TextEncoder().encode(
+    String(new DataView(hash.buffer).getUint32(0)%1000000).padStart(6,'0')) ]));
+  await c.send({id:80,answer:1});
+  expect((await c.read(33)).answer).toBe(1);
+  await c.send({id:81,length:3,pcName:'Mac'});
+  await c.read(34);
+  await c.send({id:83,reason:1});
+  return keys;
+}
+
+export async function connect(key:string) {
+  const w = await socket();
+  try {
+    const local = await generate();
+    const paired = await pair(w,local,new Uint8Array(Buffer.from(key,'hex')));
+    const z = await agree(local.key,paired.remote);
+    const rk = await hkdf(z,paired.h,label('v2 rendezvous'),32);
+    z.fill(0);
+    const rid = await room(rk,1);
+    const next = await room(rk,2);
+    rk.fill(0);
+    async function establish(w:Wire,n:1|2){
+      const noise = await start({pc:true,mode:'session',local,room:n===1?rid:next,remote:paired.remote,kind:3});
+      // A room can wait longer than 10 s for a reconnecting phone. The KK
+      // handshake clock starts at message one, not at PC room creation.
+      await noise.read(await w.next(n===2?45000:10000));
+      const sid = fresh(16);
+      w.write(await noise.write(new Uint8Array([2,0,0,0,0,0,0,0,...sid])));
+      const c = await channel(w,await noise.finish());
+      const hello=await c.read(35);
+      await c.send({id:82,n:n+1});
+      return {...c,probe:hello.probe,nonce:Buffer.from(sid.slice(0,8)).toString('hex')};
+    }
+    const first=await establish(w,1);
+    return {...first, reconnect:async()=>{
+      const second=await socket();
+      try {return await establish(second,2);}
+      catch(error){second.close();throw error;}
+    }};
+  } catch (error) {
+    w.close();
+    throw error;
+  }
+}

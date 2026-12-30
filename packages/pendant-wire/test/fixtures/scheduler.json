@@ -1,0 +1,15 @@
+[
+  {"side":"phone","steps":[
+    [0,"direct",{"id":2,"probe":8}],
+    [0,"direct",{"id":4,"action":1,"opId":11,"target":0,"machine":1}],
+    [0,"relay",null],[0,"direct",null],[0,"direct",null],
+    [1,"direct",{"id":17,"armId":4,"reason":1}],[1,"direct",null],
+    [101,"direct",null],[201,"direct",null],[1300,"direct",null],[1400,"direct",null],
+    [1401,"terminal",11],[1500,"direct",null],[1501,"confirm",4],
+    [1600,"direct",{"id":1}],[1600,"direct",null]
+  ],"expect":["queued","queued",[11],[11],[2],"queued",[17],[11],[17],[11],[17],null,null,null,"queued",[1]]},
+  {"side":"pc","steps":[
+    [0,"direct",{"id":64}],[0,"direct",{"id":65}],[0,"direct",{"id":66,"opId":27}],
+    [0,"direct",null],[50,"direct",null],[51,"direct",null]
+  ],"expect":["queued","queued","queued",[27],[65],null]}
+]

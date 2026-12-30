@@ -1,4 +1,7 @@
-import type { JobSnapshot, JobUi } from '../jobUi.ts';
+import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
+
+type Snapshot = SnapshotMessage['snapshot'];
+type JobSnapshot = NonNullable<Snapshot['job']>;
 
 export interface JobProgress {
   readonly stopped: boolean;
@@ -26,11 +29,11 @@ export function jobProgress(job: JobSnapshot): JobProgress {
   return { stopped, pct, line };
 }
 
-export function showHoldHelp(job: JobSnapshot, s: JobUi['snapshot']): boolean {
+export function showHoldHelp(job: JobSnapshot, s: Snapshot | null): boolean {
   return (job.phase === 'paused' || (job.phase === 'running' && (s?.live.hold ?? 0) !== 0)) && s?.classification?.dialectId === 'tinyg-en' && (s.identity?.fb ?? 0) >= 450.04;
 }
 
-export function feedText(s: JobUi['snapshot'], units: string): string {
+export function feedText(s: Snapshot | null, units: string): string {
   if (s?.overlays.includes('LOST')) return `unknown / unknown ${units}`;
   const feed = s?.live.feed;
   const vel = s?.live.vel;
