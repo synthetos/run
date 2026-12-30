@@ -193,8 +193,10 @@ function resolve(raw: Raw, fileUnit: 'mm' | 'in'): FileTool | null {
 }
 
 function programWords(text: string, unit: Unit) {
-  // Avoid tokenising ordinary motion blocks once the program unit is known.
-  const words = (unit === null || /m/i.test(text)) ? parseLine(text).words : [];
+  // Only candidate lines need the lexer, including when a program never sets units.
+  const candidate = unit === null ? /m|g[\s+0]*2\s*[01]/i : /m/i;
+  if (!candidate.test(text)) return { unit, codeTool: null };
+  const words = parseLine(text).words;
   if (unit === null) {
     const units = words.find(w => w.letter === 'G' && (w.value === 20 || w.value === 21));
     if (units) unit = units.value === 20 ? 'in' : 'mm';
