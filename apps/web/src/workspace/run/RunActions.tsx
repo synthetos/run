@@ -68,7 +68,7 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
         model?.actions.value?.connect();
         return;
       case 'verify':
-        askUnknownAgain();
+        askUnknownAgain(model);
         return;
       case 'home':
         return home(panel);

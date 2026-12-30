@@ -233,3 +233,19 @@ it('names the axes set immediately after C26 has been accepted', async () => {
     await restoreMotionAnswers(memoryDeviceSafety());
   }
 });
+
+it.each(['verified', 'lost', 'restore', 'unchecked', 'review'])('post-update position exits: %s', state => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN',
+    overlays: state === 'review' ? ['UNKNOWN', 'NEEDS_REVIEW'] : ['UNKNOWN'],
+    notices: { ...snap().notices, positionCheckRequired: true, ...(state === 'lost' ? { previousLiveSession: true as const } : {}) },
+  }), HOMING);
+  const m = model({ ...v, message: { ...v.message,
+    flash: { phase: 'done', versionCheck: { ok: state !== 'unchecked' } },
+    postFlash: { phase: state === 'restore' ? 'restoreRequired' : 'clear' },
+  } } as LiveView);
+  const card = renderToString(h(UnknownChip, { model: m }));
+  expect(card.includes('Home all configured axes')).toBe(state === 'verified');
+  expect(card.includes('Set machine zero here')).toBe(state === 'verified');
+  const question = renderToString(h(UnknownModal, { model: m }));
+  expect(question.includes('data-action="unknown-later"')).toBe(state !== 'verified');
+});

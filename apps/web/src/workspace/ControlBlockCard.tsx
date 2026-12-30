@@ -46,7 +46,7 @@ export function blockAction(id: BlockActionId, model: WorkspaceModel | null): vo
       return;
     case 'ack-fault':
       // Later deferred the earlier check, not the new check after fault verification.
-      askUnknownAgain();
+      askUnknownAgain(model);
       void actions?.ackFault?.();
       return;
     case 'clear-alarm':
