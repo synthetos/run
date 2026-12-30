@@ -44,6 +44,14 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   expect(file.tokens['xvm']).toBe(744);
   expect(file.tokens['uda0']).toBe('0x1a2b');
   expect(file.units.unit).toBe(1);
+  const partial = { ...file.tokens };
+  delete partial['zsn'];
+  const source = { kind: 'release', hv: image.hv, fb: image.fb, file: image.file };
+  const blocked = await r.call({ v: 3, kind: 'flash', command: { op: 'begin', source,
+    hex, sha256: image.sha256, settingsBackup: 'saved', baseline: partial, recovery: false } });
+  expect(blocked).toMatchObject({ ok: false, message: expect.stringContaining('complete the backup') });
+  expect(r.board.state).toBe('app');
+  expect(r.board.xboot.pageWrites).toEqual([]);
   await flashFixture(r, image, file.tokens, 'release');
   expect(r.host.flash.view?.phase).toBe('done');
   expect(session.snapshot.identity?.fb).toBe(450.07);

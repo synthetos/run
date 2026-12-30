@@ -1,3 +1,4 @@
+import { completeStockBackup, INCOMPLETE_STOCK_BACKUP } from '../machine-worker/stockBackup.ts';
 import { backupTarget } from './backupTarget.ts';
 /**
  * The firmware update, page side (SAFETY §4.8 as amended 2026-11-03;
@@ -145,9 +146,15 @@ async function preflight(d: UpdaterDeps, message: SnapshotMessage, req: UpdateRe
   return { sha256: await sha256Hex(req.hex) };
 }
 
-async function collectBackup(d: UpdaterDeps, bootloader: boolean) {
+async function collectBackup(d: UpdaterDeps, bootloader: boolean, initial: SnapshotMessage) {
   const file = bootloader ? null : await d.settingsBackup();
   if (file !== null) await d.repo.putSettings(settingsRecord(file, 'before-update'));
+  const board = initial.snapshot.identity;
+  if (!bootloader && board?.fb === 440.20) {
+    if (!file || file.board.id !== board.id || file.board.fb !== board.fb || file.unanswered.length ||
+        !completeStockBackup(file.tokens)) throw new Error(INCOMPLETE_STOCK_BACKUP);
+    if (file.units.unit !== 1) throw new Error(NOT_MILLIMETRES);
+  }
   if (d.confirmBackup && !await d.confirmBackup(file)) return undefined;
   return file;
 }
@@ -200,7 +207,7 @@ export class FirmwareUpdater {
       const { sha256 } = check;
       if (s.epoch !== this.#message?.snapshot.epoch) return this.#fail('The connection changed.');
       this.#set({ kind: 'preparing', what: 'Backing up every setting' });
-      const file = await collectBackup(this.#d, bootloader);
+      const file = await collectBackup(this.#d, bootloader, initial);
       if (file === undefined) {
         this.#set({ kind: 'idle' });
         return null;

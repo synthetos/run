@@ -1,3 +1,4 @@
+import { stockBackupMissing, INCOMPLETE_STOCK_BACKUP } from './stockBackup.ts';
 /**
  * The firmware update in `machine.worker` (SAFETY §4.8 as amended 2026-11-03,
  * H79-H88; WORKSPACE_FEATURES "Firmware update").
@@ -77,7 +78,9 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
   if (snapshot.base === 'NOT_CONNECTED' || snapshot.portSelector === null) return 'Connect the board first.';
   const gate = state.deps.session.flashDecision();
   if (!gate.allowed) return gate.reason;
-  return { port: snapshot.portSelector, board: boardFacts(snapshot) };
+  const board = boardFacts(snapshot);
+  if (stockBackupMissing(board.fb, begin)) return INCOMPLETE_STOCK_BACKUP;
+  return { port: snapshot.portSelector, board };
 }
 
 export class FlashService extends FlashConnection {

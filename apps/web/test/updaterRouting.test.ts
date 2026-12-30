@@ -1,3 +1,4 @@
+import { settingsSchemaFor } from '@synthetos/schema';
 /**
  * Update to X on a connected board is the normal update (owner report 2026-11-20): a failed-update view left in the
  * snapshot from the bootloader probe must not route it to recovery ("Disconnect before recovery.") or skip the
@@ -95,4 +96,20 @@ it.each([{ job: { phase: 'ready' } }, { job: { phase: 'running' } }, { motion: {
   expect(await r.u.start(request)).toContain('Something else is in progress');
   expect(r.backups()).toBe(0);
   expect(r.sent).toEqual([]);
+});
+
+it.each(['absent', 'missing member', 'missing group', 'inches'])('does not start a 440.20 update with a backup that cannot restore (%s)', async cause => {
+  const identity = { ...BOARD, fb: 440.20 };
+  const snapshot = { ...connected.snapshot, identity };
+  const tokens = Object.fromEntries([...settingsSchemaFor('tinyg-440').table.tokens.values()]
+    .filter(t => t.persist && (cause !== 'missing member' || t.token !== 'zsn')).map(t => [t.token, 1]));
+  const r = updater({ snapshot } as SnapshotMessage, {
+    settingsBackup: async () => cause === 'absent' ? null : {
+      board: { ...identity, dialect: 'tinyg-440' }, tokens, takenAt: '2026-12-30T00:00:00Z',
+      units: { unit: cause === 'inches' ? 0 : 1 }, unanswered: cause === 'missing group' ? [{ token: 'z' }] : [],
+    } as never,
+  });
+  expect(await r.u.start(request)).toMatch(cause === 'inches' ? /millimetres/ : /complete the backup/);
+  expect(r.sent).toEqual([{ op: 'checkFlash' }]);
+  expect(r.m.has(pendingKey(BOARD.id))).toBe(false);
 });
