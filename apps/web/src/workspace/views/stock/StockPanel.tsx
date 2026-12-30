@@ -45,7 +45,7 @@ function bedDetails({ job, setup, shape }: Props) {
       <div class="field-grid corner-pair">{input('x')}{input('y')}</div>
     </div>
     <div class="stock-row">
-      <span>Sits on<small>{job.machine ? job.machine.name + '’s bed' : 'Bed for this job'}, Z {bed.toMachine.z.toFixed(2)}</small></span>
+      <span>{job.setup.fixture ? 'Fixture sits on' : 'Sits on'}<small>{job.machine ? job.machine.name + '’s bed' : 'Bed for this job'}, Z {bed.toMachine.z.toFixed(2)}</small></span>
       <button type="button" data-action="job-edit-bed" class="small quiet-link" onClick={() => { machinesTab.value = 'mine'; viewRequest.value = 'job-bed'; }}>Edit</button>
     </div>
   </>;
@@ -65,7 +65,7 @@ export function StockPanel(props: Props) {
   return <section class="stock-panel" data-setup-section="stock">
     <StockPlan {...plan}/>
     {stated && <small class="stock-source">{same ? 'From line ' + stated.line + ' of the file. Match your real stock.'
-      : 'You changed this. The file says ' + stated.width + ' × ' + stated.depth + ' × ' + stated.thickness + ' mm.'}</small>}
+      : 'The file says ' + stated.width + ' × ' + stated.depth + ' × ' + stated.thickness + ' mm.'}</small>}
     <p class="warn-text" data-setup="past-edge" role="status">{warning}</p>
     {props.material}
     {!compact && cut && <div class="stock-row"><span>Cut</span><span class="mono stock-cut">{cut.label} mm</span></div>}

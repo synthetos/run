@@ -66,8 +66,8 @@ export function StockPlan(p: Props) {
   return <div class="stock-plan" data-compact={p.compact}>
     <svg data-stock-plan="" width="320" height={p.compact ? 174 : 254} aria-hidden="true">
       {round ? <circle class="blank" cx={8+w/2} cy={8+d/2} r={w/2}/> : <rect class="blank" x="8" y="8" width={w} height={d}/>}
-      {cut && <rect x={cut.x} y={cut.y} width={cut.w} height={cut.d} fill="none" stroke="var(--op-3)" stroke-width="1.5" stroke-dasharray="5 3"/>}
-      <text x="18" y="28">{p.compact && cut ? 'Cut ' + cut.label : 'Top'}</text>
+      {cut && <rect x={cut.x} y={cut.y} width={cut.w} height={cut.d} fill="none" stroke="var(--carve-cut)" stroke-width="1.5" stroke-dasharray="5 3"/>}
+      <text class="stock-caption" x="18" y="28">{p.compact && cut ? 'Cut ' + cut.label : 'Top'}</text>
       {dimension(wide, `M8 ${d+12}V${y+6}M${w+8} ${d+12}V${y+6}M8 ${y}h${w}M15 ${y-3}l-7 3 7 3M${w+1} ${y-3}l7 3 -7 3`)}
       {!round && dimension('depth', `M${x-12} 8h20M${x-12} ${d+8}h20M${x} 8v${d}M${x-3} 15l3 -7 3 7M${x-3} ${d+1}l3 7 3 -7`)}
       {!p.compact && <>

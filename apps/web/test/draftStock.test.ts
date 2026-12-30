@@ -24,3 +24,12 @@ it('leaves a saved job, existing stock, edits and files without dimensions alone
   }
   expect(fillDraftStock(fresh, null)).toBe(fresh);
 });
+
+it('fills the first file after a machine alone was chosen, preserving its pinned bed', () => {
+  const pinned = reviseJob(fresh, { machine: { id:'router', name:'Router', revision:1 }, setup: { ...fresh.setup, bedFrom:'machine' } });
+  const filled = fillDraftStock(pinned, stated);
+  expect(filled.setup.stock.width).toBe(40);
+  expect(filled.setup.bed).toEqual(pinned.setup.bed);
+  expect(filled.machine).toEqual(pinned.machine);
+  expect(fillDraftStock(withSetup(pinned, { stock:{ ...pinned.setup.stock, width:80 } }), stated).setup.stock.width).toBe(80);
+});

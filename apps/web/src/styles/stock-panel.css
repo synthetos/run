@@ -28,7 +28,7 @@
 .stock-panel .stock-row .shape-picker button { min-height: 28px; padding: 2px 9px; }
 .stock-panel .field .select-wrap { width: 65%; }
 .stock-panel .field select { height: 29px; min-height: 29px; }
-.stock-panel .stock-cut::before { display: inline-block; content: ""; width: 20px; border-top: 2px dashed var(--op-3); margin: 0 8px 3px; }
+.stock-panel .stock-cut::before { display: inline-block; content: ""; width: 20px; border-top: 2px dashed var(--carve-cut); margin: 0 8px 3px; }
 .stock-panel .job-more { padding-top: 3px; }
 .stock-panel .corner-pair { margin: 0; }
 @container (width < 320px) {
@@ -37,3 +37,4 @@
 @container (width < 286px) {
   .stock-plan { zoom: 0.76; }
 }
+.stock-plan .stock-caption { paint-order: stroke fill; stroke: var(--sheet); stroke-width: 5px; stroke-linejoin: round; }
