@@ -4,7 +4,7 @@ import {
   currentFile, executionLock, closeJob, setExecutionLock, openJob, openProjectFile, openProjectJob, pendingOpen,
   saveDraftToProject, type OpenDeps,
 } from '../src/workspace/fileBridge.ts';
-import { activeJobStore, draftJobStore, jobPersistence, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { activeJobStore, draftJobStore, isJob, jobPersistence, plannedZero, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { allNotes, resetNotes } from '../src/workspace/notes/notes.ts';
 import { at, projectContext } from './syncFixtures.ts';
 
@@ -164,4 +164,56 @@ it('blocks project replacement and Close from the Start press until the worker d
   expect(closeJob(deps).ok).toBe(false);
   setExecutionLock(null, false);
   expect(closeJob(deps).ok).toBe(true);
+});
+
+it('plans a fresh user file directly on the bed and keeps its G-code unchanged', async () => {
+  const { deps } = await bench();
+  const opened = await openJob(file(), { kind: 'picker' }, deps);
+  if (!opened.ok) throw new Error(opened.reason);
+  expect(opened.job.setup.fixture).toBeNull();
+  expect(plannedZero(opened.job).z).toBeCloseTo(6.35);
+  expect(await pendingOpen.peek()?.file.text()).toBe('G0 X1');
+});
+
+it('uses the bundled plate only with the sample, even across a reload and Close', async () => {
+  const { deps } = await bench();
+  const sample = await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
+  if (!sample.ok) throw new Error(sample.reason);
+  expect(plannedZero(sample.job).z).toBeCloseTo(18.35);
+  const reloaded = JSON.parse(JSON.stringify(sample.job)) as typeof sample.job;
+  expect(isJob(reloaded)).toBe(true);
+  activeJobStore.value.value = draftJobStore.value.value = reloaded;
+  const opened = await openJob(file(), { kind: 'picker' }, deps);
+  if (!opened.ok) throw new Error(opened.reason);
+  expect(plannedZero(opened.job).z).toBeCloseTo(6.35);
+  expect(opened.job.setup.fixture).toBeNull();
+  expect(await pendingOpen.peek()?.file.text()).toBe('G0 X1');
+  await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
+  closeJob(deps);
+  const next = await openJob(file(), { kind: 'picker' }, deps);
+  if (!next.ok) throw new Error(next.reason);
+  expect(next.job.setup.fixture).toBeNull();
+});
+
+it('preserves an older draft and a deliberate fixture choice across a sample and another file', async () => {
+  const { deps } = await bench();
+  const prior = JSON.parse(JSON.stringify(SEED_JOB)) as typeof SEED_JOB;
+  activeJobStore.value.value = draftJobStore.value.value = prior;
+  for (const kind of ['sample', 'picker'] as const) {
+    const opened = await openJob(new File([kind], kind + '.nc'), { kind }, deps);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(opened.job.setup.fixture).toEqual(prior.setup.fixture);
+    expect(plannedZero(opened.job).z).toBeCloseTo(18.35);
+  }
+});
+
+it('does not copy the bundled plate into a new project job', async () => {
+  const { deps, local, id } = await bench();
+  await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
+  await local.add(id, [file()]);
+  const opened = await openJob(file(), { kind: 'picker' }, deps);
+  if (!opened.ok) throw new Error(opened.reason);
+  expect(opened.job.projectId).toBe(id);
+  expect(opened.job.setup.fixture).toBeNull();
+  expect(plannedZero(opened.job).z).toBeCloseTo(6.35);
 });

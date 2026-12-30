@@ -351,3 +351,14 @@ test('Stop outside X replaces the original Y warning before the first restart', 
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
 });
+
+test('the fixture changes the planned height but the board runs the original Z coordinates', async ({ page }) => {
+  const worker = await connect(page);
+  const from = (await writes(worker)).length;
+  await open(page, 'G21 G90\nG0 Z5\nG1 X2 Z1 F200\nG0 Z5\nM30\n');
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('done');
+  const lines = (await writes(worker)).slice(from);
+  expect(lines.some(line => /G10|G92|G28\.3/.test(line))).toBe(false);
+  expect(lines.filter(line => /^N\d+.*Z/.test(line)).map(line => /Z([\d.-]+)/.exec(line)?.[1])).toEqual(['5', '1', '5']);
+});

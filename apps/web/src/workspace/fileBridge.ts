@@ -151,7 +151,7 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
     const reason = await saveProjectJob(projects, job, existing, found.project);
     if (reason !== null) return { ok: false, reason };
   } else {
-    job = draftForFile(ref, deps.clock);
+    job = draftForFile(ref, deps.clock, source.kind);
     if (source.kind !== 'reopen' && !await projects.keepAside(DRAFT_FILE_KEY, file)) return { ok: false, reason: 'The job could not be saved.' };
   }
   const late = openRefusal(request);
