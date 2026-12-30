@@ -1,10 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { selectRotaryProfile } from './rotaryProfile.ts';
+import { session } from './jobFlow.ts';
 import { connect } from './boardSetup.ts';
 
 async function phone(page: Page) {
-  await connect(page, { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+  const worker = await connect(page, { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
   await page.setViewportSize({ width: 390, height: 844 });
+  return worker;
 }
 
 async function clear(item: Locator) {
@@ -38,7 +41,9 @@ for (const level of ['simple', 'advanced']) {
 }
 
 test('phone machine switch groups expose all five choices at each end of every axis', async ({ page }) => {
-  await phone(page);
+  await selectRotaryProfile(page);
+  const worker = await phone(page);
+  await expect.poll(() => session(worker)).toMatchObject({ rotaryAvailable: true });
   await page.locator('[data-region=rail] [data-view=library]').first().click();
   await page.locator('#mach-tab-settings').click();
   const groups = page.locator('.guided-settings .segmented').filter({ hasText: 'Probe' });
