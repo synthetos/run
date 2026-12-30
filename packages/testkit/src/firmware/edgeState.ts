@@ -156,12 +156,7 @@ export class EdgeState {
     this.options = options;
     this.device = device;
     this.hooks = hooks;
-    // 450.07 settings/settings_default.h:104,153,199-200. Both A rates
-    // use the X rapid divided by motor 1 travel per rev, in degrees/min.
-    const defaults = options.build?.fb === 450.07
-      ? { ...EN_DEFAULTS, avm: 230400, afr: 230400 }
-      : EN_DEFAULTS;
-    this.settings = new Settings(T, defaults, options.eeprom ?? {});
+    this.settings = new Settings(T, EN_DEFAULTS, options.eeprom ?? {});
     this.motion = hooks.newMotion(this);
     this.probe = hooks.newProbe(this);
   }
