@@ -181,6 +181,8 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect(page.locator('[data-job-step=run] small')).toHaveText('Tool change');
   await expect(card.locator('[data-safety=W37]')).toBeVisible();
   await expect(card.locator('.tool-steps, .job-facts')).toHaveCount(0);
+  await card.locator('[data-action=tool-zero-z]').click();
+  await expect(page.locator('[data-tab=zero]')).toHaveAttribute('aria-selected', 'true');
   await page.locator('[data-job-step=run]').click();
   // Jog Z up from the Jog tab (allowed only at the tool change).
   await page.locator('[data-tab="jog"]').click();

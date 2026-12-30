@@ -55,7 +55,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
   return h(
     'aside',
     { class: 'inspector run-inspector', 'aria-label': 'Machine', 'data-ui-level': 'advanced' },
-    jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, model, ...stops }),
+    jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, onZeroZ: () => setTab('zero'), model, ...stops }),
     h(PositionPanel, { model }),
     h(
       'div',

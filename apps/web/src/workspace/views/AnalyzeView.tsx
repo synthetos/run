@@ -7,6 +7,7 @@
  */
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
+import { jobUi } from '../jobUi.ts';
 import { advisorStock } from '../advisorState.ts';
 import { previewRead, type OpenFile } from '../fileBridge.ts';
 import { jobStep, type JobStep } from '../jobWorkflow.ts';
@@ -36,7 +37,7 @@ export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => voi
   useLayoutEffect(() => { onReady?.(); }, []);
   const { live, file, view, estimate, settingsLabel, profile, reading } = analysis;
   const onJob = onView ? () => {
-    if (!returnFromAnalyze()) openJob(onView);
+    if (!returnFromAnalyze()) openJob(onView, jobUi(live).active ? 'run' : jobStep.value);
   } : undefined;
   return h(
     'div',
