@@ -69,5 +69,5 @@ button.notes-pill { min-height: 26px; padding: 0 9px; font-size: 11.5px; color: 
 .job-panel-scroll.run-mode .ready-footer { gap: 6px; padding-top: 6px; }
 .job-panel-scroll.run-mode .ready-tick { font-size: 12px; }
 .ready-buttons { display: flex; gap: 8px; align-items: stretch; }
-.ready-buttons > button.start-job { flex: 1; min-height: 38px; font-size: 14px; }
+.ready-buttons > button.start-job { flex: none; font-size: 14px; }
 .job-panel-scroll.run-mode { padding: 10px 14px 8px; }

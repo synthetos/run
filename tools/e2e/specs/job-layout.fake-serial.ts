@@ -212,6 +212,15 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(bar.locator('button')).toHaveCount(5);
       await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
       await expect(bar.locator('[aria-current="step"] .step-number')).toHaveCSS('width', '28px');
+      const selected = bar.locator('[aria-current="step"]');
+      await page.mouse.move(0, 0);
+      const background = () => selected.evaluate(async el => {
+        await Promise.all(el.getAnimations().map(animation => animation.finished));
+        return getComputedStyle(el).backgroundColor;
+      });
+      const wash = await background();
+      await selected.hover();
+      expect.soft(await background()).toBe(wash);
       expect(await progress()).toBeCloseTo(0.1);
       await shell.locator('input:visible').first().press('Enter');
       await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'machine');
@@ -231,10 +240,21 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-action="ui-level-simple"]').click();
     const more = page.locator('.job-more button');
     await expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect.soft(await more.innerText()).toBe('More · file details');
+    const row = await page.locator('.job-more').boundingBox();
+    const panel = await page.locator('.job-work-panel').boundingBox();
+    if (!row || !panel) throw new Error('Missing More row or Job panel');
+    expect.soft(row.x).toBeGreaterThanOrEqual(panel.x);
+    expect.soft(row.y).toBeGreaterThanOrEqual(panel.y);
+    expect.soft(row.x + row.width).toBeLessThanOrEqual(panel.x + panel.width);
+    expect.soft(row.y + row.height).toBeLessThanOrEqual(panel.y + panel.height);
     await more.click();
     await bar.locator('[data-job-step="stock"]').click();
     await bar.locator('[data-job-step="check"]').click();
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     expect(await progress()).toBeCloseTo(0.7);
+    await bar.locator('[data-job-step="run"]').click();
+    await expect(page.locator('.ready-buttons .start-job')).toBeVisible();
+    expect(await page.locator('.ready-buttons .start-job').boundingBox()).toMatchObject({ width: 164, height: 40 });
   });
 }

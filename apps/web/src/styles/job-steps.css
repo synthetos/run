@@ -26,7 +26,7 @@
   font-family: var(--sans);
 }
 .job-step-bar button:focus-visible { outline-offset: -3px; }
-.job-step-bar button:hover { background: var(--raise); }
+.job-step-bar button:not([aria-current="step"]):hover { background: var(--raise); }
 .job-step-bar .step-copy { min-width: 0; }
 .job-step-bar strong, .job-step-bar small {
   display: block;
@@ -49,7 +49,7 @@
   font: 600 13px var(--mono);
 }
 .job-step-bar [data-state="todo"] strong { color: var(--muted); font-weight: 500; }
-.job-step-bar [aria-current="step"] { color: var(--blue); background: var(--blue-wash); }
+.job-step-bar button[aria-current="step"] { color: var(--blue); background: var(--blue-wash); }
 .job-step-bar [data-state="current"] .step-number { border: 2px solid var(--blue); background: var(--sheet); color: var(--blue); }
 .job-step-bar [data-state="done"] .step-number { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
 .job-step-bar [data-state="needs"] .step-number { border: 2px solid var(--warn); background: var(--warn-soft); color: var(--warn); }

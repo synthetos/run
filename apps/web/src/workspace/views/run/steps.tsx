@@ -38,7 +38,7 @@ function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: st
     result === null || facts === null ? h('p', null, 'Open G-code to check it.') : [
       h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts)),
       step === 'check' && isDemoFile(currentFile.value?.bytes) ? h('p', { class: 'fine' }, DEMO_ZERO) : null,
-      uiLevel.value.value === 'simple' ? h(MoreRow, { step: 'check', label: 'File details' }, h(JobDetails, { result, facts }))
+      uiLevel.value.value === 'simple' ? h(MoreRow, { step: 'check', label: 'file details' }, h(JobDetails, { result, facts }))
         : h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),
     ],
     h('button', { type: 'button', class: 'small', 'data-action': 'advisor-open', onClick: () => onView('analyze') }, 'Analyze feeds & speeds'),
