@@ -1,3 +1,4 @@
+import { ready, withJob } from './jobLayerHarness.ts';
 import { checkWrite } from '../src/index.ts';
 import { expect, it } from 'vitest';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
@@ -45,7 +46,7 @@ it.each(['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'] as const)('an alarm 
   expect(d.intent({ intent: 'jog', axes: { x: -1 }, distanceMm: 1, feed: 100 }).allowed).toBe(false);
 });
 
-it('allows an explicit Clear for an alarm that interrupted Home without accepting its endpoint', () => {
+it('allows an explicit Clear for an alarm that interrupted Home without accepting its endpoint', async () => {
   const d = idle();
   expect(d.intent({ intent: 'home', axes: ['x'] }).allowed).toBe(true);
   d.written(); d.line(OK);
@@ -57,7 +58,12 @@ it('allows an explicit Clear for an alarm that interrupted Home without acceptin
   const line = new TextEncoder().encode('{"clear":null}\n');
   const issued = d.state;
   expect(checkWrite(issued, issued, PHASE_2_RELEASE, line, 'motion', 'clearAlarm')).toBeUndefined();
+  const loaded = { ...issued, job: (await ready()).job };
+  expect(checkWrite(loaded, issued, PHASE_2_RELEASE, line, 'motion', 'clearAlarm')).toBeUndefined();
   for (const state of [
+    withJob(loaded, { phase: 'running' }),
+    withJob(loaded, { phase: 'failed', stopping: true }),
+    withJob(loaded, { phase: 'failed', faultStopAt: 100 }),
     { ...issued, live: { ...issued.live, machineClass: 'shutdown' as const } },
     { ...issued, live: { ...issued.live, interruptedHome: [] } },
     { ...issued, overlays: [] },
@@ -93,4 +99,16 @@ it.each(['rejected', 'occupied', 'holding'])('Clear after Home requires a succes
   expect(d.state.base).toBe('ALARM');
   expect(d.state.overlays).toContain('UNKNOWN');
   expect(d.state.live.interruptedHome).toEqual(['x']);
+});
+
+it('keeps the search quarantined and refuses Clear on a shutdown', () => {
+  const d = idle();
+  expect(d.intent({ intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  d.written(); d.line(OK);
+  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+  d.line('{"sr":{"stat":12,"vel":0}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(d.state.live.homeAlarm).toBeUndefined();
+  expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
 });

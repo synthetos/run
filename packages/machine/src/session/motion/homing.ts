@@ -2,7 +2,7 @@ import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
-import { homeRecordKey, homReads, noteHomed } from '../homedAxes.ts';
+import { allSwitchHomed, homeRecordKey, homReads, noteHomed } from '../homedAxes.ts';
 import {
   homeLine,
   setPositionLine
@@ -90,12 +90,12 @@ function recordHomeFailure(t: MotionTx, at: number): boolean {
 }
 
 /**
- * A follow-up after the last read-back of a homing (`homed`) or a G28.3 (`positionSet`): with all of X, Y and Z
- * homed (`home` 1) the position is trusted, so UNKNOWN clears and the base is IDLE_HOMED.
+ * A manual position can resolve a position check. Only completed switch searches establish homing.
  */
 export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, at: number): void {
   const s = t.s;
   if (then === 'homed' && recordHomeFailure(t, at)) return;
+  if (then === 'homed' && s.motion?.axes) noteHomed(t, s.motion.axes);
   const homed = verifiedHome(t, then, at);
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
   // Distinguish a manual origin from a switch homing even if both report home 1.
@@ -123,7 +123,7 @@ function verifiedHome(t: MotionTx, then: FollowUp, at: number): boolean {
     t.set({ live, interruptedHomes, notices: { ...t.s.notices, recoveredSearch: { at } } });
     if (!t.s.notices.positionCheckRequired) return true;
   }
-  return then === 'positionSet' ? ['x', 'y', 'z'].every(axis => bits[axis] === 1) : live.home === 1;
+  return then === 'positionSet' ? ['x', 'y', 'z'].every(axis => bits[axis] === 1) : allSwitchHomed(t.s);
 }
 
 /** A pushed status report during homing: a resting or alarmed state asks for confirming polls (pushed stat is never proof). */
@@ -155,7 +155,6 @@ export function pollHoming(t: MotionTx, { ctx, s, p, confirm }: PollContext): vo
 function finishSearch(t: MotionTx, homed: boolean, at: number): void {
   const ctx = t.s.motion;
   if (ctx?.op === 'home' && ctx.phase === 'readback') {
-    noteHomed(t, ctx.axes as readonly JogAxis[]); // S2: known per axis, from the read-back (homedAxes.ts)
     const axes = axisNames(ctx.axes as readonly JogAxis[]);
     t.set({ motion: null });
     changeNotice(t, homed ? 'done' : 'failed', homed ? `Homed ${axes}. Machine position is set from the switches.` : `Homing of ${axes} ended, but the board does not report X, Y and Z all homed.`, at);

@@ -51,7 +51,8 @@ export function forgetHomed(t: NoticeTx): void {
 /** A read of `home` or `hom` was answered: a `home` of 0 forgets every axis, a `hom` forgets each axis it shows at 0. */
 export function noteHomingRead(t: NoticeTx, token: string, status: number, value: unknown): void {
   if (status !== 0) return;
-  if (token === 'home' && value === 0) forgetHomed(t);
+  // Partial searches can leave the aggregate flag at zero until the last switch.
+  if (token === 'home' && value === 0 && t.s.motion?.op !== 'home') forgetHomed(t);
   if (token !== 'hom' || typeof value !== 'object' || value === null) return;
   const hom = value as Readonly<Record<string, unknown>>;
   const now = t.s.notices.homedAxes ?? [];
@@ -59,8 +60,41 @@ export function noteHomingRead(t: NoticeTx, token: string, status: number, value
   if (kept.length !== now.length) t.set({ notices: { ...t.s.notices, homedAxes: kept } });
 }
 
-/** True when `axis` was homed by a cycle this connection saw, the board still reports `home` 1 and that axis homed, and nothing since says otherwise. */
+/** True when `axis` was homed by a cycle this connection saw, the board still reports that axis homed, and nothing since says otherwise. */
 export function axisHomedHere(s: SessionState, axis: string): boolean {
   const a = axis.toLowerCase() as JogAxis;
-  return s.live.home === 1 && (s.notices.homedAxes ?? []).includes(a) && homReads(s)[a] === 1 && !s.overlays.includes('UNKNOWN');
+  return hasEvidence(s, a) && !s.overlays.includes('UNKNOWN');
+}
+
+const axes = ['x', 'y', 'z', 'a'] as const;
+
+function axisMode(s: SessionState, a: JogAxis): unknown {
+  const group = s.values[a];
+  const single = s.values[a + 'am'];
+  if (single && (!group || single.at >= group.at)) return single.status === 0 ? single.value : undefined;
+  if (group?.status !== 0 || !group.value || typeof group.value !== 'object') return undefined;
+  const fields = group.value as Record<string, unknown>;
+  return fields['am'] ?? fields[a + 'am'];
+}
+
+/** Unread configuration is indeterminate. Disabled axes don't need a switch. */
+export function missingSwitchAxes(s: SessionState): JogAxis[] | null {
+  const missing: JogAxis[] = [];
+  let enabled = false;
+  for (const a of axes) {
+    const mode = axisMode(s, a);
+    if (mode === 0) continue;
+    if (mode !== 1 && mode !== 2 && !(a === 'a' && mode === 3)) return null;
+    enabled = true;
+    if (!hasEvidence(s, a)) missing.push(a);
+  }
+  return enabled ? missing : null;
+}
+
+function hasEvidence(s: SessionState, a: JogAxis): boolean {
+  return s.live.home === 1 && s.notices.homedAxes?.includes(a) === true && homReads(s)[a] === 1;
+}
+
+export function allSwitchHomed(s: SessionState): boolean {
+  return missingSwitchAxes(s)?.length === 0;
 }

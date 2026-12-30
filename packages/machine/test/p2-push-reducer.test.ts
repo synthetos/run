@@ -449,7 +449,7 @@ it('preserves the outstanding stat poll across a second EN homing error and requ
   expect(req(d, { intent: 'setMachinePosition', axes: ['y'] }).allowed).toBe(false);
   expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(true);
   d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
-  expect(d.state.base).toBe('IDLE_HOMED');
+  expect(d.state.base).toBe('IDLE_UNHOMED');
   expect(d.state.live.interruptedHome).toBeUndefined();
 });
 
@@ -462,7 +462,7 @@ it.each([0, 1])('requires the interrupted axis in a fresh homing readback (homx 
   d.answer(answers);
   if (d.state.motion) { d.fire('motion'); d.answer(answers); }
   expect(d.state.motion).toBeNull();
-  expect(d.state.base).toBe(x ? 'IDLE_HOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.base).toBe(x ? 'IDLE_UNHOMED' : 'CONNECTED_UNKNOWN');
   expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
 });
 

@@ -161,8 +161,7 @@ describe('T-S62 and the normative rule (SAFETY §4.1)', () => {
     // Amendment 2026-11-02: the ways out of UNKNOWN are home, position-verify and, for a machine without homing
     // switches, set machine position (G28.3); the session's status-report configuration moves nothing.
     expect([...allowedUnder('UNKNOWN')].sort()).toEqual([
-      'clearAlarm',
-      'cloudSync',
+      'clearAlarm', 'cloudSync',
       'configureReports',
       'disconnect',
       'enq',

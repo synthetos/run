@@ -7,7 +7,7 @@ import {
 import { reportedMotion } from '../probeMotion.ts';
 import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
-import { noteHomingRead } from '../homedAxes.ts';
+import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
 import { JV_LINE } from '../reports.ts';
 import {
@@ -116,7 +116,8 @@ export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps
   const { e, r, at, value } = message;
 
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
-  noteHomingRead(t, e.token, r.footer.status, value); // S1
+  noteHomingRead(t, e.token, r.footer.status, value);
+  if (t.s.base === 'IDLE_HOMED' && !allSwitchHomed(t.s)) t.set({ base: 'IDLE_UNHOMED' });
   return;
 }
 

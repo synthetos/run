@@ -275,14 +275,11 @@ function matrixIntentFor(intent: WriteIntent, issuedBy: Intent | undefined): Int
   return ownKind ? intent : issuedBy;
 }
 
-function writeDenial(current: SessionState, emitted: SessionState, release: Release, intent: WriteIntent, matrixIntent: Intent): { kind: 'denied'; reason: string } | undefined {
+function writeDenial(current: SessionState, release: Release, intent: WriteIntent, matrixIntent: Intent): { kind: 'denied'; reason: string } | undefined {
   // Probe Z: after Pause or Stop job, or once its run has ended, no probe line goes out (held back, never a FAULT).
   if (matrixIntent === 'probeZ' && intent === 'motion' && !probeLineAllowed(current)) return { kind: 'denied', reason: 'not written: the probe was stopped or has ended' };
   // H91: after Pause or Stop job, or once the typed move has ended, its line does not go out (held back, never a FAULT).
   if (matrixIntent === 'typedMove' && !typedSendingIn(current)) return { kind: 'denied', reason: 'not written: the typed move was stopped or has ended' };
-  if (matrixIntent === 'clearAlarm' && (current.overlays.includes('UNKNOWN') || emitted.overlays.includes('UNKNOWN')) && !canClearHomeAlarm(current, 'clearing')) {
-    return { kind: 'denied', reason: 'not written: no clearable interrupted Home alarm' };
-  }
   const decision = allowed(matrixSnapshot(current), matrixIntent, release);
   if (!decision.allowed) return { kind: 'denied', reason: `not written: the allow-matrix denies ${matrixIntent} now (${decision.reason})` };
   return undefined;
@@ -318,7 +315,10 @@ export function checkWrite(
 ): { readonly kind: 'denied' | 'refused'; readonly reason: string } | undefined {
   const matrixIntent = matrixIntentFor(intent, issuedBy);
   if (matrixIntent === undefined) return { kind: 'refused', reason: `a ${intent} write names no issuing intent` };
-  const denied = writeDenial(current, emitted, release, intent, matrixIntent);
+  if (matrixIntent === 'clearAlarm' && !clearStillAllowed(current, emitted)) {
+    return { kind: 'denied', reason: 'not written: no clearable interrupted Home alarm' };
+  }
+  const denied = writeDenial(current, release, intent, matrixIntent);
   if (denied !== undefined) return denied;
   const verdict = phase1WriteVerdict(bytes, {
     readable: (token) => readableNow(emitted, token),
@@ -337,4 +337,9 @@ export function checkWrite(
   const own = ownModeLineRefusal(current, matrixIntent, bytes);
   if (own !== undefined) return { kind: 'refused', reason: own };
   return undefined;
+}
+
+function clearStillAllowed(current: SessionState, emitted: SessionState): boolean {
+  if (!current.overlays.includes('UNKNOWN') && !emitted.overlays.includes('UNKNOWN')) return true;
+  return canClearHomeAlarm(current, 'clearing');
 }

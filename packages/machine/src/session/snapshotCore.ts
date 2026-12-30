@@ -1,3 +1,4 @@
+import { missingSwitchAxes } from './homedAxes.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
  * a plain, frozen, structured-clone-safe object derived from the reducer's
@@ -96,6 +97,7 @@ export interface SessionSnapshot {
   readonly identity: Identity | null;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
+  readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
   readonly live: LiveState;
   readonly values: Readonly<Record<string, ReadValue>>;
   readonly fault: FaultInfo | null;
@@ -188,6 +190,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     identity: capIdentity(state.identity),
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
+    missingSwitchAxes: missingSwitchAxes(state),
     live: positionView(state),
     values: state.values,
     fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },

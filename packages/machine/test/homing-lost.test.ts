@@ -7,7 +7,7 @@
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import { describe, expect, it } from 'vitest';
 import type { SessionState } from '../src/index.ts';
-import { axisHomedHere } from '../src/session/homedAxes.ts';
+import { axisHomedHere, missingSwitchAxes } from '../src/session/homedAxes.ts';
 import { EN_APPROVED } from './jobHarness.ts';
 import { Driver, EN_ANSWERS, EN_READY_BANNER } from './sessionDriver.ts';
 
@@ -97,4 +97,32 @@ describe('S1: the homing this connection saw is forgotten when the board may hav
     d.line(num('home', 0));
     expect(homedAxes(d.state)).toEqual([]);
   });
+});
+
+it('drops the homed base immediately on a contrary per-axis read without awaiting another poll', () => {
+  const d = homedHere();
+  expect(d.intent({ intent: 'read', tokens: ['hom'] }).allowed).toBe(true);
+  d.answer({ ...BASE, hom: hom(1, 0, 1) });
+  expect(axisHomedHere(d.state, 'Y')).toBe(false);
+  expect(d.state.base).toBe('IDLE_UNHOMED');
+});
+
+it('a refused single-mode read cannot turn a disabled machine into a homed one', () => {
+  const d = homedHere();
+  expect(d.intent({ intent: 'read', tokens: ['x', 'y', 'z', 'a'] }).allowed).toBe(true);
+  const disabled = (a: string) => JSON.stringify({ r: { [a]: { [a + 'am']: 0 } }, f: [3, 0, 10] });
+  d.answer({ ...BASE, x: disabled('x'), y: disabled('y'), z: disabled('z'), a: disabled('a') });
+  expect(missingSwitchAxes(d.state)).toBeNull();
+  expect(d.intent({ intent: 'read', tokens: ['xam'] }).allowed).toBe(true);
+  d.answer({ ...BASE, xam: '{"r":{},"f":[3,100,10]}' });
+  expect(missingSwitchAxes(d.state)).toBeNull();
+  expect(d.state.base).toBe('IDLE_UNHOMED');
+});
+
+it('a pushed loss of home cannot be reversed by a later positive bit', () => {
+  const d = homedHere();
+  d.line('{"sr":{"home":0}}');
+  d.line('{"sr":{"home":1}}');
+  expect(homedAxes(d.state)).toEqual([]);
+  expect(d.state.base).toBe('IDLE_UNHOMED');
 });

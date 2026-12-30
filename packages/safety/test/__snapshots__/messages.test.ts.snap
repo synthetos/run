@@ -234,13 +234,13 @@ exports[`allow-matrix denials > are pinned for every intent and overlay 1`] = `
   },
   "clearAlarm BOOTLOADER_MODE": {
     "allowed": false,
-    "citation": "SAFETY §3 From ALARM (C13); §4.5b",
+    "citation": "SAFETY §3 From ALARM (C13); §4.1 Anything else row; §4.5b",
     "reason": "There is no alarm to clear.",
     "remedy": "Nothing to do.",
   },
   "clearAlarm NOT_CONNECTED": {
     "allowed": false,
-    "citation": "SAFETY §3 From ALARM (C13); §4.5b",
+    "citation": "SAFETY §3 From ALARM (C13); §4.1 Anything else row; §4.5b",
     "reason": "There is no alarm to clear.",
     "remedy": "Nothing to do.",
   },

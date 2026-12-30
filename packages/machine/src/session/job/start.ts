@@ -1,3 +1,4 @@
+import { allSwitchHomed } from '../homedAxes.ts';
 import {
   type Decision
 } from '@synthetos/safety';
@@ -106,7 +107,7 @@ function startBusy(s: SessionState): boolean {
 
 function confirmStart(s: SessionState, j: JobState, confirm: Extract<SessionIntent, { intent: 'startJob' }>['confirm']): Decision | null {
   if (typeof confirm !== 'object' || confirm === null) return deny('The start needs its confirmations.', 'Go through Check, Set zero and Start.');
-  if (s.live.home !== 1 && confirm.unhomed !== true) return deny('The machine is not homed.', 'Home the machine, or confirm that you have checked it (C36).');
+  if (!allSwitchHomed(s) && confirm.unhomed !== true) return deny('The machine is not homed.', 'Home the machine, or confirm that you have checked it (C36).');
   if (confirm.workZero !== true) return deny("The job's work zero is not confirmed.", 'Check the work zero against your plan (C31).');
   if (j.report?.startsSpindle === true && confirm.spindle !== true) return deny('This job starts the spindle.', 'Confirm the spindle start (C32).');
   const travel = travelStartRefusal(j.report, confirm.travel);

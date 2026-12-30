@@ -149,7 +149,7 @@ describe('T-S103: liveness', () => {
 
 describe('T-S104: homing', () => {
   it('homes the configured axes with one G28.2, confirms the end with polled reads, reads back, and is IDLE_HOMED', async () => {
-    const h = await connected({ eeprom: { ...HOMING_EEPROM } });
+    const h = await connected({ eeprom: { ...HOMING_EEPROM, xam: 1, yam: 1, zam: 1, aam: 0 } });
     await readAxes(h);
     const from = writes(h).length;
     expect(req(h, { intent: 'home', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
@@ -163,6 +163,8 @@ describe('T-S104: homing', () => {
     expect(w.at(-1)).toBe('{"mpo":null}\\n');
     const s = h.session.snapshot;
     expect(s.base).toBe('IDLE_HOMED');
+    expect(s.missingSwitchAxes).toEqual([]);
+    expect(s.notices.position?.by).toBe('homing');
     expect(s.live.home).toBe(1);
     expect(s.motion).toBeNull();
     expect(s.notices.change).toMatchObject({ kind: 'done' });
@@ -225,7 +227,7 @@ describe('T-S104: homing', () => {
 
 describe('T-S105: the ways out of UNKNOWN', () => {
   it('homing clears UNKNOWN when X, Y and Z are all homed', async () => {
-    const h = await connected({ eeprom: { ...HOMING_EEPROM } }, { unknown: true });
+    const h = await connected({ eeprom: { ...HOMING_EEPROM, xam: 1, yam: 1, zam: 1, aam: 0 } }, { unknown: true });
     expect(h.session.snapshot.overlays).toEqual(['UNKNOWN']);
     expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
     // The report configuration moves nothing, so it runs under UNKNOWN too.
@@ -257,7 +259,7 @@ describe('T-S105: the ways out of UNKNOWN', () => {
     expect(w[0]).toBe('G28.3 X0 Y0 Z0\\n');
     expect(w.at(-1)).toBe('{"home":null}\\n');
     expect(h.session.snapshot.overlays).toEqual([]);
-    expect(h.session.snapshot.base).toBe('IDLE_HOMED');
+    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
     expect(h.session.snapshot.live.mpo).toMatchObject({ x: 0, y: 0, z: 0 });
   });
 
