@@ -67,15 +67,18 @@ export class PcRoom {
     this.#check = controller;
     const timeout = setTimeout(() => controller.abort(), 5000);
     let allowed: boolean | undefined;
+    let enabled = false;
     try {
       const result = await fetch('/api/session', {
         cache:'no-store', mode:'same-origin', redirect:'error', signal: controller.signal,
       });
       if (result.ok) {
-        const { account, unavailable } = await result.json() as {
+        const { account, unavailable, pendantV2 } = await result.json() as {
+          pendantV2?: true;
           account?: { subject:string; canConnect:boolean }; unavailable?: boolean;
         };
         if (!unavailable) allowed = account?.subject === this.#subject && account.canConnect === true;
+        enabled = pendantV2 === true;
       }
     } catch {
       // A transport error does not establish a sign-out. The relay checks every new opening.
@@ -90,6 +93,11 @@ export class PcRoom {
     }
     if (start && allowed === undefined) {
       this.#timer = setTimeout(() => { void this.#current(generation, start); }, 1000);
+      return;
+    }
+    if (start && !enabled) {
+      this.stop();
+      this.#events.ended();
       return;
     }
     this.#timer = setTimeout(() => { void this.#current(generation); },30000);

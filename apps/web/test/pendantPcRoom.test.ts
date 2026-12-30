@@ -25,7 +25,7 @@ function setup() {
   vi.stubGlobal('location', { origin: 'https://run.example' });
   vi.stubGlobal('WebSocket', Socket);
   const events = { notice:vi.fn(), frame:vi.fn(), ended:vi.fn(), signedOut:vi.fn() };
-  const session = vi.fn(async () => Response.json({account:{subject:'a',canConnect:true}}));
+  const session = vi.fn(async () => Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
   vi.stubGlobal('fetch', session);
   return { room:new PcRoom('a',events), events, session };
 }
@@ -81,6 +81,15 @@ it('a busy upgrade takes the next step and spends no client opening',async()=>{
   expect(room.send(new Uint8Array(1))).toBe(true);
   expect(events.ended).not.toHaveBeenCalled();
   room.stop();
+});
+
+it('does not open a socket under a legacy grant',async()=>{
+  const {room,session,events}=setup();
+  session.mockResolvedValue(Response.json({pendant:true,account:{subject:'a',canConnect:true}}));
+  await room.start(hash);
+  expect(Socket.instances).toHaveLength(0);
+  expect(events.signedOut).not.toHaveBeenCalled();
+  expect(events.ended).toHaveBeenCalledOnce();
 });
 
 it('ends the session on account change without redialing',async()=>{

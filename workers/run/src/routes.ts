@@ -131,6 +131,8 @@ async function session(request: Request, env: Env): Promise<Response> {
     account: found === null ? null : { subject: found.subject, display: found.display, canConnect: found.canConnect },
     signIn: auth !== null,
     ...(found?.canConnect && pendantConfig(env, new URL(request.url)) ? { pendant: true } : {}),
+    ...(found?.canConnect && env.RUN_ENV === 'staging' && env.PENDANT === 'v2' && env.PENDANT_ROOMS
+      ? { pendantV2: true } : {}),
   };
   return json(200, body);
 }
