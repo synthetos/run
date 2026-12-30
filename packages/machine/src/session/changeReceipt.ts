@@ -48,8 +48,13 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   // asynchronous load check on the verified values, without any port IO.
   // A tool stop belongs to Resume's own recheck, never to this path.
   const job = t.s.job;
-  if (job && (job.phase === 'ready' || job.phase === 'blocked')) {
-    t.set({ job: { ...job, phase: 'loading', report: null, check: { purpose: 'load', epoch: t.s.epoch, source: job.source } } });
+  if (!job) return true;
+  const { phase } = job;
+  const ended = phase === 'done' || phase === 'stopped' || phase === 'failed';
+  if (phase === 'ready' || phase === 'blocked' || ended) {
+    t.set({ job: { ...job, phase: 'loading', report: null, check: {
+      purpose: 'load', epoch: t.s.epoch, source: job.source, ...(ended ? { previousEnd: phase } : {}),
+    } } });
   }
   return true;
 }

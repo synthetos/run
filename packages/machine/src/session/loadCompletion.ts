@@ -22,7 +22,10 @@ function completeLoad(config: SessionConfig, state: SessionState, event: LoadFin
   else {
     const { plan } = event;
     const { report } = plan;
-    patchJob(t, { ...plan, phase: report.blocked ? 'blocked' : 'ready' });
+    // On re-zero, refresh the next review without rewriting the last run's
+    // line map, stop point or receipt. Start always prepares its own plan.
+    if (event.ticket.previousEnd) patchJob(t, { report, phase: event.ticket.previousEnd });
+    else patchJob(t, { ...plan, phase: report.blocked ? 'blocked' : 'ready' });
     jobEvent(t, event.at, report.blocked ? 'error' : 'info', checkedText(plan, report));
   }
   const result = t.done();

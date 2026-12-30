@@ -166,6 +166,12 @@ describe('the edges of the check', () => {
     expect(h.session.snapshot.job?.message).not.toContain('C40');
     expect(h.session.snapshot.job?.report?.travel?.confirm?.past).toMatchObject({ axis: 'X', reach: 160 });
     expect(h.session.snapshot.job?.message).toContain('X would reach machine 160 mm');
+    const receipt = h.session.snapshot.job?.message;
+    expect(h.session.request({ intent: 'jog', axes: { x: -1 }, distanceMm: 60, feed: 3000 }).allowed).toBe(true);
+    expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.live.xyzAt !== undefined, 20_000)).toBe(true);
+    expect(h.session.request({ intent: 'setWorkZero', axes: ['x'] }).allowed).toBe(true);
+    await h.run(1000);
+    expect(h.session.snapshot.job).toMatchObject({ phase: 'failed', message: receipt, report: { travel: { confirm: null } } });
   });
 });
 
@@ -351,4 +357,29 @@ it('rechecks travel after a verified work zero without reloading the same file',
   expect(h.session.snapshot.notices.change?.kind).toBe('done');
   expect(h.session.snapshot.job?.phase).toBe('ready');
   expect(h.session.snapshot.job?.report?.travel?.confirm).toBeNull();
+});
+
+it.each(['done', 'stopped'] as const)('rechecks a %s file after setting Z20 without losing its receipt or reusing the last travel answer', async ending => {
+  const h = await jobHarness({ rxm: 1 });
+  await load(h, 'G21 G90\nG0 X60 Y40 Z2\nG1 Z-3 F300\nG0 Z5\nM30');
+  const original = confirmFor(h);
+  expect(original.travel).toContain('Z would reach machine -3 mm');
+  expect(h.session.startJob([], original)).toEqual({ allowed: true });
+  if (ending === 'stopped') {
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
+    expect(h.session.stopJob().allowed).toBe(true);
+  }
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === ending, 60000, 100)).toBe(true);
+  await h.run(1000);
+  const { endedAt, stoppedAt, message } = h.session.snapshot.job!;
+  const distanceMm = 20 - h.session.state.live.mpo.z!;
+  expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm, feed: 600 }).allowed).toBe(true);
+  await h.run(4000);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] }).allowed).toBe(true);
+  await h.run(1000);
+  expect(h.session.snapshot.notices.change?.kind).toBe('done');
+  expect(h.session.snapshot.job?.report?.travel?.confirm).toBeNull();
+  expect(h.session.snapshot.job).toMatchObject({ phase: ending, endedAt, stoppedAt, message });
+  expect(h.session.startJob([], CONFIRM)).toEqual({ allowed: true });
+  expect(h.session.state.job?.travelConfirmed).toBeUndefined();
 });
