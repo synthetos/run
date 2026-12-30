@@ -31,7 +31,7 @@ it('withholds the all-clear while Check lists a warning without a blocker', () =
   expect(result.summary.blocked).toBe(false);
   currentFile.value = { name: 'warning.nc', bytes: source, preview: result };
   const html = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
-  expect(html).not.toContain('File checks found nothing to fix.');
+  expect(html).not.toContain('Nothing to fix.');
   expect(html).toContain('1 warning');
   expect(html).toContain('Needed first');
 });
@@ -46,10 +46,10 @@ it('scopes the clear result to file checks and surfaces missing cutting inputs b
   currentFile.value = { name: sample.name, bytes, preview };
   const page = () => renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
   const initial = page();
-  expect(initial).toContain('File checks found nothing to fix.');
+  expect(initial).toContain('Nothing to fix.');
   expect(initial).toContain('Needed first');
   expect(initial).toContain('Which tool is in the spindle?');
-  expect(initial).toContain('The file does not say.');
+  expect(initial).toContain('The file does not name it.');
   setOperationField(advisorRows.value[0]!.operation.id, 'tool', '1');
   expect(page()).not.toContain('Which tool is in the spindle?');
   expect(page()).toContain('Needed first');

@@ -3,6 +3,7 @@ import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorProfiles, advisorRows, machineFields, setMachineFields, setOperationField } from '../src/workspace/advisorState.ts';
+import { viewRequest } from '../src/workspace/boardNavigation.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
 import { jobStep, uiLevel } from '../src/workspace/jobWorkflow.ts';
@@ -10,6 +11,8 @@ import { SAMPLES } from '../src/workspace/samples.ts';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 import { MachineCard } from '../src/workspace/views/analyze/MachineCard.tsx';
 import { OperationCard } from '../src/workspace/views/analyze/OperationCard.tsx';
+import { plainReason, tidyFeed, tidyRpm } from '../src/workspace/views/analyze/format.ts';
+import { OperationDetails } from '../src/workspace/views/analyze/OperationDetails.tsx';
 import { pageOrder, startPage } from '../src/workspace/views/analyze/pages.ts';
 import { operationMark, resultRows, suggestion } from '../src/workspace/views/analyze/results.ts';
 import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
@@ -122,6 +125,64 @@ it('shows results without an ok mark or a suggestion while the data is a placeho
   const low = { ...row, plan: { ...plan, comparison } };
   expect(resultRows(low, 'MDF', []).find(r => r.key === 'chip')).toMatchObject({ mark: 'warn', words: expect.stringMatching(/^Low for MDF: [\d.]+ to [\d.]+$/) as string });
   expect(suggestion(low)).toMatch(/^Try .+ mm\/min at .+ rpm\. Change it in your CAM program and save the file again\.$/);
+});
+
+it('names the dial position’s own speed when the file asks for another', () => {
+  plate();
+  const row = advisorRows.value[1]!;
+  const spindle = (rpm: number) => resultRows({ ...row, operation: { ...row.operation, rpm } }, 'MDF', [{ setting: '1', rpm: 10000 }, { setting: '3', rpm: 18000 }])[1]!;
+  expect(spindle(18000)).toMatchObject({ value: '18\u2009000', unit: 'rpm, dial 3' });
+  expect(spindle(12000)).toMatchObject({ value: '12\u2009000', unit: 'rpm, dial 1 (10\u2009000 rpm)' });
+});
+
+it('rounds speeds one way and shows the advisor’s own words plainly', () => {
+  expect([tidyFeed(2324), tidyFeed(86.4), tidyRpm(15038), tidyRpm(640)]).toEqual(['2\u2009320', '86', '15\u2009000', '640']);
+  expect(plainReason('24500 rpm is above the spindle\'s maximum of 24000 rpm.')).toBe('24\u2009500 rpm is above the spindle\'s maximum of 24\u2009000 rpm.');
+  expect(plainReason('The programmed chipload is 0.041 mm (levels 0.1 to 0.2).')).toBe('The programmed chip load is 0.041 mm (levels 0.1 to 0.2).');
+});
+
+it('shows every reason in Details, with no internal names', () => {
+  plate();
+  setMachineFields(router);
+  const id = advisorRows.value[1]!.operation.id;
+  for (const [key, value] of [['ap', '1'], ['ae', '1.3'], ['coolant', 'air']] as const) setOperationField(id, key, value);
+  const html = renderToString(h(OperationDetails, { row: advisorRows.value[1]! }));
+  expect(html).toContain('chip load');
+  expect(html).toContain('1\u2009500 mm/min');
+  for (const internal of ['chipload', 'Placeholder inputs', 'material.', 'model.']) expect(html).not.toContain(internal);
+});
+
+it('counts the lines that stop the job, not the reasons', () => {
+  open('G21 G90 G17\nG999\nG1 X4 F600\nG998\nM30\n');
+  expect(page()).toContain('2 lines stop the job.');
+  open('G21 G90 G17\nG999\nG1 X4 F600\nM30\n');
+  expect(page()).toContain('1 line stops the job.');
+});
+
+it('says one per tool only when the file names nothing', () => {
+  const note = 'No names in the file, so one per tool.';
+  plate();
+  expect(page()).toContain('Needs answers');
+  expect(page()).not.toContain(note);
+  open('G21 G90 G17\nT1 M6\nS12000 M3\nG1 X4 F600\nT2 M6\nS12000 M3\nG1 X8 F600\nM5\nM30\n');
+  expect(page()).toContain(note);
+});
+
+it('labels the feed limits, and says how to put a dial speed right', () => {
+  setMachineFields({ ...router, dial: router.dial.replace('3=18000', '3=99000') });
+  const card = tree(() => MachineCard({ footer: null }));
+  expect(text(card)).toContain('Fastest feeds');
+  expect(text(one(card, byAttr('data-analyze', 'dial-note')))).toBe('Keep each speed between Lowest and Highest.');
+});
+
+it('goes to Stock when no material is chosen', () => {
+  plate();
+  const card = tree(() => OperationCard({ row: advisorRows.value[0]!, number: 1, material: null, advanced: false, footer: null, onMachine: () => {} }));
+  const button = one(card, byAttr('data-action', 'open-setup'));
+  expect(text(button)).toBe('Go to Stock');
+  (button.props['onClick'] as () => void)();
+  expect(viewRequest.value).toBe('setup');
+  viewRequest.value = null;
 });
 
 it('leaves an empty answer to its own field, and never asks a drill for a stepover', () => {

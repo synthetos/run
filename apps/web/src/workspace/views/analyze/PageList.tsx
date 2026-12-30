@@ -46,11 +46,11 @@ function Item({ badge, colour, title, text, mark, current, onPick }: ItemProps) 
   return <li>{onPick ? <button type="button" aria-current={current ? 'true' : undefined} onClick={onPick}>{content}</button> : <div>{content}</div>}</li>;
 }
 
-function fileState(blocks: number, fixes: number, summary: PreviewSummary | undefined): { readonly text: string; readonly mark: MarkKind | null } {
-  if (blocks > 0) return { text: `${blocks} ${blocks === 1 ? 'blocks' : 'block'} the job.`, mark: 'stop' };
+function fileState(blocked: number, fixes: number, summary: PreviewSummary | undefined): { readonly text: string; readonly mark: MarkKind | null } {
+  if (blocked > 0) return { text: `${blocked} ${blocked === 1 ? 'line stops' : 'lines stop'} the job.`, mark: 'stop' };
   if (fixes > 0) return { text: `${fixes} to look at.`, mark: 'info' };
   if (summary === undefined || summary.blocked || summary.counts.block > 0) return { text: '', mark: null };
-  return summary.counts.warn > 0 ? { text: plural(summary.counts.warn, 'warning', 'warnings'), mark: 'info' } : { text: 'File checks found nothing to fix.', mark: 'ok' };
+  return summary.counts.warn > 0 ? { text: plural(summary.counts.warn, 'warning', 'warnings'), mark: 'info' } : { text: 'Nothing to fix.', mark: 'ok' };
 }
 
 function Operations({ rows, page, onPage }: Pick<PageListProps, 'rows' | 'page' | 'onPage'>) {
@@ -68,23 +68,27 @@ function Operations({ rows, page, onPage }: Pick<PageListProps, 'rows' | 'page' 
   return <ul class="analyze-list">{rows.map((row, i) => {
     const title = operationTitle(row, tools), mark = operationMark(row), tool = toolLabel(row.operation.tool, tools);
     return <Item key={i} badge={String(i + 1)} colour={i + 1} title={title} mark={mark} current={page === `op-${i}`}
-      text={[tool === title ? null : tool, mark === null ? 'Waiting' : null].filter(Boolean).join(' · ')} onPick={() => onPage(`op-${i}`)} />;
+      text={[tool === title ? null : tool, mark === null ? 'Needs answers' : null].filter(Boolean).join(' · ')} onPick={() => onPage(`op-${i}`)} />;
   })}</ul>;
 }
 
-function Foot({ blocks, problem }: Pick<PageListProps, 'blocks' | 'problem'>) {
+/** What the report calls an operation the file does not name (packages/advisor analysis/operations.ts). */
+const UNNAMED = /^(Tool \d+|After the tool change|Whole file)$/;
+
+function Foot({ rows, blocks, problem }: Pick<PageListProps, 'rows' | 'blocks' | 'problem'>) {
   const first = blocks[0];
   if (first !== undefined) {
     return <p class="warn-text">Fix the blocked lines first ({blockedLines(blocks).length}). <button type="button" class="link" onClick={() => goToSourceLine(first.line)}>Show</button></p>;
   }
   if (problem !== null) return <p class="warn-text">{problem}</p>;
-  return <p class="analyze-names">Names come from the file’s comments. Without them, one per tool.</p>;
+  if (rows.length === 0 || !rows.every(({ operation }) => UNNAMED.test(operation.name))) return null;
+  return <p class="analyze-names">No names in the file, so one per tool.</p>;
 }
 
 export function PageList({ page, pages, rows, blocks, fixes, summary, problem, onPage }: PageListProps) {
   const machine = selectedMachine.value;
   const ready = machineInput.value.machine !== null;
-  const file = fileState(blocks.length, fixes, summary);
+  const file = fileState(blockedLines(blocks).length, fixes, summary);
   return <section class="analyze-card analyze-index" data-analyze="list" aria-labelledby="analyze-list-title">
     <header class="analyze-card-head">
       <div>
@@ -102,7 +106,7 @@ export function PageList({ page, pages, rows, blocks, fixes, summary, problem, o
       </ul>
       <h3>Operations, in cutting order</h3>
       <Operations rows={rows} page={page} onPage={onPage} />
-      <Foot blocks={blocks} problem={problem} />
+      <Foot rows={rows} blocks={blocks} problem={problem} />
       {pages.includes('details') ? <ul class="analyze-list"><Item title="Details" mark={null} current={page === 'details'} onPick={() => onPage('details')} /></ul> : null}
     </div>
   </section>;

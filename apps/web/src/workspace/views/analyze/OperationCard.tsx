@@ -29,13 +29,13 @@ function ToolQuestion({ id, chosen }: { readonly id: string; readonly chosen: st
   const known = options.some(([v]) => v === chosen);
   const field = `advisor-operation-tool-${id}`;
   return <div class="analyze-row">
-    <label class="analyze-row-label" for={field}>{known ? 'Selected tool' : 'Which tool is in the spindle?'}</label>
+    <label class="analyze-row-label" for={field}>{known ? 'Tool' : 'Which tool is in the spindle?'}</label>
     <div class="analyze-row-answers">
       <select id={field} data-advisor-field="tool" value={known ? chosen : ''} onChange={e => setOperationField(id, 'tool', e.currentTarget.value)}>
         <option value="">Choose…</option>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select>
-      <small>The file does not say. The preview carves with it too.</small>
+      <small>The file does not name it.</small>
     </div>
   </div>;
 }
@@ -73,7 +73,7 @@ function CutAnswers({ id, fields, flutes }: { readonly id: string; readonly fiel
 
 /** What the check still needs from somewhere else, with the way there. */
 function Missing({ row, material, quiet, onMachine }: { readonly row: AdvisorRow; readonly material: string | null; readonly quiet: boolean; readonly onMachine: () => void }) {
-  if (material === null) return <p data-advisor="needs-input">Choose a material to check cutting conditions. <button type="button" class="small" data-action="open-setup" onClick={() => { viewRequest.value = 'setup'; }}>Stock settings</button></p>;
+  if (material === null) return <p data-advisor="needs-input">Choose a material to check cutting conditions. <button type="button" class="small" data-action="open-setup" onClick={() => { viewRequest.value = 'setup'; }}>Go to Stock</button></p>;
   if (machineInput.value.machine === null) return <p data-advisor="needs-input">Needed first: <button type="button" class="small" data-action="analyze-machine" onClick={onMachine}>Spindle and frame</button></p>;
   if (goodPlan(row)?.provenance.placeholder) return <p data-advisor="placeholder">From placeholder data. Not advice yet.</p>;
   return row.problem === null || quiet ? null : <p data-advisor="needs-input">{row.problem}</p>;

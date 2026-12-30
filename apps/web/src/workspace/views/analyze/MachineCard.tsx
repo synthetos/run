@@ -42,7 +42,7 @@ function Feeds({ machine }: { readonly machine: MachineProfile }) {
   const { xy, z } = feedsNeeded(machine);
   if (!xy && !z) return null;
   const feed = (key: string, label: string) => <AnswerField name={key} label={label} unit="mm/min" width={150} value={saved(key)} positive error="Above 0." save={v => answer(key, String(v))} />;
-  return <Row label="">{xy ? feed('xy', 'Fastest XY feed') : null}{z ? feed('z', 'Fastest Z feed') : null}</Row>;
+  return <Row label="Fastest feeds">{xy ? feed('xy', 'Fastest XY feed') : null}{z ? feed('z', 'Fastest Z feed') : null}</Row>;
 }
 
 function NoMachine({ footer }: { readonly footer: ComponentChild }) {

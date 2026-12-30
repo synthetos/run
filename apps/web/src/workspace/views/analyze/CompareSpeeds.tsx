@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { GuardedEngine, LEVELS, RulesEngine, type GuardedPlan } from '@synthetos/advisor';
 import type { AdvisorRow } from '../../advisorModel.ts';
-import { whole } from './format.ts';
+import { tidyFeed, tidyRpm } from './format.ts';
+import { goodPlan } from './results.ts';
+
+const LEVEL_TEXT: Readonly<Record<(typeof LEVELS)[number], string>> = { conservative: 'Conservative', balanced: 'Balanced', aggressive: 'Aggressive' };
 
 export function CompareSpeeds({ row }: { readonly row: AdvisorRow }) {
   const [output, setOutput] = useState<{ row: AdvisorRow; value: GuardedPlan } | null>(null);
@@ -15,11 +18,11 @@ export function CompareSpeeds({ row }: { readonly row: AdvisorRow }) {
   const plan = output?.row === row ? output.value : null;
   if (plan === null || plan.recommendations.length === 0) return null;
   return <table class="advisor-table analyze-table" data-advisor="table">
-    <caption class="fine">From the built-in rules. Check them against your tool maker’s data.</caption>
+    {goodPlan(row)?.provenance.placeholder === false ? <caption class="fine">From the built-in rules. Check them against your tool maker’s data.</caption> : null}
     <thead><tr>{['Level', 'Feed (mm/min)', 'Spindle (rpm)', 'Dial'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
     <tbody>{LEVELS.map((level) => {
       const value = plan.recommendations.find((r) => r.level === level);
-      return value === undefined ? null : <tr key={level}><th scope="row">{level}</th><td>{whole(value.feed)}</td><td>{whole(value.rpm)}</td><td>{value.dialSetting ?? '—'}</td></tr>;
+      return value === undefined ? null : <tr key={level}><th scope="row">{LEVEL_TEXT[level]}</th><td>{tidyFeed(value.feed)}</td><td>{tidyRpm(value.rpm)}</td><td>{value.dialSetting ?? '—'}</td></tr>;
     })}</tbody>
   </table>;
 }

@@ -17,8 +17,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(picker).toHaveValue('1');
     await picker.selectOption('2');
     await expect(picker).toHaveValue('2');
-    await expect(picker).toHaveAccessibleName('Selected tool');
-    await expect(page.locator('[data-advisor-operation]')).toContainText('The file does not say.');
+    await expect(picker).toHaveAccessibleName('Tool');
+    await expect(page.locator('[data-advisor-operation]')).toContainText('The file does not name it.');
     const dir = process.env['RUN_VIEW_SHOTS'];
     if (dir) await page.screenshot({ path: dir + '/implicit-' + theme + '.png', animations: 'disabled' });
   });

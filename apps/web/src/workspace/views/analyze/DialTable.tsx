@@ -27,7 +27,7 @@ export function DialTable({ fields, onSave }: { readonly fields: AdvisorFields; 
       </li>)}
     </ol>
     <div class="dial-foot">
-      <p data-analyze="dial-note" class={outside ? 'field-error' : undefined}>{outside ? 'Keep each dial speed within the spindle speed range.'
+      <p data-analyze="dial-note" class={outside ? 'field-error' : undefined}>{outside ? 'Keep each speed between Lowest and Highest.'
         : names.length === 0 ? 'Spread evenly from lowest to highest. Change any value to match your router.'
         : `Position ${names.join(', ')} set by you.`}</p>
       {names.length > 0 ? <button type="button" class="small" data-action="dial-reset" onClick={reset}>Reset to even spread</button> : null}

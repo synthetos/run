@@ -10,6 +10,18 @@ export function grouped(text: string): string {
   return fraction === undefined ? thousands : `${thousands}.${fraction}`;
 }
 
+/** A whole number with thin spaces, exactly as the file states it. */
+export const spaced = (v: number): string => grouped(String(Math.round(v)));
+
+const near = (v: number, step: number): string => spaced(v >= step * 10 ? Math.round(v / step) * step : v);
+/** Worked-out speeds, in every place that shows one: a feed to the nearest 10 mm/min, a spindle to the nearest 100 rpm. */
+export const tidyFeed = (v: number): string => near(v, 10);
+export const tidyRpm = (v: number): string => near(v, 100);
+
+/** The advisor's reason with the page's own spelling and thousands. */
+export const plainReason = (message: string): string =>
+  message.replace(/chipload/g, 'chip load').replace(/\b\d{4,}(?=(\.\d+)? (mm\/min|rpm))/g, (digits) => grouped(digits));
+
 export function mm(v: number): string {
   if (v > 0 && v < 1) return v < 0.001 ? String(Number(v.toPrecision(3))) + ' mm' : shortMm(v);
   return v >= 10_000 ? `${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} m` : `${whole(v)} mm`;

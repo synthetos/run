@@ -152,7 +152,7 @@ describe('machine limits and optional advice inputs', () => {
 
   it.each(['', '=7000', 'a', 'a=Infinity', 'a=5999', 'a=6000, a =8000'])('rejects dial "%s"', (dial) => {
     expect(advisorMachine(profile, { ...inputs, spindle: 'dial-router', dial }).problem)
-      .toBe('Keep each dial speed within the spindle speed range.');
+      .toBe('Keep each speed between Lowest and Highest.');
   });
 
   it('accepts inclusive endpoints and ignores empty dial entries', () => {
