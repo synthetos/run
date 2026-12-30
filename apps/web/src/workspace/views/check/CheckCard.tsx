@@ -21,10 +21,10 @@ const mm = (n: number) => Number(n.toFixed(2));
 function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) {
   const job = activeJob.value;
   if (!job) return null;
-  const { cut, margins, zero, preview } = placementCut(job);
+  const { cut, margins, pathZero, preview } = placementCut(job);
   if (!cut || !margins || preview !== result) return null;
   return <>
-    <SideView color={color} job={job} cuts={result.facts.depths ?? []} zeroZ={zero.z}/>
+    <SideView color={color} job={job} cuts={result.facts.depths ?? []} zeroZ={pathZero.z}/>
     <div class="check-stat">Cut area <strong>{mm(cut.maxX-cut.minX)} × {mm(cut.maxY-cut.minY)} mm</strong></div>
     {!stockWarning(job) && !result.summary.blocked && result.summary.counts.warn === 0 &&
       <div class="check-stat">To spare <strong>{margins.radius === null ? "to the tool’s centre" : spare(margins)}</strong></div>}

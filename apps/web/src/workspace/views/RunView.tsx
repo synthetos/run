@@ -125,11 +125,12 @@ function usePreviewScene(live: import('../model.ts').LiveView | null, ui: JobUi)
   const snap = live !== null && connected(live) ? (live.message?.snapshot ?? null) : null;
   // The board's work zero while the position is established (OD-28): a job that uses it is planned there.
   const liveReport = snap === null ? null : { ...snap.live, overlays: snap.overlays, home: placementHome(snap) };
-  const liveZero = useLiveWorkZero(liveReport);
+  const path = useLivePathFrame(currentFile.value?.preview ?? null, ui.job);
+  const liveZero = useLiveWorkZero(liveReport, path);
   const zeroAt = active === null ? null : effectiveZero(active, active.placement.plannedZero ? liveZero : null);
   const planned = useMemo(() => (active === null || zeroAt === null ? null : jobScene(active, sceneColors(tokenReader()), materialColor(active.setup.stock.materialRef.id), zeroAt)), [active, zeroAt?.x, zeroAt?.y, zeroAt?.z]);
   useAutoZero(active);
-  const { scene, tool } = useLivePlacement(planned, liveReport, useLivePathFrame(currentFile.value?.preview ?? null, ui.job));
+  const { scene, tool } = useLivePlacement(planned, liveReport, path);
   return { scene, tool, snap };
 }
 
