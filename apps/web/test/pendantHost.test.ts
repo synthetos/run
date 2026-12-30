@@ -36,7 +36,7 @@ it('holds the account lock until LIVE loss, then retires every dialer',async()=>
   expect(request).toHaveBeenCalledWith('synthetos-pendant:a',
     {mode:'exclusive',signal:live.signal},expect.any(Function));
   const host = ready.mock.calls[0]![0];
-  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn()};
+  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn(),disarm:vi.fn(),grants:vi.fn()};
   const rooms = [1,2,3,4].map(i=>host.add(String(i),events));
   expect(host.add('5',events)).toBeUndefined();
   const stopped = vi.spyOn(PcRoom.prototype,'stop');
@@ -55,7 +55,7 @@ it('releases the lock and informs all peers on an account change',async()=>{
   const {live,locks,ready} = setup();
   const held = hostRooms(enabled,live.signal,locks,ready);
   const host = ready.mock.calls[0]![0];
-  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn()};
+  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn(),disarm:vi.fn(),grants:vi.fn()};
   const room = host.add('1',events);
   host.add('2',events);
   vi.stubGlobal('location',{origin:'https://run.example'});

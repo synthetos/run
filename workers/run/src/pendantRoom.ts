@@ -42,7 +42,6 @@ import { JOIN_WINDOW_MS, MAX_PHONE_JOINS, PAIRED_LIFETIME_MS } from './pendantLi
 import { FrameBudget } from './pendantBudget.ts';
 import { V2Room } from './pendantV2Room.ts';
 import type { AuthEnv } from './authConfig.ts';
-import { SIGNED_OUT } from './pendantRevocation.ts';
 import { expireLedger, updateLedger } from './pendantLedger.ts';
 import type { PendantNamespace } from './pendantRoute.ts';
 import { type Pc, type PcAttachment, RoomSockets, type RoomSocket, type RoomState, tryClose, trySend } from './pendantSockets.ts';
@@ -135,15 +134,15 @@ export class PendantRoom {
     // Only a live socket's close ends the room (first, while the runtime still lists it). A late close for a socket
     // the room already ended does nothing to the room. Either way the client's close is answered.
     const signedOut = this.#sockets.isLive(ws) && this.#v2?.signedOut();
-    const ended = this.#sockets.isLive(ws) && this.#sockets.closeAll(signedOut ? SIGNED_OUT : CLOSE.peerLeft, 'peer left', ws);
-    if (signedOut) tryClose(ws,SIGNED_OUT,'signed out');
+    const ended = this.#sockets.isLive(ws) && this.#sockets.closeAll(signedOut ? CLOSE.signedOut : CLOSE.peerLeft, 'peer left', ws);
+    if (signedOut) tryClose(ws,CLOSE.signedOut,'signed out');
     else if (sendable(code)) tryClose(ws, code, reason);
     else tryClose(ws);
     if (ended) await this.#cleanup();
   }
 
   async webSocketError(ws: RoomSocket, _error: unknown): Promise<void> {
-    if (this.#sockets.isLive(ws)) await this.#end(this.#v2?.signedOut() ? SIGNED_OUT : CLOSE.peerLeft, 'peer left', ws);
+    if (this.#sockets.isLive(ws)) await this.#end(this.#v2?.signedOut() ? CLOSE.signedOut : CLOSE.peerLeft, 'peer left', ws);
   }
 
   /** The deadlines: an unjoined room ends; a paired room ends at the end of its lifetime (an early alarm re-arms). */

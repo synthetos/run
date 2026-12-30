@@ -30,6 +30,8 @@ export async function localRelay(hash:Bytes) {
     await new Promise<void>((resolve,reject)=>{
       void hostRooms(grant,live.signal,locks,host=>{
         const room = host.add('test',{
+          // The local board fixture has no armed state, only Watch, Pause and StopJob.
+          disarm:vi.fn(), grants:vi.fn(),
           notice(value) { if (value !== 'peer-joined') close(); },
           frame(data) {
             if (queue.length >= 16) return close();

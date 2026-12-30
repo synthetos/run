@@ -7,7 +7,6 @@ const RECORD='v2-sign-out';
 type Refusals={repeat:boolean; entries:{sid:string;at:number}[]};
 type Phone={sid:string;next:number;signedOut?:boolean};
 type Context={state:RoomState;sockets:RoomSockets;accounts:AccountsBinding|undefined};
-export const SIGNED_OUT=4011;
 
 export class Revocation {
   readonly #r:Context;

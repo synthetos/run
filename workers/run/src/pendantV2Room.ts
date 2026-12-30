@@ -1,5 +1,5 @@
 import type { AuthEnv } from './authConfig.ts';
-import { Revocation, SIGNED_OUT } from './pendantRevocation.ts';
+import { Revocation } from './pendantRevocation.ts';
 import { accountCall } from './pendantLedger.ts';
 import { JOIN_WINDOW_MS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
 import { CLOSE, sameHash } from './pendantProtocol.ts';
@@ -87,7 +87,7 @@ export class V2Room {
     const expiresAt = openedAt + (owner.pair ? JOIN_WINDOW_MS : PAIRED_LIFETIME_MS);
     const status = await this.#charge(owner, 'pc');
     if (status !== 204) return refuse(status);
-    sockets.closeAll(this.signedOut() ? SIGNED_OUT : CLOSE.peerLeft, 'replaced');
+    sockets.closeAll(this.signedOut() ? CLOSE.signedOut : CLOSE.peerLeft, 'replaced');
     try {
       await state.storage.put(OWNER, owner);
       await state.storage.setAlarm(expiresAt);
@@ -162,7 +162,7 @@ export class V2Room {
       if (deps.now() < end) await this.#checks.schedule(end,deps.now(),async()=> (await this.#owner())?.lease===owner.lease);
       else {
         const code=pc.attachment.joins ? CLOSE.lifetime : CLOSE.expired;
-        sockets.closeAll(this.signedOut() ? SIGNED_OUT : code, 'expired');
+        sockets.closeAll(this.signedOut() ? CLOSE.signedOut : code, 'expired');
         await this.ended();
       }
     } else {

@@ -10,6 +10,7 @@ class Socket {
   static refuse = false;
   protocol = Socket.refuse ? '' : 'run-pendant.v2';
   onopen?:()=>void;
+  onmessage?:(event:{data:string})=>void;
   constructor() {
     Socket.count++;
     Socket.live.add(this);
@@ -48,10 +49,27 @@ async function start() {
     return Promise.race([run(),loss]);
   }} as unknown as LockManager;
   const held = hostRooms({subject:'a',pendantV2:true},controller.signal,locks,value=>{host=value;});
-  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn()};
-  await Promise.all([1,2,3,4].map(i=>host.add(String(i),events)!.start(new Uint8Array(32).fill(i))));
-  return {controller,held,locks,host,events};
+  const events = {frame:vi.fn(),notice:vi.fn(),ended:vi.fn(),signedOut:vi.fn(),disarm:vi.fn(),grants:vi.fn()};
+  const rooms=[1,2,3,4].map(i=>host.add(String(i),events)!);
+  await Promise.all(rooms.map((room,i)=>room.start(new Uint8Array(32).fill(i+1))));
+  return {controller,held,locks,host,events,rooms};
 }
+
+it('a notice before the first grant restricts that phone alone, even on a fresh socket',async()=>{
+  const {rooms,controller,held,events}=await start();
+  try {
+    for (const ws of Socket.live) ws.onopen!();
+    await rooms[0]!.start(new Uint8Array(32).fill(1));
+    const replacement=[...Socket.live].at(-1)!;
+    replacement.onopen!();
+    replacement.onmessage!({data:'peer-signed-out'});
+    for (const room of rooms) room.setGrants({caps:1015,capX:1,capY:1,capZ:1,stepMax:1,wheelSteps:1,holdMs:1,maxHold:1,armIdle:1});
+    expect(rooms.map(room=>room.caps)).toEqual([7,1015,1015,1015]);
+    expect(events.disarm).toHaveBeenCalledOnce();
+    expect(events.signedOut).not.toHaveBeenCalled();
+    expect(Socket.live.size).toBe(4);
+  } finally {controller.abort();await held;}
+});
 
 it('retires all four dialers when another holder steals the lock',async()=>{
   const {locks,held,host,events,controller}=await start();
