@@ -26,6 +26,7 @@
  */
 import '../marker.ts';
 import type { DeviceIo, SimDevice } from '../device.ts';
+import { TinyG440Model } from './tg440.ts';
 import { TinyGEdgeNextModel } from './edgeNext.ts';
 import type { TinyGModelOptions } from './common.ts';
 import { syncEepromBytes, loadEepromBytes } from './boardEeprom.ts';
@@ -86,7 +87,7 @@ export class FlashableBoard implements SimDevice {
   #options: FlashableBoardOptions;
   #io: DeviceIo | null = null;
   #state: BoardState = 'dead';
-  #app: TinyGEdgeNextModel | null = null;
+  #app: TinyGEdgeNextModel | TinyG440Model | null = null;
   #bannerDelay = 0;
   /**
    * Test control: set true, the running application stops reading the host (a hung firmware). It answers nothing, not
@@ -112,7 +113,7 @@ export class FlashableBoard implements SimDevice {
 
   /** The running edge-next model, while the firmware runs. */
   get app(): TinyGEdgeNextModel | null {
-    return this.#app;
+    return this.#app instanceof TinyGEdgeNextModel ? this.#app : null;
   }
 
   /** The build the application section holds, or null when it is not a complete image. */
@@ -217,10 +218,12 @@ export class FlashableBoard implements SimDevice {
       return;
     }
     this.#state = 'app';
-    const model = new TinyGEdgeNextModel({
+    const Application = build.fb === 440.20 ? TinyG440Model : TinyGEdgeNextModel;
+    const model = new Application({
       ...this.#options.model,
       ...(this.#options.id === undefined ? {} : { id: this.#options.id }),
       eeprom: this.eeprom,
+      ...(build.fb === 440.20 ? { stockBuild: build.fb } as const : {}),
       build,
       start: printBanners ? 'boot' : 'ready',
       onBootRequest: () => {

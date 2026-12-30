@@ -8,7 +8,7 @@ import { groupMembers, token, type TokenInfo } from './table.ts';
 import { clear } from './tgMachine.ts';
 import { gcodeParser } from './tgGcode.ts';
 import { readValue, srValues } from './tgReports.ts';
-import { respond, exception, sideEffect } from './tgOutput.ts';
+import { boardClock, respond, exception, sideEffect } from './tgOutput.ts';
 import { T, ST } from './tgDefinitions.ts';
 import type { TgState } from './tgState.ts';
 
@@ -110,6 +110,11 @@ function setToken(board: TgState, key: string, value: HostValue, body: Record<st
   if (info.set === 'st_set_md' || info.set === 'st_set_me' || info.set === 'cm_clear') {
     if (info.set === 'cm_clear') clear(board);
     else board.motorsEnergized = info.set === 'st_set_me';
+    return 0;
+  }
+  if (info.set === 'hw_run_boot' && board.options.onBootRequest) {
+    // Stock 440.20 config_app.c:201, hardware.c:182-221. The delay is simulated.
+    boardClock(board).setTimeout(board.options.onBootRequest, 5);
     return 0;
   }
   if (['set_baud', 'hw_run_boot', 'set_defaults', 'run_test', 'cm_run_qf', 'cm_run_home', 'sr_set'].includes(info.set)) {
