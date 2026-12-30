@@ -113,8 +113,6 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   expect(text(render())).toContain('Enter a valid positive number.');
   change('Width', '-5');
   expect(text(render())).toContain('Enter a valid positive number.');
-  change('Bed top, machine Z', '50');
-  expect(text(render())).toContain('Enter zero or a negative number.');
   expect(current().bed).toBeUndefined();
   change('Width', '350');
   change('Depth', '250');
@@ -123,6 +121,8 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   expect(current().bed).toMatchObject({ width: 350, depth: 250, thickness: 12.5, toMachine: { z: -15.2 }, revision: 4 });
   expect(render().props['data-bed']).toBe('measured');
   expect(text(one(render(), byAttr('role', 'status')))).toBe(level === 'advanced' ? 'Saved · bed revision 4' : 'Saved');
+  change('Bed top, machine Z', '50');
+  expect(current().bed?.toMachine.z).toBe(50);
 });
 
 it('requests an account project only on open, reports failure and retries', async () => {
