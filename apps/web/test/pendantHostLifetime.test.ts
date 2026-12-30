@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { hostRooms } from '../src/cloud/pendantV2/host.ts';
+import { InvalidOffer } from '../src/cloud/pendantV2/watchSession.ts';
 import { aes } from '../src/cloud/pendantV2/crypto.ts';
 import { Sender } from '../../../packages/pendant-wire/src/frames.ts';
 import { Receiver } from '../../../packages/pendant-wire/src/receiver.ts';
@@ -58,6 +59,87 @@ async function start() {
   await Promise.all(rooms.map((room,i)=>room.start(new Uint8Array(32).fill(i+1))));
   return {controller,held,locks,host,events,rooms};
 }
+
+it('routes session records independently of control grants',async()=>{
+  const {rooms,controller,held}=await start();
+  try {
+    const session=vi.fn(),control=vi.fn();
+    for(const id of [35,37,36,4,18]) rooms[0]!.dispatchRelay({id},session,control);
+    expect(session.mock.calls.map(([r])=>r.id)).toEqual([35,37,36]);
+    expect(control.mock.calls.map(([r])=>r.id)).toEqual([4]);
+  }finally{controller.abort();await held;}
+});
+
+it('spaces five starts per rolling minute per pendant across replacements',async()=>{
+  const {rooms,host,events,controller,held}=await start();
+  try{
+    const accept=vi.fn(async()=>1);
+    const one=rooms[0]!;
+    await one.handshake(accept);
+    await vi.advanceTimersByTimeAsync(999);
+    await expect(one.handshake(accept)).rejects.toThrow();
+    await rooms[1]!.handshake(accept);
+    await vi.advanceTimersByTimeAsync(1);
+    for(let i=0;i<4;i++){
+      await one.handshake(accept);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    host.remove('1');
+    const next=host.add('1',events)!;
+    await next.start(new Uint8Array(32).fill(5));
+    await expect(next.handshake(accept)).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(55000);
+    await next.handshake(accept);
+    expect(accept).toHaveBeenCalledTimes(7);
+  }finally{controller.abort();await held;}
+});
+
+it('retires pending handshakes when the host replaces the room',async()=>{
+  const {rooms,controller,held}=await start();
+  try{
+    const one=rooms[0]!;
+    let complete!:()=>void;
+    const pending=one.handshake(()=>new Promise<void>(resolve=>{complete=resolve;}));
+    const failed=expect(pending).rejects.toThrow('Room ended');
+    await one.start(new Uint8Array(32).fill(8));
+    complete();
+    await failed;
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(one.handshake(async()=>1)).resolves.toBe(1);
+  }finally{controller.abort();await held;}
+});
+
+it('times out at ten seconds without counting silence as a bad offer',async()=>{
+  const {rooms,controller,held}=await start();
+  try{
+    const one=rooms[0]!;
+    for(let i=0;i<3;i++){
+      const pending=one.handshake(()=>new Promise<number>(()=>{}));
+      const failed=expect(pending).rejects.toThrow('timeout');
+      await vi.advanceTimersByTimeAsync(9999);
+      await expect(one.handshake(async()=>1)).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(1);
+      await failed;
+    }
+    await expect(one.handshake(async()=>1)).resolves.toBe(1);
+  }finally{controller.abort();await held;}
+});
+
+it('pauses the same room for five minutes only after three invalid offers',async()=>{
+  const {rooms,controller,held}=await start();
+  try{
+    const one=rooms[0]!;
+    for(let i=0;i<3;i++){
+      await expect(one.handshake(async()=>{throw new InvalidOffer();})).rejects.toBeInstanceOf(InvalidOffer);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    await one.start(new Uint8Array(32).fill(1));
+    await vi.advanceTimersByTimeAsync(298999);
+    await expect(one.handshake(async()=>1)).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(one.handshake(async()=>1)).resolves.toBe(1);
+  }finally{controller.abort();await held;}
+});
 
 it('a notice before the first grant restricts that phone alone, even on a fresh socket',async()=>{
   const {rooms,controller,held,events}=await start();

@@ -1,6 +1,6 @@
 import { expect,it } from 'vitest';
 import { generate, agree, digest, hkdf } from '../src/cloud/pendantV2/crypto.ts';
-import { watchRoom, confirmWatch } from '../src/cloud/pendantV2/watchSession.ts';
+import { watchRoom, confirmWatch, InvalidOffer } from '../src/cloud/pendantV2/watchSession.ts';
 import { hmac } from './loopback/primitives.ts';
 
 it('uses the entire big-endian session counter and only confirmed peers',async()=>{
@@ -11,6 +11,7 @@ it('uses the entire big-endian session counter and only confirmed peers',async()
   const rk=await hkdf(await agree(local.key,peer.pub),peer.h,text('rendezvous'),32);
   const hash=await digest(await hmac(rk,new Uint8Array([...text('join'),1,2,3,4])));
   expect((await watchRoom(local,peer)).hash).toEqual(hash);
+  await expect((await watchRoom(local,peer)).accept(new Uint8Array())).rejects.toBeInstanceOf(InvalidOffer);
   await expect(watchRoom(local,{...peer,state:'pending'})).rejects.toThrow();
   await expect(watchRoom(local,{...peer,n:0xffffffff})).rejects.toThrow();
 });

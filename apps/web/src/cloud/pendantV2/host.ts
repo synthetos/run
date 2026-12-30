@@ -1,4 +1,5 @@
 import { PcRoom } from './pcRoom.ts';
+import { Handshakes } from './handshakes.ts';
 import type { Bytes } from './crypto.ts';
 import { accepts, type Limits } from './peerGrants.ts';
 
@@ -8,6 +9,7 @@ type Events = ConstructorParameters<typeof PcRoom>[1];
 // All handles and peer identifiers stay in the worker. The LIVE owner aborts
 // the signal on loss of the machine lock, account change or shutdown.
 class Host {
+  readonly #limits=new Map<string,Handshakes>();
   readonly #rooms = new Map<string,{room:PcRoom; events:Events}>();
   readonly #subject:string;
   readonly #end:()=>void;
@@ -20,12 +22,18 @@ class Host {
 
   add(id:string, events:Events) {
     if (this.#closed || !id || this.#rooms.has(id) || this.#rooms.size >= 4) return;
+    const now=performance.now();
+    for(const [key,limit] of this.#limits){
+      if(!this.#rooms.has(key) && limit.expired(now)) this.#limits.delete(key);
+    }
+    const attempts=this.#limits.get(id) ?? new Handshakes();
+    this.#limits.set(id,attempts);
     const room = new PcRoom(this.#subject,{
       frame:data=>events.frame(data),
       notice:value=>events.notice(value),
       disarm:event=>events.disarm(event),
       grants:record=>events.grants(record),
-      ended:()=>events.ended(),
+      ended:()=>{attempts.cancel();events.ended();},
       signedOut:()=>{
         const peers = [...this.#rooms.values()];
         this.close();
@@ -36,7 +44,20 @@ class Host {
     const current = () => this.#rooms.get(id)?.room === room;
     const allowed = (path:'relay'|'cmd'|'rt',recordId:number)=>current() && accepts(room.caps,path,recordId);
     return {
-      start:(hash:Bytes)=> current() ? room.start(hash) : Promise.resolve(),
+      start:async(hash:Bytes)=>{
+        if(!current()) return;
+        if(hash.length!==32) throw new RangeError();
+        attempts.start(hash);
+        await room.start(hash);
+      },
+      handshake:<T>(accept:()=>Promise<T>)=>current()?attempts.run(accept):Promise.reject(new Error('Removed')),
+      dispatchRelay<T extends {id:number}>(record:T,session:(r:T)=>void,control:(r:T)=>void){
+        if(!current()) return false;
+        if([35,36,37].includes(record.id)) session(record);
+        else if(allowed('relay',record.id)) control(record);
+        else return false;
+        return true;
+      },
       send:(bytes:Bytes)=> current() && room.send(bytes),
       get caps(){ return current() ? room.caps : 0; },
       accepts:allowed,
@@ -53,6 +74,7 @@ class Host {
   }
 
   remove(id:string) {
+    this.#limits.get(id)?.cancel();
     this.#rooms.get(id)?.room.stop();
     this.#rooms.delete(id);
   }

@@ -55,12 +55,17 @@ async function socket() {
 }
 type Wire = Awaited<ReturnType<typeof socket>>;
 
-export async function channel(w:Wire, keys:Keys) {
+export async function channel(w:Wire, keys:Keys, relay?:Awaited<ReturnType<typeof localRelay>>) {
   const sender = new Sender((await aes(keys.sendKey)).seal);
   const batch:Row[] = [];
   const copies:Row[] = [];
   const rx = new Receiver((await aes(keys.receiveKey)).open,{
-    deliver(records){ batch.push(...records); }, end:w.close,
+    deliver(records){
+      for(const row of records){
+        if(!relay) batch.push(row);
+        else relay.dispatchRelay(row,value=>batch.push(value),value=>batch.push(value));
+      }
+    }, end:w.close,
     reply(record,kind){ if (kind==='copy') copies.push(record); },
   });
   const ctx = {channel:'relay',features:0,axes:7} as const;
@@ -133,9 +138,10 @@ export async function connect(key:string,dialFirst?:typeof localRelay) {
       const relay=dial ? await dial(session.hash) : undefined;
       const wire=relay ?? (peer.n===1 ? w : await socket());
       try {
-        const accepted=await session.accept(await wire.next(45000));
+        const first=await wire.next(45000);
+        const accepted=relay?await relay.handshake(()=>session.accept(first)):await session.accept(first);
         wire.write(accepted.response);
-        const c=await channel(wire,accepted.keys);
+        const c=await channel(wire,accepted.keys,relay);
         const probe=await confirmWatch(peer.n,await c.read(35),async n=>{
           await book.saveCounter(peer.id,n,Date.now());
         },c.send);

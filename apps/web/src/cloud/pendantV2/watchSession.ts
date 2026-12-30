@@ -1,5 +1,6 @@
 import { agree, digest, type Bytes } from './crypto.ts';
 import { start } from './noise.ts';
+export class InvalidOffer extends Error {}
 import type { Local, Pair } from './pairStore.ts';
 
 const label=(text:string)=>new TextEncoder().encode('run-pendant '+text);
@@ -34,7 +35,8 @@ export async function watchRoom(local:Local,stored:Pair) {
     if (used) throw new Error('Already opened');
     used=true;
     const handshake=await start({pc:true,mode:'session',local,room,remote:peer.pub,kind:peer.kind});
-    await handshake.read(first);
+    try {await handshake.read(first);}
+    catch {throw new InvalidOffer();}
     const sid=crypto.getRandomValues(new Uint8Array(16));
     const response=await handshake.write(new Uint8Array([2,0,0,0,0,0,0,0,...sid]));
     return {response,keys:await handshake.finish(),nonce:sid.slice(0,8)};

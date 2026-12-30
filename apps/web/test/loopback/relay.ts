@@ -22,6 +22,8 @@ export async function localRelay(hash:Bytes) {
     return Response.json({pendantV2:true,account:{subject:'local',canConnect:true}});
   });
   let send:(bytes:Bytes)=>boolean = ()=>false;
+  let handshake!:<T>(accept:()=>Promise<T>)=>Promise<T>;
+  let dispatchRelay!:<T extends {id:number}>(row:T,session:(r:T)=>void,control:(r:T)=>void)=>boolean;
   let accepts:(path:'relay',id:number)=>boolean=()=>false;
   let grants:unknown;
   try {
@@ -44,6 +46,8 @@ export async function localRelay(hash:Bytes) {
         });
         if (!room) throw new Error('missing test room');
         send = room.send;
+        handshake=room.handshake;
+        dispatchRelay=room.dispatchRelay;
         accepts=room.accepts;
         room.setGrants({caps:7,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0});
         void room.start(hash).then(resolve,reject);
@@ -60,7 +64,7 @@ export async function localRelay(hash:Bytes) {
     if (!data) throw new Error('relay closed');
     return data;
   }
-  return {next, close, accepts, get grants(){return grants;}, write(data:Bytes) {
+  return {next, close, accepts, handshake, dispatchRelay, get grants(){return grants;}, write(data:Bytes) {
     if (!send(data)) throw new Error('relay send failed');
   }};
 }
