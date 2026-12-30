@@ -146,3 +146,9 @@ it('retries only the failed release for the connected hardware, through the chec
   button(8)!.onClick();
   expect(downloadRelease).toHaveBeenCalledWith(release);
 });
+
+it('acknowledges backup cancellation without offering the same action again', () => {
+  const { html } = firmware({ phase: 'backup', cancelling: true });
+  expect(html).toContain('Stopping');
+  expect(html).not.toContain('data-action="flash-cancel"');
+});

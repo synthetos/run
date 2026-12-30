@@ -112,6 +112,7 @@ export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: Flas
       try {
         return await step();
       } catch (error) {
+        if (error instanceof Cancelled) throw error;
         const e = asError(error);
         if (!retryable(e) || tryNo >= retries) throw e;
         // Resync until the bootloader answers again (each try counts against the run's limit).
@@ -141,7 +142,9 @@ export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: Flas
 
     progress({ phase: 'backup', done: 0, of: part.eepromBytes + part.appBytes });
     // Both backups are proved (backup.ts): a shifted read is never handed on.
-    backups = await readBackups(client, attempt, (done) => hooks.onProgress({ phase: 'backup', done, of: part.eepromBytes + part.appBytes }));
+    backups = await readBackups(client, attempt,
+      (done) => hooks.onProgress({ phase: 'backup', done, of: part.eepromBytes + part.appBytes }),
+      () => { if (hooks.cancelled?.()) throw new Cancelled(); });
     if (hooks.cancelled?.() === true) throw new Cancelled();
     progress({ phase: 'saving', done: 0, of: 1 });
     try {

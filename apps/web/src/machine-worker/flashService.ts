@@ -189,6 +189,7 @@ export class FlashService extends FlashConnection {
     if (!this.#state.running) return fail('Nothing to cancel.');
     if (this.#state.view?.wrote === true) return fail('Writing has started: it cannot be cancelled. Let it finish.');
     this.#state.cancelled = true;
+    this.#state.set({ cancelling: true });
     this.#state.saved.drop(new Error('cancelled'));
     return { ok: true };
   }

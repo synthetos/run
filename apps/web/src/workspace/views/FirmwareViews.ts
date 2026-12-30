@@ -197,7 +197,7 @@ function updateProgress({ flash, running, cancel }: FlashProgress): ComponentChi
         h('header', null, h('h2', null, 'Updating'), h('span', { class: 'tag warn' }, 'Do not unplug')),
         h('p', { class: 'flash-danger', 'data-safety': 'W11' }, ...signalText(w11())),
         h(Progress, { flash }),
-        flash.wrote ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel (nothing written yet)'),
+        flash.cancelling ? h('p', { role: 'status' }, 'Stopping') : flash.wrote ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel (nothing written yet)'),
       )
     : null;
 }

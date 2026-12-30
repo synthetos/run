@@ -298,3 +298,21 @@ describe('Firmware update: custom builds', () => {
     expect(r.host.session.snapshot.overlays).toContain('READ_ONLY');
   }, 120_000);
 });
+
+it('backup cancellation stops between replies without reading the remaining flash or committing a page', async () => {
+  const r = rig();
+  await r.connect();
+  const x = await sim('update');
+  expect(await r.call({ v: 3, kind: 'flash', command: { op: 'begin', source: { kind: 'release', hv: 99, fb: x.fb, file: x.file },
+    hex: x.hex, sha256: x.sha256, settingsBackup: 'saved', baseline: { st: 1 }, recovery: false } })).toMatchObject({ ok: true });
+  expect(await r.until(() => r.host.flash.view?.phase === 'backup' && r.host.flash.view.done > 8192)).toBe(true);
+  const address = r.board.xboot.address;
+  expect(r.host.flash.cancel()).toEqual({ ok: true });
+  expect(r.host.flash.view).toMatchObject({ cancelling: true, wrote: false });
+  expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
+  expect(r.host.flash.view?.message).toContain('Cancelled before anything was written.');
+  expect(r.board.xboot.address).toBeLessThanOrEqual(address + 512);
+  expect(r.board.xboot.pageWrites).toEqual([]);
+  expect(r.backupsPost()).toBeUndefined();
+  expect((await r.marks.find(PORT))?.wrote).toBe(false);
+});

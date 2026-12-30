@@ -64,6 +64,7 @@ export interface FlashView {
   readonly board: { readonly id: string | null; readonly hv: number | null; readonly fb: number | null; readonly fv: number | null } | null;
   /** During recovery only, follows the live wait handle and the first-write boundary. */
   readonly canCancel?: boolean;
+  readonly cancelling?: boolean;
   /** Seconds left in the recovery countdown. */
   readonly countdown: number | null;
   /** Set once any page was written: the board may hold no complete application until the run completes. */
