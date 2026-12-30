@@ -1,5 +1,34 @@
 import { expect, it } from 'vitest';
-import { accountDecision, type Ledger } from '../src/pendantLedger.ts';
+import { accountDecision, updateLedger, type Ledger } from '../src/pendantLedger.ts';
+import { FakeState } from './pendantHarness.ts';
+import type { PendantNamespace } from '../src/pendantRoute.ts';
+
+it('ignores a vacancy reply for a replaced lease and counts unreachable rooms as occupied', async () => {
+  const state = new FakeState();
+  const claim = (room: string, lease: string, rooms?: PendantNamespace) => {
+    const headers = { 'x-operation': 'pc', 'x-room': room, 'x-lease': lease };
+    return updateLedger(state, new Request('https://room.invalid/account', { headers }), 10, rooms);
+  };
+  for (let i=0;i<8;i++) expect((await claim(String(i), 'lease'+i)).status).toBe(204);
+  let checks = 0;
+  const namespace: PendantNamespace = {
+    idFromName: name => name,
+    get: id => ({ fetch: async () => {
+      checks++;
+      if (id === 'v2:s:0') {
+        await claim('0','new');
+        return new Response(null, { status:410 });
+      }
+      if (id === 'v2:s:1') throw new Error('room unavailable');
+      return new Response(null, { status:204 });
+    } }),
+  };
+  expect((await claim('8','other',namespace)).status).toBe(429);
+  expect(checks).toBe(8);
+  const ledger = state.stored.get('session-account') as Ledger;
+  expect(ledger.rooms).toHaveLength(8);
+  expect(ledger.rooms.find(r=>r.room==='0')?.lease).toBe('new');
+});
 
 it('admits eight rooms, replaces the same room, ignores a late release and expires stale leases', () => {
   const ledger: Ledger = { pc: [], phone: [], rooms: [] };

@@ -74,7 +74,7 @@ export class Receiver {
     // before copying another frame. Encrypted traffic cannot be triaged here.
     const count = this.#pending.get(context.channel) ?? 0;
     if (count >= 100) {
-      this.close('ApplicationError');
+      this.close('ProtocolError');
       return Promise.resolve();
     }
     const c = { ...context };

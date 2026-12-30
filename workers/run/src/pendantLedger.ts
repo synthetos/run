@@ -29,16 +29,37 @@ export function accountDecision(data: Ledger, call: Call, now: number): number {
   return 204;
 }
 
-// A separate Durable Object name per account. Only storage awaits between read
-// and write, so the object input gate serializes concurrent room claims.
-export async function updateLedger(state: RoomState, request: Request, now: number): Promise<Response> {
+async function read(state: RoomState): Promise<Ledger> {
+  return (await state.storage.get(KEY) as Ledger | undefined) ?? { pc: [], phone: [], rooms: [] };
+}
+
+async function vacant(rooms: PendantNamespace, { room, lease }: Lease) {
+  try {
+    const stub = rooms.get(rooms.idFromName('v2:s:' + room));
+    const result = await stub.fetch(new Request('https://room.invalid/lease'));
+    return result.status === 410 ? lease : null;
+  } catch {
+    // A missing answer is not proof the room has lost its sockets.
+    return null;
+  }
+}
+
+// Probe only at capacity. Other admissions may run during the probes, so
+// re-read under the storage input gate and compare each original lease ID.
+export async function updateLedger(state: RoomState, request: Request, now: number, rooms?: PendantNamespace): Promise<Response> {
   const op = request.headers.get('x-operation');
   const room = request.headers.get('x-room');
   const lease = request.headers.get('x-lease');
   if ((op !== 'pc' && op !== 'phone' && op !== 'release') || !room || !lease) {
     return new Response(null, { status: 400 });
   }
-  const data = (await state.storage.get(KEY) as Ledger | undefined) ?? { pc: [], phone: [], rooms: [] };
+  let data = await read(state);
+  if (rooms && op === 'pc' && data.rooms.length >= 8 && !data.rooms.some(r => r.room === room)
+      && data.pc.filter(at => now - at < WINDOW).length < 160) {
+    const dead = new Set(await Promise.all(data.rooms.map(r => vacant(rooms, r))));
+    data = await read(state);
+    data.rooms = data.rooms.filter(r => !dead.has(r.lease));
+  }
   const status = accountDecision(data, { op, room, lease }, now);
   if (status === 204) {
     await state.storage.put(KEY, data);

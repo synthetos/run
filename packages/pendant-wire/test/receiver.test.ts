@@ -61,7 +61,7 @@ it('bounds a stalled channel at one relay burst, including in-flight work',async
   expect(seen).toEqual(['relay']);
   expect(reasons).toEqual([]);
   const extra = rx.receive(cmd, 1, frame(101));
-  expect(reasons).toEqual(['ApplicationError']);
+  expect(reasons).toEqual(['ProtocolError']);
   release();
   await Promise.all([...pending, extra]);
   expect(calls).toBe(2);

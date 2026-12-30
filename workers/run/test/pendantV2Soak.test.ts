@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { route } from '../src/routes.ts';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import type { PendantNamespace } from '../src/pendantRoute.ts';
-import { FakeState, joinPair, roomDeps } from './pendantHarness.ts';
+import { FakeState, joinPair, roomDeps, roomRequest } from './pendantHarness.ts';
 import { harness, roomOf, upgrade, type Side } from './pendantRouteHarness.ts';
 
 function shop() {
@@ -29,6 +29,28 @@ function shop() {
     seconds:()=>Math.floor(now/1000),
   };
 }
+
+it('recovers leases after two silent deploys without evicting surviving sockets', async () => {
+  const { rooms, states } = shop();
+  const { hash } = await joinPair();
+  async function open(i: number) {
+    const request = roomRequest('pc', hash);
+    request.headers.set('x-account', 'shop');
+    request.headers.set('x-room', String(i));
+    const stub = rooms.get(rooms.idFromName('v2:s:' + i));
+    return (await stub.fetch(new Request('https://room.invalid/s/pc', request))).status;
+  }
+  // Each fetch constructs a fresh object from the persisted state and socket list.
+  for (let i = 0; i < 8; i++) expect(await open(i)).toBe(200);
+  expect(await open(8)).toBe(429);
+  for (let i = 0; i < 8; i++) states.get('v2:s:' + i)!.sockets.length = 0;
+  for (let i = 8; i < 16; i++) expect(await open(i)).toBe(200);
+  expect(await open(16)).toBe(429);
+  states.get('v2:s:11')!.sockets.length = 0;
+  expect(await open(16)).toBe(200);
+  expect(await open(17)).toBe(429);
+  expect(states.get('v2:s:8')!.getWebSockets('pc')).toHaveLength(1);
+});
 
 it('four paired clients change rooms across 20 outages behind an exhausted address',async()=>{
   const s = shop();

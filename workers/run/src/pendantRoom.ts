@@ -91,12 +91,14 @@ export class PendantRoom {
   readonly #sockets: RoomSockets;
   readonly #budget = new FrameBudget();
   readonly #v2?: V2Room;
+  readonly #rooms: PendantNamespace | undefined;
 
   constructor(state: RoomState, env: unknown, deps: RoomDeps = DEFAULT_DEPS) {
     this.#state = state;
     this.#deps = deps;
     this.#sockets = new RoomSockets(state);
     const rooms = (env as { PENDANT_ROOMS?: PendantNamespace } | undefined)?.PENDANT_ROOMS;
+    this.#rooms = rooms;
     if (rooms) this.#v2 = new V2Room({ rooms, state, deps, sockets: this.#sockets });
     state.setWebSocketAutoResponse(deps.pingPair());
   }
@@ -105,7 +107,8 @@ export class PendantRoom {
   async fetch(request: Request): Promise<Response> {
     const token = request.headers.get('x-pendant-token');
     const side = new URL(request.url).pathname;
-    if (side === '/account') return updateLedger(this.#state, request, this.#deps.now());
+    if (side === '/account') return updateLedger(this.#state, request, this.#deps.now(), this.#rooms);
+    if (side === '/lease' && this.#v2) return new Response(null, { status: this.#v2.occupied() ? 204 : 410 });
     if (this.#v2 && token && (side.startsWith('/s/') || side.startsWith('/p/'))) return this.#v2.fetch(request, token);
     if (side !== '/pc' && side !== '/phone') return refuse(404);
     if (token === null || token === '') return refuse(400);

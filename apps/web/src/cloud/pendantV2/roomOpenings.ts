@@ -8,7 +8,7 @@ export class RoomOpenings {
   }
 
   /** Single outstanding dial. Count the opening or HTTP refusal on response. */
-  reserve(_room: 'standing' | 'session', now: number): number {
+  reserve(now: number): number {
     const wait = this.wait(now);
     if (wait) return wait;
     this.#times.push(now);

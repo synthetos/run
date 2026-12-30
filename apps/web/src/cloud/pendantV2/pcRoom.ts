@@ -40,7 +40,7 @@ export class PcRoom {
     if (generation !== this.#generation) return;
     const url = new URL('/api/pendant/s/' + id + '/pc', location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    await this.#current(generation, () => this.#retry.start('standing', notify => this.#dial(url.href, offer, notify)));
+    await this.#current(generation, () => this.#retry.start(notify => this.#dial(url.href, offer, notify)));
   }
 
   wake() { this.#retry.wake(); }

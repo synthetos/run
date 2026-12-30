@@ -7,7 +7,6 @@ type Dial = (notify: Notify) => () => void;
 export class RoomRetry {
   readonly #budget = new RoomOpenings();
   readonly #random: () => number;
-  #room: 'standing' | 'session' = 'standing';
   #dial?: Dial;
   #close: (() => void) | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,11 +17,10 @@ export class RoomRetry {
 
   constructor(random = Math.random) { this.#random = random; }
 
-  start(room: 'standing' | 'session', dial: Dial): void {
+  start(dial: Dial): void {
     this.stop();
     this.#active = true;
     this.#dial = dial;
-    this.#room = room;
     this.wake();
   }
 
@@ -57,7 +55,7 @@ export class RoomRetry {
     const notify: Notify = (result) => {
       if (token !== this.#generation) return;
       const now = performance.now();
-      if (!this.#live && (result === 'open' || result === 'refused')) this.#budget.reserve(this.#room, now);
+      if (!this.#live && (result === 'open' || result === 'refused')) this.#budget.reserve(now);
       if (result === 'open') {
         clearTimeout(this.#timer);
         this.#live = true;

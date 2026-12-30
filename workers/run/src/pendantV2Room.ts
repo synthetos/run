@@ -17,6 +17,11 @@ export class V2Room {
   #busy = false;
   constructor(resources: Resources) { this.#r = resources; }
 
+  // A PC can already hold a lease while its socket is still being accepted.
+  occupied() {
+    return this.#busy || this.#r.sockets.live('pc').length > 0;
+  }
+
   async fetch(request: Request, hash: string): Promise<Response> {
     const { pathname } = new URL(request.url);
     const account = request.headers.get('x-account');
@@ -98,10 +103,6 @@ export class V2Room {
     const owner = await this.#owner();
     if (!owner) return false;
     if (this.#r.sockets.pc()) return true;
-    if (owner.pair) {
-      await this.#r.state.storage.deleteAlarm();
-      return true;
-    }
     await this.#r.state.storage.setAlarm(owner.until);
     await this.#charge(owner, 'release');
     return true;
@@ -119,7 +120,7 @@ export class V2Room {
         sockets.closeAll(pc.attachment.joins ? CLOSE.lifetime : CLOSE.expired, 'expired');
         await this.ended();
       }
-    } else if (!owner.pair) {
+    } else {
       if (owner.until <= deps.now()) await state.storage.delete(OWNER);
       else await state.storage.setAlarm(owner.until);
     }

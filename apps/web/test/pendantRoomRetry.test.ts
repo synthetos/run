@@ -7,7 +7,7 @@ it('closes before replacement, ignores stale replies and does not charge local t
   try {
     const r = new RoomRetry(() => 0.5);
     const dial = vi.fn((_notify: Notify) => { events.push('dial'); return () => { events.push('close'); }; });
-    r.start('standing', dial);
+    r.start(dial);
     vi.advanceTimersByTime(3000);
     expect(events).toEqual(['dial','close','dial']);
     r.wake();
@@ -20,7 +20,7 @@ it('closes before replacement, ignores stale replies and does not charge local t
     r.wake();
     vi.advanceTimersByTime(60000);
     expect(dial).toHaveBeenCalledTimes(4);
-    r.start('session', dial);
+    r.start(dial);
     expect(events.slice(-2)).toEqual(['close','dial']);
     r.stop();
     vi.advanceTimersByTime(10000);

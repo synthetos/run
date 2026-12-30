@@ -20,6 +20,20 @@ async function setup() {
   return { clock, state, open, get room() { return room; }, evict() { room = create(); } };
 }
 
+it('reserves the room during acceptance and recovers occupancy from hibernating sockets',async()=>{
+  const h=await setup();
+  const probe=async()=> (await h.room.fetch(new Request('https://room.invalid/lease'))).status;
+  expect(await probe()).toBe(410);
+  const opening=h.open('pc');
+  expect(await probe()).toBe(204);
+  expect(await opening).toBe(200);
+  h.evict();
+  expect(await probe()).toBe(204);
+  h.state.sockets.length=0;
+  h.evict();
+  expect(await probe()).toBe(410);
+});
+
 it('empty knocks store nothing, replacement ends old peers and ignores late closes', async () => {
   const h = await setup();
   expect(await h.open('phone')).toBe(404);
@@ -65,6 +79,18 @@ it('clears the lease and retains the expiry alarm after both sockets disappear',
   await h.room.webSocketMessage(pc, new ArrayBuffer(2049));
   expect(h.state.alarm).toBe(h.clock.now + 30 * 86400000);
   expect(await h.open('phone')).toBe(404);
+});
+
+it('keeps a pairing tombstone after close, then expires it even after eviction', async () => {
+  const h = await setup();
+  expect(await h.open('pc','a','p')).toBe(200);
+  await h.room.webSocketClose(h.state.socket('pc')!,1000,'',true);
+  expect(h.state.alarm).toBe(h.clock.now + 30 * 86400000);
+  h.evict();
+  expect(await h.open('pc','a','p')).toBe(410);
+  h.clock.now += 30 * 86400000;
+  await h.room.alarm();
+  expect(h.state.stored.size).toBe(0);
 });
 
 it('pair rooms retain one-use and same-account checks with bare notices', async () => {
