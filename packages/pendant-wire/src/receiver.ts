@@ -20,6 +20,7 @@ export class Receiver {
   readonly #open: Transform;
   readonly #sink: Sink;
   readonly #tails = new Map<Context['channel'], Promise<void>>();
+  readonly #pending = new Map<Context['channel'], number>();
   readonly #slots = new Float64Array(1024).fill(-1);
   #max = -1;
   #closed = false;
@@ -69,10 +70,20 @@ export class Receiver {
 
   receive(context: Context, pathGen: number, input: Bytes) {
     if (this.#closed || input.byteLength > 2016) return Promise.resolve();
+    // One relay burst per channel including the active decrypt. Fail closed
+    // before copying another frame. Encrypted traffic cannot be triaged here.
+    const count = this.#pending.get(context.channel) ?? 0;
+    if (count >= 100) {
+      this.close('ProtocolError');
+      return Promise.resolve();
+    }
     const c = { ...context };
     const bytes = Uint8Array.from(input);
+    this.#pending.set(c.channel, count + 1);
     const prior = this.#tails.get(c.channel) ?? Promise.resolve();
-    const next = prior.then(() => this.#process(c, pathGen, bytes));
+    const next = prior.then(() => this.#process(c, pathGen, bytes)).finally(() => {
+      this.#pending.set(c.channel, this.#pending.get(c.channel)! - 1);
+    });
     this.#tails.set(c.channel, next);
     return next;
   }

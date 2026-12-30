@@ -73,24 +73,25 @@ export class AuthStore {
    * order, and a bucket is counted only when every earlier one's new count was within its limit: an attempt a finer
    * count refuses never reaches a coarser one, also under concurrency. Each new count value goes to one attempt, so
    * one finer bucket adds at most its own limit to a coarser one. Concurrent attempts may overshoot the finest count
-   * that refuses them by their number; a count is capped at 1000.
+   * that refuses them by their number. Keep the 1000 ceiling for login
+   * buckets and allow larger limits to record the first over-limit count.
    */
   async countRate(buckets: readonly RateCount[], now: number): Promise<boolean> {
     for (const { bucket, limit } of buckets) {
       const seen = await this.#db.prepare('SELECT count FROM login_rate WHERE bucket=?').bind(bucket).first<{ count: number }>();
       if (seen !== null && seen.count >= limit) return false;
     }
-    for (const { bucket, limit } of buckets) if ((await this.#countOne(bucket, now)) > limit) return false;
+    for (const { bucket, limit } of buckets) if ((await this.#countOne(bucket, now, limit)) > limit) return false;
     return true;
   }
 
-  async #countOne(bucket: string, now: number): Promise<number> {
+  async #countOne(bucket: string, now: number, limit: number): Promise<number> {
     const row = await this.#db
       .prepare(
         `INSERT INTO login_rate(bucket,count,expires_at) VALUES(?,1,?)
-         ON CONFLICT(bucket) DO UPDATE SET count=MIN(count+1,1000) RETURNING count`,
+         ON CONFLICT(bucket) DO UPDATE SET count=MIN(count+1,?) RETURNING count`,
       )
-      .bind(bucket, now + LOGIN_WINDOW_SECONDS)
+      .bind(bucket, now + LOGIN_WINDOW_SECONDS, Math.max(1000, limit + 1))
       .first<{ count: number }>();
     return row?.count ?? Number.MAX_SAFE_INTEGER;
   }
