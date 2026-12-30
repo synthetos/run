@@ -89,13 +89,18 @@ function jobEnded({ job, s }: Session): boolean {
 
 // Closing a file is local even when the session cannot unload it. Retry a stale
 // check only on a transition back to an eligible state, never on every snapshot.
-function idleForUnload({ ui, idle, s, starting }: Session) {
+function idleForFile({ ui, idle, s, starting }: Session) {
   return idle && ui.enabled && !starting && s !== null && !s.overlays.length && !s.motion && !s.rxm.busy;
+}
+
+function retryInterrupted(session: Session) {
+  const { job } = session;
+  return job?.phase === 'blocked' && job.retryCheck === true && idleForFile(session);
 }
 
 function useIdleUnload(session: Session) {
   const { model, send, state, job, s } = session;
-  const eligible = idleForUnload(session) && state.fileName === null && state.status !== 'loading' &&
+  const eligible = idleForFile(session) && state.fileName === null && state.status !== 'loading' &&
     (job?.phase === 'ready' || job?.phase === 'blocked');
   useEffect(() => {
     if (!model) return;
@@ -113,14 +118,15 @@ function useIdleUnload(session: Session) {
 function useSessionEffects(session: Session, fingerprint: string) {
   useIdleUnload(session);
   const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
+  const retry = retryInterrupted(session);
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
   useEffect(() => {
     if (send === undefined || !ui.enabled || !idle || text === null || hash === null || state.fileName === null || ui.active) return;
     if (session.result && closingPreviews.has(session.result)) return;
-    if (job?.hash === hash) return;
+    if (job?.hash === hash && !retry) return;
     if (job?.phase === 'loading') return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
-  }, [send, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+  }, [send, retry, job?.id, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
   // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
   const travelText = job?.report?.travel?.confirm?.text ?? null;
   useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session)]);

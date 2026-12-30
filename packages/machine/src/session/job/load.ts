@@ -93,7 +93,7 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
  * The prep reads were dropped (a timeout, a fault, a lost link): a load fails with nothing sanitised; a Start's
  * re-check (R3) ends the job before anything was sent.
  */
-export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
+export function abandonLoad(t: JobLayerTx, at: number, why: string, retryCheck = false): void {
   const j = t.s.job;
   if (j === null || (j.phase !== 'loading' && j.phase !== 'checking')) return;
   t.set({ queue: withoutPrep(t.s) });
@@ -109,7 +109,7 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
     jobEvent(t, at, 'info', `The file could not be checked: ${why}.`);
     return;
   }
-  patchJob(t, { phase: 'blocked', check: undefined, message: `The file could not be checked: ${why}.` });
+  patchJob(t, { phase: 'blocked', check: undefined, retryCheck, message: `The file could not be checked: ${why}.` });
   jobEvent(t, at, 'error', `The file could not be checked: ${why}.`);
 }
 

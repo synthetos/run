@@ -26,7 +26,7 @@ function completeLoad(config: SessionConfig, state: SessionState, event: LoadFin
     // line map, stop point or receipt. Start always prepares its own plan.
     const previousEnd = state.job!.previousEnd;
     if (previousEnd) patchJob(t, { report, phase: previousEnd, previousEnd: undefined });
-    else patchJob(t, { ...plan, phase: report.blocked ? 'blocked' : 'ready' });
+    else patchJob(t, { ...plan, retryCheck: false, phase: report.blocked ? 'blocked' : 'ready' });
     jobEvent(t, event.at, report.blocked ? 'error' : 'info', checkedText(plan, report));
   }
   const result = t.done();
@@ -91,10 +91,24 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   if (!s.job || s.job.source !== before.job?.source) return result;
   if (!check && s.job.phase !== 'loading' && s.job.phase !== 'checking') return result;
   if (!interrupt(event) && !(check && invalidated(before, s))) return result;
+  return restartOrCancel(config, before, event, result);
+}
+
+function restartOrCancel(config: SessionConfig, before: SessionState, event: SessionEvent, result: Transition) {
+  const s = result.state;
+  const check = before.job?.check;
+  // The final quiet position reply can overtake the review begun by an offset
+  // receipt. Replace its ticket so no slice from the earlier position can commit.
+  if (check?.purpose === 'load' && ownsCheck(s, check) && endpointReceived(before, s)) {
+    const next = new Tx(config, s);
+    patchJob(next, { check: { ...check } });
+    return { ...result, state: next.done().state };
+  }
   if (check?.purpose === 'resume') return clearTicket(config, result);
   const t = new Tx(config, s);
   const at = 'at' in event ? event.at : undefined;
-  abandonLoad(t, at ?? 0, 'the check was interrupted');
+  const failed = before.live.awaitingAxes === 'requested' && s.live.awaitingAxes === 'retry';
+  abandonLoad(t, at ?? 0, failed ? 'position not verified' : 'the check was interrupted', !failed);
   // Stop or loss may already have ended a Start. Retire that ticket too,
   // after abandonLoad has had a chance to recover a previous receipt.
   patchJob(t, { check: undefined });
@@ -105,4 +119,10 @@ function invalidated(before: SessionState, after: SessionState) {
   const check = before.job!.check!;
   return !ownsCheck(after, check) || changed(before, after) || positionChanged(before, after)
     || (check.purpose === 'resume' && before.job?.toolChange !== after.job?.toolChange);
+}
+
+function endpointReceived(before: SessionState, after: SessionState): boolean {
+  return before.live.awaitingAxes === 'requested' && after.live.awaitingAxes === undefined
+    && after.values['mpo'] !== before.values['mpo'] && after.values['mpo']?.status === 0
+    && after.base.startsWith('IDLE_') && !after.motion && !after.overlays.length;
 }

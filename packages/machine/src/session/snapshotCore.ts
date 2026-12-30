@@ -60,6 +60,8 @@ export interface JobView {
     /** The machine was moved since the job stopped (Resume returns at a safe height). */
     readonly moved: boolean;
   } | null;
+  /** Only an interrupted idle review may be submitted again automatically. */
+  readonly retryCheck?: boolean;
   readonly message: string | null;
   readonly events: readonly JobEvent[];
   readonly breakpoints: readonly number[];

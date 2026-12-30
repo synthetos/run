@@ -156,3 +156,35 @@ it.each([['xam', 1], ['xtm', 120]] as const)('after M30, writing %s and re-zeroi
   expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done' && h.session.snapshot.job.endedAt !== end)).toBe(true);
 });
+
+it('a combined Zero after loading checks the new offsets and leaves the file ready', async () => {
+  const h = await jobHarness();
+  await load(h, 'G21 G90\nG0 X5 Y5 Z5\nM30\n');
+  expect(h.session.snapshot.job?.phase).toBe('ready');
+  const tasks: Array<() => void> = [];
+  const at = writes(h).length;
+  Object.assign(h.clock, { postTask(task: () => void) { tasks.push(task); } });
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
+  await h.run(2500);
+  expect(writes(h).slice(at).slice(-4)).toEqual(['{"g54":null}', '{"ofs":null}', '{"pos":null}', '{"mpo":null}']);
+  expect(tasks).toHaveLength(2);
+  tasks.shift()!(); // The original work cannot publish a result, even when XYZ did not change.
+  expect(h.session.snapshot.job?.phase).toBe('loading');
+  expect(h.session.startJob([], confirmFor(h)).allowed).toBe(false);
+  while (tasks.length) tasks.shift()!();
+  expect(h.session.snapshot.job?.phase).toBe('ready');
+});
+
+it('does not let a parked recheck complete across a disconnect', async () => {
+  const h = await jobHarness();
+  await load(h, 'G21 G90\nG0 X5 Y5 Z5\nM30\n');
+  const tasks: Array<() => void> = [];
+  Object.assign(h.clock, { postTask(task: () => void) { tasks.push(task); } });
+  h.session.request({ intent: 'setWorkZero', axes: ['z'] });
+  await h.run(500);
+  expect(tasks.length).toBeGreaterThan(0);
+  await h.session.disconnect();
+  while (tasks.length) tasks.shift()!();
+  expect(h.session.snapshot.job?.phase).not.toBe('ready');
+  expect(h.session.snapshot.base).toBe('NOT_CONNECTED');
+});
