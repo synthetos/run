@@ -117,3 +117,9 @@ describe('readMachine: the bed', () => {
     expect(withSource({ ...drawing, at: 'then' })).toEqual(['/bed/source']);
   });
 });
+
+it('round trips inactive A settings without making them an active axis', () => {
+  const value = { ...machine(), axes: {}, disabledA: { travelPerRev: 360 } };
+  expect(readMachine(value)).toMatchObject({ ok: true, value });
+  expect(paths({ ...value, disabledA: { travelPerRev: 'bad' } })).toContain('/disabledA');
+});

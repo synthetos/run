@@ -87,6 +87,8 @@ export const COOLANT_KINDS = ['none', 'air', 'mist', 'flood'] as const;
 export type MachineCoolant = (typeof COOLANT_KINDS)[number];
 
 export interface MachineProfile {
+  /** Saved tuning only. Disabled axes must not appear in axes. */
+  readonly disabledA?: AxisProfile | undefined;
   readonly axes?: Readonly<Partial<Record<(typeof AXES)[number], AxisProfile>>>;
   /** Switch type for every input (TinyG `st`): 0 normally open, 1 normally closed. */
   readonly switchType?: number;
@@ -185,7 +187,7 @@ function optionIssues(v: Record<string, unknown>): Issue[] {
   return out;
 }
 
-const FIELDS = new Set(['axes', 'switchType', 'id', 'name', 'templateId', 'drive', 'travel', 'spindle', 'createdAt', 'revision', 'bed', 'homeFrame', 'boardId', 'coolant']);
+const FIELDS = new Set(['disabledA', 'axes', 'switchType', 'id', 'name', 'templateId', 'drive', 'travel', 'spindle', 'createdAt', 'revision', 'bed', 'homeFrame', 'boardId', 'coolant']);
 
 /**
  * A machine profile as it may enter an account: every field checked. Unknown fields are refused at the root and in
@@ -195,5 +197,6 @@ export function readMachine(value: unknown): LibraryResult<MachineProfile> {
   if (!isObject(value)) return { ok: false, issues: [issue('', 'must be an object')] };
   const unknown = Object.keys(value).filter((k) => !FIELDS.has(k)).map((k) => issue(`/${k}`, 'is not a profile field'));
   const issues = [...unknown, ...identityIssues(value), ...optionIssues(value), ...axesIssues(value['axes']), ...bedIssues(value['bed'])];
+  if (value['disabledA'] !== undefined && !isAxis(value['disabledA'])) issues.push(issue('/disabledA', 'must contain finite axis settings'));
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: frozenCopy(value as unknown as MachineProfile) };
 }

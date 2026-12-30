@@ -6,6 +6,7 @@ import { CATALOGUE, machineDrawing } from '../machineDrawings.ts';
 import { connected, snapshotOf, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardLabel } from '../status.ts';
 import { BedSection } from './BedSection.tsx';
+import { MachineAxesField } from './MachineAxesField.tsx';
 import { MachineCoolantField } from './MachineCoolantField.tsx';
 
 export function MachineArt({ id, label }: { readonly id: string; readonly label?: string }): ComponentChild {
@@ -100,6 +101,7 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
             ...(['x', 'y', 'z'] as const).map((a) => h('label', { class: 'field', key: a }, h('span', null, `Travel ${a.toUpperCase()}`), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: 1, value: mine.travel[a], onChange: (e: Event) => update({ travel: { ...mine.travel, [a]: num((e.currentTarget as HTMLInputElement).value, mine.travel[a]) } }) }), h('i', null, 'mm')))),
             h('label', { class: 'field' }, h('span', null, 'Spindle'), h('span', { class: 'unit-input' }, h('input', { value: mine.spindle, maxLength: 40, onChange: (e: Event) => update({ spindle: (e.currentTarget as HTMLInputElement).value.slice(0, 40) }) }))),
             h(MachineCoolantField, { machine: mine, update }),
+            h(MachineAxesField, { machine: mine, model }),
           )
         : machineSummary(mine, view, isOn),
     ),
