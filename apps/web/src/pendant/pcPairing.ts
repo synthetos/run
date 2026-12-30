@@ -5,6 +5,8 @@ import { publish } from './publish.ts';
 import { guard } from './sessionGuard.ts';
 
 export type PairState =
+  | { phase:'compare'; code:string; answer:(yes:boolean)=>void }
+  | { phase:'paired'|'notSaved' }
   | { phase: 'opening' | 'pairing' | 'disconnected' }
   | { phase: 'qr'; matrix: boolean[][]; seconds: number; refused: boolean }
   | { phase: 'connected'; refused: boolean };

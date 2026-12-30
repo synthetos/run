@@ -55,7 +55,7 @@ async function socket() {
 }
 type Wire = Awaited<ReturnType<typeof socket>>;
 
-async function channel(w:Wire, keys:Keys) {
+export async function channel(w:Wire, keys:Keys) {
   const sender = new Sender((await aes(keys.sendKey)).seal);
   const batch:Row[] = [];
   const copies:Row[] = [];
