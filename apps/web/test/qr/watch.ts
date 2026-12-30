@@ -34,7 +34,7 @@ export async function watchOnce(book:PairBook,id:string) {
     const receiver=new Receiver((await aes(accepted.keys.receiveKey)).open,{
       deliver:rows=>{row=rows.length===1?rows[0]:undefined;},end:()=>ws.close(),
     });
-    const ctx={features:0,axes:7,channel:'relay'} as const;
+    const ctx={features:0,axes:0,channel:'relay' as const};
     async function read(){
       await receiver.receive({...ctx,from:'phone'},1,await next());
       if(!row) throw new Error('Missing record');
@@ -48,6 +48,7 @@ export async function watchOnce(book:PairBook,id:string) {
     ws.send(accepted.response);
     const probe=await confirmWatch(1,await read(),async n=>{await book.saveCounter(id,n,Date.now());},send);
     const {info,status}=await firstReport(probe);
+    ctx.axes=info.axes;
     await send(info,status);
     if((await read()).id!==1) throw new Error('Missing Keep');
   }finally{clearTimeout(timer);ws.close();}

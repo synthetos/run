@@ -8,6 +8,7 @@ import { pairAndroid } from '../src/pendant-worker/pairAndroid.ts';
 import { localRelay } from './loopback/relay.ts';
 import { channel } from './loopback/pc.ts';
 import { firstReport } from './qr/firstReport.ts';
+import { pendantAxes, pendantPosition } from '../src/pendant/axes.ts';
 import { watchOnce } from './qr/watch.ts';
 import { watchRoom,confirmWatch } from '../src/cloud/pendantV2/watchSession.ts';
 import { board } from './loopback/board.ts';
@@ -18,9 +19,20 @@ function deferred<T>() {
   const promise=new Promise<T>(done=>{resolve=done;});
   return {resolve,promise};
 }
+it('reports only standard linear modes from a complete board read',()=>{
+  const settings={xam:1,yam:2,zam:1,aam:1,bam:1,cam:1};
+  expect(pendantAxes({settings,reading:false})).toBe(5);
+  expect(pendantAxes({settings,reading:true})).toBe(0);
+  expect(pendantAxes({settings:{yam:1,zam:0},reading:false})).toBe(2);
+  expect(pendantAxes(null)).toBe(0);
+  const sample={valid:3,x:100,y:200,z:300};
+  expect(pendantPosition(5,sample)).toEqual({x:100,y:0,z:300});
+  expect(pendantPosition(2,sample)).toEqual({x:0,y:200,z:0});
+  expect(pendantPosition(7,{...sample,valid:2})).toEqual({x:0,y:0,z:0});
+});
 it('gets a running report from the browser trial simulator',async()=>{
   const {info,status}=await firstReport(42);
-  expect(info).toMatchObject({id:71,machine:7,lagMs:2400,staleMs:3000});
+  expect(info).toMatchObject({id:71,machine:7,axes:7,lagMs:2400,staleMs:3000});
   expect(status).toMatchObject({id:65,machine:7,state:3,probe:42});
   expect(status.progress).toBeGreaterThan(0);
 });

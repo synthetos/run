@@ -3,6 +3,8 @@ import { harness } from '../../../../packages/machine/test/sessionHarness.ts';
 import { PORT } from '../../../../packages/machine/test/simTransport.ts';
 import { jobProgress } from '../../src/workspace/views/jobStatusProgress.ts';
 import { readings } from '../loopback/readings.ts';
+import { sessionSettings } from '../../../../packages/machine/src/session/settingWrite.ts';
+import { pendantAxes, pendantPosition } from '../../src/pendant/axes.ts';
 
 // No ports or live machine. The fixture source always creates a SimTransport.
 export async function firstReport(probe:number) {
@@ -20,7 +22,11 @@ export async function firstReport(probe:number) {
   await h.run(500);
   const travel=h.session.snapshot.job?.report?.travel?.confirm?.text??null;
   if(!h.session.startJob([],{unhomed:true,workZero:true,spindle:true,travel}).allowed) throw new Error('Start');
-  const info={id:71,seq:1,machine:7,axes:7,units:1,lagMs:2400,staleMs:3000,
+  const dialect=h.session.snapshot.classification?.dialectId;
+  if(!dialect) throw new Error('Missing board classification');
+  const settings=sessionSettings(dialect,h.session.state.values);
+  const axes=pendantAxes({settings,reading:false});
+  const info={id:71,seq:1,machine:7,axes,units:1,lagMs:2400,staleMs:3000,
     limitsKnown:0,minX:0,minY:0,minZ:0,maxX:0,maxY:0,maxZ:0,spindle:0,spindleControl:0,
     coolant:128,name:'TinyG',length:5};
   for(let i=0;i<100;i++){
@@ -31,7 +37,8 @@ export async function firstReport(probe:number) {
     const pct=jobProgress(job).pct;
     if(!pct) continue;
     const status={id:65,seq:1,machine:7,revision:0,state:3,probe,links:2,gate:0,...sample,
-      valid:sample.valid|8,override:0,progress:pct*100,jobRun:1,gesture:0,outputs:0,homed:0};
+      ...pendantPosition(axes,sample),valid:sample.valid|8,override:0,progress:pct*100,
+      jobRun:1,gesture:0,outputs:0,homed:0};
     return {info,status};
   }
   throw new Error('No running report');
