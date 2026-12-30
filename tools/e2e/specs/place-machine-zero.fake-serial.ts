@@ -25,7 +25,8 @@ async function placeJob(page: Page, program: string, switches = false) {
   await page.setViewportSize({ width: 1280, height: 720 });
   const worker = await machineWorker(page);
   if (switches) await worker.evaluate(() => {
-    const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { next: unknown } };
+    const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
+    scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
     scope.__RUN_FAKE_SERIAL__.next = { eeprom: {
       __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 10, aam: 3,
     } };
