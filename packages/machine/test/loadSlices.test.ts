@@ -1,3 +1,5 @@
+import { onStartJob } from '../src/session/job.ts';
+import { CONFIRM } from './jobHarness.ts';
 import { maybeRereadOffsets } from '../src/session/jobOffsets.ts';
 import { acceptReadback, beginReceipt } from '../src/session/changeReceipt.ts';
 import { classifyLine } from '@synthetos/protocol';
@@ -305,4 +307,29 @@ it('keeps the Stop receipt without launching a travel review when saved axis set
   maybeRereadOffsets(t, true);
   expect(t.s.job).toMatchObject({ phase: 'stopped', offsetsReread: true, endedAt: 880, report: job.report });
   expect(t.s.job?.check).toBeUndefined();
+});
+
+it('keeps the last review on stale Stop position but sends Start through fresh prep before any job line', async () => {
+  const s = await ready();
+  const mpo = { at: 879, value: { x: 0, y: 0, z: 0 }, status: 0 };
+  const { t } = tx(withJob({ ...s, values: { ...s.values, mpo } }, {
+    phase: 'stopped', offsetsReread: 'reviewAfterStop', endedAt: 880,
+  }));
+  maybeRereadOffsets(t, true);
+  expect(t.s.job?.report).toBe(s.job?.report);
+  expect(t.s.job?.check).toBeUndefined();
+  expect(t.s.job?.offsetsReread).toBe(true);
+  const confirm = { ...CONFIRM, travel: s.job?.report?.travel?.confirm?.text ?? null };
+  expect(onStartJob(t, { intent: 'startJob', breakpoints: [], confirm }, 900).allowed).toBe(true);
+  expect(t.s.queue).toContainEqual({ purpose: 'jobPrep', token: 'mpo' });
+  expect(t.s.queue.every(q => q.purpose === 'jobPrep')).toBe(true);
+});
+
+it('an ended-job review without its axis snapshot cannot borrow live modes', async () => {
+  const { t } = await pending();
+  const { axisReadings, ...rest } = t.s.job!;
+  expect(axisReadings).toBeDefined();
+  const plan = complete(checkFile({ ...t.s, job: { ...rest, previousEnd: 'stopped' } }));
+  expect(plan.report.blocked).toBe(true);
+  expect(plan.report.blocks).toContainEqual(expect.objectContaining({ message: expect.stringContaining('axis mode (xam) of X is not known') }));
 });
