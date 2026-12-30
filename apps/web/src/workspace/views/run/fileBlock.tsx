@@ -12,7 +12,7 @@ import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { on, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.tsx';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
-import { closeJob, closingPreviews, executionLock, pendingOpen, reopening } from '../../fileBridge.ts';
+import { closeJob, closingPreviews, pendingUnloads, executionLock, pendingOpen, reopening } from '../../fileBridge.ts';
 import { Icon } from '../../icons.ts';
 import { activeJob } from '../../jobModel.ts';
 import { jobUi } from '../../jobUi.ts';
@@ -94,9 +94,14 @@ function picker({ actions, disabled, result, setNote, hidden }: PickerProps): Co
 
 async function unloadCheck(model: WorkspaceModel | null): Promise<string | null> {
   // Keep the receipt from a finished run.
-  const job = jobUi(model?.live.value ?? null).job;
-  if (!job || !['loading', 'ready', 'blocked'].includes(job.phase)) return null;
-  return model?.actions.value?.job?.({ op: 'unload' }) ?? null;
+  if (!model) return null;
+  const { snapshot, job } = jobUi(model.live.value);
+  if (!snapshot || !job || !['loading', 'ready', 'blocked'].includes(job.phase)) return null;
+  const pending = { epoch: snapshot.epoch, id: job.id, hash: job.hash };
+  pendingUnloads.set(model, pending);
+  const answer = await model.actions.value?.job?.({ op: 'unload' });
+  if (answer === null && pendingUnloads.get(model) === pending) pendingUnloads.delete(model);
+  return answer ?? null;
 }
 
 function closeButton({ actions, locked, setNote, model }: { readonly model: WorkspaceModel | null; readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }, preview: PreviewResult | null): ComponentChild {

@@ -18,6 +18,12 @@ interface NoticeTx {
   set(patch: Partial<SessionState>): void;
 }
 
+// A board with a missing id is read-only, but must still show the same
+// quarantine as a board that returned the empty id when it was recorded.
+export function homeRecordKey(identity: SessionState['identity']): string {
+  return identity?.id ?? '';
+}
+
 export function homReads(s: SessionState): Readonly<Record<string, unknown>> {
   const v = s.values['hom'];
   return v !== undefined && v.status === 0 && typeof v.value === 'object' && v.value !== null ? (v.value as Readonly<Record<string, unknown>>) : {};
