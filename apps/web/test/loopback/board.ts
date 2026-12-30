@@ -4,6 +4,7 @@ import { fresh } from './primitives.ts';
 import { EN_APPROVED, jobHarness, runUntil, start, writes, zigzag } from '../../../../packages/machine/test/jobHarness.ts';
 import { jobProgress } from '../../src/workspace/views/jobStatusProgress.ts';
 import { StopHistory } from '../../src/machine-worker/stopHistory.ts';
+import { PendantStops } from '../../src/machine-worker/pendantStops.ts';
 import { checkState } from '../../../../packages/pendant-wire/src/index.ts';
 type Stop = Parameters<typeof checkState>[0];
 type Send = (row:unknown)=>Promise<void>;
@@ -15,26 +16,6 @@ async function simulatedJob() {
   expect(h.session.snapshot.identity?.fb).toBe(450.07);
   await start(h,zigzag(60));
   return h;
-}
-
-function receipts(machine:number) {
-  const latest = new Map<number,{row:Stop;ack:Stop}>();
-  function validate(row:Stop) {
-    const {action,opId,target} = row;
-    if (row.id!==4 || typeof opId!=='number' || row.machine!==machine ||
-        (action!==1 && action!==4)) throw new Error('Outside test scope');
-    const previous = latest.get(opId);
-    if (previous && (previous.row.action!==action || previous.row.target!==target)) {
-      throw new Error('Changed repeat');
-    }
-    return {action,opId,previous};
-  }
-  async function replay(row:Stop,send:Send) {
-    const {previous}=validate(row);
-    if (!previous) throw new Error('Missing original request');
-    await send(previous.ack);
-  }
-  return {latest,validate,replay};
 }
 
 // One job per simulated machine lifetime. Never opens a serial port.
@@ -65,41 +46,30 @@ export async function board(machine:number,nonce:string) {
   const stopped = () => h.session.snapshot.job?.phase === 'stopped';
   const history = new StopHistory();
   let count = 0;
-  const {latest,validate,replay}=receipts(machine);
-  async function stop(row:Stop,send:Send,onWritten?:()=>Promise<void>) {
-    const {action,opId,previous} = validate(row);
-    if (previous) return send(previous.ack);
-    const fallback = checkState(row,null,jobRun)==='asPause';
-    const end = action===4 && !fallback;
-    const id = 'p.'+nonce+'.'+opId;
-    const ack = {id:66,opId,applied:fallback?2:1};
-    const publish = (phase:number) => {
-      const current = {...ack,phase,applied:phase===1?0:ack.applied};
-      latest.set(opId,{row,ack:current});
-      return send(current);
-    };
-    let accepted = false;
-    const reply = history.begin({v:1,kind:'stop-request',id,action:end?'stopJob':'pause'},
-      String(machine),a=>{accepted=a.accepted===true;});
-    if (reply) {
-      const before = writes(h).length;
-      const receipt = h.session.stopWritten(end?'stopJob':'feedhold');
-      await publish(1);
-      const result = await receipt;
-      reply(result);
-      if (result==='not-needed') return publish(5);
-      if (!accepted) return publish(4);
-      expect(writes(h).slice(before)).toContain('!');
-      count++;
-      await publish(2);
+  const dispatcher=new PendantStops(history,{
+    nonce,machine,lockName:'synthetos-machine:sim',jobRun:()=>jobRun,close:()=>{throw new Error('Protocol error');},
+    write:async intent=>{
+      const before=writes(h).length;
+      const result=await h.session.stopWritten(intent);
+      if(result===true){
+        expect(writes(h).slice(before)).toContain('!');
+        count++;
+      }
+      return result;
+    },
+  });
+  async function stop(row:Stop,send:Send,onWritten?:()=>Promise<void>){
+    await dispatcher.stop(row,async ack=>{
+      await send(ack);
+      if(ack.phase!==2) return;
       await onWritten?.();
-      const held = () => h.session.snapshot.base==='HELD' && snapshot().state===4;
+      const held=()=>h.session.snapshot.base==='HELD' && snapshot().state===4;
+      const end=row.action===4 && ack.applied===1;
       expect(await runUntil(h,end?stopped:held,5000)).toBe(true);
-    } else {
-      throw new Error('History out of sync');
-    }
-    await publish(3);
+      await dispatcher.done(ack.opId,send);
+    });
   }
+  const replay=(row:Stop,send:Send)=>dispatcher.stop(row,send);
   async function idleAfterStop() {
     return runUntil(h,()=>stopped() && h.session.snapshot.base==='IDLE_UNHOMED' &&
       (readings(h).valid&1)!==0,5000);
