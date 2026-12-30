@@ -1,3 +1,4 @@
+import { parseLine } from '@synthetos/gcode';
 /**
  * CAM operation headings in a file's comments (docs/design/ANALYZE.md slice 1). Two shapes name the operation that
  * follows:
@@ -13,7 +14,6 @@ import { lineText } from './lines.ts';
 const OPEN = 40; // '('
 const NUMBERED = /^\s*\(\d{1,3}\s+([^()-]+?)(?:\s*-[^)]*)?\)\s*$/;
 const COMMENT = /^\s*\(([^()]{1,200})\)\s*$/;
-const TOOL_CHANGE = /(^|[^A-Z0-9.])M0*6(?![0-9.])/i;
 /** A comment names the operation when a tool change follows within this many lines. */
 const WINDOW = 3;
 /** At most this many headings are kept (a CAM file has a handful). */
@@ -49,7 +49,7 @@ export function operationHeadings(bytes: Uint8Array, spans: Uint32Array): Operat
       pending = null;
       continue;
     }
-    if (TOOL_CHANGE.test(lineText(bytes, spans, i))) {
+    if (parseLine(lineText(bytes, spans, i)).words.some(w => w.letter === 'M' && w.value === 6)) {
       out.push(pending);
       pending = null;
     }
