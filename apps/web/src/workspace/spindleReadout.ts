@@ -168,3 +168,20 @@ function outsideJob(view: LiveView, boardLine: number | null): Readout {
   if (moving && boardLine !== null) return { label: 'Job', value: `board line ${num(boardLine)}`, title: 'The board is running moves this page did not send; this is its own line count, not a file line.' };
   return { label: 'Job', value: 'No job running', title: 'No job is running.' };
 }
+
+/** The configured PWM ranges, never measured speeds. Do not guess the other direction. */
+export function spindleLimits(view: LiveView | null, snapshot: Snapshot | undefined): string | null {
+  if (!snapshot || snapshot.overlays.some(o => o === 'STALE' || o === 'LOST')) return null;
+  if (!view || view.apply.kind === 'writing' || ['reading', 'idle', 'incomplete'].includes(view.readout.phase.kind)) return null;
+  const { settings } = view.readout;
+  const range = (prefix: string) => {
+    const lo = settings[prefix + 'sl'];
+    const hi = settings[prefix + 'sh'];
+    if (typeof lo !== 'number' || typeof hi !== 'number' || !(hi > 0 && lo >= 0 && lo <= hi)) return null;
+    return num(lo) + '–' + num(hi) + ' rpm';
+  };
+  const cw = range('p1c');
+  const ccw = range('p1w');
+  if (!cw || !ccw) return null;
+  return 'Board limits: ' + (cw === ccw ? cw : 'CW ' + cw + ' · CCW ' + ccw);
+}

@@ -284,6 +284,21 @@ test('Set zero (G10 L20 P1) and Go to zero (Z first, then X and Y, then Z), only
   await expect.poll(async () => (await motionWrites(worker, again))[0]).toBe('G90 G21\n');
 });
 
+test('board speed limits appear at the rpm input without rewriting the requested speed', async ({ page }) => {
+  await connected(page, { __layout: 10002, p1csl: 1000, p1csh: 2000, p1wsl: 900, p1wsh: 3500 });
+  await tab(page, 'spindle');
+  const speed = page.getByLabel('Spindle speed, rpm (commanded)');
+  await speed.fill('8000');
+  await expect(page.locator('[data-spindle="limits"]')).toHaveText('Board limits: CW 1 000–2 000 rpm · CCW 900–3 500 rpm');
+  await expect(speed).toHaveValue('8000');
+  await expect(speed).toHaveAccessibleDescription(/CW 1 000–2 000 rpm/);
+  await page.getByRole('button', { name: 'CW', exact: true }).click();
+  await page.locator('[data-action=motion-confirm]').click();
+  await expect(page.locator('[data-spindle="spindle"]')).toContainText('2 000 rpm commanded');
+  await expect(speed).toHaveValue('8000');
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
+});
+
 test('typed spindle speeds are validated before C24 and on every later start', async ({ page }) => {
   const worker = await connected(page);
   await tab(page, 'spindle');
@@ -297,6 +312,10 @@ test('typed spindle speeds are validated before C24 and on every later start', a
     await expect(cw).toBeDisabled();
     await expect(ccw).toBeDisabled();
     await expect(page.locator('.sec-spindle .field-error')).toBeVisible();
+    for (const button of [cw, ccw]) {
+      await expect(button).toHaveAttribute('title', 'Spindle speed must be 1 to 100000.');
+      await expect(button).toHaveAccessibleDescription('Spindle speed must be 1 to 100000.');
+    }
     await expect(page.locator('[data-safety=C24]')).toHaveCount(0);
   }
   await speed.fill('12000');
