@@ -229,8 +229,12 @@ export class FrameBudget {
     this.#slow.push({ start, cost, priorMs });
     this.#slowMs += cost;
     const first = this.#slow[0]!;
-    return this.#slow.length >= 5 && start - first.start >= SLOW_SPAN_MS &&
-      this.#slowMs > (this.#drawMs - first.priorMs) / 2;
+    // A single late task is inconclusive. Otherwise count time blocked even
+    // when the job frame cap prevents five slow draws fitting in the window.
+    if (this.#slow.length > 1 && this.#slowMs >= SLOW_SPAN_MS) return true;
+    if (start - first.start < SLOW_SPAN_MS || this.#slowMs <= (this.#drawMs - first.priorMs) / 2) return false;
+    // At 4 Hz only three 300 ms draws fit for the repeating 300/10/10 pattern.
+    return this.#slow.length >= 5 || this.#slow.filter(frame => frame.cost >= BLOCKING_MS).length >= 3;
   }
 
   #recoverySpan(start: number): number | null {

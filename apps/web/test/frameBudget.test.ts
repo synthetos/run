@@ -288,6 +288,36 @@ describe('mixed frame costs and expiring retry penalties', () => {
     expect(budget.state.light).toBe('slow');
   });
 
+  it('cuts back at 1250 ms of slow time even with only two costly draws, but ignores one late task', () => {
+    const { budget, draw } = stream();
+    budget.setJobRunning(true);
+    draw(3, 10);
+    draw(1, 1300);
+    expect(budget.state.light).toBeNull();
+    draw(2, 10, 1100);
+    draw(1, 625);
+    draw(2, 10);
+    expect(budget.state.light).toBeNull();
+    draw(1, 625);
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it.each([60, 4])('steps down for 300/10/10 ms job frames requested at %i Hz with display pacing', hz => {
+    const { budget, clock } = stream();
+    budget.setJobRunning(true);
+    let next = 0;
+    while (clock.t < 5000 && !budget.state.light) {
+      if (clock.t >= next) {
+        budget.requestFrame(() => {});
+        next += 1000 / hz;
+      }
+      // A timer expiring between refreshes still waits for the next animation frame.
+      clock.advance(17);
+      if (clock.frames.length) clock.runFrame(budget.drawn % 3 === 0 ? 300 : 10);
+    }
+    expect(budget.state.light).toBe('slow');
+  });
+
   it('keeps full resolution when the same number of long frames uses a minority of drawing time', () => {
     const { budget, draw } = stream();
     for (let i = 0; i < 50; i++) { draw(1, 60); draw(2, 40); }
