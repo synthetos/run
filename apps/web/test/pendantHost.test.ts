@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { hostRooms } from '../src/cloud/pendantV2/host.ts';
 import { PcRoom } from '../src/cloud/pendantV2/pcRoom.ts';
 import { readSession } from '../src/cloud/account.ts';
+import { generate } from '../src/cloud/pendantV2/crypto.ts';
 
 it('preserves the staging grant without exposing legacy pairing',async()=>{
   const result = await readSession(async()=>Response.json({
@@ -19,6 +20,50 @@ function setup() {
   const ready = vi.fn();
   return {live, request, locks, ready};
 }
+
+it('reopens the host account database after lock transfer and retires the old writer',async()=>{
+  const rows=new Map<string,unknown>();
+  const db={
+    close:vi.fn(),
+    transaction(_table:string,_mode:string,options:IDBTransactionOptions){
+      expect(options.durability).toBe('strict');
+      const tx={oncomplete:()=>{},objectStore:()=>({
+        put:(row:unknown,key:string[])=>rows.set(key.join('/'),structuredClone(row)),
+        get(key:string[]){
+          const result={result:structuredClone(rows.get(key.join('/'))),onsuccess:()=>{}};
+          queueMicrotask(()=>{result.onsuccess();tx.oncomplete();});
+          return result;
+        },
+      })};
+      return tx;
+    },
+  };
+  vi.stubGlobal('indexedDB',{open:()=>{
+    const request={result:db,onsuccess:()=>{}};
+    queueMicrotask(()=>request.onsuccess());
+    return request;
+  }});
+  function acquire(){
+    const {live,locks,ready}=setup();
+    const done=hostRooms(enabled,live.signal,locks,ready);
+    const host=ready.mock.calls[0]![0] as Parameters<Parameters<typeof hostRooms>[3]>[0];
+    return {book:host.pairings,release:()=>{live.abort();return done;}};
+  }
+  try{
+    const first=acquire();
+    await first.book.create(await generate());
+    const peer=await first.book.pair({pub:(await generate()).pub,h:new Uint8Array(32),name:'phone',kind:3},1);
+    await first.book.confirm(peer.id,2);
+    await first.book.saveCounter(peer.id,2,3);
+    await first.release();
+    await expect(first.book.saveCounter(peer.id,3,4)).rejects.toThrow();
+    const second=acquire();
+    expect([...rows.keys()]).toEqual(['pendant:a/pc']);
+    expect((await second.book.load(4))?.peers[0]).toMatchObject({id:peer.id,n:2,state:'confirmed'});
+    await expect(second.book.saveCounter(peer.id,2,5)).rejects.toThrow();
+    await second.release();
+  }finally{vi.unstubAllGlobals();}
+});
 
 it('requires the explicit grant, LIVE lifetime and Web Locks',async()=>{
   const {live,request,locks,ready} = setup();

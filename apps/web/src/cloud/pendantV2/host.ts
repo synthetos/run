@@ -1,5 +1,7 @@
 import { PcRoom } from './pcRoom.ts';
 import { Handshakes } from './handshakes.ts';
+import { browserPairs } from './browserPairs.ts';
+import { PairBook } from './pairBook.ts';
 import type { Bytes } from './crypto.ts';
 import { accepts, type Limits } from './peerGrants.ts';
 
@@ -14,10 +16,18 @@ class Host {
   readonly #subject:string;
   readonly #end:()=>void;
   #closed = false;
+  #book:PairBook|undefined;
 
   constructor(subject:string, end:()=>void) {
     this.#subject = subject;
     this.#end = end;
+  }
+
+  // The lock owner's account scopes every read, commit and verification.
+  // A retained book cannot authorize a new write after LIVE ends.
+  get pairings(){
+    if(this.#closed) throw new Error('Host ended');
+    return this.#book ??=new PairBook(browserPairs(),'pc',()=>this.#closed?null:this.#subject);
   }
 
   add(id:string, events:Events) {
