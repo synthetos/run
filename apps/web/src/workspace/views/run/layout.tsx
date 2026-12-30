@@ -19,7 +19,7 @@ import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { Dock } from '../../dock/Dock.tsx';
 import { pendingOpen, reopening } from '../../fileBridge.ts';
 import { feedDiagnosis, jobUi } from '../../jobUi.ts';
-import { JOB_STEPS, jobStep, uiLevel } from '../../jobWorkflow.ts';
+import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { sampleFile, SAMPLES } from '../../samples.ts';
 import { ToolMismatchNotes } from '../../ToolMismatchNotes.tsx';
@@ -29,7 +29,8 @@ import { openFrom } from '../openRunFile.ts';
 import { OverrideControls } from '../OverrideControls.tsx';
 import { RunBridge } from './bridge.ts';
 import { RunInspector } from './inspector.tsx';
-import { JobWorkPanel, stepStatus } from './steps.tsx';
+import { StepBar } from './StepBar.tsx';
+import { JobWorkPanel } from './steps.tsx';
 import { TraverseToggle } from './traverses.tsx';
 
 /** No file, no described tools (one array, so the note's memo holds). */
@@ -63,7 +64,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
       // The bar carried the page's level-one heading; the page keeps one for the document outline, unseen.
       h('h1', { class: 'sr-only', id: 'run-title' }, 'Job'),
       h(OverrideControls, { model }),
-      h('nav', { class: 'job-step-bar', 'aria-label': 'Job steps' }, JOB_STEPS.map((item, i) => h('button', { type: 'button', key: item.id, 'data-action': `job-step-${item.id}`, 'data-job-step': item.id, 'aria-current': step === item.id ? 'step' : undefined, 'aria-controls': 'job-work-panel', onClick: () => { jobStep.value = item.id; } }, h('span', { class: 'step-number' }, String(i + 1)), h('span', null, h('strong', null, item.label), h('small', null, stepStatus(item.id, parts, model)))))),
+      h(StepBar, { parts, model }),
       h(
         'div',
         { class: 'workspace-grid run-grid job-grid' },

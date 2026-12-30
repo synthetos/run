@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { AccountNotice } from '../src/live/accountNotice.tsx';
 import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
-import { stepStatus } from '../src/workspace/views/run/steps.tsx';
+import { stepValues } from '../src/workspace/views/run/stepValues.ts';
 import { root, text } from './tree.ts';
 
 describe('job page text sweep (spec §7)', () => {
@@ -19,7 +19,7 @@ describe('job page text sweep (spec §7)', () => {
     const stock = { ...SEED_JOB.setup.stock, shape: 'round' as const, diameter: 100, thickness: 6.35 };
     try {
       activeJobStore.value.value = { ...SEED_JOB, setup: { ...SEED_JOB.setup, stock } };
-      expect(stepStatus('stock', { state: { status: 'idle' } } as never, null)).toBe('Ø100 × 6.35 mm');
+      expect(stepValues({ state: { status: 'idle' } } as never, null, 'stock').steps[1]?.value).toBe('Ø100 × 6.35 mm');
     } finally {
       activeJobStore.value.value = before;
     }
@@ -27,6 +27,33 @@ describe('job page text sweep (spec §7)', () => {
 
   it('step 4 hints what Check does when no file is open', () => {
     const parts = { state: { status: 'idle', ready: true, fileName: null } } as never;
-    expect(stepStatus('check', parts, null)).toBe('Review the safety verdict');
+    expect(stepValues(parts, null, 'check').steps[3]?.value).toBe('Review the safety verdict');
+  });
+});
+
+describe('guided Job step states', () => {
+  const preview = (blocked = false, warn = 0) => ({ state: { status: 'ready', result: {
+    hash: 'sample', summary: { blocked, counts: { warn } },
+  } } } as never);
+  const live = (phase: string, hash = 'sample') => ({ live: { value: { message: {
+    snapshot: { base: 'IDLE_HOMED', job: { phase, hash } },
+  } } } } as never);
+
+  it('preserves a warning or a block when navigating away from Check', () => {
+    const warning = stepValues(preview(false, 1), null, 'run');
+    expect(warning.steps[3]).toMatchObject({ state: 'needs', value: 'Review findings' });
+    expect(warning.steps[4]).toMatchObject({ state: 'blocked', value: 'Connect machine' });
+    expect(stepValues(preview(true), null, 'check').steps[3]).toMatchObject({ state: 'blocked', value: 'Blocked' });
+    expect(stepValues(preview(), null, 'check').progress).toBe(70);
+  });
+
+  it('marks completed preparation during execution and finishes only the matching file', () => {
+    const running = stepValues(preview(), live('toolChange'), 'run');
+    expect(running.steps.slice(0, 4).every(step => step.state === 'done')).toBe(true);
+    expect(running.steps[4]?.value).toBe('Tool change');
+    expect(running.progress).toBe(90);
+    expect(stepValues(preview(), live('done'), 'run').progress).toBe(100);
+    expect(stepValues(preview(), live('done', 'old'), 'run').progress).toBe(90);
+    expect(stepValues(preview(), live('stopped'), 'run').progress).toBe(90);
   });
 });

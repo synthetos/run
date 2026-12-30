@@ -180,3 +180,45 @@ function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, can
     for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap ${JSON.stringify({ r, q })}`).toBe(false);
   }
 }
+
+for (const theme of ['light', 'dark'] as const) {
+  test('guided steps fit the Machine panel at 1280 × 800 in both levels, ' + theme, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: theme });
+    const worker = await machineWorker(page);
+    expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+    await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+    const bar = page.getByRole('navigation', { name: 'Job steps' });
+    const progress = () => bar.evaluate(el => el.querySelector('.job-step-progress')!.getBoundingClientRect().width / el.clientWidth);
+    for (const level of ['simple', 'advanced']) {
+      await page.locator(`[data-action="ui-level-${level}"]`).click();
+      await bar.locator('[data-job-step="machine"]').click();
+      await page.evaluate(() => document.fonts.ready);
+      const fit = await page.locator('.job-panel-scroll').evaluate(panel => {
+        const bottom = Math.max(...Array.from(panel.children, child => child.getBoundingClientRect().bottom));
+        return { spare: panel.getBoundingClientRect().bottom - bottom, height: document.documentElement.scrollHeight,
+          width: document.documentElement.scrollWidth };
+      });
+      expect(fit.height).toBeLessThanOrEqual(800);
+      expect(fit.width).toBeLessThanOrEqual(1280);
+      expect(fit.spare, level).toBeGreaterThanOrEqual(20);
+      await expect(bar).toHaveCSS('height', '56px');
+      await expect(bar.locator('button')).toHaveCount(5);
+      await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
+      await expect(bar.locator('[aria-current="step"] .step-number')).toHaveCSS('width', '28px');
+      expect(await progress()).toBeCloseTo(0.1);
+      await bar.locator('[data-job-step="stock"]').click();
+      await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
+      expect(await progress()).toBeCloseTo(0.1);
+    }
+    await bar.locator('[data-job-step="place"]').click();
+    await page.locator('[data-sample]').first().click();
+    await expect(page.locator('[data-preview="drawing"]')).toBeVisible();
+    await bar.locator('[data-job-step="check"]').click();
+    await expect(bar.locator('[data-job-step="stock"]')).toHaveAccessibleName(/Stock & workholding, done/);
+    await expect(bar.locator('[data-job-step="stock"] svg')).toBeVisible();
+    await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'check');
+    await expect(page.locator('[data-preview="summary"]')).toBeVisible();
+    expect(await progress()).toBeCloseTo(0.7);
+  });
+}

@@ -56,6 +56,7 @@ import '../styles/project-zip.css';
 import '../styles/gate.css';
 import '../styles/wizard.css';
 import '../styles/analyze.css';
+import '../styles/job-steps.css';
 import '../styles/job-layout.css';
 import '../styles/position.css';
 import '../styles/run-panel.css';

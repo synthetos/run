@@ -46,6 +46,15 @@ describe('workspace AppShell (prerendered)', () => {
     expect(html).not.toContain('class="analyze-view"');
   });
 
+  it('keeps five navigation buttons and exposes step state independently of the icons', () => {
+    const nav = html.match(/<nav[^>]*aria-label="Job steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+    expect(nav.match(/aria-controls="job-work-panel"/g)).toHaveLength(5);
+    expect(nav.match(/aria-current="step"/g)).toHaveLength(1);
+    expect(nav).toContain('aria-label="Machine, current');
+    expect(nav).toContain('aria-label="Check, to do"');
+    expect(nav).toContain('class="job-step-progress"');
+  });
+
   it('the rail groups Job and Library, and only Job is shown', () => {
     expect(VIEWS.map((v) => v.label)).toEqual(['Job', 'Library', 'Board', 'Projects', 'Analyze', 'Preferences', 'Safety']);
     for (const v of VIEWS) {

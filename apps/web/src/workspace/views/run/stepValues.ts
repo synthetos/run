@@ -1,0 +1,73 @@
+import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
+import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
+import { sourceProblem } from '../../../projects/jobSource.ts';
+import { activeJob, type Job } from '../../jobModel.ts';
+import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
+import { JOB_STEPS, type JobStep } from '../../jobWorkflow.ts';
+import { reviewedMachine } from '../../machineBeds.ts';
+import type { WorkspaceModel } from '../../model.ts';
+
+export type StepState = 'todo' | 'current' | 'done' | 'needs' | 'blocked';
+
+function stockSize({ setup: { stock } }: Job): string {
+  const size = stock.shape === 'round' ? `Ø${stock.diameter ?? stock.width}` : `${stock.width} × ${stock.depth}`;
+  return `${size} × ${stock.thickness} mm`;
+}
+
+function placement({ placement: { zeroFrom, datum } }: Job): string {
+  return zeroFrom === 'machine' ? 'machine’s work zero' : `${datum.corner.replaceAll('-', ' ')} · ${datum.height}`;
+}
+
+interface Indicator {
+  value: string;
+  state: Exclude<StepState, 'current'>;
+}
+
+function check(result: PreviewResult | null, job: Job | null, passed: boolean): Indicator {
+  if (result?.summary.blocked) return { value: 'Blocked', state: 'blocked' };
+  if (result && result.summary.counts.warn > 0) return { value: 'Review findings', state: 'needs' };
+  if (sourceProblem(job)) return { value: 'Review the safety verdict', state: 'needs' };
+  if (!result) return { value: 'Review the safety verdict', state: 'todo' };
+  return { value: 'File checked', state: passed ? 'done' : 'todo' };
+}
+
+function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {
+  if (ui.active || finished) {
+    const phase = ui.job?.phase ?? 'running';
+    return { value: PHASE_TEXT[phase] ?? phase, state: finished ? 'done' : 'todo' };
+  }
+  if (ui.connected) return { value: 'Review & start', state: 'todo' };
+  return { value: 'Connect machine', state: current === 'run' ? 'blocked' : 'todo' };
+}
+
+function preparation(job: Job | null, open: boolean): Record<'machine' | 'stock' | 'place', Indicator> {
+  const machine = job?.machine ? reviewedMachine(job.machine) : null;
+  return {
+    machine: { value: machine?.label ?? 'Choose machine', state: !machine ? 'todo' : machine.unavailable ? 'needs' : 'done' },
+    stock: { value: job ? stockSize(job) : 'Define stock', state: job ? 'done' : 'todo' },
+    place: { value: job ? placement(job) : 'Choose datum', state: open && job ? 'done' : 'todo' },
+  };
+}
+
+/** Navigation progress belongs to the open file. A receipt for an older file cannot finish this one. */
+export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, current: JobStep) {
+  const job = activeJob.value;
+  const result = parts.state.status === 'ready' ? parts.state.result : null;
+  const ui = jobUi(model?.live.value ?? null);
+  const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
+  const values = {
+    ...preparation(job, result !== null),
+    check: check(result, job, current === 'run'),
+    run: execution(ui, current, finished),
+  };
+  const steps = JOB_STEPS.map(item => {
+    const { state, value } = values[item.id];
+    const complete = finished || (ui.active && item.id !== 'run');
+    const selected = current === item.id && state !== 'needs' && state !== 'blocked';
+    const mark: StepState = complete ? 'done' : selected ? 'current' : state;
+    return { ...item, value, state: mark };
+  });
+  const index = JOB_STEPS.findIndex(item => item.id === current);
+  const progress = finished ? 100 : result === null ? 10 : (index + 0.5) / steps.length * 100;
+  return { steps, progress };
+}
