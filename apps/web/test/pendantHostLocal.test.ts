@@ -8,6 +8,7 @@ import type {Snapshot} from '../src/cloud/pendantV2/pairStore.ts';
 import {pairAndroid} from '../src/pendant-worker/pairAndroid.ts';
 import {watchHost} from '../src/pendant-worker/watchHost.ts';
 import {firstReport} from './qr/firstReport.ts';
+import {Handshakes} from '../src/cloud/pendantV2/handshakes.ts';
 
 const local='http://127.0.0.1:39727';
 function deferred<T>(){
@@ -47,7 +48,8 @@ async function boot(book:PairBook,onReport:(at:number)=>void){
   return {remove:host.remove,async close(){host.close();controller.abort();await held;}};
 }
 
-it.skipIf(process.env.PENDANT_WATCH_LOCAL!=='1')('watches across phone and PC restarts and forgets a removed peer',async()=>{
+const runs=Number(process.env.PENDANT_TRIAL_RUNS??1);
+for(let run=1;run<=runs;run++) it.skipIf(process.env.PENDANT_WATCH_LOCAL!=='1')('watch restart '+run,async()=>{
   const account={subject:'local',canConnect:true};
   vi.stubGlobal('location',{origin:local});
   vi.stubGlobal('fetch',async(path:string)=>{
@@ -56,6 +58,17 @@ it.skipIf(process.env.PENDANT_WATCH_LOCAL!=='1')('watches across phone and PC re
   });
   const open=storage();
   const book=open();
+  const trace:string[]=[];
+  const original=Handshakes.prototype.run;
+  const attempt=vi.spyOn(Handshakes.prototype,'run').mockImplementation(async function(this:Handshakes,fn,wait){
+    const n=(await book.load(Date.now()))?.peers[0]?.n;
+    trace.push(Date.now()+' pc handshake '+n);
+    try{return await original.call(this,()=>{trace.push(Date.now()+' pc start '+n);return fn();},wait);}
+    catch(error){
+      trace.push(Date.now()+' pc rejected '+n+' '+(error instanceof Error && error.message==='Handshake unavailable'?'budget':'ended'));
+      throw error;
+    }
+  });
   await book.create(await generate());
   const qr=deferred<boolean[][]>(),compare=deferred<string>(),done=deferred<void>();
   let sent=0,id='';
@@ -67,6 +80,7 @@ it.skipIf(process.env.PENDANT_WATCH_LOCAL!=='1')('watches across phone and PC re
     if(req.url==='/qr') return res.end(JSON.stringify(await qr.promise));
     if(req.url==='/compare') return res.end(await compare.promise);
     if(req.url==='/sent') return res.end(String(sent));
+    if(req.url==='/trace') return res.end(trace.join(' '));
     if(req.url==='/close') await pc!.close();
     else if(req.url==='/restart') await start();
     else if(req.url==='/remove') await pc!.remove(id);
@@ -87,6 +101,7 @@ it.skipIf(process.env.PENDANT_WATCH_LOCAL!=='1')('watches across phone and PC re
     await done.promise;
     expect((await book.load(Date.now()))?.peers.length).toBe(0);
   }finally{
+    attempt.mockRestore();
     await pc?.close();
     server.close();
     vi.unstubAllGlobals();
