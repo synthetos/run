@@ -24,7 +24,7 @@ it('retains the historical lines in the position check when the board reports re
   const model = createWorkspaceModel();
   model.live.value = { ...view(s), lostJob };
   const html = renderToString(h(UnknownModal, { model }));
-  expect(html).toContain('Last reported N10');
+  expect(html).toContain('<p>Last reported N10');
   expect(html).toContain('Last sent N36 of 83');
   expect(html).toContain('Board now reports N36');
   expect(html).not.toContain('stopped at');
@@ -35,4 +35,25 @@ it('retires the receipt after the machine check so a later interruption cannot i
   const restored = view(snap({ base: 'IDLE_UNHOMED', overlays: [] })).message;
   if (!restored) throw new Error('missing snapshot');
   expect(linkHistory(null, restored, lostJob)).toBeUndefined();
+});
+
+it.each([4, undefined])('does not loop through reconnect when hold is %s', hold => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'], live: { ...snap().live, hold, machineClass: 'held' } });
+  const v = { ...view(s), lostJob };
+  expect(controlBlock(v, ctx)?.lines).toContain('Use Stop job at the top first.');
+  expect(controlBlock(v, ctx)?.lines.join(' ')).toContain('Last sent N36');
+  expect(controlBlock(v, ctx)?.actions).toEqual([]);
+  expect(stripStatus(v, null).text).toContain('Reset or power-cycle');
+  expect(stripStatus(v, null).text).not.toContain('disconnect and connect again');
+});
+
+it('keeps E-stop and reset guidance on silent reconnect without attributing the lost job to an unknown board', () => {
+  const s = snap({ base: 'IDENTIFYING', classification: null, identity: null, overlays: ['ORPHANED_MOTION'],
+    live: { pos: {}, mpo: {} }, probe: { silentTimeout: true, answered: 0, of: 10, banner: 'none', restarts: 0 } });
+  const v = { ...view(s), lostJob };
+  for (const line of [stripStatus(v, null).text, controlBlock(v, ctx)?.lines.join(' ')]) {
+    expect(line).toContain('E-stop');
+    expect(line).toContain('Reset or power-cycle');
+    expect(line).not.toContain('Last sent');
+  }
 });

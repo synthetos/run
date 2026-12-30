@@ -49,6 +49,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   if (laterFor.value === s.epoch) return null;
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const available = hv.enabled && !alarm && !strandedSearch(s);
+  const history = historyLine(view);
   const { reading, status } = positionStatus(s, alarm, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
@@ -56,7 +57,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
     status,
-    historyLine(view),
+    history === null ? null : h('p', null, history),
     h(
       'div',
       { class: 'notice-actions' },

@@ -1,4 +1,4 @@
-import { historyLine, RECHECK } from '../live/linkHistory.ts';
+import { historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
 import { strandedSearch } from './interruptedSearch.ts';
 import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
@@ -47,13 +47,14 @@ function readOnlyReleases(view: LiveView): import('@synthetos/protocol').Firmwar
   return releases !== null && releases.ok ? releases.list : null;
 }
 
-function linkStatus(s: Snapshot, base: Base, history: string | null): StripStatus | null {
+function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
+  const history = historyLine(view);
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
   if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
   const reason = unconfirmedMotion(s);
-  if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: 'Look at the machine: if it moves, use your E-stop.' };
-  if (history && o.includes('ORPHANED_MOTION')) return { ...base, title: 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: RECHECK };
+  if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: silentAdvice(view) };
+  if (history && o.includes('ORPHANED_MOTION')) return { ...base, title: 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.live.hold === 0 ? RECHECK : silentAdvice(view) };
   if (o.includes('ORPHANED_MOTION')) return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. To clear them, reset or power-cycle the controller, then reload this page and connect again." };
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
@@ -137,7 +138,7 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
 
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */
 export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
-  return linkStatus(s, base, historyLine(view))
+  return linkStatus(s, base, view)
     ?? motionStatus(s, base)
     ?? updateStatus(view, s, base)
     ?? idleStatus(view, s, base);

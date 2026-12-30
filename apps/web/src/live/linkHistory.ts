@@ -1,3 +1,4 @@
+import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 
 /** Display only. These are sender N numbers, not file rows, completion
@@ -56,3 +57,8 @@ export function historyLine(view: Source | null): string | null {
 }
 
 export const RECHECK = 'Use your E-stop if anything is unsafe. Once the machine has stopped, disconnect and connect again to check the board. Disconnect does not stop the machine.';
+
+export function silentAdvice(view: Source | null): string {
+  const first = 'Look at the machine: if it moves, use your E-stop.';
+  return view?.lostJob && !view.message?.observer ? first + ' ' + RESET_AFTER_INTERRUPTED_HOME : first;
+}
