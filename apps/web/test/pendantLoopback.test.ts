@@ -73,7 +73,7 @@ it.skipIf(!key)('pairs with Dart, reconnects and answers its authenticated probe
     }
     await fake.stop(await pc.read(4),pc.send);
     expect(fake.snapshot().state).toBe(4);
-    await fake.stop(await pc.read(4),pc.send);
+    await fake.replay(await pc.readCopy(),pc.send);
     expect(fake.written()).toBe(1);
     const held = (await pc.read(1)).probe;
     await pc.send(info(machine,4), {

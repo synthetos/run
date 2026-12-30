@@ -17,6 +17,26 @@ async function simulatedJob() {
   return h;
 }
 
+function receipts(machine:number) {
+  const latest = new Map<number,{row:Stop;ack:Stop}>();
+  function validate(row:Stop) {
+    const {action,opId,target} = row;
+    if (row.id!==4 || typeof opId!=='number' || row.machine!==machine ||
+        (action!==1 && action!==4)) throw new Error('Outside test scope');
+    const previous = latest.get(opId);
+    if (previous && (previous.row.action!==action || previous.row.target!==target)) {
+      throw new Error('Changed repeat');
+    }
+    return {action,opId,previous};
+  }
+  async function replay(row:Stop,send:Send) {
+    const {previous}=validate(row);
+    if (!previous) throw new Error('Missing original request');
+    await send(previous.ack);
+  }
+  return {latest,validate,replay};
+}
+
 // One job per simulated machine lifetime. Never opens a serial port.
 export async function board(machine:number,nonce:string) {
   const h = await simulatedJob();
@@ -45,20 +65,10 @@ export async function board(machine:number,nonce:string) {
   const stopped = () => h.session.snapshot.job?.phase === 'stopped';
   const history = new StopHistory();
   let count = 0;
-  const latest = new Map<number,{row:Stop;ack:Stop}>();
-  function validate(row:Stop) {
-    const {action,opId,target} = row;
-    if (row.id!==4 || typeof opId!=='number' || row.machine!==machine ||
-        (action!==1 && action!==4)) throw new Error('Outside test scope');
-    const previous = latest.get(opId)?.row;
-    if (previous && (previous.action!==action || previous.target!==target)) {
-      throw new Error('Changed repeat');
-    }
-    return {action,opId,previous};
-  }
+  const {latest,validate,replay}=receipts(machine);
   async function stop(row:Stop,send:Send,onWritten?:()=>Promise<void>) {
     const {action,opId,previous} = validate(row);
-    if (previous) return send(latest.get(opId)!.ack);
+    if (previous) return send(previous.ack);
     const fallback = checkState(row,null,jobRun)==='asPause';
     const end = action===4 && !fallback;
     const id = 'p.'+nonce+'.'+opId;
@@ -94,5 +104,5 @@ export async function board(machine:number,nonce:string) {
     return runUntil(h,()=>stopped() && h.session.snapshot.base==='IDLE_UNHOMED' &&
       (readings(h).valid&1)!==0,5000);
   }
-  return {advance,snapshot,stop,stopped,idleAfterStop,read:()=>readings(h),written:()=>count};
+  return {advance,snapshot,stop,replay,stopped,idleAfterStop,read:()=>readings(h),written:()=>count};
 }

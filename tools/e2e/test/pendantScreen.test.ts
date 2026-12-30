@@ -2,6 +2,7 @@ import { expect,it } from 'vitest';
 import { LAG_AMBER_MS, LAG_RED_MS } from '../../../packages/machine/src/dro.ts';
 import { openBoard } from './pendantRealtime.ts';
 import { connect } from '../../../apps/web/test/loopback/pc.ts';
+import { localRelay } from '../../../apps/web/test/loopback/relay.ts';
 import { digest } from '../../../apps/web/src/cloud/pendantV2/crypto.ts';
 import { StopHistory } from '../../../apps/web/src/machine-worker/stopHistory.ts';
 import { JobDelivery, JobProjection } from '../../../packages/pendant-wire/src/jobInfo.ts';
@@ -137,7 +138,7 @@ it.skipIf(!key || !process.env.PENDANT_SCREEN)('Pixel controls the real-time fak
         const before=board.snapshot();
         const line=board.executing();
         const start=performance.now();
-        const second=await pc.reconnect();
+        const second=await pc.reconnect(process.env.PENDANT_RELAY==='1' ? localRelay : undefined);
         try{
           const after=board.snapshot();
           const gap=performance.now()-start;

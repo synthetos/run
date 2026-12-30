@@ -2,6 +2,7 @@
 import { fromBase64url, isToken } from './authCrypto.ts';
 
 export const PENDANT_PROTOCOL = 'run-pendant.v2';
+export const SUBJECT_LABEL = 'run-pendant subject v1';
 export const PING = 'ping';
 export const PONG = 'pong';
 
@@ -27,7 +28,7 @@ export function offeredToken(header: string | null): string | null {
   return isToken(token) ? token : null;
 }
 
-const notices = ['joined', 'peer-joined', 'peer-absent', 'join-refused'] as const;
+const notices = ['joined', 'peer-joined', 'peer-absent', 'join-refused', 'peer-signed-out'] as const;
 type Notice = typeof notices[number];
 
 // No timestamps or JSON wrappers. Notices are hints, never proof of peer identity.

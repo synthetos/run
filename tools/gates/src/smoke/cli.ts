@@ -55,7 +55,9 @@ import {
 const TIMEOUT_MS = 15_000;
 
 async function get(url: string): Promise<Observed> {
-  const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const headers = new Headers();
+  if (new URL(url).pathname === '/api/health') headers.set('x-run-deploy','1');
+  const res = await fetch(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
   return { url, status: res.status, headers: res.headers, body: await res.text() };
 }
 
