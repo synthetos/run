@@ -19,6 +19,10 @@ export function reduce(config: SessionConfig, message: { state: SessionState; ev
   maybeConfigure(t);
   features.maybeRestoreLineMode?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'lineMode', t.config.release).allowed);
   features.maybeRereadOffsets?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'read', t.config.release).allowed);
+  // Even a mode read or a partial poll can release the next queued piece.
+  if ((event.type === 'inbound' || event.type === 'lineDropped') && event.epoch === t.s.epoch) {
+    checkHold(t, event.at, deps);
+  }
   pump(t);
   features.pumpJob?.(t, linkUp(t.s) && allowed(matrixSnapshot(t.s), 'jobLine', t.config.release).allowed);
   features.syncProbe?.(t, state.settingWrite);
@@ -39,6 +43,13 @@ export function bindEvents(deps: ReducerDeps): Pick<ReducerDeps, 'reduce' | 'onJ
     reduce: (config, state, event) => reduce(config, { state: state, event: event }, deps),
     onJobLineDropped: (t, index) => onJobLineDropped(t, index, deps),
   };
+}
+
+function checkHold(t: Tx, at: number | undefined, deps: ReducerDeps): void {
+  const jog = t.s.motion?.jog;
+  if (at !== undefined && jog?.remainingMm === null && at >= jog.until) {
+    deps.features.onMotionTimer?.(t, deps.MOTION_DEPS, at);
+  }
 }
 
 interface EventMessage { event: SessionEvent; }

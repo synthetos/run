@@ -381,7 +381,7 @@ export class SessionExecutor extends SessionCommands {
           /* c8 ignore next -- the reducer only asks for GETs readable when it asks, so 'refused' needs a bug there; checkWrite's tests cover it */
           const event: SessionEvent =
             check.kind === 'denied'
-              ? { type: 'lineDropped', epoch: item.epoch, seq: item.seq, ...(item.job === undefined ? {} : { index: item.job }) }
+              ? { type: 'lineDropped', at: this.#clock.now(), epoch: item.epoch, seq: item.seq, ...(item.job === undefined ? {} : { index: item.job }) }
               : { type: 'writeRefused', epoch: item.epoch, at: this.#clock.now(), detail: check.reason };
           this.dispatch(event);
           continue;
