@@ -8,6 +8,7 @@ class Socket {
   onopen?: () => void;
   onmessage?: (e: { data: unknown }) => void;
   onclose?: () => void;
+  onerror?: () => void;
   close = vi.fn();
   send = vi.fn();
   readonly url: string;
@@ -64,6 +65,24 @@ it('does not start under an unverified account or confuse unavailable with signe
   expect(events.signedOut).not.toHaveBeenCalled();
   room.stop();
 });
+it('a busy upgrade takes the next step and spends no client opening',async()=>{
+  const { room,events }=setup();
+  await room.start(hash);
+  // Browser WebSocket exposes a failed 409 upgrade as error, with no HTTP status.
+  for(let i=0;i<32;i++){
+    const ws=Socket.instances[i]!;
+    ws.onerror!();
+    await vi.advanceTimersByTimeAsync(749);
+    expect(Socket.instances).toHaveLength(i+1);
+    await vi.advanceTimersByTimeAsync(501);
+    expect(Socket.instances).toHaveLength(i+2);
+  }
+  Socket.instances.at(-1)!.onopen!();
+  expect(room.send(new Uint8Array(1))).toBe(true);
+  expect(events.ended).not.toHaveBeenCalled();
+  room.stop();
+});
+
 it('ends the session on account change without redialing',async()=>{
   const { room,events,session }=setup();
   await room.start(hash);

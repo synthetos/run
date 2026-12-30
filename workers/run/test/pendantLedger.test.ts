@@ -1,9 +1,30 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { accountDecision, updateLedger, type Ledger } from '../src/pendantLedger.ts';
 import { FakeState } from './pendantHarness.ts';
 import type { PendantNamespace } from '../src/pendantRoute.ts';
 
-it('ignores a vacancy reply for a replaced lease and counts unreachable rooms as occupied', async () => {
+it('waits one second total for eight unanswered rooms, then admits a replacement', async () => {
+  vi.useFakeTimers();
+  try {
+    const state = new FakeState();
+    const ledger: Ledger = { pc: [], phone: [], rooms: [] };
+    for (let i=0;i<8;i++) accountDecision(ledger,{op:'pc',room:String(i),lease:String(i)},0);
+    state.stored.set('session-account',ledger);
+    const fetch = vi.fn(()=> new Promise<Response>(()=>{}));
+    const rooms: PendantNamespace = { idFromName:name=>name, get:()=>({fetch}) };
+    const headers = { 'x-operation':'pc','x-room':'new','x-lease':'next' };
+    const pending = updateLedger(state,new Request('https://room.invalid/account',{headers}),1,rooms);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetch).toHaveBeenCalledTimes(8);
+    expect(ledger.rooms).toHaveLength(8);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await pending).status).toBe(204);
+    expect(ledger.rooms.map(r=>r.room)).toEqual(['new']);
+  } finally { vi.useRealTimers(); }
+});
+
+it('ignores a vacancy reply for a replaced lease and frees an unreachable room', async () => {
   const state = new FakeState();
   const claim = (room: string, lease: string, rooms?: PendantNamespace) => {
     const headers = { 'x-operation': 'pc', 'x-room': room, 'x-lease': lease };
@@ -23,7 +44,7 @@ it('ignores a vacancy reply for a replaced lease and counts unreachable rooms as
       return new Response(null, { status:204 });
     } }),
   };
-  expect((await claim('8','other',namespace)).status).toBe(429);
+  expect((await claim('8','other',namespace)).status).toBe(204);
   expect(checks).toBe(8);
   const ledger = state.stored.get('session-account') as Ledger;
   expect(ledger.rooms).toHaveLength(8);
@@ -42,6 +63,19 @@ it('admits eight rooms, replaces the same room, ignores a late release and expir
   accountDecision(ledger, { op: 'release', room: '0', lease: 'b' }, 1);
   expect(open(8, 'a', 1)).toBe(204);
   expect(open(9, 'a', 12 * 3600000)).toBe(204);
+});
+
+it('a PC that leaves during a join costs no phone opening and cannot cancel the next lease',()=>{
+  const ledger: Ledger = { pc: [], phone: [], rooms: [] };
+  const first={room:'a',lease:'old'};
+  const next={room:'a',lease:'next'};
+  expect(accountDecision(ledger,{...first,op:'pc'},0)).toBe(204);
+  expect(accountDecision(ledger,{...first,op:'phone'},1)).toBe(204);
+  expect(accountDecision(ledger,{...next,op:'pc'},2)).toBe(204);
+  expect(accountDecision(ledger,{...next,op:'phone'},3)).toBe(204);
+  expect(accountDecision(ledger,{...first,op:'cancel-join'},4)).toBe(204);
+  expect(accountDecision(ledger,{...first,op:'phone'},5)).toBe(409);
+  expect(ledger.phone).toEqual([{at:3,lease:'next'}]);
 });
 
 it('keeps a rolling 160 per side, independent of other accounts', () => {

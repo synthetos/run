@@ -47,7 +47,7 @@ export class V2Room {
     return await this.#r.state.storage.get(OWNER) as Owner | undefined;
   }
 
-  async #charge(owner: Owner, op: 'pc' | 'phone' | 'release') {
+  async #charge(owner: Owner, op: 'pc' | 'phone' | 'release' | 'cancel-join') {
     if (owner.pair) return 204;
     return accountCall(this.#r.rooms, owner.account, { op, room: owner.room, lease: owner.lease });
   }
@@ -77,10 +77,14 @@ export class V2Room {
     const { sockets, deps, state } = this.#r;
     const pc = sockets.pc();
     if (!pc || deps.now() >= pc.attachment.expiresAt) return refuse(owner.pair ? 403 : 404);
-    if (pc.attachment.joins || !sameHash(hash, pc.attachment.joinHash)) return refuse(403);
+    if (!sameHash(hash, pc.attachment.joinHash)) return refuse(403);
+    if (pc.attachment.joins || sockets.live('phone').length) return refuse(409);
     const status = await this.#charge(owner, 'phone');
     if (status !== 204) return refuse(status);
-    if (sockets.pc()?.ws !== pc.ws || deps.now() >= pc.attachment.expiresAt) return refuse(409);
+    if (sockets.pc()?.ws !== pc.ws || deps.now() >= pc.attachment.expiresAt) {
+      await this.#charge(owner, 'cancel-join');
+      return refuse(409);
+    }
     const now = deps.now();
     const pairedUntil = owner.pair ? now + PAIRED_LIFETIME_MS : pc.attachment.expiresAt;
     const { server, response } = deps.upgrade(PENDANT_PROTOCOL);

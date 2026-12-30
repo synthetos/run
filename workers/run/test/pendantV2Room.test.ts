@@ -25,6 +25,8 @@ it('reserves the room during acceptance and recovers occupancy from hibernating 
   const probe=async()=> (await h.room.fetch(new Request('https://room.invalid/lease'))).status;
   expect(await probe()).toBe(410);
   const opening=h.open('pc');
+  expect(await h.open('phone')).toBe(409);
+  expect(await h.open('pc')).toBe(409);
   expect(await probe()).toBe(204);
   expect(await opening).toBe(200);
   h.evict();
@@ -47,7 +49,7 @@ it('empty knocks store nothing, replacement ends old peers and ignores late clos
   const phone = h.state.socket('phone')!;
   expect(phone.sent).toEqual(['joined']);
   expect(pc.sent).toEqual(['peer-joined']);
-  expect(await h.open('phone')).toBe(403);
+  expect(await h.open('phone')).toBe(409);
   h.state.listClosing = true;
   expect(await h.open('pc')).toBe(200);
   expect(pc.closed).not.toBeNull();

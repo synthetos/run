@@ -194,8 +194,9 @@ async function admitV2(request: Request, { config, rooms, now }: V2Config, targe
   const inner = new Request(new URL('/' + segment + '/' + side, request.url), { headers });
   const response = await rooms.get(rooms.idFromName('v2:' + segment + ':' + room)).fetch(inner);
   if (response.status === 403) return denied();
-  if (!pair && side === 'phone' && response.status === 404) {
-    if (!await count('pendant:knock:phone:' + account, 4000)) return bare(429);
+  if (!pair && side === 'phone' && (response.status === 404 || response.status === 409)) {
+    const allowed = await count('pendant:knock:phone:' + account, 4000);
+    if (!allowed && response.status === 404) return bare(429);
   }
   return response;
 }

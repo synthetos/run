@@ -73,6 +73,7 @@ it('routes authenticated browser upgrades through a room and ledger after a spen
   expect(await open('phone')).toBe(429);
   expect(await open('pc')).toBe(200);
   expect(await open('phone')).toBe(200);
+  expect(await open('phone')).toBe(409);
   expect(objects.size).toBe(2);
   expect(objects.get('v2:s:'+PAIR_ROOM)?.socket('pc')?.sent).toEqual(['peer-joined']);
 });
@@ -85,7 +86,8 @@ it('only missing PCs charge the knock bucket; spent knocks do not block a live r
   })}};
   const join=async()=> (await route(h.ask('phone'),env)).status;
   expect(await join()).toBe(404);
-  expect(h.sql.prepare("UPDATE login_rate SET count=4000 WHERE bucket LIKE 'pendant:knock:%'").run().changes).toBe(1);
+  expect(h.sql.prepare("UPDATE login_rate SET count=3999 WHERE bucket LIKE 'pendant:knock:%'").run().changes).toBe(1);
+  expect(await join()).toBe(404);
   expect(await join()).toBe(429);
   live=true;
   expect(await join()).toBe(200);

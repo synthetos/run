@@ -6,7 +6,7 @@ import { FakeState, joinPair, roomDeps, roomRequest } from './pendantHarness.ts'
 import { harness, roomOf, upgrade, type Side } from './pendantRouteHarness.ts';
 
 function shop() {
-  const start = Date.now();
+  const start = Math.floor(Date.now()/600000)*600000;
   let now = start;
   const states = new Map<string,FakeState>();
   const rooms: PendantNamespace = {
@@ -80,6 +80,8 @@ it('four paired clients change rooms across 20 outages behind an exhausted addre
     for (const pair of pairs) {
       expect(await pair.dial('pc')).toBe(200);
       expect(await pair.dial('phone')).toBe(200);
+      // The route returns before the old phone socket has been removed.
+      expect(await pair.dial('phone')).toBe(409);
     }
     live=pairs.map(p=>p.room);
   }
@@ -89,4 +91,6 @@ it('four paired clients change rooms across 20 outages behind an exhausted addre
   expect(ledger.pc).toHaveLength(84);
   expect(ledger.phone).toHaveLength(84);
   expect(ledger.rooms).toHaveLength(4);
+  const counts = h.sql.prepare("SELECT SUM(count) AS n FROM login_rate WHERE bucket LIKE 'pendant:knock:%'").get();
+  expect(counts?.n).toBe(1200 + 84);
 },20000);

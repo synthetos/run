@@ -3,8 +3,8 @@ import type { PendantNamespace } from './pendantRoute.ts';
 import type { RoomState } from './pendantSockets.ts';
 
 type Lease = { room: string; lease: string };
-type Call = Lease & { op: 'pc' | 'phone' | 'release' };
-export type Ledger = { pc: number[]; phone: number[]; rooms: (Lease & { until: number })[] };
+type Call = Lease & { op: 'pc' | 'phone' | 'release' | 'cancel-join' };
+export type Ledger = { pc: number[]; phone: { at: number; lease: string }[]; rooms: (Lease & { until: number })[] };
 const WINDOW = PENDANT_WINDOW_SECONDS * 1000;
 const KEY = 'session-account';
 
@@ -17,12 +17,18 @@ export function accountDecision(data: Ledger, call: Call, now: number): number {
     if (current?.lease === lease) data.rooms = data.rooms.filter(r => r !== current);
     return 204;
   }
-  data[op] = data[op].filter(at => now - at < WINDOW);
+  if (op === 'cancel-join') {
+    data.phone = data.phone.filter(item => item.lease !== lease);
+    return 204;
+  }
+  if (op === 'phone' && current?.lease !== lease) return 409;
+  data.pc = data.pc.filter(at => now - at < WINDOW);
+  data.phone = data.phone.filter(item => now - item.at < WINDOW);
   if (data[op].length >= 160) return 429;
-  if (op === 'phone' && current?.lease !== lease) return 403;
   if (op === 'pc' && !current && data.rooms.length >= 8) return 429;
-  data[op].push(now);
+  if (op === 'phone') data.phone.push({ at:now, lease });
   if (op === 'pc') {
+    data.pc.push(now);
     data.rooms = data.rooms.filter(r => r !== current);
     data.rooms.push({ room, lease, until: now + PAIRED_LIFETIME_MS });
   }
@@ -34,13 +40,21 @@ async function read(state: RoomState): Promise<Ledger> {
 }
 
 async function vacant(rooms: PendantNamespace, { room, lease }: Lease) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
   try {
     const stub = rooms.get(rooms.idFromName('v2:s:' + room));
-    const result = await stub.fetch(new Request('https://room.invalid/lease'));
-    return result.status === 410 ? lease : null;
+    const request = new Request('https://room.invalid/lease', { signal: controller.signal });
+    const deadline = new Promise<null>(resolve => {
+      timer = setTimeout(() => { resolve(null); controller.abort(); }, 1000);
+    });
+    const result = await Promise.race([stub.fetch(request), deadline]);
+    return result?.status === 204 ? null : lease;
   } catch {
-    // A missing answer is not proof the room has lost its sockets.
-    return null;
+    // The cap limits cost. A lost reply must not block a new session.
+    return lease;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -50,7 +64,7 @@ export async function updateLedger(state: RoomState, request: Request, now: numb
   const op = request.headers.get('x-operation');
   const room = request.headers.get('x-room');
   const lease = request.headers.get('x-lease');
-  if ((op !== 'pc' && op !== 'phone' && op !== 'release') || !room || !lease) {
+  if ((op !== 'pc' && op !== 'phone' && op !== 'release' && op !== 'cancel-join') || !room || !lease) {
     return new Response(null, { status: 400 });
   }
   let data = await read(state);
@@ -71,7 +85,7 @@ export async function updateLedger(state: RoomState, request: Request, now: numb
 export async function expireLedger(state: RoomState, now: number): Promise<boolean> {
   const data = await state.storage.get(KEY) as Ledger | undefined;
   if (!data) return false;
-  const until = Math.max(...data.rooms.map(r => r.until), ...data.pc.map(t => t + WINDOW), ...data.phone.map(t => t + WINDOW));
+  const until = Math.max(...data.rooms.map(r => r.until), ...data.pc.map(t => t + WINDOW), ...data.phone.map(t => t.at + WINDOW));
   if (until > now) await state.storage.setAlarm(until);
   else await state.storage.delete(KEY);
   return true;
