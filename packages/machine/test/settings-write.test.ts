@@ -10,6 +10,7 @@ import type { ApprovedBuilds } from '@synthetos/protocol';
 import { PHASE_1_RELEASE, PHASE_1_SETTINGS_RELEASE } from '@synthetos/safety';
 import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { checkWrite, gateTokens, judgeGate, MachineSession, phase1WriteVerdict, sessionSettings, settingLine, settingRefusal, wireNumber, type SessionEffect } from '../src/index.ts';
+import { ready as loadedJob, value } from './jobLayerHarness.ts';
 import { Driver, EN_ANSWERS } from './sessionDriver.ts';
 import { harness } from './sessionHarness.ts';
 import { PORT, shown } from './simTransport.ts';
@@ -420,4 +421,17 @@ it.each([40, 30])('only publishes verified Z homing jerk to the probe gate (read
   d.line(JSON.stringify({ r: { zjh }, f: [3, 0, 10] }));
   expect(d.state.settingWrite?.outcome).toBe(zjh === 40 ? 'verified' : 'mismatch');
   expect(d.state.probeZ.settings.zjh).toBe(zjh === 40 ? 40 : null);
+});
+
+it('a partial prep without an X group still drops an older individual rate before the write', async () => {
+  const d = ready();
+  const s = await loadedJob();
+  const axisReadings = { xvm: value(900), unit: value(1) };
+  d.state = { ...d.state, job: { ...s.job!, phase: 'done', endedAt: 100, axisReadings } };
+  d.at = 200;
+  expect(d.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toEqual({ allowed: true });
+  passGate(d);
+  expect(d.lines().at(-1)).toContain('{"xvm":1234}');
+  expect(d.state.job?.axisReadings).toEqual({ unit: value(1) });
+  expect(axisReadings.xvm.value).toBe(900);
 });

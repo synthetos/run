@@ -46,8 +46,8 @@ export function* prepare(s: SessionState) {
   // End-of-job reads refresh unit and offsets, but not the axis groups.
   // Replay only the rates and limits from the last complete prep pass.
   // Position, offsets, modal state and switch-homing evidence stay live.
-  const axes = check?.purpose === 'load' && check.previousEnd && axisReadings
-    ? { ...s, values: axisReadings } : s;
+  const axes = check?.purpose === 'load' && check.previousEnd
+    ? { ...s, values: axisReadings ?? {} } : s;
   const result = yield* sanitizeSteps(text, dialect(s), { motion: liveMotion(axes), start: liveStart(s), c22 });
   const report = withTravel(yield* summary(result), yield* travelSteps(s, result.extents, 1, axes));
   const lines = result.lines;

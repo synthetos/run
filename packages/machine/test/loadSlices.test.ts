@@ -265,7 +265,9 @@ it.each(['feedhold', 'failed check'] as const)('an ended job keeps its receipt t
     ? { type: 'intent', at: 903, request: { intent: 'feedhold' } }
     : { type: 'loadFinished', at: 902, ticket, plan: null });
   if (cause === 'feedhold') expect(effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
-  expect(state.job).toEqual(original.job);
+  expect(state.job).toEqual({ ...original.job, events: [...original.job!.events, expect.objectContaining({
+    kind: 'info', text: cause === 'feedhold' ? 'The file could not be checked: the check was interrupted.' : 'The file could not be checked: the check failed.',
+  })] });
   expect(reduceWorkspace(t.config, state, { type: 'loadFinished', at: 903, ticket, plan }).state).toBe(state);
   if (cause === 'failed check') {
     const retry = recheck(state);
@@ -274,4 +276,14 @@ it.each(['feedhold', 'failed check'] as const)('an ended job keeps its receipt t
     expect(result.state.job?.report).toBe(retry.plan.report);
     expect(result.state.job?.phase).toBe('stopped');
   }
+});
+
+it('a missing prep snapshot never borrows live axis values for an ended-job review', async () => {
+  const s = await ready();
+  const { axisReadings, ...job } = s.job!;
+  expect(axisReadings).toBeDefined();
+  const { t } = tx({ ...s, job: { ...job, phase: 'done', endedAt: 880 } });
+  const receipt = beginReceipt(t, ['g54'], 'Offsets read back.', 900);
+  acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 1 }, status: 0 });
+  expect(complete(checkFile(t.s)).report.blocks[0]?.message).toContain('The axis mode (xam) of X is not known');
 });

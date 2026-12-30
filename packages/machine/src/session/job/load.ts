@@ -106,6 +106,7 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   // and receipt still belong to it if the refresh could not finish.
   if (j.check?.purpose === 'load' && j.check.previousEnd) {
     patchJob(t, { phase: j.check.previousEnd, check: undefined });
+    jobEvent(t, at, 'info', `The file could not be checked: ${why}.`);
     return;
   }
   patchJob(t, { phase: 'blocked', check: undefined, message: `The file could not be checked: ${why}.` });
