@@ -118,6 +118,8 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
       return;
     }
     const saved=(await book.load(Date.now()))!;
+    // A legacy browser record must never dial or receive even the Watch grant.
+    saved.peers.push({ ...saved.peers[0]!, id: 'legacy', kind: 1 });
     saved.peers.unshift({...saved.peers[0]!,id:'bad',n:0});
     await host.restore(saved);
     await host.restore(await book.load(Date.now()));
@@ -139,7 +141,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
       expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
     }
     socket.onmessage!({data:'peer-joined'});
-    expect(await client.read()).toMatchObject([{id:68,caps:1}]);
+    expect(await client.read()).toMatchObject([{id:68,caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
     const sample=await firstReport(0);
     // Keep and Hello marks are spaced by 40 ms. No wall-clock work can age the probe.
     await vi.advanceTimersByTimeAsync(40);
