@@ -97,4 +97,10 @@ test('reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch
   await expect(check).toBeVisible({ timeout: 30_000 });
   await expect(check.getByText('The board keeps its current values for bjd (backup 0, board 0.05), cjd (backup 0, board 0.05).')).toHaveCount(1);
   await expect(check.locator('[data-action="switch-test-start"]')).toBeEnabled();
+  // The original settings remain available even when the new board keeps its own values.
+  await page.locator('[data-board-tab="backups"]').click();
+  const saved = page.waitForEvent('download');
+  await page.locator('[data-backup-trigger="before-update"] [data-action="backup-export"]').click();
+  const exported = JSON.parse(await readFile(await (await saved).path(), 'utf8'));
+  expect(exported).toEqual(backup);
 });
