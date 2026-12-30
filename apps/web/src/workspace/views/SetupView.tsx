@@ -142,7 +142,7 @@ function bedHeader(state: Setup): ComponentChild {
   const { job, bed, machine } = state;
   const placeholder = bedIsPlaceholder(bed);
   const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(machine));
-  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'About this bed', trigger: 'Bed' }, bedSourceText(bed), ' ',
+  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'Bed help', trigger: 'Bed' }, bedSourceText(bed), ' ',
     pinnedBed(state) ? bedOwner(state) + ' ' : null,
     bed.holeGrid === undefined ? null : `Hole grid measured by the owner. ${bed.holeGrid.description.offsetMeasured ? 'First-hole offset measured.' : 'First-hole offset not measured: measure this.'} Display only. `,
     'Bed coordinates start at the front-left corner of the bed’s top. Enter its height in machine coordinates.')), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
@@ -220,7 +220,7 @@ function stockSection(state: Setup): ComponentChild {
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'About stock position' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'Stock help' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
     job.setup.stockOutline === null
       ? h(
           'div',
@@ -278,7 +278,7 @@ function fixtureSection(state: Setup): ComponentChild {
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'fixture' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'About fixture position' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'Fixture help' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
     fx === null
       ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
       : [
