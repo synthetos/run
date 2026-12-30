@@ -2,7 +2,7 @@ import {expect,it,vi} from 'vitest';
 import {h} from 'preact';
 import {render} from 'preact-render-to-string';
 import {PairPopover} from '../src/pendant/PairPopover.tsx';
-import {pairSubject,requestPair} from '../src/pendant/pairPage.ts';
+import {pairSubject,livePage} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
@@ -14,6 +14,12 @@ it('only opens the v2 chip for a staging LIVE holder with the explicit grant',()
   expect(pairSubject(staging,{...grant,canConnect:false},true,1)).toBeNull();
   expect(pairSubject(staging,{subject:'a',canConnect:true},true,1)).toBeNull();
 });
+it.each(['elsewhere','notSaved','full'] as const)('offers Close after %s',phase=>{
+  const html=render(h(PairPopover,{state:{phase},act:vi.fn(),v2:true}));
+  expect(html).toContain('>Close<');
+  expect(html).not.toContain('Cancel');
+});
+
 it('uses the approved PC words on v2 and preserves v1',()=>{
   const state={phase:'qr' as const,matrix:[[true]],seconds:100,refused:false};
   const act=vi.fn();
@@ -27,21 +33,28 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
   try{
     const postMessage=vi.fn(),terminate=vi.fn(),change=vi.fn();
     const worker={postMessage,terminate} as unknown as Worker;
-    const cancel=requestPair('a',()=>worker,change);
+    const host=livePage('a',()=>worker);
     expect(postMessage).toHaveBeenCalledWith({subject:'a'});
-    const deliver=worker.onmessage!.bind(worker);
+    const cancel=host.pair(change);
+    const deliver=(event:MessageEvent)=>worker.onmessage!(new MessageEvent('message',{data:{...event.data,ticket:1}}));
     deliver(new MessageEvent('message',{data:{phase:'qr',matrix:[[true]]}}));
     vi.advanceTimersByTime(1000);
     expect(change).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr',seconds:119}));
-    deliver(new MessageEvent('message',{data:{phase:'compare',code:'001234'}}));
+    deliver(new MessageEvent('message',{data:{phase:'compare',kind:2,code:'001234'}}));
+    expect(change).toHaveBeenLastCalledWith(expect.objectContaining({kind:2}));
     const answer=change.mock.calls.at(-1)![0].answer;
     answer(false);answer(true);
-    expect(postMessage.mock.calls.slice(1)).toEqual([[false]]);
+    expect(postMessage.mock.calls.slice(1)).toEqual([[{ticket:1,start:true}],[{ticket:1,answer:false}]]);
     cancel();
+    change.mockClear();
+    expect(terminate).not.toHaveBeenCalled();
+    host.pair(change);
     change.mockClear();
     deliver(new MessageEvent('message',{data:{phase:'saved',names:['one']}}));
     vi.advanceTimersByTime(130000);
     expect(change).not.toHaveBeenCalled();
+    host.close();
+    host.close();
     expect(terminate).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}

@@ -61,7 +61,7 @@ it.skipIf(process.env.PENDANT_QR_SIM!=='1')('pairs from QR pixels, reloads both 
   await once(server,'listening');
   try {
     const peer=await pairAndroid(book,{
-      origin:'http://127.0.0.1:39727',pcName:'Mac',name:'sim',
+      origin:'http://127.0.0.1:39727',pcName:'Mac',
       signal:AbortSignal.timeout(90000),
       show:matrix=>{if(matrix) scan.resolve(matrix);},
       compare:async code=>{shown.resolve(code);return true;},

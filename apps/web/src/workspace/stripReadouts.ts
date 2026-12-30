@@ -2,6 +2,18 @@ import { h, type ComponentChild } from 'preact';
 import type { StopBarView } from '../shell/SafetyBar.tsx';
 import type { StripStatus } from './status.ts';
 
+function whole(value:string, unit?:string) {
+  const suffix=' rpm commanded';
+  const commanded=value.endsWith(suffix);
+  const number=commanded ? value.slice(0,-suffix.length) : value;
+  const units=commanded ? 'rpm' : unit;
+  return [
+    h('b',{class:'whole-value'},number),
+    units ? h('small',null,' '+units) : null,
+    commanded ? h('i',null,' commanded') : null,
+  ];
+}
+
 export function stripReadouts(status: StripStatus, stop: StopBarView | null): ComponentChild {
   const held = stop?.band === 'held';
   const pauseBand = stop?.band === 'pausing' || stop?.band === 'pause-no-answer' || stop?.band === 'paused-idle';
@@ -18,8 +30,7 @@ export function stripReadouts(status: StripStatus, stop: StopBarView | null): Co
             h(
               'strong',
               { 'data-readout': r.label, title: r.unit === undefined || r.unit === '' ? r.value : `${r.value} ${r.unit}` },
-              r.value,
-              r.unit === undefined || r.unit === '' ? null : h('small', null, ` ${r.unit}`),
+              whole(r.value,r.unit),
             ),
           ),
         ),

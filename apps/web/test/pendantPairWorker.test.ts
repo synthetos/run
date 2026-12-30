@@ -13,7 +13,7 @@ const eligible={signedIn:{subject:'a',pendantV2:true,canConnect:true}};
 async function setup(held=false,origin='https://staging.run.synthetos.com'){
   const post=vi.fn();
   const request=vi.fn((_name:string,_options:unknown,run:()=>Promise<void>)=>run());
-  vi.stubGlobal('postMessage',post);
+  vi.stubGlobal('postMessage',({ticket,...event}:{ticket:number})=>post(event,ticket));
   vi.stubGlobal('onmessage',undefined);
   vi.stubGlobal('navigator',{locks:{query:async()=>({held:held?[{name:'synthetos-pendant:a'}]:[]}),request}});
   vi.stubGlobal('location',new URL(origin));
@@ -22,15 +22,15 @@ async function setup(held=false,origin='https://staging.run.synthetos.com'){
   pair.mockImplementation(async(_,ui)=>{
     ui.show([[true]]);
     ui.show(null);
-    if(!await ui.compare('000041')) throw new Error('Declined');
-    return {name:ui.name};
+    if(!await ui.compare('000041',2)) throw new Error('Declined');
+    return {name:'Run app on iPhone'};
   });
   await import('../src/pendant-worker/pair.worker.ts');
   function send(data:unknown){
     const receive=globalThis.onmessage as (event:MessageEvent)=>void;
     receive(new MessageEvent('message',{data}));
   }
-  const start=()=>send({subject:'a'});
+  const start=()=>{send({subject:'a'});send({ticket:1,start:true});};
   return {post,start,send,request};
 }
 
@@ -40,20 +40,55 @@ it.each(['production','account','other tab','full'])('opens no QR for %s',async 
   if(reason==='full') load.mockResolvedValue({peers:Array(4)});
   start();
   const phase=reason==='other tab'?'elsewhere':reason==='full'?'full':'notSaved';
-  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase}));
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase},1));
   expect(pair).not.toHaveBeenCalled();
+});
+
+function blockedLock(_name:string,options:unknown){
+  const {signal}=options as {signal:AbortSignal};
+  return new Promise<void>((_,reject)=>{
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  });
+}
+
+it('reports a lock taken after query when the waiting request expires',async()=>{
+  const {post,start,request}=await setup();
+  request.mockImplementationOnce(blockedLock);
+  vi.useFakeTimers();
+  try{
+    start();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(post.mock.calls).toEqual([[{phase:'elsewhere'},1]]);
+    expect(pair).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
 });
 
 it.each(['yes','no','signout'])('rechecks the same account before confirming %s',async choice=>{
   const {post,start,send,request}=await setup();
   start();start();
-  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'compare',code:'000041'}));
-  expect(post.mock.calls.slice(0,2)).toEqual([[{phase:'qr',matrix:[[true]]}],[{phase:'pairing'}]]);
+  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'compare',kind:2,code:'000041'},1));
+  expect(post.mock.calls.slice(0,2)).toEqual([[{phase:'qr',matrix:[[true]]},1],[{phase:'pairing'},1]]);
   expect(request).toHaveBeenCalledOnce();
   if(choice==='signout') grant.mockResolvedValue({signedIn:null});
-  send(choice!=='no');
+  send({ticket:1,answer:choice!=='no'});
   await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(choice==='yes'
-    ?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'}));
+    ?{phase:'saved',names:['Run app on iPhone']}:{phase:'notSaved'},1));
   expect(pair).toHaveBeenCalledOnce();
-  expect(grant).toHaveBeenCalledTimes(choice==='no'?1:2);
+  expect(grant).toHaveBeenCalledTimes(choice==='no'?2:3);
+});
+
+it('keeps the same host across cancelled and completed dialogs and ignores stale answers',async()=>{
+  const {send,post,request}=await setup();
+  send({subject:'a'});
+  await vi.waitFor(()=>expect(load).toHaveBeenCalledOnce());
+  expect(pair).not.toHaveBeenCalled();
+  for(const ticket of [1,2,3]){
+    send({ticket,start:true});
+    await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(expect.objectContaining({phase:'compare'}),ticket));
+    send({ticket:ticket-1,answer:true});
+    send(ticket===1?{ticket,cancel:true}:{ticket,answer:true});
+    if(ticket!==1) await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(expect.objectContaining({phase:'saved'}),ticket));
+  }
+  expect(request).toHaveBeenCalledOnce();
+  expect(pair).toHaveBeenCalledTimes(3);
 });

@@ -8,9 +8,9 @@ import { Sender } from '../../../../packages/pendant-wire/src/frames.ts';
 import { Receiver } from '../../../../packages/pendant-wire/src/receiver.ts';
 
 type Ui={
-  origin:string; pcName:string; name:string; signal:AbortSignal;
+  origin:string; pcName:string; signal:AbortSignal;
   show(matrix:boolean[][]|null):void;
-  compare(code:string):Promise<boolean>;
+  compare(code:string,kind:2|3):Promise<boolean>;
 };
 const fresh=()=>crypto.getRandomValues(new Uint8Array(32));
 const label=(text:string)=>new TextEncoder().encode('run-pendant v2 '+text);
@@ -22,7 +22,8 @@ async function exchange(w:Wire,local:Local,room:string,psk:Bytes) {
   const handshake=await start({pc:true,mode:'pair',local,room,psk});
   w.send(await handshake.write(new Uint8Array([2,2,0,0,0,0,0,0])));
   const answer=await handshake.read(await w.next());
-  if(answer[1]!==3) throw new Error('Unexpected client');
+  const kind=answer[1];
+  if(kind!==2 && kind!==3) throw new Error('Unexpected client');
   const nonce=fresh();
   w.send(await handshake.write(nonce));
   const keys=await handshake.finish();
@@ -51,7 +52,7 @@ async function exchange(w:Wire,local:Local,room:string,psk:Bytes) {
   if(!commit.every((v,i)=>v===answer[i+8])) throw new Error('Invalid reveal');
   const hash=await digest(new Uint8Array([...label('sas'),...keys.h,...nonce,...phone]));
   const code=String(new DataView(hash.buffer).getUint32(0)%1000000).padStart(6,'0');
-  return {read,send,code,pub:keys.remote,h:keys.h};
+  return {read,send,code,kind,pub:keys.remote,h:keys.h} as const;
 }
 
 export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchange>>,book:PairBook) {
@@ -61,7 +62,7 @@ export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchan
     w.signal.addEventListener('abort',()=>reject(new Error('Closed')),{once:true});
   });
   const local=async()=>{
-    const yes=await ui.compare(pair.code);
+    const yes=await ui.compare(pair.code,pair.kind);
     await pair.send({id:80,answer:yes?1:2});
     if(!yes) throw new Error('Declined');
   };
@@ -70,7 +71,8 @@ export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchan
   };
   await Promise.race([cancelled,Promise.all([local(),remote()])]);
   w.signal.throwIfAborted();
-  const pending=await book.pair({pub:pair.pub,h:pair.h,kind:3,name:ui.name},Date.now());
+  const name=pair.kind===2?'Run app on iPhone':'Run app on Android';
+  const pending=await book.pair({pub:pair.pub,h:pair.h,kind:pair.kind,name},Date.now());
   try {
     w.timeout(10000);
     await pair.send({id:81,pcName:ui.pcName,length:new TextEncoder().encode(ui.pcName).length});

@@ -88,7 +88,7 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   expect(render().labels).toEqual(['Pairing…', 'Cancel']);
 });
 
-it.each([true,false])('shows the comparison and closes the v2 worker after answer %s',yes=>{
+it.each([true,false])('keeps the v2 host after answer %s until the page closes',yes=>{
   vi.stubGlobal('window',new EventTarget());
   const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
   const buttons=()=>{
@@ -96,16 +96,19 @@ it.each([true,false])('shows the comparison and closes the v2 worker after answe
     return all(root(h(PairChipV2,{subject:'a',spawn:()=>worker})),e=>e.tag==='button');
   };
   const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
-  const deliver=(data:unknown)=>worker.onmessage!(new MessageEvent('message',{data}));
+  const deliver=(data:object)=>worker.onmessage!(new MessageEvent('message',{data:{...data,ticket:1}}));
+  expect(buttons()[0]!.props['aria-label']).toBe('Pair a pendant');
   click(0);
   deliver({phase:'pairing'});
-  deliver({phase:'compare',code:'012345'});
+  deliver({phase:'compare',kind:3,code:'012345'});
   expect(buttons().map(text)).toEqual(['Pair a pendant','No','Yes','Cancel']);
   click(yes?2:1);
-  expect(worker.postMessage).toHaveBeenLastCalledWith(yes);
+  expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
-  expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Cancel']);
+  expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Close']);
   click(1);
+  expect(worker.terminate).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event('pagehide'));
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);
 });
