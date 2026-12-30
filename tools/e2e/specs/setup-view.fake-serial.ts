@@ -73,8 +73,13 @@ for (const label of ['Width X', 'Corner X']) {
     await page.locator('[data-job-step="machine"]').click();
     await page.locator('[data-job-step="stock"]').click();
     await expect(input).toHaveValue('12');
-    await input.press('Home');
-    await input.press('ArrowRight');
+    // A reopened panel scrolls to its top. Bring the field into view and
+    // focus it before positioning the caret, as a member does.
+    await input.click();
+    await expect(input).toBeFocused();
+    await input.press('End');
+    await input.press('ArrowLeft');
+    await report();
     await input.press('3');
     await report();
     expect(await input.inputValue()).toBe('132');
