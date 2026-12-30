@@ -18,11 +18,13 @@ export function fetchIndexHtml(): Promise<string | null> {
 /**
  * Posts the worker's wire transcript to the bench server's `/console` route
  * (tools/gates/src/bench/console.ts), so it can be read on this computer
- * without the browser. True when the server took it.
+ * without the browser. Match MAX_CONSOLE_BYTES in tools/gates/src/bench/console.ts.
  */
-export function postConsole(jsonl: string): Promise<boolean> {
+export function postConsole(jsonl: string): Promise<boolean | 'too-large'> {
+  // JSONL may contain multibyte text. Never pass a partial transcript off as a complete capture.
+  if (new Blob([jsonl]).size > 16 * 1024 * 1024) return Promise.resolve('too-large');
   return fetch('/console', { method: 'POST', body: jsonl, headers: { 'content-type': 'text/plain; charset=utf-8' }, cache: 'no-store', credentials: 'omit', redirect: 'manual' })
-    .then((r) => r.status === 204)
+    .then((r) => r.status === 413 ? 'too-large' as const : r.status === 204)
     .catch(() => false);
 }
 

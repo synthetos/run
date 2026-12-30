@@ -2,7 +2,7 @@ import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
+import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -136,7 +136,7 @@ export interface SessionConfig {
   readonly timings: SessionTimings;
 }
 
-export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress } from './readTypes.ts';
+export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 
 /** How a settings write ended. */
 export type SettingWriteOutcome =
@@ -214,13 +214,6 @@ export interface ClassificationInfo {
   readonly buildIdentity?: 'fbs' | 'fbOnly';
   /** Where a full session's approval came from (absent: the signed manifest; SAFETY H87). */
   readonly approvalSource?: 'release-list' | 'trusted';
-}
-
-/** A value read by a request, with the footer status it came with. */
-export interface ReadValue {
-  readonly value: JsonValue | null;
-  readonly status: number;
-  readonly at: number;
 }
 
 /** Things the UI must say that are not states (SAFETY §4.4 READ_ONLY row, §3 FAULT exits). */
@@ -818,7 +811,7 @@ export type SessionIntent =
         | 'setMachinePosition'
         | 'tempOffset'
         | 'selectCoordSystem'
-        | 'loadJob'
+        | 'loadJob' | 'unloadJob'
         | 'startJob'
         | 'jobBreakpoints'
         | 'probeZ'

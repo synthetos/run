@@ -29,7 +29,7 @@ import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
 import { useRotaryProfile } from './rotaryProfile.ts';
-import { screenLock } from '../machine-worker/wakeLock.ts';
+import { useJobLock } from './useJobLock.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -41,7 +41,7 @@ import { machineLabel, type StopBarView } from '../shell/SafetyBar.tsx';
 import { signalText } from '../shell/signal.tsx';
 import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
-import { Icon, type IconName } from './icons.ts';
+import { Icon } from './icons.ts';
 import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { stripMachine } from './run/reviewedRun.ts';
 import { selectedMachine } from './library.ts';
@@ -57,6 +57,7 @@ import { FirmwareOffer } from './FirmwareOffer.ts';
 import { BoardView } from './views/BoardView.tsx';
 import { boardTab, viewRequest } from './boardNavigation.ts';
 import { observingElsewhere } from './tabControl.ts';
+import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
 import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
@@ -74,17 +75,8 @@ import { readStored, writeStored } from './storage.ts';
 import { ConnectNotice } from './views/RunView.tsx';
 import { pressHandlers } from './pressAction.ts';
 
-export type ViewId = 'job' | 'library' | 'board' | 'projects' | 'analyze' | 'settings' | 'safety';
-
-export const VIEWS: readonly { readonly id: ViewId; readonly label: string; readonly icon: IconName; readonly bottom?: boolean }[] = [
-  { id: 'job', label: 'Job', icon: 'setup' },
-  { id: 'library', label: 'Library', icon: 'materials' },
-  { id: 'board', label: 'Board', icon: 'board' },
-  { id: 'projects', label: 'Projects', icon: 'projects' },
-  { id: 'analyze', label: 'Analyze', icon: 'analyze' },
-  { id: 'settings', label: 'Preferences', icon: 'settings', bottom: true },
-  { id: 'safety', label: 'Safety', icon: 'safety' },
-];
+import { VIEWS, routeView, useViewHistory, type ViewId } from './viewHistory.ts';
+export { VIEWS, type ViewId } from './viewHistory.ts';
 
 export interface AppShellProps {
   readonly build: BuildInfo;
@@ -107,20 +99,6 @@ export interface AppShellProps {
   /** Starts the carve worker for the 3D preview's stock carving (carve-worker/spawn.ts); null or absent for none. */
   readonly spawnCarve?: (() => CarveWorkerLike) | null;
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
-}
-
-function useJobLock(view: typeof INITIAL_LIVE_VIEW): void {
-  const snapshot = view.message?.snapshot;
-  const phase = snapshot?.job?.phase;
-  const interrupted = snapshot?.overlays.some(o => o === 'FAULT' || o === 'LOST') === true;
-  useEffect(() => {
-    screenLock.observe(phase, snapshot?.overlays ?? []);
-  }, [phase, interrupted, snapshot?.job?.endedAt]);
-  useEffect(() => {
-    const visible = () => { if (!document.hidden) void screenLock.visible(); };
-    document.addEventListener('visibilitychange', visible);
-    return () => document.removeEventListener('visibilitychange', visible);
-  }, []);
 }
 
 function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
@@ -301,13 +279,14 @@ function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | n
 }
 
 export function AppShell(props: AppShellProps): ComponentChild {
-  const [current, setCurrent] = useState<ViewId>('job');
+  const [current, setCurrent] = useShellHistory(props);
   const focusShortcut = useShortcutFocus(current);
   const onView = (v: string): void => {
     focusShortcut.request(v);
-    if (v === 'run' || v === 'setup') { jobStep.value = v === 'setup' ? 'stock' : 'run'; setCurrent('job'); }
-    else if (v === 'machines' || v === 'tools' || v === 'materials') { librarySection.value = v as LibrarySection; setCurrent('library'); }
-    else if (VIEWS.some((x) => x.id === v)) setCurrent(v as ViewId);
+    if (v === 'run' || v === 'setup') jobStep.value = v === 'setup' ? 'stock' : 'run';
+    if (v === 'machines' || v === 'tools' || v === 'materials') librarySection.value = v as LibrarySection;
+    const target = routeView(v);
+    if (target) setCurrent(target);
   };
   useEffect(() => {
     document.documentElement.dataset['view'] = current;
@@ -425,4 +404,10 @@ function releasedBanner(role: TabRole | null, live: boolean, props: AppShellProp
 
 function jobPane(props: AppShellProps, model: WorkspaceModel | null, onView: (v: string) => void): ComponentChild {
   return h(JobView, { model, spawn: props.spawn ?? null, spawnCarve: props.spawnCarve ?? null, ...(props.marker === undefined ? {} : { marker: props.marker }), onView, ...(props.onPause === undefined ? {} : { onPause: props.onPause }), ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }) });
+}
+
+function useShellHistory(props: AppShellProps) {
+  const live = props.model?.live.value ?? null;
+  const base = live?.message?.snapshot.base;
+  return useViewHistory(unknownApplies(live), base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED');
 }

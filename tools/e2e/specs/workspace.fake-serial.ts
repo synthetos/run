@@ -64,19 +64,21 @@ async function expectRailOn(page: Page, requested: string): Promise<void> {
   for (const l of looks) if (l.view !== view) expect(l.bg, `${l.view ?? ''} looks selected while ${view} is shown`).not.toBe(selected);
 }
 
-test('switching views keeps the same machine worker and link, and never navigates', async ({ page }) => {
+test('switching views keeps the same machine worker and link, without replacing the document', async ({ page }) => {
   const worker = await connectedTab(page);
   const before = ((await request(worker, { v: 3, kind: 'status' })) as Status).status.session.epoch;
   await expect(page.locator('[data-region="machine-strip"] [data-strip="state"]')).toHaveText('Machine idle', { timeout: 10_000 });
-  let navigations = 0;
-  page.on('framenavigated', (frame) => {
-    if (frame === page.mainFrame()) navigations += 1;
-  });
+  // pushState routes fire framenavigated. A new document (including a
+  // reload of the very same URL) must never replace this one.
+  const original = await page.evaluateHandle(() => document);
+  let loads = 0;
+  page.on('load', () => { loads += 1; });
   for (const view of [...VIEWS, 'run' as const]) {
     await show(page, view);
     await expectRailOn(page, view);
   }
-  expect(navigations).toBe(0);
+  expect(loads).toBe(0);
+  expect(await original.evaluate(doc => doc === document)).toBe(true);
   const machineWorkers = page.workers().filter((w) => /machine\.worker/.test(w.url()));
   expect(machineWorkers).toHaveLength(1);
   const after = (await request(worker, { v: 3, kind: 'status' })) as Status;

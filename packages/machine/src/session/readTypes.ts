@@ -1,5 +1,12 @@
-import type { Banner, ProbeKey, Response } from '@synthetos/protocol';
+import type { Banner, JsonValue, ProbeKey, Response } from '@synthetos/protocol';
 import type { Intent } from '@synthetos/safety';
+
+/** A value read by a request, with the footer status it came with. */
+export interface ReadValue {
+  readonly value: JsonValue | null;
+  readonly status: number;
+  readonly at: number;
+}
 
 export type ChangeNotice = { readonly unverified?: true; readonly kind: 'done' | 'refused' | 'failed' | 'pending'; readonly text: string; readonly at: number };
 

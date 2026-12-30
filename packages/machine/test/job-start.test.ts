@@ -14,7 +14,13 @@ describe('the guards of the job decisions', () => {
   it('load and start refuse what they must', async () => {
     const s = await ready();
     expect(why(onLoadJob(tx(withJob(s, { phase: 'running' })).t, { intent: 'loadJob', job: null }, 0))).toBe('A job is running.');
-    expect(onLoadJob(tx({ ...s, base: 'ALARM' }).t, { intent: 'loadJob', job: null }, 0).allowed).toBe(false);
+    const alarm = tx({ ...s, base: 'ALARM' });
+    expect(onLoadJob(alarm.t, { intent: 'loadJob', job: null }, 0)).toEqual({ allowed: true });
+    expect(alarm.t.s.job).toBeNull();
+    expect(alarm.fx).toEqual([]);
+    expect(alarm.t.s.queue).toEqual([]);
+    const file = { name: 'a.nc', text: 'G0 X1\nM30', c22: false };
+    expect(why(onLoadJob(alarm.t, { intent: 'loadJob', job: file }, 0))).toBe('A job is loaded only while the machine is idle.');
     expect(onLoadJob(tx(s).t, { intent: 'loadJob', job: { name: 'x'.repeat(201), text: 'G0', c22: false } }, 0).allowed).toBe(false);
     const start = (st: SessionState, confirm: object = CONFIRM, breakpoints: unknown = []) => onStartJob(tx(st).t, { intent: 'startJob', breakpoints: breakpoints as number[], confirm: confirm as typeof CONFIRM }, 0);
     expect(why(start(s, CONFIRM, [1.5]))).toBe('The breakpoints are not valid.');
@@ -47,4 +53,15 @@ describe('more of the job layer, through its edges', () => {
     expect(r.t.s.job?.breakpoints).toEqual([1, 3]);
     expect(r.t.s.job?.events.at(-1)?.text).not.toMatch(/already queued/);
   });
+});
+
+it.each(['S16000M3', 'M04S16000', 's16000m003'])('requires C32 before starting a job containing %s', async block => {
+  const s = await ready(`G21 G90\n${block}\nG1 X1 F600\nM5\nM30`);
+  expect(s.job?.report).toMatchObject({ startsSpindle: true, speeds: [16000] });
+  expect(why(onStartJob(tx(s).t, { intent: 'startJob', breakpoints: [], confirm: { ...CONFIRM, spindle: false } }, 0))).toBe('This job starts the spindle.');
+});
+
+it('a compact M30 and commented starts do not ask for C32', async () => {
+  const s = await ready('G21 G90 (S9000M3)\nG1 X1 F600 ; M4\nM30');
+  expect(s.job?.report?.startsSpindle).toBe(false);
 });

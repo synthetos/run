@@ -36,3 +36,10 @@ export function startFirmwareUpdate(file: string): void {
 
 /** A pin Board → This board should open (the coolant toggle's "Set what is wired"); the Overview tab clears it. */
 export const pinRequest = signal<string | null>(null);
+
+/** Follow the Board link without adding a non-view fragment to workspace history. */
+export function followBoardLink(event: MouseEvent): void {
+  event.preventDefault();
+  const id = (event.currentTarget as HTMLAnchorElement).hash.slice(1);
+  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'nearest' }));
+}
