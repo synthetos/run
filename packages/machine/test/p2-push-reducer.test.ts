@@ -457,7 +457,9 @@ it.each([0, 1])('requires the interrupted axis in a fresh homing readback (homx 
   const d = interruptedSearch();
   expect(req(d, { intent: 'home', axes: ['x'] }).allowed).toBe(true);
   expect(d.state.values['hom']).toBeUndefined();
-  const answers = { ...BASE, stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32),
+  const answers = { ...BASE,
+    mpo: '{"r":{"mpo":{"x":0,"y":0,"z":0}},"f":[3,0,10]}',
+    x: '{"r":{"x":{"am":1,"tn":0,"tm":150}},"f":[3,0,10]}', stat: num('stat', 3), vel: num('vel', 0), hold: num('hold', 0), qr: num('qr', 32),
     home: num('home', 1), hom: JSON.stringify({ r: { hom: { x, y: 1, z: 1 } }, f: [3, 0, 10] }) };
   d.answer(answers);
   if (d.state.motion) { d.fire('motion'); d.answer(answers); }
