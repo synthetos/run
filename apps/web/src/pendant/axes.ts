@@ -1,4 +1,7 @@
-import type { AxisReadout } from '../live/axisModeTracker.ts';
+interface AxisReadout {
+  readonly reading: boolean;
+  readonly settings: Readonly<Record<string, unknown>>;
+}
 
 /** MachineInfo v1 reports standard linear axes from the current board read. */
 export function pendantAxes(readout: AxisReadout | null): number {
