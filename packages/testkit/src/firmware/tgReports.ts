@@ -5,7 +5,7 @@ import { fixed, serialize, type OutObject, type OutValue } from './output.ts';
 import { token, type TokenInfo } from './table.ts';
 import { machineStatus } from './tgMachine.ts';
 import { println, boardTime } from './tgOutput.ts';
-import { T, FW_BUILD, FW_VERSION, HW_PLATFORM, HW_VERSION, SR_DEFAULTS } from './tgDefinitions.ts';
+import { T, FW_VERSION, HW_PLATFORM, HW_VERSION, SR_DEFAULTS } from './tgDefinitions.ts';
 import type { TgState } from './tgState.ts';
 
 export function readValue(board: TgState, key: string): OutValue | undefined {
@@ -74,7 +74,7 @@ function settingValue(board: TgState, key: string, info: TokenInfo, axis: number
     default:
       break;
   }
-  if (key === 'fb') return fixed(FW_BUILD, p);
+  if (key === 'fb') return fixed(board.build, p);
   if (key === 'fv') return fixed(FW_VERSION, p);
   if (key === 'hp') return fixed(HW_PLATFORM, p);
   if (key === 'hv') return fixed(HW_VERSION, p);

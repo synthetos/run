@@ -30,6 +30,8 @@ export interface TinyGModelOptions {
   readonly overrideProgram?: { readonly feed: boolean; readonly spindle: boolean };
   /** Hardware id string the board reports. */
   readonly id?: string;
+  /** Stock TinyG identity and EEPROM build marker. Uses the TG model's 32-slot planner. */
+  readonly stockBuild?: 440.20 | 440.21;
   /** Model kinematics: feedhold deceleration time. Default 100 ms. Not a firmware fact. */
   readonly holdDecelMs?: number;
   /** Model timing: boot time before the first banner. Default 1000 ms. Not a firmware fact. */

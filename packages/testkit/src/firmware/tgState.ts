@@ -5,7 +5,7 @@ import type { SideEffect, TinyGModelOptions } from './common.ts';
 import { Motion } from './motion.ts';
 import { RxRing } from './rxRing.ts';
 import { Settings } from './settings.ts';
-import { T, RX_BUFFER_SIZE, HOLD, TG_DEFAULTS, type MachineState, type GcodeModel, fresh, unhomed } from './tgDefinitions.ts';
+import { FW_BUILD, T, RX_BUFFER_SIZE, HOLD, TG_DEFAULTS, type MachineState, type GcodeModel, fresh, unhomed } from './tgDefinitions.ts';
 
 interface Device {
   readonly sideEffects: SideEffect[];
@@ -16,6 +16,7 @@ export class TgState {
   readonly device: Device;
   readonly settings: Settings;
   readonly options: TinyGModelOptions;
+  readonly build: number;
   io: DeviceIo | undefined;
 
   booted = false;
@@ -62,6 +63,7 @@ export class TgState {
   constructor(options: TinyGModelOptions, device: Device, createMotion: (board: TgState) => Motion) {
     this.device = device;
     this.options = options;
+    this.build = options.stockBuild ?? FW_BUILD;
     this.settings = new Settings(T, TG_DEFAULTS, options.eeprom ?? {});
     this.motion = createMotion(this);
   }
