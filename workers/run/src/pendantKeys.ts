@@ -1,4 +1,5 @@
 import type { AuthEnv } from './authConfig.ts';
+import { withinSecond } from './pendantDeadline.ts';
 import { base64url, readKey } from './authCrypto.ts';
 
 export interface Background { waitUntil(task: Promise<unknown>): void }
@@ -27,7 +28,7 @@ export async function refreshKeys(env:AuthEnv, reason:'cron'|'miss'|'deploy', no
       AND (?<>'deploy' OR keys_json IS NULL) RETURNING generation`)
       .bind(reason,now,reason,now-60,reason).first<{generation:number}>();
     if (!claim) return;
-    const keys = await env.ACCOUNTS.signingKeys();
+    const keys = await withinSecond(env.ACCOUNTS.signingKeys());
     if (!Array.isArray(keys) || keys.length < 1 || keys.length > 6) return;
     for (const key of keys) if (!await valid(key)) return;
     if (new Set(keys.map(key=>key.kid)).size !== keys.length) return;

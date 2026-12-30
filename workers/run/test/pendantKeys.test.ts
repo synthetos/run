@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import worker from '../src/index.ts';
-import { cachedKey } from '../src/pendantKeys.ts';
+import { cachedKey, refreshKeys } from '../src/pendantKeys.ts';
 import { authEnv } from './authHarness.ts';
 
 async function issuer() {
@@ -9,6 +9,49 @@ async function issuer() {
   const kid = Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(JSON.stringify({crv,kty,x,y})))).toString('base64url');
   return { key:{ crv,kty,x,y,kid,alg:'ES256',use:'sig' }, privateKey:pair.privateKey };
 }
+
+it('deploy fills only an empty cache even after the cooldown',async()=>{
+  const {env,accounts}=authEnv('staging',()=>0);
+  const signingKeys=vi.fn().mockResolvedValue([(await issuer()).key]);
+  Object.assign(accounts,{signingKeys});
+  await refreshKeys(env,'deploy',1);
+  await refreshKeys(env,'deploy',1000);
+  expect(signingKeys).toHaveBeenCalledTimes(1);
+});
+
+it('a late reply cannot replace a newer generation',async()=>{
+  const {env,accounts}=authEnv('staging',()=>0);
+  const old=await issuer();
+  const next=await issuer();
+  let release!:(value:unknown)=>void;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const signingKeys=vi.fn().mockReturnValueOnce(pending).mockResolvedValue([next.key]);
+  Object.assign(accounts,{signingKeys});
+  const first=refreshKeys(env,'cron',1);
+  await vi.waitFor(()=>expect(signingKeys).toHaveBeenCalledOnce());
+  await refreshKeys(env,'cron',2);
+  release([old.key]);
+  await first;
+  expect(await cachedKey(env,next.key.kid,{waitUntil:vi.fn()},3)).toBeTruthy();
+});
+
+it('ends a hung refresh after one second and retains the cached set',async()=>{
+  const {env,accounts}=authEnv('staging',()=>0);
+  const {key}=await issuer();
+  const signingKeys=vi.fn().mockResolvedValueOnce([key]).mockReturnValue(new Promise(()=>{}));
+  Object.assign(accounts,{signingKeys});
+  await refreshKeys(env,'cron',1);
+  vi.useFakeTimers();
+  try {
+    const done=vi.fn();
+    void refreshKeys(env,'cron',2).then(done);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledOnce();
+    expect(await cachedKey(env,key.kid,{waitUntil:vi.fn()},3)).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});
 
 it('deploy smoke fills the cache, cron replaces it and bad replies preserve the last good set',async()=>{
   const {env,accounts,origin} = authEnv('staging',()=>0);
