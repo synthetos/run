@@ -88,8 +88,7 @@ it.each(['session','remove during restore'])('restores only saved phones and kee
       const add=vi.spyOn(owner,'add');
       await Promise.all([host.restore(snapshot),host.remove(second.id)]);
       expect((await book.load(Date.now()))!.peers.map(p=>p.id)).toEqual([pending.id]);
-      expect(add).toHaveBeenCalledOnce();
-      expect(add.mock.calls[0]![0]).toBe(pending.id);
+      expect(add.mock.calls.map(([id])=>id)).toEqual([pending.id]);
       expect(sockets).toHaveLength(1);
       return;
     }
