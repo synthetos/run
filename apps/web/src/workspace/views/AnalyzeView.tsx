@@ -10,6 +10,7 @@ import { useLayoutEffect } from 'preact/hooks';
 import { advisorStock } from '../advisorState.ts';
 import type { OpenFile } from '../fileBridge.ts';
 import { jobStep, type JobStep } from '../jobWorkflow.ts';
+import { returnFromAnalyze } from '../viewHistory.ts';
 import { connected } from '../model.ts';
 import { missingPlannerSettings } from '../plannerInputs.ts';
 import { HeadlineStrip } from './analyze/HeadlineStrip.tsx';
@@ -32,7 +33,9 @@ function emptyAnalysis(file: OpenFile | null, onView?: (view: string) => void): 
 export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => void; analysis: ReturnType<typeof useAnalysis>; onView?: (view: string) => void }): ComponentChild {
   useLayoutEffect(() => { onReady?.(); }, []);
   const { live, file, view, estimate, settingsLabel, profile, reading } = analysis;
-  const onJob = onView ? () => openJob(onView) : undefined;
+  const onJob = onView ? () => {
+    if (!returnFromAnalyze()) openJob(onView);
+  } : undefined;
   return h(
     'div',
     { class: 'analyze-view' },

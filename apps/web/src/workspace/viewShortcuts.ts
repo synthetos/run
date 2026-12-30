@@ -24,7 +24,7 @@ function useShortcutFocus(current: ViewId) {
     destination.current = null;
     if (v === 'job-bed') destination.current = '[data-setup-section="bed"] h2';
     if (current === 'projects' && v === 'job') destination.current = '.job-panel-scroll';
-    if (current === 'job' && v === 'analyze' && document.activeElement?.matches('[data-action="advisor-open"]')) {
+    if (current === 'job' && v === 'analyze' && document.activeElement?.matches('[data-action="advisor-open"], [data-action="ready-analyze"]')) {
       destination.current = '.analyze-scroll';
     }
   };

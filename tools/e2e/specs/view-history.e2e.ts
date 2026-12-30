@@ -113,3 +113,24 @@ test('after panel Back, browser Back continues to the earlier step', async ({ pa
   await page.goForward();
   await expect(page.locator('[data-job-step=stock]')).toHaveAttribute('aria-current', 'step');
 });
+
+for (const step of ['check', 'run']) test('Check feeds returns to ' + step + ' without a history loop', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-sample="mounting-plate"]').click();
+  await page.locator('[data-job-step=stock]').click();
+  const origin = page.locator('[data-job-step=' + step + ']');
+  await origin.click();
+  const link = page.locator(step === 'check' ? '[data-action=advisor-open]:visible' : '[data-action=ready-analyze]:visible');
+  await expect(link).toHaveText('Check feeds');
+  await link.click();
+  await expect(page).toHaveURL(/#analyze$/);
+  await page.goBack();
+  await expect(origin).toHaveAttribute('aria-current', 'step');
+  await page.goForward();
+  await page.locator('[data-action=analyze-back]:visible').click();
+  await expect(origin).toHaveAttribute('aria-current', 'step');
+  await page.goBack();
+  await expect(page.locator('[data-job-step=stock]')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('[data-screen=job]')).toBeVisible();
+});

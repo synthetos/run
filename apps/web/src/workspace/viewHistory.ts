@@ -47,6 +47,12 @@ export function storedStep(state: unknown): JobStep | undefined {
   return JOB_STEPS.find(item => item.id === step)?.id;
 }
 
+export function returnFromAnalyze(): boolean {
+  if (typeof history === 'undefined' || !history.state?.fromJob || history.length < 2 || readView(location.hash) !== 'analyze') return false;
+  history.back();
+  return true;
+}
+
 function entry(view: ViewId, runView: number) {
   return view === 'job' ? { runView, step: jobStep.peek() } : { runView };
 }
@@ -75,7 +81,7 @@ function focusHeading(view: ViewId): void {
 export function useViewHistory(needsCheck: boolean, identified: boolean, active: boolean): readonly [ViewId, (view: ViewId) => void] {
   const [current, show] = useState<ViewId>('job');
   const landing = useRef(false);
-  const focus = useRef(false);
+  const focus = useRef<false | "step" | "heading">(false);
   useLayoutEffect(() => {
     const initial = readView(location.hash);
     if (!initial) return;
@@ -96,7 +102,9 @@ export function useViewHistory(needsCheck: boolean, identified: boolean, active:
     if (needsCheck || identified) landing.current = false;
   }, [needsCheck, identified]);
   useLayoutEffect(() => {
-    if (focus.current) focusHeading(current);
+    if (focus.current === 'step') {
+      document.querySelector<HTMLElement>('[data-job-step][aria-current="step"]')?.focus({ preventScroll: true });
+    } else if (focus.current) focusHeading(current);
     focus.current = false;
     let here = indexOf(history.state);
     // The first notification describes the already visible step. A pop has
@@ -125,7 +133,7 @@ export function useViewHistory(needsCheck: boolean, identified: boolean, active:
           requestAnimationFrame(() => document.querySelector<HTMLElement>('.job-panel-scroll')?.focus({ preventScroll: true }));
           return;
         }
-        focus.current = true;
+        focus.current = current === 'analyze' && view === 'job' ? 'step' : 'heading';
         show(view);
       });
     };
@@ -138,7 +146,9 @@ export function useViewHistory(needsCheck: boolean, identified: boolean, active:
   return [current, view => {
     landing.current = false;
     if (view === current) return;
-    history.pushState(entry(view, (indexOf(history.state) ?? 0) + 1), '', '#' + view);
+    const state = entry(view, (indexOf(history.state) ?? 0) + 1);
+    const fromJob = view === 'analyze' && current === 'job' && readView(location.hash) === 'job' && storedStep(history.state);
+    history.pushState(fromJob ? { ...state, fromJob } : state, '', '#' + view);
     show(view);
   }];
 }
