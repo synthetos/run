@@ -1,54 +1,80 @@
 /** @jsxImportSource preact */
 import { QrSvg } from '../qr/QrSvg.tsx';
 import type { PageState } from './pairPage.ts';
+import {Dial,Phone,ScanPhone} from './PairMarks.tsx';
+import {device,lastUsed,words as w} from './pairWords.ts';
 
-function label(name:string){
-  if(name==='Run app on iPhone') return 'iPhone';
-  return name==='Run app on Android'?'Android phone':name;
-}
-
-export function PairPopover({ state, act }: { state: PageState; act: () => void }) {
-  const title=state.phase==='saved'||state.phase==='list'?'Pendants':'Pair a pendant';
-  const action=['notSaved','elsewhere','full','list','saved'].includes(state.phase)?'Close':'Cancel';
+type Props={state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
+export function PairPopover(props:Props){
+  const {state}=props;
+  const list=state.phase==='list';
   return <div class="dialog pendant-panel" id="pendant-panel" role="dialog" aria-modal="true" aria-labelledby="pendant-title">
-    <strong id="pendant-title">{title}</strong>
-    {state.phase==='list' && <List state={state}/>}
-    {state.phase==='full' && <span role="status">Remove a pendant first.</span>}
-    {state.phase==='elsewhere' && <span role="status">Pendants run in another Run tab.</span>}
-    {state.phase==='saved' && <ul>{state.names.map(name=><li>{label(name)}</li>)}</ul>}
-    <Body state={state} scan="Scan this code with your phone."/>
-    <button type="button" onClick={act}>{action}</button>
+    <div class="pair-head"><Dial mode="icon"/><h2 id="pendant-title">{list?w.phones:w.pair}</h2>
+      {list && <span>{w.count(state.rows.length)}</span>}</div>
+    <div class="pair-body"><Body {...props}/></div>
+    <div class="pair-foot"><Actions {...props}/></div>
   </div>;
 }
 
-function List({state}:{state:Extract<PageState,{phase:'list'}>}){
+function Actions({state,act,retry}:Props){
+  const close=<button type="button" onClick={act}>{w.close}</button>;
+  const fresh=<button type="button" class="pair-main" onClick={retry}>{w.retry}</button>;
+  switch(state.phase){
+    case 'compare':return <>
+      <button type="button" onClick={()=>state.answer(false)}>{w.no}</button>
+      <button type="button" class="pair-main" onClick={()=>state.answer(true)}>{w.yes}</button></>;
+    case 'list':return <>{close}{!state.full &&
+      <button type="button" class="pair-main" onClick={()=>state.select(-1)}>{w.another}</button>}</>;
+    case 'expired':case 'notSaved':return <>{close}{fresh}</>;
+    case 'declined':return <><span/>{fresh}</>;
+    case 'saved':return <><span/><button type="button" class="pair-main" onClick={act}>{w.close}</button></>;
+    case 'elsewhere':case 'full':return close;
+    default:return <button type="button" class="pair-cancel" onClick={act}>{w.cancel}</button>;
+  }
+}
+
+function Scan({state}:{state:PageState}){
+  const qr=state.phase==='qr';
   return <>
-    <ul class="pendant-list">{state.rows.map(({name,lastUsedAt},index)=>{
-      const when=new Date(lastUsedAt).toLocaleString();
-      return <li>
-        <div>{label(name)}<small>Last used {when}</small></div>
-        <button type="button" aria-label={`Remove ${label(name)} ${when}`} onClick={()=>state.select(index)}>Remove</button>
-      </li>;
-    })}</ul>
-    {state.full?<span role="status">Remove a pendant first.</span>:
-      <button type="button" onClick={()=>state.select(-1)}>Pair a pendant</button>}
+    <div class="pair-scan"><div>
+      {qr?<QrSvg matrix={state.matrix} label={w.code}/>:<div class="pair-busy"><Dial mode="busy"/></div>}
+      <div class="pair-time">{qr && <>
+        <progress max={120} value={state.seconds} aria-label={w.ends(state.seconds)}/>
+        <span>{w.ends(state.seconds)}</span></>}</div></div>
+      <ScanPhone/></div>
+    <div class="pair-instructions" role="status"><p>{qr?w.lead:w.busy}</p><p>{qr?w.camera:w.next}</p></div>
   </>;
 }
 
-function Body({state,scan}:{state:PageState;scan:string}){
-  return <>
-    {state.phase === 'qr' && <>
-      <QrSvg matrix={state.matrix} label={scan} />
-      <div class="pendant-scan"><span>{scan}</span><span>{state.seconds} s</span></div>
-    </>}
-    {(state.phase === 'opening' || state.phase === 'pairing') && <span role="status">Pairing…</span>}
-    {state.phase==='compare' && <>
-      <span>{state.kind===2?'iPhone':'Android phone'}</span>
-      <strong class="pair-number">{state.code.slice(0,3)} {state.code.slice(3)}</strong>
-      <span>Do both screens show this number?</span>
-      <button type="button" onClick={()=>state.answer(false)}>No</button>
-      <button type="button" onClick={()=>state.answer(true)}>Yes</button>
-    </>}
-    {state.phase==='notSaved' && <span role="status">Pairing not saved.</span>}
-  </>;
+function List({state}:{state:Extract<PageState,{phase:'list'}>}){
+  return <><ul class="pendant-list">
+    {state.rows.map(({name,lastUsedAt},index)=>{
+      const when=lastUsed(lastUsedAt);
+      return <li key={index}><Phone/><div>{device(name)}<small>{when}</small></div>
+        <button type="button" aria-label={[w.remove,device(name),when].join(' ')} onClick={()=>state.select(index)}>{w.remove}</button>
+      </li>;
+    })}
+  </ul>{state.full && <p role="status">{w.full}</p>}</>;
+}
+
+function Body({state,connected}:Props){
+  switch(state.phase){
+    case 'list':return <List state={state}/>;
+    case 'opening':case 'qr':case 'pairing':return <Scan state={state}/>;
+    case 'compare':return <div class="pair-stack">
+      <div class="pair-who"><Phone/>{state.kind===2?w.iphone:w.android}</div>
+      <div class="pair-number">{state.code.slice(0,3)} {state.code.slice(3)}</div>
+      <div class="pair-instructions"><p>{w.question}</p><p>{w.look}</p></div>
+    </div>;
+    case 'saved':return <Result ok title={w.paired(state.names.at(-1)!)} line={connected?w.connected:w.connect}/>;
+    case 'expired':return <Result title={w.expired} line={w.again}/>;
+    case 'notSaved':return <Result title={w.notSaved} line={w.hint}/>;
+    case 'declined':return <Result title={w.declined}/>;
+    case 'full':return <Result title={w.full}/>;
+    case 'elsewhere':return <Result title={w.elsewhere}/>;
+  }
+}
+function Result({ok,title,line}:{ok?:boolean;title:string;line?:string}){
+  return <div class="pair-stack" role="status"><Dial mode={ok?'ok':'open'}/>
+    <p class="pair-title">{title}</p>{line && <p class="pair-line">{line}</p>}</div>;
 }

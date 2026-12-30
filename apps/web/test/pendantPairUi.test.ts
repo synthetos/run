@@ -12,7 +12,7 @@ it.each([2,3] as const)('replaces the QR with the comparison for kind %i',kind=>
     expect(html).toContain(value);
   }
   expect(html).not.toContain('Run app on');
-  expect(html).not.toContain('<svg');
+  expect(html).not.toContain('Pairing code');
 });
 
 it('uses the named account partition and waits for the transaction even after a successful put',async()=>{

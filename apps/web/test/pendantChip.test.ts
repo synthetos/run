@@ -42,17 +42,17 @@ it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes
   };
   const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
   const deliver=(data:object)=>worker.onmessage!(new MessageEvent('message',{data:{...data,ticket:1}}));
-  expect(buttons()[0]!.props['aria-label']).toBe('Pair a pendant');
+  expect(buttons()[0]!.props['aria-label']).toBe('Pair a phone');
   click(0);
   deliver({phase:'pairing'});
   deliver({phase:'compare',kind:3,code:'012345'});
-  expect(buttons().map(text)).toEqual(['Pair a pendant','No','Yes','Cancel']);
+  expect(buttons().map(text)).toEqual(['Pair a phone','No','Yes']);
   click(yes?2:1);
   expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
-  expect(buttons().map(text)).toEqual(['Pair a pendant','Close']);
+  expect(buttons().map(text)).toEqual(yes?['Phones','Close']:['Pair a phone','New code']);
   expect(worker.terminate).toHaveBeenCalledOnce();
-  click(1);
+  if(yes) click(1);
   window.dispatchEvent(new Event('pagehide'));
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);
@@ -81,11 +81,11 @@ it('renders modules only and preserves a four-module quiet zone', () => {
     act() {},
   }));
   expect(JSON.stringify(panel)).not.toContain(url.split('#')[1]);
-  expect(text(panel)).toContain('Scan this code with your phone.');
-  expect(text(panel)).toContain('119 s');
+  expect(text(panel)).toContain('Open Run Pendant on your phone and tap Scan.');
+  expect(text(panel)).toContain('Ends in 1:59');
   expect(panel.props.role).toBe('dialog');
-  expect(all(panel, el => el.tag === 'svg')[0]?.props.viewBox).toBe('0 0 81 81');
-  expect(all(panel, el => el.tag === 'circle')).toHaveLength(1);
+  expect(all(panel, el => el.props.role === 'img')[0]?.props.viewBox).toBe('0 0 81 81');
+  expect(all(panel, el => el.props.viewBox === '0 0 81 81')).toHaveLength(1);
   expect(all(panel, el => el.tag === 'button').map(text)).toEqual(['Cancel']);
 });
 

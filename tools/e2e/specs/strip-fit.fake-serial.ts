@@ -34,7 +34,7 @@ async function localPairing(context: BrowserContext, baseURL: string | undefined
 }
 
 function pairButton(page: Page) {
-  return page.getByRole('button', { name: 'Pair a pendant', exact: true });
+  return page.getByRole('button', { name: 'Pair a phone', exact: true });
 }
 
 test.describe('Watch-only pairing', () => {
@@ -50,14 +50,14 @@ test.describe('Watch-only pairing', () => {
     await expect(pairButton(page)).toBeVisible();
     await expect(pairButton(other)).toBeVisible();
     await pairButton(page).click();
-    await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+    await expect(page.locator('.pendant-panel svg[aria-label="Pairing code"]')).toBeVisible();
     await pairButton(other).click();
-    await expect(other.getByText('Pendants run in another Run tab.')).toBeVisible();
+    await expect(other.getByText('Pairing is open in another Run window.')).toBeVisible();
     await other.locator('.pendant-panel').getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect.poll(() => heldLocks(page, 'synthetos-pendant:')).toEqual([]);
     await pairButton(other).click();
-    await expect(other.locator('.pendant-panel > svg')).toBeVisible();
+    await expect(other.locator('.pendant-panel svg[aria-label="Pairing code"]')).toBeVisible();
     await other.close();
   });
 });
@@ -70,8 +70,8 @@ test.describe('Pendant strip fit', () => {
       await localPairing(context, baseURL);
       await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
       const button = pairButton(page);
-      const dialog = page.getByRole('dialog', { name: 'Pair a pendant', exact: true });
-      const code = dialog.getByRole('img', { name: 'Scan this code with your phone.', exact: true });
+      const dialog = page.getByRole('dialog', { name: 'Pair a phone', exact: true });
+      const code = dialog.getByRole('img', { name: 'Pairing code', exact: true });
       const worker = await connect(page);
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.locator('[data-tab=spindle]').click();

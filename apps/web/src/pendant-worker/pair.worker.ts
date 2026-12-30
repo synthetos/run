@@ -1,3 +1,5 @@
+import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
+import {CodeExpired} from '../cloud/pendantV2/pairSocket.ts';
 import {watchHost} from './watchHost.ts';
 let watch:ReturnType<typeof watchHost>|undefined;
 import {readSession} from '../cloud/account.ts';
@@ -142,6 +144,7 @@ async function run(d:Dialog,owner:Host){
   try{
     await pair(d,owner.pairings);
   }catch(error){
+    if(error instanceof CodeExpired) return post(d,{phase:'expired'});
     post(d,{phase:error instanceof Error && error.message==='elsewhere'?'elsewhere':'notSaved'});
   }finally{
     if(dialog===d) dialog=undefined;
@@ -176,9 +179,20 @@ function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; 
   }
 }
 
+// A label lookup may neither take the host lock nor prune the pair book.
+async function summary(){
+  if(location.origin!=='https://staging.run.synthetos.com') return;
+  await check();
+  const data=await browserPairs().read({partition:`pendant:${subject}`,side:'pc'});
+  const phones=!!data?.peers.some(p=>p?.state==='confirmed' && (p.kind===2 || p.kind===3)
+    && Date.now()-p.lastUsedAt<30*86400000);
+  globalThis.postMessage({phones});
+}
+
 globalThis.onmessage=({data})=>{
   if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
+    if(data.summary===true) return void summary().catch(()=>globalThis.postMessage({phones:false}));
     void acquire(data.watch===true).then(restart,restart);
     return;
   }

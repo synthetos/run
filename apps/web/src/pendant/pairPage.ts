@@ -6,12 +6,13 @@ export function pairAccount(host:string,account:Account|null){
 
 export type PairTicket={
   (subject:string,change:(state:PageState)=>void):()=>void;
+  summary?:(id:string,report:(phones:boolean)=>void)=>()=>void;
   listen?:(subject:string,open:()=>void)=>()=>void;
 };
 export type PageState=
   | {phase:'list';rows:{name:string;lastUsedAt:number}[];full:boolean;select:(index:number)=>void}
   | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
-  | {phase:'opening'|'pairing'|'notSaved'|'full'|'elsewhere'}
+  | {phase:'opening'|'pairing'|'notSaved'|'declined'|'expired'|'full'|'elsewhere'}
   | {phase:'qr';matrix:boolean[][];seconds:number}
   | {phase:'saved';names:string[]};
 
@@ -84,6 +85,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
+  let declined=false;
   let activeList=0;
   const stop=()=>{
     if(closed) return;
@@ -99,6 +101,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
   const answer=(yes:boolean)=>{
     if(closed || !answering) return;
     answering=false;
+    declined=!yes;
     change({phase:'pairing'});
     worker.postMessage({ticket,answer:yes});
   };
@@ -107,11 +110,12 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
     if(closed || data?.ticket!==ticket) return;
     clearInterval(timer);
     answering=false;
+    if(declined) return finish({phase:'declined'});
     if(data.phase==='qr'){
       const until=performance.now()+120000;
       const tick=()=>{
         const seconds=Math.ceil((until-performance.now())/1000);
-        if(seconds<=0) return finish({phase:'notSaved'});
+        if(seconds<=0) return finish({phase:'expired'});
         change({phase:'qr',matrix:data.matrix,seconds});
       };
       timer=setInterval(tick,1000);
@@ -125,22 +129,22 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
         worker.postMessage({ticket,revision,index});
       }});
     }else if(data.phase==='compare'){
-      if(data.kind!==2 && data.kind!==3) return finish({phase:'notSaved'});
+      if(![2,3].includes(data.kind)) return finish({phase:'notSaved'});
       answering=true;
       change({phase:'compare',kind:data.kind,code:data.code,answer});
     }else if(data.phase==='pairing') change({phase:'pairing'});
-    else if(['saved','full','elsewhere'].includes(data.phase)) finish(data);
+    else if(['saved','expired','declined','full','elsewhere'].includes(data.phase)) finish(data);
     else finish({phase:'notSaved'});
   };
   change({phase:'opening'});
   worker.postMessage({ticket,start:true});
-  return {stop,fail:()=>finish({phase:'notSaved'})};
+  return {stop,fail:()=>finish({phase:declined?'declined':'notSaved'})};
 }
 
 export function pairOnce(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){
   const page=livePage(subject,spawn);
   page.pair(state=>{
-    if(['saved','full','notSaved','elsewhere'].includes(state.phase)) page.close();
+    if(['saved','expired','declined','full','notSaved','elsewhere'].includes(state.phase)) page.close();
     change(state);
   });
   return ()=>page.close();

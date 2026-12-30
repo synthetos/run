@@ -40,8 +40,8 @@ it('uses the approved PC words for the app',()=>{
   const state={phase:'qr' as const,matrix:[[true]],seconds:100};
   const act=vi.fn();
   const markup=render(h(PairPopover,{state,act}));
-  expect(markup).toContain('Pair a pendant');
-  expect(markup).toContain('Scan this code with your phone.');
+  expect(markup).toContain('Pair a phone');
+  expect(markup).toContain('Open Run Pendant on your phone and tap Scan.');
   expect(markup).not.toContain('Scan to watch');
 });
 it('offers Remove by last use, keeps pairing closed when full, and ignores a stale selection',()=>{
@@ -52,12 +52,12 @@ it('offers Remove by last use, keeps pairing closed when full, and ignores a sta
   worker.onmessage!(new MessageEvent('message',{data}));
   const state=change.mock.calls.at(-1)![0];
   const markup=render(h(PairPopover,{state,act:close}));
-  for(const word of ['Pendants','Last used','Remove a pendant first.','>Remove<','>Close<']) expect(markup).toContain(word);
+  for(const word of ['Phones','Last used','Remove a phone first.','>Remove<','>Close<']) expect(markup).toContain(word);
   expect(markup).toContain('Remove iPhone');
   expect(markup).not.toContain('Run app on');
   const saved=render(h(PairPopover,{state:{phase:'saved',names:['Run app on Android']},act:vi.fn()}));
-  expect(saved).toContain('>Android phone<');
-  expect(markup).not.toContain('Pair a pendant');
+  expect(saved).toContain('Paired with Android phone');
+  expect(markup).not.toContain('Pair a phone');
   expect(worker.postMessage).toHaveBeenCalledTimes(2);
   state.select(0);
   state.select(0);
@@ -145,4 +145,23 @@ it('retries a busy pairing from the second tab without a reload',()=>{
   expect(b).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr'}));
   closeB();
   expect(locked).toBe(false);
+});
+it('separates a timed out code from a local refusal and a failed save',()=>{
+  vi.useFakeTimers();
+  try{
+    const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+    const change=vi.fn();
+    pairOnce('a',()=>worker,change);
+    worker.onmessage!(new MessageEvent('message',{data:{ticket:1,phase:'qr',matrix:[[false]]}}));
+    vi.advanceTimersByTime(120000);
+    expect(change).toHaveBeenLastCalledWith({phase:'expired'});
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    for(const phase of ['declined','expired','notSaved'] as const){
+      const html=render(h(PairPopover,{state:{phase},act:vi.fn()}));
+      expect(html).toContain('New code');
+      expect(html.includes('same account')).toBe(phase==='notSaved');
+      expect(html.includes('This code ran out.')).toBe(phase==='expired');
+      expect(html.includes('Nothing was paired.')).toBe(phase==='declined');
+    }
+  }finally{vi.useRealTimers();}
 });

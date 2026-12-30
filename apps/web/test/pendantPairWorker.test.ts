@@ -2,11 +2,12 @@ import {afterEach,expect,it,vi} from 'vitest';
 
 const grant=vi.hoisted(()=>vi.fn());
 const pair=vi.hoisted(()=>vi.fn());
+const read=vi.hoisted(()=>vi.fn());
 const load=vi.hoisted(()=>vi.fn());
 const remove=vi.hoisted(()=>vi.fn());
 vi.mock('../src/cloud/account.ts',()=>({readSession:grant}));
 vi.mock('../src/cloud/pendantV2/pairBook.ts',()=>({PairBook:class {load=load;remove=remove;}}));
-vi.mock('../src/cloud/pendantV2/browserPairs.ts',()=>({browserPairs:()=>({})}));
+vi.mock('../src/cloud/pendantV2/browserPairs.ts',()=>({browserPairs:()=>({read})}));
 vi.mock('../src/pendant-worker/pairAndroid.ts',()=>({pairAndroid:pair}));
 
 afterEach(()=>{vi.unstubAllGlobals();vi.resetAllMocks();vi.resetModules();});
@@ -221,4 +222,13 @@ it.each(['startup','confirmation'])('opens the stored session at %s without anot
   await vi.waitFor(()=>expect(dial).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/pendant\/s\/.+\/pc$/)));
   expect(dial).toHaveBeenCalledOnce();
   }finally{vi.useRealTimers();}
+});
+it.each(['confirmed','pending','expired'])('only reports a saved phone for the chip: %s',async mode=>{
+  const {send,post,request}=await setup();
+  read.mockResolvedValue({peers:[{kind:2,state:mode==='pending'?mode:'confirmed',lastUsedAt:mode==='expired'?0:Date.now()}]});
+  send({subject:'a',summary:true});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phones:mode==='confirmed'},undefined));
+  expect(request).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledWith({partition:'pendant:a',side:'pc'});
+  expect(load).not.toHaveBeenCalled();
 });

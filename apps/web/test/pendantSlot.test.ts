@@ -39,7 +39,7 @@ it('shows v2 only on staging even without LIVE or an owned port and ignores a le
   liveTab.value=true;
   expect(slot()).toMatchObject({type:PairChipV2});
   const reserved=renderToString(slot() as Parameters<typeof renderToString>[0]);
-  expect(reserved).toContain('aria-label="Pair a pendant"');
+  expect(reserved).toContain('aria-label="Pair a phone"');
   expect(reserved).not.toContain('disabled');
   expect(reserved).toContain('class="pendant-chip"');
   expect(reserved).toContain('class="pair-icon"');
