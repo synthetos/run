@@ -51,9 +51,23 @@ test('reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch
   await page.locator('[data-board-tab="backups"]').click();
   const download = page.waitForEvent('download');
   await page.locator('[data-action="backup"]').click();
-  const { tokens } = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  const { tokens, takenAt } = backup;
   expect(tokens).toMatchObject({ bjd: 0, cjd: 0, zsn: 0 });
-  await page.evaluate(({ id, tokens }) => new Promise<void>((resolve, reject) => {
+  await page.evaluate(({ id, backup }) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('run-backups', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('settings', 'readwrite');
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore('settings').put({
+        id: 'settings/' + id + '/' + backup.takenAt, boardId: id, dialect: backup.board.dialect, fb: backup.board.fb,
+        takenAt: backup.takenAt, trigger: 'before-update', file: backup,
+      });
+    };
+  }), { id, backup });
+  await page.evaluate(({ id, tokens, takenAt }) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('device-safety', 1);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -61,11 +75,11 @@ test('reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch
       tx.oncomplete = () => { open.result.close(); resolve(); };
       tx.onabort = () => reject(tx.error);
       tx.objectStore('kv').put({
-        boardId: id, baseline: tokens, backupId: 'before-440', at: new Date().toISOString(), unit: 1,
+        boardId: id, baseline: tokens, backupId: 'settings/' + id + '/' + takenAt, at: new Date().toISOString(), unit: 1,
         progress: { fb: 450.07, verified: true, restoreNeeded: true, switchesChanged: true },
       }, 'flashRestorePending/' + id);
     };
-  }), { id, tokens });
+  }), { id, tokens, takenAt });
   const worker = await machineWorker(page);
   const target = [...simFirmwareImage({ fb: 450.07, fv: 0.97, hv: 8, layout: 10004 }, 0x8800, 45007)];
   await worker.evaluate(({ target, id, tokens }) => {
@@ -81,6 +95,6 @@ test('reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch
   await expect(page.getByText(/The board keeps its current/)).toBeVisible();
   const check = page.locator('[data-post-flash="switchCheck"]');
   await expect(check).toBeVisible({ timeout: 30_000 });
-  await expect(check.getByText('The board keeps its current values for bjd (0.05), cjd (0.05).')).toHaveCount(1);
+  await expect(check.getByText('The board keeps its current values for bjd (backup 0, board 0.05), cjd (backup 0, board 0.05).')).toHaveCount(1);
   await expect(check.locator('[data-action="switch-test-start"]')).toBeEnabled();
 });

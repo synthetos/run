@@ -9,6 +9,7 @@ import { observeInputs, requiredInputs, type SeenInputs } from './switchInputs.t
 export class PostFlashLock {
   readonly #d: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>;
   #post: (PostFlashView & { readonly baseline: Readonly<Record<string, number | string>> }) | null = null;
+  #sourceFb: number | null = null;
   #progress: PostFlashProgress | null = null;
 
   constructor(deps: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>) {
@@ -46,7 +47,8 @@ export class PostFlashLock {
     this.#d.onChange();
   }
 
-  arm(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
+  arm(boardId: string, baseline: Readonly<Record<string, number | string>>, sourceFb?: number | null): void {
+    this.#sourceFb = sourceFb ?? null;
     this.#progress = new PostFlashProgress(boardId, this.#d.source.kind === 'fake');
     this.#post = { boardId, phase: 'awaitingRead', differences: [], switchesChanged: false, inputs: [], baselineKeys: Object.keys(baseline).length, baseline };
   }
@@ -61,10 +63,14 @@ export class PostFlashLock {
     const s = this.#d.session.snapshot;
     if (p === null || !this.#progress || p.phase === 'clear' || p.phase === 'switchCheck') return fail('No update to check.');
     if (s.identity?.id !== p.boardId) return fail('This is not the board that was updated.');
-    const dialect = s.classification?.dialectId ?? null;
-    if (dialect === null) return fail('The board was not identified after the update, so its settings cannot be compared.');
+    const dialect = s.classification?.dialectId;
+    if (!dialect) return fail('The board was not identified after the update, so its settings cannot be compared.');
+    let sourceFb: number | null;
+    try { sourceFb = await this.#progress.source(p.baseline, this.#sourceFb); }
+    catch { return fail('Safety storage failed.'); }
+    if (this.#post !== p || this.#d.session.snapshot.epoch !== s.epoch) return fail('No update to check.');
     const board = sessionSettings(dialect, s.values);
-    const { diff, kept } = mappedRestore(dialect, p.baseline, board, s.identity?.fb);
+    const { diff, kept } = mappedRestore(dialect, p.baseline, board, { fb: s.identity.fb, sourceFb });
     const differences = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
     const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;

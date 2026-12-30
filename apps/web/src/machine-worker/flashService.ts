@@ -85,9 +85,9 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
 
 // Recovery of an already-written image keeps its original pending record.
 // Earlier marks without backup metadata already reserved it on the page.
-function restoreBeforeWrite(mark: BootloaderMark, begin: FlashBegin) {
+function restoreBeforeWrite(mark: BootloaderMark, begin: FlashBegin, sourceFb: number | null = null) {
   if (mark.wrote || !mark.boardId || !begin.baseline || !begin.backupAt) return undefined;
-  return { boardId: mark.boardId, baseline: begin.baseline, backupId: `settings/${mark.boardId}/${begin.backupAt}`,
+  return { sourceFb, boardId: mark.boardId, baseline: begin.baseline, backupId: `settings/${mark.boardId}/${begin.backupAt}`,
     at: begin.backupAt, unit: begin.backupUnit ?? null, sha256: begin.sha256 };
 }
 
@@ -243,6 +243,7 @@ export class FlashService extends FlashConnection {
     this.#state.transcript = new EventLog(this.#state.deps.clock.now());
     this.#state.entryTrace = new FlashEntryTrace(id, recovery);
     try {
+      const markSource = this.#state.board?.fb;
       const mark: BootloaderMark = { nonce: crypto.randomUUID(), port, boardId: this.#state.board?.id ?? null, recovery: { begin, view: this.#state.view }, wrote: startsWritten(recovery, this.#state.view) };
       await this.#state.deps.marks.put(mark);
       this.#state.set({ marked: true });
@@ -273,7 +274,7 @@ export class FlashService extends FlashConnection {
             await this.#state.saved.save(id, this.#state.board, backups);
             if (this.#state.cancelled) return;
             this.#state.set({ canCancel: false });
-            await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin));
+            await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin, markSource));
             this.#state.set({ wrote: true });
           },
           cancelled: () => this.#state.cancelled,
@@ -311,7 +312,7 @@ export class FlashService extends FlashConnection {
     const boardId = this.#state.board?.id;
     if (boardId === null || boardId === undefined) return;
     this.#installed.set(boardId, { sha256: auth.sha256, fb: this.#state.view?.target.fb ?? null });
-    if (begin.baseline !== null) this.#state.post.arm(boardId, begin.baseline);
+    if (begin.baseline !== null) this.#state.post.arm(boardId, begin.baseline, this.#state.board?.fb);
   }
 
   #finish(id: number, patch: Partial<FlashView>): void {

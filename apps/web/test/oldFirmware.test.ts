@@ -116,11 +116,11 @@ function checkUnmapped(r: Rig, tokens: Readonly<Record<string, number | string>>
   const board = currentSettings(session.snapshot, 'tinyg-en');
   const { bjd, ...partial } = board;
   expect(bjd).toBe(0.05);
-  const missing = mappedRestore('tinyg-en', tokens, partial, 450.07);
+  const missing = mappedRestore('tinyg-en', tokens, partial, { fb: 450.07, sourceFb: 440.20 });
   expect(missing.diff.changes).toContainEqual({ key: 'bjd', value: 0 });
-  const equal = mappedRestore('tinyg-en', tokens, { ...board, bjd: 0 }, 450.07);
+  const equal = mappedRestore('tinyg-en', tokens, { ...board, bjd: 0 }, { fb: 450.07, sourceFb: 440.20 });
   expect(equal.diff.same).toBe(missing.diff.same + 1);
-  expect(equal.kept).toEqual(['cjd (0.05)']);
+  expect(equal.kept).toEqual(['cjd (backup 0, board 0.05)']);
   expect(r.host.flash.postFlash?.comparison?.excluded).toEqual(expect.arrayContaining(['bjd', 'cjd']));
   for (const key of ['bjd', 'cjd']) {
     expect(r.host.flash.postFlash?.restoreNotes?.filter(line => line.includes(key))).toHaveLength(1);

@@ -279,6 +279,7 @@ it('a flash reset still requires the machine check without blaming an earlier se
 it('commits the restore obligation alongside the first-write mark before sending a page', async () => {
   const r = rig();
   await r.connect();
+  const sourceFb = r.host.session.snapshot.identity!.fb;
   const put = r.marks.put.bind(r.marks);
   let saved: unknown;
   r.marks.put = async (m, pending) => {
@@ -295,5 +296,5 @@ it('commits the restore obligation alongside the first-write mark before sending
   expect(saved).toBeUndefined();
   await r.call({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256: r.backupsPost()!.backups.sha256 } });
   await r.until(() => r.board.xboot.pageWrites.length > 0);
-  expect(saved).toMatchObject({ at: backupAt, unit: 1, baseline: { zsn: 1 }, sha256: x.sha256 });
+  expect(saved).toMatchObject({ sourceFb, at: backupAt, unit: 1, baseline: { zsn: 1 }, sha256: x.sha256 });
 });
