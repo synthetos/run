@@ -796,7 +796,7 @@ export type SessionEvent =
   /** The write of line `seq` completed. */
   | { readonly type: 'lineWritten'; readonly epoch: number; readonly seq: number; readonly at?: number }
   /** Line `seq` was not written: by the time it reached the transport the matrix no longer allowed it. `index`: a job line's. */
-  | { readonly type: 'lineDropped'; readonly epoch: number; readonly seq: number; readonly index?: number }
+  | { readonly type: 'lineDropped'; readonly at?: number; readonly epoch: number; readonly seq: number; readonly index?: number }
   | { readonly type: 'writeFailed'; readonly epoch: number; readonly at: number; readonly detail: string }
   | { readonly type: 'writeRefused'; readonly epoch: number; readonly at: number; readonly detail: string }
   | { readonly type: 'linkLost'; readonly epoch: number; readonly at: number }

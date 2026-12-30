@@ -37,10 +37,10 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // jog keeps short pieces, so a lost release or link is bounded by the lookahead (H50, H54).
   const pieceMm = distanceMm !== null ? distanceMm : Math.max(0.001, (feed / 60) * (MOTION_LIMITS.pieceMs / 1000));
   const jog: JogFeed = { owner: copyOwner(owner), until: until ?? at, holdId, axes: { ...axes }, bounds: [], sent: 0, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
-  return startJog(t, s, jog);
+  return startJog(t, s, jog, at);
 }
 
-function startJog(t: MotionTx, s: SessionState, jog: JogFeed): Decision {
+function startJog(t: MotionTx, s: SessionState, jog: JogFeed, at: number): Decision {
   const bounds = jogBudget(t, jog);
   if (typeof bounds === 'string') return deny(bounds, '');
   const reason = pastTravel(s, { ...jog, bounds });
@@ -54,7 +54,7 @@ function startJog(t: MotionTx, s: SessionState, jog: JogFeed): Decision {
   queueLine(t, UNITS_LINE, 'jog');
   sendPiece(t);
   requestPoll(t);
-  tick(t);
+  tick(t, at);
   return ALLOWED;
 }
 
