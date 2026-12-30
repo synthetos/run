@@ -1,6 +1,18 @@
 /** A labelled number input with a unit, as the Setup and Place panels use it. It only reports finite values at or above `min`. */
 import { h, type ComponentChild } from 'preact';
 
+/** Native number editing owns the text until change, including a partial minus sign
+ * or decimal. A status render must not assign the old model value over that draft.
+ * Reflect changes from outside this field (for example a new fixture) when idle. */
+export function numberDraft(value: number) {
+  return {
+    defaultValue: value,
+    ref(input: HTMLInputElement | null) {
+      if (input && input.ownerDocument.activeElement !== input && input.value !== String(value)) input.value = String(value);
+    },
+  };
+}
+
 export function field(label: string, value: number, onChange: (n: number) => void, {
   unit = 'mm', step = 0.5, min = 0, max,
 }: { readonly unit?: string; readonly step?: number; readonly min?: number; readonly max?: number } = {}): ComponentChild {
@@ -13,7 +25,7 @@ export function field(label: string, value: number, onChange: (n: number) => voi
       { class: 'unit-input' },
       h('input', {
         type: 'number',
-        value,
+        ...numberDraft(value),
         step,
         min,
         max,
