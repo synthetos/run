@@ -5,7 +5,7 @@ import { openRequest } from '../src/live/openPort.ts';
 import { describe, expect, it } from 'vitest';
 import { firmwareReleaseFor } from '../src/machine-worker/firmwareRelease.ts';
 import { extraApprovals, parseTrustedBuild } from '../src/machine-worker/approval.ts';
-import type { FlashBackupsPost, MachineReply } from '../src/machine-worker/rpc.ts';
+import type { FlashBackupsPost, MachineReply, SnapshotMessage } from '../src/machine-worker/rpc.ts';
 import { PORT, ORIGIN, sim, releaseList, rig, type Rig, flash, flashLines, type WireLine } from './firmwareRig.ts';
 
 async function beginUpdate(r: Rig): Promise<void> {
@@ -251,7 +251,7 @@ it('a fresh tab recovering a bootloader checks approvals before classifying the 
 
   const fresh = r.makeHost();
   let backup: string | undefined;
-  await fresh.handle({ v: 3, kind: 'subscribe' }, { postMessage: m => {
+  await fresh.handle({ v: 3, kind: 'subscribe' }, { postMessage: (m: FlashBackupsPost | SnapshotMessage) => {
     if (m.kind === 'flashBackups') backup = m.backups.sha256;
   } });
   let reply: MachineReply | undefined;
