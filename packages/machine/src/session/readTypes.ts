@@ -115,3 +115,13 @@ export interface FaultNotices {
   /** Descent during this alarm only. Null means the probe reported no distance. */
   readonly probeNoContact?: number | null;
 }
+
+/** An answer the board still owes, oldest first (the board answers lines in order). */
+export interface Expected extends PendingRead {
+  /**
+   * Its answer timed out. A late answer may still arrive and is then
+   * consumed; if a later line's answer arrives first, this one is dropped
+   * as lost.
+   */
+  readonly late: boolean;
+}

@@ -1,4 +1,5 @@
 import { stockWarning } from '../placementCut.ts';
+import { switchHomed } from '../../switchEvidence.ts';
 import { DEMO_ZERO, isDemoFile } from '../../../wizard/demoProgram.ts';
 import { currentFile } from '../../fileBridge.ts';
 import { reviewedMachine } from '../../machineBeds.ts';
@@ -74,7 +75,7 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
     h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !ui.active ? ' run-mode' : ''}`, tabindex: 0 },
       // Step 3 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: ui.snapshot?.live.home === 1, travel: ui.job?.report?.travel }) }),
+      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' }, h('h2', null, ui.active ? 'Run job' : 'Ready to start?'),
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),

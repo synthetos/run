@@ -58,7 +58,7 @@ export function homeTable(controls: Controls, view: LiveView | null): ComponentC
     h(
       'tbody',
       null,
-      HOME_AXES.filter((a) => a !== 'a' || hv.axes.a.configured).map((a) =>
+      HOME_AXES.filter((a) => a !== 'a' || hv.configured.includes(a)).map((a) =>
         h(
           'tr',
           { key: a, 'data-home-axis': a },

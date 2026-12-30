@@ -1,4 +1,5 @@
 import { displayLimit } from './travelDisplay.ts';
+import { placementHome } from '../switchEvidence.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -147,7 +148,7 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const plan = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
   const board = boardZero(s);
   const setup = activeJob.value;
-  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: s.live.home ?? 0, overlays: s.overlays });
+  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
   const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
   const zero = runZeroCheck(board, plan, sp, established);
   const mine = job !== null && job.hash === hash;
@@ -185,8 +186,8 @@ function fileCheck({ job, state, result }: Session, { report, mine }: Facts): Re
 function position({ s }: Session, { zero, established }: Facts) {
   return {
     zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
-    homed: s === null || s.live.home === undefined ? null : s.live.home === 1,
-    homedBy: s?.notices.position?.by,
+    homed: s === null || s.live.home === undefined ? null : s.missingSwitchAxes?.length === 0,
+    homedBy: s?.missingSwitchAxes?.length === 0 ? 'homing' : s?.notices.position?.by,
   };
 }
 

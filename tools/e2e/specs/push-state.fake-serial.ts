@@ -124,7 +124,7 @@ test('after a reconnect one question offers its exits: "It hasn\'t moved" clears
 
 for (const theme of ['light', 'dark'] as const) test('Position alone offers Home after Later in ' + theme, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
-  const worker = await connect(page, { unknown: true, board: { eeprom: { ...HOMING_EEPROM, ysx: 1, ysv: 1500, ytm: 20 } } });
+  const worker = await connect(page, { unknown: true, board: { eeprom: { ...HOMING_EEPROM, aam: 0, ysx: 1, ysv: 1500, ytm: 20 } } });
   await page.setViewportSize({ width: 1280, height: 800 });
   const banner = page.locator('[data-region="unknown-exits"]');
   await expect(banner.locator('[data-action="unknown-position"]')).toBeVisible();

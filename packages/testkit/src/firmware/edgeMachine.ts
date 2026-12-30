@@ -116,6 +116,7 @@ export function shutdown(board: EdgeState, status: number, msg: string): void {
   coolantOff(board);
   queueFlush(board);
   board.homed = ALL_AXES_UNHOMED();
+  board.completedHome = false;
   board.machine = 'shutdown';
   exception(board, status, msg);
 }

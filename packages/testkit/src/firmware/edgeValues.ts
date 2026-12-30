@@ -7,7 +7,7 @@ import { machineStatus } from './edgeMachine.ts';
 import { layout3, spindleSpeedInUse } from './edgeCycle.ts';
 import { unitFactor, reportOffset } from './edgeMoves.ts';
 import { boardTime } from './edgeOutput.ts';
-import { T, FW_BUILD, FW_VERSION, HW_PLATFORM, HW_VERSION } from './edgeDefinitions.ts';
+import { edge45007OrLater, T, FW_BUILD, FW_VERSION, HW_PLATFORM, HW_VERSION } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 /** A readable value, formatted with the token's precision, or undefined when not modelled. */
@@ -69,7 +69,7 @@ function modalValue(board: EdgeState, reading: Reading): OutValue | undefined {
     case 'cm_get_toolv':
       return board.gm.tool;
     case 'cm_get_home':
-      return !board.manualOriginOnly && board.homed.slice(0, 3).every(Boolean) ? 1 : 0;
+      return Number(edge45007OrLater(board.options.build?.fb) ? board.completedHome : board.homed.slice(0, 3).every(Boolean));
     default: return outputValue(board, reading);
   }
 }

@@ -236,7 +236,7 @@ describe('machine strip stop controls and observer panel', () => {
     expect(text(one(el, (e) => e.props['data-strip'] === 'state'))).toBe(STOP_TEXT.paused);
     expect(text(el)).not.toMatch(/STOPPED/);
     expect(text(bar({ available: true, band: 'pausing', outcome: null }))).toContain('Pausing…');
-    expect(text(bar({ available: true, band: 'pause-no-answer', outcome: null }))).toContain("No answer from the board yet: use your E-stop if it's still moving");
+    expect(text(bar({ available: true, band: 'pause-no-answer', outcome: null }))).toContain("Pause not confirmed. Use your E-stop if it’s still moving.");
     expect(text(bar({ available: true, band: 'paused-idle', outcome: null }))).toContain(STOP_TEXT.pausedIdle);
   });
 
