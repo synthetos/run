@@ -130,6 +130,8 @@ test('a cable pull offers Reconnect without losing the position question', async
   await wizard(page).locator('input[name=wizard-homing][value=none]').check();
   for (let i = 4; i <= 7; i++) await next(page).click();
   await expect(page.locator('[data-action=unknown-verify]')).toBeVisible();
+  await expect(page.locator('[data-region=unknown-exits]')).toContainText('This page lost its connection to the board');
+  await expect(page.locator('[data-region=machine-strip]')).toContainText('Position not verified: this page lost its connection to the board.');
 });
 
 test('account controls, Stock link and the settings review fit below the strip', async ({ page }) => {

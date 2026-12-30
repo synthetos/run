@@ -47,6 +47,7 @@ export type BackupStatus =
   | { readonly kind: 'failed'; readonly message: string };
 
 export interface LiveView {
+  readonly lostHere?: boolean;
   readonly lostJob?: import('../live/linkHistory.ts').LostJob;
   readonly entry: EntryState;
   readonly advisoryBlocked: AdvisoryCheck | null;

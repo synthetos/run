@@ -31,6 +31,7 @@ export function startDroTick(ctx: Pick<LiveContext, 'options' | 'state' | 'publi
 /** One snapshot, handed to every part in the same order as before the split, then published. */
 export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   const { state, readout } = ctx;
+  state.lostHere = lostOnPage(message, state.lostHere);
   state.lostJob = linkHistory(state.message, message, state.lostJob);
   state.message = message;
   state.receivedAt = performance.now();
@@ -76,4 +77,13 @@ export function subscribeSnapshots(ctx: LiveContext): void {
     onSnapshot(ctx, message as SnapshotMessage);
   };
   worker.postMessage({ v: RPC_VERSION, kind: 'subscribe' }, [channel.port2]);
+}
+
+// A reload carries only the persisted W6 marker. Keep the cause across the
+// closed port and identification until the position question clears.
+function lostOnPage({ snapshot, observer }: SnapshotMessage, prior = false): boolean {
+  if (observer) return false;
+  if (snapshot.overlays.includes('LOST')) return true;
+  if (snapshot.base.startsWith('IDLE_') && !snapshot.overlays.includes('UNKNOWN')) return false;
+  return prior;
 }

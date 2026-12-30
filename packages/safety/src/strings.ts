@@ -181,6 +181,15 @@ export function w6Strip(): string {
   return 'Position not verified: the last session ended while connected.';
 }
 
+/** W6 on the same page that saw the lost connection. */
+export function w6LostBody(): string {
+  return "This page lost its connection to the board, so Run can't trust the position. The machine may have kept moving after the connection was lost.";
+}
+
+export function w6LostStrip(): string {
+  return 'Position not verified: this page lost its connection to the board.';
+}
+
 /** W7: the NOT CONNECTED band. */
 export function w7(): string {
   return 'NOT CONNECTED — no machine. Preview and setup only; nothing on this page is moving a machine.';

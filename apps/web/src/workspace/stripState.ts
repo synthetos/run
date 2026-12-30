@@ -1,7 +1,7 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
 import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6LostStrip, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -90,7 +90,7 @@ function interruptedText(s: Snapshot, detail: string): string {
 }
 
 
-function motionStatus(s: Snapshot, base: Base): StripStatus | null {
+function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
@@ -104,7 +104,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6Strip() };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : lostHere ? w6LostStrip() : w6Strip() };
   return null;
 }
 
@@ -150,7 +150,7 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */
 export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   return linkStatus(s, base, view)
-    ?? motionStatus(s, base)
+    ?? motionStatus(s, base, !!view.lostHere)
     ?? updateStatus(view, base)
     ?? idleStatus(view, s, base);
 }

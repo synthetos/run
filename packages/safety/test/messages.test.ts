@@ -25,6 +25,8 @@ describe('W and C strings', () => {
     w5: S.w5({ distanceMm: 38, seconds: 4 }),
     w5Hb: S.w5Hb({ seconds: 3 }),
     w6: S.w6(),
+    w6LostBody: S.w6LostBody(),
+    w6LostStrip: S.w6LostStrip(),
     w6Question: S.w6Question(),
     w6QuestionBody: S.w6QuestionBody(),
     w6Verify: S.w6Verify(),

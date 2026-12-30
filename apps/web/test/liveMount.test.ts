@@ -304,3 +304,20 @@ it.each([true, false])('Reconnect waits for LOST acknowledgement and preserves u
   if (ok) expect(h.previousSession.value).toBe(true);
   else expect(h.view().disconnectRefused).toContain('busy');
 });
+
+it('retains a same-page loss only until the question clears', async () => {
+  const h = harness();
+  await h.mount();
+  expect(h.view().lostHere).toBeUndefined();
+  const lost = snapshot();
+  lost.snapshot.overlays.push('LOST');
+  h.emit(lost);
+  h.emit(snapshot(1, 'NOT_CONNECTED'));
+  h.emit(snapshot(2, 'IDENTIFYING'));
+  const unknown = snapshot(2, 'CONNECTED_UNKNOWN');
+  unknown.snapshot.overlays.push('UNKNOWN');
+  h.emit(unknown);
+  expect(h.view().lostHere).toBe(true);
+  h.emit(snapshot(2));
+  expect(h.view().lostHere).toBeUndefined();
+});
