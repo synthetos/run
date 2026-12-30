@@ -3,11 +3,10 @@ import { environmentForOrigin, findApproval, NO_APPROVED_BUILDS, verifyApprovedB
 const now = new Date();
 it.each(['staging', 'production'] as const)('supports only the compiled builds on %s, regardless of supplied manifest', async environment => {
   const { approved } = await verifyApprovedBuilds({ builds: [{ fb: 999 }] }, { origin: '', environment, now });
-  expect(approved.builds.map(b => b.fb)).toEqual([450.01, 450.02, 450.03, 450.04, 450.05, 450.06, 450.07, 450.08]);
+  expect(approved.builds.map(b => b.fb)).toEqual([450.01, 450.02, 450.03, 450.04, 450.05, 450.06, 450.07]);
   expect(findApproval(approved, 'tinyg-en', 450.06, undefined)?.supportByVersion).toBe(true);
   expect(findApproval(approved, 'tinyg-en', 450.07, undefined)?.supportByVersion).toBe(true);
-  expect(findApproval(approved, 'tinyg-en', 450.08, undefined)?.supportByVersion).toBe(true);
-  expect(findApproval(approved, 'tinyg-en', 450.09, undefined)).toBeUndefined();
+  expect(findApproval(approved, 'tinyg-en', 450.08, undefined)).toBeUndefined();
   expect(findApproval(approved, 'tinyg-440', 450.06, undefined)).toBeUndefined();
   expect(findApproval(approved, 'tinyg-en', undefined, undefined)).toBeUndefined();
 });

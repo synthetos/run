@@ -37,8 +37,8 @@ describe('the worker uses reviewed supported builds, not supplied release approv
     expect(approvalEnvironment('http://run.synthetos.com')).toBeNull();
   });
   it('does not approve an unknown future build even if supplied metadata claims it', async () => {
-    const t = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.09},"f":[3,0,10]}' });
-    expect((await classifyWith(t, approvingHost(t, { builds: [450.09] }, BENCH_ORIGIN))).mode).toBe('readOnly');
+    const t = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.08},"f":[3,0,10]}' });
+    expect((await classifyWith(t, approvingHost(t, { builds: [450.08] }, BENCH_ORIGIN))).mode).toBe('readOnly');
   });
   it('stock 449: no manifest can lift stock edge-0.97 out of READ_ONLY', async () => {
     const stock: Record<string, string> = {
@@ -153,7 +153,7 @@ describe('settingWrite: the phase switch and the worker request', () => {
     expect(await host.handle({ ...revert, guard })).toMatchObject({ ok: true });
     await settle();
     // An unapproved board (READ_ONLY) on the bench is not written.
-    const ro = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.09},"f":[3,0,10]}' });
+    const ro = new BoardTransport(undefined, { ...EN, fb: '{"r":{"fb":450.08},"f":[3,0,10]}' });
     const roHost = approvingHost(ro, COMMITTED_MANIFEST, BENCH_ORIGIN, releaseFor(BENCH_ORIGIN));
     await classifyWith(ro, roHost);
     expect(await roHost.handle({ v: 3, kind: 'settingWrite', key: 'xvm', value: 1234, guard: initialGuard })).toMatchObject({ ok: false, code: 'denied' });
