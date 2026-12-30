@@ -37,7 +37,7 @@ export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   const snapshot = message.snapshot;
   readout.onSnapshot(snapshot);
   ctx.backup.onSnapshot(snapshot);
-  ctx.applier.onSnapshot(snapshot);
+  ctx.applier.onSnapshot(snapshot, message.postFlash);
   ctx.consoleReader.onSnapshot(snapshot);
   ctx.samples.add(message, state.receivedAt);
   ctx.lineMode.sync(message);
