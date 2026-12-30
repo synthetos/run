@@ -1,10 +1,11 @@
 /** @jsxImportSource preact */
+import {pendantStores} from '@synthetos/contracts';
 import { QrSvg } from '../qr/QrSvg.tsx';
 import type { PageState } from './pairPage.ts';
 import {Dial,Phone,ScanPhone} from './PairMarks.tsx';
 import {device,lastUsed,words as w} from './pairWords.ts';
 
-type Props={state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
+type Props={available?:boolean;state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
 export function PairPopover(props:Props){
   const {state}=props;
   const list=state.phase==='list';
@@ -33,7 +34,7 @@ function Actions({state,act,retry}:Props){
   }
 }
 
-function Scan({state}:{state:PageState}){
+function Scan({state,available=Boolean(pendantStores.apple || pendantStores.google)}:Pick<Props,'state'|'available'>){
   const qr=state.phase==='qr';
   return <>
     <div class="pair-scan"><div>
@@ -43,6 +44,9 @@ function Scan({state}:{state:PageState}){
         <span>{w.ends(state.seconds)}</span></>}</div></div>
       <ScanPhone/></div>
     <div class="pair-instructions" role="status"><p>{qr?w.lead:w.busy}</p><p>{qr?w.camera:w.next}</p></div>
+    {available && state.phase!=='pairing' && <div class="pair-install">
+      <Dial mode="icon"/><span>{w.need} <a href="/p/" target="_blank" rel="noopener noreferrer">{w.install}</a></span>
+    </div>}
   </>;
 }
 
@@ -57,10 +61,11 @@ function List({state}:{state:Extract<PageState,{phase:'list'}>}){
   </ul>{state.full && <p role="status">{w.full}</p>}</>;
 }
 
-function Body({state,connected}:Props){
+function Body(props:Props){
+  const {state,connected}=props;
   switch(state.phase){
     case 'list':return <List state={state}/>;
-    case 'opening':case 'qr':case 'pairing':return <Scan state={state}/>;
+    case 'opening':case 'qr':case 'pairing':return <Scan {...props}/>;
     case 'compare':return <div class="pair-stack">
       <div class="pair-who"><Phone/>{state.kind===2?w.iphone:w.android}</div>
       <div class="pair-number">{state.code.slice(0,3)} {state.code.slice(3)}</div>

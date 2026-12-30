@@ -165,3 +165,11 @@ it('separates a timed out code from a local refusal and a failed save',()=>{
     }
   }finally{vi.useRealTimers();}
 });
+
+it('offers installation help in a fresh tab only when a store is ready',()=>{
+  for(const available of [true,false]){
+    const html=render(h(PairPopover,{state:{phase:'opening'},act:vi.fn(),available}));
+    expect(html.includes('How to get Run Pendant')).toBe(available);
+    if(available) expect(html).toContain('href="/p/" target="_blank" rel="noopener noreferrer"');
+  }
+});
