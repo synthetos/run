@@ -51,16 +51,32 @@ function blockedLock(_name:string,options:unknown){
   });
 }
 
-it('reports a lock taken after query when the waiting request expires',async()=>{
+it('reports contention to the dialog but keeps the lock request queued for takeover',async()=>{
   const {post,start,request}=await setup();
-  request.mockImplementationOnce(blockedLock);
+  let grantLock!:()=>Promise<void>;
+  request.mockImplementationOnce((name,options,run)=>{
+    grantLock=run;
+    return blockedLock(name,options);
+  });
   vi.useFakeTimers();
   try{
     start();
     await vi.advanceTimersByTimeAsync(10000);
     expect(post.mock.calls).toEqual([[{phase:'elsewhere'},1]]);
     expect(pair).not.toHaveBeenCalled();
+    void grantLock();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledOnce();
   }finally{vi.useRealTimers();}
+});
+
+it('does not blame another tab for failed storage and asks for a restart',async()=>{
+  const {post,start}=await setup();
+  load.mockRejectedValue(new Error('storage'));
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'notSaved'},1));
+  expect(post).toHaveBeenCalledWith({restart:true},undefined);
 });
 
 it.each(['yes','no','signout'])('rechecks the same account before confirming %s',async choice=>{

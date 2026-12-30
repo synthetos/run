@@ -5,6 +5,23 @@ import {PairPopover} from '../src/pendant/PairPopover.tsx';
 import {pairSubject,livePage} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
+it('restarts a failed worker with backoff and cancels restart on shutdown',()=>{
+  vi.useFakeTimers();
+  try{
+    const spawn=vi.fn(()=>({postMessage:vi.fn(),terminate:vi.fn()}) as unknown as Worker);
+    const host=livePage('a',spawn);
+    spawn.mock.results[0]!.value.onerror(new Event('error'));
+    vi.advanceTimersByTime(999);
+    expect(spawn).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    spawn.mock.results[1]!.value.onmessage(new MessageEvent('message',{data:{restart:true}}));
+    vi.advanceTimersByTime(1999);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    host.close();
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
 it('only opens the v2 chip for a staging LIVE holder with the explicit grant',()=>{
   expect(pairSubject(staging,grant,true,1)).toBe('a');

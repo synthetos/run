@@ -17,32 +17,45 @@ export function livePage(subject:string,spawn:()=>Worker){
   let ticket=0;
   let cancel:(()=>void)|undefined;
   let ended=false;
+  let retry:ReturnType<typeof setTimeout>|undefined;
+  let delay=1000;
+  let failed:(()=>void)|undefined;
+  function restart(){
+    if(ended || retry!==undefined) return;
+    worker?.terminate();
+    worker=undefined;
+    failed?.();
+    failed=undefined;
+    retry=setTimeout(start,delay);
+    delay=Math.min(delay*2,30000);
+  }
   function start(){
+    retry=undefined;
+    if(ended) return;
     try{
-      worker=spawn();
-      worker.onerror=()=>{worker?.terminate();worker=undefined;};
-      worker.postMessage({subject});
-    }catch{worker?.terminate();worker=undefined;}
+      const current=worker=spawn();
+      current.onerror=()=>{if(worker===current) restart();};
+      current.onmessage=({data})=>{if(worker===current && data?.restart) restart();};
+      current.postMessage({subject});
+    }catch{restart();}
   }
   start();
   return {
     pair(change:(state:PageState)=>void){
       cancel?.();
-      if(!worker && !ended) start();
+
       if(!worker){change({phase:'notSaved'});return ()=>{};}
       const current=worker;
-      cancel=requestPair(++ticket,current,change);
-      current.onerror=()=>{
-        if(current!==worker) return;
-        cancel?.();
-        current.terminate();
-        worker=undefined;
-        change({phase:'notSaved'});
-      };
+      const request=requestPair(++ticket,current,change,()=>{
+        if(worker===current) restart();
+      });
+      failed=request.fail;
+      cancel=request.stop;
       return cancel;
     },
     close(){
       ended=true;
+      clearTimeout(retry);
       cancel?.();
       worker?.terminate();
       worker=undefined;
@@ -50,7 +63,7 @@ export function livePage(subject:string,spawn:()=>Worker){
   };
 }
 
-function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void){
+function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,restart:()=>void){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
@@ -72,6 +85,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
     worker.postMessage({ticket,answer:yes});
   };
   worker.onmessage=({data})=>{
+    if(data?.restart) return restart();
     if(closed || data?.ticket!==ticket) return;
     clearInterval(timer);
     answering=false;
@@ -94,5 +108,5 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
   };
   change({phase:'opening'});
   worker.postMessage({ticket,start:true});
-  return stop;
+  return {stop,fail:()=>finish({phase:'notSaved'})};
 }
