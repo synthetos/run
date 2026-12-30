@@ -12,6 +12,7 @@ export const NEWER_RECORD = 'Made with a newer version of Run. Reload this page.
 export function refusal(kind: RecordKind, value: unknown): string | null {
   const read = RECORD_READERS[kind](value);
   if (read.ok) return null;
+  if (kind === 'setup' && read.issues.every(i => i.message === 'is not a setup field')) return NEWER_RECORD;
   if (kind === 'machine' && read.issues.some(i => i.message === 'is not a profile field')) return NEWER_RECORD;
   const name = (value as { name?: string } | null)?.name ?? kind;
   return `Not saved to your account: ${name}: ${read.issues.map(i => `${i.path} ${i.message}`).join('. ')}. Check the fields and save again.`;

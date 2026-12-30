@@ -1,4 +1,4 @@
-import { newerMachines, partition, protectedMerge, rememberHidden } from './opaqueMachines.ts';
+import { hiddenSetup, newerMachines, partition, protectedMerge, rememberHidden } from './opaqueMachines.ts';
 import { reconcile, remember } from './cacheMerge.ts';
 import { isRecordKind, RECORD_READERS } from './recordReaders.ts';
 import type { CloudRecord, RecordKind } from '@synthetos/contracts';
@@ -64,11 +64,11 @@ export function saveUnderLock(storage: StorageLike | null, subject: string, cach
     const key = cacheKey(subject);
     const source = storage.getItem(key);
     const merged = reconcile(cache, source, decode);
-    const { next, stored, hidden } = protectedMerge(cache, source, merged.next, decode);
+    const { next, stored, hidden, dropped } = protectedMerge(cache, source, merged.next, decode);
     const raw = JSON.stringify(stored);
     storage.setItem(key, raw);
     Object.assign(cache, next);
-    rememberHidden(cache, raw, hidden);
+    rememberHidden(cache, raw, hidden, dropped);
     remember(cache, raw, merged.incoming);
     return true;
   } catch { return false; }
@@ -84,13 +84,13 @@ export function watchCache(storage: StorageLike | null, subject: string, cache: 
       if (raw === null) return;
       parseCache(raw); // Ignore corrupt event data rather than dropping pending changes.
       const merged = reconcile(cache, raw, decode);
-      const { next, hidden } = protectedMerge(cache, raw, merged.next, decode);
+      const { next, hidden, dropped } = protectedMerge(cache, raw, merged.next, decode);
       const same = JSON.stringify(cache) === JSON.stringify(next);
-      const before = newerMachines(cache);
+      const before = JSON.stringify([newerMachines(cache), hiddenSetup(cache)]);
       Object.assign(cache, next);
-      rememberHidden(cache, raw, hidden);
+      rememberHidden(cache, raw, hidden, dropped);
       remember(cache, raw, merged.incoming);
-      if (same && JSON.stringify(before) === JSON.stringify(newerMachines(cache))) return;
+      if (same && before === JSON.stringify([newerMachines(cache), hiddenSetup(cache)])) return;
     } catch { return; }
     changed();
   };

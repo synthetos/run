@@ -1,4 +1,5 @@
-import { newerMachines } from './opaqueMachines.ts';
+import { NEWER_RECORD } from './recordReaders.ts';
+import { hiddenSetup, newerMachines, onDroppedEdit } from './opaqueMachines.ts';
 import { browserLibraryCheck, installBrowserWork } from './browserWork.ts';
 import { browserWorkRows } from './browserWorkRows.ts';
 import { queueSeedCleanup } from './seedCleanup.ts';
@@ -57,6 +58,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const update = (patch: Partial<SyncView>) => { if (!stopped) librarySyncView.value = { ...librarySyncView.peek(), ...patch, ...pendingWork(cache) }; };
   const persist = () => !stopped && saveCache(options.storage, options.subject, cache);
   const notice = (message: string) => update({ notice: message });
+  onDroppedEdit(cache, notice);
   const pendingNames = () => cache.pending.map(p => (p.content as { name?: string } | null)?.name ?? p.id);
   const machinesBinding = bindings.find(b => b.name === 'machines');
   const originals = browserWorkRows(bindings.filter(b => b.name !== 'machines'), [], cache);
@@ -79,7 +81,9 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
     if (queueSeedCleanup(cache)) persist();
     const toolNotices = showBindings(bindings, cache);
     const machines = newerMachines(cache);
-    if (JSON.stringify(machines) !== JSON.stringify(librarySyncView.peek().newerMachines ?? [])) update({ newerMachines: machines });
+    const previous = librarySyncView.peek();
+    if (JSON.stringify(machines) !== JSON.stringify(previous.newerMachines ?? [])) update({ newerMachines: machines });
+    if (previous.notice === NEWER_RECORD && !machines.length && !hiddenSetup(cache)) update({ notice: null });
     const key = toolNotices.join('\n');
     if (key !== previousNumbers) { previousNumbers = key; update({ toolNotices }); }
     projects?.show(); setup.show();

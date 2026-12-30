@@ -1,3 +1,6 @@
+import { newerMachines, onDroppedEdit } from '../src/workspace/cloud/opaqueMachines.ts';
+import { connectSetup, setupView } from '../src/workspace/cloud/setupSync.ts';
+import { wizardOpen } from '../src/wizard/wizardState.ts';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
 import { api, project, record } from './syncFixtures.ts';
 import { refusal } from '../src/workspace/cloud/recordReaders.ts';
@@ -81,4 +84,54 @@ it.each([record('project', project()), rec(), record('setup', EMPTY_SETUP_RECORD
   expect(cache.records.map(r => r.id)).toEqual([profile.id]);
   expect(saveCache(storage, subject, cache)).toBe(true);
   expect(JSON.parse(storage.getItem(key)!).records).toContainEqual(future);
+});
+
+it('a readable account revision displaces a hidden older machine on disk too', async () => {
+  const storage = memory();
+  storage.setItem(key, JSON.stringify({ ...emptyCache(), records: [{ ...futureRow, rev: 2 }] }));
+  const cache = readCache(storage, subject);
+  expect(newerMachines(cache)).toHaveLength(1);
+  const latest = { ...record('machine', profile), rev: 3 };
+  cache.records.push(latest);
+  expect(await saveCache(storage, subject, cache)).toBe(true);
+  expect(newerMachines(cache)).toEqual([]);
+  expect(readCache(storage, subject).records).toEqual([latest]);
+});
+
+it('a malformed machine is preserved without calling it a newer version', async () => {
+  const storage = memory();
+  const row = { ...futureRow, content: { ...profile, travel: null } };
+  storage.setItem(key, JSON.stringify({ ...emptyCache(), records: [row, rec()] }));
+  const cache = readCache(storage, subject);
+  expect(newerMachines(cache)).toEqual([]);
+  expect(cache.records).toEqual([rec()]);
+  expect(await saveCache(storage, subject, cache)).toBe(true);
+  expect(JSON.parse(storage.getItem(key)!).records).toContainEqual(row);
+});
+
+it.each([futureRow, { ...record('setup', EMPTY_SETUP_RECORD), content: { ...EMPTY_SETUP_RECORD, future: true } }])('a hidden $kind does not restart the wizard', row => {
+  const storage = memory();
+  storage.setItem(key, JSON.stringify({ ...emptyCache(), records: [row] }));
+  const setup = connectSetup(readCache(storage, subject), { change: vi.fn(), persist: () => true });
+  try {
+    setup.refreshed();
+    expect(wizardOpen('open', setupView.value)).toBe(false);
+  } finally { setup.stop(); }
+});
+
+it.each(['setup','machine'] as const)('notifies once for a stale %s edit that cannot be copied', async kind => {
+  const storage = memory();
+  const content = kind === 'machine' ? profile : EMPTY_SETUP_RECORD;
+  const row = record(kind, content);
+  storage.setItem(key, JSON.stringify({ ...emptyCache(), records: [row] }));
+  const cache = readCache(storage, subject);
+  const notice = vi.fn();
+  onDroppedEdit(cache, notice);
+  enqueue(cache, kind, content.id, kind === 'machine' ? null : { ...EMPTY_SETUP_RECORD, step: 2 });
+  storage.setItem(key, JSON.stringify({ ...emptyCache(), records: [{ ...row, rev: 2, content: { ...content, future: true } }] }));
+  expect(await saveCache(storage, subject, cache)).toBe(true);
+  expect(await saveCache(storage, subject, cache)).toBe(true);
+  expect(notice).toHaveBeenCalledOnce();
+  expect(notice).toHaveBeenCalledWith(kind === 'machine' ? 'This machine changed elsewhere. It was not deleted.' : 'The account version was kept.');
+  expect(cache.pending).toEqual([]);
 });

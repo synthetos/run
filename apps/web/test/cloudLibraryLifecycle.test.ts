@@ -242,3 +242,20 @@ it('lists a newer machine by name without making it editable, then retires the n
   r.sync.stop();
   expect(librarySyncView.peek().newerMachines).toBeUndefined();
 });
+
+it('clears the reload notice when the next account head is readable', async () => {
+  const { machine, record } = await import('./syncFixtures.ts');
+  const api = client();
+  const future = { ...machine, nextField: true };
+  vi.mocked(api.list).mockImplementation(async kind => kind === 'machine' ? [record('machine', future, 2)] : []);
+  const r = setup(api);
+  await settle();
+  expect(librarySyncView.peek().notice).toContain('Reload this page');
+  vi.mocked(api.list).mockImplementation(async kind => kind === 'machine' ? [record('machine', machine, 3)] : []);
+  librarySyncActions.refresh();
+  await settle();
+  expect(readCache(r.storage, 'alice').records).toEqual([record('machine', machine, 3)]);
+  expect(librarySyncView.peek().newerMachines).toEqual([]);
+  expect(librarySyncView.peek().notice).toBeNull();
+  r.sync.stop();
+});
