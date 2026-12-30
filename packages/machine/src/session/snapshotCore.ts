@@ -23,7 +23,9 @@ export interface JobView {
   readonly hash: string;
   readonly bytes: number;
   readonly phase: JobPhase;
-  /** Lines to send, sent, and answered. */
+  /** Last completed transport write on loss. Never implies execution. */
+  readonly lastWrittenN?: number;
+  /** Lines to send, queued, and answered. */
   readonly total: number;
   readonly sent: number;
   readonly acked: number;
