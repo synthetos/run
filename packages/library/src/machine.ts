@@ -1,3 +1,4 @@
+import rules from './profileAxes.ts';
 /**
  * A machine profile record (the Library's Machines view): the profile in its
  * own words, each axis field mapping to one TinyG key, with the machine's bed.
@@ -9,7 +10,6 @@
  * safety-related is in a profile: homing state, confirmations and the settings
  * reference never leave `device-safety`.
  */
-import PROFILE_AXIS_RULES from './profileAxes.json' with { type: 'json' };
 import { frozenCopy } from './freeze.ts';
 import { isArray, isDateTime, isNum, isObject } from './shape.ts';
 import type { LibraryResult } from './validate.ts';
@@ -31,7 +31,9 @@ export interface AxisProfile {
 }
 
 const AXIS_FIELDS: readonly (keyof AxisProfile)[] = ['stepAngle', 'microsteps', 'travelPerRev', 'maxVelocity', 'maxFeed', 'jerk', 'homingSearch', 'homingLatch', 'latchBackoff', 'zeroBackoff', 'minSwitch', 'maxSwitch'];
-type ProfileMap = Readonly<Partial<Record<string, AxisProfile>>>;
+// Existing profiles have no dialect tag. Keep the original wire shape.
+export const storedAxes = rules['tinyg-en'];
+const AXES = storedAxes.controllable;
 
 /** Display-only hole pattern. These coordinates never participate in clearance or travel checks. */
 export interface BedHoleGrid {
@@ -88,10 +90,7 @@ export const COOLANT_KINDS = ['none', 'air', 'mist', 'flood'] as const;
 export type MachineCoolant = (typeof COOLANT_KINDS)[number];
 
 export interface MachineProfile {
-  /** Saved tuning only. Disabled axes must not appear in axes. */
-  readonly inactiveAxes?: Readonly<Partial<Record<string, { readonly boardId: string | null; readonly tuning: AxisProfile }>>>;
-  readonly axisDialect?: keyof typeof PROFILE_AXIS_RULES;
-  readonly axes?: ProfileMap;
+  readonly axes?: Readonly<Partial<Record<(typeof AXES)[number], AxisProfile>>>;
   /** Switch type for every input (TinyG `st`): 0 normally open, 1 normally closed. */
   readonly switchType?: number;
   readonly id: string;
@@ -119,28 +118,10 @@ const issue = (path: string, message: string): Issue => ({ path, message });
 
 const isAxis = (v: unknown): boolean => isObject(v) && Object.keys(v).every((k) => AXIS_FIELDS.includes(k as keyof AxisProfile) && isNum(v[k]));
 
-function isSavedAxis(v: unknown): boolean {
-  return isObject(v) && Object.keys(v).length === 2 && isAxis(v['tuning']) &&
-    (v['boardId'] === null || (typeof v['boardId'] === 'string' && v['boardId'].length > 0 && v['boardId'].length <= 64));
-}
-
-function axesIssues(record: Record<string, unknown>): Issue[] {
-  const id = record['axisDialect'] === undefined ? 'tinyg-en' : record['axisDialect'];
-  if (typeof id !== 'string' || !Object.hasOwn(PROFILE_AXIS_RULES, id)) return [issue('/axisDialect', 'unknown axis schema')];
-  const data = PROFILE_AXIS_RULES[id as keyof typeof PROFILE_AXIS_RULES];
-  const supported: readonly string[] = data.controllable;
-  const required: readonly string[] = data.required;
-  const active = record['axes'];
-  return ['axes', 'inactiveAxes'].flatMap(field => {
-    const v = record[field];
-    if (v === undefined) return [];
-    if (!isObject(v)) return [issue('/' + field, 'must be an object of axes')];
-    return Object.keys(v).flatMap(k => {
-      const overlap = field === 'inactiveAxes' && (required.includes(k) || (isObject(active) && Object.hasOwn(active, k)));
-      if (supported.includes(k) && !overlap && (field === 'axes' ? isAxis(v[k]) : isSavedAxis(v[k]))) return [];
-      return [issue('/' + field + '/' + k, 'must be a supported axis with finite settings in one list')];
-    });
-  });
+function axesIssues(v: unknown): Issue[] {
+  if (v === undefined) return [];
+  if (!isObject(v)) return [issue('/axes', 'must be an object of axes')];
+  return Object.keys(v).flatMap((k) => (AXES.includes(k as (typeof AXES)[number]) && isAxis(v[k]) ? [] : [issue(`/axes/${k}`, 'must be x, y, z or a with finite numbers')]));
 }
 
 const isTravel = (v: unknown): boolean => isObject(v) && isNum(v['x']) && v['x'] > 0 && isNum(v['y']) && v['y'] > 0 && isNum(v['z']) && v['z'] > 0;
@@ -207,7 +188,7 @@ function optionIssues(v: Record<string, unknown>): Issue[] {
   return out;
 }
 
-const FIELDS = new Set(['axisDialect', 'inactiveAxes', 'axes', 'switchType', 'id', 'name', 'templateId', 'drive', 'travel', 'spindle', 'createdAt', 'revision', 'bed', 'homeFrame', 'boardId', 'coolant']);
+const FIELDS = new Set(['axes', 'switchType', 'id', 'name', 'templateId', 'drive', 'travel', 'spindle', 'createdAt', 'revision', 'bed', 'homeFrame', 'boardId', 'coolant']);
 
 /**
  * A machine profile as it may enter an account: every field checked. Unknown fields are refused at the root and in
@@ -216,6 +197,6 @@ const FIELDS = new Set(['axisDialect', 'inactiveAxes', 'axes', 'switchType', 'id
 export function readMachine(value: unknown): LibraryResult<MachineProfile> {
   if (!isObject(value)) return { ok: false, issues: [issue('', 'must be an object')] };
   const unknown = Object.keys(value).filter((k) => !FIELDS.has(k)).map((k) => issue(`/${k}`, 'is not a profile field'));
-  const issues = [...unknown, ...identityIssues(value), ...optionIssues(value), ...axesIssues(value), ...bedIssues(value['bed'])];
+  const issues = [...unknown, ...identityIssues(value), ...optionIssues(value), ...axesIssues(value['axes']), ...bedIssues(value['bed'])];
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: frozenCopy(value as unknown as MachineProfile) };
 }

@@ -1,5 +1,6 @@
 import { h, type ComponentChild } from 'preact';
-import { axisOptions, profileAxes, PROFILE_AXIS_RULES, type TinyGDialectId } from '@synthetos/schema';
+import { axisOptions, profileAxes, type ProfileAxes } from '@synthetos/schema';
+import { storedAxes } from '@synthetos/library';
 import { machineStore, selectedMachine, updateMachine, type MachineProfile, type AxisProfile } from '../library.ts';
 import { jobActive } from './JobStatusCard.ts';
 import { connected, snapshotOf, type WorkspaceModel } from '../model.ts';
@@ -7,36 +8,26 @@ import { connected, snapshotOf, type WorkspaceModel } from '../model.ts';
 type Choice = ReturnType<typeof axisOptions>[number];
 type Model = WorkspaceModel | null;
 
-export function axisSelection(machine: MachineProfile, name: string, tuning: AxisProfile | null, boardId = machine.boardId): Partial<MachineProfile> {
-  const axes = { ...machine.axes };
-  const inactiveAxes = { ...machine.inactiveAxes };
-  if (tuning) {
-    const saved = inactiveAxes[name];
-    axes[name] = saved && boardId && saved.boardId === boardId ? saved.tuning : tuning;
-    delete inactiveAxes[name];
-  } else if (axes[name]) {
-    inactiveAxes[name] = { boardId: machine.boardId ?? null, tuning: axes[name] };
-    delete axes[name];
-  }
-  return { axes, inactiveAxes };
+export function axisSelection(machine: MachineProfile, name: string, tuning: AxisProfile | null): Partial<MachineProfile> {
+  const axes: Partial<Record<string, AxisProfile>> = { ...machine.axes };
+  if (tuning) axes[name] = tuning;
+  else delete axes[name];
+  return { axes };
 }
 
-function tuningOf(choice: Choice, settings: Readonly<Record<string, unknown>>): AxisProfile {
-  const n = choice.name;
-  const m = choice.motors[0];
-  const keys: Partial<Record<keyof AxisProfile, string>> = {
-    stepAngle: m + 'sa', microsteps: m + 'mi', travelPerRev: m + 'tr',
-    maxVelocity: n + 'vm', maxFeed: n + 'fr', jerk: n + 'jm',
-    ...(choice.homing ? {
-      homingSearch: n + 'sv', homingLatch: n + 'lv', latchBackoff: n + 'lb',
-      zeroBackoff: n + 'zb', minSwitch: n + 'sn', maxSwitch: n + 'sx',
-    } : {}),
-  };
+function tuningOf(choice: Choice, settings: Readonly<Record<string, unknown>>, tokens: ProfileAxes['tokens']): AxisProfile {
   const tuning: Record<string, number> = {};
-  for (const [field, key] of Object.entries(keys)) {
-    const value = settings[key];
-    if (typeof value === 'number' && Number.isFinite(value)) tuning[field] = value;
+  const motor = choice.motors[0];
+  const agree = choice.motors.every(m => Object.values(tokens.motor).every(k => settings[m + k] === settings[motor + k]));
+  function copy(prefix: string, suffixes: Readonly<Record<string, string>>) {
+    for (const [field, key] of Object.entries(suffixes)) {
+      const value = settings[prefix + key];
+      if (typeof value === 'number' && Number.isFinite(value)) tuning[field] = value;
+    }
   }
+  if (motor && agree) copy(motor, tokens.motor);
+  copy(choice.name, tokens.axis);
+  if (choice.homing) copy(choice.name, tokens.home);
   return tuning;
 }
 
@@ -63,7 +54,7 @@ function boardFor(model: Model) {
   const data = profileAxes(dialectId, s.identity.fb);
   if (!data) return null;
   const owner = machineStore.value.value.find(m => m.boardId === id);
-  return { id, epoch: s.epoch, owner, settings, data, dialect: dialectId as TinyGDialectId, choices: axisOptions(data, settings) };
+  return { id, epoch: s.epoch, owner, settings, data, dialect: dialectId, choices: axisOptions(data, settings) };
 }
 
 function current(model: Model, machine: MachineProfile, shown: ReturnType<typeof boardFor>) {
@@ -77,22 +68,22 @@ function current(model: Model, machine: MachineProfile, shown: ReturnType<typeof
 function add(model: Model, machine: MachineProfile, shown: ReturnType<typeof boardFor>, choice: Choice): void {
   const now = current(model, machine, shown);
   const fresh = now?.choices.find(c => c.name === choice.name);
-  if (!now || !fresh?.available || fresh.mode !== choice.mode || fresh.motors.join() !== choice.motors.join()) return;
+  if (!now || (machine.boardId && machine.boardId !== now.id) || !fresh?.available || fresh.mode !== choice.mode || fresh.motors.join() !== choice.motors.join()) return;
   updateMachine(machine.id, {
-    ...axisSelection(machine, choice.name, tuningOf(fresh, now.settings), now.id),
-    boardId: now.id, axisDialect: now.dialect,
+    ...axisSelection(machine, choice.name, tuningOf(fresh, now.settings, now.data.tokens)),
+    boardId: now.id,
   });
 }
 
 function selection(machine: MachineProfile, model: Model) {
   const board = boardFor(model);
   const locked = busy(model);
-  const data: Pick<import('@synthetos/schema').ProfileAxes, 'required' | 'controllable'> =
-    board?.data ?? PROFILE_AXIS_RULES[machine.axisDialect ?? 'tinyg-en'] ?? PROFILE_AXIS_RULES['tinyg-en'];
-  const extra = data.controllable.filter(n => !data.required.includes(n) && machine.axes?.[n]);
-  const choices = board?.choices.filter(c => !machine.axes?.[c.name]) ?? [];
+  const data: Pick<ProfileAxes, 'required' | 'controllable'> = board?.data ?? storedAxes;
+  const axes: Readonly<Partial<Record<string, AxisProfile>>> = machine.axes ?? {};
+  const extra = data.controllable.filter(n => !data.required.includes(n) && axes[n]);
+  const choices = board?.choices.filter(c => !axes[c.name]) ?? [];
   const other = board?.owner && board.owner.id !== machine.id ? board.owner : null;
-  const rebind = board && extra.length && machine.boardId !== board.id;
+  const rebind = board && (extra.length > 0 || !!machine.boardId) && machine.boardId !== board.id;
   return { board, locked, data, extra, choices, other, rebind };
 }
 
@@ -101,7 +92,7 @@ export function MachineAxesField({ machine, model }: { readonly machine: Machine
   const bindable = (options: readonly Choice[]) => extra.every(n => options.some(c => c.name === n && c.available));
   function bind(): void {
     const now = current(model, machine, board);
-    if (now && bindable(now.choices)) updateMachine(machine.id, { boardId: now.id, axisDialect: now.dialect });
+    if (now && bindable(now.choices)) updateMachine(machine.id, { boardId: now.id });
   }
   function remove(name: string): void {
     if (selectedMachine.value === machine && !busy(model) && extra.includes(name)) updateMachine(machine.id, axisSelection(machine, name, null));
