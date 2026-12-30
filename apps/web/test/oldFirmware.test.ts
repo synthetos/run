@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { backupBlocked, SettingsBackup } from '../src/live/backup.ts';
 import { type Rig, flashFixture, releaseList, rig } from './firmwareRig.ts';
 
-it('takes a stock 440.20 v8 from Connect through a settings read and software boot into a verified update', async () => {
+it.each([false, true])('takes a stock 440.20 v8 through a verified update (captured EEPROM outcome: %s)', async replay => {
   const build = { fb: 440.20, fv: 0.97, hv: 8, layout: 44020 };
   // In-memory simulator only. No image or catalogue leaves this test.
   const target = { fb: 450.07, fv: 0.97, hv: 8, layout: 10004 };
@@ -16,12 +16,13 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   const release = { ...list.boards[0]!.releases[0]!, ...image, simulatorOnly: true };
   const releases = { ...list, boards: [{ hv: 8, minimumFb: 450.01, releases: [release] }] };
   const r = rig({ releases, board: { flash: simFirmwareImage(build, 0x8000, 44020), id: 'OLD-1',
-    eeprom: { __build: 440.20, xvm: 744, uda0: 0x1a2b } } });
+    eeprom: { __build: 440.20, xvm: replay ? 800 : 744, uda0: 0x1a2b },
+    replayStock44020: replay } });
   await r.connect();
   const session = r.host.session;
   expect(session.snapshot.classification).toMatchObject({ dialectId: 'tinyg-440', mode: 'readOnly', upgradeOffer: true });
   expect(backupBlocked(session.snapshot)).toBeNull();
-  const file = await readStock(r);
+  const file = await readStock(r, replay ? 800 : 744);
   // Real v8 query capture, 440.20. A radius axis, the G55 centre and PWM
   // settings must survive the read even when not eligible for automatic restore.
   expect(file.tokens).toMatchObject({ xjm: 20, xjh: 40, zsv: 400, avm: 230400, g55x: 75, g55y: 75, p1cpl: 0.125 });
@@ -37,10 +38,10 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   expect(r.host.flash.view?.phase).toBe('done');
   expect(session.snapshot.identity?.fb).toBe(450.07);
   expect(session.snapshot.classification?.mode).toBe('full');
-  await verifyRestore(r, file.tokens);
+  await verifyRestore(r, file.tokens, replay);
 });
 
-async function readStock(r: Rig) {
+async function readStock(r: Rig, xvm: number) {
   const session = r.host.session;
   const groups = settingsReadGroups('tinyg-440').map(g => g.token);
   expect(groups).toContain('x');
@@ -63,13 +64,13 @@ async function readStock(r: Rig) {
   const stored = [...settingsSchemaFor('tinyg-440').table.tokens.values()].filter(t => t.persist).map(t => t.token);
   expect(stored).toHaveLength(216);
   expect(stored.filter(key => !Object.hasOwn(file.tokens, key))).toEqual([]);
-  expect(file.tokens['xvm']).toBe(744);
+  expect(file.tokens['xvm']).toBe(xvm);
   expect(file.tokens['uda0']).toBe('0x1a2b');
   expect(file.units.unit).toBe(1);
   return file;
 }
 
-async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | string>>) {
+async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | string>>, replay: boolean) {
   const session = r.host.session;
   await r.readAll();
   expect(await r.host.flash.compare()).toMatchObject({ ok: true });
@@ -78,7 +79,11 @@ async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | st
   expect(comparison.compared).toContain('xvm');
   expect(comparison.excluded).toContain('g54x');
   expect([...comparison.compared, ...comparison.excluded].sort()).toEqual(Object.keys(tokens).sort());
-  expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'xvm', backup: 744 }));
+  // Bench backups/after-440.20-to-450.07-update.json, 2026-12-30.
+  if (replay) {
+    expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'zsn', backup: 0 }));
+    expect(currentSettings(session.snapshot, 'tinyg-en')).toMatchObject({ zsn: 4, zsx: 1, xsn: 1, xjm: 20, zsv: 400 });
+  } else expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'xvm', backup: 744 }));
   const board = currentSettings(session.snapshot, 'tinyg-en');
   // 450.07 derives the same A rates as 440.20. No over-range rewrite.
   expect(board).toMatchObject({ avm: 230400, afr: 230400 });

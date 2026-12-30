@@ -54,6 +54,8 @@ export interface FlashableBoardOptions {
   readonly flash?: Uint8Array;
   /** The EEPROM settings image (shared by reference across boots). */
   readonly eeprom?: EepromImage;
+  /** Replay the recorded stock v8 transition, not an EEPROM layout converter. */
+  readonly replayStock44020?: boolean;
   /** Options for every edge-next model the board starts (build, onBootRequest and inputs are the board's). */
   readonly model?: Omit<TinyGModelOptions, 'eeprom' | 'build' | 'onBootRequest' | 'inputs' | 'start'>;
   /** `app` (default): the firmware is already running when the host connects. `boot`: it boots now. `bootloader`: xboot's power-on window. */
@@ -217,6 +219,14 @@ export class FlashableBoard implements SimDevice {
       this.#state = 'dead';
       this.#note('the application section holds no complete image: the board runs nothing useful');
       return;
+    }
+    if (this.#options.replayStock44020 && this.eeprom['__build'] === 440.20 && build.fb === 450.07) {
+      // 2026-12-30 backups/after-440.20-to-450.07-update.json, selected
+      // persisted settings only. Never overwrite later verified restores.
+      for (const key of Object.keys(this.eeprom)) delete this.eeprom[key];
+      Object.assign(this.eeprom, { __layout: build.layout, zsn: 4, zsx: 1, xsn: 1, ysn: 1, asn: 1, xsx: 0,
+        xvm: 800, xfr: 800, yvm: 800, yfr: 800, xjm: 20, xjh: 40, zsv: 400, aam: 3, ara: 0.199,
+        avm: 230400, afr: 230400, g55x: 75, g55y: 75, p1cpl: 0.125, jv: 3, si: 500, rxm: 0 });
     }
     this.#state = 'app';
     const Application = build.fb === 380.08 ? Stock380Model : build.fb === 440.20 ? TinyG440Model : TinyGEdgeNextModel;
