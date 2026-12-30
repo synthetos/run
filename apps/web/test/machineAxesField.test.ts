@@ -40,6 +40,8 @@ it('names a previous owner and rechecks the connection and ownership at click ti
   machineStore.set([machine]);
   selectedMachineStore.set(machine.id);
   const field = () => root(h(MachineAxesField, { machine, model }));
+  expect(text(field())).toContain('A works only with the board you choose here.');
+  expect(text(field())).not.toContain('different board');
   const bind = one(field(), el => el.tag === 'button' && text(el) === 'Use this board').props['onClick'] as () => void;
   model.live.value = view(snap({ epoch: 2 }));
   bind();
@@ -157,6 +159,7 @@ it('a linked XYZ profile must be explicitly rebound before adding to it', () => 
   model.live.value = ready();
   const field = root(h(MachineAxesField, { machine: xyz, model }));
   expect(one(field, el => text(el) === 'Add axis' && el.tag === 'button').props['disabled']).toBe(true);
+  expect(text(field)).toContain('This machine was set up with a different board.');
   const bind = one(field, el => text(el) === 'Use this board' && el.tag === 'button');
   (bind.props['onClick'] as () => void)();
   expect(machineStore.value.value[0]?.boardId).toBe('SIM-EN-0001');

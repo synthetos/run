@@ -87,6 +87,12 @@ function selection(machine: MachineProfile, model: Model) {
   return { board, locked, data, extra, choices, other, rebind };
 }
 
+function bindingReason(extra: readonly string[], boardId?: string): ComponentChild {
+  if (!extra.length) return h('p', { role: 'status' }, 'This machine was set up with a different board.');
+  const reason = boardId ? ' is set up for a different board.' : ' works only with the board you choose here.';
+  return extra.map(n => h('p', { key: n, role: 'status' }, n.toUpperCase() + reason));
+}
+
 export function MachineAxesField({ machine, model }: { readonly machine: MachineProfile; readonly model: Model }): ComponentChild {
   const { board, locked, data, extra, choices, other, rebind } = selection(machine, model);
   const bindable = (options: readonly Choice[]) => extra.every(n => options.some(c => c.name === n && c.available));
@@ -102,7 +108,7 @@ export function MachineAxesField({ machine, model }: { readonly machine: Machine
     h('div', { class: 'axis-list' }, data.required.map(n => h('span', { key: n }, n.toUpperCase())),
       extra.map(n => h('span', { key: n }, n.toUpperCase(), ' ',
         h('button', { type: 'button', class: 'small', disabled: locked, 'aria-label': 'Remove ' + n.toUpperCase(), onClick: () => remove(n) }, 'Remove')))),
-    !!rebind && extra.map(n => h('p', { key: n, role: 'status' }, n.toUpperCase() + ' is set up for a different board.')),
+    !!rebind && bindingReason(extra, machine.boardId),
     !!rebind && board && h('button', { type: 'button', class: 'small', onClick: bind, disabled: locked || !!other || !bindable(board.choices) }, 'Use this board'),
     other && h('p', { role: 'status' }, 'This board is ', h('strong', null, other.name), '.'),
     board && !choices.length ? null : (!board || locked || other || rebind)
