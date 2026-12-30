@@ -40,7 +40,10 @@ export function jsonParser(board: TgState, line: string): void {
   }
   // Every pair is parsed and its token validated first (@cite TG json_parser.c:107-132) ...
   if (parsed.pairs.some(([k]) => token(T, k) === undefined)) {
-    respond(board, ST('UNRECOGNIZED_NAME'), {});
+    // run-connect-440.20.txt: a missing capability echoes the GET.
+    const first = parsed.pairs[0];
+    const echo = board.build === 440.20 && parsed.pairs.length === 1 && first?.[1] === null;
+    respond(board, ST('UNRECOGNIZED_NAME'), echo ? { [first[0]]: null } : {});
     return;
   }
   const [key, value] = parsed.pairs[0] as readonly [string, HostValue];
