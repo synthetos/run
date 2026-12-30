@@ -86,7 +86,7 @@ export function complete(t: MotionTx, at: number): void {
 function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
   if (ctx.op !== 'stop' || !t.s.overlays.includes('ORPHANED_MOTION')) return true;
   if (ctx.refusal !== null) {
-    message(t, 'failed', ctx.refusal, at);
+    t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: ctx.refusal, at, outputsPending: true } } });
     return false;
   }
   const { position: _position, ...notices } = t.s.notices;

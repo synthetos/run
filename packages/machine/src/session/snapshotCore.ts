@@ -99,6 +99,7 @@ export interface SessionSnapshot {
   readonly probe: { readonly silentTimeout?: true; readonly legacySyntax?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
   readonly identity: Identity | null;
   readonly rotaryAvailable?: boolean;
+  readonly canStopOrphan?: boolean;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
   readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;

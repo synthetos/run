@@ -417,6 +417,8 @@ it('retires the homing Pause timer after an observed hold transition and aborted
   c.pause();
   c.setSnapshot(at('homing', { base: 'HOMING', live: { machineClass: 'homing', hold: 4, interruptedHome: ['z'] } }));
   expect(c.view.value.band).toBe('pausing');
+  c.setSnapshot(at('running', { live: { machineClass: 'running', stat: 5, hold: 0, vel: 252.86, interruptedHome: ['z'] } }));
+  expect(c.view.value.band).toBe('pausing');
   c.setSnapshot(at('running', { live: { machineClass: 'running', stat: 5, hold: 0, vel: 0, interruptedHome: ['z'] } }));
   await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
   expect(c.view.value.band).toBeNull();
@@ -429,6 +431,7 @@ it('a hold value present before Pause or an interrupted search alone is not a re
   c.setSnapshot(during);
   c.pause();
   c.setSnapshot({ ...during, live: { ...during.live, interruptedHome: ['z'] } });
+  c.setSnapshot({ ...during, live: { ...during.live, hold: 0, vel: 0, interruptedHome: ['z'] } });
   await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
   expect(c.view.value.band).toBe('pause-no-answer');
 });

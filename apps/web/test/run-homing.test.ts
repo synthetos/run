@@ -188,14 +188,26 @@ it('reserves the previous-session explanation for an unresolved prior session', 
   }
 });
 
-it('shows the reset exit for a failed search stranded at stat 5 without reporting idle', () => {
+it.each([false, true])('shows only the reset exit for a failed search at stat 5 (confirmed %s)', confirmed => {
   const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
-    live: { ...snap().live, stat: 5, vel: 0, hold: 0, searchStill: { since: 0, confirmed: true }, interruptedHome: ['z'], machineClass: 'running' },
+    live: { ...snap().live, stat: 5, vel: 0, hold: 0, searchStill: { since: 0, confirmed }, interruptedHome: ['z'], machineClass: 'running' },
     notices: { change: { kind: 'failed', at: 1, text: 'Homing failed on Z. Check the home switch and its wiring.' } } }), HOMING);
   const html = renderToString(h(UnknownModal, { model: model(v) }));
   expect(html).toContain('Reset or power-cycle the controller');
   expect(html).not.toContain('data-action="unknown-position"');
   expect(html).toContain('data-action="unknown-later"');
+  for (const component of [UnknownChip, HomeQuick]) {
+    const card = renderToString(h(component, { model: model(v) }));
+    expect(card).not.toContain('Home all configured axes');
+    expect(card).not.toContain('data-region="home-quick"');
+  }
+});
+
+it('does not invite a retry at stat 5 before Later, even without a failed notice', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, interruptedHome: ['x'], machineClass: 'running', stat: 5, hold: 0, vel: 0, qr: 32 },
+  }), HOMING);
+  expect(renderToString(h(UnknownChip, { model: model(v) }))).not.toContain('Home all configured axes');
 });
 
 it('keeps Home in the Position card after the board returns to rest, without first pressing Later', () => {

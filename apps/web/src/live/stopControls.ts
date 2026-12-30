@@ -91,7 +91,7 @@ function homeAnswer(previous: SessionSnapshot | null, next: SessionSnapshot | nu
   const interrupted = !!next?.live.interruptedHome;
   const answered = seen || (previous?.base === 'HOMING' && previous.live.hold === 0 &&
     interrupted && (next.live.hold === 4 || next.live.hold === 6));
-  return { answered, ended: answered && interrupted && next.live.hold === 0 };
+  return { answered, ended: answered && interrupted && next.live.hold === 0 && next.live.vel === 0 };
 }
 
 export class StopControls {

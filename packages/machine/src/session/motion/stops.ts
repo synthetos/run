@@ -8,7 +8,7 @@ import { ALLOWED, MOTION_LIMITS, STOPPABLE } from './limits.ts';
 import { deny, motionCapable } from './model.ts';
 
 /** True when a Stop job, Pause or Spindle off in this state is handled here instead of Phase 1's `!` alone. */
-function motionStopApplies(s: SessionState, config: SessionConfig, intent: SessionIntent['intent']): boolean {
+export function motionStopApplies(s: SessionState, config: SessionConfig, intent: SessionIntent['intent']): boolean {
   if (!motionCapable(s, config) || !STOPPABLE.has(s.base) || s.overlays.includes('LOST')) return false;
   if (!s.overlays.includes('ORPHANED_MOTION')) return true;
   // Never upgrade Pause, Off or an unclassified session to a queue flush.

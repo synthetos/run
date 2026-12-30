@@ -1,4 +1,4 @@
-import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
+import { FAILED_HOME_ADVICE } from '@synthetos/safety';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionDeps, type MotionTx } from './contract.ts';
@@ -13,7 +13,7 @@ function stopDetail(t: MotionTx, ctx: MotionCtx, failure: string): string {
   t.emit({ kind: 'log', text: `No completed hold within ${seconds} s (last hold ${String(t.s.live.hold)}).` });
   const { stat, hold, vel } = t.s.live;
   if (ctx.op === 'home' && stat === 5 && hold === 0 && vel === 0) {
-    return failure + ' Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
+    return failure + ' ' + FAILED_HOME_ADVICE;
   }
   return failure;
 }

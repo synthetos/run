@@ -5,7 +5,7 @@ import type { RealtimeName, SessionConfig, SessionEvent, SessionState, Transitio
 export type WriteCheck = { readonly kind: 'denied' | 'refused'; readonly reason: string } | undefined;
 export interface SessionRuntime {
   initialState(): SessionState;
-  snapshotOf(state: SessionState): SessionSnapshot;
+  snapshotOf(state: SessionState, config?: SessionConfig): SessionSnapshot;
   reduce(config: SessionConfig, state: SessionState, event: SessionEvent): Transition;
   checkLine(current: SessionState, emitted: SessionState, release: Release, line: QueuedLine): WriteCheck;
   checkRealtime(current: SessionState, release: Release, bytes: Uint8Array, name: RealtimeName, issuedBy?: Intent): WriteCheck;

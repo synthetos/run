@@ -114,6 +114,8 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { hv, asking, setAsking, enabled, run } = controls;
+  const s = controls.view?.message?.snapshot;
+  if (s && stalledHomeReport(s)) return null;
   const note = quickNote(controls);
   return h(
     'div',
