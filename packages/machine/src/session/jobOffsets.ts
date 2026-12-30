@@ -23,12 +23,12 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   const job = s.job;
   if (refreshPrep(t)) return;
   if (job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
-  if (s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late) || s.rxm.step !== null) return;
+  if (!quiet(s)) return;
   if (job.offsetsReread === 'reviewAfterStop') {
     // Use the settled position and the offsets just read, without extra traffic.
     // An incomplete endpoint is no basis for a new preview. Start always checks again.
     patchJob(t, { offsetsReread: true });
-    if (job.phase === 'stopped' && job.axisReadings && readyForPosition(s) && endpointRead(s, job.endedAt)) {
+    if (canReviewStop(s, job.endedAt)) {
       patchJob(t, { previousEnd: 'stopped', phase: 'loading', check: { purpose: 'load', epoch: s.epoch, source: job.source } });
     }
     return;
@@ -40,7 +40,8 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
 }
 
-function endpointRead(s: JobTx['s'], endedAt: number): boolean {
+function canReviewStop(s: JobTx['s'], endedAt: number): boolean {
+  if (s.job?.phase !== 'stopped' || !s.job.axisReadings || !readyForPosition(s)) return false;
   const read = s.values['mpo'];
   return s.live.awaitingAxes === undefined && read?.status === 0 && read.at >= endedAt;
 }
@@ -57,10 +58,13 @@ function requestEndpoint(t: JobTx): boolean {
   return true;
 }
 
+function quiet(s: JobTx['s']): boolean {
+  return !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
+}
+
 function readyForPosition(s: JobTx['s']): boolean {
   return s.base.startsWith('IDLE_') && s.motion === null && !jobActive(s) &&
-    ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length &&
-    !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
+    ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length && quiet(s);
 }
 
 // A verified re-zero after a settings write needs one full load pass.
