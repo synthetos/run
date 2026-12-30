@@ -110,6 +110,6 @@ function confirmStart(s: SessionState, j: JobState, confirm: Extract<SessionInte
   if (confirm.workZero !== true) return deny("The job's work zero is not confirmed.", 'Check the work zero against your plan (C31).');
   if (j.report?.startsSpindle === true && confirm.spindle !== true) return deny('This job starts the spindle.', 'Confirm the spindle start (C32).');
   const travel = travelStartRefusal(j.report, confirm.travel);
-  if (travel !== null) return deny(travel, 'Check that the job fits the machine, then confirm C40.');
+  if (travel !== null) return deny(travel, 'Go through Check, Set zero and Start.');
   return null;
 }
