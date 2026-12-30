@@ -760,12 +760,44 @@
     "coph": { "label": "Coolant pause on hold", "short": "Coolant pause on hold", "description": "Whether a feed hold also stops the coolant.", "unit": "none", "group": "spindle-coolant", "tab": "io", "access": "reserved", "reason": "Reserved on this firmware: the board keeps it and does nothing with it.", "until": 450.05, "src": "EN config_app.c:655" },
 
     "p1frq": { "label": "Spindle PWM frequency", "short": "PWM frequency", "description": "The frequency of the spindle speed output.", "unit": "Hz", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:376", "labelSrc": "EN pwm.c:256 fmt_p1frq" },
-    "p1csl": { "label": "Clockwise lowest speed", "short": "Clockwise lowest speed", "description": "The clockwise spindle speed that the lowest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:377", "labelSrc": "EN pwm.c:257 fmt_p1csl" },
-    "p1csh": { "label": "Clockwise highest speed", "short": "Clockwise highest speed", "description": "The clockwise spindle speed that the highest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:378", "labelSrc": "EN pwm.c:258 fmt_p1csh" },
+    "p1csl": { "label": "Clockwise lowest speed", "short": "Clockwise lowest speed", "description": "The clockwise spindle speed that the lowest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "write", "src": "EN config_app.c:377", "labelSrc": "EN pwm.c:257 fmt_p1csl",
+      "write": {
+        "valueType": "integer", "range": { "min": 0, "max": 100000 },
+        "rangeSource": "host: whole rpm up to the Run spindle command ceiling, lowest strictly below highest",
+        "convert": false, "scope": "persisted", "risk": "high", "typedConfirm": { "kind": "always" }, "afterWrite": null,
+        "invalidates": ["outputs.spindle"],
+        "whatGoesWrong": "An incorrect speed range can make the spindle run faster than intended."
+      }
+    },
+    "p1csh": { "label": "Clockwise highest speed", "short": "Clockwise highest speed", "description": "The clockwise spindle speed that the highest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "write", "src": "EN config_app.c:378", "labelSrc": "EN pwm.c:258 fmt_p1csh",
+      "write": {
+        "valueType": "integer", "range": { "min": 0, "max": 100000 },
+        "rangeSource": "host: whole rpm up to the Run spindle command ceiling, lowest strictly below highest",
+        "convert": false, "scope": "persisted", "risk": "high", "typedConfirm": { "kind": "always" }, "afterWrite": null,
+        "invalidates": ["outputs.spindle"],
+        "whatGoesWrong": "An incorrect speed range can make the spindle run faster than intended."
+      }
+    },
     "p1cpl": { "label": "Clockwise lowest duty", "short": "Clockwise lowest duty", "description": "The duty cycle, 0 to 1, at the lowest clockwise speed.", "unit": "ratio", "display": 3, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:379", "labelSrc": "EN pwm.c:259 fmt_p1cpl" },
     "p1cph": { "label": "Clockwise highest duty", "short": "Clockwise highest duty", "description": "The duty cycle, 0 to 1, at the highest clockwise speed.", "unit": "ratio", "display": 3, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:380", "labelSrc": "EN pwm.c:260 fmt_p1cph" },
-    "p1wsl": { "label": "Counter-clockwise lowest speed", "short": "Counter-clockwise lowest speed", "description": "The counter-clockwise spindle speed that the lowest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:381", "labelSrc": "EN pwm.c:261 fmt_p1wsl" },
-    "p1wsh": { "label": "Counter-clockwise highest speed", "short": "Counter-clockwise highest speed", "description": "The counter-clockwise spindle speed that the highest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:382", "labelSrc": "EN pwm.c:262 fmt_p1wsh" },
+    "p1wsl": { "label": "Counter-clockwise lowest speed", "short": "Counter-clockwise lowest speed", "description": "The counter-clockwise spindle speed that the lowest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "write", "src": "EN config_app.c:381", "labelSrc": "EN pwm.c:261 fmt_p1wsl",
+      "write": {
+        "valueType": "integer", "range": { "min": 0, "max": 100000 },
+        "rangeSource": "host: whole rpm up to the Run spindle command ceiling, lowest strictly below highest",
+        "convert": false, "scope": "persisted", "risk": "high", "typedConfirm": { "kind": "always" }, "afterWrite": null,
+        "invalidates": ["outputs.spindle"],
+        "whatGoesWrong": "An incorrect speed range can make the spindle run faster than intended."
+      }
+    },
+    "p1wsh": { "label": "Counter-clockwise highest speed", "short": "Counter-clockwise highest speed", "description": "The counter-clockwise spindle speed that the highest duty cycle gives.", "unit": "rpm", "display": 0, "group": "spindle-coolant", "tab": "io", "access": "write", "src": "EN config_app.c:382", "labelSrc": "EN pwm.c:262 fmt_p1wsh",
+      "write": {
+        "valueType": "integer", "range": { "min": 0, "max": 100000 },
+        "rangeSource": "host: whole rpm up to the Run spindle command ceiling, lowest strictly below highest",
+        "convert": false, "scope": "persisted", "risk": "high", "typedConfirm": { "kind": "always" }, "afterWrite": null,
+        "invalidates": ["outputs.spindle"],
+        "whatGoesWrong": "An incorrect speed range can make the spindle run faster than intended."
+      }
+    },
     "p1wpl": { "label": "Counter-clockwise lowest duty", "short": "Counter-clockwise lowest duty", "description": "The duty cycle, 0 to 1, at the lowest counter-clockwise speed.", "unit": "ratio", "display": 3, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:383", "labelSrc": "EN pwm.c:263 fmt_p1wpl" },
     "p1wph": { "label": "Counter-clockwise highest duty", "short": "Counter-clockwise highest duty", "description": "The duty cycle, 0 to 1, at the highest counter-clockwise speed.", "unit": "ratio", "display": 3, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:384", "labelSrc": "EN pwm.c:264 fmt_p1wph" },
     "p1pof": { "label": "Duty cycle when off", "short": "Duty when off", "description": "The duty cycle, 0 to 1, while the spindle is off.", "unit": "ratio", "display": 3, "group": "spindle-coolant", "tab": "io", "access": "read", "reason": "Run doesn't change this setting.", "src": "EN config_app.c:385", "labelSrc": "EN pwm.c:265 fmt_p1pof" },

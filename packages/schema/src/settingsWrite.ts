@@ -78,10 +78,22 @@ export function orderWrites<T extends OrderedSetting>(items: readonly T[]): T[] 
     // A direct swap with no legal first write stays subject to board refusal.
     ordered[i] = pending.splice(ready < 0 ? 0 : ready, 1)[0]!;
   }
+  // Open the interval first if changing the other end would cross the old range.
+  for (const prefix of ['p1cs', 'p1ws']) {
+    const lo = ordered.findIndex(v => v.key === prefix + 'l');
+    const hi = ordered.findIndex(v => v.key === prefix + 'h');
+    if (lo < 0 || hi < 0) continue;
+    const low = ordered[lo]!;
+    const high = ordered[hi]!;
+    if ((lo < hi && Number(low.to) >= Number(high.from)) || (hi < lo && Number(high.to) <= Number(low.from))) {
+      ordered[lo] = high;
+      ordered[hi] = low;
+    }
+  }
   return ordered;
 }
 
-export type RiskCategory = 'switch' | 'homing' | 'motor' | 'motorMap' | 'scale' | 'axisMode' | 'travel' | 'comms' | 'polarity' | 'motion' | 'other';
+export type RiskCategory = 'switch' | 'homing' | 'motor' | 'motorMap' | 'scale' | 'axisMode' | 'travel' | 'comms' | 'polarity' | 'spindleRange' | 'motion' | 'other';
 
 const AXIS = /^([xyzabc])(.+)$/;
 const MOTOR = /^([1-6])(.+)$/;
@@ -89,6 +101,7 @@ const MOTOR = /^([1-6])(.+)$/;
 /** Which kind of change this key is. */
 export function categoryOf(key: string): RiskCategory {
   if (isCommsKey(key)) return 'comms';
+  if (/^p1[cw]s[lh]$/.test(key)) return 'spindleRange';
   if (key === 'st') return 'switch';
   if (key === 'sl') return 'travel';
   if (key === 'spep' || key === 'spdp' || key === 'prbp') return 'polarity';
@@ -118,7 +131,7 @@ function motionField(f: string): boolean {
 }
 
 /** The categories that always need the high-risk confirmation (SAFETY §4.6 typed C5, H57-H63). */
-export const HIGH_RISK_CATEGORIES: ReadonlySet<RiskCategory> = new Set(['switch', 'homing', 'motor', 'motorMap', 'axisMode', 'travel', 'comms', 'polarity']);
+export const HIGH_RISK_CATEGORIES: ReadonlySet<RiskCategory> = new Set(['switch', 'homing', 'motor', 'motorMap', 'axisMode', 'travel', 'comms', 'polarity', 'spindleRange']);
 
 export interface ChangeRisk {
   readonly category: RiskCategory;
@@ -206,6 +219,8 @@ function consequenceFor({ dialectId, category, key, def, from, to }: ChangeAt): 
       return `${label(def, key)} changes from ${was} to ${now}. It sets the soft limit and the homing search distance: a wrong value lets the machine run past its end, or stop short. Home and check the travel after applying.`;
     case 'comms':
       return `${label(def, key)} changes how the board answers Run. A wrong value can stop Run from understanding the board, and other senders may stop working. It is written last.`;
+    case 'spindleRange':
+      return `${label(def, key)} changes from ${was} to ${now}. An incorrect speed range can make the spindle run faster than intended.`;
     case 'polarity':
       return `${label(def, key)} changes from ${was} to ${now}. If it does not match the wiring, the output (spindle, VFD enable or probe) is ON when Run believes it is OFF. Keep spindle and VFD mains off and check the output LED after applying.`;
     default:

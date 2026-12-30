@@ -421,3 +421,40 @@ it.each([40, 30])('only publishes verified Z homing jerk to the probe gate (read
   expect(d.state.settingWrite?.outcome).toBe(zjh === 40 ? 'verified' : 'mismatch');
   expect(d.state.probeZ.settings.zjh).toBe(zjh === 40 ? 40 : null);
 });
+
+describe('spindle speed endpoints require a fresh commanded-off pair', () => {
+  function start(): Driver {
+    const d = ready();
+    expect(d.intent({ intent: 'read', tokens: ['p1'] }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, p1: '{"r":{"p1":{"csl":1000,"csh":2000}},"f":[3,0,10]}' });
+    expect(d.intent({ intent: 'settingsWrite', key: 'p1csh', value: 18000 })).toEqual({ allowed: true });
+    return d;
+  }
+  it('a conflicting push during or after the gate invalidates the write even if the push is followed by off', () => {
+    for (const stage of ['gate', 'writing']) {
+      const d = start();
+      if (stage === 'gate') d.answer(ANSWERS, token => token === 'spc');
+      else passGate(d);
+      const emitted = d.state;
+      const bytes = new TextEncoder().encode('{"p1csh":18000}\n');
+      if (stage === 'writing') expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toBeUndefined();
+      d.line('{"sr":{"spe":1}}');
+      d.line('{"sr":{"spe":0}}');
+      expect(d.state.settingWrite?.phase).toBe('done');
+      expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toMatchObject({ kind: 'refused' });
+    }
+  });
+  it('reads both off fields before the one write, then verifies readback', () => {
+    const d = start();
+    passGate(d);
+    expect(d.lines().slice(-3)).toEqual(['{"spe":null}', '{"spc":null}', '{"p1csh":18000}']);
+    d.answer({ p1csh: '{"r":{"p1csh":18000},"f":[3,0,10]}' });
+    expect(d.state.settingWrite?.outcome).toBe('verified');
+  });
+  it.each([['spe', 1], ['spc', 1], ['spc', 2], ['spe', null]] as const)('rejects %s = %s', (key, value) => {
+    const d = start();
+    passGate(d, { ...ANSWERS, [key]: JSON.stringify({ r: { [String(key)]: value }, f: [3, 0, 10] }) });
+    expect(d.state.settingWrite?.outcome).toBe('refused');
+    expect(d.lines()).not.toContain('{"p1csh":18000}');
+  });
+});

@@ -27,13 +27,26 @@ function byKey(list: readonly (OverlayEntry | Entry)[]): Entry[] {
   return list.map(reviewed).sort((a, b) => String(a['key']).localeCompare(String(b['key'])));
 }
 
+// E-1 adds exactly these four fields to the original frozen overlay.
+const endpoints = ['p1csl', 'p1csh', 'p1wsl', 'p1wsh'];
+function expectReviewed(list: readonly (OverlayEntry | Entry)[]): void {
+  expect(byKey(list.filter(o => !endpoints.includes(String(o['key']))))).toEqual(byKey(golden.base));
+  for (const key of endpoints) {
+    expect(list.filter(o => o['key'] === key)).toMatchObject([{
+      key, unit: 'rpm', risk: 'high', typedConfirm: { kind: 'always' },
+      valueType: 'integer', range: { min: 0, max: 100000 }, convert: false, scope: 'persisted',
+      afterWrite: null, invalidates: ['outputs.spindle'],
+    }]);
+  }
+}
+
 describe('tinyg-450.json carries the reviewed overlay', () => {
   it('every reviewed write field is unchanged by the move to JSON', () => {
-    expect(byKey(overlayFromDefs(settingsDefsFor('tinyg-en')!))).toEqual(byKey(golden.base));
+    expectReviewed(overlayFromDefs(settingsDefsFor('tinyg-en')!));
   });
 
-  it('the same 106 keys are writable, no more', () => {
-    expect(overlayFromDefs(settingsDefsFor('tinyg-en')!).map((o) => o.key).sort()).toEqual(golden.base.map((o) => o.key).sort());
+  it('only the 106 original keys and the four speed endpoints are writable', () => {
+    expect(overlayFromDefs(settingsDefsFor('tinyg-en')!).map((o) => o.key).sort()).toEqual([...golden.base.map((o) => o.key), ...endpoints].sort());
     expect(golden.base).toHaveLength(106);
   });
 
@@ -42,8 +55,8 @@ describe('tinyg-450.json carries the reviewed overlay', () => {
   });
 
   it.each([450.05, 450.06])('the %s schema writes exactly the reviewed keys', (fb) => {
-    const written = [...settingsSchemaFor('tinyg-en', fb).settings.values()].filter((d) => d.overlay !== undefined).map((d) => reviewed(d.overlay as OverlayEntry));
-    expect(written.sort((a, b) => String(a['key']).localeCompare(String(b['key'])))).toEqual(byKey(golden.base));
+    const written = [...settingsSchemaFor('tinyg-en', fb).settings.values()].filter((d) => d.overlay !== undefined).map((d) => d.overlay as OverlayEntry);
+    expectReviewed(written);
   });
 
   it('the schemaKey strings are unchanged', () => {
