@@ -11,7 +11,7 @@ import { machineWorker, request } from './machineWorker.ts';
 import { PORT, session } from './jobFlow.ts';
 
 /** Homing switches at the maximum end of X, Y and Z, with short travels so homing takes about a second. */
-const HOMING_EEPROM = { __layout: 10002, xsx: 1, xsv: 1500, xtm: 20, ysx: 1, ysv: 1500, ytm: 20, zsx: 1, zsv: 1500, ztm: 10 };
+const HOMING_EEPROM = { aam: 0, __layout: 10002, xsx: 1, xsv: 1500, xtm: 20, ysx: 1, ysv: 1500, ytm: 20, zsx: 1, zsv: 1500, ztm: 10 };
 
 /** Connects the simulated board, staying in Simple (the Position panel's quick Home and Set machine zero here). */
 async function connectSimple(page: Page, board?: Record<string, unknown>): Promise<Worker> {
@@ -35,21 +35,22 @@ const TAG = '[data-region="run-inspector"] [data-position="homing"], [data-posit
 test('Set machine zero here (G28.3) is "Position set by hand" in amber, never "Homed"', async ({ page }) => {
   const worker = await connectSimple(page);
   const tag = page.locator(TAG).first();
-  await expect(tag).toContainText('Not homed');
+  await expect(tag).toContainText(/not homed/i);
   await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
   await expect(page.locator('[data-safety="C16"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Set machine zero here, without homing' }).click();
   // C26 (owner, 2026-11-09): plain wording.
   await expect(page.locator('[data-safety="C26"]')).toHaveText(/^Set the machine's position to 0 here, without moving\? Use this only on a machine without homing switches, with each axis where you want machine zero\. If this spot is wrong, the travel limits and every move after it are wrong too\./);
   await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
-  await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_HOMED');
-  await expect(tag).toContainText('Position set by hand');
+  await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
+  expect((await session(worker)).base).toBe('IDLE_UNHOMED');
+  await expect(page.locator('[aria-describedby="w34-help"]').first()).toContainText(/not homed/i);
   await expect(tag).not.toContainText('Homed');
   for (const name of ['Go to X, Y and Z zero', 'Go to X0 Y0']) {
     await page.getByRole('button', { name }).click();
     await expect(page.locator('[data-safety="C25"]')).toContainText('The machine position was set by hand');
     await page.locator('[data-safety="C25"] [data-action="motion-confirm"]').click();
-    await expect.poll(async () => (await session(worker)).base).toBe('IDLE_HOMED');
+    await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
   }
   await expect(tag).toHaveClass(/\bwarn\b/);
   await expect(tag).toHaveAttribute('data-homed-by', 'hand');

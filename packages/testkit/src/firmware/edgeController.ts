@@ -111,6 +111,7 @@ function limitSwitchHandler(board: EdgeState): void {
   board.limitAsserted = 0;
   alarm(board, ST('LIMIT_SWITCH_HIT'), `input ${input}`);
   board.homed = ALL_AXES_UNHOMED();
+  board.completedHome = false;
   board.progress++;
 }
 
@@ -249,6 +250,7 @@ function stoppedSearch(board: EdgeState, now: number): boolean {
   if (board.hold === HOLD.DECEL_TO_ZERO) return (board.motion.decelerationRemaining(now) ?? Infinity) <= 55;
   if (board.hold === HOLD.HOLD) {
     board.motion.strandSearch();
+    board.completedHome = false;
     board.homed[2] = false;
     board.homingCycle = false;
     board.motionState = 'stop';

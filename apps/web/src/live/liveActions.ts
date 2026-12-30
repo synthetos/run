@@ -58,6 +58,7 @@ export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'po
 
 /** The frozen actions object the views read. */
 export function liveActions(ctx: LiveContext): LiveActions {
+  let sequence = 0;
   const { worker, entry, readout, applier, state } = ctx;
   const transcriptText = (): Promise<string | null> => readTranscriptText(worker, callMachineWorker);
   const firmware = state.firmwareHub === null || worker === null ? {} : { firmware: state.firmwareHub.actions };
@@ -66,6 +67,7 @@ export function liveActions(ctx: LiveContext): LiveActions {
     confirm: (ticked: readonly boolean[]) => void entry.confirm(ticked),
     cancel: () => entry.reset(),
     ...commands(worker),
+    bindRotary: (epoch, board) => worker?.postMessage({ kind: 'rotary', epoch, board, sequence: ++sequence }, []),
     disconnect: () => void disconnect(ctx),
     saveTranscript: () => void saveTranscript(ctx),
     keepBoardSettings: () => void readout.keepBoardSettings().catch(() => undefined),

@@ -19,6 +19,7 @@
  * upstream asks for. A refusal is reported as a FAULT (the code path that
  * built the bytes is the bug, SAFETY §3).
  */
+import { rotaryAvailable } from './homedAxes.ts';
 import { BYTE, SPLICE_GUARD_LINE } from '@synthetos/protocol';
 import { allowed, type Intent, type Release } from '@synthetos/safety';
 import { LINE_INTENTS, motionLineKind, type MotionLineKind } from './motionLines.ts';
@@ -29,6 +30,7 @@ import { probeKillWritable, probeLineWritable } from './probe/sync.ts';
 import { probeLineAllowed } from './probe/common.ts';
 import { ownModeLineRefusal } from './modeWrites.ts';
 import { typedLineWritableIn, typedSendingIn } from './typedMove.ts';
+import { canClearHomeAlarm } from './homeAlarm.ts';
 import type { SessionState } from './types.ts';
 
 export interface WriteContext {
@@ -314,6 +316,9 @@ export function checkWrite(
 ): { readonly kind: 'denied' | 'refused'; readonly reason: string } | undefined {
   const matrixIntent = matrixIntentFor(intent, issuedBy);
   if (matrixIntent === undefined) return { kind: 'refused', reason: `a ${intent} write names no issuing intent` };
+  if (matrixIntent === 'clearAlarm' && !clearStillAllowed(current, emitted)) {
+    return { kind: 'denied', reason: 'not written: no clearable interrupted Home alarm' };
+  }
   const denied = writeDenial(current, release, intent, matrixIntent);
   if (denied !== undefined) return denied;
   const verdict = phase1WriteVerdict(bytes, {
@@ -329,8 +334,20 @@ export function checkWrite(
   });
   const refused = verdictRefusal(verdict, intent, matrixIntent);
   if (refused !== undefined) return refused;
+  if (rotaryDenied(current, emitted, bytes, matrixIntent)) return { kind: 'denied', reason: 'Choose a machine on the Job page first.' };
   // OD-19: the two session-issued mode lines, each only as the exact line the session planned.
   const own = ownModeLineRefusal(current, matrixIntent, bytes);
   if (own !== undefined) return { kind: 'refused', reason: own };
   return undefined;
+}
+
+function clearStillAllowed(current: SessionState, emitted: SessionState): boolean {
+  if (!current.overlays.includes('UNKNOWN') && !emitted.overlays.includes('UNKNOWN')) return true;
+  return canClearHomeAlarm(current, 'clearing');
+}
+
+function rotaryDenied(current: SessionState, emitted: SessionState, bytes: Uint8Array, intent: Intent): boolean {
+  if (intent !== 'jog' && intent !== 'home' && intent !== 'setMachinePosition') return false;
+  if (!bytes.includes(65)) return false; // A in the checked, uppercase motion grammar
+  return current.rotary !== emitted.rotary || !rotaryAvailable(current);
 }

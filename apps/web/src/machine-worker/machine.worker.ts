@@ -7,7 +7,7 @@
  * Each message is one request (rpc.ts) with a reply port in `ports[0]`; the
  * answer goes back on that port, which is then closed, except after a
  * successful `subscribe`: that port stays open and receives the session
- * snapshots. Only a page pulse is accepted without a reply port.
+ * snapshots. Page pulses and profile facts use no reply port.
  *
  * The worker also holds the machine Web Lock while a port is open and
  * answers stop-class requests from any tab on the stop BroadcastChannel
@@ -52,6 +52,8 @@ host.flashListener = () => stops.sync();
   const reply = event.ports[0];
   if (reply === undefined) {
     const m = event.data;
+    if (m?.kind === 'rotary' && Number.isSafeInteger(m.epoch) && Number.isSafeInteger(m.sequence)
+      && m.sequence > 0 && (m.board === null || typeof m.board === 'string')) host.session.bindRotary(m.epoch, m.board, m.sequence);
     if (m?.kind === 'pagePulse' && Number.isSafeInteger(m.epoch) && Number.isSafeInteger(m.sequence)
       && m.sequence > 0 && typeof m.visible === 'boolean') pulse(m.epoch, m.sequence, m.visible);
     return;

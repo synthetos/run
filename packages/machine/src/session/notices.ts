@@ -29,9 +29,10 @@ export function readOnlyNotice(snapshot: Pick<SessionSnapshot, 'overlays' | 'cla
   const c = snapshot.classification;
   if (c === null || c.mode !== 'readOnly' || !snapshot.overlays.includes('READ_ONLY')) return null;
   const fb = snapshot.identity?.fb;
+  const historical = c.reason === 'tg440-not-approved' && fb === 440.20;
   return w25({
-    fb: typeof fb === 'number' && Number.isFinite(fb) ? `build ${fb}` : 'build unknown',
-    reason: REASON_TEXT[c.reason],
+    fb: typeof fb === 'number' && Number.isFinite(fb) ? `build ${historical ? fb.toFixed(2) : fb}` : 'build unknown',
+    reason: historical ? REASON_TEXT['en-not-approved'] : REASON_TEXT[c.reason],
     advice: c.upgradeOffer ? 'upgrade' : 'usual-sender',
   });
 }

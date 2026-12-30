@@ -7,7 +7,7 @@ import {
 import { reportedMotion } from '../probeMotion.ts';
 import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
-import { noteHomingRead } from '../homedAxes.ts';
+import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
 import { JV_LINE } from '../reports.ts';
 import {
@@ -30,6 +30,9 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     t.set({ probe });
   }
   if (!Object.hasOwn(r.r, 'sr')) {
+    // The exact nested error footer seen on 380.08 is a recovery hint only.
+    // No second probe, board identity or motion permission follows from it.
+    if (r.line === '{"r":{"f":[1,48,10,3271]}}') t.set({ probe: { ...probe, legacySyntax: true } });
     // The first line was answered as G-code ({"r":{},"f":[...]}, no `sr` key): a partial line another
     // program left in the board's buffer joined it. Measured on bench 2, 2026-11-02 (PROTOCOL_NOTES
     // §2.3a): rejected when the fragment does not parse, but RUN when it ends in a comment ("G0 X0.5 (rough"
@@ -116,7 +119,8 @@ export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps
   const { e, r, at, value } = message;
 
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
-  noteHomingRead(t, e.token, r.footer.status, value); // S1
+  noteHomingRead(t, e.token, r.footer.status, value);
+  if (t.s.base === 'IDLE_HOMED' && !allSwitchHomed(t.s)) t.set({ base: 'IDLE_UNHOMED' });
   return;
 }
 

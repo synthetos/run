@@ -2,7 +2,7 @@ import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -136,7 +136,7 @@ export interface SessionConfig {
   readonly timings: SessionTimings;
 }
 
-export type { ChangeReceipt, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 
 /** How a settings write ended. */
 export type SettingWriteOutcome =
@@ -174,16 +174,6 @@ export interface SettingWriteState {
   readonly outcome?: SettingWriteOutcome;
   /** Plain words: why it was refused, or what went wrong. */
   readonly detail?: string;
-}
-
-/** An answer the board still owes, oldest first (the board answers lines in order). */
-export interface Expected extends PendingRead {
-  /**
-   * Its answer timed out. A late answer may still arrive and is then
-   * consumed; if a later line's answer arrives first, this one is dropped
-   * as lost.
-   */
-  readonly late: boolean;
 }
 
 export type FaultKind = 'integrity' | 'liveness';
@@ -255,6 +245,9 @@ export interface TypedLowZ {
   /** Why Raise is not offered, or null. */
   readonly why: string | null;
 }
+
+/** The board bound to a rotary profile on one link. A newer selection retires the old one. */
+export type RotaryBinding = { readonly epoch: number; readonly board: string | null; readonly sequence: number };
 
 export interface SessionNotices extends FaultNotices, ConnectionNotices {
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
@@ -545,6 +538,7 @@ export interface DwellWait { readonly durationMs: number; readonly until: number
 
 /** The reducer's whole state. Plain, frozen data. */
 export interface SessionState {
+  readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;
   readonly base: SessionBase;
@@ -555,8 +549,8 @@ export interface SessionState {
   readonly port: PortSelector | null;
   /** The id of the machine the user selected, when any (T-S21). */
   readonly expectedDeviceId: string | null;
-  /** The next connect starts with the UNKNOWN overlay (after LOST; SAFETY §3). */
-  readonly unknownOnNextConnect: boolean;
+  /** The next connect starts with the UNKNOWN overlay (after LOST or an update reset, SAFETY §3). */
+  readonly unknownOnNextConnect: boolean | 'update';
   readonly interruptedHomes?: ReadonlyMap<string, readonly JogAxis[]>;
   /** The board has said XOFF and not yet XON (lines wait; realtime bytes do not). */
   readonly xoff: boolean;
@@ -736,7 +730,7 @@ export type SessionIntent =
    * `unknown`: the window knows the previous session ended without a clean disconnect (a reload or
    * discard while LIVE, W6), so this connect starts in the UNKNOWN overlay (SAFETY §3).
    */
-  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean; readonly interruptedHomes?: SessionState['interruptedHomes'] }
+  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] }
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
   | { readonly intent: 'stopJob' }
@@ -846,6 +840,7 @@ export type SessionEvent =
   | { readonly type: 'driftDetected'; readonly epoch: number }
   /** The user kept the board's settings as this computer's reference (C23, writes nothing): NEEDS_REVIEW is resolved (OD-13 §5). */
   | { readonly type: 'driftResolved'; readonly epoch: number }
+  | ({ readonly type: 'rotary' } & RotaryBinding)
   /** Phase 3 (H77): the page's remembered line mode for this board (0 or 1), or null when it remembers none. */
   | { readonly type: 'lineModeMemory'; readonly epoch: number; readonly remembered: number | null };
 

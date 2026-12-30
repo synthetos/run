@@ -94,9 +94,9 @@ describe('T-S55: classifier fixtures', () => {
     expect(approved).toMatchObject({ dialect: TINYG_440, mode: 'full', reason: 'tg440-approved' });
   });
 
-  it('other 440.xx builds are not the 440.21 dialect', () => {
-    const c = classify(probe(observations({ ...tinygIdentity('440.20'), ...NO_CAPABILITIES }, 1)), NO_APPROVED_BUILDS);
-    expect(c).toMatchObject({ dialect: null, mode: 'readOnly' });
+  it('unverified 440.xx builds cannot borrow the 440.20 update route', () => {
+    const c = classify(probe(observations({ ...tinygIdentity('440.19'), ...NO_CAPABILITIES }, 1)), NO_APPROVED_BUILDS);
+    expect(c).toMatchObject({ dialect: null, mode: 'readOnly', upgradeOffer: false });
   });
 
   it('g2core edge → g2core-edge READ_ONLY; another g2 build has no dialect', () => {
@@ -302,4 +302,16 @@ it('450.05 requires removed spph, all capability evidence and an independent app
   expect(classify(p, approved)).toMatchObject({ dialect: TINYG_EN, mode: 'full' });
   expect(classify({ ...p, spph: 'value' }, approved).dialect).toBeNull();
   expect(classify({ ...p, spph: 'stubbed' }, approved).dialect).toBeNull();
+});
+
+it('offers the v8 440.20 update without ever approving control', () => {
+  const old = probe(observations({ ...tinygIdentity('440.20'), ...NO_CAPABILITIES }, 1));
+  const listed = { environment: 'staging', builds: [approval('tinyg-440', 440.20, TG_COMMIT)] } as const;
+  expect(classify(old, listed)).toMatchObject({
+    dialect: TINYG_440, mode: 'readOnly', reason: 'tg440-not-approved', upgradeOffer: true,
+  });
+  for (const patch of [{ hv: 7 }, { id: '' }, { hp: 2 }, { fv: 0.96 },
+    { footers: [] }, { footerRev: 3 as const }, { spph: 'value' as const }]) {
+    expect(classify({ ...old, ...patch }, listed)).toMatchObject({ dialect: null, mode: 'readOnly', upgradeOffer: false });
+  }
 });

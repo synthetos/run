@@ -63,14 +63,20 @@ const past = { kind: 'outside', text: 'X exceeds travel', line: 2, past: { axis:
 const flags = ['plain', 'no-file', 'no-zero', 'no-job', 'jobs-off', 'motion-off', 'no-actions', 'busy', 'pending', 'loading', 'other-file',
   'blocked', 'blocked-empty', 'spindle', 'mismatch', 'unchecked', 'past', 'unhomed', 'failed', ...OVERLAYS, ...ACTIVE_JOB_PHASES];
 
+function needsHoming(base: string, flag: string) {
+  return flag === 'unhomed' || base === 'IDLE_UNHOMED';
+}
+
 function snapshot(base: string, flag: string) {
   const report = { ...job().report!, startsSpindle: flag === 'spindle', speeds: flag === 'spindle' ? [12000, 18000] : [],
     blocked: flag.startsWith('blocked'), blocks: flag === 'blocked' ? [{ line: 2, message: 'Unsupported command.' }] : [],
     travel: { confirm: flag === 'past' ? past : flag === 'unchecked' ? { kind: 'unknown', text: 'No limits', line: null } : null } };
   const phase = ['blocked-load', 'refused-load'].includes(flag) ? 'blocked'
     : ACTIVE_JOB_PHASES.has(flag) || ['loading', 'failed'].includes(flag) ? flag : 'ready';
+  const unhomed = needsHoming(base, flag);
   return snap({ base, boardModes: { text: 'Absolute, mm' }, overlays: OVERLAYS.filter(o => o === flag),
-    live: { ...snap().live, home: flag === 'unhomed' || base === 'IDLE_UNHOMED' ? 0 : 1 },
+    missingSwitchAxes: unhomed ? ['x', 'y', 'z'] : [],
+    live: { ...snap().live, home: unhomed ? 0 : 1 },
     rxm: { busy: flag === 'busy' }, reports: { phase: flag === 'pending' ? 'pending' : 'done' },
     values: flag === 'no-zero' ? {} : snap().values,
     job: flag === 'no-job' ? null : { ...job(), report: flag === 'refused-load' ? null : report, phase, message: 'Board refused.', hash: flag === 'other-file' ? 'other' : job().hash } });

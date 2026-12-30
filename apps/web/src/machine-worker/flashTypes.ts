@@ -25,6 +25,8 @@ export interface FlashBegin {
   /** `saved`: the token-by-token settings backup is stored; `unreadable`: this firmware cannot be read that way. */
   readonly settingsBackup: 'saved' | 'unreadable';
   /** The settings backup's tokens: the post-flash baseline (null when unreadable). */
+  readonly backupAt?: string;
+  readonly backupUnit?: number | null;
   readonly baseline: Readonly<Record<string, number | string>> | null;
   /** Recovery: the board has no application; enter through the reset window instead of `{"boot":1}`. */
   readonly recovery: boolean;
@@ -62,8 +64,9 @@ export interface FlashView {
    * session closes for the bootloader, so the page shows this while the update runs, not "not connected".
    */
   readonly board: { readonly id: string | null; readonly hv: number | null; readonly fb: number | null; readonly fv: number | null } | null;
-  /** During recovery only, follows the live wait handle and the first-write boundary. */
+  /** Follows the recovery wait handle and the start of the first-write commit. */
   readonly canCancel?: boolean;
+  readonly cancelling?: boolean;
   /** Seconds left in the recovery countdown. */
   readonly countdown: number | null;
   /** Set once any page was written: the board may hold no complete application until the run completes. */
@@ -96,6 +99,7 @@ export interface PostFlashView {
   readonly restoreNeeded?: boolean;
   readonly verified?: boolean;
   readonly baselineKeys: number;
+  readonly comparison?: { readonly compared: readonly string[]; readonly excluded: readonly string[] };
   readonly restoreNotes?: readonly string[];
 }
 
@@ -113,7 +117,7 @@ export interface FlashServiceDeps {
   readonly onChange: () => void;
   readonly postBackups: (message: FlashBackupsMessage) => void;
   /** Hands the next session connect this transport (the host's prepared-port seam). */
-  readonly approveTransport: (port: PortSelector, transport: Transport) => void;
+  readonly approveTransport: (port: PortSelector, transport: Transport) => Promise<void>;
 }
 
 export type FlashReply = { readonly ok: true } | { readonly ok: false; readonly message: string };

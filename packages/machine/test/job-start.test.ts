@@ -30,7 +30,7 @@ describe('the guards of the job decisions', () => {
     expect(why(start({ ...s, reports: { ...s.reports, phase: 'configuring' } }))).toBe('The connection is still being set up.');
     expect(why(start(s, null as never))).toBe('The start needs its confirmations.');
     expect(why(start(s, { ...CONFIRM, unhomed: false }))).toBe('The machine is not homed.');
-    expect(start({ ...s, live: { ...s.live, home: 1 } }, { ...CONFIRM, unhomed: false }).allowed).toBe(true);
+    expect(start({ ...s, live: { ...s.live, home: 1 } }, { ...CONFIRM, unhomed: false }).allowed).toBe(false);
     expect(why(start(s, { ...CONFIRM, workZero: false }))).toBe("The job's work zero is not confirmed.");
     const spin = await ready('G21 G90\nM3 S1000\nG1 X1 F600\nM5\nM30');
     expect(why(start(spin, { ...CONFIRM, spindle: false }))).toBe('This job starts the spindle.');

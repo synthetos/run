@@ -11,7 +11,7 @@ import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 /** Back to NOT_CONNECTED on a new epoch (late events of the old link are ignored). */
-export function resetToNotConnected(t: Tx, unknownOnNextConnect: boolean, deps: ReducerDeps): void {
+export function resetToNotConnected(t: Tx, unknownOnNextConnect: boolean | 'update', deps: ReducerDeps): void {
   const { initialState, features } = deps;
   t.cancelAll();
   t.s = { ...initialState(), epoch: t.s.epoch + 1, unknownOnNextConnect, timerSeq: t.s.timerSeq, notices: { adviseEstop: false }, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
@@ -24,7 +24,8 @@ export function onOpened(t: Tx, deps: ReducerDeps): void {
   t.set({ base: 'IDENTIFYING', link: { heartbeatMs: null, silenceMs: timings.livenessIdleMs + timings.staleAfterMs } });
   if (t.s.unknownOnNextConnect) {
     t.requirePositionCheck();
-    t.set({ unknownOnNextConnect: false, notices: { ...t.s.notices, previousLiveSession: true } });
+    if (t.s.unknownOnNextConnect !== 'update') t.set({ notices: { ...t.s.notices, previousLiveSession: true } });
+    t.set({ unknownOnNextConnect: false });
   }
   startProbe(t, 0, undefined);
 }

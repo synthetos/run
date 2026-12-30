@@ -28,6 +28,7 @@ import { DrawingWorker } from '../gcode-worker/drawingClient.ts';
 import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
+import { useRotaryProfile } from './rotaryProfile.ts';
 import { useJobLock } from './useJobLock.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
@@ -116,6 +117,7 @@ function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): Co
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   useJobLock(view);
+  useRotaryProfile(props.model?.actions.value, view.message?.snapshot);
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;

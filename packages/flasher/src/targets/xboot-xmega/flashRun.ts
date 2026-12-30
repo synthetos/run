@@ -88,6 +88,8 @@ export type FlashOutcome =
 class Cancelled extends Error {}
 class BackupNotSaved extends Error {}
 
+const asError = (error: unknown): XbootError => (error instanceof XbootError ? error : new XbootError('unexpected', String(error)));
+
 /** Run the flash described by `plan`. Never throws. */
 export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: FlashHooks, options: FlashOptions): Promise<FlashOutcome> {
   const part = plan.part;
@@ -103,7 +105,6 @@ export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: Flas
     hooks.onProgress(p);
   };
 
-  const asError = (error: unknown): XbootError => (error instanceof XbootError ? error : new XbootError('unexpected', String(error)));
   const retryable = (e: XbootError): boolean => e.code === 'timeout' || e.code === 'unexpected';
 
   /** Run `step`, resyncing and retrying on a lost or damaged reply. */
@@ -112,6 +113,7 @@ export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: Flas
       try {
         return await step();
       } catch (error) {
+        if (error instanceof Cancelled) throw error;
         const e = asError(error);
         if (!retryable(e) || tryNo >= retries) throw e;
         // Resync until the bootloader answers again (each try counts against the run's limit).
@@ -141,7 +143,7 @@ export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: Flas
 
     progress({ phase: 'backup', done: 0, of: part.eepromBytes + part.appBytes });
     // Both backups are proved (backup.ts): a shifted read is never handed on.
-    backups = await readBackups(client, attempt, (done) => hooks.onProgress({ phase: 'backup', done, of: part.eepromBytes + part.appBytes }));
+    backups = await backupUntilCancelled(client, attempt, hooks);
     if (hooks.cancelled?.() === true) throw new Cancelled();
     progress({ phase: 'saving', done: 0, of: 1 });
     try {
@@ -260,4 +262,11 @@ export async function recoverEntry(client: XbootClient, clockNow: () => number, 
     await pause(10);
   }
   throw new XbootError('no-entry', 'The bootloader did not answer. Press Reset on the board, or switch its power off and on, then try again.');
+}
+
+function backupUntilCancelled(client: XbootClient, attempt: Parameters<typeof readBackups>[1], hooks: FlashHooks) {
+  const of = client.part.eepromBytes + client.part.appBytes;
+  return readBackups(client, attempt,
+    done => hooks.onProgress({ phase: 'backup', done, of }),
+    () => { if (hooks.cancelled?.()) throw new Cancelled(); });
 }

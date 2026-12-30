@@ -1,3 +1,4 @@
+import { zReference } from '../../switchEvidence.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { h } from 'preact';
 import { c25, c25HandSet } from '@synthetos/safety';
@@ -19,7 +20,7 @@ function clearance(model: WorkspaceModel | null | undefined, homed: boolean | nu
   const state = stored?.epoch === epoch ? stored : { epoch, height: null, accepted: null };
   const zNow = machineZ(view);
   const travel = settingsOf(view)['ztm'];
-  const planned = goToZeroSafeZ({ homed, zHomedHere: snapshot?.notices.homedAxes?.includes('z') === true, ztm: typeof travel === 'number' ? travel : null, zNow });
+  const planned = goToZeroSafeZ({ ...zReference(snapshot, homed), ztm: typeof travel === 'number' ? travel : null, zNow });
   const safe = state.height ?? planned.safe;
   const setSafeZ = (height: number | null): void => {
     if (model && height !== state.height) model.zeroMove.value = { epoch, height, accepted: null };

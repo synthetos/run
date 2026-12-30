@@ -12,8 +12,9 @@ import { HomingTag } from './positionTag.tsx';
 export interface PositionStatusProps {
   /** The active coordinate system as reported ("G54"), or null when not known. */
   readonly wcs: string | null;
-  /** All of X, Y and Z homed, false when not, null when not known. */
+  /** All configured axes switch-homed, false when not, null when not known. */
   readonly homed: boolean | null;
+  readonly missing?: string;
   /** How the session saw the position set on this link, if it did. */
   readonly by: 'homing' | 'hand' | undefined;
   /** The tool the board reports, if any. */
@@ -24,11 +25,12 @@ export interface PositionStatusProps {
   readonly temporary?: boolean;
 }
 
-export function PositionStatus({ wcs, homed, by, tool, units, temporary = false }: PositionStatusProps): ComponentChild {
+export function PositionStatus({ wcs, homed, missing, by, tool, units, temporary = false }: PositionStatusProps): ComponentChild {
   const parts: ComponentChild[] = [
     h('span', { key: 'wcs', 'data-position': 'wcs' }, wcs ?? '—'),
+    homed === false && by === 'hand' ? HomingTag(true, by) : null,
     homed === false
-      ? h('span', { key: 'homing', class: 'pos-word warn', 'data-position': 'homing' }, h(ContextHelp, { id: 'w34-help', label: 'Not homed: about moving before homing', safety: 'W34', trigger: 'Not homed', below: true }, ...signalText(w34())))
+      ? h('span', { key: 'homing', class: 'pos-word warn', 'data-position': 'homing' }, h(ContextHelp, { id: 'w34-help', label: 'Not homed: about moving before homing', safety: 'W34', trigger: missing ? missing + ' not homed' : 'Not homed', below: true }, ...signalText(w34())))
       : HomingTag(homed, by),
     temporary ? h('span', { key: 'g92', class: 'pos-word warn', 'data-position': 'g92', title: 'A temporary offset (G92) is in force: work positions are shifted by it.' }, 'G92 on') : null,
     tool === null ? null : h('span', { key: 'tool', 'data-position': 'tool' }, `Tool T${tool}`),

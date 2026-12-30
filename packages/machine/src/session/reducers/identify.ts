@@ -151,7 +151,7 @@ function beginReading(t: Tx, c: Classification, deps: ReducerDeps): void {
   }
   // Only READING's own answers count: values from the earlier `{sr:null}` answer are dropped, so a
   // read that fails leaves its value unknown and the board is not trusted as resting.
-  const { stat: _stat, machineClass: _class, hold: _hold, vel: _vel, qr: _qr, ...kept } = t.s.live;
+  const { stat: _stat, homeAlarm: _homeAlarm, machineClass: _class, hold: _hold, vel: _vel, qr: _qr, ...kept } = t.s.live;
   t.set({ base: 'READING', live: kept, queue: [...t.s.queue, ...reads.map((token) => ({ token, purpose: 'reading' as const }))] });
 }
 

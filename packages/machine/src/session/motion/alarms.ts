@@ -10,7 +10,7 @@ import type { SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { message } from './effects.ts';
 import { ALARMABLE, ALARMED } from './limits.ts';
-import { dialect, idleBase, machineClass, returnBase } from './model.ts';
+import { atRestPolled, completedPoll, dialect, idleBase, machineClass, returnBase } from './model.ts';
 
 /**
  * After live values changed (a report or a read): an alarm ends any motion (the controller stopped it) and
@@ -27,6 +27,7 @@ export function checkAlarm(t: MotionTx, at: number): boolean {
     return alarmMotion(t, s, at);
   }
   if (s.base === 'ALARM' && restingStat(dialect(s), s.live.stat as number, s.live.hold)) {
+    if (!homeClearSettled(t)) return true;
     retireLimit(t);
     t.set({ base: s.overlays.includes('UNKNOWN') ? 'CONNECTED_UNKNOWN' : idleBase(s) });
   }
@@ -41,9 +42,14 @@ function alarmMotion(t: MotionTx, s: SessionState, at: number): boolean {
   if (s.motion !== null && s.motion.op === 'typed') typedAlarmed(t, s.motion, at);
   t.set({ motion: null, base: 'ALARM', queue: s.queue.filter((q) => q.purpose !== 'motion') });
   t.cancel('motion');
-  // An interrupted attempt to recover UNKNOWN cannot establish the position,
-  // even if a later push reports idle. Preserve the alarm until then.
-  if (s.motion?.op === 'home' && s.overlays.includes('UNKNOWN')) interruptHome(t, s.motion, at);
+  // A search can leave a false endpoint even if the axis was homed before
+  // the attempt. Keep ALARM and the same quarantine as an interrupted Home.
+  if (s.motion?.op === 'home') {
+    interruptHome(t, s.motion, at);
+    if (s.motion.phase === 'homing' && (s.live.machineClass === 'alarm' || s.live.machineClass === 'softAlarm')) {
+      t.set({ live: { ...t.s.live, homeAlarm: 'clearable' } });
+    }
+  }
   else if (moving) message(t, 'failed', 'The controller alarmed and stopped the move. Read the alarm, then clear it.', at);
   // Phase 3: an alarm ends the job (on edge-next the controller has already flushed and turned its outputs off).
   if (jobActive(t.s)) failJob(t, at, 'The controller alarmed and stopped the job. Read the alarm, then clear it.');
@@ -56,4 +62,15 @@ export function abandonMotion(t: MotionTx): void {
   t.cancel('motion');
   if (ctx === null) return;
   t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion') });
+}
+
+function homeClearSettled(t: MotionTx): boolean {
+  const { homeAlarm, ...live } = t.s.live;
+  if (!homeAlarm) return true;
+  if (homeAlarm === 'answered') {
+    const poll = completedPoll(t.s);
+    if (!poll || !atRestPolled(t.s, poll)) return false;
+  } else if (homeAlarm !== 'clearable') return false;
+  t.set({ live });
+  return true;
 }
