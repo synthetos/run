@@ -4,7 +4,7 @@
  * session reported it. The safety strings (W51, W52, C39) come from @synthetos/safety via probeStrings.ts. Pure.
  */
 import type { ProbeBlock, ProbeOutcome } from '../../machine-worker/probeShared.ts';
-import { mm } from './probeStrings.ts';
+import { mm, noContactBody } from '../../report/probeDetail.ts';
 
 export interface BlockCopy {
   readonly reason: string;
@@ -99,14 +99,6 @@ export function outcomeCopy(outcome: ProbeOutcome, system: string): OutcomeCopy 
     case 'cancelled':
       return { headline: 'Probe cancelled. Nothing moved.', body: 'Take the plate and lead off the machine.', ok: true, action: 'none' };
   }
-}
-
-export function noContactBody(travel: number | null): string {
-  return `${descent(travel)} and the board reported no contact. Check the lead and clip, and look at the tool: if the lead came off it may have pressed into the plate or the work. Clear the alarm, then raise Z.`;
-}
-
-function descent(travel: number | null): string {
-  return travel === null ? 'Z went down' : `Z went down ${mm(travel)} mm`;
 }
 
 function lostCopy(outcome: Extract<ProbeOutcome, { kind: 'lost' }>): OutcomeCopy {

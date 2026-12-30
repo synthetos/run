@@ -6,7 +6,7 @@
  * the worker already posted; it never asks the board anything.
  */
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
-import { noContactBody } from '../workspace/probe/probeCopy.ts';
+import { noContactBody } from './probeDetail.ts';
 import type { ReportEvent } from './collect.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
