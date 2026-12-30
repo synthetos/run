@@ -78,6 +78,17 @@ it('a PC that leaves during a join costs no phone opening and cannot cancel the 
   expect(ledger.phone).toEqual([{at:3,lease:'next'}]);
 });
 
+it('does not retain a recovered lease if the PC leaves while the join is being charged', () => {
+  const ledger: Ledger = { pc: [], phone: [], rooms: [] };
+  const claim = { room:'a', lease:'old', op:'phone' } as const;
+  expect(accountDecision(ledger, claim, 10)).toBe(409);
+  expect(accountDecision(ledger, { ...claim, expiresAt:10 }, 10)).toBe(409);
+  expect(accountDecision(ledger, { ...claim, expiresAt:100 }, 10)).toBe(204);
+  expect(accountDecision(ledger, { ...claim, op:'cancel-join' }, 11)).toBe(204);
+  expect(ledger.rooms).toEqual([]);
+  expect(ledger.phone).toEqual([]);
+});
+
 it('keeps a rolling 160 per side, independent of other accounts', () => {
   const ledger: Ledger = { pc: [], phone: [], rooms: [] };
   for (const op of ['pc', 'phone'] as const) {

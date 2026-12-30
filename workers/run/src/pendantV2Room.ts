@@ -47,9 +47,9 @@ export class V2Room {
     return await this.#r.state.storage.get(OWNER) as Owner | undefined;
   }
 
-  async #charge(owner: Owner, op: 'pc' | 'phone' | 'release' | 'cancel-join') {
+  async #charge(owner: Owner, op: 'pc' | 'phone' | 'release' | 'cancel-join', expiresAt?: number) {
     if (owner.pair) return 204;
-    return accountCall(this.#r.rooms, owner.account, { op, room: owner.room, lease: owner.lease });
+    return accountCall(this.#r.rooms, owner.account, { op, room: owner.room, lease: owner.lease, expiresAt });
   }
 
   async #open(owner: Owner, joinHash: string) {
@@ -79,7 +79,7 @@ export class V2Room {
     if (!pc || deps.now() >= pc.attachment.expiresAt) return refuse(owner.pair ? 403 : 404);
     if (!sameHash(hash, pc.attachment.joinHash)) return refuse(403);
     if (pc.attachment.joins || sockets.live('phone').length) return refuse(409);
-    const status = await this.#charge(owner, 'phone');
+    const status = await this.#charge(owner, 'phone', pc.attachment.expiresAt);
     if (status !== 204) return refuse(status);
     if (sockets.pc()?.ws !== pc.ws || deps.now() >= pc.attachment.expiresAt) {
       await this.#charge(owner, 'cancel-join');

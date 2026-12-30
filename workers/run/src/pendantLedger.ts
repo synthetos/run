@@ -3,35 +3,46 @@ import type { PendantNamespace } from './pendantRoute.ts';
 import type { RoomState } from './pendantSockets.ts';
 
 type Lease = { room: string; lease: string };
-type Call = Lease & { op: 'pc' | 'phone' | 'release' | 'cancel-join' };
+type Call = Lease & { op: 'pc' | 'phone' | 'release' | 'cancel-join'; expiresAt?: number | undefined };
 export type Ledger = { pc: number[]; phone: { at: number; lease: string }[]; rooms: (Lease & { until: number })[] };
 const WINDOW = PENDANT_WINDOW_SECONDS * 1000;
 const KEY = 'session-account';
+
+function join(data: Ledger, call: Call, now: number) {
+  const { room, lease } = call;
+  const current = data.rooms.find(r => r.room === room);
+  if (current && current.lease !== lease) return 409;
+  if (data.phone.length >= 160) return 429;
+  // Only the room object can attest to a live PC after a probe timeout.
+  // Restore its original deadline without spending another PC opening.
+  if (!current) {
+    const until = call.expiresAt ?? 0;
+    if (!Number.isSafeInteger(until) || until <= now || until > now + PAIRED_LIFETIME_MS) return 409;
+    data.rooms.push({ room, lease, until });
+  }
+  data.phone.push({ at: now, lease });
+  return 204;
+}
 
 // Only a room with a live PC can request a phone opening. Knocks never enter this ledger.
 export function accountDecision(data: Ledger, call: Call, now: number): number {
   const { op, room, lease } = call;
   data.rooms = data.rooms.filter(r => r.until > now);
   const current = data.rooms.find(r => r.room === room);
-  if (op === 'release') {
+  // cancel-join means the PC disappeared or expired while charging the join.
+  // Its close notification may already have arrived before re-adoption.
+  if (op === 'release' || op === 'cancel-join') {
+    if (op === 'cancel-join') data.phone = data.phone.filter(item => item.lease !== lease);
     if (current?.lease === lease) data.rooms = data.rooms.filter(r => r !== current);
     return 204;
   }
-  if (op === 'cancel-join') {
-    data.phone = data.phone.filter(item => item.lease !== lease);
-    return 204;
-  }
-  if (op === 'phone' && current?.lease !== lease) return 409;
   data.pc = data.pc.filter(at => now - at < WINDOW);
   data.phone = data.phone.filter(item => now - item.at < WINDOW);
-  if (data[op].length >= 160) return 429;
-  if (op === 'pc' && !current && data.rooms.length >= 8) return 429;
-  if (op === 'phone') data.phone.push({ at:now, lease });
-  if (op === 'pc') {
-    data.pc.push(now);
-    data.rooms = data.rooms.filter(r => r !== current);
-    data.rooms.push({ room, lease, until: now + PAIRED_LIFETIME_MS });
-  }
+  if (op === 'phone') return join(data, call, now);
+  if (data.pc.length >= 160 || (!current && data.rooms.length >= 8)) return 429;
+  data.pc.push(now);
+  data.rooms = data.rooms.filter(r => r !== current);
+  data.rooms.push({ room, lease, until: now + PAIRED_LIFETIME_MS });
   return 204;
 }
 
@@ -70,11 +81,12 @@ export async function updateLedger(state: RoomState, request: Request, now: numb
   let data = await read(state);
   if (rooms && op === 'pc' && data.rooms.length >= 8 && !data.rooms.some(r => r.room === room)
       && data.pc.filter(at => now - at < WINDOW).length < 160) {
-    const dead = new Set(await Promise.all(data.rooms.map(r => vacant(rooms, r))));
+    const dead = new Set(await Promise.all(data.rooms.slice(0,8).map(r => vacant(rooms, r))));
     data = await read(state);
     data.rooms = data.rooms.filter(r => !dead.has(r.lease));
   }
-  const status = accountDecision(data, { op, room, lease }, now);
+  const expiresAt = Number(request.headers.get('x-pc-expires'));
+  const status = accountDecision(data, { op, room, lease, expiresAt }, now);
   if (status === 204) {
     await state.storage.put(KEY, data);
     await state.storage.setAlarm(now + PAIRED_LIFETIME_MS);
@@ -93,7 +105,8 @@ export async function expireLedger(state: RoomState, now: number): Promise<boole
 
 export async function accountCall(rooms: PendantNamespace, account: string, call: Call): Promise<number> {
   const stub = rooms.get(rooms.idFromName('session-account:' + account));
-  const headers = { 'x-operation': call.op, 'x-room': call.room, 'x-lease': call.lease };
-  const response = await stub.fetch(new Request('https://room.invalid/account', { headers }));
+  const internal = new Headers({ 'x-operation': call.op, 'x-room': call.room, 'x-lease': call.lease });
+  if (call.op === 'phone' && call.expiresAt) internal.set('x-pc-expires', String(call.expiresAt));
+  const response = await stub.fetch(new Request('https://room.invalid/account', { headers: internal }));
   return response.status;
 }

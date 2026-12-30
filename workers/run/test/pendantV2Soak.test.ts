@@ -1,11 +1,12 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import type { Ledger } from '../src/pendantLedger.ts';
 import { route } from '../src/routes.ts';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import type { PendantNamespace } from '../src/pendantRoute.ts';
 import { FakeState, joinPair, roomDeps, roomRequest } from './pendantHarness.ts';
 import { harness, roomOf, upgrade, type Side } from './pendantRouteHarness.ts';
 
-function shop() {
+function shop(beforeFetch?: (name: string, request: Request) => Promise<void>) {
   const start = Math.floor(Date.now()/600000)*600000;
   let now = start;
   const states = new Map<string,FakeState>();
@@ -15,7 +16,11 @@ function shop() {
       const name = String(id);
       const state = states.get(name) ?? new FakeState();
       states.set(name,state);
-      return new PendantRoom(state,{ PENDANT_ROOMS:rooms },roomDeps(()=>now));
+      const object = new PendantRoom(state,{ PENDANT_ROOMS:rooms },roomDeps(()=>now));
+      return { async fetch(request: Request) {
+        if (beforeFetch) await beforeFetch(name, request);
+        return object.fetch(request);
+      } };
     },
   };
   function disconnect(room:string) {
@@ -29,6 +34,45 @@ function shop() {
     seconds:()=>Math.floor(now/1000),
   };
 }
+
+it('re-adopts a live PC on join after a late probe, without extending its lease', async () => {
+  const { hash } = await joinPair();
+  vi.useFakeTimers();
+  try {
+    let probes = 0;
+    const s = shop(async (name, request) => {
+      if (new URL(request.url).pathname !== '/lease') return;
+      probes++;
+      if (name === 'v2:s:0' && probes <= 8) await new Promise(resolve => setTimeout(resolve, 1100));
+    });
+    async function open(room: number, side: Side = 'pc') {
+      const headers = { 'x-account':'shop', 'x-room':String(room), 'x-pendant-token':hash };
+      const stub = s.rooms.get(s.rooms.idFromName('v2:s:' + room));
+      return (await stub.fetch(new Request('https://room.invalid/s/' + side, { headers }))).status;
+    }
+    const ledger = () => s.states.get('session-account:shop')!.stored.get('session-account') as Ledger;
+    for (let i=0;i<8;i++) expect(await open(i)).toBe(200);
+    const original = { ...ledger().rooms.find(r => r.room === '0')! };
+    const ninth = open(8);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await ninth).toBe(200);
+    expect(ledger().rooms.some(r => r.room === '0')).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    s.at(2);
+    expect(await open(0,'phone')).toBe(200);
+    expect(ledger().rooms).toHaveLength(9);
+    expect(ledger().rooms).toContainEqual(original);
+    expect(ledger().pc).toHaveLength(9);
+    expect(ledger().phone).toHaveLength(1);
+    expect(await open(9)).toBe(429);
+    expect(probes).toBe(16);
+    await s.disconnect('8');
+    expect(ledger().rooms).toHaveLength(8);
+    await s.disconnect('0');
+    expect(ledger().rooms).toHaveLength(7);
+    expect(await open(9)).toBe(200);
+  } finally { vi.useRealTimers(); }
+});
 
 it('recovers leases after two silent deploys without evicting surviving sockets', async () => {
   const { rooms, states } = shop();
