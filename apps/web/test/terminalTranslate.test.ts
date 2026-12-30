@@ -163,7 +163,8 @@ describe('everything else is refused with a plain reason', () => {
     expect(c('G0 X1\n')).toEqual({ kind: 'move', line: 'G0 X1' });
   });
 
-  it('settings writes: H61 forbidden writes say why; others point to Pending changes', () => {
+  it('settings writes: H61 forbidden writes say why; others point to All settings', () => {
+    expect(c('$p1csh=2500')).toMatchObject({ kind: 'refused', remedy: 'Change settings in Board → All settings.' });
     expect(c('$ej=1')).toEqual({ kind: 'refused', reason: '$ej is never written from here: switches JSON/text mode; run speaks JSON only.', remedy: TERMINAL_TEXT.settingsHow });
     expect(c('$xvm=5000')).toEqual({ kind: 'refused', reason: TERMINAL_TEXT.settingsWhy, remedy: TERMINAL_TEXT.settingsHow });
     expect(c('$ej=1', { dialect: null })).toMatchObject({ reason: TERMINAL_TEXT.settingsWhy });

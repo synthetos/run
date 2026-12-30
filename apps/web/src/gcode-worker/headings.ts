@@ -1,4 +1,5 @@
 /** CAM comments name cuts for Analyze only. Nothing here feeds the interpreter. */
+import { parseLine } from '@synthetos/gcode';
 import type { OperationHeading } from '@synthetos/advisor';
 import { lineText } from './lines.ts';
 
@@ -6,7 +7,6 @@ const COMMENT = /^\s*(?:N\d+\s*)?(?:\(([^()]{1,200})\)\s*|;(.{1,200}))$/i;
 const EXPLICIT = /^(?:begin operation|operation|toolpath(?: name)?|no\.\s*\d+)\s*:\s*-?\s*(.+)$/i;
 const SKIP = /^(?:T\d+\b|TC:|tool(?:\b|\d)|stock|machine units|change tool|fixture\b|finish operation|project\b|created |generated |exported |design file|post processor|output time|begin |end |machining time|required tools|units\b|material\b|[\d.]+$)/i;
 const FUSION = /^(?:(?:2D|3D)\s+)?(?:pocket|adaptive|contour|face|drill|bore|trace|slot|chamfer|parallel|scallop|engrave|ramp|helix)(?:\b|\d)/i;
-const TOOL_CHANGE = /(?:^|[^A-Z.])M0*6(?![0-9.])/i;
 export const MAX_HEADINGS = 500;
 
 function heading(text: string) {
@@ -56,7 +56,7 @@ export function operationHeadings(bytes: Uint8Array, spans: Uint32Array): Operat
     named = false;
     if (!pending) continue;
     if (i + 1 - pending.line > 3) pending = null;
-    else if (TOOL_CHANGE.test(lineText(bytes, spans, i).split(/[;(]/)[0]!)) {
+    else if (parseLine(lineText(bytes, spans, i)).words.some(w => w.letter === 'M' && w.value === 6)) {
       out.push(pending);
       pending = null;
     }

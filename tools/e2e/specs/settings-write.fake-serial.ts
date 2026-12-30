@@ -154,3 +154,22 @@ test('edit a setting, apply: backup downloaded first, written once and read back
     await page.screenshot({ path: `${SHOTS}/settings-all-settings-1440.png` });
   }
 });
+
+for (const level of ['simple', 'advanced'] as const) {
+  test(`All settings explains an empty search and clears the message when a result returns (${level})`, async ({ page }) => {
+    await connectedTab(page);
+    if (level === 'advanced') await page.locator('[data-action="ui-level-advanced"]').click();
+    await openBoard(page);
+    await page.locator('[data-board-tab="settings"]').click();
+    const panel = page.locator('[data-region="all-settings"]');
+    const search = panel.getByRole('searchbox', { name: 'Search settings' });
+    await search.fill('xvm');
+    await expect(panel.locator('[data-key="xvm"]')).toBeVisible();
+    await search.fill('definitely-no-such-setting');
+    await expect(panel.getByRole('status').filter({ hasText: 'No matching settings.' })).toHaveText(
+      level === 'simple' ? 'No matching settings. Switch to Advanced to search every group.' : 'No matching settings.');
+    await search.fill('xvm');
+    await expect(panel.getByText('No matching settings.', { exact: false })).toHaveCount(0);
+    await expect(panel.locator('[data-key="xvm"]')).toBeVisible();
+  });
+}

@@ -98,6 +98,14 @@ it('compares profile travel only with complete current limits in known units', (
       expect(render(partial)).not.toContain('Profile travel');
     }
     expect(render(limits, null)).not.toContain('Profile travel');
+    expect(render(limits)).toContain('class="fine travel-comparison"');
+    model.live.value = { ...model.live.value, readout: { ...model.live.value.readout, phase: { kind: 'reading' } } };
+    const draw = () => renderToString(h(MyMachine, { model, onView: vi.fn() }));
+    expect(draw()).toContain('class="fine travel-comparison"');
+    expect(draw()).not.toContain('Profile travel');
+    model.live.value = { ...model.live.value, apply: { kind: 'writing', steps: [], mode: 'apply', backupName: 'before.json' } };
+    expect(render(limits)).toContain('class="fine travel-comparison"');
+    expect(draw()).not.toContain('Profile travel');
     model.live.value = liveModel(snap({ overlays: ['STALE'] })).model.live.value;
     expect(render(limits)).not.toContain('Profile travel');
   } finally {

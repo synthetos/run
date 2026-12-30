@@ -40,6 +40,7 @@ it('keeps bed, stock and fixture dimensions and signed corners in millimetres', 
   checkField(section('bed'), 'Width', 1, 1);
   checkField(section('bed'), 'Depth', 1, 1);
   checkField(section('bed'), 'Bed top, machine Z', 0.1, -100000);
+  expect(one(section('stock'), byAttr('data-setup', 'past-edge')).props.role).toBe('status');
   checkField(section('stock'), 'Thickness', 0.05, 0.1);
   for (const name of ['stock', 'fixture']) {
     checkField(section(name), 'Corner X', 1, -10000);

@@ -99,6 +99,9 @@ export function onGateAnswer(t: Tx, message: { token: string; r: Response; }, de
     finishSettingWrite(t, 'refused', `Not written: ${again.reason}`);
     return;
   }
+  // Once a write can reach the board, even a lost reply can leave the
+  // last prep pass stale. Do not combine it with later, partial reads.
+  if (t.s.job?.axisReadings) t.set({ job: { ...t.s.job, axisReadings: undefined } });
   // A changed motor, switch or axis setup invalidates the old reference.
   if (/^(?:[xyza]|[1-6]|st$)/.test(w.key)) {
     forgetHomed(t);

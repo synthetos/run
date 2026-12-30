@@ -1,3 +1,5 @@
+import { pendingUpdate } from './pendingUpdate.ts';
+import { historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
 /**
  * Why the machine controls are blocked, in short sentences, and the one action that clears it (owner, 2026-11-09:
  * "if it's read only you cannot move ... this is dumb antipattern"). Pure: the Position panel draws the card
@@ -117,7 +119,7 @@ export function controlBlock(view: LiveView | null, ctx: BlockContext): ControlB
     const readOnly = s.overlays.includes('READ_ONLY') && s.classification !== null ? [readOnlyWhy(s)] : [];
     return { kind: 'flag-off', title: 'Run doesn’t move machines on this site yet.', lines: [...readOnly, 'Positions and settings are read only.'], actions: [] };
   }
-  return connectionBlock(s) ?? boardBlock(s, view, ctx);
+  return connectionBlock(s, view) ?? boardBlock(s, view, ctx);
 }
 
 function observingBoard(view: LiveView | null, ctx: BlockContext): boolean {
@@ -147,13 +149,20 @@ function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
     actions: busy || !s.classification ? [disconnect] : [{ id: 'ack-fault', label: 'Acknowledge fault', primary: true }, disconnect] };
 }
 
-function connectionBlock(s: Snapshot): ControlBlock | null {
+function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | null {
+  const history = historyLine(view);
   const disconnect: BlockAction = { id: 'disconnect', label: 'Disconnect' };
   const o = s.overlays;
   if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
   if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
-  if (reason !== null) return { kind: 'orphaned', title: reason, lines: [identificationAdvice(s)], actions: [] };
+  if (reason !== null) return { kind: 'orphaned', title: reason, lines: [s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view)], actions: [] };
+  if (history && o.includes('ORPHANED_MOTION')) {
+    const recovery = pendingUpdate(view);
+    if (recovery) return { kind: 'orphaned', title: recovery, lines: ['Use Stop job at the top first.'], actions: [] };
+    const canRecheck = s.live.hold === 0;
+    return { kind: 'orphaned', title: 'Job connection lost', lines: [canRecheck ? RECHECK : 'Use Stop job at the top first.', history], actions: canRecheck ? [disconnect] : [] };
+  }
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };
   return null;
 }

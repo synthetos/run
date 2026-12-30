@@ -29,7 +29,7 @@ export function previewNotes(key: SceneKeyProps | null): readonly Note[] {
     // The machine position not set (or not trusted): one sentence and Home, the full text behind More.
     if (text === UNSET_NOTE || text === UNTRUSTED_NOTE) {
       const title = text === UNSET_NOTE ? 'Machine position not set.' : 'Machine position not trusted.';
-      out.push({ id: `scene/${title}`, topic: 'Preview', title, body: 'The job is drawn as planned, not where the machine is.', detail: text, tone: 'warn', link: { kind: 'action', action: 'home', label: 'Home' } });
+      out.push({ id: `scene/${title}`, topic: 'Preview', title, body: 'The job is drawn as planned, not where the machine is.', detail: text, tone: 'warn', link: { kind: 'action', action: 'show-home', label: 'Home' } });
       return;
     }
     // The Z difference is part of the work zero note (one note, owner 2026-11-09): "… from where you planned it (Z 18.4 mm lower)".

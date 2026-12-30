@@ -1,3 +1,4 @@
+import { startBlocks } from './spindleGuard.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
  * a plain, frozen, structured-clone-safe object derived from the reducer's
@@ -24,7 +25,9 @@ export interface JobView {
   readonly hash: string;
   readonly bytes: number;
   readonly phase: JobPhase;
-  /** Lines to send, sent, and answered. */
+  /** Last completed transport write on loss. Never implies execution. */
+  readonly lastWrittenN?: number;
+  /** Lines to send, queued, and answered. */
   readonly total: number;
   readonly sent: number;
   readonly acked: number;
@@ -100,6 +103,7 @@ export interface SessionSnapshot {
   readonly footerRev: FooterRev | null;
   readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
   readonly live: LiveState;
+  readonly spindleBlocks?: ReturnType<typeof startBlocks>;
   readonly values: Readonly<Record<string, ReadValue>>;
   readonly fault: FaultInfo | null;
   /** An `ackFault` is verifying (polled `hold` and `qr`). */
@@ -195,6 +199,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     footerRev: state.footerRev ?? null,
     missingSwitchAxes: missingSwitchAxes(state),
     live: positionView(state),
+    spindleBlocks: startBlocks(state),
     values: state.values,
     fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },
     ackVerifying: state.ackVerify !== null,

@@ -24,7 +24,7 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
   // file is checked again with them before anything is sent (R3): the lines checked at load may be stale after a
   // jog, an offset, a settings write or a mode change, and the earlier run itself changed the modal state.
   // The last idle feed is not an observation of this run.
-  const { travelConfirmed: _priorAnswer, ...review } = j;
+  const { travelConfirmed: _priorAnswer, offsetsReread: _priorRead, ...review } = j;
   const { feed: _previousFeed, ...live } = s.live;
   t.set({
     live,

@@ -1,3 +1,4 @@
+import { spindleReport } from '../spindleGuard.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import { reportedMotion } from '../probeMotion.ts';
 import {
@@ -42,7 +43,7 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
   live = observeSearch(positionSample(live, fields), fields['vel']);
-  t.set({ live });
+  t.set({ live: spindleReport(live, fields) });
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
   const n = fields['line'];
@@ -109,7 +110,7 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
   const { token, value } = message;
   const { withNumber, isObject, mergeLive } = deps;
   if (typeof value === 'number' && Number.isFinite(value)) {
-    t.set({ live: observeSearch(withNumber(t, t.s.live, token, value), token === 'vel' ? value : undefined) });
+    t.set({ live: observeSearch(spindleReport(withNumber(t, t.s.live, token, value), { [token]: value }, true), token === 'vel' ? value : undefined) });
     return;
   }
   if ((token === 'mpo' || token === 'pos') && isObject(value)) {
