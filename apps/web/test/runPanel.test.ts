@@ -382,3 +382,15 @@ it('allows just three automatic retries until the review finishes, the file reop
   props.parts = scenario('IDLE_UNHOMED', 'refused-load').parts;
   expect(render(11, s.epoch + 1)).toBe(1);
 });
+
+it.each(['blocked-load', 'refused-load', 'file-error'])('offers manual Check again only for a failed review: %s', flag => {
+  const node = panel('IDLE_HOMED', flag, false)();
+  const html = renderToString(h('div', null, node));
+  if (flag !== 'refused-load') {
+    expect(html).not.toContain('Check again');
+    return;
+  }
+  expect(html).toContain('Check again');
+  click(node, 'ready-recheck');
+  expect(hooks.events).toEqual([{ op: 'load', name: 'part.nc', text: sample, c22: false }]);
+});

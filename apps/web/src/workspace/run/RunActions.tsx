@@ -61,6 +61,12 @@ function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: Pan
   }
 }
 
+function checkAgain({ state, text, send, setNote }: PanelState) {
+  if (state.fileName !== null && text !== null) {
+    void send?.({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
+  }
+}
+
 function actions(panel: PanelState, onAnalyze?: () => void) {
   const { model, setModal, ready, travelOk, travelText } = panel;
   const act = (id: ReadyActionId): void => {
@@ -71,6 +77,8 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
       case 'verify':
         askUnknownAgain();
         return;
+      case 'recheck':
+        return checkAgain(panel);
       case 'home':
         return home(panel);
       case 'place':

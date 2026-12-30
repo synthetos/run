@@ -202,10 +202,15 @@ function blockedCheck(report: NonNullable<Facts['report']>): ReadyInput['check']
   return { state: 'blocked', line: first?.line ?? null, message: first?.message ?? 'The check stopped this file.', more: Math.max(0, report.counts.block - 1) };
 }
 
-function fileCheck({ job, state, result }: Session, { report, mine }: Facts): ReadyInput['check'] {
+function canRecheck(session: Session) {
+  return idleForFile(session) && session.send !== undefined;
+}
+
+function fileCheck(session: Session, { report, mine }: Facts): ReadyInput['check'] {
+  const { job, state, result } = session;
   if (state.status === 'error') return { state: 'blocked', line: null, message: state.error ?? 'The file could not be checked', more: 0 };
   if (mine && job?.phase === 'blocked' && report === null) {
-    return { state: 'blocked', line: null, message: job.message ?? 'The check stopped this file.', more: 0 };
+    return { state: 'blocked', line: null, recheck: canRecheck(session), message: job.message ?? 'The check stopped this file.', more: 0 };
   }
   return job === null || job.phase === 'loading' || report === null
       ? { state: state.fileName === null ? 'none' : 'checking' }

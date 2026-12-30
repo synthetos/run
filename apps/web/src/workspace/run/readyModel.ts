@@ -13,7 +13,7 @@ import type { Mark, TickPart } from './runCopy.ts';
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
-export type ReadyActionId = BlockActionId | 'connect' | 'verify' | 'home' | 'analyze' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
+export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'analyze' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
 
 export interface ReadyItem {
   readonly comparison?: readonly string[];
@@ -43,7 +43,7 @@ export interface ReadyInput {
   readonly fileName: string | null;
   readonly check:
     | { readonly state: 'none' | 'checking' }
-    | { readonly state: 'blocked'; readonly line: number | null; readonly message: string; readonly more: number }
+    | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
   readonly zero: { readonly comparison?: readonly string[]; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
@@ -103,7 +103,7 @@ function fileItem(input: ReadyInput): ReadyItem {
     if (!input.jobsOn || input.block !== null) return { id: 'file', label: 'File', mark: 'needs', summary: 'Checked once the board can run jobs.', actions: [] };
     return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   }
-  if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: [], note: 'file-check' };
+  if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: c.recheck ? [{ id: 'recheck', label: 'Check again' }] : [], note: 'file-check' };
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
