@@ -26,13 +26,13 @@ export class Handshakes {
       now-(this.#failures.at(-1)??-Infinity)>=600000;
   }
 
-  async run<T>(accept:()=>Promise<T>):Promise<T>{
+  async run<T>(accept:()=>Promise<T>,waitForSpacing=false):Promise<T>{
     const now=performance.now();
     this.#starts=this.#starts.filter(at=>now-at<60000);
-    const last=this.#starts.at(-1);
+    const earliest=(this.#starts.at(-1)??-Infinity)+1000;
     if(!this.#room || this.#cancel || now<this.#pausedUntil || this.#starts.length>=5 ||
-      (last!==undefined && now-last<1000)) throw new Error('Handshake unavailable');
-    this.#starts.push(now);
+      (!waitForSpacing && now<earliest)) throw new Error('Handshake unavailable');
+    let spacing:ReturnType<typeof setTimeout>|undefined;
     let reject!:(error:Error)=>void;
     const ended=new Promise<never>((_,fail)=>{reject=fail;});
     const timer=setTimeout(()=>reject(new Error('Handshake timeout')),10000);
@@ -43,6 +43,16 @@ export class Handshakes {
     };
     this.#cancel=cancel;
     try{
+      // A restarted phone may arrive before the previous start is one second old.
+      // Keep the same cancellation and deadline from receipt of message one.
+      while(performance.now()<earliest){
+        const delay=Math.ceil(earliest-performance.now());
+        await Promise.race([new Promise<void>(done=>{spacing=setTimeout(done,delay);}),ended]);
+        if(this.#cancel!==cancel) throw new Error('Room ended');
+      }
+      const at=performance.now();
+      if(at-now>=10000) throw new Error('Handshake timeout');
+      this.#starts.push(at);
       const result=await Promise.race([accept(),ended]);
       if(this.#cancel!==cancel) throw new Error('Room ended');
       if(performance.now()-now>=10000) throw new Error('Handshake timeout');
@@ -51,6 +61,7 @@ export class Handshakes {
       if(error instanceof InvalidOffer && this.#cancel===cancel) this.#failed(performance.now());
       throw error;
     }finally{
+      clearTimeout(spacing);
       clearTimeout(timer);
       if(this.#cancel===cancel) this.#cancel=undefined;
     }
