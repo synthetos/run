@@ -46,7 +46,7 @@ it.each([2,3] as const)('binds comparison and storage to kind %i and cancels bef
   const ui={origin:'https://run.example',pcName:'PC',signal:controller.signal,show,compare};
   await expect(confirm(room,ui,pair,book)).rejects.toThrow();
   expect(compare).toHaveBeenCalledWith('123456',kind);
-  const name=kind===2?'Run app on iPhone':'Run app on Android';
+  const name=kind===2?'iPhone':'Android phone';
   expect(pending).toHaveBeenCalledWith(expect.objectContaining({kind,name}),expect.any(Number));
   expect(abort.mock.calls).toEqual([['one']]);
   expect(save).not.toHaveBeenCalled();

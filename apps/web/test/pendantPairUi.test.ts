@@ -7,10 +7,11 @@ import { generate } from '../src/cloud/pendantV2/crypto.ts';
 
 it.each([2,3] as const)('replaces the QR with the comparison for kind %i',kind=>{
   const html=render(h(PairPopover,{state:{phase:'compare',kind,code:'012345',answer:vi.fn()},act:vi.fn()}));
-  const name=kind===2?'Run app on iPhone':'Run app on Android';
+  const name=kind===2?'iPhone':'Android phone';
   for(const value of ['012 345',name,'Do both screens show this number?','>Yes<','>No<']){
     expect(html).toContain(value);
   }
+  expect(html).not.toContain('Run app on');
   expect(html).not.toContain('<svg');
 });
 
