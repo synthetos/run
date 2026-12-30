@@ -90,3 +90,13 @@
   .run-wells { grid-area:wells; }
   .job-status .job-status-grid .job-facts { grid-area:facts; }
 }
+
+.job-work-panel .job-status .job-status-grid { gap: 6px; }
+.job-work-panel .job-status .run-data { gap: 7px; }
+.job-work-panel .job-status .run-wells > div { padding: 6px 8px; }
+.job-work-panel .job-status .job-status-grid .job-facts { gap: 2px; }
+.job-work-panel .job-status .job-facts > div { padding-block: 3px; }
+.job-work-panel .phase-paused .job-status-grid { grid-template-areas: "resume resume" "bar head" "facts facts" "msg msg" "controls controls"; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+.job-work-panel .phase-paused .job-resume-row { padding: 4px 8px; }
+.job-work-panel .phase-stopped .run-wells dd[data-job="lines"] { font-size: 13px; }
+.job-work-panel .phase-paused .job-status-head strong { display: none; }

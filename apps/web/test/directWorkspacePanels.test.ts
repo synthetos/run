@@ -39,11 +39,11 @@ it('explains missing placement data and shows planned coordinates only in advanc
 
 it('shows the reported stop line and progress even when more lines were acknowledged', () => {
   const { model, job: send } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 0, endedAt: 1,
-    total: 20, acked: 16, executing: { n: 14, line: 40 }, stoppedAt: { n: 5, line: 12 } }) }));
+    total: 20, sent: 18, acked: 16, executing: { n: 14, line: 40 }, stoppedAt: { n: 5, line: 12 } }) }));
   const html = renderToString(h(JobStatus, { model }));
   expect(html).toContain('aria-valuetext="Stopped at 25%"');
-  expect(html).toContain('stopped at file line 12');
-  expect(html).toContain('5 of 20');
+  expect(html).toContain('Stopped at file line 12');
+  expect(html).toContain('18 of 20 commands sent');
   expect(html).not.toContain('16 of 20');
   expect(send).not.toHaveBeenCalled();
 });

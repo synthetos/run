@@ -26,7 +26,7 @@ export function jobProgress(job: JobSnapshot): JobProgress {
   const pct = done === undefined ? null : job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
   if (job.phase === 'toolChange' && job.toolChange) return { stopped, pct, line: `Tool change at line ${job.toolChange.line}` };
   const starting = job.acked === 0 && ['checking', 'preparing', 'running'].includes(job.phase);
-  const line = at === null ? (starting ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'stopped at ' : ''}file line ${at.line}`;
+  const line = at === null ? (starting ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'Stopped at ' : ''}file line ${at.line}`;
   return { stopped, pct, line };
 }
 
