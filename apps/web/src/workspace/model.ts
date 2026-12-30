@@ -151,6 +151,7 @@ export interface LiveActions {
   readonly ackFault?: () => Promise<string | null>;
   readonly bindRotary?: (epoch: number, board: string | null) => void;
   readonly disconnect: () => void;
+  readonly reconnectLost?: () => void;
   readonly saveTranscript: () => void;
   readonly keepBoardSettings: () => void;
   readonly backup: () => void;

@@ -15,6 +15,9 @@ import { BannerWaitDialog, shownBannerWait } from './bannerWait.tsx';
 /** The Connect card: the existing LIVE entry flow (live/ConnectPanel.ts), restyled. C1 opens as a dialog. */
 export function ConnectNotice({ model, onView, compact = false }: { readonly model: WorkspaceModel | null; readonly onView?: (view: string) => void; readonly compact?: boolean }): ComponentChild {
   const { isConnected, step, view, actions, panel } = connectionState({ model });
+  if (view?.message?.snapshot.overlays.includes('LOST') && actions?.reconnectLost) {
+    return h('button', { type: 'button', class: 'button', 'data-action': 'reconnect', onClick: actions.reconnectLost }, 'Reconnect');
+  }
   const heading = isConnected
     ? 'Connected'
     : step === 'refused'

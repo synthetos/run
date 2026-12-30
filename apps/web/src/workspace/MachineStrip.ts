@@ -49,7 +49,7 @@ export interface MachineStripProps {
   /** Identified edge-next >=450.04; does not imply spph/coph are enabled. */
   readonly holdOutputs?: boolean;
   /** Present while a port is open or opening: Disconnect, and why the last one was refused. */
-  readonly connection?: { readonly onDisconnect: () => void; readonly refused: string | null } | null;
+  readonly connection?: { readonly onDisconnect: () => void; readonly retry?: (() => void) | undefined; readonly refused: string | null } | null;
   /** While no port is open: the Connect flow (owner, 2026-11-03: Connect lives beside the state, not in the pane). */
   readonly connect?: ComponentChild;
 }
@@ -180,6 +180,7 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
   return h(
     'div',
     { class: 'strip-connection', 'data-region': 'strip-connection', inert: stopsOnly && !gatedDisconnect },
+    connection.retry ? h('button', { type: 'button', class: 'small strip-disconnect', 'data-action': 'reconnect', onClick: connection.retry }, 'Reconnect') :
     h('button', { type: 'button', class: 'small strip-disconnect', 'data-action': 'disconnect', onClick: connection.onDisconnect, title: 'Close the serial port. The board keeps running what it already has.' }, 'Disconnect'),
   );
 }

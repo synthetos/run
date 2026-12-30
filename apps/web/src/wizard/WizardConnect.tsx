@@ -13,7 +13,7 @@ export function WizardConnect({ model, prompt }: { model: WorkspaceModel | null;
     return h('div', { 'data-connect': 'lost' },
       h('p', { class: 'wizard-line' }, 'Connection lost'),
       h('p', { class: 'wizard-line' }, 'Check the cable and the power, then connect again.'),
-      h('button', { type: 'button', 'data-action': 'disconnect', disabled: !actions, onClick: () => actions?.disconnect() }, 'Disconnect'));
+      h('button', { type: 'button', 'data-action': 'reconnect', disabled: !actions?.reconnectLost, onClick: actions?.reconnectLost }, 'Reconnect'));
   }
   const notice = h(ConnectNotice, { model });
   return prompt === undefined ? notice : h('div', null, h('p', { class: 'wizard-line' }, prompt), notice);

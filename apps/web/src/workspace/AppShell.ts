@@ -106,7 +106,7 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
-  const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, refused: view.disconnectRefused } : null;
+  const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, retry: view.message?.snapshot.overlays.includes('LOST') && !props.gatedStop ? actions.reconnectLost : undefined, refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
     pendant: pendantSlot(props),
     stopsOnly: props.stopsOnly,
