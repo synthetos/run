@@ -10,7 +10,7 @@
  */
 import type { LiveView } from './model.ts';
 import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
-import { type EventNotice, unconfirmedMotion } from '../report/notice.ts';
+import { type EventNotice, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
 import { buildText, readOnlyWhy } from './readOnlyWhy.ts';
@@ -153,7 +153,7 @@ function connectionBlock(s: Snapshot): ControlBlock | null {
   if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
   if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
-  if (reason !== null) return { kind: 'orphaned', title: reason, lines: ['Look at the machine: if it moves, use your E-stop.'], actions: [] };
+  if (reason !== null) return { kind: 'orphaned', title: reason, lines: [identificationAdvice(s)], actions: [] };
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };
   return null;
 }
