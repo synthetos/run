@@ -113,7 +113,7 @@ export interface FlashServiceDeps {
   readonly onChange: () => void;
   readonly postBackups: (message: FlashBackupsMessage) => void;
   /** Hands the next session connect this transport (the host's prepared-port seam). */
-  readonly approveTransport: (port: PortSelector, transport: Transport) => void;
+  readonly approveTransport: (port: PortSelector, transport: Transport) => Promise<void>;
 }
 
 export type FlashReply = { readonly ok: true } | { readonly ok: false; readonly message: string };
