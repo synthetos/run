@@ -13,14 +13,14 @@ const HELP: Record<JobStep, string | (() => ComponentChild)> = {
   run: 'Run checks the machine, the file and the zero before the job starts. Each row says what it found and what to do.',
 };
 
-export function panelFooter(step: JobStep, primary: ComponentChild): ComponentChild {
+export function panelFooter(step: JobStep, primary: ComponentChild, secondary?: ComponentChild): ComponentChild {
   const back = JOB_STEPS[JOB_STEPS.findIndex(item => item.id === step) - 1];
   return h('div', { class: step === 'run' ? 'ready-buttons' : 'job-step-actions' },
-    back ? h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = back.id; } }, 'Back') : null,
+    secondary ?? (back ? h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = back.id; } }, 'Back') : null),
     primary);
 }
 
-export function PanelShell({ active, fileOpen, children, tool }: { tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
+export function PanelShell({ active, fileOpen, children, tool, runFooter }: { runFooter?: ComponentChild; tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
   const step = jobStep.value;
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const next = JOB_STEPS[index + 1];
@@ -60,5 +60,5 @@ export function PanelShell({ active, fileOpen, children, tool }: { tool?: boolea
       },
     }, children),
     next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', disabled: waiting,
-      onClick: () => { jobStep.value = next.id; } }, 'Next: ' + next.label)) : null);
+      onClick: () => { jobStep.value = next.id; } }, 'Next: ' + next.label)) : runFooter);
 }

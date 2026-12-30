@@ -24,7 +24,10 @@
 }
 .job-panel-scroll.run-mode { padding: 6px 15px 0; }
 .job-panel-scroll.run-mode .ready-footer { border: 0; padding-bottom: 0; }
-.ready-buttons { margin-inline: -15px; }
+.ready-footer .ready-buttons { margin-inline: -15px; }
+/* Keep the former Start target empty. Narrow cards wrap the two controls on the left. */
+.job-step-actions > .job-controls { width: calc(100% - min(164px, 65%) - 6px); gap: 5px; }
+.job-step-actions > .job-controls button.small { padding-inline: 8px; min-height: 40px; white-space: nowrap; }
 .job-more { border-top: 1px solid var(--line-soft); padding-top: 9px; }
 .job-work-panel .job-more > button {
   display: flex; width: 100%; justify-content: flex-start; align-items: center; gap: 6px; border: 0; padding: 0;

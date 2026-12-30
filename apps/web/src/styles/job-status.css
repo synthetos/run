@@ -80,11 +80,9 @@
 .tool-steps { display:grid; gap:8px; padding-left:22px; margin:12px 0; font-size:14px; }
 .tool-steps li { list-style: decimal; }
 .tool-steps li::marker { color:var(--muted); font-weight:600; }
-.job-work-panel .tool-change .job-controls, .finished-actions { display:flex; gap:8px; justify-content:space-between; align-items:center; }
-.job-work-panel .tool-change .job-controls .primary, .finished-actions .primary { margin-left:auto; min-height:40px; min-width:128px; }
-.finished-actions { margin-top:auto; padding-top:10px; border-top:1px solid var(--line-soft); }
+.job-work-panel .tool-change .job-controls { display:flex; gap:8px; justify-content:space-between; align-items:center; }
+.job-work-panel .tool-change .job-controls .primary { margin-left:auto; min-height:40px; min-width:128px; }
 .job-work-panel .tool-safety { margin-top:8px; }
-.job-panel-scroll.run-mode:has(.finished-actions) { overflow:auto; }
 @container job-status (min-width: 760px) {
   .job-status-grid { grid-template-areas:"head operation operation" "resume resume resume" "wells wells wells" "bar bar bar" "facts facts controls" "msg msg msg"; }
   .job-status .run-data { display:contents; }

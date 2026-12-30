@@ -59,7 +59,7 @@ async function panelShot(page: Page, name: string) {
   await expect(panel.locator('[data-job="status"]')).toBeVisible();
   const spare = await panel.evaluate(el => {
     const last = el.querySelector('.job-status')!;
-    const bottom = el.querySelector('.finished-actions')?.getBoundingClientRect().top ?? el.getBoundingClientRect().bottom;
+    const bottom = el.getBoundingClientRect().bottom;
     return bottom-last.getBoundingClientRect().bottom;
   });
   expect.soft(spare).toBeGreaterThanOrEqual(20);
@@ -124,13 +124,21 @@ test('a file streams to completion from the stepper; Start is enabled only when 
 test('Pause holds the job and Resume streams on; Stop job clears the queue, spindle and coolant off', async ({ page }) => {
   test.setTimeout(120_000);
   const worker = await connect(page);
+  await page.setViewportSize({width:1280,height:800});
   await open(page, zigzag(40));
+  const oldStart = await page.locator('[data-action=start-job]').boundingBox();
   await start(page);
+  const controls = page.locator('.job-work-panel > .job-step-actions .job-controls');
+  await expect(controls).toBeVisible();
+  const running = await controls.boundingBox();
+  expect(running!.x+running!.width).toBeLessThanOrEqual(oldStart!.x);
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'feedhold' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
   expect((await board(worker)).hold).toBe(6);
   await expect(page.locator('[data-job="phase"]')).toHaveText('Paused');
+  expect(await controls.boundingBox()).toEqual(running);
+  await panelShot(page, 'paused');
   await expect(page.locator('[data-action="job-close"]')).toBeDisabled();
   await page.locator('[data-job="status"] [data-machine-control="resume"]').click();
   await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
@@ -164,6 +172,8 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect(card.locator('[data-job="tool-next"]')).toContainText('T2');
   expect((await writes(worker)).some((w) => w.includes('M6'))).toBe(false);
   await panelShot(page, 'tool-change');
+  await expect(card.locator('[data-job=line]')).toContainText('5: T2 M6');
+  await expect(page.locator('.job-work-panel > .job-step-actions [data-machine-control=job-stop]')).toBeVisible();
   await shot(page, 'tool-change-card', '.job-work-panel');
   await shot(page, 'tool-change');
   // Jog Z up from the Jog tab (allowed only at the tool change).
@@ -350,9 +360,11 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(ending);
   await expect(page.locator('[data-action="run-again"]')).toBeVisible();
   await panelShot(page, ending);
+  const again = await page.locator('[data-action="run-again"]').boundingBox();
   await page.locator('[data-action="run-again"]').click();
   expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
+  expect(await page.locator('[data-action="start-job"]').boundingBox()).toEqual(again);
   // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
   await expect.poll(async () => {
     const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number } };

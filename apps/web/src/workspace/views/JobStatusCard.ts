@@ -65,7 +65,7 @@ function jobMessage(job: JobSnapshot, note: string | null): ComponentChild {
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
 }
 
-function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {
+export function jobControls(onPause: StopHooks['onPause'], onStopJob: StopHooks['onStopJob']): ComponentChild {
   return h(
     'div',
     { class: 'job-controls' },
@@ -90,7 +90,7 @@ function lostStatus(job: JobSnapshot): ComponentChild {
 }
 
 /** Progress, time, the line, the feed, and Pause / Resume / Stop job (never gated). */
-export function JobStatus({ model, onPause, onStopJob, facts, compact }: { compact?: boolean; facts?: StatusFacts["facts"]; readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
+export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }: { footer?: boolean; compact?: boolean; facts?: StatusFacts["facts"]; readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const job = ui.job;
@@ -98,8 +98,9 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact }: { compa
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;
   if (lostDuringJob(ui)) return lostStatus(job);
+  const controls = !footer && jobActive(job) ? jobControls(onPause, onStopJob) : null;
   if (compact && job.phase === 'toolChange') return h('section', { class:'job-status tool-safety', 'data-job':'status' },
-    jobMessage(job, null), jobControls(onPause, onStopJob));
+    jobMessage(job, null), controls);
   const progress = jobProgress(job);
   const card = (resume: (() => void) | null, note: string | null) => h(
     'section',
@@ -114,7 +115,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact }: { compa
       h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
       showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
       jobMessage(job, note),
-      jobActive(job) ? jobControls(onPause, onStopJob) : null,
+      controls,
     ),
   );
   const send = actions?.job;

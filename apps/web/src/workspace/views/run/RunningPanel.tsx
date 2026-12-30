@@ -1,4 +1,8 @@
 /** @jsxImportSource preact */
+import { activeToolAt } from '@synthetos/gcode';
+import { currentFile } from '../../fileBridge.ts';
+import { runTools } from '../../run/reviewedRun.ts';
+import { toolLabel } from '../../tools/displayName.ts';
 import type { FileFacts } from '../../../gcode-worker/fileFacts.ts';
 import { duration, type JobSnapshot, type JobUi } from '../../jobUi.ts';
 import { feedText } from '../jobStatusProgress.ts';
@@ -21,26 +25,20 @@ export interface StatusFacts {
 }
 
 function currentOperation(job: JobSnapshot, facts?: FileFacts) {
-  const at = job.phase === 'running' ? job.executing?.line : undefined;
+  const at = job.phase === 'running' || job.phase === 'paused' ? job.executing?.line : undefined;
   let op;
   if (facts && at !== undefined) for (const heading of facts.operations) {
     if (heading.line > at) break;
     op = heading;
   }
   const next = at === undefined ? null : facts?.toolChanges.find(c => c.line > at);
-  return { op, next };
-}
-
-function currentTool(ui: JobUi, facts?: FileFacts) {
-  const tool = ui.snapshot?.live.tool;
-  const run = typeof tool === 'number' ? facts?.toolRuns.filter(r => r.tool === tool) : undefined;
-  const speed = run?.length === 1 && run[0]?.speeds.length === 1 ? run[0].speeds[0] : undefined;
-  return { tool,speed,single:run?.length === 1 };
+  const file = currentFile.value?.preview;
+  const number = file && file.hash === job.hash && at !== undefined ? activeToolAt(file.tools, at) : null;
+  return { op, next, tool: number ? toolLabel(number, runTools.value) : null };
 }
 
 export function RunningPanel({job, ui, line, units, facts}: StatusFacts) {
-  const { op,next } = currentOperation(job, facts);
-  const { tool,speed,single } = currentTool(ui, facts);
+  const { op,next,tool } = currentOperation(job, facts);
   const remaining = job.executing === null || job.remainingSeconds === null ? 'Unknown' : duration(job.remainingSeconds);
   return <div class="run-data">
     {op && <strong class="run-operation">Cutting: {op.name}</strong>}
@@ -48,7 +46,7 @@ export function RunningPanel({job, ui, line, units, facts}: StatusFacts) {
     <dl class="job-facts">
       {line && <div><dt>Line</dt><dd data-job="line">{line}</dd></div>}
       <div><dt>Feed, actual / programmed</dt><dd data-job="feed">{feedText(ui.snapshot,units)}</dd></div>
-      {single && <div><dt>Tool</dt><dd>T{tool}{speed !== undefined && ' · '+speed+' rpm'}</dd></div>}
+      {tool && <div><dt>Tool</dt><dd>{tool}</dd></div>}
       {next && <div><dt>Next</dt><dd>Tool change{next.tool !== null && ' to T'+next.tool}, line {next.line}</dd></div>}
     </dl>
   </div>;

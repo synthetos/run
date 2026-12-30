@@ -3,7 +3,8 @@ import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
 import { switchHomed } from '../../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
-import { PanelShell } from './PanelShell.tsx';
+import { jobControls } from '../JobStatusCard.ts';
+import { PanelShell, panelFooter } from './PanelShell.tsx';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
@@ -26,15 +27,16 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
   const receipt = useReceipt(ui, result);
   const current = currentFacts(result, ui);
-  return h(PanelShell, { active: ui.active, tool, fileOpen: result !== null },
+  const runFooter = ui.active && ui.job?.startedAt != null
+    ? h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob)) : receipt.actions;
+  return h(PanelShell, { runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onAnalyze: () => onView('analyze') }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
-        !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool }) : null,
-        receipt.actions));
+        !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null));
 }
 
 function useReceipt(ui: JobUi, result: PreviewResult | null) {
@@ -45,12 +47,12 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
   const id = [ui.snapshot?.epoch,job.hash,job.startedAt,job.endedAt].join('/');
   if (reviewed === id) return { reviewing:true, show:false, actions:null };
   return { reviewing:false, show:true, actions:
-        !ui.snapshot?.overlays.includes('LOST') ? h('div', { class: 'finished-actions' },
+        !ui.snapshot?.overlays.includes('LOST') ? panelFooter('run',
+          h('button', { type: 'button', class: 'primary', 'data-action':'run-again', onClick: () => review(id) }, 'Run again'),
           h('button', { type: 'button', class: 'small', onClick: () => {
             jobStep.value = 'file';
             document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
-          } }, 'Open another file'),
-          h('button', { type: 'button', class: 'primary', 'data-action':'run-again', onClick: () => review(id) }, 'Run again')) : null };
+          } }, 'Open another file')) : null };
 }
 
 
