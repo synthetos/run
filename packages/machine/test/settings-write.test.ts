@@ -497,3 +497,31 @@ describe('spindle speed endpoints require a fresh commanded-off pair', () => {
     expect(d.lines()).not.toContain('{"p1csh":18000}');
   });
 });
+
+it('can retry the second spindle endpoint after the spindle-off check refuses it', () => {
+  const d = ready();
+  expect(d.intent({ intent: 'read', tokens: ['p1'] }).allowed).toBe(true);
+  d.answer({ ...ANSWERS, p1: '{"r":{"p1":{"csl":1000,"csh":2000}},"f":[3,0,10]}' });
+  const write = (key: string, value: number, on: boolean) => {
+    expect(d.intent({ intent: 'settingsWrite', key, value })).toEqual({ allowed: true });
+    const before = d.lines().length;
+    passGate(d, on ? { ...ANSWERS, spc: '{"r":{"spc":1},"f":[3,0,10]}' } : ANSWERS);
+    const lines = d.lines().slice(before);
+    expect(lines).toContain('{"spe":null}');
+    expect(lines).toContain('{"spc":null}');
+    const command = JSON.stringify({ [key]: value });
+    if (on) {
+      expect(lines).not.toContain(command);
+      expect(d.state.settingWrite?.outcome).toBe('refused');
+    } else {
+      expect(lines.at(-1)).toBe(command);
+      d.answer({ [key]: JSON.stringify({ r: { [key]: value }, f: [3,0,10] }) });
+      expect(d.lines().at(-1)).toBe(JSON.stringify({ [key]: null }));
+      expect(d.state.settingWrite?.outcome).toBe('verified');
+    }
+  };
+  write('p1csh', 20000, false);
+  write('p1csl', 5000, true);
+  d.line('{"sr":{"spe":0,"spc":0}}');
+  write('p1csl', 5000, false);
+});

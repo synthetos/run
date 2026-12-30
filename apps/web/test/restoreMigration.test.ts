@@ -92,3 +92,49 @@ it('keeps the worker locked for each rejected non-tuning value, even beside a ke
     expect(lock.view?.restoreNotes).toContain('The board keeps its current values for bjd (backup 0, board 0.05).');
   }
 });
+
+it.each([[440.20,450.07],[450.07,450.08],[null,450.07]] as const)('keeps unusable spindle pairs together on %s to %s', (sourceFb, fb) => {
+  const board = { p1csl: 1000, p1csh: 2000, p1wsl: 1000, p1wsh: 2000 };
+  const backup = { p1csl: 0, p1csh: 0, p1wsl: 500 };
+  const result = mappedRestore('tinyg-en', backup, board, { fb, sourceFb });
+  expect(result.diff.changes).toEqual([]);
+  expect(result.kept).toEqual(expect.arrayContaining(['p1csl (backup 0, board 1000)', 'p1csh (backup 0, board 2000)', 'p1wsl (backup 500, board 1000)']));
+});
+
+it.each([440.20, 450.07])('keeps the obligation across an interrupted range restore from %s', async sourceFb => {
+  const r = rig({ board: { eeprom: { __layout: 10002, p1csl: 1000, p1csh: 10000, zsn: 1 } } });
+  await r.connect();
+  await r.readAll();
+  const session = r.host.session;
+  const identity = session.snapshot.identity;
+  if (!identity?.id) throw new Error('Expected a connected board');
+  const id = identity.id;
+  const target = sourceFb === 440.20 ? 450.07 : 450.08;
+  const snapshot = session.snapshot;
+  const values = { ...snapshot.values };
+  const fixture = { get snapshot() { return { ...snapshot, identity: { ...identity, fb: target }, values }; } };
+  const lock = new PostFlashLock({ session: fixture as typeof session, source: { kind: 'fake', request: async () => null }, onChange: () => {} });
+  lock.restoreLock(id, { p1csl: 0, p1csh: 0 });
+  expect(await lock.compare()).toEqual({ ok: true });
+  expect(lock.view?.phase).toBe('clear');
+  expect(lock.view?.restoreNotes).toHaveLength(1);
+  expect(lock.view?.restoreNotes?.[0]).toContain('The board keeps its current values for p1csh (backup 0, board 10000), p1csl (backup 0, board 1000)');
+  lock.arm(id, { p1csl: 5000, p1csh: 20000, zsn: 0 }, sourceFb);
+  const compare = async () => {
+    expect(await lock.compare()).toEqual({ ok: true });
+    return lock.view?.differences.map(d => d.key);
+  };
+  expect(await compare()).toEqual(['p1csh', 'p1csl', 'zsn']);
+  const verified = (key: string, value: number) => {
+    expect(lock.lockReason('setting', { key, value })).toBeNull();
+    values[key] = { status: 0, at: r.clock.now() + 1, value };
+  };
+  verified('p1csh', 20000);
+  expect(await compare()).toEqual(['p1csl', 'zsn']);
+  expect(lock.view?.phase).toBe('restoreRequired');
+  expect(await compare()).toEqual(['p1csl', 'zsn']);
+  verified('p1csl', 5000);
+  verified('zsn', 0);
+  expect(await compare()).toEqual([]);
+  expect(lock.view?.phase).toBe('switchCheck');
+});
