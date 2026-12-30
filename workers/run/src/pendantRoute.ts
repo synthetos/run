@@ -55,6 +55,7 @@ import { AuthStore } from './authStore.ts';
 import { joinHashOf, offeredToken, parsePendantPath, type PendantSide, roomFor } from './pendantProtocol.ts';
 import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_NETWORK_FACTOR, PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
 import { json, type Env } from './routes.ts';
+import * as v2 from './pendantProtocolV2.ts';
 
 /** The subset of a Durable Object namespace binding the route uses. */
 export interface PendantNamespace {
@@ -124,6 +125,7 @@ function forward(request: Request, rooms: PendantNamespace, { room, side, token 
 
 export async function pendantRoute(request: Request, env: Env, now: number): Promise<Response> {
   const url = new URL(request.url);
+  if (env.PENDANT === 'v2') return v2Route(request, env, now, url);
   const on = pendantConfig(env, url);
   const target = on === null ? null : parsePendantPath(url.pathname);
   if (on === null || target === null) return notFound();
@@ -137,6 +139,63 @@ export async function pendantRoute(request: Request, env: Env, now: number): Pro
   if (!(await withinLimit(request, on.config, target.side, now))) return rateLimited();
   const refused = target.side === 'pc' ? await pcSession(request, on.config, now) : null;
   return refused ?? forward(request, on.rooms, { ...target, token: hash });
+}
+
+// Separate staging switch: never advertise v2 as a v1 page feature.
+async function v2Route(request: Request, env: Env, now: number, url: URL): Promise<Response> {
+  const target = v2.parsePendantPath(url.pathname);
+  const rooms = env.PENDANT_ROOMS;
+  if (env.RUN_ENV !== 'staging' || !rooms || !target || url.search || url.hash) return notFound();
+  const config = authConfig(env, url);
+  if (!config) return notFound();
+  const bare = (status: number) => new Response(null, { status });
+  if (request.method !== 'GET') return bare(405);
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return bare(426);
+  return admitV2(request, { config, rooms, now }, target);
+}
+
+type V2Config = { config: AuthConfig; rooms: PendantNamespace; now: number };
+type V2Target = NonNullable<ReturnType<typeof v2.parsePendantPath>>;
+
+async function browserV2(request: Request, config: AuthConfig, target: V2Target) {
+  // No cookie fallback for native clients. They need the accounts credential.
+  if (!sameOrigin(request, config.runOrigin)) return null;
+  const token = v2.offeredToken(request.headers.get('sec-websocket-protocol'));
+  if (!token) return null;
+  const hash = await boundHash(target, token);
+  if (typeof hash !== 'string') return null;
+  const identity = await runSessionIdentity(request, config);
+  if (!identity?.canConnect) return null;
+  const account = (await keyedHash(config.rateKey, 'pendant-account:' + identity.subject)).slice(0, 32);
+  return { hash, account };
+}
+
+async function admitV2(request: Request, { config, rooms, now }: V2Config, target: V2Target): Promise<Response> {
+  const { room, side, kind } = target;
+  const pair = kind === 'pair';
+  const bare = (status: number) => new Response(null, { status });
+  const within = () => withinLimit(request, config, side, now);
+  if (pair && !await within()) return bare(429);
+  const denied = async () => bare(pair || await within() ? 403 : 429);
+  const admitted = await browserV2(request,config,target);
+  if (!admitted) return denied();
+  const { hash, account } = admitted;
+  const count = async (name: string, limit: number) => {
+    const store = new AuthStore(config.db);
+    const allowed = await counted(store, [{ name, limit }], now);
+    if (allowed) await store.pruneRate(now);
+    return allowed;
+  };
+  if (pair && side === 'pc' && !await count('pendant:account:' + account, PENDANT_ACCOUNT_OPEN_LIMIT)) return bare(429);
+  const segment = pair ? 'p' : 's';
+  const headers = { upgrade:'websocket', 'x-account':account, 'x-room':room, 'x-pendant-token':hash };
+  const inner = new Request(new URL('/' + segment + '/' + side, request.url), { headers });
+  const response = await rooms.get(rooms.idFromName('v2:' + segment + ':' + room)).fetch(inner);
+  if (response.status === 403) return denied();
+  if (!pair && side === 'phone' && response.status === 404) {
+    if (!await count('pendant:knock:phone:' + account, 4000)) return bare(429);
+  }
+  return response;
 }
 
 /**

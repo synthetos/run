@@ -1,4 +1,4 @@
-// Offline v2 wire grammar. Routing and admission remain separate.
+// V2 wire grammar. Routing and admission remain separate.
 import { fromBase64url, isToken } from './authCrypto.ts';
 
 export const PENDANT_PROTOCOL = 'run-pendant.v2';
