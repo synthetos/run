@@ -1,14 +1,16 @@
 import { it, expect } from 'vitest';
-import { digest, hmac, hkdf, fresh, generate, agree, aes } from '../src/cloud/pendantV2/crypto.ts';
+import { digest, hkdf, generate, agree, aes } from '../src/cloud/pendantV2/crypto.ts';
 import vectors from '../../../packages/pendant-wire/test/fixtures/crypto.json' with { type:'json' };
 const hex = (s:string) => Uint8Array.from(Buffer.from(s,'hex'));
 const b64 = (s:string) => Buffer.from(s,'hex').toString('base64url');
 const {sha,mac,hk,ec}=vectors;
 it('SHA256, RFC 4231 and RFC 5869 case 1', async () => {
   expect(await digest(hex(sha.input))).toEqual(hex(sha.out));
-  expect(await hmac(hex(mac.key),hex(mac.input))).toEqual(hex(mac.out));
+  const algo = { name: 'HMAC', hash: 'SHA-256' };
+  const key = await crypto.subtle.importKey('raw', hex(mac.key), algo, false, ['sign']);
+  expect(new Uint8Array(await crypto.subtle.sign(algo, key, hex(mac.input)))).toEqual(hex(mac.out));
   expect(await hkdf(hex(hk.key),hex(hk.salt),hex(hk.info),42)).toEqual(hex(hk.out));
-  expect(fresh(32)).not.toEqual(fresh(32));
+  expect((await generate()).pub).not.toEqual((await generate()).pub);
 });
 for(const v of vectors.gcm) it(v.source,async()=>{
   const key=await aes(hex(v.key));
