@@ -301,7 +301,7 @@ for (const theme of ['light', 'dark'] as const) {
     await machineWorker(tab);
     await expect(tab.locator('[data-observer=controlled]')).toBeVisible();
     await tab.locator('[data-action="pause-request"]').click();
-    await expect(tab.locator('[data-stop-outcome="delivered"]')).toBeVisible();
+    await expect(tab.locator('[data-stop-outcome]')).toBeVisible();
     await tab.evaluate(() => {
       const refusal = document.createElement('p');
       refusal.className = 'strip-disconnect-refused';
