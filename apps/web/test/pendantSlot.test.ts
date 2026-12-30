@@ -1,5 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {signal} from '@preact/signals';
+import {renderToString} from 'preact-render-to-string';
 import {accountIdentity} from '../src/live/account.ts';
 import {pairingSpawner} from '../src/pendant-worker/spawn.ts';
 import {pendantSlot} from '../src/workspace/pendantSlot.ts';
@@ -32,7 +33,14 @@ it('shows v2 to the LIVE owner and retains the v1 status subscription',()=>{
   accountIdentity.value={...account,pendantV2:true} as NonNullable<typeof accountIdentity.value>;
   expect(slot()).toMatchObject({type:PairChipV2});
   liveTab.value=false;
+  const reserved=renderToString(slot() as Parameters<typeof renderToString>[0]);
+  expect(reserved).toContain('aria-hidden="true"');
+  expect(reserved).toContain('disabled');
+  expect(reserved).toContain('class="pendant-chip"');
+  expect(reserved).toContain('class="pair-icon"');
+  vi.stubGlobal('location',{hostname:'run.synthetos.com'});
   expect(slot()).toBeNull();
+  vi.stubGlobal('location',{hostname:'staging.run.synthetos.com'});
   accountIdentity.value={...account,pendant:true} as NonNullable<typeof accountIdentity.value>;
   const old=slot();
   expect(old).toMatchObject({type:PendantChip});
