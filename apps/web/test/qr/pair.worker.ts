@@ -16,10 +16,10 @@ globalThis.onmessage=({data})=>{
   if(started || data!=='start') return;
   started=true;
   void pairAndroid(book,{
-    origin:'http://127.0.0.1:39727',name:'Run app on Android',pcName:'Mac',
+    origin:'http://127.0.0.1:39727',pcName:'Mac',
     signal:control.signal,
     show:matrix=>postMessage(matrix?{phase:'qr',matrix,refused:false}:{phase:'pairing'}),
-    compare:code=>new Promise(resolve=>{answer=resolve;postMessage({phase:'compare',code});}),
+    compare:(code,kind)=>new Promise(resolve=>{answer=resolve;postMessage({phase:'compare',code,kind});}),
   }).then(async peer=>{
     postMessage({phase:'paired'});
     try {await watchOnce(book,peer.id);} catch {postMessage({phase:'disconnected'});}

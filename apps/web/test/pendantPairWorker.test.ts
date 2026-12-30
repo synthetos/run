@@ -22,8 +22,8 @@ async function setup(held=false,origin='https://staging.run.synthetos.com'){
   pair.mockImplementation(async(_,ui)=>{
     ui.show([[true]]);
     ui.show(null);
-    if(!await ui.compare('000041')) throw new Error('Declined');
-    return {name:ui.name};
+    if(!await ui.compare('000041',2)) throw new Error('Declined');
+    return {name:'Run app on iPhone'};
   });
   await import('../src/pendant-worker/pair.worker.ts');
   function send(data:unknown){
@@ -47,13 +47,13 @@ it.each(['production','account','other tab','full'])('opens no QR for %s',async 
 it.each(['yes','no','signout'])('rechecks the same account before confirming %s',async choice=>{
   const {post,start,send,request}=await setup();
   start();start();
-  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'compare',code:'000041'}));
+  await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith({phase:'compare',kind:2,code:'000041'}));
   expect(post.mock.calls.slice(0,2)).toEqual([[{phase:'qr',matrix:[[true]]}],[{phase:'pairing'}]]);
   expect(request).toHaveBeenCalledOnce();
   if(choice==='signout') grant.mockResolvedValue({signedIn:null});
   send(choice!=='no');
   await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(choice==='yes'
-    ?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'}));
+    ?{phase:'saved',names:['Run app on iPhone']}:{phase:'notSaved'}));
   expect(pair).toHaveBeenCalledOnce();
   expect(grant).toHaveBeenCalledTimes(choice==='no'?1:2);
 });

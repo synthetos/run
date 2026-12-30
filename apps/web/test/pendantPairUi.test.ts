@@ -5,9 +5,10 @@ import { PairPopover } from '../src/pendant/PairPopover.tsx';
 import { browserPairs } from '../src/cloud/pendantV2/browserPairs.ts';
 import { generate } from '../src/cloud/pendantV2/crypto.ts';
 
-it('replaces the QR with the comparison and explicit choices',()=>{
-  const html=render(h(PairPopover,{state:{phase:'compare',code:'012345',answer:vi.fn()},act:vi.fn()}));
-  for(const value of ['012 345','Run app on Android','Do both screens show this number?','>Yes<','>No<']){
+it.each([2,3] as const)('replaces the QR with the comparison for kind %i',kind=>{
+  const html=render(h(PairPopover,{state:{phase:'compare',kind,code:'012345',answer:vi.fn()},act:vi.fn()}));
+  const name=kind===2?'Run app on iPhone':'Run app on Android';
+  for(const value of ['012 345',name,'Do both screens show this number?','>Yes<','>No<']){
     expect(html).toContain(value);
   }
   expect(html).not.toContain('<svg');

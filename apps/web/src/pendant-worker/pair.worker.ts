@@ -25,10 +25,10 @@ async function pair(subject:string){
         const data=await book.load(Date.now());
         if(data && data.peers.length>=4) return post({phase:'full'});
         const saved=await pairAndroid(book,{
-          signal:live.signal,origin:location.origin,pcName:'Run',name:'Run app on Android',
+          signal:live.signal,origin:location.origin,pcName:'Run',
           show:matrix=>post(matrix?{phase:'qr',matrix}:{phase:'pairing'}),
-          async compare(code){
-            const yes=await new Promise<boolean>(resolve=>{answer=resolve;post({phase:'compare',code});});
+          async compare(code,kind){
+            const yes=await new Promise<boolean>(resolve=>{answer=resolve;post({phase:'compare',code,kind});});
             if(yes) await check(subject);
             return yes;
           },

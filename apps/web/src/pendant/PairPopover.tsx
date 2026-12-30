@@ -31,7 +31,7 @@ function Body({state,scan}:{state:PageState;scan:string}){
     </>}
     {(state.phase === 'opening' || state.phase === 'pairing') && <span role="status">Pairing…</span>}
     {state.phase==='compare' && <>
-      <span>Run app on Android</span>
+      <span>{state.kind===2?'Run app on iPhone':'Run app on Android'}</span>
       <strong class="pair-number">{state.code.slice(0,3)} {state.code.slice(3)}</strong>
       <span>Do both screens show this number?</span>
       <button type="button" onClick={()=>state.answer(false)}>No</button>

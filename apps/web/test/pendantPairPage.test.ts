@@ -33,7 +33,8 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
     deliver(new MessageEvent('message',{data:{phase:'qr',matrix:[[true]]}}));
     vi.advanceTimersByTime(1000);
     expect(change).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr',seconds:119}));
-    deliver(new MessageEvent('message',{data:{phase:'compare',code:'001234'}}));
+    deliver(new MessageEvent('message',{data:{phase:'compare',kind:2,code:'001234'}}));
+    expect(change).toHaveBeenLastCalledWith(expect.objectContaining({kind:2}));
     const answer=change.mock.calls.at(-1)![0].answer;
     answer(false);answer(true);
     expect(postMessage.mock.calls.slice(1)).toEqual([[false]]);

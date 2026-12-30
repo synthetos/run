@@ -46,8 +46,9 @@ export function requestPair(subject:string,spawn:()=>Worker,change:(state:PageSt
       timer=setInterval(tick,1000);
       tick();
     }else if(data.phase==='compare'){
+      if(data.kind!==2 && data.kind!==3) return finish({phase:'notSaved'});
       answering=true;
-      change({phase:'compare',code:data.code,answer});
+      change({phase:'compare',kind:data.kind,code:data.code,answer});
     }else if(data.phase==='pairing') change({phase:'pairing'});
     else if(['saved','full','elsewhere'].includes(data.phase)) finish(data);
     else finish({phase:'notSaved'});
