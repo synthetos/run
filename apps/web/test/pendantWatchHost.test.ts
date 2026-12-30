@@ -81,6 +81,8 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
     expect(sockets).toHaveLength(0);
     await book.confirm(pending.id,Date.now());
     const saved=(await book.load(Date.now()))!;
+    // A legacy browser record must never dial or receive even the Watch grant.
+    saved.peers.push({ ...saved.peers[0]!, id: 'legacy', kind: 1 });
     saved.peers.unshift({...saved.peers[0]!,id:'bad',n:0});
     await host.restore(saved);
     await host.restore(await book.load(Date.now()));
@@ -102,7 +104,7 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
       expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
     }
     socket.onmessage!({data:'peer-joined'});
-    expect(await client.read()).toMatchObject([{id:68,caps:1}]);
+    expect(await client.read()).toMatchObject([{id:68,caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
     const sample=await firstReport(0);
     const before=last;
     await client.write({id:1,probe:43,tickSeq:0,challenge:[0,0]});
