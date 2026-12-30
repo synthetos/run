@@ -1,9 +1,9 @@
 /**
  * From a part of the scene to its settings: a click on the bed, fixture, stock or a clamp (in the 3D
- * drawing, the top view or the key's links) opens the job step that edits it, scrolls to its section and
+ * drawing, the top view or the key's links) opens the editor for that part, scrolls to its section and
  * focuses its heading. Navigation only: nothing here reaches the machine.
  */
-import { jobStep, type JobStep } from '../workspace/jobWorkflow.ts';
+import { jobStep, machinesTab, type JobStep } from '../workspace/jobWorkflow.ts';
 
 export type ScenePart = 'bed' | 'fixture' | 'stock' | 'clamp';
 
@@ -12,13 +12,13 @@ interface PartInfo {
   readonly name: string;
   /** What its settings are called, for the key's link. */
   readonly settings: string;
-  readonly step: JobStep;
+  readonly step: JobStep | null;
   /** The heading to scroll to and focus. */
   readonly heading: string;
 }
 
 export const SCENE_PARTS: Readonly<Record<ScenePart, PartInfo>> = Object.freeze({
-  bed: { name: 'Bed', settings: 'Bed settings', step: 'machine', heading: '[data-setup-section="bed"] h2' },
+  bed: { name: 'Bed', settings: 'Bed settings', step: null, heading: '[data-setup-section="bed"] h2' },
   fixture: { name: 'Fixture', settings: 'Fixture settings', step: 'stock', heading: '[data-setup-section="fixture"] h2' },
   stock: { name: 'Stock', settings: 'Stock settings', step: 'stock', heading: '[data-setup-section="stock"] h2' },
   clamp: { name: 'Clamp', settings: 'Stock & workholding', step: 'stock', heading: '[data-job-panel="stock"] > h2' },
@@ -35,11 +35,17 @@ export function pickLabel(part: ScenePart): string {
 }
 
 /**
- * Opens a part's settings: the Job view (`onView`), the step that edits it, then, once drawn, its section
+ * Opens the job’s bed in Machines or the part in Stock, then, once drawn, its section
  * scrolled into view and its heading focused.
  */
 export function openSceneSettings(part: ScenePart, onView: (view: string) => void, doc: Document = document): void {
   const info = SCENE_PARTS[part];
+  if (info.step === null) {
+    machinesTab.value = 'mine';
+    // The Library can load after the next frame. The shell reveals the bed on mount.
+    onView('job-bed');
+    return;
+  }
   onView('job');
   jobStep.value = info.step;
   const reveal = (): void => {

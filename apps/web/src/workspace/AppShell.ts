@@ -1,3 +1,4 @@
+import { TopBar } from './TopBar.ts';
 import { guardFileDrops } from './jobDrop.ts';
 import { currentBlock, blockAction } from './ControlBlockCard.tsx';
 import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
@@ -19,7 +20,6 @@ import { DialogWrap } from './dialogs/DialogWrap.tsx';
  * Prerendered into index.html (no model, no worker: Pause and Stop job are
  * disabled and say why) and hydrated by the workspace entry.
  */
-import { BrandLockup } from '../brand/BrandLockup.tsx';
 import { SignInGate, pageGate } from '../gate/SignInGate.tsx';
 import { retired, storageReady } from '../memberScope.ts';
 import { useShellLock } from '../gate/useShellLock.ts';
@@ -40,12 +40,9 @@ import { OverlayBanners } from '../machine-ui/OverlayBanners.tsx';
 import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { machineLabel, type StopBarView } from '../shell/SafetyBar.tsx';
 import { signalText } from '../shell/signal.tsx';
-import { THEME_TOGGLE_ATTR } from '../shell/SiteHeader.tsx';
 import type { TabRole } from '../live/tabStop.ts';
 import { Icon } from './icons.ts';
-import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { stripMachine } from './run/reviewedRun.ts';
-import { selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
 import { accountIdentity } from '../live/account.ts';
 import { PendantChip } from '../pendant/PendantChip.tsx';
@@ -72,7 +69,6 @@ import { ReportDialog } from '../report/ReportDialog.tsx';
 import { openReport } from '../report/state.ts';
 import { ReviewExits } from './reviewExits.ts';
 import { belowStrip } from './ui.ts';
-import { LevelSwitch } from './LevelSwitch.tsx';
 import { readStored, writeStored } from './storage.ts';
 import { ConnectNotice } from './views/RunView.tsx';
 import { pressHandlers } from './pressAction.ts';
@@ -203,30 +199,6 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   );
 }
 
-/** The top bar: brand, breadcrumb, level switch, theme toggle and the account menu. */
-function TopBar(p: { readonly locked: boolean; readonly model: WorkspaceModel | undefined; readonly label: string; readonly onView: (v: string) => void }): ComponentChild {
-  const machineName = selectedMachine.value?.name ?? 'Workshop';
-  return h(
-    'header',
-    { class: 'topbar', inert: p.locked },
-    h(BrandLockup, null),
-    h(
-      'nav',
-      { class: 'context', 'aria-label': 'Breadcrumb' },
-      h('button', { type: 'button', class: 'crumb', onClick: () => p.onView('machines') }, machineName),
-      h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'),
-      h('span', { class: 'crumb current', 'aria-current': 'page' }, p.label),
-    ),
-    h(
-      'div',
-      { class: 'top-actions' },
-      h(LevelSwitch, null),
-      h('button', { type: 'button', class: 'icon-button quiet theme-toggle', [THEME_TOGGLE_ATTR]: '', 'aria-label': 'Toggle day/night mode', title: 'Toggle day/night mode' }, h('span', { class: 'theme-sun' }, Icon('sun', 18)), h('span', { class: 'theme-moon' }, Icon('moon', 18))),
-      h(AccountMenu, accountMenuProps(p.model)),
-    ),
-  );
-}
-
 const LibraryView = lazyView('Library', () => import('./views/LibraryView.tsx').then(m => m.LibraryView));
 const ProjectsView = lazyView('Projects', () => import('../projects/ProjectsView.tsx').then(m => m.ProjectsView));
 const AnalyzeView = lazyView('Analyze', () => import('./views/AnalyzeView.tsx').then(m => m.AnalyzeView));
@@ -246,20 +218,25 @@ function OnFirstVisit({ active, children }: { readonly active: boolean; readonly
 
 function useShortcutFocus(current: ViewId) {
   const destination = useRef<string | null>(null);
-  // The first Analyze shortcut can arrive before the chunk. Keep its
-  // destination until mount, unless the user navigates or moves focus.
+  // A shortcut can arrive before the Library or Analyze chunk mounts.
   const focus = (): void => {
     const selector = destination.current;
     if (!selector) return;
     const target = document.querySelector<HTMLElement>(selector);
-    if (!target) return;
+    if (!target || target.closest('[hidden]')) return;
     destination.current = null;
+    const bed = target.closest<HTMLDetailsElement>('[data-job-bed]');
+    if (bed) {
+      bed.open = true;
+      target.tabIndex = -1;
+      target.scrollIntoView({ block: 'nearest' });
+    }
     if (document.activeElement === document.body || document.activeElement?.closest('[hidden]')) target.focus();
   };
   useLayoutEffect(focus, [current]);
   const request = (v: string): void => {
     destination.current = null;
-    // Only explicit cross-view shortcuts should move focus. The rail keeps its own focus.
+    if (v === 'job-bed') destination.current = '[data-setup-section="bed"] h2';
     if (current === 'projects' && v === 'job') destination.current = '.job-panel-scroll';
     if (current === 'job' && v === 'analyze' && document.activeElement?.matches('[data-action="advisor-open"]')) {
       destination.current = '.analyze-scroll';
@@ -283,8 +260,9 @@ function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | n
 export function AppShell(props: AppShellProps): ComponentChild {
   const [current, setCurrent] = useShellHistory(props);
   const focusShortcut = useShortcutFocus(current);
-  const onView = (v: string): void => {
-    focusShortcut.request(v);
+  const onView = (destination: string): void => {
+    focusShortcut.request(destination);
+    const v = destination === 'job-bed' ? 'machines' : destination;
     if (v === 'run' || v === 'setup') jobStep.value = v === 'setup' ? 'stock' : 'run';
     if (v === 'machines' || v === 'tools' || v === 'materials') librarySection.value = v as LibrarySection;
     const target = routeView(v);
@@ -339,7 +317,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
           // After a connect: a newer signed release for this board (firmware/updateOffer.ts decides when).
           h(FirmwareOffer, { model, role: props.role?.value ?? null, live: props.liveTab?.value === true }),
           pane('job', jobPane(props, model, onView)),
-          pane('library', h(OnFirstVisit, { active: current === 'library' }, h(LibraryView, { model, onView }))),
+          pane('library', h(OnFirstVisit, { active: current === 'library' }, h(LibraryView, { model, onView, onReady: focusShortcut.focus }))),
           pane('board', h(BoardView, { model })),
           pane('projects', h(OnFirstVisit, { active: current === 'projects' }, h(ProjectsView, { onView }))),
           pane('analyze', h(AnalysisPane, { active: current === 'analyze', model, onView, onReady: focusShortcut.focus })),

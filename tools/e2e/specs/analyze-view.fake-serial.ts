@@ -74,16 +74,14 @@ test('dial speeds spread over the entered range and stay editable without Enter'
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await ready(page);
-  await page.locator('[data-job-step=place]').click();
+  await page.locator('[data-job-step=file]').click();
   await page.locator('[data-sample=mounting-plate]').click();
   await showWorkspace(page, 'machines');
   await page.locator('[data-tab=catalogue]').click();
   await page.locator('[data-template=xcarve] [data-action=copy-machine]').click();
   await page.locator('[data-bed=hole-grid] summary').click();
   await page.locator('[data-action=bed-grid-save]').click();
-  await showWorkspace(page, 'job');
-  await page.locator('[data-job-step=machine]').click();
-  await page.locator('[data-setup=machine]').selectOption({index:1});
+  await page.locator('[data-action=job-use-machine]').click();
   await page.locator('[data-action=ui-level-advanced]').click();
   await page.locator('[data-job-step=check]').click();
   await page.locator('[data-action=advisor-open]:visible').click();

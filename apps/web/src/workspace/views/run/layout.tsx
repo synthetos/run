@@ -60,7 +60,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
     h(
       'div',
       { class: 'job-main' },
-      // The top "No file open" bar is gone (spec §7): the file opens at step 3, projects live in the Projects view.
+      // The top "No file open" bar is gone (spec §7): the file opens at step 1, projects live in the Projects view.
       // The bar carried the page's level-one heading; the page keeps one for the document outline, unseen.
       h('h1', { class: 'sr-only', id: 'run-title' }, 'Job'),
       h(OverrideControls, { model }),
@@ -121,8 +121,8 @@ function overlayProps({ parts, scene, result, simple, model, active, onView, loa
 function viewerPrompt({ result, loading, scene, state, step, disabled, actions }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly step: string; readonly disabled: boolean; readonly actions: PreviewViewActions }): ComponentChild {
   return result === null && !loading && fileReopening()
     ? reopeningPrompt({ scene })
-    : result === null && !loading && state.status !== 'error' && (step === 'machine' || step === 'stock')
-      ? h('button', { type: 'button', class: 'small viewer-step-chip', 'data-action': 'job-step-place', onClick: () => { jobStep.value = 'place'; } }, 'Step 3 opens your file.')
+    : result === null && !loading && state.status !== 'error' && step === 'stock'
+      ? h('button', { type: 'button', class: 'small viewer-step-chip', 'data-action': 'job-step-file', onClick: () => { jobStep.value = 'file'; } }, 'Step 1 opens your file.')
       : result === null && !loading
         ? h(
           'div',

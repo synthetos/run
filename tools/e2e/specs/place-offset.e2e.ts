@@ -14,8 +14,8 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   await ready(page);
   await page.locator('[data-region="preview"] [data-preview="file"]').setInputFiles({ name: 'rect.nc', mimeType: 'text/plain', buffer: Buffer.from(FILE) });
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('rect.nc');
-  await page.locator('[data-job-step="place"]').click();
-  const place = page.locator('[data-job-panel="place"]');
+  await page.locator('[data-job-step="zero"]').click();
+  const place = page.locator('[data-job-panel="zero"]');
   await place.getByRole('radio', { name: 'front left', exact: true }).click();
   const offset = place.locator('[data-setup="place-offset"]');
   await expect(offset).toContainText('Move it on the stock');
@@ -42,17 +42,17 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   // Kept with the job.
   await page.reload();
   await ready(page);
-  await page.locator('[data-job-step="place"]').click();
-  await expect(page.locator('[data-job-panel="place"] [data-setup="place-offset"]').getByLabel('X')).toHaveValue('5');
-  await expect(page.locator('[data-job-panel="place"] [data-job="planned-zero"]')).toHaveText(zeroAfter);
+  await page.locator('[data-job-step="zero"]').click();
+  await expect(page.locator('[data-job-panel="zero"] [data-setup="place-offset"]').getByLabel('X')).toHaveValue('5');
+  await expect(page.locator('[data-job-panel="zero"] [data-job="planned-zero"]')).toHaveText(zeroAfter);
   // The centre moves in machine directions.
-  await page.locator('[data-job-panel="place"]').getByRole('radio', { name: 'center', exact: true }).click();
-  await expect(page.locator('[data-job-panel="place"] [data-setup="place-offset"]')).toContainText('X and Y move it in the machine’s directions.');
+  await page.locator('[data-job-panel="zero"]').getByRole('radio', { name: 'center', exact: true }).click();
+  await expect(page.locator('[data-job-panel="zero"] [data-setup="place-offset"]')).toContainText('X and Y move it in the machine’s directions.');
   const clamps = page.locator('#job-datum-help [data-place="clamps"]');
   await expect(clamps).toBeAttached();
   await expect(clamps).toBeHidden();
   await page.locator('[aria-describedby="job-datum-help"]').focus();
   await expect(clamps).toBeVisible();
   await expect(clamps).toHaveText('Clamp clearance is not checked. Look before you start.');
-  await expect(page.locator('[data-job-panel="place"] [data-place="travel"]')).toHaveText('Travel is checked when a machine is connected and homed.');
+  await expect(page.locator('[data-job-panel="zero"] [data-place="travel"]')).toHaveText('Travel is checked when a machine is connected and homed.');
 });

@@ -313,8 +313,8 @@ record size limits.
 Same slice as the text sweep, behaviour-only, small:
 
 - Remove the top "No file open" bar (Files / Open project / Open a file and the "Draft setup · local draft · …" line).
-  Projects live in the left-hand Projects section; the file opens at step 3.
-- Keep the five steps (Machine → Stock & workholding → Open & place job → Check → Run). Step 4 "Check" currently hints
+  Projects live in the left-hand Projects section; the file opens at step 1.
+- Keep the five steps (File → Stock → Zero → Check → Run). Step 4 "Check" currently hints
   "Open a file", which repeats the confusion; its hint becomes what Check does **(call: "Review the safety verdict")**.
 - Keep the footer; delete "Review settings before applying" and "Libraries saved in this browser".
 - Remove the reassurance lines: `AccountMenu.MENU_FOOT`, `accountNotice.ACCOUNT_STOPS`, the SetupView "Saved in this

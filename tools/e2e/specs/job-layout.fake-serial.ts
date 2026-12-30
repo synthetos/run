@@ -76,7 +76,7 @@ async function openSample(page: Page, width: number, height: number): Promise<Wo
   const worker = await machineWorker(page);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="mounting-plate"], [data-sample]').first().click();
   await expect(page.locator('[data-preview="drawing"]')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.viewer-overlay-bar')).toBeVisible({ timeout: 10_000 });
@@ -182,7 +182,7 @@ function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, can
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test('guided steps fit the Machine panel at 1280 × 800 in both levels, ' + theme, async ({ page }) => {
+  test('guided steps fit the File panel at 1280 × 800 in both levels, ' + theme, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: theme });
     const worker = await machineWorker(page);
@@ -192,7 +192,7 @@ for (const theme of ['light', 'dark'] as const) {
     const progress = () => bar.evaluate(el => el.querySelector('.job-step-progress')!.getBoundingClientRect().width / el.clientWidth);
     for (const level of ['simple', 'advanced']) {
       await page.locator(`[data-action="ui-level-${level}"]`).click();
-      await bar.locator('[data-job-step="machine"]').click();
+      await bar.locator('[data-job-step="file"]').click();
       await page.evaluate(() => document.fonts.ready);
       const fit = await page.locator('.job-panel-scroll').evaluate(panel => {
         const bottom = Math.max(...Array.from(panel.children, child => child.getBoundingClientRect().bottom));
@@ -201,7 +201,7 @@ for (const theme of ['light', 'dark'] as const) {
       });
       const shell = page.locator('.job-work-panel');
       await expect(shell).toHaveCSS('width', '352px');
-      await expect(shell.locator('.job-panel-heading h2')).toHaveText('Machine & bed');
+      await expect(shell.locator('.job-panel-heading h2')).toHaveText('File');
       await expect(shell.locator('.job-panel-heading .help-trigger')).toBeVisible();
       await expect(shell.locator('.job-panel-heading .job-advanced')).toHaveCount(level === 'advanced' ? 1 : 0);
       await expect(shell.locator('.job-step-actions')).toHaveCSS('height', '62px');
@@ -222,18 +222,18 @@ for (const theme of ['light', 'dark'] as const) {
       await selected.hover();
       expect.soft(await background()).toBe(wash);
       expect(await progress()).toBeCloseTo(0.1);
-      await shell.locator('input:visible').first().press('Enter');
-      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'machine');
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'file');
       await shell.locator('.job-panel-scroll').press('Enter');
+      await shell.locator('input:visible').first().press('Enter');
       await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
       await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
       expect(await progress()).toBeCloseTo(0.1);
     }
-    await bar.locator('[data-job-step="place"]').click();
+    await bar.locator('[data-job-step="file"]').click();
     await page.locator('[data-sample]').first().click();
     await expect(page.locator('[data-preview="drawing"]')).toBeVisible();
     await bar.locator('[data-job-step="check"]').click();
-    await expect(bar.locator('[data-job-step="stock"]')).toHaveAccessibleName(/Stock & workholding, done/);
+    await expect(bar.locator('[data-job-step="stock"]')).toHaveAccessibleName(/Stock, done/);
     await expect(bar.locator('[data-job-step="stock"] svg')).toBeVisible();
     await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'check');
     await expect(page.locator('[data-preview="summary"]')).toBeVisible();

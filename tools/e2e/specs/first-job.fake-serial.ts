@@ -77,9 +77,11 @@ test('no limit switches keeps homing setup out of the matching Job controls', as
   await expect(page.locator('[data-action=homing-setup]')).toHaveCount(0);
 });
 
-test('Done opens Place and the demo keeps its declared zero through Check and Run', async ({ page }) => {
+test('Done opens File and the demo keeps its declared zero through Check and Run', async ({ page }) => {
   await demo(page);
-  await expect(page.locator('[data-job-step=place]')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('[data-job-step=file]')).toHaveAttribute('aria-current', 'step');
+  await page.locator('[data-job-step=zero]').click();
+  await expect(page.locator('[data-place=file-zero]')).toBeVisible();
   await expect(page.locator('[data-place=file-zero]')).toContainText('front-left corner of the stock top');
   await page.locator('[data-job-step=check]').click();
   await expect(page.locator('[data-job-panel=check]')).toContainText('front-left corner of the stock top');

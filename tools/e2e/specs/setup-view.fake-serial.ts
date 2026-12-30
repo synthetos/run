@@ -11,7 +11,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto('/');
     await ready(page);
-    for (const step of ['machine', 'stock'] as const) {
+    for (const step of ['file', 'stock'] as const) {
       await page.locator(`[data-job-step="${step}"]`).click();
       const panel = page.locator(`[data-job-panel="${step}"]`);
       await expect(panel).toBeVisible();
@@ -44,7 +44,7 @@ for (const theme of ['light', 'dark'] as const) {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="80mm" viewBox="0 0 100 80"><rect x="0" y="0" width="100" height="80"/></svg>';
     await fixture.locator('[data-action="fixture-file"]').setInputFiles({ name: 'plate.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
     await expect(fixture.locator('[data-setup="upload-status"]')).toContainText('Read plate.svg: 100 × 80 mm, 0 holes.');
-    await page.locator('[data-job-step="machine"]').click();
+    await page.locator('[data-job-step="file"]').click();
     await page.locator('[data-job-step="stock"]').click();
     await expect(diameter).toHaveValue('45');
     await expect(x).toHaveValue('27');
@@ -78,7 +78,7 @@ for (const label of ['Width X', 'Corner X']) {
       expect(await input.inputValue()).toBe(expected);
     }
     await input.blur();
-    await page.locator('[data-job-step="machine"]').click();
+    await page.locator('[data-job-step="file"]').click();
     await page.locator('[data-job-step="stock"]').click();
     await expect(input).toHaveValue('12');
     // A reopened panel scrolls to its top. Bring the field into view and

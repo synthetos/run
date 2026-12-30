@@ -1,10 +1,10 @@
 /**
- * The job's file, at step 3 "Open & place job" (spec 2026-11-16 §7). The top "No file open" bar that used to carry
+ * The job's file, at step 1 "File" (spec 2026-11-16 §7). The top "No file open" bar that used to carry
  * these controls is gone; this block keeps what worked: the file's name and lines, the picker (which the viewer's
  * "Open a file" prompt clicks by its `data-preview="file"`), Close job, and Save to project for a draft. It stays in
- * the tree on every step, hidden while no file is open, so the picker is always there to click. Once a file is open
+ * the tree on every step, hidden on other steps while no file is open, so the picker is always there to click. Once a file is open
  * the file's name, its project line and Close job stay in view on every step (a job finished at step 5 is closed
- * there, as it was from the old bar); the heading and the picker wait for step 3.
+ * there, as it was from the old bar); the picker stays on File.
  */
 import { h, type ComponentChild } from 'preact';
 import { useState, type Dispatch, type StateUpdater } from 'preact/hooks';
@@ -31,12 +31,11 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
   const disabled = !state.ready || loading || locked;
   const result = state.status === 'ready' ? state.result : null;
   const [note, setNote] = useState<string | null>(null);
-  const here = step === 'place';
+  const here = step === 'file';
   const open = state.fileName !== null;
   return h(
     'section',
     { class: 'job-file-block', hidden: !here && !open && note === null, 'data-job-panel': 'file', 'data-region': 'job' },
-    here ? h('h2', null, 'File') : null,
     fileLine({ state, loading, result }),
     h(
       'div',
@@ -67,7 +66,7 @@ interface PickerProps {
   readonly disabled: boolean;
   readonly result: PreviewResult | null;
   readonly setNote: Note;
-  /** Off step 3 the picker is hidden but kept, so the viewer's prompt can still click its input. */
+  /** Off step 1 the picker is hidden but kept, so the viewer's prompt can still click its input. */
   readonly hidden: boolean;
 }
 
@@ -118,7 +117,7 @@ function closeButton({ actions, locked, setNote, model }: { readonly model: Work
         closed = true;
         actions.onCancel?.();
         setNote(null);
-        jobStep.value = 'machine';
+        jobStep.value = 'file';
       } finally {
         if (!closed && preview) closingPreviews.delete(preview);
       }

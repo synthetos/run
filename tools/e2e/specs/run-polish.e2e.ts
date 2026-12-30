@@ -11,11 +11,13 @@ for (const theme of ['light', 'dark'] as const) {
     await ready(page);
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
     await page.evaluate(afterTwoFrames);
+    await expect(page.locator('[data-sample]')).toHaveCount(2);
+    await page.locator('[data-job-step="stock"]').click();
     await expect(page.locator('[data-sample]')).toHaveCount(0);
-    const stepChip = page.getByRole('button', { name: 'Step 3 opens your file.' });
+    const stepChip = page.getByRole('button', { name: 'Step 1 opens your file.' });
     await expect(stepChip).toBeVisible();
     expect(await stepChip.evaluate(el => { const s = getComputedStyle(el); return { solid: s.backgroundColor !== 'rgba(0, 0, 0, 0)', border: parseFloat(s.borderTopWidth) > 0, padded: parseFloat(s.paddingTop) >= 6 }; })).toEqual({ solid: true, border: true, padded: true });
-    await page.screenshot({ animations: 'disabled', path: `${screens}/polish-machine-${theme}.png` });
+    await page.screenshot({ animations: 'disabled', path: `${screens}/polish-stock-${theme}.png` });
     // The coolant row is one toggle named by the machine's wiring, with its own "?" (OD-43).
     const help = page.getByRole('button', { name: 'What the coolant button sends' });
     const sameHeight = async (): Promise<void> => {
@@ -43,8 +45,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-help-compact-${theme}.png` });
     await page.keyboard.press('Escape');
     await expect(popover).not.toBeVisible();
-    await page.getByRole('button', { name: 'Step 3 opens your file.' }).click();
-    await expect(page.locator('[data-job-step="place"]')).toHaveAttribute('aria-current', 'step');
+    await page.getByRole('button', { name: 'Step 1 opens your file.' }).click();
+    await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('[data-sample]')).toHaveCount(2);
     const card = page.locator('.viewer-file-prompt .empty-prompt');
     const light = page.locator('[data-preview="light"]');
@@ -104,7 +106,9 @@ async function checkGridAndBed(page: Page, theme: string): Promise<void> {
   await page.screenshot({ animations: 'disabled', path: `${screens}/polish-grid-${theme}.png` });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.locator('[data-action="job-use-machine"]').click();
-  await page.locator('[data-job-step="machine"]').click();
+  await page.locator('.topbar button.crumb').click();
+  await page.locator('#mach-tab-mine').click();
+  await page.locator('[data-job-bed] summary').first().click();
   const bed = page.locator('[data-setup="bed"]');
   await expect(bed.locator('.fixture-thumb')).toHaveCount(0);
   await expect(bed.locator('[data-bed="outside-holes"]')).toContainText('35 holes');

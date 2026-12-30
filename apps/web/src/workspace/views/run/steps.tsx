@@ -26,9 +26,9 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
   const facts = result?.facts ?? null;
   const ui = jobUi(model?.live.value ?? null);
   return h(PanelShell, { active: ui.active },
-      // Step 3 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
+      // Step 1 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),

@@ -5,7 +5,7 @@ test('Check shows the spindle speeds in mounting plate tool order', async ({ pag
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await ready(page);
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="mounting-plate"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('mounting-plate.nc');
   await page.locator('[data-job-step="check"]').click();

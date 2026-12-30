@@ -23,13 +23,13 @@ import type { useAnalysis } from './useAnalysis.ts';
 
 function emptyAnalysis(file: OpenFile | null, onView?: (view: string) => void): ComponentChild {
   const openJob = () => {
-    jobStep.value = 'place';
+    jobStep.value = 'file';
     onView?.('job');
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-job-step="place"]')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-job-step="file"]')?.focus());
   };
   return h('div', { class: 'panel', 'data-analyze': 'empty' }, h('p', null, file === null ? 'No file open.' : 'No analysis available.'),
     h('p', { class: 'fine' }, `Stock: ${advisorStock.value?.name ?? 'not chosen'}.`),
-    file === null && onView ? h('button', { type: 'button', class: 'small', 'data-action': 'analyze-open-job', onClick: openJob }, 'Go to Open & place job') : null);
+    file === null && onView ? h('button', { type: 'button', class: 'small', 'data-action': 'analyze-open-job', onClick: openJob }, 'Go to File') : null);
 }
 
 export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => void; analysis: ReturnType<typeof useAnalysis>; onView?: (view: string) => void }): ComponentChild {

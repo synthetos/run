@@ -149,6 +149,9 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .brand-run svg { display: block; }
 .context { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; padding-left: 14px; border-left: 1px solid var(--rule); height: 26px; }
 .crumb { border: 0; background: none; min-height: 28px; padding: 0 6px; color: var(--muted); font-weight: 500; }
+button.crumb { min-width: 0; gap: 7px; }
+button.crumb span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.crumb svg { flex: none; transform: rotate(90deg); }
 .crumb:hover { color: var(--ink); background: var(--blue-wash) !important; }
 .crumb:nth-of-type(2) { color: var(--ink); }
 .crumb-file { font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 0 6px; }
@@ -762,8 +765,10 @@ a.menu-item:hover { background: var(--blue-wash); }
   .insp { padding: 16px 20px 18px; }
 }
 @media (max-width: 1360px) {
-  .context { display: none; }
   .readout { padding: 0 12px; }
+}
+@media (max-width: 1099px) {
+  .context { display: none; }
 }
 @media (max-width: 1300px) {
   .ro-coolant { display: none; }

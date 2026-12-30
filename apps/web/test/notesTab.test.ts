@@ -48,7 +48,7 @@ describe('the preview notes in the tab', () => {
   it('the Z note folds into the work zero note; the footprint notes are short with Place job', async () => {
     const { previewNotes } = await import('../src/preview/previewNotes.ts');
     const notes = previewNotes({ scene: { notes: ['Work zero Z is 18.4 mm below the planned zero (the stock top). The toolpath is drawn where it will cut.', 'The stock overhangs the fixture at this work zero.'] } } as never);
-    expect(notes).toEqual([{ id: 'scene/The stock overhangs the fixture at this work zero.', topic: 'Preview', title: 'The stock overhangs the fixture at this work zero.', body: '', tone: 'warn', link: { kind: 'step', step: 'place', label: 'Place job' } }]);
+    expect(notes).toEqual([{ id: 'scene/The stock overhangs the fixture at this work zero.', topic: 'Preview', title: 'The stock overhangs the fixture at this work zero.', body: '', tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Place job' } }]);
   });
 });
 
@@ -72,7 +72,7 @@ describe('the work zero note', () => {
   it('a note with more than one button shows them side by side (tool-mismatch, 2026-11-10)', () => {
     resetNotes();
     resetDismissed();
-    publishNotes('t', [{ id: 'two', topic: 'Tools', title: 'Two ways.', body: '', tone: 'warn', link: { kind: 'step', step: 'machine', label: 'First' }, links: [{ kind: 'view', view: 'tools', label: 'Second' }] }]);
+    publishNotes('t', [{ id: 'two', topic: 'Tools', title: 'Two ways.', body: '', tone: 'warn', link: { kind: 'step', step: 'file', label: 'First' }, links: [{ kind: 'view', view: 'tools', label: 'Second' }] }]);
     expect(render()).toMatch(/<span class="note-actions"><button[^>]*data-action="note-link"[^>]*>First<\/button><button[^>]*data-action="note-link"[^>]*>Second<\/button><\/span>/);
   });
 });
@@ -90,7 +90,7 @@ it('orders home, placement, general, tool and skipped-line notes with their acti
   } as never);
   expect(notes).toMatchObject([
     { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'show-home' } },
-    { title: STOCK_OFF_FIXTURE, link: { step: 'place' } },
+    { title: STOCK_OFF_FIXTURE, link: { step: 'zero' } },
     { title: 'Check.', body: 'First. Next.' },
     { title: 'T7 isn’t in your tool table.', link: { view: 'tools' } },
     { id: 'carve/0', body: 'First cut' },
@@ -100,7 +100,7 @@ it('orders home, placement, general, tool and skipped-line notes with their acti
 
 it('preserves a timestamp for implicit defaults and refreshes it for each changed note field', () => {
   const note = { id: 'tip', topic: 'Tools', title: 'Tool', body: 'Review' };
-  const link = { kind: 'step', step: 'machine', label: 'First' } as const;
+  const link = { kind: 'step', step: 'file', label: 'First' } as const;
   try {
     for (const change of [{ title: 'New' }, { body: '' }, { topic: 'Board' }, { link }, { links: [link] }, { tone: 'warn' }, { safety: 'Read first' }, { detail: 'More' }] as const) {
       resetNotes();

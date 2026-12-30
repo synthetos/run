@@ -318,21 +318,24 @@ function fixtureSection(state: Setup): ComponentChild {
   );
 }
 
+export function JobBedEditor(): ComponentChild {
+  const state = useSetup();
+  return h('details', { class: 'job-setup-panels', 'data-job-bed': true },
+    h('summary', null, 'Bed for this job'),
+    h('fieldset', { class: 'job-edit-fields', disabled: executionLock.value !== null },
+      machinePicker(state), bedSection(state)));
+}
+
 /** Setup controls live beside the single Job scene; they never create another renderer. */
-export function JobSetupPanel({ step, locked, onView, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly onView: (view: string) => void; readonly travel?: string | null }): ComponentChild {
+export function JobSetupPanel({ step, locked, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null }): ComponentChild {
   const state = useSetup();
   const { job, edit, advanced } = state;
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
     h('fieldset', { class: 'job-edit-fields', disabled: locked },
-      h('div', { hidden: step !== 'machine', 'data-job-panel': 'machine' },
-        machinePicker(state),
-        h('button', { type: 'button', class: 'small', 'data-action': 'job-library-machines', onClick: () => onView('machines') }, 'Choose or create a machine'),
-        bedSection(state),
-      ),
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),
         h('details', { class: 'job-fixture', open: true }, h('summary', null, 'Workholding'), fixtureSection(state)),
       ),
-      h('div', { hidden: step !== 'place', 'data-job-panel': 'place' }, h(PlacePanel, { job, edit, advanced, travel }))));
+      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel }))));
 }

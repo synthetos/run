@@ -70,9 +70,9 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await expect(panel).toBeFocused();
   await expect(panel).toContainText('plate.nc');
   await enter('[data-action="job-step-next"]');
-  await expect(panel).toHaveAttribute('aria-label', 'Stock & workholding');
+  await expect(panel).toHaveAttribute('aria-label', 'Stock');
   await enter('[data-action="job-step-next"]');
-  await expect(panel).toHaveAttribute('aria-label', 'Open & place job');
+  await expect(panel).toHaveAttribute('aria-label', 'Zero');
   await tabTo(page, '[data-setup="place-offset"] input');
   await press('ArrowUp');
   await press('Tab');

@@ -37,8 +37,8 @@ async function placeJob(page: Page, program: string, switches = false) {
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'job.nc', mimeType: 'text/plain', buffer: Buffer.from(program) });
   await expect(page.locator('[data-ready-item="file"]')).toHaveAttribute('data-mark', 'done', { timeout: 15_000 });
   // Not homed: not offered.
-  await page.locator('[data-job-step="place"]').click();
-  const place = page.locator('[data-job-panel="place"]');
+  await page.locator('[data-job-step="zero"]').click();
+  const place = page.locator('[data-job-panel="zero"]');
   await expect(place.locator('[data-place="zero-source"]')).toHaveCount(0);
   await page.locator('[data-job-step="run"]').click();
   if (switches) {
@@ -51,7 +51,7 @@ async function placeJob(page: Page, program: string, switches = false) {
     expect((await session(worker)).base).toBe('IDLE_UNHOMED');
   }
   const from = (await writes(worker)).length;
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="zero"]').click();
   const source = place.locator('[data-place="zero-source"]');
   await expect(source).toBeVisible();
   await source.getByRole('button', { name: 'Use the machine’s work zero' }).click();
@@ -60,7 +60,7 @@ async function placeJob(page: Page, program: string, switches = false) {
   // No point on the stock to pick here, so no "Use …" suggestion.
   await expect(place.locator('[data-place="mismatch"]')).toHaveCount(0);
   // The step says where zero is, not the stock point it no longer uses.
-  await expect(page.locator('[data-job-step="place"]')).toContainText('machine’s work zero');
+  await expect(page.locator('[data-job-step="zero"]')).toContainText('machine’s work zero');
   // The stock point and its offsets step aside; the margins come from the board's zero.
   await expect(place.getByRole('radiogroup', { name: 'Zero point on the stock' })).toHaveCount(0);
   await expect(place.locator('[data-place="margins"]')).toBeVisible();
@@ -112,7 +112,7 @@ test('a matching work zero is named without C31 when the spindle requires confir
   // Nothing that sets a zero was written.
   expect((await writes(worker)).slice(from).filter((w) => /G10|G92|G28\.3/.test(w))).toEqual([]);
   // Back to a point on the stock.
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="zero"]').click();
   await source.getByRole('button', { name: 'A point on the stock' }).click();
   await expect(place.getByRole('radiogroup', { name: 'Zero point on the stock' })).toBeVisible();
 });

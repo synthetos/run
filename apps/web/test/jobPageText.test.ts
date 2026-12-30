@@ -6,10 +6,20 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { AccountNotice } from '../src/live/accountNotice.tsx';
 import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { jobStep } from '../src/workspace/jobWorkflow.ts';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
 import { root, text } from './tree.ts';
 
 describe('job page text sweep (spec §7)', () => {
+  it('opens on File and keeps Zero separate from choosing a file', () => {
+    const parts = { state: { status: 'idle', ready: true, fileName: null } } as never;
+    expect(jobStep.value).toBe('file');
+    const { steps } = stepValues(parts, null, jobStep.value);
+    expect(steps.map(step => step.label)).toEqual(['File', 'Stock', 'Zero', 'Check', 'Run']);
+    expect(steps[0]).toMatchObject({ value: 'None open', state: 'current' });
+    expect(stepValues({ state: { status: 'loading', fileName: 'part.nc' } } as never, null, 'stock').steps[0]?.value).toBe('part.nc');
+  });
+
   it('the account notice has no "never need an account" line', () => {
     expect(text(root(h(AccountNotice, { signInHref: null })))).not.toContain('never need an account');
   });

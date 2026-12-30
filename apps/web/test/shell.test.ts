@@ -50,7 +50,7 @@ describe('workspace AppShell (prerendered)', () => {
     const nav = html.match(/<nav[^>]*aria-label="Job steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
     expect(nav.match(/aria-controls="job-work-panel"/g)).toHaveLength(5);
     expect(nav.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(nav).toContain('aria-label="Machine, current');
+    expect(nav).toContain('aria-label="File, current');
     expect(nav).toContain('aria-label="Check, to do"');
     expect(nav).toContain('class="job-step-progress"');
   });
@@ -167,7 +167,7 @@ const UI: readonly RegExp[] = [
   // Probe Z (SAFETY §4.5c): opening the card moves nothing; each probe command is the session's, after the touch test and C39.
   /^action:probe-open$/,
   /^action:machine-(review-settings|backups)$/,
-  /^action:job-(step-(machine|stock|place|check|run|back|next)|close|library-machines|use-machine)$/,
+  /^action:job-(step-(file|stock|zero|check|run|back|next)|close|use-machine)$/,
   /^view:(job|library|board|projects|analyze|settings|safety)$/,
   /^tab:(machines|tools|materials|gcode|terminal|live|notes|spindle|jog|home|zero|overrides|details|buy|cutting|overview|links|basics|safety|stock|fixture|bed|board|pin|mine|tinyg|settings|catalogue|catalog)$/,
   /^board-tab:(overview|motors|axes|inputs|io|settings|backups|firmware)$/, /^button:(Update|Firmware backups|Custom firmware)$/, // Firmware's sub-tabs: views only

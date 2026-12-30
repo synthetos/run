@@ -34,8 +34,8 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Use cen
   await page.goto('/');
   await ready(page);
   await openFile(page, 'housing_top.nc', CENTRE_FILE);
-  await page.locator('[data-job-step="place"]').click();
-  const place = page.locator('[data-job-panel="place"]');
+  await page.locator('[data-job-step="zero"]').click();
+  const place = page.locator('[data-job-panel="zero"]');
   await expect(place).toContainText('Your CAM program chose where zero is. Pick the same point on your stock.');
   await expect(place.locator('[data-place="file-zero"]')).toHaveText('Zero in this file looks like the centre of the part, at the stock top (X −70…+70, Y −40…+40).');
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
@@ -49,7 +49,7 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Use cen
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
   await page.reload();
   await ready(page);
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="zero"]').click();
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
   await mismatch.getByRole('button', { name: 'Use centre' }).click();
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
@@ -66,7 +66,7 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Use cen
   await expect.poll(async () => zOf(await planned.innerText())).toBeCloseTo(before - 2, 2);
   await page.reload();
   await ready(page);
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="zero"]').click();
   await expect(place.locator('[data-place="z-offset"]').getByRole('spinbutton')).toHaveValue('2');
   await place.getByRole('button', { name: 'Stock bottom' }).click();
   await expect(place.locator('[data-place="z-offset"]')).toContainText('above the stock bottom');
@@ -76,8 +76,8 @@ test('a corner file on the same job is placed at its corner; an unclear file say
   await page.goto('/');
   await ready(page);
   await openFile(page, 'housing_top.nc', CENTRE_FILE);
-  await page.locator('[data-job-step="place"]').click();
-  const place = page.locator('[data-job-panel="place"]');
+  await page.locator('[data-job-step="zero"]').click();
+  const place = page.locator('[data-job-panel="zero"]');
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await openFile(page, 'plate.nc', CORNER_FILE);
   await expect(place.locator('[data-place="file-zero"]')).toHaveText('Zero in this file looks like the front-left corner of the part, at the stock top (X 0…+100, Y 0…+60).');
@@ -99,9 +99,9 @@ test('a corner change updates the same stock warning in Place, Stock and Check w
   await page.goto('/');
   await ready(page);
   await openFile(page, 'square.nc', rect({ x0: 0, x1: 40, y0: 0, y1: 40 }));
-  const place = page.locator('[data-job-panel="place"]');
+  const place = page.locator('[data-job-panel="zero"]');
   const step = (id: string) => page.locator('[data-job-step="' + id + '"]').click();
-  await step('place');
+  await step('zero');
   await point(place, 'back right').click();
   await expect(place.locator('[data-place="margins"]')).toContainText('Right −41.6 mm');
   const warning = 'The cut goes 41.6 mm past the right edge. The cut goes 41.6 mm past the back edge.';
@@ -111,7 +111,7 @@ test('a corner change updates the same stock warning in Place, Stock and Check w
   await expect(page.locator('[data-preview="summary"]')).not.toContainText('No blocking findings');
   await step('stock');
   await expect(page.locator('[data-job-panel="stock"]')).toContainText(warning);
-  await step('place');
+  await step('zero');
   await point(place, 'center').click();
   await step('check');
   await expect(page.locator('[data-preview="summary"]')).not.toContainText(warning);

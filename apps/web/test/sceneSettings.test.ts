@@ -51,8 +51,9 @@ describe('scene parts open their settings', () => {
     expect(asked).toEqual(['[data-setup-section="fixture"] h2']);
     expect(heading).toMatchObject({ scrolled: true, focused: true, details: { open: true } });
     expect(heading.attrs.get('tabindex')).toBe('-1');
-    openSceneSettings('bed', () => {}, doc);
-    expect(jobStep.value).toBe('machine');
+    openSceneSettings('bed', v => views.push(v), doc);
+    expect(views.at(-1)).toBe('job-bed');
+    expect(frames).toHaveLength(0);
   });
 
   it('the viewer\'s settings menu: the bed and links to the parts that exist; the placement notes are notes (Notes tab)', () => {

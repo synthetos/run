@@ -38,7 +38,7 @@ test('create project, load demo, close it, open project G-code from Projects, th
   await projects.locator('[data-project="file-input"]').setInputFiles({ name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n') });
   await expect(projects.locator('[data-project-file="plate.nc"]')).toBeVisible();
   await rail.locator('[data-view="job"]').click();
-  await job.locator('[data-job-step="place"]').click();
+  await job.locator('[data-job-step="file"]').click();
   await job.locator('[data-sample="test-square"]').click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await job.locator('[data-action="job-close"]').click();
@@ -50,9 +50,9 @@ test('create project, load demo, close it, open project G-code from Projects, th
   await openInRun.click();
   await expect(job).toBeVisible();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('plate.nc');
-  await job.locator('[data-job-step="place"]').click();
+  await job.locator('[data-job-step="file"]').click();
   await job.locator('[data-action="job-close"]').click();
-  await job.locator('[data-job-step="place"]').click(); // Close job goes back to step 1; the samples are offered at step 3.
+  await job.locator('[data-job-step="file"]').click(); // Close job goes back to step 1; the samples are offered at step 1.
   await job.locator('[data-sample="test-square"]').click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   // Switching directly also works; closing first is optional.
@@ -72,7 +72,7 @@ test('a project opens over the demo, closes without deleting files, and reopens 
   const projects = page.locator('[data-screen="projects"]');
   // Projects live in the left-hand Projects section (spec §7); the Job page has no Open project button.
   const openProject = page.locator('[data-region="rail"] [data-view="projects"]');
-  await job.locator('[data-job-step="place"]').click();
+  await job.locator('[data-job-step="file"]').click();
   await job.locator('[data-sample="test-square"]').click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await openProject.click();
@@ -86,7 +86,7 @@ test('a project opens over the demo, closes without deleting files, and reopens 
   await open.click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('bracket.cnc');
   await expect(job.locator('[data-job="project"]')).toContainText('Project 1');
-  await job.locator('[data-job-step="place"]').click();
+  await job.locator('[data-job-step="file"]').click();
   await job.locator('[data-action="job-close"]').click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('none');
   await page.reload();
@@ -128,7 +128,7 @@ test('opening project G-code applies recorded Hardwood and asks before replacing
   const rail = page.locator('[data-region="rail"]');
   const projects = page.locator('[data-screen="projects"]');
   const job = page.locator('[data-screen="job"]');
-  await job.locator('[data-job-step="place"]').click();
+  await job.locator('[data-job-step="file"]').click();
   await job.locator('[data-sample="test-square"]').click();
   await expect(job.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await rail.locator('[data-view="projects"]').click();

@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { byAttr, one, root, text, type El } from './tree.ts';
@@ -13,7 +13,7 @@ it.each(['Width X', 'Depth Y', 'Thickness', 'Diameter'])('refuses nonpositive %s
     activeJobStore.value.value = job;
     const panels: El[] = [];
     renderToString(h(() => {
-      panels.push(root(h(JobSetupPanel, { step: 'stock', locked: false, onView: vi.fn() })));
+      panels.push(root(h(JobSetupPanel, { step: 'stock', locked: false })));
       return null;
     }, null));
     const section = one(panels[0]!, byAttr('data-setup-section', 'stock'));

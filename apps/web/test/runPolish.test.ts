@@ -30,7 +30,7 @@ it('uses one Fine/Coarse toggle, retains auto refinement and never offers full',
     expect(html).not.toContain('<select');
     expect(html).not.toContain('Checked for');
   }
-  expect(JOB_STEPS[2].label).toBe('Open & place job');
+  expect(JOB_STEPS[2].label).toBe('Zero');
 });
 
 it('keeps the connected unsupported firmware warning on Check, with no disconnected note', () => {

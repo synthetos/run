@@ -1,6 +1,6 @@
 /**
  * The Job page cleanup (docs/superpowers/specs/2026-11-16-first-run-design.md §7): no "No file open" bar above the
- * steps, the file opens at step 3, step 4 hints what Check does, the footer keeps only the version, and the
+ * steps, the file opens at step 1, step 4 hints what Check does, the footer keeps only the version, and the
  * reassurance lines are gone. RUN_SCREENSHOTS=1 writes the walkthrough pictures to
  * docs/design/screenshots/job-page-cleanup/.
  */
@@ -11,7 +11,7 @@ const SCREENSHOTS = process.env['RUN_SCREENSHOTS'] === '1';
 const SHOT_DIR = new URL('../../../docs/design/screenshots/job-page-cleanup/', import.meta.url).pathname;
 const SIGNED_IN = { account: { subject: 'usr_owner', display: '@owner', canConnect: true }, signIn: true };
 
-test('the Job page opens on the steps; the file lives at step 3; Check hints its verdict; the footer is the version', async ({ page }) => {
+test('the Job page opens on the steps; the file lives at step 1; Check hints its verdict; the footer is the version', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 }); // The footer hides on laptop heights (800 px and under).
   await page.emulateMedia({ colorScheme: 'light' });
   await page.route('**/api/session', (route) => route.fulfill({ json: SIGNED_IN }));
@@ -26,9 +26,9 @@ test('the Job page opens on the steps; the file lives at step 3; Check hints its
   await expect(footer.locator('[data-version]')).toBeVisible();
   await expect(footer).not.toContainText('Review settings');
   await expect(footer).not.toContainText('saved in this browser');
-  // The file block waits at step 3; its picker is in the tree all along, for the viewer's "Open a file" prompt.
+  // The file block waits at step 1; its picker is in the tree all along, for the viewer's "Open a file" prompt.
   const file = page.locator('[data-job-panel="file"]');
-  await expect(file).toBeHidden();
+  await expect(file).toBeVisible();
   await expect(page.locator('[data-preview="file"]')).toHaveCount(1);
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 740 : 900 });
@@ -36,13 +36,13 @@ test('the Job page opens on the steps; the file lives at step 3; Check hints its
     if (SCREENSHOTS) await page.screenshot({ path: `${SHOT_DIR}job-light-${width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await expect(file).toBeVisible();
-  await expect(file.locator('h2')).toHaveText('File');
+  await expect(page.locator('.job-panel-heading h2')).toHaveText('File');
   await expect(file.locator('.file-button')).toHaveText(/Open a file/);
   await expect(file.locator('[data-action="job-close"]')).toHaveCount(0);
   await expect(page.locator('[data-action="job-open-file"]')).toBeVisible();
-  if (SCREENSHOTS) await page.screenshot({ path: `${SHOT_DIR}job-step3-light-1280.png` });
+  if (SCREENSHOTS) await page.screenshot({ path: `${SHOT_DIR}job-step1-light-1280.png` });
   // Opening a sample fills the block: the name, its lines, Open another and Close job.
   await page.locator('[data-sample="test-square"]').click();
   await expect(file.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
@@ -57,8 +57,8 @@ test('the Job page opens on the steps; the file lives at step 3; Check hints its
   await expect(file.locator('[data-action="job-close"]')).toBeVisible();
   await expect(file.locator('.file-button')).toBeHidden();
   await expect(file.locator('h2')).toHaveCount(0);
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await file.locator('[data-action="job-close"]').click();
   await expect(file.locator('[data-preview="file-name"]')).toHaveText('none');
-  await expect(page.locator('[data-job-step="machine"]')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
 });

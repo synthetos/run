@@ -74,7 +74,7 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
       case 'home':
         return home(panel);
       case 'place':
-        jobStep.value = 'place';
+        jobStep.value = 'zero';
         return;
       case 'analyze':
         onAnalyze?.();

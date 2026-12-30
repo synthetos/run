@@ -5,7 +5,6 @@ import { sourceProblem } from '../../../projects/jobSource.ts';
 import { activeJob, type Job } from '../../jobModel.ts';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
 import { JOB_STEPS, type JobStep } from '../../jobWorkflow.ts';
-import { reviewedMachine } from '../../machineBeds.ts';
 import type { WorkspaceModel } from '../../model.ts';
 
 export type StepState = 'todo' | 'current' | 'done' | 'needs' | 'blocked';
@@ -41,12 +40,11 @@ function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {
   return { value: 'Connect machine', state: current === 'run' ? 'blocked' : 'todo' };
 }
 
-function preparation(job: Job | null, open: boolean): Record<'machine' | 'stock' | 'place', Indicator> {
-  const machine = job?.machine ? reviewedMachine(job.machine) : null;
+function preparation(job: Job | null, open: boolean, name: string | null): Record<'file' | 'stock' | 'zero', Indicator> {
   return {
-    machine: { value: machine?.label ?? 'Choose machine', state: !machine ? 'todo' : machine.unavailable ? 'needs' : 'done' },
+    file: { value: name ?? 'None open', state: open ? 'done' : 'todo' },
     stock: { value: job ? stockSize(job) : 'Define stock', state: job ? 'done' : 'todo' },
-    place: { value: job ? placement(job) : 'Choose datum', state: open && job ? 'done' : 'todo' },
+    zero: { value: job ? placement(job) : 'Choose datum', state: open && job ? 'done' : 'todo' },
   };
 }
 
@@ -57,7 +55,7 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   const ui = jobUi(model?.live.value ?? null);
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
   const values = {
-    ...preparation(job, result !== null),
+    ...preparation(job, result !== null, parts.state.fileName),
     check: check(result, job, current === 'run'),
     run: execution(ui, current, finished),
   };

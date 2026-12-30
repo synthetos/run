@@ -7,7 +7,7 @@ import { placementOffset, SEED_JOB, type Job } from '../src/workspace/jobModel.t
 import { liveWorkZero } from '../src/workspace/liveZero.ts';
 import { field } from '../src/workspace/views/numberField.ts';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
-import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
+import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 function change(el: El, value: string) {
@@ -33,10 +33,11 @@ it('keeps bed, stock and fixture dimensions and signed corners in millimetres', 
   // Supply the hook context for JobSetupPanel while retaining the actual input props.
   const panels: El[] = [];
   renderToString(h(() => {
-    panels.push(root(h(JobSetupPanel, { step: 'stock', locked: false, onView: vi.fn() })));
+    panels.push(root(h(JobBedEditor, null)));
+    panels.push(root(h(JobSetupPanel, { step: 'stock', locked: false })));
     return null;
   }, null));
-  const section = (name: string) => one(panels[0]!, byAttr('data-setup-section', name));
+  const section = (name: string) => one(panels[name === 'bed' ? 0 : 1]!, byAttr('data-setup-section', name));
   checkField(section('bed'), 'Width', 1, 1);
   checkField(section('bed'), 'Depth', 1, 1);
   checkField(section('bed'), 'Bed top, machine Z', 0.1, -100000);

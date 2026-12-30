@@ -33,3 +33,20 @@
 .job-more > button span { margin-left: auto; color: var(--tan); font-size: 11.5px; }
 .job-more > button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .job-work-panel .job-steps.run-panel { align-items: stretch; }
+
+/* The job's pinned bed is independent of the saved machine revision. */
+[data-job-bed] {
+  margin-block: 12px;
+  padding-inline: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+[data-job-bed] > summary { padding-block: 12px; font-weight: 600; cursor: pointer; }
+[data-job-bed] .view-actions { max-width: 340px; margin-bottom: 0; }
+[data-job-bed] .job-edit-fields .field-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+[data-job-bed] .field-grid .field { flex: 0 1 144px; min-width: 0; }

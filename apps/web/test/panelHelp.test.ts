@@ -9,7 +9,8 @@ afterEach(() => { jobStep.value = initial; });
 
 const help = {
   stock: 'The block you will cut. Run checks the cut fits it and draws it in the 3D view. Width runs left to right, depth front to back.',
-  place: 'Open the G-code file your CAM program saved. Run reads it and never changes it.',
+  zero: 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates.',
+  file: 'Open the G-code file your CAM program saved. Run reads it and never changes it.',
   check: 'Run read every line. Feeds and speeds are checked in Analyze.',
   run: 'Run checks the machine, the file and the zero before the job starts. Each row says what it found and what to do.',
 } as const;
