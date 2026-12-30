@@ -436,13 +436,13 @@ export function w44(p: { readonly to: number }): string {
 export function w45(p: { readonly count: number }): string {
   return (
     `WARNING — The update changed this board's settings (${count('count', p.count)} differ from your backup taken before the update). ` +
-    'Restore them before you use the machine. Jobs, jogging and settings changes stay locked until the restore is read back and the switch check is done.'
+    'Restore them before you use the machine. Jobs and jogging stay locked until the restore is read back and the switch check is done. The only settings change allowed during the check is disabling an unfitted homing-only input.'
   );
 }
 
 /** W46: the switch check after an update that changed switch settings (firmware update, 2026-11-03, H82). */
 export function w46(): string {
-  return 'WARNING — Check your limit switches. The update changed the switch settings. Press and release each limit switch: Run unlocks jobs and jogging only after it has seen every one change.';
+  return 'WARNING — Check your limit switches. The update changed the switch settings. Press and release each fitted switch. A limit switch can trigger an alarm. Release it and follow the alarm steps before continuing. Choose “Not fitted” only for a missing homing-only switch.';
 }
 
 /** W47: unsigned custom firmware (firmware update, 2026-11-03, H85). */

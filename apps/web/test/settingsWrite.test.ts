@@ -1,3 +1,4 @@
+import { authorizeMissingSwitch } from '../src/live/missingSwitch.ts';
 import { reversePlan } from "../src/live/settingsRevert.ts";
 /**
  * Settings writes in the window (SAFETY §4.6, H57-H63, T-S95..T-S99,
@@ -498,4 +499,41 @@ it.each([
   expect(rig.calls.at(-1)).toBe('write ' + second);
   rig.finish('refused', 'The board must be idle.');
   expect(await run).toMatchObject({ kind: 'failed', steps: [{ status: 'verified' }, { status: 'failed' }] });
+});
+
+it.each(['switchCheck', 'awaitingRead', 'restoreRequired'] as const)('rejects a locked %s Apply before starting or downloading its backup', async phase => {
+  const r = new Rig();
+  r.applier.onSnapshot(snap({ identity: r.identity() }), { boardId: r.boardId!, phase,
+    differences: [{ key: 'xvm', backup: 123, board: 16000 }], switchesChanged: true, inputs: [], baselineKeys: 1 });
+  const result = r.applier.apply([change('xvm', 16000, 15000)]);
+  await tick();
+  expect(r.calls).toEqual([]);
+  expect(await result).toMatchObject({ kind: 'failed', steps: [], backupName: null });
+});
+
+it('allows the exact backed-up value through the normal backup and write path', async () => {
+  const r = new Rig();
+  r.applier.onSnapshot(snap({ identity: r.identity() }), { boardId: r.boardId!, phase: 'restoreRequired',
+    differences: [{ key: 'xvm', backup: 15000, board: 16000 }], switchesChanged: false, inputs: [], baselineKeys: 1 });
+  const result = r.applier.apply([change('xvm', 16000, 15000)]);
+  await tick();
+  expect(r.backups).toBe(1);
+  r.finish('verified');
+  expect(await result).toMatchObject({ kind: 'done' });
+});
+
+it('keeps the backup and write for the confirmed missing homing input', async () => {
+  const r = new Rig();
+  const board = snap({ identity: r.identity() });
+  r.current.zsx = 1;
+  const changes = [change('zsx', 1, 0)];
+  authorizeMissingSwitch(changes, board);
+  r.applier.onSnapshot(board, { boardId: r.boardId!, phase: 'switchCheck',
+    inputs: [{ disableKey: 'zsx', input: 6, label: 'Z max', seenOpen: true, seenClosed: false }],
+    differences: [], switchesChanged: true, baselineKeys: 1 });
+  const result = r.applier.apply(changes);
+  await tick();
+  expect(r.backups).toBe(1);
+  r.finish('verified');
+  expect(await result).toMatchObject({ kind: 'done' });
 });

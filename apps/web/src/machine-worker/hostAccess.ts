@@ -23,9 +23,17 @@ export function hostAccess(role: HostRole, session: SessionExecutor, flash: Flas
     return why === null ? null : refusal(kind === 'setting' ? 'settingWrite' : kind, 'denied', why);
   }
 
-  function writeSetting(request: Extract<MachineRequest, { kind: 'settingWrite' }>): MachineReply {
+  async function writeSetting(request: Extract<MachineRequest, { kind: 'settingWrite' }>): Promise<MachineReply> {
     const reason = role.settingReason(flash, session);
     if (reason !== null) return refusal('settingWrite', 'denied', reason);
+    if (request.guard.notFitted) {
+      const ok = request.value === 0 && request.guard.expected[request.key] === 1 && !oldFirmware() &&
+        await flash.disableUnfitted(request.key, () =>
+          !oldFirmware() && role.settingReason(flash, session) === null && !guardFailure(session.snapshot, request.guard) &&
+          session.writeSetting(request.key, 0, true).allowed);
+      if (!ok) return refusal('settingWrite', 'denied', 'Check your limit switches. The update changed the switch settings.');
+      return Object.freeze({ v: RPC_VERSION, ok: true, kind: 'settingWrite', id: session.snapshot.settingWrite?.id ?? 0 });
+    }
     const blocked = locked('setting', { key: request.key, value: request.value });
     if (blocked !== null) return blocked;
     const stale = guardFailure(session.snapshot, request.guard);

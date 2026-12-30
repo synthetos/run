@@ -25,6 +25,7 @@
  *   line after a failed write, writes serialised), opened with the session
  *   options from dialect data.
  */
+import { checkQueuedLine } from './missingSwitch.ts';
 import { describe } from './describe.ts';
 import { enqueueLine } from './lineQueue.ts';
 import { SessionCommands, escape } from './sessionCommands.ts';
@@ -374,7 +375,7 @@ export class SessionExecutor extends SessionCommands {
           await Promise.resolve();
           continue;
         }
-        const check = this.#runtime.checkLine(this.#state, item.emitted, this.#config.release, item);
+        const check = checkQueuedLine(this.#runtime, [this.#state, item.emitted, this.#config.release, item], this.#clock.now());
         if (check !== undefined) {
           this.#note(check.reason);
           /* c8 ignore next -- the reducer only asks for GETs readable when it asks, so 'refused' needs a bug there; checkWrite's tests cover it */

@@ -3,7 +3,7 @@ import { jogContacts } from './jogContacts.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
-import type { MotionAxis } from '../../../machine-worker/rpc.ts';
+import type { MotionAxis, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { speedField, type SpeedField } from './speedField.ts';
@@ -54,7 +54,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     () =>
       new JogController(async (c) => {
         const reason = send ? await send(c) : 'Not connected.';
-        if (c.op === 'jog') setNote(reason);
+        if (c.op === 'jog') setNote(reason?.startsWith('Checking ') ? null : reason);
         return reason;
       }, realTimers),
     [send],
@@ -66,7 +66,8 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
   const stale = positionReason(view);
   const stepBlocked = stepIndex !== null && stale !== null;
-  const reason = () => blocked ?? (stepBlocked && enabled ? stale : note);
+  const travel = jogTravelNote(snapshot, ui);
+  const reason = () => blocked ?? travel ?? (stepBlocked && enabled ? stale : note);
   const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
     if (!contacts.pointer(e) || !enabled || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
@@ -189,4 +190,13 @@ function JogLive(props: JogProps): ComponentChild {
 
 export function JogSection(props: JogProps = {}): ComponentChild {
   return isLive(props.model) ? h(JogLive, props) : jogBody(props, STATIC_HOOKS);
+}
+
+function jogTravelNote(snapshot: SnapshotMessage['snapshot'] | undefined, ui: MotionUi) {
+  // The read can finish before the press reply gets back. Its progress belongs to the snapshot.
+  const read = snapshot?.live.jogRead;
+  if (read?.pending) return null;
+  const axis = read?.axes[0];
+  return axis ? `Checking ${axis.toUpperCase()} travel…` :
+    ui.notice?.includes(' travel') && snapshot?.notices.motion?.kind === 'refused' ? ui.notice : null;
 }

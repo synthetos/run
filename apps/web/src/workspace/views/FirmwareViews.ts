@@ -20,6 +20,8 @@ import { useState } from 'preact/hooks';
 import { bootloaderHardwareVersions } from '../../firmware/bootloaderHardware.ts';
 import { boardText, c38, w11, w45, w46, w48, w50 } from '@synthetos/safety';
 import { signalText } from '../../shell/signal.tsx';
+import { stageMissingSwitch } from '../settings/missingSwitch.ts';
+import { draftStore } from '../boardFacts.ts';
 import { reviewOpen } from '../settings/reviewState.ts';
 import { Icon } from '../icons.ts';
 import { trustOffered } from '../trustOffer.ts';
@@ -103,6 +105,14 @@ function RestoreButton({ view }: { readonly view: LiveView }): ComponentChild {
   );
 }
 
+function missingButton(view: LiveView, key?: string): ComponentChild {
+  const s = view.message?.snapshot;
+  if (!s || !key || view.message?.observer) return null;
+  return h('button', { type: 'button', class: 'small quiet', 'data-action': 'not-fitted',
+    'data-machine-control': 'settings-write', disabled: Object.keys(draftStore.value.value).length > 0,
+    onClick: () => stageMissingSwitch(key, s) }, 'Not fitted');
+}
+
 function SwitchCheck({ view, hub }: { readonly view: LiveView; readonly hub: FirmwareHubView | null }): ComponentChild {
   const post = view.message?.postFlash;
   const [msg, setMsg] = useState<string | null>(null);
@@ -116,7 +126,7 @@ function SwitchCheck({ view, hub }: { readonly view: LiveView; readonly hub: Fir
     h(
       'ul',
       { class: 'switch-list' },
-      post.inputs.map((i) => h('li', { key: i.input, class: i.seenOpen && i.seenClosed ? 'ok' : 'locked', 'data-switch-input': String(i.input), 'data-seen': i.seenOpen && i.seenClosed ? 'both' : i.seenClosed ? 'closed' : i.seenOpen ? 'open' : 'none' }, `${i.label}: ${i.seenOpen && i.seenClosed ? 'seen pressed and released' : i.seenClosed ? 'pressed, now release it' : 'press it'}`)),
+      post.inputs.map((i) => h('li', { key: i.input, class: i.seenOpen && i.seenClosed ? 'ok' : 'locked', 'data-switch-input': String(i.input), 'data-seen': i.seenOpen && i.seenClosed ? 'both' : i.seenClosed ? 'closed' : i.seenOpen ? 'open' : 'none' }, `${i.label}: ${i.seenOpen && i.seenClosed ? 'seen pressed and released' : i.seenClosed ? 'pressed, now release it' : 'press it'}`, missingButton(view, i.disableKey))),
     ),
     h(
       'div',

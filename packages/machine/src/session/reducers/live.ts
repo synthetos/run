@@ -130,7 +130,11 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
     for (const [axis, v] of Object.entries(value)) fields[`${token}${axis}`] = v;
     if (token === 'mpo' && ['mpox', 'mpoy', 'mpoz'].every(k => Number.isFinite(fields[k]))) {
       const { awaitingAxes: _pending, missingAxes: _missing, ...live } = t.s.live;
-      t.set({ live });
+      // A full linear read does not verify an omitted rotary endpoint.
+      if (live.mpo.a !== undefined && !Number.isFinite(fields['mpoa'])) {
+        const { a: _oldA, ...mpo } = live.mpo;
+        t.set({ live: { ...live, mpo } });
+      } else t.set({ live });
     }
     mergeLive(t, fields);
   }

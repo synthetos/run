@@ -3,6 +3,7 @@ import type { Intent } from '@synthetos/safety';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
+  readonly travelUnit?: number;
   readonly value: JsonValue | null;
   readonly status: number;
   readonly at: number;
@@ -70,6 +71,7 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
   readonly offWrite?: object;
   readonly receipt?: ChangeReceipt;

@@ -27,7 +27,7 @@ import { guardFailure, LINK_CHANGED, type SettingGuard } from '../machine-worker
  * maps it by token name and skips identity, read-only and forbidden keys).
  */
 import { orderWrites, type PlannedChange, type SettingValue } from '@synthetos/schema';
-import type { WorkerStatus } from '../machine-worker/rpc.ts';
+import type { SnapshotMessage, WorkerStatus } from '../machine-worker/rpc.ts';
 import type { BackupFile } from './backup.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
@@ -93,6 +93,7 @@ function outcomeWords(w: SettingWrite): string {
 export class SettingsApplier {
   readonly #deps: ApplyDeps;
   #snapshot: SessionSnapshot | null = null;
+  #post: SnapshotMessage['postFlash'];
   readonly #waiters = new Set<() => void>();
   #state: ApplyState = { kind: 'idle' };
   #backup: BackupFile | null = null;
@@ -131,7 +132,8 @@ export class SettingsApplier {
     this.#set({ kind: 'idle' });
   }
 
-  onSnapshot(s: SessionSnapshot): void {
+  onSnapshot(s: SessionSnapshot, post?: SnapshotMessage['postFlash']): void {
+    this.#post = post;
     this.#snapshot = s;
     const last = this.#state;
     if ((last.kind === 'done' || last.kind === 'failed') && last.revert) {
@@ -188,11 +190,16 @@ export class SettingsApplier {
     if (start === null || changes.length === 0) return this.#state;
     this.#epoch = start.epoch;
     this.#backup = null;
-    this.#set({ kind: 'backingUp', done: 0, of: 1 });
     let file: BackupFile;
     let name: string;
     try {
       guard ??= forwardGuard(start, changes);
+      const message = postFlashRefusal(this.#post, guard, changes);
+      if (message) {
+        this.#set({ kind: 'failed', steps: [], backupName: null, mode, message, revertable: false });
+        return this.#state;
+      }
+      this.#set({ kind: 'backingUp', done: 0, of: 1 });
       file = await this.#deps.backup((done, of) => this.#set({ kind: 'backingUp', done, of }));
       if (file.unanswered.length > 0) throw new Error(`${file.unanswered.length} settings groups did not answer (${file.unanswered.map((u) => u.token).join(', ')})`);
       checkBackup(file, guard);
@@ -261,4 +268,19 @@ export class SettingsApplier {
     this.#set({ kind: 'failed', steps: [...steps], backupName: this.#backupName, mode, message: `Stopped at the first problem. ${progress}${message}`, revertable: mode === 'apply' && this.#backup !== null && mayHaveChanged });
     return this.#state;
   }
+}
+
+// Avoid even starting the download when this board's current lock already
+// excludes the review. The worker still decides every individual write.
+function postFlashRefusal(post: SnapshotMessage['postFlash'], guard: SettingGuard, changes: readonly PlannedChange[]) {
+  if (!post || post.phase === 'clear' || post.boardId !== guard.boardId) return null;
+  if (post.phase === 'switchCheck') {
+    if (guard.notFitted && post.inputs.some(i => i.disableKey === changes[0]?.key)) return null;
+    return 'Check your limit switches. The update changed the switch settings.';
+  }
+  if (post.phase === 'restoreRequired') {
+    if (changes.every(c => post.differences.some(d => d.key === c.key && d.backup === c.to))) return null;
+    return 'Restore your settings first: the update changed them.';
+  }
+  return 'Run is reading the settings after the update.';
 }

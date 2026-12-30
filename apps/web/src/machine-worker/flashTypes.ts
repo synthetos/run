@@ -95,7 +95,7 @@ export interface PostFlashView {
   /** The update changed switch or homing settings (W45). */
   readonly switchesChanged: boolean;
   /** Inputs the switch check needs (1..8) and the states this worker read for each. */
-  readonly inputs: readonly { readonly input: number; readonly label: string; readonly seenOpen: boolean; readonly seenClosed: boolean }[];
+  readonly inputs: readonly { readonly disableKey?: string; readonly input: number; readonly label: string; readonly seenOpen: boolean; readonly seenClosed: boolean }[];
   readonly restoreNeeded?: boolean;
   readonly verified?: boolean;
   readonly baselineKeys: number;

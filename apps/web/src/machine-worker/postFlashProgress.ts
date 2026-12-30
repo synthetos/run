@@ -2,7 +2,8 @@ import type { PendingRestore } from '../firmware/backupRecords.ts';
 import { recordedSource, sameTokens } from './restoreSource.ts';
 import { safetyTransaction } from './bootloaderMark.ts';
 
-interface Progress {
+export interface Progress {
+  readonly exceptions?: import('./switchDisable.ts').Exceptions;
   readonly fb: number | null;
   readonly verified: boolean;
   readonly restoreNeeded: boolean;

@@ -40,6 +40,11 @@ it.each([false, true])('450.07 Home Z alone cannot establish X or Y (previous ma
   expect(state.notices.change).toMatchObject({ kind: 'done', text: 'Homed Z. Machine position is set from the switches.' });
   expect(axisHomedHere(state, 'X')).toBe(false);
   expect(axisHomedHere(state, 'Y')).toBe(false);
+  if (!previous) {
+    const step = { intent: 'jog', feed: 300, distanceMm: 1 } as const;
+    expect(h.session.request({ ...step, axes: { z: 1 } })).toMatchObject({ allowed: false, reason: 'Z would go past its travel limit.' });
+    expect(h.session.request({ ...step, axes: { z: -1 } }).allowed).toBe(true);
+  }
   expect(state.base).toBe(previous ? 'CONNECTED_UNKNOWN' : 'IDLE_UNHOMED');
 });
 

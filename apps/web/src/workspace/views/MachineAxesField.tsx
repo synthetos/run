@@ -31,7 +31,7 @@ function tuningOf(choice: Choice, settings: Readonly<Record<string, unknown>>, t
   return tuning;
 }
 
-function busy(model: WorkspaceModel | null): boolean {
+export function machineBusy(model: WorkspaceModel | null): boolean {
   if (!model) return false;
   const s = snapshotOf(model.live.value);
   if (model.live.value?.apply.kind === 'writing') return true;
@@ -58,7 +58,7 @@ function boardFor(model: Model) {
 }
 
 function current(model: Model, machine: MachineProfile, shown: ReturnType<typeof boardFor>) {
-  if (!shown || selectedMachine.value !== machine || busy(model)) return null;
+  if (!shown || selectedMachine.value !== machine || machineBusy(model)) return null;
   const now = boardFor(model);
   if (!now || now.id !== shown.id || now.epoch !== shown.epoch || now.dialect !== shown.dialect ||
       (now.owner && now.owner.id !== machine.id)) return null;
@@ -77,31 +77,33 @@ function add(model: Model, machine: MachineProfile, shown: ReturnType<typeof boa
 
 function selection(machine: MachineProfile, model: Model) {
   const board = boardFor(model);
-  const locked = busy(model);
+  const locked = machineBusy(model);
   const data: Pick<ProfileAxes, 'required' | 'controllable'> = board?.data ?? storedAxes;
   const axes: Readonly<Partial<Record<string, AxisProfile>>> = machine.axes ?? {};
   const extra = data.controllable.filter(n => !data.required.includes(n) && axes[n]);
   const choices = board?.choices.filter(c => !axes[c.name]) ?? [];
   const other = board?.owner && board.owner.id !== machine.id ? board.owner : null;
-  const rebind = board && (extra.length > 0 || !!machine.boardId) && machine.boardId !== board.id;
-  return { board, locked, data, extra, choices, other, rebind };
+  const rebind = board && machine.boardId !== board.id;
+  const requireBind = rebind && (extra.length > 0 || !!machine.boardId);
+  return { board, locked, data, extra, choices, other, rebind, requireBind };
 }
 
 function bindingReason(extra: readonly string[], boardId?: string): ComponentChild {
+  if (!extra.length && !boardId) return null;
   if (!extra.length) return h('p', { role: 'status' }, 'This machine was set up with a different board.');
   const reason = boardId ? ' is set up for a different board.' : ' works only with the board you choose here.';
   return extra.map(n => h('p', { key: n, role: 'status' }, n.toUpperCase() + reason));
 }
 
 export function MachineAxesField({ machine, model }: { readonly machine: MachineProfile; readonly model: Model }): ComponentChild {
-  const { board, locked, data, extra, choices, other, rebind } = selection(machine, model);
+  const { board, locked, data, extra, choices, other, rebind, requireBind } = selection(machine, model);
   const bindable = (options: readonly Choice[]) => extra.every(n => options.some(c => c.name === n && c.available));
   function bind(): void {
     const now = current(model, machine, board);
     if (now && bindable(now.choices)) updateMachine(machine.id, { boardId: now.id });
   }
   function remove(name: string): void {
-    if (selectedMachine.value === machine && !busy(model) && extra.includes(name)) updateMachine(machine.id, axisSelection(machine, name, null));
+    if (selectedMachine.value === machine && !machineBusy(model) && extra.includes(name)) updateMachine(machine.id, axisSelection(machine, name, null));
   }
   return h('div', { class: 'wide-field machine-axes' },
     h('span', { class: 'kicker' }, 'Machine axes'),
@@ -111,7 +113,7 @@ export function MachineAxesField({ machine, model }: { readonly machine: Machine
     !!rebind && bindingReason(extra, machine.boardId),
     !!rebind && board && h('button', { type: 'button', class: 'small', onClick: bind, disabled: locked || !!other || !bindable(board.choices) }, 'Use this board'),
     other && h('p', { role: 'status' }, 'This board is ', h('strong', null, other.name), '.'),
-    board && !choices.length ? null : (!board || locked || other || rebind)
+    board && !choices.length ? null : (!board || locked || other || requireBind)
       ? h('button', { type: 'button', class: 'small', disabled: true }, 'Add axis')
       : h(AxisChoices, { key: board.id + board.epoch, choices, choose: choice => add(model, machine, board, choice) }),
     !board && h('p', null, 'Connect your board to add an axis.'),

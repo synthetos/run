@@ -1,3 +1,4 @@
+import { DEFAULT_K } from '@synthetos/safety';
 import { forecastStartModes, startModesText } from './jobModes.ts';
 import { cap, capLong, type JobView } from './snapshotCore.ts';
 import type { SessionState, JobState } from './types.ts';
@@ -59,10 +60,12 @@ function motionEstimates(job: JobState, exec: number | null, running: boolean) {
     if (m === null || m === undefined) continue;
     bound = m.boundMm === null ? null : bound + m.boundMm;
   }
+  // moveSeconds uses v * DEFAULT_K to bound and split motion. Undo that
+  // allowance for the run estimate only. Keep the queue estimate conservative.
   const secondsAt = (i: number): number => job.secondsFrom[Math.min(Math.max(i, 0), total)] ?? 0;
   return {
-    totalSeconds: secondsAt(0),
-    remainingSeconds: !running ? secondsAt(0) : exec === null ? null : secondsAt(execIndex),
+    totalSeconds: secondsAt(0) * DEFAULT_K,
+    remainingSeconds: !running ? secondsAt(0) * DEFAULT_K : exec === null ? null : secondsAt(execIndex) * DEFAULT_K,
     queuedSeconds: !running ? 0 : exec === null ? null : Math.max(0, secondsAt(execIndex) - secondsAt(job.next)),
     queuedBoundMm: running ? bound : 0,
   };
