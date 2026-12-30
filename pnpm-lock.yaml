@@ -171,6 +171,8 @@ importers:
         specifier: workspace:*
         version: link:../testkit
 
+  packages/pendant-wire: {}
+
   packages/protocol: {}
 
   packages/provenance: {}

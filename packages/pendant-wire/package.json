@@ -1,0 +1,14 @@
+{
+  "name": "@synthetos/pendant-wire",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generated pendant record codec for interoperability tests.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}
