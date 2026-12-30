@@ -8,6 +8,7 @@
  * `textContent` after bidi sanitising (SAFETY T-S85). They are also capped
  * here so a misbehaving board cannot post megabytes.
  */
+import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
 import { boardModesText } from './boardModes.ts';
 import { OVERLAYS, type Overlay } from '@synthetos/safety';
 import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
@@ -94,8 +95,10 @@ export interface SessionSnapshot {
   /** Probe progress while IDENTIFYING: answered GETs out of all, and the banner shape seen. */
   readonly probe: { readonly silentTimeout?: true; readonly legacySyntax?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
   readonly identity: Identity | null;
+  readonly rotaryAvailable?: boolean;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
+  readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
   readonly live: LiveState;
   readonly values: Readonly<Record<string, ReadValue>>;
   readonly fault: FaultInfo | null;
@@ -187,8 +190,10 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
         ? null
         : probeSnapshot(probe, state.expected),
     identity: capIdentity(state.identity),
+    rotaryAvailable: rotaryAvailable(state),
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
+    missingSwitchAxes: missingSwitchAxes(state),
     live: positionView(state),
     values: state.values,
     fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },

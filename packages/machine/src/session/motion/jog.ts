@@ -1,3 +1,4 @@
+import { rotaryAvailable } from '../homedAxes.ts';
 import { expireHold } from './stops.ts';
 import { type Decision } from '@synthetos/safety';
 import { queueModeReads } from '../modes.ts';
@@ -24,6 +25,7 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   if (!validAxes(axes)) return deny('A jog names one or more of X, Y, Z and A, each + or −.', 'Choose an axis.');
   // Review N2 (2026-11-08): Resume returns X, Y and Z to where the job stopped, never A.
   if (s.job?.phase === 'toolChange' && axes.a !== undefined) return deny(TOOL_CHANGE_JOG_A, 'Jog X, Y or Z, or stop the job.');
+  if (axes.a !== undefined && !rotaryAvailable(s)) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
   if (invalidJogFeed(feed)) return deny(`Jog speed must be 1 to ${MOTION_LIMITS.maxFeed} mm/min.`, 'Choose another jog speed.');
   if (invalidJogDistance(distanceMm)) {
     return deny(`A jog step is 0.001 to ${MOTION_LIMITS.maxStepMm} mm.`, 'Choose another step.');
