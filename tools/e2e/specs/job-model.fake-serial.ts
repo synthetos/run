@@ -92,8 +92,14 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await expect(machineStep).toHaveText('My X-Carve');
   await expect(page.locator('[data-screen="job"] [data-preview="viewer-menu"] [data-scene="bed"]')).toContainText('750 × 750 mm');
   await expect(page.locator('[data-screen="job"] [data-preview="canvas"], [data-screen="job"] [data-preview="svg"]')).toHaveCount(1);
-  await page.locator('[data-job-step="zero"]').click();
-  await expect(page.locator('[data-height="fixture"]')).toHaveText('-50.00');
+  // Stock shows the two parts of the fixture top (-65 + 15 = -50 mm).
+  async function fixtureStack() {
+    await expect(page.locator('[data-stock-fixture]')).toContainText('Sits on: fixture, 15 mm');
+    await expect(page.locator('.stock-panel small').filter({ hasText: 'My X-Carve’s bed, Z -65.00' })).toBeVisible();
+  }
+  await page.locator('[aria-controls="job-more-stock"]').click();
+  await fixtureStack();
+  await page.locator('[aria-controls="job-more-stock"]').click();
   await shot('setup-scene');
 
   // Projects lists the job; it is the open one.
@@ -109,8 +115,8 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await expect(page.locator('[data-job="project"]')).toHaveText('Mounting plate');
   await expect(machineStep).toContainText('My X-Carve');
   await show(page, 'setup');
-  await page.locator('[data-job-step="zero"]').click();
-  await expect(page.locator('[data-height="fixture"]')).toHaveText('-50.00');
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await fixtureStack();
   await show(page, 'run');
   await shot('run-reopened-job');
 });
