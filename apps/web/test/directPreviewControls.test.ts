@@ -20,7 +20,7 @@ it('edits zero depth without moving X or Y and ignores invalid depths', () => {
   change({ currentTarget: { value: '1.5' } });
   expect(placementOffset(job)).toEqual({ x: 2, y: -1, z: 1.5 });
   const top = withDatum(job, { ...job.placement.datum, height: 'top' });
-  expect(text(root(ZeroDepth({ job: top, edit })))).toContain('below the stock top');
+  expect(text(root(ZeroDepth({ job: top, edit })))).toContain('Below top');
 });
 
 it('mounts a canvas only in the visible scene and keeps camera and fit actions separate', () => {

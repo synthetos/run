@@ -4,7 +4,7 @@ import { liveWorkZero } from '../liveZero.ts';
 import { runTools } from '../run/reviewedRun.ts';
 import { spindleToolChoice } from '../advisorState.ts';
 import { cutBounds, placeMargins, pastEdgesText } from '../placeMargins.ts';
-import { cutToolRadius } from '../placeTool.ts';
+import { toolEnvelope } from '../placeTool.ts';
 
 export function placementCut(job: Job) {
   const file = currentFile.value;
@@ -12,9 +12,10 @@ export function placementCut(job: Job) {
   const onMachine = job.placement.zeroFrom === 'machine' && live !== null;
   const zero = effectiveZero(job, live);
   const preview = file?.preview ?? null;
-  const cut = preview?.segments == null ? null : cutBounds(preview.segments, job.setup.stock.shape === 'round');
-  const radius = preview === null ? null : cutToolRadius(preview, runTools.value, spindleToolChoice.value);
-  const margins = cut === null ? null : placeMargins(job, cut, radius, zero);
+  const raw = preview?.segments == null ? null : cutBounds(preview.segments, job.setup.stock.shape === 'round');
+  const box = preview === null ? null : toolEnvelope(preview, runTools.value, spindleToolChoice.value);
+  const cut = raw && box ? { ...raw, ...box } : raw;
+  const margins = cut === null ? null : placeMargins(job, cut, box ? 0 : null, zero);
   return { file, live, onMachine, zero, preview, margins, cut };
 }
 

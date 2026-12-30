@@ -242,10 +242,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'check');
     await expect(page.locator('[data-preview="summary"]')).toBeVisible();
     await page.locator('[data-action="ui-level-simple"]').click();
-    const more = page.locator('.job-more button');
+    const more = page.locator('[data-job-panel="check"] .job-more > button');
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     expect.soft(await more.innerText()).toBe('More · file details');
-    const row = await page.locator('.job-more').boundingBox();
+    const row = await page.locator('[data-job-panel="check"] .job-more').boundingBox();
     const panel = await page.locator('.job-work-panel').boundingBox();
     if (!row || !panel) throw new Error('Missing More row or Job panel');
     expect.soft(row.x).toBeGreaterThanOrEqual(panel.x);

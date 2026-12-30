@@ -74,12 +74,14 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await expect(panel).toHaveAttribute('aria-label', 'Stock');
   await enter('[data-action="job-step-next"]');
   await expect(panel).toHaveAttribute('aria-label', 'Zero');
+  await enter('[data-job-panel="zero"] .job-more > button');
   await tabTo(page, '[data-setup="place-offset"] input');
   await press('ArrowUp');
   await press('Tab');
   await press('ArrowUp');
   await press('Tab');
-  await expect(panel).toContainText('Left 10.5 mm · Front 10.5 mm');
+  await expect(panel.locator('.zero-map .edge').first()).toHaveText('10.5');
+  await expect(panel.locator('.zero-map .edge').last()).toHaveText('10.5');
   await enter('[data-action="job-step-next"]');
   await expect(panel).toHaveAttribute('aria-label', 'Check');
   await expect(panel).toBeFocused();

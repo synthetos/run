@@ -1,7 +1,7 @@
 /**
  * Place job and the file's own zero (owner, 2026-11-09, OD-28: CAM owns the toolpath and the file's zero; run
  * owns where that zero goes on the stock). A centre-zero file (like the docklight housing) is pre-selected at the
- * centre with a note; picking a corner instead hangs the toolpath off the stock and offers "Use centre", which
+ * centre with a note; picking a corner instead hangs the toolpath off the stock and offers "Centre the cut", which
  * never happens by itself; the zero depth moves the planned zero down; a corner file on the same job is
  * pre-selected at its corner; an unclear file says so and keeps the pick. "Use the machine's work zero" is not
  * offered without a board.
@@ -30,14 +30,14 @@ async function openFile(page: Page, name: string, text: string): Promise<void> {
 const point = (place: Locator, name: string): Locator => place.getByRole('radio', { name, exact: true });
 const zOf = (t: string): number => Number(/Z (-?[\d.]+)/.exec(t)?.[1]);
 
-test('a centre-zero file is placed at the centre, a wrong corner offers "Use centre", and the depth moves zero down', async ({ page }) => {
+test('a centre-zero file is placed at the centre, a wrong corner offers "Centre the cut", and the depth moves zero down', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   await openFile(page, 'housing_top.nc', CENTRE_FILE);
   await page.locator('[data-job-step="zero"]').click();
   const place = page.locator('[data-job-panel="zero"]');
-  await expect(place).toContainText('Your CAM program chose where zero is. Pick the same point on your stock.');
-  await expect(place.locator('[data-place="file-zero"]')).toHaveText('Zero in this file looks like the centre of the part, at the stock top (X −70…+70, Y −40…+40).');
+  await expect(place).toContainText('Jog to the blue point, then press Zero.');
+  await expect(place.locator('[data-place="file-zero"]')).toHaveText("Your file's zero: centre, top.");
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await expect(place.locator('[data-place="mismatch"]')).toHaveCount(0);
   // No board: the machine's work zero is not offered.
@@ -45,22 +45,22 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Use cen
   // The user picks the front-left corner: the toolpath hangs off, and run offers the file's zero without taking it.
   await point(place, 'front left').click();
   const mismatch = place.locator('[data-place="mismatch"]');
-  await expect(mismatch).toContainText('The toolpath hangs off the stock. Zero in this file looks like the centre.');
+  await expect(mismatch).toContainText('The cut goes');
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
   await page.reload();
   await ready(page);
   await page.locator('[data-job-step="zero"]').click();
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
-  await mismatch.getByRole('button', { name: 'Use centre' }).click();
-  await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
+  await mismatch.getByRole('button', { name: 'Centre the cut' }).click();
+  await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
   await expect(mismatch).toHaveCount(0);
   // The zero depth: CAM set to the model top inside a thicker blank.
   await page.locator('[data-action="ui-level-advanced"]').click();
   const planned = place.locator('[data-job="planned-zero"]');
   const before = zOf(await planned.innerText());
   const depth = place.locator('[data-place="z-offset"]');
-  await expect(depth).toContainText('Zero is');
-  await expect(depth).toContainText('below the stock top');
+  await expect(depth.getByRole('spinbutton')).toHaveValue('0');
+  await expect(depth).toContainText('Below top');
   await depth.getByRole('spinbutton').fill('2');
   await depth.getByRole('spinbutton').press('Tab');
   await expect.poll(async () => zOf(await planned.innerText())).toBeCloseTo(before - 2, 2);
@@ -69,7 +69,7 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Use cen
   await page.locator('[data-job-step="zero"]').click();
   await expect(place.locator('[data-place="z-offset"]').getByRole('spinbutton')).toHaveValue('2');
   await place.getByRole('button', { name: 'Stock bottom' }).click();
-  await expect(place.locator('[data-place="z-offset"]')).toContainText('above the stock bottom');
+  await expect(place.locator('[data-place="z-offset"]')).toContainText('Above bottom');
 });
 
 test('a corner file on the same job is placed at its corner; an unclear file says so and keeps the pick', async ({ page }) => {
@@ -80,15 +80,15 @@ test('a corner file on the same job is placed at its corner; an unclear file say
   const place = page.locator('[data-job-panel="zero"]');
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await openFile(page, 'plate.nc', CORNER_FILE);
-  await expect(place.locator('[data-place="file-zero"]')).toHaveText('Zero in this file looks like the front-left corner of the part, at the stock top (X 0…+100, Y 0…+60).');
+  await expect(place.locator('[data-place="file-zero"]')).toHaveText("Your file's zero: front-left corner, top.");
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
   // The user's own pick for this file is kept: an unclear file leaves it, and so does opening this file again.
   await point(place, 'back right').click();
-  await expect(place.locator('[data-place="mismatch"]')).toContainText('Use front-left corner');
+  await expect(place.locator('[data-place="mismatch"]')).toContainText('Centre the cut');
   await openFile(page, 'odd.nc', UNCLEAR_FILE);
   const note = place.locator('[data-place="file-zero"]');
   await expect(note).toHaveAttribute('data-confidence', 'unclear');
-  await expect(note).toHaveText('Zero in this file is not clear (X +30…+150, Y +20…+80). It is not at a corner or the centre. Keep your pick.');
+  await expect(note).toHaveText("Your file's zero is not clear. Pick the point you will use.");
   await expect(point(place, 'back right')).toHaveAttribute('aria-checked', 'true');
   await openFile(page, 'plate.nc', CORNER_FILE);
   await expect(note).toHaveAttribute('data-confidence', 'clear');
@@ -103,8 +103,8 @@ test('a corner change updates the same stock warning in Place, Stock and Check w
   const step = (id: string) => page.locator('[data-job-step="' + id + '"]').click();
   await step('zero');
   await point(place, 'back right').click();
-  await expect(place.locator('[data-place="margins"]')).toContainText('Right −41.6 mm');
-  const warning = 'The cut goes 41.6 mm past the right edge. The cut goes 41.6 mm past the back edge.';
+  await expect(place.locator('[data-place="margins"]')).toContainText('−41.6');
+  const warning = 'The cut goes 41.6 mm past the right and back edges.';
   await expect(place).toContainText(warning);
   await step('check');
   await expect(page.locator('[data-preview="summary"]')).toContainText(warning);
@@ -115,4 +115,25 @@ test('a corner change updates the same stock warning in Place, Stock and Check w
   await point(place, 'center').click();
   await step('check');
   await expect(page.locator('[data-preview="summary"]')).not.toContainText(warning);
+});
+
+test('arrow keys focus points and Enter picks without leaving Zero', async ({page}) => {
+  await page.setViewportSize({ width:1280, height:800 });
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-sample="mounting-plate"]').click();
+  await expect(page.locator('.job-source-card')).toBeVisible();
+  await page.locator('[data-job-step="zero"]').click();
+  const place = page.locator('[data-job-panel="zero"]');
+  await point(place,'front left').press('ArrowRight');
+  await expect(point(place,'front right')).toBeFocused();
+  await expect(point(place,'front left')).toHaveAttribute('aria-checked','true');
+  await page.keyboard.press('Enter');
+  await expect(point(place,'front right')).toHaveAttribute('aria-checked','true');
+  for (const level of ['simple','advanced']) {
+    await page.locator('[data-action="ui-level-'+level+'"]').click();
+    const spare = await place.evaluate(el => el.closest('.job-panel-scroll')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+    expect(spare).toBeGreaterThanOrEqual(20);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+  }
 });

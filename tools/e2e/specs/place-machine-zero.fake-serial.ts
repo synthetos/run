@@ -53,12 +53,13 @@ async function placeJob(page: Page, program: string, switches = false) {
   const from = (await writes(worker)).length;
   await page.locator('[data-job-step="zero"]').click();
   const source = place.locator('[data-place="zero-source"]');
+  await place.locator('.job-more > button').click();
   await expect(source).toBeVisible();
-  await source.getByRole('button', { name: 'Use the machine’s work zero' }).click();
+  await source.getByRole('button', { name: 'The board’s work zero' }).click();
   // One plain sentence; the numbers are Advanced's "Work zero · machine mm".
   await expect(place.locator('[data-place="machine-zero"]')).toHaveText('Placed at the machine’s work zero. Nothing is sent to the board.');
   // No point on the stock to pick here, so no "Use …" suggestion.
-  await expect(place.locator('[data-place="mismatch"]')).toHaveCount(0);
+  await expect(place.locator('[data-action="place-use-fit"]')).toHaveCount(0);
   // The step says where zero is, not the stock point it no longer uses.
   await expect(page.locator('[data-job-step="zero"]')).toContainText('machine’s work zero');
   // The stock point and its offsets step aside; the margins come from the board's zero.

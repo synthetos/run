@@ -11,7 +11,7 @@ import { SEED_SETUP } from '../src/workspace/library.ts';
 import { datumPoint, inwardSigns, isJob, jobFromSetup, placementOffset, plannedZero, withDatum, withOffset, type Job, type JobClock } from '../src/workspace/jobModel.ts';
 import { cutBounds, marginsText, pastEdgesText, placeMargins, radiusText } from '../src/workspace/placeMargins.ts';
 import { CLAMPS_NOT_CHECKED, placeTravelText } from '../src/workspace/placeTravel.ts';
-import { cutToolRadius } from '../src/workspace/placeTool.ts';
+import { cutToolRadius, toolEnvelope } from '../src/workspace/placeTool.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { placeWords, runZeroCheck, setupPlan } from '../src/workspace/zeroPlan.ts';
 
@@ -155,6 +155,14 @@ describe('Run’s zero check (C31) uses the offset zero', () => {
 describe('the tool radius the margins add', () => {
   const segments = { vertices: Float32Array.from([0, 0, 0, 1, 0, 0, 2, 0, 0]), kinds: Uint8Array.from([SEGMENT.BREAK, SEGMENT.FEED, SEGMENT.FEED]), lineToVertex: Uint32Array.from([1, 2, 3]), lineMarks: new Uint8Array(2) };
   const sourceLines = Uint32Array.from([1, 2]);
+  it('uses the tool that actually cuts each edge, including the starting vertex', () => {
+    const path = { ...segments, vertices: Float32Array.of(0, 0, 0, 30, 0, 0, 40, 0, 0) };
+    const preview = { tools: { lines: Uint32Array.of(1, 2), tools: Int32Array.of(1, 4), firstCut: 1 }, sourceLines, segments: path };
+    const box = toolEnvelope(preview, SEED_TOOLS, null);
+    expect(box?.minX).toBeCloseTo(-1.5875, 5);
+    expect(box?.maxX).toBeCloseTo(46.35, 5);
+    expect(box?.minY).toBeCloseTo(-6.35, 5);
+  });
   it('is the largest radius of the tools that cut', () => {
     expect(cutToolRadius({ tools: { lines: Uint32Array.from([1, 2]), tools: Int32Array.from([1, 4]), firstCut: 1 }, sourceLines, segments }, SEED_TOOLS, null)).toBeCloseTo(6.35, 6);
   });

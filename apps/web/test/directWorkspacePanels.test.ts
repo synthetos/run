@@ -28,8 +28,8 @@ it('explains missing placement data and shows planned coordinates only in advanc
   const panel = (advanced: boolean, travel: string | null) => renderToString(h(PlacePanel, { job: SEED_JOB, edit, advanced, travel }));
   const simple = panel(false, null);
   expect(simple).toContain('Open a file to see its margins.');
-  expect(simple).toContain('Travel is checked when a machine is connected and homed.');
-  expect(simple).not.toContain('data-job="planned-zero"');
+  expect(simple).not.toContain('Travel is checked when a machine is connected and homed.');
+  expect(simple).toContain('data-job="planned-zero"');
   expect(simple).not.toContain('place-machine-zero');
   const advanced = panel(true, 'Travel detail');
   expect(advanced).toContain('data-job="planned-zero"');

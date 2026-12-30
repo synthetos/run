@@ -1,35 +1,14 @@
-/**
- * The Place job step (owner, 2026-11-09; OD-28, docs/design/place-job.md). CAM owns the toolpath and the file's
- * zero; run owns where that zero goes on the real stock, and never rewrites coordinates. The panel:
- * - asks for the same point the CAM program used, with the file's own zero read from its moves (fileZero.ts);
- * - warns when the cut hangs off the stock and another point fits, with a one-click "Use …" (placeFit.ts);
- * - moves zero on the stock (X, Y and depth: PlaceOffset.ts) and shows the margins;
- * - offers the machine's work zero while connected and the position is established (liveZero.ts). That is
- *   display and plan only: nothing is written to the board.
- */
 import { h, type ComponentChild } from 'preact';
-import type { StockCorner } from '@synthetos/library';
+import { ZeroMap } from './zero/ZeroMap.tsx';
+import { MoreRow, moreOpen } from './run/MoreRow.tsx';
+import { zeroProblem, actLine } from './zero/zeroProblem.ts';
 import { placementCut } from './placementCut.ts';
-import { fixtureTop, withDatum, withMachineZero, type Job } from '../jobModel.ts';
+import { placementOffset, withOffset, withDatum, withMachineZero, type Job } from '../jobModel.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
-import { fitSuggestion } from '../placeFit.ts';
-import { PlaceMargins, PlaceOffset } from './PlaceOffset.tsx';
+import { POINT_NAMES } from '../placeFit.ts';
+import { PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => void;
-
-const ZEROS = ['back-left', null, 'back-right', null, 'center', null, 'front-left', null, 'front-right'] as const;
-const mm = (n: number): string => n.toFixed(2);
-
-/** The 5-point picker and the top/bottom choice. A click is the user's pick. */
-function ZeroPicker({ job, edit, off }: { readonly job: Job; readonly edit: Edit; readonly off: boolean }): ComponentChild {
-  const pick = (corner: StockCorner): void => edit((j) => withDatum(j, { ...j.placement.datum, corner }));
-  return h(
-    'div',
-    { class: 'zero-pick' },
-    h('div', { class: 'zero-grid', role: 'radiogroup', 'aria-label': 'Zero point on the stock' }, ZEROS.map((z, i) => (z === null ? h('span', { key: String(i), 'aria-hidden': 'true' }) : h('button', { type: 'button', role: 'radio', key: z, 'aria-checked': !off && job.placement.datum.corner === z ? 'true' : 'false', 'aria-label': z.replace('-', ' '), onClick: () => pick(z) })))),
-    h('div', { class: 'seg vertical', role: 'group', 'aria-label': 'Zero height' }, (['top', 'bottom'] as const).map((zh) => h('button', { type: 'button', key: zh, class: !off && job.placement.datum.height === zh ? 'selected' : undefined, onClick: () => edit((j) => withDatum(j, { ...j.placement.datum, height: zh })) }, zh === 'top' ? 'Stock top' : 'Stock bottom'))),
-  );
-}
 
 /** "A point on the stock" or "The machine's work zero": offered only while the board's zero is known. */
 function ZeroSource({ job, edit, live }: { readonly job: Job; readonly edit: Edit; readonly live: { readonly x: number; readonly y: number; readonly z: number } | null }): ComponentChild {
@@ -40,7 +19,7 @@ function ZeroSource({ job, edit, live }: { readonly job: Job; readonly edit: Edi
     { class: 'place-source' },
     h('div', { class: 'seg', role: 'group', 'aria-label': 'Where zero goes', 'data-place': 'zero-source' },
       h('button', { type: 'button', class: machine ? undefined : 'selected', 'aria-pressed': machine ? 'false' : 'true', onClick: () => edit((j) => withMachineZero(j, false)) }, 'A point on the stock'),
-      h('button', { type: 'button', class: machine ? 'selected' : undefined, 'aria-pressed': machine ? 'true' : 'false', disabled: live === null, 'data-action': 'place-machine-zero', onClick: () => edit((j) => withMachineZero(j, true)) }, 'Use the machine’s work zero')),
+      h('button', { type: 'button', class: machine ? 'selected' : undefined, 'aria-pressed': machine ? 'true' : 'false', disabled: live === null, 'data-action': 'place-machine-zero', onClick: () => edit((j) => withMachineZero(j, true)) }, 'The board’s work zero')),
     !machine
       ? null
       : live === null
@@ -49,35 +28,54 @@ function ZeroSource({ job, edit, live }: { readonly job: Job; readonly edit: Edi
   );
 }
 
-function placementFacts(job: Job) {
-  const { file, live, onMachine, zero, preview, margins, cut } = placementCut(job);
-  const guess = fileZeroOf(file);
-  // At the machine's work zero there is no point on the stock to pick, so no "Use …": the margins say where the cut goes.
-  const fit = cut === null || onMachine ? null : fitSuggestion(job, cut, zero, guess?.corner ?? null);
-  return { live, onMachine, zero, preview, margins, guess, fit };
+const mm = (n: number) => n.toFixed(2);
+
+function heightToggle(job: Job, edit: Edit) {
+  return h('div', { class: 'zero-height' }, 'Height',
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Zero height' }, (['top', 'bottom'] as const).map(height => {
+      const active = job.placement.datum.height === height;
+      return h('button', { type: 'button', key: height, class: active ? 'selected' : undefined, 'aria-pressed': active,
+        onClick: () => edit(j => withDatum(j, { ...j.placement.datum, height })) },
+        h('svg', { width: 18, height: 12, 'aria-hidden': true }, h('rect', { x: 1, y: 1, width: 16, height: 10, fill: 'none', stroke: 'currentColor' }),
+          h('path', { d: height === 'top' ? 'M0 1H18' : 'M0 11H18', stroke: 'currentColor', 'stroke-width': 3 })),
+        height === 'top' ? 'Stock top' : 'Stock bottom');
+    })));
+}
+
+function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>) {
+  const unclear = guess.confidence === 'unclear' || !guess.corner;
+  const words = guess.corner && !unclear
+    ? "Your file's zero: " + POINT_NAMES[guess.corner] + (guess.height ? ', ' + guess.height : '') + '.'
+    : "Your file's zero is not clear. Pick the point you will use.";
+  return h('p', { class: unclear ? 'warn-text' : '', 'data-place': 'file-zero', 'data-confidence': guess.confidence }, words);
 }
 
 export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job; readonly edit: Edit; readonly advanced: boolean; readonly travel: string | null }): ComponentChild {
-  const { live, onMachine, zero, preview, margins, guess, fit } = placementFacts(job);
-  const top = job.setup.bed.toMachine.z + fixtureTop(job);
-  const st = job.setup.stock;
-  return h(
-    'div',
-    { class: 'place-panel' },
-    h('p', { class: 'place-lead' }, 'Your CAM program chose where zero is. Pick the same point on your stock.'),
-    guess === null ? null : h('p', { class: guess.confidence === 'unclear' ? 'fine warn-text' : 'fine', 'data-place': 'file-zero', 'data-confidence': guess.confidence }, guess.note),
+  const { file, live, onMachine, zero, preview, margins } = placementCut(job);
+  const guess = fileZeroOf(file);
+  const issue = margins && zeroProblem(job, margins);
+  const offset = placementOffset(job);
+  const rows = h('div', { class: 'zero-rows' },
     h(ZeroSource, { job, edit, live }),
-    onMachine ? null : h(ZeroPicker, { job, edit, off: false }),
-    fit === null
-      ? null
-      : h('div', { class: 'place-fit', role: 'status', 'data-place': 'mismatch' }, h('p', { class: 'warn-text' }, fit.text), h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit', onClick: () => edit((j) => withDatum(j, { ...j.placement.datum, corner: fit.corner })) }, fit.action)),
-    onMachine ? null : h(PlaceOffset, { job, edit }),
-    h(PlaceMargins, { margins, why: preview === null ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).' }),
-    advanced ? h('dl', { class: 'job-zero-facts' }, h('dt', null, onMachine ? 'Work zero · machine mm' : 'Planned zero · machine mm'), h('dd', { 'data-job': 'planned-zero' }, `X ${mm(zero.x)} · Y ${mm(zero.y)} · Z ${mm(zero.z)}`)) : null,
-    h('dl', { class: 'job-zero-facts', 'aria-label': 'Setup heights in machine coordinates' },
-      h('dt', null, 'Stock top · machine Z'), h('dd', { 'data-height': 'stock' }, mm(top + st.thickness)),
-      h('dt', null, 'Fixture top · machine Z'), h('dd', { 'data-height': 'fixture' }, mm(top)),
-      h('dt', null, 'Bed top · machine Z'), h('dd', { 'data-height': 'bed' }, mm(job.setup.bed.toMachine.z))),
-    h('p', { class: 'fine', 'data-place': 'travel' }, travel ?? 'Travel is checked when a machine is connected and homed.'),
-  );
+    !onMachine && h(PlaceOffset, { job, edit }),
+    h('div', { class: 'zero-plan' }, onMachine ? 'Work zero: ' : "Plan's zero: ",
+      h('span', { 'data-job': 'planned-zero' }, `X ${mm(zero.x)} · Y ${mm(zero.y)} · Z ${mm(zero.z)}`)),
+    travel && h('p', { class: 'fine', 'data-place': 'travel' }, travel));
+  return h('div', { class: 'zero-panel' },
+    !advanced && guess && fileNote(guess),
+    h('div', { class: onMachine ? 'zero-machine' : 'zero-pick' },
+      h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
+        pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
+    !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
+    !onMachine && heightToggle(job, edit),
+    !onMachine && h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
+      h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })), actLine(job)),
+    problem(issue, onMachine, edit),
+    advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
+}
+
+function problem(issue: ReturnType<typeof zeroProblem>, onMachine: boolean, edit: Edit) {
+  return issue && h('div', { class: 'zero-issue', role: 'status', 'data-place': 'mismatch' }, issue.text,
+      !onMachine && issue.shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
+        onClick: () => edit(j => withOffset(j, { ...placementOffset(j), ...issue.shift })) }, 'Centre the cut'));
 }

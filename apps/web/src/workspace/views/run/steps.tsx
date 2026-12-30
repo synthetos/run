@@ -27,7 +27,7 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
   const ui = jobUi(model?.live.value ?? null);
   return h(PanelShell, { active: ui.active, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
@@ -54,3 +54,9 @@ function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: st
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;
+
+function setupTravel(ui: JobUi): string | null {
+  const travel = ui.job?.report?.travel;
+  if (!ui.connected || !switchHomed(ui.snapshot) || !travel) return null;
+  return placeTravelText({ connected: true, homed: true, travel });
+}

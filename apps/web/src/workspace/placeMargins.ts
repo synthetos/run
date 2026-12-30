@@ -10,7 +10,7 @@ import { plannedZero, stockFootprint, type Job } from './jobModel.ts';
 
 export type { CutBounds };
 type Path = Pick<SegmentList, 'vertices' | 'kinds'>;
-type Extents = Pick<CutBounds, 'minX' | 'minY' | 'maxX' | 'maxY'> & { readonly path?: Path };
+type Extents = Pick<CutBounds, 'minX' | 'minY' | 'maxX' | 'maxY'> & { readonly path?: Path; readonly radial?: (x: number, y: number) => number };
 
 export interface Margins {
   readonly rim?: number;
@@ -32,6 +32,7 @@ export function cutBounds(list: Path & { readonly cut?: CutBounds | null }, incl
 const distances = new WeakMap<Path, Map<string, number>>();
 
 function farthest(cut: Extents, x: number, y: number): number {
+  if (cut.radial) return cut.radial(x, y);
   const path = cut.path;
   if (path === undefined) return Math.hypot(Math.max(Math.abs(cut.minX - x), Math.abs(cut.maxX - x)),
     Math.max(Math.abs(cut.minY - y), Math.abs(cut.maxY - y)));
@@ -91,6 +92,10 @@ export function pastEdgesText(m: Margins): string | null {
   const past = (['left', 'front', 'right', 'back'] as const).filter((e) => m[e] < -0.05);
   if (past.length === 0) return null;
   if (past.length === 4) return 'The cut goes past all four edges.';
+  const [first, second] = past;
+  if (first && second && past.length === 2 && mm(-m[first]) === mm(-m[second])) {
+    return 'The cut goes ' + mm(-m[first]) + ' past the ' + first + ' and ' + second + ' edges.';
+  }
   return past.map((e) => `The cut goes ${mm(-m[e])} past the ${e} edge.`).join(' ');
 }
 

@@ -86,8 +86,8 @@ it('does not save rejected X, Y and depth edits to the last placement', () => {
 it('edits signed X and Y on the stock, ignoring either value below the minimum', () => {
   const place = placement();
   const section = one(place.draw(), byAttr('data-setup', 'place-offset'));
-  const x = checkField(section, 'X', 0.5, -10000);
-  const y = checkField(section, 'Y', 0.5, -10000);
+  const x = checkField(section, 'Shift right', 0.5, -10000);
+  const y = checkField(section, 'Shift back', 0.5, -10000);
   change(x, '-10000');
   change(y, '-2.5');
   change(x, '-10001');
@@ -106,9 +106,9 @@ it('offers a fitting stock point only in stock mode, even with a live machine ze
     liveWorkZero.value = { x: 2, y: 3, z: 4 };
     const stock = place.draw();
     expect(one(stock, byAttr('class', 'zero-pick'))).toBeDefined();
-    expect(text(one(stock, byAttr('data-place', 'mismatch')))).toContain('The toolpath hangs off the stock.');
+    expect(text(one(stock, byAttr('data-place', 'mismatch')))).toContain('The cut goes');
     const useFit = byAttr('data-action', 'place-use-fit');
-    expect(text(one(stock, useFit))).toBe('Use centre');
+    expect(text(one(stock, useFit))).toBe('Centre the cut');
     (one(stock, byAttr('data-action', 'place-machine-zero')).props.onClick as () => void)();
     const machine = place.draw();
     expect(text(one(machine, byAttr('data-job', 'planned-zero')))).toBe('X 2.00 · Y 3.00 · Z 4.00');
@@ -116,7 +116,8 @@ it('offers a fitting stock point only in stock mode, even with a live machine ze
     expect(all(machine, useFit)).toHaveLength(0);
     (one(machine, el => el.tag === 'button' && text(el) === 'A point on the stock').props.onClick as () => void)();
     (one(place.draw(), useFit).props.onClick as () => void)();
-    expect(place.job().placement.datum.corner).toBe('center');
+    expect(place.job().placement.datum.corner).toBe('front-left');
+    expect(placementOffset(place.job()).x).toBe(place.job().setup.stock.width / 2);
     expect(all(place.draw(), byAttr('data-place', 'mismatch'))).toHaveLength(0);
   } finally {
     currentFile.value = savedFile;

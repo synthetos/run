@@ -1,5 +1,5 @@
 /**
- * Place job's offset (owner, 2026-11-09): after picking a corner, "Move it on the stock" X and Y move the job
+ * Place job's offset (owner, 2026-11-09): after picking a corner, "Shift right" X and Y move the job
  * inward; the margins to each stock edge and (in Advanced) the planned zero follow at once, and the offset comes back
  * with the job after a reload.
  */
@@ -18,24 +18,25 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   const place = page.locator('[data-job-panel="zero"]');
   await place.getByRole('radio', { name: 'front left', exact: true }).click();
   const offset = place.locator('[data-setup="place-offset"]');
-  await expect(offset).toContainText('Move it on the stock');
-  await expect(offset).toContainText('Positive moves the job in, toward the middle of the stock.');
-  const margins = place.locator('[data-place="margins"]');
+  await place.locator('.job-more > button').click();
+  await expect(offset).toContainText('Shift right');
+  await expect(offset).toContainText('Shift back');
+  const margins = place.locator('[data-place="margins"] .edge');
   // At the corner the cut's edge, less the 1.6 mm radius, runs past the stock.
-  await expect(margins).toHaveText('Left −1.6 mm · Front −1.6 mm · Right 178.4 mm · Back 128.4 mm');
-  await expect(place.locator('[data-place="past-edge"]')).toHaveText('The cut goes 1.6 mm past the left edge. The cut goes 1.6 mm past the front edge.');
-  await expect(place.locator('[data-place="margins-tool"]')).toHaveText('Includes the tool’s 1.6 mm radius.');
-  await expect(place.locator('[data-job="planned-zero"]')).toHaveCount(0);
+  await expect(margins).toHaveText(['−1.6', '178.4', '128.4', '−1.6']);
+  await expect(place.locator('[data-place="mismatch"]')).toContainText('The cut goes 1.6 mm past the left and front edges.');
+  await expect(place.locator('[data-place="margins"]')).not.toContainText('to the tool’s centre');
+  await expect(place.locator('[data-job="planned-zero"]')).toBeVisible();
   await page.locator('[data-action="ui-level-advanced"]').click();
   const zeroBefore = await place.locator('[data-job="planned-zero"]').innerText();
-  const x = offset.getByLabel('X');
+  const x = offset.getByLabel('Shift right');
   await x.fill('5');
   await x.press('Tab');
-  const y = offset.getByLabel('Y');
+  const y = offset.getByLabel('Shift back');
   await y.fill('5');
   await y.press('Tab');
-  await expect(margins).toHaveText('Left 3.4 mm · Front 3.4 mm · Right 173.4 mm · Back 123.4 mm');
-  await expect(place.locator('[data-place="past-edge"]')).toHaveCount(0);
+  await expect(margins).toHaveText(['3.4', '173.4', '123.4', '3.4']);
+  await expect(place.locator('[data-place="mismatch"]')).toHaveCount(0);
   const zeroAfter = await place.locator('[data-job="planned-zero"]').innerText();
   const xOf = (t: string): number => Number(/X (-?[\d.]+)/.exec(t)?.[1]);
   expect(xOf(zeroAfter) - xOf(zeroBefore)).toBeCloseTo(5, 2);
@@ -43,16 +44,16 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   await page.reload();
   await ready(page);
   await page.locator('[data-job-step="zero"]').click();
-  await expect(page.locator('[data-job-panel="zero"] [data-setup="place-offset"]').getByLabel('X')).toHaveValue('5');
+  await expect(page.locator('[data-job-panel="zero"] [data-setup="place-offset"]').getByLabel('Shift right')).toHaveValue('5');
   await expect(page.locator('[data-job-panel="zero"] [data-job="planned-zero"]')).toHaveText(zeroAfter);
   // The centre moves in machine directions.
   await page.locator('[data-job-panel="zero"]').getByRole('radio', { name: 'center', exact: true }).click();
-  await expect(page.locator('[data-job-panel="zero"] [data-setup="place-offset"]')).toContainText('X and Y move it in the machine’s directions.');
+  await expect(page.locator('[data-job-panel="zero"] [data-setup="place-offset"]')).toContainText('A minus moves the other way.');
   const clamps = page.locator('#panel-help-zero [data-place="clamps"]');
   await expect(clamps).toBeAttached();
   await expect(clamps).toBeHidden();
   await page.locator('[aria-describedby="panel-help-zero"]').focus();
   await expect(clamps).toBeVisible();
   await expect(clamps).toHaveText('Clamp clearance is not checked. Look before you start.');
-  await expect(page.locator('[data-job-panel="zero"] [data-place="travel"]')).toHaveText('Travel is checked when a machine is connected and homed.');
+  await expect(page.locator('[data-job-panel="zero"] [data-place="travel"]')).toHaveCount(0);
 });
