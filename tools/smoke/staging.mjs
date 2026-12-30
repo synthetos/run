@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL, SECURITY_HEADERS, STAGING_HOST } from '../../workers/run/src/headers.ts';
 
 const staging = 'https://' + STAGING_HOST;
+const association = '/.well-known/apple-app-site-association';
 const identity = 'https://staging.accounts.synthetos.com';
 const usage = 'Usage: node tools/smoke/staging.mjs RUN_ORIGIN [ACCOUNTS_ORIGIN]';
 const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}$/;
@@ -61,6 +62,15 @@ function publicKeys(data) {
     new Set(keys.map(k => k.kid)).size === keys.length;
 }
 
+function checkIdentity(path, data, report) {
+  if (path !== association) {
+    if (!publicKeys(data)) report('expected public ES256 signing keys with distinct IDs');
+    return;
+  }
+  const expected = { webcredentials: { apps: ['YJ6Y72HALX.com.synthetos.pendant.staging'] } };
+  if (JSON.stringify(data) !== JSON.stringify(expected)) report('unexpected iPhone association');
+}
+
 function checkJson({ path, base }, data, report) {
   if (path === '/api/health') {
     if (data?.service !== 'run' || data.status !== 'ok' || data.env !== 'staging' ||
@@ -69,7 +79,7 @@ function checkJson({ path, base }, data, report) {
     if (data?.account !== null || typeof data.signIn !== 'boolean' || (base === staging && !data.signIn)) {
       report('expected signed-out session with correct sign-in availability');
     }
-  } else if (!publicKeys(data)) report('expected public ES256 signing keys with distinct IDs');
+  } else checkIdentity(path, data, report);
 }
 
 // Never resolve arbitrary links, follow a redirect, or print returned content.
@@ -113,6 +123,7 @@ export async function smoke(runUrl, accountsUrl, get = fetch) {
     }
   }
   for (const path of ['/', '/api/health', '/api/session']) await check({ base: run, path });
+  if (run === staging) await check({ base: run, path: association });
   for (const path of ['/', '/login', '/jwks']) await check({ base: accounts, accounts: true, path });
   return errors;
 }
@@ -124,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (errors.length) {
       for (const error of errors) console.error(error);
       process.exitCode = 1;
-    } else console.log('Passed all seven signed-out Run and Accounts checks.');
+    } else console.log('Passed all signed-out Run and Accounts checks.');
   } catch {
     console.error(usage);
     process.exitCode = 2;
