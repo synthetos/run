@@ -1,6 +1,6 @@
 import { sha256Hex } from '@synthetos/flasher';
 import { simFirmwareImage, simHex } from '@synthetos/testkit';
-import { settingsReadGroups } from '@synthetos/schema';
+import { settingsReadGroups, settingsSchemaFor } from '@synthetos/schema';
 import { expect, it } from 'vitest';
 import { backupBlocked, SettingsBackup } from '../src/live/backup.ts';
 import { flashFixture, releaseList, rig } from './firmwareRig.ts';
@@ -15,7 +15,7 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   const release = { ...list.boards[0]!.releases[0]!, ...image, simulatorOnly: true };
   const releases = { ...list, boards: [{ hv: 8, minimumFb: 450.01, releases: [release] }] };
   const r = rig({ releases, board: { flash: simFirmwareImage(build, 0x8000, 44020), id: 'OLD-1',
-    eeprom: { __build: 440.20, xvm: 744 } } });
+    eeprom: { __build: 440.20, xvm: 744, uda0: 0x1a2b } } });
   await r.connect();
   const session = r.host.session;
   expect(session.snapshot.classification).toMatchObject({ dialectId: 'tinyg-440', mode: 'readOnly', upgradeOffer: true });
@@ -38,7 +38,11 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   const file = await pending;
   expect(file.unanswered).toEqual([]);
   expect(Object.keys(file.groups).sort()).toEqual(groups.sort());
+  const stored = [...settingsSchemaFor('tinyg-440').table.tokens.values()].filter(t => t.persist).map(t => t.token);
+  expect(stored).toHaveLength(216);
+  expect(stored.filter(key => !Object.hasOwn(file.tokens, key))).toEqual([]);
   expect(file.tokens['xvm']).toBe(744);
+  expect(file.tokens['uda0']).toBe('0x1a2b');
   expect(file.units.unit).toBe(1);
   await flashFixture(r, image, file.tokens, 'release');
   expect(r.host.flash.view?.phase).toBe('done');

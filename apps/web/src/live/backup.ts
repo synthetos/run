@@ -15,7 +15,7 @@
  * listed as unanswered. Nothing here can write to the board.
  */
 import { READ_BASES } from './readout.ts';
-import { boardSettingsFrom, settingsReadGroups, type GroupAnswer } from '@synthetos/schema';
+import { boardSettingsFrom, isReadAllowed, settingsReadGroups, type GroupAnswer } from '@synthetos/schema';
 import { ReadAnswers } from './readAnswers.ts';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
 
@@ -106,7 +106,8 @@ export class SettingsBackup {
     try {
       const dialect = start.classification?.dialectId as string;
       const groups = settingsReadGroups(dialect).map((g) => g.token);
-      const tokens = [...BACKUP_CONTEXT_TOKENS, ...groups];
+      const extra = stockBackupKeys(dialect, start.identity);
+      const tokens = [...BACKUP_CONTEXT_TOKENS, ...groups, ...extra];
       const answers: Record<string, GroupAnswer> = {};
       const unanswered: { token: string; reason: string }[] = [];
       for (const [i, token] of tokens.entries()) {
@@ -137,9 +138,9 @@ export class SettingsBackup {
         reason: 'manual',
         board: backupBoard(identity, dialect),
         units: backupUnits(unit),
-        method: 'Read only: one GET per settings group through the session read allowlist, each sent after the previous answer. The board was not changed.',
+        method: 'Read only: one GET per group or setting through the session read allowlist, each sent after the previous answer. The board was not changed.',
         groups: groupValues,
-        tokens: flat.settings,
+        tokens: { ...flat.settings, ...scalarValues(extra, answers) },
         unanswered,
       };
       return Object.freeze(file);
@@ -180,5 +181,26 @@ function backupAnswer(answer: Awaited<ReturnType<ReadAnswers['wait']>>): GroupAn
 function backupGroups(groups: readonly string[], answers: Record<string, GroupAnswer>): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const g of groups) if (answers[g] !== undefined) values[g] = answers[g].value;
+  return values;
+}
+
+// Stock 440.20 and pinned 440.21 share config_app.c. These EEPROM keys
+// are outside the settings view. Preserve them without adding write rights.
+function stockBackupKeys(dialect: string, identity: SessionSnapshot['identity']): string[] {
+  const fb = identity?.fb;
+  if (dialect !== 'tinyg-440' || (fb !== 440.20 && fb !== 440.21)) return [];
+  return [
+    'fd', 'ma',
+    ...Array.from({ length: 30 }, (_, n) => 'se' + String(n).padStart(2, '0')),
+    ...['uda', 'udb', 'udc', 'udd'].flatMap(group => [0, 1, 2, 3].map(i => group + i)),
+  ].filter(key => isReadAllowed(dialect, key, fb));
+}
+
+function scalarValues(keys: readonly string[], answers: Record<string, GroupAnswer>) {
+  const values: Record<string, number | string> = {};
+  for (const key of keys) {
+    const v = answers[key]?.value;
+    if (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) values[key] = v;
+  }
   return values;
 }

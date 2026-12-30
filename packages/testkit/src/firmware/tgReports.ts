@@ -79,7 +79,9 @@ function settingValue(board: TgState, key: string, info: TokenInfo, axis: number
   if (key === 'hp') return fixed(HW_PLATFORM, p);
   if (key === 'hv') return fixed(HW_VERSION, p);
   if (info.group === 'hom' && axis >= 0) return board.homed[axis] ? 1 : 0;
-  if (['get_flt', 'get_ui8', 'get_int', 'get_u32', 'get_data', 'cm_get_am'].includes(info.get)) {
+  // TG config.c:236-241 and json_parser.c:389-392 print TYPE_DATA as a hex string.
+  if (info.get === 'get_data') return '0x' + (board.settings.num(key) >>> 0).toString(16);
+  if (['get_flt', 'get_ui8', 'get_int', 'get_u32', 'cm_get_am'].includes(info.get)) {
     const v = board.settings.get(key);
     return fixed(typeof v === 'number' ? v : 0, p);
   }
