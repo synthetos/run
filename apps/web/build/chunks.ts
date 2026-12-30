@@ -48,6 +48,9 @@ export const CLOUD_ASSET_DIR = 'assets/cloud/';
 /** The chunk group name for cloud-client code. */
 export const CLOUD_CHUNK_NAME = 'cloud';
 
+/** The same group in the workers' builds. Its own name: the artifact diff refuses two files with one logical name. */
+export const WORKER_CLOUD_CHUNK_NAME = 'cloud-worker';
+
 /** Directory (inside dist) that holds the Web Serial transport's chunk. The bundle scan reads this. */
 export const SERIAL_ASSET_DIR = 'assets/serial/';
 
