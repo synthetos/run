@@ -2,6 +2,9 @@
 .decimal-field[data-size="drawing"] { position: absolute; }
 .decimal-field[data-size="big"] { width: 155px; }
 .decimal-field[data-size="row"] { width: fit-content; }
+.decimal-field[data-width="98"] { width: 98px; }
+.decimal-field[data-width] { width: attr(data-width px, 92px); }
+.decimal-field[data-size="drawing"] { left: attr(data-left px, auto); top: attr(data-top px, auto); }
 .decimal-field label {
   display: flex;
   flex-direction: column;
@@ -14,7 +17,17 @@
 .decimal-field[data-size="drawing"] label { height: 52px; }
 .decimal-field[data-size="big"] label { height: 64px; }
 .decimal-field[data-size="analyze"] label { height: 50px; }
-.decimal-field .decimal-value { display: flex; align-items: baseline; gap: 4px; font: 400 11.5px var(--sans); }
+.decimal-field .decimal-value {
+  --digits: 4;
+  --reserve: 24px;
+  display: flex; align-items: baseline; gap: 4px; font: 400 11.5px var(--sans);
+}
+@supports (width: attr(data-width px)) {
+  .decimal-field .decimal-value {
+    --digits: attr(data-digits type(<number>), 4);
+    --reserve: attr(data-reserve px, 24px);
+  }
+}
 /* Fit the number beside its unit even in the 86px thickness well. Plex Mono is 0.6em per digit. */
 .decimal-field:not([data-size="row"]) .decimal-value { container-type: inline-size; }
 .decimal-field input {

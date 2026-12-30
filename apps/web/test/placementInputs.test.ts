@@ -11,13 +11,18 @@ import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.ts
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 function change(el: El, value: string) {
+  if (el.props.inputmode === 'decimal') {
+    (el.props.onInput as (event: unknown) => void)({ currentTarget: { value } });
+    (el.props.onBlur as () => void)();
+    return;
+  }
   (el.props.onChange as (event: unknown) => void)({ currentTarget: { value } });
 }
 
 function checkField(section: El, name: string, step: number, min: number) {
   const label = one(section, el => el.tag === 'label' && text(el) === name + 'mm', name);
   const input = one(label, el => el.tag === 'input');
-  expect(input.props).toMatchObject({ type: 'number', step, min });
+  expect(input.props).toMatchObject({ ...(section.props['data-setup-section'] === 'bed' || section.tag === 'label' ? { type: 'number' } : { inputmode: 'decimal' }), step, min });
   return input;
 }
 
@@ -53,20 +58,28 @@ function placement() {
   let job = SEED_JOB;
   const edit = (apply: (j: Job) => Job) => { job = apply(job); };
   return {
-    draw: () => root(h(PlacePanel, { job, edit, advanced: true, travel: null })),
+    draw: () => {
+      const panels: El[] = [];
+      renderToString(h(() => {
+        panels.push(root(h(PlacePanel, { job, edit, advanced: true, travel: null })));
+        return null;
+      }, null));
+      return panels[0]!;
+    },
     job: () => job,
   };
 }
 
-it('restores rejected X, Y and depth edits to the last placement', () => {
+it('does not save rejected X, Y and depth edits to the last placement', () => {
   const place = placement();
   const inputs = () => all(one(place.draw(), byAttr('data-setup', 'place-offset')), el => el.tag === 'input');
   for (const input of inputs()) change(input, '5');
   for (const input of inputs()) {
     for (const value of ['', '-10001', '10001']) {
-      const currentTarget = { value };
-      (input.props.onChange as (event: unknown) => void)({ currentTarget });
-      expect(currentTarget.value).toBe('5');
+      const saved = place.job();
+      change(input, value);
+      expect(place.job()).toBe(saved);
+      expect(placementOffset(saved)).toEqual({ x: 5, y: 5, z: 5 });
     }
   }
 });

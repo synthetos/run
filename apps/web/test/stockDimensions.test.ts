@@ -18,7 +18,12 @@ it.each(['Width X', 'Depth Y', 'Thickness', 'Diameter'])('refuses nonpositive %s
     }, null));
     const section = one(panels[0]!, byAttr('data-setup-section', 'stock'));
     const field = one(section, e => e.tag === 'label' && text(e) === label + 'mm');
-    const change = one(field, e => e.tag === 'input').props.onChange as (event: unknown) => void;
+    const control = one(field, e => e.tag === 'input').props;
+    expect(control).toMatchObject({ inputmode: 'decimal', max: 10000 });
+    const change = (event: unknown) => {
+      (control.onInput as (e: unknown) => void)(event);
+      (control.onBlur as () => void)();
+    };
     for (const value of ['-1', '0', '10001']) {
       change({ currentTarget: { value } });
       expect(activeJobStore.value.peek() === job).toBe(true);

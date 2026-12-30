@@ -14,19 +14,19 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Tab');
     await act('job-use-machine');
     await page.locator('[data-job-step=stock]').click();
-    await page.locator('[data-setup-section=stock]').getByRole('spinbutton', { name: /Width X/ }).fill('133');
+    await page.locator('[data-setup-section=stock]').getByRole('textbox', { name: /Width X/ }).fill('133');
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-job-step=stock]')).toContainText('133');
     await expect.poll(() => alice.ofKind('machine').length).toBe(1);
     await seed();
     await change('bob', true);
-    const job = page.locator('[data-screen=job]');
-    await expect(job).not.toContainText('Alice private mill');
+    const machine = page.locator('.topbar button.crumb');
+    await expect(machine).not.toContainText('Alice private mill');
     await expect(page.locator('[data-job-step=stock]')).not.toContainText('133');
     await picture('bed');
     await fakeRecords(page, [...alice.records.values()]);
     await change('alice', true);
-    await expect(job).toContainText('Alice private mill');
+    await expect(machine).toContainText('Alice private mill');
     await expect(page.locator('[data-job-step=stock]')).toContainText('133');
   });
 }

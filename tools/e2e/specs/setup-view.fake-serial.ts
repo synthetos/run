@@ -29,15 +29,15 @@ for (const theme of ['light', 'dark'] as const) {
     await stock.getByRole('button', { name: 'Round', exact: true }).click();
     const clamps = page.locator('[data-setup-section="fixture"] button.toggle');
     await expect(clamps).toHaveText('4 clamps');
-    const diameter = stock.getByRole('spinbutton', { name: /Diameter/ });
+    const diameter = stock.getByRole('textbox', { name: /Diameter/ });
     await diameter.fill('45');
     await diameter.blur();
     await expect(clamps).toHaveText('2 clamps');
     const fixture = page.locator('[data-setup-section="fixture"]');
     await fixture.getByRole('button', { name: 'Remove the fixture' }).click();
     await fixture.getByRole('button', { name: 'Use the sample plate' }).click();
-    const x = fixture.getByRole('spinbutton', { name: /Corner X/ });
-    const height = fixture.getByRole('spinbutton', { name: /Height/ });
+    const x = fixture.getByRole('textbox', { name: /Corner X/ });
+    const height = fixture.getByRole('textbox', { name: /Height/ });
     expect(Math.abs((await height.boundingBox())!.width - (await x.boundingBox())!.width)).toBeLessThan(1);
     await x.fill('27');
     await x.blur();
@@ -61,7 +61,7 @@ for (const label of ['Width X', 'Corner X']) {
     expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
     await expect.poll(async () => (await session(worker)).reports.phase).toBe('done');
     await page.locator('[data-job-step="stock"]').click();
-    const input = page.locator('[data-setup-section="stock"]').getByRole('spinbutton', { name: new RegExp(label) });
+    const input = page.locator('[data-setup-section="stock"]').getByRole('textbox', { name: new RegExp(label) });
     const received = async () => ((await session(worker)).live as { lastRxAt: number }).lastRxAt;
     const report = async () => {
       const previous = await received();
@@ -85,8 +85,11 @@ for (const label of ['Width X', 'Corner X']) {
     // focus it before positioning the caret, as a member does.
     await input.click();
     await expect(input).toBeFocused();
-    await input.press('End');
+    // End scrolls the page on macOS. Collapse the selection at its right edge.
+    await input.selectText();
+    await input.press('ArrowRight');
     await input.press('ArrowLeft');
+    expect(await input.evaluate(el => (el as HTMLInputElement).selectionStart)).toBe(1);
     await report();
     await input.press('3');
     await report();

@@ -7,7 +7,8 @@
 import { h, type ComponentChild } from 'preact';
 import { placementOffset, withOffset, type Job } from '../jobModel.ts';
 import { marginsText, pastEdgesText, radiusText, type Margins } from '../placeMargins.ts';
-import { field } from './numberField.ts';
+import { ReadoutField } from './fields/ReadoutField.tsx';
+import { executionLock } from '../fileBridge.ts';
 
 type Edit = (change: (job: Job) => Job) => void;
 
@@ -49,7 +50,10 @@ export function PlaceOffset({ job, edit }: { readonly job: Job; readonly edit: E
     'div',
     { class: 'place-offset', 'data-setup': 'place-offset' },
     h('span', { class: 'place-offset-label' }, 'Move it on the stock'),
-    h('div', { class: 'field-grid' }, field('X', o.x, (x) => set({ x }), { min: -10000, max: 10000 }), field('Y', o.y, (y) => set({ y }), { min: -10000, max: 10000 })),
+    h('div', { class: 'job-wells', key: job.id }, (['x', 'y'] as const).map(axis =>
+      h(ReadoutField, { key: axis, label: axis.toUpperCase(), value: o[axis], unit: 'mm', width: 98,
+        min: -10000, max: 10000, step: 0.5, error: 'Enter a number between −10 000 and 10 000 mm.',
+        disabled: executionLock.value !== null, save: n => set({ [axis]: n }) }))),
     h('p', { class: 'fine' }, centre ? 'X and Y move it in the machine’s directions.' : 'Positive moves the job in, toward the middle of the stock.'),
     h(ZeroDepth, { job, edit }),
   );

@@ -1,7 +1,6 @@
 /** @jsxImportSource preact */
 import { useId, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { decimalDraft, type DecimalOptions } from './decimalDraft.ts';
-import '../../../styles/readout-field.css';
 
 export interface FieldProps extends DecimalOptions {
   readonly label: string;
@@ -16,8 +15,6 @@ interface ReadoutProps extends FieldProps {
   readonly left?: number;
   readonly top?: number;
 }
-
-const px = (value?: number) => value === undefined ? undefined : value + 'px';
 
 function display(text: string): string {
   const [whole, fraction] = text.split('.');
@@ -51,13 +48,11 @@ export function DecimalControl(props: ReadoutProps & { readonly row?: boolean })
       }
     }} />;
   return <div class="decimal-field" data-size={size}
-    style={{ width: px(props.width), left: px(props.left), top: px(props.top) }}>
+    data-width={props.width} data-left={props.left} data-top={props.top}>
     <label data-changed={props.changed || undefined}>
       <span class="decimal-label">{props.label}{props.changed && <span> · changed</span>}</span>
-      <span class="decimal-value" style={{
-        '--digits': String(Math.max(value.length, 1)),
-        '--reserve': px(props.unit ? 4 + props.unit.length * 10 : 0),
-      }}>{input}{props.unit && <span>{props.unit}</span>}</span>
+      <span class="decimal-value" data-digits={Math.max(value.length, 1)}
+        data-reserve={props.unit ? 4 + props.unit.length * 10 : 0}>{input}{props.unit && <span>{props.unit}</span>}</span>
     </label>
     {field.invalid && <span id={id} class="field-error" role="alert">{props.error}</span>}
   </div>;

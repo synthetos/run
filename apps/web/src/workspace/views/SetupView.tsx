@@ -18,7 +18,9 @@ import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, mate
 import { Icon } from '../icons.ts';
 import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
-import { field, numberDraft } from './numberField.ts';
+import { ReadoutField } from './fields/ReadoutField.tsx';
+import { RowInput } from './fields/RowInput.tsx';
+import { field } from './numberField.ts';
 import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockCorner, stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import type { Fixture } from '@synthetos/library';
 import { PlacePanel } from './PlacePanel.ts';
@@ -204,20 +206,13 @@ function materialField({ st, setStock }: Setup): ComponentChild {
 function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
   label: string; value: number; save: (n: number) => void; min?: number; step?: number;
 }): ComponentChild {
-  const [error, setError] = useState(false);
-  const change = (e: Event): void => {
-    const input = e.currentTarget as HTMLInputElement;
-    const n = Number(input.value);
-    const valid = n > 0 && n >= min && n <= 10000;
-    setError(!valid);
-    if (valid) save(n);
-    else input.value = String(value);
-  };
-  return h('label', { class: 'field' }, h('span', null, label),
-    h('span', { class: 'unit-input' },
-      h('input', { type: 'number', ...numberDraft(value), min, max: 10000, step, onChange: change, 'aria-invalid': error }),
-      h('i', null, 'mm')),
-    error ? h('small', { class: 'field-error', role: 'alert' }, 'Enter a valid positive number.') : null);
+  return h(ReadoutField, { label, value, save, min, step, max: 10000, positive: true, unit: 'mm',
+    disabled: executionLock.value !== null, error: 'Enter a valid positive number.' });
+}
+
+function row(label: string, value: number, save: (n: number) => void, { min = -10000, step = 1 } = {}) {
+  return h(RowInput, { label, value, save, min, step, unit: 'mm', disabled: executionLock.value !== null,
+    error: 'At least ' + min + ' mm.' });
 }
 
 function stockSection(state: Setup): ComponentChild {
@@ -235,13 +230,13 @@ function stockSection(state: Setup): ComponentChild {
           (['block', 'round', 'sheet'] as const).map((shape) => h('button', { type: 'button', key: shape, class: st.shape === shape ? 'selected' : undefined, 'aria-pressed': st.shape === shape ? 'true' : 'false', onClick: () => setStock({ shape }) }, shape === 'block' ? 'Block' : shape === 'round' ? 'Round' : 'Sheet')),
         )
       : h('div', { class: 'fixture-item', 'data-setup': 'stock-outline' }, h(FixtureThumb, { outline: job.setup.stockOutline.outline, holes: job.setup.stockOutline.holes }), h('div', null, h('strong', null, 'Outline from a drawing'), h('small', null, `${job.setup.stockOutline.source.file} · ${Math.round(st.width)} × ${Math.round(st.depth)} mm`), h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'stock-outline-remove', onClick: () => setup({ stockOutline: null }) }, 'Use a plain shape instead'))),
-    h('div', { class: 'field-grid' }, ...(st.shape === 'round'
+    h('div', { class: 'job-wells' }, ...(st.shape === 'round'
       ? [h(StockDimension, { key: 'diameter', label: 'Diameter', value: st.diameter ?? st.width, save: (diameter) => setStock({ diameter }) })]
       : [h(StockDimension, { key: 'width', label: 'Width X', value: st.width, save: (width) => setStock({ width }) }),
          h(StockDimension, { key: 'depth', label: 'Depth Y', value: st.depth, save: (depth) => setStock({ depth }) })]),
       h(StockDimension, { key: 'thickness', label: 'Thickness', value: st.thickness, min: 0.1, step: 0.05, save: (thickness) => setStock({ thickness }) })),
     materialField(state),
-    h('div', { class: 'field-grid corner-pair' }, field('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) }), { step: 1, min: -10000 }), field('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }), { step: 1, min: -10000 })),
+    h('div', { class: 'field-grid corner-pair' }, row('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) })), row('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }))),
   );
 }
 
@@ -290,9 +285,9 @@ function fixtureSection(state: Setup): ComponentChild {
       ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
       : [
           h('div', { class: 'fixture-item', key: 'item' }, h(FixtureThumb, { outline: fx.outline, holes: fx.holes }), h('div', null, h('strong', null, fx.name), h('small', null, `${fx.source.hash === SAMPLE_HASH ? 'built in' : fx.source.file} · ${Math.round(Math.max(...fx.outline.map((p) => p[0])))} × ${Math.round(Math.max(...fx.outline.map((p) => p[1])))} mm · ${fx.holes.length} holes`))),
-          h('div', { class: 'field-grid fixture-dimensions', key: 'dims' },
-            field('Height', fx.height, (height) => setup({ fixture: { ...fx, height } })),
-            h('div', { class: 'field-grid corner-pair' }, field('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) }), { step: 1, min: -10000 }), field('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }), { step: 1, min: -10000 })),
+          h('div', { class: 'field-grid fixture-dimensions', key: fx.source.hash },
+            row('Height', fx.height, (height) => setup({ fixture: { ...fx, height } }), { min: 0, step: 0.5 }),
+            h('div', { class: 'field-grid corner-pair' }, row('Corner X', fixtureCorner(fx).x, (x) => setup({ fixture: fixtureWithCorner(fx, { x }) })), row('Corner Y', fixtureCorner(fx).y, (y) => setup({ fixture: fixtureWithCorner(fx, { y }) }))),
           ),
         ],
     h(
@@ -332,7 +327,7 @@ export function JobSetupPanel({ step, locked, travel = null }: { readonly step: 
   const { job, edit, advanced } = state;
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
-    h('fieldset', { class: 'job-edit-fields', disabled: locked },
+    h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),
         h('details', { class: 'job-fixture', open: true }, h('summary', null, 'Workholding'), fixtureSection(state)),

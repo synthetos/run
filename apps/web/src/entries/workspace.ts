@@ -47,6 +47,7 @@ import { liveNow } from '../workspace/liveNow.ts';
 import { watchAccount } from '../live/account.ts';
 import '../styles/base.css';
 import '../styles/workspace.css';
+import '../styles/readout-field.css';
 import '../styles/strip-fit.css';
 import '../pendant/pairing.css';
 import '../styles/job-status.css';
