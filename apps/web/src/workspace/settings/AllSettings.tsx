@@ -54,7 +54,7 @@ function Tools({ text, setText, pendingOnly, setPendingOnly, total, id }: { read
     'div',
     { class: 'settings-tools' },
     h('h2', { id }, 'All settings'),
-    h('input', { type: 'search', class: 'settings-search', placeholder: 'Search every group by name, value or token', 'aria-label': 'Search settings', value: text, onInput: (e: Event) => { settingsPage.value = 0; setText((e.currentTarget as HTMLInputElement).value); } }),
+    h('input', { type: 'search', class: 'settings-search', placeholder: 'Search settings', 'aria-label': 'Search settings', value: text, onInput: (e: Event) => { settingsPage.value = 0; setText((e.currentTarget as HTMLInputElement).value); } }),
     h('label', { class: 'settings-filter' }, h('input', { type: 'checkbox', 'aria-label': 'Only pending changes', checked: pendingOnly, onChange: (e: Event) => { settingsPage.value = 0; setPendingOnly((e.currentTarget as HTMLInputElement).checked); } }), ' Only pending'),
     h('span', { class: 'fine' }, total === 0 ? '' : `${total} settings`),
   );
@@ -100,7 +100,10 @@ export function AllSettings({ view, id = 'all-settings-title', pagePerSetting = 
     h(Tools, { text, setText, pendingOnly, setPendingOnly, total: Object.keys(settings).length, id }),
     h(Chips, { groups, current: across ? null : current }),
     across ? null : h(GroupHead, { g: shown[0], view }),
-    h('div', { class: 'settings-page', ref: box }, h(SettingsTable, { items: page.items, defs, view, advanced, open, setOpen })),
+    h('div', { class: 'settings-page', ref: box },
+      text.trim() && shown.length === 0
+        ? h('p', { role: 'status' }, advanced ? 'No matching settings.' : 'No matching settings. Switch to Advanced to search every group.')
+        : h(SettingsTable, { items: page.items, defs, view, advanced, open, setOpen })),
     h(Pager, { name: 'settings', page: page.page, pages: page.pages, onPage: (p) => { settingsPage.value = p; } }),
     h(Description, { defs, open }),
   );
