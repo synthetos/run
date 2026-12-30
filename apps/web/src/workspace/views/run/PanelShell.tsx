@@ -5,10 +5,10 @@ import { JOB_STEPS, jobStep, uiLevel, type JobStep } from '../../jobWorkflow.ts'
 
 const HELP: Record<JobStep, string> = {
   machine: 'Choose a machine to use its bed.',
-  stock: 'Measure from the bed’s front-left corner to the stock’s front-left corner.',
-  place: 'Open a G-code file, or a sample from the drawing.',
-  check: 'Review the live board check in Run.',
-  run: 'Clear the items marked ✕ first.',
+  stock: 'The block you will cut. Run checks the cut fits it and draws it in the 3D view. Width runs left to right, depth front to back.',
+  place: 'Open the G-code file your CAM program saved. Run reads it and never changes it.',
+  check: 'Run read every line. Feeds and speeds are checked in Analyze.',
+  run: 'Run checks the machine, the file and the zero before the job starts. Each row says what it found and what to do.',
 };
 
 export function panelFooter(step: JobStep, primary: ComponentChild): ComponentChild {
