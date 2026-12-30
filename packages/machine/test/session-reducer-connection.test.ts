@@ -175,6 +175,17 @@ describe('T-S21: the board is not the selected machine', () => {
 
 describe('UNKNOWN on the connect after a reload or discard while LIVE (SAFETY §3)', () => {
 
+  it('a pending LOST marker survives an update reconnect', () => {
+    const d = new Driver();
+    d.state = { ...d.state, unknownOnNextConnect: true };
+    d.intent({ intent: 'connect', port: PORT, expectedDeviceId: null, unknown: 'update' });
+    d.feed({ type: 'transportAcquired', epoch: 1 });
+    d.feed({ type: 'opened', epoch: 1, info: SIM_INFO });
+    d.answer(EN_ANSWERS);
+    expect(d.state.notices.positionCheckRequired).toBe(true);
+    expect(d.state.notices.previousLiveSession).toBe(true);
+  });
+
   it('keeps the position check after an update without setting the previous-session notice', () => {
     const d = new Driver();
     d.intent({ intent: 'connect', port: PORT, expectedDeviceId: null, unknown: 'update' });
