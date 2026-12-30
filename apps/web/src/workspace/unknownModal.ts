@@ -5,6 +5,7 @@
  * It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
  */
+import { atRest } from '../live/stopControls.ts';
 import { strandedSearch } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
 import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
@@ -14,9 +15,7 @@ import { settingsOf } from './boardFacts.ts';
 import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
-import type { MotionAxis } from '../machine-worker/rpc.ts';
-
-const POSITION_AXES: readonly MotionAxis[] = ['x', 'y', 'z'];
+import { POSITION_AXES, positionLabel } from './homeControls.ts';
 
 /** The connection (snapshot epoch) the question was put off for with Later, or null. */
 const laterFor = signal<number | null>(null);
@@ -59,7 +58,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
       'div',
       { class: 'notice-actions' },
       s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
+      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );
@@ -72,8 +71,15 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
     h('strong', null, 'Position not verified.'), ' ',
     h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
-    laterFor.value === view?.message?.snapshot.epoch ? h(HomeQuick, { model }) : null);
+    (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view)) ? h(HomeQuick, { model }) : null);
 
+}
+
+function canRetryHome(view: LiveView | null): boolean {
+  const s = view?.message?.snapshot;
+  if (!s?.live.interruptedHome || s.live.hold !== 0 || s.live.vel !== 0 || !atRest(s)) return false;
+  const hv = homingView(view, settingsOf(view));
+  return hv.enabled && hv.configured.length > 0;
 }
 
 function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null) {

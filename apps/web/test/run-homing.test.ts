@@ -10,7 +10,10 @@ import { HomeSection, unknownApplies } from '../src/workspace/homing.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { homingView } from '../src/workspace/motion.ts';
 import { stripStatus } from '../src/workspace/status.ts';
-import { UnknownModal } from '../src/workspace/unknownModal.ts';
+import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
+import { positionLabel } from '../src/workspace/homeControls.ts';
+import { remember, restoreMotionAnswers } from '../src/live/motionAnswers.ts';
+import { UnknownChip, UnknownModal } from '../src/workspace/unknownModal.ts';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 const HOMING = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2, yam: 1, ysn: 1, ysx: 0, ysv: 500, yam2: 0, zam: 1, zsn: 0, zsx: 0, zsv: 0, aam: 0, asn: 0, asx: 0, asv: 0 };
@@ -193,4 +196,29 @@ it('shows the reset exit for a failed search stranded at stat 5 without reportin
   expect(html).toContain('Reset or power-cycle the controller');
   expect(html).not.toContain('data-action="unknown-position"');
   expect(html).toContain('data-action="unknown-later"');
+});
+
+it('keeps Home in the Position card after the board returns to rest, without first pressing Later', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, interruptedHome: ['x'], machineClass: 'programStop', stat: 3, hold: 0, vel: 0, qr: 32 },
+  }), HOMING);
+  const card = renderToString(h(UnknownChip, { model: model(v) }));
+  expect(card).toContain('Home all configured axes');
+  expect(card).not.toContain('disabled');
+  const question = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(question).not.toContain('Home all configured axes');
+  expect(question).toContain('Set position…');
+});
+
+it('names the axes set immediately after C26 has been accepted', async () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN' }), HOMING);
+  remember('C26');
+  try {
+    expect(positionLabel('Set position…', ['x', 'y'])).toBe('Set X and Y to zero here');
+    for (const component of [UnknownModal, HomeSection, HomeQuick]) {
+      expect(renderToString(h(component, { model: model(v) }))).toContain('Set X, Y and Z to zero here');
+    }
+  } finally {
+    await restoreMotionAnswers(memoryDeviceSafety());
+  }
 });
