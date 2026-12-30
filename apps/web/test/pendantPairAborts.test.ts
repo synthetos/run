@@ -40,13 +40,18 @@ class Relay {
   reply(bytes:Bytes) { this.onmessage?.({data:bytes.slice().buffer}); }
 }
 
-async function phone(socket:Relay,psk:Bytes) {
+async function identify(socket:Relay,psk:Bytes,kind:number) {
   const noise=await start({mode:'pair',pc:false,room,local:await generate(),psk});
   await noise.read(await socket.next());
   const nonce=crypto.getRandomValues(new Uint8Array(32));
   const label=new TextEncoder().encode('run-pendant v2 sas commit');
   const commitment=await digest(new Uint8Array([...label,...nonce]));
-  socket.reply(await noise.write(new Uint8Array([2,2,0,0,0,0,0,0,...commitment])));
+  socket.reply(await noise.write(new Uint8Array([2,kind,0,0,0,0,0,0,...commitment])));
+  return {noise,nonce};
+}
+
+async function phone(socket:Relay,psk:Bytes) {
+  const {noise,nonce}=await identify(socket,psk,2);
   await noise.read(await socket.next());
   const keys=await noise.finish();
   const tx=new Sender((await aes(keys.sendKey)).seal);
@@ -106,7 +111,7 @@ afterEach(()=>{
   vi.restoreAllMocks();
 });
 
-it.each(['PC No','phone No','timeout','read-back','early close','lost ack','slow confirm'])(
+it.each(['PC No','phone No','timeout','read-back','early close','lost ack','slow confirm','kind 1'])(
   'PC pairing through the phone exchange: %s',async fault=>{
     vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
     const db=storage(fault==='read-back');
@@ -131,6 +136,14 @@ it.each(['PC No','phone No','timeout','read-back','early close','lost ack','slow
       ? expect(result).resolves.toMatchObject({state:'confirmed',kind:2})
       : expect(result).rejects.toThrow();
     const socket=await opened;
+    if(fault==='kind 1'){
+      await identify(socket,secret,1);
+      await outcome;
+      expect(compare).not.toHaveBeenCalled();
+      expect((await db.book.load(Date.now()))?.peers).toEqual([]);
+      expect(socket.close).toHaveBeenCalledOnce();
+      return;
+    }
     const peer=await phone(socket,secret);
     expect(await peer.read()).toMatchObject({id:80,answer:fault==='PC No'?2:1});
     expect(compare).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\d{6}$/),2);
