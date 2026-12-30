@@ -128,12 +128,13 @@ export class V2Room {
     const { server, response } = deps.upgrade(PENDANT_PROTOCOL);
     try {
       state.acceptWebSocket(server, ['phone','v2']);
-      const next=now+60000;
-      server.serializeAttachment({ role:'phone', openedAt:now, ...phone, next });
+      server.serializeAttachment({ role:'phone', openedAt:now, ...phone, next:now, pending:!!phone });
       pc.ws.serializeAttachment({ ...pc.attachment, joins:1, pairedUntil });
-      await state.storage.setAlarm(phone ? Math.min(pairedUntil,next) : pairedUntil);
       await this.#checks.joined();
-      trySend(pc.ws,'peer-joined');
+      // Schedule the first lookup outside the upgrade. A held app link
+      // already carries handshake, Status and stops in both directions.
+      await state.storage.setAlarm(phone ? now : pairedUntil);
+      if (!phone) trySend(pc.ws,'peer-joined');
       trySend(server,'joined');
       return response;
     } catch (error) {
