@@ -32,7 +32,7 @@ import { settingsDefsFor } from './settingsDefs/load.ts';
 import type { SettingValue } from './settingsRead.ts';
 import { settingsSchemaFor, type SettingDef } from './settingsSchema.ts';
 import { setterClass } from './tables/accessors.ts';
-import type { Issue } from './validate.ts';
+import { unusableSpeedEndpoints, type Issue } from './validate.ts';
 import { screenWritePlan } from './writePlan.ts';
 
 /** Communication settings, written after everything else, in this order (they change how the board answers). */
@@ -319,6 +319,7 @@ export function planSettingsWrite(dialectId: string, proposed: readonly Proposed
 }
 
 export interface RestoreSkip {
+  readonly keepRange?: true;
   readonly key: string;
   readonly reason: string;
 }
@@ -338,9 +339,12 @@ export interface RestoreChanges {
 export function restoreChanges(dialectId: string, tokens: Readonly<Record<string, unknown>>, board: Readonly<Record<string, SettingValue>>, fb?: number): RestoreChanges {
   const schema = safeSchema(dialectId);
   const changes: ProposedValue[] = [];
-  const skipped: RestoreSkip[] = [];
+  const keep = unusableSpeedEndpoints(schema, tokens, board);
+  const keys = Object.keys(tokens).sort();
+  const skipped: RestoreSkip[] = keys.filter(k => keep.has(k)).map(key =>
+    ({ key, keepRange: true, reason: 'The board keeps its current spindle speed range.' }));
   let same = 0;
-  for (const key of Object.keys(tokens).sort()) {
+  for (const key of keys.filter(k => !keep.has(k))) {
     const value = tokens[key];
     if (dialectId === 'tinyg-en' && fb !== undefined && fb >= 450.05 && REMOVED_HOLD_KEYS.includes(key)) {
       skipped.push({ key, reason: REMOVED_HOLD_REASON });
@@ -385,5 +389,6 @@ export function restoreChanges(dialectId: string, tokens: Readonly<Record<string
     }
     changes.push({ key, value });
   }
-  return { changes: Object.freeze(orderWrites(changes)), same, skipped: Object.freeze(skipped) };
+  const ordered = orderWrites(changes.map(c => ({ key: c.key, from: board[c.key], to: c.value, change: c })));
+  return { changes: Object.freeze(ordered.map(c => c.change)), same, skipped: Object.freeze(skipped) };
 }
