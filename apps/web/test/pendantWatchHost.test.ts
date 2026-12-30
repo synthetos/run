@@ -59,7 +59,7 @@ async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,re
   return {read,write,first};
 }
 
-it('restores the saved phone, advances on Hello, and keeps watch read-only across room changes',async()=>{
+it.each(['session','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
   vi.stubGlobal('location',{origin:'https://run.example'});
   vi.stubGlobal('WebSocket',Socket);
   vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
@@ -80,6 +80,19 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
     await host.restore(await book.load(Date.now()));
     expect(sockets).toHaveLength(0);
     await book.confirm(pending.id,Date.now());
+    if(mode==='remove during restore'){
+      const second=await book.pair({pub:(await generate()).pub,h:new Uint8Array(32),name:'other',kind:3},Date.now());
+      await book.confirm(second.id,Date.now());
+      const snapshot=(await book.load(Date.now()))!;
+      expect(snapshot.peers.map(p=>p.id)).toEqual([pending.id,second.id]);
+      const add=vi.spyOn(owner,'add');
+      await Promise.all([host.restore(snapshot),host.remove(second.id)]);
+      expect((await book.load(Date.now()))!.peers.map(p=>p.id)).toEqual([pending.id]);
+      expect(add).toHaveBeenCalledOnce();
+      expect(add.mock.calls[0]![0]).toBe(pending.id);
+      expect(sockets).toHaveLength(1);
+      return;
+    }
     const saved=(await book.load(Date.now()))!;
     saved.peers.unshift({...saved.peers[0]!,id:'bad',n:0});
     await host.restore(saved);

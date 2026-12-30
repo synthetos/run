@@ -70,6 +70,12 @@ it.each(['remove','cancel','account','failure'])('binds the list action to its t
     send(action);
     send({...action,index:-1,revision:2});
     await vi.waitFor(()=>expect(pair).toHaveBeenCalledOnce());
+  }else if(mode==='failure'){
+    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({
+      phase:'list',revision:2,full:true,rows:peers.map(({name,lastUsedAt})=>({name,lastUsedAt})),
+    },1));
+    expect(pair).not.toHaveBeenCalled();
+    send({ticket:1,cancel:true});
   }else await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'notSaved'},1));
   if(mode==='remove'||mode==='failure'){
     expect(remove).toHaveBeenCalledExactlyOnceWith('two');

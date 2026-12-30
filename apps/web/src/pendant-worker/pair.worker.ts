@@ -100,10 +100,17 @@ async function manage(d:Dialog,book:PairBook,signal:AbortSignal){
     signal.throwIfAborted();
     if(index===-1) break;
     const id=peers[index]!.id;
-    if(watch) await watch.remove(id);
-    else await book.remove(id);
+    try{
+      if(watch) await watch.remove(id);
+      else await book.remove(id);
+    }catch{
+      // A write can fail before or after commit. Re-read before offering another choice.
+      await check();
+    }
+    signal.throwIfAborted();
     data=await book.load(Date.now());
-    if(!data || data.peers.some(p=>p.id===id)) throw new Error('Removal failed');
+    if(!data) throw new Error('Removal failed');
+    if(data.peers.some(peer=>peer.id===id)) await watch?.restore(data);
   }
   return data;
 }

@@ -96,6 +96,8 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
   const hub=reports(post);
   const peers=new Map<string,ReturnType<typeof watchPeer>>();
   let closed=false;
+  // Invalidate snapshots already being walked before waiting for durable deletion.
+  const removing=new Set<string>();
   let tail=Promise.resolve();
   function advance(id:string,n:number){
     const save=tail.then(()=>owner.pairings.saveCounter(id,n,Date.now()));
@@ -105,7 +107,7 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
   async function restore(data:Snapshot|null){
     if(!data || closed) return;
     for(const peer of data.peers){
-      if(!peer || peer.state!=='confirmed' || peer.kind===1 || peers.has(peer.id)) continue;
+      if(!peer || peer.state!=='confirmed' || peer.kind===1 || removing.has(peer.id) || peers.has(peer.id)) continue;
       const current=watchPeer({owner,hub,advance},data.local,peer);
       peers.set(peer.id,current);
       try{await current.dial();}
@@ -120,9 +122,14 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
   async function remove(id:string){
     const peer=peers.get(id);
     if(closed) throw new Error('Closed');
+    removing.add(id);
     const drop=tail.then(()=>owner.pairings.remove(id));
     tail=drop.catch(()=>{});
-    await drop;
+    try{await drop;}
+    catch(error){
+      removing.delete(id);
+      throw error;
+    }
     await peer?.removed();
     owner.remove(id);
     peers.delete(id);
