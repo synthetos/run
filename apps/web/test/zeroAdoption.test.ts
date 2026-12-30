@@ -154,3 +154,20 @@ it.each(['failed', 'timeout', 'UNKNOWN', 'unhomed', 'held'])('keeps the corner o
     expect(plan()).toBeNull();
   } finally { vi.useRealTimers(); }
 });
+
+it('uses the confirmed millimetres once under G20 and drops the pin on an unrelated edit', async () => {
+  const initial = activeJob.peek()!;
+  const old = reviseJob(initial, { setup: { ...initial.setup, clamps: [{ kind: 'strap', x: 1, y: 2, w: 3, d: 4, h: 5 }] } });
+  activeJobStore.value.value = old;
+  const live = { ...success.live, unit: 0 };
+  const { model } = liveModel(snapshot({ live }));
+  await sendWithPlan(model, async () => null, command);
+  model.live.value = view({ ...success, live });
+  const next = activeJob.peek()!;
+  expect(datumPoint(next).x + next.setup.bed.toMachine.x).toBe(point.x);
+  expect(datumPoint(next).y + next.setup.bed.toMachine.y).toBe(point.y);
+  expect(next.setup.clamps).toEqual(old.setup.clamps);
+  expect(plan()).toEqual(point);
+  activeJobStore.value.value = reviseJob(next, { setup: { ...next.setup } });
+  expect(plan()).toBeNull();
+});

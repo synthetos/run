@@ -2,6 +2,7 @@ import { h, type ComponentChild } from 'preact';
 import { ZeroMap } from './zero/ZeroMap.tsx';
 import { MoreRow, moreOpen } from './run/MoreRow.tsx';
 import { centreCut, zeroProblem, actLine } from './zero/zeroProblem.ts';
+import { placeMargins } from '../placeMargins.ts';
 import { placementCut } from './placementCut.ts';
 import { placementOffset, withDatum, type Job } from '../jobModel.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
@@ -32,8 +33,16 @@ function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>) {
   return h('p', { 'data-place': 'file-zero', 'data-confidence': guess.confidence }, words);
 }
 
+function plannedIssue(job: Job, { onMachine, live, cut, zero }: ReturnType<typeof placementCut>, issue: ReturnType<typeof zeroProblem>) {
+  if (onMachine) return null;
+  // A plan edit cannot move the live path. Keep the warning about the actual cut,
+  // but base Centre the cut on the datum the user can edit.
+  return issue && live && cut ? zeroProblem(job, placeMargins(job, cut, 0, zero)) : issue;
+}
+
 export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job; readonly edit: Edit; readonly advanced: boolean; readonly travel: string | null }): ComponentChild {
-  const { file, onMachine, zero, preview, margins } = placementCut(job);
+  const placement = placementCut(job);
+  const { file, onMachine, zero, preview, margins } = placement;
   const guess = fileZeroOf(file);
   const issue = margins && zeroProblem(job, margins);
   const offset = placementOffset(job);
@@ -52,13 +61,13 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
     !onMachine && heightToggle(job, edit),
     !onMachine && h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
       h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })), actLine(job)),
-    problem(issue, onMachine, edit),
+    problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
 }
 
-function problem(issue: ReturnType<typeof zeroProblem>, onMachine: boolean, edit: Edit) {
-  const shift = issue?.shift;
+function problem(issue: ReturnType<typeof zeroProblem>, planned: ReturnType<typeof zeroProblem>, edit: Edit) {
+  const shift = planned?.shift;
   return issue && h('div', { class: 'zero-issue', role: 'status', 'data-place': 'mismatch' }, issue.text,
-      !onMachine && shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
+      shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
         onClick: () => edit(j => centreCut(j, shift)) }, 'Centre the cut'));
 }

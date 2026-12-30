@@ -118,6 +118,30 @@ test('a matching work zero is named without C31 when the spindle requires confir
   expect(await place.evaluate(el=>el.closest('.job-panel-scroll')!.getBoundingClientRect().bottom-el.querySelector('.zero-panel')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(20);
 });
 
+test('a confirmed zero without a file still lets the person move stock without writing offsets', async ({page})=>{
+  const worker = await machineWorker(page);
+  expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});
+  await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+  await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
+  await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
+  await expect(page.locator('[data-homed-by="hand"]').first()).toBeVisible();
+  await page.getByRole('button', { name:'Set X, Y and Z work zero here' }).click();
+  await expect.poll(async()=> (await writes(worker)).some(w=>w.startsWith('G10 L20'))).toBe(true);
+  await expect.poll(async () => (await session(worker)).motion).toBeNull();
+  await page.locator('[data-job-step="stock"]').click();
+  await page.locator('[aria-controls="job-more-stock"]').click();
+  const corner = page.locator('.corner-pair input');
+  const changes = async () => (await writes(worker)).filter(w => /^G(?:10|28[.]3)/.test(w));
+  const before = await changes();
+  for (const field of [corner.first(), corner.last()]) {
+    await field.fill('100');
+    await field.press('Enter');
+  }
+  await expect(corner.first()).toHaveValue(/^100(?:[.]0+)?$/);
+  await expect(corner.last()).toHaveValue(/^100(?:[.]0+)?$/);
+  expect(await changes()).toEqual(before);
+});
+
 test('an established zero set before opening a file still needs C31', async ({page})=>{
   const worker = await machineWorker(page);
   expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});

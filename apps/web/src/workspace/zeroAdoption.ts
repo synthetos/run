@@ -49,21 +49,31 @@ function pinWorkZero(job: Job, axes: Axes, key: string, point: ZeroPoint): Job {
     datumFrom:{ kind:'user', hash: job.file?.hash ?? null } } };
 }
 
+function revisionOf(job: Job): Revision {
+  const revision = revisions.get(job) ?? { current: job };
+  revisions.set(job, revision);
+  return revision;
+}
+
 // Only Position and Offsets initiate adoption. Acceptance alone is insufficient.
 export async function sendWithPlan(model: WorkspaceModel | null | undefined, send: Send, command: Parameters<Send>[0]) {
   const job = activeJob.peek();
   const file = currentFile.peek();
   const ui = jobUi(model?.live.peek() ?? null);
   const before = ui.snapshot;
-  const revision = job && (revisions.get(job) ?? { current: job });
-  if (job && revision && command.op === 'setZero') revisions.set(job, revision);
+  if (!model || command.op !== 'setZero' || ui.active || !job || !established(before)) return send(command);
+  const revision = revisionOf(job);
   const result = await send(command);
-  if (result !== null || !model || command.op !== 'setZero' || ui.active || !job || !revision || !established(before)) return result;
+  if (result !== null) return result;
   const axes = (['x','y','z'] as const).filter(axis => command.axes.includes(axis));
   if (!axes.length) return result;
-  const key = job.file && file?.preview ? fileKey(file.name, file.bytes, file.preview.hash) : null;
+  const key = planKey(job, file);
   waitForZero(model, before, {revision, bytes:file?.bytes, axes, key});
   return result;
+}
+
+function planKey(job: Job, file: typeof currentFile.value) {
+  return job.file && file?.preview ? fileKey(file.name, file.bytes, file.preview.hash) : null;
 }
 
 function previousPoint(job: Job, key: string) {
