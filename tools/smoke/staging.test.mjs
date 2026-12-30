@@ -6,6 +6,7 @@ import { smoke } from './staging.mjs';
 const run = 'http://127.0.0.1:17666';
 const accounts = 'http://127.0.0.1:17667';
 const asset = '/assets/workspace-abcdef12.js';
+const association = '/.well-known/apple-app-site-association';
 const key = { kty: 'EC', crv: 'P-256', alg: 'ES256', use: 'sig', kid: 'a'.repeat(43), x: 'b'.repeat(43), y: 'c'.repeat(43) };
 function fixture(edit = () => {}) {
   const seen = [];
@@ -38,6 +39,7 @@ function fixture(edit = () => {}) {
       r.body = JSON.stringify({
         '/api/health': { status: 'ok', service: 'run', version: '0.1', env: 'staging' },
         '/api/session': { account: null, signIn: origin !== run },
+        [association]: { webcredentials: { apps: ['YJ6Y72HALX.com.synthetos.pendant.staging'] } },
         '/jwks': { keys: [key] },
       }[pathname]);
     }
@@ -66,8 +68,23 @@ test('staging defaults to its paired Accounts host and requires sign-in availabi
   const base = 'https://staging.run.synthetos.com';
   assert.deepEqual(await smoke(base, undefined, f.get), []);
   assert.ok(f.seen.some(([host]) => host === 'https://staging.accounts.synthetos.com'));
+  assert.ok(f.seen.some(([host, path]) => host === base && path === association));
   const down = fixture((path, r) => { if (path === '/api/session') r.body = '{"account":null,"signIn":false}'; });
   assert.ok((await smoke(base, undefined, down.get)).length);
+});
+
+test('staging requires just the approved iPhone association without redirects', async () => {
+  for (const edit of [
+    r => { r.status = 302; },
+    r => { r.body = r.body.replace('.staging', ''); },
+    r => { r.body = r.body.replace(']}', ',"unexpected"]}'); },
+    r => { r.body = r.body.replace('webcredentials', 'applinks'); },
+    r => { r.headers.set('content-type', 'text/html'); },
+  ]) {
+    const f = fixture((path, r) => { if (path === association) edit(r); });
+    const errors = await smoke('https://staging.run.synthetos.com', undefined, f.get);
+    assert.ok(errors.some(error => error.includes(association)));
+  }
 });
 
 for (const [name, path, edit] of [
