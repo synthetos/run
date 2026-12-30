@@ -71,13 +71,36 @@ it('drops an in-flight check on loss and repeats only the hold on a second press
   expect(motionLines(d)).toEqual([]);
 });
 
-it('keeps the warning if the board refused the output shutdown', () => {
+it.each(['CONNECTED_UNKNOWN', 'IDLE_UNHOMED'] as const)('keeps the warning on shutdown refusal and retries from %s', base => {
   const d = connected(held);
+  if (base === 'IDLE_UNHOMED') d.state = { ...d.state, base };
   d.intent({ intent: 'stopJob' });
   d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers(), token => token === 'gc');
+  expect(realtimeNames(d)).toEqual(['feedhold', 'flush']);
+  expect(motionLines(d)).toEqual(['M5']);
   d.answer(answers({ gc: '{"r":{},"f":[3,204,10]}' }));
   expect(d.state.overlays).toContain('ORPHANED_MOTION');
   expect(d.state.notices.motion?.kind).not.toBe('stopped');
+  expect(d.state.base).toBe(base);
+  const from = d.effects.length;
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.answer(answers());
+  expect(motionLines(d, from)).toEqual(['M5', 'M9', 'G90']);
+  expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+});
+
+it('keeps the orphan and never flushes when an alarm interrupts hold verification', () => {
+  const d = connected(moving);
+  d.intent({ intent: 'stopJob' });
+  d.line('{"sr":{"stat":2,"vel":0,"hold":0}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.motion).toBeNull();
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  d.answer(held);
+  expect(realtimeNames(d)).not.toContain('flush');
+  expect(motionLines(d)).toEqual([]);
 });
 
 it.each(['spindleOffNow', 'feedhold'] as const)('does not start a flush for %s', intent => {

@@ -43,7 +43,7 @@ it.each([4, undefined])('does not loop through reconnect when hold is %s', hold 
   expect(controlBlock(v, ctx)?.lines).toContain('Use Stop job at the top first.');
   expect(controlBlock(v, ctx)?.lines.join(' ')).toContain('Last sent N36');
   expect(controlBlock(v, ctx)?.actions).toEqual([]);
-  expect(stripStatus(v, null).text).toContain('Reset or power-cycle');
+  expect(stripStatus(v, null).text).toContain('Use Stop job to end them.');
   expect(stripStatus(v, null).text).not.toContain('disconnect and connect again');
 });
 
@@ -69,4 +69,19 @@ it('keeps owed restore advice and Stop ahead of history on a classified orphan',
   expect(controlBlock(owed, ctx)?.title).toContain('Restore your settings');
   expect(controlBlock(owed, ctx)?.lines).toContain('Use Stop job at the top first.');
   expect(controlBlock(owed, ctx)?.actions).toEqual([]);
+});
+
+it('offers Stop without losing the E-stop advice after reconnect to our classified paused job', () => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'], live: { ...snap().live, hold: 6, qr: 11 } });
+  const text = stripStatus({ ...view(s), lostJob }, null).text;
+  expect(text).toContain('Use Stop job to end them.');
+  expect(text).toContain('E-stop');
+  expect(text).not.toContain('reset or power-cycle');
+});
+
+it.each(['CONNECTED_UNKNOWN', 'IDLE_UNHOMED'])('still offers Stop after M5 refusal in %s', base => {
+  const s = snap({ base, overlays: ['ORPHANED_MOTION'], notices: { motion: { kind: 'failed', text: 'M5', at: 20 } } });
+  const v = { ...view(s), lostJob };
+  expect(stripStatus(v, null).text).toContain('Use Stop job to end them.');
+  expect(controlBlock(v, ctx)?.lines).toContain('Use Stop job at the top first.');
 });

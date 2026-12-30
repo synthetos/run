@@ -100,3 +100,16 @@ it('gives a way to reach the bootloader for the old syntax reply without claimin
   expect(eventNotice(s)?.detail).toBe(strip.text);
   expect(eventNotice({ ...s, probe: { ...s.probe!, motionReported: true } })?.title).toBe('Motion this page did not send.');
 });
+
+it('offers Stop for classified queued moves only with full motion control and keeps the E-stop line', () => {
+  const orphan = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'] });
+  const text = stripStatus(view(orphan), null).text;
+  expect(text).toContain('Use Stop job to end them.');
+  expect(text).toContain('use your E-stop');
+  expect(text).not.toContain('reset or power-cycle');
+  for (const v of [view(orphan, false), view({ ...orphan, classification: null }),
+    view(snap({ ...orphan, overlays: ['ORPHANED_MOTION', 'READ_ONLY'] })),
+    view(snap({ ...orphan, classification: { ...orphan.classification, mode: 'readOnly' } }))]) {
+    expect(stripStatus(v, null).text).toContain('reset or power-cycle');
+  }
+});

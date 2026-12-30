@@ -12,7 +12,10 @@ function motionStopApplies(s: SessionState, config: SessionConfig, intent: Sessi
   if (!motionCapable(s, config) || !STOPPABLE.has(s.base) || s.overlays.includes('LOST')) return false;
   if (!s.overlays.includes('ORPHANED_MOTION')) return true;
   // Never upgrade Pause, Off or an unclassified session to a queue flush.
-  return intent === 'stopJob' && !s.overlays.includes('FAULT') && s.dialect?.hold[6] === 'HOLD';
+  // motionCapable already requires full control. The polled stop sequence
+  // also needs a dialect with the completed hold code it verifies.
+  const classifiedForFullStop = s.dialect?.hold[6] === 'HOLD';
+  return intent === 'stopJob' && !s.overlays.includes('FAULT') && classifiedForFullStop;
 }
 
 /** Starts the hold step of a stop or release (SAFETY §4.4 Phase 2 steps 1–3). */

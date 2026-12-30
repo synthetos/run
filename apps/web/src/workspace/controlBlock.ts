@@ -160,7 +160,7 @@ function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | nul
   if (history && o.includes('ORPHANED_MOTION')) {
     const recovery = pendingUpdate(view);
     if (recovery) return { kind: 'orphaned', title: recovery, lines: ['Use Stop job at the top first.'], actions: [] };
-    const canRecheck = s.live.hold === 0;
+    const canRecheck = s.live.hold === 0 && s.notices.motion?.kind !== 'failed';
     return { kind: 'orphaned', title: 'Job connection lost', lines: [canRecheck ? RECHECK : 'Use Stop job at the top first.', history], actions: canRecheck ? [disconnect] : [] };
   }
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };
