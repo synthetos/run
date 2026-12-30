@@ -37,7 +37,7 @@ describe('a held machine in the strip (S3)', () => {
 });
 
 describe('Resume at the top of the paused job card (B2)', () => {
-  const paused = snap({ base: 'HELD', live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) });
+  const paused = snap({ base: 'HELD', live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', message: STOP_TEXT.pausedSpindleOn, startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) });
 
   async function resumeCard(reply: string | null) {
     const { model, job: send } = liveModel(paused);
@@ -69,6 +69,7 @@ describe('Resume at the top of the paused job card (B2)', () => {
     expect(rowAt).toBeGreaterThan(-1);
     expect(rowAt).toBeLessThan(barAt);
     expect(text(kids[rowAt] as El)).toContain(STOP_TEXT.pausedSpindleOn);
+    expect(all(tree, byAttr('data-job', 'message'))).toHaveLength(0);
     const resumes = all(tree, byAttr('data-machine-control', 'resume'));
     expect(resumes).toHaveLength(1);
     expect(jobFn).toHaveBeenCalledWith({ op: 'resume', skip: false, spindleRestart: false });

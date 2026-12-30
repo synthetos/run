@@ -59,8 +59,9 @@ function progressBar({ stopped, pct }: JobProgress): ComponentChild {
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 
-function jobMessage(job: JobSnapshot, note: string | null): ComponentChild {
+function jobMessage(job: JobSnapshot, note: string | null, repeated: string | null): ComponentChild {
   const message = note ?? job.message;
+  if (message === repeated) return null;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
   return message === null ? null : h('p', { class: `job-message${job.phase === 'failed' ? ' danger' : ''}`, 'data-job': 'message', role: job.phase === 'failed' ? 'alert' : 'status' }, ...signalText(message));
 }
@@ -114,7 +115,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
       progressBar(progress),
       h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
       showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
-      jobMessage(job, note),
+      jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
       controls,
     ),
   );
