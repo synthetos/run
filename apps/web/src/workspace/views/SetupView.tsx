@@ -49,7 +49,9 @@ function useSetup() {
   const spawn = useContext(DrawingWorker);
   const job = activeJob.value ?? SEED_JOB;
   const [status, setStatus] = useState('');
-  const [bedNote, setBedNote] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ job: string; machine: string | undefined; text: string } | null>(null);
+  const bedNote = receipt?.job === job.id && receipt.machine === job.machine?.id ? receipt.text : null;
+  const setBedNote = (text: string | null) => setReceipt(text === null ? null : { job: job.id, machine: job.machine?.id, text });
   const edit = (change: (job: Job) => Job): void => {
     if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
     updateActiveJob(change);
@@ -65,6 +67,7 @@ function useSetup() {
   const advanced = uiLevel.value.value === 'advanced';
   const bed = job.setup.bed;
   const setBed = (patch: Partial<Pick<MachineBed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): void => {
+    setBedNote(null);
     const { z, ...dims } = patch;
     const at = new Date().toISOString();
     setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
@@ -78,7 +81,7 @@ function useSetup() {
 
 type Setup = ReturnType<typeof useSetup>;
 
-function machinePicker({ job, machines, edit }: Setup): ComponentChild {
+function machinePicker({ job, machines, edit, setBedNote }: Setup): ComponentChild {
   const reviewed = job.machine && reviewedMachine(job.machine);
   return h(
     'div',
@@ -100,6 +103,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
             onChange: (e: Event) => {
               const id = (e.currentTarget as HTMLSelectElement).value;
               const m = machines.find((x) => x.id === id) ?? null;
+              setBedNote(null);
               edit((j) => withMachine(j, m));
               if (m !== null) selectedMachineStore.set(m.id);
             },

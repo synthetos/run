@@ -16,6 +16,7 @@ import { ApplyProgress, riskTag } from './ApplyProgress.tsx';
 import { boardBuild } from './defs.ts';
 import { editBlocked, readOnlyNotice } from './editGate.ts';
 import { pendingPlan, settingsWriteBlocked } from './pending.ts';
+import { confirmMissingSwitch } from './missingSwitch.ts';
 import { confirming, reviewOpen } from './reviewState.ts';
 import { ApplyConfirm } from './SettingsUi.tsx';
 import { stepsChange } from './stepsChange.ts';
@@ -65,7 +66,10 @@ function confirmDialog(model: WorkspaceModel | null, view: LiveView | null, chan
     onConfirm: () => {
       confirming.value = false;
       if (reverse) model?.actions.value?.revertSettings(reverse);
-      else model?.actions.value?.applySettings(changes);
+      else {
+        confirmMissingSwitch(changes, view?.message?.snapshot);
+        model?.actions.value?.applySettings(changes);
+      }
     },
   });
 }

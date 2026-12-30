@@ -1,5 +1,6 @@
 import { rotaryAvailable } from '../homedAxes.ts';
-import { expireHold } from './stops.ts';
+import { jogBudget, pastTravel } from './jogTravel.ts';
+import { beginHold, expireHold } from './stops.ts';
 import { type Decision } from '@synthetos/safety';
 import { queueModeReads } from '../modes.ts';
 import {
@@ -33,8 +34,16 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // OD (owner, 2026-11-09): a step is one move, so it runs smoothly instead of braking between pieces. A hold
   // jog keeps short pieces, so a lost release or link is bounded by the lookahead (H50, H54).
   const pieceMm = distanceMm !== null ? distanceMm : Math.max(0.001, (feed / 60) * (MOTION_LIMITS.pieceMs / 1000));
-  const jog: JogFeed = { owner, holdId, axes: { ...axes }, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
-  t.set({ motion: { ...newCtx(s, 'jog'), jog }, base: 'JOGGING' });
+  const jog: JogFeed = { owner, holdId, axes: { ...axes }, bounds: [], sent: 0, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
+  return startJog(t, s, jog);
+}
+
+function startJog(t: MotionTx, s: SessionState, jog: JogFeed): Decision {
+  const bounds = jogBudget(t, jog);
+  if (typeof bounds === 'string') return deny(bounds, '');
+  const reason = pastTravel(s, { ...jog, bounds });
+  if (reason) return deny(reason, 'Choose another step.');
+  t.set({ motion: { ...newCtx(s, 'jog'), jog: { ...jog, bounds } }, base: 'JOGGING' });
   clearMotionNotice(t);
   // The board's own units and distance mode, answered before anything of the jog changes them (modes.ts).
   queueModeReads(t, 'motion');
@@ -65,7 +74,13 @@ export function feedMore(t: MotionTx, at: number): void {
   const ctx = t.s.motion as MotionCtx;
   if (ctx.queued < MOTION_LIMITS.lookahead && motionLinesSettled(t.s)) {
     if (ctx.op === 'typed') sendTypedPiece(t);
-    else sendPiece(t);
+    else {
+      const refusal = pastTravel(t.s, ctx.jog as JogFeed);
+      if (refusal) {
+        beginHold(t, 'release', at);
+        setMotion(t, { refusal });
+      } else sendPiece(t);
+    }
   }
 }
 
@@ -96,5 +111,5 @@ function sendPiece(t: MotionTx): void {
     if (sign !== undefined) move[LETTER[axis]] = sign * d;
   }
   queueLine(t, jogLine(move, jog.feed), 'jog');
-  setMotion(t, { jog: { ...jog, remainingMm: jog.remainingMm === null ? null : Math.max(0, jog.remainingMm - d) }, queued: ctx.queued + 1 });
+  setMotion(t, { jog: { ...jog, sent: jog.sent + 1, remainingMm: jog.remainingMm === null ? null : Math.max(0, jog.remainingMm - d) }, queued: ctx.queued + 1 });
 }

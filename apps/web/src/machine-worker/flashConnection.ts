@@ -55,6 +55,10 @@ export abstract class FlashConnection {
     return 'stopped';
   }
 
+  disableUnfitted(key: string, dispatch: () => boolean): Promise<boolean> {
+    return this.#state.post.disable(key, () => !this.#state.running && dispatch());
+  }
+
   /** Reconnect the session after the update (again, when the first try found the board still booting). */
   async reconnect(): Promise<FlashReply> {
     const port = this.#state.port;

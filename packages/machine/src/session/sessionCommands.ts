@@ -120,8 +120,8 @@ export abstract class SessionCommands {
    * kind, idle, approved board), screened against the schema, then the idle gate reads, the write and a
    * read-back, one line at a time. The result appears in `snapshot.settingWrite`.
    */
-  writeSetting(key: string, value: number): Decision {
-    return this.decide({ intent: 'settingsWrite', key, value });
+  writeSetting(key: string, value: number, notFitted = false): Decision {
+    return this.decide({ intent: 'settingsWrite', key, value, ...(notFitted ? { notFitted: true as const } : {}) });
   }
 
   /** Any other intent: decided by the matrix and the session (always denied in Phase 1). */

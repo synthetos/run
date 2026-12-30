@@ -2,6 +2,7 @@ import type { SessionSnapshot } from '@synthetos/machine';
 import { boardSettingsFrom, sameSetting, settingsReadGroups, type SettingValue } from '@synthetos/schema';
 
 export interface SettingGuard {
+  readonly notFitted?: true;
   readonly boardId: string;
   readonly epoch: number;
   readonly writeId: number;

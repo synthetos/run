@@ -333,3 +333,17 @@ it('an ended-job review without its axis snapshot cannot borrow live modes', asy
   expect(plan.report.blocked).toBe(true);
   expect(plan.report.blocks).toContainEqual(expect.objectContaining({ message: expect.stringContaining('axis mode (xam) of X is not known') }));
 });
+
+it('estimates at the commanded feed while keeping the conservative queue and splitting times', async () => {
+  const { snapshotOf } = await import('../src/session/snapshot.ts');
+  const s = await ready('G21 G90\nG1 X10 F120\nG1 X0\nM30');
+  const job = s.job;
+  if (!job || !job.report) throw Error('expected a prepared job');
+  expect(job.secondsFrom[0]).toBeCloseTo(20);
+  const estimate = snapshotOf(s).job;
+  expect(estimate?.totalSeconds).toBeCloseTo(10);
+  expect(estimate?.report?.seconds).toBeCloseTo(10);
+  const running = snapshotOf(withJob(s, { phase: 'running', startedAt: 1, reportedLine: 1, next: job.lines.length })).job;
+  expect(running?.remainingSeconds).toBeCloseTo(10);
+  expect(running?.queuedSeconds).toBeCloseTo(20);
+});

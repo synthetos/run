@@ -289,3 +289,24 @@ async function checkStoredBedGrid(page: Page, theme: string): Promise<void> {
   await expect(bed.locator('[data-action="bed-save-machine"]')).toHaveText('Save as bed revision 2');
   await page.screenshot({ animations: 'disabled', path: resolve(`../../logs/own-cutting-bed-${theme}.png`) });
 }
+
+test('the saved bed receipt belongs to the selected machine', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-region="rail"] [data-view="library"]').click();
+  await page.locator('#library-tab-machines').click();
+  await page.locator('[data-tab="catalogue"]').click();
+  await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
+  await page.locator('[data-action="job-use-machine"]').click();
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('[data-job-step="machine"]').click();
+  await page.locator('[data-action="bed-save-machine"]').click();
+  const note = page.locator('[data-bed="note"]');
+  await expect(note).toContainText('Saved bed revision');
+  const picker = page.locator('[data-setup="machine"]');
+  const machine = await picker.inputValue();
+  await picker.selectOption('');
+  await expect(note).toHaveCount(0);
+  await picker.selectOption(machine);
+  await expect(note).toHaveCount(0);
+});
