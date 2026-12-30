@@ -108,4 +108,10 @@ test('dial speeds spread over the entered range and stay editable without Enter'
   await speeds.nth(1).press('Tab');
   await expect(speeds.nth(1)).toHaveValue('18500');
   await expect(speeds.last()).toHaveValue('30000');
+  for (const count of [5, 2]) {
+    await field('dial').fill(String(count));
+    await field('dial').press('Tab');
+    await expect(speeds).toHaveCount(count);
+    await expect(speeds.nth(1)).toHaveValue('18500');
+  }
 });
