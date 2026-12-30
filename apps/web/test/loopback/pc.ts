@@ -54,8 +54,10 @@ type Wire = Awaited<ReturnType<typeof socket>>;
 async function channel(w:Wire, keys:Keys) {
   const sender = new Sender((await aes(keys.sendKey)).seal);
   const batch:Row[] = [];
+  const copies:Row[] = [];
   const rx = new Receiver((await aes(keys.receiveKey)).open,{
     deliver(records){ batch.push(...records); }, end:w.close,
+    reply(record,kind){ if (kind==='copy') copies.push(record); },
   });
   const ctx = {channel:'relay',features:0,axes:7} as const;
   async function read(id?:number) {
@@ -64,12 +66,18 @@ async function channel(w:Wire, keys:Keys) {
     if (!record || (id!==undefined && record.id !== id) || batch.length) throw new Error('Expected single record '+id);
     return record;
   }
+  async function readCopy() {
+    await rx.receive({...ctx,from:'phone'},1,await w.next());
+    const copy=copies.shift();
+    if (copy?.id!==4 || copies.length || batch.length) throw new Error('Expected a repeated stop request');
+    return copy;
+  }
   async function send(...records:unknown[]) {
     const frame = await sender.send({...ctx,from:'pc'},records);
     if (typeof frame === 'string') throw new Error(frame);
     w.write(frame);
   }
-  return {read,send,close:w.close};
+  return {read,readCopy,send,close:w.close};
 }
 
 async function pair(w:Wire,local:Local,psk:Bytes) {
