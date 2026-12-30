@@ -294,3 +294,15 @@ it('a missing prep snapshot never borrows live axis values for an ended-job revi
   expect(state.queue.some(q => q.purpose === 'jobPrep')).toBe(false);
   expect(state.job?.events.at(-1)?.text).toContain('the check was interrupted');
 });
+
+it('keeps the Stop receipt without launching a travel review when saved axis settings are missing', async () => {
+  const s = await ready();
+  const { axisReadings, ...job } = s.job!;
+  expect(axisReadings).toBeDefined();
+  const mpo = { at: 901, value: { x: 1, y: 2, z: 3 }, status: 0 };
+  const { t } = tx({ ...s, values: { ...s.values, mpo },
+    job: { ...job, phase: 'stopped', offsetsReread: 'reviewAfterStop', endedAt: 880 } });
+  maybeRereadOffsets(t, true);
+  expect(t.s.job).toMatchObject({ phase: 'stopped', offsetsReread: true, endedAt: 880, report: job.report });
+  expect(t.s.job?.check).toBeUndefined();
+});
