@@ -114,6 +114,10 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   change('Width', '-5');
   expect(text(render())).toContain('Enter a valid positive number.');
   expect(current().bed).toBeUndefined();
+  change('Width', '0.5');
+  expect(text(render())).toContain('Enter at least 1 mm.');
+  change('Bed top, machine Z', '-100001');
+  expect(text(render())).toContain('Enter at least -100000 mm.');
   change('Width', '350');
   change('Depth', '250');
   change('Thickness', '12.5');

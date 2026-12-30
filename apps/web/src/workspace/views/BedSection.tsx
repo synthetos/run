@@ -34,7 +34,7 @@ export function BedSection({ machine }: { readonly machine: MachineProfile }): C
       const n = Number.parseFloat(input.value);
       if (Number.isFinite(n) && n >= limits[0]) return onChange(n);
       input.value = String(value);
-      if (limits[0] > 0) setNote('Enter a valid positive number.');
+      setNote(limits[0] > 0 && !(n > 0) ? 'Enter a valid positive number.' : `Enter at least ${limits[0]} mm.`);
      } }), h('i', null, 'mm')));
   const placeholder = bedIsPlaceholder(bed);
   return h(

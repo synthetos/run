@@ -194,7 +194,9 @@ export function JogSection(props: JogProps = {}): ComponentChild {
 
 function jogTravelNote(snapshot: SnapshotMessage['snapshot'] | undefined, ui: MotionUi) {
   // The read can finish before the press reply gets back. Its progress belongs to the snapshot.
-  const axis = snapshot?.live.jogRead?.axes[0];
+  const read = snapshot?.live.jogRead;
+  if (read?.pending) return null;
+  const axis = read?.axes[0];
   return axis ? `Checking ${axis.toUpperCase()} travel…` :
     ui.notice?.includes(' travel') && snapshot?.notices.motion?.kind === 'refused' ? ui.notice : null;
 }

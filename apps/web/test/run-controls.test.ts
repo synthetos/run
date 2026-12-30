@@ -24,6 +24,8 @@ describe('T-S92: control allowlist with a LIVE motion session', () => {
     const failed = 'Run could not check X travel. Try the jog again.';
     const notices = { motion: { kind: 'refused', text: failed, at: 10 } };
     const live = { ...snap().live, jogRead: { axes: ['x'], pending: false } };
+    const waiting = { ...live, jogRead: { ...live.jogRead, pending: true } };
+    expect(render(model(snap({ live: waiting, overlays: ['UNKNOWN'] })))).not.toContain('Checking X travel…');
     const checking = render(model(snap({ live, notices })));
     expect(checking).toContain('Checking X travel…');
     expect(checking).not.toContain(failed);

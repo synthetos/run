@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { PostFlashLock } from '../src/machine-worker/postFlashLock.ts';
+import { PostFlashProgress, type Progress } from '../src/machine-worker/postFlashProgress.ts';
+import { snap } from './runMotionHarness.ts';
 import { flash, rig, type Rig } from './firmwareRig.ts';
 import { currentSettings } from '../src/machine-worker/settingGuard.ts';
 
@@ -48,3 +51,41 @@ it('450.x restore permits only an explicit, open, homing-only disable and still 
   expect(r.host.flash.postFlash?.inputs[0]).toMatchObject({ seenOpen: false, seenClosed: false });
   expect(await r.call({ v: 3, kind: 'flash', command: { op: 'switchCheckDone' } })).toMatchObject({ ok: false });
 }, 60_000);
+
+async function resumedCheck() {
+  const values = Object.fromEntries(['x', 'y', 'z', 'a'].map(axis =>
+    [axis, { status: 0, at: 1, value: { sn: axis === 'z' ? 1 : 0, sx: 0 } }]));
+  const session = { snapshot: snap({ values }) };
+  const lock = new PostFlashLock({ session: session as Rig['host']['session'], source: { kind: 'fake', request: async () => null }, onChange: () => {} });
+  let saved: Progress | null = { fb: 450.01, verified: true, restoreNeeded: true, switchesChanged: true, exceptions: { zsn: 'pending' } };
+  const update = vi.spyOn(PostFlashProgress.prototype, 'update').mockImplementation(async change => { saved = change(saved ?? undefined); });
+  try {
+    lock.restoreLock('SIM-EN-0001', { zsn: 1 });
+    expect(await lock.compare()).toEqual({ ok: true });
+    expect(lock.view?.phase).toBe('switchCheck');
+    return { lock, session, saved };
+  } finally { update.mockRestore(); }
+}
+
+it('drops a pending disable on reload when the board still reports homing mode 1', async () => {
+  const { lock, saved } = await resumedCheck();
+  expect(saved?.exceptions).toEqual({});
+  expect(lock.view?.inputs).toMatchObject([{ input: 5, disableKey: 'zsn' }]);
+  expect(lock.lockReason('motion')).not.toBeNull();
+});
+
+it('refuses Done in ALARM even with both observations', async () => {
+  const { lock, session } = await resumedCheck();
+  for (const value of [0, 1]) lock.observe({ ...session.snapshot, values: { in: { status: 0, at: value + 2, value: { '5': value } } } });
+  expect(lock.view?.inputs).toMatchObject([{ seenOpen: true, seenClosed: true }]);
+  session.snapshot = { ...session.snapshot, base: 'ALARM' };
+  expect(await lock.switchCheckDone()).toMatchObject({ ok: false });
+  expect(lock.view?.phase).toBe('switchCheck');
+});
+
+it('resets the input checklist when the same board connects in a new epoch', async () => {
+  const { lock, session } = await resumedCheck();
+  expect(lock.view?.inputs).toHaveLength(1);
+  lock.observe({ ...session.snapshot, epoch: session.snapshot.epoch + 1 });
+  expect(lock.view).toMatchObject({ phase: 'awaitingRead', inputs: [] });
+});
