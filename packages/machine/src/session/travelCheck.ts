@@ -114,8 +114,8 @@ function unreadTravel(limits: Readonly<Record<Axis, Limits>>, moved: ReadonlySet
   return null;
 }
 
-export function* travelSteps(s: SessionState, extents: readonly LineExtent[], fromLine: number): Generator<void, TravelCheck> {
-  const limits = travelLimits(s);
+export function* travelSteps(s: SessionState, extents: readonly LineExtent[], fromLine: number, axes = s): Generator<void, TravelCheck> {
+  const limits = travelLimits(axes);
   const moved = yield* movedAxes(extents, fromLine);
   let block: TravelFinding | null = null;
   let outside: TravelFinding | null = null;

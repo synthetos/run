@@ -85,7 +85,7 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
   noteModeRead(t, e.token, r === null ? -1 : r.footer.status, value);
   if (t.s.queue.some((q) => q.purpose === 'jobPrep')) return;
   if (t.s.job?.phase === 'loading') {
-    patchJob(t, { check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });
+    patchJob(t, { axisReadings: t.s.values, check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });
   } else if (t.s.job?.phase === 'checking') {
     if (t.s.job.startModes?.written) finishModes(t, at, t.s.job.startModes.needs);
     else patchJob(t, { check: { purpose: 'modes', epoch: t.s.epoch, source: t.s.job.source } });
@@ -135,7 +135,7 @@ export function finishModes(t: JobLayerTx, at: number, needs: NonNullable<ModesF
   }
   // OD-24 (review M1): the values this check uses, kept for the Resume re-check after a Z re-zero.
   const source = t.s.job!.source;
-  patchJob(t, { startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
+  patchJob(t, { axisReadings: t.s.values, startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
 }
 
 export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadFinished['plan']>): void {

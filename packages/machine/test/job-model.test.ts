@@ -118,3 +118,20 @@ it('a G21 file checked after a G20 M30 has the same time, split count and travel
   };
   expect(await check('G20')).toEqual(await check('G21'));
 });
+
+it('uses the same axis limits and rates after an inch M30 and a verified re-zero', async () => {
+  const h = await jobHarness({ device: { eeprom: { __layout: 10002, xvm: 2540, xfr: 1270, xtm: 254 } } });
+  await start(h, 'G20 G90\nG0 X11\nG0 X0\nM30');
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60000, 100)).toBe(true);
+  await h.run(1000);
+  const before = h.session.snapshot.job!.report!;
+  expect(before.travel.confirm?.past?.limit).toBe(254);
+  expect(h.session.state.values['unit']?.value).toBe(0);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] }).allowed).toBe(true);
+  await h.run(1000);
+  expect(h.session.snapshot.notices.change?.kind).toBe('done');
+  const after = h.session.snapshot.job!.report!;
+  expect(after).not.toBe(before);
+  expect(after.travel).toEqual(before.travel);
+  expect(after.seconds).toBeCloseTo(before.seconds);
+});
