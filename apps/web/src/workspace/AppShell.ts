@@ -61,6 +61,7 @@ import { observingElsewhere } from './tabControl.ts';
 import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
+import { historyLine } from '../live/linkHistory.ts';
 import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
@@ -153,7 +154,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const snapshot = view?.message?.snapshot ?? null;
   const role = props.role?.value ?? null;
   const live = props.liveTab?.value === true && !view?.message?.observer;
-  const notice = eventNotice(snapshot);
+  const notice = eventNotice(snapshot, historyLine(view));
   const [seen, setSeen] = useState<string | null>(null);
   // "Don't show this again" for an informational notice, per kind, in this browser (owner, 2026-11-04).
   const [hidden, setHidden] = useState<readonly string[]>([]);

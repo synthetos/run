@@ -1,0 +1,71 @@
+import { linkHistory } from '../src/live/linkHistory.ts';
+import { expect, it } from 'vitest';
+import { h } from 'preact';
+import { renderToString } from 'preact-render-to-string';
+import { stripStatus } from '../src/workspace/status.ts';
+import { controlBlock } from '../src/workspace/controlBlock.ts';
+import { createWorkspaceModel } from '../src/workspace/model.ts';
+import { UnknownModal } from '../src/workspace/unknownModal.ts';
+import { snap, view } from './runMotionHarness.ts';
+
+const lostJob = { boardId: 'SIM-EN-0001', reported: 10, sent: 36, total: 83 };
+const ctx = { observing: false, trustOffered: false };
+it('reconnect with the same board keeps the block and offers a fresh check, not Resume', () => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'], live: { ...snap().live, line: 33 } });
+  const v = { ...view(s), lostJob };
+  expect(stripStatus(v, null).title).toBe('Job connection lost');
+  expect(stripStatus(v, null).readouts.find(r => r.label === 'Job')?.title).toContain('Last sent N36');
+  expect(controlBlock(v, ctx)?.lines.join(' ')).toContain('Board now reports N33');
+  expect(controlBlock(v, ctx)?.actions.map(a => a.id)).toEqual(['disconnect']);
+  expect(stripStatus(view(s), null).title).toBe("Moves this page didn't send");
+});
+it('retains the historical lines in the position check when the board reports rest', () => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'], live: { ...snap().live, line: 36 } });
+  const model = createWorkspaceModel();
+  model.live.value = { ...view(s), lostJob };
+  const html = renderToString(h(UnknownModal, { model }));
+  expect(html).toContain('<p>Last reported N10');
+  expect(html).toContain('Last sent N36 of 83');
+  expect(html).toContain('Board now reports N36');
+  expect(html).not.toContain('stopped at');
+  expect(stripStatus(model.live.value, null).title).not.toBe('Job connection lost');
+});
+
+it('retires the receipt after the machine check so a later interruption cannot inherit it', () => {
+  const restored = view(snap({ base: 'IDLE_UNHOMED', overlays: [] })).message;
+  if (!restored) throw new Error('missing snapshot');
+  expect(linkHistory(null, restored, lostJob)).toBeUndefined();
+});
+
+it.each([4, undefined])('does not loop through reconnect when hold is %s', hold => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'], live: { ...snap().live, hold, machineClass: 'held' } });
+  const v = { ...view(s), lostJob };
+  expect(controlBlock(v, ctx)?.lines).toContain('Use Stop job at the top first.');
+  expect(controlBlock(v, ctx)?.lines.join(' ')).toContain('Last sent N36');
+  expect(controlBlock(v, ctx)?.actions).toEqual([]);
+  expect(stripStatus(v, null).text).toContain('Reset or power-cycle');
+  expect(stripStatus(v, null).text).not.toContain('disconnect and connect again');
+});
+
+it('keeps E-stop and reset guidance on silent reconnect without attributing the lost job to an unknown board', () => {
+  const s = snap({ base: 'IDENTIFYING', classification: null, identity: null, overlays: ['ORPHANED_MOTION'],
+    live: { pos: {}, mpo: {} }, probe: { silentTimeout: true, answered: 0, of: 10, banner: 'none', restarts: 0 } });
+  const v = { ...view(s), lostJob };
+  for (const line of [stripStatus(v, null).text, controlBlock(v, ctx)?.lines.join(' ')]) {
+    expect(line).toContain('E-stop');
+    expect(line).toContain('Reset or power-cycle');
+    expect(line).not.toContain('Last sent');
+  }
+});
+
+it('keeps owed restore advice and Stop ahead of history on a classified orphan', () => {
+  const s = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'] });
+  const v = view(s);
+  if (!v.message) throw new Error('missing snapshot');
+  const postFlash = { phase: 'restoreRequired', boardId: lostJob.boardId, differences: [], switchesChanged: false, inputs: [], baselineKeys: 186 } as const;
+  const owed = { ...v, lostJob, message: { ...v.message, postFlash } };
+  expect(stripStatus(owed, null).title).toContain('Restore your settings');
+  expect(controlBlock(owed, ctx)?.title).toContain('Restore your settings');
+  expect(controlBlock(owed, ctx)?.lines).toContain('Use Stop job at the top first.');
+  expect(controlBlock(owed, ctx)?.actions).toEqual([]);
+});

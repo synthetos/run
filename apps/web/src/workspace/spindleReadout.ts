@@ -1,3 +1,4 @@
+import { historyLine } from '../live/linkHistory.ts';
 import type { MachineCoolant } from '@synthetos/library';
 import type { LiveView } from './model.ts';
 import { spinDirection } from '../preview/spinDirection.ts';
@@ -163,6 +164,10 @@ function jobReadout(view: LiveView, boardLine: number | null): Readout {
 }
 
 function outsideJob(view: LiveView, boardLine: number | null): Readout {
+  const history = historyLine(view);
+  if (history && view.message?.snapshot.overlays.includes('ORPHANED_MOTION')) {
+    return { label: 'Job', value: 'Connection lost', title: history };
+  }
   // Moves this page did not send (another program): the board's own line count, said as such.
   const moving = view.message?.snapshot.live.machineClass === 'running';
   if (moving && boardLine !== null) return { label: 'Job', value: `board line ${num(boardLine)}`, title: 'The board is running moves this page did not send; this is its own line count, not a file line.' };

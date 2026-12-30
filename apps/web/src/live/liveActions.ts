@@ -32,7 +32,7 @@ export async function saveTranscript(ctx: Pick<LiveContext, 'worker' | 'state' |
  * Only a close the worker confirmed removes the marker (W6). A refusal is shown in
  * the allow matrix's own words next to Disconnect, never swallowed.
  */
-export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish'>): Promise<void> {
+export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'poller' | 'entry' | 'state' | 'publish' | 'options'>): Promise<void> {
   const worker = ctx.worker;
   let refused: string | null = null;
   const lost = ctx.state.message?.snapshot.overlays.includes('LOST');
@@ -50,8 +50,13 @@ export async function disconnect(ctx: Pick<LiveContext, 'worker' | 'store' | 'po
     ctx.entry.reset();
   };
   // Acknowledging LOST ends the session (§3) but is not a clean close. Preserve the W6 marker.
-  const closed = lost ? await request().then(reply => reply.ok, () => false) : await cleanDisconnect(request, ctx.store, leave);
-  if (lost && closed) leave();
+  const unclean = lost || ctx.state.message?.snapshot.overlays.includes('ORPHANED_MOTION');
+  const closed = unclean ? await request().then(reply => reply.ok, () => false) : await cleanDisconnect(request, ctx.store, leave);
+  if (unclean && closed) {
+    // The same page reads this signal, not the persisted marker, on the next open.
+    ctx.options.previousSession.value = true;
+    leave();
+  }
   ctx.state.disconnectRefused = closed ? null : (refused ?? 'Disconnect failed.');
   ctx.publish();
 }
