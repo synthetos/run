@@ -241,6 +241,9 @@ it('keeps four illustrative toes on a round blank with room for both pairs, neve
     expect(Math.hypot(dx, dy)).toBeCloseTo(60);
   }
   expect(withSetup(round, { stock: job.setup.stock }).setup.clamps).toEqual(job.setup.clamps);
-  expect(withSetup(job, { stock: { ...stock, diameter: 45 } }).setup.clamps).toEqual([]);
+  const small = withSetup(job, { stock: { ...stock, diameter: 45 } });
+  expect(small.setup.clamps).toHaveLength(2);
+  expect(withSetup(small, { stock: job.setup.stock }).setup.clamps).toEqual(job.setup.clamps);
+  expect(withSetup(job, { stock: { ...stock, diameter: 12 } }).setup.clamps).toEqual([]);
   expect(withSetup(withSetup(job, { clamps: [] }), { stock }).setup.clamps).toEqual([]);
 });

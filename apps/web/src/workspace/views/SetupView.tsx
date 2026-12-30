@@ -223,7 +223,7 @@ function stockSection(state: Setup): ComponentChild {
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
     h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'Stock help' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
-    warning === null ? null : h('p', { class: 'warn-text', 'data-setup': 'past-edge' }, warning),
+    h('p', { class: 'warn-text', 'data-setup': 'past-edge', role: 'status', style: { blockSize: '2lh', overflow: 'auto' } }, warning),
     job.setup.stockOutline === null
       ? h(
           'div',

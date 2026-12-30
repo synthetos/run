@@ -83,16 +83,18 @@ export function normalStock(stock: Stock): Stock {
   return stock.shape === 'round' ? { ...rest, diameter: diameter ?? stock.width } : rest;
 }
 
-/** The four illustrative toes follow the front and back edges. On a round
- * blank use the chord at each toe centre. Two 28 mm toes must fit side by side. */
+/** The illustrative toes follow the front and back edges. On a round
+ * blank use the chord at each toe centre. Use one 28 mm toe per edge when two cannot fit. */
 export function illustrativeClamps(stock: Stock): readonly FixtureClamp[] {
   const round = stock.shape === 'round';
   const radius = (stock.diameter ?? 0) / 2;
-  if (round && radius < 28) return [];
-  const dx = round ? radius / 2 : stock.width * 0.35;
+  if (round && radius < 14) return [];
+  const pair = round && radius < 28;
+  const dx = pair ? 0 : round ? radius / 2 : stock.width * 0.35;
   const dy = (round ? Math.sqrt(radius ** 2 - dx ** 2) : stock.depth / 2) + 8;
   const h = Math.max(6, stock.thickness * 0.6);
-  return ([[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]] as const).map(([x, y]) =>
+  const centres = pair ? [[0, -dy], [0, dy]] as const : [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]] as const;
+  return centres.map(([x, y]) =>
     ({ kind: 'toe', x: stock.position.x + x - 14, y: stock.position.y + y - 10, w: 28, d: 20, h }));
 }
 
