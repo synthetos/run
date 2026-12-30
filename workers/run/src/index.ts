@@ -31,14 +31,20 @@ function requestEnv(env:Env, ctx?:Background):Env {
   return ctx && env.PENDANT === 'v2' ? { ...env, background:ctx } : env;
 }
 
+function fillStagingKeys(request:Request, env:Env, ctx?:Background):void {
+  if (env.RUN_ENV !== 'staging' || request.headers.get('x-run-deploy') !== '1') return;
+  if (new URL(request.url).pathname === '/api/health') {
+    ctx?.waitUntil(refreshKeys(env,'deploy',Math.floor(Date.now()/1000)));
+  }
+}
+
 export default {
   scheduled(_event: unknown, env: Env): Promise<void> {
+    if (env.RUN_ENV !== 'staging') return Promise.resolve();
     return refreshKeys(env,'cron',Math.floor(Date.now()/1000));
   },
   async fetch(request: Request, env: Env, ctx?: Background): Promise<Response> {
-    if (request.headers.get('x-run-deploy') === '1' && new URL(request.url).pathname === '/api/health') {
-      ctx?.waitUntil(refreshKeys(env,'deploy',Math.floor(Date.now()/1000)));
-    }
+    fillStagingKeys(request,env,ctx);
     let response: Response;
     let connectAllowed = false;
     let htmlDocument = false;
