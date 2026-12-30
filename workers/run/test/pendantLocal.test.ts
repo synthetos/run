@@ -15,6 +15,7 @@ it.each(['p','s'])('forwards local %s phone upgrades only with matching proof an
     new Request(url.replace('127.0.0.1','example.com'), {headers}),
     new Request(url.replace('/'+kind+'/','/unknown/'), {headers}),
     new Request(url, {headers:{...headers, origin:'http://localhost'}}),
+    new Request(url, {headers:{...headers, origin:'http://127.0.0.1:39729'}}),
     new Request(url, {headers:{...headers,'sec-websocket-protocol':'run-pendant.v2, '+hash}}),
   ]) expect((await local.fetch(request,env)).status).toBe(403);
   expect(fetch).not.toHaveBeenCalled();

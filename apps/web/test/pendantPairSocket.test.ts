@@ -23,13 +23,33 @@ it('keeps a confirmed pairing when the phone closes during durable storage',asyn
     confirm:async()=>{room.close();await Promise.resolve();return saved;},
   } as unknown as PairBook;
   const pair={
-    code:'123456',pub:new Uint8Array(65),h:new Uint8Array(32),
+    kind:3 as const,code:'123456',pub:new Uint8Array(65),h:new Uint8Array(32),
     read:async(id:number)=>({id,answer:1,ok:1}),
     send:async()=>{room.signal.throwIfAborted();},
   };
   const ui={origin:'https://run.example',name:'test',pcName:'PC',signal:controller.signal,show,compare:async()=>true};
   await expect(confirm(room,ui,pair,book)).resolves.toEqual(saved);
   expect(abort).not.toHaveBeenCalled();
+});
+
+it.each([2,3] as const)('binds comparison and storage to kind %i and cancels before confirmation',async kind=>{
+  const {room,ws,controller,show}=trial();
+  ws.onmessage!({data:'peer-joined'});
+  const abort=vi.fn(),save=vi.fn(),pending=vi.fn(async()=>({id:'one'}));
+  const book={pair:pending,abort,confirm:save} as unknown as PairBook;
+  const pair={
+    kind,code:'123456',pub:new Uint8Array(65),h:new Uint8Array(32),
+    read:async(id:number)=>{if(id===34) room.close();return {id,answer:1,ok:1};},
+    send:async()=>{},
+  };
+  const compare=vi.fn(async()=>true);
+  const ui={origin:'https://run.example',pcName:'PC',signal:controller.signal,show,compare};
+  await expect(confirm(room,ui,pair,book)).rejects.toThrow();
+  expect(compare).toHaveBeenCalledWith('123456',kind);
+  const name=kind===2?'Run app on iPhone':'Run app on Android';
+  expect(pending).toHaveBeenCalledWith(expect.objectContaining({kind,name}),expect.any(Number));
+  expect(abort.mock.calls).toEqual([['one']]);
+  expect(save).not.toHaveBeenCalled();
 });
 
 function trial(){

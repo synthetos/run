@@ -6,6 +6,7 @@ function wording(state:PageState,v2:boolean){
   const title=state.phase==='saved'?'Pendants':v2?'Pair a pendant':'Pair pendant';
   const connected = state.phase === 'connected';
   const lost = state.phase === 'disconnected';
+  if(v2 && ['notSaved','elsewhere','full'].includes(state.phase)) return {title,action:'Close'};
   const action = connected ? 'Disconnect pendant' : lost || (!v2 && state.phase==='notSaved') ? 'Pair pendant' : 'Cancel';
   return {title:connected?'Pendant connected':lost?'Pendant disconnected':title,action};
 }
@@ -31,7 +32,7 @@ function Body({state,scan}:{state:PageState;scan:string}){
     </>}
     {(state.phase === 'opening' || state.phase === 'pairing') && <span role="status">Pairing…</span>}
     {state.phase==='compare' && <>
-      <span>Run app on Android</span>
+      <span>{state.kind===2?'Run app on iPhone':'Run app on Android'}</span>
       <strong class="pair-number">{state.code.slice(0,3)} {state.code.slice(3)}</strong>
       <span>Do both screens show this number?</span>
       <button type="button" onClick={()=>state.answer(false)}>No</button>

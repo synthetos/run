@@ -17,18 +17,20 @@ async function pair(subject:string){
   const name='synthetos-pendant:'+subject;
   if((await navigator.locks.query()).held?.some(row=>row.name===name)) return post({phase:'elsewhere'});
   const wait=setTimeout(()=>live.abort(),10000);
+  let entered=false;
   try{
     await hostRooms(grant,live.signal,navigator.locks,host=>{
+      entered=true;
       clearTimeout(wait);
       const run=async()=>{
         const book=host.pairings;
         const data=await book.load(Date.now());
         if(data && data.peers.length>=4) return post({phase:'full'});
         const saved=await pairAndroid(book,{
-          signal:live.signal,origin:location.origin,pcName:'Run',name:'Run app on Android',
+          signal:live.signal,origin:location.origin,pcName:'Run',
           show:matrix=>post(matrix?{phase:'qr',matrix}:{phase:'pairing'}),
-          async compare(code){
-            const yes=await new Promise<boolean>(resolve=>{answer=resolve;post({phase:'compare',code});});
+          async compare(code,kind){
+            const yes=await new Promise<boolean>(resolve=>{answer=resolve;post({phase:'compare',code,kind});});
             if(yes) await check(subject);
             return yes;
           },
@@ -38,6 +40,7 @@ async function pair(subject:string){
       };
       void run().catch(()=>post({phase:'notSaved'})).finally(()=>live.abort());
     });
+    if(!entered) post({phase:'elsewhere'});
   }finally{clearTimeout(wait);}
 }
 

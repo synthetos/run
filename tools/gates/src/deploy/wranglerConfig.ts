@@ -247,7 +247,7 @@ function checkSchedule(scope: Json, add: (message:string)=>void):void {
 function checkVars(vars: unknown, where: string, env: DeployEnvironment, findings: ConfigFinding[]): void {
   if (!isObject(vars) || vars['RUN_ENV'] !== env) findings.push({ where, message: `vars.RUN_ENV must be '${env}'` });
   if (isObject(vars) && !validVars(vars, env)) {
-    findings.push({ where: where === '.' ? 'vars' : `${where}.vars`, message: 'only RUN_ENV, optional PAUSE_ACCOUNT_WRITES (true or false strings) and, on staging only, PENDANT (on or off) are permitted' });
+    findings.push({ where: where === '.' ? 'vars' : `${where}.vars`, message: 'only RUN_ENV, optional PAUSE_ACCOUNT_WRITES (true or false strings) and, on staging only, PENDANT (v2 or off) are permitted' });
   }
 }
 
