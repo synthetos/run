@@ -146,7 +146,7 @@ export interface PoolLine {
   readonly text: string;
   readonly kind: 'ctrl' | 'data';
   readonly overflow: boolean;
-  state: 'full' | 'processing';
+  state: 'full' | 'processing' | 'fragment';
 }
 
 export type GetsResult = 'EAGAIN' | 'EOL' | 'DAMAGED' | 'OVERFLOW';

@@ -21,7 +21,7 @@ export function readline(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult {
 function readlineLineMode(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult {
   // 1. free the PROCESSING buffer
   const processing = board.pool.findIndex((l) => l.state === 'processing');
-  if (processing >= 0) board.pool.splice(processing, 1);
+  releaseProcessed(board, processing);
   // 2. resume a filling buffer (no more characters: go straight to step 6)
   let fill = true;
   if (board.filling) {
@@ -30,7 +30,10 @@ function readlineLineMode(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult 
     else {
       board.filling = false;
       if (status === 'DAMAGED') return 'damaged';
+      const before = board.pool.length;
       postLine(board, takePartial(board), status === 'OVERFLOW');
+      // TinyG 1865f767 returns this control before allocating the next header.
+      if ((board.options.build?.fb ?? 0) >= 450.08 && board.pool[before]?.kind === 'ctrl') fill = false;
     }
   }
   // 3-5. take a free buffer and fill it
@@ -43,12 +46,28 @@ function readlineLineMode(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult 
       postLine(board, takePartial(board), status === 'OVERFLOW');
     }
   }
+  return nextBuffer(board, flags);
+}
+
+function nextBuffer(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult {
   // 6. next buffer to process: control first, then data
   const ctrl = board.pool.find((l) => l.state === 'full' && l.kind === 'ctrl');
   const pick = ctrl ?? (flags === 'both' ? board.pool.find((l) => l.state === 'full' && l.kind === 'data') : undefined);
   if (pick === undefined) return null;
   pick.state = 'processing';
   return { line: pick.text, overflow: pick.overflow };
+}
+
+// N117, TinyG xio.c:899-924. A newer filling buffer traps a processed
+// question behind waiting data. Fragments retire when the base advances.
+function releaseProcessed(board: EdgeState, index: number): void {
+  if (index < 0) return;
+  if (board.options.build?.fb === 450.07 && index > 0 && (board.filling || index < board.pool.length - 1)) {
+    board.pool[index]!.state = 'fragment';
+    return;
+  }
+  board.pool.splice(index, 1);
+  while (board.pool[0]?.state === 'fragment') board.pool.shift();
 }
 
 function allocateBuffer(board: EdgeState): boolean {
