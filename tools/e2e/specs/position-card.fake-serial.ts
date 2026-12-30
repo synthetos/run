@@ -5,6 +5,17 @@ import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
 import { connect, open, PORT, session, start } from './jobFlow.ts';
 
+function fullyVisible(options: Element[]) {
+  return options.every(option => {
+    const rect = option.getBoundingClientRect();
+    const rail = option.closest('.run-inspector')!.getBoundingClientRect();
+    return rect.top >= Math.max(0, rail.top) && rect.bottom <= Math.min(innerHeight, rail.bottom)
+      && rect.left >= rail.left && rect.right <= rail.right
+      && document.elementFromPoint(rect.x + rect.width / 2, rect.top + 1) === option
+      && document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 1) === option;
+  });
+}
+
 for (const axes of [3, 4]) test(`Position shows reported coordinates at both levels with ${axes} axes`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   if (axes === 4) await selectRotaryProfile(page);
@@ -40,6 +51,7 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
       await fits();
       expect(await rail()).toEqual(before);
       await expect(card.getByRole('option')).toHaveText(['G54','G55','G56','G57','G58','G59']);
+      expect(await card.getByRole('option').evaluateAll(fullyVisible)).toBe(true);
       await select.click();
       await expect(card.getByText('Machine, mm')).toBeVisible();
     }
@@ -134,14 +146,7 @@ test('Space chooses once and leaving idle closes the list without choosing', asy
   const choices = () => page.locator('.sec-position [role=option]');
   await picker.click();
   await expect(choices()).toHaveCount(6);
-  expect(await choices().evaluateAll(options => options.every(option => {
-    const rect = option.getBoundingClientRect();
-    const rail = option.closest('.run-inspector')!.getBoundingClientRect();
-    return rect.top >= Math.max(0, rail.top) && rect.bottom <= Math.min(innerHeight, rail.bottom)
-      && rect.left >= rail.left && rect.right <= rail.right
-      && document.elementFromPoint(rect.x + rect.width / 2, rect.top + 1) === option
-      && document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 1) === option;
-  }))).toBe(true);
+  expect(await choices().evaluateAll(fullyVisible)).toBe(true);
   const changes = async () => (await writes(worker)).filter(w => /^G5[4-9]\b/.test(w));
   const initial = await changes();
   await page.keyboard.press('ArrowDown');
