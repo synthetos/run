@@ -108,7 +108,7 @@ function CustomPick({ c }: { readonly c: Ctx }): ComponentChild {
         const list = c.hub?.releases.ok ? c.hub.releases.list : null;
         const message = c.view?.message;
         const hv = message?.snapshot.identity?.hv;
-        if (file) void file.arrayBuffer().then(buffer => pickedFirmware(file.name, new Uint8Array(buffer), list, hv)).then(c.setTarget);
+        if (file) void file.arrayBuffer().then(buffer => pickedFirmware(file.name, new Uint8Array(buffer), list, typeof hv === 'number' ? hv : null)).then(c.setTarget);
         input.value = '';
       },
     }),
