@@ -1,3 +1,4 @@
+import { SystemPicker } from './SystemPicker.tsx';
 import { sendWithPlan } from '../../zeroAdoption.ts';
 import { probeSnapshotOf } from '../../operationState.ts';
 import { positionReason } from '../../manualPosition.ts';
@@ -14,7 +15,7 @@ import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
 import { coord } from '../../status.ts';
-import { atToolChange, TC_GO_REASON, zeroBlocked } from '../../toolChangeControls.ts';
+import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
 import { IconButton } from '../../ui.ts';
 import { UnknownChip } from '../../unknownModal.ts';
 import { isLive, LIVE_HOOKS, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -30,9 +31,9 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const { m, view, axes, ui, send, enabled } = positionMachine({ model });
   const { row, age, units, wcs, homed, tool }: { row: (a: MotionAxis) => { readonly work: number | null; readonly machine: number | null; readonly homed: boolean | null; }; age: { readonly text: string; readonly lag: string; }; units: string | null; wcs: DroWcs | null; homed: boolean | null; tool: number | undefined; } = positionReadouts({ m, view, axes, ui });
   const [note, setNote] = hk.state<string | null>(null);
-  const run = (command: MotionCommand): void => {
+  const run = async (command: MotionCommand): Promise<void> => {
     setNote(null);
-    if (send) void sendWithPlan(model, send, command).then(setNote);
+    if (send) setNote(await sendWithPlan(model, send, command));
   };
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts).
   const snap = m?.snapshot ?? null;
@@ -57,7 +58,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run), homed, tool, view, xyz, card, note: note ?? unverified(snap) });
+  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run, ui.reason), homed, tool, view, xyz, card, note: note ?? unverified(snap) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
@@ -213,19 +214,12 @@ export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoc
   return phase !== 'loading' && phase !== 'checking' && (s.base.startsWith('IDLE_') || atToolChange(s));
 }
 
-function systemPicker(wcs: DroWcs | null, state: { advanced: boolean; enabled: boolean; actions: boolean; snap: SessionSnapshot | null }, run: (command: MotionCommand) => void): ComponentChild {
+function systemPicker(wcs: DroWcs | null, state: { advanced: boolean; enabled: boolean; actions: boolean; snap: SessionSnapshot | null }, run: (command: MotionCommand) => Promise<void>, reason: string | null): ComponentChild {
   if (!state.advanced) return wcs?.code;
   const reported = wcs?.code ?? '';
   const disabled = !state.enabled || !state.actions || atToolChange(state.snap) || !reported;
-  return h('select', {
-    'aria-label': 'Work coordinate system', 'data-machine-control': 'offset', disabled, value: reported,
-    onChange: (event: Event) => {
-      const field = event.currentTarget as HTMLSelectElement;
-      const next = field.value;
-      // A selection is a request. Only a board report may move the readout.
-      field.value = reported;
-      if (!disabled && next !== reported) run({ op: 'selectCoord', system: Number(next.slice(1)) - 53 });
-    },
-  }, !reported ? h('option', { value: '' }, '—') : null,
-  [54, 55, 56, 57, 58, 59].map(n => h('option', { key: n, value: 'G' + n }, 'G' + n)));
+  return h(SystemPicker, {
+    reported, disabled, reason: atToolChange(state.snap) ? TC_OFFSET_REASON : reason,
+    choose: (system: number) => run({ op: 'selectCoord', system }),
+  });
 }
