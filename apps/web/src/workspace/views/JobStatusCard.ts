@@ -101,7 +101,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
   if (lostDuringJob(ui)) return lostStatus(job);
   const controls = !footer && jobActive(job) ? jobControls(onPause, onStopJob) : null;
   if (compact && job.phase === 'toolChange') return h('section', { class:'job-status tool-safety', 'data-job':'status' },
-    jobMessage(job, null), controls);
+    jobMessage(job, null, null), controls);
   const progress = jobProgress(job);
   const card = (resume: (() => void) | null, note: string | null) => h(
     'section',
