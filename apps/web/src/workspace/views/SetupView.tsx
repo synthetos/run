@@ -18,7 +18,7 @@ import { SafetyNotes } from './LibraryViews.ts';
 import { Icon } from '../icons.ts';
 import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
-import { field } from './numberField.ts';
+import { field, numberDraft } from './numberField.ts';
 import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockCorner, stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import type { Fixture } from '@synthetos/library';
 import { PlacePanel } from './PlacePanel.ts';
@@ -208,7 +208,7 @@ function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
   };
   return h('label', { class: 'field' }, h('span', null, label),
     h('span', { class: 'unit-input' },
-      h('input', { type: 'number', value, min, max: 10000, step, onChange: change, 'aria-invalid': error }),
+      h('input', { type: 'number', ...numberDraft(value), min, max: 10000, step, onChange: change, 'aria-invalid': error }),
       h('i', null, 'mm')),
     error ? h('small', { class: 'field-error', role: 'alert' }, 'Enter a valid positive number.') : null);
 }
