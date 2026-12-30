@@ -41,7 +41,11 @@ async function acquire(hostSessions:boolean){
       if(live.signal.aborted) return;
       host=owner;
       if(hostSessions){
-        watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
+        let reported=false;
+        watch=watchHost(owner,mark=>globalThis.postMessage({mark}),()=>{
+          if(!reported) globalThis.postMessage({invalidWatchReport:true});
+          reported=true;
+        });
         void watch.restore(data).then(()=>{
           if(!live.signal.aborted && host===owner) globalThis.postMessage({ready:true});
         }).catch(()=>owner.close());

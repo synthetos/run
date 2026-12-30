@@ -1,3 +1,4 @@
+import {invalidReportSeen} from '../src/pendant/reportHealth.ts';
 import {signal} from '@preact/signals';
 import {expect,it,vi} from 'vitest';
 import {watchFeed,type Feed} from '../src/pendant/watchFeed.ts';
@@ -14,6 +15,9 @@ it('limits mark reads and discards a late answer after the next capture',async()
   const detach=watchFeed(feed,id=>id)(worker as unknown as Worker);
   const mark=(n:number)=>worker.dispatchEvent(new MessageEvent('message',{data:{mark:n}}));
   try{
+    expect(invalidReportSeen()).toBe(false);
+    worker.dispatchEvent(new MessageEvent('message',{data:{invalidWatchReport:true}}));
+    expect(invalidReportSeen()).toBe(true);
     mark(1);
     vi.advanceTimersByTime(99);
     mark(2);
