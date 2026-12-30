@@ -31,6 +31,8 @@ describe('strip readouts (S1)', () => {
     for (const name of ['feed', 'spindle', 'coolant', 'job']) expect(html).toContain(`readout ro-${name}`);
     expect(html).toContain('title="800 / 900 mm/min"');
     expect(html).toContain('title="On · CW · 16 000 rpm commanded"');
+    expect(html).toContain('<b class="whole-value">800 / 900</b>');
+    expect(html).toContain('<b class="whole-value">On · CW · 16 000</b><small> rpm</small><i> commanded</i>');
   });
 });
 

@@ -39,5 +39,7 @@
 .pendant-panel button { min-height: 36px; }
 @media (max-width: 1199px) {
   .statebar .pendant-chip { padding: 0 7px; }
-  .pendant-chip span { display: none; }
+  .pendant-chip:not(:has(.pair-icon)) span { display: none; }
 }
+@media (min-width: 1041px) { .pendant-chip .pair-icon { display: none; } }
+@media (max-width: 1040px) { .pendant-chip .pair-icon + span { display: none; } }

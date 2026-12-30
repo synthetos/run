@@ -14,8 +14,7 @@
   .statebar .state-meta { flex: 1 1 0; min-width: 0; }
   .statebar .readouts { flex: 0 1 auto; min-width: 0; overflow: hidden; }
   .statebar .readout { flex: 0 1 auto; min-width: 0; }
-  .statebar .readout span, .statebar .readout strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .statebar .readout strong small { white-space: nowrap; }
+  .statebar .readout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .statebar .stop-group { flex: none; }
   .statebar .stop-group button { flex: none; }
 }
@@ -42,3 +41,15 @@
   .statebar .stop-group { align-items: stretch; }
   .statebar .stop-group button { min-height: 44px; min-width: 0; white-space: normal; line-height: 1.2; }
 }
+
+/* Wrap an entire value out of sight if even its digits cannot fit. The
+   first flex item reserves a line so an oversized value never gets clipped. */
+.statebar .readout strong {
+  display: flex; flex-wrap: wrap; height: 20px; line-height: 20px; overflow: hidden;
+}
+.statebar .readout strong::before { content: ""; flex: none; width: 1px; height: 20px; }
+.statebar .readout strong > * { flex: none; height: 20px; white-space: pre; line-height: 20px; }
+.statebar .whole-value { font-weight: inherit; }
+.statebar .readout strong i { font-style: normal; }
+@media (max-width: 1200px) { .statebar .readout strong i { display: none; } }
+@media (max-width: 1120px) { .statebar .readout strong small { display: none; } }

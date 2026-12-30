@@ -97,6 +97,7 @@ it.each([true,false])('shows the comparison and closes the v2 worker after answe
   };
   const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
   const deliver=(data:unknown)=>worker.onmessage!(new MessageEvent('message',{data}));
+  expect(buttons()[0]!.props['aria-label']).toBe('Pair a pendant');
   click(0);
   deliver({phase:'pairing'});
   deliver({phase:'compare',kind:3,code:'012345'});
