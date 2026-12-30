@@ -18,6 +18,12 @@ async function show(page: Page, view: string): Promise<void> {
   await showWorkspace(page, view);
 }
 
+// Stock shows the two parts of the fixture top (-65 + 15 = -50 mm).
+async function fixtureStack(page: Page) {
+  await expect(page.locator('[data-stock-fixture]')).toContainText('Sits on: fixture, 15 mm');
+  await expect(page.locator('.stock-panel small').filter({ hasText: 'My X-Carve’s bed, Z -65.00' })).toBeVisible();
+}
+
 const GCODE = ['(plate)', 'G21 G90', 'G0 Z5', 'G0 X10 Y10', 'G1 Z-2 F200', 'G1 X150 F600', 'G1 Y90', 'G1 X10', 'G1 Y10', 'G0 Z5', 'M2', ''].join('\n');
 const FIXTURE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect x="0" y="0" width="300" height="200"/><circle cx="25" cy="25" r="3"/><circle cx="275" cy="175" r="3"/><text x="1" y="1">plate</text></svg>';
 
@@ -92,13 +98,8 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await expect(machineStep).toHaveText('My X-Carve');
   await expect(page.locator('[data-screen="job"] [data-preview="viewer-menu"] [data-scene="bed"]')).toContainText('750 × 750 mm');
   await expect(page.locator('[data-screen="job"] [data-preview="canvas"], [data-screen="job"] [data-preview="svg"]')).toHaveCount(1);
-  // Stock shows the two parts of the fixture top (-65 + 15 = -50 mm).
-  async function fixtureStack() {
-    await expect(page.locator('[data-stock-fixture]')).toContainText('Sits on: fixture, 15 mm');
-    await expect(page.locator('.stock-panel small').filter({ hasText: 'My X-Carve’s bed, Z -65.00' })).toBeVisible();
-  }
   await page.locator('[aria-controls="job-more-stock"]').click();
-  await fixtureStack();
+  await fixtureStack(page);
   await page.locator('[aria-controls="job-more-stock"]').click();
   await shot('setup-scene');
 
@@ -116,7 +117,7 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await expect(machineStep).toContainText('My X-Carve');
   await show(page, 'setup');
   await page.locator('[data-action="ui-level-advanced"]').click();
-  await fixtureStack();
+  await fixtureStack(page);
   await show(page, 'run');
   await shot('run-reopened-job');
 });
