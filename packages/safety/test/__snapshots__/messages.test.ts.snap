@@ -958,6 +958,15 @@ exports[`allow-matrix denials > are pinned for every intent and overlay 1`] = `
     "reason": "Unknown request.",
     "remedy": "Reload the page.",
   },
+  "unloadJob BOOTLOADER_MODE": {
+    "allowed": true,
+  },
+  "unloadJob NOT_CONNECTED": {
+    "allowed": true,
+  },
+  "unloadJob phase 0": {
+    "allowed": true,
+  },
 }
 `;
 

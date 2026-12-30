@@ -197,7 +197,7 @@
       "complexity $/FunctionDeclaration:snapshotOf#1": 18
     },
     "packages/machine/src/session/types.ts": {
-      "max-lines $file": 524
+      "max-lines $file": 519
     },
     "packages/machine/src/session/workspaceReducerFeatures.ts": {
       "max-methods $/ObjectExpression:Object.freeze()[0]#1": 58
@@ -371,7 +371,6 @@
     },
     "packages/safety/test/allowMatrix.test.ts": {
       "max-depth $/FunctionDeclaration:cells#1": 5,
-      "max-lines-per-function $/ArrowFunctionExpression:describe('T-S62 and the normative rule (SAFETY §4.1)')[1]#1": 98,
       "max-params $/ArrowFunctionExpression:describe('T-S3: the generated matrix')[1]#1/ArrowFunctionExpression:it('adding an overlay never allows more (fast-check)')[1]#1/ArrowFunctionExpression:fc.property()[6]#1": 6
     },
     "packages/safety/test/axisModeFacts.test.ts": {

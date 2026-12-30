@@ -300,7 +300,7 @@ test('Close job unloads a checked but unstarted file from the worker', async ({ 
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
 });
 
-test('Close during a jog clears the page and retries a refused unload at idle', async ({ page }) => {
+test('Close during a jog unloads the checked file before the jog ends', async ({ page }) => {
   const worker = await connect(page);
   await open(page, zigzag(4));
   await expect.poll(() => phase(worker)).toBe('ready');
@@ -309,8 +309,26 @@ test('Close during a jog clears the page and retries a refused unload at idle', 
   await expect.poll(async () => (await session(worker)).base).toBe('JOGGING');
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
-  expect(await request(worker, { v: 3, kind: 'job', command: { op: 'unload' } })).toMatchObject({ ok: false });
-  expect(await phase(worker)).toBe('ready');
+  await expect.poll(async () => (await session(worker)).job).toBeNull();
+  expect((await session(worker)).base).toBe('JOGGING');
   await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
   await expect.poll(async () => (await session(worker)).job).toBeNull();
+});
+
+for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} can run the file again`, async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, zigzag(12));
+  await start(page);
+  await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
+  if (ending === 'stopped') expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(ending);
+  await expect(page.locator('[data-action="start-job"]')).toBeVisible();
+  // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
+  await expect.poll(async () => {
+    const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number } };
+    return (s.values['g59']?.at ?? 0) > s.job.endedAt;
+  }).toBe(true);
+  await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
+  await start(page);
+  await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
 });

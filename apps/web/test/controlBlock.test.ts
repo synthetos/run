@@ -3,6 +3,7 @@
  * short sentences with the way out as buttons, and the panel draws no zero or go-to-zero action at all. A passing
  * state (identifying, no status for a moment, a job or a move) is not a block. The status line is plain text.
  */
+import { homeStopTrace } from './ackTrace.ts';
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -132,6 +133,15 @@ describe('the Position panel', () => {
     return m;
   }
 
+  it('shows the interrupted-search way out in Position when an alarm prevents the machine check', () => {
+    const s = snap({ base: 'ALARM', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'],
+      live: { ...snap().live, interruptedHome: ['x'], machineClass: 'alarm', stat: 2 } });
+    const html = renderToString(h(PositionPanel, { model: model(s) }));
+    expect(html).toContain('Reset or power-cycle the controller, then reload this page and connect again.');
+    expect(html).not.toContain('Clear alarm');
+    expect(html).not.toContain('unknown-verify');
+  });
+
   it('read only: the card with Update firmware at the top, no zero or go-to-zero drawn, no pill, no disclosure', () => {
     const html = renderToString(h(PositionPanel, { model: model(snap(READ_ONLY)) }));
     expect(html).toContain('data-region="control-block"');
@@ -239,8 +249,12 @@ describe('Stop not confirmed during a homing search', () => {
 
   const reset = 'Reset or power-cycle the controller, then reload this page and connect again.';
   it('replaces the Stop loop on the first short planner read, keeping the refusal and exits', () => {
-    expect(card()?.lines).not.toContain(reset);
-    const failed = card('hold is 0 and the planner has 31 of 32 buffers free: the board has not stopped');
+    const { before, refused, recovered } = homeStopTrace('short');
+    expect(controlBlock(view(before), CTX)?.lines).not.toContain(reset);
+    const failed = controlBlock(view(refused), CTX);
+    expect(recovered.base).toBe('CONNECTED_UNKNOWN');
+    expect(recovered.live.interruptedHome).toEqual(['x']);
+    expect(controlBlock(view(recovered), CTX)?.kind).toBe('unknown');
     expect(failed?.lines).toContain('The board has not stopped.');
     expect(failed?.lines).toContain(reset);
     expect(failed?.lines).not.toContain('Use Stop job at the top first.');
@@ -254,7 +268,10 @@ describe('Stop not confirmed during a homing search', () => {
   });
 
   it('keeps the missing-read reason alongside the reset path', () => {
-    const failed = card('no answer to the qr read');
+    const { refused, recovered } = homeStopTrace('missing');
+    expect(recovered.base).toBe('CONNECTED_UNKNOWN');
+    expect(recovered.live.interruptedHome).toEqual(['x']);
+    const failed = controlBlock(view(refused), CTX);
     expect(failed?.lines).toContain('No answer from the board.');
     expect(failed?.lines).toContain(reset);
   });

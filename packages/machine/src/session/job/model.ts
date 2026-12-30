@@ -97,21 +97,28 @@ export function liveMotion(s: SessionState): MotionModel {
     const v = settings[key];
     return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
   };
+  // EN prints linear vm/fr and rotary radii in the units at the read, before
+  // any G20/G21 in the file. Rotary rates are degrees per minute in both modes.
+  const unit = scalar(s, 'unit');
+  const length = (v: number | undefined) => v === undefined ? undefined
+    : unit === 1 ? v : unit === 0 ? v * 25.4 : undefined;
   const maxVelocity: Partial<Record<Axis | 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C', number>> = {};
   const feedrateMax: Partial<Record<'X' | 'Y' | 'Z' | 'A' | 'B' | 'C', number>> = {};
   const rotary: Record<string, { mode: 0 | 1 | 2 | 3; radiusMm?: number }> = {};
   const linear: Record<string, 0 | 1 | 2 | 3> = {};
   for (const axis of ['x', 'y', 'z', 'a', 'b', 'c'] as const) {
     const A = axis.toUpperCase() as 'X';
-    const vm = n(`${axis}vm`);
-    const fr = n(`${axis}fr`);
+    const isLinear = axis === 'x' || axis === 'y' || axis === 'z';
+    const rate = isLinear ? (key: string) => length(n(key)) : n;
+    const vm = rate(`${axis}vm`);
+    const fr = rate(`${axis}fr`);
     if (vm !== undefined && vm > 0) maxVelocity[A] = vm;
     if (fr !== undefined && fr > 0) feedrateMax[A] = fr;
     const am = n(`${axis}am`);
     if (am === undefined || ![0, 1, 2, 3].includes(am)) continue;
-    if (axis === 'x' || axis === 'y' || axis === 'z') linear[A] = am as 0;
+    if (isLinear) linear[A] = am as 0;
     else {
-      const ra = n(`${axis}ra`);
+      const ra = length(n(`${axis}ra`));
       rotary[A] = { mode: am as 0, ...(ra !== undefined && ra > 0 ? { radiusMm: ra } : {}) };
     }
   }

@@ -639,3 +639,18 @@ it('needs a second zero speed observation 250 ms later before giving stuck searc
   report(1);
   expect(d.state.live.searchStill).toBeUndefined();
 });
+
+it('a controller alarm interrupts Home from UNKNOWN and cannot restore trust on a later idle report', () => {
+  const d = idle({}, { unknown: true });
+  expect(req(d, { intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
+  step(d, OK);
+  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+  d.line('{"sr":{"stat":2,"vel":0}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(req(d, { intent: 'clearAlarm' }).allowed).toBe(false);
+  d.line('{"sr":{"stat":3,"hold":0}}');
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
+});

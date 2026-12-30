@@ -146,7 +146,10 @@ describe('T-S62 and the normative rule (SAFETY §4.1)', () => {
     expect(allowed(snap('CONNECTED_UNKNOWN', ['UNKNOWN']), 'home', OPEN).allowed).toBe(true);
   });
 
-  it('under FAULT, ORPHANED_MOTION, LOST and UNKNOWN only reads, stops, recovery and (UNKNOWN only) home, position-verify, set machine position and report configuration', () => {
+});
+
+describe('Overlay restrictions and local cleanup', () => {
+  it('under FAULT, ORPHANED_MOTION, LOST and UNKNOWN only local cleanup, reads, stops, recovery and (UNKNOWN only) home, position-verify, set machine position and report configuration', () => {
     const allowedUnder = (o: Overlay): Set<Intent> => {
       const out = new Set<Intent>();
       for (const base of BASE_STATES) for (const i of INTENTS) if (allowed(snap(base, [o]), i, OPEN).allowed) out.add(i);
@@ -154,10 +157,10 @@ describe('T-S62 and the normative rule (SAFETY §4.1)', () => {
     };
     // jobBreakpoints (Phase 3) is the page's list of breakpoints for a loaded job: it writes nothing to the controller.
     // probeZClose (Probe Z, §4.5c) is Cancel before the probe and "The plate is off": it writes nothing either.
-    expect([...allowedUnder('FAULT')].sort()).toEqual(['ackFault', 'cloudSync', 'disconnect', 'enq', 'feedhold', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob']);
+    expect([...allowedUnder('FAULT')].sort()).toEqual(['ackFault', 'cloudSync', 'disconnect', 'enq', 'feedhold', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
     // Amendment 2026-11-03 (OD-12): Disconnect closes the port and changes nothing on the board.
-    expect([...allowedUnder('ORPHANED_MOTION')].sort()).toEqual(['cloudSync', 'disconnect', 'enq', 'feedhold', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob']);
-    expect([...allowedUnder('LOST')].sort()).toEqual(['acknowledgeLost', 'cloudSync', 'probeZClose']);
+    expect([...allowedUnder('ORPHANED_MOTION')].sort()).toEqual(['cloudSync', 'disconnect', 'enq', 'feedhold', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
+    expect([...allowedUnder('LOST')].sort()).toEqual(['acknowledgeLost', 'cloudSync', 'probeZClose', 'unloadJob']);
     // Amendment 2026-11-02: the ways out of UNKNOWN are home, position-verify and, for a machine without homing
     // switches, set machine position (G28.3); the session's status-report configuration moves nothing.
     expect([...allowedUnder('UNKNOWN')].sort()).toEqual([
@@ -178,10 +181,11 @@ describe('T-S62 and the normative rule (SAFETY §4.1)', () => {
       'setMachinePosition',
       'spindleOffNow',
       'stopJob',
+      'unloadJob',
     ]);
-    expect([...allowedUnder('STALE')].sort()).toEqual(['cloudSync', 'disconnect', 'enq', 'feedhold', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob']);
+    expect([...allowedUnder('STALE')].sort()).toEqual(['cloudSync', 'disconnect', 'enq', 'feedhold', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
     // Amendment 2026-11-03: under READ_ONLY the firmware update too (the old-firmware gate opens the Update panel).
-    expect([...allowedUnder('READ_ONLY')].sort()).toEqual(['cloudSync', 'disconnect', 'enq', 'feedhold', 'flash', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob']);
+    expect([...allowedUnder('READ_ONLY')].sort()).toEqual(['cloudSync', 'disconnect', 'enq', 'feedhold', 'flash', 'jobBreakpoints', 'probeZClose', 'read', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
     expect([...allowedUnder('NEEDS_REVIEW')].sort()).toEqual([
       'applyProfile',
       'cloudSync',
@@ -201,13 +205,14 @@ describe('T-S62 and the normative rule (SAFETY §4.1)', () => {
       'settingsWrite',
       'spindleOffNow',
       'stopJob',
+      'unloadJob',
     ]);
   });
 
-  it('ORPHANED_MOTION on an unclassified board allows only the stop class and Reset controller (T-S86)', () => {
+  it('ORPHANED_MOTION on an unclassified board allows only local cleanup, the stop class and Reset controller (T-S86)', () => {
     const s = snap('IDENTIFYING', ['ORPHANED_MOTION'], false, false);
     const ok = INTENTS.filter((i) => allowed(s, i, OPEN).allowed && intentKind(i) !== 'cloud');
-    expect(ok.sort()).toEqual(['disconnect', 'feedhold', 'resetController', 'spindleOffNow', 'stopJob']);
+    expect(ok.sort()).toEqual(['disconnect', 'feedhold', 'resetController', 'spindleOffNow', 'stopJob', 'unloadJob']);
   });
 
   it('ENQ only to a classified board whose dialect answers it (T-S24b)', () => {

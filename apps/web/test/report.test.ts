@@ -4,6 +4,7 @@
  * the collected items, the notices a report starts from, and the store-only
  * zip. The dialog itself is exercised in tools/e2e (fake-serial).
  */
+import { softLimitTrace } from './ackTrace.ts';
 import { describe, expect, it } from 'vitest';
 import { browserFamily, environmentText, gcodeComments, gcodeExcerpt, pinText, transcriptExcerpt } from '../src/report/collect.ts';
 import { cutDiagnostics, issueLink, reportMarkdown, TRUNCATION_NOTE, URL_BUDGET, type ComposeInput } from '../src/report/compose.ts';
@@ -301,7 +302,9 @@ describe('notices that start a report', () => {
 
   it('shows the retained soft limit after fault acknowledgement', () => {
     const limitHit = 'The board reported a soft limit.';
-    const notice = eventNotice(s({ base: 'ALARM', live: { machineClass: 'alarm' }, notices: { limitHit } }));
+    const { alarm } = softLimitTrace();
+    expect(alarm.base).toBe('ALARM');
+    const notice = eventNotice(alarm);
     expect(notice).toMatchObject({ kind: 'alarm', detail: limitHit });
   });
 

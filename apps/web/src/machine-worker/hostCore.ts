@@ -68,6 +68,12 @@ function observerRequest(request: MachineRequest): boolean {
   return ['intent', 'read', 'status', 'subscribe', 'transcript', 'close', 'drift'].includes(request.kind);
 }
 
+// Even a local unload requires a jobs origin. H77 line-mode memory is a
+// notification that the reducer ignores outside jobs releases.
+function jobUnavailable(request: MachineRequest, release: Release): boolean {
+  return request.kind === 'job' && request.command.op !== 'lineModeMemory' && release.jobs !== true;
+}
+
 type OpenRequest = Extract<MachineRequest, { kind: 'open' }>;
 
 export class MachineWorkerCore {
@@ -175,6 +181,9 @@ export class MachineWorkerCore {
       if (request === null) return Promise.resolve(refusal('invalid', 'invalid-request', this.#role.invalidReason));
       if (this.#observer && !observerRequest(request)) {
         return Promise.resolve(refusal(request.kind, 'denied', STOP_TEXT.controlledElsewhere));
+      }
+      if (jobUnavailable(request, this.#release)) {
+        return Promise.resolve(refusal('job', 'denied', 'Not available in this release.'));
       }
       if (request.kind === 'motion' && request.command.op === 'home') {
         const check = this.#session.homeCheck;

@@ -236,6 +236,10 @@ describe('Phase 3: job commands through the worker (SAFETY §4.4a, T-S117)', () 
     const benchPosted: SnapshotMessage[] = [];
     await bench.handle({ v: 3, kind: 'subscribe' }, { postMessage: (m) => benchPosted.push(m) });
     expect(benchPosted.at(-1)?.jobs).toBe(true);
+    const writes = t.writes.length;
+    expect(await bench.handle({ v: 3, kind: 'job', command: { op: 'unload' } })).toEqual({ v: 3, ok: true, kind: 'job' });
+    await settle();
+    expect(t.writes.length).toBe(writes);
     // Start with nothing loaded is refused by the session, with its reason.
     expect(await bench.handle({ v: 3, kind: 'job', command: { op: 'start', breakpoints: [], confirm: { unhomed: true, workZero: true, spindle: true, travel: null } } })).toMatchObject({ ok: false, code: 'denied', message: 'No job is loaded and checked.' });
   });

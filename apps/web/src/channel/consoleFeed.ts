@@ -11,8 +11,8 @@
 export interface ConsoleFeedDeps {
   /** The worker's transcript as JSONL, or null when no link has opened. */
   readonly read: () => Promise<string | null>;
-  /** Posts the transcript; resolves false when the server did not take it. */
-  readonly post: (jsonl: string) => Promise<boolean>;
+  /** Posts the transcript; false means a transient failure. */
+  readonly post: (jsonl: string) => Promise<boolean | 'too-large'>;
   readonly setInterval: (fn: () => void, ms: number) => unknown;
   readonly clearInterval: (handle: unknown) => void;
 }
@@ -23,14 +23,24 @@ export const CONSOLE_FEED_INTERVAL_MS = 2000;
 export function watchConsoleFeed(deps: ConsoleFeedDeps, intervalMs: number = CONSOLE_FEED_INTERVAL_MS): () => void {
   let posted: string | null = null;
   let busy = false;
+  let stopped = false;
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    posted = null;
+    deps.clearInterval(handle);
+  };
   const tick = (): void => {
-    if (busy) return;
+    if (stopped || busy) return;
     busy = true;
     void deps
       .read()
       .then(async (jsonl) => {
-        if (jsonl === null || jsonl === posted) return;
-        if (await deps.post(jsonl)) posted = jsonl;
+        if (stopped || jsonl === null || jsonl === posted) return;
+        const result = await deps.post(jsonl);
+        // The transcript only grows. Stop exporting it for this page, including reads.
+        if (result === 'too-large') stop();
+        else if (result && !stopped) posted = jsonl;
       })
       .catch(() => undefined)
       .finally(() => {
@@ -38,5 +48,5 @@ export function watchConsoleFeed(deps: ConsoleFeedDeps, intervalMs: number = CON
       });
   };
   const handle = deps.setInterval(tick, intervalMs);
-  return () => deps.clearInterval(handle);
+  return stop;
 }
