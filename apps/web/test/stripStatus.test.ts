@@ -84,6 +84,8 @@ it('gives a way to reach the bootloader for the old syntax reply without claimin
   expect(strip.tone).toBe('alarm');
   expect(strip.text).toContain('use your E-stop');
   expect(strip.text).toContain('immediately choose the port');
+  expect(strip.text.split('Note your settings first. Updating resets them to defaults.')).toHaveLength(2);
+  expect(strip.text.indexOf('Note your settings')).toBeLessThan(strip.text.indexOf('Press Reset'));
   expect(eventNotice(s)?.detail).toBe(strip.text);
   expect(eventNotice({ ...s, probe: { ...s.probe!, motionReported: true } })?.title).toBe('Motion this page did not send.');
 });
