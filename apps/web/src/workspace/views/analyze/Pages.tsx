@@ -75,13 +75,14 @@ export function Pages({ analysis, view, onJob }: PagesProps) {
   const at = page.startsWith('op-') ? Number(page.slice(3)) : -1;
   const row = rows[at];
   const content = (): ComponentChild => {
+    if (analysis.refreshing && (page === 'fixes' || page === 'details')) return null;
     if (page === 'fixes') return <FixList blocks={blocks} report={view.report} cam={cam} estimate={estimate} advanced={advanced} footer={footer} />;
     if (page === 'details') return <DetailsCard view={view} motion={file?.preview?.motionCoverage} footer={footer} />;
     if (row === undefined) return <MachineCard footer={footer} />;
-    return <OperationCard key={page} row={row} number={at + 1} material={advisorStock.value?.name ?? null} advanced={advanced} footer={footer} onMachine={() => step('machine')} />;
+    return <OperationCard key={page} refreshing={analysis.refreshing} row={row} number={at + 1} material={advisorStock.value?.name ?? null} advanced={advanced} footer={footer} onMachine={() => step('machine')} />;
   };
   return <div class="analyze-columns">
-    <PageList page={page} pages={pages} rows={rows} blocks={blocks} fixes={fixes} summary={file?.preview?.summary} problem={advisorOperations.value.problem} onPage={pickFromList} />
+    {analysis.refreshing ? <div key="reading" /> : <PageList page={page} pages={pages} rows={rows} blocks={blocks} fixes={fixes} summary={file?.preview?.summary} problem={advisorOperations.value.problem} onPage={pickFromList} />}
     <div ref={card} class="analyze-open">{content()}</div>
   </div>;
 }

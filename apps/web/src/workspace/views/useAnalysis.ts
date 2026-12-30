@@ -43,6 +43,7 @@ export function useAnalysis(model: WorkspaceModel | null) {
   // The findings also go to the Notes tab, so the Run step can point at them without inline text.
   const blocks = blockingFindings(file?.preview);
   const cam = file?.preview?.cam ?? null;
-  usePublishNotes('analyze', [...blockedFileNote(blocks), ...(report === null ? [] : analysisNotes(fixesFor(report, cam, estimate)))]);
-  return { live, file, fileKey, advanced, view, estimate, settingsLabel, profile, reading, blocks, cam };
+  const refreshing = file !== null && currentFile.value === null;
+  usePublishNotes('analyze', refreshing ? [] : [...blockedFileNote(blocks), ...(report === null ? [] : analysisNotes(fixesFor(report, cam, estimate)))]);
+  return { live, file, fileKey, refreshing, advanced, view, estimate, settingsLabel, profile, reading, blocks, cam };
 }

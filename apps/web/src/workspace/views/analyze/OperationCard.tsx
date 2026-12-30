@@ -99,6 +99,7 @@ function leadText({ operation: { tool, summary } }: AdvisorRow, title: string): 
 type Tab = 'summary' | 'compare' | 'details';
 
 export interface OperationCardProps {
+  readonly refreshing?: boolean;
   readonly row: AdvisorRow;
   readonly number: number;
   readonly material: string | null;
@@ -107,7 +108,11 @@ export interface OperationCardProps {
   readonly onMachine: () => void;
 }
 
-export function OperationCard({ row, number, material, advanced, footer, onMachine }: OperationCardProps) {
+function quietResult(tab: Tab, fields: AdvisorFields, known: boolean): boolean {
+  return tab !== 'compare' && unanswered(fields, known);
+}
+
+export function OperationCard({ refreshing, row, number, material, advanced, footer, onMachine }: OperationCardProps) {
   const [picked, pick] = useState<Tab>('summary');
   const { id, tool } = row.operation;
   const tools = toolStore.value.value;
@@ -116,11 +121,13 @@ export function OperationCard({ row, number, material, advanced, footer, onMachi
   const title = operationTitle(row, tools);
   const tab = advanced ? picked : 'summary';
   const tabs = <Choice name="operation-tab" label="Results" value={tab} options={[['summary', 'Summary'], ['compare', 'Compare speeds'], ['details', 'Details']]} onPick={v => pick(v as Tab)} />;
-  return <Card name="operation" operation={id} title={`${number} · ${title}`} lead={leadText(row, title)} aside={advanced ? tabs : null} footer={footer}>
+  return <Card name="operation" operation={id} title={`${number} · ${title}`} lead={refreshing ? null : leadText(row, title)} aside={advanced ? tabs : null} footer={footer}>
     {tool === null ? <ToolQuestion id={id} chosen={fields['tool'] ?? ''} /> : entry === undefined && tool > 0 ? <MissingTool number={tool} /> : null}
     <KindQuestion id={id} kind={fields['kind'] ?? ''} />
     <CutAnswers id={id} fields={fields} flutes={entry?.tool.geometry.flutes ?? null} />
-    {tab === 'summary' ? <ResultRows row={row} material={material ?? ''} /> : tab === 'compare' ? <CompareSpeeds row={row} /> : <OperationDetails row={row} />}
-    <Missing row={row} material={material} quiet={tab !== 'compare' && unanswered(fields, entry !== undefined)} onMachine={onMachine} />
+    {refreshing ? null : <>
+      {tab === 'summary' ? <ResultRows row={row} material={material ?? ''} /> : tab === 'compare' ? <CompareSpeeds row={row} /> : <OperationDetails row={row} />}
+      <Missing row={row} material={material} quiet={quietResult(tab, fields, entry !== undefined)} onMachine={onMachine} />
+    </>}
   </Card>;
 }

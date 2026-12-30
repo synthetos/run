@@ -4,7 +4,9 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorProfiles, advisorRows, machineFields, operationFields, setMachineFields } from '../src/workspace/advisorState.ts';
-import { currentFile } from '../src/workspace/fileBridge.ts';
+import * as analysis from '../src/workspace/analysisState.ts';
+import { advisorSummary, setOperationField } from '../src/workspace/advisorState.ts';
+import { currentFile, previewRead } from '../src/workspace/fileBridge.ts';
 import { activeJobStore, cloneJob, newDraftJob, reviseJob } from '../src/workspace/jobModel.ts';
 import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
@@ -18,6 +20,7 @@ let host: MiniNode;
 function publish(source: string, firmwareBuild?: number) {
   const bytes = new TextEncoder().encode(source);
   currentFile.value = { name: 'job.nc', bytes, preview: analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full', ...(firmwareBuild === undefined ? {} : { firmwareBuild }) }).result };
+  previewRead.value = null;
 }
 async function open(source: string, hash: string) {
   await act(() => {
@@ -28,7 +31,7 @@ async function open(source: string, hash: string) {
 }
 /** What a connect does: the file goes away while it is read again, then comes back as a new report. */
 async function readAgain(during: () => void = () => {}) {
-  await act(() => { currentFile.value = null; });
+  await act(beginRead);
   await act(during);
   await act(() => publish(SOURCE, 450.07));
 }
@@ -50,6 +53,8 @@ afterEach(async () => {
   currentFile.value = null;
   activeJobStore.set(null);
   advisorProfiles.set({});
+  previewRead.value = null;
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -105,4 +110,39 @@ it('lets go of the file when another one opens or it is closed', async () => {
   await act(() => activeJobStore.set(cloneJob(activeJobStore.value.value!)));
   expect(host.find('data-analyze', 'empty')).not.toBeNull();
   expect(advisorRows.value).toEqual([]);
+});
+
+function beginRead() {
+  previewRead.value = { loading: true };
+  currentFile.value = null;
+}
+
+it('withdraws verdicts during a read and shows the preview error without losing machine facts', async () => {
+  await act(() => setMachineFields({ minRpm: '6500' }));
+  await act(beginRead);
+  expect(host.textContent).toContain('Reading the file again.');
+  expect(host.textContent).not.toContain('Nothing to fix.');
+  expect(advisorSummary.value).toContain('open a cutting file');
+  await act(() => { previewRead.value = { loading: false, error: 'File read failed.' }; });
+  expect(host.textContent).toContain('File read failed.');
+  expect(advisorRows.value).toEqual([]);
+  expect(machineFields.value['minRpm']).toBe('6500');
+});
+
+it('drops the old reading and answers even if a different file never arrives', async () => {
+  const id = advisorRows.value[0]!.operation.id;
+  await act(() => setOperationField(id, 'ap', '3'));
+  await act(beginRead);
+  expect(operationFields(id)).toMatchObject({ ap: '3' });
+  await act(() => activeJobStore.set(reviseJob(activeJobStore.value.value!, {
+    file: { projectId: null, fileId: null, name: 'job.nc', hash: 'other', size: SOURCE.length },
+  })));
+  expect(host.find('data-analyze', 'empty')).not.toBeNull();
+  expect(operationFields(id)).toEqual({});
+});
+
+it('clears the estimate request while waiting and requests only the fresh preview', async () => {
+  const request = vi.spyOn(analysis, 'requestEstimate');
+  await readAgain(() => expect(request.mock.calls.map(([file]) => file)).toEqual([null]));
+  expect(request.mock.calls[1]?.[0] === currentFile.value).toBe(true);
 });

@@ -42,6 +42,7 @@ export interface OpenFile {
 }
 
 /** The file the Run view has open and checked, or null. */
+export const previewRead = signal<{ loading: true } | { loading: false; error: string } | null>(null);
 export const currentFile = signal<OpenFile | null>(null);
 
 // The worker may publish an empty job before the unload reply reaches the
@@ -97,6 +98,7 @@ export function closeJob(deps: OpenDeps = BROWSER_DEPS): OpenResult {
   const request = ++openRequest;
   const job = { ...cloneJob(activeJobStore.value.value ?? newDraftJob(deps.clock), deps.clock), name: DRAFT_NAME };
   pendingOpen.value = null;
+  previewRead.value = null;
   currentFile.value = null;
   currentPreview.value = null;
   publishNotes('project-setup', []);

@@ -1,10 +1,11 @@
+import { batch } from '@preact/signals';
 import { type ComponentChild } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { storageReady } from '../../../memberScope.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { fillDraftStock } from '../../draftStock.ts';
 import { activeJob, setActiveJob, type Job } from '../../jobModel.ts';
-import { executionLock, currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../../fileBridge.ts';
+import { executionLock, previewRead, currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../../fileBridge.ts';
 
 
 /**
@@ -23,9 +24,13 @@ export function RunBridge({ parts }: { readonly parts: PreviewParts }): Componen
       const filled = fillDraftStock(job, result.facts.stock ?? null);
       if (filled !== job) setActiveJob(filled);
     }
-    currentFile.value = result === null || state.fileName === null ? null : { name: state.fileName, bytes: result.bytes, preview: result, estimate: parts.estimate };
-    currentPreview.value = result === null || state.fileName === null ? null : { name: state.fileName, segments: result.segments, bounds: result.summary.bounds };
-  }, [result, state.fileName]);
+    batch(() => {
+      previewRead.value = state.status === 'loading' ? { loading: true }
+        : state.status === 'error' ? { loading: false, error: state.error ?? 'The preview failed.' } : null;
+      currentFile.value = result === null || state.fileName === null ? null : { name: state.fileName, bytes: result.bytes, preview: result, estimate: parts.estimate };
+      currentPreview.value = result === null || state.fileName === null ? null : { name: state.fileName, segments: result.segments, bounds: result.summary.bounds };
+    });
+  }, [result, state.fileName, state.status, state.error]);
   const pending = pendingOpen.value;
   const onFile = actions.onFile;
   useEffect(() => {

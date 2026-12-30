@@ -8,7 +8,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 import { advisorStock } from '../advisorState.ts';
-import type { OpenFile } from '../fileBridge.ts';
+import { previewRead, type OpenFile } from '../fileBridge.ts';
 import { jobStep, type JobStep } from '../jobWorkflow.ts';
 import { returnFromAnalyze } from '../viewHistory.ts';
 import { connected } from '../model.ts';
@@ -26,7 +26,9 @@ function openJob(onView: (view: string) => void, step: JobStep = jobStep.value):
 }
 
 function emptyAnalysis(file: OpenFile | null, onView?: (view: string) => void): ComponentChild {
-  return h('div', { class: 'analyze-empty', 'data-analyze': 'empty' }, h('p', null, file === null ? 'No file open.' : 'No analysis available.'),
+  const read = previewRead.value;
+  const message = read === null ? null : read.loading ? 'Reading the file again.' : read.error;
+  return h('div', { class: 'analyze-empty', 'data-analyze': 'empty' }, h('p', null, message ?? (file === null ? 'No file open.' : 'No analysis available.')),
     onView ? h('button', { type: 'button', class: 'primary', 'data-action': 'analyze-open-job', onClick: () => openJob(onView, 'file') }, 'Go to File') : null);
 }
 
@@ -50,7 +52,7 @@ export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => voi
         : h(
             'div',
             { class: 'analyze-page' },
-            h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null, material: advisorStock.value?.name ?? null, advanced: analysis.advanced, missing: profile === null ? missingPlannerSettings(reading) : [] }),
+            analysis.refreshing ? h('p', { role: 'status' }, 'Reading the file again.') : h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null, material: advisorStock.value?.name ?? null, advanced: analysis.advanced, missing: profile === null ? missingPlannerSettings(reading) : [] }),
             h(Pages, { analysis, view, onJob }),
           ),
     ),

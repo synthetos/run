@@ -4,7 +4,7 @@
  * Closing the file, or opening another, changes the job's file: then the old reading goes at once.
  */
 import { computed } from '@preact/signals';
-import { currentFile, type OpenFile } from './fileBridge.ts';
+import { currentFile, previewRead, type OpenFile } from './fileBridge.ts';
 import { activeJob } from './jobModel.ts';
 
 export interface AnalysisFile {
@@ -20,6 +20,6 @@ export const analysisFile = computed<AnalysisFile | null>(() => {
   const hash = activeJob.value?.file?.hash ?? null;
   // A new job names its file before that file is read: the reading keeps the hash it arrived with.
   if (file !== null && file !== last?.file) last = { file, hash };
-  if (file === null && (hash === null || last?.hash !== hash)) last = null;
+  if (file === null && (!previewRead.value?.loading || hash === null || last?.hash !== hash)) last = null;
   return last === null ? null : { file: last.file, key: last.hash ?? last.file };
 });
