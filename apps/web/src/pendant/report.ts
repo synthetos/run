@@ -14,8 +14,11 @@ function information(message:Message,axes:number,machine:number,title:string|nul
     name+=c;
   }
   name||='TinyG';
+  // The stationary display uses Infinity. The wire always carries the finite
+  // board watchdog window, including during holds and between idle reports.
+  const staleMs=Math.min(60000,Math.floor(message.snapshot.link.silenceMs));
   return {id:71,seq:1,machine,axes,units:message.dro.marker?.units==='in'?2:1,
-    lagMs:message.lag.amberMs,staleMs:message.lag.redMs,
+    lagMs:Math.floor(staleMs*0.8),staleMs,
     limitsKnown:0,minX:0,minY:0,minZ:0,maxX:0,maxY:0,maxZ:0,spindle:0,spindleControl:0,
     coolant:128,name,length:encoder.encode(name).length};
 }

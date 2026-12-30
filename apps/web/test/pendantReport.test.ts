@@ -3,6 +3,17 @@ import {encode} from '../../../packages/pendant-wire/src/index.ts';
 import {reportSource} from '../src/pendant/report.ts';
 import type {LiveView} from '../src/workspace/model.ts';
 
+import {idleReport} from './qr/idleReport.ts';
+
+it('encodes a stationary 450.08 using the watchdog even when the display never ages',async()=>{
+  const {sample,lag,silence,oldest}=await idleReport();
+  expect(oldest).toBeLessThan(1200);
+  expect(lag.redMs).toBe(Infinity);
+  expect(sample?.info).toMatchObject({lagMs:silence*0.8,staleMs:silence});
+  expect(encode('pc',sample!.info,sample!.info.axes)).not.toBeNull();
+  expect(encode('pc',sample!.status,sample!.info.axes)).not.toBeNull();
+});
+
 const lockFor=(board:string)=>'synthetos-machine:'+board;
 function view(board='one',phase='running'){
   return {
@@ -12,7 +23,7 @@ function view(board='one',phase='running'){
       observer:false,lag:{amberMs:2400,redMs:3000},
       dro:{marker:{units:'mm',ageMs:7,lag:'fresh',x:3,y:5,z:9}},
       snapshot:{
-        epoch:1,identity:{id:board},base:'IDLE_UNHOMED',overlays:[],motion:null,
+        epoch:1,link:{silenceMs:3000},identity:{id:board},base:'IDLE_UNHOMED',overlays:[],motion:null,
         live:{machineClass:'running',vel:320},
         job:{stoppedAt:null,startedAt:20,phase,total:4,executing:{n:1,line:13},name:'private.nc'},
       },
