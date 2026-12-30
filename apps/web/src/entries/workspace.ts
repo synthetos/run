@@ -1,3 +1,4 @@
+import {stripMachine} from '../workspace/run/reviewedRun.ts';
 import { serveFirmwareCatalog } from '../live/firmwareCatalog.ts';
 /**
  * Entry point for https://run.synthetos.com/ (the workspace page).
@@ -38,6 +39,7 @@ import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { AppShell } from '../workspace/AppShell.ts';
 import { pairingSpawner } from '../pendant-worker/spawn.ts';
+import { mountPendant } from '../live/pendantOwner.ts';
 import { createWorkspaceModel } from '../workspace/model.ts';
 import { watchReviewReads } from '../workspace/settings/reviewReads.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';
@@ -125,7 +127,8 @@ renderGuarded(
         onDismissReleased: () => watcher.dismissReleased(),
         spawn: gcodeWorkerSpawner(trustedTypes),
         spawnCarve: carveWorkerSpawner(trustedTypes),
-        spawnPair: pairingSpawner(trustedTypes),
+        pairTicket: mountPendant(stopControls.liveState, pairingSpawner(trustedTypes),
+          {view:model.live,locks:stopControls.role,machine:stripMachine}),
         marker,
       }),
       root,

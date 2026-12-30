@@ -1,0 +1,78 @@
+import type {LiveView} from '../workspace/model.ts';
+import {pendantAxes,pendantPosition} from './axes.ts';
+import {pendantView} from './pendantView.ts';
+
+type Message=NonNullable<LiveView['message']>;
+const states={disconnected:0,initializing:1,idle:2,running:3,held:4,jogging:5,homing:6,probing:7,
+  programStop:4,end:2,softAlarm:9,alarm:9,shutdown:10,panic:10,interlock:10,unknown:11,stale:11};
+
+function information(message:Message,axes:number,machine:number,title:string|null){
+  const encoder=new TextEncoder();
+  let name='';
+  for(const c of title?.trim() || 'TinyG'){
+    if(c<' ' || c==='\x7f' || encoder.encode(name+c).length>48) break;
+    name+=c;
+  }
+  name||='TinyG';
+  return {id:71,seq:1,machine,axes,units:message.dro.marker?.units==='in'?2:1,
+    lagMs:message.lag.amberMs,staleMs:message.lag.redMs,
+    limitsKnown:0,minX:0,minY:0,minZ:0,maxX:0,maxY:0,maxZ:0,spindle:0,spindleControl:0,
+    coolant:128,name,length:encoder.encode(name).length};
+}
+
+function programmed(message:Message,state:number,jobRun:number){
+  const speed=message.snapshot.live.feed;
+  if(state!==3 || !jobRun || message.dro.units!=='mm' || typeof speed!=='number' ||
+    !Number.isFinite(speed) || speed<0 || speed>100000) return null;
+  return Math.round(speed*1000);
+}
+
+function status(view:LiveView,info:ReturnType<typeof information>,jobRun:number,now:number){
+  const {snapshot,dro}=view.message!;
+  const held=snapshot.job?.phase==='paused' || !!snapshot.live.hold;
+  const report=pendantView(view,held?'held':null,now);
+  const state=states[report.state];
+  const position=state>=9?null:report.position;
+  const posAge=position?Math.min(65535,Math.ceil(dro.marker!.ageMs+Math.max(0,now-view.receivedAt))):0;
+  const feed=programmed(view.message!,state,jobRun);
+  const progress=jobRun && state<9?report.progress:null;
+  const valid=Number(!!position) | (Number(feed!==null)<<1) | (Number(progress!==null)<<3);
+  const [x,y,z]=position?.map(v=>Math.round(v*1000))??[0,0,0];
+  return {id:65,seq:1,machine:info.machine,revision:0,state,probe:0,links:2,gate:1,
+    trust:position?Number(posAge>=info.lagMs):0,valid,posAge,
+    ...pendantPosition(info.axes,{valid,x:x!,y:y!,z:z!}),feed:feed??0,
+    override:0,progress:(progress??0)*100,jobRun:progress===null?0:jobRun,gesture:0,outputs:0,homed:0};
+}
+
+function activeKey(message:Message,lock:string){
+  const job=message.snapshot.job;
+  if(job?.startedAt==null || ['stopped','failed','done'].includes(job.phase)) return '';
+  return JSON.stringify([lock,message.snapshot.epoch,job.startedAt]);
+}
+
+export function reportSource(lockFor:(board:string)=>string){
+  let previous='',run=0;
+  let board:string|undefined;
+  let digest:Promise<ArrayBuffer>|undefined;
+  return async(view:LiveView,name:string|null,lock:string|undefined,now:number)=>{
+    const {message,readout}=view;
+    if(!message || message.observer || message.snapshot.base==='NOT_CONNECTED' ||
+        !message.snapshot.identity?.id || lock!==lockFor(message.snapshot.identity.id)) return null;
+    const axes=pendantAxes({settings:readout.settings,reading:['idle','reading','incomplete'].includes(readout.phase.kind)});
+    if(!axes) return null;
+    if(board!==lock){
+      board=lock;
+      digest=crypto.subtle.digest('SHA-256',new TextEncoder().encode(lock));
+    }
+    const key=activeKey(message,lock);
+    if(previous!==key){
+      previous=key;
+      run=key?crypto.getRandomValues(new Uint32Array(1))[0] || 1:0;
+    }
+    const jobRun=run;
+    const machine=new DataView(await digest!).getUint32(0,true) || 1;
+    const info=information(message,axes,machine,name);
+    return {info,status:status(view,info,jobRun,now)};
+  };
+}
+export type WatchSample=NonNullable<Awaited<ReturnType<ReturnType<typeof reportSource>>>>;

@@ -3,7 +3,8 @@ interface AxisReadout {
   readonly settings: Readonly<Record<string, unknown>>;
 }
 
-/** MachineInfo v1 reports standard linear axes from the current board read. */
+/** MachineInfo v1 reports standard linear axes from the current board read.
+ * Zero means withhold MachineInfo and keep the phone on Waiting. */
 export function pendantAxes(readout: AxisReadout | null): number {
   if (!readout || readout.reading) return 0;
   const { settings } = readout;
