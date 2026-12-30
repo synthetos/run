@@ -100,7 +100,8 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
   const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
   let last=0;
   const fresh=signal();
-  const host=watchHost(owner,n=>{last=n;if(n===2) fresh.resolve();});
+  const rejected=vi.fn();
+  const host=watchHost(owner,n=>{last=n;if(n===2) fresh.resolve();},rejected);
   try{
     await host.restore(await book.load(Date.now()));
     expect(sockets).toHaveLength(0);
@@ -145,8 +146,13 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     await vi.advanceTimersByTimeAsync(40);
     await client.write({id:1,probe:43,tickSeq:0,challenge:[0,0]});
     await fresh.ready;
-    host.publish(sample,last);
+    host.publish({...sample,info:{...sample.info,lagMs:Infinity}},last);
     await vi.advanceTimersByTimeAsync(0);
+    // With no valid MachineInfo the receiver holds the disconnected status.
+    expect(await client.read()).toEqual([]);
+    expect(rejected.mock.calls).toEqual([[]]);
+    host.publish(sample,last);
+    await vi.advanceTimersByTimeAsync(100);
     expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:65,probe:43,state:3}]);
     host.publish(null,last);
     await vi.advanceTimersByTimeAsync(100);
