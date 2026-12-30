@@ -210,9 +210,10 @@ it('checks direct frames at delivery, including Step sealed before sign-out and 
     await (await seal('cmd',{...step,cmdId:3}))();
     expect(peer.caps).toBe(0);
     await (await seal('rt',{id:4,machine:7,opId:1,action:1,target:0}))();
-    await (await seal('cmd',{id:17,armId:1,reason:1}))();
+    await (await seal('rt',{id:17,armId:1,reason:1}))();
     await Promise.all(pending);
-    expect(disarm).toHaveBeenCalledOnce();
+    expect(decisions).toEqual([true,false,false,true,true]);
+    expect(disarm).toHaveBeenCalledExactlyOnceWith({id:17,armId:1,reason:1});
     expect(fake.written()).toBe(1);
     expect(replies).toHaveBeenLastCalledWith(expect.objectContaining({id:66,opId:1,phase:3}));
     replay('peer-signed-out');
