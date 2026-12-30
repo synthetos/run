@@ -326,7 +326,7 @@ function homeRefusal(s: Snapshot | null, flag: boolean): string | null {
   if (s === null) return 'Connect a machine to home it.';
   if (!flag) return 'Motion control is not enabled in this build.';
   if (s.base === 'HOMING') return 'Homing. Pause or Stop job ends it.';
-  if (s.interruptedRest === false) return RESET_AFTER_INTERRUPTED_HOME;
+  if (s.live.interruptedHome && s.interruptedRest !== true) return RESET_AFTER_INTERRUPTED_HOME;
   if (s.classification?.mode !== 'full' || s.overlays.includes('READ_ONLY')) return readOnlyRefusal(s);
   if (s.overlays.some((o) => o !== 'UNKNOWN')) return why(s, flag) ?? 'Not available now.';
   if (!['IDLE_UNHOMED', 'IDLE_HOMED', 'CONNECTED_UNKNOWN'].includes(s.base)) return why(s, flag) ?? 'Only available while the machine is idle.';

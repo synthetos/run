@@ -32,14 +32,17 @@ it('keeps a failed home visible at the Simple Home control', () => {
   expect(stripStatus(view(failed), null).title).toBe('Moving');
   const stuck = snap({ ...failed, interruptedRest: false, live: { ...failed.live, stat: 5, vel: 0, hold: 0, qr: 31 } });
   const settings = { xam: 1, xsn: 0, xsx: 1, xsv: 500, yam: 1, ysn: 1, ysx: 0, ysv: 500 };
-  model.live.value = { ...view(stuck, true), readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings } } as LiveView;
   model.actions.value = { ...({} as LiveActions), motion: vi.fn() };
-  const html = renderToString(h(HomeSection, { model }));
-  const buttons = html.match(/<button[^>]*data-machine-control="home"[^>]*>/g) ?? [];
-  expect(buttons.length).toBeGreaterThanOrEqual(4);
-  for (const button of buttons) {
-    expect(button).toContain('disabled');
-    expect(button).toContain('Reset or power-cycle');
+  // A missing answer from the session counts as not at rest.
+  for (const interruptedRest of [false, undefined]) {
+    const s = { ...stuck, interruptedRest } as typeof stuck;
+    model.live.value = { ...view(s, true), readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings } } as LiveView;
+    const buttons = renderToString(h(HomeSection, { model })).match(/<button[^>]*data-machine-control="home"[^>]*>/g) ?? [];
+    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    for (const button of buttons) {
+      expect(button).toContain('disabled');
+      expect(button).toContain('Reset or power-cycle');
+    }
   }
   expect(stripStatus(view(stuck), null).title).toBe('Moving');
   expect(stripStatus(view(stuck), null).text).toContain('Homing failed');

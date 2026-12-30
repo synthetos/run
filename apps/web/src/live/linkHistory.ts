@@ -82,8 +82,8 @@ export function silentAdvice(view: Source | null): string {
 
 /** The worker alone knows whether Stop will do more than send a feedhold. */
 export function orphanAdvice(s: Snapshot, history: boolean, card = false): string {
-  if (!s.canStopOrphan && history && !card) return 'To clear the moves left in the board, reset or power-cycle the controller, then reload this page and connect again.';
-  if (!s.canStopOrphan) return card ? RESET_AFTER_INTERRUPTED_HOME : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
+  // After a lost job an alarm may already have emptied the board's queue, so do not name moves here.
+  if (!s.canStopOrphan) return card || history ? RESET_AFTER_INTERRUPTED_HOME : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
   if (s.notices.motion?.outputsPending) return 'Use Stop job to turn the spindle and coolant off.';
   if (card) return 'Use Stop job at the top first.';
   return history ? 'Use Stop job to end the moves left in the board.' : 'Use Stop job to end them.';
