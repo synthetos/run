@@ -27,6 +27,14 @@ test('Check shows the spindle speeds in mounting plate tool order', async ({ pag
   await expect(page.locator('.check-side')).toBeVisible();
   for (const level of ['simple','advanced']) {
     await page.locator('[data-action="ui-level-'+level+'"]').click();
+    if (level === 'simple') {
+      await page.locator('.check-card .job-more > button').click();
+      await page.getByRole('button',{name:'Operations',exact:true}).click();
+      await expect(page.locator('.job-ops')).toBeVisible();
+      await expect(page.locator('.check-side')).toHaveCount(0);
+      await page.getByRole('button',{name:'Summary',exact:true}).click();
+      if (dir) await page.screenshot({path:dir+'/simple-more.png', animations:'disabled'});
+    }
     const spare = await page.locator('.check-card').evaluate(el => el.closest('.job-panel-scroll')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
     expect(spare).toBeGreaterThanOrEqual(20);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);

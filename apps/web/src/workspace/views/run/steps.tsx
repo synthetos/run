@@ -29,7 +29,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   return h(PanelShell, { active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
-      fileCheckPanel({ step, ui, result, facts, onView }),
+      fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onAnalyze: () => onView('analyze') }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
@@ -54,11 +54,11 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
 }
 
 
-function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
+function fileCheckPanel({ tools, step, ui, result, facts, onView }: { tools: PreviewParts['tools']; readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.')
-      : h(CheckCard, { key: result.hash, result, onView, travel: setupTravel(ui) }));
+      : h(CheckCard, { key: result.hash, tools, result, onView, travel: setupTravel(ui) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;

@@ -1,6 +1,6 @@
 .check-card { font-size:13px; }
-.check-card > .seg { width:100%; margin-bottom:8px; }
-.check-card > .seg button { flex:1; }
+.check-card .seg { width:100%; margin-bottom:8px; }
+.check-card .seg button { flex:1; }
 .check-card .job-checks { margin:0; padding:0; list-style:none; }
 .check-card [data-check="verdict"] { font-size:16px; font-weight:600; white-space:normal; min-height:30px; }
 .check-card [data-check="stock"] { color:var(--warn); }

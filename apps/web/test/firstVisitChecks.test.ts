@@ -39,7 +39,7 @@ it('withholds the all-clear while Check lists a warning without a blocker', () =
 it('counts source lines with commands before controller splitting', () => {
   const rows = root(JobDetails({ result: preview, facts: fileFacts(bytes), tab: 'Details', travel: null }));
   expect(preview.fileLines).toBeGreaterThan(preview.sourceLines.length);
-  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain(preview.fileLines+' · '+preview.sourceLines.length+' sent');
+  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain(preview.fileLines+' · '+preview.sourceLines.length+' to send');
 });
 
 it('scopes the clear result to file checks and surfaces missing cutting inputs beside it', () => {

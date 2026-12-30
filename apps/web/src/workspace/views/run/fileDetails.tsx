@@ -43,12 +43,12 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
   return rows;
 }
 
-export function JobDetails({ result, facts, tab, travel }: { tab: string; travel: string | null; readonly result: PreviewResult; readonly facts: ReturnType<typeof fileFacts> }): ComponentChild {
+export function JobDetails({ result, facts, tab, travel, color }: { color?: (tool: number | null) => string; tab: string; travel: string | null; readonly result: PreviewResult; readonly facts: ReturnType<typeof fileFacts> }): ComponentChild {
   const s = result.summary;
   const b = s.bounds;
-  const operations = facts.operations.length ? facts.operations : result.analysis.operations.flatMap(op => {
+  const operations = facts.operations.length ? headingTools(result, facts.operations) : result.analysis.operations.flatMap(op => {
     const name = toolLabel(op.tool, toolStore.value.value);
-    return name === null ? [] : [{ line: op.fromLine, name }];
+    return name === null ? [] : [{ line: op.fromLine, name, tool: op.tool }];
   });
   return h(
     'div',
@@ -59,7 +59,7 @@ export function JobDetails({ result, facts, tab, travel }: { tab: string; travel
         'section',
         null,
         h('h3', null, 'Operations'),
-        h('ol', { class: 'job-ops' }, operations.map((op, i) => h('li', { key: String(op.line) }, h('span', { class: `op-swatch op-${i < 3 ? i + 1 : 4}`, 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'name' }, op.name, h('small', null, `from line ${num(op.line)}`))))),
+        h('ol', { class: 'job-ops' }, operations.map((op, i) => h('li', { key: String(op.line) }, h('span', { class: 'op-swatch', style:{background:color?.(op.tool)}, 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'name' }, op.name, h('small', null, `from line ${num(op.line)}`))))),
       ),
     tab !== 'Operations' && h(
       'section',
@@ -70,7 +70,7 @@ export function JobDetails({ result, facts, tab, travel }: { tab: string; travel
         h('dt', null, 'Findings'),
         h('dd', null, `${num(s.counts.block)} block, ${num(s.counts.warn)} warn, ${num(s.counts.change)} change, ${num(s.counts.info)} info`),
         h('dt', null, 'Lines'),
-        h('dd', { 'data-check': 'lines' }, num(result.fileLines)+' · '+num(result.sourceLines.length)+' sent'),
+        h('dd', { 'data-check': 'lines' }, num(result.fileLines)+' · '+num(result.sourceLines.length)+' to send'),
         result.routineLines ? [h('dt',null,'Clean-up by Run'),h('dd',{'data-check':'routine'},num(result.routineLines)+' lines')] : null,
         b && ['X','Y','Z'].map((axis,i) => [
           h('dt',null,axis+' path'),
@@ -80,10 +80,23 @@ export function JobDetails({ result, facts, tab, travel }: { tab: string; travel
         h('dt',null,'Rapids'),h('dd',null,fmtMm(s.stats.rapidMm/1000)+' m'),
         h('dt',null,'Assumes'),h('dd',null,'G54, mm, absolute'),
         h('dt',null,'Notes'),h('dd',null,num(visibleNotes().length)+', in the Notes tab'),
-        h('dt',null,'Travel'),h('dd',null,travel ?? 'Checked when you connect.'),
+        h('dt',null,'Travel'),h('dd',null,travel ?? 'Checked once the board is connected and homed.'),
         h('dt',null,'Time'),h('dd',null,checkTime(result)),
       ),
       fileLevel(s.fileLevel),
     ),
   );
+}
+
+// Match a comment to its first cut, including repeat visits by the same tool.
+function headingTools(result: PreviewResult, headings: ReturnType<typeof fileFacts>['operations']) {
+  const spans = result.analysis.operations.flatMap(op =>
+    op.spans.map(({fromLine}) => ({fromLine, tool:op.tool}))).sort((a,b) => a.fromLine-b.fromLine);
+  let cursor = 0;
+  return headings.map((heading, i) => {
+    while (cursor < spans.length && spans[cursor]!.fromLine < heading.line) cursor++;
+    const first = spans[cursor];
+    const tool = first && first.fromLine < (headings[i+1]?.line ?? Infinity) ? first.tool : null;
+    return { ...heading, tool };
+  });
 }
