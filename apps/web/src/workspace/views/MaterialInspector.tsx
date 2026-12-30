@@ -24,7 +24,7 @@ export function swatch(m: Material): ComponentChild {
 
 const SEVERITY_CLASS: Readonly<Record<string, string>> = { 'do-not-machine': 'danger', hazard: 'danger', caution: 'warn', info: 'info' };
 
-export function SafetyNotes({ m, compact = false }: { readonly m: Material; readonly compact?: boolean }): ComponentChild {
+function SafetyNotes({ m, compact = false }: { readonly m: Material; readonly compact?: boolean }): ComponentChild {
   if (m.safety.length === 0) return null;
   return h('ul', { class: `safety-notes${compact ? ' compact' : ''}`, 'data-region': 'material-safety' }, m.safety.map((s, i) => h('li', { key: String(i), class: SEVERITY_CLASS[s.severity] ?? 'warn' }, s.text)));
 }

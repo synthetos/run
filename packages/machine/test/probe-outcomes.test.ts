@@ -278,7 +278,7 @@ describe('T-S131: outcomes', () => {
     expect(h.session.request(TOUCH)).toMatchObject({ allowed: false, reason: 'The probe is running.' });
     expect(h.session.request({ intent: 'probeZ', step: 'retest' })).toMatchObject({ allowed: false });
     expect(h.session.request(START)).toMatchObject({ allowed: false });
-    expect(h.session.request({ intent: 'probeZ', step: 'start', confirm: false } as unknown as SessionIntent)).toMatchObject({ allowed: false, reason: 'Starting the probe needs its confirmation (C39).' });
+    expect(h.session.request({ intent: 'probeZ', step: 'start', confirm: false } as unknown as SessionIntent)).toMatchObject({ allowed: false, reason: 'Confirm before starting the probe.' });
     expect(h.session.request({ intent: 'probeZClose', step: 'other' } as unknown as SessionIntent)).toMatchObject({ allowed: false, reason: 'Unknown Probe Z command.' });
   });
 });

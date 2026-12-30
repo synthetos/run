@@ -38,7 +38,7 @@ function spindleQuestion(fields: AdvisorFields): Question | null {
   if (!isNumber(fields['minRpm'], 0, false)) return { scope: 'machine', key: 'minRpm', label: 'Lowest spindle speed (rpm)?' };
   if (!isNumber(fields['maxRpm']) || Number(fields['maxRpm']) < Number(fields['minRpm'])) return { scope: 'machine', key: 'maxRpm', label: 'Highest spindle speed (rpm)?', hint: 'At least the lowest speed.' };
   if (!isNumber(fields['powerKw'])) return { scope: 'machine', key: 'powerKw', label: 'Spindle power (kW)?' };
-  if (fields['spindle'] === 'dial-router' && (fields['dial'] ?? '').trim() === '') return { scope: 'machine', key: 'dial', label: 'Router dial table?', hint: 'Setting=rpm pairs, such as 1=10000, 2=12000.' };
+  if (fields['spindle'] === 'dial-router' && (fields['dial'] ?? '').trim() === '') return { scope: 'machine', key: 'dial', label: 'Dial positions' };
   return null;
 }
 

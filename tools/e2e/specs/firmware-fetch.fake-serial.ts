@@ -87,7 +87,7 @@ function pageWrites(worker: Worker): Promise<number> {
   return worker.evaluate(() => (globalThis as unknown as { __RUN_FAKE_SERIAL__?: { board?: { device: { xboot: { pageWrites: unknown[] } } } } }).__RUN_FAKE_SERIAL__?.board?.device.xboot.pageWrites.length ?? 0);
 }
 
-async function openFirmware(page: Page, worker: Worker): Promise<void> {
+async function openBoard(page: Page, worker: Worker): Promise<void> {
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await status(worker)).session.base, { timeout: 15_000 }).toMatch(/IDLE_UNHOMED|CONNECTED_UNKNOWN/);
   const s = await status(worker);
@@ -95,6 +95,10 @@ async function openFirmware(page: Page, worker: Worker): Promise<void> {
   expect(s.session.identity?.hv).toBe(8);
   await page.locator('[data-region="rail"] [data-view="board"]').click();
   await expect(page.locator('[data-screen="board"]')).toBeVisible();
+}
+
+async function openFirmware(page: Page, worker: Worker): Promise<void> {
+  await openBoard(page, worker);
   await page.locator('[data-board-tab="firmware"]').click();
 }
 
@@ -107,8 +111,11 @@ test('reopening Firmware retries an unavailable release list and keeps a success
   });
   const worker = await machineWorker(page);
   await hv8Board(worker);
+  // Opening a port fetches the worker's own approval list. Count only the
+  // page's retry on Firmware entry, after that independent request has settled.
+  await openBoard(page, worker);
   const initial = requests;
-  await openFirmware(page, worker);
+  await page.locator('[data-board-tab="firmware"]').click();
   await expect.poll(() => requests).toBe(initial + 1);
   await expect(page.locator('[data-releases="none"]')).toContainText('it could not be read');
   const reopen = async () => {

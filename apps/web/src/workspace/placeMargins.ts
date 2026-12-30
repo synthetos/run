@@ -90,6 +90,7 @@ export function pastEdgesText(m: Margins): string | null {
   if (m.rim !== undefined) return m.rim < -0.05 ? `The cut goes ${mm(-m.rim)} past the edge.` : null;
   const past = (['left', 'front', 'right', 'back'] as const).filter((e) => m[e] < -0.05);
   if (past.length === 0) return null;
+  if (past.length === 4) return 'The cut goes past all four edges.';
   return past.map((e) => `The cut goes ${mm(-m[e])} past the ${e} edge.`).join(' ');
 }
 

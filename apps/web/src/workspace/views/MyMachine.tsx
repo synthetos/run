@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { uiLevel } from '../jobWorkflow.ts';
 import { selectedMachine, updateMachine, type MachineProfile } from '../library.ts';
 import { CATALOGUE, machineDrawing } from '../machineDrawings.ts';
-import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
+import { connected, snapshotOf, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardLabel } from '../status.ts';
 import { BedSection } from './BedSection.tsx';
 import { MachineCoolantField } from './MachineCoolantField.tsx';
@@ -27,8 +27,44 @@ function emptyMachine(isOn: boolean): ComponentChild {
   );
 }
 
+function isKnownUnit(unit: number | null | undefined): unit is 0 | 1 {
+  return unit === 1 || unit === 0;
+}
+
+function boardTravel(settings: LiveView['readout']['settings'], scale: number): number[] | null {
+  const board: number[] = [];
+  for (const a of ['x', 'y', 'z']) {
+    const lo = settings[`${a}tn`];
+    const hi = settings[`${a}tm`];
+    // As in travelCheck.travelLimits, a disabled side or equal bounds give no comparable extent.
+    if (settings[`${a}am`] !== 1 || typeof lo !== 'number' || typeof hi !== 'number'
+        || !Number.isFinite(lo) || !Number.isFinite(hi) || lo <= -1000000 || hi - lo < 0.00001) return null;
+    board.push(Number(((hi - lo) * scale).toPrecision(12)));
+  }
+  return board;
+}
+
+/** Compare reported extents only. Neither set of settings is changed here. */
+function travelComparison(mine: MachineProfile, view: LiveView | null): string | null {
+  if (view === null || !connected(view)) return null;
+  const s = snapshotOf(view);
+  if (!s || s.overlays.length || (mine.boardId !== undefined && mine.boardId !== s.identity?.id)) return null;
+  const { phase, settings, settingsUnit } = view.readout;
+  if (['idle', 'reading', 'incomplete'].includes(phase.kind)) return null;
+  if (view.apply.kind === 'writing' || !isKnownUnit(settingsUnit)) return null;
+  const scale = settingsUnit === 0 ? 25.4 : 1;
+  const profile = [mine.travel.x, mine.travel.y, mine.travel.z];
+  const board = boardTravel(settings, scale);
+  if (board === null) return null;
+  // Each of the two inch reports can be rounded to half a thousandth.
+  if (profile.every((v, i) => Math.abs(v - board[i]!) <= (settingsUnit === 0 ? 0.0254 : 0.00001))) return null;
+  return `Profile travel ${profile.join(' × ')} mm. Board travel ${board.join(' × ')} mm. Run checks the board’s limits.`;
+}
+
 function machineSummary(mine: MachineProfile, view: LiveView | null, isOn: boolean): ComponentChild {
-  return [h('h2', { key: 'n' }, mine.name), h('p', { key: 'p' }, `${CATALOGUE.find((t) => t.id === mine.templateId)?.name ?? 'Custom'} · ${mine.drive === 'any' ? 'any drive' : `${mine.drive} drive`} · ${mine.travel.x} × ${mine.travel.y} × ${mine.travel.z} mm travel · ${mine.spindle}${uiLevel.value.value === 'advanced' ? ` · revision ${mine.revision ?? 1}` : ''}`), isOn && view !== null ? h('p', { key: 'b', class: 'fine' }, `Connected: ${boardLabel(view)}`) : null];
+  const comparison = travelComparison(mine, view);
+  return [h('h2', { key: 'n' }, mine.name), h('p', { key: 'p' }, `${CATALOGUE.find((t) => t.id === mine.templateId)?.name ?? 'Custom'} · ${mine.drive === 'any' ? 'any drive' : `${mine.drive} drive`} · ${mine.travel.x} × ${mine.travel.y} × ${mine.travel.z} mm travel · ${mine.spindle}${uiLevel.value.value === 'advanced' ? ` · revision ${mine.revision ?? 1}` : ''}`), isOn && view !== null ? h('p', { key: 'b', class: 'fine' }, `Connected: ${boardLabel(view)}`) : null,
+    comparison === null ? null : h('p', { key: 'travel', class: 'fine' }, comparison)];
 }
 
 /**

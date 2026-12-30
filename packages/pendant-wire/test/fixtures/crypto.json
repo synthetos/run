@@ -1,0 +1,47 @@
+{
+  "sha": {
+    "source": "FIPS 180-2 B.1",
+    "input": "616263",
+    "out": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  },
+  "mac": {
+    "source": "RFC 4231 TC1",
+    "key": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "input": "4869205468657265",
+    "out": "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+  },
+  "hk": {
+    "source": "RFC 5869 A.1",
+    "key": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "salt": "000102030405060708090a0b0c",
+    "info": "f0f1f2f3f4f5f6f7f8f9",
+    "out": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+  },
+  "gcm": [
+    {
+      "source": "McGrew-Viega GCM TC14",
+      "key": "0000000000000000000000000000000000000000000000000000000000000000",
+      "iv": "000000000000000000000000",
+      "aad": "",
+      "input": "00000000000000000000000000000000",
+      "out": "cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919"
+    },
+    {
+      "source": "McGrew-Viega GCM TC16",
+      "key": "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308",
+      "iv": "cafebabefacedbaddecaf888",
+      "aad": "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+      "input": "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+      "out": "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f66276fc6ece0f4e1768cddf8853bb2d551b"
+    }
+  ],
+  "ec": {
+    "source": "RFC 5903 section 8.1, invalid point is a separate all-zero coordinate case",
+    "d": "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433",
+    "x": "dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c3772581180",
+    "y": "5271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3",
+    "peer": "04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab",
+    "out": "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de",
+    "invalid": "0400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

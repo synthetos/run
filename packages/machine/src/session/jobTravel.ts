@@ -30,7 +30,7 @@ export function travelOf(s: SessionState, result: SanitizeResult, fromLine = 1):
 export function travelStartRefusal(report: JobReportSummary | null, confirmed: string | null | undefined): string | null {
   const c = report?.travel?.confirm ?? null;
   if (c === null || confirmed === c.text) return null;
-  return `The job could not be checked against the machine's travel: ${c.text}. Confirm C40 to start.`;
+  return `The job could not be checked against the machine's travel: ${c.text}.`;
 }
 
 /** The work offsets a re-zero changes; read again after a set zero (motion.ts read-back). */
@@ -132,6 +132,6 @@ export function* resumeTravel(s: SessionState, j: JobState, system: number | nul
   if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Re-zero Z again, or stop the job.`, note: null };
   // Could not run (a limit or a position not read): refused, never guessed.
   if (travel.confirm !== null && travel.confirm.kind === 'unchecked') return { refusal: `With the new Z zero the rest of the job cannot be checked against the travel: ${travel.confirm.text}.`, note: null };
-  if (travel.confirm !== null && j.travelConfirmed === undefined) return { refusal: `With the new Z zero, ${travel.confirm.text}; C40 was not confirmed at Start. Re-zero Z again, or stop the job.`, note: null };
-  return { refusal: null, note: travel.confirm === null ? null : `With the new Z zero, ${travel.confirm.text}; the travel was confirmed at Start (C40).` };
+  if (travel.confirm !== null && j.travelConfirmed === undefined) return { refusal: `With the new Z zero, ${travel.confirm.text}. Travel wasn’t confirmed at Start. Set Z zero again or stop the job.`, note: null };
+  return { refusal: null, note: travel.confirm === null ? null : `With the new Z zero, ${travel.confirm.text}. Travel was confirmed at Start.` };
 }

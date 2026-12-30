@@ -1,3 +1,4 @@
+import { DialFields } from '../src/workspace/views/analyze/DialFields.tsx';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
@@ -12,15 +13,25 @@ function enter(input: El, value: string, handler = 'onChange') {
   (input.props[handler] as (event: unknown) => void)({ currentTarget: { value } });
 }
 
-it('labels the dial as text and passes its exact answer back with the question key', () => {
+it('uses six positions and stores an edited speed on change without Enter', () => {
   const onChange = vi.fn();
-  const question = { scope: 'machine', key: 'dial', label: 'Dial setting' } as const;
+  const tree = root(DialFields({ fields: { minRpm: '10000', maxRpm: '20000' }, onChange }));
+  const count = one(tree, byAttr('data-advisor-field', 'dial'));
+  expect(count.props['value']).toBe(6);
+  enter(one(tree, byAttr('data-dial', '3')), '14300');
+  expect(onChange).toHaveBeenCalledWith('dial', '1=10000,2=12000,3=14300,4=16000,5=18000,6=20000');
+  enter(count, '3');
+  expect(onChange).toHaveBeenLastCalledWith('dial', '1=10000,2=15000,3=20000');
+});
+
+it('commits a one-line answer on blur without Enter', () => {
+  const onChange = vi.fn();
+  const question = { scope: 'machine', key: 'minRpm', label: 'Speed' } as const;
   const tree = root(QuestionField({ question, value: '', onChange }));
-  const input = one(tree, byAttr('data-advisor-field', 'dial'));
-  expect(input.props['type']).toBe('text');
+  const input = one(tree, byAttr('data-advisor-field', 'minRpm'));
   expect(one(tree, el => el.tag === 'label').props['for']).toBe(input.props['id']);
-  enter(input, 'B-3');
-  expect(onChange).toHaveBeenCalledWith('dial', 'B-3');
+  enter(input, '10000', 'onBlur');
+  expect(onChange).toHaveBeenCalledWith('minRpm', '10000');
 });
 
 it('accepts the configured lower limit and rejects smaller or nonfinite numbers', () => {

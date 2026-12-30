@@ -78,7 +78,8 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
   return h(
     'div',
     { class: 'place-panel' },
-    h('h2', null, 'Place job'),
+    h('h2', null, h(ContextHelp, { id: 'job-datum-help', trigger: 'Place job', label: 'About work zero' }, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
+      h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED))),
     h('p', { class: 'place-lead' }, 'Your CAM program chose where zero is. Pick the same point on your stock.'),
     guess === null ? null : h('p', { class: guess.confidence === 'unclear' ? 'fine warn-text' : 'fine', 'data-place': 'file-zero', 'data-confidence': guess.confidence }, guess.note),
     h(ZeroSource, { job, edit, live }),
@@ -93,8 +94,6 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
       h('dt', null, 'Stock top · machine Z'), h('dd', { 'data-height': 'stock' }, mm(top + st.thickness)),
       h('dt', null, 'Fixture top · machine Z'), h('dd', { 'data-height': 'fixture' }, mm(top)),
       h('dt', null, 'Bed top · machine Z'), h('dd', { 'data-height': 'bed' }, mm(job.setup.bed.toMachine.z))),
-    h(ContextHelp, { id: 'job-datum-help', label: 'About work zero' }, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
-      h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED)),
     h('p', { class: 'fine', 'data-place': 'travel' }, travel ?? 'Travel is checked when a machine is connected and homed.'),
   );
 }
