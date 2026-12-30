@@ -41,7 +41,7 @@ it('uses the approved PC words for the app',()=>{
   const act=vi.fn();
   const markup=render(h(PairPopover,{state,act}));
   expect(markup).toContain('Pair a pendant');
-  expect(markup).toContain('Scan this code with the Run Pendant app on your phone.');
+  expect(markup).toContain('Scan this code with your phone.');
   expect(markup).not.toContain('Scan to watch');
 });
 it('offers Remove by last use, keeps pairing closed when full, and ignores a stale selection',()=>{

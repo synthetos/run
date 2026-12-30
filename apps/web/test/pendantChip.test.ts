@@ -81,7 +81,7 @@ it('renders modules only and preserves a four-module quiet zone', () => {
     act() {},
   }));
   expect(JSON.stringify(panel)).not.toContain(url.split('#')[1]);
-  expect(text(panel)).toContain('Scan this code with the Run Pendant app on your phone.');
+  expect(text(panel)).toContain('Scan this code with your phone.');
   expect(text(panel)).toContain('119 s');
   expect(panel.props.role).toBe('dialog');
   expect(all(panel, el => el.tag === 'svg')[0]?.props.viewBox).toBe('0 0 81 81');
