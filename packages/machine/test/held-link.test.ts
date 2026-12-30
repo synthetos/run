@@ -84,3 +84,32 @@ it('does not silently retire orphaned motion when the previous queue runs out', 
   expect(h.session.snapshot.job).toBeNull();
   expect(h.session.request({ intent: 'resume' }).allowed).toBe(false);
 });
+
+it('a responsive classified board ends the orphan hold on Stop alone, with no restart', async () => {
+  const fb = 450.07;
+  const h = harness('en', {
+    device: { start: 'ready', build: { ...BUILD_450_02, fb } },
+    session: { release: JOBS_RELEASE_NO_FI, manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map(b => ({ ...b, fb })) } },
+  });
+  h.endpoint.hostWrite(new TextEncoder().encode('G1 X10 F30\nG1 X20 F30\n'));
+  await h.run(500);
+  h.endpoint.hostWrite(new TextEncoder().encode('!'));
+  await h.run(1000);
+  void h.session.connect(PORT);
+  await h.run(4500);
+  expect(h.session.snapshot.classification?.mode).toBe('full');
+  expect(h.session.snapshot.overlays).toContain('ORPHANED_MOTION');
+  expect(h.device.snapshot().hold).toBe(6);
+  expect(h.device.snapshot().plannerAvailable).toBeLessThan(32);
+  const lines = () => h.transports.at(-1)!.writes.map(shown);
+  expect(lines()).not.toContain('%');
+  const before = lines().length;
+  expect(h.session.stopJob().allowed).toBe(true);
+  await h.run(3500);
+  const sent = lines().slice(before);
+  expect(sent.filter(v => ['!', '%', '~', '\\x04'].includes(v))).toEqual(['!', '%']);
+  expect(sent.join(' ')).toMatch(/!.*hold.*hold.*%.*M5.*M9/);
+  expect(h.device.snapshot()).toMatchObject({ hold: 0, plannerAvailable: 32 });
+  expect(h.session.snapshot.overlays).toEqual(['UNKNOWN']);
+  expect(h.session.request({ intent: 'resume' }).allowed).toBe(false);
+});
