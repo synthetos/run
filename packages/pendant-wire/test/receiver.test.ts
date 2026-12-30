@@ -6,7 +6,9 @@ const cmd = { from:'phone', channel:'cmd', axes:7, features:1 } as const;
 const relay = {...cmd,channel:'relay'} as const;
 function frame(n:number) {
   const bytes = new Uint8Array(90);
-  bytes.set(header(n));
+  const prefix=header(n);
+  if(typeof prefix==='string')throw new Error(prefix);
+  bytes.set(prefix);
   return bytes;
 }
 function plain(n:number) {
@@ -26,6 +28,21 @@ function harness(open: Transform, fail=false) {
   const send = (n:number,c:Context=cmd) => rx.receive(c,8,frame(n));
   return {rx,seen,send};
 }
+it('drops oversized input before opening or joining a pending decrypt and reports local close',async()=>{
+  const reasons:string[]=[];
+  let calls=0;
+  const rx=new Receiver(async()=>{calls++;return plain(0);},{
+    deliver(){},end(reason){reasons.push(reason);},
+  });
+  await rx.receive(cmd,1,new Uint8Array(2017));
+  expect(calls).toBe(0);
+  expect(reasons).toEqual([]);
+  await rx.receive(cmd,1,frame(0));
+  expect(calls).toBe(1);
+  rx.close();
+  expect(reasons).toEqual(['LocalClose']);
+});
+
 it('P21 chains by channel, marking only after decrypt and checking the window again',async()=>{
   for (const race of [0,1024]) {
     const calls:number[]=[];

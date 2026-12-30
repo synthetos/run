@@ -1,8 +1,8 @@
 export type Item = {id:number} & Record<string,number|string|number[]>;
-type Entry={value:Item;born:number;last:number;urgent:boolean};
+type Entry={value:Item;born:number;last:number};
 const rank=(r:Item)=>r.id===17?4.5:Number(r.action);
 function compare(a:Entry,b:Entry){
-  return Number(b.urgent)-Number(a.urgent)||a.last-b.last||rank(a.value)-rank(b.value);
+  return a.last-b.last||rank(a.value)-rank(b.value);
 }
 
 export class Rotation {
@@ -29,13 +29,12 @@ export class Rotation {
     const old=this.#entries.find(e=>rank(e.value)===rank(r)&&e.value.machine===r.machine);
     if(old){
       if(old.value.target===r.target&&old.value.armId===r.armId){
-        old.urgent=true;
         return 'repeat';
       }
       if(Number(r.armId??r.opId)<Number(old.value.armId??old.value.opId))return 'ignored';
       this.#entries=this.#entries.filter(e=>e!==old);
     }
-    this.#entries.push({value:r,born:now,last:-Infinity,urgent:false});
+    this.#entries.push({value:r,born:now,last:-Infinity});
     return 'queued';
   }
 
@@ -48,18 +47,22 @@ export class Rotation {
     const live=this.#live(now);
     this.#history=this.#history.filter(t=>now-t<1000);
     const first=live.find(e=>e.last===-Infinity);
-    if(!first&&this.#history.length>=10)return;
+    if(first){
+      if(live.every(e=>e.last===-Infinity))this.#next=Math.max(this.#next,now+100);
+      first.last=now;
+      return first.value;
+    }
+    if(this.#history.length>=10)return;
     const ack=this.#acks.pop();
     if(ack){
       this.#history.push(now);
       return ack;
     }
-    const e=first??live.sort(compare)[0];
-    if(!e||(!first&&now<this.#next))return;
+    const e=live.sort(compare)[0];
+    if(!e||now<this.#next)return;
     this.#history.push(now);
     this.#next=now+100;
     e.last=now;
-    e.urgent=false;
     return e.value;
   }
 }

@@ -26,7 +26,9 @@ function harness() {
     if (!data) throw new Error('fixture');
     frame = data;
     const bytes = new Uint8Array(frame.length + 26);
-    bytes.set(header(n++));
+    const prefix=header(n++);
+    if(typeof prefix==='string')throw new Error(prefix);
+    bytes.set(prefix);
     await rx.receive({...pc,axes:6},1,bytes);
   }
   return {rx,send,seen};

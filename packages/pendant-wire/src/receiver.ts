@@ -3,11 +3,16 @@ import { counterOf, nonce, type Bytes, type Transform } from './frames.ts';
 import { checkState } from './index.ts';
 import { unpack, type Context } from './packing.ts';
 
+type Batch = NonNullable<ReturnType<typeof unpack>>;
+export type EndReason = 'LocalClose' | 'ProtocolError' | 'ApplicationError' | 'RekeyRequired';
 type Sink = {
   // A Waiting transition can leave an empty batch. Read receiver.waiting
   // before exposing position, age or controls. No failed Status escapes.
   deliver(records: NonNullable<ReturnType<typeof unpack>>, channel: Context['channel'], pathGen: number): void;
-  end(): void;
+  // Replies never enter the action path. Even a dropped copy proves liveness.
+  reply?(record: Batch[number], kind: 'copy' | 'expired', channel: Context['channel'], pathGen: number): void;
+  received?(): void;
+  end(reason: EndReason): void;
 };
 
 // One receive direction, one window. Only decrypt work on the same channel is serialized.
@@ -52,17 +57,18 @@ export class Receiver {
     this.#sink = sink;
   }
 
-  close() {
+  close(reason: EndReason = 'LocalClose') {
     if (this.#closed) return;
     this.#closed = true;
     try {
-      this.#sink.end();
+      this.#sink.end(reason);
     } catch {
       // Already closed. A failed notification must not poison the channel queue.
     }
   }
 
   receive(context: Context, pathGen: number, input: Bytes) {
+    if (this.#closed || input.byteLength > 2016) return Promise.resolve();
     const c = { ...context };
     const bytes = Uint8Array.from(input);
     const prior = this.#tails.get(c.channel) ?? Promise.resolve();
@@ -75,26 +81,42 @@ export class Receiver {
     return this.#closed || n <= this.#max - 1024 || this.#slots[n % 1024] === n;
   }
 
+  #dispatch(c: Context, pathGen: number, records: Batch) {
+    const record = records[0]!;
+    const decision = this.#budget.admit(c.channel, record, this.#now());
+    if (decision === 'copy' || decision === 'expired' || decision === 'expiredAndClose') {
+      this.#sink.reply?.(record, decision === 'copy' ? 'copy' : 'expired', c.channel, pathGen);
+    } else if (decision === 'pauseAndClose') {
+      this.#sink.deliver([{...record, action: 1, target: 0}], c.channel, pathGen);
+    } else if (decision !== 'drop') {
+      this.#sink.deliver(records.filter(r => this.#accept(r)), c.channel, pathGen);
+    }
+    if (decision === 'applyAndClose' || decision === 'pauseAndClose' || decision === 'expiredAndClose')
+      return this.close('ProtocolError');
+    if (record.id === 4 && record.opId === 0xffffffff) return this.close('RekeyRequired');
+    this.#sink.received?.();
+  }
+
   async #process(c: Context, pathGen: number, frame: Bytes) {
+    if (this.#closed) return;
     const n = counterOf(frame);
-    if (n === null || n > this.#max + 65536) return this.close();
+    if (n === null || n > this.#max + 65536) return this.close('ProtocolError');
     if (this.#drop(n)) return;
     try {
-      const bytes = await this.#open(nonce(n), frame.subarray(0, 10), frame.subarray(10));
+      const iv = nonce(n);
+      if (typeof iv === 'string') return this.close(iv);
+      const bytes = await this.#open(iv, frame.subarray(0, 10), frame.subarray(10));
       if (this.#drop(n)) return;
       this.#slots[n % 1024] = n;
       this.#max = Math.max(n, this.#max);
-      const allowed = this.#budget.admit(c.channel, Number(bytes[1]), this.#now());
+      if (!this.#budget.realtime(c.channel, Number(bytes[1]), this.#now())) return this.close('ProtocolError');
       const records = unpack(c, bytes);
-      if (!records) return this.close();
-      if (!allowed) {
-        if (records[0]?.id === 4 && records[0].action === 1) this.#sink.deliver(records, c.channel, pathGen);
-        return this.close();
-      }
-      this.#sink.deliver(records.filter(r => this.#accept(r)), c.channel, pathGen);
+      if (!records) return this.close('ProtocolError');
+      try { this.#dispatch(c, pathGen, records); }
+      catch { this.close('ApplicationError'); }
     } catch {
       // Close in this continuation before other channels resume.
-      this.close();
+      this.close('ProtocolError');
     }
   }
 }

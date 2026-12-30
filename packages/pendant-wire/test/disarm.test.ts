@@ -27,7 +27,9 @@ function session() {
     if (!bytes) throw new Error('invalid fixture');
     data = bytes;
     const packet = new Uint8Array(data.length + 26);
-    packet.set(header(counter++));
+    const prefix=header(counter++);
+    if(typeof prefix==='string')throw new Error(prefix);
+    packet.set(prefix);
     await rx.receive(pc, 1, packet);
   }
   return { model, rx, report };

@@ -11,6 +11,16 @@ const disarm={id:17,armId:1,reason:1};
 const phone=()=>new Scheduler('phone',['direct','relay']);
 const row=(id:number)=>vectors.valid.find(v=>v.value.id===id)?.value;
 
+it('queued first sends share a first slot and a later new stop cannot postpone it',()=>{
+  const s=phone();
+  for(const action of [1,2]) s.offer('direct',stop(action),0);
+  for(const action of [1,2]) expect(s.take('direct',0)?.records[0]?.action).toBe(action);
+  expect(s.take('direct',0)).toBeNull();
+  s.offer('direct',stop(4),99);
+  expect(s.take('direct',99)?.records[0]?.action).toBe(4);
+  expect(s.take('direct',100)?.records[0]?.action).toBe(1);
+});
+
 it('M51 starts a new Stop on both paths before ordinary sealing',async()=>{
   const s=phone();
   const order:number[]=[];
@@ -29,13 +39,11 @@ it('M52-56 new stops bypass the full window and re-press retains the original ID
   s.offer('direct',stop(4),910);
   expect(s.take('direct',910)?.records[0]?.opId).toBe(4);
   expect(s.offer('direct',stop(1,8),920)).toBe('repeat');
-  expect(s.take('direct',1000)).toBeNull();
-  expect(s.take('direct',1100)?.records[0]?.opId).toBe(1);
+  expect(s.take('direct',1000)?.records[0]?.opId).toBe(1);
+  expect(s.take('direct',1100)?.records[0]?.opId).toBe(4);
 });
 
-// M52–55. Seven first sends leave only three repeats before the sliding
-// window advances. A repeat for every action in the first second is impossible.
-it('pins seven simultaneous first sends and three first-second repeats per path',()=>{
+it('M65–67 seven first sends leave every repeat slot free, even under repeated presses',()=>{
   const s=phone();
   const paths=['direct','relay'] as const;
   for(const r of [stop(6),stop(5),disarm,stop(4),stop(3,3,1),stop(2),stop(1)]){
@@ -43,11 +51,13 @@ it('pins seven simultaneous first sends and three first-second repeats per path'
     for(const path of paths)expect(s.take(path,0)?.records).toEqual([r]);
   }
   for(const path of paths){
-    const actions=Array.from({length:14},(_,i)=>{
+    const actions=Array.from({length:49},(_,i)=>{
+      s.offer(path,stop(1),100*(i+1)-1);
       const r=s.take(path,100*(i+1))?.records[0];
       return r?.action??r?.id??null;
     });
-    expect(actions).toEqual([1,2,3,null,null,null,null,null,null,4,17,5,6,1]);
+    expect(actions).toEqual(Array.from({length:7},()=>[1,2,3,4,17,5,6]).flat());
+    expect(s.take(path,5000)).toBeNull();
   }
 });
 
@@ -87,7 +97,7 @@ it('quick releases and Pause repeats stay within the gate budget',()=>{
     if(t%120===60)s.offer('direct',stop(3,2+releases,1+releases),t);
     const next=s.take('direct',t);
     if(!next) continue;
-    expect(gate.admit('rt',4,t)).toBe(true);
+    expect(gate.admit('rt',next.records[0]!,t)).toMatch(/^(new|copy)$/);
     if(next.records[0]?.action===3 && t%120===60) releases++;
   }
   expect(releases).toBe(10);
