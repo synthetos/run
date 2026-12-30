@@ -1,4 +1,4 @@
-import { stockWarning } from './placementCut.ts';
+import { StockPanel } from './stock/StockPanel.tsx';
 import { reviewedMachine } from '../machineBeds.ts';
 /**
  * The Setup view: the active job's machine, stock, fixture, clamps and bed
@@ -18,10 +18,9 @@ import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, mate
 import { Icon } from '../icons.ts';
 import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
-import { ReadoutField } from './fields/ReadoutField.tsx';
 import { RowInput } from './fields/RowInput.tsx';
 import { field } from './numberField.ts';
-import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockCorner, stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
+import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockWithPatch } from '../cornerPosition.ts';
 import type { Fixture } from '@synthetos/library';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
@@ -203,41 +202,21 @@ function materialField({ st, setStock }: Setup): ComponentChild {
   );
 }
 
-function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
-  label: string; value: number; save: (n: number) => void; min?: number; step?: number;
-}): ComponentChild {
-  return h(ReadoutField, { label, value, save, min, step, max: 10000, positive: true, unit: 'mm',
-    disabled: executionLock.value !== null, error: 'Enter a valid positive number.' });
-}
-
 function row(label: string, value: number, save: (n: number) => void, { min = -10000, step = 1 } = {}) {
   return h(RowInput, { label, value, save, min, step, unit: 'mm', disabled: executionLock.value !== null,
     error: 'At least ' + min + ' mm.' });
 }
 
 function stockSection(state: Setup): ComponentChild {
-  const { job, fits, fx, st, setup, setStock } = state;
-  const warning = stockWarning(job);
-  return h(
-    'section',
-    { class: 'insp', 'data-setup-section': 'stock' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'Stock help' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
-    h('p', { class: 'warn-text', 'data-setup': 'past-edge', role: 'status' }, warning),
-    job.setup.stockOutline === null
+  const { job, st, setup, setStock } = state;
+  const shape = job.setup.stockOutline === null
       ? h(
           'div',
           { class: 'shape-picker', role: 'group', 'aria-label': 'Stock shape' },
           (['block', 'round', 'sheet'] as const).map((shape) => h('button', { type: 'button', key: shape, class: st.shape === shape ? 'selected' : undefined, 'aria-pressed': st.shape === shape ? 'true' : 'false', onClick: () => setStock({ shape }) }, shape === 'block' ? 'Block' : shape === 'round' ? 'Round' : 'Sheet')),
         )
-      : h('div', { class: 'fixture-item', 'data-setup': 'stock-outline' }, h(FixtureThumb, { outline: job.setup.stockOutline.outline, holes: job.setup.stockOutline.holes }), h('div', null, h('strong', null, 'Outline from a drawing'), h('small', null, `${job.setup.stockOutline.source.file} · ${Math.round(st.width)} × ${Math.round(st.depth)} mm`), h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'stock-outline-remove', onClick: () => setup({ stockOutline: null }) }, 'Use a plain shape instead'))),
-    h('div', { class: 'job-wells' }, ...(st.shape === 'round'
-      ? [h(StockDimension, { key: 'diameter', label: 'Diameter', value: st.diameter ?? st.width, save: (diameter) => setStock({ diameter }) })]
-      : [h(StockDimension, { key: 'width', label: 'Width X', value: st.width, save: (width) => setStock({ width }) }),
-         h(StockDimension, { key: 'depth', label: 'Depth Y', value: st.depth, save: (depth) => setStock({ depth }) })]),
-      h(StockDimension, { key: 'thickness', label: 'Thickness', value: st.thickness, min: 0.1, step: 0.05, save: (thickness) => setStock({ thickness }) })),
-    materialField(state),
-    h('div', { class: 'field-grid corner-pair' }, row('Corner X', stockCorner(st).x, (x) => setup({ stock: stockWithCorner(st, { x }) })), row('Corner Y', stockCorner(st).y, (y) => setup({ stock: stockWithCorner(st, { y }) }))),
-  );
+      : h('div', { class: 'fixture-item', 'data-setup': 'stock-outline' }, h(FixtureThumb, { outline: job.setup.stockOutline.outline, holes: job.setup.stockOutline.holes }), h('div', null, h('strong', null, 'Outline from a drawing'), h('small', null, `${job.setup.stockOutline.source.file} · ${Math.round(st.width)} × ${Math.round(st.depth)} mm`), h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'stock-outline-remove', onClick: () => setup({ stockOutline: null }) }, 'Use a plain shape instead')));
+  return h(StockPanel, { ...state, material: materialField(state), shape });
 }
 
 function uploadFixture(e: Event, { spawn, fx, setup, setStatus }: Setup): void {
@@ -275,7 +254,8 @@ function uploadFixture(e: Event, { spawn, fx, setup, setStatus }: Setup): void {
   input.value = '';
 }
 
-function fixtureSection(state: Setup): ComponentChild {
+/** Kept for the fixture editor. The guided job only summarizes existing fixtures. */
+export function fixtureSection(state: Setup): ComponentChild {
   const { job, st, fx, setup, status } = state;
   return h(
     'section',
@@ -330,7 +310,6 @@ export function JobSetupPanel({ step, locked, travel = null }: { readonly step: 
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),
-        h('details', { class: 'job-fixture', open: true }, h('summary', null, 'Workholding'), fixtureSection(state)),
       ),
       h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel }))));
 }

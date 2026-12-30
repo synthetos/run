@@ -5,7 +5,7 @@ import { activeJobStore, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { byAttr, one, root, text, type El } from './tree.ts';
 
-it.each(['Width X', 'Depth Y', 'Thickness', 'Diameter'])('refuses nonpositive %s without changing the active job', label => {
+it.each(['Width', 'Depth', 'Thickness', 'Diameter'])('refuses nonpositive %s without changing the active job', label => {
   const prior = activeJobStore.value.peek();
   const stock = label === 'Diameter' ? { ...SEED_JOB.setup.stock, shape: 'round' as const, diameter: 100 } : SEED_JOB.setup.stock;
   const job = { ...SEED_JOB, setup: { ...SEED_JOB.setup, stock } };

@@ -19,9 +19,9 @@ interface PartInfo {
 
 export const SCENE_PARTS: Readonly<Record<ScenePart, PartInfo>> = Object.freeze({
   bed: { name: 'Bed', settings: 'Bed settings', step: null, heading: '[data-setup-section="bed"] h2' },
-  fixture: { name: 'Fixture', settings: 'Fixture settings', step: 'stock', heading: '[data-setup-section="fixture"] h2' },
-  stock: { name: 'Stock', settings: 'Stock settings', step: 'stock', heading: '[data-setup-section="stock"] h2' },
-  clamp: { name: 'Clamp', settings: 'Stock settings', step: 'stock', heading: '[data-setup-section="fixture"] h2' },
+  fixture: { name: 'Fixture', settings: 'Fixture settings', step: 'stock', heading: '.job-panel-heading h2' },
+  stock: { name: 'Stock', settings: 'Stock settings', step: 'stock', heading: '.job-panel-heading h2' },
+  clamp: { name: 'Clamp', settings: 'Stock settings', step: 'stock', heading: '.job-panel-heading h2' },
 });
 
 /** The part a solid's tag names, or null for anything else. */

@@ -48,7 +48,7 @@ describe('scene parts open their settings', () => {
     expect(views).toEqual(['job']);
     expect(jobStep.value).toBe('stock');
     while (frames.length > 0) frames.shift()?.();
-    expect(asked).toEqual(['[data-setup-section="fixture"] h2']);
+    expect(asked).toEqual(['.job-panel-heading h2']);
     expect(heading).toMatchObject({ scrolled: true, focused: true, details: { open: true } });
     expect(heading.attrs.get('tabindex')).toBe('-1');
     openSceneSettings('bed', v => views.push(v), doc);

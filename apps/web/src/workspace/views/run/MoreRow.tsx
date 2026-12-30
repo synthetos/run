@@ -5,6 +5,10 @@ import { stored } from '../../storage.ts';
 const choices = new Map(JOB_STEPS.map(({ id }) =>
   [id, stored('job-more-' + id, false, (v): v is boolean => typeof v === 'boolean')] as const));
 
+export function moreOpen(step: JobStep): boolean {
+  return choices.get(step)?.value.value ?? false;
+}
+
 interface Props {
   readonly step: JobStep;
   readonly label: string;

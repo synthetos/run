@@ -43,10 +43,10 @@ test('unhomed at 0, 0, 0: the job is shown as planned with a note; scene parts o
   // The viewer's one settings menu (owner, 2026-11-09) holds the hint and the links at both levels.
   const menu = job.locator('[data-preview="viewer-menu"]');
   await menu.locator('summary').click();
-  await expect(menu.locator('[data-scene="pick-hint"]')).toHaveText('Click the bed, fixture or stock to change it');
+  await expect(menu.locator('[data-scene="pick-hint"]')).toHaveText('Click the bed or stock to change it');
   await menu.locator('[data-scene-link="stock"]').click();
   await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('aria-current', 'step');
-  await expect(page.locator('[data-setup-section="stock"] h2')).toBeFocused();
+  await expect(page.locator('.job-panel-heading h2')).toBeFocused();
   await page.locator('[data-job-step="run"]').click();
   await menu.locator('summary').click();
   await menu.locator('[data-scene-link="bed"]').click();

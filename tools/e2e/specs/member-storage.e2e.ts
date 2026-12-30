@@ -14,7 +14,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Tab');
     await act('job-use-machine');
     await page.locator('[data-job-step=stock]').click();
-    await page.locator('[data-setup-section=stock]').getByRole('textbox', { name: /Width X/ }).fill('133');
+    await page.locator('[data-setup-section=stock]').getByRole('textbox', { name: /Width/ }).fill('133');
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-job-step=stock]')).toContainText('133');
     await expect.poll(() => alice.ofKind('machine').length).toBe(1);

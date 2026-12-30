@@ -155,7 +155,7 @@ button.crumb svg { flex: none; transform: rotate(90deg); }
 .crumb:hover { color: var(--ink); background: var(--blue-wash) !important; }
 .crumb:nth-of-type(2) { color: var(--ink); }
 .crumb-file { font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 0 6px; }
-.sep { color: var(--field); }
+.sep { color: var(--muted); }
 .top-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .account-button { position: relative; border: 0; background: none; padding: 0; width: 40px; min-height: 40px; border-radius: 50%; }
 .account-button:hover { background: var(--blue-wash) !important; }
@@ -273,7 +273,7 @@ button.crumb svg { flex: none; transform: rotate(90deg); }
 .gcode li.current { background: var(--blue-wash); box-shadow: inset 3px 0 var(--blue); }
 .gcode li.done .t { color: var(--muted); }
 .console li { display: grid; grid-template-columns: 76px 1fr; padding: 0 12px; }
-.console li time { color: var(--field); }
+.console li time { color: var(--muted); }
 .console li.rx time { color: var(--muted); }
 .console li.dim { color: var(--muted); }
 .live { padding: 12px 14px; }
@@ -295,7 +295,7 @@ button.crumb svg { flex: none; transform: rotate(90deg); }
 .qr-meter.starving i.used { background: var(--warn); }
 .live-stream { overflow: auto; font-size: 12px; border-left: 1px solid var(--rule); padding-left: 14px; }
 .live-stream li { display: grid; grid-template-columns: 44px 1fr; gap: 6px; padding: 3px 0; }
-.live-stream time { font-family: var(--mono); color: var(--field); font-size: 11px; padding-top: 1px; }
+.live-stream time { font-family: var(--mono); color: var(--muted); font-size: 11px; padding-top: 1px; }
 .live-stream li.warn span { color: var(--warn); }
 .live-stream li.warn span strong { font-weight: 600; }
 .live-stream li.tc span { color: var(--ink); }

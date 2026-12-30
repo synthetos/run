@@ -146,6 +146,7 @@ const READ_ONLY = new Set(['read']);
 const CONNECT = new Set(['connect', 'disconnect', 'confirm', 'cancel', 'dismiss', 'ready-connect', 'ready-disconnect']);
 /** Controls that never reach the machine: views, tabs, the preview, and the local libraries. */
 const UI: readonly RegExp[] = [
+  /^action:(job-remove-fixture|job-edit-bed)$/,
   // Account actions change identity only, never the machine (T-S58 separately refuses them while connected).
   /^action:sign-(in|out)$/,
   /^action:(create-account|continue-without-account)$/,

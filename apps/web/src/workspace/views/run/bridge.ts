@@ -1,8 +1,10 @@
 import { type ComponentChild } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { storageReady } from '../../../memberScope.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
-import { currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../../fileBridge.ts';
+import { fillDraftStock } from '../../draftStock.ts';
+import { activeJob, setActiveJob, type Job } from '../../jobModel.ts';
+import { executionLock, currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../../fileBridge.ts';
 
 
 /**
@@ -11,9 +13,16 @@ import { currentFile, currentPreview, pendingOpen, reopenActiveJob } from '../..
  * once after a reload. Renders nothing.
  */
 export function RunBridge({ parts }: { readonly parts: PreviewParts }): ComponentChild {
+  const draft = useRef<Job | null>(null);
   const { state, actions } = parts;
   const result = state.status === 'ready' ? state.result : null;
   useEffect(() => {
+    const job = draft.current;
+    if (result && job && job.file?.name === state.fileName && activeJob.peek() === job && executionLock.peek() === null) {
+      draft.current = null;
+      const filled = fillDraftStock(job, result.facts.stock ?? null);
+      if (filled !== job) setActiveJob(filled);
+    }
     currentFile.value = result === null || state.fileName === null ? null : { name: state.fileName, bytes: result.bytes, preview: result, estimate: parts.estimate };
     currentPreview.value = result === null || state.fileName === null ? null : { name: state.fileName, segments: result.segments, bounds: result.summary.bounds };
   }, [result, state.fileName]);
@@ -22,6 +31,7 @@ export function RunBridge({ parts }: { readonly parts: PreviewParts }): Componen
   useEffect(() => {
     if (pending === null || !state.ready || onFile === undefined) return;
     pendingOpen.value = null;
+    draft.current = pending.fresh ? pending.job : null;
     onFile(pending.file);
   }, [pending, state.ready, onFile]);
   const loaded = storageReady.value;

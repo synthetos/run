@@ -22,8 +22,8 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await page.locator('[data-preview="view-top"]').click();
   await page.locator('[data-job-step="stock"]').click();
   const stock = page.locator('[data-job-panel="stock"]');
-  await stock.getByLabel('Width X').fill('240');
-  await stock.getByLabel('Width X').press('Tab');
+  await stock.getByLabel('Width').fill('240');
+  await stock.getByLabel('Width').press('Tab');
   await page.locator('[data-job-step="zero"]').click();
   await page.getByRole('radio', { name: 'front left', exact: true }).click();
   // Simple shows the margins; the planned zero in machine mm is Advanced.
@@ -53,7 +53,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await expect(canvas).toHaveAttribute('data-retained', 'yes');
   expect(await page.locator('[data-region="stop-controls"]').boundingBox(), JSON.stringify({ stopBox })).toEqual(stopBox);
   await page.locator('[data-job-step="stock"]').click();
-  await expect(stock.getByLabel('Width X')).toHaveValue('240');
+  await expect(stock.getByLabel('Width')).toHaveValue('240');
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => { document.documentElement.dataset['theme'] = value; }, theme);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`job-${theme}.png`) });
@@ -61,7 +61,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await page.reload();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await page.locator('[data-job-step="stock"]').click();
-  await expect(stock.getByLabel('Width X')).toHaveValue('240');
+  await expect(stock.getByLabel('Width')).toHaveValue('240');
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
     const size = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, iw: innerWidth, ih: innerHeight }));

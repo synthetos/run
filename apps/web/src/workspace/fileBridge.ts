@@ -68,6 +68,7 @@ export function setExecutionLock(phase: string | null, starting: boolean): void 
 }
 
 export interface PendingOpen {
+  readonly fresh?: boolean;
   readonly file: File;
   readonly job: Job;
 }
@@ -122,6 +123,10 @@ async function saveProjectJob(projects: ProjectStore, job: Job, existing: Job | 
   catch (e) { return e instanceof Error ? e.message : 'The job could not be saved to the project.'; }
 }
 
+function freshPick(source: OpenSource): boolean {
+  return source.kind === 'picker' && !draftJobStore.value.peek()?.file;
+}
+
 async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, request: number): Promise<OpenResult> {
   const refused = openRefusal(request, file);
   if (refused !== null) return refused;
@@ -133,6 +138,7 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
   const located = resolveJobSource(projects, source, { name: file.name, hash, size: bytes.byteLength });
   if (!located.ok) return located;
   const { found, ref } = located;
+  let fresh = false;
   let job: Job;
   let projectNote = '';
   if (found !== null) {
@@ -151,6 +157,7 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
     const reason = await saveProjectJob(projects, job, existing, found.project);
     if (reason !== null) return { ok: false, reason };
   } else {
+    fresh = freshPick(source);
     job = draftForFile(ref, deps.clock, source.kind);
     if (source.kind !== 'reopen' && !await projects.keepAside(DRAFT_FILE_KEY, file)) return { ok: false, reason: 'The job could not be saved.' };
   }
@@ -158,7 +165,7 @@ async function resolveJob(file: File, source: OpenSource, deps: OpenDeps, reques
   if (late !== null) return late;
   publishNotes('project-setup', projectNote === '' ? [] : [{ id: job.id, topic: 'Project', title: 'Project setup', body: projectNote }]);
   setActiveJob(job);
-  pendingOpen.value = { file, job };
+  pendingOpen.value = { file, job, fresh };
   return { ok: true, job };
 }
 

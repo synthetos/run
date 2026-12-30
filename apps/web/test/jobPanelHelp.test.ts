@@ -8,7 +8,7 @@ import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.ts
 
 it('keeps setup help on the headings', () => {
   const html = renderToString(h(JobBedEditor, null)) + renderToString(h(JobSetupPanel, { step: 'stock', locked: false }));
-  for (const [key, word] of Object.entries({ 'bed-source': 'Bed', 'stock-position': 'Stock', 'fixture-position': 'Fixture' })) {
+  for (const [key, word] of Object.entries({ 'bed-source': 'Bed' })) {
     expect(html).toContain(`aria-label="${word} help" aria-describedby="${key}-help"`);
     expect(html.match(/<h2[\s\S]*?<\/h2>/g)?.join('')).toContain(key + '-help');
   }
