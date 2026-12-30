@@ -1,3 +1,5 @@
+import { RunningPanel, type StatusFacts } from './run/RunningPanel.tsx';
+import { FinishedPanel } from './run/FinishedPanel.tsx';
 /**
  * The Run job card while a job runs or after it ended (SAFETY §4.4a): progress, elapsed and remaining time
  * (estimates), the line executing, actual against programmed feed, and Pause, Resume and Stop job, which are
@@ -17,8 +19,8 @@ import { STOP_TEXT, w2Label, w37 } from '@synthetos/safety';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { signalText } from '../../shell/signal.tsx';
 import type { WorkspaceModel } from '../model.ts';
-import { duration, jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
-import { feedText, jobLocation, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
+import { jobUi, PHASE_TEXT, type JobSnapshot, type JobUi } from '../jobUi.ts';
+import { jobLocation, jobProgress, showHoldHelp, type JobProgress } from './jobStatusProgress.ts';
 import { feedUnits } from '../spindleReadout.ts';
 import { pressHandlers } from '../pressAction.ts';
 
@@ -57,17 +59,6 @@ function progressBar({ stopped, pct }: JobProgress): ComponentChild {
   return h('div', { class: `job-progress${stopped ? ' stopped' : ''}`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, ...(stopped ? { 'aria-valuetext': `Stopped at ${pct}%`, 'data-stopped': 'true' } : {}) }, h('i', { style: { width: `${pct}%` } }));
 }
 
-function jobFacts(job: JobSnapshot, ui: JobUi, line: string | null, units: string): ComponentChild {
-  return h(
-    'dl',
-    { class: 'job-facts' },
-    line === null ? null : h('div', null, h('dt', null, 'Line'), h('dd', { 'data-job': 'line' }, line)),
-    h('div', null, h('dt', null, 'Elapsed'), h('dd', { 'data-job': 'elapsed' }, ui.elapsedMs === null ? 'Not started' : duration(ui.elapsedMs / 1000))),
-    h('div', null, h('dt', null, 'Remaining'), h('dd', { 'data-job': 'remaining' }, !jobActive(job) ? 'Not running' : job.executing === null || job.remainingSeconds === null ? 'Unknown' : `about ${duration(job.remainingSeconds)} (estimate)`)),
-    h('div', null, h('dt', null, 'Feed, actual / programmed'), h('dd', { 'data-job': 'feed' }, feedText(ui.snapshot, units))),
-  );
-}
-
 function jobMessage(job: JobSnapshot, note: string | null): ComponentChild {
   const message = note ?? job.message;
   if (job.phase === 'toolChange' && job.toolChange && message === w37()) return null;
@@ -99,7 +90,7 @@ function lostStatus(job: JobSnapshot): ComponentChild {
 }
 
 /** Progress, time, the line, the feed, and Pause / Resume / Stop job (never gated). */
-export function JobStatus({ model, onPause, onStopJob }: { readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
+export function JobStatus({ model, onPause, onStopJob, facts, compact }: { compact?: boolean; facts?: StatusFacts["facts"]; readonly model: WorkspaceModel | null } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const job = ui.job;
@@ -107,6 +98,8 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
   if (job === null || job.startedAt === null) return null;
   const s = ui.snapshot;
   if (lostDuringJob(ui)) return lostStatus(job);
+  if (compact && job.phase === 'toolChange') return h('section', { class:'job-status tool-safety', 'data-job':'status' },
+    jobMessage(job, null), jobControls(onPause, onStopJob));
   const progress = jobProgress(job);
   const card = (resume: (() => void) | null, note: string | null) => h(
     'section',
@@ -118,7 +111,7 @@ export function JobStatus({ model, onPause, onStopJob }: { readonly model: Works
       jobHeading(job, progress),
       resume === null ? null : resumeRow(s?.live.spe === 1, resume),
       progressBar(progress),
-      jobFacts(job, ui, progress.line, feedUnits(view)),
+      h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
       showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
       jobMessage(job, note),
       jobActive(job) ? jobControls(onPause, onStopJob) : null,

@@ -26,7 +26,7 @@ import { openToolNumber } from '../../toolNumbers.ts';
 import { type StopHooks } from '../JobViews.ts';
 import { OverrideControls } from '../OverrideControls.tsx';
 import { RunBridge } from './bridge.ts';
-import { RunInspector } from './inspector.tsx';
+import { RunInspector, type InspTab } from './inspector.tsx';
 import { StepBar } from './StepBar.tsx';
 import { JobWorkPanel } from './steps.tsx';
 import { TraverseToggle } from './traverses.tsx';
@@ -41,6 +41,7 @@ export function runLayout(parts: PreviewParts, model: WorkspaceModel | null, onV
 function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onView: (view: string) => void; readonly stops: StopHooks }): ComponentChild {
   const { state, actions, slots, scene } = parts;
   const simple = uiLevel.value.value !== 'advanced';
+  const [tab, setTab] = useState<InspTab>('jog');
   const [preset, setPreset] = useState<ViewPreset>('iso');
   const step = jobStep.value;
   const active = jobUi(model?.live.value ?? null).active;
@@ -66,7 +67,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
       h(
         'div',
         { class: 'workspace-grid run-grid job-grid' },
-        h(JobWorkPanel, { parts, model, stops, onView }),
+        h(JobWorkPanel, { parts, model, stops, onView, onZeroZ: () => setTab('zero') }),
         h(
           'div',
           { class: 'canvas-column' },
@@ -76,7 +77,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
         ),
       ),
     ),
-    h(RunInspector, { model, stops, fileTool: parts.tool?.number ?? null }),
+    h(RunInspector, { model, stops, tab, setTab, fileTool: parts.tool?.number ?? null }),
   );
 }
 

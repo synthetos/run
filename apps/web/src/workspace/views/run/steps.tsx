@@ -1,3 +1,5 @@
+import { useState } from 'preact/hooks';
+import { currentBlock } from '../../ControlBlockCard.tsx';
 import { CheckCard } from '../check/CheckCard.tsx';
 import { switchHomed } from '../../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
@@ -6,34 +8,51 @@ import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
-import { jobStep } from '../../jobWorkflow.ts';
+import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import type { FileFacts } from '../../samples.ts';
-import { JobStatus, type StopHooks } from '../JobViews.ts';
+import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
 
-export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly onView: (view: string) => void }): ComponentChild {
+export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ?: () => void; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly onView: (view: string) => void }): ComponentChild {
   const step = jobStep.value;
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const facts = result?.facts ?? null;
   const ui = jobUi(model?.live.value ?? null);
-  return h(PanelShell, { active: ui.active, fileOpen: result !== null },
+  const tool = ui.job?.phase === 'toolChange' && ui.job.toolChange !== null;
+  const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
+  const receipt = useReceipt(ui, result);
+  const current = currentFacts(result, ui);
+  return h(PanelShell, { active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
-        h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
-        h(JobStatus, { model, ...stops }),
-        ui.job?.phase === 'done' && result && result.hash === ui.job.hash
-          ? h('button', { type: 'button', class: 'small', onClick: () => {
+        h(RunPanel, { parts, model, receipt: receipt.show, onAnalyze: () => onView('analyze') }),
+        step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
+        !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool }) : null,
+        receipt.actions));
+}
+
+function useReceipt(ui: JobUi, result: PreviewResult | null) {
+  const [reviewed, review] = useState<string | null>(null);
+  const job = ui.job;
+  if (!job || job.startedAt === null || job.endedAt === null || job.hash !== result?.hash ||
+      !['done','stopped','failed'].includes(job.phase)) return { reviewing:false, show:false, actions:null };
+  const id = [ui.snapshot?.epoch,job.hash,job.startedAt,job.endedAt].join('/');
+  if (reviewed === id) return { reviewing:true, show:false, actions:null };
+  return { reviewing:false, show:true, actions:
+        !ui.snapshot?.overlays.includes('LOST') ? h('div', { class: 'finished-actions' },
+          h('button', { type: 'button', class: 'small', onClick: () => {
             jobStep.value = 'file';
             document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
-          } }, 'Open another file')
-          : null));
+          } }, 'Open another file'),
+          h('button', { type: 'button', class: 'primary', 'data-action':'run-again', onClick: () => review(id) }, 'Run again')) : null };
 }
+
 
 function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
@@ -48,4 +67,8 @@ function setupTravel(ui: JobUi): string | null {
   const travel = ui.job?.report?.travel;
   if (!ui.connected || !switchHomed(ui.snapshot) || !travel) return null;
   return placeTravelText({ connected: true, homed: true, travel });
+}
+
+function currentFacts(result: PreviewResult | null, ui: JobUi) {
+  return result && result.hash === ui.job?.hash ? result.facts ?? undefined : undefined;
 }

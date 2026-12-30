@@ -49,7 +49,7 @@ async function checkCard(page: Page, label: string): Promise<number> {
   expect(await controls.count()).toBeGreaterThanOrEqual(2);
   await expect(card.locator('[data-machine-control="job-pause"]')).toBeVisible();
   await expect(card.locator('[data-machine-control="job-stop"]')).toBeVisible();
-  const facts = await card.locator('.job-facts dt, .job-facts dd').all();
+  const facts = await card.locator('.run-data dt, .run-data dd').all();
   expect(facts).toHaveLength(8);
   const factBoxes = await Promise.all(facts.map(box));
   for (const f of factBoxes) expect(inside(f, cardBox), `${label}: a fact runs out of the card ${JSON.stringify({ f, cardBox })}`).toBe(true);
@@ -83,6 +83,7 @@ test('Pause and Stop job never overlap the job facts and stay inside the card, a
   // Long values, as on the bench: "file line 146 (141 of …)" and "about 2 min 44 s (estimate)".
   await expect(page.locator('[data-job="line"]')).toContainText('file line', { timeout: 10_000 });
 
+  await panelWidth(page, 280);
   const narrow = await checkCard(page, 'narrow');
   expect(narrow).toBeGreaterThan(220);
   expect(narrow).toBeLessThan(300);

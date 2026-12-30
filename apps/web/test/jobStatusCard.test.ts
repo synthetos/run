@@ -50,7 +50,7 @@ describe('JobStatus progress and board reports', () => {
         stoppedAt: { n: 1, line: 5 }, executing: { n: 3, line: 10 }, message: 'Job failed' }),
       live: { vel: 12.6, feed: 37.3 },
     }));
-    expect(renderToString(h(JobStatus, { model }))).toMatchInlineSnapshot(`"<section class="job-status phase-failed" data-job="status" data-phase="failed" aria-label="Job"><div class="job-status-grid"><div class="job-status-head"><strong data-job="phase">Ended</strong><span class="job-pct" data-job="pct">stopped at 33%</span></div><div class="job-progress stopped" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" aria-valuetext="Stopped at 33%" data-stopped="true"><i style="width:33%;"></i></div><dl class="job-facts"><div><dt>Line</dt><dd data-job="line">stopped at file line 5</dd></div><div><dt>Elapsed</dt><dd data-job="elapsed">4 s</dd></div><div><dt>Remaining</dt><dd data-job="remaining">Not running</dd></div><div><dt>Feed, actual / programmed</dt><dd data-job="feed">13 / 37 units/min</dd></div></dl><p class="job-message danger" data-job="message" role="alert">Job failed</p></div></section>"`);
+    expect(renderToString(h(JobStatus, { model }))).toMatchInlineSnapshot(`"<section class="job-status phase-failed" data-job="status" data-phase="failed" aria-label="Job"><div class="job-status-grid"><div class="job-status-head"><strong data-job="phase">Ended</strong><span class="job-pct" data-job="pct">stopped at 33%</span></div><div class="job-progress stopped" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33" aria-valuetext="Stopped at 33%" data-stopped="true"><i style="width:33%;"></i></div><div class="run-data"><dl class="run-wells"><div><dt>Took</dt><dd data-job="elapsed">4 s</dd></div><div><dt>Lines</dt><dd data-job="lines">1 of 3</dd></div></dl><dl class="job-facts"><div><dt>Line</dt><dd data-job="line">stopped at file line 5</dd></div><div><dt>Feed, actual / programmed</dt><dd data-job="feed">13 / 37 units/min</dd></div><div><dt>Spindle</dt><dd>Unknown</dd></div></dl></div><p class="job-message danger" data-job="message" role="alert">Job failed</p></div></section>"`);
   });
 
   it.each([0, 4])('shows output help during a running job only in hold (hold %i)', (hold) => {
@@ -107,4 +107,17 @@ it.each([null, { n: 2, line: 3 }])('shows the tool-change source line independen
   const html = renderToString(h(JobStatus, { model }));
   expect(html).toContain('data-job="line">Tool change at line 5</dd>');
   if (!executing) expect(html).not.toContain('aria-valuenow');
+});
+
+it('pairs the elapsed and remaining wells and reports only completed lines on finish', () => {
+  const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 0, total: 31, acked: 31, executing: { n: 8, line: 10 } }) }));
+  const active = renderToString(h(JobStatus, { model }));
+  expect(active).toContain('class="run-wells"');
+  expect(active).toContain('Remaining, estimate');
+  expect(active).not.toContain('31 of 31');
+  model.live.value = view(snap({ job: job({ phase: 'done', startedAt: 0, endedAt: 20, total: 31, acked: 31 }) }));
+  const finished = renderToString(h(JobStatus, { model }));
+  expect(finished).toContain('Took');
+  expect(finished).toContain('31 of 31');
+  expect(finished).not.toContain('Remaining');
 });

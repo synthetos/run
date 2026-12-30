@@ -20,7 +20,7 @@ export function panelFooter(step: JobStep, primary: ComponentChild): ComponentCh
     primary);
 }
 
-export function PanelShell({ active, fileOpen, children }: { readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
+export function PanelShell({ active, fileOpen, children, tool }: { tool?: boolean; readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
   const step = jobStep.value;
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const next = JOB_STEPS[index + 1];
@@ -30,7 +30,7 @@ export function PanelShell({ active, fileOpen, children }: { readonly active: bo
     stock: 'Stock',
     zero: 'Zero',
     check: 'Check',
-    run: 'Run',
+    run: tool ? 'Tool change' : 'Run',
   }[step];
   const help = HELP[step];
   const panel = useRef<HTMLDivElement>(null);

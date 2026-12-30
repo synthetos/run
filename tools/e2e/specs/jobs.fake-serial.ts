@@ -44,6 +44,28 @@ function board(worker: Worker): Promise<{ position: number[]; hold: number; spin
   });
 }
 
+async function panelShot(page: Page, name: string) {
+  await page.setViewportSize({ width:1280, height:800 });
+  await page.evaluate(() => document.fonts.ready);
+  const dir = process.env['JOB_STATE_SHOTS'];
+  if (dir) for (const theme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme:theme});
+    await page.evaluate(t => {document.documentElement.dataset['theme']=t;}, theme);
+    await page.mouse.move(0,0);
+    await page.waitForTimeout(450);
+    await page.screenshot({path:dir+'/'+name+'-'+theme+'.png',animations:'disabled'});
+  }
+  const panel = page.locator('.job-panel-scroll');
+  await expect(panel.locator('[data-job="status"]')).toBeVisible();
+  const spare = await panel.evaluate(el => {
+    const last = el.querySelector('.job-status')!;
+    const bottom = el.querySelector('.finished-actions')?.getBoundingClientRect().top ?? el.getBoundingClientRect().bottom;
+    return bottom-last.getBoundingClientRect().bottom;
+  });
+  expect.soft(spare).toBeGreaterThanOrEqual(20);
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+}
+
 async function shot(page: Page, name: string, selector?: string): Promise<void> {
   if (SHOTS === undefined) return;
   await page.waitForTimeout(300);
@@ -79,6 +101,7 @@ test('a file streams to completion from the stepper; Start is enabled only when 
   expect(await phase(worker)).not.toBe('done');
   await page.locator('[data-job-step="run"]').click();
   await expect.poll(async () => (await session(worker)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(8);
+  await panelShot(page, 'running');
   await shot(page, 'job-running');
   await page.locator('[data-tab="live"]').click();
   await expect(page.locator('[data-live="events"]')).toContainText('Streaming in line mode.');
@@ -140,7 +163,8 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect(card.locator('[data-safety="W37"]')).toBeVisible();
   await expect(card.locator('[data-job="tool-next"]')).toContainText('T2');
   expect((await writes(worker)).some((w) => w.includes('M6'))).toBe(false);
-  await shot(page, 'tool-change-card', '.run-inspector');
+  await panelShot(page, 'tool-change');
+  await shot(page, 'tool-change-card', '.job-work-panel');
   await shot(page, 'tool-change');
   // Jog Z up from the Jog tab (allowed only at the tool change).
   await page.locator('[data-tab="jog"]').click();
@@ -324,6 +348,10 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
   if (ending === 'stopped') expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(ending);
+  await expect(page.locator('[data-action="run-again"]')).toBeVisible();
+  await panelShot(page, ending);
+  await page.locator('[data-action="run-again"]').click();
+  expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
   // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
   await expect.poll(async () => {
@@ -346,6 +374,7 @@ test('Stop outside X replaces the original Y warning before the first restart', 
     return s.live.mpo.x ?? 0;
   }, { timeout: 15_000 }).toBeLessThan(-5);
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  await page.locator('[data-action="run-again"]').click();
   await expect(warning).toContainText('goes past X');
   await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
   await start(page);
