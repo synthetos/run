@@ -54,12 +54,14 @@ class Host {
 export async function hostRooms(grant:Grant, live:AbortSignal, locks:LockManager|undefined,
   ready:(host:Host)=>void) {
   if (!locks || live.aborted || !grant.subject || grant.pendantV2 !== true) return;
+  let holder:Host|undefined;
   try {
     await locks.request('synthetos-pendant:'+grant.subject,{mode:'exclusive',signal:live},async()=>{
       if (live.aborted) return;
       let finish!:()=>void;
       const done = new Promise<void>(resolve=>{finish=resolve;});
       const host = new Host(grant.subject,finish);
+      holder = host;
       const close = () => host.close();
       live.addEventListener('abort',close,{once:true});
       try {
@@ -71,6 +73,8 @@ export async function hostRooms(grant:Grant, live:AbortSignal, locks:LockManager
       }
     });
   } catch (error) {
+    // Stealing a Web Lock rejects request() without cancelling its async callback.
+    holder?.close();
     if (!live.aborted) throw error;
   }
 }
