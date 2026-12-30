@@ -76,7 +76,12 @@ it('shows W37 once and names the Simple controls at the tool stop', () => {
   expect(card).toContain('data-safety="W37"');
   expect(renderToString(h(JobStatus, { model }))).not.toContain('Tool change. The job is stopped');
   expect(card).not.toContain('Jog tab');
-  expect(card).toContain('Zero on the Z row, under Position.');
+  expect(card).toContain('Zero Z: press Zero on the Z row.');
+  const rail = renderToString(h(JobStopCard, { model, compact: true }));
+  expect(rail).toContain('data-safety="W37"');
+  expect(rail).toContain('data-action="tool-resume"');
+  expect(rail).not.toContain('tool-steps');
+  expect(rail).not.toContain('job-facts');
   expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('Zero Z on the new bit.');
 });
 

@@ -5,6 +5,7 @@ import { runTools } from '../../run/reviewedRun.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { FileFacts } from '../../../gcode-worker/fileFacts.ts';
 import { duration, type JobSnapshot, type JobUi } from '../../jobUi.ts';
+import { reportedRapid } from '../../rapidReport.ts';
 import { feedText } from '../jobStatusProgress.ts';
 
 export function Wells({ first, second }: { first: [string,string,string]; second: [string,string,string] }) {
@@ -45,7 +46,7 @@ export function RunningPanel({job, ui, line, units, facts}: StatusFacts) {
     <Wells first={['Elapsed','elapsed',elapsed(ui)]} second={['Remaining, estimate','remaining',remaining]} />
     <dl class="job-facts">
       {line && <div><dt>Line</dt><dd data-job="line">{line}</dd></div>}
-      <div><dt>Feed, actual / programmed</dt><dd data-job="feed">{feedText(ui.snapshot,units)}</dd></div>
+      <div><dt>{reportedRapid(ui.snapshot) ? 'Feed, actual' : 'Feed, actual / programmed'}</dt><dd data-job="feed">{feedText(ui.snapshot,units)}</dd></div>
       {tool && <div><dt>Tool</dt><dd>{tool}</dd></div>}
       {next && <div><dt>Next</dt><dd>Tool change{next.tool !== null && ' to T'+next.tool}, line {next.line}</dd></div>}
     </dl>

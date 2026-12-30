@@ -69,5 +69,5 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   });
   const index = JOB_STEPS.findIndex(item => item.id === current);
   const progress = finished ? 100 : result === null ? 10 : (index + 0.5) / steps.length * 100;
-  return { steps, progress };
+  return { steps, progress, changingTool: ui.job?.phase === 'toolChange' };
 }

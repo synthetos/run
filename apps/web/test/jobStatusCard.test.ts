@@ -121,3 +121,15 @@ it('pairs the elapsed and remaining wells and reports only completed lines on fi
   expect(finished).toContain('31 of 31');
   expect(finished).not.toContain('Remaining');
 });
+
+it('omits the old F word only on a rapid reported for the executing line', () => {
+  for (const n of [8, 9]) {
+    const move = { k: 2, m: 0, p: null, n };
+    const feedLimit = { gaps: null, fi: 1, first: null, prev: null, last: null, move, short: false, unsupported: false };
+    const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 0, executing: { n: 9, line: 12 }, feedLimit }),
+      live: { line: 9, vel: 800, feed: 150 } }));
+    const expected = n === 9 ? '800' : '800 / 150';
+    expect(readouts(model.live.value, null)[0]?.value).toBe(expected);
+    expect(renderToString(h(JobStatus, { model }))).toContain('data-job="feed">' + expected + ' ');
+  }
+});

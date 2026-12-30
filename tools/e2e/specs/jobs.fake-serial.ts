@@ -176,6 +176,12 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect(page.locator('.job-work-panel > .job-step-actions [data-machine-control=job-stop]')).toBeVisible();
   await shot(page, 'tool-change-card', '.job-work-panel');
   await shot(page, 'tool-change');
+  await page.locator('[data-job-step=check]').click();
+  await expect(page.locator('[data-job-step=run] small')).toBeVisible();
+  await expect(page.locator('[data-job-step=run] small')).toHaveText('Tool change');
+  await expect(card.locator('[data-safety=W37]')).toBeVisible();
+  await expect(card.locator('.tool-steps, .job-facts')).toHaveCount(0);
+  await page.locator('[data-job-step=run]').click();
   // Jog Z up from the Jog tab (allowed only at the tool change).
   await page.locator('[data-tab="jog"]').click();
   await page.locator('.sec-jog [aria-label="Step size"] button', { hasText: /^1$/ }).click();
@@ -360,6 +366,11 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe(ending);
   await expect(page.locator('[data-action="run-again"]')).toBeVisible();
   await panelShot(page, ending);
+  if (ending === 'stopped') {
+    const line = page.locator('.state-meta .meta-text').filter({ hasText: 'Stopped: queue cleared' });
+    await expect(line).toBeVisible();
+    expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
   const again = await page.locator('[data-action="run-again"]').boundingBox();
   await page.locator('[data-action="run-again"]').click();
   expect(await phase(worker)).toBe(ending);

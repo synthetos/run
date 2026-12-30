@@ -20,14 +20,14 @@ function StepMark({ state, number }: { state: StepState; number: number }) {
 
 export function StepBar({ parts, model }: { parts: PreviewParts; model: WorkspaceModel | null }) {
   const current = jobStep.value;
-  const { steps, progress } = stepValues(parts, model, current);
+  const { steps, progress, changingTool } = stepValues(parts, model, current);
   return <nav class="job-step-bar" aria-label="Job steps">
     {steps.map(({ id, label, value, state }, index) =>
       <button key={id} type="button" data-action={`job-step-${id}`} data-job-step={id} data-state={state}
         aria-controls="job-work-panel" aria-current={current === id ? 'step' : undefined}
         onClick={() => { jobStep.value = id; }}>
         <StepMark state={state} number={index + 1} />
-        <span class="step-copy"><strong title={label}>{label}</strong><small hidden={state === 'todo'} title={value}>{value}</small></span>
+        <span class="step-copy"><strong title={label}>{label}</strong><small hidden={state === 'todo' && !(id === 'run' && changingTool)} title={value}>{value}</small></span>
         <span class="sr-only">, {labels[state]}</span>
       </button>)}
     <span aria-hidden="true" class="job-step-progress" data-progress={progress} />

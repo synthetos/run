@@ -37,7 +37,7 @@ function toolName(n: number | null, short = false): string {
 }
 
 /** What to do at a stop point: tool change, refused line, breakpoint, program stop. */
-export function JobStopCard({ model, onZeroZ, onStopJob, facts }: { facts?: FileFacts | undefined; readonly model: WorkspaceModel | null; readonly onZeroZ?: (() => void) | undefined } & StopHooks): ComponentChild {
+export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false }: { compact?: boolean; facts?: FileFacts | undefined; readonly model: WorkspaceModel | null; readonly onZeroZ?: (() => void) | undefined } & StopHooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = jobUi(view);
   const job = ui.job;
@@ -58,7 +58,7 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts }: { facts?: File
   };
   if (job.phase === 'toolChange' && job.toolChange !== null) {
     const source = changeLine(job.hash, job.toolChange.line, onZeroZ !== undefined);
-    return toolChangeCard({ source, tc: job.toolChange, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note });
+    return toolChangeCard({ compact, source, tc: job.toolChange, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note });
   }
   if (job.phase === 'refused' && job.refused !== null) {
     return refusedCard(job.refused, job.message, { asking, setAsking, resume, note, onStopJob });
@@ -77,6 +77,7 @@ interface StopState {
 }
 
 interface ToolStop extends StopState {
+  compact: boolean;
   source: string;
   facts: FileFacts | undefined;
   tc: NonNullable<JobSnapshot['toolChange']>;
@@ -100,7 +101,7 @@ function reportedTool(number: number | null | undefined) {
   return number ? toolName(number,true)+' (reported)' : 'Not reported';
 }
 
-function toolChangeCard({ source, tc, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note }: ToolStop): ComponentChild {
+function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note }: ToolStop): ComponentChild {
   const needsRestart = tc.spindle !== 'off' && !tc.restartsSpindle && tc.speed !== null;
   const reported = s?.live.tool;
   return h(
@@ -108,8 +109,8 @@ function toolChangeCard({ source, tc, s, facts, onZeroZ, asking, setAsking, rest
     { class: 'job-stop tool-change', 'data-job': 'tool-change', 'aria-label': 'Tool change' },
     h('h2', null, 'Put in ', h('span', { 'data-job':'tool-next' }, toolName(tc.tool,true)), '.'),
     h('p', { class: 'motion-warning', 'data-safety': 'W37', role: 'alert' }, ...signalText(w37())),
-    h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined }),
-    h(
+    compact ? null : h(ToolChangePanel, { tool:tc.tool, facts, advanced:onZeroZ !== undefined }),
+    compact ? null : h(
       'dl',
       { class: 'job-facts' },
       h('div', null, h('dt', null, 'Current tool'), h('dd', { 'data-job': 'tool-current' }, reportedTool(reported))),

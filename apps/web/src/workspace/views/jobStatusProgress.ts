@@ -1,3 +1,4 @@
+import { reportedRapid } from '../rapidReport.ts';
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 
 type Snapshot = SnapshotMessage['snapshot'];
@@ -35,6 +36,7 @@ export function showHoldHelp(job: JobSnapshot, s: Snapshot | null): boolean {
 
 export function feedText(s: Snapshot | null, units: string): string {
   if (s?.overlays.includes('LOST')) return `unknown / unknown ${units}`;
+  if (reportedRapid(s)) return typeof s?.live.vel === 'number' ? Math.round(s.live.vel) + ' ' + units : 'unknown';
   const feed = s?.live.feed;
   const vel = s?.live.vel;
   return `${typeof vel === 'number' ? Math.round(vel) : 'unknown'} / ${typeof feed === 'number' ? Math.round(feed) : 'unknown'} ${units}`;

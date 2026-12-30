@@ -23,6 +23,6 @@ export function ToolChangePanel({tool, facts, advanced}: {tool:number|null; fact
   return <ol class="tool-steps">
     <li>Change the bit.</li>
     {dial && <li>Set the router dial to {dial}.</li>}
-    <li>{advanced ? 'Zero Z on the new bit.' : 'Zero Z on the new bit: Zero on the Z row, under Position.'}</li>
+    <li>{advanced ? 'Zero Z on the new bit.' : 'Zero Z: press Zero on the Z row.'}</li>
   </ol>;
 }
