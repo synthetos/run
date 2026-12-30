@@ -20,7 +20,8 @@
     "apps/web": {
       // Only production, bench and fake-serial builds can load the Vite config.
       "vite": false,
-      "entry": ["vite.config.ts", "src/entries/*.ts"]
+      // Vite serves the local QR trial HTML and its dedicated worker only in development.
+      "entry": ["vite.config.ts", "src/entries/*.ts", "test/qr/page.tsx", "test/qr/pair.worker.ts"]
     },
     // Wrangler loads this Worker and its PendantRoom export via test/pendant-local.jsonc.
     "workers/run": { "entry": ["test/pendantLocal.ts"] },

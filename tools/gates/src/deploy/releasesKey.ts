@@ -1,9 +1,9 @@
 /**
  * The run Worker's secrets file for `wrangler deploy --secrets-file`
  * (workflow/releasesKeyCredential.ts pins the step; releasesKey-cli.ts writes it).
- * The only secret is the read-only GitHub key for the TinyG release list, from the
- * environment secret RUN_GITHUB_RELEASES_TOKEN. With no key no file is written and
- * the deploy keeps whatever key the Worker already has (the file is additive).
+ * This helper covers the read-only GitHub key for the TinyG release list.
+ * A missing RUN_GITHUB_RELEASES_TOKEN leaves the existing key unchanged.
+ * The staging deploy separately adds a missing pendant key (stagingSubject.ts).
  */
 
 /** GitHub token alphabet; length bounds cover classic and fine-grained tokens. */

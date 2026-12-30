@@ -42,6 +42,7 @@ export function reference(schema: Schema): string {
     '- Read trust only with valid bit 0 set. Otherwise the required zero does not mean Live.',
     '  Clear groups must contain only zeros. After unpacking, use the newest preceding MachineInfo by seq, including in this frame.',
     '  Missing info, machine mismatch or nonzero absent coordinates mean Waiting. Ignore that Status entirely and keep the session.',
+    '- MachineInfo axes bits 3, 4, 5 are reserved for A, B, C, in that order; v1 senders set them to 0.',
     '- MachineInfo spindleControl bits 0–2 mean on/off, direction and speed. Nonzero requires a device and bit 0.',
     '  Coolant bits 0–2 mean flood, mist and air. Zero means none. Bit 7 alone means unknown.',
     '- Axis bits 0–2 mean X, Y, Z. Status links bits 0–1 mean direct, relay. Output bits 0–3 mean spindle CW, spindle CCW, flood, mist.',

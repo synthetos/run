@@ -37,6 +37,7 @@ export class PcRoom {
 
   async start(joinHash: Bytes) {
     this.stop();
+    this.#grants.awaitingPeer();
     if (joinHash.length !== 32 || !this.#subject) throw new RangeError();
     const generation = this.#generation;
     const hash = joinHash.slice();
@@ -152,7 +153,10 @@ export class PcRoom {
     ws.onmessage = ({ data }) => {
       if (retired || this.#ws !== ws) return;
       if (data === 'peer-signed-out') this.#grants.signedOut();
-      else if (data === 'peer-joined' || data === 'join-refused') this.#events.notice(data);
+      else if (data === 'peer-joined' || data === 'join-refused') {
+        if (data === 'peer-joined') this.#grants.joined();
+        this.#events.notice(data);
+      }
       else if (data instanceof ArrayBuffer && data.byteLength <= 2048) this.#events.frame(new Uint8Array(data));
       else if (data !== 'pong') finish();
     };

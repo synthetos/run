@@ -144,6 +144,7 @@ it('regenerates the exact checked-in TS, Dart snapshot and neutral vectors', () 
   expect(doc).toContain('0xfe00');
   expect(doc).toContain('Disarmed');
   expect(doc).toContain('ascii-sdp');
+  expect(doc).toContain('axes bits 3, 4, 5 are reserved for A, B, C, in that order; v1 senders set them to 0');
   for (const [url, body] of artifacts) expect(readFileSync(url, 'utf8')).toBe(body);
 });
 

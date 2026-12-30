@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { LAG_AMBER_MS, LAG_RED_MS } from '../../../packages/machine/src/dro.ts';
 import { connect } from './loopback/pc.ts';
+import { localRelay } from './loopback/relay.ts';
 import { board } from './loopback/board.ts';
 import { digest } from '../src/cloud/pendantV2/crypto.ts';
 import fixtures from '../../../packages/pendant-wire/test/fixtures/pendant-v2.json' with { type:'json' };
@@ -52,7 +53,8 @@ it('a stop during recheck requires no write and replays AlreadyOver',async()=>{
 });
 
 it.skipIf(!key)('pairs with Dart, reconnects and answers its authenticated probe', async () => {
-  const pc = await connect(key!);
+  const viaHost=process.env.PENDANT_HOST_SIM==='1';
+  const pc = await connect(key!,viaHost ? localRelay : undefined);
   try {
     const hash = await digest(new TextEncoder().encode('synthetos-machine:loopback'));
     const machine = new DataView(hash.buffer).getUint32(0,true);
@@ -61,7 +63,12 @@ it.skipIf(!key)('pairs with Dart, reconnects and answers its authenticated probe
     await pc.send(info(machine,1), {
       ...sample(65),machine,probe:keep.probe,valid:256,state:2,links:2,
     });
-    await pc.send({...sample(68),caps:7});
+    if (viaHost) {
+      expect(pc.relay?.grants).toMatchObject({id:68,caps:7,gen:1});
+      expect(pc.relay?.accepts('relay',18)).toBe(false);
+      expect(pc.relay?.accepts('relay',4)).toBe(true);
+    }
+    await pc.send(pc.relay?.grants ?? {...sample(68),caps:7});
     const fake = await board(machine,pc.nonce);
     for (const seq of [2,3]) {
       const probe = (await pc.read(1)).probe;
@@ -83,6 +90,20 @@ it.skipIf(!key)('pairs with Dart, reconnects and answers its authenticated probe
     expect(fake.stopped()).toBe(true);
     expect(fake.written()).toBe(2);
     expect((await pc.read(36)).reason).toBe(1);
+    if (viaHost) {
+      pc.close();
+      const next=await pc.reconnect(localRelay);
+      try {
+        expect(next.nonce).not.toBe(pc.nonce);
+        expect(next.relay?.grants).toMatchObject({caps:7});
+        const probe=(await next.read(1)).probe;
+        expect(await fake.idleAfterStop()).toBe(true);
+        await next.send(info(machine,1),{...sample(65),seq:1,machine,probe,links:2,
+          ...fake.read(),state:2,jobRun:0,progress:0});
+        expect((await next.read(36)).reason).toBe(1);
+        expect(fake.written()).toBe(2);
+      } finally {next.close();}
+    }
   } finally {
     pc.close();
   }

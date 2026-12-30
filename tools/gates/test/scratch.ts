@@ -109,20 +109,12 @@ export class ScratchRepo {
   }
 
   /**
-   * `pnpm deps`: dependency-cruiser with the repository config, then (only
-   * if it passed, as `&&` does in package.json) the source capability check
+   * `pnpm deps`: dependency-cruiser with the repository config
+   * (tools/gates/src/source/imports-cli.ts), then (only if it passed, as `&&` does in package.json) the source capability check
    * (tools/gates/src/source/cli.ts).
    */
   deps(): GateResult {
-    const cruise = this.run([
-      join(this.root, 'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs'),
-      'packages',
-      'apps',
-      'workers',
-      'tools',
-      '--config',
-      '.dependency-cruiser.cjs',
-    ]);
+    const cruise = this.run([join(this.root, 'tools/gates/src/source/imports-cli.ts')]);
     if (cruise.status !== 0) return cruise;
     const source = this.run([join(this.root, 'tools/gates/src/source/cli.ts'), this.root]);
     return { status: source.status, output: `${cruise.output}${source.output}` };
