@@ -220,6 +220,9 @@ describe('format', () => {
     const q = travelQuestion(past);
     expect(q.text).toBe("X wasn't homed in this connection. From the reported position, X would reach 160 mm, past its 150 mm limit. Move only if you have checked where it is.");
     expect(typedResult({ ...notice('confirm'), travel: past }).text).toBe(q.text);
+    const returning: TravelFinding = { ...past, past: { axis: 'Z', reach: -4.241, limit: 0, target: 0, unit: 'mm', more: 0 } };
+    expect(travelQuestion(returning).text).toContain('Z starts at -4.241 mm, past its 0 mm limit. The target is 0 mm.');
+    expect(typedResult({ ...notice('confirm'), travel: returning }).text).toBe(travelQuestion(returning).text);
     const rotary: TravelFinding = { ...past, past: { axis: 'A', reach: -5.5, limit: 0, unit: '°', more: 0 } };
     expect(typedResult({ ...notice('confirm'), travel: rotary }).text).toContain('A would reach -5.5 °, past its 0 ° limit.');
     expect(typedResult({ ...notice('confirm'), travel: rotary }).text).toBe(travelQuestion(rotary).text);

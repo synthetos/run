@@ -1,3 +1,4 @@
+import { startBlocks } from './spindleGuard.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
  * a plain, frozen, structured-clone-safe object derived from the reducer's
@@ -8,6 +9,7 @@
  * `textContent` after bidi sanitising (SAFETY T-S85). They are also capped
  * here so a misbehaving board cannot post megabytes.
  */
+import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
 import { boardModesText } from './boardModes.ts';
 import { OVERLAYS, type Overlay } from '@synthetos/safety';
 import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';
@@ -23,7 +25,9 @@ export interface JobView {
   readonly hash: string;
   readonly bytes: number;
   readonly phase: JobPhase;
-  /** Lines to send, sent, and answered. */
+  /** Last completed transport write on loss. Never implies execution. */
+  readonly lastWrittenN?: number;
+  /** Lines to send, queued, and answered. */
   readonly total: number;
   readonly sent: number;
   readonly acked: number;
@@ -92,11 +96,14 @@ export interface SessionSnapshot {
   /** The port the window chose (the flasher reopens exactly this one, SAFETY §4.8 as amended 2026-11-03). */
   readonly portSelector: PortSelector | null;
   /** Probe progress while IDENTIFYING: answered GETs out of all, and the banner shape seen. */
-  readonly probe: { readonly silentTimeout?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
+  readonly probe: { readonly silentTimeout?: true; readonly legacySyntax?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
   readonly identity: Identity | null;
+  readonly rotaryAvailable?: boolean;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
+  readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
   readonly live: LiveState;
+  readonly spindleBlocks?: ReturnType<typeof startBlocks>;
   readonly values: Readonly<Record<string, ReadValue>>;
   readonly fault: FaultInfo | null;
   /** An `ackFault` is verifying (polled `hold` and `qr`). */
@@ -165,6 +172,7 @@ function capIdentity(identity: Identity | null): Identity | null {
 function probeSnapshot(probe: NonNullable<SessionState['probe']>, expected: SessionState['expected']): SessionSnapshot['probe'] {
   return {
     ...(probe.backlog === 0 && !probe.spliceRetried && expected.some(e => e.purpose === 'splice' && e.late) ? { silentTimeout: true as const } : {}),
+    ...(probe.legacySyntax ? { legacySyntax: true as const } : {}),
     ...(probe.motionReported ? { motionReported: true } : {}),
     answered: probe.answers.length + (probe.next > 0 ? 1 : 0),
     of: PROBE_STEPS.length, banner: probe.banner?.shape ?? 'none', restarts: probe.restarts,
@@ -186,9 +194,12 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
         ? null
         : probeSnapshot(probe, state.expected),
     identity: capIdentity(state.identity),
+    rotaryAvailable: rotaryAvailable(state),
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
+    missingSwitchAxes: missingSwitchAxes(state),
     live: positionView(state),
+    spindleBlocks: startBlocks(state),
     values: state.values,
     fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },
     ackVerifying: state.ackVerify !== null,

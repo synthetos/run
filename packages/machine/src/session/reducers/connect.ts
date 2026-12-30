@@ -1,4 +1,4 @@
-import { retireLimit } from '../limitHit.ts';
+import { retireAlarmNotices } from '../limitHit.ts';
 import {
   type Banner
 } from '@synthetos/protocol';
@@ -11,7 +11,7 @@ import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
 /** Back to NOT_CONNECTED on a new epoch (late events of the old link are ignored). */
-export function resetToNotConnected(t: Tx, unknownOnNextConnect: boolean, deps: ReducerDeps): void {
+export function resetToNotConnected(t: Tx, unknownOnNextConnect: boolean | 'update', deps: ReducerDeps): void {
   const { initialState, features } = deps;
   t.cancelAll();
   t.s = { ...initialState(), epoch: t.s.epoch + 1, unknownOnNextConnect, timerSeq: t.s.timerSeq, notices: { adviseEstop: false }, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
@@ -24,7 +24,8 @@ export function onOpened(t: Tx, deps: ReducerDeps): void {
   t.set({ base: 'IDENTIFYING', link: { heartbeatMs: null, silenceMs: timings.livenessIdleMs + timings.staleAfterMs } });
   if (t.s.unknownOnNextConnect) {
     t.requirePositionCheck();
-    t.set({ unknownOnNextConnect: false, notices: { ...t.s.notices, previousLiveSession: true } });
+    if (t.s.unknownOnNextConnect !== 'update') t.set({ notices: { ...t.s.notices, previousLiveSession: true } });
+    t.set({ unknownOnNextConnect: false });
   }
   startProbe(t, 0, undefined);
 }
@@ -67,7 +68,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).
   // An ENQ written before the reset was either answered before the banner (lines arrive in order) or
   // lost with the RX ring, so no `ack` is still owed.
-  retireLimit(t);
+  retireAlarmNotices(t);
   t.set({ xoff: false, enqOutstanding: false });
   if (t.s.ready) {
     // SAFETY H19, T-S10: any banner after Ready means the board reset. FAULT, then UNKNOWN. A job is over (H72).

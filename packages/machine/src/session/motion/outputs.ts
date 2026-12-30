@@ -1,4 +1,6 @@
-import { type Decision } from '@synthetos/safety';
+import { startBlocks } from '../spindleGuard.ts';
+import { canClearHomeAlarm } from '../homeAlarm.ts';
+import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME, type Decision } from '@synthetos/safety';
 import {
   CLEAR_LINE,
   spindleLine
@@ -16,6 +18,9 @@ export function onSpindleOn(t: MotionTx, request: Extract<SessionIntent, { reado
     if ((direction !== 'cw' && direction !== 'ccw') || typeof rpm !== 'number' || !Number.isFinite(rpm) || rpm < 1 || rpm > MOTION_LIMITS.maxRpm) {
       return deny(`Spindle speed must be 1 to ${MOTION_LIMITS.maxRpm}.`, 'Choose another speed.');
     }
+    const reason = startBlocks(t.s)[direction];
+    if (reason) return deny(reason, '');
+    t.set({ live: { ...t.s.live, manualDirection: direction } });
     queueLine(t, spindleLine(direction, rpm), 'spindleOn');
     return ALLOWED;
   }
@@ -26,7 +31,12 @@ export function onSpindleOn(t: MotionTx, request: Extract<SessionIntent, { reado
 
 export function onClearAlarm(t: MotionTx): Decision {
   // ALARM (the only state the matrix allows this in) is reached only in a motion-capable session.
+  if (t.s.overlays.includes('UNKNOWN')) {
+    if (!canClearHomeAlarm(t.s, 'clearable')) return deny(BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME);
+    t.set({ live: { ...t.s.live, homeAlarm: 'clearing' } });
+  }
   queueLine(t, CLEAR_LINE, 'clearAlarm');
+  if (t.s.live.homeAlarm === 'clearing') return ALLOWED;
   requestPoll(t);
   t.set({ queue: [...t.s.queue, { token: 'home', purpose: 'poll' }] });
   return ALLOWED;

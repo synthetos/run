@@ -1,3 +1,5 @@
+import { stockWarning } from '../placementCut.ts';
+import { switchHomed } from '../../switchEvidence.ts';
 import { DEMO_ZERO, isDemoFile } from '../../../wizard/demoProgram.ts';
 import { currentFile } from '../../fileBridge.ts';
 import { reviewedMachine } from '../../machineBeds.ts';
@@ -42,7 +44,7 @@ function executionStatus({ ui }: { readonly ui: JobUi }): string {
 }
 
 function checkStatus({ result }: { readonly result: PreviewResult | null }, job: Job | null): string {
-  return result === null ? 'Review the safety verdict' : result.summary.blocked ? 'Blocked' : result.summary.counts.warn > 0 ? 'Review findings' : sourceProblem(job) ? 'Review the safety verdict' : 'File checked';
+  return result === null ? 'Review the safety verdict' : result.summary.blocked ? 'Blocked' : result.summary.counts.warn > 0 || stockWarning(job) !== null ? 'Review findings' : sourceProblem(job) ? 'Review the safety verdict' : 'File checked';
 }
 
 function placementStatus({ job }: { readonly job: Job | null }): string {
@@ -73,7 +75,7 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
     h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !ui.active ? ' run-mode' : ''}`, tabindex: 0 },
       // Step 3 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: ui.snapshot?.live.home === 1, travel: ui.job?.report?.travel }) }),
+      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' }, h('h2', null, ui.active ? 'Run job' : 'Ready to start?'),
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
@@ -92,7 +94,7 @@ function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: st
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' }, h('h2', null, 'Check file'),
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.') : [
-      h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts)),
+      h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts, stockWarning(activeJob.value))),
       step === 'check' && isDemoFile(currentFile.value?.bytes) ? h('p', { class: 'fine' }, DEMO_ZERO) : null,
       h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),
     ],

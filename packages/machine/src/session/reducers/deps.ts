@@ -68,7 +68,7 @@ export interface ReducerDeps extends ReturnType<typeof createReducerValues> {
   interruptBootEntry(t: Tx, why: string): void;
   onAckFault(t: Tx, matrix: Decision): void;
   writeFeedhold(t: Tx): void;
-  resetToNotConnected(t: Tx, unknownOnNextConnect: boolean): void;
+  resetToNotConnected(t: Tx, unknownOnNextConnect: boolean | 'update'): void;
   onOpened(t: Tx): void;
   startProbe(t: Tx, restarts: number, banner: Banner | undefined, normalized?: boolean): void;
   onLineWritten(t: Tx, at: number): void;

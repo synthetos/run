@@ -7,7 +7,7 @@ import { gcodeParser } from './tgGcode.ts';
 import { runGcodeAsJson, jsonParser } from './tgJson.ts';
 import { snapshotSr, srDiffers, statusReportCallback } from './tgReports.ts';
 import { banner, textPrompt, transmit, recordEvent, boardClock, boardTime } from './tgOutput.ts';
-import { ST, CHAR, RX_BUFFER_SIZE, XOFF_LO, INPUT_BUFFER_LEN, PLANNER_HEADROOM, WATCHDOG_RESET_MS, HOLD, FW_BUILD, fresh, unhomed } from './tgDefinitions.ts';
+import { ST, CHAR, RX_BUFFER_SIZE, XOFF_LO, INPUT_BUFFER_LEN, PLANNER_HEADROOM, WATCHDOG_RESET_MS, HOLD, fresh, unhomed } from './tgDefinitions.ts';
 import type { TgState } from './tgState.ts';
 
 // ---------------------------------------------------------------- power
@@ -20,10 +20,10 @@ export function powerUp(board: TgState, printBanners: boolean): void {
   board.tickTimer = undefined;
   resetRam(board);
   // @behaviour TG-EEPROM: record 0 holds the build; any other build resets every setting (@cite TG config.c:129-165)
-  const freshEeprom = board.settings.eeprom['__build'] !== FW_BUILD;
+  const freshEeprom = board.settings.eeprom['__build'] !== board.build;
   if (freshEeprom) {
     board.settings.resetToDefaults();
-    board.settings.eeprom['__build'] = FW_BUILD;
+    board.settings.eeprom['__build'] = board.build;
   } else {
     board.settings.load();
   }

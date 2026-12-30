@@ -28,6 +28,10 @@ export function readView(hash: string): ViewId | null {
 function blocked(view: ViewId): boolean {
   const button = document.querySelector<HTMLButtonElement>(`[data-region="rail"] [data-view="${view}"]`);
   if (!button || button.disabled || button.closest('[inert]')) return true;
+  return hasVisibleDialog();
+}
+
+export function hasVisibleDialog(): boolean {
   return Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"], [role="dialog"], [role="alertdialog"]'))
     .some(el => el.getClientRects().length > 0);
 }

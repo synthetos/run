@@ -4,8 +4,9 @@
  * the offsets panel and the DRO's total are read again, once, when the board is quiet.
  */
 import { describe, expect, it } from 'vitest';
+import { probeHarness, BUILD_450_02, EN_450_02_APPROVED } from './probeHarness.ts';
 import { droView } from '../src/index.ts';
-import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
+import { confirmFor, jobHarness, runUntil, start, writes } from './jobHarness.ts';
 
 describe('the work offsets after a job', () => {
   it('done: a G10 L2 the job ran is in the ofs and g54 read after it, read once', async () => {
@@ -39,4 +40,37 @@ describe('the work offsets after a job', () => {
     expect(s.values['ofs']?.value).toMatchObject({ x: 5 });
     expect(droView(s, s.live.lastRxAt as number).marker?.g92).toBe(true);
   });
+});
+
+it('450.07: M30 after an external G56 and G92 returns to G54 and clears both offset displays once', async () => {
+  const fb = 450.07;
+  const h = await probeHarness({
+    device: { build: { ...BUILD_450_02, fb } },
+    session: { manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map(b => ({ ...b, fb })) } },
+  });
+  // The bench ran the same loaded file twice, changing offsets in between.
+  await start(h, 'G21 G90\nG0 X5 Y5\nG1 X10 F800\nM30');
+  await runUntil(h, () => h.session.snapshot.job?.phase === 'done');
+  await h.run(1000);
+  expect(h.session.state.job?.offsetsReread).toBe(true);
+  h.model.setMachinePosition({ x: 10, y: 10 });
+  expect(h.session.request({ intent: 'selectCoordSystem', system: 3 })).toEqual({ allowed: true });
+  await h.run(500);
+  expect(h.session.request({ intent: 'tempOffset', axes: ['x', 'y'] })).toEqual({ allowed: true });
+  await h.run(500);
+  expect(h.session.snapshot.values['g92']?.value).toMatchObject({ x: 10, y: 10 });
+  expect(h.session.snapshot.live.coor).toBe(3);
+  const before = writes(h).length;
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+  await runUntil(h, () => h.session.snapshot.job?.phase === 'done');
+  await h.run(2000);
+  const s = h.session.snapshot;
+  const lines = writes(h).slice(before);
+  expect(lines).toContain('N4 M30');
+  const after = lines.slice(lines.indexOf('N4 M30') + 1);
+  expect(after.filter(w => w === '{"coor":null}')).toHaveLength(1);
+  expect(after.filter(w => w === '{"g92":null}')).toHaveLength(1);
+  expect(s.values['g92']?.value).toMatchObject({ x: 0, y: 0 });
+  expect(s.live.coor).toBe(1);
+  expect(droView(s, s.live.lastRxAt as number).marker?.g92).toBe(false);
 });

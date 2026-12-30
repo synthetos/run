@@ -1,3 +1,5 @@
+import { pendingUpdate } from './pendingUpdate.ts';
+import { historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
 /**
  * Why the machine controls are blocked, in short sentences, and the one action that clears it (owner, 2026-11-09:
  * "if it's read only you cannot move ... this is dumb antipattern"). Pure: the Position panel draws the card
@@ -10,7 +12,7 @@
  */
 import type { LiveView } from './model.ts';
 import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
-import { type EventNotice, unconfirmedMotion } from '../report/notice.ts';
+import { type EventNotice, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 import { coolantText, displayReadouts, spindleText } from './status.ts';
 import { buildText, readOnlyWhy } from './readOnlyWhy.ts';
@@ -117,7 +119,7 @@ export function controlBlock(view: LiveView | null, ctx: BlockContext): ControlB
     const readOnly = s.overlays.includes('READ_ONLY') && s.classification !== null ? [readOnlyWhy(s)] : [];
     return { kind: 'flag-off', title: 'Run doesn’t move machines on this site yet.', lines: [...readOnly, 'Positions and settings are read only.'], actions: [] };
   }
-  return connectionBlock(s) ?? boardBlock(s, view, ctx);
+  return connectionBlock(s, view) ?? boardBlock(s, view, ctx);
 }
 
 function observingBoard(view: LiveView | null, ctx: BlockContext): boolean {
@@ -147,13 +149,20 @@ function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
     actions: busy || !s.classification ? [disconnect] : [{ id: 'ack-fault', label: 'Acknowledge fault', primary: true }, disconnect] };
 }
 
-function connectionBlock(s: Snapshot): ControlBlock | null {
+function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | null {
+  const history = historyLine(view);
   const disconnect: BlockAction = { id: 'disconnect', label: 'Disconnect' };
   const o = s.overlays;
   if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'disconnect', label: 'Disconnect', primary: true }] };
   if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
-  if (reason !== null) return { kind: 'orphaned', title: reason, lines: ['Look at the machine: if it moves, use your E-stop.'], actions: [] };
+  if (reason !== null) return { kind: 'orphaned', title: reason, lines: [s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view)], actions: [] };
+  if (history && o.includes('ORPHANED_MOTION')) {
+    const recovery = pendingUpdate(view);
+    if (recovery) return { kind: 'orphaned', title: recovery, lines: ['Use Stop job at the top first.'], actions: [] };
+    const canRecheck = s.live.hold === 0;
+    return { kind: 'orphaned', title: 'Job connection lost', lines: [canRecheck ? RECHECK : 'Use Stop job at the top first.', history], actions: canRecheck ? [disconnect] : [] };
+  }
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };
   return null;
 }
@@ -163,7 +172,7 @@ function boardBlock(s: Snapshot, view: LiveView | null, ctx: BlockContext): Cont
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING' || s.base === 'OPENING' || s.base === 'PORT_REQUEST') return null;
   if (o.includes('READ_ONLY') || s.classification.mode !== 'full') return notApproved(s, view, ctx);
   if (o.includes('STALE')) return null;
-  if (o.includes('UNKNOWN')) return unverifiedBlock(s);
+  if (o.includes('UNKNOWN') && !canClearHomeAlarm(s)) return unverifiedBlock(s);
   if (o.includes('NEEDS_REVIEW')) return { kind: 'needs-review', title: 'The board’s settings differ from this machine’s.', lines: ['Keep the board’s settings or review them before moving.'], actions: [{ id: 'review', label: 'Review settings', primary: true }] };
   if (s.base === 'BLOCKED') return { kind: 'wrong-board', title: 'This isn’t the board saved for this machine.', lines: ['Choose the machine that uses this board, or connect the right board.'], actions: [{ id: 'machines', label: 'Choose the machine', primary: true }] };
   if (s.base === 'ALARM') return { kind: 'alarm', title: 'The controller is in alarm, so it stopped.', lines: [s.notices.limitHit ?? 'Clear the alarm before moving.'], actions: [{ id: 'clear-alarm', label: 'Clear alarm', primary: true }] };
@@ -179,8 +188,12 @@ export function outputsOff(view: LiveView | null): boolean {
   return spindleText(r) === 'Off' && ['Off', 'Flood off', 'Mist off'].includes(coolantText(r));
 }
 
+function canClearHomeAlarm(s: Snapshot): boolean {
+  return s.base === 'ALARM' && s.live.homeAlarm === 'clearable' && s.overlays.length === 1;
+}
+
 function unverifiedBlock(s: Snapshot): ControlBlock {
-  // Clear alarm is forbidden under UNKNOWN. Keep the reset exit visible after Later.
+  // No confirmed clearable Home alarm. Keep the reset exit visible after Later.
   if (s.base === 'ALARM' && s.live.interruptedHome) return {
     kind: 'alarm', title: 'The controller is in alarm, so it stopped.',
     lines: [RESET_AFTER_INTERRUPTED_HOME], actions: [],

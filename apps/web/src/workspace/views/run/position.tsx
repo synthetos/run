@@ -3,13 +3,12 @@ import { positionReason } from '../../manualPosition.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
-import { settingsOf } from '../../boardFacts.ts';
 import type { ControlBlock } from '../../controlBlock.ts';
 import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.tsx';
 import { type IconName } from '../../icons.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
-import { axesText, machineAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
+import { axesText, liveAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
 import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
@@ -107,8 +106,7 @@ function positionMachine({ model }: { readonly model: WorkspaceModel | null | un
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
   const enabled = ui.enabled && send !== undefined;
-  const settings = settingsOf(view);
-  const axes = machineAxes(settings);
+  const axes = liveAxes(view);
   return { m, view, axes, ui, send, enabled };
 }
 
@@ -157,7 +155,7 @@ function positionStatusRow({ m, wcs, homed, tool, advanced, units, view, actions
   return h(
     'div',
     { class: 'dro-row pos-status-row', role: 'row' },
-    h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs: wcs?.code ?? null, homed, by: m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, units: advanced || units === null ? null : `Work in ${units}`, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
+    h('span', { class: 'pos-status-cell', role: 'cell' }, m === null ? null : h(PositionStatus, { wcs: wcs?.code ?? null, homed, missing: axesText(m.snapshot.missingSwitchAxes ?? []), by: homed ? 'homing' : m.snapshot.notices.position?.by, tool: typeof tool === 'number' ? tool : null, units: advanced || units === null ? null : `Work in ${units}`, temporary: m.dro.marker?.g92 === true || offsetsView(view).temporaryInForce })),
     actions ? h('span', { class: 'dro-actions pos-all', role: 'cell' }, act('zeroHere', `Set ${axesText(xyz)} work zero here`, () => choose({ kind: 'set', axes: xyz }), zeroBlocked(snap, xyz)), act('goZero', `Go to ${axesText(xyz)} zero`, () => choose({ kind: 'go', axes: xyz }), atToolChange(snap) ? TC_GO_REASON : null)) : null
   );
 }

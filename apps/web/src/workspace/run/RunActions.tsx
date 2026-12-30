@@ -1,3 +1,4 @@
+import { switchHomed } from '../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
 import { screenLock, canStartAwake, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
 import { captureRun } from './reviewedRun.ts';
@@ -12,6 +13,7 @@ import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { ConfirmCard } from '../ui.ts';
+import { offsetsView } from '../motion.ts';
 import { jobStep } from '../jobWorkflow.ts';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
 import { ReadyList } from './ReadyList.tsx';
@@ -27,7 +29,7 @@ function speedsText(job: JobSnapshot | null): string {
   return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${s.toLocaleString('en-US')} rpm`).join(', ');
 }
 
-export function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
+function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
   requestHome({ kind: 'home', axes }, home => panel.setModal({ home }), command => {
     panel.setModal(null);
     void panel.motion?.(command).then(panel.setNote);
@@ -109,7 +111,7 @@ function start(panel: PanelState): void {
   setStarting(true);
   // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
   // in a card: a plain title, the reason in a sentence, and OK.
-  void send({ op: 'start', breakpoints, confirm: { unhomed: s?.live.home === 1 || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel } }).then((refusal) => {
+  void send({ op: 'start', breakpoints, confirm: { unhomed: switchHomed(s) || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel } }).then((refusal) => {
     if (refusal !== null) {
       screenLock.refused();
       setStarting(false);
@@ -175,7 +177,10 @@ function startDialog(panel: PanelState): ComponentChild {
   const { startsSpindle, job, board, zero, sp, established, modal, state, setModal, ready } = panel;
   const spindleWords = startsSpindle ? `starts with ${speedsText(job)}` : 'not used';
   // Plain words in C30 (where the job cuts from); the board's numbers under Details.
-  const workZeroWords = c30ZeroWords(board, zero, sp, established);
+  const { system, temporaryInForce } = offsetsView(panel.view);
+  const active = [system, temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
+  const where = c30ZeroWords(board, zero, sp, established);
+  const workZeroWords = active ? where + ' (' + active + ')' : where;
   const zeroNumbers = c30ZeroNumbers(board);
   return modal === 'start' && job !== null && state.fileName !== null
     ? h(

@@ -17,6 +17,8 @@ export type FlashCommand =
       readonly hex: string;
       readonly sha256: string;
       readonly settingsBackup: 'saved' | 'unreadable';
+      readonly backupAt?: string;
+      readonly backupUnit?: number | null;
       readonly baseline: Readonly<Record<string, number | string>> | null;
       readonly recovery: boolean;
     }
@@ -90,8 +92,19 @@ function customSource(c: Record<string, unknown>, keys: string): FlashSourceRequ
   return Object.freeze({ kind: 'custom', name: c['name'], confirmed: c['confirmed'] });
 }
 
+function backupMetadata(c: Record<string, unknown>, keys: string) {
+  const shape = 'baseline,hex,op,recovery,settingsBackup,sha256,source';
+  if (keys === shape) return {};
+  if (keys !== 'backupAt,backupUnit,' + shape) return null;
+  const backupAt = c['backupAt'], backupUnit = c['backupUnit'];
+  if (typeof backupAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(backupAt)) return null;
+  if (backupUnit !== 0 && backupUnit !== 1 && backupUnit !== null) return null;
+  return { backupAt, backupUnit };
+}
+
 function begin(c: Record<string, unknown>, keys: string): FlashCommand | null {
-  if (keys !== 'baseline,hex,op,recovery,settingsBackup,sha256,source') return null;
+  const backup = backupMetadata(c, keys);
+  if (!backup) return null;
   const source = parseFlashSource(c['source']);
   const baseline = c['baseline'] === null ? null : parseBaseline(c['baseline']);
   if (source === null || (c['baseline'] !== null && baseline === null)) return null;
@@ -99,7 +112,7 @@ function begin(c: Record<string, unknown>, keys: string): FlashCommand | null {
   if (typeof c['sha256'] !== 'string' || !/^[0-9a-f]{64}$/.test(c['sha256'])) return null;
   if (c['settingsBackup'] !== 'saved' && c['settingsBackup'] !== 'unreadable') return null;
   if (typeof c['recovery'] !== 'boolean') return null;
-  return Object.freeze({ op: 'begin', source, hex: c['hex'], sha256: c['sha256'], settingsBackup: c['settingsBackup'], baseline, recovery: c['recovery'] });
+  return Object.freeze({ op: 'begin', ...backup, source, hex: c['hex'], sha256: c['sha256'], settingsBackup: c['settingsBackup'], baseline, recovery: c['recovery'] });
 }
 
 function hardware(c: Record<string, unknown>, keys: string): FlashCommand | null {

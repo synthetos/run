@@ -1,3 +1,4 @@
+import { bindRotary } from '../homedAxes.ts';
 import { allowed } from '@synthetos/safety';
 import {
   type SessionConfig,
@@ -236,6 +237,9 @@ function reduceFamily2(t: Tx, message: EventMessage, deps: ReducerDeps): void {
       return;
     case 'driftResolved':
       reduceDriftResolved(t, { ...message, event }, deps);
+      return;
+    case 'rotary':
+      if (deps.linkUp(t.s)) bindRotary(t, event);
       return;
     case 'lineModeMemory':
       reduceLineModeMemory(t, { ...message, event }, deps);

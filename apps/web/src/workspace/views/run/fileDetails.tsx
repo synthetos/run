@@ -10,18 +10,22 @@ import { CheckRow } from '../../ui.ts';
 
 const fmtMm = (n: number): string => String(Math.round(n * 100) / 100);
 
+function verdictRows(s: PreviewResult['summary'], stock: string | null): ComponentChild[] {
+  const rows: ComponentChild[] = [];
+  if (s.blocked) rows.push(h(CheckRow, { key: 'v', tone: 'danger', label: `Blocked: ${num(Math.max(1, s.counts.block))} ${s.counts.block === 1 ? 'finding stops' : 'findings stop'} this file`, attr: 'verdict' }));
+  else if (stock === null) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'No blocking findings', attr: 'verdict' }));
+  if (stock !== null) rows.push(h(CheckRow, { key: 'stock', tone: 'warn', label: stock, attr: 'stock' }));
+  return rows;
+}
+
 /** The job's checks as a compact list: icon, short label, value. Details sit behind the expander. */
-export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>): ComponentChild[] {
+export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null): ComponentChild[] {
   const s = result.summary;
   const b = s.bounds;
   const routine = routineChanges(result);
   const counts = shownCounts(result);
   const changes = counts.change;
-  const rows: ComponentChild[] = [
-    s.blocked
-      ? h(CheckRow, { key: 'v', tone: 'danger', label: `Blocked: ${num(Math.max(1, s.counts.block))} ${s.counts.block === 1 ? 'finding stops' : 'findings stop'} this file`, attr: 'verdict' })
-      : h(CheckRow, { key: 'v', tone: 'ok', label: 'No blocking findings', attr: 'verdict' }),
-  ];
+  const rows = verdictRows(s, stock);
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
   if (result.routineLines > 0) {

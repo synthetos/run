@@ -6,7 +6,7 @@ import {
   onJobReset
 } from '../src/session/job.ts';
 import { failJob, jobStopped } from '../src/session/jobState.ts';
-import { jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
+import { jobHarness, jobLines, runUntil, start, writes, zigzag } from './jobHarness.ts';
 import { model, ready, tx, withJob } from './jobLayerHarness.ts';
 
 describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () => {
@@ -35,6 +35,9 @@ describe('T-S114: a reset, a lost link or an alarm during a job (H71, H72)', () 
     h.endpoint.disconnect();
     await h.run(100);
     expect(h.session.snapshot.overlays).toContain('LOST');
+    const last = jobLines(h).at(-1)!;
+    expect(last).toMatch(/^N[0-9]+/);
+    expect(h.session.snapshot.job?.lastWrittenN).toBe(Number(/^N([0-9]+)/.exec(last)![1]));
     expect(h.session.snapshot.job?.phase).toBe('failed');
     expect(h.session.snapshot.job?.message).toBe('The connection was lost. The machine may keep running what it had queued.');
     expect(h.session.state.job?.events.at(-1)?.line).toBe(h.session.snapshot.job?.stoppedAt?.line);

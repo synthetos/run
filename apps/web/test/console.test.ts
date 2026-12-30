@@ -39,7 +39,7 @@ describe('translate: what is typed becomes JSON', () => {
     expect(t('xvm = 5000.5')).toEqual({ kind: 'write', wire: '{"xvm":5000.5}', reason: WRITES_LATER });
     expect(t('$1ma=2')).toMatchObject({ kind: 'write', wire: '{"1ma":2}' });
     expect(t('$jv=true')).toMatchObject({ kind: 'write', wire: '{"jv":1}' });
-    expect(WRITES_LATER).toBe('Typed settings writes are not sent; change settings in Board → Pending changes');
+    expect(WRITES_LATER).toBe('Typed settings writes are not sent; change settings in Board → All settings');
   });
 
   it('? becomes a status report read {"sr":null}', () => {

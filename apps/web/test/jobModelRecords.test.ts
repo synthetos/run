@@ -229,3 +229,21 @@ it('draws only in-bed holes while keeping the full measured pattern in the job',
   expect(scene.layers.rings).toHaveLength(121);
   expect(setup.setup.bed.holes).toHaveLength(156);
 });
+
+it('keeps four illustrative toes on a round blank with room for both pairs, never inventing clamps on bare stock', () => {
+  const job = newDraftJob(clock());
+  const stock = { ...job.setup.stock, shape: 'round' as const, diameter: 120 };
+  const round = withSetup(job, { stock });
+  expect(round.setup.clamps).toHaveLength(4);
+  for (const c of round.setup.clamps) {
+    const dx = c.x + c.w / 2 - stock.position.x;
+    const dy = Math.abs(c.y + c.d / 2 - stock.position.y) - 8;
+    expect(Math.hypot(dx, dy)).toBeCloseTo(60);
+  }
+  expect(withSetup(round, { stock: job.setup.stock }).setup.clamps).toEqual(job.setup.clamps);
+  const small = withSetup(job, { stock: { ...stock, diameter: 45 } });
+  expect(small.setup.clamps).toHaveLength(2);
+  expect(withSetup(small, { stock: job.setup.stock }).setup.clamps).toEqual(job.setup.clamps);
+  expect(withSetup(job, { stock: { ...stock, diameter: 12 } }).setup.clamps).toEqual([]);
+  expect(withSetup(withSetup(job, { clamps: [] }), { stock }).setup.clamps).toEqual([]);
+});

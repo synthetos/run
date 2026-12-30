@@ -21,21 +21,10 @@
  * cleared by sign-out (SAFETY §4.10 rule 7). Their keys and helpers are below.
  */
 import { SETTINGS_SCHEMAS, settingsSchemaFor } from '@synthetos/schema';
-import type { BackupFile } from '../live/backup.ts';
+import { BACKUPS_DB, recordId, type BackupFile, type BackupTrigger, type SettingsBackupRecord } from './backupRecords.ts';
+export { BACKUPS_DB, recordId, type BackupTrigger, type SettingsBackupRecord };
+export type { PendingRestore } from './backupRecords.ts';
 import type { DeviceSafetyStore } from '../live/deviceSafety.ts';
-
-export type BackupTrigger = 'manual' | 'before-apply' | 'before-update' | 'import';
-
-export interface SettingsBackupRecord {
-  readonly id: string;
-  readonly boardId: string | null;
-  readonly dialect: string;
-  readonly fb: number | null;
-  readonly fv: number | null;
-  readonly takenAt: string;
-  readonly trigger: BackupTrigger;
-  readonly file: BackupFile;
-}
 
 export interface FirmwareBackupRecord {
   readonly id: string;
@@ -92,8 +81,6 @@ export function memoryRepository(): BackupRepository & { readonly settings: Map<
   };
 }
 
-export const BACKUPS_DB = 'run-backups';
-
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -130,11 +117,6 @@ export async function openRepository(factory: IDBFactory): Promise<BackupReposit
       await request(store('firmware', 'readwrite').delete(id));
     },
   };
-}
-
-/** A record id from the board, the time and a kind: stable and sortable. */
-export function recordId(kind: 'settings' | 'firmware', boardId: string | null, takenAt: string): string {
-  return `${kind}/${boardId ?? 'no-board-id'}/${takenAt}`;
 }
 
 export function settingsRecord(file: BackupFile, trigger: BackupTrigger): SettingsBackupRecord {
@@ -192,17 +174,6 @@ export interface InstalledRecord {
   readonly name: string;
   readonly source: 'release' | 'backup' | 'custom';
   readonly at: string;
-}
-
-/** An update whose settings check is not finished (SAFETY §4.8 flashRestorePending). */
-export interface PendingRestore {
-  readonly sha256?: string;
-  readonly boardId: string;
-  readonly baseline: Readonly<Record<string, number | string>>;
-  readonly backupId: string;
-  readonly at: string;
-  /** The board's units when the baseline was read (1 = mm). Absent in records from before this field: unknown. */
-  readonly unit?: number | null;
 }
 
 /** Lengths read under G20 are inches; writes are millimetres only (SAFETY §4.6 step 5, H60). */

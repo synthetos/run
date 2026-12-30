@@ -1,4 +1,5 @@
 /** Workspace session: the shared executor with the full control reducer and byte gate. */
+import { profileBinding } from './profileBinding.ts';
 import { SessionExecutor, type MachineSessionOptions } from './sessionExecutor.ts';
 import { workspaceRuntime } from './workspaceRuntime.ts';
 import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';
@@ -133,6 +134,8 @@ export class MachineSession extends SessionExecutor {
   startJob(breakpoints: readonly number[], confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel?: string | null }): Decision {
     return this.request({ intent: 'startJob', breakpoints: [...breakpoints], confirm: { ...confirm } });
   }
+
+  readonly bindRotary = profileBinding(this, event => this.dispatch(event));
 
   /** Phase 3: the page's breakpoints for the loaded job. */
   setBreakpoints(lines: readonly number[]): Decision {
