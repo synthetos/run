@@ -212,6 +212,13 @@ export function onProbeReport(t: ProbeTx, report: ProbeReport, at: number): void
   tick(t);
 }
 
+function probeMiss(t: ProbeTx, event: Exception, r: ProbeRun): ProbeOutcome {
+  const distance = travelMm(t, r.report?.z ?? null);
+  if (/already tripped/i.test(event.msg)) return { kind: 'alreadyTripped', travelMm: distance, status: 250 };
+  t.set({ notices: { ...t.s.notices, probeNoContact: distance } });
+  return { kind: 'noContact', travelMm: distance, status: 250 };
+}
+
 /**
  * An `er` from the board. Returns true when it is the probe's own alarm (the outcome, never a FAULT): one of the
  * probe's statuses during its run, while its `G38.2` may still be running or after its ^D.
@@ -229,7 +236,7 @@ export function onProbeAlarm(t: ProbeTx, event: Exception, at: number): boolean 
   const outcome: ProbeOutcome =
     stopOutcome(r) ??
     (event.st === 250
-      ? { kind: /already tripped/i.test(event.msg) ? 'alreadyTripped' : 'noContact', travelMm: travelMm(t, r.report?.z ?? null), status: 250 }
+      ? probeMiss(t, event, r)
       : event.st === 220
         ? { kind: 'softLimit', status: 220 }
         : event.st === 203

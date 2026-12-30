@@ -70,3 +70,21 @@ it('links a localized finding to its file line and leaves whole-file advice unli
   expect(notes[0]).toMatchObject({ body: 'Why', detail: 'More Next', link: { kind: 'line', line: 17 } });
   expect(notes[1]).not.toHaveProperty('link');
 });
+
+it('keeps dial letters and edited speeds when adding or removing positions', () => {
+  const onChange = vi.fn();
+  const fields = { minRpm: '10000', maxRpm: '20000', dial: 'A=10100,B=14400,C=19800' };
+  const tree = root(DialFields({ fields, onChange }));
+  const count = one(tree, byAttr('data-advisor-field', 'dial'));
+  enter(count, '4');
+  expect(onChange).toHaveBeenLastCalledWith('dial', 'A=10100,B=14400,C=19800,4=20000');
+  enter(count, '2');
+  expect(onChange).toHaveBeenLastCalledWith('dial', 'A=10100,B=14400');
+});
+
+it('does not generate invalid speeds when a range endpoint is missing', () => {
+  const onChange = vi.fn();
+  const tree = root(DialFields({ fields: { minRpm: 'invalid', maxRpm: '20000', dial: '1=12000,2=18500' }, onChange }));
+  enter(one(tree, byAttr('data-advisor-field', 'dial')), '4');
+  expect(onChange).not.toHaveBeenCalled();
+});

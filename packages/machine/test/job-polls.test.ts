@@ -29,7 +29,7 @@ describe('the guards of the job decisions', () => {
     const moving = tx({ ...withJob(s, { phase: 'pausing', confirmed: 0, pauseAt: 0 }), live: { ...s.live, stat: 5, hold: 0, vel: 300, qr: 20 }, polled: { stat: 5, hold: 0, vel: 300, qr: 20, failed: false } });
     onJobPoll(moving.t, 5000);
     expect(moving.fx.some((e) => e.kind === 'writeRealtime' && e.name === 'feedhold')).toBe(true);
-    expect(moving.t.s.notices.motion?.text).toMatch(/^No answer from the board yet/);
+    expect(moving.t.s.notices.motion?.text).toBe('Pause not confirmed. Use your E-stop if it’s still moving.');
     // A dwell after a lost `!` (stat 5, vel 0, hold 0) is not a pause: `!` goes again, and the job is not called paused.
     const dwell = { stat: 5, hold: 0, vel: 0, qr: 31 } as const;
     const dwelling = tx({ ...withJob(s, { phase: 'pausing', confirmed: 1, acked: 2, next: 2, pauseAt: 0 }), live: { ...s.live, ...dwell }, polled: { ...dwell, failed: false } });

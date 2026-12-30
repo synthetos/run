@@ -48,8 +48,8 @@ export function onSeedAnswer(t: Tx, message: { e: PendingRead; r: Response; at: 
   noteModeRead(t, e.token, r.footer.status, value);
   noteHomingRead(t, e.token, r.footer.status, value); // S1: a home or hom of 0 forgets what was homed here
   if (r.footer.status === 0) mergeStateValue(t, e.token, value);
-  // A read-back of `home` after a change keeps the idle base honest (homed or not).
-  if (e.token === 'home' && (t.s.base === 'IDLE_HOMED' || t.s.base === 'IDLE_UNHOMED')) t.set({ base: features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
+  // A read-back of homing flags or axis modes keeps the idle base honest (homed or not).
+  if ((e.token === 'home' || e.token === 'hom' || /^[xyza](am)?$/.test(e.token)) && (t.s.base === 'IDLE_HOMED' || t.s.base === 'IDLE_UNHOMED')) t.set({ base: features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
   seedAnswered(t, e, at);
 }
 

@@ -73,3 +73,11 @@ it.each([
   const rows = root(h('ul', null, jobChecks(preview, facts)));
   expect(text(one(rows, byAttr('data-check', 'tools')))).toBe('Tools' + expected);
 });
+
+it('keeps a file block above the placement warning when both apply', () => {
+  const blocked = { ...preview, summary: { ...preview.summary, blocked: true } };
+  const warning = 'The cut goes past all four edges.';
+  const rows = root(h('ul', null, jobChecks(blocked, fileFacts(bytes), warning)));
+  expect(text(one(rows, byAttr('data-check', 'verdict')))).toContain('Blocked:');
+  expect(text(one(rows, byAttr('data-check', 'stock')))).toBe(warning);
+});

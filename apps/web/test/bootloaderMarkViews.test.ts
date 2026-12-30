@@ -6,6 +6,9 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { expect, it, vi } from 'vitest';
+import { boardTab, firmwareSubTab, viewRequest } from '../src/workspace/boardNavigation.ts';
+import { DialogWrap } from '../src/workspace/dialogs/DialogWrap.tsx';
+import { one, root, rootUntil, text } from './tree.ts';
 import { restoreView } from '../src/workspace/viewHistory.ts';
 import type { BannerWaitView } from '../src/machine-worker/bannerWait.ts';
 import type { FlashView } from '../src/machine-worker/flashService.ts';
@@ -150,4 +153,34 @@ it('Back preserves the actual Reset dialog and unknown hashes never rewrite entr
     expect(replaceState).not.toHaveBeenCalled();
     expect(show).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('offers the Firmware page from a bootloader refusal, never from an ordinary open failure', () => {
+  const entry = { step: 'refused', refusal: { kind: 'open-failed', message: 'The board is in its bootloader.' } } as const;
+  const detected = { ...flash(null), bootloader: { startAllowed: false } };
+  expect(strip(detected, entry)).toContain('Go to update');
+  expect(strip(flash(null), entry)).not.toContain('Go to update');
+});
+
+it('the Connect recovery link dismisses the refusal and opens Update without starting it', () => {
+  const old = [boardTab.value, firmwareSubTab.value, viewRequest.value] as const;
+  const m = createWorkspaceModel();
+  const base = view(snap({ base: 'NOT_CONNECTED', identity: null, classification: null }));
+  const entry = { step: 'refused', refusal: { kind: 'open-failed', message: 'The board is in its bootloader.' } } as const;
+  m.live.value = { ...base, entry, message: { ...base.message!, flash: { ...flash(null), bootloader: { startAllowed: false } }, flasher: true } };
+  const cancel = vi.fn();
+  const recover = vi.fn();
+  m.actions.value = { cancel, firmware: { recover } } as unknown as LiveActions;
+  try {
+    const tree = rootUntil(h(ConnectNotice, { model: m, compact: true }), [DialogWrap]);
+    const dialog = one(tree, e => e.tag === 'DialogWrap');
+    const body = root(dialog.props['children'] as import('preact').ComponentChild);
+    const button = one(body, e => e.tag === 'button' && text(e) === 'Go to update');
+    (button.props['onClick'] as () => void)();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect([boardTab.value, firmwareSubTab.value, viewRequest.value]).toEqual(['firmware', 'update', 'board']);
+    expect(recover).not.toHaveBeenCalled();
+  } finally {
+    [boardTab.value, firmwareSubTab.value, viewRequest.value] = old;
+  }
 });

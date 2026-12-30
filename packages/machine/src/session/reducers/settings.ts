@@ -3,6 +3,7 @@ import {
   type Response
 } from '@synthetos/protocol';
 import { allowed, type Decision } from '@synthetos/safety';
+import { forgetHomed } from '../homedAxes.ts';
 import { restingUsesHold } from '../resting.ts';
 import { gateTokens, judgeGate, readBackMatches, readBackValue, settingRefusal } from '../settingWrite.ts';
 import {
@@ -97,6 +98,14 @@ export function onGateAnswer(t: Tx, message: { token: string; r: Response; }, de
   if (!again.allowed) {
     finishSettingWrite(t, 'refused', `Not written: ${again.reason}`);
     return;
+  }
+  // Once a write can reach the board, even a lost reply can leave the
+  // last prep pass stale. Do not combine it with later, partial reads.
+  if (t.s.job?.axisReadings) t.set({ job: { ...t.s.job, axisReadings: undefined } });
+  // A changed motor, switch or axis setup invalidates the old reference.
+  if (/^(?:[xyza]|[1-6]|st$)/.test(w.key)) {
+    forgetHomed(t);
+    if (t.s.base === 'IDLE_HOMED') t.set({ base: 'IDLE_UNHOMED' });
   }
   t.set({ settingWrite: { ...(t.s.settingWrite as SettingWriteState), phase: 'writing' }, queue: [{ token: w.key, purpose: 'setting', value: w.value }, ...t.s.queue] });
 }

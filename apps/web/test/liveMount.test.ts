@@ -77,7 +77,7 @@ function harness(withWorker = true) {
     stopControls: { setLive: vi.fn(), setSnapshot: () => events.push('stop') },
   } as unknown as MountOptions;
   return {
-    ...observers(events), store, events, actions, postMessage, hub,
+    ...observers(events), store, events, actions, postMessage, hub, previousSession: options.previousSession,
     mount: () => mountLiveEntry(options), emit: (data: unknown) => port.onmessage({ data }),
     view: () => view, marker: () => marker,
   };
@@ -244,4 +244,36 @@ it('still subscribes when firmware startup fails and clears a disconnect refusal
   expect(h.view().disconnectRefused).toBe('Disconnect failed: busy');
   h.emit(snapshot(2, 'NOT_CONNECTED'));
   expect(h.view().disconnectRefused).toBeNull();
+});
+
+it('preserves the unclean-session marker while disconnecting to recheck orphaned motion', async () => {
+  const h = harness();
+  await h.mount();
+  await h.store.set('liveSession', { since: 'cut' });
+  const orphan = snapshot(3, 'CONNECTED_UNKNOWN');
+  orphan.snapshot.overlays.push('ORPHANED_MOTION');
+  h.emit(orphan);
+  await vi.advanceTimersByTimeAsync(0);
+  vi.mocked(callMachineWorker).mockClear().mockResolvedValueOnce({ ok: true } as Awaited<ReturnType<typeof callMachineWorker>>);
+  h.actions.value!.disconnect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.mocked(callMachineWorker).mock.calls.map(call => call[1])).toEqual([{ v: RPC_VERSION, kind: 'close' }]);
+  expect(await h.store.get('liveSession')).toEqual({ since: 'cut' });
+  expect(h.previousSession.value).toBe(true);
+});
+
+it('keeps only display history from this tab across link loss, with fresh board identity required', async () => {
+  const h = harness();
+  await h.mount();
+  const job = { id: 1, hash: 'test', phase: 'running', startedAt: 1, sent: 40, total: 83, executing: { n: 10, line: 12 }, sentThrough: 38 };
+  const running = snapshot(1, 'RUNNING');
+  h.emit({ ...running, snapshot: { ...running.snapshot, job } });
+  h.emit({ ...running, snapshot: { ...running.snapshot, overlays: ['LOST'], job: { ...job, phase: 'failed', lastWrittenN: 36 } } });
+  h.emit(snapshot(1, 'NOT_CONNECTED'));
+  const again = snapshot(2, 'CONNECTED_UNKNOWN');
+  again.snapshot.overlays.push('ORPHANED_MOTION');
+  h.emit(again);
+  expect(h.view().lostJob).toEqual({ boardId: 'board', reported: 10, sent: 36, total: 83 });
+  h.emit({ ...again, snapshot: { ...again.snapshot, identity: { id: 'different' } } });
+  expect(h.view().lostJob).toBeUndefined();
 });

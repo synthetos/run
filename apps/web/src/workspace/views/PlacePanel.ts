@@ -10,15 +10,10 @@
 import { h, type ComponentChild } from 'preact';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import type { StockCorner } from '@synthetos/library';
-import { effectiveZero, fixtureTop, withDatum, withMachineZero, type Job } from '../jobModel.ts';
-import { currentFile } from '../fileBridge.ts';
+import { placementCut } from './placementCut.ts';
+import { fixtureTop, withDatum, withMachineZero, type Job } from '../jobModel.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
-import { liveWorkZero } from '../liveZero.ts';
-import { runTools } from '../run/reviewedRun.ts';
-import { spindleToolChoice } from '../advisorState.ts';
-import { cutBounds, placeMargins } from '../placeMargins.ts';
 import { fitSuggestion } from '../placeFit.ts';
-import { cutToolRadius } from '../placeTool.ts';
 import { CLAMPS_NOT_CHECKED } from '../placeTravel.ts';
 import { PlaceMargins, PlaceOffset } from './PlaceOffset.tsx';
 
@@ -57,14 +52,7 @@ function ZeroSource({ job, edit, live }: { readonly job: Job; readonly edit: Edi
 }
 
 function placementFacts(job: Job) {
-  const file = currentFile.value;
-  const live = liveWorkZero.value;
-  const onMachine = job.placement.zeroFrom === 'machine' && live !== null;
-  const zero = effectiveZero(job, live);
-  const preview = file?.preview ?? null;
-  const cut = preview?.segments == null ? null : cutBounds(preview.segments, job.setup.stock.shape === 'round');
-  const radius = preview === null ? null : cutToolRadius(preview, runTools.value, spindleToolChoice.value);
-  const margins = cut === null ? null : placeMargins(job, cut, radius, zero);
+  const { file, live, onMachine, zero, preview, margins, cut } = placementCut(job);
   const guess = fileZeroOf(file);
   // At the machine's work zero there is no point on the stock to pick, so no "Use …": the margins say where the cut goes.
   const fit = cut === null || onMachine ? null : fitSuggestion(job, cut, zero, guess?.corner ?? null);
@@ -78,7 +66,7 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
   return h(
     'div',
     { class: 'place-panel' },
-    h('h2', null, h(ContextHelp, { id: 'job-datum-help', trigger: 'Place job', label: 'About work zero' }, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
+    h('h2', null, h(ContextHelp, { id: 'job-datum-help', trigger: 'Place job', label: 'Place job help' }, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
       h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED))),
     h('p', { class: 'place-lead' }, 'Your CAM program chose where zero is. Pick the same point on your stock.'),
     guess === null ? null : h('p', { class: guess.confidence === 'unclear' ? 'fine warn-text' : 'fine', 'data-place': 'file-zero', 'data-confidence': guess.confidence }, guess.note),

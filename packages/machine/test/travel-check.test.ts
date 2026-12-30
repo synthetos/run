@@ -199,7 +199,7 @@ describe('Resume after a Z re-zero at a tool change', () => {
     const t = rezeroed(await atToolChange(), -5);
     expect(onJobResume(t, { intent: 'resume' }, 99_999)).toEqual({
       allowed: false,
-      reason: 'With the new Z zero, line 4: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Re-zero Z again, or stop the job.',
+      reason: 'With the new Z zero, line 4: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Set Z zero again or stop the job.',
       remedy: 'Use Stop job to end the job.',
       citation: expect.any(String),
     });
@@ -314,7 +314,7 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
     const s = await leftIn(['G10 L2 P1 Z-20', 'G10 L2 P2 Z0'], 'G21 G90\nG55\nG1 Z10 F600\nT1 M6\nG1 Z1\nM30');
     expect(s.live.coor).toBe(2);
     const t = rezeroOn(s, 'g55', -5);
-    expect(onJobResume(t, { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: 'With the new Z zero, line 5: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Re-zero Z again, or stop the job.' });
+    expect(onJobResume(t, { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: 'With the new Z zero, line 5: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Set Z zero again or stop the job.' });
     expect(onJobResume(rezeroOn(s, 'g55', 2), { intent: 'resume' }, 99_999)).toEqual({ allowed: true });
   });
 
@@ -383,4 +383,24 @@ it.each(['done', 'stopped'] as const)('rechecks a %s file after setting Z20 with
   expect(h.session.snapshot.job).toMatchObject({ phase: ending, endedAt, stoppedAt, message });
   expect(h.session.startJob([], CONFIRM)).toEqual({ allowed: true });
   expect(h.session.state.job?.travelConfirmed).toBeUndefined();
+});
+
+it('reviews a Stop outside X before the first restart, replacing the old Y finding on each run', async () => {
+  const h = await jobHarness({ rxm: 1 });
+  await load(h, 'G21 G90 G54\nG1 Y-2 F600\nG1 X-30\nG4 P5\nM30');
+  expect(confirmFor(h).travel).toContain('Y would reach');
+  for (const run of [1, 2]) {
+    const answer = confirmFor(h);
+    expect(h.session.startJob([], answer)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
+    expect(await runUntil(h, () => (h.session.state.live.mpo.x ?? 0) < -run * 5, 30000, 50)).toBe(true);
+    expect(h.session.stopJob().allowed).toBe(true);
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped')).toBe(true);
+    const end = h.session.snapshot.job!.endedAt;
+    await h.run(1000);
+    const j = h.session.snapshot.job!;
+    expect(j).toMatchObject({ phase: 'stopped', endedAt: end });
+    expect(j.report?.travel?.confirm?.past).toMatchObject({ axis: 'X', reach: h.session.state.live.mpo.x });
+    expect(h.session.state.values['g59']!.at).toBeGreaterThan(end!);
+  }
 });

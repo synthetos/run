@@ -26,6 +26,8 @@
  */
 import '../marker.ts';
 import type { DeviceIo, SimDevice } from '../device.ts';
+import { Stock380Model } from './tg380.ts';
+import { TinyG440Model } from './tg440.ts';
 import { TinyGEdgeNextModel } from './edgeNext.ts';
 import type { TinyGModelOptions } from './common.ts';
 import { syncEepromBytes, loadEepromBytes } from './boardEeprom.ts';
@@ -52,6 +54,8 @@ export interface FlashableBoardOptions {
   readonly flash?: Uint8Array;
   /** The EEPROM settings image (shared by reference across boots). */
   readonly eeprom?: EepromImage;
+  /** Replay the recorded stock v8 transition, not an EEPROM layout converter. */
+  readonly replayStock44020?: boolean;
   /** Options for every edge-next model the board starts (build, onBootRequest and inputs are the board's). */
   readonly model?: Omit<TinyGModelOptions, 'eeprom' | 'build' | 'onBootRequest' | 'inputs' | 'start'>;
   /** `app` (default): the firmware is already running when the host connects. `boot`: it boots now. `bootloader`: xboot's power-on window. */
@@ -86,7 +90,7 @@ export class FlashableBoard implements SimDevice {
   #options: FlashableBoardOptions;
   #io: DeviceIo | null = null;
   #state: BoardState = 'dead';
-  #app: TinyGEdgeNextModel | null = null;
+  #app: TinyGEdgeNextModel | TinyG440Model | Stock380Model | null = null;
   #bannerDelay = 0;
   /**
    * Test control: set true, the running application stops reading the host (a hung firmware). It answers nothing, not
@@ -112,7 +116,7 @@ export class FlashableBoard implements SimDevice {
 
   /** The running edge-next model, while the firmware runs. */
   get app(): TinyGEdgeNextModel | null {
-    return this.#app;
+    return this.#app instanceof TinyGEdgeNextModel ? this.#app : null;
   }
 
   /** The build the application section holds, or null when it is not a complete image. */
@@ -216,11 +220,21 @@ export class FlashableBoard implements SimDevice {
       this.#note('the application section holds no complete image: the board runs nothing useful');
       return;
     }
+    if (this.#options.replayStock44020 && this.eeprom['__build'] === 440.20 && build.fb === 450.07) {
+      // 2026-12-30 backups/after-440.20-to-450.07-update.json, selected
+      // persisted settings only. Never overwrite later verified restores.
+      for (const key of Object.keys(this.eeprom)) delete this.eeprom[key];
+      Object.assign(this.eeprom, { __layout: build.layout, bjd: 0.05, cjd: 0.05, zsn: 4, zsx: 1, xsn: 1, ysn: 1, asn: 1, xsx: 0,
+        xvm: 800, xfr: 800, yvm: 800, yfr: 800, xjm: 20, xjh: 40, zsv: 400, aam: 3, ara: 0.199,
+        avm: 230400, afr: 230400, g55x: 75, g55y: 75, p1cpl: 0.125, jv: 3, si: 500, rxm: 0 });
+    }
     this.#state = 'app';
-    const model = new TinyGEdgeNextModel({
+    const Application = build.fb === 380.08 ? Stock380Model : build.fb === 440.20 ? TinyG440Model : TinyGEdgeNextModel;
+    const model = new Application({
       ...this.#options.model,
       ...(this.#options.id === undefined ? {} : { id: this.#options.id }),
       eeprom: this.eeprom,
+      ...(build.fb === 440.20 ? { stockBuild: build.fb } as const : {}),
       build,
       start: printBanners ? 'boot' : 'ready',
       onBootRequest: () => {

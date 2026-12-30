@@ -30,7 +30,8 @@ test('Run names Place job’s planned zero and the difference from the board’s
   // Set the machine position here (G28.3): machine coordinates now relate to the bed, so the distance is known.
   await page.getByRole('button', { name: 'Set machine zero here, without homing' }).click();
   await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
-  await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_HOMED');
+  await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
+  expect((await session(worker)).base).toBe('IDLE_UNHOMED');
   await expect(zero).toContainText(/Work zero Z is \d+\.\d mm (above|below) the top of the stock you planned\./);
   await expect(zero.locator('.note-line')).toContainText(/Your work zero is \d+ mm from where you planned it( \(Z \d+\.\d mm (lower|higher)\))?\./);
   await expect(zero.locator('.note-line')).not.toContainText(/X -?\d/);
@@ -47,6 +48,6 @@ test('Run names Place job’s planned zero and the difference from the board’s
   await expect(page.locator('[data-safety="C30"] [data-full="C31"]')).toContainText('at the front-left corner of the top of the stock');
   await expect(page.locator('[data-safety="C30"] [data-full="C31"]')).not.toContainText('none recorded');
   // C30's work zero in plain words: the job cuts from the board's zero, which is not the plan's.
-  await expect(page.locator('[data-safety="C30"]')).toContainText('Work zero: the board’s work zero, not your plan’s.');
+  await expect(page.locator('[data-safety="C30"]')).toContainText('Work zero: the board’s work zero, not your plan’s (G54).');
   await page.locator('[data-safety="C30"] [data-action="motion-cancel"]').click();
 });

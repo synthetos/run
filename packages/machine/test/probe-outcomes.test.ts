@@ -38,20 +38,6 @@ describe('T-S131: outcomes', () => {
     expect(h.session.snapshot.fault).toBeNull();
   });
 
-  it('no contact (no plate): ALARM 250, Z went the whole depth, no zero, no FAULT; the owner clears it', async () => {
-    const h = await probeHarness({ plate: null });
-    await probed(h);
-    expect(h.session.snapshot.probeZ.outcome).toMatchObject({ kind: 'noContact', status: 250 });
-    const outcome = h.session.snapshot.probeZ.outcome;
-    expect(outcome?.kind === 'noContact' && outcome.travelMm).toBeCloseTo(5, 2);
-    expect(h.session.snapshot.base).toBe('ALARM');
-    expect(h.session.snapshot.fault).toBeNull();
-    expect(h.session.snapshot.probeZ.block).toBe('alarm');
-    expect(h.session.snapshot.motion).toBeNull();
-    await clearAlarm(h);
-    expect(h.session.snapshot.probeZ.block).toBeNull();
-  });
-
   it('a lead that comes off on a normally open plate is not detected: the probe runs to the depth and alarms (W52)', async () => {
     const h = await probeHarness();
     await passTouch(h);
@@ -281,4 +267,20 @@ describe('T-S131: outcomes', () => {
     expect(h.session.request({ intent: 'probeZ', step: 'start', confirm: false } as unknown as SessionIntent)).toMatchObject({ allowed: false, reason: 'Confirm before starting the probe.' });
     expect(h.session.request({ intent: 'probeZClose', step: 'other' } as unknown as SessionIntent)).toMatchObject({ allowed: false, reason: 'Unknown Probe Z command.' });
   });
+});
+
+it('no contact (no plate): ALARM 250, Z went the whole depth, no zero, no FAULT; the owner clears it', async () => {
+  const h = await probeHarness({ plate: null });
+  await probed(h);
+  expect(h.session.snapshot.probeZ.outcome).toMatchObject({ kind: 'noContact', status: 250 });
+  const outcome = h.session.snapshot.probeZ.outcome;
+  expect(outcome?.kind === 'noContact' && outcome.travelMm).toBeCloseTo(5, 2);
+  expect(h.session.snapshot.base).toBe('ALARM');
+  expect(h.session.snapshot.fault).toBeNull();
+  expect(h.session.snapshot.probeZ.block).toBe('alarm');
+  expect(h.session.snapshot.motion).toBeNull();
+  expect(h.session.snapshot.notices.probeNoContact).toBeCloseTo(5, 2);
+  await clearAlarm(h);
+  expect(h.session.snapshot.notices.probeNoContact).toBeUndefined();
+  expect(h.session.snapshot.probeZ.block).toBeNull();
 });
