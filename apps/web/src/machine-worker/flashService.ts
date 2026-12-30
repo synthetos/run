@@ -139,6 +139,8 @@ export class FlashService extends FlashConnection {
     }
     this.#auth?.finish();
     this.#auth = auth.authorization;
+    // Retire a completed comparison only. An outstanding restore lock must survive.
+    this.#state.post.dismiss();
     this.#state.begin = b;
     this.#state.port = port;
     this.#state.board = board;
