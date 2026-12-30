@@ -17,6 +17,7 @@
  * | any conflict in the probe, or TinyG and g2core signals together | unclassified, READ_ONLY |
  * | footer rev 2/3, `fv` 0.97, `hp` 1, all four capability tokens answer, `spph` stubbed | `tinyg-en`: full if the manifest approves (`fb`, `fbs` from the probe's GET), else READ_ONLY "not approved" |
  * | footer rev 1, `fv` 0.97, `hp` 1, `fb` 440.21, no capability token, `spph` unrecognised | `tinyg-440`: full if the manifest approves (D22, HIL-6.1), else READ_ONLY |
+ * | same stock probe on 440.20 with v8 hardware and board id | `tinyg-440` for update only, always READ_ONLY |
  * | footer rev 2/3, `fb` 449.xx, no capability token, `spph` unrecognised | `tinyg-449-stock`, always READ_ONLY, upgrade offer (D23) |
  * | `hp` a string or `fv` 0.99, footer rev 1, `fb` 101.06 | `g2core-edge`, READ_ONLY until Phase 7 |
  * | `hp` a string or `fv` 0.99, any other build | unclassified g2core, READ_ONLY |
@@ -85,7 +86,7 @@ const TINYG_FV = 0.97;
 const G2_FV = 0.99;
 /** HW_PLATFORM_TINYG_XMEGA (@cite EN hardware.h:56; TG hardware.h:56). */
 const TINYG_HP = 1;
-/** The only 440.xx build with a dialect (PN §2.1; @cite TG tinyg.h:48). */
+/** The only 440.xx build eligible for control (PN §2.1; @cite TG tinyg.h:48). */
 const TG_FALLBACK_FB = 440.21;
 /** The g2core build `g2core-edge` describes (@cite G2 g2core_info.h:24). */
 const G2_EDGE_FB = 101.06;
@@ -102,6 +103,15 @@ export function classify(p: ProbeResult, manifest: ApprovedBuilds): Classificati
   const noCapabilityTokens = tokensAll(p, 'unrecognized') && p.spph === 'unrecognized';
   if (matches440(p) && noCapabilityTokens) {
     return footerViolation(p, TINYG_440) ?? approvable('tinyg-440', p, manifest);
+  }
+
+  // Stock v8 440.20 has the same revision-1 checksum and 32 planner slots
+  // (tag 440.20, planner.h:103). Never pass this build to manifest approval.
+  if (noCapabilityTokens && stockIdentity(p) && p.fb === 440.20 && p.hv === 8 && p.id?.trim()) {
+    return footerViolation(p, TINYG_440) ?? {
+      dialect: TINYG_440, mode: 'readOnly', reason: 'tg440-not-approved', upgradeOffer: true,
+      detail: 'TinyG v8 440.20: read-only, upgrade required',
+    };
   }
 
   // Stock edge-0.97. `hp` is not checked: it is unreliable there (E104). (A g2 signal with this fb
@@ -153,8 +163,12 @@ function matchesEdgeNext(p: ProbeResult): boolean {
   return fits(p, TINYG_EN) && p.fv === TINYG_FV && p.hp === TINYG_HP && tokensAll(p, 'value') && holdProbeFits;
 }
 
+function stockIdentity(p: ProbeResult): boolean {
+  return fits(p, TINYG_440) && p.fv === TINYG_FV && p.hp === TINYG_HP;
+}
+
 function matches440(p: ProbeResult): boolean {
-  return fits(p, TINYG_440) && p.fv === TINYG_FV && p.hp === TINYG_HP && p.fb === TG_FALLBACK_FB;
+  return stockIdentity(p) && p.fb === TG_FALLBACK_FB;
 }
 
 function matchesStock(p: ProbeResult): boolean {
