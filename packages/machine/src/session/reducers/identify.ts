@@ -1,4 +1,4 @@
-import { retireLimit } from '../limitHit.ts';
+import { retireAlarmNotices } from '../limitHit.ts';
 import type { Dialect } from '@synthetos/protocol';
 import {
   PROBE_STEPS,
@@ -119,7 +119,7 @@ export function finishReading(t: Tx, deps: ReducerDeps): void {
   // A motion session (Phase 2): a controller in alarm with nothing moving, held or queued is not motion
   // from elsewhere; it is ALARM, left only by Clear alarm (C13, SAFETY §4.5b).
   const alarmed = t.config.release.motion && quiet && cls !== undefined && ALARM_CLASSES.has(cls);
-  if (resting) retireLimit(t);
+  if (resting) retireAlarmNotices(t);
   if (!resting && !alarmed) t.addOverlay('ORPHANED_MOTION');
   checkFlowControl(t, live, deps);
   t.set({ base: 'CONNECTED_UNKNOWN', queue: t.s.queue.filter((q) => q.purpose !== 'reading') });

@@ -31,9 +31,9 @@ export function recordSoftLimit(t: LimitTx, at: number): string {
   return SOFT_LIMIT;
 }
 
-/** A reset or a verified exit from alarm retires the limit diagnosis. */
-export function retireLimit(t: LimitTx): void {
-  if (!t.s.notices.limitHit) return;
-  const { limitHit: _cleared, ...notices } = t.s.notices;
+/** A reset or a verified exit from alarm retires the alarm diagnosis. */
+export function retireAlarmNotices(t: LimitTx): void {
+  if (!t.s.notices.limitHit && t.s.notices.probeNoContact === undefined) return;
+  const { limitHit: _cleared, probeNoContact: _probe, ...notices } = t.s.notices;
   t.set({ notices });
 }

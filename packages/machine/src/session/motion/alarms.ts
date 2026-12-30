@@ -1,5 +1,5 @@
 import { interruptHome } from './stops.ts';
-import { retireLimit } from '../limitHit.ts';
+import { retireAlarmNotices } from '../limitHit.ts';
 import { noteAlarmEnded, onAlarmEntered } from '../alarmRestore.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import { failJob, jobActive } from '../jobState.ts';
@@ -27,7 +27,7 @@ export function checkAlarm(t: MotionTx, at: number): boolean {
     return alarmMotion(t, s, at);
   }
   if (s.base === 'ALARM' && restingStat(dialect(s), s.live.stat as number, s.live.hold)) {
-    retireLimit(t);
+    retireAlarmNotices(t);
     t.set({ base: s.overlays.includes('UNKNOWN') ? 'CONNECTED_UNKNOWN' : idleBase(s) });
   }
   return true;

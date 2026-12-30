@@ -112,4 +112,6 @@ export interface FaultNotices {
   /** Why the last `ackFault` did not complete (it stays latched). */
   readonly ackFaultRefused?: string;
   readonly limitHit?: string;
+  /** Descent during this alarm only. Null means the probe reported no distance. */
+  readonly probeNoContact?: number | null;
 }

@@ -6,6 +6,7 @@
  * the worker already posted; it never asks the board anything.
  */
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
+import { noContactBody } from '../workspace/probe/probeCopy.ts';
 import type { ReportEvent } from './collect.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
@@ -67,7 +68,7 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     return {
       kind: 'alarm',
       title: 'The controller reports an alarm.',
-      detail: s.notices?.limitHit ?? `Machine state: ${cls}.`,
+      detail: alarmDetail(cls, s.notices),
       event: { code: `ALARM ${cls}`, message: `The controller reported machine state ${cls}.`, ...context },
     };
   }
@@ -95,4 +96,10 @@ function faultNotice(s: Pick<SessionSnapshot, 'fault'>, context: Omit<ReportEven
     detail: unexpected ? UNEXPECTED_REPLY : detail,
     event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
   };
+}
+
+function alarmDetail(cls: string, notices: SessionSnapshot['notices'] | undefined): string {
+  if (notices?.limitHit) return notices.limitHit;
+  const descent = notices?.probeNoContact;
+  return cls === 'alarm' && descent !== undefined ? noContactBody(descent) : `Machine state: ${cls}.`;
 }
