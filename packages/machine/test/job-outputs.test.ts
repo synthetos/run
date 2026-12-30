@@ -5,7 +5,7 @@ import { model } from './jobLayerHarness.ts';
 describe('T-S113: breakpoints and program stops (H75, H36)', () => {
   it('stops before a breakpoint line with the queue drained, and Resume goes on from it', async () => {
     const h = await jobHarness();
-    const before = await start(h, zigzag(12), [8]);
+    const before = await start(h, zigzag(12, [], 0.5), [8]);
     await runUntil(h, () => h.session.snapshot.job?.phase === 'breakpoint');
     const s = h.session.snapshot;
     expect(s.job?.message).toBe('Stopped at breakpoint · line 8');

@@ -273,6 +273,10 @@ async function checkStoredBedGrid(page: Page, theme: string): Promise<void> {
   await page.locator('#library-tab-machines').click(); await page.locator('[data-tab="catalogue"]').click();
   await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
   await page.locator('[data-bed="hole-grid"] summary').click();
+  await expect(page.locator('[data-bed="hole-grid"] [data-bed="outside-holes"]')).toHaveCount(0);
+  // Enter the full measured pattern explicitly. Preserve the warning for real out-of-bed measurements.
+  await page.getByLabel('Holes per row (X), hole grid').fill('12');
+  await page.getByLabel('Rows (Y), hole grid').fill('13');
   await expect(page.locator('[data-bed="hole-grid"] [data-bed="outside-holes"]')).toHaveText("35 holes fall outside the bed size. Check the bed's width and depth.");
   await page.locator('[data-action="bed-grid-save"]').click();
   await page.locator('[data-action="job-use-machine"]').click();

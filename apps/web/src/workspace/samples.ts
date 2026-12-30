@@ -13,7 +13,7 @@ export interface Sample {
 
 const f = (n: number): string => (Math.round(n * 1000) / 1000).toString();
 
-/** A 180 × 120 × 6.35 mm mounting plate: four drilled holes (T5), a centre pocket and a profile with tabs (T1). */
+/** A 168 × 108 mm mounting plate on 180 × 120 × 6.35 mm stock: four drilled holes (T5), a centre pocket and a profile with tabs (T1). */
 function mountingPlate(): string {
   const out: string[] = [
     '(mounting-plate.nc - sample - 3 operations)',
@@ -44,7 +44,7 @@ function mountingPlate(): string {
   }
   out.push('(03 Cut out with tabs - T1 3.175 mm end mill)');
   const r = 1.5875;
-  const [px0, py0, px1, py1] = [-r, -r, 180 + r, 120 + r];
+  const [px0, py0, px1, py1] = [6 - r, 6 - r, 174 + r, 114 + r];
   for (const z of [-1.5, -3, -4.5, -6, -6.6]) {
     out.push(`G0 X${f(px0)} Y${f(py0)}`, `G1 Z${f(z)} F300`);
     const tabs = z < -5.5;

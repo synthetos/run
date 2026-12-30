@@ -30,8 +30,11 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
   }
   rows.push(h(CheckRow, { key: 'e', tone: 'info', icon: 'ruler', label: 'Extent', value: b === null ? 'nothing drawn' : `${fmtMm(b.max[0] - b.min[0])} × ${fmtMm(b.max[1] - b.min[1])} × ${fmtMm(b.max[2] - b.min[2])} mm`, attr: 'extent' }));
   rows.push(h(CheckRow, { key: 'l', tone: 'info', icon: 'lines', label: 'Lines with commands', value: num(result.sourceLines.length), attr: 'lines' }));
-  const tools = facts.tools.length === 0 ? 'none named' : facts.tools.map((t) => `T${t}`).join(', ');
-  rows.push(h(CheckRow, { key: 't', tone: 'info', icon: 'tools', label: 'Tools', value: facts.spindle.length === 0 ? tools : `${tools} · ${facts.spindle.map((x) => num(x)).join(', ')} rpm`, attr: 'tools' }));
+  const tools = facts.toolRuns.map(({ tool, speeds }) => {
+    const name = tool === null ? 'none named' : `T${tool}`;
+    return speeds.length ? `${name} · ${speeds.map(x => num(x)).join(', ')} rpm` : name;
+  });
+  rows.push(h(CheckRow, { key: 't', tone: 'info', icon: 'tools', label: 'Tools', value: tools.join('\n') || 'none named', attr: 'tools' }));
   return rows;
 }
 

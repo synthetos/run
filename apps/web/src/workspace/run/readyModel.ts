@@ -13,7 +13,7 @@ import type { Mark, TickPart } from './runCopy.ts';
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
-export type ReadyActionId = BlockActionId | 'connect' | 'verify' | 'home' | 'analyze' | 'save-zero' | 'edit-tool' | 'use-file-tool';
+export type ReadyActionId = BlockActionId | 'connect' | 'verify' | 'home' | 'analyze' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
 
 export interface ReadyItem {
   readonly id: ReadyItemId;
@@ -45,7 +45,7 @@ export interface ReadyInput {
     | { readonly state: 'blocked'; readonly line: number | null; readonly message: string; readonly more: number }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
-  readonly zero: { readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean } | null;
+  readonly zero: { readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
   /** All of X, Y and Z homed (or set), false when not, null when not known. */
   readonly homed: boolean | null;
   readonly homedBy: 'homing' | 'hand' | undefined;
@@ -111,7 +111,10 @@ function zeroItem(input: ReadyInput): ReadyItem {
   if (z === null) return { id: 'zero', label: 'Work zero', mark: 'needs', summary: 'Compared when you connect.', actions: [] };
   if (z.state === 'match') return { id: 'zero', label: 'Work zero', mark: 'done', summary: 'Matches your plan.', actions: [], note: 'zero' };
   if (z.state === 'unknown') return { id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' };
-  return { id: 'zero', label: 'Work zero', mark: 'needs', summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [{ id: 'save-zero', label: 'Save' }], note: 'zero' };
+  const action: ReadyItem['actions'][number] = z.hasPlan === false
+    ? { id: 'save-zero', label: 'Save board zero for this file' }
+    : { id: 'place', label: 'Place job' };
+  return { id: 'zero', label: 'Work zero', mark: 'needs', summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
 }
 
 function positionItem(input: ReadyInput): ReadyItem {
