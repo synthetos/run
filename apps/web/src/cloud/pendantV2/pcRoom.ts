@@ -152,7 +152,10 @@ export class PcRoom {
     ws.onmessage = ({ data }) => {
       if (retired || this.#ws !== ws) return;
       if (data === 'peer-signed-out') this.#grants.signedOut();
-      else if (data === 'peer-joined' || data === 'join-refused') this.#events.notice(data);
+      else if (data === 'peer-joined' || data === 'join-refused') {
+        if (data === 'peer-joined') this.#grants.joined();
+        this.#events.notice(data);
+      }
       else if (data instanceof ArrayBuffer && data.byteLength <= 2048) this.#events.frame(new Uint8Array(data));
       else if (data !== 'pong') finish();
     };

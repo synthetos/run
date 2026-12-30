@@ -60,6 +60,7 @@ it('restricts only that peer across redials and ignores repeated notices and lat
   await room.start(hash);
   const first=Socket.instances[0]!;
   first.onopen!();
+  first.onmessage!({data:'peer-joined'});
   room.setGrants(full);
   expect(events.grants).toHaveBeenCalledWith({...full,id:68,gen:1});
   first.onmessage!({data:'peer-signed-out'});
@@ -111,6 +112,7 @@ it('delivers reduced Grants and both stop receipts over the same encrypted link 
   await room.start(hash);
   const ws=Socket.instances[0]!;
   ws.onopen!();
+  ws.onmessage!({data:'peer-joined'});
   room.setGrants(full);
   ws.onmessage!({data:'peer-signed-out'});
   const event={...events.disarm.mock.calls[0]![0],seq:1};

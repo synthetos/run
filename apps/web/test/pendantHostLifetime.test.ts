@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { hostRooms } from '../src/cloud/pendantV2/host.ts';
+import { aes } from '../src/cloud/pendantV2/crypto.ts';
+import { Sender } from '../../../packages/pendant-wire/src/frames.ts';
+import { Receiver } from '../../../packages/pendant-wire/src/receiver.ts';
+import { board } from './loopback/board.ts';
 
 type Host = Parameters<Parameters<typeof hostRooms>[3]>[0];
 const name = 'synthetos-pendant:a';
@@ -63,11 +67,110 @@ it('a notice before the first grant restricts that phone alone, even on a fresh 
     const replacement=[...Socket.live].at(-1)!;
     replacement.onopen!();
     replacement.onmessage!({data:'peer-signed-out'});
+    for (const ws of Socket.live) if (ws!==replacement) ws.onmessage!({data:'peer-joined'});
     for (const room of rooms) room.setGrants({caps:1015,capX:1,capY:1,capZ:1,stepMax:1,wheelSteps:1,holdMs:1,maxHold:1,armIdle:1});
     expect(rooms.map(room=>room.caps)).toEqual([7,1015,1015,1015]);
     expect(events.disarm).toHaveBeenCalledOnce();
     expect(events.signedOut).not.toHaveBeenCalled();
     expect(Socket.live.size).toBe(4);
+  } finally {controller.abort();await held;}
+});
+
+const full={caps:1015,capX:1,capY:1,capZ:1,stepMax:1,wheelSteps:1,holdMs:1,maxHold:1,armIdle:1};
+
+it('checks direct frames at delivery, including Step sealed before sign-out and stops after replacement',async()=>{
+  const {host,rooms,controller,held,events}=await start();
+  try {
+    vi.useRealTimers();
+    const fake=await board(7,'1234567890123456');
+    const {jobRun}=await fake.advance();
+    let peer=rooms[0]!;
+    const key=await aes(crypto.getRandomValues(new Uint8Array(32)));
+    const sender=new Sender(key.seal);
+    const motion=vi.fn();
+    const replies=vi.fn(async (_row:unknown)=>{});
+    const pending:Promise<void>[]=[];
+    const decisions:boolean[]=[];
+    const receiver=new Receiver(key.open,{end:vi.fn(),deliver(rows,channel){
+      if(channel!=='cmd' && channel!=='rt') throw new Error('expected direct channel');
+      for(const row of rows) decisions.push(peer.dispatchDirect(channel,row,record=>{
+        if(record.id===4) pending.push(fake.stop(record,replies));
+        else motion(record);
+      }));
+    }});
+    async function seal(channel:'cmd'|'rt',row:unknown){
+      const context={from:'phone',channel,features:1,axes:7};
+      const bytes=await sender.send(context,[row]);
+      if(typeof bytes==='string') throw new Error(bytes);
+      return ()=>receiver.receive(context,1,bytes);
+    }
+    async function open(){
+      peer.setGrants(full);
+      await peer.start(new Uint8Array(32).fill(1));
+      const ws=[...Socket.live].at(-1)!;
+      ws.onopen!();
+      return (data:string)=>ws.onmessage!({data});
+    }
+    const notice=await open();
+    notice('peer-joined');
+    const step={id:18,cmdId:1,tickSeq:1,challenge:[1,2],machine:7,dir:1,distance:1000,feed:300000};
+    await (await seal('cmd',step))();
+    const delayed=await seal('cmd',{...step,cmdId:2});
+    notice('peer-signed-out');
+    await delayed();
+    host.remove('1');
+    peer=host.add('1',events)!;
+    const replay=await open();
+    await (await seal('cmd',{...step,cmdId:3}))();
+    replay('peer-signed-out');
+    replay('peer-joined');
+    await (await seal('cmd',{...step,cmdId:4}))();
+    expect(motion).toHaveBeenCalledOnce();
+    for(const request of [{opId:1,action:1,target:0},{opId:2,action:4,target:jobRun}]){
+      await (await seal('rt',{id:4,machine:7,...request}))();
+      await Promise.all(pending);
+      expect(replies).toHaveBeenLastCalledWith(expect.objectContaining({id:66,opId:request.opId,phase:3}));
+    }
+    expect(decisions).toEqual([true,false,false,false,true,true]);
+    expect(fake.stopped()).toBe(true);
+    expect(fake.written()).toBe(2);
+  } finally {controller.abort();await held;}
+});
+
+it('keeps grants pending across room recreation and applies revocation to both paths',async()=>{
+  const {host,rooms,controller,held,events}=await start();
+  try {
+    const first=rooms[0]!;
+    await first.start(new Uint8Array(32).fill(1));
+    const socket=[...Socket.live].at(-1)!;
+    first.setGrants(full);
+    socket.onopen!();
+    expect(first.caps).toBe(0);
+    expect(events.grants).not.toHaveBeenCalled();
+    socket.onmessage!({data:'peer-joined'});
+    expect(first.accepts('cmd',18)).toBe(true);
+    expect(first.accepts('relay',18)).toBe(false);
+    socket.onmessage!({data:'peer-signed-out'});
+    expect(events.grants).toHaveBeenLastCalledWith(expect.objectContaining({caps:7,stepMax:0}));
+    for (const id of [2,3,5,16,18,19,21]) expect(first.accepts('cmd',id)).toBe(false);
+    expect(first.accepts('rt',2)).toBe(false);
+    for(const path of ['relay','rt'] as const) expect(first.accepts(path,4)).toBe(true);
+    host.remove('1');
+    expect(first.accepts('rt',4)).toBe(false);
+    events.grants.mockClear();
+    const second=host.add('1',events)!;
+    second.setGrants(full);
+    await second.start(new Uint8Array(32).fill(1));
+    const replacement=[...Socket.live].at(-1)!;
+    replacement.onopen!();
+    expect(second.caps).toBe(0);
+    expect(second.accepts('cmd',18)).toBe(false);
+    expect(events.grants).not.toHaveBeenCalled();
+    replacement.onmessage!({data:'peer-signed-out'});
+    replacement.onmessage!({data:'peer-joined'});
+    expect(events.grants).toHaveBeenCalledOnce();
+    expect(second.caps).toBe(7);
+    expect(second.accepts('cmd',18)).toBe(false);
   } finally {controller.abort();await held;}
 });
 

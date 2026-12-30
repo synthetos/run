@@ -1,6 +1,6 @@
 import { PcRoom } from './pcRoom.ts';
 import type { Bytes } from './crypto.ts';
-import type { Limits } from './peerGrants.ts';
+import { accepts, type Limits } from './peerGrants.ts';
 
 type Grant = { subject:string; pendantV2?:true };
 type Events = ConstructorParameters<typeof PcRoom>[1];
@@ -34,10 +34,19 @@ class Host {
     });
     this.#rooms.set(id,{room,events});
     const current = () => this.#rooms.get(id)?.room === room;
+    const allowed = (path:'relay'|'cmd'|'rt',recordId:number)=>current() && accepts(room.caps,path,recordId);
     return {
       start:(hash:Bytes)=> current() ? room.start(hash) : Promise.resolve(),
       send:(bytes:Bytes)=> current() && room.send(bytes),
       get caps(){ return current() ? room.caps : 0; },
+      accepts:allowed,
+      // After authenticated decode, synchronously hand off to the machine gate.
+      // Never cache a decision at channel open or before awaiting decryption.
+      dispatchDirect<T extends {id:number}>(path:'cmd'|'rt',record:T,forward:(record:T)=>void) {
+        if (!allowed(path,record.id)) return false;
+        forward(record);
+        return true;
+      },
       setGrants:(limits:Limits)=>{ if (current()) room.setGrants(limits); },
       wake:()=>{ if (current()) room.wake(); },
     };
