@@ -161,6 +161,7 @@ describe('T-S62 and the normative rule (SAFETY §4.1)', () => {
     // Amendment 2026-11-02: the ways out of UNKNOWN are home, position-verify and, for a machine without homing
     // switches, set machine position (G28.3); the session's status-report configuration moves nothing.
     expect([...allowedUnder('UNKNOWN')].sort()).toEqual([
+      'clearAlarm',
       'cloudSync',
       'configureReports',
       'disconnect',
@@ -332,13 +333,20 @@ describe('Phase 1 release gate (ROADMAP P1-02: read-only bench)', () => {
 describe('Phase 2 release gate (owner 2026-11-02: bench motion; SAFETY §4.5b, T-S92)', () => {
   const MOTION_P2: readonly Intent[] = ['jog', 'goToZero', 'typedMove', 'setWorkZero', 'spindleOn', 'clearAlarm', 'resume', 'tempOffset', 'selectCoordSystem'];
 
-  it('allows the Phase 2 motion intents only in their states with no overlay at all, and never a settings write', () => {
+  it('offers only the guarded Clear alarm exception in ALARM with UNKNOWN', () => {
+    expect(allowed(snap('ALARM', ['UNKNOWN']), 'clearAlarm', PHASE_2_RELEASE).allowed).toBe(true);
+    expect(allowed(snap('ALARM', ['UNKNOWN', 'STALE']), 'clearAlarm', PHASE_2_RELEASE).allowed).toBe(false);
+    expect(allowed(snap('CONNECTED_UNKNOWN', ['UNKNOWN']), 'clearAlarm', PHASE_2_RELEASE).allowed).toBe(false);
+  });
+
+  it('limits Phase 2 motion by state and overlay, with the interrupted Home Clear exception', () => {
     const wrong: string[] = [];
     for (const { s, intent } of cells()) {
       const d = allowed(s, intent, PHASE_2_RELEASE);
       if (intentKind(intent) === 'write' && d.allowed) wrong.push(`write ${s.base} ${intent}`);
       if (!MOTION_P2.includes(intent) || !d.allowed) continue;
-      if (s.overlays.length > 0) wrong.push(`overlay ${s.base} [${s.overlays.join('+')}] ${intent}`);
+      const homeAlarm = intent === 'clearAlarm' && s.base === 'ALARM' && s.overlays.length === 1 && s.overlays[0] === 'UNKNOWN';
+      if (s.overlays.length > 0 && !homeAlarm) wrong.push(`overlay ${s.base} [${s.overlays.join('+')}] ${intent}`);
       const states: Record<string, readonly string[]> = {
         // PROGRAM_PAUSED (Phase 3): the jog and Z re-zero of a manual tool change; the session allows them only then.
         jog: ['IDLE_UNHOMED', 'IDLE_HOMED', 'JOGGING', 'PROGRAM_PAUSED'],

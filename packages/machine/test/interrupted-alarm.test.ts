@@ -1,3 +1,4 @@
+import { checkWrite } from '../src/index.ts';
 import { expect, it } from 'vitest';
 import { PHASE_2_RELEASE } from '@synthetos/safety';
 import type { ApprovedBuilds } from '@synthetos/protocol';
@@ -53,6 +54,16 @@ it('allows an explicit Clear for an alarm that interrupted Home without acceptin
   expect(d.state.base).toBe('ALARM');
   expect(d.state.overlays).toEqual(['UNKNOWN']);
   expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
+  const line = new TextEncoder().encode('{"clear":null}\n');
+  const issued = d.state;
+  expect(checkWrite(issued, issued, PHASE_2_RELEASE, line, 'motion', 'clearAlarm')).toBeUndefined();
+  for (const state of [
+    { ...issued, live: { ...issued.live, machineClass: 'shutdown' as const } },
+    { ...issued, live: { ...issued.live, interruptedHome: [] } },
+    { ...issued, overlays: [] },
+    { ...issued, overlays: ['UNKNOWN', 'STALE'] as const },
+  ]) expect(checkWrite(state, issued, PHASE_2_RELEASE, line, 'motion', 'clearAlarm')?.kind).toBe('denied');
+  expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
   const reads = d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1) });
   expect(reads).toContain('clear');
   expect(d.state.base).toBe('CONNECTED_UNKNOWN');
@@ -68,4 +79,18 @@ it.each([false, true])('an unrelated alarm at connect cannot be cleared under UN
   d.answer({ ...BASE, stat: num('stat', 2) });
   expect(d.state.overlays).toContain('UNKNOWN');
   expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
+});
+
+it.each(['rejected', 'occupied', 'holding'])('Clear after Home requires a successful answer and verified rest (%s)', cause => {
+  const d = idle();
+  expect(d.intent({ intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  d.written(); d.line(OK);
+  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+  d.line('{"sr":{"stat":2,"vel":0}}');
+  expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
+  d.answer({ ...BASE, clear: cause === 'rejected' ? '{"r":{},"f":[3,100,10]}' : BASE['clear']!,
+    qr: num('qr', cause === 'occupied' ? 31 : 32), hold: num('hold', cause === 'holding' ? 4 : 0) });
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
 });

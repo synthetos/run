@@ -133,6 +133,15 @@ describe('the Position panel', () => {
     return m;
   }
 
+  it('offers Clear for a witnessed Home alarm without offering position verification', () => {
+    const s = snap({ base: 'ALARM', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'],
+      live: { ...snap().live, interruptedHome: ['x'], homeAlarm: 'clearable', machineClass: 'alarm', stat: 2 } });
+    const html = renderToString(h(PositionPanel, { model: model(s) }));
+    expect(html).toContain('Clear alarm');
+    expect(html).not.toContain('unknown-verify');
+    expect(html).not.toContain('Reset or power-cycle');
+  });
+
   it('shows the interrupted-search way out in Position when an alarm prevents the machine check', () => {
     const s = snap({ base: 'ALARM', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'],
       live: { ...snap().live, interruptedHome: ['x'], machineClass: 'alarm', stat: 2 } });

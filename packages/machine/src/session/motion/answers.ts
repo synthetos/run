@@ -1,8 +1,9 @@
+import { CLEAR_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, message, readBack, setMotion } from './effects.ts';
+import { changeNotice, message, readBack, requestPoll, setMotion } from './effects.ts';
 import { complete } from './endings.ts';
 import { feeding, feedMore } from './jog.ts';
 import { MOTION_LIMITS } from './limits.ts';
@@ -14,6 +15,12 @@ export function onMotionAnswer(t: MotionTx, line: string | undefined, status: nu
   const ctx = t.s.motion;
   // OD-19: a Clear alarm answered with status 0 sends the G90 a noted alarm asks for (its answer is routed on its own
   // intent in the reducer, alarmRestore.ts).
+  if (line === CLEAR_LINE && t.s.live.homeAlarm === 'clearing') {
+    t.set({ live: { ...t.s.live, homeAlarm: status === 0 ? 'answered' : 'failed' } });
+    // A search poll could still be ahead of the clear. Only a new poll
+    // after the board accepted the clear can verify rest.
+    if (status === 0) requestPoll(t);
+  }
   onClearAnswered(t, line, status);
   if (retryableOffset(ctx, line, status)) {
     return retryOffset(t, ctx, line, at);
