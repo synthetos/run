@@ -2,7 +2,9 @@
  * `GET /api/pendant/<room>/<pc|phone>`: the WebSocket upgrades into a phone pendant room (design study slice 1a).
  * `/pendant` itself is not this route: it is left to the static assets for the pendant page.
  *
- * Dark by default. Every `/api/pendant` path is a 404 unless all of these hold:
+ * Dark by default. The separate v2 staging switch uses /p/ and /s/ and browser admission
+ * on both sides (v2Route below). The following checks describe the legacy v1 route only.
+ * Every v1 path is a 404 unless all of these hold:
  * - the `PENDANT` variable is exactly `on`;
  * - `RUN_ENV` is exactly `staging`: never `production` or `development`, whatever their variables say;
  * - the `PENDANT_ROOMS` Durable Object binding exists;

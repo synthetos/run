@@ -1,5 +1,7 @@
 /**
- * The phone pendant relay room: one Durable Object per pairing (design study slice 1a).
+ * Durable Object entry for pendant rooms. V2 pairing and session lifecycle live in
+ * pendantV2Room.ts, with an account object in pendantLedger.ts. The one-use rules
+ * below describe the legacy v1 path (design study slice 1a).
  *
  * - The PC opens the room with the join hash H. Exactly one PC socket; the room then waits JOIN_WINDOW_MS (120 s)
  *   for its phone, an alarm ends it otherwise. The Worker has already checked that the room id is bound to H.
