@@ -74,5 +74,11 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
 .dro-grid.dual.no-actions :is(.dro-head, .dro-row) { grid-template-columns: 14px 1.15fr 1fr; }
 .dro-grid.dual .dro-row strong { font-size: clamp(12px, calc(9cqi - 8px), 18px); }
 .dro-grid.dual .dro-row [data-position="machine"] { font-size: clamp(11px, calc(8cqi - 7px), 14px); }
-.pos-status-line select { width: auto; min-height: 24px; padding: 1px 3px; font: inherit; }
+.system-picker { position: relative; }
+.system-picker button::after { content: ' ▾'; }
+.system-picker [role=listbox] { position: absolute; bottom: 100%; left: 0; z-index: var(--z-panel); background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.system-picker [role=option] { display: block; cursor: pointer; padding: 4px 12px; }
+.system-picker [role=option]:hover, .system-picker .highlight { background: var(--ink); color: var(--paper); }
+.system-picker button { width: auto; min-height: 24px; padding: 1px 3px; font: inherit; }
 .dro-grid .pos-status-line .pos-part:has([data-position="homing"]) .help-trigger { font-size: 11px; }
+.system-picker button[aria-disabled=true] { cursor: not-allowed; color: var(--muted); }

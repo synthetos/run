@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { selectRotaryProfile } from './rotaryProfile.ts';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
-import { PORT, session } from './jobFlow.ts';
+import { connect, open, PORT, session, start } from './jobFlow.ts';
 
 for (const axes of [3, 4]) test(`Position shows reported coordinates at both levels with ${axes} axes`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -11,7 +11,16 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
   await request(worker, { v: 3, kind: 'open', port: PORT });
   await expect.poll(() => session(worker)).toMatchObject({ reports: { phase: 'done' } });
   const card = page.locator('.sec-position');
-  const select = card.getByRole('combobox', { name: 'Work coordinate system' });
+  const rail = () => card.evaluate(node => {
+    const el = node.closest('.run-inspector')!;
+    return [el.scrollHeight, el.scrollTop, node.getBoundingClientRect().height];
+  });
+  const fits = async () => {
+    expect(await card.evaluate(node => [document.documentElement, document.body, node]
+      .map(el => [el.tagName, el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth])
+      .filter(([, y, x]) => Number(y) > 1 || Number(x) > 1))).toEqual([]);
+  };
+  const select = card.getByRole('button', { name: 'Work coordinate system' });
   await expect(card.locator('[data-position-axis]')).toHaveCount(axes);
   await worker.evaluate(() => {
     const fake = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { device: { setMachinePosition(p: Record<string, number>): void } } }[] } }).__RUN_FAKE_SERIAL__;
@@ -22,9 +31,16 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
     await page.locator('[data-action=ui-level-' + level + ']').click();
     await expect(card.locator('[data-position=machine]')).toHaveCount(level === 'simple' ? 0 : axes);
     await expect(select).toHaveCount(level === 'simple' ? 0 : 1);
+    await fits();
     if (level === 'advanced') {
-      await expect(select).toHaveValue('G54');
-      await expect(select.locator('option')).toHaveText(['G54','G55','G56','G57','G58','G59']);
+      await expect(select).toHaveText('G54');
+      const before = await rail();
+      await select.click();
+      await fits();
+      expect(await rail()).toEqual(before);
+      await expect(card.getByRole('option')).toHaveText(['G54','G55','G56','G57','G58','G59']);
+      await page.keyboard.press('Escape');
+      await expect(select).toBeFocused();
       await expect(card.getByText('Machine, mm')).toBeVisible();
     }
     for (const theme of ['light', 'dark']) {
@@ -39,13 +55,49 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
       await page.screenshot({path:testInfo.outputPath(`${axes}-${level}-${theme}.png`)});
     }
   }
-  // The DOM change must be rolled back synchronously, even before the worker can reply.
-  expect(await select.evaluate((node: HTMLSelectElement) => {
-    node.value = 'G55';
-    node.dispatchEvent(new Event('change', { bubbles: true }));
-    return node.value;
-  })).toBe('G54');
-  await expect(select).toHaveValue('G55');
+  const changes = async () => (await writes(worker)).filter(w => /^G5[4-9]\b/.test(w));
+  const initial = await changes();
+  await select.focus();
+  for (const action of ['closed', 'Tab', 'outside', 'Enter']) {
+    if (action !== 'closed') await select.click();
+    for (const key of ['ArrowRight','ArrowLeft','g','5','ArrowUp','End','Home','ArrowDown']) await page.keyboard.press(key);
+    expect(await changes()).toEqual(initial);
+    if (action === 'outside') await card.getByText('Machine, mm').click();
+    else if (action !== 'closed') await page.keyboard.press(action);
+    await expect(card.getByRole('listbox')).toHaveCount(0);
+  }
+  await expect(select).toHaveText('G55');
+  await expect(select).toBeFocused();
+  expect((await changes()).slice(initial.length)).toEqual(['G55\n']);
   await page.locator('[data-action=ui-level-simple]').click();
   await expect(card.locator('[data-position=wcs]')).toHaveText('G55');
+  await page.locator('[data-action=ui-level-advanced]').click();
+  await select.click();
+  await card.getByRole('option', { name: 'G56' }).click();
+  await expect(select).toHaveText('G56');
 });
+
+test('Position keeps work inches distinct from machine mm', async ({ page }) => {
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, 'G21 G90\nG20\nG1 X0.5 F10\nM30\n', 'inches.nc');
+  await start(page);
+  await expect.poll(async () => (await session(worker)).job?.acked ?? 0).toBeGreaterThanOrEqual(3);
+  const card = page.locator('.sec-position');
+
+  await expect(card.getByText('Work, in')).toBeVisible();
+  await expect(card.getByText('Machine, mm')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Work coordinate system' })).toBeDisabled();
+  await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' });
+});
+
+function writes(worker: import('@playwright/test').Worker): Promise<string[]> {
+  return worker.evaluate(() => {
+    interface Entry {
+      readonly kind: string;
+      readonly data: Uint8Array;
+    }
+    const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: { endpoint: { transcript: { entries(): readonly Entry[] } } }[] } }).__RUN_FAKE_SERIAL__;
+    return (registry?.ports.at(-1)?.endpoint.transcript.entries() ?? []).filter((e) => e.kind === 'host-write').map((e) => String.fromCharCode(...e.data));
+  });
+}

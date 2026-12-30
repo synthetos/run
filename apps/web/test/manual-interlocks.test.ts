@@ -68,18 +68,23 @@ it('the reported WCS selector follows manual motion gates including tool changes
   const saved = uiLevel.value.value;
   uiLevel.value.value = 'advanced';
   try {
-    function selector(extra: Record<string, unknown>, control = true) {
+    function selector(extra: Record<string, unknown>, control = true, code = 'G55') {
       const model = createWorkspaceModel();
       const live = view(snap(extra), control);
       const m = live.message!;
-      model.live.value = { ...live, message: { ...m, dro: { ...m.dro, wcs: { ...m.dro.wcs!, code: 'G55' } } } };
+      model.live.value = { ...live, message: { ...m, dro: { ...m.dro, wcs: { ...m.dro.wcs!, code } } } };
       model.actions.value = { motion: async () => null } as unknown as LiveActions;
       const html = renderToString(h(PositionPanel, { model }));
-      const field = html.match(/<select[^>]+aria-label="Work coordinate system"[^>]*>/)?.[0];
+      const field = html.match(/<button[^>]+aria-label="Work coordinate system"[^>]*>/)?.[0];
       expect(field).toBeDefined();
+      expect(html).toContain('>' + code + '</button>');
+      const why = motionUi(live).reason;
+      if (why) expect(field).toContain(why);
       return field?.includes('disabled');
     }
     expect(selector({})).toBe(false);
+    expect(selector({}, true, 'G53')).toBe(false);
+    expect(selector({}, true, 'G60')).toBe(false);
     expect(selector({}, false)).toBe(true);
     for (const base of ['JOGGING','RUNNING','HOMING','ALARM']) expect(selector({ base })).toBe(true);
     expect(selector({ base: 'PROGRAM_PAUSED', job: { phase: 'toolChange' } })).toBe(true);
