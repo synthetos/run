@@ -1,5 +1,5 @@
 import { pendingUpdate } from './pendingUpdate.ts';
-import { historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
+import { canRecheckOrphan, historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
 /**
  * Why the machine controls are blocked, in short sentences, and the one action that clears it (owner, 2026-11-09:
  * "if it's read only you cannot move ... this is dumb antipattern"). Pure: the Position panel draws the card
@@ -160,7 +160,7 @@ function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | nul
   if (history && o.includes('ORPHANED_MOTION')) {
     const recovery = pendingUpdate(view);
     if (recovery) return { kind: 'orphaned', title: recovery, lines: ['Use Stop job at the top first.'], actions: [] };
-    const canRecheck = s.live.hold === 0 && s.notices.motion?.kind !== 'failed';
+    const canRecheck = canRecheckOrphan(s);
     return { kind: 'orphaned', title: 'Job connection lost', lines: [canRecheck ? RECHECK : 'Use Stop job at the top first.', history], actions: canRecheck ? [disconnect] : [] };
   }
   if (o.includes('ORPHANED_MOTION')) return { kind: 'orphaned', title: 'The machine is moving and this page didn’t start it.', lines: ['Use Stop job at the top first.'], actions: [] };

@@ -1,3 +1,4 @@
+import { dialectById } from '@synthetos/protocol';
 import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
 
@@ -54,6 +55,17 @@ export function historyLine(view: Source | null): string | null {
   if (history.sent > 0) parts.push('Last sent N' + history.sent + ' of ' + history.total);
   if (s.live.line !== undefined && s.live.line > 0 && !s.overlays.includes('LOST')) parts.push('Board now reports N' + s.live.line);
   return parts.join(' · ');
+}
+
+// Display only. The reconnect still verifies rest in the worker.
+// A failed shutdown needs another Stop even with an empty planner.
+export function canRecheckOrphan(s: Snapshot): boolean {
+  const id = s.classification?.dialectId;
+  const capacity = id ? dialectById(id)?.limits.plannerBlocks : undefined;
+  const { machineClass, vel, hold, qr } = s.live;
+  const resting = machineClass === 'idle' || machineClass === 'end' || (machineClass === 'programStop' && id === 'tinyg-en');
+  return resting && vel === 0 && hold === 0 && capacity !== undefined && qr === capacity &&
+    !s.motion && !s.overlays.includes('STALE') && s.notices.motion?.kind !== 'failed';
 }
 
 export const RECHECK = 'Use your E-stop if anything is unsafe. Once the machine has stopped, disconnect and connect again to check the board. Disconnect does not stop the machine.';

@@ -1,5 +1,5 @@
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
-import { historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
+import { canRecheckOrphan, historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
 import { strandedSearch } from './interruptedSearch.ts';
 import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
@@ -58,14 +58,11 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view) };
   const stop = canEndMoves(s, view);
-  if (history && stop) {
-    return { ...base, title: pendingUpdate(view) ?? 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' },
-      text: 'Look at the machine: if it moves, use your E-stop. Use Stop job to end them.' };
-  }
   if (history) {
     const recovery = pendingUpdate(view);
-    if (recovery) return { ...base, title: recovery, pill: { text: 'Check the machine', tone: 'danger' }, tone: 'alarm', text: silentAdvice(view) };
-    return { ...base, title: 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.live.hold === 0 ? RECHECK : silentAdvice(view) };
+    const advice = stop ? 'Look at the machine: if it moves, use your E-stop. Use Stop job to end the moves left in the board.' : silentAdvice(view);
+    return { ...base, title: recovery ?? 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' },
+      text: !recovery && canRecheckOrphan(s) ? RECHECK : advice };
   }
   return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. " +
     (stop ? 'Use Stop job to end them.' : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.') };
