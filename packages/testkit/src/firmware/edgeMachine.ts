@@ -12,7 +12,10 @@ import type { EdgeState } from './edgeState.ts';
 
 export function interruptedSearch(board: EdgeState): boolean {
   const next = board.motion.queue[1];
-  return board.homingCycle && (board.options.build?.fb === 450.07 || board.options.build?.fb === 450.08) && (board.options.missingHomeSwitch === 'z' || board.options.lostZLatch === true)
+  const { build, missingHomeSwitch, lostZLatch } = board.options;
+  const missing = missingHomeSwitch === 'z' || lostZLatch ||
+    (build?.fb === 450.08 && (missingHomeSwitch === 'x' || missingHomeSwitch === 'y'));
+  return board.homingCycle && (build?.fb === 450.07 || build?.fb === 450.08) && !!missing
     && next?.kind === 'command' && next.label === 'homing failed';
 }
 

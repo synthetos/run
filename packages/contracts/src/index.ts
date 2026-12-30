@@ -41,6 +41,8 @@ export interface IdentityBody {
 export interface SessionBody {
   /** Present only for a staging tester while the pendant relay is enabled. */
   readonly pendant?: true;
+  /** Staging PC session rooms only. Independent of the legacy pairing page. */
+  readonly pendantV2?: true;
   /** A cookie was present but Accounts could not validate it. Grants no access. */
   readonly unavailable?: true;
   readonly account: { readonly subject: string; readonly display: string; readonly canConnect?: boolean } | null;

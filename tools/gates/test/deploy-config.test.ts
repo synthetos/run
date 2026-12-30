@@ -44,6 +44,22 @@ type Config = Record<string, unknown> & { env: { staging: Record<string, unknown
 const load = (): Config => parseJsonc(TEXT) as Config;
 const OPTIONS = { requireRealAccount: false };
 
+it('keeps exactly the hourly staging refresh and refuses every production trigger',()=>{
+  const input = load();
+  const output = deployConfig(input,OPTIONS) as Config;
+  expect(output).not.toHaveProperty('triggers');
+  expect(output.env.staging['triggers']).toEqual({crons:['0 * * * *']});
+  for (const crons of [[],['0 * * * *'],['*/15 * * * *']]) {
+    expect(checkWorkerConfig({...input,triggers:{crons}},OPTIONS).length).toBeGreaterThan(0);
+  }
+  delete input.env.staging['triggers'];
+  expect(checkWorkerConfig(input,OPTIONS).length).toBeGreaterThan(0);
+  for (const crons of [[],['*/15 * * * *'],['0 * * * *','1 * * * *']]) {
+    input.env.staging['triggers'] = {crons};
+    expect(checkWorkerConfig(input,OPTIONS).length).toBeGreaterThan(0);
+  }
+});
+
 const base = mkdtempSync(join(tmpdir(), 'run-deploy-config-'));
 afterAll(() => {
   rmSync(base, { recursive: true, force: true });

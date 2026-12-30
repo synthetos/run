@@ -1,11 +1,12 @@
 import { digest, type Bytes } from './crypto.ts';
 import { RoomRetry, type Notify } from './roomRetry.ts';
+import { PeerGrants, type GrantSink, type Limits } from './peerGrants.ts';
 
 const protocol = 'run-pendant.v2';
 const label = new TextEncoder().encode('run-pendant room');
 const token = (bytes: Bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 
-type Events = {
+type Events = GrantSink & {
   notice(value: 'peer-joined' | 'join-refused'): void;
   frame(bytes: Bytes): void;
   /** Only this relay path ended. A live direct session remains independent. */
@@ -19,6 +20,7 @@ export class PcRoom {
   readonly #retry = new RoomRetry();
   readonly #subject: string;
   readonly #events: Events;
+  readonly #grants: PeerGrants;
   #ws: WebSocket | undefined;
   #generation = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -27,7 +29,11 @@ export class PcRoom {
   constructor(subject: string, events: Events) {
     this.#subject = subject;
     this.#events = events;
+    this.#grants = new PeerGrants(events);
   }
+
+  get caps() { return this.#grants.caps; }
+  setGrants(limits:Limits) { this.#grants.set(limits); }
 
   async start(joinHash: Bytes) {
     this.stop();
@@ -40,16 +46,33 @@ export class PcRoom {
     if (generation !== this.#generation) return;
     const url = new URL('/api/pendant/s/' + id + '/pc', location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    await this.#current(generation, () => this.#retry.start(notify => this.#dial(url.href, offer, notify)));
+    let opening: Promise<void> | undefined;
+    this.#retry.start(notify => {
+      let close: (()=>void) | undefined;
+      opening = this.#current(generation, () => {
+        try { close = this.#dial(url.href,offer,notify); }
+        catch { notify('local'); }
+      },notify);
+      return () => {
+        this.#cancelCheck();
+        close?.();
+      };
+    });
+    await opening;
   }
 
   wake() { this.#retry.wake(); }
 
   stop() {
     this.#generation++;
+    this.#cancelCheck();
+    this.#retry.stop();
+  }
+
+  #cancelCheck() {
     clearTimeout(this.#timer);
     this.#check?.abort();
-    this.#retry.stop();
+    this.#check = undefined;
   }
 
   send(bytes: Bytes): boolean {
@@ -62,34 +85,47 @@ export class PcRoom {
     }
   }
 
-  async #current(generation: number, start?: () => void): Promise<void> {
-    const controller = new AbortController();
-    this.#check = controller;
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    let allowed: boolean | undefined;
+  async #grant(signal:AbortSignal):Promise<'allowed'|'signedOut'|'disabled'|'unavailable'> {
     try {
       const result = await fetch('/api/session', {
-        cache:'no-store', mode:'same-origin', redirect:'error', signal: controller.signal,
+        cache:'no-store', mode:'same-origin', redirect:'error', signal,
       });
       if (result.ok) {
-        const { account, unavailable } = await result.json() as {
+        const { account, unavailable, pendantV2 } = await result.json() as {
+          pendantV2?: true;
           account?: { subject:string; canConnect:boolean }; unavailable?: boolean;
         };
-        if (!unavailable) allowed = account?.subject === this.#subject && account.canConnect === true;
+        if (unavailable) return 'unavailable';
+        if (account?.subject !== this.#subject || account.canConnect !== true) return 'signedOut';
+        return pendantV2 === true ? 'allowed' : 'disabled';
       }
     } catch {
       // A transport error does not establish a sign-out. The relay checks every new opening.
-    } finally {
-      clearTimeout(timeout);
     }
-    if (generation !== this.#generation) return;
-    if (allowed === false) {
+    return 'unavailable';
+  }
+
+  async #current(generation: number, start?: () => void, notify?: Notify): Promise<void> {
+    const controller = new AbortController();
+    this.#check = controller;
+    // RoomRetry bounds a dial including its grant check. Only live checks need a separate timeout.
+    if (!start) this.#timer = setTimeout(() => controller.abort(), 5000);
+    const grant = await this.#grant(controller.signal);
+    if (generation !== this.#generation || this.#check !== controller) return;
+    this.#check = undefined;
+    clearTimeout(this.#timer);
+    if (grant === 'signedOut') {
       this.stop();
       this.#events.signedOut();
       return;
     }
-    if (start && allowed === undefined) {
-      this.#timer = setTimeout(() => { void this.#current(generation, start); }, 1000);
+    if (start && grant === 'unavailable') {
+      notify?.('local');
+      return;
+    }
+    if (grant === 'disabled') {
+      this.stop();
+      this.#events.ended();
       return;
     }
     this.#timer = setTimeout(() => { void this.#current(generation); },30000);
@@ -115,7 +151,8 @@ export class PcRoom {
     ws.onclose = ws.onerror = finish;
     ws.onmessage = ({ data }) => {
       if (retired || this.#ws !== ws) return;
-      if (data === 'peer-joined' || data === 'join-refused') this.#events.notice(data);
+      if (data === 'peer-signed-out') this.#grants.signedOut();
+      else if (data === 'peer-joined' || data === 'join-refused') this.#events.notice(data);
       else if (data instanceof ArrayBuffer && data.byteLength <= 2048) this.#events.frame(new Uint8Array(data));
       else if (data !== 'pong') finish();
     };

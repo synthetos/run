@@ -1643,7 +1643,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .run-inspector.simple .jog .seg.full button { flex: 1; min-height: 26px; padding: 0 3px; font-size: 11.5px; }
 .run-inspector.simple .jog .j { min-height: 28px; }
 .run-inspector.simple .insp { padding: 6px 14px; }
-.run-inspector.simple .home-quick .motion-recovery { flex-wrap: nowrap; }
 .run-inspector.simple .home-quick button { font-size: 11.5px; padding: 0 8px; white-space: nowrap; }
 .run-inspector.simple .jog-settings { margin-top: 0; flex: none; }
 .run-inspector.simple .jog-settings .seg button { min-height: 26px; padding: 0 8px; }

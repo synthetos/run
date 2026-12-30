@@ -118,6 +118,7 @@ it.each([['HomeSection', HomeSection], ['HomeQuick', HomeQuick]] as const)('%s c
   expect(motion).not.toHaveBeenCalled();
   await confirm(tree(), 'C26', c26());
   expect(motion).toHaveBeenCalledExactlyOnceWith({ op: 'setPosition', axes: ['x', 'y', 'z'] });
-  await click(one(tree(), byAttr('aria-label', 'Set machine zero here, without homing')));
+  // Once accepted, the button itself names the axes it sets.
+  await click(one(tree(), byAttr('aria-label', 'Set X, Y and Z to zero here')));
   expect(motion).toHaveBeenCalledTimes(2);
 });

@@ -1,7 +1,7 @@
 import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
-import { canRecheckOrphan, historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -48,24 +48,18 @@ function readOnlyReleases(view: LiveView): import('@synthetos/protocol').Firmwar
   return releases !== null && releases.ok ? releases.list : null;
 }
 
-function canEndMoves(s: Snapshot, view: LiveView): boolean {
-  return view.message?.motion === true && s.classification?.mode === 'full' &&
-    s.classification.dialectId === 'tinyg-en' && !s.overlays.includes('READ_ONLY');
-}
-
 function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
   const history = historyLine(view);
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view) };
-  const stop = canEndMoves(s, view);
   if (history) {
     const recovery = pendingUpdate(view);
-    const advice = stop ? 'Look at the machine: if it moves, use your E-stop. Use Stop job to end the moves left in the board.' : silentAdvice(view);
+    const advice = view.message?.observer ? silentAdvice(view) : silentAdvice(null) + ' ' + orphanAdvice(s, true);
     return { ...base, title: recovery ?? 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' },
       text: !recovery && canRecheckOrphan(s) ? RECHECK : advice };
   }
   return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. " +
-    (stop ? 'Use Stop job to end them.' : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.') };
+    (view.message?.observer ? '' : orphanAdvice(s, false)) };
 }
 
 function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
@@ -95,7 +89,6 @@ function interruptedText(s: Snapshot, detail: string): string {
   return stalledHomeReport(s) ? FAILED_HOME_ADVICE : detail;
 }
 
-const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
 
 function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".

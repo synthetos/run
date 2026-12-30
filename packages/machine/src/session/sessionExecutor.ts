@@ -190,7 +190,7 @@ export class SessionExecutor extends SessionCommands {
       this.#processing = false;
     }
     if (this.#state !== before) {
-      this.#snapshot = this.#lostLine.receipt(this.#runtime.snapshotOf(this.#state));
+      this.#snapshot = this.#lostLine.receipt(this.#runtime.snapshotOf(this.#state, this.#config));
       this.notify();
     }
   }

@@ -6,7 +6,7 @@ import type { PendantNamespace } from '../src/pendantRoute.ts';
 import { harness, PAIR_ROOM, upgrade, type Side } from './pendantRouteHarness.ts';
 
 async function setup() {
-  const h = await harness({ PENDANT:'v2' });
+  const h = await harness({ PENDANT:'v2', PENDANT_SUBJECT_KEY:Buffer.alloc(32,5).toString('base64url') });
   const ask = (side: Side, kind = 's', cookie = h.cookie) => {
     const token = side === 'pc' ? h.hash : h.join;
     return upgrade(side, token, { cookie, 'sec-websocket-protocol':'run-pendant.v2, '+token },
@@ -15,12 +15,12 @@ async function setup() {
   return { ...h, ask };
 }
 
-it('admits only same-origin signed-in browsers, strips all external headers and rejects legacy', async () => {
+it('requires same-origin sessions on the browser branch and strips external headers', async () => {
   const h = await setup();
   for (const side of ['pc','phone'] as const) {
     const native = h.ask(side);
     native.headers.delete('origin');
-    expect((await route(native,h.env)).status).toBe(403);
+    expect((await route(native,h.env)).status).toBe(side==='pc'?403:401);
     expect((await route(h.ask(side,'s',''),h.env)).status).toBe(403);
     const old = h.ask(side);
     old.headers.set('sec-websocket-protocol','run-pendant.v1, '+h.hash);
@@ -28,10 +28,15 @@ it('admits only same-origin signed-in browsers, strips all external headers and 
     const valid = h.ask(side);
     valid.headers.set('x-account','forged');
     valid.headers.set('authorization','Bearer unused');
+    if (side==='pc') {
+      expect((await route(valid,h.env)).status).toBe(403);
+      valid.headers.delete('authorization');
+    }
+    expect((await route(valid,{...h.env,PENDANT_SUBJECT_KEY:''})).status).toBe(404);
     expect((await route(valid,h.env)).status).toBe(200);
     const inner = h.forwarded.at(-1)!.request;
     expect(inner.headers.get('x-pendant-token')).toBe(h.hash);
-    expect(inner.headers.get('x-account')).toMatch(/^[a-zA-Z0-9_-]{32}$/);
+    expect(inner.headers.get('x-account')).toMatch(/^[a-f0-9]{64}$/);
     expect(inner.headers.has('authorization')).toBe(false);
     expect(inner.headers.has('cookie')).toBe(false);
     expect(new URL(inner.url).pathname).toBe('/s/'+side);

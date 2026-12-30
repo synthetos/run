@@ -1,3 +1,4 @@
+import { snapshotOf } from '../src/session/snapshot.ts';
 import { it, expect } from 'vitest';
 import { answers, connected, motionLines, num, realtimeNames } from './motionHarness.ts';
 
@@ -81,7 +82,8 @@ it.each(['CONNECTED_UNKNOWN', 'IDLE_UNHOMED'] as const)('keeps the warning on sh
   expect(motionLines(d)).toEqual(['M5']);
   d.answer(answers({ gc: '{"r":{},"f":[3,204,10]}' }));
   expect(d.state.overlays).toContain('ORPHANED_MOTION');
-  expect(d.state.notices.motion?.kind).not.toBe('stopped');
+  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(true);
+  expect(d.state.notices.motion?.outputsPending).toBe(true);
   expect(d.state.base).toBe(base);
   const from = d.effects.length;
   expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
@@ -96,6 +98,7 @@ it('keeps the orphan and never flushes when an alarm interrupts hold verificatio
   d.intent({ intent: 'stopJob' });
   d.line('{"sr":{"stat":2,"vel":0,"hold":0}}');
   expect(d.state.base).toBe('ALARM');
+  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(false);
   expect(d.state.motion).toBeNull();
   expect(d.state.overlays).toContain('ORPHANED_MOTION');
   d.answer(held);

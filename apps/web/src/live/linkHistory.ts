@@ -62,10 +62,15 @@ export function historyLine(view: Source | null): string | null {
 export function canRecheckOrphan(s: Snapshot): boolean {
   const id = s.classification?.dialectId;
   const capacity = id ? dialectById(id)?.limits.plannerBlocks : undefined;
-  const { machineClass, vel, hold, qr } = s.live;
-  const resting = machineClass === 'idle' || machineClass === 'end' || (machineClass === 'programStop' && id === 'tinyg-en');
-  return resting && vel === 0 && hold === 0 && capacity !== undefined && qr === capacity &&
+  const { vel, hold, qr } = s.live;
+  return restingClass(s, id) && vel === 0 && hold === 0 && capacity !== undefined && qr === capacity &&
     !s.motion && !s.overlays.includes('STALE') && s.notices.motion?.kind !== 'failed';
+}
+
+function restingClass(s: Snapshot, id: string | null | undefined): boolean {
+  if (s.base === 'ALARM') return false;
+  const { machineClass } = s.live;
+  return machineClass === 'idle' || machineClass === 'end' || (machineClass === 'programStop' && id === 'tinyg-en');
 }
 
 export const RECHECK = 'Use your E-stop if anything is unsafe. Once the machine has stopped, disconnect and connect again to check the board. Disconnect does not stop the machine.';
@@ -73,4 +78,13 @@ export const RECHECK = 'Use your E-stop if anything is unsafe. Once the machine 
 export function silentAdvice(view: Source | null): string {
   const first = 'Look at the machine: if it moves, use your E-stop.';
   return view?.lostJob && !view.message?.observer ? first + ' ' + RESET_AFTER_INTERRUPTED_HOME : first;
+}
+
+/** The worker alone knows whether Stop will do more than send a feedhold. */
+export function orphanAdvice(s: Snapshot, history: boolean, card = false): string {
+  // After a lost job an alarm may already have emptied the board's queue, so do not name moves here.
+  if (!s.canStopOrphan) return card || history ? RESET_AFTER_INTERRUPTED_HOME : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
+  if (s.notices.motion?.outputsPending) return 'Use Stop job to turn the spindle and coolant off.';
+  if (card) return 'Use Stop job at the top first.';
+  return history ? 'Use Stop job to end the moves left in the board.' : 'Use Stop job to end them.';
 }

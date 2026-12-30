@@ -95,7 +95,7 @@ function showSetup(hv: HomingView): boolean {
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { view, hv, asking, setAsking, note, enabled, run } = controls;
-  const change = view?.message?.snapshot.notices.change?.text || null;
+  const change = hv.reason === RESET_AFTER_INTERRUPTED_HOME ? hv.reason : view?.message?.snapshot.notices.change?.text || null;
   return h(
     'section',
     { class: 'insp sec-home', 'aria-labelledby': 'home-title' },
@@ -114,6 +114,8 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { hv, asking, setAsking, enabled, run } = controls;
+  const s = controls.view?.message?.snapshot;
+  if (s && stalledHomeReport(s)) return null;
   const note = quickNote(controls);
   return h(
     'div',

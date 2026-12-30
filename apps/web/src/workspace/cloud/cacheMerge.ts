@@ -16,11 +16,11 @@ export function remember(cache: CloudCache, raw: string | null, foreign = new Se
 const key = (row: { kind: string; id: string }) => row.kind + ':' + row.id;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function conflict(previous: PendingWrite, next: PendingWrite, allocate: (tool: Tool) => Tool): PendingWrite | undefined {
-  if (previous.cleanup || previous.kind === 'setup' || previous.content === null || same(previous.content, next.content)) return;
+export function conflict(previous: PendingWrite, next: PendingWrite | undefined, allocate: (tool: Tool) => Tool): PendingWrite | undefined {
+  if (previous.cleanup || previous.kind === 'setup' || previous.content === null || same(previous.content, next?.content)) return;
   if (!validContent(previous.kind, previous.content)) throw Error('Invalid pending record');
   // A seed migration rewrites the same pending edit, even when another tab authored it.
-  if (previous.kind === 'tool' && same(cleanSeedTool(previous.content as Tool), next.content)) return;
+  if (next && previous.kind === 'tool' && same(cleanSeedTool(previous.content as Tool), next.content)) return;
   const id = 'copy-' + crypto.randomUUID();
   const copy = browserCopy(previous.content, id);
   const content = previous.kind === 'tool' ? allocate(copy as Tool) : copy;
