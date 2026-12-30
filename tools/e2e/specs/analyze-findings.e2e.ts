@@ -23,7 +23,11 @@ for (const { name, code, line } of cases) {
     await expect(page.locator('[data-gcode=finding-detail]')).toContainText('Line ' + line + ':');
     if (name === 'offset') {
       await page.locator('[data-region=rail] [data-view=analyze]').click();
-      await page.getByRole('button', { name: 'Show in G-code' }).nth(1).click();
+      const choices = page.getByRole('button', { name: 'Must fix Line 3' });
+      await expect(choices).toHaveCount(2);
+      await choices.nth(1).click();
+      await expect(page.locator('[data-analyze=blocked]:visible')).toContainText('H words');
+      await page.getByRole('button', { name: 'Show in G-code' }).click();
       await expect(page.locator('[data-gcode=finding-detail]')).toContainText('H words');
     }
     await expect(page.locator('.preview-row[data-line="' + line + '"]')).toBeInViewport({ ratio: 1 });
