@@ -404,8 +404,13 @@ function jobPane(props: AppShellProps, model: WorkspaceModel | null, onView: (v:
   return h(JobView, { model, spawn: props.spawn ?? null, spawnCarve: props.spawnCarve ?? null, ...(props.marker === undefined ? {} : { marker: props.marker }), onView, ...(props.onPause === undefined ? {} : { onPause: props.onPause }), ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }) });
 }
 
-function useShellHistory(props: AppShellProps) {
-  const live = props.model?.live.value ?? null;
-  const base = live?.message?.snapshot.base;
-  return useViewHistory(unknownApplies(live), base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED');
+// Subscribe the shell only to the two landing decisions. Reading the live signal
+// here directly would rebuild every mounted panel on every board report.
+function useShellHistory({ model }: AppShellProps) {
+  const check = useMemo(() => computed(() => unknownApplies(model?.live.value ?? null)), [model]);
+  const idle = useMemo(() => computed(() => {
+    const base = model?.live.value.message?.snapshot.base;
+    return base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED';
+  }), [model]);
+  return useViewHistory(check.value, idle.value);
 }
