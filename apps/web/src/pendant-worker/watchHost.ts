@@ -61,7 +61,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     return {active,hello:await active.hello};
   }
   async function run(bytes:Bytes,token:number){
-    const {active,hello}=await room!.handshake(()=>open(bytes,token));
+    const {active,hello}=await room!.handshake(()=>open(bytes,token),true);
     if(token!==epoch) return;
     const probe=await confirmWatch(number,hello,async n=>{
       peer=await ctx.advance(peer.id,n);
