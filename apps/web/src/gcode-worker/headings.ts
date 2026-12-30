@@ -1,55 +1,62 @@
+/** CAM comments name cuts for Analyze only. Nothing here feeds the interpreter. */
 import { parseLine } from '@synthetos/gcode';
-/**
- * CAM operation headings in a file's comments (docs/design/ANALYZE.md slice 1). Two shapes name the operation that
- * follows:
- * - a numbered heading such as `(01 Pocket)` or `(2 Adaptive - T1)`;
- * - a comment-only line just before a tool change, such as `(O-ring groove: T2 D3 flat end mill)` (the text before a
- *   colon is the name).
- * Descriptive only: a heading never stops motion or changes the interpretation, which comes from the interpreter's
- * event tape alone. Lines that do not start with `(` cost one byte check; only the few lines after a comment are read.
- */
 import type { OperationHeading } from '@synthetos/advisor';
 import { lineText } from './lines.ts';
 
-const OPEN = 40; // '('
-const NUMBERED = /^\s*\(\d{1,3}\s+([^()-]+?)(?:\s*-[^)]*)?\)\s*$/;
-const COMMENT = /^\s*\(([^()]{1,200})\)\s*$/;
-/** A comment names the operation when a tool change follows within this many lines. */
-const WINDOW = 3;
-/** At most this many headings are kept (a CAM file has a handful). */
+const COMMENT = /^\s*(?:N\d+\s*)?(?:\(([^()]{1,200})\)\s*|;(.{1,200}))$/i;
+const EXPLICIT = /^(?:begin operation|operation|toolpath(?: name)?|no\.\s*\d+)\s*:\s*-?\s*(.+)$/i;
+const SKIP = /^(?:T\d+\b|TC:|tool(?:\b|\d)|stock|machine units|change tool|fixture\b|finish operation|project\b|created |generated |exported |design file|post processor|output time|begin |end |machining time|required tools|units\b|material\b|[\d.]+$)/i;
+const FUSION = /^(?:(?:2D|3D)\s+)?(?:pocket|adaptive|contour|face|drill|bore|trace|slot|chamfer|parallel|scallop|engrave|ramp|helix)(?:\b|\d)/i;
 export const MAX_HEADINGS = 500;
 
-function nameOf(comment: string): string {
-  const before = comment.split(':')[0] ?? comment;
-  return before.trim().slice(0, 60);
+function heading(text: string) {
+  const match = COMMENT.exec(text);
+  const body = (match?.[1] ?? match?.[2] ?? '').trim();
+  return classify(body);
+}
+
+function classify(body: string) {
+  const explicit = EXPLICIT.exec(body)?.[1];
+  const numbered = /^\d{1,3}\s+([^()-]+)/.exec(body)?.[1];
+  const name = (explicit ?? numbered ?? body.split(':')[0] ?? '').trim().slice(0, 60);
+  if (!name || SKIP.test(explicit ?? body) || SKIP.test(name) || /^TC$/i.test(name)) return null;
+  return { name, direct: !!explicit || !!numbered || FUSION.test(body) };
+}
+
+// Avoid decoding every numbered motion line on Vectric files.
+function isComment(bytes: Uint8Array, at: number, end: number): boolean {
+  if (bytes[at] === 78 || bytes[at] === 110) {
+    at++;
+    while (at < end && bytes[at]! >= 48 && bytes[at]! <= 57) at++;
+    while (at < end && (bytes[at] === 32 || bytes[at] === 9)) at++;
+  }
+  return at < end && (bytes[at] === 40 || bytes[at] === 59);
 }
 
 export function operationHeadings(bytes: Uint8Array, spans: Uint32Array): OperationHeading[] {
   const out: OperationHeading[] = [];
   const lines = spans.length / 2;
+  let named = false;
   let pending: { line: number; name: string } | null = null;
   for (let i = 0; i < lines && out.length < MAX_HEADINGS; i++) {
     let at = spans[i * 2] as number;
     const end = spans[i * 2 + 1] as number;
     while (at < end && (bytes[at] === 32 || bytes[at] === 9)) at++;
-    if (bytes[at] === OPEN) {
+    if (at >= end) continue;
+    if (isComment(bytes, at, end)) {
       const text = lineText(bytes, spans, i);
-      const numbered = NUMBERED.exec(text);
-      if (numbered !== null) {
-        out.push({ line: i + 1, name: (numbered[1] as string).trim() });
+      const title = heading(text);
+      if (title?.direct) {
+        out.push({ line: i + 1, name: title.name });
+        named = true;
         pending = null;
-        continue;
-      }
-      const comment = COMMENT.exec(text);
-      if (comment !== null && nameOf(comment[1] as string) !== '') pending = { line: i + 1, name: nameOf(comment[1] as string) };
+      } else if (title && !named) pending = { line: i + 1, name: title.name };
       continue;
     }
-    if (pending === null) continue;
-    if (i + 1 - pending.line > WINDOW) {
-      pending = null;
-      continue;
-    }
-    if (parseLine(lineText(bytes, spans, i)).words.some(w => w.letter === 'M' && w.value === 6)) {
+    named = false;
+    if (!pending) continue;
+    if (i + 1 - pending.line > 3) pending = null;
+    else if (parseLine(lineText(bytes, spans, i)).words.some(w => w.letter === 'M' && w.value === 6)) {
       out.push(pending);
       pending = null;
     }

@@ -51,8 +51,9 @@ describe('display-only bed hole grid', () => {
     expect(html).toContain('Not measured');
     expect(html).toContain('Display only');
     expect(html).toContain('importing a drawing replaces this grid');
-    expect(html).toContain('value="12"');
-    expect(html).toContain('value="13"');
+    expect(html.match(/value="11"/g)).toHaveLength(2);
+    expect(html).not.toContain("holes fall outside");
+    expect(html).toContain('aria-describedby="xcarve-grid-source"');
     expect(html).toContain('approximate, for placing stock and clamps');
   });
 });
@@ -65,4 +66,10 @@ it('does not draw out-of-bed hole centres or discard them from the saved pattern
   expect(holes).toHaveLength(156);
   expect(outsideBedHoleNote({ ...bed, width: 825, depth: 900 })).toBeNull();
   expect(visibleBedHoles({ ...bed, holes: [[-1, 0, 3], [0, -1, 3], [0, 0, 3], [750, 750, 3]] })).toEqual([[0, 0, 3], [750, 750, 3]]);
+});
+
+it('fits an unsaved X-Carve grid to the bed without changing the measured pattern', async () => {
+  const { defaultGrid } = await import('../src/workspace/bedHoleGrid.ts');
+  expect(defaultGrid(750, 750)).toMatchObject({ columns: 11, rows: 11, pitchX: 75, pitchY: 75 });
+  expect(defaultGrid(900, 900)).toEqual(XCARVE_HOLE_GRID);
 });

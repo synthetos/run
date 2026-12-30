@@ -17,7 +17,7 @@ it('counts real M6 words after an axis, never a comment or M60', () => {
 
 it('uses the same numeric words for file facts and excludes nested comments and M6.1', () => {
   const bytes = new TextEncoder().encode('N1T5X1M06S16000M3\nX2 (note (inner) T7 M6 S400)\nX3M6.1\nX4M60');
-  expect(fileFacts(bytes)).toMatchObject({ toolChanges: [{ line: 1, tool: 5 }], tools: [5], spindle: [16000] });
+  expect(fileFacts(bytes)).toMatchObject({ toolChanges: [{ line: 1, tool: 5 }], toolRuns: [{ tool: 5, speeds: [16000] }], tools: [5], spindle: [16000] });
 });
 
 it('skips ordinary motion lines even before seeing a unit word', ({ onTestFinished }) => {

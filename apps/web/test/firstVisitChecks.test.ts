@@ -55,3 +55,21 @@ it('scopes the clear result to file checks and surfaces missing cutting inputs b
   expect(selected).toContain('The file does not say.');
   expect(fixes()).toContain('Choose machine');
 });
+
+it('Check keeps each mounting plate speed with its tool in file order', () => {
+  const source = new TextEncoder().encode(SAMPLES.find(s => s.id === 'mounting-plate')!.text());
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const rows = root(h('ul', null, jobChecks(result, fileFacts(source))));
+  expect(text(one(rows, byAttr('data-check', 'tools')))).toContain('T5 · 10 000 rpm\nT1 · 18 000 rpm');
+});
+
+it.each([
+  ['T5 M6 S10000\nT1\nS9000\nM6\nS18000', 'T5 · 10 000, 9 000 rpm\nT1 · 18 000 rpm'],
+  ['S8000\nT2 M6\nT4 M6 S6000\nT2 M6 S5000', 'none named · 8 000 rpm\nT2\nT4 · 6 000 rpm\nT2 · 5 000 rpm'],
+  ['T2 S4500\n(S8000)\nT4 S6200', 'T2 · 4 500 rpm\nT4 · 6 200 rpm'],
+  ['M3 S16000', 'none named · 16 000 rpm'],
+])('Check separates programmed speeds by tool for %s', (code, expected) => {
+  const facts = fileFacts(new TextEncoder().encode(code));
+  const rows = root(h('ul', null, jobChecks(preview, facts)));
+  expect(text(one(rows, byAttr('data-check', 'tools')))).toBe('Tools' + expected);
+});

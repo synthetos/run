@@ -48,7 +48,7 @@ export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { int
       return ALLOWED;
     }
     case 'refused': {
-      if (request.skip !== true) return deny('A line was refused.', 'Use Stop job, or skip the line and continue (C33).');
+      if (request.skip !== true) return deny('A line was refused.', 'Use Stop job, or skip the line and continue.');
       if (j.confirmed < 2 && j.pauseAt !== null) return deny('The hold is not confirmed yet.', 'Wait a moment.');
       if (held) writeRealtime(t, 'resume', 'jobLine');
       patchJob(t, { refused: null });
@@ -153,7 +153,7 @@ function appendSpindleSteps(steps: { line: string; intent: Intent }[], tc: NonNu
   const restart = tc.spindle !== 'off' && !tc.restartsSpindle;
   if (restart) {
     if (request.spindleRestart !== true || tc.speed === null) {
-      return deny(tc.speed === null ? 'The spindle was on, but its speed is not known.' : c35({ direction: tc.spindle === 'cw' ? 'M3' : 'M4', rpm: tc.speed }), tc.speed === null ? 'Stop the job and restart it from a line that sets the speed.' : 'Confirm the spindle restart (C35).');
+      return deny(tc.speed === null ? 'The spindle was on, but its speed is not known.' : c35({ direction: tc.spindle === 'cw' ? 'M3' : 'M4', rpm: tc.speed }), tc.speed === null ? 'Stop the job and restart it from a line that sets the speed.' : 'Confirm the spindle restart.');
     }
     steps.push({ line: spindleLine(tc.spindle as 'cw', tc.speed), intent: 'resume' });
   }

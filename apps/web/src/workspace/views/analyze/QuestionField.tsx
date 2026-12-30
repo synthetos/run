@@ -24,7 +24,7 @@ export function QuestionField({ question, value, onChange, operationId }: { read
     { class: 'analyze-question', 'data-advisor': 'question', 'data-question': question.key },
     h('label', { for: props.id }, question.label),
     question.options === undefined
-      ? h('input', { ...props, type: question.key === 'dial' ? 'text' : 'number', inputmode: question.key === 'dial' ? 'text' : 'decimal', min: '0', step: 'any', onChange: update })
+      ? h('input', { ...props, type: 'number', inputmode: 'decimal', onBlur: update, min: '0', step: 'any', onChange: update })
       : h('select', { ...props, onChange: update }, h('option', { value: '' }, 'Choose…'), question.options.map(([v, text]) => h('option', { value: v, key: v }, text))),
     question.hint === undefined ? null : h('small', { class: 'fine' }, question.hint),
   );
