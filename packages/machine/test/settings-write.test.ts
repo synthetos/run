@@ -472,3 +472,40 @@ describe('spindle speed endpoints require a fresh commanded-off pair', () => {
     expect(d.lines()).not.toContain('{"p1csh":18000}');
   });
 });
+function switchRig() {
+  const d = ready();
+  const modes = Object.fromEntries(['x','y','z','a'].map(axis => [axis, { value: { sn: axis === 'z' ? 1 : 0, sx: 0 }, status: 0, at: 1 }]));
+  d.state = { ...d.state, values: { ...d.state.values, ...modes } };
+  return d;
+}
+
+it.each([[1,0,true],[1,1,false],[2,0,false],[3,0,false],[4,0,false],[0,0,false],[1,null,false]] as const)(
+  'H82 checks mode %s and input %s again after the normal gates', (mode, input, write) => {
+    const d = switchRig();
+    const start = d.lines().length;
+    expect(d.intent({ intent: 'settingsWrite', key: 'zsn', value: 0, notFitted: true }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, zsn: JSON.stringify({ r: { zsn: mode }, f: [3,0,10] }), in: JSON.stringify({ r: { in: { '5': input } }, f: [3,0,10] }) });
+    const lines = d.lines().slice(start);
+    expect(lines.slice(0, 6)).toEqual([...GATE_LINES, '{"zsn":null}']);
+    expect(lines.includes('{"zsn":0}')).toBe(write);
+  },
+);
+
+it('H82 drops a delayed disable at the transport and retires the write without sending it', async () => {
+  const { workspaceRuntime } = await import('../src/session/workspaceRuntime.ts');
+  const { checkQueuedLine } = await import('../src/session/missingSwitch.ts');
+  const d = switchRig();
+  expect(d.intent({ intent: 'settingsWrite', key: 'zsn', value: 0, notFitted: true }).allowed).toBe(true);
+  passGate(d, { ...ANSWERS, zsn: '{"r":{"zsn":1},"f":[3,0,10]}', in: '{"r":{"in":{"5":0}},"f":[3,0,10]}' });
+  const emitted = d.state;
+  const seq = emitted.writing?.seq;
+  if (seq === undefined || !emitted.settingWrite?.switchGate) throw Error('missing disable');
+  const item = { emitted, seq, epoch: emitted.epoch, setting: true as const, bytes: new TextEncoder().encode('{"zsn":0}\n') };
+  const check = (now: number, current = emitted) => checkQueuedLine(workspaceRuntime, [current, emitted, d.config.release, item], now);
+  expect(check(d.at)).toBeUndefined();
+  expect(check(d.at + 501)).toMatchObject({ kind: 'denied' });
+  expect(check(d.at, { ...emitted, identity: null })).toMatchObject({ kind: 'denied' });
+  expect(check(d.at, { ...emitted, settingWrite: null })).toMatchObject({ kind: 'denied' });
+  d.feed({ type: 'lineDropped', epoch: emitted.epoch, seq });
+  expect(d.state.settingWrite).toMatchObject({ phase: 'done', outcome: 'refused' });
+});

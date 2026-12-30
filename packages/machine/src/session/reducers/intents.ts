@@ -198,7 +198,7 @@ function onIntentSettingsWrite(t: Tx, message: Omit<IntentMessage, 'request'> & 
   const { request, matrix } = message;
   const { onSettingsWrite } = deps;
 
-  onSettingsWrite(t, request.key, request.value, matrix);
+  onSettingsWrite(t, request, matrix);
   return;
 }
 

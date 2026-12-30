@@ -1,3 +1,4 @@
+import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
@@ -26,7 +27,7 @@ import type { JobLocationState } from './jobLocationState.ts';
  */
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
-import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound, JsonValue } from '@synthetos/protocol';
+import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
 import type { BaseState, Decision, Intent, Overlay, Release, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
@@ -138,43 +139,7 @@ export interface SessionConfig {
 
 export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 
-/** How a settings write ended. */
-export type SettingWriteOutcome =
-  /** Written, and the read-back matches at the table's precision. */
-  | 'verified'
-  /** Written (status 0), but the read-back differs or could not be read. */
-  | 'mismatch'
-  /** The board answered the write with a non-zero status: nothing was stored. */
-  | 'rejected'
-  /** Not written: the idle gate failed (or could not be read). */
-  | 'refused'
-  /** The write was sent but its answer never came or arrived damaged: the board may or may not hold the value. */
-  | 'unconfirmed'
-  /** The link dropped, the board reset or a FAULT latched while the write was in progress. */
-  | 'interrupted';
-
-/**
- * One settings write in progress or just finished (SAFETY §4.6, amendment 2026-11-02). At most one exists:
- * a new write is refused until this one is `done`.
- */
-export interface SettingWriteState {
-  /** Increases by one per accepted write on this session (the window matches results by it). */
-  readonly id: number;
-  readonly key: string;
-  readonly value: number;
-  readonly phase: 'gate' | 'writing' | 'readback' | 'done';
-  /** Polled gate values, as read right before the write. */
-  readonly gate: Readonly<Partial<Record<'stat' | 'hold' | 'vel' | 'qr' | 'unit' | 'spe' | 'spc', number>>>;
-  /** The board's answer to the write: footer status and the value it echoed. */
-  readonly answer?: { readonly status: number; readonly value: JsonValue | null };
-  /** An exception report (`er`) the board sent while this write was being answered: its status (106 on EN, 9 on TG). */
-  readonly exception?: number;
-  /** The value read back after the write. */
-  readonly readBack?: JsonValue | null;
-  readonly outcome?: SettingWriteOutcome;
-  /** Plain words: why it was refused, or what went wrong. */
-  readonly detail?: string;
-}
+export type { SettingWriteOutcome, SettingWriteState } from './settingWriteTypes.ts';
 
 export type FaultKind = 'integrity' | 'liveness';
 
@@ -765,7 +730,7 @@ export type SessionIntent =
   /** Spindle or coolant off alone, idle (Phase 2). Stop class. */
   | { readonly intent: 'spindleOffNow'; readonly outputs: 'spindle' | 'coolant' }
   /** One settings write (SAFETY §4.6, amendment 2026-11-02): gate reads, `{"<key>":<value>}`, then a read-back. */
-  | { readonly intent: 'settingsWrite'; readonly key: string; readonly value: number }
+  | { readonly intent: 'settingsWrite'; readonly notFitted?: true; readonly key: string; readonly value: number }
   /** The firmware update (SAFETY §4.8 as amended 2026-11-03): the idle gate, then `{"boot":1}`, then the link closes. */
   | { readonly intent: 'flash' }
   // --- Phase 3 jobs (SAFETY §4.4a). Denied by the matrix and the session under any release without jobs.
