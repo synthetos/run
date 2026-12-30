@@ -1,3 +1,4 @@
+import { comparisonDetails } from '../../firmware/comparisonDetails.ts';
 import { ConfirmFlash, Progress, DownloadCard } from '../../firmware/FlashViews.tsx';
 /**
  * The Board view's Firmware tab (the Update panel, then the firmware image backups, custom firmware and trusted
@@ -47,12 +48,12 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
   const post = m?.postFlash ?? null;
   if (post === null) return null;
   if (post.phase === 'clear') return m?.flash?.phase === 'done'
-    ? h('div', { 'data-region': 'restore-summary' }, post.restoreNotes?.map(note => h('p', { key: note }, note)))
+    ? h('div', { 'data-region': 'restore-summary' }, comparisonDetails(post))
     : null;
   return h(
     'section',
     { class: 'insp post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },
-    post.restoreNotes?.map(note => h('p', { key: note }, note)),
+    comparisonDetails(post),
     h('header', null, h('h2', null, 'After the update'), h('span', { class: 'tag warn' }, 'Jobs, jog and settings locked')),
     post.phase === 'awaitingRead' ? h('p', { role: 'status' }, 'Reading every setting to compare it with your backup…') : null,
     post.phase === 'restoreRequired'

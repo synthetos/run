@@ -37,5 +37,9 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   expect(session.snapshot.identity?.fb).toBe(450.02);
   await r.readAll();
   expect(await r.host.flash.compare()).toMatchObject({ ok: true });
+  const comparison = r.host.flash.postFlash?.comparison;
+  expect(comparison?.compared).toContain('xvm');
+  expect(comparison?.excluded).toContain('g54x');
+  expect([...(comparison?.compared ?? []), ...(comparison?.excluded ?? [])].sort()).toEqual(Object.keys(file.tokens).sort());
   expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'xvm', backup: 744 }));
 });

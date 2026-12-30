@@ -68,6 +68,8 @@ export class PostFlashLock {
     const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;
     const restoreNotes = comparisonNotes(diff, p.baselineKeys);
+    const skipped = new Set(diff.skipped.map(skip => skip.key));
+    const comparison = { compared: Object.keys(p.baseline).filter(key => !skipped.has(key)).sort(), excluded: [...skipped] };
     let next = p;
     // Commit the obligation before exposing a restore write, even if the page exits immediately.
     try {
@@ -79,7 +81,7 @@ export class PostFlashLock {
         const verified = (installed !== undefined && installed === sha) || (sameBuild && saved.verified);
         // H82 requires each open and closed observation from this worker.
         const inputs = phase === 'switchCheck' ? requiredInputs(board) : [];
-        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes };
+        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes, comparison };
         return phase === 'clear' ? null : { fb, verified, restoreNeeded, switchesChanged };
       });
     } catch { return fail('Safety storage failed.'); }

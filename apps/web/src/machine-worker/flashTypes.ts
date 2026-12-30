@@ -96,6 +96,7 @@ export interface PostFlashView {
   readonly restoreNeeded?: boolean;
   readonly verified?: boolean;
   readonly baselineKeys: number;
+  readonly comparison?: { readonly compared: readonly string[]; readonly excluded: readonly string[] };
   readonly restoreNotes?: readonly string[];
 }
 
