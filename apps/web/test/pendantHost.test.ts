@@ -9,7 +9,7 @@ it('preserves the staging grant without exposing legacy pairing',async()=>{
     account:{subject:'a',canConnect:true}, pendantV2:true,
   }));
   expect(result.signedIn).toMatchObject(enabled);
-  expect(result.signedIn?.pendant).toBeUndefined();
+  expect(result.signedIn).not.toHaveProperty('pendant');
 });
 
 const enabled = {subject:'a', pendantV2:true as const};

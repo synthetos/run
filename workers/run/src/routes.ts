@@ -26,7 +26,7 @@ import { identityOf, lookupSession, runSessionIdentity } from './authSession.ts'
 import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL, STAGING_HOST } from './headers.ts';
 import { loadGithubReleases } from './githubReleaseRoute.ts';
 import { PENDANT_API_PREFIX } from './pendantProtocol.ts';
-import { pendantConfig, pendantRoute, type PendantNamespace } from './pendantRoute.ts';
+import { pendantRoute, type PendantNamespace } from './pendantRoute.ts';
 
 export const VERSION = '0.0.0';
 
@@ -145,7 +145,6 @@ async function session(request: Request, env: Env): Promise<Response> {
   const body: SessionBody = {
     account: found === null ? null : { subject: found.subject, display: found.display, canConnect: found.canConnect },
     signIn: auth !== null,
-    ...(found?.canConnect && pendantConfig(env, new URL(request.url)) ? { pendant: true } : {}),
     ...(found?.canConnect && env.RUN_ENV === 'staging' && env.PENDANT === 'v2' && env.PENDANT_ROOMS
       ? { pendantV2: true } : {}),
   };
@@ -217,7 +216,7 @@ export async function route(request: Request, env: Env, firmwareDeps?: FirmwareP
   const phone = phoneRoute(request, env, url);
   if (phone) return phone;
   if (pathname === '/firmware' || pathname === '/firmware/') return new Response(null, { status: 302, headers: { location: '/update/', 'cache-control': 'no-store' } });
-  // The relay's sockets (pendantRoute.ts) sit under /api; /pendant itself is left to the assets for the pendant page.
+  // Only the app pairing and session upgrades use the relay.
   if (under(pathname, PENDANT_API_PREFIX)) return pendantRoute(request, env, now());
   if (under(pathname, '/api')) return apiRoute(request, env, pathname, firmwareDeps);
   if (under(pathname, '/auth')) return authRoute(request, env, now());

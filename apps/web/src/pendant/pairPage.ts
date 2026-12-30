@@ -1,5 +1,3 @@
-import type {PairState} from './pcPairing.ts';
-
 type Account={subject:string;canConnect?:boolean;pendantV2?:true};
 export function pairAccount(host:string,account:Account|null){
   return host==='staging.run.synthetos.com' && account?.canConnect && account.pendantV2
@@ -7,7 +5,12 @@ export function pairAccount(host:string,account:Account|null){
 }
 
 export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
-export type PageState=PairState|{phase:'saved';names:string[]}|{phase:'full'|'elsewhere'};
+export type PageState=
+  | {phase:'list';rows:{name:string;lastUsedAt:number}[];full:boolean;select:(index:number)=>void}
+  | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
+  | {phase:'opening'|'pairing'|'notSaved'|'full'|'elsewhere'}
+  | {phase:'qr';matrix:boolean[][];seconds:number}
+  | {phase:'saved';names:string[]};
 
 export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)=>()=>void){
   let detach:(()=>void)|undefined;
@@ -75,6 +78,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
+  let activeList=0;
   const stop=()=>{
     if(closed) return;
     closed=true;
@@ -102,10 +106,18 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
       const tick=()=>{
         const seconds=Math.ceil((until-performance.now())/1000);
         if(seconds<=0) return finish({phase:'notSaved'});
-        change({phase:'qr',matrix:data.matrix,seconds,refused:false});
+        change({phase:'qr',matrix:data.matrix,seconds});
       };
       timer=setInterval(tick,1000);
       tick();
+    }else if(data.phase==='list'){
+      const {rows,full,revision}=data;
+      activeList=revision;
+      change({phase:'list',rows,full,select(index){
+        if(closed || activeList!==revision) return;
+        activeList=0;
+        worker.postMessage({ticket,revision,index});
+      }});
     }else if(data.phase==='compare'){
       if(data.kind!==2 && data.kind!==3) return finish({phase:'notSaved'});
       answering=true;

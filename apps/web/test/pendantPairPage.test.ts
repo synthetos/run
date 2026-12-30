@@ -31,19 +31,38 @@ it('permits account pairing on staging before a board connects',()=>{
   expect(pairAccount(staging,{subject:'a',canConnect:true})).toBeNull();
 });
 it.each(['elsewhere','notSaved','full'] as const)('offers Close after %s',phase=>{
-  const html=render(h(PairPopover,{state:{phase},act:vi.fn(),v2:true}));
+  const html=render(h(PairPopover,{state:{phase},act:vi.fn()}));
   expect(html).toContain('>Close<');
   expect(html).not.toContain('Cancel');
 });
 
-it('uses the approved PC words on v2 and preserves v1',()=>{
-  const state={phase:'qr' as const,matrix:[[true]],seconds:100,refused:false};
+it('uses the approved PC words for the app',()=>{
+  const state={phase:'qr' as const,matrix:[[true]],seconds:100};
   const act=vi.fn();
-  const markup=render(h(PairPopover,{state,act,v2:true}));
+  const markup=render(h(PairPopover,{state,act}));
   expect(markup).toContain('Pair a pendant');
-  expect(markup).toContain('Scan this code with your pendant.');
-  expect(render(h(PairPopover,{state,act}))).toContain('Scan to watch');
+  expect(markup).toContain('Scan this code with the Run Pendant app on your phone.');
+  expect(markup).not.toContain('Scan to watch');
 });
+it('offers Remove by last use, keeps pairing closed when full, and ignores a stale selection',()=>{
+  const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+  const change=vi.fn();
+  const close=pairOnce('a',()=>worker,change);
+  const data={phase:'list',rows:[{name:'Run app on iPhone',lastUsedAt:1000}],full:true,ticket:1,revision:1};
+  worker.onmessage!(new MessageEvent('message',{data}));
+  const state=change.mock.calls.at(-1)![0];
+  const markup=render(h(PairPopover,{state,act:close}));
+  for(const word of ['Pendants','Last used','Remove a pendant first.','>Remove<','>Close<']) expect(markup).toContain(word);
+  expect(markup).not.toContain('Pair a pendant');
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  state.select(0);
+  state.select(0);
+  expect(worker.postMessage).toHaveBeenCalledTimes(3);
+  expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,revision:1,index:0});
+  close();
+  expect(worker.terminate).toHaveBeenCalledOnce();
+});
+
 it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
   vi.useFakeTimers();
   try{

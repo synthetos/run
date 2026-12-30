@@ -1,59 +1,9 @@
+import { parsePendantPath } from '../src/pendantProtocolV2.ts';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { frameVerdict, joinHashOf, notice, offeredToken, parsePendantPath, PENDANT_PROTOCOL, PING, PONG, roomFor, sameHash } from '../src/pendantProtocol.ts';
+import { frameVerdict, joinHashOf, notice, PING, PONG, roomFor, sameHash } from '../src/pendantProtocol.ts';
 import { MAX_FRAME_BYTES } from '../src/pendantLimits.ts';
-import { bytes, joinPair, ROOM } from './pendantHarness.ts';
-
-describe('pendant paths', () => {
-  it('accepts exactly /api/pendant/<16-byte base64url room>/<pc|phone>', () => {
-    expect(parsePendantPath(`/api/pendant/${ROOM}/pc`)).toEqual({ room: ROOM, side: 'pc' });
-    expect(parsePendantPath(`/api/pendant/${ROOM}/phone`)).toEqual({ room: ROOM, side: 'phone' });
-  });
-
-  it.each([
-    '/api/pendant',
-    '/api/pendant/',
-    // The pendant page's own paths are not the relay's.
-    '/pendant',
-    '/pendant/',
-    `/pendant/${ROOM}/pc`,
-    `/api/pendant/${ROOM}`,
-    `/api/pendant/${ROOM}/`,
-    `/api/pendant/${ROOM}/tablet`,
-    `/api/pendant/${ROOM}/pc/`,
-    `/api/pendant/${ROOM}/pc/x`,
-    `/api/pendant/${ROOM.slice(1)}/pc`,
-    `/api/pendant/${ROOM}A/pc`,
-    // Not canonical: the last character carries stray low bits.
-    `/api/pendant/${ROOM.slice(0, -1)}x/pc`,
-    `/api/pendant/${ROOM.slice(0, -1)}%2F/pc`,
-    `/api/pendant//${ROOM}/pc`,
-  ])('refuses %s', (path) => {
-    expect(parsePendantPath(path)).toBeNull();
-  });
-});
-
-describe('the offered subprotocols carry the token', () => {
-  it('reads "run-pendant.v1, <43-character token>"', async () => {
-    const { join } = await joinPair();
-    expect(PENDANT_PROTOCOL).toBe('run-pendant.v1');
-    expect(offeredToken(`run-pendant.v1, ${join}`)).toBe(join);
-    expect(offeredToken(`run-pendant.v1,${join}`)).toBe(join);
-  });
-
-  it.each([
-    ['missing', null],
-    ['empty', ''],
-    ['the name alone', 'run-pendant.v1'],
-    ['another name', 'run-pendant.v2, AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],
-    ['token first', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, run-pendant.v1'],
-    ['a short token', 'run-pendant.v1, AAAA'],
-    ['a non-canonical token', 'run-pendant.v1, AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB'],
-    ['three values', 'run-pendant.v1, AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, x'],
-  ])('refuses %s', (_name, header) => {
-    expect(offeredToken(header)).toBeNull();
-  });
-});
+import { bytes, joinPair } from './pendantHarness.ts';
 
 describe('frames', () => {
   it('relays binary frames up to the limit and refuses text or larger frames', () => {
@@ -101,7 +51,7 @@ describe('the room id is bound to the join hash', () => {
     const { hash } = await joinPair(5);
     const expected = createHash('sha256').update(Buffer.concat([Buffer.from('run-pendant room', 'utf8'), Buffer.from(hash, 'base64url')])).digest().subarray(0, 16).toString('base64url');
     expect(await roomFor(hash)).toBe(expected);
-    expect(parsePendantPath(`/api/pendant/${expected}/pc`)).not.toBeNull();
+    expect(parsePendantPath(`/api/pendant/p/${expected}/pc`)).not.toBeNull();
     expect(await roomFor((await joinPair(6)).hash)).not.toBe(expected);
     expect(await roomFor('short')).toBeNull();
   });

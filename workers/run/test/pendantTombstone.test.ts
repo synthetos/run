@@ -10,37 +10,37 @@ import { CLOSE } from '../src/pendantProtocol.ts';
 import { joinPair, ROOM, roomDeps, roomRequest } from './pendantHarness.ts';
 import { FakeSocket } from './pendantSocket.ts';
 import { paired, setup } from './pendantRoomSetup.ts';
-import { harness, PAIR_ROOM, roomOf, upgrade } from './pendantRouteHarness.ts';
+import { pairingHarness as harness, PAIR_ROOM, roomOf } from './pendantRouteHarness.ts';
 
 const rows = (h: Awaited<ReturnType<typeof harness>>) => h.sql.prepare('SELECT * FROM login_rate').all();
 
 describe('the Worker binds the room id to the join hash', () => {
   it('opens the PC side only for the room derived from its hash', async () => {
     const h = await harness();
-    expect((await route(upgrade('pc', h.hash, { cookie: h.cookie }), h.env)).status).toBe(200);
-    expect(h.forwarded.map((f) => f.name)).toEqual([PAIR_ROOM]);
+    expect((await route(h.open('pc', h.hash, { cookie: h.cookie }), h.env)).status).toBe(200);
+    expect(h.forwarded.map((f) => f.name)).toEqual(['v2:p:'+PAIR_ROOM]);
   });
 
   it('refuses a PC with its own hash on someone else\'s room id: knowing the id is not enough to occupy it', async () => {
     const h = await harness();
     const squatter = await joinPair(9);
-    const res = await route(upgrade('pc', squatter.hash, { cookie: h.cookie }), h.env);
-    expect([res.status, await res.json()]).toEqual([403, { error: 'room_mismatch' }]);
+    const res = await route(h.open('pc', squatter.hash, { cookie: h.cookie }), h.env);
+    expect([res.status, await res.text()]).toEqual([403, '']);
     expect(h.forwarded).toEqual([]);
-    expect(rows(h)).toEqual([]);
+    expect(rows(h)).toHaveLength(1); // v2 charges the address before admission.
     // Its own room is fine.
-    const own = await route(upgrade('pc', squatter.hash, { cookie: h.cookie }, `/api/pendant/${roomOf(squatter.hash)}/pc`), h.env);
+    const own = await route(h.open('pc', squatter.hash, { cookie: h.cookie }, `/api/pendant/p/${roomOf(squatter.hash)}/pc`), h.env);
     expect(own.status).toBe(200);
   });
 
-  it('refuses a phone whose join value does not belong to the room, before any room or count is touched', async () => {
+  it('refuses a phone whose join value does not belong to the room, before reaching the room', async () => {
     const h = await harness();
     const other = await joinPair(9);
-    const res = await route(upgrade('phone', other.join), h.env);
+    const res = await route(h.open('phone', other.join), h.env);
     expect(res.status).toBe(403);
     expect(await res.text()).toBe('');
     expect(h.forwarded).toEqual([]);
-    expect(rows(h)).toEqual([]);
+    expect(rows(h)).toHaveLength(1); // v2 charges the address before admission.
     expect(ROOM).not.toBe(PAIR_ROOM);
   });
 });
