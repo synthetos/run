@@ -1,3 +1,4 @@
+import { prepReads } from './job/prepReads.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 
 type Tx = { s: SessionState; set(values: Partial<SessionState>): void };
@@ -44,17 +45,27 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
   }
   const change: Change = { kind: 'done', text: batch.text, at: read.at };
   t.set({ changeAnswers: {}, values: { ...t.s.values, ...answers }, notices: { ...t.s.notices, change } });
+  recheckOffsets(t);
+  return true;
+}
+
+function recheckOffsets(t: Tx) {
   // A loaded plan was checked with the old offsets. Re-run the existing
-  // asynchronous load check on the verified values, without any port IO.
+  // asynchronous check. Refresh all prep reads if a write retired the snapshot.
   // A tool stop belongs to Resume's own recheck, never to this path.
   const job = t.s.job;
-  if (!job) return true;
+  if (!job) return;
   const { phase } = job;
   const ended = phase === 'done' || phase === 'stopped' || phase === 'failed';
   if (phase === 'ready' || phase === 'blocked' || ended) {
-    t.set({ job: { ...job, phase: 'loading', report: ended ? job.report : null, check: {
-      purpose: 'load', epoch: t.s.epoch, source: job.source, ...(ended ? { previousEnd: phase } : {}),
-    } } });
+    const refresh = ended && !job.axisReadings;
+    t.set({
+      queue: refresh ? [...t.s.queue, ...prepReads(t.s)] : t.s.queue,
+      job: {
+        ...job, phase: 'loading', report: ended ? job.report : null,
+        previousEnd: ended ? phase : undefined,
+        check: refresh ? undefined : { purpose: 'load', epoch: t.s.epoch, source: job.source },
+      },
+    });
   }
-  return true;
 }

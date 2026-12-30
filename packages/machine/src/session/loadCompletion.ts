@@ -4,7 +4,7 @@ import { reduceOverrides } from './overrides/reducer.ts';
 import { Tx } from './reducers/transaction.ts';
 import { abandonLoad, checkedText, finishModes, finishStart } from './job/load.ts';
 import { ownsCheck } from './job/loadRunner.ts';
-import { JOB_PREP_TOKENS } from './job/limits.ts';
+import { JOB_PREP_TOKENS } from './job/prepReads.ts';
 import { sessionSettings } from './settingWrite.ts';
 import { patchJob, jobEvent } from './jobState.ts';
 import type { LoadFinished, SessionConfig, SessionState, SessionEvent, Transition } from './types.ts';
@@ -24,7 +24,8 @@ function completeLoad(config: SessionConfig, state: SessionState, event: LoadFin
     const { report } = plan;
     // On re-zero, refresh the next review without rewriting the last run's
     // line map, stop point or receipt. Start always prepares its own plan.
-    if (event.ticket.previousEnd) patchJob(t, { report, phase: event.ticket.previousEnd });
+    const previousEnd = state.job!.previousEnd;
+    if (previousEnd) patchJob(t, { report, phase: previousEnd, previousEnd: undefined });
     else patchJob(t, { ...plan, phase: report.blocked ? 'blocked' : 'ready' });
     jobEvent(t, event.at, report.blocked ? 'error' : 'info', checkedText(plan, report));
   }

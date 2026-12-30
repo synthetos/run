@@ -5,7 +5,7 @@ import {
   type SessionState
 } from '../src/index.ts';
 import { withSettingsWrites } from '@synthetos/safety';
-import { JOBS_RELEASE, jobHarness, load, runUntil, start } from './jobHarness.ts';
+import { JOBS_RELEASE, confirmFor, jobHarness, load, runUntil, start, writes } from './jobHarness.ts';
 import { ready, value } from './jobLayerHarness.ts';
 
 describe('the live start state and motion model for the sanitiser', () => {
@@ -137,16 +137,22 @@ it('uses the same axis limits and rates after an inch M30 and a verified re-zero
   expect(after.seconds).toBeCloseTo(before.seconds);
 });
 
-it('an axis setting written after M30 invalidates the saved limits for a re-zero review', async () => {
+it.each([['xam', 1], ['xtm', 120]] as const)('after M30, writing %s and re-zeroing refreshes prep before restart', async (key, setting) => {
   const h = await jobHarness({ session: { release: withSettingsWrites(JOBS_RELEASE, 'staging') }, device: { eeprom: { __layout: 10002, xtm: 254 } } });
   await start(h, 'G21 G90\nG1 X2 F600\nG1 X0\nM30');
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done')).toBe(true);
   await h.run(1000);
-  expect(h.session.writeSetting('xtm', 120)).toMatchObject({ allowed: true });
+  const end = h.session.snapshot.job!.endedAt;
+  expect(h.session.writeSetting(key, setting)).toEqual({ allowed: true });
   await h.run(1000);
-  expect(h.session.state.values['xtm']?.value).toBe(120);
+  expect(h.session.snapshot.settingWrite).toMatchObject({ outcome: 'verified', readBack: setting });
+  const first = writes(h).length;
   expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] }).allowed).toBe(true);
-  await h.run(1000);
+  await h.run(1500);
   expect(h.session.snapshot.notices.change?.kind).toBe('done');
-  expect(h.session.snapshot.job?.report?.travel?.confirm?.text).toContain('the travel limits of X were not read');
+  expect(h.session.snapshot.job).toMatchObject({ phase: 'done', endedAt: end, report: { blocks: [] } });
+  expect(writes(h).slice(first)).toEqual(expect.arrayContaining(['{"x":null}', '{"unit":null}', '{"g55":null}']));
+  expect(h.session.state.job!.axisReadings?.['x']?.value).toMatchObject({ [key.slice(1)]: setting });
+  expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done' && h.session.snapshot.job.endedAt !== end)).toBe(true);
 });

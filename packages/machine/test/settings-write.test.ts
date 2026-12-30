@@ -432,6 +432,6 @@ it('a partial prep without an X group still drops an older individual rate befor
   expect(d.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toEqual({ allowed: true });
   passGate(d);
   expect(d.lines().at(-1)).toContain('{"xvm":1234}');
-  expect(d.state.job?.axisReadings).toEqual({ unit: value(1) });
+  expect(d.state.job?.axisReadings).toBeUndefined();
   expect(axisReadings.xvm.value).toBe(900);
 });

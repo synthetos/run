@@ -1,3 +1,4 @@
+import { prepReads } from './prepReads.ts';
 import {
   type Decision
 } from '@synthetos/safety';
@@ -6,7 +7,7 @@ import { travelStartRefusal } from '../jobTravel.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { ALLOWED, deny, jobsCapable, prepReads } from './shared.ts';
+import { ALLOWED, deny, jobsCapable } from './shared.ts';
 
 /** Start the loaded job (the matrix has allowed `startJob`: idle, no overlay). */
 export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'startJob' }>, at: number): Decision {

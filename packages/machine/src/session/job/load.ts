@@ -1,3 +1,4 @@
+import { prepReads } from './prepReads.ts';
 import type { ModesFinished } from './loadTicket.ts';
 import { type Response } from '@synthetos/protocol';
 import {
@@ -12,7 +13,7 @@ import { clearMotionNotice, idleBase } from '../motion.ts';
 import type { LoadFinished, JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { ALLOWED, deny, jobsCapable, prepReads, queue, startFailed } from './shared.ts';
+import { ALLOWED, deny, jobsCapable, queue, startFailed } from './shared.ts';
 
 /** FNV-1a (32 bit) of the text, as 8 hex digits: an identity for the page to compare, not a security hash. */
 export function textHash(text: string): string {
@@ -104,8 +105,8 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   }
   // Re-zero only refreshed the next review. The previous run's result
   // and receipt still belong to it if the refresh could not finish.
-  if (j.check?.purpose === 'load' && j.check.previousEnd) {
-    patchJob(t, { phase: j.check.previousEnd, check: undefined });
+  if (j.previousEnd) {
+    patchJob(t, { phase: j.previousEnd, previousEnd: undefined, check: undefined });
     jobEvent(t, at, 'info', `The file could not be checked: ${why}.`);
     return;
   }

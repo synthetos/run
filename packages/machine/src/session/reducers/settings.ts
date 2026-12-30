@@ -100,7 +100,7 @@ export function onGateAnswer(t: Tx, message: { token: string; r: Response; }, de
   }
   // Once a write can reach the board, even a lost reply can leave the
   // last prep pass stale. Do not combine it with later, partial reads.
-  invalidateAxisSetting(t, w.key, deps);
+  if (t.s.job?.axisReadings) t.set({ job: { ...t.s.job, axisReadings: undefined } });
   t.set({ settingWrite: { ...(t.s.settingWrite as SettingWriteState), phase: 'writing' }, queue: [{ token: w.key, purpose: 'setting', value: w.value }, ...t.s.queue] });
 }
 
@@ -161,22 +161,4 @@ export function bindSettings(deps: ReducerDeps): Pick<ReducerDeps, 'onSettingsWr
     onReadBackAnswer: (t, r, at) => onReadBackAnswer(t, { r: r, at: at }, deps),
     interruptSettingWrite: (t, why) => interruptSettingWrite(t, why, deps),
   };
-}
-
-// Keep unrelated modes and rates usable. A single-key read can otherwise
-// survive in both its own entry and the earlier group answer.
-function invalidateAxisSetting(t: Tx, key: string, deps: ReducerDeps) {
-  const job = t.s.job;
-  if (!job?.axisReadings || !/^[xyzabc](?:tn|tm|vm|fr|am|ra)$/.test(key)) return;
-  const axisReadings = { ...job.axisReadings };
-  const axis = key.charAt(0);
-  const group = axisReadings[axis];
-  delete axisReadings[key];
-  if (group && deps.isObject(group.value)) {
-    const value = { ...group.value };
-    delete value[key.slice(1)];
-    delete value[key];
-    axisReadings[axis] = { ...group, value };
-  }
-  t.set({ job: { ...job, axisReadings } });
 }

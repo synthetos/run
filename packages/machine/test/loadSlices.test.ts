@@ -285,5 +285,10 @@ it('a missing prep snapshot never borrows live axis values for an ended-job revi
   const { t } = tx({ ...s, job: { ...job, phase: 'done', endedAt: 880 } });
   const receipt = beginReceipt(t, ['g54'], 'Offsets read back.', 900);
   acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 1 }, status: 0 });
-  expect(complete(checkFile(t.s)).report.blocks[0]?.message).toContain('The axis mode (xam) of X is not known');
+  expect(t.s.job?.check).toBeUndefined();
+  expect(t.s.queue.map(q => q.token)).toEqual(expect.arrayContaining(['unit', 'x', 'y', 'z']));
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'intent', at: 902, request: { intent: 'feedhold' } });
+  expect(state.job).toMatchObject({ phase: 'done', endedAt: 880, report: job.report });
+  expect(state.queue.some(q => q.purpose === 'jobPrep')).toBe(false);
+  expect(state.job?.events.at(-1)?.text).toContain('the check was interrupted');
 });
