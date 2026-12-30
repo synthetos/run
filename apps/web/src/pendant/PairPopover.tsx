@@ -10,7 +10,7 @@ export function PairPopover({ state, act }: { state: PageState; act: () => void 
     {state.phase==='full' && <span role="status">Remove a pendant first.</span>}
     {state.phase==='elsewhere' && <span role="status">Pendants run in another Run tab.</span>}
     {state.phase==='saved' && <ul>{state.names.map(name=><li>{name}</li>)}</ul>}
-    <Body state={state} scan="Scan this code with your pendant."/>
+    <Body state={state} scan="Scan this code with the Run Pendant app on your phone."/>
     {state.phase==='saved' ? <button type="button" aria-label="Close" onClick={act}>×</button> :
       <button type="button" onClick={act}>{action}</button>}
   </div>;
