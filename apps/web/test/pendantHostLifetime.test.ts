@@ -63,11 +63,51 @@ it('a notice before the first grant restricts that phone alone, even on a fresh 
     const replacement=[...Socket.live].at(-1)!;
     replacement.onopen!();
     replacement.onmessage!({data:'peer-signed-out'});
+    for (const ws of Socket.live) if (ws!==replacement) ws.onmessage!({data:'peer-joined'});
     for (const room of rooms) room.setGrants({caps:1015,capX:1,capY:1,capZ:1,stepMax:1,wheelSteps:1,holdMs:1,maxHold:1,armIdle:1});
     expect(rooms.map(room=>room.caps)).toEqual([7,1015,1015,1015]);
     expect(events.disarm).toHaveBeenCalledOnce();
     expect(events.signedOut).not.toHaveBeenCalled();
     expect(Socket.live.size).toBe(4);
+  } finally {controller.abort();await held;}
+});
+
+const full={caps:1015,capX:1,capY:1,capZ:1,stepMax:1,wheelSteps:1,holdMs:1,maxHold:1,armIdle:1};
+
+it('keeps grants pending across room recreation and applies revocation to both paths',async()=>{
+  const {host,rooms,controller,held,events}=await start();
+  try {
+    const first=rooms[0]!;
+    await first.start(new Uint8Array(32).fill(1));
+    const socket=[...Socket.live].at(-1)!;
+    first.setGrants(full);
+    socket.onopen!();
+    expect(first.caps).toBe(0);
+    expect(events.grants).not.toHaveBeenCalled();
+    socket.onmessage!({data:'peer-joined'});
+    expect(first.accepts('cmd',18)).toBe(true);
+    expect(first.accepts('relay',18)).toBe(false);
+    socket.onmessage!({data:'peer-signed-out'});
+    expect(events.grants).toHaveBeenLastCalledWith(expect.objectContaining({caps:7,stepMax:0}));
+    for (const id of [2,3,5,16,18,19,21]) expect(first.accepts('cmd',id)).toBe(false);
+    expect(first.accepts('rt',2)).toBe(false);
+    for(const path of ['relay','rt'] as const) expect(first.accepts(path,4)).toBe(true);
+    host.remove('1');
+    expect(first.accepts('rt',4)).toBe(false);
+    events.grants.mockClear();
+    const second=host.add('1',events)!;
+    second.setGrants(full);
+    await second.start(new Uint8Array(32).fill(1));
+    const replacement=[...Socket.live].at(-1)!;
+    replacement.onopen!();
+    expect(second.caps).toBe(0);
+    expect(second.accepts('cmd',18)).toBe(false);
+    expect(events.grants).not.toHaveBeenCalled();
+    replacement.onmessage!({data:'peer-signed-out'});
+    replacement.onmessage!({data:'peer-joined'});
+    expect(events.grants).toHaveBeenCalledOnce();
+    expect(second.caps).toBe(7);
+    expect(second.accepts('cmd',18)).toBe(false);
   } finally {controller.abort();await held;}
 });
 
