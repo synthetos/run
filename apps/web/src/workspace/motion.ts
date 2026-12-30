@@ -1,3 +1,4 @@
+import { switchHomed } from './switchEvidence.ts';
 /**
  * Phase 2 motion in the page (owner 2026-11-02; SAFETY §4.5b, H50–H53, T-S89, T-S92).
  *
@@ -43,7 +44,7 @@ export interface MotionUi {
   /** The worker's motion capability flag (bench and staging only). */
   readonly flag: boolean;
   readonly connected: boolean;
-  /** `home` as read at connect: true homed, false not homed, null unknown. */
+  /** Switch evidence on all configured axes: true homed, false not homed, null unknown. */
   readonly homed: boolean | null;
   /** A move of this session is running (jog, go to zero, or the stop sequence). */
   readonly busy: boolean;
@@ -127,7 +128,7 @@ export function motionUi(view: LiveView | null): MotionUi {
     reason,
     flag,
     connected: s !== null,
-    homed: home === undefined ? null : home === 1,
+    homed: home === undefined ? null : switchHomed(s),
     busy: m !== null && !m.held,
     holdJog: m?.hold === true,
     held: m?.held === true,

@@ -30,7 +30,8 @@ test('Run names Place job’s planned zero and the difference from the board’s
   // Set the machine position here (G28.3): machine coordinates now relate to the bed, so the distance is known.
   await page.getByRole('button', { name: 'Set machine zero here, without homing' }).click();
   await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
-  await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_HOMED');
+  await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
+  expect((await session(worker)).base).toBe('IDLE_UNHOMED');
   await expect(zero).toContainText(/Work zero Z is \d+\.\d mm (above|below) the top of the stock you planned\./);
   await expect(zero.locator('.note-line')).toContainText(/Your work zero is \d+ mm from where you planned it( \(Z \d+\.\d mm (lower|higher)\))?\./);
   await expect(zero.locator('.note-line')).not.toContainText(/X -?\d/);

@@ -68,7 +68,7 @@ async function connected(page: Page, eeprom?: Record<string, number>): Promise<W
   // The connect-time report configuration (amendment 2026-11-02) has finished: only motion is written from here.
   await expect.poll(async () => (await status(worker)).reports.phase, { timeout: 10_000 }).toBe('done');
   // The tag carries W34 behind its (?) help, so its text is more than the label (OD-13).
-  await expect(page.locator('[data-position="homing"]')).toContainText('Not homed', { timeout: 10_000 });
+  await expect(page.locator('[data-position="homing"]')).toContainText('X, Y, Z and A not homed', { timeout: 10_000 });
   return worker;
 }
 

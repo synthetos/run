@@ -36,7 +36,8 @@ async function placeJob(page: Page, program: string) {
   await page.locator('[data-job-step="run"]').click();
   await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
   await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
-  await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_HOMED');
+  await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
+  expect((await session(worker)).base).toBe('IDLE_UNHOMED');
   const from = (await writes(worker)).length;
   await page.locator('[data-job-step="place"]').click();
   const source = place.locator('[data-place="zero-source"]');

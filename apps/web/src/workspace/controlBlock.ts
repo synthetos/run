@@ -163,8 +163,7 @@ function boardBlock(s: Snapshot, view: LiveView | null, ctx: BlockContext): Cont
   if (s.classification === null || s.base === 'IDENTIFYING' || s.base === 'READING' || s.base === 'OPENING' || s.base === 'PORT_REQUEST') return null;
   if (o.includes('READ_ONLY') || s.classification.mode !== 'full') return notApproved(s, view, ctx);
   if (o.includes('STALE')) return null;
-  const homeAlarm = s.base === 'ALARM' && s.live.homeAlarm === 'clearable' && o.length === 1;
-  if (o.includes('UNKNOWN') && !homeAlarm) return unverifiedBlock(s);
+  if (o.includes('UNKNOWN') && !canClearHomeAlarm(s)) return unverifiedBlock(s);
   if (o.includes('NEEDS_REVIEW')) return { kind: 'needs-review', title: 'The board’s settings differ from this machine’s.', lines: ['Keep the board’s settings or review them before moving.'], actions: [{ id: 'review', label: 'Review settings', primary: true }] };
   if (s.base === 'BLOCKED') return { kind: 'wrong-board', title: 'This isn’t the board saved for this machine.', lines: ['Choose the machine that uses this board, or connect the right board.'], actions: [{ id: 'machines', label: 'Choose the machine', primary: true }] };
   if (s.base === 'ALARM') return { kind: 'alarm', title: 'The controller is in alarm, so it stopped.', lines: [s.notices.limitHit ?? 'Clear the alarm before moving.'], actions: [{ id: 'clear-alarm', label: 'Clear alarm', primary: true }] };
@@ -178,6 +177,10 @@ function boardBlock(s: Snapshot, view: LiveView | null, ctx: BlockContext): Cont
 export function outputsOff(view: LiveView | null): boolean {
   const r = displayReadouts(view?.message?.snapshot ?? null);
   return spindleText(r) === 'Off' && ['Off', 'Flood off', 'Mist off'].includes(coolantText(r));
+}
+
+function canClearHomeAlarm(s: Snapshot): boolean {
+  return s.base === 'ALARM' && s.live.homeAlarm === 'clearable' && s.overlays.length === 1;
 }
 
 function unverifiedBlock(s: Snapshot): ControlBlock {

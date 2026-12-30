@@ -197,6 +197,12 @@ describe('the Position panel', () => {
     }
   });
 
+  it('names the axes still missing after a Z search despite the overall home bit', () => {
+    const s = snap({ live: { ...snap().live, home: 1 }, missingSwitchAxes: ['x', 'y'], notices: { homedAxes: ['z'] } });
+    expect(motionUi(view(s)).homed).toBe(false);
+    expect(renderToString(h(PositionPanel, { model: model(s) }))).toContain('X and Y not homed');
+  });
+
   it('a normal board: one plain status line, "G54 · Not homed · Tool T0", with the X, Y and Z actions on its row', () => {
     const html = renderToString(h(PositionPanel, { model: model(snap()) }));
     expect(html).not.toContain('data-region="control-block"');
