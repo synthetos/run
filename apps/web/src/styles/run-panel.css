@@ -71,3 +71,8 @@ button.notes-pill { min-height: 26px; padding: 0 9px; font-size: 11.5px; color: 
 .ready-buttons { display: flex; gap: 8px; align-items: stretch; }
 .ready-buttons > button.start-job { flex: none; font-size: 14px; }
 .job-panel-scroll.run-mode { padding: 10px 14px 8px; }
+.ready-item.mark-info .ready-mark { color:var(--muted); }
+.ready-zero { display:block; font:12px var(--mono); overflow-wrap:anywhere; }
+.ready-passed > summary { align-items:center; }
+.ready-passed + .ready-attention { border-top:1px solid var(--line-soft); }
+.ready-item:has([data-action="ready-save-zero"]) .ready-actions { grid-column:2 / -1; grid-row:2; }

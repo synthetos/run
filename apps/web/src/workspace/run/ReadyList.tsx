@@ -6,6 +6,7 @@
 import { h, type ComponentChild } from 'preact';
 import { accountIdentity, CONNECT_RESTRICTED } from '../../live/account.ts';
 import type { ReadyActionId, ReadyItem } from './readyModel.ts';
+import { uiLevel } from '../jobWorkflow.ts';
 import { MARK_TEXT, MARK_WORDS } from './runCopy.ts';
 
 /**
@@ -27,7 +28,8 @@ function Item({ item, onAction }: { readonly item: ReadyItem; readonly onAction:
     { class: `ready-item mark-${item.mark}`, 'data-ready-item': item.id, 'data-mark': item.mark },
     h('span', { class: 'ready-mark', 'aria-hidden': 'true' }, MARK_TEXT[item.mark]),
     h('span', { class: 'sr-only' }, `${MARK_WORDS[item.mark]}: `),
-    h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, restricted ? CONNECT_RESTRICTED : item.summary)),
+    h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, restricted ? CONNECT_RESTRICTED : item.summary),
+      item.comparison?.map(line => h('small', { class: 'ready-zero', key: line }, line))),
     restricted || item.actions.length === 0
       ? null
       : h(
@@ -43,24 +45,26 @@ function Item({ item, onAction }: { readonly item: ReadyItem; readonly onAction:
  * (owner, 2026-11-09: no data in scroll areas: the list, the tick and Start fit without scrolling).
  */
 export function ReadyList({ items, onAction }: { readonly items: readonly ReadyItem[]; readonly onAction: (id: ReadyActionId) => void }): ComponentChild {
-  // While the machine itself blocks, the other checks wait for it: they fold away under one row.
-  const machineBlocked = items.some((i) => i.id === 'machine' && i.mark === 'blocked');
-  // Feeds needs no board (Analyze works offline), so its Review stays in view either way.
-  const shown = (i: ReadyItem): boolean => (machineBlocked ? i.id === 'machine' || (i.id === 'feeds' && i.mark !== 'done') : i.mark !== 'done');
+  const machineBlocked = items.some(i => i.id === 'machine' && i.actions.some(a => a.id === 'connect'));
+  const shown = (i: ReadyItem) => machineBlocked ? i.id === 'machine' || i.mark === 'info' : i.mark !== 'done';
   const attention = items.filter(shown);
-  const passed = items.filter((i) => !shown(i));
-  const foldText = machineBlocked ? `${passed.length} more ${passed.length === 1 ? 'check waits' : 'checks wait'} for the board` : `${passed.length} ${passed.length === 1 ? 'check' : 'checks'} passed`;
-  return h(
-    'div',
-    { class: 'ready-list', 'data-job': 'ready', 'aria-label': 'Ready to start?' },
-    attention.length === 0 ? null : h('ul', { class: 'rows ready-attention' }, attention.map((item) => h(Item, { key: item.id, item, onAction }))),
-    passed.length === 0
-      ? null
-      : h(
-          'details',
-          { class: 'ready-passed', 'data-job': 'ready-passed' },
-          h('summary', null, h('span', { class: 'ready-mark', 'aria-hidden': 'true' }, machineBlocked ? MARK_TEXT.waiting : MARK_TEXT.done), ` ${foldText}`),
-          h('ul', { class: 'rows' }, passed.map((item) => h(Item, { key: item.id, item, onAction }))),
-        ),
-  );
+  const passed = items.filter(i => !shown(i));
+  const fold = !passed.length ? null : h('details', { class: 'ready-passed', 'data-job': 'ready-passed' },
+    h('summary', null, machineBlocked ? null : checkMark(), foldLabel(passed, machineBlocked)),
+    h('ul', { class: 'rows' }, passed.map(item => h(Item, { key: item.id, item, onAction }))));
+  const list = h('ul', { class: 'rows ready-attention' }, attention.map(item => h(Item, { key: item.id, item, onAction })));
+  return h('div', { class: 'ready-list', 'data-job': 'ready', 'aria-label': 'Ready to start?' },
+    machineBlocked ? list : fold, machineBlocked ? fold : list);
+}
+
+function foldLabel(passed: readonly ReadyItem[], waiting: boolean) {
+  const n = passed.length;
+  if (waiting) return n+' more '+(n===1 ? 'check' : 'checks')+' after you connect';
+  if (uiLevel.value.value === 'advanced') return n+' passed: '+passed.map(i => i.label).join(', ');
+  return n+(n===1 ? ' check' : ' checks')+' passed';
+}
+
+function checkMark() {
+  return h('svg', { class: 'ready-mark', 'aria-hidden': true, width:16, height:16, viewBox:'0 0 16 16' },
+    h('path',{ d:'M2 8l4 4 8-9', fill:'none', stroke:'currentColor', 'stroke-width':2 }));
 }

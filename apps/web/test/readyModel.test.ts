@@ -35,7 +35,7 @@ describe('readyModel', () => {
     expect(m.blocked).toBe(false);
     expect(m.tick).toEqual([]);
     expect(m.travelAsk).toBeNull();
-    expect(marks(READY)).toEqual({ file: 'done', zero: 'done', position: 'done', travel: 'done', modes: 'done', feeds: 'done', tool: 'done' });
+    expect(marks(READY)).toEqual({ file: 'done', zero: 'done', position: 'done', travel: 'done', modes: 'done', feeds: 'info', tool: 'info' });
     expect(m.items.find((i) => i.id === 'file')?.summary).toBe('Checked. 29,710 lines, about 6 h 00 min.');
   });
 
@@ -67,7 +67,7 @@ describe('readyModel', () => {
   it('never offers to save over an existing plan on a mismatch', () => {
     const actions = (hasPlan: boolean) => readyModel({ ...READY, zero: { state: 'differs', comparable: true, hasPlan } }).items.find(i => i.id === 'zero')?.actions;
     expect(actions(true)).toEqual([{ id: 'place', label: 'Go to Zero' }]);
-    expect(actions(false)).toEqual([{ id: 'save-zero', label: 'Save board zero for this file' }]);
+    expect(actions(false)).toEqual([{ id: 'save-zero', label: "Use the board's zero" }]);
   });
 
   it('work zero not the plan’s adds C31; not read yet blocks; the spindle adds C32', () => {
@@ -76,7 +76,7 @@ describe('readyModel', () => {
     expect(readyModel({ ...READY, zero: { state: 'unknown', comparable: false } }).blocked).toBe(true);
     const spindle = readyModel({ ...READY, spindle: { starts: true, speeds: '12,000 rpm' } });
     expect(spindle.tick).toEqual(['spindle']);
-    expect(spindle.items.find((i) => i.id === 'spindle')?.summary).toBe('12,000 rpm, on by itself.');
+    expect(spindle.items.find((i) => i.id === 'spindle')?.summary).toBe('Run turns it on. 12,000 rpm.');
     expect(tickText(['workZero', 'unhomed', 'spindle'])).toBe("I confirm: the board's work zero · axes checked · hands clear.");
   });
 
@@ -111,7 +111,7 @@ describe('readyModel', () => {
 
   it('feeds is advisory: needs review offers Analyze but never blocks Start', () => {
     const m = readyModel({ ...READY, feeds: 'Feeds: needs review in Analyze' });
-    expect(m.items.find((i) => i.id === 'feeds')).toMatchObject({ mark: 'needs', summary: 'Review.', actions: [{ id: 'analyze', label: 'Analyze' }] });
+    expect(m.items.find((i) => i.id === 'feeds')).toMatchObject({ mark: 'info', summary: 'Not checked. Optional.', actions: [{ id: 'analyze', label: 'Check feeds' }] });
     expect(m.blocked).toBe(false);
   });
 });
@@ -182,9 +182,30 @@ describe('competing Start checks', () => {
     expect(model.tick).toEqual(['workZero', 'unhomed', 'spindle']);
   });
 
-  it.each([[0, undefined], [1, '1 tool change. Run stops for each.'], [2, '2 tool changes. Run stops for each.']] as const)(
+  it.each([[0, undefined], [1, '1 tool change. Run stops for it.'], [2, '2 tool changes. Run stops for each.']] as const)(
     'names %i changes with no mismatch', (toolChanges, summary) => {
       const model = readyModel({ ...READY, check: { state: 'done', toolChanges, lines: 5, seconds: null } });
       expect(model.items.find(i => i.id === 'tool')?.summary).toBe(summary);
     });
+});
+
+it('lists the tools and optional feed check before the tick items, without changing confirmation order', () => {
+  const model = readyModel({ ...READY, homed: false, zero: { state: 'differs', comparable: true, hasPlan: true },
+    spindle: { starts: true, speeds: '8000 rpm' }, feeds: 'Feeds: needs review in Analyze' });
+  expect(model.items.filter(i => i.mark !== 'done').map(i => i.id)).toEqual(['tool','feeds','position','zero','spindle']);
+  expect(model.items.find(i => i.id === 'zero')?.actions).toEqual([{ id:'place', label:'Go to Zero' }]);
+  expect(model.tick).toEqual(['workZero','unhomed','spindle']);
+});
+
+import { zeroComparison, spindleSpeeds } from '../src/workspace/run/readyFacts.ts';
+it('shows only differing axes in Simple, and both triples in Advanced', () => {
+  const check = { state: 'differs' as const, board:{x:52,y:47,z:-58.65}, plan:{x:57,y:47,z:-58.65}, text:'' };
+  expect(zeroComparison(check,false)).toEqual(['Board X 52.00 · plan X 57.00']);
+  expect(zeroComparison(check,true)).toEqual(['Board X 52.00 · Y 47.00 · Z −58.65','Plan X 57.00 · Y 47.00 · Z −58.65']);
+});
+it('never guesses a dial position for a programmed speed', () => {
+  const runs = [{tool:5,speeds:[10000]},{tool:1,speeds:[18000]}];
+  const dial = [{setting:'1',rpm:10000},{setting:'3',rpm:18000}];
+  expect(spindleSpeeds([10000,18000], runs, dial)).toBe('Dial 1 for T5, 3 for T1');
+  expect(spindleSpeeds([10000,18000], runs, dial.slice(1))).toBe('10 000, then 18 000 rpm');
 });

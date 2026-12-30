@@ -24,13 +24,15 @@ import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
 import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
 import { liveWorkZero } from '../liveZero.ts';
 
-/** The spindle's speeds in a few words for the list: "12,000 rpm" or "12,000–18,000 rpm". */
-function speedRange(job: JobSnapshot | null): string {
-  const speeds = job?.report?.speeds ?? [];
-  if (speeds.length === 0) return 'speed set by the machine';
-  const lo = Math.min(...speeds);
-  const hi = Math.max(...speeds);
-  return lo === hi ? `${lo.toLocaleString('en-US')} rpm` : `${lo.toLocaleString('en-US')}–${hi.toLocaleString('en-US')} rpm`;
+import { machineInput } from '../advisorState.ts';
+import { selectedMachine } from '../library.ts';
+import { uiLevel } from '../jobWorkflow.ts';
+import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
+
+function speedRange(session: Session): string {
+  const bound = activeJob.value?.machine;
+  const dial = bound && selectedMachine.value?.id === bound.id ? machineInput.value.machine?.spindle.dial : null;
+  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? []);
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
@@ -185,7 +187,7 @@ function fileCheck({ job, state, result }: Session, { report, mine }: Facts): Re
 
 function position({ s }: Session, { zero, established }: Facts) {
   return {
-    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', comparison: zeroComparison(zero,uiLevel.value.value === 'advanced'), hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
     homed: s === null || s.live.home === undefined ? null : s.missingSwitchAxes?.length === 0,
     homedBy: s?.missingSwitchAxes?.length === 0 ? 'homing' : s?.notices.position?.by,
   };
@@ -208,7 +210,8 @@ function checklist(session: Session, facts: Facts) {
     travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
     modes: s?.boardModes.text ?? null,
     feeds: advisorSummary.value,
-    spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(job) },
+    toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
+    spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },
   };
   return readyModel(input);
