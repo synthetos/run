@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { GuardedEngine, LEVELS, RulesEngine, type GuardedPlan } from '@synthetos/advisor';
 import type { AdvisorRow } from '../../advisorModel.ts';
-import { tidyFeed, tidyRpm } from './format.ts';
+import { displaySpeeds } from './format.ts';
 import { goodPlan } from './results.ts';
 
 const LEVEL_TEXT: Readonly<Record<(typeof LEVELS)[number], string>> = { conservative: 'Conservative', balanced: 'Balanced', aggressive: 'Aggressive' };
@@ -22,7 +22,9 @@ export function CompareSpeeds({ row }: { readonly row: AdvisorRow }) {
     <thead><tr>{['Level', 'Feed (mm/min)', 'Spindle (rpm)', 'Dial'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
     <tbody>{LEVELS.map((level) => {
       const value = plan.recommendations.find((r) => r.level === level);
-      return value === undefined ? null : <tr key={level}><th scope="row">{LEVEL_TEXT[level]}</th><td>{tidyFeed(value.feed)}</td><td>{tidyRpm(value.rpm)}</td><td>{value.dialSetting ?? '—'}</td></tr>;
+      if (value === undefined || row.context === null) return null;
+      const { feed, rpm } = displaySpeeds(value, row.context);
+      return <tr key={level}><th scope="row">{LEVEL_TEXT[level]}</th><td>{feed}</td><td>{rpm}</td><td>{value.dialSetting ?? '—'}</td></tr>;
     })}</tbody>
   </table>;
 }

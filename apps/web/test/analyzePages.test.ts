@@ -125,6 +125,12 @@ it('shows results without an ok mark or a suggestion while the data is a placeho
   const low = { ...row, plan: { ...plan, comparison } };
   expect(resultRows(low, 'MDF', []).find(r => r.key === 'chip')).toMatchObject({ mark: 'warn', words: expect.stringMatching(/^Low for MDF: [\d.]+ to [\d.]+$/) as string });
   expect(suggestion(low)).toMatch(/^Try .+ mm\/min at .+ rpm\. Change it in your CAM program and save the file again\.$/);
+  const machine = row.context!.machine;
+  const capped = { ...machine, maxFeed: { ...machine.maxFeed, xy: 2505 }, spindle: { ...machine.spindle, minRpm: 12040, maxRpm: 26000 } };
+  const context = { ...row.context!, machine: capped, toolMaxRpm: 23960 };
+  const balanced = { ...plan.levels.balanced, feed: 2505, rpm: 23960 };
+  const levels = { ...plan.levels, balanced };
+  expect(suggestion({ ...low, context, plan: { ...low.plan, levels } })).toContain('Try 2 500 mm/min at 23 900 rpm.');
 });
 
 it('names the dial position’s own speed when the file asks for another', () => {
@@ -216,4 +222,11 @@ it('goes back to the Job step it came from', () => {
   expect(onView).toHaveBeenCalledWith('job');
   expect(jobStep.value).toBe('check');
   vi.unstubAllGlobals();
+});
+
+it('rounds suggestions inward at machine and tool limits', () => {
+  expect(tidyFeed(2505, 2505)).toBe('2 500');
+  expect(tidyRpm(23960, 12040, 23960)).toBe('23 900');
+  expect(tidyRpm(12040, 12040, 23960)).toBe('12 100');
+  expect(tidyRpm(12040, 12040, 12060)).toBe('12 040');
 });

@@ -4,7 +4,7 @@
  */
 import { nearestDialSetting, THRESHOLDS, type Check, type CheckKind, type Comparison, type DialSetting, type OperationPlan } from '@synthetos/advisor';
 import type { AdvisorRow } from '../../advisorModel.ts';
-import { plainReason, spaced, tidyFeed, tidyRpm } from './format.ts';
+import { displaySpeeds, plainReason, spaced } from './format.ts';
 import type { MarkKind } from './Mark.tsx';
 
 export interface ResultRow {
@@ -85,6 +85,7 @@ export function operationMark(row: AdvisorRow): MarkKind | null {
 /** A better feed and speed for a cut that needs a look, or null. Never from placeholder data. */
 export function suggestion(row: AdvisorRow): string | null {
   const plan = goodPlan(row);
-  if (plan === null || plan.provenance.placeholder || operationMark(row) !== 'warn') return null;
-  return `Try ${tidyFeed(plan.levels.balanced.feed)} mm/min at ${tidyRpm(plan.levels.balanced.rpm)} rpm. Change it in your CAM program and save the file again.`;
+  if (row.context === null || plan === null || plan.provenance.placeholder || operationMark(row) !== 'warn') return null;
+  const { feed, rpm } = displaySpeeds(plan.levels.balanced, row.context);
+  return `Try ${feed} mm/min at ${rpm} rpm. Change it in your CAM program and save the file again.`;
 }

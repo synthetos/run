@@ -1,4 +1,5 @@
 /** Number and source words for the Analyze view (docs/design/ANALYZE.md slice 1). Short sentences. */
+import type { AdvisorContext } from '@synthetos/advisor';
 import { duration } from '../../jobUi.ts';
 
 export const whole = (v: number): string => Math.round(v).toLocaleString('en-US');
@@ -10,13 +11,26 @@ export function grouped(text: string): string {
   return fraction === undefined ? thousands : `${thousands}.${fraction}`;
 }
 
-/** A whole number with thin spaces, exactly as the file states it. */
+/** A number rounded to whole units with thin spaces. */
 export const spaced = (v: number): string => grouped(String(Math.round(v)));
 
-const near = (v: number, step: number): string => spaced(v >= step * 10 ? Math.round(v / step) * step : v);
-/** Worked-out speeds, in every place that shows one: a feed to the nearest 10 mm/min, a spindle to the nearest 100 rpm. */
-export const tidyFeed = (v: number): string => near(v, 10);
-export const tidyRpm = (v: number): string => near(v, 100);
+function near(v: number, step: number, min: number, max: number): string {
+  const unit = v >= step * 10 ? step : 1;
+  const low = Math.ceil(min / unit), high = Math.floor(max / unit);
+  // A narrow range may contain no round setting.
+  if (low > high) return grouped(String(v));
+  return spaced(Math.min(high, Math.max(low, Math.round(v / unit))) * unit);
+}
+export const tidyFeed = (v: number, max = Infinity): string => near(v, 10, 0, max);
+export const tidyRpm = (v: number, min = 0, max = Infinity): string => near(v, 100, min, max);
+
+export function displaySpeeds(value: { feed: number; rpm: number }, context: AdvisorContext) {
+  const { spindle, maxFeed } = context.machine;
+  return {
+    feed: tidyFeed(value.feed, context.operation.kind === 'drill' ? maxFeed.z : maxFeed.xy),
+    rpm: tidyRpm(value.rpm, spindle.minRpm, Math.min(spindle.maxRpm, context.toolMaxRpm ?? Infinity)),
+  };
+}
 
 /** The advisor's reason with the page's own spelling and thousands. */
 export const plainReason = (message: string): string =>
