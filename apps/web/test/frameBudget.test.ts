@@ -272,10 +272,26 @@ describe('mixed frame costs and expiring retry penalties', () => {
 
   it('steps down for sustained alternating delays but ignores widely isolated spikes', () => {
     const { budget, draw } = stream();
-    for (let i = 0; i < 20; i++) { draw(1, 300); draw(2, 8); }
+    for (let i = 0; i < 20; i++) { draw(1, 60); draw(94, 10); }
     expect(budget.state.light).toBeNull();
     for (let i = 0; i < 18; i++) { draw(1, 85); draw(1, 12); }
     expect(budget.state.light).toBe('slow');
+  });
+
+  it.each([[300, false], [300, true], [120, true]] as const)('cuts back when %i/10/10 ms dominates drawing time (job %s)', (cost, job) => {
+    const { budget, draw, clock } = stream();
+    budget.setJobRunning(job);
+    while (clock.t < 4000 && !budget.state.light) {
+      draw(1, cost);
+      draw(2, 10, 7);
+    }
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('keeps full resolution when the same number of long frames uses a minority of drawing time', () => {
+    const { budget, draw } = stream();
+    for (let i = 0; i < 50; i++) { draw(1, 60); draw(2, 40); }
+    expect(budget.state.light).toBeNull();
   });
 
   it('allows a fresh trial after five minutes without another failed upgrade, only on fresh fast frames', () => {

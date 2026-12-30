@@ -10,7 +10,7 @@
  *   sustained delays and back up only after a longer stretch of distinctly faster frames.
  *
  * Cost includes the canvas commit and any other work ahead of the MessageChannel task. It measures
- * main-thread delay, not GPU time. Judge runs by frame starts so one late task cannot supply the whole span.
+ * main-thread delay, not GPU time. Judge sustained load by frame starts so one late task cannot supply the whole span.
  *
  * Pure: the clock and the frame hooks are passed in. The stop path never waits on it (workspace/pressAction.ts).
  */
@@ -26,6 +26,7 @@ export const SLOW_FRAME_MS = 50;
 const FAST_FRAME_MS = 20;
 const WARM_UP_FRAMES = 3;
 const SLOW_SPAN_MS = 1250;
+const WINDOW_MS = 2000;
 const FAST_SPAN_MS = 3000;
 const MAX_IDLE_MS = 1000;
 // Very costly frames must cut back even during warm-up or on a sparse stream.
@@ -77,7 +78,10 @@ export class FrameBudget {
   #scaleIndex: number;
   #costMs: number | null = null;
   #framesSinceBlock = Infinity;
-  #skippedFast = false;
+  // Count elapsed drawing time, excluding intentional pacing gaps between frames.
+  readonly #slow: { start: number; cost: number; priorMs: number }[] = [];
+  #slowMs = 0;
+  #drawMs = 0;
   #lastUpgrade = Number.NEGATIVE_INFINITY;
   readonly #failures = new Map<number, { count: number; at: number }>();
   #period: number | null | undefined;
@@ -86,7 +90,6 @@ export class FrameBudget {
   #runStart = 0;
   #lastEnd = 0;
   #samples = 0;
-  #direction = 0;
   #job = false;
   #pending = false;
   #timer: unknown = null;
@@ -139,6 +142,8 @@ export class FrameBudget {
     if (this.#light === 'software') return;
     this.#generation++;
     this.#warm = WARM_UP_FRAMES;
+    this.#slow.length = 0;
+    this.#slowMs = this.#drawMs = 0;
     this.#samples = 0;
   }
 
@@ -196,27 +201,31 @@ export class FrameBudget {
   }
 
   #adapt(start: number, end: number, cost: number): void {
-    const direction = cost > SLOW_FRAME_MS ? 1 : cost < FAST_FRAME_MS ? -1 : 0;
-    if (this.#bridgeDelay(direction, start)) return;
-    if (direction !== this.#direction || (direction < 0 && start - this.#lastEnd > MAX_IDLE_MS)) this.#samples = 0;
-    this.#direction = direction;
+    if (this.#overBudget(start, cost)) {
+      this.#step(1);
+      return;
+    }
+    if (cost >= FAST_FRAME_MS || start - this.#lastEnd > MAX_IDLE_MS) this.#samples = 0;
     this.#lastEnd = end;
-    if (direction === 0) return;
-    if (this.#samples === 0) this.#runStart = start;
-    this.#samples++;
-    const span = start - this.#runStart;
-    if (direction > 0) {
-      if (this.#samples >= 5 && span >= SLOW_SPAN_MS) this.#step(1);
-    } else if (this.#samples >= 8 && span >= this.#recoverySpan()) this.#step(-1);
+    if (cost >= FAST_FRAME_MS) return;
+    if (this.#samples++ === 0) this.#runStart = start;
+    if (this.#samples >= 8 && start - this.#runStart >= this.#recoverySpan()) this.#step(-1);
   }
 
-  #bridgeDelay(direction: number, start: number): boolean {
-    // A cheap intervening redraw does not erase sustained delays. Only
-    // slow samples count toward a cutback. Recovery still needs a clean run.
-    const gap = start - this.#lastEnd;
-    if (this.#skippedFast && gap > MAX_IDLE_MS) this.#samples = 0;
-    this.#skippedFast = this.#direction > 0 && this.#samples > 0 && direction <= 0 && gap <= MAX_IDLE_MS && !this.#skippedFast;
-    return this.#skippedFast;
+  #overBudget(start: number, cost: number): boolean {
+    // Only slow frames need entries. A cumulative time at each entry accounts
+    // for all the cheap draws between them without storing each frame.
+    while (this.#slow.length && start - this.#slow[0]!.start > WINDOW_MS) {
+      this.#slowMs -= this.#slow.shift()!.cost;
+    }
+    const priorMs = this.#drawMs;
+    this.#drawMs += cost;
+    if (cost <= SLOW_FRAME_MS) return false;
+    this.#slow.push({ start, cost, priorMs });
+    this.#slowMs += cost;
+    const first = this.#slow[0]!;
+    return this.#slow.length >= 5 && start - first.start >= SLOW_SPAN_MS &&
+      this.#slowMs > (this.#drawMs - first.priorMs) / 2;
   }
 
   #recentFailures(level: number): number {
