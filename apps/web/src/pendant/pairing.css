@@ -31,6 +31,7 @@
   font-size: 14px; font-weight: 400; line-height: 1.4;
 }
 .pendant-panel strong { font-size: 16px; font-weight: 600; }
+.pendant-panel strong.pair-number { font: 600 40px var(--mono); text-align: center; }
 .pendant-panel > svg { width: 324px; height: 324px; max-width: 100%; }
 .pendant-mark { color: black; --blue: black; }
 .pendant-scan { display: flex; align-items: center; justify-content: space-between; }

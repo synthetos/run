@@ -77,6 +77,17 @@ it('read-back precedes Hello, counters cannot rewind or skip, idle expiry follow
   expect((await open().load(31*day))?.peers).toEqual([]);
 });
 
+it('a PC session must advance exactly once from its own snapshot',async()=>{
+  const {open}=harness();
+  const pc=open();
+  await pc.create(local);
+  await pc.pair(peer,0);
+  await pc.confirm(id,1);
+  await expect(pc.saveCounter(id,1,2)).rejects.toThrow();
+  expect((await pc.saveCounter(id,2,3)).n).toBe(2);
+  await expect(open().saveCounter(id,2,4)).rejects.toThrow();
+});
+
 it('enforces capacity and rejects duplicate pairing or counter advance before confirmation',async()=>{
   const {open}=harness();
   const pc=open();

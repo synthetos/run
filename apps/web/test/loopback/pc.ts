@@ -1,6 +1,10 @@
 import { expect } from 'vitest';
 import { start } from '../../src/cloud/pendantV2/noise.ts';
-import { aes, agree, digest, generate, hkdf, type Bytes } from '../../src/cloud/pendantV2/crypto.ts';
+import { aes, digest, generate, type Bytes } from '../../src/cloud/pendantV2/crypto.ts';
+import { watchRoom, confirmWatch } from '../../src/cloud/pendantV2/watchSession.ts';
+import { PairBook } from '../../src/cloud/pendantV2/pairBook.ts';
+import type { Snapshot } from '../../src/cloud/pendantV2/pairStore.ts';
+import type { localRelay } from './relay.ts';
 import { fresh, hmac } from './primitives.ts';
 import { Sender } from '../../../../packages/pendant-wire/src/frames.ts';
 import { Receiver } from '../../../../packages/pendant-wire/src/receiver.ts';
@@ -51,12 +55,17 @@ async function socket() {
 }
 type Wire = Awaited<ReturnType<typeof socket>>;
 
-async function channel(w:Wire, keys:Keys) {
+export async function channel(w:Wire, keys:Keys, relay?:Awaited<ReturnType<typeof localRelay>>) {
   const sender = new Sender((await aes(keys.sendKey)).seal);
   const batch:Row[] = [];
   const copies:Row[] = [];
   const rx = new Receiver((await aes(keys.receiveKey)).open,{
-    deliver(records){ batch.push(...records); }, end:w.close,
+    deliver(records){
+      for(const row of records){
+        if(!relay) batch.push(row);
+        else relay.dispatchRelay(row,value=>batch.push(value),value=>batch.push(value));
+      }
+    }, end:w.close,
     reply(record,kind){ if (kind==='copy') copies.push(record); },
   });
   const ctx = {channel:'relay',features:0,axes:7} as const;
@@ -104,36 +113,44 @@ async function pair(w:Wire,local:Local,psk:Bytes) {
   return keys;
 }
 
-export async function connect(key:string) {
+async function pairedBook(local:Local,keys:Keys) {
+  let stored:Snapshot|null=null;
+  const book=new PairBook({
+    async read(){return structuredClone(stored);},
+    async commit(_,data){stored=structuredClone(data);},
+  },'pc',()=> 'local');
+  await book.create(local);
+  const peer=await book.pair({kind:3,pub:keys.remote,h:keys.h,name:'sim'},Date.now());
+  await book.confirm(peer.id,Date.now());
+  return book;
+}
+
+export async function connect(key:string,dialFirst?:typeof localRelay) {
   const w = await socket();
   try {
     const local = await generate();
     const paired = await pair(w,local,new Uint8Array(Buffer.from(key,'hex')));
-    const z = await agree(local.key,paired.remote);
-    const rk = await hkdf(z,paired.h,label('v2 rendezvous'),32);
-    z.fill(0);
-    const rid = await room(rk,1);
-    const next = await room(rk,2);
-    const hash = await digest(await hmac(rk,label('v2 join',new Uint8Array([0,0,0,2]))));
-    rk.fill(0);
-    async function establish(w:Wire,n:1|2){
-      const noise = await start({pc:true,mode:'session',local,room:n===1?rid:next,remote:paired.remote,kind:3});
-      // A room can wait longer than 10 s for a reconnecting phone. The KK
-      // handshake clock starts at message one, not at PC room creation.
-      await noise.read(await w.next(n===2?45000:10000));
-      const sid = fresh(16);
-      w.write(await noise.write(new Uint8Array([2,0,0,0,0,0,0,0,...sid])));
-      const c = await channel(w,await noise.finish());
-      const hello=await c.read(35);
-      await c.send({id:82,n:n+1});
-      return {...c,probe:hello.probe,nonce:Buffer.from(sid.slice(0,8)).toString('hex')};
+    const book=await pairedBook(local,paired);
+    async function establish(dial?:typeof localRelay) {
+      const saved=(await book.load(Date.now()))!;
+      const peer=saved.peers[0]!;
+      const session=await watchRoom(saved.local,peer);
+      const relay=dial ? await dial(session.hash) : undefined;
+      const wire=relay ?? (peer.n===1 ? w : await socket());
+      try {
+        const first=await wire.next(45000);
+        const accepted=relay?await relay.handshake(()=>session.accept(first)):await session.accept(first);
+        wire.write(accepted.response);
+        const c=await channel(wire,accepted.keys,relay);
+        const probe=await confirmWatch(peer.n,await c.read(35),async n=>{
+          await book.saveCounter(peer.id,n,Date.now());
+        },c.send);
+        return {...c,relay,probe,nonce:Buffer.from(accepted.nonce).toString('hex')};
+      } catch(error){wire.close();throw error;}
     }
-    const first=await establish(w,1);
-    return {...first, reconnect:async(dial?:(hash:Bytes)=>Promise<Wire>)=>{
-      const second=dial ? await dial(hash) : await socket();
-      try {return await establish(second,2);}
-      catch(error){second.close();throw error;}
-    }};
+    const first=await establish(dialFirst);
+    if (dialFirst) w.close();
+    return {...first,reconnect:establish};
   } catch (error) {
     w.close();
     throw error;

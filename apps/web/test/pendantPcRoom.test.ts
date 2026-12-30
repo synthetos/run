@@ -60,6 +60,7 @@ it('restricts only that peer across redials and ignores repeated notices and lat
   await room.start(hash);
   const first=Socket.instances[0]!;
   first.onopen!();
+  first.onmessage!({data:'peer-joined'});
   room.setGrants(full);
   expect(events.grants).toHaveBeenCalledWith({...full,id:68,gen:1});
   first.onmessage!({data:'peer-signed-out'});
@@ -84,6 +85,25 @@ it('restricts only that peer across redials and ignores repeated notices and lat
 });
 
 type Row=NonNullable<ReturnType<typeof decodeStructure>>;
+it('does not reuse a prior room admission when the next numbered session opens',async()=>{
+  const {room,events}=setup();
+  await room.start(hash);
+  const first=Socket.instances[0]!;
+  first.onopen!();
+  first.onmessage!({data:'peer-joined'});
+  room.setGrants(full);
+  expect(room.caps).toBe(1023);
+  await room.start(new Uint8Array(32).fill(9));
+  room.setGrants(full);
+  const next=Socket.instances[1]!;
+  next.onopen!();
+  next.onmessage!({data:new ArrayBuffer(32)});
+  expect(events.frame).toHaveBeenCalledOnce();
+  expect(room.caps).toBe(0);
+  next.onmessage!({data:'peer-signed-out'});
+  expect(room.caps).toBe(15);
+  room.stop();
+});
 async function direction(from:'phone'|'pc') {
   const key=await aes(crypto.getRandomValues(new Uint8Array(32)));
   const sender=new Sender(key.seal);
@@ -111,6 +131,7 @@ it('delivers reduced Grants and both stop receipts over the same encrypted link 
   await room.start(hash);
   const ws=Socket.instances[0]!;
   ws.onopen!();
+  ws.onmessage!({data:'peer-joined'});
   room.setGrants(full);
   ws.onmessage!({data:'peer-signed-out'});
   const event={...events.disarm.mock.calls[0]![0],seq:1};

@@ -1,0 +1,73 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {open} from '../src/cloud/pendantV2/pairSocket.ts';
+import {confirm} from '../src/pendant-worker/pairAndroid.ts';
+import type {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
+
+class Socket {
+  static latest:Socket;
+  protocol='run-pendant.v2';
+  close=vi.fn();
+  onopen?:()=>void;
+  onmessage?:(evt:{data:unknown})=>void;
+  constructor(){Socket.latest=this;}
+}
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
+
+it('keeps a confirmed pairing when the phone closes during durable storage',async()=>{
+  const {room,ws,controller,show}=trial();
+  ws.onmessage!({data:'peer-joined'});
+  const abort=vi.fn();
+  const saved={id:'one',state:'confirmed'};
+  const book={
+    pair:async()=>({id:'one'}),abort,
+    confirm:async()=>{room.close();await Promise.resolve();return saved;},
+  } as unknown as PairBook;
+  const pair={
+    code:'123456',pub:new Uint8Array(65),h:new Uint8Array(32),
+    read:async(id:number)=>({id,answer:1,ok:1}),
+    send:async()=>{room.signal.throwIfAborted();},
+  };
+  const ui={origin:'https://run.example',name:'test',pcName:'PC',signal:controller.signal,show,compare:async()=>true};
+  await expect(confirm(room,ui,pair,book)).resolves.toEqual(saved);
+  expect(abort).not.toHaveBeenCalled();
+});
+
+function trial(){
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket',Socket);
+  const controller=new AbortController();
+  const show=vi.fn();
+  const room=open({origin:'https://run.example',signal:controller.signal,show},
+    {room:'room',hash:'hash',matrix:[[true]]});
+  const ws=Socket.latest;
+  ws.onopen!();
+  expect(show).toHaveBeenCalledWith([[true]]);
+  return {room,ws,show,controller};
+}
+
+it.each(['cancel','refused','expiry'])('retires the QR after %s and never reopens it',async fault=>{
+  const {room,ws,show,controller}=trial();
+  const closed=expect(room.joined()).rejects.toThrow();
+  if(fault==='expiry'){
+    vi.advanceTimersByTime(119999);
+    expect(ws.close).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+  } else if(fault==='refused') ws.onmessage!({data:'join-refused'});
+  else controller.abort();
+  await closed;
+  ws.onmessage!({data:'peer-joined'});
+  expect(show).toHaveBeenLastCalledWith(null);
+  expect(ws.close).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('removes the QR on join, then bounds the handshake to ten seconds',async()=>{
+  const {room,ws,show}=trial();
+  ws.onmessage!({data:'peer-joined'});
+  await room.joined();
+  expect(show).toHaveBeenLastCalledWith(null);
+  const end=expect(room.next()).rejects.toThrow();
+  vi.advanceTimersByTime(10000);
+  await end;
+  expect(ws.close).toHaveBeenCalledOnce();
+});
