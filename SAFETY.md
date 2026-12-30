@@ -1406,6 +1406,7 @@ As OLD-S §4.6:
 Typed C5 for:
 - homing input or direction, motor polarity, switch type or modes;
 - **`spep`, `spdp`, `prbp`** (EN; `spep`/`spdp` are refused by firmware unless the spindle is off and the planner idle, PN §12.2);
+- spindle PWM speed endpoints (`p1csl`, `p1csh`, `p1wsl`, `p1wsh`), only with the spindle confirmed commanded off;
 - `sl=0`;
 - jerk or velocity ×2 or more;
 - travel changes;
@@ -1425,7 +1426,7 @@ Forbidden keys: PN §12.4.
 8. **Re-read:** after the run, every group is read again and becomes this computer's reference. Facts that depend on the written keys are invalidated when the fact store is wired to writes. Until then, W20 is shown after any write.
 9. W20 after a write of a key whose overlay says so (polarity, motor map, scale, travel).
 
-The confirmation is C5. When a change is high-risk (switch type or mode, homing, motor polarity, power or map, axis mode, travel and soft limits, the EN polarity keys `spep`/`spdp`/`prbp`, communications, or a jerk or velocity ×2), C5 also names each high-risk change with its consequence, each needs its own tick, and the word WRITE must be typed.
+The confirmation is C5. When a change is high-risk (switch type or mode, homing, motor polarity, power or map, axis mode, travel and soft limits, spindle PWM speed endpoints, the EN polarity keys `spep`/`spdp`/`prbp`, communications, or a jerk or velocity ×2), C5 also names each high-risk change with its consequence, each needs its own tick, and the word WRITE must be typed.
 
 ### 4.7 Sanitiser (job and console)
 

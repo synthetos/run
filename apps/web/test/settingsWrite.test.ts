@@ -9,7 +9,7 @@ import { reversePlan } from "../src/live/settingsRevert.ts";
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { changeRisk, type PlannedChange } from '@synthetos/schema';
+import { planSettingsWrite, changeRisk, type PlannedChange } from '@synthetos/schema';
 import { SettingsApplier, type ApplyDeps, type ApplyState } from '../src/live/settingsApply.ts';
 import type { BackupFile } from '../src/live/backup.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
@@ -480,4 +480,22 @@ it.each([false, true])('settings reopen at rest after a manual move at EN stat 3
   const live = { ...snap().live, machineClass: 'programStop' as const, stat: 3, vel: 0, hold: 0, qr: 32 };
   expect(settingsWriteBlocked(view(snap({ live, job, base: 'JOGGING' })))).toContain('idle');
   expect(settingsWriteBlocked(view(snap({ live, job, base: 'IDLE_UNHOMED' })))).toBeNull();
+});
+
+it.each([
+  [{ p1csl: 1000, p1csh: 10000 }, { p1csl: 5000, p1csh: 20000 }, 'p1csh=20000', 'p1csl=5000'],
+  [{ p1wsl: 5000, p1wsh: 20000 }, { p1wsh: 10000, p1wsl: 1000 }, 'p1wsl=1000', 'p1wsh=10000'],
+] as const)('keeps the wider PWM range after a second-write refusal from %j', async (before, after, first, second) => {
+  const rig = new Rig();
+  Object.assign(rig.current, before);
+  const plan = planSettingsWrite('tinyg-en', Object.entries(after).map(([key, value]) => ({ key, value })), before);
+  if (!plan.ok) throw new Error('Expected valid speed endpoints');
+  const run = rig.applier.apply(plan.changes);
+  await tick();
+  expect(rig.calls.at(-1)).toBe('write ' + first);
+  rig.finish('verified');
+  await tick();
+  expect(rig.calls.at(-1)).toBe('write ' + second);
+  rig.finish('refused', 'The board must be idle.');
+  expect(await run).toMatchObject({ kind: 'failed', steps: [{ status: 'verified' }, { status: 'failed' }] });
 });

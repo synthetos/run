@@ -75,6 +75,7 @@ function resetRam(board: EdgeState): void {
   board.partial = '';
   board.partialOverflow = false;
   board.flushMarked = false;
+  board.firstAfterFlush = false;
   board.pool = [];
   board.filling = false;
   board.charHeld = null;

@@ -9,7 +9,8 @@ import { restorePolicy } from './restorePolicy.ts';
 export function mappedRestore(dialect: string, baseline: Readonly<Record<string, SettingValue>>,
   board: Readonly<Record<string, SettingValue>>, { fb, sourceFb }: { fb: number | null | undefined; sourceFb: number | null | undefined }) {
   const diff = restoreChanges(dialect, baseline, board, fb ?? undefined);
-  const kept: string[] = [];
+  const kept = diff.skipped.filter(skip => skip.keepRange).map(({ key }) =>
+    key + ' (backup ' + baseline[key] + ', board ' + (board[key] ?? '—') + ')');
   const migration = restorePolicy['tinyg-en']['tinyg-440'];
   if (dialect !== 'tinyg-en' || !sourceFb || !migration.builds.includes(sourceFb) || !completeStockBackup(baseline)) return { diff, kept };
   const schema = settingsSchemaFor(dialect);

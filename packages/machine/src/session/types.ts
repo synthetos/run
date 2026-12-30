@@ -164,7 +164,7 @@ export interface SettingWriteState {
   readonly value: number;
   readonly phase: 'gate' | 'writing' | 'readback' | 'done';
   /** Polled gate values, as read right before the write. */
-  readonly gate: Readonly<Partial<Record<'stat' | 'hold' | 'vel' | 'qr' | 'unit', number>>>;
+  readonly gate: Readonly<Partial<Record<'stat' | 'hold' | 'vel' | 'qr' | 'unit' | 'spe' | 'spc', number>>>;
   /** The board's answer to the write: footer status and the value it echoed. */
   readonly answer?: { readonly status: number; readonly value: JsonValue | null };
   /** An exception report (`er`) the board sent while this write was being answered: its status (106 on EN, 9 on TG). */

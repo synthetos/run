@@ -9,6 +9,7 @@
  */
 
 export type Unit =
+  | 'rpm'
   | 'mm'
   | 'mm/min'
   | 'mm/rev'

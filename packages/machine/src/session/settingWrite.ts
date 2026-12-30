@@ -20,7 +20,7 @@
  */
 import { type Dialect, type JsonObject, type JsonValue } from '@synthetos/protocol';
 import { restingStat } from './resting.ts';
-import { boardSettingsFrom, isReadAllowed, readBackMatches, screenWritePlan, settingsSchemaFor, type GroupAnswer, type SettingValue } from '@synthetos/schema';
+import { categoryOf, boardSettingsFrom, isReadAllowed, readBackMatches, screenWritePlan, settingsSchemaFor, type GroupAnswer, type SettingValue } from '@synthetos/schema';
 import type { ReadValue, SettingWriteState } from './types.ts';
 
 /** The gate's polled reads, in the order they are sent. `hold` only where the dialect trusts it. */
@@ -111,3 +111,13 @@ export function readBackValue(r: JsonObject, key: string): JsonValue | null {
 }
 
 export { readBackMatches };
+
+// Only this write's direct GET answers can prove commanded off. Cached
+// display readings and a previous endpoint's gate cannot supply the proof.
+export function speedEndpoint(key: string): boolean {
+  return categoryOf(key) === 'spindleRange';
+}
+
+export function spindleGate(key: string, gate: SettingWriteState['gate']): boolean {
+  return !speedEndpoint(key) || (gate.spe === 0 && gate.spc === 0);
+}

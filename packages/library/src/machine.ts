@@ -1,3 +1,4 @@
+import rules from './profileAxes.ts';
 /**
  * A machine profile record (the Library's Machines view): the profile in its
  * own words, each axis field mapping to one TinyG key, with the machine's bed.
@@ -30,7 +31,9 @@ export interface AxisProfile {
 }
 
 const AXIS_FIELDS: readonly (keyof AxisProfile)[] = ['stepAngle', 'microsteps', 'travelPerRev', 'maxVelocity', 'maxFeed', 'jerk', 'homingSearch', 'homingLatch', 'latchBackoff', 'zeroBackoff', 'minSwitch', 'maxSwitch'];
-const AXES = ['x', 'y', 'z', 'a'] as const;
+// Existing profiles have no dialect tag. Keep the original wire shape.
+export const storedAxes = rules['tinyg-en'];
+const AXES = storedAxes.controllable;
 
 /** Display-only hole pattern. These coordinates never participate in clearance or travel checks. */
 export interface BedHoleGrid {

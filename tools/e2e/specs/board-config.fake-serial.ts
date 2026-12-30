@@ -195,3 +195,33 @@ for (const stale of [false, true]) test(stale ? 'a stale second reverse step sto
   expect(writes).toEqual(['{"xfr":700}', '{"yfr":650}', '{"xfr":800}', ...(stale ? [] : ['{"yfr":800}'])]);
   expect(await boardValue(worker, 'yfr', true)).toBe(stale ? 650 : 800);
 });
+
+test('PWM speed endpoints require C5, backup and verified readback while the spindle is off', async ({ page }) => {
+  const worker = await connect(page, { eeprom: { __layout: 10002, p1csl: 1000, p1csh: 2000 } });
+  await page.locator('[data-board-tab="io"]').click();
+  const io = page.locator('#board-pane-io');
+  await io.locator('[data-subtab="pwm"]').click();
+  for (const k of ['p1csl', 'p1csh', 'p1wsl', 'p1wsh']) await expect(io.locator(`[data-setting-control="${k}"] input`)).toBeEditable();
+  await expect(io.locator('[data-setting-control="p1frq"] input')).toHaveCount(0);
+  const speed = io.locator('[data-setting-control="p1csh"] input');
+  await speed.fill('18000');
+  await speed.blur();
+  const bar = page.locator('[data-region="pending-bar"]');
+  await expect(bar).toContainText('1 high risk');
+  await bar.locator('[data-action="review-apply"]').click();
+  const panel = page.locator('[data-region="pending-changes"]');
+  await panel.locator('[data-action="apply-settings"]').click();
+  const dialog = page.locator('[data-dialog="apply-confirm"]');
+  await expect(dialog.locator('[data-risk-key="p1csh"]')).toContainText('18000 rpm');
+  const apply = dialog.locator('[data-action="confirm-apply"]');
+  await expect(apply).toBeDisabled();
+  expect(await boardValue(worker, 'p1csh', true)).toBe(2000);
+  for (const box of await dialog.locator('input[type="checkbox"]').all()) await box.check();
+  const typed = dialog.locator('#apply-typed');
+  if (await typed.count()) await typed.fill('WRITE');
+  const download = page.waitForEvent('download');
+  await apply.click();
+  expect((await download).suggestedFilename()).toContain('before-write');
+  await expect(panel.locator('[data-apply-step="p1csh"]')).toHaveAttribute('data-step-status', 'verified', { timeout: 20_000 });
+  expect(await boardValue(worker, 'p1csh', true)).toBe(18000);
+});
