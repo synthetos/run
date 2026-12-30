@@ -1,3 +1,4 @@
+import type { ReadValue } from '../types.ts';
 import type { StartMode } from '../fileModes.ts';
 
 /** Each new load has its own source, even after unload resets the numeric job id. */
@@ -12,6 +13,8 @@ export interface LoadSource {
   /** FNV-1a of the file text, hex: the page checks it is the file it previewed. */
   readonly hash: string;
   readonly bytes: number;
+  /** Last completed prep pass, keeping the printed axis groups with their own unit for re-zero. */
+  readonly axisReadings?: Readonly<Record<string, ReadValue>>;
   /** Each ticket's identity is a fresh generation, private to this session. */
   readonly check?: LoadTicket | undefined;
 }

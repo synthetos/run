@@ -495,8 +495,6 @@ export interface JobState extends LoadSource, JobLocationState {
    */
   /** OD-24: the C40 finding the user confirmed for this Start, exactly as shown (review S3). */
   readonly travelConfirmed?: string;
-  /** Last completed prep pass, keeping the printed axis groups with their own unit for re-zero. */
-  readonly axisReadings?: SessionState['values'];
   /** OD-24 (review M1): every value as read at Start, which the Resume re-check after a Z re-zero replays from. */
   readonly startValues?: Readonly<Record<string, ReadValue>>;
   readonly startModes?: { readonly needs: readonly StartMode[]; readonly modes: readonly StartMode[]; readonly written: boolean };
