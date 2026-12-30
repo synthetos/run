@@ -3,7 +3,7 @@
   min-height: 32px; font-size: 12.5px; gap: 6px; padding: 0 10px;
   color: var(--blue); border-color: var(--rule); background: var(--sheet);
 }
-.pendant-chip[aria-expanded="true"], .pendant[data-phase="connected"] .pendant-chip {
+.pendant-chip[aria-expanded="true"] {
   border-color: var(--blue); background: var(--blue-wash);
 }
 .dialog-wrap.pendant-wrap {
@@ -39,7 +39,6 @@
 .pendant-panel button { min-height: 36px; }
 @media (max-width: 1199px) {
   .statebar .pendant-chip { padding: 0 7px; }
-  .pendant-chip:not(:has(.pair-icon)) span { display: none; }
 }
 @media (min-width: 1041px) { .pendant-chip .pair-icon { display: none; } }
 @media (max-width: 1040px) { .pendant-chip .pair-icon + span { display: none; } }

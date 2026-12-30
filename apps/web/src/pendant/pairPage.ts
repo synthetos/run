@@ -1,12 +1,14 @@
-import type {PairState} from './pcPairing.ts';
-
 type Account={subject:string;canConnect?:boolean;pendantV2?:true};
 export function pairAccount(host:string,account:Account|null){
   return host==='staging.run.synthetos.com' && account?.canConnect && account.pendantV2
     ? account.subject:null;
 }
 
-export type PageState=PairState|{phase:'saved';names:string[]}|{phase:'full'|'elsewhere'};
+export type PageState=
+  | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
+  | {phase:'opening'|'pairing'|'notSaved'|'full'|'elsewhere'}
+  | {phase:'qr';matrix:boolean[][];seconds:number}
+  | {phase:'saved';names:string[]};
 
 export function livePage(subject:string,spawn:()=>Worker){
   let worker:Worker|undefined;
@@ -76,7 +78,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
       const tick=()=>{
         const seconds=Math.ceil((until-performance.now())/1000);
         if(seconds<=0) return finish({phase:'notSaved'});
-        change({phase:'qr',matrix:data.matrix,seconds,refused:false});
+        change({phase:'qr',matrix:data.matrix,seconds});
       };
       timer=setInterval(tick,1000);
       tick();
