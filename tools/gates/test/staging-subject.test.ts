@@ -43,6 +43,19 @@ it('writes only missing staging material with the optional releases token in a p
   expect(statSync(file).mode & 0o777).toBe(0o600);
 });
 
+it('reads names regardless of notices, additional fields and binding types',async()=>{
+  const file=target();
+  const result=[...base,{name:'other-key',type:'secret_key'},{name:subject,extra:true}];
+  const request=async()=>Response.json({
+    ...list(result),messages:[{message:'notice'}],extra:{ok:true},
+    result_info:{page:1,total_pages:1,count:4,total_count:4,per_page:50},
+  });
+  await prepareStaging(file,env,request);
+  expect(existsSync(file)).toBe(false);
+  await verifyStaging(env,request);
+  await verifyStaging(env,async()=>Response.json({success:true,result}));
+});
+
 it('fails closed on unreadable, ambiguous or incomplete lists with a fixed error',async()=>{
   const file=target();
   const bad=[
@@ -50,11 +63,13 @@ it('fails closed on unreadable, ambiguous or incomplete lists with a fixed error
     async()=>Response.json(list(base),{status:403}),async()=>Response.json(list(base),{status:206}),
     async()=>Response.json({...list(base),success:false}),
     async()=>Response.json({...list(base),errors:['untrusted detail']}),
-    async()=>Response.json({...list(base),messages:['partial']}),
-    async()=>Response.json({...list(base),result_info:{total_count:3}}),
+    ...[{total_count:3},{total_pages:2},{page:2},{count:1},{has_more:true},
+      {cursor:'more'},{cursors:{after:'more'}},{next_page:2}].map(result_info=>
+      async()=>Response.json({...list(base),result_info})),
+    async()=>Response.json({...list(base),has_more:true}),
     async()=>Response.json(list(base),{headers:{link:'next'}}),
-    ...[null,[],base.slice(1),[...base,null],[...base,{}],[...base,row(' ')],[...base,...base],
-      [...base,{name:subject,type:'secret_key'}]].map(reply),
+    ...[null,[],base.slice(1),base.slice(0,1),[...base,null],[...base,{}],[...base,row(' ')],
+      [...base,...base],[...base,{name:42}]].map(reply),
   ];
   for(const request of bad){
     await expect(prepareStaging(file,env,request)).rejects.toThrow(/^Cannot verify staging secret names$/);

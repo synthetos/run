@@ -65,6 +65,32 @@ bytes, encode them as unpadded base64url and include the key in Wrangler's
 temporary secrets file. The job deletes the file on exit and checks the name
 after deployment. A failed check requires investigation. Never replace an
 existing key in a routine deploy because existing pairings depend on it.
+
+### Recovering a deleted run-staging
+
+The Run deploy needs both sign-in keys before it can create the pendant key.
+Accounts can add those keys only to an existing Worker. A failed list request
+alone does not prove deletion. Have the owner confirm the deletion first.
+
+1. If the Worker is gone, the owner arranges a reviewed, staging-only CI
+   recovery change to recreate `run-staging` with the pendant disabled.
+   Keep production blocked. The ordinary deploy cannot bootstrap this case.
+   Do not treat a failed list request as an empty list.
+2. Once the Worker exists, run the Accounts `staging-secrets` workflow for
+   `run-staging`. It creates missing `RUN_STATE_KEY` and `RUN_RATE_KEY`
+   values in CI. Start here if only those keys were lost.
+3. Remove any temporary recovery change. Run the standard staging deploy
+   and check its secret verification and smoke results before resuming
+   staging tests. Never enter or copy key values by hand.
+
+### Rolling back staging
+
+Choose a version that already had the current pendant key. Rolling back
+past the deploy that created it can leave the serving version without it.
+CI checks names on the script and cannot establish which key a particular
+version serves. If the next deploy sees the name missing it creates a new
+key. After replacement, every staging pendant must pair again. Plan that
+recovery with the owner before crossing the original deploy.
 Production has no pendant provisioning step.
 
 The Worker also serves `/api/firmware/releases`, `/api/catalog/tools`,

@@ -7,23 +7,39 @@ const failure='Cannot verify staging secret names';
 type Env=Readonly<Record<string,string|undefined>>;
 type RequestNames=(url:string,init:RequestInit)=>Promise<Response>;
 
+function singlePage(info:unknown,size:number) {
+  if (!info || typeof info!=='object' || Array.isArray(info)) return false;
+  const page=info as Record<string,unknown>;
+  for (const key of ['page','total_pages']) {
+    if (key in page && page[key]!==1) return false;
+  }
+  for (const key of ['count','total_count']) {
+    if (key in page && page[key]!==size) return false;
+  }
+  return !hasContinuation(page);
+}
+
+function hasContinuation(page:Record<string,unknown>) {
+  const cursors=page['cursors'] as Record<string,unknown>|undefined;
+  return ['has_more','next_page','next','cursor'].some(key=>Boolean(page[key])) ||
+    Boolean(cursors?.['after'] || cursors?.['before']);
+}
+
 function completeList(body:unknown) {
   if (!body || typeof body!=='object') return false;
   const data=body as Record<string,unknown>;
-  if (data['success']!==true || !Array.isArray(data['errors']) || data['errors'].length) return false;
-  if (!Array.isArray(data['result'])) return false;
-  if ('messages' in data && (!Array.isArray(data['messages']) || data['messages'].length)) return false;
-  // This endpoint returns a single list. Refuse unexpected pagination.
-  return Object.keys(data).every(key=>['success','errors','messages','result'].includes(key));
+  if (data['success']!==true || !Array.isArray(data['result'])) return false;
+  if ('errors' in data && (!Array.isArray(data['errors']) || data['errors'].length)) return false;
+  const size=data['result'].length;
+  return singlePage(data,size) && (!('result_info' in data) || singlePage(data['result_info'],size));
 }
 
 function names(body:unknown) {
   if (!completeList(body)) throw new Error(failure);
   const found=new Set<string>();
   for (const item of (body as {result:unknown[]}).result) {
-    const {name,type}=item as {name?:unknown;type?:unknown};
-    if (typeof name!=='string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
-      type!=='secret_text' || found.has(name)) throw new Error(failure);
+    const name=(item as {name?:unknown}|null)?.name;
+    if (typeof name!=='string' || !name.trim() || found.has(name)) throw new Error(failure);
     found.add(name);
   }
   // Staging already has account sign-in. An empty or partial reply must
