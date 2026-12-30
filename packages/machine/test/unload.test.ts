@@ -1,5 +1,6 @@
 import { jobHarness, writes } from "./jobHarness.ts";
-import { BASE_STATES, OVERLAYS } from '@synthetos/safety';
+import { SESSION_BASES } from '../src/index.ts';
+import { allowed, BASE_STATES, OVERLAYS } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { ready, tx } from './jobLayerHarness.ts';
@@ -8,7 +9,13 @@ it('unloads only a null payload without moving the machine, including on lost or
   const loaded = await ready();
   const { t } = tx(loaded);
   const active = ['PREAMBLE', 'RUNNING', 'HOLD_REQUESTED', 'HELD', 'BARRIER_DRAINING', 'PROGRAM_PAUSED', 'END_HOLDBACK', 'STOPPING_JOB'];
-  for (const base of BASE_STATES) for (const overlays of [[], ...OVERLAYS.map(o => [o]), [...OVERLAYS]]) {
+  const combinations = [[], ...OVERLAYS.map(o => [o]), [...OVERLAYS]];
+  // The matrix includes states such as INTERLOCK that the session cannot enter.
+  for (const base of BASE_STATES) for (const overlays of combinations) {
+    const snapshot = { base, overlays, classified: false, enqCapable: false };
+    expect(allowed(snapshot, 'unloadJob', t.config.release).allowed, base).toBe(!active.includes(base));
+  }
+  for (const base of SESSION_BASES) for (const overlays of combinations) {
     const before = { ...loaded, base, overlays, classification: null };
     const { state, effects } = reduceWorkspace(t.config, before, { type: 'intent', request: { intent: 'loadJob', job: null }, at: 1 });
     const permitted = !active.includes(base);
