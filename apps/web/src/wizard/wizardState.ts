@@ -31,7 +31,7 @@ export const NEXT_LABEL: Readonly<Record<StepId, string>> = Object.freeze({
  * and no record never sees it uninvited.
  */
 export function wizardOpen(gate: GateKind, view: SetupView): boolean {
-  if (gate !== 'open' || !view.account || !view.refreshed || view.record?.dismissed === true) return false;
+  if (view.hiddenSetup || gate !== 'open' || !view.account || !view.refreshed || view.record?.dismissed === true) return false;
   return view.machines === 0 || view.record !== null;
 }
 
