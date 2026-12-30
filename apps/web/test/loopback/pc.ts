@@ -106,6 +106,7 @@ export async function connect(key:string) {
     z.fill(0);
     const rid = await room(rk,1);
     const next = await room(rk,2);
+    const hash = await digest(await hmac(rk,label('v2 join',new Uint8Array([0,0,0,2]))));
     rk.fill(0);
     async function establish(w:Wire,n:1|2){
       const noise = await start({pc:true,mode:'session',local,room:n===1?rid:next,remote:paired.remote,kind:3});
@@ -120,8 +121,8 @@ export async function connect(key:string) {
       return {...c,probe:hello.probe,nonce:Buffer.from(sid.slice(0,8)).toString('hex')};
     }
     const first=await establish(w,1);
-    return {...first, reconnect:async()=>{
-      const second=await socket();
+    return {...first, reconnect:async(dial?:(hash:Bytes)=>Promise<Wire>)=>{
+      const second=dial ? await dial(hash) : await socket();
       try {return await establish(second,2);}
       catch(error){second.close();throw error;}
     }};

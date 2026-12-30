@@ -1,0 +1,80 @@
+import { PcRoom } from './pcRoom.ts';
+import type { Bytes } from './crypto.ts';
+
+type Grant = { subject:string; pendantV2?:true };
+type Events = ConstructorParameters<typeof PcRoom>[1];
+
+// All handles and peer identifiers stay in the worker. The LIVE owner aborts
+// the signal on loss of the machine lock, account change or shutdown.
+class Host {
+  readonly #rooms = new Map<string,{room:PcRoom; events:Events}>();
+  readonly #subject:string;
+  readonly #end:()=>void;
+  #closed = false;
+
+  constructor(subject:string, end:()=>void) {
+    this.#subject = subject;
+    this.#end = end;
+  }
+
+  add(id:string, events:Events) {
+    if (this.#closed || !id || this.#rooms.has(id) || this.#rooms.size >= 4) return;
+    const room = new PcRoom(this.#subject,{
+      frame:data=>events.frame(data),
+      notice:value=>events.notice(value),
+      ended:()=>events.ended(),
+      signedOut:()=>{
+        const peers = [...this.#rooms.values()];
+        this.close();
+        for (const peer of peers) peer.events.signedOut();
+      },
+    });
+    this.#rooms.set(id,{room,events});
+    const current = () => this.#rooms.get(id)?.room === room;
+    return {
+      start:(hash:Bytes)=> current() ? room.start(hash) : Promise.resolve(),
+      send:(bytes:Bytes)=> current() && room.send(bytes),
+      wake:()=>{ if (current()) room.wake(); },
+    };
+  }
+
+  remove(id:string) {
+    this.#rooms.get(id)?.room.stop();
+    this.#rooms.delete(id);
+  }
+
+  close() {
+    if (this.#closed) return;
+    this.#closed = true;
+    for (const id of this.#rooms.keys()) this.remove(id);
+    this.#end();
+  }
+}
+
+export async function hostRooms(grant:Grant, live:AbortSignal, locks:LockManager|undefined,
+  ready:(host:Host)=>void) {
+  if (!locks || live.aborted || !grant.subject || grant.pendantV2 !== true) return;
+  let holder:Host|undefined;
+  try {
+    await locks.request('synthetos-pendant:'+grant.subject,{mode:'exclusive',signal:live},async()=>{
+      if (live.aborted) return;
+      let finish!:()=>void;
+      const done = new Promise<void>(resolve=>{finish=resolve;});
+      const host = new Host(grant.subject,finish);
+      holder = host;
+      const close = () => host.close();
+      live.addEventListener('abort',close,{once:true});
+      try {
+        ready(host);
+        await done;
+      } finally {
+        live.removeEventListener('abort',close);
+        close();
+      }
+    });
+  } catch (error) {
+    // Stealing a Web Lock rejects request() without cancelling its async callback.
+    holder?.close();
+    if (!live.aborted) throw error;
+  }
+}
