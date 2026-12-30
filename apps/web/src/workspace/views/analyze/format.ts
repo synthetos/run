@@ -3,6 +3,13 @@ import { duration } from '../../jobUi.ts';
 
 export const whole = (v: number): string => Math.round(v).toLocaleString('en-US');
 
+/** A typed number with a thin space between thousands, as the readout wells show it. */
+export function grouped(text: string): string {
+  const [head, fraction] = text.split('.');
+  const thousands = (head ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
+  return fraction === undefined ? thousands : `${thousands}.${fraction}`;
+}
+
 export function mm(v: number): string {
   if (v > 0 && v < 1) return v < 0.001 ? String(Number(v.toPrecision(3))) + ' mm' : shortMm(v);
   return v >= 10_000 ? `${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} m` : `${whole(v)} mm`;

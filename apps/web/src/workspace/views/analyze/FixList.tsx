@@ -1,6 +1,5 @@
-import { CuttingChoices } from './CuttingChoices.tsx';
 import type { Finding } from '@synthetos/gcode';
-import type { PreviewSummary } from '../../../gcode-worker/pipeline.ts';
+import { Card } from './Card.tsx';
 import { goToSourceLine } from '../../analysisState.ts';
 /**
  * Analyze → What to fix (docs/design/ANALYZE.md §3, slice 1): at most three findings in Simple, ranked, each with
@@ -57,27 +56,30 @@ function blocker(b: Finding, index: number, advanced: boolean) {
   };
 }
 
-export function FixList({ report, cam, estimate, advanced, summary, blocks = [] }: { readonly summary: PreviewSummary | undefined; readonly blocks?: readonly Finding[]; readonly report: ProgramReport; readonly cam: string | null; readonly estimate: Estimate | null; readonly advanced: boolean }): ComponentChild {
+export interface FixListProps {
+  readonly blocks?: readonly Finding[];
+  readonly report: ProgramReport;
+  readonly cam: string | null;
+  readonly estimate: Estimate | null;
+  readonly advanced: boolean;
+  readonly footer?: ComponentChild;
+}
+
+/** Opened only when there is something to fix; the list on the left says so when there is not. */
+export function FixList({ report, cam, estimate, advanced, blocks = [], footer }: FixListProps): ComponentChild {
   const fixes = fixesFor(report, cam, estimate);
   const shown = advanced ? fixes : fixes.slice(0, SIMPLE_COUNT);
+  const lead = blocks.length > 0 ? `${blocks.length} ${blocks.length === 1 ? 'blocks' : 'block'} the job.` : null;
   return h(
-    'section',
-    { class: 'panel analyze-fixes', 'data-analyze': 'fixes', 'aria-labelledby': 'analyze-fixes-title' },
-    h('h2', { id: 'analyze-fixes-title' }, 'What to fix'),
-    blocks.length > 0 && h('p', { class: 'warn-text' },
-      h('span', { class: 'blocked-count' }, `${blocks.length} ${blocks.length === 1 ? 'blocks' : 'block'} the job.`),
-      h('span', { class: 'blocked-total' }, `${blocks.length} blocking ${blocks.length === 1 ? 'finding' : 'findings'}.`)),
-    shown.length === 0 && blocks.length === 0
-      ? h('div', { 'data-analyze': 'no-fixes' },
-          summary && !summary.blocked && !summary.counts.block ? h('p', { class: 'fine' }, summary.counts.warn ? plural(summary.counts.warn, 'warning', 'warnings') : 'File checks found nothing to fix.') : null,
-          h(CuttingChoices, null))
-      : h(ResultList, {
-          name: 'What to fix', list: 'analyze-fix-list',
-          items: [...blocks.map((b, i) => blocker(b, i, advanced)), ...shown.map(fix => ({
-            id: fix.id, label: fix.title,
-            card: (current: boolean) => h(FixCard, { fix, advanced, current, key: fix.id }),
-          }))],
-        }),
+    Card,
+    { name: 'fixes', title: 'What to fix', lead, footer },
+    h(ResultList, {
+      name: 'What to fix', list: 'analyze-fix-list',
+      items: [...blocks.map((b, i) => blocker(b, i, advanced)), ...shown.map(fix => ({
+        id: fix.id, label: fix.title,
+        card: (current: boolean) => h(FixCard, { fix, advanced, current, key: fix.id }),
+      }))],
+    }),
     fixes.length > shown.length ? h('p', { class: 'fine' }, `${whole(fixes.length - shown.length)} more in Advanced.`) : null,
   );
 }

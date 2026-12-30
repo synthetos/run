@@ -1,6 +1,7 @@
 import { h, type ComponentChild } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { programReport } from '../../analysisState.ts';
+import { Mark } from './Mark.tsx';
 
 interface ResultItem {
   readonly id: string;
@@ -23,6 +24,6 @@ export function ResultList({ items, name, list }: { items: readonly ResultItem[]
         title: numbered ? item.label : undefined,
         'aria-label': item.blocker ? `Must fix ${item.label}` : numbered ? `${index + 1}. ${item.label}` : undefined,
         key: index, class: item.blocker ? 'small must-fix' : 'small', type: 'button', 'aria-pressed': item === current, onClick: () => select(index),
-      }, item.blocker && '⚠ ', numbered ? index + 1 : item.label))),
+      }, item.blocker && h(Mark, { kind: 'stop' }), numbered ? index + 1 : item.label))),
     h('ul', { class: list }, items.map(item => item.card(item === current))));
 }

@@ -128,7 +128,8 @@ export function advisorRow(operation: FileOperation, fields: AdvisorFields, mach
   if (machine === null) return empty(machineProblem ?? 'Complete the machine inputs.');
   const tool = tools.find((t) => t.number === (operation.tool ?? positive(fields['tool'])));
   if (tool === undefined) return empty(operation.tool === null ? 'Select the tool already in the spindle.' : `Add T${operation.tool} to the tool library.`);
-  const settings = operationSettings(fields);
+  // A drill always cuts its full width: planOperation uses its diameter, whatever the stepover says.
+  const settings = operationSettings(fields['kind'] === 'drill' ? { ...fields, ae: String(tool.tool.geometry.diameter) } : fields);
   if (typeof settings === 'string') return empty(settings);
   const { coolant, kind, ap, ae } = settings;
   if (operation.feed === null || operation.rpm === null || operation.feed <= 0 || operation.rpm <= 0) return empty('The file needs explicit positive feed and spindle speed for comparison.');

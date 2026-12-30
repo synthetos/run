@@ -1,7 +1,8 @@
 import { computed, signal } from '@preact/signals';
 import { currentFile, type OpenFile } from './fileBridge.ts';
 import { material, selectedMachine, toolStore } from './library.ts';
-import { advisorCheck, advisorFile, advisorMachine, advisorRow, type AdvisorFields } from './advisorModel.ts';
+import { advisorCheck, advisorFile, advisorMachine, advisorRow, type AdvisorFields, type FileOperation } from './advisorModel.ts';
+import { cutKind } from './cutKind.ts';
 import { activeJob, SEED_JOB } from './jobModel.ts';
 import { isObject, stored } from './storage.ts';
 
@@ -24,15 +25,20 @@ export function setOperationField(id: string, key: string, value: string): void 
   const fields = operationInputs.value.file === currentFile.value ? operationInputs.value.fields : {};
   operationInputs.value = { file: currentFile.value, fields: { ...fields, [id]: { ...fields[id], [key]: value } } };
 }
-export function setMachineField(key: string, value: string): void {
+/** An operation's answers: what the user set, with the kind of cut its own name states until they change it. */
+export function operationAnswers(operation: FileOperation): AdvisorFields {
+  const kind = cutKind(operation.name);
+  return { ...(kind === null ? {} : { kind }), ...operationFields(operation.id) };
+}
+export function setMachineFields(fields: AdvisorFields): void {
   const id = selectedMachine.value?.id;
   if (id === undefined) return;
-  advisorProfiles.set({ ...advisorProfiles.value.value, [id]: { ...machineFields.value, [key]: value } });
+  advisorProfiles.set({ ...advisorProfiles.value.value, [id]: fields });
 }
 export const advisorRows = computed(() => {
   const file = advisorOperations.value;
   const input = machineInput.value;
-  return file.operations.map((o) => advisorRow(o, operationFields(o.id), input.machine, advisorStock.value, toolStore.value.value, file.problem, input.problem));
+  return file.operations.map((o) => advisorRow(o, operationAnswers(o), input.machine, advisorStock.value, toolStore.value.value, file.problem, input.problem));
 });
 export const advisorSummary = computed(() => advisorOperations.value.problem === null ? advisorCheck(advisorRows.value) : 'Feeds: fix the blocked lines in Analyze before reviewing cutting speeds.');
 
