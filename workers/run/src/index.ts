@@ -22,17 +22,34 @@
  */
 import { grantsSerial, securityHeadersFor, withSecurityHeaders } from './headers.ts';
 import { serialSession } from './serialSession.ts';
+import { type Background, refreshKeys } from './pendantKeys.ts';
 import { type Env, json, route } from './routes.ts';
 
 export { PendantRoom } from './pendantRoom.ts';
 
+function requestEnv(env:Env, ctx?:Background):Env {
+  return ctx && env.PENDANT === 'v2' ? { ...env, background:ctx } : env;
+}
+
+function fillStagingKeys(request:Request, env:Env, ctx?:Background):void {
+  if (env.RUN_ENV !== 'staging' || request.headers.get('x-run-deploy') !== '1') return;
+  if (new URL(request.url).pathname === '/api/health') {
+    ctx?.waitUntil(refreshKeys(env,'deploy',Math.floor(Date.now()/1000)));
+  }
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  scheduled(_event: unknown, env: Env): Promise<void> {
+    if (env.RUN_ENV !== 'staging') return Promise.resolve();
+    return refreshKeys(env,'cron',Math.floor(Date.now()/1000));
+  },
+  async fetch(request: Request, env: Env, ctx?: Background): Promise<Response> {
+    fillStagingKeys(request,env,ctx);
     let response: Response;
     let connectAllowed = false;
     let htmlDocument = false;
     try {
-      response = await route(request, env);
+      response = await route(request, requestEnv(env,ctx));
       htmlDocument = response.ok && (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() === 'text/html';
       if ((response.headers.get('content-type') ?? '').toLowerCase().includes('text/html') && new URL(request.url).pathname !== '/update/') connectAllowed = await serialSession(request, env);
     } catch {

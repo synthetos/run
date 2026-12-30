@@ -22,6 +22,8 @@
       "vite": false,
       "entry": ["vite.config.ts", "src/entries/*.ts"]
     },
+    // Wrangler loads this Worker and its PendantRoom export via test/pendant-local.jsonc.
+    "workers/run": { "entry": ["test/pendantLocal.ts"] },
     "tools/e2e": {
       // Each Playwright config refuses the other suite's mode.
       "playwright": false,
