@@ -24,6 +24,7 @@ export interface RoomState {
   getWebSockets(tag?: string): RoomSocket[];
   setWebSocketAutoResponse(pair: unknown): void;
   readonly storage: {
+    delete(key: string): Promise<boolean>;
     get(key: string): Promise<unknown>;
     put(key: string, value: unknown): Promise<void>;
     setAlarm(scheduledTime: number): Promise<void>;

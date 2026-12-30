@@ -43,6 +43,38 @@ it('drops oversized input before opening or joining a pending decrypt and report
   expect(reasons).toEqual(['LocalClose']);
 });
 
+it('bounds a stalled channel at one relay burst, including in-flight work',async()=>{
+  const reasons: string[] = [];
+  const seen: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  const rx = new Receiver(async () => {
+    if (++calls === 1) await gate;
+    return plain(0);
+  }, {
+    deliver(_records, channel) { seen.push(channel); },
+    end(reason) { reasons.push(reason); },
+  });
+  const pending = Array.from({ length: 100 }, (_, n) => rx.receive(cmd, 1, frame(n)));
+  await rx.receive(relay, 1, frame(100));
+  expect(seen).toEqual(['relay']);
+  expect(reasons).toEqual([]);
+  const extra = rx.receive(cmd, 1, frame(101));
+  expect(reasons).toEqual(['ProtocolError']);
+  release();
+  await Promise.all([...pending, extra]);
+  expect(calls).toBe(2);
+  expect(seen).toEqual(['relay']);
+});
+
+it('returns each queue slot when the frame settles', async () => {
+  const { send, seen } = harness(async () => plain(0));
+  for (let n = 0; n < 201; n++) await send(0);
+  await send(1);
+  expect(seen).toEqual(['1/cmd/8', '1/cmd/8']);
+});
+
 it('P21 chains by channel, marking only after decrypt and checking the window again',async()=>{
   for (const race of [0,1024]) {
     const calls:number[]=[];
