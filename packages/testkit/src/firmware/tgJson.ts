@@ -8,7 +8,7 @@ import { groupMembers, token, type TokenInfo } from './table.ts';
 import { clear } from './tgMachine.ts';
 import { gcodeParser } from './tgGcode.ts';
 import { readValue, srValues } from './tgReports.ts';
-import { boardClock, respond, exception, sideEffect } from './tgOutput.ts';
+import { boardClock, respond, exception, sideEffect, transmit } from './tgOutput.ts';
 import { T, ST } from './tgDefinitions.ts';
 import type { TgState } from './tgState.ts';
 
@@ -50,6 +50,11 @@ export function jsonParser(board: TgState, line: string): void {
   if (value === null) status = getToken(board, key, body);
   else if (board.machine === 'alarm') status = ST('MACHINE_ALARMED');
   else status = setToken(board, key, value, body);
+  // 440.20/boot-check.txt: application reset cuts off the JSON answer.
+  if (board.build === 440.20 && key === 'boot' && value !== null && status === 0) {
+    transmit(board, [0x7b, 0xff]);
+    return;
+  }
   // The rest are serialized as parsed: a GET pair echoes null (EN-HIL test_identity.py:45-48)
   for (const [k, v] of parsed.pairs.slice(1)) body[k] = v === null ? null : typeof v === 'object' ? null : v;
   respond(board, status, body);
