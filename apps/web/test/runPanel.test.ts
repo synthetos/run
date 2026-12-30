@@ -344,3 +344,41 @@ it.each(['done', 'stopped'] as const)('releases the previous sentinel before acq
   expect(events).toEqual(['acquire 1', 'release 1', 'acquire 2']);
   expect(screenLock.held()).toBe(true);
 });
+
+it('retries a same-file interruption again after a second interruption, never while busy', () => {
+  for (const base of ['IDLE_UNHOMED','JOGGING','IDLE_UNHOMED']) {
+    const s = snapshot(base, 'refused-load');
+    const node = panel(base, 'refused-load', false, { s: { ...s, job: { ...s.job!, retryCheck: true } } })();
+    for (const effect of hooks.effects) effect();
+    expect(hooks.events.filter(e => !Array.isArray(e))).toHaveLength(base === 'JOGGING' ? 0 : 1);
+    expect(one(root(node), byAttr('data-action', 'start-job')).props['disabled']).toBe(true);
+  }
+});
+
+it.each(['overlay', 'motion', 'busy'])('does not retry the interrupted file during %s', guard => {
+  const s = snapshot('IDLE_UNHOMED', guard === 'overlay' ? 'UNKNOWN' : guard);
+  panel('IDLE_UNHOMED', 'refused-load', false, { s: { ...s, motion: guard === 'motion' ? {} as never : null,
+    job: { ...s.job!, phase: 'blocked', report: null, retryCheck: true } } })();
+  for (const effect of hooks.effects) effect();
+  expect(hooks.events.filter(e => !Array.isArray(e))).toHaveLength(0);
+});
+
+it('allows just three automatic retries until the review finishes, the file reopens or the link changes', () => {
+  const s = snapshot('IDLE_UNHOMED', 'refused-load');
+  const props = scenario('IDLE_UNHOMED', 'refused-load', s);
+  const render = (id: number, epoch = s.epoch, finished = false) => {
+    hooks.index = 0;
+    hooks.events = [];
+    hooks.effects = [];
+    props.model.live.value = view({ ...s, epoch, job: finished ? job() : { ...s.job!, id, retryCheck: true } }, true);
+    RunPanel(props);
+    for (const effect of hooks.effects) effect();
+    return hooks.events.filter(e => !Array.isArray(e)).length;
+  };
+  expect([1,2,3,4,5].map(i => render(i))).toEqual([1,1,1,0,0]);
+  expect(render(6, s.epoch + 1)).toBe(1);
+  render(6, s.epoch + 1, true);
+  expect([7,8,9,10].map(i => render(i, s.epoch + 1))).toEqual([1,1,1,0]);
+  props.parts = scenario('IDLE_UNHOMED', 'refused-load').parts;
+  expect(render(11, s.epoch + 1)).toBe(1);
+});
