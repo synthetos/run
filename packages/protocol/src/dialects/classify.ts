@@ -105,14 +105,7 @@ export function classify(p: ProbeResult, manifest: ApprovedBuilds): Classificati
     return footerViolation(p, TINYG_440) ?? approvable('tinyg-440', p, manifest);
   }
 
-  // Stock v8 440.20 has the same revision-1 checksum and 32 planner slots
-  // (tag 440.20, planner.h:103). Never pass this build to manifest approval.
-  if (noCapabilityTokens && stockIdentity(p) && p.fb === 440.20 && p.hv === 8 && p.id?.trim()) {
-    return footerViolation(p, TINYG_440) ?? {
-      dialect: TINYG_440, mode: 'readOnly', reason: 'tg440-not-approved', upgradeOffer: true,
-      detail: 'TinyG v8 440.20: read-only, upgrade required',
-    };
-  }
+  if (historicalStock(p, noCapabilityTokens)) return updateOnly(p);
 
   // Stock edge-0.97. `hp` is not checked: it is unreliable there (E104). (A g2 signal with this fb
   // already returned as a conflict above.)
@@ -165,6 +158,19 @@ function matchesEdgeNext(p: ProbeResult): boolean {
 
 function stockIdentity(p: ProbeResult): boolean {
   return fits(p, TINYG_440) && p.fv === TINYG_FV && p.hp === TINYG_HP;
+}
+
+// Stock v8 440.20 has the same revision-1 checksum and 32 planner slots
+// (tag 440.20, planner.h:103). Never pass this build to manifest approval.
+function historicalStock(p: ProbeResult, noCapabilityTokens: boolean): boolean {
+  return noCapabilityTokens && stockIdentity(p) && p.fb === 440.20 && p.hv === 8 && !!p.id?.trim();
+}
+
+function updateOnly(p: ProbeResult): Classification {
+  return footerViolation(p, TINYG_440) ?? {
+    dialect: TINYG_440, mode: 'readOnly', reason: 'tg440-not-approved', upgradeOffer: true,
+    detail: 'TinyG v8 440.20: read-only, upgrade required',
+  };
 }
 
 function matches440(p: ProbeResult): boolean {
