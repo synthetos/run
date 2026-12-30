@@ -15,6 +15,7 @@ class Socket {
   static refuse = false;
   protocol = Socket.refuse ? '' : 'run-pendant.v2';
   onopen?:()=>void;
+  onclose?:()=>void;
   onmessage?:(event:{data:string})=>void;
   constructor() {
     Socket.count++;
@@ -88,10 +89,67 @@ it('spaces five starts per rolling minute per pendant across replacements',async
     const next=host.add('1',events)!;
     await next.start(new Uint8Array(32).fill(5));
     await expect(next.handshake(accept)).rejects.toThrow();
-    await vi.advanceTimersByTimeAsync(55000);
+    await vi.advanceTimersByTimeAsync(54999);
+    await expect(next.handshake(accept)).rejects.toThrow('Handshake unavailable');
+    await vi.advanceTimersByTimeAsync(1);
     await next.handshake(accept);
     expect(accept).toHaveBeenCalledTimes(7);
   }finally{controller.abort();await held;}
+});
+
+it.each([599999,600000])('counts bad offers in a rolling ten minutes at %i ms',async elapsed=>{
+  const {rooms,controller,held}=await start();
+  try{
+    const one=rooms[0]!;
+    const invalid=async()=>{throw new InvalidOffer();};
+    await expect(one.handshake(invalid)).rejects.toBeInstanceOf(InvalidOffer);
+    await vi.advanceTimersByTimeAsync(300000);
+    await expect(one.handshake(invalid)).rejects.toBeInstanceOf(InvalidOffer);
+    await vi.advanceTimersByTimeAsync(elapsed-300000);
+    await expect(one.handshake(invalid)).rejects.toBeInstanceOf(InvalidOffer);
+    await vi.advanceTimersByTimeAsync(1000);
+    const next=one.handshake(async()=>1);
+    if(elapsed===599999) await expect(next).rejects.toThrow('Handshake unavailable');
+    else await expect(next).resolves.toBe(1);
+  }finally{controller.abort();await held;}
+});
+
+it.each(['remove','host close','relay end'])('cancels a waiting handshake on %s',async reason=>{
+  const {rooms,host,events,controller,held}=await start();
+  try{
+    const one=rooms[0]!;
+    await one.start(new Uint8Array(32).fill(1));
+    const socket=[...Socket.live].at(-1)!;
+    socket.onopen!();
+    let finish!:()=>void;
+    const pending=one.handshake(()=>new Promise<void>(resolve=>{finish=resolve;}));
+    const cancelled=expect(pending).rejects.toThrow('Room ended');
+    if(reason==='remove') host.remove('1');
+    else if(reason==='host close') host.close();
+    else {
+      socket.onclose!();
+      expect(events.ended).toHaveBeenCalledOnce();
+    }
+    finish();
+    await cancelled;
+  }finally{controller.abort();await held;}
+});
+
+it('ignores wall clock jumps during a handshake and between starts',async()=>{
+  const {rooms,controller,held}=await start();
+  const clock=vi.spyOn(Date,'now');
+  try{
+    const one=rooms[0]!;
+    const now=Date.now();
+    await expect(one.handshake(async()=>{
+      clock.mockReturnValue(now+86400000);
+      return 1;
+    })).resolves.toBe(1);
+    await expect(one.handshake(async()=>2)).rejects.toThrow('Handshake unavailable');
+    clock.mockReturnValue(now-86400000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(one.handshake(async()=>3)).resolves.toBe(3);
+  }finally{clock.mockRestore();controller.abort();await held;}
 });
 
 it('retires pending handshakes when the host replaces the room',async()=>{
