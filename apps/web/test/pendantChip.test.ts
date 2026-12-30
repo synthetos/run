@@ -58,6 +58,22 @@ it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes
   expect(buttons()).toHaveLength(1);
 });
 
+it('opens once on a tab request and never replaces a live dialog',()=>{
+  vi.stubGlobal('window',new EventTarget());
+  const start=vi.fn(()=>vi.fn());
+  let ask!:()=>void;
+  const pair=Object.assign(start,{listen:(_id:string,open:()=>void)=>{
+    ask=open;
+    return ()=>{};
+  }});
+  index=0;
+  root(h(PairChipV2,{subject:'a',pair}));
+  ask();
+  ask();
+  expect(start).toHaveBeenCalledOnce();
+  expect(start.mock.results[0]!.value).not.toHaveBeenCalled();
+});
+
 it('renders modules only and preserves a four-module quiet zone', () => {
   const url = 'https://staging.run.synthetos.com/p/#2.' + 'A'.repeat(43);
   const panel = root(h(PairPopover, {

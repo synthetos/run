@@ -22,8 +22,12 @@ export function PairChipV2({subject,pair}:{subject:string;pair:PairTicket}){
     trigger.current?.focus();
   }
   useLayoutEffect(()=>{
+    const unsubscribe=pair.listen?.(subject,()=>{
+      if(!pending.current) pending.current=pair(subject,setState);
+    });
     window.addEventListener('pagehide',close);
     return ()=>{
+      unsubscribe?.();
       window.removeEventListener('pagehide',close);
       pending.current?.();
     };
