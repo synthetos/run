@@ -30,6 +30,9 @@ export function onAnswerSplice(t: Tx, message: AnswerMessage, deps: ReducerDeps)
     t.set({ probe });
   }
   if (!Object.hasOwn(r.r, 'sr')) {
+    // The exact nested error footer seen on 380.08 is a recovery hint only.
+    // No second probe, board identity or motion permission follows from it.
+    if (r.line === '{"r":{"f":[1,48,10,3271]}}') t.set({ probe: { ...probe, legacySyntax: true } });
     // The first line was answered as G-code ({"r":{},"f":[...]}, no `sr` key): a partial line another
     // program left in the board's buffer joined it. Measured on bench 2, 2026-11-02 (PROTOCOL_NOTES
     // §2.3a): rejected when the fragment does not parse, but RUN when it ends in a comment ("G0 X0.5 (rough"

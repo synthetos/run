@@ -18,6 +18,12 @@ export function shownFlash(flash: FlashView | null | undefined): FlashView | nul
 }
 
 /** The view already says the board may be in its bootloader: its message (the advice), or the mark note. */
+function recoveryMessage(detail: string): string {
+  // Leave the original diagnostic in the worker transcript.
+  return /NetworkError: (?:the device has been lost|no device)|the USB link dropped/i.test(detail)
+    ? 'The connection to the board is lost.' : detail;
+}
+
 function saysBootloader(flash: FlashView): boolean {
   return flash.marked === true || (flash.message ?? '').includes('may still be in its bootloader');
 }
@@ -42,7 +48,7 @@ export function RecoveryCard({ flash, actions }: { readonly flash: FlashView; re
   return h('section', { class: 'insp flash-recovery', 'data-region': 'flash-recovery' },
     h('header', null, h('h2', null, 'Recovery'), tag),
     flash.wrote ? null : h('p', null, 'Run wrote nothing.'),
-    flash.message === null ? null : h('p', { role: 'alert' }, flash.message),
+    flash.message === null ? null : h('p', { role: 'alert' }, recoveryMessage(flash.message)),
     waiting && flash.countdown !== null ? h('p', { class: 'recovery-count', role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown ?? 0 })) : waiting ? null : h('p', null, retry),
     h('p', { class: 'flash-danger', 'data-safety': 'W28' }, ...signalText(w28())),
     // Run only waits here (ESC and S, nothing written): Cancel ends the wait and frees the port; the mark stays.

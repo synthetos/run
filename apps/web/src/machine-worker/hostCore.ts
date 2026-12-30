@@ -149,7 +149,8 @@ export class MachineWorkerCore {
         this.#schedule();
       },
       postBackups: (backups) => this.#postBackups(backups),
-      approveTransport: (port, transport) => {
+      approveTransport: async (port, transport) => {
+        await this.#loadApprovals();
         this.#approved = { id: 0, port, transport, expires: clock.now() + PREPARATION_MS };
       },
     });
