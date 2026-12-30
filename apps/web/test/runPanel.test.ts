@@ -1,3 +1,4 @@
+import { useJobLock } from '../src/workspace/useJobLock.ts';
 import { pendingUnloads } from '../src/workspace/fileBridge.ts';
 import { screenLock, WAKE_REFUSAL } from '../src/machine-worker/wakeLock.ts';
 import { checkingSubject } from '../src/memberScope.ts';
@@ -17,7 +18,7 @@ import { byAttr, one, root, text } from './tree.ts';
 
 // Control the panel's six state slots and run effects explicitly. Commands go only to the fixture.
 const hooks = vi.hoisted(() => ({
-  lock: { current: null as ReturnType<typeof job> | null }, values: [] as unknown[], index: 0, effects: [] as (() => void)[], notes: [] as unknown[], events: [] as unknown[],
+  layouts: null as (() => void)[] | null, lock: { current: null as ReturnType<typeof job> | null }, values: [] as unknown[], index: 0, effects: [] as (() => void)[], notes: [] as unknown[], events: [] as unknown[],
 }));
 vi.mock('preact/hooks', async original => ({
   ...await original<typeof import('preact/hooks')>(),
@@ -29,7 +30,7 @@ vi.mock('preact/hooks', async original => ({
   useMemo: (read: () => unknown) => read(),
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => void) => hooks.effects.push(effect),
-  useLayoutEffect: (effect: () => void) => hooks.effects.push(effect),
+  useLayoutEffect: (effect: () => void) => (hooks.layouts ?? hooks.effects).push(effect),
 }));
 vi.mock('../src/workspace/notes/usePublishNotes.ts', () => ({
   usePublishNotes: (_source: string, notes: unknown[]) => { hooks.notes = notes; },
@@ -312,15 +313,28 @@ it('releases the lock and exits Starting if the message fails', async () => {
   expect(hooks.values[1]).toEqual({ refused: 'The worker could not complete the request.' });
 });
 
-it.each(['done', 'stopped'] as const)('arms the next review after %s before the first restart press', phase => {
+it.each(['done', 'stopped'] as const)('releases the previous sentinel before acquiring the next after %s', async phase => {
   const from = snapshot('IDLE_HOMED', 'accepted');
   const s = snap({ ...from, job: { ...from.job!, phase, startedAt: 1, endedAt: 10 } });
-  const arm = vi.spyOn(screenLock, 'arm').mockResolvedValue();
-  onTestFinished(() => arm.mockRestore());
-  const draw = panel('IDLE_HOMED', 'accepted', false, { s });
+  vi.mocked(screenLock.held).mockRestore();
+  const events: string[] = [];
+  let count = 0;
+  vi.stubGlobal('navigator', { wakeLock: { request: async () => {
+    const id = ++count;
+    events.push('acquire ' + id);
+    return Object.assign(new EventTarget(), { released: false, release: async () => { events.push('release ' + id); } });
+  } } });
+  vi.stubGlobal('document', new EventTarget());
+  onTestFinished(() => { hooks.layouts = null; vi.unstubAllGlobals(); });
+  await screenLock.arm();
   screenLock.running(true);
-  screenLock.observe(phase, []);
-  draw();
-  for (const effect of hooks.effects) effect();
-  expect(arm).toHaveBeenCalledOnce();
+  // Simulate the adverse order: the panel queues its passive effect first.
+  // Preact commits all layout effects before running any passive effect.
+  hooks.layouts = [];
+  panel('IDLE_HOMED', 'accepted', false, { s })();
+  useJobLock(view(s));
+  for (const effect of [...hooks.layouts, ...hooks.effects]) effect();
+  await Promise.resolve();
+  expect(events).toEqual(['acquire 1', 'release 1', 'acquire 2']);
+  expect(screenLock.held()).toBe(true);
 });

@@ -28,7 +28,7 @@ import { DrawingWorker } from '../gcode-worker/drawingClient.ts';
 import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
-import { screenLock } from '../machine-worker/wakeLock.ts';
+import { useJobLock } from './useJobLock.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
 import { type BuildInfo, versionLabel } from '../build-info/buildInfo.ts';
@@ -106,21 +106,6 @@ export interface AppShellProps {
   /** Starts the carve worker for the 3D preview's stock carving (carve-worker/spawn.ts); null or absent for none. */
   readonly spawnCarve?: (() => CarveWorkerLike) | null;
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
-}
-
-function useJobLock(view: typeof INITIAL_LIVE_VIEW): void {
-  const snapshot = view.message?.snapshot;
-  const phase = snapshot?.job?.phase;
-  const interrupted = snapshot?.overlays.some(o => o === 'FAULT' || o === 'LOST') === true;
-  // Retire the finished run before the Run panel arms a new review in its effect.
-  useLayoutEffect(() => {
-    screenLock.observe(phase, snapshot?.overlays ?? []);
-  }, [phase, interrupted, snapshot?.job?.endedAt]);
-  useEffect(() => {
-    const visible = () => { if (!document.hidden) void screenLock.visible(); };
-    document.addEventListener('visibilitychange', visible);
-    return () => document.removeEventListener('visibilitychange', visible);
-  }, []);
 }
 
 function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
