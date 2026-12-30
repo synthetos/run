@@ -76,14 +76,21 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
   const mine = selectedMachine.value;
   const view = model?.live.value ?? null;
   const isOn = view !== null && connected(view);
+  const [travelError, setTravelError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   if (mine === null) return emptyMachine(isOn);
   const update = (patch: Partial<MachineProfile>): void => {
     updateMachine(mine.id, patch);
   };
-  const num = (v: string, fallback: number): number => {
-    const n = Number.parseFloat(v);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
+  const travel = (axis: 'x' | 'y' | 'z', input: HTMLInputElement) => {
+    const n = Number.parseFloat(input.value);
+    if (!Number.isFinite(n) || n <= 0) {
+      input.value = String(mine.travel[axis]);
+      setTravelError(mine.id);
+      return;
+    }
+    setTravelError(null);
+    update({ travel: { ...mine.travel, [axis]: n } });
   };
   return h(
     'div',
@@ -98,15 +105,16 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
             'div',
             { class: 'field-grid machine-edit' },
             h('label', { class: 'field wide-field' }, h('span', null, 'Name'), h('span', { class: 'unit-input' }, h('input', { value: mine.name, maxLength: 60, onChange: (e: Event) => update({ name: (e.currentTarget as HTMLInputElement).value.slice(0, 60) || mine.name }) }))),
-            ...(['x', 'y', 'z'] as const).map((a) => h('label', { class: 'field', key: a }, h('span', null, `Travel ${a.toUpperCase()}`), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: 1, value: mine.travel[a], onChange: (e: Event) => update({ travel: { ...mine.travel, [a]: num((e.currentTarget as HTMLInputElement).value, mine.travel[a]) } }) }), h('i', null, 'mm')))),
+            ...(['x', 'y', 'z'] as const).map((a) => h('label', { class: 'field', key: a }, h('span', null, `Travel ${a.toUpperCase()}`), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: 1, value: mine.travel[a], onChange: (e: Event) => travel(a, e.currentTarget as HTMLInputElement) }), h('i', null, 'mm')))),
             h('label', { class: 'field' }, h('span', null, 'Spindle'), h('span', { class: 'unit-input' }, h('input', { value: mine.spindle, maxLength: 40, onChange: (e: Event) => update({ spindle: (e.currentTarget as HTMLInputElement).value.slice(0, 40) }) }))),
+            travelError === mine.id ? h('span', { class: 'wide-field fine', role: 'status' }, 'Enter a valid positive number.') : null,
             h(MachineCoolantField, { machine: mine, update }),
             h(MachineAxesField, { machine: mine, model }),
           )
         : machineSummary(mine, view, isOn),
     ),
     h('span', { class: isOn ? 'pill connected' : undefined }, isOn ? 'Connected' : null),
-    h('div', { class: 'card-actions' }, h('button', { type: 'button', class: 'small', onClick: () => setEditing(!editing) }, editing ? 'Done' : 'Edit'), h('button', { type: 'button', class: 'small', onClick: () => onView('board') }, 'Open board')),
+    h('div', { class: 'card-actions' }, h('button', { type: 'button', class: 'small', onClick: () => { setTravelError(null); setEditing(!editing); } }, editing ? 'Done' : 'Edit'), h('button', { type: 'button', class: 'small', onClick: () => onView('board') }, 'Open board')),
     h(BedSection, { machine: mine }),
   );
 }
