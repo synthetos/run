@@ -53,7 +53,7 @@ function spindleBody({ model, compact = false }: SpindleProps, hk: Hooks): Compo
     // The inspector panes hide this header (workspace.css .insp-pane > .insp > header), so nothing a person needs lives in it.
     h('header', null, h('h2', { id: 'spindle-title' }, 'Spindle and coolant'), h('span', { class: 'tag' }, 'Commanded')),
     compact ? null : spindleReadout({ spindle, spindleLine, snapshot, coolant }),
-    spindleControls({ ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }),
+    spindleControls({ blocks: snapshot?.spindleBlocks, ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }),
     speed.error,
     motionNote(blocked ?? note),
   );
@@ -82,11 +82,11 @@ function coolantLine(r: ReturnType<typeof displayReadouts> | null, kind: Machine
   return text === NOT_REPORTED || text === 'Unknown' ? `Coolant: ${text === 'Unknown' ? 'unknown' : text}` : text;
 }
 
-function spindleControls({ ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }: { readonly limits: string | null; readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly speed: SpeedField; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
+function spindleControls({ blocks, ui, off, run, on, start, speed, asking, setAsking, coolantRow, lost, limits }: { readonly blocks: SessionSnapshot['spindleBlocks']; readonly limits: string | null; readonly lost: boolean; readonly ui: MotionUi; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void; readonly speed: SpeedField; readonly asking: "cw" | "ccw" | null; readonly setAsking: (v: "cw" | "ccw" | null) => void; readonly coolantRow: ComponentChild }): ComponentChild {
   return h(
     'div',
     { class: 'spindle-controls', title: ui.reason ?? speed.reason ?? undefined },
-    spindleDirection({ off, run, on: on && speed.valid, start, reason: speed.reason }),
+    spindleDirection({ blocks, off, run, on: on && speed.valid, start, reason: speed.reason }),
     lost ? null : h(
       'label',
       { class: 'spindle-speed' },
@@ -97,7 +97,7 @@ function spindleControls({ ui, off, run, on, start, speed, asking, setAsking, co
     // The readouts' meaning ("commanded, never measured; never rely on it for safety") beside the controls, visible in every pane.
     h(ContextHelp, { id: 'spindle-help', label: 'About spindle and coolant readouts', end: true }, SPINDLE_TITLE, ' ', COOLANT_TITLE),
     limits === null ? null : h('small', { id: 'spindle-limits', 'data-spindle': 'limits' }, limits),
-    asking === null || !on || !speed.valid
+    asking === null || blocks?.[asking] || !on || !speed.valid
       ? null
       : spindleConfirmation({ asking, rpm: speed.value, setAsking, run }),
     coolantRow
@@ -122,14 +122,18 @@ function spindleConfirmation({ asking, rpm, setAsking, run }: { readonly asking:
   );
 }
 
-function spindleDirection({ off, run, on, start, reason }: { readonly reason: string | null; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void }): ComponentChild {
-  const disabled = { disabled: true, title: reason ?? undefined, 'aria-description': reason ?? undefined };
+function spindleDirection({ blocks, off, run, on, start, reason }: { readonly blocks: SessionSnapshot['spindleBlocks']; readonly reason: string | null; readonly off: boolean; readonly run: (command: MotionCommand) => void; readonly on: boolean; readonly start: (direction: "cw" | "ccw") => void }): ComponentChild {
+  const control = (direction: 'cw' | 'ccw') => {
+    const why = reason ?? blocks?.[direction];
+    if (on && !why) return { onClick: () => start(direction) };
+    return { disabled: true, title: why, 'aria-description': why };
+  };
   return h(
     'div',
     { class: 'seg full', role: 'group', 'aria-label': 'Spindle direction' },
     h('button', { type: 'button', key: 'off', 'data-output-off': '', 'data-machine-control': 'spindle', ...(off ? { onClick: () => run({ op: 'spindleOff' }) } : { disabled: true }) }, 'Off'),
-    h('button', { type: 'button', key: 'cw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('cw') } : disabled) }, 'CW'),
-    h('button', { type: 'button', key: 'ccw', 'data-machine-control': 'spindle', ...(on ? { onClick: () => start('ccw') } : disabled) }, 'CCW')
+    h('button', { type: 'button', key: 'cw', 'data-machine-control': 'spindle', ...control('cw') }, 'CW'),
+    h('button', { type: 'button', key: 'ccw', 'data-machine-control': 'spindle', ...control('ccw') }, 'CCW')
   );
 }
 

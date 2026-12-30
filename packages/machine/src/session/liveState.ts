@@ -2,6 +2,8 @@ import type { MachineClass } from '@synthetos/protocol';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
+  readonly manualDirection?: 'cw' | 'ccw' | 'checkingOff';
+  readonly reportedDirection?: 'cw' | 'ccw' | 'unknown';
   /** EN may report the search endpoint instead of the stop position after hold. */
   /** Display evidence only. Never used to authorise a move or establish rest. */
   readonly searchStill?: { readonly since: number; readonly confirmed: boolean };

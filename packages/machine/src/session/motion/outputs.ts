@@ -1,3 +1,4 @@
+import { startBlocks } from '../spindleGuard.ts';
 import { type Decision } from '@synthetos/safety';
 import {
   CLEAR_LINE,
@@ -16,6 +17,9 @@ export function onSpindleOn(t: MotionTx, request: Extract<SessionIntent, { reado
     if ((direction !== 'cw' && direction !== 'ccw') || typeof rpm !== 'number' || !Number.isFinite(rpm) || rpm < 1 || rpm > MOTION_LIMITS.maxRpm) {
       return deny(`Spindle speed must be 1 to ${MOTION_LIMITS.maxRpm}.`, 'Choose another speed.');
     }
+    const reason = startBlocks(t.s)[direction];
+    if (reason) return deny(reason, '');
+    t.set({ live: { ...t.s.live, manualDirection: direction } });
     queueLine(t, spindleLine(direction, rpm), 'spindleOn');
     return ALLOWED;
   }

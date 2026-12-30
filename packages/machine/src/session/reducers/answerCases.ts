@@ -1,3 +1,4 @@
+import { afterManualOff } from '../spindleGuard.ts';
 import {
   PROBE_STEPS,
   type JsonValue,
@@ -160,6 +161,7 @@ export function onAnswerMotion(t: Tx, message: AnswerMessage, deps: ReducerDeps)
   const { features } = deps;
 
   noteModeLine(t, e.line, r.footer.status);
+  if (e.line === 'M5' && r.footer.status === 0) afterManualOff(t);
   // OD-19 (S1): the G90 after a Clear alarm, on its own intent, whatever motion started meanwhile.
   if (e.intent === 'alarmRestore') {
     features.onAlarmRestoreAnswered?.(t, e.line, r.footer.status, at);

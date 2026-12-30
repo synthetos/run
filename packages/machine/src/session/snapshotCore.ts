@@ -1,3 +1,4 @@
+import { startBlocks } from './spindleGuard.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
  * a plain, frozen, structured-clone-safe object derived from the reducer's
@@ -97,6 +98,7 @@ export interface SessionSnapshot {
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
   readonly live: LiveState;
+  readonly spindleBlocks?: ReturnType<typeof startBlocks>;
   readonly values: Readonly<Record<string, ReadValue>>;
   readonly fault: FaultInfo | null;
   /** An `ackFault` is verifying (polled `hold` and `qr`). */
@@ -189,6 +191,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
     live: positionView(state),
+    spindleBlocks: startBlocks(state),
     values: state.values,
     fault: state.fault === null ? null : { ...state.fault, detail: cap(state.fault.detail) },
     ackVerifying: state.ackVerify !== null,

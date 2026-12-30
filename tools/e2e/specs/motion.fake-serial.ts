@@ -323,6 +323,9 @@ test('typed spindle speeds are validated before C24 and on every later start', a
   await cw.click();
   await page.locator('[data-action=motion-confirm]').click();
   await expect.poll(() => motionWrites(worker, from)).toEqual(['M3 S12000\n']);
+  await expect(ccw).toBeDisabled();
+  await expect(ccw).toHaveAccessibleDescription('Turn the spindle off first.');
+  await expect(cw).toBeEnabled();
   await speed.fill('0');
   await expect(ccw).toBeDisabled();
   await page.getByRole('button', { name: 'Off', exact: true }).click();
