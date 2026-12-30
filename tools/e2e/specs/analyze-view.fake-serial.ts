@@ -103,11 +103,18 @@ test('dial speeds spread over the entered range and stay editable without Enter'
   expect((await speeds.nth(5).boundingBox())!.y).toBe((await speeds.first().boundingBox())!.y);
   await field('dial').fill('3');
   await field('dial').press('Tab');
-  await shown(10000, 20000, 30000);
+  // Tab lands on the first speed. Only that focused value is ungrouped.
+  await expect(speeds).toHaveCount(3);
+  await expect(speeds.first()).toBeFocused();
+  await expect(speeds.first()).toHaveValue('10000');
+  await expect(speeds.nth(1)).toHaveValue(thin(20000));
+  await expect(speeds.nth(2)).toHaveValue(thin(30000));
   // Tab in and type: the new speed replaces the old one.
   await speeds.first().press('Tab');
   await page.keyboard.type('18500');
   await page.keyboard.press('Tab');
+  await expect(speeds.nth(2)).toBeFocused();
+  await speeds.nth(2).press('Tab');
   await shown(10000, 18500, 30000);
   await expect(page.locator('[data-analyze=dial-note]')).toHaveText('Position 2 set by you.');
   for (const count of [5, 2]) {

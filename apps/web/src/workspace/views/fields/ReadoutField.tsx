@@ -38,7 +38,13 @@ export function DecimalControl(props: ReadoutProps & { readonly row?: boolean })
     disabled={props.disabled} aria-invalid={field.invalid} aria-describedby={field.invalid ? id : undefined}
     onFocus={() => setFocused(true)}
     onInput={e => field.edit(e.currentTarget.value)}
-    onBlur={() => { setFocused(false); field.blur(); }}
+    onBlur={e => {
+      // A modal returns focus to its opener. Keep the literal draft and caret
+      // through that round trip, including a trailing decimal point.
+      if (e?.relatedTarget && e.relatedTarget instanceof Element && e.relatedTarget.closest('[aria-modal="true"]')) return;
+      setFocused(false);
+      field.blur();
+    }}
     onKeyDown={e => {
       if (e.isComposing) return;
       if (props.step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
