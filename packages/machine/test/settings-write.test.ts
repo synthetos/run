@@ -458,6 +458,14 @@ describe('spindle speed endpoints require a fresh commanded-off pair', () => {
       expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toMatchObject({ kind: 'refused' });
     }
   });
+  it('a push that agrees the spindle is off lets the range write continue', () => {
+    const d = start();
+    d.line('{"sr":{"spe":0,"spc":0}}');
+    expect(d.state.settingWrite?.phase).toBe('gate');
+    passGate(d);
+    d.answer({ p1csh: '{"r":{"p1csh":18000},"f":[3,0,10]}' });
+    expect(d.state.settingWrite?.outcome).toBe('verified');
+  });
   it('a spindle push leaves another setting, and a range already written, to finish', () => {
     const other = ready();
     expect(other.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toEqual({ allowed: true });
