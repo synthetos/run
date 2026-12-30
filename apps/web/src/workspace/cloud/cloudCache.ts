@@ -1,4 +1,4 @@
-import { partition, protectedMerge, rememberHidden } from './opaqueMachines.ts';
+import { newerMachines, partition, protectedMerge, rememberHidden } from './opaqueMachines.ts';
 import { reconcile, remember } from './cacheMerge.ts';
 import { isRecordKind, RECORD_READERS } from './recordReaders.ts';
 import type { CloudRecord, RecordKind } from '@synthetos/contracts';
@@ -15,8 +15,8 @@ const rev = (v: unknown): v is number => typeof v === 'number' && Number.isSafeI
 const content = (ids: Set<string>, k: RecordKind, v: unknown, recordId: string): boolean => {
   const parsed = RECORD_READERS[k](v);
   if (parsed.ok) return parsed.value.id === recordId;
-  if (k !== 'machine' || !object(v) || v['id'] !== recordId || typeof v['templateId'] !== 'string') return false;
-  ids.add(recordId);
+  if (!object(v) || v['id'] !== recordId || (k === 'machine' && typeof v['templateId'] !== 'string')) return false;
+  ids.add(k + ':' + recordId);
   return true;
 };
 function validCache(c: unknown, ids: Set<string>): c is CloudCache {
@@ -85,10 +85,12 @@ export function watchCache(storage: StorageLike | null, subject: string, cache: 
       parseCache(raw); // Ignore corrupt event data rather than dropping pending changes.
       const merged = reconcile(cache, raw, decode);
       const { next, hidden } = protectedMerge(cache, raw, merged.next, decode);
-      if (JSON.stringify(cache) === JSON.stringify(next)) return;
+      const same = JSON.stringify(cache) === JSON.stringify(next);
+      const before = newerMachines(cache);
       Object.assign(cache, next);
       rememberHidden(cache, raw, hidden);
       remember(cache, raw, merged.incoming);
+      if (same && JSON.stringify(before) === JSON.stringify(newerMachines(cache))) return;
     } catch { return; }
     changed();
   };

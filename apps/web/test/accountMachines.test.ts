@@ -20,3 +20,15 @@ it('offers the only saved machine in a second browser without binding it', () =>
     selectedMachineStore.value.value = selection;
   }
 });
+
+it('names newer machines without offering an editable profile', async () => {
+  const { librarySyncView } = await import('../src/workspace/cloud/librarySync.ts');
+  const before = librarySyncView.peek();
+  try {
+    librarySyncView.value = { ...before, mode: 'account', newerMachines: [{ id: machine.id, name: 'Future router' }] };
+    const html = renderToString(h(MachinesView, { model: null, onView: () => undefined }));
+    expect(html).toContain('Future router');
+    expect(html).toContain('Made with a newer version of Run. Reload this page.');
+    expect(html).not.toContain('Future router</button>');
+  } finally { librarySyncView.value = before; }
+});
