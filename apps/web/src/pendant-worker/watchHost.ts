@@ -119,11 +119,11 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
   }
   async function remove(id:string){
     const peer=peers.get(id);
-    if(!peer || closed) return;
+    if(closed) throw new Error('Closed');
     const drop=tail.then(()=>owner.pairings.remove(id));
     tail=drop.catch(()=>{});
     await drop;
-    await peer.removed();
+    await peer?.removed();
     owner.remove(id);
     peers.delete(id);
   }

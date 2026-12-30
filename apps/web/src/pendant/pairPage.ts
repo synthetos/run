@@ -6,6 +6,7 @@ export function pairAccount(host:string,account:Account|null){
 
 export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
 export type PageState=
+  | {phase:'list';rows:{name:string;lastUsedAt:number}[];full:boolean;select:(index:number)=>void}
   | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
   | {phase:'opening'|'pairing'|'notSaved'|'full'|'elsewhere'}
   | {phase:'qr';matrix:boolean[][];seconds:number}
@@ -77,6 +78,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
+  let activeList=0;
   const stop=()=>{
     if(closed) return;
     closed=true;
@@ -108,6 +110,14 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
       };
       timer=setInterval(tick,1000);
       tick();
+    }else if(data.phase==='list'){
+      const {rows,full,revision}=data;
+      activeList=revision;
+      change({phase:'list',rows,full,select(index){
+        if(closed || activeList!==revision) return;
+        activeList=0;
+        worker.postMessage({ticket,revision,index});
+      }});
     }else if(data.phase==='compare'){
       if(data.kind!==2 && data.kind!==3) return finish({phase:'notSaved'});
       answering=true;

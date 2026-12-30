@@ -44,6 +44,25 @@ it('uses the approved PC words for the app',()=>{
   expect(markup).toContain('Scan this code with your pendant.');
   expect(markup).not.toContain('Scan to watch');
 });
+it('offers Remove by last use, keeps pairing closed when full, and ignores a stale selection',()=>{
+  const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+  const change=vi.fn();
+  const close=pairOnce('a',()=>worker,change);
+  const data={phase:'list',rows:[{name:'Run app on iPhone',lastUsedAt:1000}],full:true,ticket:1,revision:1};
+  worker.onmessage!(new MessageEvent('message',{data}));
+  const state=change.mock.calls.at(-1)![0];
+  const markup=render(h(PairPopover,{state,act:close}));
+  for(const word of ['Pendants','Last used','Remove a pendant first.','>Remove<','>Close<']) expect(markup).toContain(word);
+  expect(markup).not.toContain('Pair a pendant');
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  state.select(0);
+  state.select(0);
+  expect(worker.postMessage).toHaveBeenCalledTimes(3);
+  expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,revision:1,index:0});
+  close();
+  expect(worker.terminate).toHaveBeenCalledOnce();
+});
+
 it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
   vi.useFakeTimers();
   try{

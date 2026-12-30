@@ -3,10 +3,11 @@ import { QrSvg } from '../qr/QrSvg.tsx';
 import type { PageState } from './pairPage.ts';
 
 export function PairPopover({ state, act }: { state: PageState; act: () => void }) {
-  const title=state.phase==='saved'?'Pendants':'Pair a pendant';
-  const action=['notSaved','elsewhere','full'].includes(state.phase)?'Close':'Cancel';
+  const title=state.phase==='saved'||state.phase==='list'?'Pendants':'Pair a pendant';
+  const action=['notSaved','elsewhere','full','list'].includes(state.phase)?'Close':'Cancel';
   return <div class="dialog pendant-panel" id="pendant-panel" role="dialog" aria-modal="true" aria-labelledby="pendant-title">
     <strong id="pendant-title">{title}</strong>
+    {state.phase==='list' && <List state={state}/>}
     {state.phase==='full' && <span role="status">Remove a pendant first.</span>}
     {state.phase==='elsewhere' && <span role="status">Pendants run in another Run tab.</span>}
     {state.phase==='saved' && <ul>{state.names.map(name=><li>{name}</li>)}</ul>}
@@ -14,6 +15,20 @@ export function PairPopover({ state, act }: { state: PageState; act: () => void 
     {state.phase==='saved' ? <button type="button" aria-label="Close" onClick={act}>×</button> :
       <button type="button" onClick={act}>{action}</button>}
   </div>;
+}
+
+function List({state}:{state:Extract<PageState,{phase:'list'}>}){
+  return <>
+    <ul class="pendant-list">{state.rows.map(({name,lastUsedAt},index)=>{
+      const when=new Date(lastUsedAt).toLocaleString();
+      return <li>
+        <div>{name}<small>Last used {when}</small></div>
+        <button type="button" aria-label={`Remove ${name} ${when}`} onClick={()=>state.select(index)}>Remove</button>
+      </li>;
+    })}</ul>
+    {state.full?<span role="status">Remove a pendant first.</span>:
+      <button type="button" onClick={()=>state.select(-1)}>Pair a pendant</button>}
+  </>;
 }
 
 function Body({state,scan}:{state:PageState;scan:string}){
