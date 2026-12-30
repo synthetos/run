@@ -14,7 +14,7 @@ const machine: MachineProfile = {
 afterEach(() => { machineStore.set([]); selectedMachineStore.set(null); });
 
 it('retains the board and rotary settings while A is removed from the active axes', () => {
-  const saved = { ...machine, boardId: 'rotary', ...axisSelection(machine, 'a', null) };
+  const saved = { ...machine, boardId: 'rotary', ...axisSelection({ ...machine, boardId: 'rotary' }, 'a', null) };
   expect(saved.axes).toEqual({ x: machine.axes?.x });
   expect(saved.boardId).toBe('rotary');
   expect(axisSelection(saved, 'a', {}).axes).toEqual(machine.axes);
@@ -58,7 +58,7 @@ function swapEditor() {
   selectedMachineStore.set(swapped.id);
   const field = () => root(h(MachineAxesField, { machine: swapped, model }));
   const button = () => one(field(), el => el.tag === 'button' && text(el) === 'Use this board').props;
-  const checkbox = () => one(field(), el => el.tag === 'button' && text(el) === 'Remove A').props;
+  const checkbox = () => one(field(), el => el.tag === 'button' && el.props['aria-label'] === 'Remove A').props;
   const bind = button()['onClick'] as () => void;
   const untick = checkbox()['onClick'] as (e: unknown) => void;
   return { model, button, checkbox, bind, untick, field };
@@ -100,7 +100,7 @@ it('rechecks mapping and copies reported tuning and board id together only on Ad
   selectedMachineStore.set(xyz.id);
   model.live.value = ready();
   const field = () => root(h(MachineAxesField, { machine: xyz, model }));
-  const add = one(field(), el => el.tag === 'button' && text(el) === 'Add A').props['onClick'] as () => void;
+  const add = one(field(), el => el.tag === 'button' && el.props['aria-label'] === 'Add A').props['onClick'] as () => void;
   model.live.value = ready({}, 1);
   add();
   expect(machineStore.value.value[0]).toEqual(xyz);
@@ -117,8 +117,15 @@ it('renders the motor and name of a sixth-motor option without knowing the diale
     motors: ['1','2','3','4','5','6'], homing: [], modes: ['Off','Rotary'], movingModes: [1] }, { qam: 1, '6ma': 2 });
   let selected = '';
   const picker = root(h(AxisChoices, { choices, choose: c => { selected = c.name; } }));
-  expect(text(picker)).toContain('Motor 6 · Rotary');
-  const press = one(picker, el => el.tag === 'button' && text(el) === 'Add Q');
+  expect(text(picker)).toContain('Motor 6');
+  expect(text(picker)).not.toContain('Rotary');
+  const press = one(picker, el => el.tag === 'button' && el.props['aria-label'] === 'Add Q');
   (press.props['onClick'] as () => void)();
   expect(selected).toBe('q');
+});
+
+it('re-adding on a replacement board uses its readings even after the profile has been rebound', () => {
+  const removed = axisSelection(swapped, 'a', null);
+  const replacement = { ...swapped, ...removed, boardId: 'NEW' };
+  expect(axisSelection(replacement, 'a', { travelPerRev: 45 }).axes?.a).toEqual({ travelPerRev: 45 });
 });

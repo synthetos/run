@@ -7,14 +7,15 @@ import { connected, snapshotOf, type WorkspaceModel } from '../model.ts';
 type Choice = ReturnType<typeof axisOptions>[number];
 type Model = WorkspaceModel | null;
 
-export function axisSelection(machine: MachineProfile, name: string, tuning: AxisProfile | null): Partial<MachineProfile> {
+export function axisSelection(machine: MachineProfile, name: string, tuning: AxisProfile | null, boardId = machine.boardId): Partial<MachineProfile> {
   const axes = { ...machine.axes };
   const inactiveAxes = { ...machine.inactiveAxes };
   if (tuning) {
-    axes[name] = inactiveAxes[name] ?? tuning;
+    const saved = inactiveAxes[name];
+    axes[name] = saved && boardId && saved.boardId === boardId ? saved.tuning : tuning;
     delete inactiveAxes[name];
   } else if (axes[name]) {
-    inactiveAxes[name] = axes[name];
+    inactiveAxes[name] = { boardId: machine.boardId ?? null, tuning: axes[name] };
     delete axes[name];
   }
   return { axes, inactiveAxes };
@@ -78,7 +79,7 @@ function add(model: Model, machine: MachineProfile, shown: ReturnType<typeof boa
   const fresh = now?.choices.find(c => c.name === choice.name);
   if (!now || !fresh?.available || fresh.mode !== choice.mode || fresh.motors.join() !== choice.motors.join()) return;
   updateMachine(machine.id, {
-    ...axisSelection(machine, choice.name, tuningOf(fresh, now.settings)),
+    ...axisSelection(machine, choice.name, tuningOf(fresh, now.settings), now.id),
     boardId: now.id, axisDialect: now.dialect,
   });
 }
@@ -108,11 +109,12 @@ export function MachineAxesField({ machine, model }: { readonly machine: Machine
   return h('div', { class: 'wide-field machine-axes' },
     h('span', { class: 'kicker' }, 'Machine axes'),
     h('div', { class: 'axis-list' }, data.required.map(n => h('span', { key: n }, n.toUpperCase())),
-      extra.map(n => h('button', { key: n, type: 'button', class: 'small', disabled: locked, onClick: () => remove(n) }, 'Remove ' + n.toUpperCase()))),
+      extra.map(n => h('span', { key: n }, n.toUpperCase(), ' ',
+        h('button', { type: 'button', class: 'small', disabled: locked, 'aria-label': 'Remove ' + n.toUpperCase(), onClick: () => remove(n) }, 'Remove')))),
     !!rebind && extra.map(n => h('p', { key: n, role: 'status' }, n.toUpperCase() + ' is set up for a different board.')),
     !!rebind && board && h('button', { type: 'button', class: 'small', onClick: bind, disabled: locked || !!other || !bindable(board.choices) }, 'Use this board'),
     other && h('p', { role: 'status' }, 'This board is ', h('strong', null, other.name), '.'),
-    (!board || !choices.length || locked || other || rebind)
+    board && !choices.length ? null : (!board || locked || other || rebind)
       ? h('button', { type: 'button', class: 'small', disabled: true }, 'Add axis')
       : h(AxisChoices, { key: board.id + board.epoch, choices, choose: choice => add(model, machine, board, choice) }),
     !board && h('p', null, 'Connect your board to add an axis.'),
@@ -123,6 +125,12 @@ export function AxisChoices({ choices, choose }: { readonly choices: readonly Ch
   return h('details', null,
     h('summary', { role: 'button', class: 'small' }, 'Add axis'),
     choices.map(c => h('div', { key: c.name, 'data-axis-choice': c.name },
-      h('span', null, (c.motors.length ? 'Motor ' + c.motors.join(', ') : 'No motor mapped') + ' · ' + c.mode),
-      h('button', { type: 'button', class: 'small', disabled: !c.available, onClick: () => choose(c) }, 'Add ' + c.name.toUpperCase()))));
+      h('strong', null, c.name.toUpperCase()),
+      h('span', null, choiceText(c)),
+      h('button', { type: 'button', class: 'small', 'aria-label': 'Add ' + c.name.toUpperCase(), disabled: !c.available, onClick: () => choose(c) }, 'Add'))));
+}
+
+function choiceText(choice: Choice): string {
+  const motor = choice.motors.length ? 'Motor ' + choice.motors.join(', ') : 'No motor mapped';
+  return choice.available || !choice.motors.length ? motor : motor + ' · ' + choice.mode;
 }

@@ -89,7 +89,7 @@ export type MachineCoolant = (typeof COOLANT_KINDS)[number];
 
 export interface MachineProfile {
   /** Saved tuning only. Disabled axes must not appear in axes. */
-  readonly inactiveAxes?: ProfileMap;
+  readonly inactiveAxes?: Readonly<Partial<Record<string, { readonly boardId: string | null; readonly tuning: AxisProfile }>>>;
   readonly axisDialect?: keyof typeof PROFILE_AXIS_RULES;
   readonly axes?: ProfileMap;
   /** Switch type for every input (TinyG `st`): 0 normally open, 1 normally closed. */
@@ -119,6 +119,11 @@ const issue = (path: string, message: string): Issue => ({ path, message });
 
 const isAxis = (v: unknown): boolean => isObject(v) && Object.keys(v).every((k) => AXIS_FIELDS.includes(k as keyof AxisProfile) && isNum(v[k]));
 
+function isSavedAxis(v: unknown): boolean {
+  return isObject(v) && Object.keys(v).length === 2 && isAxis(v['tuning']) &&
+    (v['boardId'] === null || (typeof v['boardId'] === 'string' && v['boardId'].length > 0 && v['boardId'].length <= 64));
+}
+
 function axesIssues(record: Record<string, unknown>): Issue[] {
   const id = record['axisDialect'] === undefined ? 'tinyg-en' : record['axisDialect'];
   if (typeof id !== 'string' || !Object.hasOwn(PROFILE_AXIS_RULES, id)) return [issue('/axisDialect', 'unknown axis schema')];
@@ -132,7 +137,7 @@ function axesIssues(record: Record<string, unknown>): Issue[] {
     if (!isObject(v)) return [issue('/' + field, 'must be an object of axes')];
     return Object.keys(v).flatMap(k => {
       const overlap = field === 'inactiveAxes' && (required.includes(k) || (isObject(active) && Object.hasOwn(active, k)));
-      if (supported.includes(k) && !overlap && isAxis(v[k])) return [];
+      if (supported.includes(k) && !overlap && (field === 'axes' ? isAxis(v[k]) : isSavedAxis(v[k]))) return [];
       return [issue('/' + field + '/' + k, 'must be a supported axis with finite settings in one list')];
     });
   });

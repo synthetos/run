@@ -39,10 +39,12 @@ for (const theme of ['dark', 'light'] as const) {
       await add.click();
       const row = page.locator('[data-axis-choice=a]');
       await expect(row).toContainText('Motor 4');
-      await expect(row).toContainText('Radius');
+      await expect(row).not.toContainText('Radius');
       await shot(page, `connected-${theme}-${width}`);
       await row.getByRole('button', { name: 'Add A' }).click();
       await expect(page.getByRole('button', { name: 'Remove A' })).toBeVisible();
+      await expect(add).toHaveCount(0);
+      await expect(page.locator('.axis-list')).toContainText('A');
       await shot(page, `added-${theme}-${width}`);
       await page.locator('.my-machine').getByRole('button', { name: 'Done', exact: true }).click();
       for (const enabled of [true, false]) {

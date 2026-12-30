@@ -119,9 +119,9 @@ describe('readMachine: the bed', () => {
 });
 
 it('round trips inactive A settings without making them an active axis', () => {
-  const value = { ...machine(), axes: {}, inactiveAxes: { a: { travelPerRev: 360 } } };
+  const value = { ...machine(), axes: {}, inactiveAxes: { a: { boardId: 'OLD', tuning: { travelPerRev: 360 } } } };
   expect(readMachine(value)).toMatchObject({ ok: true, value });
-  expect(paths({ ...value, inactiveAxes: { a: { travelPerRev: 'bad' } } })).toContain('/inactiveAxes/a');
+  expect(paths({ ...value, inactiveAxes: { a: { boardId: null, tuning: { travelPerRev: 'bad' } } } })).toContain('/inactiveAxes/a');
 });
 
 it('validates saved tuning against the profile axes allowed by its dialect', () => {
