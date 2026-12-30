@@ -100,7 +100,7 @@ export async function flash(r: Rig, name: SimImageName, baseline: Readonly<Recor
 }
 
 export async function flashFixture(
-  r: Rig, x: Awaited<ReturnType<typeof sim>> & { hv: number },
+  r: Rig, x: { hex: string; sha256: string; file: string; fb: number; hv: number },
   baseline: Readonly<Record<string, number | string>> | null, kind: 'release' | 'custom',
 ): Promise<void> {
   const source = kind === 'release' ? { kind: 'release', hv: x.hv, fb: x.fb, file: x.file } : { kind: 'custom', name: x.file, confirmed: true };
