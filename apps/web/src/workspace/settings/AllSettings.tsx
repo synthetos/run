@@ -77,6 +77,14 @@ interface AllSettingsProps {
   readonly pagePerSetting?: boolean;
 }
 
+function emptySearch(advanced: boolean): ComponentChild {
+  return h('p', { role: 'status' }, advanced ? 'No matching settings.' : 'No matching settings. Switch to Advanced to search every group.');
+}
+
+function selectedGroup(groups: ReturnType<typeof allSettingsRows>): string | null {
+  return groups.some(g => g.group.id === settingsGroup.value) ? settingsGroup.value : (groups[0]?.group.id ?? null);
+}
+
 export function AllSettings({ view, id = 'all-settings-title', pagePerSetting = false }: AllSettingsProps): ComponentChild {
   const [text, setText] = useState('');
   const [pendingOnly, setPendingOnly] = useState(false);
@@ -90,8 +98,9 @@ export function AllSettings({ view, id = 'all-settings-title', pagePerSetting = 
   const level = advanced ? 'advanced' : 'simple';
   const drafts = draftStore.value.value;
   const groups = allSettingsRows(defs, settings, drafts, { text: '', group: null, pendingOnly: false, level });
-  const across = text.trim() !== '' || pendingOnly;
-  const current = groups.some((g) => g.group.id === settingsGroup.value) ? settingsGroup.value : (groups[0]?.group.id ?? null);
+  const searching = text.trim() !== '';
+  const across = searching || pendingOnly;
+  const current = selectedGroup(groups);
   const shown = across ? allSettingsRows(defs, settings, drafts, { text, group: null, pendingOnly, level }) : groups.filter((g) => g.group.id === current);
   const page = settingsSlice(shown, across, measured, stacked);
   return h(
@@ -101,8 +110,8 @@ export function AllSettings({ view, id = 'all-settings-title', pagePerSetting = 
     h(Chips, { groups, current: across ? null : current }),
     across ? null : h(GroupHead, { g: shown[0], view }),
     h('div', { class: 'settings-page', ref: box },
-      text.trim() && shown.length === 0
-        ? h('p', { role: 'status' }, advanced ? 'No matching settings.' : 'No matching settings. Switch to Advanced to search every group.')
+      searching && shown.length === 0
+        ? emptySearch(advanced)
         : h(SettingsTable, { items: page.items, defs, view, advanced, open, setOpen })),
     h(Pager, { name: 'settings', page: page.page, pages: page.pages, onPage: (p) => { settingsPage.value = p; } }),
     h(Description, { defs, open }),
