@@ -1,3 +1,4 @@
+import { flush } from './simTransport.ts';
 import { expect, it } from 'vitest';
 import { droView, lagOf, lagThresholds } from '../src/index.ts';
 import { jobHarness, runUntil, start, writes, zigzag } from './jobHarness.ts';
@@ -15,8 +16,10 @@ it.each(['feedhold', 'M0', 'jog'] as const)('%s stays current between ENQs until
   expect(await runUntil(h, () => h.session.snapshot.base === (kind === 'M0' ? 'PROGRAM_PAUSED' : 'HELD'))).toBe(true);
   const from = writes(h).length;
   const states = new Set<string>();
-  for (let i = 0; i < 600; ++i) {
-    await h.run(100);
+  for (let i = 0; i < 240; ++i) {
+    // Sample all 60 seconds at the page’s 250 ms redraw cadence, settling each heartbeat.
+    h.clock.advance(250);
+    await flush();
     const s = h.session.snapshot;
     const dro = droView(s, h.clock.now());
     states.add(dro.machineSource.lag);

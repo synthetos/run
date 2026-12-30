@@ -71,8 +71,8 @@ export async function runUntil(h: Harness, done: () => boolean, maxMs = 30_000, 
 }
 
 /** A job of `n` short feed moves back and forth (each about 0.2 s at F3000). */
-export function zigzag(n: number, extra: readonly string[] = []): string {
+export function zigzag(n: number, extra: readonly string[] = [], width = 10): string {
   const lines = ['G21 G90', 'G0 X0 Y0'];
-  for (let i = 0; i < n; i++) lines.push(`G1 X${i % 2 === 0 ? 10 : 0} Y${(i * 0.5).toFixed(1)} F3000`);
+  for (let i = 0; i < n; i++) lines.push(`G1 X${i % 2 === 0 ? width : 0} Y${(i * 0.5).toFixed(1)} F3000`);
   return [...lines, ...extra, 'M30'].join('\n');
 }

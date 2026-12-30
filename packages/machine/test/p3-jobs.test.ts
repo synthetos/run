@@ -12,7 +12,8 @@ describe('T-S110: Pause, Resume and Stop job (SAFETY §4.4a)', () => {
 
   it('Pause writes ! and the job holds; Resume writes ~ and streaming goes on to the end', async () => {
     const h = await jobHarness();
-    const before = await start(h, zigzag(30));
+    // Keep the stream longer than the initial send window, but travel only 0.5 mm across.
+    const before = await start(h, zigzag(30, [], 0.5));
     await runUntil(h, () => (h.session.snapshot.job?.acked ?? 0) > 6);
     expect(h.session.feedhold()).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'paused');
