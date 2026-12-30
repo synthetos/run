@@ -5,7 +5,7 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { forgetHomed } from '../homedAxes.ts';
 import { restingUsesHold } from '../resting.ts';
-import { gateTokens, judgeGate, readBackMatches, readBackValue, settingRefusal } from '../settingWrite.ts';
+import { speedEndpoint, spindleGate, gateTokens, judgeGate, readBackMatches, readBackValue, settingRefusal } from '../settingWrite.ts';
 import {
   type SettingWriteOutcome,
   type SettingWriteState
@@ -46,7 +46,8 @@ export function onSettingsWrite(t: Tx, message: { key: unknown; value: unknown; 
     return;
   }
   const holdTrusted = restingUsesHold(dialect);
-  const tokens = gateTokens(dialect, holdTrusted);
+  const tokens: string[] = [...gateTokens(dialect, holdTrusted)];
+  if (speedEndpoint(key)) tokens.push('spe', 'spc');
   const id = (t.s.settingWrite?.id ?? 0) + 1;
   t.set({
     settingWrite: { id, key, value: value as number, phase: 'gate', gate: {} },
@@ -85,6 +86,10 @@ export function onGateAnswer(t: Tx, message: { token: string; r: Response; }, de
   const dialect = dialectOf(t.s) as Dialect;
   if (t.s.dwellWait != null) {
     finishSettingWrite(t, 'refused', 'Not written: the dwell has not been confirmed finished.');
+    return;
+  }
+  if (!spindleGate(w.key, gate)) {
+    finishSettingWrite(t, 'refused', 'Turn the spindle off before changing its speed range.');
     return;
   }
   const verdict = judgeGate(dialect, gate, restingUsesHold(dialect));
