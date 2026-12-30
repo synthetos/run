@@ -129,7 +129,19 @@ test('an established zero set before opening a file still needs C31', async ({pa
   await expect.poll(async()=> (await writes(worker)).some(w=>w.startsWith('G10 L20'))).toBe(true);
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'later.nc', mimeType:'text/plain', buffer:Buffer.from(zigzag(10)) });
   await page.locator('[data-job-step="run"]').click();
-  await expect(page.locator('[data-job="confirm-start"]')).toContainText("the board's work zero");
+  const tick = page.locator('[data-job="confirm-start"]');
+  await expect(tick).toContainText("the board's work zero");
+  await page.getByRole('button',{name:'Set Z work zero here',exact:true}).click();
+  const comparison = page.locator('.ready-zero').first();
+  await expect(comparison).toContainText('plan X');
+  await expect(comparison).not.toContainText('Z');
+  await expect(tick).toContainText("the board's work zero");
+  await page.getByRole('button',{name:'Set X work zero here',exact:true}).click();
+  await expect(comparison).toContainText('plan Y');
+  await expect(tick).toContainText("the board's work zero");
+  await page.getByRole('button',{name:'Set Y work zero here',exact:true}).click();
+  await expect(page.locator('[data-ready-summary="zero"]')).toHaveText('Matches your plan.');
+  await expect(tick).not.toContainText("the board's work zero");
 });
 
 test('an outside offset change needs C31 until another confirmed Zero in Run', async ({page})=>{

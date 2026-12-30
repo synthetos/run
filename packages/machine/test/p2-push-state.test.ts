@@ -256,6 +256,8 @@ describe('T-S105: the ways out of UNKNOWN', () => {
     expect(req(h, { intent: 'setMachinePosition', axes: ['x', 'y', 'z'] })).toEqual({ allowed: true });
     await h.run(2000);
     const w = writes(h).slice(from);
+    expect(h.session.snapshot.notices.change?.kind).toBe('done');
+    expect(h.session.snapshot.notices.change?.workZero).toBeUndefined();
     expect(w[0]).toBe('G28.3 X0 Y0 Z0\\n');
     expect(w.at(-1)).toBe('{"home":null}\\n');
     expect(h.session.snapshot.overlays).toEqual([]);
@@ -279,6 +281,8 @@ describe('T-S106: offsets, each read back once', () => {
     const from = writes(h).length;
     expect(req(h, { intent: 'selectCoordSystem', system: 2 })).toEqual({ allowed: true });
     await h.run(1000);
+    expect(h.session.snapshot.notices.change?.kind).toBe('done');
+    expect(h.session.snapshot.notices.change?.workZero).toBeUndefined();
     expect(h.session.snapshot.live.coor).toBe(2);
     expect(req(h, { intent: 'setWorkZero', axes: ['x'] })).toEqual({ allowed: true });
     await h.run(1000);
@@ -297,6 +301,8 @@ describe('T-S106: offsets, each read back once', () => {
     await h.run(2000);
     expect(req(h, { intent: 'tempOffset', axes: ['y'] })).toEqual({ allowed: true });
     await h.run(1000);
+    expect(h.session.snapshot.notices.change?.kind).toBe('done');
+    expect(h.session.snapshot.notices.change?.workZero).toBeUndefined();
     expect(h.session.snapshot.values['g92']?.value).toMatchObject({ y: 3 });
     expect(h.session.snapshot.live.pos.y).toBeCloseTo(0, 3);
     expect(req(h, { intent: 'tempOffset', clear: true })).toEqual({ allowed: true });

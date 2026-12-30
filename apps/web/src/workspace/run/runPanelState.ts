@@ -153,7 +153,7 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const plan = setup !== activeJob.value ? null : saved;
   const board = boardZero(s);
   const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
-  const sp = setup === null ? null : setupPlan(setup, setup.placement.plannedZero ? liveWorkZero.value : null);
+  const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
   const zero = runZeroCheck(board, plan, sp, established);
   const mine = job !== null && job.hash === hash;
   const report = mine && job.phase !== 'loading' ? job.report : null;

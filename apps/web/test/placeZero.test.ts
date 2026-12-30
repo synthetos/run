@@ -206,9 +206,12 @@ describe('the machine’s work zero as the placement', () => {
     expect(moved.right - at.right).toBeCloseTo(-5, 9);
   });
 
-  it('makes Run’s zero check compare the board with itself, in plain words', () => {
+  it('requires C31 for legacy machine placement until an actual point is pinned', () => {
     const j = withMachineZero(base(), true, clock);
-    const plan = setupPlan(j, live);
+    const legacy = setupPlan(j, live);
+    expect(legacy.machine).toBeUndefined();
+    expect(runZeroCheck(live, null, legacy, true).state).toBe('differs');
+    const plan = setupPlan({...j, placement:{...j.placement,plannedZero:live}}, live);
     expect(plan.machine).toBe(true);
     expect(placeWords(plan)).toBe('the machine’s work zero');
     const check = runZeroCheck(live, null, plan, true);

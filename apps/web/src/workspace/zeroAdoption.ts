@@ -1,7 +1,8 @@
 import { effect, signal } from '@preact/signals';
+import { fileKey } from '../preview/gcodeList.ts';
 import { currentFile } from './fileBridge.ts';
-import { activeJob, type Job } from './jobModel.ts';
-import { jobUi, type JobUi, type ZeroPoint } from './jobUi.ts';
+import { activeJob, plannedZero, type Job } from './jobModel.ts';
+import { jobUi, loadPlan, type JobUi, type ZeroPoint } from './jobUi.ts';
 import type { LiveActions, WorkspaceModel } from './model.ts';
 import { placementHome } from './switchEvidence.ts';
 
@@ -20,10 +21,13 @@ export function plannedJob(job: Job | null): Job | null {
   return held && held.job === job ? held.plan : job;
 }
 
-function pinWorkZero(job: Job, point: ZeroPoint): Job {
-  const { x,y,z } = point;
+interface RequestPlan { job: Job; bytes: Uint8Array; axes: readonly (keyof ZeroPoint)[]; prior: ZeroPoint }
+
+function pinWorkZero({job, axes, prior}: RequestPlan, point: ZeroPoint): Job {
+  const updated = {...prior};
+  for (const axis of axes) updated[axis] = point[axis];
   const { offset: _offset, ...rest } = job.placement;
-  return { ...job, placement: { ...rest, plannedZero:{ x,y,z }, zeroFrom:'machine',
+  return { ...job, placement: { ...rest, plannedZero:updated, zeroFrom:'machine',
     datumFrom:{ kind:'user', hash: job.file?.hash ?? null } } };
 }
 
@@ -35,15 +39,25 @@ export async function sendWithPlan(model: WorkspaceModel | null | undefined, sen
   const before = ui.snapshot;
   const result = await send(command);
   if (result !== null || !model || command.op !== 'setZero' || ui.active || !job?.file || !file?.preview || !established(before)) return result;
-  waitForZero(model, before, job, file.bytes);
+  const axes = (['x','y','z'] as const).filter(axis => command.axes.includes(axis));
+  if (!axes.length) return result;
+  const prior = previousPoint(job, fileKey(file.name, file.bytes, file.preview.hash));
+  waitForZero(model, before, {job, bytes:file.bytes, axes, prior});
   return result;
+}
+
+function previousPoint(job: Job, key: string) {
+  const held = plannedJob(job);
+  if (held && held !== job) return plannedZero(held);
+  return loadPlan(key) ?? plannedZero(job);
 }
 
 function completed(change: Snapshot['notices']['change']): change is NonNullable<typeof change> & { workZero: ZeroPoint } {
   return change?.kind === 'done' && change.workZero !== undefined;
 }
 
-function waitForZero(model: WorkspaceModel, before: Snapshot, job: Job, bytes: Uint8Array) {
+function waitForZero(model: WorkspaceModel, before: Snapshot, request: RequestPlan) {
+  const {job,bytes} = request;
   let settled = false;
   const previous = before.notices.change?.at;
   const timer = setTimeout(() => dispose(), 10000);
@@ -59,7 +73,7 @@ function waitForZero(model: WorkspaceModel, before: Snapshot, job: Job, bytes: U
     clearTimeout(timer);
     queueMicrotask(() => dispose());
     if (current && completed(change)) {
-      holdPlan(model, before.epoch, bytes, { job, plan:pinWorkZero(job, change.workZero) });
+      holdPlan(model, before.epoch, bytes, { job, plan:pinWorkZero(request, change.workZero) });
     }
   });
 }
