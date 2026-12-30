@@ -85,7 +85,7 @@ export class FlashLifecycle {
     const inner = verified ?? await guard.guardConnect(port, raw);
     if (typeof inner === 'string') return fail(inner);
     await this.deps.approveTransport(port, inner);
-    const outcome = await this.deps.session.connect(port, { unknown: true });
+    const outcome = await this.deps.session.connect(port, { unknown: 'update' });
     if (!outcome.ok) return fail(outcome.code === 'denied' ? outcome.decision.reason : outcome.reason);
     // The version check, once the board identified itself.
     const view = this.view;

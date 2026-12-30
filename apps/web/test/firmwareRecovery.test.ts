@@ -266,3 +266,12 @@ it('a fresh tab recovering a bootloader checks approvals before classifying the 
   expect(fresh.session.snapshot.identity?.fb).toBe(450.02);
   expect(fresh.session.snapshot.classification?.mode).toBe('full');
 });
+
+it('a flash reset still requires the machine check without blaming an earlier session', async () => {
+  const r = rig();
+  await r.connect();
+  await flash(r, 'update', {});
+  expect(r.host.flash.view?.phase).toBe('done');
+  expect(r.host.session.snapshot.overlays).toContain('UNKNOWN');
+  expect(r.host.session.snapshot.notices.previousLiveSession).toBeUndefined();
+});
