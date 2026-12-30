@@ -65,9 +65,9 @@ describe('the travel check at Start', () => {
     const h = await jobHarness({ rxm: 1 });
     await load(h, PAST_X);
     expect(h.session.snapshot.job?.report?.travel?.confirm?.line).toBe(2);
-    expect(h.session.startJob([], { ...CONFIRM, travel: null })).toMatchObject({ allowed: false, reason: expect.stringContaining('X would reach machine 200 mm'), remedy: expect.not.stringContaining('C40') });
+    expect(h.session.startJob([], { ...CONFIRM, travel: null })).toMatchObject({ allowed: false, reason: expect.stringContaining('X would reach machine 200 mm'), remedy: expect.stringContaining('confirm C40') });
     // S3: a tick given for another finding does not count.
-    expect(h.session.startJob([], { ...CONFIRM, travel: 'line 9: Y would reach machine 999 mm' })).toMatchObject({ allowed: false, reason: expect.stringContaining('X would reach machine 200 mm'), remedy: expect.not.stringContaining('C40') });
+    expect(h.session.startJob([], { ...CONFIRM, travel: 'line 9: Y would reach machine 999 mm' })).toMatchObject({ allowed: false, reason: expect.stringContaining('X would reach machine 200 mm'), remedy: expect.stringContaining('confirm C40') });
     expect(h.session.startJob([], confirmFor(h))).toEqual({ allowed: true });
   });
 
@@ -163,7 +163,7 @@ describe('the edges of the check', () => {
     expect(await runUntil(h, () => h.session.state.motion === null && h.session.state.live.xyzAt !== undefined, 20_000)).toBe(true);
     expect(h.session.startJob([], { ...CONFIRM, travel: null })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'failed', 10_000);
-    expect(h.session.snapshot.job?.message).not.toContain('C40');
+    expect(h.session.snapshot.job?.message).toContain('Confirm C40 to start');
     expect(h.session.snapshot.job?.report?.travel?.confirm?.past).toMatchObject({ axis: 'X', reach: 160 });
     expect(h.session.snapshot.job?.message).toContain('X would reach machine 160 mm');
     const receipt = h.session.snapshot.job?.message;

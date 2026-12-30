@@ -30,7 +30,7 @@ export function travelOf(s: SessionState, result: SanitizeResult, fromLine = 1):
 export function travelStartRefusal(report: JobReportSummary | null, confirmed: string | null | undefined): string | null {
   const c = report?.travel?.confirm ?? null;
   if (c === null || confirmed === c.text) return null;
-  return `The job could not be checked against the machine's travel: ${c.text}.`;
+  return `The job could not be checked against the machine's travel: ${c.text}. Confirm C40 to start.`;
 }
 
 /** The work offsets a re-zero changes; read again after a set zero (motion.ts read-back). */
