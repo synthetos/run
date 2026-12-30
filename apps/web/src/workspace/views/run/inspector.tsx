@@ -77,7 +77,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
           { id: 'home', label: 'Home' },
           { id: 'zero', label: 'Offsets' },
           { id: 'spindle', label: 'Spindle' },
-          { id: 'live', label: 'Live' },
+          { id: 'live', label: 'Status' },
         ],
       }),
     ),

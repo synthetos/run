@@ -82,3 +82,15 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
 .system-picker button { width: auto; min-height: 24px; padding: 1px 3px; font: inherit; }
 .dro-grid .pos-status-line .pos-part:has([data-position="homing"]) .help-trigger { font-size: 11px; }
 .system-picker button[aria-disabled=true] { cursor: not-allowed; color: var(--muted); }
+
+@media (min-width: 1100px) {
+  #insp-pane-zero .sec-zero { padding: 5px 8px; }
+  #insp-pane-zero .wcs-seg { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #insp-pane-zero .wcs-seg button { min-height: 25px; font-size: 12px; }
+  #insp-pane-zero .tan-label { margin: 4px 0 2px; font-size: 12px; }
+  #insp-pane-zero .zero-table :is(th, td) { padding: 1px 2px; font-size: 11px; white-space: nowrap; }
+  #insp-pane-zero .zero-actions button { padding: 0 5px; min-height: 24px; }
+  #insp-pane-zero .jog-feed { margin-top: 4px; }
+  #insp-pane-zero .temp-offset { margin: 2px 0 0; }
+  #insp-pane-zero .temp-offset button { min-height: 24px; }
+}

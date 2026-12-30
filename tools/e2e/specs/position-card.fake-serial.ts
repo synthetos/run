@@ -1,3 +1,4 @@
+import type { Page, TestInfo } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { selectRotaryProfile } from './rotaryProfile.ts';
 import { expect, test } from './fixtures.ts';
@@ -39,32 +40,18 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
       await fits();
       expect(await rail()).toEqual(before);
       await expect(card.getByRole('option')).toHaveText(['G54','G55','G56','G57','G58','G59']);
-      await page.keyboard.press('Escape');
-      await expect(select).toBeFocused();
+      await select.click();
       await expect(card.getByText('Machine, mm')).toBeVisible();
     }
-    for (const theme of ['light', 'dark']) {
-      if ((await page.locator('html').getAttribute('data-theme') ?? 'light') !== theme) await page.locator('[data-theme-toggle]').click();
-      if (level === 'advanced') {
-        for (const tab of ['live', 'home', 'zero', 'spindle', 'jog']) {
-          await page.locator('#insp-tab-' + tab).click();
-          console.log(axes, theme, tab, await page.locator('.run-inspector').evaluate(el => [el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth]));
-          await page.screenshot({path:testInfo.outputPath(axes + '-' + tab + '-' + theme + '.png')});
-        }
-      }
-      const widths = await card.locator('[data-position-axis=x] [data-position]').evaluateAll(cells => cells.map(c => {
-        const range = document.createRange();
-        range.selectNodeContents(c);
-        return { text: range.getBoundingClientRect().width, available: c.clientWidth };
-      }));
-      for (const cell of widths) expect(cell.text).toBeLessThanOrEqual(cell.available);
-      writeFileSync(testInfo.outputPath(level + '-' + theme + '.json'), JSON.stringify(widths));
-      await page.screenshot({path:testInfo.outputPath(`${axes}-${level}-${theme}.png`)});
-    }
+    await captureLevel(page, testInfo, level, axes);
   }
   const changes = async () => (await writes(worker)).filter(w => /^G5[4-9]\b/.test(w));
   const initial = await changes();
-  await select.focus();
+  // Escape always pauses (T-S18), even here. It must not select a coordinate system.
+  await select.click();
+  await page.keyboard.press('Escape');
+  await expect(select).toBeFocused();
+  await expect(card.getByRole('listbox')).toHaveCount(0);
   for (const action of ['closed', 'Tab', 'outside', 'Enter']) {
     if (action !== 'closed') await select.click();
     for (const key of ['ArrowRight','ArrowLeft','g','5','ArrowUp','End','Home','ArrowDown']) await page.keyboard.press(key);
@@ -107,4 +94,35 @@ function writes(worker: import('@playwright/test').Worker): Promise<string[]> {
     const registry = (globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: { endpoint: { transcript: { entries(): readonly Entry[] } } }[] } }).__RUN_FAKE_SERIAL__;
     return (registry?.ports.at(-1)?.endpoint.transcript.entries() ?? []).filter((e) => e.kind === 'host-write').map((e) => String.fromCharCode(...e.data));
   });
+}
+
+async function captureLevel(page: Page, testInfo: TestInfo, level: string, axes: number) {
+  const card = page.locator('.sec-position');
+  for (const theme of ['light', 'dark']) {
+    const appearance = () => page.evaluate(() => document.documentElement.dataset['theme'] ??
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    if (await appearance() !== theme) await page.locator('[data-theme-toggle]').click();
+    await expect.poll(appearance).toBe(theme);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+    });
+    if (level === 'advanced') {
+      for (const tab of ['live', 'home', 'zero', 'spindle', 'jog']) {
+        await page.locator('#insp-tab-' + tab).click();
+        const overflow = await page.locator('.run-inspector').evaluate(el =>
+          [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
+        expect(overflow, tab).toEqual([0, 0]);
+        await page.screenshot({animations:'disabled', path:testInfo.outputPath(axes + '-' + (tab === 'live' ? 'status' : tab) + '-' + theme + '.png')});
+      }
+    }
+    const widths = await card.locator('[data-position-axis=x] [data-position]').evaluateAll(cells => cells.map(c => {
+      const range = document.createRange();
+      range.selectNodeContents(c);
+      return { text: range.getBoundingClientRect().width, available: c.clientWidth };
+    }));
+    for (const cell of widths) expect(cell.text).toBeLessThanOrEqual(cell.available);
+    writeFileSync(testInfo.outputPath(level + '-' + theme + '.json'), JSON.stringify(widths));
+    await page.screenshot({animations:'disabled', path:testInfo.outputPath(`${axes}-${level}-${theme}.png`)});
+  }
 }

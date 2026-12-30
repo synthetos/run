@@ -21,7 +21,7 @@ const records = { machines: [machine], materials: BUILTIN_MATERIALS };
 it('keeps recorded choices visible when a material changed and a cutter disappeared', () => {
   const setup = { ...EMPTY_SETUP, material: { id: hardwood.id, version: 999, name: 'Old wood' },
     tools: [{ id: 'mine.removed', version: 1, name: 'Old cutter', number: 7 }] };
-  const html = renderToString(h(SetupSection, { project: project(setup) }));
+  const html = renderToString(h(SetupSection, { project: project(setup), onView: () => undefined }));
   expect(html).toContain('Old wood (recorded version unavailable)');
   expect(html).toContain('T7 Old cutter (recorded version unavailable)');
 });

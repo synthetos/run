@@ -1,5 +1,5 @@
 /*
- * The Advanced planner and cutting block in the Live tab (insight/MachineInsight.ts, owner 2026-11-09).
+ * The Advanced planner and cutting block in the Status tab (insight/MachineInsight.ts, owner 2026-11-09).
  * Rows are striped by zebra.css (ul.rows).
  */
 .sec-insight { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--rule); }
@@ -24,6 +24,6 @@
 
 .run-inspector .insp-tabs .utabs { justify-content: space-between; padding: 0 6px; }
 .run-inspector .insp-tabs .utabs [role=tab] { padding: 0 4px; }
-.run-inspector .insp-pane:not([hidden]) { min-height: 0; }
+
 #insp-pane-live .sec-insight { border-top: 0; gap: 2px; padding-block: 6px; }
 #insp-pane-live .insight-rows > li { padding-block: 2px; }
