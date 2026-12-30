@@ -1,3 +1,4 @@
+import { parseLine } from '@synthetos/gcode';
 /**
  * The tools a file's comments describe (tool-mismatch, 2026-11-10): what the CAM said T1 is, so the page can say when
  * the tool table's T1 is something else. Shapes read, from real posts:
@@ -109,9 +110,6 @@ export function commentsOf(line: string): readonly string[] {
 const T_WORD = /(?:^|[^A-Z0-9])T\s?(\d{1,3})(?![\d.])/i;
 const CARBIDE = /^TOOL\/MILL\s*,\s*(\d*\.?\d+)\s*,\s*(\d*\.?\d+)\s*,\s*(\d*\.?\d+)\s*,\s*(\d*\.?\d+)/i;
 const CAMBAM = /^T(\d{1,3})\s*:\s*(\d*\.?\d+)\s*$/i;
-const TOOL_CHANGE_T = /(?:^|[^A-Z0-9.])(?:M0*6\s*T\s*(\d{1,3})|T\s*(\d{1,3})\s*M0*6)(?![\d.])/i;
-const UNITS = /(?:^|[^A-Z0-9.])G\s*(20|21)(?![\d.])/i;
-
 /** A tool from one comment, before units are known: the diameter keeps its unit (null: the file's). */
 interface Raw {
   readonly number: number;
@@ -194,18 +192,18 @@ function resolve(raw: Raw, fileUnit: 'mm' | 'in'): FileTool | null {
   };
 }
 
-function codeOf(text: string): string {
-  return (text.split('(')[0] ?? '').split(';')[0] ?? '';
-}
-
-function programUnit(code: string): Unit {
-  const u = code.length > 0 ? UNITS.exec(code) : null;
-  return u === null ? null : u[1] === '20' ? 'in' : 'mm';
-}
-
-function changeTool(code: string): number | null {
-  const tc = code.length > 0 ? TOOL_CHANGE_T.exec(code) : null;
-  return tc === null ? null : Number(tc[1] ?? tc[2]);
+function programWords(text: string, unit: Unit) {
+  // Only candidate lines need the lexer, including when a program never sets units.
+  const candidate = unit === null ? /m|g[\s+0]*2\s*[01]/i : /m/i;
+  if (!candidate.test(text)) return { unit, codeTool: null };
+  const words = parseLine(text).words;
+  if (unit === null) {
+    const units = words.find(w => w.letter === 'G' && (w.value === 20 || w.value === 21));
+    if (units) unit = units.value === 20 ? 'in' : 'mm';
+  }
+  const codeTool = words.some(w => w.letter === 'M' && w.value === 6)
+    ? words.find(w => w.letter === 'T' && Number.isInteger(w.value) && w.value >= 0 && w.value <= 999)?.value ?? null : null;
+  return { unit, codeTool };
 }
 
 /** The described tools of a file given as lines (tests, and the worker through `fileTools`). */
@@ -218,9 +216,9 @@ export function fileToolsFromLines(lines: Iterable<string>): readonly FileTool[]
   for (const text of lines) {
     n++;
     const comments = commentsOf(text);
-    const code = codeOf(text);
-    if (unit === null) unit = programUnit(code);
-    const codeTool = changeTool(code);
+    const parsed = programWords(text, unit);
+    unit = parsed.unit;
+    const { codeTool } = parsed;
     if (carbide !== null && codeTool !== null) {
       const raw = toolOfComment(carbide.comment, carbide.line, codeTool);
       if (raw !== null && !seen.has(raw.number)) {

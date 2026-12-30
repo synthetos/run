@@ -9,7 +9,7 @@ describe('guided controller settings', () => {
   it('uses the profile axes, even if an unused A axis is enabled in the board defaults', () => {
     expect(guidedAxes(machine, { aam: 1, bam: 1, cam: 1 })).toEqual(['x', 'y', 'z']);
     expect(guidedAxes({ ...machine, axes: { a: {} } }, { aam: 1 })).toEqual(['x', 'y', 'z', 'a']);
-    expect(guidedAxes(null, { aam: 1 })).toEqual(['x', 'y', 'z', 'a']);
+    expect(guidedAxes(null, { aam: 1 })).toEqual(['x', 'y', 'z']);
     expect(guidedAxes(null, {})).toEqual(['x', 'y', 'z']);
   });
 

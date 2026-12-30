@@ -1,3 +1,4 @@
+import { guardFileDrops } from './jobDrop.ts';
 import { currentBlock, blockAction } from './ControlBlockCard.tsx';
 import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
 import { DialogWrap } from './dialogs/DialogWrap.tsx';
@@ -28,6 +29,7 @@ import { DrawingWorker } from '../gcode-worker/drawingClient.ts';
 import { h, type ComponentChild } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computed, type ReadonlySignal } from '@preact/signals';
+import { useRotaryProfile } from './rotaryProfile.ts';
 import { useJobLock } from './useJobLock.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { STOP_TEXT, w29 } from '@synthetos/safety';
@@ -59,6 +61,7 @@ import { observingElsewhere } from './tabControl.ts';
 import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
+import { historyLine } from '../live/linkHistory.ts';
 import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
@@ -116,6 +119,7 @@ function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): Co
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {
   const view = props.model?.live.value ?? INITIAL_LIVE_VIEW;
   useJobLock(view);
+  useRotaryProfile(props.model?.actions.value, view.message?.snapshot);
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
@@ -150,7 +154,7 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
   const snapshot = view?.message?.snapshot ?? null;
   const role = props.role?.value ?? null;
   const live = props.liveTab?.value === true && !view?.message?.observer;
-  const notice = eventNotice(snapshot);
+  const notice = eventNotice(snapshot, historyLine(view));
   const [seen, setSeen] = useState<string | null>(null);
   // "Don't show this again" for an informational notice, per kind, in this browser (owner, 2026-11-04).
   const [hidden, setHidden] = useState<readonly string[]>([]);
@@ -312,6 +316,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
     );
   const pane = (id: ViewId, child: ComponentChild): ComponentChild => h('section', { class: 'view', 'data-screen': id, hidden: current !== id, 'aria-label': VIEWS.find((v) => v.id === id)?.label, key: id }, child);
   const { ref: appRoot, lock, stopsOnly, gatedStop } = useWorkspaceLock(props.stop, model);
+  useLayoutEffect(() => guardFileDrops(current, stopsOnly), [current, stopsOnly]);
   return h(
     DrawingWorker.Provider,
     { value: props.spawn ?? null },

@@ -1,6 +1,7 @@
 import { sessionSettings, type SessionSnapshot } from '@synthetos/machine';
-import { categoryOf, restoreChanges } from '@synthetos/schema';
+import { categoryOf, settingsSchemaFor, validate, type RestoreChanges } from '@synthetos/schema';
 import { fail, type FlashReply, type FlashServiceDeps, type PostFlashPhase, type PostFlashView } from './flashTypes.ts';
+import { mappedRestore } from './mappedRestore.ts';
 import { PostFlashProgress } from './postFlashProgress.ts';
 import { observeInputs, requiredInputs, type SeenInputs } from './switchInputs.ts';
 
@@ -8,6 +9,7 @@ import { observeInputs, requiredInputs, type SeenInputs } from './switchInputs.t
 export class PostFlashLock {
   readonly #d: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>;
   #post: (PostFlashView & { readonly baseline: Readonly<Record<string, number | string>> }) | null = null;
+  #sourceFb: number | null = null;
   #progress: PostFlashProgress | null = null;
 
   constructor(deps: Pick<FlashServiceDeps, 'session' | 'onChange' | 'source'>) {
@@ -40,12 +42,13 @@ export class PostFlashLock {
 
   /** The page remembers a lock for this board (a reload after a flash): re-arm it. */
   restoreLock(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
-    if (this.#post !== null && this.#post.boardId === boardId) return;
+    if (this.#post !== null && this.#post.boardId === boardId && this.#post.phase !== 'clear') return;
     this.arm(boardId, baseline);
     this.#d.onChange();
   }
 
-  arm(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
+  arm(boardId: string, baseline: Readonly<Record<string, number | string>>, sourceFb?: number | null): void {
+    this.#sourceFb = sourceFb ?? null;
     this.#progress = new PostFlashProgress(boardId, this.#d.source.kind === 'fake');
     this.#post = { boardId, phase: 'awaitingRead', differences: [], switchesChanged: false, inputs: [], baselineKeys: Object.keys(baseline).length, baseline };
   }
@@ -60,14 +63,21 @@ export class PostFlashLock {
     const s = this.#d.session.snapshot;
     if (p === null || !this.#progress || p.phase === 'clear' || p.phase === 'switchCheck') return fail('No update to check.');
     if (s.identity?.id !== p.boardId) return fail('This is not the board that was updated.');
-    const dialect = s.classification?.dialectId ?? null;
-    if (dialect === null) return fail('The board was not identified after the update, so its settings cannot be compared.');
+    const dialect = s.classification?.dialectId;
+    if (!dialect) return fail('The board was not identified after the update, so its settings cannot be compared.');
+    let sourceFb: number | null;
+    try { sourceFb = await this.#progress.source(p.baseline, this.#sourceFb); }
+    catch { return fail('Safety storage failed.'); }
+    if (this.#post !== p || this.#d.session.snapshot.epoch !== s.epoch) return fail('No update to check.');
     const board = sessionSettings(dialect, s.values);
-    const diff = restoreChanges(dialect, p.baseline, board, s.identity?.fb);
+    const { diff, kept } = mappedRestore(dialect, p.baseline, board, { fb: s.identity.fb, sourceFb });
     const differences = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
     const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;
-    const restoreNotes = comparisonNotes(diff, p.baselineKeys);
+    const restoreNotes = comparisonNotes(diff, p.baselineKeys, kept);
+    restoreNotes.push(...rejectedValues(dialect, diff));
+    const skipped = new Set(diff.skipped.map(skip => skip.key));
+    const comparison = { compared: Object.keys(p.baseline).filter(key => !skipped.has(key)).sort(), excluded: [...skipped] };
     let next = p;
     // Commit the obligation before exposing a restore write, even if the page exits immediately.
     try {
@@ -79,7 +89,7 @@ export class PostFlashLock {
         const verified = (installed !== undefined && installed === sha) || (sameBuild && saved.verified);
         // H82 requires each open and closed observation from this worker.
         const inputs = phase === 'switchCheck' ? requiredInputs(board) : [];
-        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes };
+        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes, comparison };
         return phase === 'clear' ? null : { fb, verified, restoreNeeded, switchesChanged };
       });
     } catch { return fail('Safety storage failed.'); }
@@ -113,9 +123,20 @@ export class PostFlashLock {
   }
 }
 
-function comparisonNotes(diff: ReturnType<typeof restoreChanges>, total: number): string[] {
+function comparisonNotes(diff: RestoreChanges, total: number, kept: readonly string[]): string[] {
   const restoreNotes = [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))];
-  if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
+  if (kept.length) restoreNotes.push(`The board keeps its current values for ${kept.join(', ')}.`);
+  else if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
   if (diff.skipped.some(({ key }) => /^g5[4-9][xyzabc]$/.test(key))) restoreNotes.push('Work offsets were not compared.');
   return restoreNotes;
+}
+
+// A different value cannot discharge H81. Never direct the member to apply
+// a replacement that the worker must refuse.
+function rejectedValues(dialect: string, diff: RestoreChanges): string[] {
+  if (dialect !== 'tinyg-en' || !diff.changes.length) return [];
+  const schema = settingsSchemaFor('tinyg-en');
+  const values = Object.fromEntries(diff.changes.map(({ key, value }) => [key, value]));
+  const invalid = validate(values, schema).filter(i => ['range', 'belowMinimum', 'enum', 'hwAllowed', 'notInteger'].includes(i.code));
+  return invalid.map(i => `Run can’t restore ${i.key}. This firmware doesn’t accept the backed-up value.`);
 }

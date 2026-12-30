@@ -14,12 +14,14 @@ export interface LoadSource {
   readonly hash: string;
   readonly bytes: number;
   /** Last completed prep pass, keeping the printed axis groups with their own unit for re-zero. */
-  readonly axisReadings?: Readonly<Record<string, ReadValue>>;
+  readonly axisReadings?: Readonly<Record<string, ReadValue>> | undefined;
+  /** Restore the receipt even when interrupted before the first prep answer. */
+  readonly previousEnd?: 'done' | 'stopped' | 'failed' | undefined;
   /** Each ticket's identity is a fresh generation, private to this session. */
   readonly check?: LoadTicket | undefined;
 }
 
-export type LoadTicket = Ticket & ({ readonly purpose: 'load' | 'modes' | 'start'; readonly previousEnd?: 'done' | 'stopped' | 'failed' } | {
+export type LoadTicket = Ticket & ({ readonly purpose: 'load' | 'modes' | 'start' } | {
   readonly purpose: 'resume';
   readonly spindleRestart: boolean;
 });

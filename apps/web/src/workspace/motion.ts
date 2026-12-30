@@ -13,6 +13,7 @@
  * Pure apart from the timers `JogController` is given. The page sees the session only through the worker
  * RPC (T-S39).
  */
+import { switchHomed } from './switchEvidence.ts';
 import { probeBusy } from './operationState.ts';
 import { homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
@@ -43,7 +44,7 @@ export interface MotionUi {
   /** The worker's motion capability flag (bench and staging only). */
   readonly flag: boolean;
   readonly connected: boolean;
-  /** `home` as read at connect: true homed, false not homed, null unknown. */
+  /** Switch evidence on all configured axes: true homed, false not homed, null unknown. */
   readonly homed: boolean | null;
   /** A move of this session is running (jog, go to zero, or the stop sequence). */
   readonly busy: boolean;
@@ -127,7 +128,7 @@ export function motionUi(view: LiveView | null): MotionUi {
     reason,
     flag,
     connected: s !== null,
-    homed: home === undefined ? null : home === 1,
+    homed: home === undefined ? null : switchHomed(s),
     busy: m !== null && !m.held,
     holdJog: m?.hold === true,
     held: m?.held === true,
@@ -281,15 +282,13 @@ export interface AxisProfileLike {
   readonly axes?: { readonly a?: unknown } | undefined;
 }
 
-/**
- * The axes this machine has: X, Y and Z, plus A when the machine's profile has an A axis or, with no profile chosen,
- * when the board's A axis mode is on (`aam`, read at connect). A TinyG turns its A axis on by default, so with a
- * profile (an X-Carve has none) the profile decides (first-time walk C24). B and C are never shown for a TinyG (OD-13).
- */
-export function machineAxes(settings: Readonly<Record<string, SettingValue>>, machine: AxisProfileLike | null = selectedMachine.value): readonly MotionAxis[] {
-  if (machine !== null) return machine.axes?.a === undefined ? ['x', 'y', 'z'] : ['x', 'y', 'z', 'a'];
-  const aam = settings['aam'];
-  return typeof aam === 'number' && aam > 0 ? ['x', 'y', 'z', 'a'] : ['x', 'y', 'z'];
+// Settings planning uses the selected profile. Live controls require the worker's confirmation too.
+export function machineAxes(_settings: Readonly<Record<string, SettingValue>>, machine: AxisProfileLike | null = selectedMachine.value): readonly MotionAxis[] {
+  return machine?.axes?.a === undefined ? ['x', 'y', 'z'] : HOME_AXES;
+}
+
+export function liveAxes(view: LiveView | null): readonly MotionAxis[] {
+  return snapshotOf(view)?.rotaryAvailable === true ? HOME_AXES : ['x', 'y', 'z'];
 }
 
 export interface HomingView {
@@ -314,7 +313,7 @@ export function homingView(view: LiveView | null, settings: Readonly<Record<stri
   const s = snapshotOf(view);
   const flag = view?.message?.motion === true;
   const axes = homingAxes(settings) as Readonly<Record<MotionAxis, HomingAxisConfig>>;
-  const configured = HOME_AXES.filter((a) => axes[a].configured);
+  const configured = liveAxes(view).filter((a) => axes[a].configured);
   const read = Object.keys(settings).length > 0;
   const searches = configured.map((a) => axes[a].searchMm).filter((v): v is number => v !== null);
   const searchMm = searches.length === 0 ? null : Math.max(...searches);

@@ -46,10 +46,10 @@ describe('notices.position (S2)', () => {
     onFollowUp(t, 'positionSet', 10);
     expect(t.s.notices.position).toBeUndefined();
   });
-  it('a homing read back with home 1 is noted as homing, and replaces a set by hand', () => {
+  it('an overall bit without evidence does not replace a manual origin', () => {
     const t = tx({ ...homedState(1), notices: { adviseEstop: false, position: { by: 'hand', at: 1 } } });
     onFollowUp(t, 'homed', 20);
-    expect(t.s.notices.position).toEqual({ by: 'homing', at: 20 });
+    expect(t.s.notices.position).toEqual({ by: 'hand', at: 1 });
   });
   it('nothing is noted while the board does not report X, Y and Z homed', () => {
     const t = tx(homedState(0));

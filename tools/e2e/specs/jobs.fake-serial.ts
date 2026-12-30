@@ -332,3 +332,20 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
 });
+
+test('Stop outside X replaces the original Y warning before the first restart', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, 'G21 G90 G54\nG1 Y-2 F600\nG1 X-30\nG4 P5\nM30\n');
+  const warning = page.locator('[data-ready-summary="travel"]');
+  await expect(warning).toContainText('goes past Y');
+  await start(page);
+  await expect.poll(async () => {
+    const s = await session(worker) as unknown as { live: { mpo: { x?: number } } };
+    return s.live.mpo.x ?? 0;
+  }, { timeout: 15_000 }).toBeLessThan(-5);
+  expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
+  await expect(warning).toContainText('goes past X');
+  await expect(page.locator('[data-strip="wake"]')).toHaveText('Wake lock: ON');
+  await start(page);
+  await expect.poll(() => phase(worker)).toMatch(/^(running|ending)$/);
+});

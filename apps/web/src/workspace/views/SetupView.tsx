@@ -1,3 +1,4 @@
+import { stockWarning } from './placementCut.ts';
 import { reviewedMachine } from '../machineBeds.ts';
 /**
  * The Setup view: the active job's machine, stock, fixture, clamps and bed
@@ -142,7 +143,7 @@ function bedHeader(state: Setup): ComponentChild {
   const { job, bed, machine } = state;
   const placeholder = bedIsPlaceholder(bed);
   const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(machine));
-  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'About this bed', trigger: 'Bed' }, bedSourceText(bed), ' ',
+  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'Bed help', trigger: 'Bed' }, bedSourceText(bed), ' ',
     pinnedBed(state) ? bedOwner(state) + ' ' : null,
     bed.holeGrid === undefined ? null : `Hole grid measured by the owner. ${bed.holeGrid.description.offsetMeasured ? 'First-hole offset measured.' : 'First-hole offset not measured: measure this.'} Display only. `,
     'Bed coordinates start at the front-left corner of the bed’s top. Enter its height in machine coordinates.')), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
@@ -217,10 +218,12 @@ function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
 
 function stockSection(state: Setup): ComponentChild {
   const { job, fits, fx, st, setup, setStock } = state;
+  const warning = stockWarning(job);
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'About stock position' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'Stock help' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    h('p', { class: 'warn-text', 'data-setup': 'past-edge', role: 'status' }, warning),
     job.setup.stockOutline === null
       ? h(
           'div',
@@ -278,7 +281,7 @@ function fixtureSection(state: Setup): ComponentChild {
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'fixture' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'About fixture position' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'Fixture help' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
     fx === null
       ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
       : [
@@ -307,7 +310,7 @@ function fixtureSection(state: Setup): ComponentChild {
       h('span', null, 'Toe clamps on the stock edges (illustrative)'),
       h('button', { type: 'button', class: 'toggle', 'aria-pressed': job.setup.clamps.length > 0 ? 'true' : 'false', onClick: () => setup({ clamps: job.setup.clamps.length > 0 ? [] : illustrativeClamps(st) }) }, job.setup.clamps.length > 0 ? `${job.setup.clamps.length} clamps${clampsAreIllustrative(job.setup.clamps) ? '' : ' (placed)'}` : 'No clamps'),
     ),
-    h('div', { class: 'switch-row' }, h('span', null, 'Fixture'), h('button', { type: 'button', class: 'small', onClick: () => setup({ fixture: fx === null ? sampleFixture() : null }) }, fx === null ? 'Use the sample plate' : 'Remove the fixture')),
+    h('div', { class: 'switch-row' }, h('span', null, 'Fixture'), h('button', { type: 'button', class: 'small', onClick: () => { state.setStatus(''); setup({ fixture: fx === null ? sampleFixture() : null }); } }, fx === null ? 'Use the sample plate' : 'Remove the fixture')),
   );
 }
 

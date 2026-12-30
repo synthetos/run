@@ -1,13 +1,11 @@
 import { positionReason } from '../../manualPosition.ts';
 import { useLayoutEffect } from 'preact/hooks';
 import { zeroMove } from './zeroMove.ts';
-import type { SettingValue } from '@synthetos/schema';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
-import { settingsOf } from '../../boardFacts.ts';
 import { type LiveView, type WorkspaceModel } from '../../model.ts';
-import { machineAxes, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
+import { liveAxes, motionUi, offsetsView, type MotionUi, type OffsetsView } from '../../motion.ts';
 import { coord, UNKNOWN } from '../../status.ts';
 import { atToolChange, TC_GO_REASON, TC_OFFSET_REASON, zeroBlocked } from '../../toolChangeControls.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
@@ -19,7 +17,7 @@ import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './moti
  * board reported them. Every change is read back by the session.
  */
 function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): ComponentChild {
-  const { ui, view, send, settings } = offsetsMachine({ model });
+  const { ui, view, send } = offsetsMachine({ model });
   const [note, setNote] = hk.state<string | null>(null);
   const { enabled, system, off, work } = offsetsReadouts({ view, ui, send });
   const run = (command: MotionCommand): void => {
@@ -40,7 +38,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     return () => { go.current = null; };
   }, [go, enabled, tc, requestGo]);
   const offsetLine = (o: Readonly<Partial<Record<MotionAxis, number>>> | null): string =>
-    o === null ? UNKNOWN : machineAxes(settings).map((a) => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
+    o === null ? UNKNOWN : liveAxes(view).map((a) => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
   // Simple: only the Go-to-zero confirmation the jog pad asked for (C25), in place; nothing else of the Offsets tab.
   if (goOnly) return confirmCard === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
   return h(
@@ -50,7 +48,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     coordinateSystems({ off, tc, enabled, choose }),
     // Plain headings (owner, 2026-11-09): the heading word itself opens its help, no round "?".
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'work-zero-help', label: 'Work zero: what Zero and Go do', trigger: 'Work zero', below: true }, `Zero sets the ${system} offset so the axis reads 0 here (G10 L20, saved on the controller). Go moves there, Z rising to Safe Z first.`)),
-    offsetsTable({ view, system, settings, work, off, button, choose, safe, snap, tc }),
+    offsetsTable({ view, system, work, off, button, choose, safe, snap, tc }),
     h(
       'label',
       { class: 'jog-feed' },
@@ -60,7 +58,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     ),
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'g92-help', label: 'Temporary offset: what it does', trigger: 'Temporary offset', below: true }, `G92 shifts work positions so the axes read 0 here without changing the saved ${system} offset. It is not saved: a reset or a program end clears it; Clear sends G92.1.`)),
     // One row per kind, in even columns: each axis, then All and Clear.
-    temporaryOffsets({ settings, button, choose, tc, off }),
+    temporaryOffsets({ view, button, choose, tc, off }),
     off.temporaryInForce ? h('p', { class: 'fine', 'data-offsets': 'temporary' }, `G92 ${offsetLine(off.temporary)} · in force, not saved`) : null,
     confirmCard,
     offsetsNote({ note, enabled, view }),
@@ -86,8 +84,7 @@ function offsetsMachine({ model }: { readonly model: WorkspaceModel | null | und
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
-  const settings = settingsOf(view);
-  return { ui, view, send, settings };
+  return { ui, view, send };
 }
 
 function safeZInput({ safe, enabled, setSafeZ }: { readonly safe: number; readonly enabled: boolean; readonly setSafeZ: (v: number | null) => void }): ComponentChild {
@@ -115,11 +112,11 @@ function coordinateSystems({ off, tc, enabled, choose }: { readonly off: Offsets
   );
 }
 
-function temporaryOffsets({ settings, button, choose, tc, off }: { readonly settings: Readonly<Record<string, SettingValue>>; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly tc: boolean; readonly off: OffsetsView }): ComponentChild {
+function temporaryOffsets({ view, button, choose, tc, off }: { readonly view: LiveView | null; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly tc: boolean; readonly off: OffsetsView }): ComponentChild {
   return h(
     'div',
     { class: 'temp-offset' },
-    h('div', { class: 'temp-axes' }, machineAxes(settings).map((a) => button(`${a.toUpperCase()} = 0`, `Temporary offset: ${a.toUpperCase()} reads 0 here`, () => choose({ op: 'tempOffset', axes: [a] }), { control: 'offset', ok: true, blocked: tc ? TC_OFFSET_REASON : null }))),
+    h('div', { class: 'temp-axes' }, liveAxes(view).map((a) => button(`${a.toUpperCase()} = 0`, `Temporary offset: ${a.toUpperCase()} reads 0 here`, () => choose({ op: 'tempOffset', axes: [a] }), { control: 'offset', ok: true, blocked: tc ? TC_OFFSET_REASON : null }))),
     h(
       'div',
       { class: 'temp-all' },
@@ -129,7 +126,7 @@ function temporaryOffsets({ settings, button, choose, tc, off }: { readonly sett
   );
 }
 
-function offsetsTable({ view, system, settings, work, off, button, choose, safe, snap, tc }: { readonly view: LiveView | null; readonly system: string; readonly settings: Readonly<Record<string, SettingValue>>; readonly work: (a: MotionAxis) => number | null; readonly off: OffsetsView; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly safe: number; readonly snap: SessionSnapshot | null; readonly tc: boolean }): ComponentChild {
+function offsetsTable({ view, system, work, off, button, choose, safe, snap, tc }: { readonly view: LiveView | null; readonly system: string; readonly work: (a: MotionAxis) => number | null; readonly off: OffsetsView; readonly button: (label: string, aria: string, onClick: () => void, options?: OffsetButtonOptions) => ComponentChild; readonly choose: (command: MotionCommand) => void; readonly safe: number; readonly snap: SessionSnapshot | null; readonly tc: boolean }): ComponentChild {
   return h(
     'table',
     { class: 'zero-table' },
@@ -137,7 +134,7 @@ function offsetsTable({ view, system, settings, work, off, button, choose, safe,
     h(
       'tbody',
       null,
-      machineAxes(settings).map((a) => h(
+      liveAxes(view).map((a) => h(
         'tr',
         { key: a, 'data-zero-axis': a },
         h('th', { scope: 'row' }, a.toUpperCase()),

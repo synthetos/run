@@ -83,15 +83,19 @@ export function normalStock(stock: Stock): Stock {
   return stock.shape === 'round' ? { ...rest, diameter: diameter ?? stock.width } : rest;
 }
 
-/** The four illustrative toe clamps the Setup view drew on a block or sheet's front and back edges, as records. */
+/** The illustrative toes follow the front and back edges. On a round
+ * blank use the chord at each toe centre. Use one 28 mm toe per edge when two cannot fit. */
 export function illustrativeClamps(stock: Stock): readonly FixtureClamp[] {
-  if (stock.shape === 'round') return [];
-  const sw = stock.width;
-  const sd = stock.depth;
-  const sx = stock.position.x - sw / 2;
-  const sy = stock.position.y - sd / 2;
+  const round = stock.shape === 'round';
+  const radius = (stock.diameter ?? 0) / 2;
+  if (round && radius < 14) return [];
+  const pair = round && radius < 28;
+  const dx = pair ? 0 : round ? radius / 2 : stock.width * 0.35;
+  const dy = (round ? Math.sqrt(radius ** 2 - dx ** 2) : stock.depth / 2) + 8;
   const h = Math.max(6, stock.thickness * 0.6);
-  return ([[sx + sw * 0.15, sy - 8], [sx + sw * 0.85, sy - 8], [sx + sw * 0.15, sy + sd + 8], [sx + sw * 0.85, sy + sd + 8]] as const).map(([cx, cy]) => ({ kind: 'toe', x: cx - 14, y: cy - 10, w: 28, d: 20, h }));
+  const centres = pair ? [[0, -dy], [0, dy]] as const : [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]] as const;
+  return centres.map(([x, y]) =>
+    ({ kind: 'toe', x: stock.position.x + x - 14, y: stock.position.y + y - 10, w: 28, d: 20, h }));
 }
 
 /** True when every clamp is one of the illustrative toe clamps (they follow the stock; placed clamps do not). */

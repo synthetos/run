@@ -143,7 +143,7 @@ function proposedDraft({ proposals, staged, axis, settings, on, blocked, stagedC
         },
         'Add to pending changes',
       ),
-      h('p', { class: 'fine', 'data-staged': stagedCount === null ? '' : String(stagedCount) }, stagedCount !== null ? `${stagedCount} ${stagedCount === 1 ? 'change was' : 'changes were'} added. Review and apply them in Board → Pending changes.` : (blocked ?? 'Review and apply these changes in Board → Pending changes.')),
+      h('p', { class: 'fine', 'data-staged': stagedCount === null ? '' : String(stagedCount) }, stagedCount !== null ? `${stagedCount} ${stagedCount === 1 ? 'change was' : 'changes were'} added. In Board, choose Review and apply…` : (blocked ?? 'In Board, choose Review and apply…')),
     ),
     h(
       'section',

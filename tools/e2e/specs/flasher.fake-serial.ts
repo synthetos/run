@@ -252,6 +252,25 @@ test('put a firmware backup back: the image read before the update returns the b
   await expect.poll(async () => (await status(worker)).session.identity?.fb, { timeout: 30_000 }).toBe(450.01);
 });
 
+test('a renamed release selected as custom still gets the release checklist', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await serveSim(page);
+  const worker = await machineWorker(page);
+  await flashableBoard(worker, { __layout: 10002 });
+  await connect(page, worker);
+  await openFirmware(page, 'firmware');
+  await firmwarePart(page, 'custom');
+  // W47 is shown where the decision is made (the confirmation), not as a permanent banner (OD-9).
+  await expect(page.locator('[data-safety="W47"]')).toHaveCount(0);
+  const input = page.locator('[data-action="custom-file"]');
+  await expect(input).toBeEnabled({ timeout: 20_000 });
+  await input.setInputFiles({ name: 'renamed.hex', mimeType: 'text/plain', buffer: readFileSync(join(REPO, 'firmware/sim/sim-edge-next-450.02.hex')) });
+  const dialog = page.locator('[data-region="flash-confirm"]');
+  await expect(dialog.locator('[data-safety="C6"]')).toBeVisible();
+  await expect(dialog.locator('[data-safety="C37"], [data-safety="W47"]')).toHaveCount(0);
+  await dialog.locator('[data-action="cancel-flash"]').click();
+});
+
 test('custom firmware: labelled unsigned, read-only after the update; trusted on this board it is approved, with the banner', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });

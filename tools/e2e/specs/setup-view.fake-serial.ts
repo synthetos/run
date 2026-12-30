@@ -27,9 +27,12 @@ for (const theme of ['light', 'dark'] as const) {
     const stock = page.locator('[data-setup-section="stock"]');
     await expect(stock.getByRole('combobox')).toHaveValue('builtin.mdf');
     await stock.getByRole('button', { name: 'Round', exact: true }).click();
+    const clamps = page.locator('[data-setup-section="fixture"] button.toggle');
+    await expect(clamps).toHaveText('4 clamps');
     const diameter = stock.getByRole('spinbutton', { name: /Diameter/ });
     await diameter.fill('45');
     await diameter.blur();
+    await expect(clamps).toHaveText('2 clamps');
     const fixture = page.locator('[data-setup-section="fixture"]');
     await fixture.getByRole('button', { name: 'Remove the fixture' }).click();
     await fixture.getByRole('button', { name: 'Use the sample plate' }).click();
@@ -46,6 +49,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(diameter).toHaveValue('45');
     await expect(x).toHaveValue('27');
     await expect(fixture.locator('.fixture-item strong')).toHaveText('plate');
+    await fixture.getByRole('button', { name: 'Remove the fixture' }).click();
+    await fixture.getByRole('button', { name: 'Use the sample plate' }).click();
+    await expect(fixture).not.toContainText('Read plate.svg');
   });
 }
 

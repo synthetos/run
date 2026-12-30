@@ -1,3 +1,4 @@
+import { allSwitchHomed } from '../homedAxes.ts';
 import { mapStat, type Dialect, type MachineClass } from '@synthetos/protocol';
 import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME, type Decision } from '@synthetos/safety';
 import { jobActive } from '../jobState.ts';
@@ -20,7 +21,7 @@ export function motionCapable(s: SessionState, config: SessionConfig): boolean {
 
 /** The idle base the homing state calls for. */
 export function idleBase(s: SessionState): SessionBase {
-  return s.live.home === 1 ? 'IDLE_HOMED' : 'IDLE_UNHOMED';
+  return allSwitchHomed(s) ? 'IDLE_HOMED' : 'IDLE_UNHOMED';
 }
 
 export function dialect(s: SessionState): Dialect {

@@ -9,7 +9,7 @@ describe('T-S92: motionUi decides when the motion controls are enabled', () => {
   it('enabled on an approved idle board with the flag on; homing state shown', () => {
     const ui = motionUi(view(snap()));
     expect(ui).toMatchObject({ enabled: true, reason: null, flag: true, homed: false, busy: false, held: false });
-    expect(motionUi(view(snap({ live: { home: 1, pos: {}, mpo: {} }, base: 'IDLE_HOMED' }))).homed).toBe(true);
+    expect(motionUi(view(snap({ live: { home: 1, pos: {}, mpo: {} }, base: 'IDLE_HOMED', missingSwitchAxes: [] }))).homed).toBe(true);
   });
 
   it('disabled, with a plain reason, in every other case', () => {

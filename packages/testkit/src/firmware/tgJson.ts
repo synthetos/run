@@ -1,14 +1,14 @@
 /** JSON and configuration for the 440.21 model. */
 import '../marker.ts';
 import { ModelGapError } from './common.ts';
-import { parseHostJson, type HostValue } from './hostJson.ts';
+import { parseHostJson, type HostPairs, type HostValue } from './hostJson.ts';
 import { axisModeTooLarge } from './canonical.ts';
 import { fixed, type OutObject, type OutValue } from './output.ts';
 import { groupMembers, token, type TokenInfo } from './table.ts';
 import { clear } from './tgMachine.ts';
 import { gcodeParser } from './tgGcode.ts';
 import { readValue, srValues } from './tgReports.ts';
-import { respond, exception, sideEffect } from './tgOutput.ts';
+import { boardClock, respond, exception, sideEffect, transmit } from './tgOutput.ts';
 import { T, ST } from './tgDefinitions.ts';
 import type { TgState } from './tgState.ts';
 
@@ -40,7 +40,7 @@ export function jsonParser(board: TgState, line: string): void {
   }
   // Every pair is parsed and its token validated first (@cite TG json_parser.c:107-132) ...
   if (parsed.pairs.some(([k]) => token(T, k) === undefined)) {
-    respond(board, ST('UNRECOGNIZED_NAME'), {});
+    unrecognized(board, parsed);
     return;
   }
   const [key, value] = parsed.pairs[0] as readonly [string, HostValue];
@@ -50,9 +50,23 @@ export function jsonParser(board: TgState, line: string): void {
   if (value === null) status = getToken(board, key, body);
   else if (board.machine === 'alarm') status = ST('MACHINE_ALARMED');
   else status = setToken(board, key, value, body);
+  // 440.20/boot-check.txt: application reset cuts off the JSON answer.
+  // 440.21 uses the same reset handler. Exercise an interrupted reply
+  // there too, without assigning it the captured 440.20 framing byte.
+  if (key === 'boot' && value !== null && status === 0) {
+    transmit(board, board.build === 440.20 ? [0x7b, 0xff] : [0x7b]);
+    return;
+  }
   // The rest are serialized as parsed: a GET pair echoes null (EN-HIL test_identity.py:45-48)
   for (const [k, v] of parsed.pairs.slice(1)) body[k] = v === null ? null : typeof v === 'object' ? null : v;
   respond(board, status, body);
+}
+
+// run-connect-440.20.txt: a missing capability echoes the GET.
+function unrecognized(board: TgState, parsed: HostPairs): void {
+  const first = parsed.pairs[0];
+  const echo = board.build === 440.20 && parsed.pairs.length === 1 && first?.[1] === null;
+  respond(board, ST('UNRECOGNIZED_NAME'), echo ? { [first[0]]: null } : {});
 }
 
 function getToken(board: TgState, key: string, body: Record<string, OutValue>): number {
@@ -110,6 +124,11 @@ function setToken(board: TgState, key: string, value: HostValue, body: Record<st
   if (info.set === 'st_set_md' || info.set === 'st_set_me' || info.set === 'cm_clear') {
     if (info.set === 'cm_clear') clear(board);
     else board.motorsEnergized = info.set === 'st_set_me';
+    return 0;
+  }
+  if (info.set === 'hw_run_boot' && board.options.onBootRequest) {
+    // Stock 440.20 config_app.c:201, hardware.c:182-221. The delay is simulated.
+    boardClock(board).setTimeout(board.options.onBootRequest, 5);
     return 0;
   }
   if (['set_baud', 'hw_run_boot', 'set_defaults', 'run_test', 'cm_run_qf', 'cm_run_home', 'sr_set'].includes(info.set)) {

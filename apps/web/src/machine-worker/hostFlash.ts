@@ -11,7 +11,7 @@ function flashCommand(flash: FlashService, session: SessionExecutor, c: FlashCom
       return decision.allowed ? { ok: true } : { ok: false, message: decision.reason };
     }
     case 'begin':
-      return flash.begin({ source: c.source, hex: c.hex, sha256: c.sha256, settingsBackup: c.settingsBackup, baseline: c.baseline, recovery: c.recovery });
+      return flash.begin(c);
     case 'backupsSaved':
       return flash.backupsSaved(c.sha256);
     case 'cancel':

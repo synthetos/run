@@ -149,7 +149,7 @@ function axisRows(s: SessionSnapshot, mpo: SessionSnapshot['live']['mpo'] | null
       axis,
       machine: missing.includes(axis) ? null : mpo?.[axis] ?? null,
       work: missing.includes(axis) ? null : s.live.pos[axis] ?? null,
-      homed: hom === null ? null : hom[axis] === 1,
+      homed: hom === null ? null : hom[axis] === 1 && s.notices.homedAxes?.some(a => a === axis) === true,
     }),
   );
 }

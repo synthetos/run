@@ -5,8 +5,8 @@
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
     "apps/web/src/firmware/updater.ts": {
-      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 32,
-      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 23,
+      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 30,
+      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 19,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
@@ -179,7 +179,6 @@
       "complexity $/FunctionDeclaration:onProbeIntent#1": 21
     },
     "packages/machine/src/session/probe/run.ts": {
-      "complexity $/FunctionDeclaration:onProbeAlarm#1": 17,
       "complexity $/FunctionDeclaration:onProbePoll#1": 18,
       "complexity $/FunctionDeclaration:onProbeTimer#1": 24,
       "max-params $/FunctionDeclaration:keepValue#1": 5
@@ -249,7 +248,7 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('T-S128 (U): the gate, first reason wins')[1]#1": 89
     },
     "packages/machine/test/probe-outcomes.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('T-S131: outcomes')[1]#1": 240,
+      "max-lines-per-function $/ArrowFunctionExpression:describe('T-S131: outcomes')[1]#1": 227,
       "max-nested-callbacks $/ArrowFunctionExpression:describe('T-S131: outcomes')[1]#1/ArrowFunctionExpression:it('Stop job pressed while the G10 zero is in flight: ^D, and no zero is claimed')[1]#1/ArrowFunctionExpression:runUntil()[1]#1/ArrowFunctionExpression:h.session.state.queue.some()[0]#1": 4
     },
     "packages/machine/test/probe-reducer.test.ts": {

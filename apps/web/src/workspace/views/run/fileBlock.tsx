@@ -96,7 +96,7 @@ async function unloadCheck(model: WorkspaceModel | null): Promise<string | null>
   // Keep the receipt from a finished run.
   if (!model) return null;
   const { snapshot, job } = jobUi(model.live.value);
-  if (!snapshot || !job || !['loading', 'ready', 'blocked'].includes(job.phase)) return null;
+  if (!snapshot || !job || job.endedAt != null || !['loading', 'ready', 'blocked'].includes(job.phase)) return null;
   const pending = { epoch: snapshot.epoch, id: job.id, hash: job.hash };
   pendingUnloads.set(model, pending);
   const answer = await model.actions.value?.job?.({ op: 'unload' });

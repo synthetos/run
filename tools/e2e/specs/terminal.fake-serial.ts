@@ -189,6 +189,9 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, '5-c24', theme);
     await c24.locator('[data-action="motion-confirm"]').click();
     await expect.poll(async () => (await board(worker)).spindle, { timeout: 10_000 }).toBe('cw');
+    await type(page, 'M4 S12000');
+    await expect(page.locator('[data-terminal="log"]')).toContainText('Turn the spindle off first.');
+    expect((await board(worker)).spindle).toBe('cw');
     await type(page, 'M5');
     await expect.poll(async () => (await board(worker)).spindle, { timeout: 10_000 }).toBe('off');
 
