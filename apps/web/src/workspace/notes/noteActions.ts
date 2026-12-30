@@ -1,8 +1,4 @@
-/**
- * Actions a note can offer as its button (owner, 2026-11-09: "Can't compare until the machine is homed" with
- * [Home]). A view that can do the action registers it while mounted, with its own confirmation; the Notes tab calls
- * it by name. Without a registered handler the note shows no button.
- */
+/** Notes can navigate or open a local review. Never register a machine command. */
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 

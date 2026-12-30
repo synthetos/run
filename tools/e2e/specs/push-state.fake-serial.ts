@@ -202,3 +202,25 @@ test('stock M30 clears the temporary offset and returns to the default work syst
   await expect(page.locator('[data-position="g92"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Clear the temporary offset (G92.1)' })).toBeDisabled();
 });
+
+for (const note of ['zero', 'scene/'] as const) {
+  test(`Home in ${note} notes only opens the controls even with C4 answered`, async ({ page }) => {
+    const worker = await connect(page, { board: { eeprom: HOMING_EEPROM } });
+    await tab(page, 'home');
+    await page.locator('.sec-home button', { hasText: /^Home all$/ }).click();
+    await confirm(page, 'C4');
+    await expect(page.locator('[data-home-state="z"]')).toHaveText('yes', { timeout: 15_000 });
+    await page.locator('[data-tab="jog"]').click();
+    await open(page, 'G21 G90\nG0 X1\nM30\n');
+    await expect.poll(() => phase(worker)).toBe('ready');
+    await page.locator('[data-tab="notes"]').click();
+    const home = page.locator(`[data-note^="${note}"]`).getByRole('button', { name: 'Home', exact: true });
+    await expect(home).toBeVisible();
+    const before = (await writes(worker)).length;
+    await home.click();
+    await expect(page.locator('#insp-pane-home')).toBeVisible();
+    await expect(page.locator('.motion-confirm')).toHaveCount(0);
+    await expect(page.locator('.sec-home button', { hasText: /^Home all$/ })).toBeEnabled();
+    expect((await writes(worker)).slice(before)).toEqual([]);
+  });
+}

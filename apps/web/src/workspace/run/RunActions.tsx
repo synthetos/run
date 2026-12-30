@@ -29,7 +29,7 @@ function speedsText(job: JobSnapshot | null): string {
   return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${s.toLocaleString('en-US')} rpm`).join(', ');
 }
 
-export function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
+function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
   requestHome({ kind: 'home', axes }, home => panel.setModal({ home }), command => {
     panel.setModal(null);
     void panel.motion?.(command).then(panel.setNote);
