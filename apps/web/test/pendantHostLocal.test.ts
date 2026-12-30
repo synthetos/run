@@ -85,7 +85,7 @@ it.skipIf(process.env.PENDANT_WATCH_LOCAL!=='1')('watches across phone and PC re
     id=peer.id;
     await start();
     await done.promise;
-    expect((await book.load(Date.now()))?.peers).toEqual([]);
+    expect((await book.load(Date.now()))?.peers.length).toBe(0);
   }finally{
     await pc?.close();
     server.close();
