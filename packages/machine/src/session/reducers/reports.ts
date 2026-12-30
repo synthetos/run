@@ -44,9 +44,12 @@ export function onSeedAnswer(t: Tx, message: { e: PendingRead; r: Response; at: 
   const { mergeStateValue, features, seedAnswered } = deps;
   const value = r.r[e.token];
   if (!acceptReadback(t, e, { value: value ?? null, status: r.footer.status, at })) return;
-  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
+  const pair = travelPair(t, e, r.footer.status);
+  t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at, ...pair } } });
   noteModeRead(t, e.token, r.footer.status, value);
-  noteHomingRead(t, e.token, r.footer.status, value); // S1: a home or hom of 0 forgets what was homed here
+  // An incomplete travel refresh is not evidence that the switch search was undone.
+  // Preserve its obligation to check travel on the next press.
+  if (!e.jogTravel || hasAxisMode(e.token, r.footer.status, value)) noteHomingRead(t, e.token, r.footer.status, value);
   if (r.footer.status === 0) mergeStateValue(t, e.token, value);
   // A read-back of homing flags or axis modes keeps the idle base honest (homed or not).
   if ((e.token === 'home' || e.token === 'hom' || /^[xyza](am)?$/.test(e.token)) && (t.s.base === 'IDLE_HOMED' || t.s.base === 'IDLE_UNHOMED')) t.set({ base: features.idleBase?.(t.s) ?? 'CONNECTED_UNKNOWN' });
@@ -247,4 +250,19 @@ function followSeedRead(t: Tx, message: { e: PendingRead | null; at: number; }, 
   if (e?.then === 'typedCheck') features.onTypedReadsIn?.(t, at);
   else if (e?.then !== undefined) features.onFollowUp?.(t, e.then, at);
 
+}
+
+function travelPair(t: Tx, e: PendingRead, status: number) {
+  const read = t.s.live.jogRead;
+  const received = read?.received ?? [];
+  if (e.jogTravel && read && status === 0) {
+    t.set({ live: { ...t.s.live, jogRead: { ...read, received: [...received, e.token] } } });
+  }
+  const u = t.s.values['unit'];
+  return e.jogTravel && received.includes('unit') && /^[xyza]$/.test(e.token) && u?.status === 0 && typeof u.value === 'number'
+    ? { travelUnit: u.value } : {};
+}
+
+function hasAxisMode(token: string, status: number, value: unknown): boolean {
+  return status === 0 && value !== null && typeof value === 'object' && ('am' in value || token + 'am' in value);
 }

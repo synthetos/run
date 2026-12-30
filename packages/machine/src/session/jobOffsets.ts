@@ -9,6 +9,7 @@
  *
  * Pure: it only queues reads on the reducer's transition.
  */
+import { refreshJog } from './motion/jogTravel.ts';
 import { prepReads } from './job/shared.ts';
 import { isReadAllowed } from '@synthetos/schema';
 import type { Dialect } from '@synthetos/protocol';
@@ -49,7 +50,8 @@ function canReviewStop(s: JobTx['s'], endedAt: number): boolean {
 // Filtered reports sometimes omit even a commanded jog axis. Recover it
 // through the same quiet, one-shot read as homing, probe and job endpoints.
 function requestEndpoint(t: JobTx): boolean {
-  const { live } = t.s;
+  const { live, motion, job } = t.s;
+  if ((readyForPosition(t.s) || (job?.phase === 'toolChange' && !motion && quiet(t.s))) && refreshJog(t)) return true;
   const pending = live.awaitingAxes;
   if (pending !== 'read' && !Array.isArray(pending)) return false;
   if (!readyForPosition(t.s)) return false;

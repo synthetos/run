@@ -20,6 +20,16 @@ describe('T-S92: control allowlist with a LIVE motion session', () => {
     [...html.matchAll(new RegExp(`<(?:button|input)\\b[^>]*data-machine-control="${cls}"[^>]*>`, 'g'))].map((m) => ({ disabled: /\sdisabled(=|\s|\/|>|$)/.test(m[0]) }));
   const render = (m: ReturnType<typeof model>) => renderToString(h('div', null, h(JogSection, { model: m, onGoToZero: () => undefined }), h(ZeroSection, { model: m }), h(SpindleSection, { model: m })));
 
+  it('shows the travel read in progress, then only a confirmed failure', () => {
+    const failed = 'Run could not check X travel. Try the jog again.';
+    const notices = { motion: { kind: 'refused', text: failed, at: 10 } };
+    const live = { ...snap().live, jogRead: { axes: ['x'], pending: false } };
+    const checking = render(model(snap({ live, notices })));
+    expect(checking).toContain('Checking X travel…');
+    expect(checking).not.toContain(failed);
+    expect(render(model(snap({ notices })))).toContain(failed);
+  });
+
   it('enabled with the flag on, an approved idle board, no overlay and no job', () => {
     const html = render(model(snap()));
     for (const cls of ['jog', 'zero', 'spindle', 'coolant']) {

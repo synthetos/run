@@ -157,6 +157,9 @@ export function pollHoming(t: MotionTx, { ctx, s, p, confirm }: PollContext): vo
 // recordHomeFailure already checked each requested axis. Overall trust
 // may still be incomplete when this particular search succeeded.
 function finishSearch(t: MotionTx, at: number): void {
+  // Pair units and bounds with the first quiet endpoint read after a switch search.
+  const axesToRead = t.s.motion?.axes;
+  if (axesToRead) t.set({ live: { ...t.s.live, jogRead: { axes: axesToRead, pending: true } } });
   const ctx = t.s.motion;
   if (ctx?.op === 'home' && ctx.phase === 'readback') {
     const axes = axisNames(ctx.axes as readonly JogAxis[]);
