@@ -1,4 +1,4 @@
-import { strandedSearch } from './interruptedSearch.ts';
+import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
@@ -72,8 +72,10 @@ function moving(s: Snapshot): boolean {
 }
 
 function interruptedText(s: Snapshot, detail: string): string {
-  return strandedSearch(s) ? RESET_AFTER_INTERRUPTED_HOME : detail;
+  return stalledHomeReport(s) ? FAILED_HOME_ADVICE : detail;
 }
+
+const FAILED_HOME_ADVICE = 'Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
 
 function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
@@ -81,7 +83,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
   if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
-  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
+  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: stalledHomeReport(s) ? FAILED_HOME_ADVICE : null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: interruptedText(s, s.notices.change.text) };
   }

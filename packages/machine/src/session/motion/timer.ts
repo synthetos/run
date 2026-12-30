@@ -1,3 +1,4 @@
+import { RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionDeps, type MotionTx } from './contract.ts';
@@ -10,6 +11,10 @@ function stopDetail(t: MotionTx, ctx: MotionCtx, failure: string): string {
   const seconds = MOTION_LIMITS.stopStepMs / 1000;
   if (ctx.phase !== 'hold') return `the controller did not report an empty queue after the flush within ${seconds} s`;
   t.emit({ kind: 'log', text: `No completed hold within ${seconds} s (last hold ${String(t.s.live.hold)}).` });
+  const { stat, hold, vel } = t.s.live;
+  if (ctx.op === 'home' && stat === 5 && hold === 0 && vel === 0) {
+    return failure + ' Homing failed. ' + RESET_AFTER_INTERRUPTED_HOME;
+  }
   return failure;
 }
 

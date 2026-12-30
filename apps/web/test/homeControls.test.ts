@@ -32,6 +32,8 @@ it('keeps a failed home visible at the Simple Home control', () => {
   expect(stripStatus(view(failed), null).title).toBe('Moving');
   const stuck = snap({ ...failed, live: { ...failed.live, stat: 5, vel: 0, hold: 0 } });
   expect(stripStatus(view(stuck), null).title).toBe('Moving');
+  expect(stripStatus(view(stuck), null).text).toContain('Homing failed');
+  expect(stripStatus(view(stuck), null).text).toContain('Reset or power-cycle');
   const confirmed = snap({ ...stuck, live: { ...stuck.live, searchStill: { since: 0, confirmed: true } } });
   expect(stripStatus(view(confirmed), null).text).toContain('Reset or power-cycle the controller');
   const moving = snap({ ...stuck, live: { ...stuck.live, vel: 1 } });

@@ -85,6 +85,15 @@ function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | n
   return next?.base === 'HELD' || previous?.base === 'HELD' || next?.job?.phase === 'resuming';
 }
 
+// Observe a new homing hold, then the abort that releases it. This only
+// retires the Pause answer timer. It never establishes held or verified rest.
+function homeAnswer(previous: SessionSnapshot | null, next: SessionSnapshot | null, seen: boolean) {
+  const interrupted = !!next?.live.interruptedHome;
+  const answered = seen || (previous?.base === 'HOMING' && previous.live.hold === 0 &&
+    interrupted && (next.live.hold === 4 || next.live.hold === 6));
+  return { answered, ended: answered && interrupted && next.live.hold === 0 };
+}
+
 export class StopControls {
   readonly view: Signal<StopBarView> = signal(IDLE_VIEW);
   readonly role: Signal<TabRole> = signal(NO_ROLE);
@@ -94,6 +103,7 @@ export class StopControls {
   #live = false;
   #observer = false;
   #holdWanted = false;
+  #homingAnswer = false;
   #snapshot: SessionSnapshot | null = null;
   #outcome: StopBarView['outcome'] = null;
   #clearOutcome: unknown = null;
@@ -128,6 +138,7 @@ export class StopControls {
 
   /** The W2 button and Escape. */
   pause(): void {
+    this.#homingAnswer = false;
     this.#idleAtPress = !this.#observer && this.#controls && atRest(this.#snapshot);
     if (this.#controls) {
       if (!this.#disconnected()) {
@@ -196,6 +207,7 @@ export class StopControls {
 
   #retirePause(): void {
     this.#connection++;
+    this.#homingAnswer = false;
     this.#holdWanted = false;
     this.#idleAtPress = false;
     this.#snapshot = null;
@@ -220,10 +232,12 @@ export class StopControls {
     this.#observer = observer;
     const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
     if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
+    const response = homeAnswer(this.#snapshot, snapshot, this.#homingAnswer);
+    this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
-      if (this.#held()) this.#setPausePhase('none');
+      if (this.#held() || response.ended) this.#setPausePhase('none');
       else if (atRest(snapshot)) {
         // Nothing was moving any more, so the feedhold had nothing to hold (TinyG ignores it at rest).
         this.#holdWanted = false;

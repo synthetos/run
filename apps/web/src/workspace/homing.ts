@@ -16,8 +16,9 @@ import { selectedMachineStore } from './library.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
+import { stalledHomeReport } from './interruptedSearch.ts';
 import { answered, remember } from '../live/motionAnswers.ts';
-import { c4, c26 } from '@synthetos/safety';
+import { c4, c26, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../machine-worker/rpc.ts';
 import { settingsOf } from './boardFacts.ts';
 import { connected, type LiveView, type WorkspaceModel } from './model.ts';
@@ -154,7 +155,9 @@ export function unknownApplies(view: LiveView | null): boolean {
 function searchFailure(view: LiveView | null | undefined): string | null {
   const s = view?.message?.snapshot;
   const notices = s?.notices;
-  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') return notices.change.text;
+  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') {
+    return stalledHomeReport(s) ? RESET_AFTER_INTERRUPTED_HOME : notices.change.text;
+  }
   return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
 }
 
