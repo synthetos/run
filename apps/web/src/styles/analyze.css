@@ -34,7 +34,9 @@
   flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
   border: 1px solid var(--rule); border-top: 3px solid var(--tan); border-radius: var(--r); background: var(--sheet);
 }
-.analyze-card:focus { outline: none; }
+/* Next and Previous move focus here. Keyboard users see the ring; a mouse click shows none. */
+.analyze-card:focus:not(:focus-visible) { outline: none; }
+.analyze-card:focus-visible { outline-offset: -2px; }
 .analyze-card-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 16px 8px; }
 .analyze-card-head > div:first-child { min-width: 0; }
 .analyze-card-head > .analyze-choice { flex: none; }
