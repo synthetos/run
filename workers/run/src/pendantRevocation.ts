@@ -5,8 +5,8 @@ import { type RoomSocket, type RoomSockets, type RoomState, trySend } from './pe
 const MINUTE=60000;
 const RECORD='v2-sign-out';
 type Refusals={repeat:boolean; entries:{sid:string;at:number}[]};
-type Phone={sid:string;next:number;signedOut?:boolean};
-type Context={state:RoomState;sockets:RoomSockets;accounts:AccountsBinding|undefined};
+type Phone={sid:string;next:number;signedOut?:boolean;pending?:boolean};
+type Context={state:RoomState;sockets:RoomSockets;accounts:AccountsBinding|undefined;deps:{now():number}};
 
 export class Revocation {
   readonly #r:Context;
@@ -37,13 +37,13 @@ export class Revocation {
 
   async forget() { await this.#r.state.storage.delete(RECORD); }
 
-  async #revoked(sid:string) {
+  async #status(sid:string) {
     const {accounts}=this.#r;
     try {
-      if (!accounts?.pendantSessionActive) return false;
-      return await withinSecond(accounts.pendantSessionActive(sid))==='revoked';
+      if (!accounts?.pendantSessionActive) return;
+      return await withinSecond(accounts.pendantSessionActive(sid));
     } catch {
-      return false;
+      return;
     }
   }
 
@@ -60,16 +60,34 @@ export class Revocation {
     const next=data.next ?? now;
     if (now<next) return state.storage.setAlarm(Math.min(end,next));
     const pc=sockets.pc()?.ws;
-    const upcoming={...data,next:now+MINUTE};
+    const upcoming={...data,next:now+(data.pending?10000:MINUTE)};
     ws.serializeAttachment(upcoming);
     await state.storage.setAlarm(Math.min(end,upcoming.next));
-    if (!pc || !await this.#revoked(data.sid)) return;
-    const prior=await this.#record();
+    if (!pc) return;
+    await this.#answer({pc,ws,data:upcoming},end,stillOwner);
+  }
+
+  async #answer(link:{pc:RoomSocket;ws:RoomSocket;data:Phone},end:number,stillOwner:()=>Promise<boolean>){
+    const {pc,ws,data}=link;
+    const {state}=this.#r;
+    const status=await this.#status(data.sid);
+    if (status!=='active' && status!=='revoked') return;
+    const prior=status==='revoked'?await this.#record():undefined;
     if (!await stillOwner() || !this.#matches(ws,data.sid,pc)) return;
+    const answered=this.#r.deps.now();
+    if (answered>=end) return;
+    if(status==='active'){
+      if(!data.pending) return;
+      const checked={...data,pending:false,next:answered+MINUTE};
+      ws.serializeAttachment(checked);
+      trySend(pc,'peer-joined');
+      await state.storage.setAlarm(Math.min(end,checked.next));
+      return;
+    }
     // No access token for an earlier revoked session can still be valid after six minutes.
-    const entries=(prior?.entries ?? []).filter(entry=>entry.at>now-6*MINUTE);
-    entries.push({sid:data.sid,at:now});
-    ws.serializeAttachment({...upcoming,signedOut:true});
+    const entries=(prior?.entries ?? []).filter(entry=>entry.at>answered-6*MINUTE);
+    entries.push({sid:data.sid,at:answered});
+    ws.serializeAttachment({...data,signedOut:true});
     trySend(pc,'peer-signed-out');
     await Promise.all([state.storage.put(RECORD,{entries,repeat:true}),state.storage.setAlarm(end)]);
   }
