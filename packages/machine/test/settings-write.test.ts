@@ -526,3 +526,26 @@ it('H82 drops a delayed disable at the transport and retires the write without s
   d.feed({ type: 'lineDropped', epoch: emitted.epoch, seq });
   expect(d.state.settingWrite).toMatchObject({ phase: 'done', outcome: 'refused' });
 });
+
+it('H82 rejects malformed input banks and non-switch keys before writing', async () => {
+  const { inputForMode } = await import('../src/session/missingSwitch.ts');
+  expect(inputForMode('st')).toBeUndefined();
+  expect(inputForMode('zsx')).toBe(6);
+  for (const bank of [null, 0, [0], {}]) {
+    const d = switchRig();
+    expect(d.intent({ intent: 'settingsWrite', key: 'zsn', value: 0, notFitted: true }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, zsn: '{"r":{"zsn":1},"f":[3,0,10]}', in: JSON.stringify({ r: { in: bank }, f: [3,0,10] }) });
+    expect(d.state.settingWrite?.outcome).toBe('refused');
+    expect(d.lines()).not.toContain('{"zsn":0}');
+  }
+});
+
+it('passes the missing-switch request from the session command through the gate', async () => {
+  const h = harness('en', { session: { manifest: EN_APPROVED, release: PHASE_1_SETTINGS_RELEASE } });
+  void h.session.connect(PORT);
+  await h.run(6000);
+  h.session.read(['x', 'y', 'z', 'a']);
+  await h.run(1000);
+  expect(h.session.writeSetting('zsx', 0, true).allowed).toBe(true);
+  expect(h.session.state.settingWrite?.switchGate).toEqual({});
+});
