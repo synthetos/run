@@ -51,8 +51,10 @@ export function jsonParser(board: TgState, line: string): void {
   else if (board.machine === 'alarm') status = ST('MACHINE_ALARMED');
   else status = setToken(board, key, value, body);
   // 440.20/boot-check.txt: application reset cuts off the JSON answer.
-  if (board.build === 440.20 && key === 'boot' && value !== null && status === 0) {
-    transmit(board, [0x7b, 0xff]);
+  // 440.21 uses the same reset handler. Exercise an interrupted reply
+  // there too, without assigning it the captured 440.20 framing byte.
+  if (key === 'boot' && value !== null && status === 0) {
+    transmit(board, board.build === 440.20 ? [0x7b, 0xff] : [0x7b]);
     return;
   }
   // The rest are serialized as parsed: a GET pair echoes null (EN-HIL test_identity.py:45-48)

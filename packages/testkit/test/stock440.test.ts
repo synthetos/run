@@ -35,3 +35,15 @@ it('answers the actual v8 Run probes with checksummed stock footers', () => {
     expect.soft(line(query)).toBe('{"r":' + query + ',"f":[1,100,' + (query.length + 1) + ',' + checksum + ']}');
   }
 });
+
+// The same reset handler at tag 440.21 hardware.c:186. No claim about
+// which bytes make it out before reset on an uncaptured board.
+it('can enter the 440.21 bootloader without completing the JSON reply', () => {
+  let entered = false;
+  const s = tgSim({ start: 'ready', onBootRequest: () => { entered = true; } });
+  s.host.sendLine('{"boot":1}');
+  s.clock.advance(30);
+  expect(entered).toBe(true);
+  expect([...s.endpoint.transcript.bytesOf('host-read')]).not.toContain(10);
+  expect(s.host.take().some(line => line.includes('"boot"'))).toBe(false);
+});
