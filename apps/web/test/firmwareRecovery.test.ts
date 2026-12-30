@@ -275,3 +275,25 @@ it('a flash reset still requires the machine check without blaming an earlier se
   expect(r.host.session.snapshot.overlays).toContain('UNKNOWN');
   expect(r.host.session.snapshot.notices.previousLiveSession).toBeUndefined();
 });
+
+it('commits the restore obligation alongside the first-write mark before sending a page', async () => {
+  const r = rig();
+  await r.connect();
+  const put = r.marks.put.bind(r.marks);
+  let saved: unknown;
+  r.marks.put = async (m, pending) => {
+    expect(r.board.xboot.pageWrites).toHaveLength(0);
+    if (m.wrote) saved = pending;
+    else expect(pending).toBeUndefined();
+    await put(m);
+  };
+  const x = await sim('update');
+  const backupAt = '2026-12-30T08:00:00Z';
+  expect(await r.call({ v: 3, kind: 'flash', command: { op: 'begin', source: { kind: 'release', hv: 99, fb: x.fb, file: x.file },
+    hex: x.hex, sha256: x.sha256, settingsBackup: 'saved', baseline: { zsn: 1 }, backupAt, backupUnit: 1, recovery: false } })).toMatchObject({ ok: true });
+  await r.until(() => r.backupsPost() !== undefined);
+  expect(saved).toBeUndefined();
+  await r.call({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256: r.backupsPost()!.backups.sha256 } });
+  await r.until(() => r.board.xboot.pageWrites.length > 0);
+  expect(saved).toMatchObject({ at: backupAt, unit: 1, baseline: { zsn: 1 }, sha256: x.sha256 });
+});

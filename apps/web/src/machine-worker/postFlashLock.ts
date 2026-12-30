@@ -41,7 +41,7 @@ export class PostFlashLock {
 
   /** The page remembers a lock for this board (a reload after a flash): re-arm it. */
   restoreLock(boardId: string, baseline: Readonly<Record<string, number | string>>): void {
-    if (this.#post !== null && this.#post.boardId === boardId) return;
+    if (this.#post !== null && this.#post.boardId === boardId && this.#post.phase !== 'clear') return;
     this.arm(boardId, baseline);
     this.#d.onChange();
   }

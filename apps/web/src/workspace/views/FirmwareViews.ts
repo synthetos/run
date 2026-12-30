@@ -197,7 +197,7 @@ function updateProgress({ flash, running, cancel }: FlashProgress): ComponentChi
         h('header', null, h('h2', null, 'Updating'), h('span', { class: 'tag warn' }, 'Do not unplug')),
         h('p', { class: 'flash-danger', 'data-safety': 'W11' }, ...signalText(w11())),
         h(Progress, { flash }),
-        flash.cancelling ? h('p', { role: 'status' }, 'Stopping') : flash.wrote ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel (nothing written yet)'),
+        flash.cancelling ? h('p', { role: 'status' }, 'Stopping') : flash.wrote || flash.canCancel === false ? null : h('button', { type: 'button', class: 'small', 'data-action': 'flash-cancel', onClick: cancel }, 'Cancel (nothing written yet)'),
       )
     : null;
 }
@@ -248,11 +248,14 @@ function failedCard(flash: FlashView | null, actions: WorkspaceModel['actions'][
 
 function updateInspector(panels: InspectorPanels, view: LiveView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
   const { progress, bootloader, hardware, plan, feedback, download, hub, mark } = panels;
-  const { msg, setMsg } = feedback;
+  const { setMsg } = feedback;
+  const step = hub?.step;
+  const msg = step?.kind === 'failed' && step.source === 'begin' ? step.message : feedback.msg;
   const { flash } = progress;
   return h(
     'aside',
     { tabindex: 0, class: 'inspector', 'aria-label': 'Firmware update' },
+    msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert', 'data-flash-message': 'true' }, msg),
     download !== null && plan.target === null && !progress.running ? h(DownloadCard, { download, retry: panels.retry }) : null,
     updateProgress(progress),
     bootloaderPanel(bootloader, hardware),
@@ -263,7 +266,6 @@ function updateInspector(panels: InspectorPanels, view: LiveView | null, actions
     view !== null ? h(PostFlash, { view, hub }) : null,
     view !== null && hub !== null ? h(TrustOffer, { view, hub }) : null,
     updatePlan(plan),
-    msg === null ? null : h('p', { class: 'backup-progress danger', role: 'alert', 'data-flash-message': 'true' }, msg),
   );
 }
 

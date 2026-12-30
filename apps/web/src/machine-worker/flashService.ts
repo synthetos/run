@@ -83,6 +83,14 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
   return { port: snapshot.portSelector, board };
 }
 
+// Recovery of an already-written image keeps its original pending record.
+// Earlier marks without backup metadata already reserved it on the page.
+function restoreBeforeWrite(mark: BootloaderMark, begin: FlashBegin) {
+  if (mark.wrote || !mark.boardId || !begin.baseline || !begin.backupAt) return undefined;
+  return { boardId: mark.boardId, baseline: begin.baseline, backupId: `settings/${mark.boardId}/${begin.backupAt}`,
+    at: begin.backupAt, unit: begin.backupUnit ?? null, sha256: begin.sha256 };
+}
+
 export class FlashService extends FlashConnection {
   readonly #state: FlashLifecycle;
   #auth: FlashAuthorization | null = null;
@@ -187,7 +195,7 @@ export class FlashService extends FlashConnection {
       return { ok: true };
     }
     if (!this.#state.running) return fail('Nothing to cancel.');
-    if (this.#state.view?.wrote === true) return fail('Writing has started: it cannot be cancelled. Let it finish.');
+    if (this.#state.view?.wrote === true || (this.#state.view?.phase === 'saving' && this.#state.view.canCancel === false)) return fail('Writing has started: it cannot be cancelled. Let it finish.');
     this.#state.cancelled = true;
     this.#state.set({ cancelling: true });
     this.#state.saved.drop(new Error('cancelled'));
@@ -263,7 +271,9 @@ export class FlashService extends FlashConnection {
           // cancel is refused, so the view and the mark agree (a restored card reads the mark).
           backupsReady: async (backups) => {
             await this.#state.saved.save(id, this.#state.board, backups);
-            await this.#state.deps.marks.put({ ...mark, wrote: true });
+            if (this.#state.cancelled) return;
+            this.#state.set({ canCancel: false });
+            await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin));
             this.#state.set({ wrote: true });
           },
           cancelled: () => this.#state.cancelled,

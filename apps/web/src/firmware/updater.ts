@@ -11,7 +11,7 @@ import { backupTarget } from './backupTarget.ts';
  *    whose firmware cannot be read that way (no read allowlist) is flashed
  *    with the raw EEPROM read as its only settings copy, and the page says so.
  * 2. The pending-restore record (`flashRestorePending/<board>`, device-safety)
- *    BEFORE the flash starts, so a reload or a crash forces the settings check
+ *    committed by the worker with the first-write mark, so a reload or a crash forces the settings check
  *    on the next connect (H81).
  * 3. The worker's `flashBackups`: the firmware image backup (the whole
  *    application section as HEX, with fb/fv and SHA-256) and the raw EEPROM,
@@ -49,7 +49,7 @@ export type UpdaterStep =
   | { readonly kind: 'idle' }
   | { readonly kind: 'preparing'; readonly what: string }
   | { readonly kind: 'flashing' }
-  | { readonly kind: 'failed'; readonly source?: 'compare'; readonly message: string };
+  | { readonly kind: 'failed'; readonly source?: 'compare' | 'begin'; readonly message: string };
 
 export interface UpdateRequest {
   readonly source: FlashSourceRequest;
@@ -83,11 +83,6 @@ export interface UpdaterDeps {
   readonly clearInterval: (handle: unknown) => void;
 }
 
-/** The record kept while an update's settings check is open, with the units its baseline was read in. */
-function pendingRestore(boardId: string, file: BackupFile, now: Date): PendingRestore {
-  return { boardId, baseline: file.tokens, backupId: recordId('settings', boardId, file.takenAt), at: now.toISOString(), unit: file.units?.unit ?? null };
-}
-
 /**
  * The settings taken before the update, or why they cannot be restored. Same rule as restoring a stored backup:
  * only a baseline read in millimetres; unknown units are refused.
@@ -110,22 +105,20 @@ export function recoveryEntry(m: SnapshotMessage | null): boolean {
   return typeof flash.board?.hv === 'number';
 }
 
-async function reserveRestore(d: UpdaterDeps, boardId: string | null, file: BackupFile | null, sha256: string): Promise<boolean> {
-  if (boardId === null) return true;
-  const key = pendingKey(boardId);
-  if (await d.store.get(key) !== undefined) return false;
-  if (file !== null) await d.store.set(key, { ...pendingRestore(boardId, file, d.now()), sha256 });
-  return true;
-}
-
 function pendingReason(message: SnapshotMessage | null): string {
-  return message?.postFlash?.phase === 'switchCheck'
+  const phase = message?.postFlash?.phase;
+  if (!phase || phase === 'clear') return "Reconnect and check the board's settings.";
+  return phase === 'switchCheck'
     ? 'Check your limit switches. The update changed the switch settings.'
     : 'Restore your settings first: the update changed them.';
 }
 
-// A rejected send (including a synchronous postMessage failure) never started
-// the worker. Route it through the same reservation cleanup as a refusal.
+function beginCommand(req: UpdateRequest, file: BackupFile | null, sha256: string, recovery: boolean): Extract<FlashCommand, { op: 'begin' }> {
+  return { op: 'begin', source: req.source, hex: req.hex, sha256, settingsBackup: file === null ? 'unreadable' : 'saved',
+    baseline: file?.tokens ?? null, recovery, ...(file ? { backupAt: file.takenAt, backupUnit: file.units?.unit ?? null } : {}) };
+}
+
+// Surface a rejected send just like a refused request.
 async function begin(d: UpdaterDeps, command: Extract<FlashCommand, { op: 'begin' }>): Promise<string | null> {
   try { return await d.flash(command); }
   catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -214,12 +207,11 @@ export class FirmwareUpdater {
       }
       this.#baseline = file;
       if (s.epoch !== this.#message?.snapshot.epoch) return this.#fail('The connection changed.');
-      if (!await reserveRestore(this.#d, boardId, file, sha256)) return this.#fail(pendingReason(this.#message));
+      if (boardId !== null && await this.#d.store.get(pendingKey(boardId)) !== undefined) return this.#fail(pendingReason(this.#message));
       this.#request = req;
       this.#set({ kind: 'flashing' });
-      const refused = await begin(this.#d, { op: 'begin', source: req.source, hex: req.hex, sha256, settingsBackup: file === null ? 'unreadable' : 'saved', baseline: file?.tokens ?? null, recovery: bootloader });
+      const refused = await begin(this.#d, beginCommand(req, file, sha256, bootloader));
       if (refused !== null) {
-        if (boardId !== null && file !== null) await this.#d.store.delete(pendingKey(boardId)).catch(() => undefined);
         return this.#fail(refused);
       }
       return null;
@@ -229,7 +221,7 @@ export class FirmwareUpdater {
   }
 
   async #fail(message: string): Promise<string> {
-    this.#set({ kind: 'failed', message });
+    this.#set({ kind: 'failed', source: 'begin', message });
     return message;
   }
 
@@ -278,6 +270,18 @@ export class FirmwareUpdater {
     this.#d.onChange();
   }
 
+  #restoreFromStorage(m: SnapshotMessage, id: string | null): void {
+    const s = m.snapshot;
+    // A board this browser left mid-update (a reload): re-arm the worker's lock once per link.
+    if (id !== null && s.epoch !== this.#lockEpoch && (m.postFlash?.boardId !== id || m.postFlash.phase === 'clear') && m.flasher === true) {
+      this.#lockEpoch = s.epoch;
+      void this.#d.store.get(pendingKey(id)).then((v) => {
+        const p = v as PendingRestore | undefined;
+        if (p !== undefined && this.#message?.snapshot.epoch === s.epoch && this.#message.snapshot.identity?.id === id) void this.#d.flash({ op: 'lock', boardId: id, baseline: p.baseline });
+      });
+    }
+  }
+
   /** Every snapshot from the worker. */
   onSnapshot(m: SnapshotMessage, readoutDone: boolean, readoutAt: string): void {
     this.#message = m;
@@ -291,15 +295,8 @@ export class FirmwareUpdater {
       void this.#d.store.set(installedKey(flash.boardId), installed);
       this.revision++;
     }
-    // A board this browser left mid-update (a reload): re-arm the worker's lock once per link.
     const id = typeof s.identity?.id === 'string' ? s.identity.id : null;
-    if (id !== null && s.epoch !== this.#lockEpoch && m.postFlash?.boardId !== id && m.flasher === true) {
-      this.#lockEpoch = s.epoch;
-      void this.#d.store.get(pendingKey(id)).then((v) => {
-        const p = v as PendingRestore | undefined;
-        if (p !== undefined) void this.#d.flash({ op: 'lock', boardId: id, baseline: p.baseline });
-      });
-    }
+    this.#restoreFromStorage(m, id);
     const post = m.postFlash ?? null;
     if (post === null || post.boardId !== id) {
       this.#stopPolling();

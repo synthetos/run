@@ -152,3 +152,13 @@ it('acknowledges backup cancellation without offering the same action again', ()
   expect(html).toContain('Stopping');
   expect(html).not.toContain('data-action="flash-cancel"');
 });
+
+it('keeps a refused begin visible when the checklist view was replaced', () => {
+  const base = view(snap());
+  const firmware = {
+    releases: { ok: false, reason: 'offline' }, settings: [], trust: [], firmware: [], notice: null, installed: null,
+    step: { kind: 'failed', source: 'begin', message: 'Restore your settings first: the update changed them.' },
+  } as unknown as FirmwareHubView;
+  const html = renderToString(h(FirmwareTab, { view: { ...base, firmware, message: { ...base.message!, flasher: true } } }));
+  expect(html).toContain('data-flash-message="true">Restore your settings first');
+});

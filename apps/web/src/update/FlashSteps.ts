@@ -81,7 +81,7 @@ export function progressStep({ busy, flash, act, controller }: UpdateView): Comp
           ? h('p', { role: 'alert', 'data-safety': 'W49' }, w49({ seconds: flash.countdown }))
           : null,
         h('p', null, 'Keep USB connected. Keep spindle mains off.'),
-        flash.cancelling ? h('p', { role: 'status' }, 'Stopping') : (flash.phase === 'recovery' ? flash.canCancel !== false : !flash.wrote && flash.phase !== 'reconnecting')
+        flash.cancelling ? h('p', { role: 'status' }, 'Stopping') : (flash.phase === 'recovery' ? flash.canCancel !== false : flash.canCancel !== false && !flash.wrote && flash.phase !== 'reconnecting')
           ? h('button', { onClick: () => act(() => controller!.hub!.actions.cancel()) }, 'Cancel update')
           : null,
       )

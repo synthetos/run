@@ -1,6 +1,8 @@
 /** Browser-local, account-independent quarantine. A committed mark precedes boot entry (proposed H92). */
 import type { PortSelector } from '@synthetos/machine';
 
+import type { PendingRestore } from '../firmware/store.ts';
+
 export interface BootloaderMark {
   readonly nonce: string;
   readonly kind?: 'detected' | 'failed';
@@ -12,7 +14,7 @@ export interface BootloaderMark {
 }
 export interface BootloaderMarks {
   find(port: PortSelector, boardId?: string): Promise<BootloaderMark | null>;
-  put(mark: BootloaderMark): Promise<void>;
+  put(mark: BootloaderMark, pending?: PendingRestore): Promise<void>;
   clear(mark: BootloaderMark): Promise<void>;
 }
 const key = (p: PortSelector): string => `bootloader#${p.usbVendorId}#${p.usbProductId}`;
@@ -66,7 +68,12 @@ export function browserBootloaderMarks(factory?: () => IDBFactory): BootloaderMa
         } catch { s.transaction.abort(); }
       };
     }),
-    put: m => transaction<void>('readwrite', (s, done) => { s.put(m, recordKey(m)); done(undefined); }),
+    put: (m, pending) => transaction<void>('readwrite', (s, done) => {
+      // One commit before page zero. add() refuses to replace a prior obligation.
+      if (pending) s.add(pending, `flashRestorePending/${pending.boardId}`);
+      s.put(m, recordKey(m));
+      done(undefined);
+    }),
     clear: m => transaction<void>('readwrite', (s, done) => {
       const r = s.get(recordKey(m));
       r.onsuccess = () => { if ((r.result as BootloaderMark | undefined)?.nonce === m.nonce) s.delete(recordKey(m)); done(undefined); };
