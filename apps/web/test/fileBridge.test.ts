@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { sha256Hex } from '../src/projects/image.ts';
 import {
-  currentFile, executionLock, openJob, openProjectFile, openProjectJob, pendingOpen,
+  currentFile, executionLock, closeJob, setExecutionLock, openJob, openProjectFile, openProjectJob, pendingOpen,
   saveDraftToProject, type OpenDeps,
 } from '../src/workspace/fileBridge.ts';
 import { activeJobStore, draftJobStore, jobPersistence, SEED_JOB } from '../src/workspace/jobModel.ts';
@@ -150,4 +150,18 @@ it('does not attach stale preview bytes from an identically named draft', async 
   currentFile.value = { name: 'plate.nc', bytes: new TextEncoder().encode('G0 X2') };
   expect(await saveDraftToProject(id, deps)).toMatchObject({ ok: false });
   expect(local.find(id)?.files).toHaveLength(0);
+});
+
+it('blocks project replacement and Close from the Start press until the worker decides', async () => {
+  const { local, deps, id } = await bench();
+  await local.add(id, [file()]);
+  setExecutionLock(null, true);
+  expect(executionLock.value).not.toBeNull();
+  expect(closeJob(deps).ok).toBe(false);
+  expect((await openJob(file(), { kind: 'picker' }, deps)).ok).toBe(false);
+  expect(pendingOpen.value).toBeNull();
+  setExecutionLock('Running', false);
+  expect(closeJob(deps).ok).toBe(false);
+  setExecutionLock(null, false);
+  expect(closeJob(deps).ok).toBe(true);
 });

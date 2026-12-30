@@ -117,6 +117,7 @@ export const INTENTS = Object.freeze([
   'applyProfile',
   'flash',
   'loadJob',
+  'unloadJob',
   'loadLibraryJob',
   'arm',
   'start',

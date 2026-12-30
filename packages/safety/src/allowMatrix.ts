@@ -278,6 +278,13 @@ const MATRIX: Readonly<Record<Intent, Row>> = Object.freeze({
     denied: { reason: 'A job cannot be loaded while another job is active.', remedy: 'Stop or finish the current job first.' },
     citation: 'SAFETY §4.1 Load job row',
   },
+  unloadJob: {
+    kind: 'job',
+    states: ALL_STATES.filter((s) => !JOB_ACTIVE.includes(s)),
+    overlays: [...OVERLAYS],
+    denied: { reason: 'A job is running.', remedy: 'Stop or finish it first.' },
+    citation: 'SAFETY §4.1 Load job row',
+  },
   loadLibraryJob: {
     kind: 'job',
     states: ALL_STATES.filter((s) => !JOB_ACTIVE.includes(s) && s !== 'BOOTLOADER_MODE'),
