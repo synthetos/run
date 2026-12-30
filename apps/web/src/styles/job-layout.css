@@ -96,8 +96,6 @@
 .viewer-file-prompt { flex: 1; align-self: stretch; display: grid; place-items: center; min-height: 0; padding: 8px; }
 .job-view .viewer-file-prompt .empty-prompt { position: static; transform: none; width: min(460px, 100%); box-sizing: border-box; padding: 16px; display: grid; gap: 10px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
 .viewer-file-prompt h2 { margin: 0; }
-.viewer-file-prompt .sample-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; }
-.viewer-file-prompt > .viewer-step-chip { background: var(--sheet); color: var(--blue); border: 1px solid var(--rule); border-radius: 999px; padding: 6px 12px; box-shadow: 0 1px 3px #0002; }
 /* Keep a note's close button anchored to that note, inside the overlay stack. */
 .viewer-overlay .viewer-key.dismissable { position: relative; }
 

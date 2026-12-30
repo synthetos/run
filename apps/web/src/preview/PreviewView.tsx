@@ -248,7 +248,6 @@ export function PreviewView({ state, actions = {}, slots = {} }: { readonly stat
           )
         : null,
       state.status === 'error' ? h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.') : null,
-      state.status === 'idle' ? h('p', { class: 'preview-empty' }, 'Choose a G-code file to check and preview it. The file stays in this browser.') : null,
       result === null ? null : readyResult(result, state, actions, slots),
     ),
   );

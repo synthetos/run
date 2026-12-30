@@ -1,3 +1,5 @@
+import { missingCutter } from '../src/workspace/views/check/verdict.ts';
+import { stepValues } from '../src/workspace/views/run/stepValues.ts';
 import { toolStore } from '../src/workspace/libraryStores.ts';
 import { readFileSync } from 'node:fs';
 import { h } from 'preact';
@@ -52,7 +54,9 @@ it('scopes the clear result to file checks and surfaces missing cutting inputs b
   expect(initial).toContain('Needed first');
   expect(initial).toContain('Which tool is in the spindle?');
   expect(initial).toContain('The file does not name it.');
+  expect(missingCutter(preview)).toMatchObject({ number: null });
   setOperationField(advisorRows.value[0]!.operation.id, 'tool', '1');
+  expect(missingCutter(preview)).toBeNull();
   expect(page()).not.toContain('Which tool is in the spindle?');
   expect(page()).toContain('Needed first');
 });
@@ -122,7 +126,18 @@ it('T8 deletion withdraws the pass, and a pass requires this file’s completed 
     expect(verdict({ ...ready, hash: 'old' })).toContain('No problems in the file');
     expect(verdict({ ...ready, report: null })).not.toContain('File check passed');
     expect(verdict(ready)).toContain('File check passed');
+    const step = (report: boolean, current: 'run' | 'zero') => stepValues(
+      { state: { status: 'ready', result } } as never,
+      { live: { value: { message: { snapshot: { base: 'IDLE_HOMED', job: report ? ready : { ...ready, report: null } } } } } } as never,
+      current).steps[3];
+    expect(step(true, 'zero')?.state).toBe('todo');
+    expect(step(false, 'run')?.state).toBe('todo');
+    expect(step(true, 'run')?.state).toBe('done');
+    const absent = { ...result, segments: null };
+    const labels = text(root(h('ul', null, jobChecks(absent, result.facts, null, ready as never))));
+    expect(labels).not.toContain('File check passed');
     toolStore.value.value = table.filter(t => t.number !== 8);
+    expect(step(true, 'run')).toMatchObject({ state: 'needs', value: 'T8 is not in the Library' });
     expect(verdict(ready)).toContain('T8 is not in the Library');
     expect(verdict(null)).not.toContain('No problems in the file');
     expect(verdict(ready)).not.toContain('File check passed');

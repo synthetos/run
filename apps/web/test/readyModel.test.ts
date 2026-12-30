@@ -211,3 +211,9 @@ it('never guesses a dial position for a programmed speed', () => {
   expect(spindleSpeeds([10000,18000], runs, dial)).toBe('Dial 1 for T5, 3 for T1');
   expect(spindleSpeeds([10000,18000], runs, dial.slice(1))).toBe('10 000, then 18 000 rpm');
 });
+
+it('offers the Library for a missing cutter on the Run list', () => {
+  const unknownTool = 'T8 is not in the Library';
+  const row = readyModel({ ...READY, unknownTool }).items.find(i => i.id === 'tool');
+  expect(row).toMatchObject({ mark: 'needs', summary: unknownTool, actions: [{ id: 'tools', label: 'Library' }] });
+});

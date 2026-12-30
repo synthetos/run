@@ -26,7 +26,7 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
   return <>
     <SideView color={color} job={job} cuts={result.facts.depths ?? []} zeroZ={zero.z}/>
     <div class="check-stat">Cut area <strong>{mm(cut.maxX-cut.minX)} × {mm(cut.maxY-cut.minY)} mm</strong></div>
-    {(margins.radius === null || !stockWarning(job)) && !result.summary.blocked && result.summary.counts.warn === 0 &&
+    {!stockWarning(job) && !result.summary.blocked && result.summary.counts.warn === 0 &&
       <div class="check-stat">To spare <strong>{margins.radius === null ? "to the tool’s centre" : spare(margins)}</strong></div>}
   </>;
 }
@@ -35,7 +35,7 @@ type ToolColor = (n: number | null) => string;
 function Summary({ result, onView, color, job }: Props & {color: ToolColor}) {
   const missing = missingCutter(result);
   const number = missing?.number;
-  const stock = missing ? null : stockWarning(activeJob.value);
+  const stock = stockWarning(activeJob.value);
   const rows = jobChecks(result, result.facts, stock, job);
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>

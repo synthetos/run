@@ -14,7 +14,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-sample]')).toHaveCount(2);
     await page.locator('[data-job-step="stock"]').click();
     await expect(page.locator('[data-sample]')).toHaveCount(0);
-    await expect(page.locator('.viewer-file-prompt')).toContainText('Your file appears here.');
+    await expect(page.locator('.viewer-file-prompt')).toHaveCount(0);
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-stock-${theme}.png` });
     // The coolant row is one toggle named by the machine's wiring, with its own "?" (OD-43).
     const help = page.getByRole('button', { name: 'What the coolant button sends' });
@@ -46,17 +46,13 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-job-step=file]').click();
     await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('[data-sample]')).toHaveCount(2);
-    const card = page.locator('.viewer-file-prompt .empty-prompt');
+    await expect(page.locator('.viewer-file-prompt')).toHaveCount(0);
     const light = page.locator('[data-preview="light"]');
     await expect(light).toBeVisible();
     for (const action of ['ui-level-simple', 'ui-level-advanced']) {
       await expect(page.locator(`[data-action="${action}"]`)).toBeVisible();
     }
-    const cardBox = (await card.boundingBox())!;
-    for (const notice of [light, page.getByRole('button', { name: 'About the preview', exact: true })]) {
-      const box = (await notice.boundingBox())!;
-      expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(box.y - 4);
-    }
+    await expect(page.getByRole('button', { name: 'About the preview', exact: true })).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-file-${theme}.png` });
     await page.locator('[data-action="ui-level-advanced"]').click();
     const detail = page.locator('[data-action="preview-detail"]');

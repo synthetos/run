@@ -67,7 +67,7 @@ function checkAgain({ state, text, send, setNote }: PanelState) {
   }
 }
 
-function actions(panel: PanelState, onAnalyze?: () => void) {
+function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void) {
   const { model, setModal, ready, travelOk, travelText } = panel;
   const act = (id: ReadyActionId): void => {
     switch (id) {
@@ -85,7 +85,8 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
         jobStep.value = 'zero';
         return;
       case 'analyze':
-        onAnalyze?.();
+      case 'tools':
+        onView?.(id);
         return;
       case 'edit-tool':
       case 'use-file-tool':
@@ -210,9 +211,9 @@ function startDialog(panel: PanelState): ComponentChild {
     : null;
 }
 
-export function runActions(panel: PanelState, onAnalyze?: () => void): ComponentChild {
+export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void): ComponentChild {
   const { ready, modal, setModal, hv, motion, setNote, ui } = panel;
-  const { act, begin } = actions(panel, onAnalyze);
+  const { act, begin } = actions(panel, onView);
   if (ui.active) return null;
   return h(
     'div',

@@ -93,7 +93,7 @@ function scenario(base: string, flag: string, s = snapshot(base, flag)) {
     return flag === 'accepted' ? null : 'The job did not start. check the board. Confirm C31 to start.';
   };
   model.actions.value = flag === 'no-actions' ? null : { job: send, motion: send } as unknown as LiveActions;
-  const result = { text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
+  const result = { segments: { lineToVertex: [0], kinds: [] }, tools: { lines: [], tools: [] }, text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
     fileTools: flag === 'mismatch' ? [{ number: 1, diameterMm: 6, type: 'flat', line: 1, text: 'T1' }] : [] };
   const state = flag === 'file-error' ? { status: 'error', fileName: 'part.nc', error: 'Bad file.' }
     : flag === 'no-file' ? { status: 'empty', fileName: null } : { status: 'ready', result, fileName: 'part.nc' };

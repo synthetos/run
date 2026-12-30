@@ -51,16 +51,40 @@ function blockedLock(_name:string,options:unknown){
   });
 }
 
-it('reports a lock taken after query when the waiting request expires',async()=>{
+it('reports contention to the dialog but keeps the lock request queued for takeover',async()=>{
   const {post,start,request}=await setup();
-  request.mockImplementationOnce(blockedLock);
+  let grantLock!:()=>Promise<void>;
+  request.mockImplementationOnce((name,options,run)=>{
+    grantLock=run;
+    return blockedLock(name,options);
+  });
   vi.useFakeTimers();
   try{
     start();
     await vi.advanceTimersByTimeAsync(10000);
     expect(post.mock.calls).toEqual([[{phase:'elsewhere'},1]]);
     expect(pair).not.toHaveBeenCalled();
+    void grantLock();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledOnce();
   }finally{vi.useRealTimers();}
+});
+
+it('checks the account again when the queued lock is granted',async()=>{
+  const {post,start}=await setup(true);
+  grant.mockResolvedValueOnce(eligible).mockResolvedValue({signedIn:null});
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({restart:true},undefined));
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('does not blame another tab for failed storage and asks for a restart',async()=>{
+  const {post,start}=await setup();
+  load.mockRejectedValue(new Error('storage'));
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'notSaved'},1));
+  expect(post).toHaveBeenCalledWith({restart:true},undefined);
 });
 
 it.each(['yes','no','signout'])('rechecks the same account before confirming %s',async choice=>{
@@ -91,4 +115,45 @@ it('keeps the same host across cancelled and completed dialogs and ignores stale
   }
   expect(request).toHaveBeenCalledOnce();
   expect(pair).toHaveBeenCalledTimes(3);
+});
+
+it('never dials stored peers from a pairing-only tab',async()=>{
+  const {send}=await setup();
+  const dial=vi.fn();
+  vi.stubGlobal('fetch',dial);
+  const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
+  load.mockResolvedValue({local:await generate(),peers:[{id:'stable',state:'confirmed',kind:2,
+    pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()}]});
+  send({subject:'a'});
+  await vi.waitFor(()=>expect(load).toHaveBeenCalledOnce());
+  await new Promise(resolve=>setTimeout(resolve,50));
+  expect(dial).not.toHaveBeenCalled();
+});
+
+it.each(['startup','confirmation'])('opens the stored session at %s without another dialog',async when=>{
+  const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
+  const {send,post}=await setup();
+  const dial=vi.fn();
+  vi.useFakeTimers();
+  try{
+  vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
+  vi.stubGlobal('WebSocket',function socket(url:string){
+    dial(new URL(url).pathname);
+    return {close(){}};
+  });
+  const snapshot={local:await generate(),peers:[{id:'stable',state:'confirmed',kind:2,
+    pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()}]};
+  if(when==='startup'){
+    load.mockResolvedValue(snapshot);
+    send({subject:'a',watch:true});
+  }else{
+    send({subject:'a',watch:true});
+    send({ticket:1,start:true});
+    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'compare'}),1));
+    load.mockResolvedValue(snapshot);
+    send({ticket:1,answer:true});
+  }
+  await vi.waitFor(()=>expect(dial).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/pendant\/s\/.+\/pc$/)));
+  expect(dial).toHaveBeenCalledOnce();
+  }finally{vi.useRealTimers();}
 });

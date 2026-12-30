@@ -2,17 +2,33 @@ import {expect,it,vi} from 'vitest';
 import {h} from 'preact';
 import {render} from 'preact-render-to-string';
 import {PairPopover} from '../src/pendant/PairPopover.tsx';
-import {pairSubject,livePage} from '../src/pendant/pairPage.ts';
+import {pairAccount,livePage,pairOnce} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
+it('restarts a failed worker with backoff and cancels restart on shutdown',()=>{
+  vi.useFakeTimers();
+  try{
+    const spawn=vi.fn(()=>({postMessage:vi.fn(),terminate:vi.fn()}) as unknown as Worker);
+    const host=livePage('a',spawn);
+    spawn.mock.results[0]!.value.onerror(new Event('error'));
+    vi.advanceTimersByTime(999);
+    expect(spawn).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    spawn.mock.results[1]!.value.onmessage(new MessageEvent('message',{data:{restart:true}}));
+    vi.advanceTimersByTime(1999);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    host.close();
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
-it('only opens the v2 chip for a staging LIVE holder with the explicit grant',()=>{
-  expect(pairSubject(staging,grant,true,1)).toBe('a');
-  expect(pairSubject('run.synthetos.com',grant,true,1)).toBeNull();
-  expect(pairSubject(staging,grant,false,1)).toBeNull();
-  expect(pairSubject(staging,grant,true,0)).toBeNull();
-  expect(pairSubject(staging,{...grant,canConnect:false},true,1)).toBeNull();
-  expect(pairSubject(staging,{subject:'a',canConnect:true},true,1)).toBeNull();
+it('permits account pairing on staging before a board connects',()=>{
+  expect(pairAccount(staging,null)).toBeNull();
+  expect(pairAccount(staging,grant)).toBe('a');
+  expect(pairAccount('run.synthetos.com',grant)).toBeNull();
+  expect(pairAccount(staging,{...grant,canConnect:false})).toBeNull();
+  expect(pairAccount(staging,{subject:'a',canConnect:true})).toBeNull();
 });
 it.each(['elsewhere','notSaved','full'] as const)('offers Close after %s',phase=>{
   const html=render(h(PairPopover,{state:{phase},act:vi.fn(),v2:true}));
@@ -58,4 +74,52 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
     expect(terminate).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}
+});
+
+it('starts backoff at one second again after a successful restore',()=>{
+  vi.useFakeTimers();
+  const spawn=vi.fn(()=>({postMessage:vi.fn()}) as unknown as Worker);
+  try{
+    spawn.mockImplementationOnce(()=>{throw new Error('offline');});
+    const page=livePage('a',spawn);
+    vi.advanceTimersByTime(1000);
+    const w=spawn.mock.results.at(-1)!.value;
+    w.terminate=vi.fn();
+    w.onmessage({data:{ready:true}});
+    w.onmessage({data:{restart:true}});
+    vi.advanceTimersByTime(1000);
+    expect(spawn).toHaveBeenCalledTimes(3);
+    spawn.mock.results.at(-1)!.value.terminate=vi.fn();
+    page.close();
+  }finally{vi.useRealTimers();}
+});
+
+it('retries a busy pairing from the second tab without a reload',()=>{
+  let locked=false;
+  const spawn=vi.fn(()=>{
+    const acquired=!locked;
+    locked=true;
+    const w={
+      onmessage:(_event:MessageEvent)=>{},
+      postMessage(data:{start?:boolean;ticket:number}){
+        if(data.start) w.onmessage(new MessageEvent('message',{data:{
+          ticket:data.ticket,phase:acquired?'qr':'elsewhere',matrix:[[true]],
+        }}));
+      },
+      terminate(){if(acquired) locked=false;},
+    };
+    return w as unknown as Worker;
+  });
+  const a=vi.fn(),b=vi.fn();
+  const closeA=pairOnce('a',spawn,a);
+  expect(a).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr'}));
+  pairOnce('a',spawn,b)();
+  expect(b).toHaveBeenLastCalledWith(expect.objectContaining({phase:'elsewhere'}));
+  expect(locked).toBe(true);
+  closeA();
+  expect(locked).toBe(false);
+  const closeB=pairOnce('a',spawn,b);
+  expect(b).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr'}));
+  closeB();
+  expect(locked).toBe(false);
 });
