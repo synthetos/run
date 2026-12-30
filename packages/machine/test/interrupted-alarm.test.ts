@@ -1,0 +1,71 @@
+import { expect, it } from 'vitest';
+import { PHASE_2_RELEASE } from '@synthetos/safety';
+import type { ApprovedBuilds } from '@synthetos/protocol';
+import { Driver, EN_ANSWERS } from './sessionDriver.ts';
+
+const EN_APPROVED: ApprovedBuilds = {
+  environment: 'staging',
+  builds: [{ channel: 'bench', dialect: 'tinyg-en', fb: 450.01, fbs: null, commit: 'e'.repeat(40), note: 'test' }],
+};
+
+const OK = '{"r":{},"f":[3,0,10]}';
+const num = (token: string, v: number): string => `{"r":{"${token}":${v}},"f":[3,0,10]}`;
+const BASE: Record<string, string> = { ...EN_ANSWERS, gc: OK, clear: '{"r":{"clear":null},"f":[3,0,10]}' };
+
+function idle(patch: Record<string, string> = {}, options: { readonly unknown?: boolean } = {}): Driver {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  if (options.unknown === true) d.state = { ...d.state, unknownOnNextConnect: true };
+  d.open();
+  d.answer({ ...BASE, ...patch });
+  d.intent({ intent: 'read', tokens: ['x'] });
+  d.answer({ ...BASE, x: '{"r":{"x":{"am":1,"sn":0,"sx":1,"sv":500,"tn":0,"tm":100,"lb":2}},"f":[3,0,10]}', ...patch });
+  return d;
+}
+it.each(['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'] as const)('an alarm while homing from %s quarantines the search even after the board returns to rest', base => {
+  const d = idle({}, { unknown: base === 'CONNECTED_UNKNOWN' });
+  if (base === 'IDLE_HOMED') {
+    d.state = { ...d.state, base, live: { ...d.state.live, home: 1 },
+      values: { ...d.state.values, hom: { at: 1, status: 0, value: { x: 1 } } },
+      notices: { ...d.state.notices, homedAxes: ['x'], position: { by: 'homing', at: 1 } } };
+  }
+  expect(d.state.base).toBe(base);
+  expect(d.intent({ intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
+  d.written(); d.line(OK);
+  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+  d.line('{"sr":{"stat":2,"vel":0,"mpox":100}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(d.state.notices.homedAxes).not.toContain('x');
+  expect(d.state.notices.position).toBeUndefined();
+  d.line('{"sr":{"stat":3,"hold":0,"mpox":100,"home":1}}');
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(d.intent({ intent: 'positionVerify' }).allowed).toBe(false);
+  expect(d.intent({ intent: 'jog', axes: { x: -1 }, distanceMm: 1, feed: 100 }).allowed).toBe(false);
+});
+
+it('allows an explicit Clear for an alarm that interrupted Home without accepting its endpoint', () => {
+  const d = idle();
+  expect(d.intent({ intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  d.written(); d.line(OK);
+  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+  d.line('{"sr":{"stat":2,"vel":0,"mpox":100}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.overlays).toEqual(['UNKNOWN']);
+  expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
+  const reads = d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1) });
+  expect(reads).toContain('clear');
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(d.state.notices.position).toBeUndefined();
+  expect(d.intent({ intent: 'positionVerify' }).allowed).toBe(false);
+});
+
+it.each([false, true])('an unrelated alarm at connect cannot be cleared under UNKNOWN (saved search %s)', saved => {
+  const d = new Driver({ release: PHASE_2_RELEASE, manifest: EN_APPROVED });
+  d.state = { ...d.state, unknownOnNextConnect: true };
+  d.open(null, saved ? new Map([['EN-1', ['x']]]) : new Map());
+  d.answer({ ...BASE, stat: num('stat', 2) });
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
+});

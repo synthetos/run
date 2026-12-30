@@ -639,27 +639,3 @@ it('needs a second zero speed observation 250 ms later before giving stuck searc
   report(1);
   expect(d.state.live.searchStill).toBeUndefined();
 });
-
-it.each(['CONNECTED_UNKNOWN', 'IDLE_HOMED', 'IDLE_UNHOMED'] as const)('an alarm while homing from %s quarantines the search even after the board returns to rest', base => {
-  const d = idle({}, { unknown: base === 'CONNECTED_UNKNOWN' });
-  if (base === 'IDLE_HOMED') {
-    d.state = { ...d.state, base, live: { ...d.state.live, home: 1 },
-      values: { ...d.state.values, hom: { at: 1, status: 0, value: { x: 1 } } },
-      notices: { ...d.state.notices, homedAxes: ['x'], position: { by: 'homing', at: 1 } } };
-  }
-  expect(d.state.base).toBe(base);
-  expect(req(d, { intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
-  step(d, OK);
-  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
-  d.line('{"sr":{"stat":2,"vel":0,"mpox":100}}');
-  expect(d.state.base).toBe('ALARM');
-  expect(d.state.overlays).toContain('UNKNOWN');
-  expect(d.state.live.interruptedHome).toEqual(['x']);
-  expect(d.state.notices.homedAxes).not.toContain('x');
-  expect(d.state.notices.position).toBeUndefined();
-  expect(req(d, { intent: 'clearAlarm' }).allowed).toBe(false);
-  d.line('{"sr":{"stat":3,"hold":0,"mpox":100,"home":1}}');
-  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
-  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
-  expect(req(d, { intent: 'jog', axes: { x: -1 }, distanceMm: 1, feed: 100 }).allowed).toBe(false);
-});
