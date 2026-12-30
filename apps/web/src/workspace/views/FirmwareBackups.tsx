@@ -9,6 +9,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { boardText, w48 } from '@synthetos/safety';
 import { ContextHelp } from '../../shell/ContextHelp.tsx';
+import { pickedFirmware } from '../../firmware/imageVerification.ts';
 import { ConfirmFlash, useConfirmInView, type Target } from '../../firmware/FlashViews.tsx';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../model.ts';
 import { subTabChoice } from './board/subTabs.tsx';
@@ -17,11 +18,6 @@ import { flashBlocked, useFlashTarget } from './firmwareUpdate.ts';
 const fbText = (fb: number | null | undefined): string => (typeof fb === 'number' ? fb.toFixed(2) : 'unknown');
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 const dateText = (iso: string): string => iso.replace('T', ' ').slice(0, 16);
-
-async function sha256Of(text: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 interface Ctx {
   readonly view: LiveView | null;
@@ -109,7 +105,10 @@ function CustomPick({ c }: { readonly c: Ctx }): ComponentChild {
       onChange: (e: Event) => {
         const input = e.currentTarget as HTMLInputElement;
         const file = input.files?.[0];
-        if (file !== undefined) void file.text().then(async (text) => c.setTarget({ kind: 'custom', name: file.name, text, sha256: await sha256Of(text) }));
+        const list = c.hub?.releases.ok ? c.hub.releases.list : null;
+        const message = c.view?.message;
+        const hv = message?.snapshot.identity?.hv;
+        if (file) void file.arrayBuffer().then(buffer => pickedFirmware(file.name, new Uint8Array(buffer), list, hv)).then(c.setTarget);
         input.value = '';
       },
     }),
