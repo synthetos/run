@@ -14,7 +14,13 @@ describe('the guards of the job decisions', () => {
   it('load and start refuse what they must', async () => {
     const s = await ready();
     expect(why(onLoadJob(tx(withJob(s, { phase: 'running' })).t, { intent: 'loadJob', job: null }, 0))).toBe('A job is running.');
-    expect(onLoadJob(tx({ ...s, base: 'ALARM' }).t, { intent: 'loadJob', job: null }, 0).allowed).toBe(false);
+    const alarm = tx({ ...s, base: 'ALARM' });
+    expect(onLoadJob(alarm.t, { intent: 'loadJob', job: null }, 0)).toEqual({ allowed: true });
+    expect(alarm.t.s.job).toBeNull();
+    expect(alarm.fx).toEqual([]);
+    expect(alarm.t.s.queue).toEqual([]);
+    const file = { name: 'a.nc', text: 'G0 X1\nM30', c22: false };
+    expect(why(onLoadJob(alarm.t, { intent: 'loadJob', job: file }, 0))).toBe('A job is loaded only while the machine is idle.');
     expect(onLoadJob(tx(s).t, { intent: 'loadJob', job: { name: 'x'.repeat(201), text: 'G0', c22: false } }, 0).allowed).toBe(false);
     const start = (st: SessionState, confirm: object = CONFIRM, breakpoints: unknown = []) => onStartJob(tx(st).t, { intent: 'startJob', breakpoints: breakpoints as number[], confirm: confirm as typeof CONFIRM }, 0);
     expect(why(start(s, CONFIRM, [1.5]))).toBe('The breakpoints are not valid.');

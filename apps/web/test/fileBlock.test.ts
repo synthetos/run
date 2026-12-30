@@ -73,14 +73,14 @@ describe('the project line', () => {
   });
 });
 
-it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'no reply'])(
+it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'failed', 'no reply'])(
   'Close job clears the inactive file even when unload is refused or unavailable (%s)', async state => {
     const onCancel = vi.fn();
     const job = vi.fn(() => state === 'no reply' ? new Promise(() => {}) : Promise.resolve('The machine is busy.'));
     const snapshot = {
       base: ['ALARM', 'JOGGING'].includes(state) ? state : 'IDLE_UNHOMED',
       overlays: ['FAULT', 'UNKNOWN', 'LOST'].includes(state) ? [state] : [],
-      job: { phase: state === 'loading' ? 'loading' : 'ready', startedAt: null, endedAt: null },
+      job: { phase: state === 'failed' ? 'failed' : state === 'loading' ? 'loading' : 'ready', startedAt: null, endedAt: null },
     };
     const model = { jobStarting: { value: false }, live: { value: { message: { snapshot } } }, actions: { value: { job } } } as unknown as WorkspaceModel;
     const previous = options.vnode;
@@ -96,7 +96,8 @@ it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'no reply'])
       expect(buttons[0]?.disabled).toBe(false);
       buttons[0]?.onClick();
       await Promise.resolve();
-      expect(job).toHaveBeenCalledWith({ op: 'unload' });
+      if (state === 'failed') expect(job).not.toHaveBeenCalled();
+      else expect(job).toHaveBeenCalledWith({ op: 'unload' });
       expect(onCancel).toHaveBeenCalledOnce();
     } finally {
       if (previous) options.vnode = previous;

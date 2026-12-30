@@ -817,7 +817,7 @@ export type SessionIntent =
         | 'setMachinePosition'
         | 'tempOffset'
         | 'selectCoordSystem'
-        | 'loadJob'
+        | 'loadJob' | 'unloadJob'
         | 'startJob'
         | 'jobBreakpoints'
         | 'probeZ'
