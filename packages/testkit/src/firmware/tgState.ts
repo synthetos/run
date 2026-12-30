@@ -64,7 +64,18 @@ export class TgState {
     this.device = device;
     this.options = options;
     this.build = options.stockBuild ?? FW_BUILD;
-    this.settings = new Settings(T, TG_DEFAULTS, options.eeprom ?? {});
+    this.settings = new Settings(T, this.build === 440.20 ? STOCK_DEFAULTS : TG_DEFAULTS, options.eeprom ?? {});
     this.motion = createMotion(this);
   }
 }
+
+// 440.20 firmware/tinyg/settings/settings_default.h:52-82,110-158.
+// Motor power uses MOTOR_POWERED_IN_CYCLE (2) from settings.h.
+const STOCK_DEFAULTS = {
+  ...TG_DEFAULTS,
+  '1ma': 0, '1sa': 1.8, '1tr': 1.25, '1mi': 8, '1po': 0, '1pm': 2,
+  '2ma': 1, '2sa': 1.8, '2tr': 1.25, '2mi': 8, '2po': 0, '2pm': 2,
+  '3ma': 2, '3sa': 1.8, '3tr': 1.25, '3mi': 8, '3po': 0, '3pm': 2,
+  '4ma': 3, '4sa': 1.8, '4tr': 360, '4mi': 8, '4po': 0, '4pm': 2,
+  xsn: 1, xsx: 0, ysn: 1, ysx: 0, zsn: 0, zsx: 1, asn: 1, asx: 0,
+};

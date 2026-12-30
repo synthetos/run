@@ -1,9 +1,10 @@
 import { sha256Hex } from '@synthetos/flasher';
 import { simFirmwareImage, simHex } from '@synthetos/testkit';
-import { settingsReadGroups, settingsSchemaFor } from '@synthetos/schema';
+import { currentSettings } from '../src/machine-worker/settingGuard.ts';
+import { planSettingsWrite, settingsReadGroups, settingsSchemaFor } from '@synthetos/schema';
 import { expect, it } from 'vitest';
 import { backupBlocked, SettingsBackup } from '../src/live/backup.ts';
-import { flashFixture, releaseList, rig } from './firmwareRig.ts';
+import { type Rig, flashFixture, releaseList, rig } from './firmwareRig.ts';
 
 it('takes a stock 440.20 v8 from Connect through a settings read and software boot into a verified update', async () => {
   const build = { fb: 440.20, fv: 0.97, hv: 8, layout: 44020 };
@@ -20,6 +21,24 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   const session = r.host.session;
   expect(session.snapshot.classification).toMatchObject({ dialectId: 'tinyg-440', mode: 'readOnly', upgradeOffer: true });
   expect(backupBlocked(session.snapshot)).toBeNull();
+  const file = await readStock(r);
+  const partial = { ...file.tokens };
+  delete partial['zsn'];
+  const source = { kind: 'release', hv: image.hv, fb: image.fb, file: image.file };
+  const blocked = await r.call({ v: 3, kind: 'flash', command: { op: 'begin', source,
+    hex, sha256: image.sha256, settingsBackup: 'saved', baseline: partial, recovery: false } });
+  expect(blocked).toMatchObject({ ok: false, message: expect.stringContaining('complete the backup') });
+  expect(r.board.state).toBe('app');
+  expect(r.board.xboot.pageWrites).toEqual([]);
+  await flashFixture(r, image, file.tokens, 'release');
+  expect(r.host.flash.view?.phase).toBe('done');
+  expect(session.snapshot.identity?.fb).toBe(450.07);
+  expect(session.snapshot.classification?.mode).toBe('full');
+  await verifyRestore(r, file.tokens);
+});
+
+async function readStock(r: Rig) {
+  const session = r.host.session;
   const groups = settingsReadGroups('tinyg-440').map(g => g.token);
   expect(groups).toContain('x');
   const backup = new SettingsBackup();
@@ -44,23 +63,35 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   expect(file.tokens['xvm']).toBe(744);
   expect(file.tokens['uda0']).toBe('0x1a2b');
   expect(file.units.unit).toBe(1);
-  const partial = { ...file.tokens };
-  delete partial['zsn'];
-  const source = { kind: 'release', hv: image.hv, fb: image.fb, file: image.file };
-  const blocked = await r.call({ v: 3, kind: 'flash', command: { op: 'begin', source,
-    hex, sha256: image.sha256, settingsBackup: 'saved', baseline: partial, recovery: false } });
-  expect(blocked).toMatchObject({ ok: false, message: expect.stringContaining('complete the backup') });
-  expect(r.board.state).toBe('app');
-  expect(r.board.xboot.pageWrites).toEqual([]);
-  await flashFixture(r, image, file.tokens, 'release');
-  expect(r.host.flash.view?.phase).toBe('done');
-  expect(session.snapshot.identity?.fb).toBe(450.07);
-  expect(session.snapshot.classification?.mode).toBe('full');
+  return file;
+}
+
+async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | string>>) {
+  const session = r.host.session;
   await r.readAll();
   expect(await r.host.flash.compare()).toMatchObject({ ok: true });
   const comparison = r.host.flash.postFlash?.comparison;
-  expect(comparison?.compared).toContain('xvm');
-  expect(comparison?.excluded).toContain('g54x');
-  expect([...(comparison?.compared ?? []), ...(comparison?.excluded ?? [])].sort()).toEqual(Object.keys(file.tokens).sort());
+  if (!comparison) throw new Error('Missing comparison after flash');
+  expect(comparison.compared).toContain('xvm');
+  expect(comparison.excluded).toContain('g54x');
+  expect([...comparison.compared, ...comparison.excluded].sort()).toEqual(Object.keys(tokens).sort());
   expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'xvm', backup: 744 }));
-});
+  const board = currentSettings(session.snapshot, 'tinyg-en');
+  const proposed = r.host.flash.postFlash!.differences.map(d => ({ key: d.key, value: d.backup }));
+  const plan = planSettingsWrite('tinyg-en', proposed, board);
+  expect(plan.ok ? [] : plan.refused).toEqual([]);
+  if (!plan.ok) return;
+  expect(await r.call({ v: 3, kind: 'motion', command: { op: 'positionVerify' } })).toMatchObject({ ok: true });
+  for (const { key, to } of plan.changes) {
+    const s = session.snapshot;
+    const guard = { boardId: 'OLD-1', epoch: s.epoch, fb: 450.07, fbs: null,
+      writeId: s.settingWrite?.id ?? 0, expected: { [key]: board[key] } };
+    expect(await r.call({ v: 3, kind: 'settingWrite', guard, key, value: to }), key).toMatchObject({ ok: true });
+    expect(await r.until(() => session.snapshot.settingWrite?.phase === 'done', 30_000), key).toBe(true);
+    expect(session.snapshot.settingWrite?.outcome, key).toBe('verified');
+  }
+  await r.readAll();
+  expect(await r.host.flash.compare()).toMatchObject({ ok: true });
+  expect(r.host.flash.postFlash?.differences).toEqual([]);
+  expect(r.host.flash.postFlash?.phase).toBe('switchCheck');
+}
