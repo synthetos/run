@@ -199,6 +199,12 @@ for (const theme of ['light', 'dark'] as const) {
         return { spare: panel.getBoundingClientRect().bottom - bottom, height: document.documentElement.scrollHeight,
           width: document.documentElement.scrollWidth };
       });
+      const shell = page.locator('.job-work-panel');
+      await expect(shell).toHaveCSS('width', '352px');
+      await expect(shell.locator('.job-panel-heading h2')).toHaveText('Machine & bed');
+      await expect(shell.locator('.job-panel-heading .help-trigger')).toBeVisible();
+      await expect(shell.locator('.job-panel-heading .job-advanced')).toHaveCount(level === 'advanced' ? 1 : 0);
+      await expect(shell.locator('.job-step-actions')).toHaveCSS('height', '62px');
       expect(fit.height).toBeLessThanOrEqual(800);
       expect(fit.width).toBeLessThanOrEqual(1280);
       expect(fit.spare, level).toBeGreaterThanOrEqual(20);
@@ -207,7 +213,10 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
       await expect(bar.locator('[aria-current="step"] .step-number')).toHaveCSS('width', '28px');
       expect(await progress()).toBeCloseTo(0.1);
-      await bar.locator('[data-job-step="stock"]').click();
+      await shell.locator('input:visible').first().press('Enter');
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'machine');
+      await shell.locator('.job-panel-scroll').press('Enter');
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
       await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
       expect(await progress()).toBeCloseTo(0.1);
     }
@@ -219,6 +228,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(bar.locator('[data-job-step="stock"] svg')).toBeVisible();
     await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'check');
     await expect(page.locator('[data-preview="summary"]')).toBeVisible();
+    await page.locator('[data-action="ui-level-simple"]').click();
+    const more = page.locator('.job-more button');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.click();
+    await bar.locator('[data-job-step="stock"]').click();
+    await bar.locator('[data-job-step="check"]').click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
     expect(await progress()).toBeCloseTo(0.7);
   });
 }

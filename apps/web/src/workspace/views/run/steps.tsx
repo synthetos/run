@@ -1,12 +1,13 @@
 import { DEMO_ZERO, isDemoFile } from '../../../wizard/demoProgram.ts';
 import { currentFile } from '../../fileBridge.ts';
 import { h, type ComponentChild } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { PanelShell } from './PanelShell.tsx';
+import { MoreRow } from './MoreRow.tsx';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
-import { JOB_STEPS, jobStep } from '../../jobWorkflow.ts';
+import { uiLevel, jobStep } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
@@ -21,47 +22,24 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const facts = result?.facts ?? null;
   const ui = jobUi(model?.live.value ?? null);
-  const index = JOB_STEPS.findIndex((s) => s.id === step);
-  const panel = useRef<HTMLDivElement>(null);
-  const footerNavigation = useRef(false);
-  // The Run step supplies its own Back button. Both footers use the same actions.
-  const trackNavigation = (event: Event) => {
-    footerNavigation.current = event.target instanceof Element &&
-      event.target.closest('[data-action="job-step-back"], [data-action="job-step-next"]') !== null;
-  };
-  useLayoutEffect(() => {
-    if (panel.current) panel.current.scrollTop = 0;
-    // Automatic transitions must not steal keyboard focus.
-    if (footerNavigation.current) panel.current?.focus({ preventScroll: true });
-    footerNavigation.current = false;
-  }, [step]);
-  return h('aside', { class: 'job-work-panel', id: 'job-work-panel', 'aria-label': 'Job preparation', onClickCapture: trackNavigation },
-    // The Run step is a column (owner, 2026-11-09): its list on top, the one tick and Start fixed under it, never scrolled away.
-    h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !ui.active ? ' run-mode' : ''}`, tabindex: 0 },
+  return h(PanelShell, { active: ui.active },
       // Step 3 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: ui.snapshot?.live.home === 1, travel: ui.job?.report?.travel }) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
-      h('section', { hidden: step !== 'run', 'data-job-panel': 'run' }, h('h2', null, ui.active ? 'Run job' : 'Ready to start?'),
+      h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
-        h(JobStatus, { model, ...stops }))),
-    // On the Run step its own footer carries Back beside Start (RunPanel.ts), so nothing pushes Start out of view.
-    step === 'run' && !ui.active ? null : stepActions({ index }));
-}
-
-function stepActions({ index }: { readonly index: number }): ComponentChild {
-  return h('div', { class: 'job-step-actions' },
-    index === 0 ? null : h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = JOB_STEPS[index - 1]?.id ?? 'machine'; } }, 'Back'),
-    index === JOB_STEPS.length - 1 ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', onClick: () => { jobStep.value = JOB_STEPS[index + 1]?.id ?? 'run'; } }, `Next: ${JOB_STEPS[index + 1]?.label ?? 'Run'}`));
+        h(JobStatus, { model, ...stops })));
 }
 
 function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
-  return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' }, h('h2', null, 'Check file'),
+  return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.') : [
       h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts)),
       step === 'check' && isDemoFile(currentFile.value?.bytes) ? h('p', { class: 'fine' }, DEMO_ZERO) : null,
-      h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),
+      uiLevel.value.value === 'simple' ? h(MoreRow, { step: 'check', label: 'File details' }, h(JobDetails, { result, facts }))
+        : h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),
     ],
     h('button', { type: 'button', class: 'small', 'data-action': 'advisor-open', onClick: () => onView('analyze') }, 'Analyze feeds & speeds'),
     h('p', { class: 'fine' }, ui.connected ? 'Review the live board check in Run.' : 'Connect for the live board check.'));

@@ -1513,7 +1513,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 
 /* One Job: preparation, shared scene, and the live machine. */
 .job-view { position: relative; }
-.job-grid { grid-template-columns: 280px minmax(260px, 1fr); gap: 10px; padding-right: 0; }
 /* The machine pane as a full-height rail (OD-13 §3). */
 .run-view.job-view { display: grid; grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: minmax(0, 1fr); gap: 10px; padding-right: 20px; }
 .job-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -1547,7 +1546,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .job-fixture summary { font-weight: 600; cursor: pointer; }
 .job-zero-facts { margin: 16px 0; font-size: 12px; }
 .job-zero-facts dd { margin: 4px 0; color: var(--tan); font-family: var(--mono); }
-.job-step-actions { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 10px; border-top: 1px solid var(--rule); }
 .job-work-panel .job-checks { display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0 0 14px; }
 .job-work-panel .job-steps { display: flex; flex-direction: column; gap: 12px; padding: 0; border: 0; }
 .job-work-panel .job-steps > .flow { display: none; }
@@ -1576,11 +1574,11 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .library-view > .tpane > div { flex: 1; min-height: 0; }
 .library-view > .tpane > div > .view-head h1 { font-size: 18px; }
 @media (max-width: 1350px) {
-  .job-grid { grid-template-columns: 250px minmax(220px, 1fr); gap: 8px; padding-left: 12px; padding-right: 0; }
+  .job-grid { padding-left: 12px; padding-right: 0; }
   .run-view.job-view { grid-template-columns: minmax(0, 1fr) 260px; gap: 8px; padding-right: 12px; }
 }
 @media (max-width: 1050px) {
-  .job-grid { grid-template-columns: 250px minmax(240px, 1fr); overflow: auto; }
+  .job-grid { overflow: auto; }
   .run-view.job-view { display: flex; flex-direction: column; padding-right: 0; }
   .job-view > .run-inspector { margin: 0 20px 14px; max-height: 320px; }
   .job-grid .canvas-column, .job-work-panel { min-height: 420px; }

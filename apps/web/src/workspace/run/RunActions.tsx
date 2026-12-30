@@ -12,7 +12,7 @@ import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { ConfirmCard } from '../ui.ts';
-import { jobStep } from '../jobWorkflow.ts';
+import { panelFooter } from '../views/run/PanelShell.tsx';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
 import { ReadyList } from './ReadyList.tsx';
 import { refusedBody, tickText } from './runCopy.ts';
@@ -129,10 +129,7 @@ function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelSta
       ? null
       : h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick)),
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
-    h(
-      'div',
-      { class: 'ready-buttons' },
-      h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = 'check'; } }, 'Back'),
+    panelFooter('run',
       h(
         'button',
         {
