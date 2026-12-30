@@ -26,7 +26,7 @@ export class PairBook {
   #scope(): Scope {
     const user = this.#account();
     if (!user) throw new Error('signed out');
-    return { partition: `pendant:${user}`, side: this.#side };
+    return { partition: ('pendant:' + user) as Scope['partition'], side: this.#side };
   }
 
   #check(scope: Scope) {

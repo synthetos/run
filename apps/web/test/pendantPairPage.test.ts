@@ -1,0 +1,48 @@
+import {expect,it,vi} from 'vitest';
+import {h} from 'preact';
+import {render} from 'preact-render-to-string';
+import {PairPopover} from '../src/pendant/PairPopover.tsx';
+import {pairSubject,requestPair} from '../src/pendant/pairPage.ts';
+
+const staging='staging.run.synthetos.com';
+const grant={subject:'a',canConnect:true,pendantV2:true as const};
+it('only opens the v2 chip for a staging LIVE holder with the explicit grant',()=>{
+  expect(pairSubject(staging,grant,true,1)).toBe('a');
+  expect(pairSubject('run.synthetos.com',grant,true,1)).toBeNull();
+  expect(pairSubject(staging,grant,false,1)).toBeNull();
+  expect(pairSubject(staging,grant,true,0)).toBeNull();
+  expect(pairSubject(staging,{...grant,canConnect:false},true,1)).toBeNull();
+  expect(pairSubject(staging,{subject:'a',canConnect:true},true,1)).toBeNull();
+});
+it('uses the approved PC words on v2 and preserves v1',()=>{
+  const state={phase:'qr' as const,matrix:[[true]],seconds:100,refused:false};
+  const act=vi.fn();
+  const markup=render(h(PairPopover,{state,act,v2:true}));
+  expect(markup).toContain('Pair a pendant');
+  expect(markup).toContain('Scan this code with your pendant.');
+  expect(render(h(PairPopover,{state,act}))).toContain('Scan to watch');
+});
+it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
+  vi.useFakeTimers();
+  try{
+    const postMessage=vi.fn(),terminate=vi.fn(),change=vi.fn();
+    const worker={postMessage,terminate} as unknown as Worker;
+    const cancel=requestPair('a',()=>worker,change);
+    expect(postMessage).toHaveBeenCalledWith({subject:'a'});
+    const deliver=worker.onmessage!.bind(worker);
+    deliver(new MessageEvent('message',{data:{phase:'qr',matrix:[[true]]}}));
+    vi.advanceTimersByTime(1000);
+    expect(change).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr',seconds:119}));
+    deliver(new MessageEvent('message',{data:{phase:'compare',code:'001234'}}));
+    const answer=change.mock.calls.at(-1)![0].answer;
+    answer(false);answer(true);
+    expect(postMessage.mock.calls.slice(1)).toEqual([[false]]);
+    cancel();
+    change.mockClear();
+    deliver(new MessageEvent('message',{data:{phase:'saved',names:['one']}}));
+    vi.advanceTimersByTime(130000);
+    expect(change).not.toHaveBeenCalled();
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});

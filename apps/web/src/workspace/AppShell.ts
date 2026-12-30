@@ -47,10 +47,7 @@ import { AccountMenu, accountMenuProps } from './AccountMenu.tsx';
 import { stripMachine } from './run/reviewedRun.ts';
 import { selectedMachine } from './library.ts';
 import { MachineStrip } from './MachineStrip.ts';
-import { accountIdentity } from '../live/account.ts';
-import { PendantChip } from '../pendant/PendantChip.tsx';
-import { pendantView } from '../pendant/pendantView.ts';
-import { eligible } from '../pendant/sessionGuard.ts';
+import { pendantSlot } from './pendantSlot.ts';
 import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
@@ -100,20 +97,8 @@ export interface AppShellProps {
   readonly spawn?: (() => WorkerLike) | null;
   /** Starts the carve worker for the 3D preview's stock carving (carve-worker/spawn.ts); null or absent for none. */
   readonly spawnCarve?: (() => CarveWorkerLike) | null;
+  readonly spawnPair?: (()=>Worker)|null;
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
-}
-
-function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean }): ComponentChild {
-  const model = props.model;
-  if (!model || props.stopsOnly || retired.value || typeof location === 'undefined') return null;
-  const subject = eligible(location.hostname, accountIdentity.value);
-  if (!subject) return null;
-  return h(PendantChip, {
-    key: subject,
-    subject,
-    read: () => pendantView(model.live.peek(), props.stop?.peek().band ?? null, performance.now()),
-    subscribe: sample => model.live.subscribe(sample),
-  });
 }
 
 function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly gatedStop: boolean }): ComponentChild {

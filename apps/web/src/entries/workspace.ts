@@ -37,6 +37,7 @@ import type { Timers } from '../live/tabStop.ts';
 import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { AppShell } from '../workspace/AppShell.ts';
+import { pairingSpawner } from '../pendant-worker/spawn.ts';
 import { createWorkspaceModel } from '../workspace/model.ts';
 import { watchReviewReads } from '../workspace/settings/reviewReads.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';
@@ -119,6 +120,7 @@ renderGuarded(
         onDismissReleased: () => watcher.dismissReleased(),
         spawn: gcodeWorkerSpawner(trustedTypes),
         spawnCarve: carveWorkerSpawner(trustedTypes),
+        spawnPair: pairingSpawner(trustedTypes),
         marker,
       }),
       root,

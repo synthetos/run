@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PendantChip } from '../src/pendant/PendantChip.tsx';
+import { PairChipV2 } from '../src/pendant/PairChipV2.tsx';
 import type { PairState } from '../src/pendant/pcPairing.ts';
 import { h } from 'preact';
 import { PairPopover } from '../src/pendant/PairPopover.tsx';
@@ -24,6 +25,7 @@ vi.mock('../src/pendant/pcPairing.ts', () => ({
   },
 }));
 vi.mock('preact/hooks', () => ({
+  useLayoutEffect(effect:()=>()=>void){if(!cleanup.length) cleanup.push(effect());},
   useState(value: unknown) {
     const i = index++;
     if (i >= slots.length) slots.push(value);
@@ -84,6 +86,28 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   render().click();
   render().click(1);
   expect(render().labels).toEqual(['Pairing…', 'Cancel']);
+});
+
+it.each([true,false])('shows the comparison and closes the v2 worker after answer %s',yes=>{
+  vi.stubGlobal('window',new EventTarget());
+  const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+  const buttons=()=>{
+    index=0;
+    return all(root(h(PairChipV2,{subject:'a',spawn:()=>worker})),e=>e.tag==='button');
+  };
+  const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
+  const deliver=(data:unknown)=>worker.onmessage!(new MessageEvent('message',{data}));
+  click(0);
+  deliver({phase:'pairing'});
+  deliver({phase:'compare',code:'012345'});
+  expect(buttons().map(text)).toEqual(['Pair a pendant','No','Yes','Cancel']);
+  click(yes?2:1);
+  expect(worker.postMessage).toHaveBeenLastCalledWith(yes);
+  deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
+  expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Cancel']);
+  click(1);
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(buttons()).toHaveLength(1);
 });
 
 it('renders modules only and preserves a four-module quiet zone', () => {

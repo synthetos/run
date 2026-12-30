@@ -75,6 +75,7 @@ export default defineConfig(({ command, mode }) => {
             groups: [
               { name: SERIAL_CHUNK_NAME, test: (id: string) => chunks.isWebSerialModule(id), priority: 2 },
               { name: TRANSPORT_CHUNK_NAME, test: (id: string) => seam.isSeamModule(id), priority: 1 },
+              { name: CLOUD_CHUNK_NAME, test: (id: string) => chunks.isCloudModule(id) },
             ],
           },
           chunkFileNames: (chunk) => chunks.workerChunkFileName(chunk),
