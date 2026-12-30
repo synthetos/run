@@ -1,3 +1,4 @@
+import { partition, protectedMerge, rememberHidden } from './opaqueMachines.ts';
 import { reconcile, remember } from './cacheMerge.ts';
 import { isRecordKind, RECORD_READERS } from './recordReaders.ts';
 import type { CloudRecord, RecordKind } from '@synthetos/contracts';
@@ -11,14 +12,17 @@ const object = (v: unknown): v is Record<string, unknown> => typeof v === 'objec
 const kind = isRecordKind;
 const id = isRecordId;
 const rev = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
-const content = (k: RecordKind, v: unknown, recordId: string): boolean => {
+const content = (ids: Set<string>, k: RecordKind, v: unknown, recordId: string): boolean => {
   const parsed = RECORD_READERS[k](v);
-  return parsed.ok && parsed.value.id === recordId;
+  if (parsed.ok) return parsed.value.id === recordId;
+  if (k !== 'machine' || !object(v) || v['id'] !== recordId || typeof v['templateId'] !== 'string') return false;
+  ids.add(recordId);
+  return true;
 };
-function validCache(c: unknown): c is CloudCache {
+function validCache(c: unknown, ids: Set<string>): c is CloudCache {
   return object(c) && (c['fileDeletes'] === undefined || (Array.isArray(c['fileDeletes']) && c['fileDeletes'].every(h => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))) && c['v'] === 1 && object(c['imports']) && Object.values(c['imports']).every(id)
-    && Array.isArray(c['records']) && c['records'].every((r: unknown) => object(r) && kind(r['kind']) && id(r['id']) && rev(r['rev']) && (r['archivedAt'] === null || typeof r['archivedAt'] === 'number') && typeof r['sha256'] === 'string' && content(r['kind'], r['content'], r['id']))
-    && Array.isArray(c['pending']) && c['pending'].every((p: unknown) => object(p) && (p['cleanup'] === undefined || (p['cleanup'] === true && p['kind'] === 'tool' && typeof p['id'] === 'string' && p['id'].startsWith('seed.') && p['content'] !== null)) && typeof p['token'] === 'string' && kind(p['kind']) && id(p['id']) && (p['parent'] === null || rev(p['parent'])) && (p['content'] === null || content(p['kind'], p['content'], p['id'])));
+    && Array.isArray(c['records']) && c['records'].every((r: unknown) => object(r) && kind(r['kind']) && id(r['id']) && rev(r['rev']) && (r['archivedAt'] === null || typeof r['archivedAt'] === 'number') && typeof r['sha256'] === 'string' && content(ids, r['kind'], r['content'], r['id']))
+    && Array.isArray(c['pending']) && c['pending'].every((p: unknown) => object(p) && (p['cleanup'] === undefined || (p['cleanup'] === true && p['kind'] === 'tool' && typeof p['id'] === 'string' && p['id'].startsWith('seed.') && p['content'] !== null)) && typeof p['token'] === 'string' && kind(p['kind']) && id(p['id']) && (p['parent'] === null || rev(p['parent'])) && (p['content'] === null || content(ids, p['kind'], p['content'], p['id'])));
 }
 function decode(raw: string | null): CloudCache {
   try { return parseCache(raw); } catch { return emptyCache(); }
@@ -26,8 +30,9 @@ function decode(raw: string | null): CloudCache {
 function parseCache(raw: string | null): CloudCache {
   if (raw === null) return emptyCache();
   const { consent: _consent, importSource: _source, ...cache } = JSON.parse(raw) as CloudCache & { consent?: unknown; importSource?: unknown };
-  if (!validCache(cache)) throw Error('Invalid stored queue');
-  return cache;
+  const ids = new Set<string>();
+  if (!validCache(cache, ids)) throw Error('Invalid stored queue');
+  return partition(cache, ids, raw);
 }
 export function readCache(storage: StorageLike | null, subject: string): CloudCache {
   try {
@@ -57,11 +62,14 @@ export function saveUnderLock(storage: StorageLike | null, subject: string, cach
   try {
     if (!storage) return false;
     const key = cacheKey(subject);
-    const { next, incoming } = reconcile(cache, storage.getItem(key), decode);
-    const raw = JSON.stringify(next);
+    const source = storage.getItem(key);
+    const merged = reconcile(cache, source, decode);
+    const { next, stored, hidden } = protectedMerge(cache, source, merged.next, decode);
+    const raw = JSON.stringify(stored);
     storage.setItem(key, raw);
     Object.assign(cache, next);
-    remember(cache, raw, incoming);
+    rememberHidden(cache, raw, hidden);
+    remember(cache, raw, merged.incoming);
     return true;
   } catch { return false; }
 }
@@ -75,10 +83,12 @@ export function watchCache(storage: StorageLike | null, subject: string, cache: 
       const raw = storage.getItem(key);
       if (raw === null) return;
       parseCache(raw); // Ignore corrupt event data rather than dropping pending changes.
-      const { next, incoming } = reconcile(cache, raw, decode);
+      const merged = reconcile(cache, raw, decode);
+      const { next, hidden } = protectedMerge(cache, raw, merged.next, decode);
       if (JSON.stringify(cache) === JSON.stringify(next)) return;
       Object.assign(cache, next);
-      remember(cache, raw, incoming);
+      rememberHidden(cache, raw, hidden);
+      remember(cache, raw, merged.incoming);
     } catch { return; }
     changed();
   };
