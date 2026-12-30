@@ -245,3 +245,16 @@ function spindleRangeIssues(valid: ReadonlyMap<string, number>, known: (key: str
   }
   return issues;
 }
+
+/** Validate both ends from the backup alone. The target cannot supply a missing end. */
+export function unusableSpeedEndpoints(schema: SettingsSchema | null, tokens: Readonly<Record<string, unknown>>, board: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+  const keep = new Set<string>();
+  if (schema?.dialectId !== 'tinyg-en') return keep;
+  for (const prefix of ['p1cs', 'p1ws']) {
+    const keys = [prefix + 'l', prefix + 'h'];
+    if (!keys.some(k => Object.hasOwn(tokens, k) && tokens[k] !== board[k])) continue;
+    const pair = Object.fromEntries(keys.map(k => [k, tokens[k]]));
+    if (validate(pair, schema).length) keys.forEach(k => keep.add(k));
+  }
+  return keep;
+}
