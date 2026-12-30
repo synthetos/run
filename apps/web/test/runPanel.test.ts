@@ -1,3 +1,4 @@
+import { pendingUnloads } from '../src/workspace/fileBridge.ts';
 import { screenLock, WAKE_REFUSAL } from '../src/machine-worker/wakeLock.ts';
 import { checkingSubject } from '../src/memberScope.ts';
 import { librarySyncView } from '../src/workspace/cloud/librarySync.ts';
@@ -92,11 +93,12 @@ function scenario(base: string, flag: string, s = snapshot(base, flag)) {
   return { model, parts: { state } as unknown as PreviewParts };
 }
 
-function panel(base: string, flag: string, ticked: boolean, { modal = null, s }: { modal?: unknown; s?: ReturnType<typeof snap> } = {}) {
+function panel(base: string, flag: string, ticked: boolean, { modal = null, s, closed = false }: { closed?: boolean; modal?: unknown; s?: ReturnType<typeof snap> } = {}) {
   hooks.lock.current = null;
   hooks.values = [ticked, modal, null, null, 0, flag === 'failed'];
   hooks.events = [];
   const props = scenario(base, flag, s);
+  if (closed) pendingUnloads.set(props.model, { epoch: props.model.live.value.message!.snapshot.epoch, id: job().id, hash: job().hash });
   return () => {
     hooks.index = 0;
     hooks.effects = [];
@@ -221,12 +223,19 @@ it('distinguishes a silent first probe from a latched motion warning in the mach
   expect(summary(0)).toBe('The machine is moving and this page didn’t start it.');
 });
 
+it.each(['ready', 'blocked'])('an empty preview does not close a %s job loaded directly in the worker', phase => {
+  const s = snap({ ...snapshot('IDLE_UNHOMED', 'no-file'), job: { ...job(), phase } });
+  panel('IDLE_UNHOMED', 'no-file', false, { s })();
+  for (const effect of hooks.effects) effect();
+  expect(hooks.events).not.toContainEqual({ op: 'unload' });
+});
+
 it('pins the state × flag × tick matrix', async () => {
   const sums: Record<string, string> = {};
   for (const base of BASE_STATES) {
     const digest = createHash('sha256');
     for (const flag of flags) for (const ticked of [false, true]) {
-      const node = panel(base, flag, ticked)();
+      const node = panel(base, flag, ticked, { closed: flag === 'no-file' })();
       const html = renderToString(h('div', null, node));
       for (const effect of hooks.effects) effect();
       await Promise.resolve();
