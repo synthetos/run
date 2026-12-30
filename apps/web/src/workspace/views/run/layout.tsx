@@ -117,11 +117,10 @@ function overlayProps({ parts, scene, result, simple, model, active, onView, loa
 function viewerPrompt({ result, loading, scene, state }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState }): ComponentChild {
   if (result || loading) return null;
   if (fileReopening()) return reopeningPrompt({ scene });
+  if (state.status !== 'error') return null;
   return h('div', { class: `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}` },
-    h('h2', null, state.status === 'error' ? 'The file could not be checked' : 'Your file appears here.'),
-    state.status === 'error'
-      ? h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.')
-      : null);
+    h('h2', null, 'The file could not be checked'),
+    h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.'));
 }
 
 function reopeningPrompt({ scene }: { readonly scene: JobScene | null }): ComponentChild {
