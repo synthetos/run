@@ -53,6 +53,7 @@
     "run_worker_first": true
   },
   "routes": [{ "pattern": "run.synthetos.com", "custom_domain": true }],
+  "triggers": { "crons": ["*/15 * * * *"] },
   "vars": { "RUN_ENV": "production", "PAUSE_ACCOUNT_WRITES": "false" },
   // Production sign-in (owner, 2026-11-13): CI prints the id for a reviewed PR.
   // Preflight removes both bindings while this id is a placeholder. A real id requires migrations before deploy.
@@ -66,6 +67,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "staging.run.synthetos.com", "custom_domain": true }],
+      "triggers": { "crons": ["*/15 * * * *"] },
       "vars": { "RUN_ENV": "staging", "PAUSE_ACCOUNT_WRITES": "false", "PENDANT": "on" },
       // The phone pendant relay (workers/run/src/pendantRoute.ts), staging only: PENDANT turns it on, PENDANT_ROOMS
       // binds the rooms to this Worker's own PendantRoom class, and the one migration creates that class with

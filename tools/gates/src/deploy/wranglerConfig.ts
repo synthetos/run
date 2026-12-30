@@ -145,6 +145,7 @@ export const TOP_LEVEL_KEYS: readonly string[] = [
   'vars',
   'services',
   'd1_databases',
+  'triggers',
   'env',
 ];
 /**
@@ -152,7 +153,7 @@ export const TOP_LEVEL_KEYS: readonly string[] = [
  * `d1_databases` (sign-in, A1-06) are optional in each scope, together or not at all (checkAuthBindings).
  * `durable_objects` and `migrations` are the phone pendant rooms, staging only (pendantConfig.ts).
  */
-export const STAGING_KEYS: readonly string[] = ['workers_dev', 'preview_urls', 'routes', 'vars', 'assets', 'services', 'd1_databases', 'durable_objects', 'migrations'];
+export const STAGING_KEYS: readonly string[] = ['workers_dev', 'preview_urls', 'routes', 'vars', 'assets', 'services', 'd1_databases', 'durable_objects', 'migrations', 'triggers'];
 
 /** Pinned values of the module settings the attested --no-bundle deploy depends on. */
 export const EXPECTED_MAIN = 'src/index.ts';
@@ -232,9 +233,14 @@ function checkScope(scope: Json, where: string, env: DeployEnvironment, findings
   const routes = scope['routes'];
   const expected = [{ pattern: ENVIRONMENTS[env].host, custom_domain: true }];
   if (!same(routes, expected)) add(`routes must be exactly ${JSON.stringify(expected)}`);
+  checkSchedule(scope, add);
   checkVars(scope['vars'], where, env, findings);
   checkAuthBindings(scope, env, add);
   if (env === 'staging') checkPendantStaging(scope, add);
+}
+
+function checkSchedule(scope: Json, add: (message:string)=>void):void {
+  if (!same(scope['triggers'], { crons: ['*/15 * * * *'] })) add('triggers must refresh pendant keys every 15 minutes');
 }
 
 function checkVars(vars: unknown, where: string, env: DeployEnvironment, findings: ConfigFinding[]): void {

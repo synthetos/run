@@ -44,6 +44,17 @@ type Config = Record<string, unknown> & { env: { staging: Record<string, unknown
 const load = (): Config => parseJsonc(TEXT) as Config;
 const OPTIONS = { requireRealAccount: false };
 
+it('keeps only the reviewed quarter-hour key refresh in both environments',()=>{
+  const input = load();
+  const output = deployConfig(input,OPTIONS) as Config;
+  for (const scope of [output,output.env.staging]) {
+    expect(scope['triggers']).toEqual({crons:['*/15 * * * *']});
+    scope['triggers'] = {crons:['* * * * *']};
+    expect(checkWorkerConfig(output,OPTIONS).length).toBeGreaterThan(0);
+    scope['triggers'] = {crons:['*/15 * * * *']};
+  }
+});
+
 const base = mkdtempSync(join(tmpdir(), 'run-deploy-config-'));
 afterAll(() => {
   rmSync(base, { recursive: true, force: true });
