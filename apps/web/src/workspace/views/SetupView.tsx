@@ -310,7 +310,7 @@ function fixtureSection(state: Setup): ComponentChild {
       h('span', null, 'Toe clamps on the stock edges (illustrative)'),
       h('button', { type: 'button', class: 'toggle', 'aria-pressed': job.setup.clamps.length > 0 ? 'true' : 'false', onClick: () => setup({ clamps: job.setup.clamps.length > 0 ? [] : illustrativeClamps(st) }) }, job.setup.clamps.length > 0 ? `${job.setup.clamps.length} clamps${clampsAreIllustrative(job.setup.clamps) ? '' : ' (placed)'}` : 'No clamps'),
     ),
-    h('div', { class: 'switch-row' }, h('span', null, 'Fixture'), h('button', { type: 'button', class: 'small', onClick: () => setup({ fixture: fx === null ? sampleFixture() : null }) }, fx === null ? 'Use the sample plate' : 'Remove the fixture')),
+    h('div', { class: 'switch-row' }, h('span', null, 'Fixture'), h('button', { type: 'button', class: 'small', onClick: () => { state.setStatus(''); setup({ fixture: fx === null ? sampleFixture() : null }); } }, fx === null ? 'Use the sample plate' : 'Remove the fixture')),
   );
 }
 
