@@ -112,18 +112,39 @@ function useIdleUnload(session: Session) {
   }, [model, eligible, s?.epoch, job?.id, job?.hash, job?.phase, state.fileName, state.status]);
 }
 
+// Survive a step or view change. A new preview, connection or completed
+// review starts a new budget. Never spend it twice on the same interruption.
+const retries = new WeakMap<WorkspaceModel, { result: Session['result']; epoch: number; id: number; count: number }>();
+
+function takeRetry({ model, result, s, job }: Session): boolean {
+  if (!model || !s || !job) return false;
+  const last = retries.get(model);
+  const same = last?.result === result && last.epoch === s.epoch;
+  if (same && (last.id === job.id || last.count >= 3)) return false;
+  retries.set(model, { result, epoch: s.epoch, id: job.id, count: same ? last.count + 1 : 1 });
+  return true;
+}
+
+function resetCompleted({ model, s, job }: Session) {
+  if (model && (!s || !job || job.phase === 'ready' || (job.phase === 'blocked' && !job.retryCheck))) retries.delete(model);
+}
+
+function useFileReview(session: Session) {
+  const { model, result, job, s, ui, idle, text, hash, state, send, setNote } = session;
+  const retry = retryInterrupted(session);
+  useEffect(() => {
+    resetCompleted(session);
+    if (!send || !ui.enabled || !idle || text === null || state.fileName === null || ui.active) return;
+    if (!result || closingPreviews.has(result) || job?.phase === 'loading') return;
+    if (job?.hash === hash && !(retry && takeRetry(session))) return;
+    void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
+  }, [model, result, send, retry, job?.id, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+}
+
 function useSessionEffects(session: Session, fingerprint: string) {
   useIdleUnload(session);
-  const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
-  const retry = retryInterrupted(session);
-  // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
-  useEffect(() => {
-    if (send === undefined || !ui.enabled || !idle || text === null || hash === null || state.fileName === null || ui.active) return;
-    if (session.result && closingPreviews.has(session.result)) return;
-    if (job?.hash === hash && !retry) return;
-    if (job?.phase === 'loading') return;
-    void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
-  }, [send, retry, job?.id, ui.enabled, idle, hash, state.fileName, job?.hash, job?.phase, ui.active, s?.epoch]);
+  useFileReview(session);
+  const { job, setTicked, setTravelOk, starting, setStarting, setModal } = session;
   // A new file, or a new travel finding, starts with nothing confirmed (review S3: a new finding needs a new answer).
   const travelText = job?.report?.travel?.confirm?.text ?? null;
   useLayoutEffect(() => setTicked(false), [fingerprint, jobEnded(session)]);

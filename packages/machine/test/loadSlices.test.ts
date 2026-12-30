@@ -1,3 +1,4 @@
+import * as overrides from '../src/session/overrides/reducer.ts';
 import { onStartJob } from '../src/session/job.ts';
 import { CONFIRM } from './jobHarness.ts';
 import { maybeRereadOffsets } from '../src/session/jobOffsets.ts';
@@ -31,6 +32,7 @@ it.each([{ intent: 'feedhold' }, { intent: 'stopJob' }, { intent: 'spindleOffNow
   const next = reduceWorkspace(t.config, t.s, { type: 'intent', request, at: 102 });
   if (request.intent !== 'spindleOffNow') expect(next.effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
   expect(next.state.job?.phase).toBe('blocked');
+  expect(next.state.job?.retryCheck).toBe(true);
   expect(next.state.job?.lines).toHaveLength(0);
   const late = reduceWorkspace(t.config, next.state, { type: 'loadFinished', at: 103, ticket, plan });
   expect(late.state).toBe(next.state);
@@ -371,4 +373,23 @@ it('a failed final position read blocks without automatically repeating a failed
   const { state } = reduceWorkspace(t.config, t.s, { type: 'inbound', epoch: t.s.epoch, at: 102, event });
   expect(state.job).toMatchObject({ phase: 'blocked', message: 'The file could not be checked: position not verified.' });
   expect(state.job?.retryCheck).not.toBe(true);
+});
+
+it.each([
+  { base: 'JOGGING' as const },
+  { motion: {} as never },
+  { overlays: ['UNKNOWN' as const] },
+])('cancels the final position recheck outside quiet idle: %o', async guard => {
+  const { t } = await pending();
+  t.set({ live: { ...t.s.live, awaitingAxes: 'requested' }, expected: [{ purpose: 'request', token: 'mpo', late: false }] });
+  const event = classifyLine('{"r":{"mpo":{"x":42,"y":0,"z":0}},"f":[2,0,13]}');
+  // The lower reducer itself rejects a position sampled in motion. Isolate
+  // the independent ticket guard by changing state after a successful read.
+  const inbound = { type: 'inbound', epoch: t.s.epoch, at: 102, event } as const;
+  const reply = overrides.reduceOverrides(t.config, t.s, inbound);
+  expect(reply.state.live.awaitingAxes).toBeUndefined();
+  const core = vi.spyOn(overrides, 'reduceOverrides').mockReturnValueOnce({ ...reply, state: { ...reply.state, ...guard } });
+  const { state } = reduceWorkspace(t.config, t.s, inbound);
+  core.mockRestore();
+  expect(state.job).toMatchObject({ phase: 'blocked', retryCheck: true, message: 'The file could not be checked: the check was interrupted.' });
 });
