@@ -34,6 +34,21 @@ function setup() {
   vi.stubGlobal('fetch', session);
   return { room:new PcRoom('a',events), events, session };
 }
+it('holds caps on a replacement socket even when the room number stays the same',async()=>{
+  const {room}=setup();
+  await room.start(hash);
+  const ws=Socket.instances[0]!;
+  ws.onopen!();
+  ws.onmessage!({data:'peer-joined'});
+  room.setGrants({caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0});
+  expect(room.caps).toBe(1);
+  ws.onclose!();
+  await vi.advanceTimersByTimeAsync(1300);
+  const next=Socket.instances[1]!;
+  next.onopen!();
+  expect(room.caps).toBe(0);
+  room.stop();
+});
 it('keeps the relay open and never redials on phone sign-out',async()=>{
   const {room,events,session}=setup();
   await room.start(hash);
@@ -71,6 +86,7 @@ it('restricts only that peer across redials and ignores repeated notices and lat
   await vi.advanceTimersByTimeAsync(1250);
   const second=Socket.instances[1]!;
   second.onopen!();
+  expect(room.caps).toBe(0);
   second.onmessage!({data:'peer-signed-out'});
   second.onmessage!({data:'peer-joined'});
   expect(second.close).not.toHaveBeenCalled();
@@ -80,7 +96,8 @@ it('restricts only that peer across redials and ignores repeated notices and lat
   expect(room.caps).toBe(15);
   room.setGrants({...full,caps:7});
   expect(room.caps).toBe(7);
-  expect(events.grants).toHaveBeenLastCalledWith(expect.objectContaining({caps:7,gen:3}));
+  expect(events.grants).toHaveBeenNthCalledWith(3,expect.objectContaining({caps:15,gen:3}));
+  expect(events.grants).toHaveBeenLastCalledWith(expect.objectContaining({caps:7,gen:4}));
   room.stop();
 });
 

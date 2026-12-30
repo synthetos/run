@@ -1,3 +1,5 @@
+import {watchHost} from './watchHost.ts';
+let watch:ReturnType<typeof watchHost>|undefined;
 import {readSession} from '../cloud/account.ts';
 import {hostRooms} from '../cloud/pendantV2/host.ts';
 import type {PairBook} from '../cloud/pendantV2/pairBook.ts';
@@ -7,7 +9,10 @@ type Host=Parameters<Parameters<typeof hostRooms>[3]>[0];
 type Dialog={ticket:number; control:AbortController; answer?: (yes:boolean)=>void};
 const live=new AbortController();
 let dialog:Dialog|undefined;
-let ready:Promise<Host>|undefined;
+let host:Host|undefined;
+let waiting=false;
+let busyElsewhere=false;
+let opening:ReturnType<typeof setTimeout>|undefined;
 let subject='';
 let last=0;
 
@@ -17,32 +22,48 @@ async function check(){
   return {subject,pendantV2:true as const};
 }
 
-async function acquire(resolve:(host:Host)=>void){
+async function acquire(hostSessions:boolean){
   if(location.protocol!=='https:' || location.host!=='staging.run.synthetos.com' || !navigator.locks) throw new Error('Unavailable');
   const grant=await check();
   const name='synthetos-pendant:'+subject;
-  if((await navigator.locks.query()).held?.some(row=>row.name===name)) throw new Error('elsewhere');
-  const wait=setTimeout(()=>live.abort(),10000);
-  try{
-    await hostRooms(grant,live.signal,navigator.locks,host=>{
-      clearTimeout(wait);
-      void host.pairings.load(Date.now()).then(()=>resolve(host),()=>host.close());
-    });
-    throw new Error('elsewhere');
-  }finally{clearTimeout(wait);}
+  waiting=true;
+  busyElsewhere=!!(await navigator.locks.query()).held?.some(row=>row.name===name);
+  if(busyElsewhere) dismiss('elsewhere');
+  await hostRooms(grant,live.signal,navigator.locks,owner=>{
+    const queued=busyElsewhere;
+    waiting=busyElsewhere=false;
+    const timeout=setTimeout(()=>owner.close(),10000);
+    const granted=queued?check():Promise.resolve();
+    void granted.then(()=>owner.pairings.load(Date.now())).then(data=>{
+      if(live.signal.aborted) return;
+      host=owner;
+      if(hostSessions){
+        watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
+        void watch.restore(data).then(()=>{
+          if(!live.signal.aborted && host===owner) globalThis.postMessage({ready:true});
+        }).catch(()=>owner.close());
+      }
+      if(dialog) void run(dialog,owner);
+    }).catch(()=>owner.close()).finally(()=>clearTimeout(timeout));
+  });
 }
 
-function start(){
-  const result=new Promise<Host>((resolve,reject)=>{
-    void acquire(resolve).catch(error=>{
-      reject(error);
-      live.abort();
-      dialog?.answer?.(false);
-    });
-  });
-  // A tab may never open the dialog. The request still observes any failure.
-  void result.catch(()=>{});
-  return result;
+function dismiss(phase:'elsewhere'|'notSaved'){
+  clearTimeout(opening);
+  if(!dialog) return;
+  post(dialog,{phase});
+  dialog.control.abort();
+  dialog.answer?.(false);
+  dialog=undefined;
+}
+
+function restart(){
+  watch?.close();
+  watch=undefined;
+  host=undefined;
+  live.abort();
+  dismiss('notSaved');
+  globalThis.postMessage({restart:true});
 }
 
 function post(d:Dialog,message:object){
@@ -68,13 +89,14 @@ async function pair(d:Dialog,book:PairBook){
   });
   const names=data?.peers.filter(p=>p.state==='confirmed').map(p=>p.name)??[];
   post(d,{phase:'saved',names:[...names,saved.name]});
+  // The peer is already durable. Session failures restart hosting only.
+  if(watch) void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
 }
 
-async function run(d:Dialog){
+async function run(d:Dialog,owner:Host){
+  clearTimeout(opening);
   try{
-    const host=await ready;
-    if(!host || dialog!==d) return;
-    await pair(d,host.pairings);
+    await pair(d,owner.pairings);
   }catch(error){
     post(d,{phase:error instanceof Error && error.message==='elsewhere'?'elsewhere':'notSaved'});
   }finally{
@@ -82,15 +104,22 @@ async function run(d:Dialog){
   }
 }
 
+function begin(ticket:number){
+  last=ticket;
+  dialog={ticket,control:new AbortController()};
+  if(host) void run(dialog,host);
+  else if(busyElsewhere) dismiss('elsewhere');
+  else opening=setTimeout(()=>dismiss(waiting?'elsewhere':'notSaved'),10000);
+}
+
 function request(data:{ticket:number; start?:boolean; cancel?:boolean; answer?:boolean}){
   const ticket=data?.ticket;
-  if(!ready || !Number.isSafeInteger(ticket)) return;
+  if(!subject || live.signal.aborted || !Number.isSafeInteger(ticket)) return;
   if(data.start===true && ticket>last && !dialog){
-    last=ticket;
-    dialog={ticket,control:new AbortController()};
-    void run(dialog);
+    begin(ticket);
   }else if(dialog && dialog.ticket===ticket){
     if(data.cancel===true){
+      clearTimeout(opening);
       dialog.control.abort();
       dialog.answer?.(false);
       dialog=undefined;
@@ -103,9 +132,13 @@ function request(data:{ticket:number; start?:boolean; cancel?:boolean; answer?:b
 }
 
 globalThis.onmessage=({data})=>{
-  if(!ready && typeof data?.subject==='string' && data.subject){
+  if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
-    ready=start();
+    void acquire(data.watch===true).then(restart,restart);
+    return;
+  }
+  if(watch && Number.isSafeInteger(data?.mark) && 'sample' in data){
+    watch.publish(data.sample,data.mark);
     return;
   }
   request(data);

@@ -28,7 +28,7 @@ it('shows v2 only on staging even without LIVE or an owned port and retains the 
   const liveTab=signal(true);
   const role=signal({own:['one']});
   const slot=()=>pendantSlot({
-    model:{live},liveTab,role,stopsOnly:false,spawnPair:vi.fn(),
+    model:{live},liveTab,role,stopsOnly:false,pairTicket:vi.fn(),
   } as unknown as Parameters<typeof pendantSlot>[0]);
   const account={subject:'one',canConnect:true};
   accountIdentity.value={...account,pendantV2:true} as NonNullable<typeof accountIdentity.value>;

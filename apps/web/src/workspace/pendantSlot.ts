@@ -12,7 +12,7 @@ export function pendantSlot(props: AppShellProps & { readonly stopsOnly: boolean
   const model = props.model;
   if (!model || props.stopsOnly || retired.value || typeof location === 'undefined') return null;
   const v2 = pairAccount(location.hostname, accountIdentity.value);
-  if (v2 && props.spawnPair) return h(PairChipV2, { key:v2, subject:v2, spawn:props.spawnPair });
+  if (v2 && props.pairTicket) return h(PairChipV2, { key:v2, subject:v2, pair:props.pairTicket });
   const subject = eligible(location.hostname, accountIdentity.value);
   if (!subject) return null;
   return h(PendantChip, {

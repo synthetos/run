@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PendantChip } from '../src/pendant/PendantChip.tsx';
 import { PairChipV2 } from '../src/pendant/PairChipV2.tsx';
+import { pairOnce } from '../src/pendant/pairPage.ts';
 import type { PairState } from '../src/pendant/pcPairing.ts';
 import { h } from 'preact';
 import { PairPopover } from '../src/pendant/PairPopover.tsx';
@@ -93,7 +94,7 @@ it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes
   const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
   const buttons=()=>{
     index=0;
-    return all(root(h(PairChipV2,{subject:'a',spawn:()=>worker})),e=>e.tag==='button');
+    return all(root(h(PairChipV2,{subject:'a',pair:(id,change)=>pairOnce(id,()=>worker,change)})),e=>e.tag==='button');
   };
   const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
   const deliver=(data:object)=>worker.onmessage!(new MessageEvent('message',{data:{...data,ticket:1}}));
@@ -144,10 +145,11 @@ it('opens the staging QR with no board and keeps it across board changes',async(
   const spawnPair=vi.fn(()=>worker);
   const previous=accountIdentity.value;
   accountIdentity.value={subject:'a',canConnect:true,pendantV2:true} as typeof previous;
+  const pair:import('../src/pendant/pairPage.ts').PairTicket=(id,change)=>pairOnce(id,spawnPair,change);
   function draw(live:boolean){
     index=0;
     return root(pendantSlot({model:{live:{value:{message:live?{observer:false}:null}}},
-      role:{value:{own:live?['board']:[]}},liveTab:{value:live},stopsOnly:false,spawnPair
+      role:{value:{own:live?['board']:[]}},liveTab:{value:live},stopsOnly:false,pairTicket:pair
     } as unknown as Parameters<typeof pendantSlot>[0]));
   }
   try{
