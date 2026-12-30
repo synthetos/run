@@ -21,10 +21,11 @@ export function plannedJob(job: Job | null): Job | null {
   return held && held.job === job ? held.plan : job;
 }
 
-interface RequestPlan { job: Job; bytes: Uint8Array; axes: readonly (keyof ZeroPoint)[]; prior: ZeroPoint }
+interface RequestPlan { job: Job; bytes: Uint8Array; axes: readonly (keyof ZeroPoint)[]; key: string }
 
-function pinWorkZero({job, axes, prior}: RequestPlan, point: ZeroPoint): Job {
-  const updated = {...prior};
+function pinWorkZero({job, axes, key}: RequestPlan, point: ZeroPoint): Job {
+  // Another axis may have been adopted while this read-back was pending.
+  const updated = {...previousPoint(job, key)};
   for (const axis of axes) updated[axis] = point[axis];
   const { offset: _offset, ...rest } = job.placement;
   return { ...job, placement: { ...rest, plannedZero:updated, zeroFrom:'machine',
@@ -41,8 +42,8 @@ export async function sendWithPlan(model: WorkspaceModel | null | undefined, sen
   if (result !== null || !model || command.op !== 'setZero' || ui.active || !job?.file || !file?.preview || !established(before)) return result;
   const axes = (['x','y','z'] as const).filter(axis => command.axes.includes(axis));
   if (!axes.length) return result;
-  const prior = previousPoint(job, fileKey(file.name, file.bytes, file.preview.hash));
-  waitForZero(model, before, {job, bytes:file.bytes, axes, prior});
+  const key = fileKey(file.name, file.bytes, file.preview.hash);
+  waitForZero(model, before, {job, bytes:file.bytes, axes, key});
   return result;
 }
 

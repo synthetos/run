@@ -96,3 +96,14 @@ it('retains untouched axes of a file-specific saved plan ahead of the stock poin
   model.live.value=view(success);
   expect(plan()).toEqual({x:12,y:15,z:5});
 });
+
+it('retains both X and Y when Y is accepted during the X read-back', async () => {
+  const { model } = liveModel(snapshot());
+  await sendWithPlan(model, async () => null, { op: 'setZero', axes: ['x'] });
+  model.live.value = view(snapshot({ notices: { change: { kind: 'pending', at: 10 } } }));
+  await sendWithPlan(model, async () => null, { op: 'setZero', axes: ['y'] });
+  model.live.value = view(snapshot({ notices: { change: { kind: 'pending', at: 11 } } }));
+  expect(plan()).toBeNull();
+  model.live.value = view(success);
+  expect(plan()).toEqual({ ...plannedZero(SEED_JOB), x: point.x, y: point.y });
+});
