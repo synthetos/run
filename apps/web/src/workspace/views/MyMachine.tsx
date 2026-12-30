@@ -27,16 +27,11 @@ function emptyMachine(isOn: boolean): ComponentChild {
   );
 }
 
-/** Compare reported extents only. Neither set of settings is changed here. */
-function travelComparison(mine: MachineProfile, view: LiveView | null): string | null {
-  if (view === null || !connected(view)) return null;
-  const s = snapshotOf(view);
-  if (!s || s.overlays.length || (mine.boardId !== undefined && mine.boardId !== s.identity?.id)) return null;
-  const { phase, settings, settingsUnit } = view.readout;
-  if (phase.kind === 'idle' || phase.kind === 'reading' || phase.kind === 'incomplete') return null;
-  if (view.apply.kind === 'writing' || (settingsUnit !== 1 && settingsUnit !== 0)) return null;
-  const scale = settingsUnit === 0 ? 25.4 : 1;
-  const profile = [mine.travel.x, mine.travel.y, mine.travel.z];
+function isKnownUnit(unit: number | null | undefined): unit is 0 | 1 {
+  return unit === 1 || unit === 0;
+}
+
+function boardTravel(settings: LiveView['readout']['settings'], scale: number): number[] | null {
   const board: number[] = [];
   for (const a of ['x', 'y', 'z']) {
     const lo = settings[`${a}tn`];
@@ -46,6 +41,21 @@ function travelComparison(mine: MachineProfile, view: LiveView | null): string |
         || !Number.isFinite(lo) || !Number.isFinite(hi) || lo <= -1000000 || hi - lo < 0.00001) return null;
     board.push(Number(((hi - lo) * scale).toPrecision(12)));
   }
+  return board;
+}
+
+/** Compare reported extents only. Neither set of settings is changed here. */
+function travelComparison(mine: MachineProfile, view: LiveView | null): string | null {
+  if (view === null || !connected(view)) return null;
+  const s = snapshotOf(view);
+  if (!s || s.overlays.length || (mine.boardId !== undefined && mine.boardId !== s.identity?.id)) return null;
+  const { phase, settings, settingsUnit } = view.readout;
+  if (['idle', 'reading', 'incomplete'].includes(phase.kind)) return null;
+  if (view.apply.kind === 'writing' || !isKnownUnit(settingsUnit)) return null;
+  const scale = settingsUnit === 0 ? 25.4 : 1;
+  const profile = [mine.travel.x, mine.travel.y, mine.travel.z];
+  const board = boardTravel(settings, scale);
+  if (board === null) return null;
   // Each of the two inch reports can be rounded to half a thousandth.
   if (profile.every((v, i) => Math.abs(v - board[i]!) <= (settingsUnit === 0 ? 0.0254 : 0.00001))) return null;
   return `Profile travel ${profile.join(' × ')} mm. Board travel ${board.join(' × ')} mm. Run checks the board’s limits.`;
