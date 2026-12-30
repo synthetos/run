@@ -4,8 +4,8 @@ import { answers, connected, motionLines, num, req } from './motionHarness.ts';
 
 
 describe('connect in a motion session', () => {
-  it('a homed board is IDLE_HOMED; an alarmed quiet board is ALARM; Clear alarm returns to idle', () => {
-    expect(connected({ home: num('home', 1) }).state.base).toBe('IDLE_HOMED');
+  it('a previous home bit supplies no evidence here; an alarmed quiet board is ALARM; Clear alarm returns to idle', () => {
+    expect(connected({ home: num('home', 1) }).state.base).toBe('IDLE_UNHOMED');
     const d = connected({ stat: num('stat', 2) });
     expect(d.state.base).toBe('ALARM');
     expect(d.state.overlays).toEqual([]);
@@ -14,7 +14,7 @@ describe('connect in a motion session', () => {
     expect(req(d, { intent: 'clearAlarm' }).allowed).toBe(true);
     d.answer(answers({ stat: num('stat', 1), home: num('home', 1) }));
     expect(motionLines(d, from)).toEqual(['{"clear":null}']);
-    expect(d.state.base).toBe('IDLE_HOMED');
+    expect(d.state.base).toBe('IDLE_UNHOMED');
   });
 });
 

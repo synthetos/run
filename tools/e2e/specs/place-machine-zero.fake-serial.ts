@@ -21,9 +21,16 @@ function writes(worker: Worker): Promise<string[]> {
   });
 }
 
-async function placeJob(page: Page, program: string) {
+async function placeJob(page: Page, program: string, switches = false) {
   await page.setViewportSize({ width: 1280, height: 720 });
   const worker = await machineWorker(page);
+  if (switches) await worker.evaluate(() => {
+    const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
+    scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
+    scope.__RUN_FAKE_SERIAL__.next = { eeprom: {
+      __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 10, aam: 3,
+    } };
+  });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
   await page.locator('[data-job-step="run"]').click();
@@ -34,9 +41,15 @@ async function placeJob(page: Page, program: string) {
   const place = page.locator('[data-job-panel="place"]');
   await expect(place.locator('[data-place="zero-source"]')).toHaveCount(0);
   await page.locator('[data-job-step="run"]').click();
-  await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
-  await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
-  await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_HOMED');
+  if (switches) {
+    expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'home', axes: ['x', 'y', 'z'] } })).toMatchObject({ ok: true });
+    await expect.poll(async () => (await session(worker)).base, { timeout: 15_000 }).toBe('IDLE_HOMED');
+  } else {
+    await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
+    await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
+    await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
+    expect((await session(worker)).base).toBe('IDLE_UNHOMED');
+  }
   const from = (await writes(worker)).length;
   await page.locator('[data-job-step="place"]').click();
   const source = place.locator('[data-place="zero-source"]');
@@ -60,7 +73,7 @@ async function placeJob(page: Page, program: string) {
 
 for (const key of ['Enter', 'Space']) {
   test(`a matching plan with no warnings starts directly from ${key}`, async ({ page }) => {
-    const { worker } = await placeJob(page, zigzag(24));
+    const { worker } = await placeJob(page, zigzag(24), true);
     await expect(page.locator('[data-job="confirm-start"]')).toHaveCount(0);
     const start = page.locator('[data-action="start-job"]');
     await start.focus();
@@ -69,6 +82,12 @@ for (const key of ['Enter', 'Space']) {
     await expect(page.locator('[data-safety="C30"]')).toHaveCount(0);
   });
 }
+
+test('manual position matches the plan but still needs unhomed confirmation', async ({ page }) => {
+  await placeJob(page, zigzag(24));
+  await expect(page.locator('[data-job="confirm-start-box"]')).toBeVisible();
+  await expect(page.locator('[data-action="start-job"]')).toBeDisabled();
+});
 
 test('a matching work zero is named without C31 when the spindle requires confirmation', async ({ page }) => {
   test.setTimeout(90_000);

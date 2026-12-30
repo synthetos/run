@@ -131,9 +131,9 @@ const MATRIX: Readonly<Record<Intent, Row>> = Object.freeze({
   clearAlarm: {
     kind: 'motion',
     states: ['ALARM'],
-    overlays: [],
+    overlays: ['UNKNOWN'],
     denied: { reason: 'There is no alarm to clear.', remedy: 'Nothing to do.' },
-    citation: 'SAFETY §3 From ALARM (C13); §4.5b',
+    citation: 'SAFETY §3 From ALARM (C13); §4.1 Anything else row; §4.5b',
   },
   // OD-19: written right after the clear was answered with status 0, before or after the polls move the base to idle.
   alarmRestore: {

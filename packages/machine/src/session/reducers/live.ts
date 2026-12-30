@@ -1,3 +1,4 @@
+import { forgetHomed } from '../homedAxes.ts';
 import { reportedMotion } from '../probeMotion.ts';
 import {
   mapStat,
@@ -87,6 +88,7 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   if (t.s.probe && reportedMotion(report.sr)) t.set({ probe: { ...t.s.probe, motionReported: true } });
   const prior = t.s.live;
   mergeLive(t, report.sr);
+  observeHome(t, report);
   if (confirmsOff(t.s, report.sr, at)) t.set({ live: { ...t.s.live, outputsOff: true } });
   filteredPosition(t, report.sr, at, prior);
   t.set({ live: { ...t.s.live, pushedInMotion: true } });
@@ -138,4 +140,11 @@ function confirmsOff(s: Tx['s'], sr: JsonObject, at: number): boolean {
     && s.base.startsWith('IDLE_') && s.motion === null && s.overlays.length === 0
     && l.hold === 0 && l.vel === 0 && ['idle', 'end', 'programStop'].includes(l.machineClass as string)
     && ['spe', 'spc', 'sps', 'cof', 'com'].every(key => sr[key] === 0);
+}
+
+function observeHome(t: Tx, report: StatusReport): void {
+  if (report.sr['home'] === 0 && t.s.motion?.op !== 'home') {
+    forgetHomed(t);
+    if (t.s.base === 'IDLE_HOMED') t.set({ base: 'IDLE_UNHOMED' });
+  }
 }

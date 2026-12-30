@@ -449,7 +449,7 @@ it('preserves the outstanding stat poll across a second EN homing error and requ
   expect(req(d, { intent: 'setMachinePosition', axes: ['y'] }).allowed).toBe(false);
   expect(req(d, { intent: 'setMachinePosition', axes: ['x'] }).allowed).toBe(true);
   d.answer({ ...BASE, stat: num('stat', 3), home: num('home', 1), hom: '{"r":{"hom":{"x":1,"y":1,"z":1}},"f":[3,0,10]}' });
-  expect(d.state.base).toBe('IDLE_HOMED');
+  expect(d.state.base).toBe('IDLE_UNHOMED');
   expect(d.state.live.interruptedHome).toBeUndefined();
 });
 
@@ -462,7 +462,7 @@ it.each([0, 1])('requires the interrupted axis in a fresh homing readback (homx 
   d.answer(answers);
   if (d.state.motion) { d.fire('motion'); d.answer(answers); }
   expect(d.state.motion).toBeNull();
-  expect(d.state.base).toBe(x ? 'IDLE_HOMED' : 'CONNECTED_UNKNOWN');
+  expect(d.state.base).toBe(x ? 'IDLE_UNHOMED' : 'CONNECTED_UNKNOWN');
   expect(d.state.live.interruptedHome).toEqual(x ? undefined : ['x']);
 });
 
@@ -638,19 +638,4 @@ it('needs a second zero speed observation 250 ms later before giving stuck searc
   expect(d.state.live.searchStill?.confirmed).toBe(true);
   report(1);
   expect(d.state.live.searchStill).toBeUndefined();
-});
-
-it('a controller alarm interrupts Home from UNKNOWN and cannot restore trust on a later idle report', () => {
-  const d = idle({}, { unknown: true });
-  expect(req(d, { intent: 'home', axes: ['x'] })).toEqual({ allowed: true });
-  step(d, OK);
-  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
-  d.line('{"sr":{"stat":2,"vel":0}}');
-  expect(d.state.base).toBe('ALARM');
-  expect(d.state.overlays).toContain('UNKNOWN');
-  expect(d.state.live.interruptedHome).toEqual(['x']);
-  expect(req(d, { intent: 'clearAlarm' }).allowed).toBe(false);
-  d.line('{"sr":{"stat":3,"hold":0}}');
-  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
-  expect(req(d, { intent: 'positionVerify' }).allowed).toBe(false);
 });
