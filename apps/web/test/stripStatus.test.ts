@@ -86,3 +86,17 @@ it('shows the probe descent and recovery while the alarm is active, without attr
   expect(eventNotice(s)?.detail).toBe('Machine state: alarm.');
   expect(eventNotice({ ...s, notices, live: { ...s.live, machineClass: 'shutdown' } })?.detail).toBe('Machine state: shutdown.');
 });
+
+it('gives a way to reach the bootloader for the old syntax reply without claiming motion', () => {
+  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {} },
+    probe: { legacySyntax: true, answered: 0, of: 10, banner: 'none', restarts: 0 } });
+  const strip = stripStatus(view(s), null);
+  expect(strip.tone).toBe('alarm');
+  expect(strip.text).toContain('use your E-stop');
+  expect(strip.text).toContain('immediately choose the port');
+  if (!strip.text) throw new Error('Missing 380.08 recovery advice');
+  expect(strip.text.split('Note your settings first. Updating resets them to defaults.')).toHaveLength(2);
+  expect(strip.text.indexOf('Note your settings')).toBeLessThan(strip.text.indexOf('Press Reset'));
+  expect(eventNotice(s)?.detail).toBe(strip.text);
+  expect(eventNotice({ ...s, probe: { ...s.probe!, motionReported: true } })?.title).toBe('Motion this page did not send.');
+});

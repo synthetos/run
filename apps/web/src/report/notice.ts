@@ -17,9 +17,16 @@ export const NO_IDENTIFICATION = 'The board did not answer the identification qu
 // a probe answer nor evidence of motion. The worker latches reports until a new probe.
 export function unconfirmedMotion(s: Pick<SessionSnapshot, 'base' | 'live' | 'overlays'> & Partial<Pick<SessionSnapshot, 'probe'>>): string | null {
   return s.overlays.includes('ORPHANED_MOTION') && s.base === 'IDENTIFYING' &&
-    s.probe?.silentTimeout === true && !s.probe.motionReported && s.live.machineClass !== 'held' && !s.live.vel && !s.live.hold &&
+    (s.probe?.silentTimeout === true || s.probe?.legacySyntax === true) && !s.probe.motionReported && s.live.machineClass !== 'held' && !s.live.vel && !s.live.hold &&
     !(s.live.stat !== undefined && s.live.stat >= 5 && s.live.stat <= 10)
     ? NO_IDENTIFICATION : null;
+}
+
+export function identificationAdvice(s: Partial<Pick<SessionSnapshot, 'probe'>>): string {
+  const stop = 'Look at the machine: if it moves, use your E-stop.';
+  return s.probe?.legacySyntax
+    ? stop + ' Use Stop job at the top first. When the machine is safe, disconnect and open Connect. Note your settings first. Updating resets them to defaults. Press Reset on the board, then immediately choose the port. Open Board → Firmware to update.'
+    : stop;
 }
 
 export interface EventNotice {
@@ -53,7 +60,7 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     if (reason !== null) return {
       kind: 'orphaned-motion',
       title: reason,
-      detail: 'Look at the machine: if it moves, use your E-stop.',
+      detail: identificationAdvice(s),
       event: { code: 'ORPHANED_MOTION', message: reason, ...context },
     };
     return {

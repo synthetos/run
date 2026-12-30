@@ -5,8 +5,8 @@
       "complexity $/FunctionDeclaration:fetchFirmwareImage#1": 18
     },
     "apps/web/src/firmware/updater.ts": {
-      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 32,
-      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 23,
+      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:onSnapshot#1": 30,
+      "complexity $/ClassDeclaration:FirmwareUpdater#1/FunctionExpression:start#1": 19,
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
