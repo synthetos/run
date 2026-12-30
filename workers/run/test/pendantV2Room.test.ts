@@ -13,8 +13,9 @@ async function setup() {
   const env = { PENDANT_ROOMS: { idFromName: (s: string) => s, get: () => ledger } };
   const create = () => new PendantRoom(state, env, deps);
   let room = create();
-  const open = async (side: string, subject = 'a', kind = 's') => {
-    const headers = { 'x-pendant-token': hash, 'x-account': subject, 'x-room': 'room' };
+  const open = async (side: string, subject = 'a', kind = 's', phone?:string) => {
+    const headers = new Headers({ 'x-pendant-token': hash, 'x-account': subject, 'x-room': 'room' });
+    if (phone!==undefined) headers.set('x-phone',phone);
     return (await room.fetch(new Request('https://room.invalid/' + kind + '/' + side, { headers }))).status;
   };
   return { clock, state, open, get room() { return room; }, evict() { room = create(); } };
@@ -120,8 +121,21 @@ it('keeps a pairing tombstone after close, then expires it even after eviction',
   expect(h.state.stored.size).toBe(0);
 });
 
+it('refuses malformed internal phone metadata without consuming the join',async()=>{
+  const h=await setup();
+  expect(await h.open('pc')).toBe(200);
+  const phone={sid:'sid',clientId:'run-pendant-ios'};
+  const bad=[null,{}, {...phone,sid:''},{...phone,sid:1},{...phone,clientId:'run'},{...phone,role:'pc'}];
+  for (const header of ['', '%', '{', ...bad.map(value=>encodeURIComponent(JSON.stringify(value)))]) {
+    expect(await h.open('phone','a','s',header)).toBe(403);
+  }
+  expect(h.state.socket('phone')).toBeUndefined();
+  expect(await h.open('phone','a','s',encodeURIComponent(JSON.stringify(phone)))).toBe(200);
+});
+
 it('pair rooms retain one-use and same-account checks with bare notices', async () => {
   const h = await setup();
+  expect(await h.open('phone','a','p')).toBe(404);
   expect(await h.open('pc','a','p')).toBe(200);
   expect(await h.open('pc','a','p')).toBe(410);
   expect(await h.open('phone','b','p')).toBe(403);

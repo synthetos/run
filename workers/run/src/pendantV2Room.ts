@@ -13,6 +13,21 @@ type Phone = {sid:string; clientId:string};
 type Resources = { state: RoomState; sockets: RoomSockets; deps: RoomDeps; rooms: PendantNamespace };
 const refuse = (status: number) => new Response(null, { status });
 
+// Only an absent header denotes a browser. Reject malformed metadata before accepting a socket.
+function phoneMetadata(header:string|null):Phone|null|undefined {
+  if (header===null) return undefined;
+  try {
+    const value=JSON.parse(decodeURIComponent(header)) as Record<string,unknown>|null;
+    if (!value || Object.keys(value).sort().join()!=='clientId,sid') return null;
+    const {sid,clientId}=value;
+    if (typeof sid!=='string' || !sid) return null;
+    if (clientId!=='run-pendant-android' && clientId!=='run-pendant-ios') return null;
+    return {sid,clientId};
+  } catch {
+    return null;
+  }
+}
+
 export class V2Room {
   readonly #r: Resources;
   #busy = false;
@@ -36,8 +51,9 @@ export class V2Room {
       if (owner && (!sameHash(owner.account,account) || owner.room !== room || owner.pair !== pair)) return refuse(403);
       if (pathname.endsWith('/phone')) {
         if (!owner) return refuse(404);
-        const phone = request.headers.get('x-phone');
-        return await this.#join(owner,hash,phone ? JSON.parse(decodeURIComponent(phone)) as Phone : undefined);
+        const phone = phoneMetadata(request.headers.get('x-phone'));
+        if (phone===null) return refuse(403);
+        return await this.#join(owner,hash,phone);
       }
       if (pair && owner) return refuse(410);
       const lease = crypto.randomUUID();
