@@ -38,6 +38,7 @@
     "gen:icons": "node tools/gates/src/icons/gen.ts",
     "gen:brand": "node tools/gates/src/brand/gen.ts",
     "tokens:drift": "node tools/gates/src/tokens/drift-cli.ts",
+    "gen:pendant": "node tools/gates/src/pendant/gen.ts",
     "gen:schema": "node tools/gates/src/schema/gen.ts",
     "gen:boards": "node tools/gates/src/boards/gen.ts",
     "gen:boards-hw": "node tools/gates/src/boards/hw-cli.ts"
