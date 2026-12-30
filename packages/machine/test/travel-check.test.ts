@@ -199,7 +199,7 @@ describe('Resume after a Z re-zero at a tool change', () => {
     const t = rezeroed(await atToolChange(), -5);
     expect(onJobResume(t, { intent: 'resume' }, 99_999)).toEqual({
       allowed: false,
-      reason: 'With the new Z zero, line 4: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Re-zero Z again, or stop the job.',
+      reason: 'With the new Z zero, line 4: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Set Z zero again or stop the job.',
       remedy: 'Use Stop job to end the job.',
       citation: expect.any(String),
     });
@@ -314,7 +314,7 @@ describe('M1: the Resume re-check replays from the values read at Start', () => 
     const s = await leftIn(['G10 L2 P1 Z-20', 'G10 L2 P2 Z0'], 'G21 G90\nG55\nG1 Z10 F600\nT1 M6\nG1 Z1\nM30');
     expect(s.live.coor).toBe(2);
     const t = rezeroOn(s, 'g55', -5);
-    expect(onJobResume(t, { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: 'With the new Z zero, line 5: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Re-zero Z again, or stop the job.' });
+    expect(onJobResume(t, { intent: 'resume' }, 99_999)).toMatchObject({ allowed: false, reason: 'With the new Z zero, line 5: Z would reach machine -4 mm, beyond its travel limit of 0 mm. Set Z zero again or stop the job.' });
     expect(onJobResume(rezeroOn(s, 'g55', 2), { intent: 'resume' }, 99_999)).toEqual({ allowed: true });
   });
 
