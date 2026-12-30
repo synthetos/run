@@ -6,6 +6,7 @@ import { currentFile } from '../src/workspace/fileBridge.ts';
 import { placementOffset, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
 import { liveWorkZero } from '../src/workspace/liveZero.ts';
 import { field } from '../src/workspace/views/numberField.ts';
+import { centreCut, actLine } from '../src/workspace/views/zero/zeroProblem.ts';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
@@ -123,4 +124,13 @@ it('offers a fitting stock point only in stock mode, even with a live machine ze
     currentFile.value = savedFile;
     liveWorkZero.value = savedZero;
   }
+});
+
+it('snaps within 0.05 mm but names the original corner for a real shift', () => {
+  const {width,depth} = SEED_JOB.setup.stock;
+  const near = centreCut(SEED_JOB,{x:width/2-0.04, y:depth/2});
+  expect(near.placement.datum.corner).toBe('center');
+  expect(placementOffset(near).x).toBe(0);
+  const far = centreCut(SEED_JOB,{x:width/2-0.06, y:depth/2});
+  expect(actLine(far)).toContain('front-left corner');
 });

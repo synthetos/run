@@ -38,7 +38,7 @@ export function centreCut(job: Job, shift: { x: number; y: number }) {
   for (const corner of Object.keys(POINT_NAMES) as (keyof typeof POINT_NAMES)[]) {
     const candidate = withDatum(unshifted, { ...job.placement.datum, corner });
     const point = datumPoint(candidate);
-    if (Math.hypot(target.x-point.x, target.y-point.y) < 1e-8) return candidate;
+    if (Math.hypot(target.x-point.x, target.y-point.y) <= 0.05) return candidate;
   }
   return moved;
 }
