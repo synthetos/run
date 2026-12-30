@@ -59,7 +59,7 @@ async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,re
   return {read,write,first};
 }
 
-it.each(['session','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
+function fixture(){
   vi.stubGlobal('location',{origin:'https://run.example'});
   vi.stubGlobal('WebSocket',Socket);
   vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
@@ -68,9 +68,15 @@ it.each(['session','remove during restore'])('restores only saved phones and kee
   let owner!:Parameters<Parameters<typeof hostRooms>[3]>[0];
   const held=hostRooms({subject:'a',pendantV2:true},controller.signal,locks,h=>{owner=h;});
   let data:Snapshot|null=null;
+  let failAfter=false;
   const book=new PairBook({read:async()=>structuredClone(data),
-    commit:async(_,next)=>{data=structuredClone(next);}},'pc',()=> 'a');
+    commit:async(_,next)=>{data=structuredClone(next);if(failAfter) throw new Error('after commit');}},'pc',()=> 'a');
   vi.spyOn(owner,'pairings','get').mockReturnValue(book);
+  return {owner,book,controller,held,fail(){failAfter=true;}};
+}
+
+it.each(['session','commit then throw','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
+  const {owner,book,controller,held,fail}=fixture();
   const pc=await generate(),mobile=await generate();
   await book.create(pc);
   const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
@@ -134,7 +140,13 @@ it.each(['session','remove during restore'])('restores only saved phones and kee
     await expect(host.remove(pending.id)).rejects.toThrow('storage');
     expect(sockets[1]!.frames).toHaveLength(0);
     expect((await book.load(Date.now()))?.peers[0]?.n).toBe(3);
+    if(mode==='commit then throw') fail();
+    const remove=vi.spyOn(owner,'remove');
     await host.remove(pending.id);
+    expect(remove).toHaveBeenCalledWith(pending.id);
+    saved.peers.shift();
+    await host.restore(saved);
+    expect(sockets).toHaveLength(2);
     expect(await second.read()).toMatchObject([{id:83,reason:2}]);
     expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}

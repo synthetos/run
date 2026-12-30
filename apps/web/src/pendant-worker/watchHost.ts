@@ -119,22 +119,31 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
       if(closed) return;
     }
   }
-  async function remove(id:string){
+  async function removed(id:string){
+    removing.add(id);
     const peer=peers.get(id);
+    if(!peer) return;
+    await peer.removed();
+    owner.remove(id);
+    peers.delete(id);
+  }
+  async function remove(id:string){
     if(closed) throw new Error('Closed');
     removing.add(id);
     const drop=tail.then(()=>owner.pairings.remove(id));
     tail=drop.catch(()=>{});
     try{await drop;}
     catch(error){
-      removing.delete(id);
-      throw error;
+      // A failed read-back may follow a successful commit. Keep stale restores blocked.
+      const data=await owner.pairings.load(Date.now()).catch(()=>null);
+      if(!data || data.peers.some(p=>p.id===id)){
+        removing.delete(id);
+        throw error;
+      }
     }
-    await peer?.removed();
-    owner.remove(id);
-    peers.delete(id);
+    await removed(id);
   }
-  return {restore,remove,publish:hub.publish,close(){
+  return {restore,remove,removed,publish:hub.publish,close(){
     closed=true;
     for(const [id,peer] of peers){peer.close();owner.remove(id);}
     peers.clear();
