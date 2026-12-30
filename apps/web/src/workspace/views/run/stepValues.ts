@@ -1,3 +1,4 @@
+import { plannedJob } from '../../zeroAdoption.ts';
 import { stockWarning } from '../placementCut.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
@@ -50,7 +51,7 @@ function preparation(job: Job | null, open: boolean, name: string | null): Recor
 
 /** Navigation progress belongs to the open file. A receipt for an older file cannot finish this one. */
 export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, current: JobStep) {
-  const job = activeJob.value;
+  const job = plannedJob(activeJob.value);
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const ui = jobUi(model?.live.value ?? null);
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;

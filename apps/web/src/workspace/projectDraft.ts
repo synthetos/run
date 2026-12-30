@@ -8,7 +8,9 @@ export function draftForFile(ref: JobFile, clock: JobClock, source: OpenSource['
   const sameFile = draft.file?.hash === ref.hash && draft.file.name === ref.name;
   const fixture = source === 'reopen' ? draft.setup.fixture : draftFixture(draft, source === 'sample');
   if (sameFile && fixture === draft.setup.fixture) return draft;
-  return reviseJob(draft, { file: ref, setup: { ...draft.setup, fixture } }, clock);
+  const { zeroFrom, ...placement } = draft.placement;
+  const clearZero = !sameFile && zeroFrom === 'machine';
+  return reviseJob(draft, { ...(clearZero ? { placement: { ...placement, plannedZero:null } } : {}), file: ref, setup: { ...draft.setup, fixture } }, clock);
 }
 
 export function storedFileId(project: Project | null, job: Job): string | null {

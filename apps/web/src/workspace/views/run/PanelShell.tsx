@@ -5,7 +5,7 @@ import { CLAMPS_NOT_CHECKED } from '../../placeTravel.ts';
 import { JOB_STEPS, jobStep, uiLevel, type JobStep } from '../../jobWorkflow.ts';
 
 const HELP: Record<JobStep, string | (() => ComponentChild)> = {
-  zero: () => h(Fragment, null, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
+  zero: () => h(Fragment, null, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. Set the same point on the machine: jog there and press Zero. Run then uses the board’s zero for this job. ',
       h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED)),
   stock: 'The block you will cut. Run checks the cut fits it and draws it in the 3D view. Width runs left to right, depth front to back.',
   file: 'Open the G-code file your CAM program saved. Run reads it and never changes it.',

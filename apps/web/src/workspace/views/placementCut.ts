@@ -8,7 +8,7 @@ import { toolEnvelope } from '../placeTool.ts';
 
 export function placementCut(job: Job) {
   const file = currentFile.value;
-  const live = liveWorkZero.value;
+  const live = job.placement.plannedZero ? liveWorkZero.value : null;
   const onMachine = job.placement.zeroFrom === 'machine' && live !== null;
   const zero = effectiveZero(job, live);
   const preview = file?.preview ?? null;

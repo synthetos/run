@@ -1,9 +1,4 @@
-/**
- * "Use the machine's work zero" in Place job (owner, 2026-11-09, OD-28), in the built app (fake-serial TEST
- * build): it is offered only once the board is connected and the machine position is set; choosing it places the
- * job at the board's work zero and Run's zero check compares against it (so C31, shown for a difference, is not). It is display and plan only:
- * the board's work offsets are the same before and after.
- */
+/** Only a work zero confirmed during this job can replace its plan (H73). */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
@@ -50,14 +45,12 @@ async function placeJob(page: Page, program: string, switches = false) {
     await expect(page.locator('[data-homed-by="hand"]').first()).toContainText('Position set by hand');
     expect((await session(worker)).base).toBe('IDLE_UNHOMED');
   }
-  const from = (await writes(worker)).length;
   await page.locator('[data-job-step="zero"]').click();
   const source = place.locator('[data-place="zero-source"]');
-  await place.locator('.job-more > button').click();
-  await expect(source).toBeVisible();
-  await source.getByRole('button', { name: 'The board’s work zero' }).click();
-  // One plain sentence; the numbers are Advanced's "Work zero · machine mm".
-  await expect(place.locator('[data-place="machine-zero"]')).toHaveText('Placed at the machine’s work zero. Nothing is sent to the board.');
+  await expect(source).toHaveCount(0);
+  await page.getByRole('button', { name: 'Set X, Y and Z work zero here' }).click();
+  await expect(place.locator('[data-place="machine-zero"]')).toHaveText('Zero set on the board. The plan uses it.');
+  const from = (await writes(worker)).length;
   // No point on the stock to pick here, so no "Use …" suggestion.
   await expect(place.locator('[data-action="place-use-fit"]')).toHaveCount(0);
   // The step says where zero is, not the stock point it no longer uses.
@@ -92,7 +85,7 @@ test('manual position matches the plan but still needs unhomed confirmation', as
 
 test('a matching work zero is named without C31 when the spindle requires confirmation', async ({ page }) => {
   test.setTimeout(90_000);
-  const { worker, from, source, place } = await placeJob(page, zigzag(4, ['M5'], ['M3 S12000']));
+  const { worker, from, place } = await placeJob(page, zigzag(4, ['M5'], ['M3 S12000']));
   // The plan is the board's zero, so there is no difference to confirm: the one start tick carries no C31
   // ("the board's work zero"), and the start confirmation's Details have no C31 (OD-28, confirmed).
   await expect(page.locator('[data-job="confirm-start"]')).not.toContainText('the board\'s work zero');
@@ -112,8 +105,45 @@ test('a matching work zero is named without C31 when the spindle requires confir
   await c30.locator('[data-action="motion-cancel"]').click();
   // Nothing that sets a zero was written.
   expect((await writes(worker)).slice(from).filter((w) => /G10|G92|G28\.3/.test(w))).toEqual([]);
-  // Back to a point on the stock.
   await page.locator('[data-job-step="zero"]').click();
-  await source.getByRole('button', { name: 'A point on the stock' }).click();
-  await expect(place.getByRole('radiogroup', { name: 'Zero point on the stock' })).toBeVisible();
+  await page.setViewportSize({width:1280,height:800});
+  const dir=process.env['ZERO_PLAN_SHOTS'];
+  if (dir) for(const theme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme:theme});
+    await page.evaluate(t => { document.documentElement.dataset['theme']=t; }, theme);
+    await page.waitForTimeout(500);
+    await page.screenshot({path:dir+'/zero-'+theme+'.png'});
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+  expect(await place.evaluate(el=>el.closest('.job-panel-scroll')!.getBoundingClientRect().bottom-el.querySelector('.zero-panel')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(20);
+});
+
+test('an established zero set before opening a file still needs C31', async ({page})=>{
+  const worker = await machineWorker(page);
+  expect(await request(worker,{v:3,kind:'open',port:PORT})).toMatchObject({ok:true});
+  await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+  await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
+  await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
+  await expect(page.locator('[data-homed-by="hand"]').first()).toBeVisible();
+  await page.getByRole('button', { name:'Set X, Y and Z work zero here' }).click();
+  await expect.poll(async()=> (await writes(worker)).some(w=>w.startsWith('G10 L20'))).toBe(true);
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'later.nc', mimeType:'text/plain', buffer:Buffer.from(zigzag(10)) });
+  await page.locator('[data-job-step="run"]').click();
+  await expect(page.locator('[data-job="confirm-start"]')).toContainText("the board's work zero");
+});
+
+test('an outside offset change needs C31 until another confirmed Zero in Run', async ({page})=>{
+  const {worker}=await placeJob(page,zigzag(10));
+  const set = async (command:object) => expect(await request(worker,{v:3,kind:'motion',command})).toMatchObject({ok:true});
+  await set({op:'jog',axes:{x:1},distanceMm:3,feed:300});
+  await expect.poll(async()=> (await session(worker) as unknown as {live:{mpo:{x:number}}}).live.mpo.x).toBe(3);
+  await expect.poll(async()=> (await session(worker)).base).toBe('IDLE_UNHOMED');
+  await set({op:'setZero',axes:['x']});
+  const tick=page.locator('[data-job="confirm-start"]');
+  await expect(tick).toContainText("the board's work zero");
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('[data-tab="zero"]').click();
+  await page.getByRole('button',{name:'Set work zero for X here, saved in G54'}).click();
+  await expect(page.locator('[data-ready-summary="zero"]')).toHaveText('Matches your plan.');
+  await expect(tick).not.toContainText("the board's work zero");
 });

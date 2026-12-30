@@ -1,3 +1,4 @@
+import { plannedJob } from '../zeroAdoption.ts';
 import { displayLimit } from './travelDisplay.ts';
 import { placementHome } from '../switchEvidence.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
@@ -147,11 +148,12 @@ function waitText({ s, idle, ui }: Session, block: ReturnType<typeof currentBloc
 
 function useFacts(session: Session, model: WorkspaceModel | null) {
   const { key, planTick, s, job, hash, view, motion, result } = session;
-  const plan = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
+  const setup = plannedJob(activeJob.value);
+  const saved = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
+  const plan = setup !== activeJob.value ? null : saved;
   const board = boardZero(s);
-  const setup = activeJob.value;
   const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
-  const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
+  const sp = setup === null ? null : setupPlan(setup, setup.placement.plannedZero ? liveWorkZero.value : null);
   const zero = runZeroCheck(board, plan, sp, established);
   const mine = job !== null && job.hash === hash;
   const report = mine && job.phase !== 'loading' ? job.report : null;

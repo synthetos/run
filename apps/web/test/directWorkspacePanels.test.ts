@@ -43,7 +43,8 @@ it('shows the reported stop line and progress even when more lines were acknowle
   const html = renderToString(h(JobStatus, { model }));
   expect(html).toContain('aria-valuetext="Stopped at 25%"');
   expect(html).toContain('stopped at file line 12');
-  expect(html).toContain('Not running');
+  expect(html).toContain('5 of 20');
+  expect(html).not.toContain('16 of 20');
   expect(send).not.toHaveBeenCalled();
 });
 

@@ -269,7 +269,7 @@ export function withOffset(job: Job, offset: { readonly x: number; readonly y: n
  * position is established) when the job uses it, else the planned zero from the stock point.
  */
 export function effectiveZero(job: Job, liveZero: { readonly x: number; readonly y: number; readonly z: number } | null): { readonly x: number; readonly y: number; readonly z: number } {
-  return job.placement.zeroFrom === 'machine' && liveZero !== null ? liveZero : plannedZero(job);
+  return job.placement.zeroFrom === 'machine' && liveZero !== null ? job.placement.plannedZero ?? liveZero : plannedZero(job);
 }
 
 /** The planned work zero in machine coordinates: the explicit one, or the datum moved by the bed's transform. */

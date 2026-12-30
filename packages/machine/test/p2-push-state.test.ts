@@ -287,6 +287,7 @@ describe('T-S106: offsets, each read back once', () => {
     expect(w).toContain('{"g55":null}\\n');
     expect(h.session.snapshot.values['g55']?.value).toMatchObject({ x: 4 });
     expect(h.session.snapshot.live.pos.x).toBeCloseTo(0, 3);
+    expect(h.session.snapshot.notices.change).toMatchObject({ kind: "done", workZero: { x: 4 } });
     expect(h.session.snapshot.notices.change?.text).toContain('Work zero set for X');
   });
 

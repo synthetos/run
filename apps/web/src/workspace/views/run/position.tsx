@@ -1,3 +1,4 @@
+import { sendWithPlan } from '../../zeroAdoption.ts';
 import { probeSnapshotOf } from '../../operationState.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { zeroMove } from './zeroMove.ts';
@@ -31,7 +32,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const [note, setNote] = hk.state<string | null>(null);
   const run = (command: MotionCommand): void => {
     setNote(null);
-    void send?.(command).then(setNote);
+    if (send) void sendWithPlan(model, send, command).then(setNote);
   };
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts).
   const snap = m?.snapshot ?? null;

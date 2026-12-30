@@ -1,3 +1,4 @@
+import { plannedJob } from '../zeroAdoption.ts';
 import { StockPanel } from './stock/StockPanel.tsx';
 import { reviewedMachine } from '../machineBeds.ts';
 /**
@@ -48,7 +49,7 @@ function bedSourceText(bed: MachineBed): string {
 
 function useSetup() {
   const spawn = useContext(DrawingWorker);
-  const job = activeJob.value ?? SEED_JOB;
+  const job = plannedJob(activeJob.value) ?? SEED_JOB;
   const [status, setStatus] = useState('');
   const [receipt, setReceipt] = useState<{ job: string; machine: string | undefined; text: string } | null>(null);
   const bedNote = receipt?.job === job.id && receipt.machine === job.machine?.id ? receipt.text : null;

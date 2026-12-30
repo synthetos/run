@@ -53,8 +53,8 @@ it('keeps bed, stock and fixture dimensions and signed corners in millimetres', 
 
 });
 
-function placement() {
-  let job = SEED_JOB;
+function placement(initial = SEED_JOB) {
+  let job = initial;
   const edit = (apply: (j: Job) => Job) => { job = apply(job); };
   return {
     draw: () => {
@@ -109,12 +109,12 @@ it('offers a fitting stock point only in stock mode, even with a live machine ze
     expect(text(one(stock, byAttr('data-place', 'mismatch')))).toContain('The cut goes');
     const useFit = byAttr('data-action', 'place-use-fit');
     expect(text(one(stock, useFit))).toBe('Centre the cut');
-    (one(stock, byAttr('data-action', 'place-machine-zero')).props.onClick as () => void)();
-    const machine = place.draw();
+    expect(all(stock, byAttr('data-action', 'place-machine-zero'))).toHaveLength(0);
+    const machine = placement({ ...SEED_JOB, placement: { ...SEED_JOB.placement, zeroFrom:'machine', plannedZero: { x:2,y:3,z:4 } } }).draw();
     expect(text(one(machine, byAttr('data-job', 'planned-zero')))).toBe('X 2.00 · Y 3.00 · Z 4.00');
     expect(all(machine, byAttr('class', 'zero-pick'))).toHaveLength(0);
     expect(all(machine, useFit)).toHaveLength(0);
-    (one(machine, el => el.tag === 'button' && text(el) === 'A point on the stock').props.onClick as () => void)();
+    expect(text(machine)).toContain('Zero set on the board. The plan uses it.');
     (one(place.draw(), useFit).props.onClick as () => void)();
     expect(place.job().placement.datum.corner).toBe('front-left');
     expect(placementOffset(place.job()).x).toBe(place.job().setup.stock.width / 2);
