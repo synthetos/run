@@ -5,6 +5,7 @@ import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { DialogWrap } from '../../dialogs/DialogWrap.tsx';
 import { connected, type LiveActions, type LiveView, type WorkspaceModel } from '../../model.ts';
 import { reportsNotice } from '../../reportsNotice.ts';
+import { openFirmwareUpdate, viewRequest } from '../../boardNavigation.ts';
 import { belowStrip } from '../../ui.ts';
 import { BannerWaitDialog, shownBannerWait } from './bannerWait.tsx';
 
@@ -80,6 +81,15 @@ function connectActions({ step, panel, isConnected, actions, onView }: { readonl
   );
 }
 
+function bootloaderAction(view: LiveView | null, actions: LiveActions | null) {
+  if (!view?.message?.flasher || !view.message.flash?.bootloader || !actions) return null;
+  return h('button', { type: 'button', class: 'button', onClick: () => {
+    actions.cancel();
+    openFirmwareUpdate();
+    viewRequest.value = 'board';
+  } }, 'Go to update');
+}
+
 function compactConnect({ step, view, actions, panel }: { readonly step: string; readonly view: LiveView | null; readonly actions: LiveActions | null; readonly panel: ComponentChild }): ComponentChild {
   const flash = view?.message?.flash ?? null;
   return h(
@@ -91,7 +101,7 @@ function compactConnect({ step, view, actions, panel }: { readonly step: string;
     h(BannerWaitDialog, { flash, actions, where: 'strip' }),
     // A refusal is a modal below the strip (OD-16), not text squeezed into it.
     step === 'refused' && shownBannerWait(flash) === null
-      ? h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, onDismiss: () => actions?.cancel() }, h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'refused-title' }, h('div', { class: 'dialog-head' }, h('h2', { id: 'refused-title' }, refusedTitle(view?.entry ?? null))), panel))
+      ? h(DialogWrap, { class: 'dialog-wrap confirm-modal', role: 'presentation', setup: belowStrip, onDismiss: () => actions?.cancel() }, h('div', { class: 'dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'refused-title' }, h('div', { class: 'dialog-head' }, h('h2', { id: 'refused-title' }, refusedTitle(view?.entry ?? null))), panel, bootloaderAction(view, actions)))
       : null,
     step === 'c1'
       ? stripDialog({ actions, panel })

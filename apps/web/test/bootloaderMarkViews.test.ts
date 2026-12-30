@@ -151,3 +151,10 @@ it('Back preserves the actual Reset dialog and unknown hashes never rewrite entr
     expect(show).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('offers the Firmware page from a bootloader refusal, never from an ordinary open failure', () => {
+  const entry = { step: 'refused', refusal: { kind: 'open-failed', message: 'The board is in its bootloader.' } } as const;
+  const detected = { ...flash(null), bootloader: { startAllowed: false } };
+  expect(strip(detected, entry)).toContain('Go to update');
+  expect(strip(flash(null), entry)).not.toContain('Go to update');
+});
