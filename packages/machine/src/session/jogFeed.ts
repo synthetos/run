@@ -1,10 +1,30 @@
 export type JogAxis = 'x' | 'y' | 'z' | 'a';
 
+export interface PendantOwner {
+  readonly pendantId: string;
+  readonly n: number;
+  readonly gesture: number;
+}
+
+export type JogIntent =
+  | { readonly intent: 'jog'; readonly owner?: string | PendantOwner; readonly holdId?: string; readonly until?: number; readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>; readonly distanceMm: number | null; readonly feed: number }
+  | { readonly intent: 'jog'; readonly renew: true; readonly owner: string; readonly holdId: string }
+  | { readonly intent: 'jog'; readonly renew: true; readonly owner: PendantOwner; readonly until: number; readonly holdId?: never };
+
+export function copyOwner(owner: JogFeed['owner']) {
+  return typeof owner === 'object' ? { ...owner } : owner;
+}
+
+export function sameOwner(a: JogFeed['owner'], b: JogFeed['owner']): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object') return a === b;
+  return a.pendantId === b.pendantId && a.n === b.n && a.gesture === b.gesture;
+}
+
 /** A jog being fed (SAFETY §4.5b, H50). */
 export interface JogFeed {
   readonly bounds: readonly { axis: JogAxis; start: number; delta: number; edge: number | null }[];
   readonly sent: number;
-  readonly owner: string | undefined;
+  readonly owner: PendantOwner | string | undefined;
   readonly holdId: string | undefined;
   readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>;
   /** Distance still to feed per axis, mm; null for a hold jog (until released). */
@@ -12,6 +32,7 @@ export interface JogFeed {
   readonly feed: number;
   /** Length of one piece, mm. */
   readonly pieceMm: number;
-  /** When the page last renewed a hold jog. */
+  /** When the owner last renewed a hold jog. */
+  readonly until: number;
   readonly renewedAt: number;
 }
