@@ -2,6 +2,8 @@ export type JogAxis = 'x' | 'y' | 'z' | 'a';
 
 /** A jog being fed (SAFETY §4.5b, H50). */
 export interface JogFeed {
+  readonly bounds: readonly { axis: JogAxis; start: number; delta: number; edge: number | null }[];
+  readonly sent: number;
   readonly owner: string | undefined;
   readonly holdId: string | undefined;
   readonly axes: Readonly<Partial<Record<JogAxis, 1 | -1>>>;

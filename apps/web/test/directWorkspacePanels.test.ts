@@ -78,3 +78,38 @@ it('replaces the empty machine prompt with saved travel without implying a conne
     selectedMachineStore.value.value = selected;
   }
 });
+
+it('compares profile travel only with complete current limits in known units', () => {
+  const machines = machineStore.value.value;
+  const selected = selectedMachineStore.value.value;
+  const { model } = liveModel(snap());
+  const limits = { xam: 1, yam: 1, zam: 1, xtn: 0, xtm: 150, ytn: -150, ytm: 0, ztn: -75, ztm: 0 };
+  const render = (settings: Record<string, number>, settingsUnit: number | null = 1) => {
+    model.live.value = { ...model.live.value, readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'settings' }, settings, settingsUnit } };
+    return renderToString(h(MyMachine, { model, onView: vi.fn() }));
+  };
+  try {
+    machineStore.value.value = [machine];
+    selectedMachineStore.value.value = machine.id;
+    expect(render(limits)).toContain('Profile travel 100 × 100 × 50 mm. Board travel 150 × 150 × 75 mm. Run checks the board’s limits.');
+    expect(render({ ...limits, xtm: 5, ytn: -5, ztn: -2 }, 0)).toContain('Board travel 127 × 127 × 50.8 mm.');
+    expect(render({ ...limits, xtm: 100, ytn: -100, ztn: -50 })).not.toContain('Profile travel');
+    for (const partial of [{}, { ...limits, xtm: 0 }, { ...limits, ytn: -1000000 }, { ...limits, zam: 0 }]) {
+      expect(render(partial)).not.toContain('Profile travel');
+    }
+    expect(render(limits, null)).not.toContain('Profile travel');
+    expect(render(limits)).toContain('class="fine travel-comparison"');
+    model.live.value = { ...model.live.value, readout: { ...model.live.value.readout, phase: { kind: 'reading' } } };
+    const draw = () => renderToString(h(MyMachine, { model, onView: vi.fn() }));
+    expect(draw()).toContain('class="fine travel-comparison"');
+    expect(draw()).not.toContain('Profile travel');
+    model.live.value = { ...model.live.value, apply: { kind: 'writing', steps: [], mode: 'apply', backupName: 'before.json' } };
+    expect(render(limits)).toContain('class="fine travel-comparison"');
+    expect(draw()).not.toContain('Profile travel');
+    model.live.value = liveModel(snap({ overlays: ['STALE'] })).model.live.value;
+    expect(render(limits)).not.toContain('Profile travel');
+  } finally {
+    machineStore.value.value = machines;
+    selectedMachineStore.value.value = selected;
+  }
+});

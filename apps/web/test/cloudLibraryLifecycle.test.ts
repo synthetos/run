@@ -228,3 +228,34 @@ it('retains queued account edits and explains a session-expiry fallback without 
   vi.mocked(api.put).mockRejectedValueOnce(new RecordsError(401)); local.set([...SEED_TOOLS.map(e => ({ ...e, store: null })), { tool: { ...tool, name: 'Pending edit' }, number: 8, store: null }]); await settle();
   expect(librarySyncView.value.mode).toBe('local'); expect(librarySyncView.value.notice).toContain('Pending account edits'); expect(readCache(storage, 'expires').pending).toHaveLength(1); expect(local.value.value[0]?.tool.name).toBe('My tool'); sync.stop();
 });
+
+it('lists a newer machine by name without making it editable, then retires the name on sign-out', async () => {
+  const { machine, record } = await import('./syncFixtures.ts');
+  const api = client();
+  const future = { ...machine, nextField: true };
+  vi.mocked(api.list).mockImplementation(async kind => kind === 'machine' ? [record('machine', future)] : []);
+  const r = setup(api);
+  await settle();
+  expect(librarySyncView.peek().newerMachines).toEqual([{ id: machine.id, name: machine.name }]);
+  expect(readCache(r.storage, 'alice').records).toEqual([]);
+  expect(api.put).not.toHaveBeenCalled();
+  r.sync.stop();
+  expect(librarySyncView.peek().newerMachines).toBeUndefined();
+});
+
+it('clears the reload notice when the next account head is readable', async () => {
+  const { machine, record } = await import('./syncFixtures.ts');
+  const api = client();
+  const future = { ...machine, nextField: true };
+  vi.mocked(api.list).mockImplementation(async kind => kind === 'machine' ? [record('machine', future, 2)] : []);
+  const r = setup(api);
+  await settle();
+  expect(librarySyncView.peek().notice).toContain('Reload this page');
+  vi.mocked(api.list).mockImplementation(async kind => kind === 'machine' ? [record('machine', machine, 3)] : []);
+  librarySyncActions.refresh();
+  await settle();
+  expect(readCache(r.storage, 'alice').records).toEqual([record('machine', machine, 3)]);
+  expect(librarySyncView.peek().newerMachines).toEqual([]);
+  expect(librarySyncView.peek().notice).toBeNull();
+  r.sync.stop();
+});

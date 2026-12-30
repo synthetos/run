@@ -111,6 +111,7 @@ function limitSwitchHandler(board: EdgeState): void {
   board.limitAsserted = 0;
   alarm(board, ST('LIMIT_SWITCH_HIT'), `input ${input}`);
   board.homed = ALL_AXES_UNHOMED();
+  board.completedHome = false;
   board.progress++;
 }
 
@@ -248,12 +249,21 @@ function stoppedSearch(board: EdgeState, now: number): boolean {
   // Simulate only the final 55 ms window seen at 22.206–22.261.
   if (board.hold === HOLD.DECEL_TO_ZERO) return (board.motion.decelerationRemaining(now) ?? Infinity) <= 55;
   if (board.hold === HOLD.HOLD) {
-    board.motion.strandSearch();
-    board.homed[2] = false;
+    if (board.options.build?.fb === 450.08) {
+      // 450.08 8a185ec3, bench-201/so/homing, 25 traces. Retire the held
+      // block at the actual stop instead of reporting its endpoint.
+      board.motion.flush(now);
+      board.gm.position = board.motion.position(now);
+      board.cycle = 'off';
+      board.machine = 'programStop';
+    } else board.motion.strandSearch();
+    board.completedHome = false;
+    const axis = board.options.lostZLatch ? 'z' : (board.options.missingHomeSwitch ?? 'z');
+    board.homed['xyz'.indexOf(axis)] = false;
     board.homingCycle = false;
     board.motionState = 'stop';
     board.hold = HOLD.OFF;
-    respond(board, 240, {}, { tid: undefined, msg: 'Homing error - Z axis' });
+    respond(board, 240, {}, { tid: undefined, msg: 'Homing error - ' + axis.toUpperCase() + ' axis' });
   }
   return false;
 }

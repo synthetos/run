@@ -6,10 +6,12 @@
  */
 import { signal } from '@preact/signals';
 import { EMPTY_SETUP_RECORD, SETUP_RECORD_ID, type SetupRecord } from '@synthetos/library';
+import { hiddenSetup, newerMachines } from './opaqueMachines.ts';
 import type { CloudCache } from './cloudCache.ts';
 import { enqueue, visibleRecords } from './syncQueue.ts';
 
 export interface SetupView {
+  readonly hiddenSetup?: boolean;
   readonly record: SetupRecord | null;
   /** Machine records the account holds (pending writes included). */
   readonly machines: number;
@@ -34,7 +36,8 @@ export function connectSetup(cache: CloudCache, hooks: SetupHooks): { show(): vo
   const show = (): void => {
     const visible = visibleRecords(cache);
     const record = (visible.find((r) => r.kind === 'setup')?.content as SetupRecord | undefined) ?? null;
-    setupView.value = { record, machines: visible.filter((r) => r.kind === 'machine').length, refreshed, account: true };
+    const machines = visible.filter((r) => r.kind === 'machine').length + newerMachines(cache).length;
+    setupView.value = { record, machines, refreshed, account: true, ...(hiddenSetup(cache) ? { hiddenSetup: true } : {}) };
   };
   writer = (patch, now) => {
     const current = setupView.peek().record ?? EMPTY_SETUP_RECORD;

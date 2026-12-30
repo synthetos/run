@@ -62,8 +62,8 @@ export abstract class SessionCommands {
    * Connect to the port the window chose. Resolves when the port is open
    * (the probe has started) or the attempt failed.
    */
-  connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly unknown?: boolean; readonly interruptedHomes?: SessionState['interruptedHomes'] } = {}): Promise<ConnectOutcome> {
-    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown === true, interruptedHomes: options.interruptedHomes });
+  connect(port: PortSelector, options: { readonly expectedDeviceId?: string | null; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] } = {}): Promise<ConnectOutcome> {
+    const decision = this.decide({ intent: 'connect', port, expectedDeviceId: options.expectedDeviceId ?? null, unknown: options.unknown ?? false, interruptedHomes: options.interruptedHomes });
     if (!decision.allowed) return Promise.resolve({ ok: false, code: 'denied', decision });
     const epoch = this.state.epoch;
     // Settles on the first snapshot that leaves PORT_REQUEST/OPENING for this epoch, or moves to another one.
@@ -120,8 +120,8 @@ export abstract class SessionCommands {
    * kind, idle, approved board), screened against the schema, then the idle gate reads, the write and a
    * read-back, one line at a time. The result appears in `snapshot.settingWrite`.
    */
-  writeSetting(key: string, value: number): Decision {
-    return this.decide({ intent: 'settingsWrite', key, value });
+  writeSetting(key: string, value: number, notFitted = false): Decision {
+    return this.decide({ intent: 'settingsWrite', key, value, ...(notFitted ? { notFitted: true as const } : {}) });
   }
 
   /** Any other intent: decided by the matrix and the session (always denied in Phase 1). */

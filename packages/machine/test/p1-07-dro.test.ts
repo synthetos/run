@@ -85,9 +85,9 @@ describe('droView: position from the connect-time read and pushed reports', () =
     expect(v.workSource).toEqual({ label: 'status report' });
     expect(v.wcs).toEqual({ code: 'G54', offsets: { x: 100, y: 50, z: -10 }, total: { x: 100, y: 50, z: -10, a: 0 } });
     expect(v.axes.slice(0, 3).map((a) => [a.axis, a.machine, a.homed])).toEqual([
-      ['x', 110, true],
+      ['x', 110, false],
       ['y', 52, false],
-      ['z', -5, true],
+      ['z', -5, false],
     ]);
     expect(v.units).toBe('mm');
     // Silence ages the badge against the snapshot's window; STALE turns it red at once.

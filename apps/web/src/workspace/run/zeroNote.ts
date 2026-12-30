@@ -15,7 +15,7 @@ export function zeroNote(zero: RunZeroCheck, established: boolean, canHome: bool
   if (zero.source === 'setup' && !established) {
     // A board with no homing set up can still set its position here (Set machine position); the note says that.
     if (!canHome) return { id: 'zero', topic: 'Work zero', title: 'Work zero not compared.', body: 'Can’t compare until the machine position is set.', detail, tone: 'warn' };
-    return { id: 'zero', topic: 'Work zero', title: 'Work zero not compared.', body: 'Can’t compare until the machine is homed.', detail, tone: 'warn', link: { kind: 'action', action: 'home', label: 'Home' } };
+    return { id: 'zero', topic: 'Work zero', title: 'Work zero not compared.', body: 'Can’t compare until the machine is homed.', detail, tone: 'warn', link: { kind: 'action', action: 'show-home', label: 'Home' } };
   }
   const plan = zero.plan;
   if (plan === null) return { id: 'zero', topic: 'Work zero', title: 'No plan for work zero.', body: 'Start cuts from the board’s work zero.', detail, tone: 'warn', link: { kind: 'step', step: 'place', label: 'Place job' } };

@@ -1,3 +1,4 @@
+import { stockWarning } from '../placementCut.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { sourceProblem } from '../../../projects/jobSource.ts';
@@ -25,7 +26,7 @@ interface Indicator {
 
 function check(result: PreviewResult | null, job: Job | null, passed: boolean): Indicator {
   if (result?.summary.blocked) return { value: 'Blocked', state: 'blocked' };
-  if (result && result.summary.counts.warn > 0) return { value: 'Review findings', state: 'needs' };
+  if (result && (result.summary.counts.warn > 0 || stockWarning(job) !== null)) return { value: 'Review findings', state: 'needs' };
   if (sourceProblem(job)) return { value: 'Review the safety verdict', state: 'needs' };
   if (!result) return { value: 'Review the safety verdict', state: 'todo' };
   return { value: 'File checked', state: passed ? 'done' : 'todo' };

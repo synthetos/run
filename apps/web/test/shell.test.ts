@@ -151,7 +151,7 @@ const UI: readonly RegExp[] = [
   /^action:(create-account|continue-without-account)$/,
   /^action:advisor-(open|engine|input)$/,
   // The Run step's list (owner, 2026-11-09): views and notes only; its machine buttons carry data-machine-control.
-  /^action:ready-(analyze|save-zero|note|update|trust|review|machines)$/,
+  /^action:ready-(analyze|save-zero|place|note|update|trust|review|machines)$/,
   /^action:(open-notes|note-link)$/,
   // The × on an informational notice (workspace/notes/Dismissable.ts, owner polish 2026-11-10): presentation only.
   /^action:dismiss-notice-x$/,

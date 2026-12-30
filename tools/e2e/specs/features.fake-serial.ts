@@ -232,7 +232,7 @@ test('the Terminal turns $xvm into {"xvm":null}, sends it as a read and shows th
   const mark = (await hostWrites(worker)).length;
   await input.fill('$xvm=5000');
   await input.press('Enter');
-  await expect(page.locator('[data-terminal-entry="error"]').last()).toContainText('Change settings in Board → Pending changes');
+  await expect(page.locator('[data-terminal-entry="error"]').last()).toContainText('Change settings in Board → All settings');
   const axe = await new AxeBuilder({ page }).include('[data-region="terminal"]').analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
   await input.press('ArrowUp');

@@ -66,5 +66,5 @@ function pendingAxes(state: SessionState) {
   // A hold jog can start without XYZ. Its filtered report cannot establish
   // an unrelated axis that was already missing before the jog.
   if (!jog || typeof state.live.awaitingAxes === 'string' || state.live.xyzAt === undefined && state.live.awaitingAxes === undefined) return state.live.awaitingAxes === 'requested' ? 'requested' as const : 'read' as const;
-  return (['x', 'y', 'z'] as const).filter(axis => jog.axes[axis] !== undefined);
+  return (['x', 'y', 'z', 'a'] as const).filter(axis => jog.axes[axis] !== undefined);
 }

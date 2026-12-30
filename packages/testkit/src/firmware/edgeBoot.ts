@@ -75,6 +75,7 @@ function resetRam(board: EdgeState): void {
   board.partial = '';
   board.partialOverflow = false;
   board.flushMarked = false;
+  board.firstAfterFlush = false;
   board.pool = [];
   board.filling = false;
   board.charHeld = null;
@@ -94,6 +95,7 @@ function resetRam(board: EdgeState): void {
   board.queueFlushInputDue = false;
   board.endHoldRequested = false;
   board.homed = ALL_AXES_UNHOMED();
+  board.completedHome = false;
   board.gm = EN_FRESH_GCODE();
   board.toolSelect = 0;
   board.spindle = 'off';

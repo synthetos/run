@@ -55,9 +55,9 @@ export interface ReducerDeps extends ReturnType<typeof createReducerValues> {
   writeEnq(t: Tx, byte: number): void;
   onRead(t: Tx, tokens: readonly string[], matrix: Decision): void;
   settingWriteActive(s: SessionState): boolean;
-  onSettingsWrite(t: Tx, key: unknown, value: unknown, matrix: Decision): void;
+  onSettingsWrite(t: Tx, request: { key: unknown; value: unknown; notFitted?: boolean }, matrix: Decision): void;
   finishSettingWrite(t: Tx, outcome: SettingWriteOutcome, detail: string, patch?: Partial<SettingWriteState>): void;
-  onGateAnswer(t: Tx, token: string, r: Response): void;
+  onGateAnswer(t: Tx, token: string, r: Response, at: number): void;
   onSettingAnswer(t: Tx, r: Response): void;
   onReadBackAnswer(t: Tx, r: Response, at: number): void;
   interruptSettingWrite(t: Tx, why: string): void;
@@ -68,7 +68,7 @@ export interface ReducerDeps extends ReturnType<typeof createReducerValues> {
   interruptBootEntry(t: Tx, why: string): void;
   onAckFault(t: Tx, matrix: Decision): void;
   writeFeedhold(t: Tx): void;
-  resetToNotConnected(t: Tx, unknownOnNextConnect: boolean): void;
+  resetToNotConnected(t: Tx, unknownOnNextConnect: boolean | 'update'): void;
   onOpened(t: Tx): void;
   startProbe(t: Tx, restarts: number, banner: Banner | undefined, normalized?: boolean): void;
   onLineWritten(t: Tx, at: number): void;

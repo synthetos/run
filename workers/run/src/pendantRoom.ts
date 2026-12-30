@@ -1,5 +1,7 @@
 /**
- * The phone pendant relay room: one Durable Object per pairing (design study slice 1a).
+ * Durable Object entry for pendant rooms. V2 pairing and session lifecycle live in
+ * pendantV2Room.ts, with an account object in pendantLedger.ts. The one-use rules
+ * below describe the legacy v1 path (design study slice 1a).
  *
  * - The PC opens the room with the join hash H. Exactly one PC socket; the room then waits JOIN_WINDOW_MS (120 s)
  *   for its phone, an alarm ends it otherwise. The Worker has already checked that the room id is bound to H.
@@ -38,6 +40,10 @@
 import { CLOSE, frameVerdict, notice, PENDANT_PROTOCOL, PING, PONG, sameHash, type NoticeKind } from './pendantProtocol.ts';
 import { JOIN_WINDOW_MS, MAX_PHONE_JOINS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
 import { FrameBudget } from './pendantBudget.ts';
+import { V2Room } from './pendantV2Room.ts';
+import type { AuthEnv } from './authConfig.ts';
+import { expireLedger, updateLedger } from './pendantLedger.ts';
+import type { PendantNamespace } from './pendantRoute.ts';
 import { type Pc, type PcAttachment, RoomSockets, type RoomSocket, type RoomState, tryClose, trySend } from './pendantSockets.ts';
 
 /** A new socket pair: the server end to accept, and the 101 response that hands the client end over. */
@@ -48,16 +54,16 @@ export interface Upgrade {
 
 export interface RoomDeps {
   readonly now: () => number;
-  readonly upgrade: () => Upgrade;
+  readonly upgrade: (protocol?: string) => Upgrade;
   /** The runtime's `WebSocketRequestResponsePair(PING, PONG)`. */
   readonly pingPair: () => unknown;
 }
 
 /** The runtime's socket pair. `WebSocketPair` and the `webSocket` response field are Workers-only, so not typed here. */
-function workerUpgrade(): Upgrade {
+function workerUpgrade(protocol = PENDANT_PROTOCOL): Upgrade {
   const Pair = (globalThis as unknown as { WebSocketPair: new () => { 0: unknown; 1: RoomSocket } }).WebSocketPair;
   const pair = new Pair();
-  const init = { status: 101, webSocket: pair[0], headers: { 'sec-websocket-protocol': PENDANT_PROTOCOL } };
+  const init = { status: 101, webSocket: pair[0], headers: { 'sec-websocket-protocol': protocol } };
   return { server: pair[1], response: new Response(null, init as ResponseInit) };
 }
 
@@ -85,11 +91,17 @@ export class PendantRoom {
   readonly #deps: RoomDeps;
   readonly #sockets: RoomSockets;
   readonly #budget = new FrameBudget();
+  readonly #v2?: V2Room;
+  readonly #rooms: PendantNamespace | undefined;
 
-  constructor(state: RoomState, _env: unknown, deps: RoomDeps = DEFAULT_DEPS) {
+  constructor(state: RoomState, env: unknown, deps: RoomDeps = DEFAULT_DEPS) {
     this.#state = state;
     this.#deps = deps;
     this.#sockets = new RoomSockets(state);
+    const rooms = (env as { PENDANT_ROOMS?: PendantNamespace } | undefined)?.PENDANT_ROOMS;
+    this.#rooms = rooms;
+    const accounts = (env as AuthEnv|undefined)?.ACCOUNTS;
+    if (rooms) this.#v2 = new V2Room({ rooms, state, deps, sockets: this.#sockets, accounts });
     state.setWebSocketAutoResponse(deps.pingPair());
   }
 
@@ -97,6 +109,9 @@ export class PendantRoom {
   async fetch(request: Request): Promise<Response> {
     const token = request.headers.get('x-pendant-token');
     const side = new URL(request.url).pathname;
+    if (side === '/account') return updateLedger(this.#state, request, this.#deps.now(), this.#rooms);
+    if (side === '/lease' && this.#v2) return new Response(null, { status: this.#v2.occupied() ? 204 : 410 });
+    if (this.#v2 && token && (side.startsWith('/s/') || side.startsWith('/p/'))) return this.#v2.fetch(request, token);
     if (side !== '/pc' && side !== '/phone') return refuse(404);
     if (token === null || token === '') return refuse(400);
     return side === '/pc' ? this.#openPc(token) : this.#joinPhone(token);
@@ -118,18 +133,21 @@ export class PendantRoom {
   async webSocketClose(ws: RoomSocket, code: number, reason: string, _wasClean: boolean): Promise<void> {
     // Only a live socket's close ends the room (first, while the runtime still lists it). A late close for a socket
     // the room already ended does nothing to the room. Either way the client's close is answered.
-    const ended = this.#sockets.isLive(ws) && this.#sockets.closeAll(CLOSE.peerLeft, 'peer left', ws);
-    if (sendable(code)) tryClose(ws, code, reason);
+    const signedOut = this.#sockets.isLive(ws) && this.#v2?.signedOut();
+    const ended = this.#sockets.isLive(ws) && this.#sockets.closeAll(signedOut ? CLOSE.signedOut : CLOSE.peerLeft, 'peer left', ws);
+    if (signedOut) tryClose(ws,CLOSE.signedOut,'signed out');
+    else if (sendable(code)) tryClose(ws, code, reason);
     else tryClose(ws);
-    if (ended) await this.#state.storage.deleteAlarm();
+    if (ended) await this.#cleanup();
   }
 
   async webSocketError(ws: RoomSocket, _error: unknown): Promise<void> {
-    if (this.#sockets.isLive(ws)) await this.#end(CLOSE.peerLeft, 'peer left', ws);
+    if (this.#sockets.isLive(ws)) await this.#end(this.#v2?.signedOut() ? CLOSE.signedOut : CLOSE.peerLeft, 'peer left', ws);
   }
 
   /** The deadlines: an unjoined room ends; a paired room ends at the end of its lifetime (an early alarm re-arms). */
   async alarm(): Promise<void> {
+    if (await expireLedger(this.#state, this.#deps.now()) || await this.#v2?.alarm()) return;
     const pc = this.#sockets.pc();
     if (pc === null) return;
     if (pc.attachment.joins === 0) return this.#end(CLOSE.expired, 'not joined in time');
@@ -201,11 +219,19 @@ export class PendantRoom {
   }
 
   #tell(ws: RoomSocket, kind: NoticeKind, peerSince?: number): void {
+    if (this.#sockets.live('v2').includes(ws)) {
+      trySend(ws, kind);
+      return;
+    }
     trySend(ws, notice(kind, this.#deps.now(), peerSince));
   }
 
   /** Ends the room once (RoomSockets.closeAll), then clears its alarm. With nothing live left it does nothing. */
   async #end(code: number, reason: string, except?: RoomSocket): Promise<void> {
-    if (this.#sockets.closeAll(code, reason, except)) await this.#state.storage.deleteAlarm();
+    if (this.#sockets.closeAll(code, reason, except)) await this.#cleanup();
+  }
+
+  async #cleanup() {
+    if (!await this.#v2?.ended()) await this.#state.storage.deleteAlarm();
   }
 }

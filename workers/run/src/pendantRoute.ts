@@ -2,7 +2,9 @@
  * `GET /api/pendant/<room>/<pc|phone>`: the WebSocket upgrades into a phone pendant room (design study slice 1a).
  * `/pendant` itself is not this route: it is left to the static assets for the pendant page.
  *
- * Dark by default. Every `/api/pendant` path is a 404 unless all of these hold:
+ * The separate v2 staging switch uses /p/ and /s/ and allows native phone admission.
+ * The following checks describe the legacy v1 route only.
+ * Every v1 path is a 404 unless all of these hold:
  * - the `PENDANT` variable is exactly `on`;
  * - `RUN_ENV` is exactly `staging`: never `production` or `development`, whatever their variables say;
  * - the `PENDANT_ROOMS` Durable Object binding exists;
@@ -48,13 +50,15 @@
  * this socket.
  */
 import { authConfig, type AuthConfig } from './authConfig.ts';
-import { keyedHash } from './authCrypto.ts';
+import { keyedHash, readKey } from './authCrypto.ts';
+import { phoneCredential } from './pendantCredential.ts';
 import { addressBuckets } from './rateAddress.ts';
 import { runSessionIdentity } from './authSession.ts';
 import { AuthStore } from './authStore.ts';
 import { joinHashOf, offeredToken, parsePendantPath, type PendantSide, roomFor } from './pendantProtocol.ts';
 import { PENDANT_ACCOUNT_OPEN_LIMIT, PENDANT_NETWORK_FACTOR, PENDANT_OPEN_LIMIT, PENDANT_WINDOW_SECONDS } from './pendantLimits.ts';
 import { json, type Env } from './routes.ts';
+import * as v2 from './pendantProtocolV2.ts';
 
 /** The subset of a Durable Object namespace binding the route uses. */
 export interface PendantNamespace {
@@ -124,6 +128,7 @@ function forward(request: Request, rooms: PendantNamespace, { room, side, token 
 
 export async function pendantRoute(request: Request, env: Env, now: number): Promise<Response> {
   const url = new URL(request.url);
+  if (env.PENDANT === 'v2') return v2Route(request, env, now, url);
   const on = pendantConfig(env, url);
   const target = on === null ? null : parsePendantPath(url.pathname);
   if (on === null || target === null) return notFound();
@@ -137,6 +142,92 @@ export async function pendantRoute(request: Request, env: Env, now: number): Pro
   if (!(await withinLimit(request, on.config, target.side, now))) return rateLimited();
   const refused = target.side === 'pc' ? await pcSession(request, on.config, now) : null;
   return refused ?? forward(request, on.rooms, { ...target, token: hash });
+}
+
+// Separate staging switch: never advertise v2 as a v1 page feature.
+async function v2Route(request: Request, env: Env, now: number, url: URL): Promise<Response> {
+  const target = v2.parsePendantPath(url.pathname);
+  const rooms = env.PENDANT_ROOMS;
+  const key = readKey(env.PENDANT_SUBJECT_KEY);
+  if (env.RUN_ENV !== 'staging' || !rooms || !target || !key) return notFound();
+  const native = target.side === 'phone' && !request.headers.has('origin');
+  if (!native && (url.search || url.hash)) return notFound();
+  const config = authConfig(env, url);
+  if (!config) return notFound();
+  const bare = (status: number) => new Response(null, { status });
+  if (request.method !== 'GET') return bare(405);
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return bare(426);
+  return admitV2(request, { config, rooms, now, env, key, native }, target);
+}
+
+type V2Config = { config: AuthConfig; rooms: PendantNamespace; now: number; env:Env; key:Uint8Array<ArrayBuffer>; native:boolean };
+type V2Target = NonNullable<ReturnType<typeof v2.parsePendantPath>>;
+
+async function identify(request: Request, context: V2Config, target: V2Target) {
+  const { config, env, now, native, key } = context;
+  const url = new URL(request.url);
+  if (url.search || url.hash) return null;
+  if (target.side === 'pc' && request.headers.has('authorization')) return null;
+  if (!native && !sameOrigin(request, config.runOrigin)) return null;
+  const token = v2.offeredToken(request.headers.get('sec-websocket-protocol'));
+  if (!token) return null;
+  if (native) {
+    const ctx = env.background ?? { waitUntil: () => undefined };
+    const credential = await phoneCredential(request.headers.get('authorization'),env,ctx,now);
+    if (credential.status !== 200) return null;
+    const { sub, sid, clientId } = credential;
+    const account = await keyedHash(key,v2.SUBJECT_LABEL + sub);
+    return { token, account, phone: { sid, clientId } };
+  }
+  const identity = await runSessionIdentity(request, config);
+  if (!identity?.canConnect) return null;
+  const account = await keyedHash(key,v2.SUBJECT_LABEL + identity.subject);
+  return { token, account };
+}
+
+async function admitV2(request: Request, context: V2Config, target: V2Target): Promise<Response> {
+  const {config, now, native} = context;
+  const { side, kind } = target;
+  const pair = kind === 'pair';
+  const bare = (status: number) => new Response(null, { status });
+  const within = () => withinLimit(request, config, side, now);
+  const charged = pair && !native;
+  if (charged && !await within()) return bare(429);
+  const denied = async () => bare(charged || await within() ? (native ? 401 : 403) : 429);
+  const admitted = await identify(request,context,target);
+  if (!admitted) return denied();
+  const response = await forwardV2(request,context,target,admitted);
+  if (!native && response.status === 403) return denied();
+  return response;
+}
+
+type Admission = NonNullable<Awaited<ReturnType<typeof identify>>>;
+
+async function forwardV2(request:Request, context:V2Config, target:V2Target, admitted:Admission) {
+  const {config, rooms, now} = context;
+  const {room,side,kind} = target;
+  const pair = kind === 'pair';
+  const {account} = admitted;
+  const bare = (status:number) => new Response(null,{status});
+  const hash = await boundHash(target,admitted.token);
+  if (typeof hash !== 'string') return bare(403);
+  const count = async (name: string, limit: number) => {
+    const store = new AuthStore(config.db);
+    const allowed = await counted(store, [{ name, limit }], now);
+    if (allowed) await store.pruneRate(now);
+    return allowed;
+  };
+  if (pair && side === 'pc' && !await count('pendant:account:' + account, PENDANT_ACCOUNT_OPEN_LIMIT)) return bare(429);
+  const segment = pair ? 'p' : 's';
+  const headers = new Headers({ upgrade:'websocket', 'x-account':account, 'x-room':room, 'x-pendant-token':hash });
+  if (admitted.phone) headers.set('x-phone',encodeURIComponent(JSON.stringify(admitted.phone)));
+  const inner = new Request(new URL('/' + segment + '/' + side, request.url), { headers });
+  const response = await rooms.get(rooms.idFromName('v2:' + segment + ':' + room)).fetch(inner);
+  if (!pair && side === 'phone' && (response.status === 404 || response.status === 409)) {
+    const allowed = await count('pendant:knock:phone:' + account, 4000);
+    if (!allowed && response.status === 404) return bare(429);
+  }
+  return response;
 }
 
 /**

@@ -11,7 +11,7 @@ function freezeDeep<T>(value: T): T {
   return Object.freeze(value);
 }
 
-function* summary(result: SanitizeResult): Generator<void, JobReportSummary> {
+function* summary(result: SanitizeResult, k: number): Generator<void, JobReportSummary> {
   const counts = { block: 0, warn: 0, change: 0, info: 0 };
   const blocks: { line: number; message: string }[] = [];
   for (const e of result.report.entries) {
@@ -36,20 +36,20 @@ function* summary(result: SanitizeResult): Generator<void, JobReportSummary> {
   return {
     blocked: result.report.blocked, counts, blocks, splits: result.report.splits.length,
     longestMoveSeconds: result.report.longestMoveSeconds, endState: result.report.endState,
-    toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds,
+    toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds: seconds * k,
   };
 }
 
 /** Private until every check has finished. Freeze each line before freezing the arrays. */
 export function* prepare(s: SessionState) {
-  const { source: { text, c22 }, check, axisReadings } = job(s);
+  const { source: { text, c22 }, previousEnd, axisReadings } = job(s);
   // End-of-job reads refresh unit and offsets, but not the axis groups.
   // Replay only the rates and limits from the last complete prep pass.
   // Position, offsets, modal state and switch-homing evidence stay live.
-  const axes = check?.purpose === 'load' && check.previousEnd && axisReadings
-    ? { ...s, values: axisReadings } : s;
-  const result = yield* sanitizeSteps(text, dialect(s), { motion: liveMotion(axes), start: liveStart(s), c22 });
-  const report = withTravel(yield* summary(result), yield* travelSteps(s, result.extents, 1, axes));
+  const axes = previousEnd ? { ...s, values: axisReadings ?? {} } : s;
+  const motion = liveMotion(axes);
+  const result = yield* sanitizeSteps(text, dialect(s), { motion, start: liveStart(s), c22 });
+  const report = withTravel(yield* summary(result, motion.k), yield* travelSteps(s, result.extents, 1, axes));
   const lines = result.lines;
   const secondsFrom = new Array<number>(lines.length + 1);
   secondsFrom[lines.length] = 0;

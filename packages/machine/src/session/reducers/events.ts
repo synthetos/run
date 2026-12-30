@@ -1,3 +1,4 @@
+import { bindRotary } from '../homedAxes.ts';
 import { allowed } from '@synthetos/safety';
 import {
   type SessionConfig,
@@ -114,6 +115,7 @@ function reduceLineDropped(t: Tx, message: Omit<EventMessage, 'event'> & { event
     const dropped = t.s.writing;
     t.set({ writing: null });
     // Probe Z: a line the write gate held back (after Pause or Stop job) is the probe's to account for.
+    if (dropped.purpose === 'setting' && t.s.settingWrite?.switchGate) deps.finishSettingWrite(t, 'refused', 'Check your limit switches. The update changed the switch settings.');
     if (dropped.purpose === 'probeZ' && dropped.line !== undefined) features.onProbeLineDropped?.(t, dropped.line, t.s.live.lastRxAt as number);
   }
 }
@@ -236,6 +238,9 @@ function reduceFamily2(t: Tx, message: EventMessage, deps: ReducerDeps): void {
       return;
     case 'driftResolved':
       reduceDriftResolved(t, { ...message, event }, deps);
+      return;
+    case 'rotary':
+      if (deps.linkUp(t.s)) bindRotary(t, event);
       return;
     case 'lineModeMemory':
       reduceLineModeMemory(t, { ...message, event }, deps);

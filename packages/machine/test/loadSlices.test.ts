@@ -1,3 +1,6 @@
+import { onStartJob } from '../src/session/job.ts';
+import { CONFIRM } from './jobHarness.ts';
+import { maybeRereadOffsets } from '../src/session/jobOffsets.ts';
 import { acceptReadback, beginReceipt } from '../src/session/changeReceipt.ts';
 import { classifyLine } from '@synthetos/protocol';
 import { checkedRequest } from '../src/session/job/resumeCheck.ts';
@@ -265,7 +268,9 @@ it.each(['feedhold', 'failed check'] as const)('an ended job keeps its receipt t
     ? { type: 'intent', at: 903, request: { intent: 'feedhold' } }
     : { type: 'loadFinished', at: 902, ticket, plan: null });
   if (cause === 'feedhold') expect(effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
-  expect(state.job).toEqual(original.job);
+  expect(state.job).toEqual({ ...original.job, events: [...original.job!.events, expect.objectContaining({
+    kind: 'info', text: cause === 'feedhold' ? 'The file could not be checked: the check was interrupted.' : 'The file could not be checked: the check failed.',
+  })] });
   expect(reduceWorkspace(t.config, state, { type: 'loadFinished', at: 903, ticket, plan }).state).toBe(state);
   if (cause === 'failed check') {
     const retry = recheck(state);
@@ -274,4 +279,71 @@ it.each(['feedhold', 'failed check'] as const)('an ended job keeps its receipt t
     expect(result.state.job?.report).toBe(retry.plan.report);
     expect(result.state.job?.phase).toBe('stopped');
   }
+});
+
+it('a missing prep snapshot never borrows live axis values for an ended-job review', async () => {
+  const s = await ready();
+  const { axisReadings, ...job } = s.job!;
+  expect(axisReadings).toBeDefined();
+  const { t } = tx({ ...s, job: { ...job, phase: 'done', endedAt: 880 } });
+  const receipt = beginReceipt(t, ['g54'], 'Offsets read back.', 900);
+  acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 1 }, status: 0 });
+  expect(t.s.job?.check).toBeUndefined();
+  maybeRereadOffsets(t, true);
+  expect(t.s.queue.map(q => q.token)).toEqual(expect.arrayContaining(['unit', 'x', 'y', 'z']));
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'intent', at: 902, request: { intent: 'feedhold' } });
+  expect(state.job).toMatchObject({ phase: 'done', endedAt: 880, report: job.report });
+  expect(state.queue.some(q => q.purpose === 'jobPrep')).toBe(false);
+  expect(state.job?.events.at(-1)?.text).toContain('the check was interrupted');
+});
+
+it('keeps the Stop receipt without launching a travel review when saved axis settings are missing', async () => {
+  const s = await ready();
+  const { axisReadings, ...job } = s.job!;
+  expect(axisReadings).toBeDefined();
+  const mpo = { at: 901, value: { x: 1, y: 2, z: 3 }, status: 0 };
+  const { t } = tx({ ...s, values: { ...s.values, mpo },
+    job: { ...job, phase: 'stopped', offsetsReread: 'reviewAfterStop', endedAt: 880 } });
+  maybeRereadOffsets(t, true);
+  expect(t.s.job).toMatchObject({ phase: 'stopped', offsetsReread: true, endedAt: 880, report: job.report });
+  expect(t.s.job?.check).toBeUndefined();
+});
+
+it('keeps the last review on stale Stop position but sends Start through fresh prep before any job line', async () => {
+  const s = await ready();
+  const mpo = { at: 879, value: { x: 0, y: 0, z: 0 }, status: 0 };
+  const { t } = tx(withJob({ ...s, values: { ...s.values, mpo } }, {
+    phase: 'stopped', offsetsReread: 'reviewAfterStop', endedAt: 880,
+  }));
+  maybeRereadOffsets(t, true);
+  expect(t.s.job?.report).toBe(s.job?.report);
+  expect(t.s.job?.check).toBeUndefined();
+  expect(t.s.job?.offsetsReread).toBe(true);
+  const confirm = { ...CONFIRM, travel: s.job?.report?.travel?.confirm?.text ?? null };
+  expect(onStartJob(t, { intent: 'startJob', breakpoints: [], confirm }, 900).allowed).toBe(true);
+  expect(t.s.queue).toContainEqual({ purpose: 'jobPrep', token: 'mpo' });
+  expect(t.s.queue.every(q => q.purpose === 'jobPrep')).toBe(true);
+});
+
+it('an ended-job review without its axis snapshot cannot borrow live modes', async () => {
+  const { t } = await pending();
+  const { axisReadings, ...rest } = t.s.job!;
+  expect(axisReadings).toBeDefined();
+  const plan = complete(checkFile({ ...t.s, job: { ...rest, previousEnd: 'stopped' } }));
+  expect(plan.report.blocked).toBe(true);
+  expect(plan.report.blocks).toContainEqual(expect.objectContaining({ message: expect.stringContaining('axis mode (xam) of X is not known') }));
+});
+
+it('estimates at the commanded feed while keeping the conservative queue and splitting times', async () => {
+  const { snapshotOf } = await import('../src/session/snapshot.ts');
+  const s = await ready('G21 G90\nG1 X10 F120\nG1 X0\nM30');
+  const job = s.job;
+  if (!job || !job.report) throw Error('expected a prepared job');
+  expect(job.secondsFrom[0]).toBeCloseTo(20);
+  const estimate = snapshotOf(s).job;
+  expect(estimate?.totalSeconds).toBeCloseTo(10);
+  expect(estimate?.report?.seconds).toBeCloseTo(10);
+  const running = snapshotOf(withJob(s, { phase: 'running', startedAt: 1, reportedLine: 1, next: job.lines.length })).job;
+  expect(running?.remainingSeconds).toBeCloseTo(10);
+  expect(running?.queuedSeconds).toBeCloseTo(20);
 });

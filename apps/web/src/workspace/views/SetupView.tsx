@@ -1,3 +1,4 @@
+import { stockWarning } from './placementCut.ts';
 import { reviewedMachine } from '../machineBeds.ts';
 /**
  * The Setup view: the active job's machine, stock, fixture, clamps and bed
@@ -17,7 +18,7 @@ import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, mate
 import { Icon } from '../icons.ts';
 import { OutlineError, MAX_OUTLINE_BYTES } from '../outline.ts';
 import { activeJob, bedBehind, clampsAreIllustrative, illustrativeClamps, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
-import { field } from './numberField.ts';
+import { field, numberDraft } from './numberField.ts';
 import { fixtureCorner, fixtureWithCorner, replaceFixtureKeepingCorner, stockCorner, stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import type { Fixture } from '@synthetos/library';
 import { PlacePanel } from './PlacePanel.ts';
@@ -48,7 +49,9 @@ function useSetup() {
   const spawn = useContext(DrawingWorker);
   const job = activeJob.value ?? SEED_JOB;
   const [status, setStatus] = useState('');
-  const [bedNote, setBedNote] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ job: string; machine: string | undefined; text: string } | null>(null);
+  const bedNote = receipt?.job === job.id && receipt.machine === job.machine?.id ? receipt.text : null;
+  const setBedNote = (text: string | null) => setReceipt(text === null ? null : { job: job.id, machine: job.machine?.id, text });
   const edit = (change: (job: Job) => Job): void => {
     if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
     updateActiveJob(change);
@@ -64,6 +67,7 @@ function useSetup() {
   const advanced = uiLevel.value.value === 'advanced';
   const bed = job.setup.bed;
   const setBed = (patch: Partial<Pick<MachineBed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): void => {
+    setBedNote(null);
     const { z, ...dims } = patch;
     const at = new Date().toISOString();
     setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
@@ -77,7 +81,7 @@ function useSetup() {
 
 type Setup = ReturnType<typeof useSetup>;
 
-function machinePicker({ job, machines, edit }: Setup): ComponentChild {
+function machinePicker({ job, machines, edit, setBedNote }: Setup): ComponentChild {
   const reviewed = job.machine && reviewedMachine(job.machine);
   return h(
     'div',
@@ -99,6 +103,7 @@ function machinePicker({ job, machines, edit }: Setup): ComponentChild {
             onChange: (e: Event) => {
               const id = (e.currentTarget as HTMLSelectElement).value;
               const m = machines.find((x) => x.id === id) ?? null;
+              setBedNote(null);
               edit((j) => withMachine(j, m));
               if (m !== null) selectedMachineStore.set(m.id);
             },
@@ -142,7 +147,7 @@ function bedHeader(state: Setup): ComponentChild {
   const { job, bed, machine } = state;
   const placeholder = bedIsPlaceholder(bed);
   const tag = bedTag(bed, job.setup.bedFrom === 'own' ? null : profileName(machine));
-  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'About this bed', trigger: 'Bed' }, bedSourceText(bed), ' ',
+  return h('header', null, h('h2', null, h(ContextHelp, { id: 'bed-source-help', label: 'Bed help', trigger: 'Bed' }, bedSourceText(bed), ' ',
     pinnedBed(state) ? bedOwner(state) + ' ' : null,
     bed.holeGrid === undefined ? null : `Hole grid measured by the owner. ${bed.holeGrid.description.offsetMeasured ? 'First-hole offset measured.' : 'First-hole offset not measured: measure this.'} Display only. `,
     'Bed coordinates start at the front-left corner of the bed’s top. Enter its height in machine coordinates.')), h('span', { class: `tag${placeholder ? '' : ' ok'}`, 'data-bed': placeholder ? 'placeholder' : bed.source.kind }, tag));
@@ -210,17 +215,19 @@ function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
   };
   return h('label', { class: 'field' }, h('span', null, label),
     h('span', { class: 'unit-input' },
-      h('input', { type: 'number', value, min, max: 10000, step, onChange: change, 'aria-invalid': error }),
+      h('input', { type: 'number', ...numberDraft(value), min, max: 10000, step, onChange: change, 'aria-invalid': error }),
       h('i', null, 'mm')),
     error ? h('small', { class: 'field-error', role: 'alert' }, 'Enter a valid positive number.') : null);
 }
 
 function stockSection(state: Setup): ComponentChild {
   const { job, fits, fx, st, setup, setStock } = state;
+  const warning = stockWarning(job);
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'About stock position' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'Stock help' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    h('p', { class: 'warn-text', 'data-setup': 'past-edge', role: 'status' }, warning),
     job.setup.stockOutline === null
       ? h(
           'div',
@@ -278,7 +285,7 @@ function fixtureSection(state: Setup): ComponentChild {
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'fixture' },
-    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'About fixture position' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
+    h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Fixture', id: 'fixture-position-help', label: 'Fixture help' }, 'Measure from the bed’s front-left corner to the fixture’s front-left corner.')), h('span', { class: 'tag' }, fx === null ? 'None' : fx.source.hash === SAMPLE_HASH ? 'Sample' : fx.source.kind.toUpperCase())),
     fx === null
       ? h('p', { class: 'fine' }, 'The stock sits straight on the bed.')
       : [
@@ -307,7 +314,7 @@ function fixtureSection(state: Setup): ComponentChild {
       h('span', null, 'Toe clamps on the stock edges (illustrative)'),
       h('button', { type: 'button', class: 'toggle', 'aria-pressed': job.setup.clamps.length > 0 ? 'true' : 'false', onClick: () => setup({ clamps: job.setup.clamps.length > 0 ? [] : illustrativeClamps(st) }) }, job.setup.clamps.length > 0 ? `${job.setup.clamps.length} clamps${clampsAreIllustrative(job.setup.clamps) ? '' : ' (placed)'}` : 'No clamps'),
     ),
-    h('div', { class: 'switch-row' }, h('span', null, 'Fixture'), h('button', { type: 'button', class: 'small', onClick: () => setup({ fixture: fx === null ? sampleFixture() : null }) }, fx === null ? 'Use the sample plate' : 'Remove the fixture')),
+    h('div', { class: 'switch-row' }, h('span', null, 'Fixture'), h('button', { type: 'button', class: 'small', onClick: () => { state.setStatus(''); setup({ fixture: fx === null ? sampleFixture() : null }); } }, fx === null ? 'Use the sample plate' : 'Remove the fixture')),
   );
 }
 

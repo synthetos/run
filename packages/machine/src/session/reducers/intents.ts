@@ -53,7 +53,7 @@ function onIntentConnect(t: Tx, message: Omit<IntentMessage, 'request'> & { requ
   const { features, initialState } = deps;
 
   const epoch = t.s.epoch + 1;
-  t.s = { ...initialState(), epoch, unknownOnNextConnect: t.s.unknownOnNextConnect || request.unknown === true, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
+  t.s = { ...initialState(), epoch, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
   t.set({ ...(request.interruptedHomes ? { interruptedHomes: request.interruptedHomes } : {}), base: 'PORT_REQUEST', port: request.port, expectedDeviceId: request.expectedDeviceId });
   t.emit({ kind: 'acquireTransport', epoch, port: request.port });
   t.decide(intent, matrix);
@@ -198,7 +198,7 @@ function onIntentSettingsWrite(t: Tx, message: Omit<IntentMessage, 'request'> & 
   const { request, matrix } = message;
   const { onSettingsWrite } = deps;
 
-  onSettingsWrite(t, request.key, request.value, matrix);
+  onSettingsWrite(t, request, matrix);
   return;
 }
 

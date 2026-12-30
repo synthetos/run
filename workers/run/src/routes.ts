@@ -41,6 +41,8 @@ export interface AssetsBinding {
 }
 
 export interface Env extends AuthEnv {
+  readonly PENDANT_SUBJECT_KEY?: string;
+  readonly background?: import('./pendantKeys.ts').Background;
   /** The account data Worker (records and files); bound on staging, and in production from go-live. */
   readonly RUN_DATA?: RunDataBinding & RunFilesBinding;
   readonly ASSETS: AssetsBinding;
@@ -48,7 +50,7 @@ export interface Env extends AuthEnv {
   readonly PAUSE_ACCOUNT_WRITES?: string;
   /** Read-only GitHub key for public repositories; CI uploads it with the deploy (githubReleases.ts says why). */
   readonly GITHUB_RELEASES_TOKEN?: string;
-  /** The phone pendant relay's switch: exactly `on`, and never in production (pendantRoute.ts). */
+  /** Staging only. `on` enables v1, `v2` selects the separate v2 relay. */
   readonly PENDANT?: string;
   /** The pendant rooms (pendantRoom.ts). Absent: every /api/pendant path is a 404. */
   readonly PENDANT_ROOMS?: PendantNamespace;
@@ -131,6 +133,8 @@ async function session(request: Request, env: Env): Promise<Response> {
     account: found === null ? null : { subject: found.subject, display: found.display, canConnect: found.canConnect },
     signIn: auth !== null,
     ...(found?.canConnect && pendantConfig(env, new URL(request.url)) ? { pendant: true } : {}),
+    ...(found?.canConnect && env.RUN_ENV === 'staging' && env.PENDANT === 'v2' && env.PENDANT_ROOMS
+      ? { pendantV2: true } : {}),
   };
   return json(200, body);
 }

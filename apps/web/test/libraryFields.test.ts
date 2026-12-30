@@ -4,7 +4,11 @@ import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
 import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 import { projectDownload } from '../src/workspace/cloud/projectSyncState.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
-import { machineStore, toolStore } from '../src/workspace/library.ts';
+import { createWorkspaceModel } from '../src/workspace/model.ts';
+import { MyMachine, MachineArt } from '../src/workspace/views/MyMachine.tsx';
+import { MachineAxesField } from '../src/workspace/views/MachineAxesField.tsx';
+import { MachineCoolantField } from '../src/workspace/views/MachineCoolantField.tsx';
+import { machineStore, selectedMachineStore, toolStore } from '../src/workspace/library.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { BedGridForm } from '../src/workspace/views/BedGridForm.tsx';
 import { BedSection } from '../src/workspace/views/BedSection.tsx';
@@ -106,7 +110,14 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   change('Thickness', '0');
   change('Width', '');
   expect(current().bed).toBeUndefined();
-  expect(all(render(), byAttr('role', 'status'))).toHaveLength(0);
+  expect(text(render())).toContain('Enter a valid positive number.');
+  change('Width', '-5');
+  expect(text(render())).toContain('Enter a valid positive number.');
+  expect(current().bed).toBeUndefined();
+  change('Width', '0.5');
+  expect(text(render())).toContain('Enter at least 1 mm.');
+  change('Bed top, machine Z', '-100001');
+  expect(text(render())).toContain('Enter at least -100000 mm.');
   change('Width', '350');
   change('Depth', '250');
   change('Thickness', '12.5');
@@ -114,6 +125,8 @@ it.each(['simple', 'advanced'] as const)('saves valid bed measurements and repor
   expect(current().bed).toMatchObject({ width: 350, depth: 250, thickness: 12.5, toMachine: { z: -15.2 }, revision: 4 });
   expect(render().props['data-bed']).toBe('measured');
   expect(text(one(render(), byAttr('role', 'status')))).toBe(level === 'advanced' ? 'Saved · bed revision 4' : 'Saved');
+  change('Bed top, machine Z', '50');
+  expect(current().bed?.toMachine.z).toBe(50);
 });
 
 it('requests an account project only on open, reports failure and retries', async () => {
@@ -133,4 +146,70 @@ it('requests an account project only on open, reports failure and retries', asyn
   expect(all(render(), byAttr('role', 'status'))).toHaveLength(0);
   await vi.waitFor(() => expect(text(button())).toBe('Open project'));
   expect(open).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the last valid travel and explains a refused measurement', () => {
+  const old = selectedMachineStore.value.peek();
+  machineStore.set([machine]);
+  selectedMachineStore.set(machine.id);
+  try {
+    const render = replay(() => rootUntil(MyMachine({ model: null, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
+    fire(one(render(), el => el.tag === 'button' && text(el) === 'Edit'), 'onClick');
+    const travel = () => one(render(), el => el.tag === 'input' && el.props.value === 50);
+    fire(travel(), 'onChange', '-10');
+    expect(machineStore.value.peek()[0]?.travel.z).toBe(50);
+    expect(text(render())).toContain('Enter a valid positive number.');
+    fire(travel(), 'onChange', '80');
+    expect(machineStore.value.peek()[0]?.travel.z).toBe(80);
+    expect(text(render())).not.toContain('Enter a valid positive number.');
+  } finally { selectedMachineStore.set(old); }
+});
+
+it('detaches only the board, and deleting after confirmation never selects a different machine', () => {
+  const old = selectedMachineStore.value.peek();
+  const bound = { ...machine, boardId: 'my-board' };
+  const other = { ...machine, id: 'other' };
+  machineStore.set([bound, other]);
+  selectedMachineStore.set(machine.id);
+  try {
+    const render = replay(() => rootUntil(MyMachine({ model: null, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
+    const click = (label: string) => fire(one(render(), el => el.tag === 'button' && text(el) === label), 'onClick');
+    click('Edit');
+    click('Detach board');
+    expect(machineStore.value.peek()[0]).not.toHaveProperty('boardId');
+    expect(machineStore.value.peek()[0]?.bed).toEqual(machine.bed);
+    expect(selectedMachineStore.value.peek()).toBe(machine.id);
+    click('Delete machine…');
+    expect(text(render())).toContain(`Delete ${machine.name}?`);
+    expect(text(render())).not.toContain('Saved jobs keep their copy.');
+    click('Cancel');
+    expect(machineStore.value.peek()).toHaveLength(2);
+    click('Delete machine…');
+    click('Delete');
+    expect(machineStore.value.peek()).toEqual([other]);
+    expect(selectedMachineStore.value.peek()).toBeNull();
+    expect(text(render())).toContain('No machine yet');
+  } finally { selectedMachineStore.set(old); }
+});
+
+it('rechecks a busy machine before detaching or deleting from an older render', () => {
+  const old = selectedMachineStore.value.peek();
+  const bound = { ...machine, boardId: 'my-board' };
+  machineStore.set([bound]);
+  selectedMachineStore.set(bound.id);
+  const model = createWorkspaceModel();
+  try {
+    const render = replay(() => rootUntil(MyMachine({ model, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
+    const button = (label: string) => one(render(), el => el.tag === 'button' && text(el) === label);
+    fire(button('Edit'), 'onClick');
+    const detach = button('Detach board');
+    fire(button('Delete machine…'), 'onClick');
+    const remove = button('Delete');
+    model.jobStarting.value = true;
+    fire(detach, 'onClick');
+    fire(remove, 'onClick');
+    expect(machineStore.value.peek()).toEqual([bound]);
+    expect(button('Detach board').props.disabled).toBe(true);
+    expect(button('Delete machine…').props.disabled).toBe(true);
+  } finally { selectedMachineStore.set(old); }
 });

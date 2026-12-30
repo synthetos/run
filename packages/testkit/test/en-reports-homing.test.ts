@@ -447,3 +447,44 @@ it('450.07 G28.3 sets the named flags without asserting global home', () => {
   expect(sim.device.snapshot().homed.slice(0, 3)).toEqual([true, true, true]);
   expect(get(sim, 'home')).toBe(0);
 });
+
+it('450.07 reset then Home Z reports a completed cycle with only Z flagged', () => {
+  const sim = enSim({ build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 } });
+  sim.device.setHomed(['x', 'y', 'z']);
+  sim.device.resetBoard();
+  sim.clock.advance(3000);
+  sim.host.take();
+  expect(get(sim, 'home')).toBe(0);
+  for (const line of ['{"zsn":1}', '{"zsv":600}']) sim.host.sendLine(line);
+  sim.clock.advance(100);
+  sim.device.setMachinePosition({ z: 30 });
+  sim.host.take();
+  sim.host.sendLine('G28.2 Z0');
+  sim.clock.advance(10000);
+  sim.host.take();
+  expect(sim.device.snapshot().homed.slice(0, 3)).toEqual([false, false, true]);
+  expect(get(sim, 'home')).toBe(1);
+});
+
+it.each([false, true])('450.08 interrupted Z search (lost latch %s) returns one 240 and stops at the motor', lostZLatch => {
+  const sim = enSim({ build: { fb: 450.08, fv: 0.97, hv: 8, layout: 10003 },
+    ...(lostZLatch ? { lostZLatch } : { missingHomeSwitch: 'z' as const }), holdDecelMs: 160,
+    eeprom: { __layout: 10003, zsx: +!lostZLatch, zsn: +lostZLatch, zsv: 400, ztm: 78, ztn: 0, zlb: 2 } });
+  sim.host.sendLine('G28.2 Z0');
+  sim.clock.advance(2500);
+  if (!lostZLatch) sim.host.send('!');
+  sim.clock.advance(1000);
+  expect(statuses(sim.host.take())).toEqual([0, 240]);
+  expect(get(sim, 'stat')).toBe(3);
+  expect(get(sim, 'hold')).toBe(0);
+  expect(get(sim, 'qr')).toBe(32);
+  expect(get(sim, 'vel')).toBe(0);
+  expect(get(sim, 'homz')).toBe(0);
+  const z = sim.device.snapshot().motors[2]!;
+  expect(Math.abs(z)).toBeLessThan(25);
+  expect(Math.abs(z)).toBeGreaterThan(1);
+  expect(get(sim, 'mpoz')).toBeCloseTo(z, 2);
+  sim.host.sendLine('G90');
+  sim.clock.advance(100);
+  expect(statuses(sim.host.take())).toEqual([0]);
+});

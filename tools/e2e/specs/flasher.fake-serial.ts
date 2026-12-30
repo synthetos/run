@@ -129,7 +129,7 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   await page.setViewportSize({ width: 1440, height: 900 });
   await serveSim(page);
   let worker = await machineWorker(page);
-  await flashableBoard(worker, { __layout: 10002, st: 1, zsn: 1 });
+  await flashableBoard(worker, { __layout: 10002, st: 1, zsn: 1, xsx: 1 });
   await connect(page, worker);
   expect((await status(worker)).session.identity?.fb).toBe(450.01);
   await openFirmware(page);
@@ -168,6 +168,17 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   if ((await typed.count()) > 0) await typed.fill('WRITE');
   await apply.locator('[data-action="confirm-apply"]').click();
   await expect(page.locator('[data-post-flash="switchCheck"]')).toBeVisible({ timeout: 60_000 });
+  // H82: explicitly disable only the missing X max home switch. The
+  // switch check and backup must survive the next worker's read.
+  await page.locator('[data-switch-input="2"] [data-action="not-fitted"]').click();
+  await expect(tray.locator('[data-pending-key="xsx"]')).toBeVisible();
+  await tray.locator('[data-action="apply-settings"]').click();
+  await expect(apply).toBeVisible();
+  for (const box of await apply.locator('input[type="checkbox"]').all()) await box.check();
+  await typed.fill('WRITE');
+  await apply.locator('[data-action="confirm-apply"]').click();
+  await expect(page.locator('[data-switch-input="2"]')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator('[data-switch-input="5"]')).toBeVisible({ timeout: 30_000 });
   // Reopen the member workspace without carrying worker state across navigation.
   const saved = await worker.evaluate(() => {
     const device = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { board: { device: { memory: Uint8Array; eeprom: Record<string, number> } } } }).__RUN_FAKE_SERIAL__.board.device;
@@ -181,6 +192,8 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   await openFirmware(page);
   await expect(page.locator('[data-post-flash="switchCheck"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-safety="W46"]')).toContainText('Check your limit switches. The update changed the switch settings.');
+  await expect(page.locator('[data-switch-input="2"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="switch-test-done"]')).toBeDisabled();
   await page.locator('[data-action="switch-test-start"]').click();
   await boardDo(worker, 'press', 5);
   await expect(page.locator('[data-switch-input="5"]')).toHaveAttribute('data-seen', /closed|both/, { timeout: 10_000 });
@@ -250,6 +263,25 @@ test('put a firmware backup back: the image read before the update returns the b
   await expect(page.locator('[data-region="firmware-update"]')).toBeVisible({ timeout: 60_000 });
   await waitDone(page);
   await expect.poll(async () => (await status(worker)).session.identity?.fb, { timeout: 30_000 }).toBe(450.01);
+});
+
+test('a renamed release selected as custom still gets the release checklist', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await serveSim(page);
+  const worker = await machineWorker(page);
+  await flashableBoard(worker, { __layout: 10002 });
+  await connect(page, worker);
+  await openFirmware(page, 'firmware');
+  await firmwarePart(page, 'custom');
+  // W47 is shown where the decision is made (the confirmation), not as a permanent banner (OD-9).
+  await expect(page.locator('[data-safety="W47"]')).toHaveCount(0);
+  const input = page.locator('[data-action="custom-file"]');
+  await expect(input).toBeEnabled({ timeout: 20_000 });
+  await input.setInputFiles({ name: 'renamed.hex', mimeType: 'text/plain', buffer: readFileSync(join(REPO, 'firmware/sim/sim-edge-next-450.02.hex')) });
+  const dialog = page.locator('[data-region="flash-confirm"]');
+  await expect(dialog.locator('[data-safety="C6"]')).toBeVisible();
+  await expect(dialog.locator('[data-safety="C37"], [data-safety="W47"]')).toHaveCount(0);
+  await dialog.locator('[data-action="cancel-flash"]').click();
 });
 
 test('custom firmware: labelled unsigned, read-only after the update; trusted on this board it is approved, with the banner', async ({ page }) => {

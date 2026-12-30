@@ -15,41 +15,18 @@
  * listed as unanswered. Nothing here can write to the board.
  */
 import { READ_BASES } from './readout.ts';
-import { boardSettingsFrom, settingsReadGroups, type GroupAnswer } from '@synthetos/schema';
+import { boardSettingsFrom, isReadAllowed, settingsReadGroups, type GroupAnswer } from '@synthetos/schema';
 import { ReadAnswers } from './readAnswers.ts';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
 
-export const BACKUP_FORMAT = 'synthetos-run-settings-backup';
-export const BACKUP_FORMAT_VERSION = 1;
+import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, type BackupFile } from '../firmware/backupRecords.ts';
+export { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, type BackupFile };
 /** How long one token may take to answer before it is recorded as unanswered. */
 export const BACKUP_TOKEN_TIMEOUT_MS = 5000;
 /** Read before the settings groups: the units and the active coordinate system. */
 export const BACKUP_CONTEXT_TOKENS: readonly string[] = Object.freeze(['unit', 'coor']);
-
-export interface BackupFile {
-  readonly format: typeof BACKUP_FORMAT;
-  readonly version: typeof BACKUP_FORMAT_VERSION;
-  readonly takenAt: string;
-  readonly reason: 'manual';
-  readonly board: {
-    readonly id: string | null;
-    readonly dialect: string;
-    readonly fb: number | null;
-    readonly fv: number | null;
-    readonly hp: number | string | null;
-    readonly hv: number | string | null;
-    readonly fbs: string | null;
-  };
-  readonly units: { readonly unit: number | null; readonly label: 'mm' | 'in' | 'unknown'; readonly g21Sent: false; readonly note: string };
-  readonly method: string;
-  /** Each group's answer exactly as the board sent it. */
-  readonly groups: Readonly<Record<string, unknown>>;
-  /** The same values flattened to token names (`xvm`, `1ma`, ...). */
-  readonly tokens: Readonly<Record<string, number | string>>;
-  readonly unanswered: readonly { readonly token: string; readonly reason: string }[];
-}
 
 export interface BackupProgress {
   readonly done: number;
@@ -106,7 +83,8 @@ export class SettingsBackup {
     try {
       const dialect = start.classification?.dialectId as string;
       const groups = settingsReadGroups(dialect).map((g) => g.token);
-      const tokens = [...BACKUP_CONTEXT_TOKENS, ...groups];
+      const extra = stockBackupKeys(dialect, start.identity);
+      const tokens = [...BACKUP_CONTEXT_TOKENS, ...groups, ...extra];
       const answers: Record<string, GroupAnswer> = {};
       const unanswered: { token: string; reason: string }[] = [];
       for (const [i, token] of tokens.entries()) {
@@ -137,9 +115,9 @@ export class SettingsBackup {
         reason: 'manual',
         board: backupBoard(identity, dialect),
         units: backupUnits(unit),
-        method: 'Read only: one GET per settings group through the session read allowlist, each sent after the previous answer. The board was not changed.',
+        method: 'Read only: one GET per group or setting through the session read allowlist, each sent after the previous answer. The board was not changed.',
         groups: groupValues,
-        tokens: flat.settings,
+        tokens: { ...flat.settings, ...scalarValues(extra, answers) },
         unanswered,
       };
       return Object.freeze(file);
@@ -180,5 +158,26 @@ function backupAnswer(answer: Awaited<ReturnType<ReadAnswers['wait']>>): GroupAn
 function backupGroups(groups: readonly string[], answers: Record<string, GroupAnswer>): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const g of groups) if (answers[g] !== undefined) values[g] = answers[g].value;
+  return values;
+}
+
+// Stock 440.20 and pinned 440.21 share config_app.c. These EEPROM keys
+// are outside the settings view. Preserve them without adding write rights.
+function stockBackupKeys(dialect: string, identity: SessionSnapshot['identity']): string[] {
+  const fb = identity?.fb;
+  if (dialect !== 'tinyg-440' || (fb !== 440.20 && fb !== 440.21)) return [];
+  return [
+    'fd', 'ma',
+    ...Array.from({ length: 30 }, (_, n) => 'se' + String(n).padStart(2, '0')),
+    ...['uda', 'udb', 'udc', 'udd'].flatMap(group => [0, 1, 2, 3].map(i => group + i)),
+  ].filter(key => isReadAllowed(dialect, key, fb));
+}
+
+function scalarValues(keys: readonly string[], answers: Record<string, GroupAnswer>) {
+  const values: Record<string, number | string> = {};
+  for (const key of keys) {
+    const v = answers[key]?.value;
+    if (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) values[key] = v;
+  }
   return values;
 }

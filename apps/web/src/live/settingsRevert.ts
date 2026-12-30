@@ -1,3 +1,4 @@
+import { takeMissingSwitch } from './missingSwitch.ts';
 import { MAX_READ_TOKENS } from '../machine-worker/settingGuardRpc.ts';
 import { planSettingsWrite, type PlannedChange } from '@synthetos/schema';
 import { CHECK_BOARD, LINK_CHANGED, settingBoardId, currentSettings, guardFailure, valuesMatch, type SettingGuard } from '../machine-worker/settingGuard.ts';
@@ -30,7 +31,7 @@ export function forwardGuard(s: Snapshot, changes: readonly PlannedChange[]): Se
     if (typeof from !== 'number') throw new Error(CHECK_BOARD);
     expected[key] = from;
   }
-  return { boardId: id, epoch: s.epoch, fb, fbs: s.identity?.fbs ?? null, writeId: s.settingWrite?.id ?? 0, expected };
+  return { ...(takeMissingSwitch(changes, s) ? { notFitted: true } : {}), boardId: id, epoch: s.epoch, fb, fbs: s.identity?.fbs ?? null, writeId: s.settingWrite?.id ?? 0, expected };
 }
 
 // A forward restore can exceed the RPC token limit. Bind each forward step

@@ -1,3 +1,4 @@
+import { settingsSchemaFor } from '@synthetos/schema';
 /**
  * Update to X on a connected board is the normal update (owner report 2026-11-20): a failed-update view left in the
  * snapshot from the bootloader probe must not route it to recovery ("Disconnect before recovery.") or skip the
@@ -95,4 +96,41 @@ it.each([{ job: { phase: 'ready' } }, { job: { phase: 'running' } }, { motion: {
   expect(await r.u.start(request)).toContain('Something else is in progress');
   expect(r.backups()).toBe(0);
   expect(r.sent).toEqual([]);
+});
+
+it.each(['absent', 'missing member', 'missing group', 'inches'])('does not start a 440.20 update with a backup that cannot restore (%s)', async cause => {
+  const identity = { ...BOARD, fb: 440.20 };
+  const snapshot = { ...connected.snapshot, identity };
+  const tokens = Object.fromEntries([...settingsSchemaFor('tinyg-440').table.tokens.values()]
+    .filter(t => t.persist && (cause !== 'missing member' || t.token !== 'zsn')).map(t => [t.token, 1]));
+  const r = updater({ snapshot } as SnapshotMessage, {
+    settingsBackup: async () => cause === 'absent' ? null : {
+      board: { ...identity, dialect: 'tinyg-440' }, tokens, takenAt: '2026-12-30T00:00:00Z',
+      units: { unit: cause === 'inches' ? 0 : 1 }, unanswered: cause === 'missing group' ? [{ token: 'z' }] : [],
+    } as never,
+  });
+  expect(await r.u.start(request)).toMatch(cause === 'inches' ? /millimetres/ : /complete the backup/);
+  expect(r.sent).toEqual([{ op: 'checkFlash' }]);
+  expect(r.m.has(pendingKey(BOARD.id))).toBe(false);
+});
+
+it('a cancelled backup cannot leave a restore obligation and the next update starts in the same tab', async () => {
+  const file = { board: BOARD, takenAt: '2026-12-30T08:00:00Z', units: { unit: 1 }, tokens: { zsn: 1 } };
+  const r = updater(connected, { settingsBackup: async () => file as never });
+  expect(await r.u.start(request)).toBeNull();
+  await r.u.cancel();
+  r.u.onSnapshot({ ...connected, flash: { ...STALE, wrote: false, message: 'Cancelled' } } as SnapshotMessage, false, '');
+  r.u.onSnapshot({ ...connected, snapshot: { ...connected.snapshot, epoch: 2 } }, true, 'again');
+  expect(await r.u.start(request)).toBeNull();
+  expect(r.m.has(pendingKey(BOARD.id))).toBe(false);
+  expect(r.sent.filter(c => c.op === 'begin')).toHaveLength(2);
+});
+
+it('an old comparison cannot mask a new outstanding restore obligation after reconnect', async () => {
+  const r = updater(connected);
+  r.m.set(pendingKey(BOARD.id), { boardId: BOARD.id, baseline: { st: 1 } });
+  r.u.onSnapshot({ ...connected, flasher: true, snapshot: { ...connected.snapshot, epoch: 2 },
+    postFlash: { phase: 'clear', boardId: BOARD.id } } as SnapshotMessage, true, 'again');
+  await Promise.resolve();
+  expect(r.sent).toContainEqual({ op: 'lock', boardId: BOARD.id, baseline: { st: 1 } });
 });

@@ -176,9 +176,9 @@ export class TinyGEdgeNextModel implements SimDevice {
     this.#state.gm.position = [...next];
   }
 
-  /** Test hook: mark axes homed at their current position, as a completed G28.2 would (homing is not modelled). */
+  /** Test hook: mark axes homed at their current position, as a completed G28.2 would. */
   setHomed(axes: readonly ('x' | 'y' | 'z' | 'a' | 'b' | 'c')[]): void {
-    this.#state.manualOriginOnly = false;
+    this.#state.completedHome = axes.length > 0;
     for (const a of axes) this.#state.homed[AXES.indexOf(a)] = true;
   }
 

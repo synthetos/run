@@ -1,3 +1,6 @@
+import { activeJob } from '../../jobModel.ts';
+import { stockWarning } from '../placementCut.ts';
+import { switchHomed } from '../../switchEvidence.ts';
 import { DEMO_ZERO, isDemoFile } from '../../../wizard/demoProgram.ts';
 import { currentFile } from '../../fileBridge.ts';
 import { h, type ComponentChild } from 'preact';
@@ -25,7 +28,7 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
   return h(PanelShell, { active: ui.active },
       // Step 3 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: ui.snapshot?.live.home === 1, travel: ui.job?.report?.travel }) }),
+      h(JobSetupPanel, { step, locked: ui.active, onView, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
@@ -36,7 +39,7 @@ function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: st
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.') : [
-      h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts)),
+      h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts, stockWarning(activeJob.value))),
       step === 'check' && isDemoFile(currentFile.value?.bytes) ? h('p', { class: 'fine' }, DEMO_ZERO) : null,
       uiLevel.value.value === 'simple' ? h(MoreRow, { step: 'check', label: 'file details' }, h(JobDetails, { result, facts }))
         : h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),

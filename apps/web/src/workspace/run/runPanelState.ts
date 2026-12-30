@@ -1,3 +1,5 @@
+import { displayLimit } from './travelDisplay.ts';
+import { placementHome } from '../switchEvidence.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
 import { probeControlReason, probeSnapshotOf } from '../operationState.ts';
@@ -32,12 +34,12 @@ function speedRange(job: JobSnapshot | null): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf(view: Session['view'], job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: p.limit, unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -146,7 +148,7 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const plan = useMemo(() => (key === null ? null : loadPlan(key)), [key, planTick]);
   const board = boardZero(s);
   const setup = activeJob.value;
-  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: s.live.home ?? 0, overlays: s.overlays });
+  const established = s !== null && positionEstablished({ mpo: {}, pos: {}, home: placementHome(s), overlays: s.overlays });
   const sp = setup === null ? null : setupPlan(setup, liveWorkZero.value);
   const zero = runZeroCheck(board, plan, sp, established);
   const mine = job !== null && job.hash === hash;
@@ -183,9 +185,9 @@ function fileCheck({ job, state, result }: Session, { report, mine }: Facts): Re
 
 function position({ s }: Session, { zero, established }: Facts) {
   return {
-    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', comparable: established || zero.source !== 'setup' } as const,
-    homed: s === null || s.live.home === undefined ? null : s.live.home === 1,
-    homedBy: s?.notices.position?.by,
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
+    homed: s === null || s.live.home === undefined ? null : s.missingSwitchAxes?.length === 0,
+    homedBy: s?.missingSwitchAxes?.length === 0 ? 'homing' : s?.notices.position?.by,
   };
 }
 
@@ -203,7 +205,7 @@ function checklist(session: Session, facts: Facts) {
     canHome,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
     modes: s?.boardModes.text ?? null,
     feeds: advisorSummary.value,
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(job) },

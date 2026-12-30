@@ -76,3 +76,41 @@ it('a possible spliced command retains the stop warning even without a moving re
   expect(stripStatus(view(s), null).title).toBe("Moves this page didn't send");
   expect(eventNotice(s)?.title).toBe('Motion this page did not send.');
 });
+
+it('shows the probe descent and recovery while the alarm is active, without attributing later alarms to the probe', () => {
+  const s = snap({ base: 'ALARM', live: { ...snap().live, machineClass: 'alarm' } });
+  const notices = { ...s.notices, probeNoContact: 3 };
+  expect(eventNotice({ ...s, notices })).toMatchObject({
+    kind: 'alarm', detail: expect.stringMatching(/Z went down 3 mm and the board reported no contact.*Clear the alarm, then raise Z/),
+  });
+  expect(eventNotice(s)?.detail).toBe('Machine state: alarm.');
+  expect(eventNotice({ ...s, notices, live: { ...s.live, machineClass: 'shutdown' } })?.detail).toBe('Machine state: shutdown.');
+});
+
+it('gives a way to reach the bootloader for the old syntax reply without claiming motion', () => {
+  const s = snap({ base: 'IDENTIFYING', overlays: ['ORPHANED_MOTION'], live: { pos: {}, mpo: {} },
+    probe: { legacySyntax: true, answered: 0, of: 10, banner: 'none', restarts: 0 } });
+  const strip = stripStatus(view(s), null);
+  expect(strip.tone).toBe('alarm');
+  expect(strip.text).toContain('use your E-stop');
+  expect(strip.text).toContain('immediately choose the port');
+  if (!strip.text) throw new Error('Missing 380.08 recovery advice');
+  expect(strip.text).not.toContain('Use Stop job');
+  expect(strip.text.split('Note your settings first. Updating resets them to defaults.')).toHaveLength(2);
+  expect(strip.text.indexOf('Note your settings')).toBeLessThan(strip.text.indexOf('Press Reset'));
+  expect(eventNotice(s)?.detail).toBe(strip.text);
+  expect(eventNotice({ ...s, probe: { ...s.probe!, motionReported: true } })?.title).toBe('Motion this page did not send.');
+});
+
+it('offers Stop for classified queued moves only with full motion control and keeps the E-stop line', () => {
+  const orphan = snap({ base: 'CONNECTED_UNKNOWN', overlays: ['ORPHANED_MOTION'] });
+  const text = stripStatus(view({ ...orphan, canStopOrphan: true }), null).text;
+  expect(text).toContain('Use Stop job to end them.');
+  expect(text).toContain('use your E-stop');
+  expect(text).not.toContain('reset or power-cycle');
+  for (const v of [view(orphan, false), view({ ...orphan, classification: null }),
+    view(snap({ ...orphan, overlays: ['ORPHANED_MOTION', 'READ_ONLY'] })),
+    view(snap({ ...orphan, classification: { ...orphan.classification, mode: 'readOnly' } }))]) {
+    expect(stripStatus(v, null).text).toContain('reset or power-cycle');
+  }
+});

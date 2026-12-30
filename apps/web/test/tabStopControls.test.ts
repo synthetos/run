@@ -236,7 +236,7 @@ describe('machine strip stop controls and observer panel', () => {
     expect(text(one(el, (e) => e.props['data-strip'] === 'state'))).toBe(STOP_TEXT.paused);
     expect(text(el)).not.toMatch(/STOPPED/);
     expect(text(bar({ available: true, band: 'pausing', outcome: null }))).toContain('Pausing…');
-    expect(text(bar({ available: true, band: 'pause-no-answer', outcome: null }))).toContain("No answer from the board yet: use your E-stop if it's still moving");
+    expect(text(bar({ available: true, band: 'pause-no-answer', outcome: null }))).toContain("Pause not confirmed. Use your E-stop if it’s still moving.");
     expect(text(bar({ available: true, band: 'paused-idle', outcome: null }))).toContain(STOP_TEXT.pausedIdle);
   });
 
@@ -408,4 +408,30 @@ it('only a current EN all-off proof silences both hold warnings', () => {
   }
   expect(show(live, ['STALE'])).toContain(w30());
   expect(show(live, [], 'tinyg-440')).toContain(w30());
+});
+
+it('retires the homing Pause timer after an observed hold transition and aborted search without reporting Paused', async () => {
+  const { c } = controls();
+  c.setLive(true);
+  c.setSnapshot(at('homing', { base: 'HOMING', live: { machineClass: 'homing', hold: 0 } }));
+  c.pause();
+  c.setSnapshot(at('homing', { base: 'HOMING', live: { machineClass: 'homing', hold: 4, interruptedHome: ['z'] } }));
+  expect(c.view.value.band).toBe('pausing');
+  c.setSnapshot(at('running', { live: { machineClass: 'running', stat: 5, hold: 0, vel: 252.86, interruptedHome: ['z'] } }));
+  expect(c.view.value.band).toBe('pausing');
+  c.setSnapshot(at('running', { live: { machineClass: 'running', stat: 5, hold: 0, vel: 0, interruptedHome: ['z'] } }));
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  expect(c.view.value.band).toBeNull();
+});
+
+it('a hold value present before Pause or an interrupted search alone is not a reply', async () => {
+  const { c } = controls();
+  c.setLive(true);
+  const during = at('homing', { base: 'HOMING', live: { machineClass: 'homing', hold: 4 } });
+  c.setSnapshot(during);
+  c.pause();
+  c.setSnapshot({ ...during, live: { ...during.live, interruptedHome: ['z'] } });
+  c.setSnapshot({ ...during, live: { ...during.live, hold: 0, vel: 0, interruptedHome: ['z'] } });
+  await vi.advanceTimersByTimeAsync(PAUSE_ANSWER_MS);
+  expect(c.view.value.band).toBe('pause-no-answer');
 });

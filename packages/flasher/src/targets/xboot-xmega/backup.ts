@@ -27,13 +27,14 @@ type Attempt = <T>(step: () => Promise<T>) => Promise<T>;
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Read and prove both backups. `onBytes` reports the bytes read so far (EEPROM first, then flash). */
-export async function readBackups(client: XbootClient, attempt: Attempt, onBytes: (done: number) => void): Promise<Backups> {
+export async function readBackups(client: XbootClient, attempt: Attempt, onBytes: (done: number) => void, checkpoint?: () => void): Promise<Backups> {
   const part = client.part;
-  const eeprom = await attempt(() => client.readEeprom(0, part.eepromBytes));
-  const again = await attempt(() => client.readEeprom(0, part.eepromBytes));
+  const eeprom = await attempt(() => client.readEeprom(0, part.eepromBytes, checkpoint));
+  const again = await attempt(() => client.readEeprom(0, part.eepromBytes, checkpoint));
   if (!same(eeprom, again)) throw new XbootError('desync', 'the EEPROM read back differently the second time, so the settings backup is not trusted. Nothing was written.');
   onBytes(part.eepromBytes);
-  const flash = await attempt(() => client.readFlash(0, part.appBytes, (done) => onBytes(part.eepromBytes + done)));
+  const flash = await attempt(() => client.readFlash(0, part.appBytes, (done) => onBytes(part.eepromBytes + done), checkpoint));
+  checkpoint?.();
   const crc = crc16(flash);
   const onChip = await attempt(() => client.crcApplication());
   if (onChip !== crc) {

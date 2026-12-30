@@ -133,6 +133,15 @@ describe('the Position panel', () => {
     return m;
   }
 
+  it('offers Clear for a witnessed Home alarm without offering position verification', () => {
+    const s = snap({ base: 'ALARM', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'],
+      live: { ...snap().live, interruptedHome: ['x'], homeAlarm: 'clearable', machineClass: 'alarm', stat: 2 } });
+    const html = renderToString(h(PositionPanel, { model: model(s) }));
+    expect(html).toContain('Clear alarm');
+    expect(html).not.toContain('unknown-verify');
+    expect(html).not.toContain('Reset or power-cycle');
+  });
+
   it('shows the interrupted-search way out in Position when an alarm prevents the machine check', () => {
     const s = snap({ base: 'ALARM', primaryOverlay: 'UNKNOWN', overlays: ['UNKNOWN'],
       live: { ...snap().live, interruptedHome: ['x'], machineClass: 'alarm', stat: 2 } });
@@ -186,6 +195,12 @@ describe('the Position panel', () => {
     } finally {
       observingElsewhere.value = false;
     }
+  });
+
+  it('names the axes still missing after a Z search despite the overall home bit', () => {
+    const s = snap({ live: { ...snap().live, home: 1 }, missingSwitchAxes: ['x', 'y'], notices: { homedAxes: ['z'] } });
+    expect(motionUi(view(s)).homed).toBe(false);
+    expect(renderToString(h(PositionPanel, { model: model(s) }))).toContain('X and Y not homed');
   });
 
   it('a normal board: one plain status line, "G54 · Not homed · Tool T0", with the X, Y and Z actions on its row', () => {
@@ -256,7 +271,7 @@ describe('Stop not confirmed during a homing search', () => {
     expect(recovered.live.interruptedHome).toEqual(['x']);
     expect(controlBlock(view(recovered), CTX)?.kind).toBe('unknown');
     expect(failed?.lines).toContain('The board has not stopped.');
-    expect(failed?.lines).toContain(reset);
+    expect(failed?.lines.join(' ').split(reset)).toHaveLength(2);
     expect(failed?.lines).not.toContain('Use Stop job at the top first.');
     expect(failed?.actions.map(a => a.id)).toEqual(['ack-fault', 'disconnect']);
   });
@@ -273,7 +288,7 @@ describe('Stop not confirmed during a homing search', () => {
     expect(recovered.live.interruptedHome).toEqual(['x']);
     const failed = controlBlock(view(refused), CTX);
     expect(failed?.lines).toContain('No answer from the board.');
-    expect(failed?.lines).toContain(reset);
+    expect(failed?.lines.join(' ').split(reset)).toHaveLength(2);
   });
 
   it('does not redirect an unrelated fault just because there is a saved search', () => {

@@ -3,8 +3,10 @@ import {
   type Response
 } from '@synthetos/protocol';
 import { allowed, type Decision } from '@synthetos/safety';
+import { switchGateValue } from '../missingSwitch.ts';
+import { forgetHomed } from '../homedAxes.ts';
 import { restingUsesHold } from '../resting.ts';
-import { gateTokens, judgeGate, readBackMatches, readBackValue, settingRefusal } from '../settingWrite.ts';
+import { speedEndpoint, spindleGate, gateTokens, judgeGate, readBackMatches, readBackValue, settingRefusal } from '../settingWrite.ts';
 import {
   type SettingWriteOutcome,
   type SettingWriteState
@@ -12,8 +14,15 @@ import {
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
+function writeChecks(dialect: Dialect, key: string, notFitted?: boolean): string[] {
+  const tokens: string[] = [...gateTokens(dialect, restingUsesHold(dialect))];
+  if (speedEndpoint(key)) tokens.push('spe', 'spc');
+  if (notFitted) tokens.push(key, 'in');
+  return tokens;
+}
+
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
-export function onSettingsWrite(t: Tx, message: { key: unknown; value: unknown; matrix: Decision; }, deps: ReducerDeps): void {
+export function onSettingsWrite(t: Tx, message: { key: unknown; value: unknown; matrix: Decision; notFitted?: boolean | undefined; }, deps: ReducerDeps): void {
   const { key, value, matrix } = message;
   const { dialectOf, deny, settingWriteActive } = deps;
   const dialect = dialectOf(t.s);
@@ -44,11 +53,10 @@ export function onSettingsWrite(t: Tx, message: { key: unknown; value: unknown; 
     t.decide('settingsWrite', deny(`Not written: ${refusal}`, 'Correct the value and try again.', 'SAFETY §4.6; PN §12.4 (forbidden writes); schema overlay'));
     return;
   }
-  const holdTrusted = restingUsesHold(dialect);
-  const tokens = gateTokens(dialect, holdTrusted);
+  const tokens = writeChecks(dialect, key, message.notFitted);
   const id = (t.s.settingWrite?.id ?? 0) + 1;
   t.set({
-    settingWrite: { id, key, value: value as number, phase: 'gate', gate: {} },
+    settingWrite: { id, key, value: value as number, phase: 'gate', gate: {}, ...(message.notFitted ? { switchGate: {} } : {}) },
     queue: [...tokens.map((token) => ({ token, purpose: 'gate' as const })), ...t.s.queue],
   });
   t.emit({ kind: 'log', text: `settings write #${id}: ${key} = ${String(value)} (gate: ${tokens.join(' ')})` });
@@ -67,23 +75,34 @@ export function finishSettingWrite(t: Tx, message: { outcome: SettingWriteOutcom
   t.emit({ kind: 'log', text: `settings write #${w.id}: ${w.key} → ${outcome}${detail === '' ? '' : ` (${detail})`}` });
 }
 
-export function onGateAnswer(t: Tx, message: { token: string; r: Response; }, deps: ReducerDeps): void {
+export function onGateAnswer(t: Tx, message: { token: string; r: Response; at: number; }, deps: ReducerDeps): void {
   const { token, r } = message;
-  const { finishSettingWrite, withNumber, dialectOf, matrixSnapshot } = deps;
+  const { finishSettingWrite, withNumber } = deps;
   const w = t.s.settingWrite;
   /* c8 ignore next -- gate reads are queued only by a write in its gate phase, and dropped when it ends */
   if (w === null || w.phase !== 'gate') return;
-  const value = r.r[token];
+  const value = switchGateValue(w, token, r);
+  if (w.switchGate && value === undefined) return finishSettingWrite(t, 'refused', 'Check your limit switches. The update changed the switch settings.');
   if (r.footer.status !== 0 || typeof value !== 'number' || !Number.isFinite(value)) {
     finishSettingWrite(t, 'refused', `Not written: the board did not answer the ${token} read (status ${r.footer.status}).`);
     return;
   }
   const gate = { ...w.gate, [token]: value };
-  t.set({ settingWrite: { ...w, gate }, live: withNumber(t, t.s.live, token, value) });
+  t.set({ settingWrite: { ...w, gate, ...(w.switchGate && token === w.key ? { switchGate: { modeAt: message.at } } : {}) }, live: withNumber(t, t.s.live, token, value) });
   if (t.s.queue.some((q) => q.purpose === 'gate')) return;
+  finishGate(t, { ...w, gate }, deps);
+}
+
+function finishGate(t: Tx, w: SettingWriteState, deps: ReducerDeps): void {
+  const { finishSettingWrite, dialectOf, matrixSnapshot } = deps;
+  const { gate } = w;
   const dialect = dialectOf(t.s) as Dialect;
   if (t.s.dwellWait != null) {
     finishSettingWrite(t, 'refused', 'Not written: the dwell has not been confirmed finished.');
+    return;
+  }
+  if (!spindleGate(w.key, gate)) {
+    finishSettingWrite(t, 'refused', 'Turn the spindle off before changing its speed range.');
     return;
   }
   const verdict = judgeGate(dialect, gate, restingUsesHold(dialect));
@@ -97,6 +116,14 @@ export function onGateAnswer(t: Tx, message: { token: string; r: Response; }, de
   if (!again.allowed) {
     finishSettingWrite(t, 'refused', `Not written: ${again.reason}`);
     return;
+  }
+  // Once a write can reach the board, even a lost reply can leave the
+  // last prep pass stale. Do not combine it with later, partial reads.
+  if (t.s.job?.axisReadings) t.set({ job: { ...t.s.job, axisReadings: undefined } });
+  // A changed motor, switch or axis setup invalidates the old reference.
+  if (/^(?:[xyza]|[1-6]|st$)/.test(w.key)) {
+    forgetHomed(t);
+    if (t.s.base === 'IDLE_HOMED') t.set({ base: 'IDLE_UNHOMED' });
   }
   t.set({ settingWrite: { ...(t.s.settingWrite as SettingWriteState), phase: 'writing' }, queue: [{ token: w.key, purpose: 'setting', value: w.value }, ...t.s.queue] });
 }
@@ -151,9 +178,9 @@ export function interruptSettingWrite(t: Tx, why: string, deps: ReducerDeps): vo
 
 export function bindSettings(deps: ReducerDeps): Pick<ReducerDeps, 'onSettingsWrite' | 'finishSettingWrite' | 'onGateAnswer' | 'onSettingAnswer' | 'onReadBackAnswer' | 'interruptSettingWrite'> {
   return {
-    onSettingsWrite: (t, key, value, matrix) => onSettingsWrite(t, { key: key, value: value, matrix: matrix }, deps),
+    onSettingsWrite: (t, request, matrix) => onSettingsWrite(t, { ...request, matrix }, deps),
     finishSettingWrite: (t, outcome, detail, patch) => finishSettingWrite(t, { outcome: outcome, detail: detail, patch: patch }, deps),
-    onGateAnswer: (t, token, r) => onGateAnswer(t, { token: token, r: r }, deps),
+    onGateAnswer: (t, token, r, at) => onGateAnswer(t, { token, r, at }, deps),
     onSettingAnswer: (t, r) => onSettingAnswer(t, r, deps),
     onReadBackAnswer: (t, r, at) => onReadBackAnswer(t, { r: r, at: at }, deps),
     interruptSettingWrite: (t, why) => interruptSettingWrite(t, why, deps),

@@ -1,3 +1,4 @@
+import { historyLine } from '../live/linkHistory.ts';
 /**
  * After a reconnect (UNKNOWN), one question on connect (owner, 2026-11-09; registered with W6, OD-32): "Has the machine moved since last time?",
  * with verification ("It hasn't moved", one click where allowed) and Set position… (G28.3, C26).
@@ -5,7 +6,7 @@
  * It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
  */
-import { strandedSearch } from './interruptedSearch.ts';
+import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
 import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
@@ -14,9 +15,7 @@ import { settingsOf } from './boardFacts.ts';
 import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from './homing.ts';
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
-import type { MotionAxis } from '../machine-worker/rpc.ts';
-
-const POSITION_AXES: readonly MotionAxis[] = ['x', 'y', 'z'];
+import { POSITION_AXES, positionLabel } from './homeControls.ts';
 
 /** The connection (snapshot epoch) the question was put off for with Later, or null. */
 const laterFor = signal<number | null>(null);
@@ -47,7 +46,8 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (laterFor.value === s.epoch) return null;
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
-  const available = hv.enabled && !alarm && !strandedSearch(s);
+  const available = hv.enabled && !alarm && !stalledHomeReport(s);
+  const history = historyLine(view);
   const { reading, status } = positionStatus(s, alarm, note);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
@@ -55,11 +55,12 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
     h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
     status,
+    history === null ? null : h('p', null, history),
     h(
       'div',
       { class: 'notice-actions' },
       s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
-      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, 'Set position…') : null,
+      available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );
@@ -72,8 +73,15 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
     h('strong', null, 'Position not verified.'), ' ',
     h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: askUnknownAgain }, 'Check…'),
-    laterFor.value === view?.message?.snapshot.epoch ? h(HomeQuick, { model }) : null);
+    (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view)) ? h(HomeQuick, { model }) : null);
 
+}
+
+function canRetryHome(view: LiveView | null): boolean {
+  const s = view?.message?.snapshot;
+  if (!s?.live.interruptedHome || !s.interruptedRest) return false;
+  const hv = homingView(view, settingsOf(view));
+  return hv.enabled && hv.configured.length > 0;
 }
 
 function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null) {
@@ -87,7 +95,7 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 }
 
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean): string {
-  if (strandedSearch(s)) return RESET_AFTER_INTERRUPTED_HOME;
+  if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
   return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
 }

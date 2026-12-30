@@ -1,3 +1,4 @@
+import { authorizeMissingSwitch } from '../src/live/missingSwitch.ts';
 import { reversePlan } from "../src/live/settingsRevert.ts";
 /**
  * Settings writes in the window (SAFETY §4.6, H57-H63, T-S95..T-S99,
@@ -9,7 +10,7 @@ import { reversePlan } from "../src/live/settingsRevert.ts";
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { changeRisk, type PlannedChange } from '@synthetos/schema';
+import { planSettingsWrite, changeRisk, type PlannedChange } from '@synthetos/schema';
 import { SettingsApplier, type ApplyDeps, type ApplyState } from '../src/live/settingsApply.ts';
 import type { BackupFile } from '../src/live/backup.ts';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
@@ -480,4 +481,59 @@ it.each([false, true])('settings reopen at rest after a manual move at EN stat 3
   const live = { ...snap().live, machineClass: 'programStop' as const, stat: 3, vel: 0, hold: 0, qr: 32 };
   expect(settingsWriteBlocked(view(snap({ live, job, base: 'JOGGING' })))).toContain('idle');
   expect(settingsWriteBlocked(view(snap({ live, job, base: 'IDLE_UNHOMED' })))).toBeNull();
+});
+
+it.each([
+  [{ p1csl: 1000, p1csh: 10000 }, { p1csl: 5000, p1csh: 20000 }, 'p1csh=20000', 'p1csl=5000'],
+  [{ p1wsl: 5000, p1wsh: 20000 }, { p1wsh: 10000, p1wsl: 1000 }, 'p1wsl=1000', 'p1wsh=10000'],
+] as const)('keeps the wider PWM range after a second-write refusal from %j', async (before, after, first, second) => {
+  const rig = new Rig();
+  Object.assign(rig.current, before);
+  const plan = planSettingsWrite('tinyg-en', Object.entries(after).map(([key, value]) => ({ key, value })), before);
+  if (!plan.ok) throw new Error('Expected valid speed endpoints');
+  const run = rig.applier.apply(plan.changes);
+  await tick();
+  expect(rig.calls.at(-1)).toBe('write ' + first);
+  rig.finish('verified');
+  await tick();
+  expect(rig.calls.at(-1)).toBe('write ' + second);
+  rig.finish('refused', 'The board must be idle.');
+  expect(await run).toMatchObject({ kind: 'failed', steps: [{ status: 'verified' }, { status: 'failed' }] });
+});
+
+it.each(['switchCheck', 'awaitingRead', 'restoreRequired'] as const)('rejects a locked %s Apply before starting or downloading its backup', async phase => {
+  const r = new Rig();
+  r.applier.onSnapshot(snap({ identity: r.identity() }), { boardId: r.boardId!, phase,
+    differences: [{ key: 'xvm', backup: 123, board: 16000 }], switchesChanged: true, inputs: [], baselineKeys: 1 });
+  const result = r.applier.apply([change('xvm', 16000, 15000)]);
+  await tick();
+  expect(r.calls).toEqual([]);
+  expect(await result).toMatchObject({ kind: 'failed', steps: [], backupName: null });
+});
+
+it('allows the exact backed-up value through the normal backup and write path', async () => {
+  const r = new Rig();
+  r.applier.onSnapshot(snap({ identity: r.identity() }), { boardId: r.boardId!, phase: 'restoreRequired',
+    differences: [{ key: 'xvm', backup: 15000, board: 16000 }], switchesChanged: false, inputs: [], baselineKeys: 1 });
+  const result = r.applier.apply([change('xvm', 16000, 15000)]);
+  await tick();
+  expect(r.backups).toBe(1);
+  r.finish('verified');
+  expect(await result).toMatchObject({ kind: 'done' });
+});
+
+it('keeps the backup and write for the confirmed missing homing input', async () => {
+  const r = new Rig();
+  const board = snap({ identity: r.identity() });
+  r.current.zsx = 1;
+  const changes = [change('zsx', 1, 0)];
+  authorizeMissingSwitch(changes, board);
+  r.applier.onSnapshot(board, { boardId: r.boardId!, phase: 'switchCheck',
+    inputs: [{ disableKey: 'zsx', input: 6, label: 'Z max', seenOpen: true, seenClosed: false }],
+    differences: [], switchesChanged: true, baselineKeys: 1 });
+  const result = r.applier.apply(changes);
+  await tick();
+  expect(r.backups).toBe(1);
+  r.finish('verified');
+  expect(await result).toMatchObject({ kind: 'done' });
 });

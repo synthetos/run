@@ -6,7 +6,7 @@
  *
  *   g0x100, G1 X10 F500   {"gc":"G0X100"}   motion: the terminal takes it to the typed-move path (H91)
  *   $xvm, xvm             {"xvm":null}      a read, if the dialect allowlists it
- *   $xvm=5000             {"xvm":5000}      a settings write: shown, never sent (settings change in Board → Pending changes)
+ *   $xvm=5000             {"xvm":5000}      a settings write: shown, never sent (settings change in Board → All settings)
  *   ?                     {"sr":null}       a status report read
  *   {"xvm":null}          passed only when it parses as an allowlisted read
  *
@@ -36,7 +36,7 @@ export interface TranslateContext {
   readonly jobStreaming: boolean;
 }
 
-export const WRITES_LATER = 'Typed settings writes are not sent; change settings in Board → Pending changes';
+export const WRITES_LATER = 'Typed settings writes are not sent; change settings in Board → All settings';
 export const REALTIME_REFUSED = 'Realtime commands are never typed here. Pause and Stop job are the buttons at the top right, in every view (and Escape pauses).';
 export const JOB_STREAMING = 'A job is streaming, so the command line sends nothing until it ends. Pause and Stop job stay where they are.';
 export const NOT_CLASSIFIED = 'Connect a board and wait until it is identified: reads go only to a classified board.';
@@ -51,8 +51,8 @@ const TEXT_MODE: Readonly<Record<string, { readonly token?: string; readonly rea
   $h: { reason: '$h prints the text-mode help screen. The setting names and what they mean are offered as you type here.' },
   $help: { reason: '$help prints the text-mode help screen. The setting names and what they mean are offered as you type here.' },
   $test: { reason: '$test runs the firmware’s built-in tests, which move the machine. They are never sent from the console.' },
-  $defa: { reason: '$defa resets every setting to the firmware defaults: a settings write. It is never sent: change settings one at a time in Board → Pending changes.' },
-  $defaults: { reason: '$defaults resets every setting to the firmware defaults: a settings write. It is never sent: change settings one at a time in Board → Pending changes.' },
+  $defa: { reason: '$defa resets every setting to the firmware defaults: a settings write. It is never sent: change settings one at a time in Board → All settings.' },
+  $defaults: { reason: '$defaults resets every setting to the firmware defaults: a settings write. It is never sent: change settings one at a time in Board → All settings.' },
   $boot: { reason: '$boot restarts the board into its bootloader. Firmware updates are their own reviewed phase.' },
   $sr: { token: 'sr' },
   $sys: { token: 'sys' },

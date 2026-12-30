@@ -1,3 +1,4 @@
+import { answered } from '../live/motionAnswers.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../machine-worker/rpc.ts';
 import type { LiveView } from './model.ts';
@@ -6,7 +7,11 @@ import { IconButton } from './ui.ts';
 import type { IconName } from './icons.ts';
 import type { Asking } from './homing.ts';
 
-const POSITION_AXES: readonly MotionAxis[] = ['x', 'y', 'z'];
+export const POSITION_AXES: readonly MotionAxis[] = ['x', 'y', 'z'];
+
+export function positionLabel(before: string, axes = POSITION_AXES): string {
+  return answered('C26') ? 'Set ' + axesText(axes) + ' to zero here' : before;
+}
 
 interface Controls {
   readonly hv: HomingView;
@@ -32,7 +37,7 @@ function homeAll({ hv, setAsking }: Controls): HomeAction {
 
 function machineZero({ setAsking }: Controls): HomeAction {
   return {
-    aria: 'Set machine zero here, without homing',
+    aria: positionLabel('Set machine zero here, without homing'),
     onClick: () => setAsking({ kind: 'position', axes: POSITION_AXES }),
     ok: true,
     why: null,
@@ -58,7 +63,7 @@ export function homeTable(controls: Controls, view: LiveView | null): ComponentC
     h(
       'tbody',
       null,
-      HOME_AXES.filter((a) => a !== 'a' || hv.axes.a.configured).map((a) =>
+      HOME_AXES.filter((a) => a !== 'a' || hv.configured.includes(a)).map((a) =>
         h(
           'tr',
           { key: a, 'data-home-axis': a },
@@ -78,7 +83,7 @@ export function homeButtons(controls: Controls): ComponentChild {
     { class: 'motion-recovery' },
     button(controls, 'Home all', homeAll(controls), 'small primary'),
     // Also offered at rest before settings are read or without switches (OD-13 §4).
-    button(controls, 'Set machine zero here…', machineZero(controls)),
+    button(controls, positionLabel('Set machine zero here…'), machineZero(controls)),
   );
 }
 
@@ -90,6 +95,6 @@ export function quickButtons(controls: Controls, zeroOnly = false): ComponentChi
     'div',
     { class: 'motion-recovery' },
     zeroOnly ? null : quick('home', 'Home', homeAll(controls), true),
-    quick('machineZero', 'Set machine zero', machineZero(controls), false),
+    quick('machineZero', positionLabel('Set machine zero'), machineZero(controls), false),
   );
 }

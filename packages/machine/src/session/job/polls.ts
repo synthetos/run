@@ -115,7 +115,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
     // `!` is dropped while no cycle runs yet (a line still parsing): send it again once a cycle has started.
     if (p.hold === 0 && !atRestPolled(s, p)) writeRealtime(t, 'feedhold', 'feedhold');
     if (j.pauseAt !== null && at - j.pauseAt > JOB_LIMITS.pauseNoAnswerMs && s.notices.motion?.kind !== 'failed') {
-      t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: "No answer from the board yet: use your E-stop if it's still moving", at } } });
+      t.set({ notices: { ...t.s.notices, motion: { kind: 'failed', text: 'Pause not confirmed. Use your E-stop if it’s still moving.', at } } });
     }
     requestPoll(t);
     return;

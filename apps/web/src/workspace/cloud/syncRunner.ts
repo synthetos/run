@@ -1,6 +1,6 @@
 import { RecordsError, type RecordsClient } from '../../cloud/recordsClient.ts';
 import type { CloudCache } from './cloudCache.ts';
-import { RECORD_KINDS, refusal } from './recordReaders.ts';
+import { NEWER_RECORD, RECORD_KINDS, refusal } from './recordReaders.ts';
 import { queueSeedCleanup } from './seedCleanup.ts';
 import { drainQueue, retryDelay, type QueueHooks, type SyncStatus } from './syncQueue.ts';
 
@@ -21,7 +21,8 @@ async function accountHeads(options: RunnerOptions, signal: AbortSignal) {
     if (signal.aborted) return;
     for (const record of page) {
       const issue = refusal(kind, record.content);
-      if (issue === null) records.push(record); else options.hooks.notice(issue);
+      if (issue === null || issue === NEWER_RECORD) records.push(record);
+      if (issue !== null) options.hooks.notice(issue);
     }
   }
   return records;

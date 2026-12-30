@@ -10,6 +10,7 @@ import type { ApprovedBuilds } from '@synthetos/protocol';
 import { PHASE_1_RELEASE, PHASE_1_SETTINGS_RELEASE } from '@synthetos/safety';
 import { TINYG_440, TINYG_EN } from '@synthetos/protocol';
 import { checkWrite, gateTokens, judgeGate, MachineSession, phase1WriteVerdict, sessionSettings, settingLine, settingRefusal, wireNumber, type SessionEffect } from '../src/index.ts';
+import { ready as loadedJob, value } from './jobLayerHarness.ts';
 import { Driver, EN_ANSWERS } from './sessionDriver.ts';
 import { harness } from './sessionHarness.ts';
 import { PORT, shown } from './simTransport.ts';
@@ -420,4 +421,139 @@ it.each([40, 30])('only publishes verified Z homing jerk to the probe gate (read
   d.line(JSON.stringify({ r: { zjh }, f: [3, 0, 10] }));
   expect(d.state.settingWrite?.outcome).toBe(zjh === 40 ? 'verified' : 'mismatch');
   expect(d.state.probeZ.settings.zjh).toBe(zjh === 40 ? 40 : null);
+});
+
+it('a partial prep without an X group still drops an older individual rate before the write', async () => {
+  const d = ready();
+  const s = await loadedJob();
+  const axisReadings = { xvm: value(900), unit: value(1) };
+  d.state = { ...d.state, job: { ...s.job!, phase: 'done', endedAt: 100, axisReadings } };
+  d.at = 200;
+  expect(d.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toEqual({ allowed: true });
+  passGate(d);
+  expect(d.lines().at(-1)).toContain('{"xvm":1234}');
+  expect(d.state.job?.axisReadings).toBeUndefined();
+  expect(axisReadings.xvm.value).toBe(900);
+});
+
+describe('spindle speed endpoints require a fresh commanded-off pair', () => {
+  function start(): Driver {
+    const d = ready();
+    expect(d.intent({ intent: 'read', tokens: ['p1'] }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, p1: '{"r":{"p1":{"csl":1000,"csh":2000}},"f":[3,0,10]}' });
+    expect(d.intent({ intent: 'settingsWrite', key: 'p1csh', value: 18000 })).toEqual({ allowed: true });
+    return d;
+  }
+  it('a conflicting push during or after the gate invalidates the write even if the push is followed by off', () => {
+    for (const stage of ['gate', 'writing']) {
+      const d = start();
+      if (stage === 'gate') d.answer(ANSWERS, token => token === 'spc');
+      else passGate(d);
+      const emitted = d.state;
+      const bytes = new TextEncoder().encode('{"p1csh":18000}\n');
+      if (stage === 'writing') expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toBeUndefined();
+      d.line('{"sr":{"spe":1}}');
+      d.line('{"sr":{"spe":0}}');
+      expect(d.state.settingWrite?.phase).toBe('done');
+      expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toMatchObject({ kind: 'refused' });
+    }
+  });
+  it('a push that agrees the spindle is off lets the range write continue', () => {
+    const d = start();
+    d.line('{"sr":{"spe":0,"spc":0}}');
+    expect(d.state.settingWrite?.phase).toBe('gate');
+    passGate(d);
+    d.answer({ p1csh: '{"r":{"p1csh":18000},"f":[3,0,10]}' });
+    expect(d.state.settingWrite?.outcome).toBe('verified');
+  });
+  it('a spindle push leaves another setting, and a range already written, to finish', () => {
+    const other = ready();
+    expect(other.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toEqual({ allowed: true });
+    other.line('{"sr":{"spe":1}}');
+    expect(other.state.settingWrite).toMatchObject({ key: 'xvm', phase: 'gate' });
+
+    const range = start();
+    passGate(range);
+    range.written();
+    range.line('{"r":{"p1csh":18000},"f":[3,0,10]}');
+    expect(range.state.settingWrite?.phase).toBe('readback');
+    range.line('{"sr":{"spe":1}}');
+    expect(range.state.settingWrite?.phase).toBe('readback');
+    range.written();
+    range.line('{"r":{"p1csh":18000},"f":[3,0,10]}');
+    expect(range.state.settingWrite?.outcome).toBe('verified');
+  });
+  it('reads both off fields before the one write, then verifies readback', () => {
+    const d = start();
+    passGate(d);
+    expect(d.lines().slice(-3)).toEqual(['{"spe":null}', '{"spc":null}', '{"p1csh":18000}']);
+    d.answer({ p1csh: '{"r":{"p1csh":18000},"f":[3,0,10]}' });
+    expect(d.state.settingWrite?.outcome).toBe('verified');
+  });
+  it.each([['spe', 1], ['spc', 1], ['spc', 2], ['spe', null]] as const)('rejects %s = %s', (key, value) => {
+    const d = start();
+    passGate(d, { ...ANSWERS, [key]: JSON.stringify({ r: { [String(key)]: value }, f: [3, 0, 10] }) });
+    expect(d.state.settingWrite?.outcome).toBe('refused');
+    expect(d.lines()).not.toContain('{"p1csh":18000}');
+  });
+});
+function switchRig() {
+  const d = ready();
+  const modes = Object.fromEntries(['x','y','z','a'].map(axis => [axis, { value: { sn: axis === 'z' ? 1 : 0, sx: 0 }, status: 0, at: 1 }]));
+  d.state = { ...d.state, values: { ...d.state.values, ...modes } };
+  return d;
+}
+
+it.each([[1,0,true],[1,1,false],[2,0,false],[3,0,false],[4,0,false],[0,0,false],[1,null,false]] as const)(
+  'H82 checks mode %s and input %s again after the normal gates', (mode, input, write) => {
+    const d = switchRig();
+    const start = d.lines().length;
+    expect(d.intent({ intent: 'settingsWrite', key: 'zsn', value: 0, notFitted: true }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, zsn: JSON.stringify({ r: { zsn: mode }, f: [3,0,10] }), in: JSON.stringify({ r: { in: { '5': input } }, f: [3,0,10] }) });
+    const lines = d.lines().slice(start);
+    expect(lines.slice(0, 6)).toEqual([...GATE_LINES, '{"zsn":null}']);
+    expect(lines.includes('{"zsn":0}')).toBe(write);
+  },
+);
+
+it('H82 drops a delayed disable at the transport and retires the write without sending it', async () => {
+  const { workspaceRuntime } = await import('../src/session/workspaceRuntime.ts');
+  const { checkQueuedLine } = await import('../src/session/missingSwitch.ts');
+  const d = switchRig();
+  expect(d.intent({ intent: 'settingsWrite', key: 'zsn', value: 0, notFitted: true }).allowed).toBe(true);
+  passGate(d, { ...ANSWERS, zsn: '{"r":{"zsn":1},"f":[3,0,10]}', in: '{"r":{"in":{"5":0}},"f":[3,0,10]}' });
+  const emitted = d.state;
+  const seq = emitted.writing?.seq;
+  if (seq === undefined || !emitted.settingWrite?.switchGate) throw Error('missing disable');
+  const item = { emitted, seq, epoch: emitted.epoch, setting: true as const, bytes: new TextEncoder().encode('{"zsn":0}\n') };
+  const check = (now: number, current = emitted) => checkQueuedLine(workspaceRuntime, [current, emitted, d.config.release, item], now);
+  expect(check(d.at)).toBeUndefined();
+  expect(check(d.at + 501)).toMatchObject({ kind: 'denied' });
+  expect(check(d.at, { ...emitted, identity: null })).toMatchObject({ kind: 'denied' });
+  expect(check(d.at, { ...emitted, settingWrite: null })).toMatchObject({ kind: 'denied' });
+  d.feed({ type: 'lineDropped', epoch: emitted.epoch, seq });
+  expect(d.state.settingWrite).toMatchObject({ phase: 'done', outcome: 'refused' });
+});
+
+it('H82 rejects malformed input banks and non-switch keys before writing', async () => {
+  const { inputForMode } = await import('../src/session/missingSwitch.ts');
+  expect(inputForMode('st')).toBeUndefined();
+  expect(inputForMode('zsx')).toBe(6);
+  for (const bank of [null, 0, [0], {}]) {
+    const d = switchRig();
+    expect(d.intent({ intent: 'settingsWrite', key: 'zsn', value: 0, notFitted: true }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, zsn: '{"r":{"zsn":1},"f":[3,0,10]}', in: JSON.stringify({ r: { in: bank }, f: [3,0,10] }) });
+    expect(d.state.settingWrite?.outcome).toBe('refused');
+    expect(d.lines()).not.toContain('{"zsn":0}');
+  }
+});
+
+it('passes the missing-switch request from the session command through the gate', async () => {
+  const h = harness('en', { session: { manifest: EN_APPROVED, release: PHASE_1_SETTINGS_RELEASE } });
+  void h.session.connect(PORT);
+  await h.run(6000);
+  h.session.read(['x', 'y', 'z', 'a']);
+  await h.run(1000);
+  expect(h.session.writeSetting('zsx', 0, true).allowed).toBe(true);
+  expect(h.session.state.settingWrite?.switchGate).toEqual({});
 });

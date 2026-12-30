@@ -125,8 +125,9 @@ export const EN_DEFAULTS: Readonly<Record<string, SettingValue>> = Object.freeze
   '4mi': 8, // :132
   '4po': 0, // :133
   '4pm': 2, // :134
-  avm: 800, // placeholder
-  afr: 800, // placeholder
+  // 450.01–450.07 settings_default.h: X rapid / motor 1 travel per rev × 360.
+  avm: 230400,
+  afr: 230400,
   ej: 1, // placeholder (JSON mode)
   spep: 1, // active-high (PN §12.2)
   spdp: 0, // placeholder
@@ -145,7 +146,7 @@ export interface PoolLine {
   readonly text: string;
   readonly kind: 'ctrl' | 'data';
   readonly overflow: boolean;
-  state: 'full' | 'processing';
+  state: 'full' | 'processing' | 'fragment';
 }
 
 export type GetsResult = 'EAGAIN' | 'EOL' | 'DAMAGED' | 'OVERFLOW';

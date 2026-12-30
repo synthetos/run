@@ -48,3 +48,18 @@ it('after a failure that wrote nothing: says Run wrote nothing, and claims nothi
   expect(html).toContain('Run wrote nothing.');
   expect(html).not.toContain('old firmware is still there');
 });
+
+it('shows a plain USB failure without the previous successful comparison', () => {
+  const view = failed(true);
+  const message = view.message!;
+  const stale = '105 of 186 settings compared. No differences found.';
+  const interrupted = {
+    ...view,
+    message: { ...message, flash: { ...message.flash!, message: 'bootloader reader failed: NetworkError: The device has been lost.' },
+      postFlash: { phase: 'clear', boardId: BOARD.id, differences: [], switchesChanged: false, inputs: [], baselineKeys: 186, restoreNotes: [stale] } },
+  } as LiveView;
+  const html = renderToString(h(FirmwareTab, { view: interrupted }));
+  expect(html).not.toContain(stale);
+  expect(html).toContain('The connection to the board is lost.');
+  expect(html).not.toContain('NetworkError');
+});

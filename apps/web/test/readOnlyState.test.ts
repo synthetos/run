@@ -89,9 +89,9 @@ describe('every other read-only reason', () => {
 });
 
 it('does not prescribe an update to an older build', () => {
-  const s = ro({ dialectId: 'tinyg-en', mode: 'readOnly', reason: 'en-not-approved' }, { identity: { fb: 450.08, hv: 8 } });
+  const s = ro({ dialectId: 'tinyg-en', mode: 'readOnly', reason: 'en-not-approved' }, { identity: { fb: 450.09, hv: 8 } });
   expect(updateFixes(s)).toBe(false);
   expect(readOnlyPill(s)).toBe('Read only');
-  expect(readOnlyStrip(s, LIST)).toBe('450.08 is newer than Run supports');
+  expect(readOnlyStrip(s, LIST)).toBe('450.09 is newer than Run supports');
   expect(readOnlyCard(s, LIST).line).toBe("Run doesn't support this firmware yet. Read only for now.");
 });

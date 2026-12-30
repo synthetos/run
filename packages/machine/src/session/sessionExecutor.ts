@@ -25,6 +25,7 @@
  *   line after a failed write, writes serialised), opened with the session
  *   options from dialect data.
  */
+import { checkQueuedLine } from './missingSwitch.ts';
 import { describe } from './describe.ts';
 import { enqueueLine } from './lineQueue.ts';
 import { SessionCommands, escape } from './sessionCommands.ts';
@@ -36,6 +37,7 @@ import { TranscriptReader } from './transcript.ts';
 import { EventLog } from '../eventLog.ts';
 import { SESSION_OPEN_OPTIONS } from '../openPolicy.ts';
 import type { PortSelector, Transport, TransportSource } from '../transport.ts';
+import { LostLine } from './lostLine.ts';
 import type { SessionRuntime, QueuedLine } from './sessionRuntime.ts';
 import type { SessionSnapshot } from './snapshot.ts';
 import { DEFAULT_TIMINGS, type RealtimeName, type SessionConfig, type SessionEffect, type SessionEvent, type SessionIntent, type SessionState, type TimerId } from './types.ts';
@@ -61,6 +63,7 @@ export class SessionExecutor extends SessionCommands {
   #config: SessionConfig;
   readonly #logLimit: number;
   #state: SessionState;
+  readonly #lostLine = new LostLine();
   #snapshot: SessionSnapshot;
   #link: Link | null = null;
   /** The observer witness must be retired before handing motion or output bytes to the transport. */
@@ -187,7 +190,7 @@ export class SessionExecutor extends SessionCommands {
       this.#processing = false;
     }
     if (this.#state !== before) {
-      this.#snapshot = this.#runtime.snapshotOf(this.#state);
+      this.#snapshot = this.#lostLine.receipt(this.#runtime.snapshotOf(this.#state, this.#config));
       this.notify();
     }
   }
@@ -372,7 +375,7 @@ export class SessionExecutor extends SessionCommands {
           await Promise.resolve();
           continue;
         }
-        const check = this.#runtime.checkLine(this.#state, item.emitted, this.#config.release, item);
+        const check = checkQueuedLine(this.#runtime, [this.#state, item.emitted, this.#config.release, item], this.#clock.now());
         if (check !== undefined) {
           this.#note(check.reason);
           /* c8 ignore next -- the reducer only asks for GETs readable when it asks, so 'refused' needs a bug there; checkWrite's tests cover it */
@@ -387,6 +390,7 @@ export class SessionExecutor extends SessionCommands {
         this.#wireTx(item.bytes);
         try {
           await guarded.writeLine(item.bytes);
+          this.#lostLine.written(item);
         } catch (error) {
           this.dispatch({ type: 'writeFailed', epoch: item.epoch, at: this.#clock.now(), detail: describe(error) });
           continue;

@@ -1,4 +1,4 @@
-import { retireLimit } from '../limitHit.ts';
+import { retireAlarmNotices } from '../limitHit.ts';
 import type { Dialect } from '@synthetos/protocol';
 import {
   PROBE_STEPS,
@@ -119,7 +119,7 @@ export function finishReading(t: Tx, deps: ReducerDeps): void {
   // A motion session (Phase 2): a controller in alarm with nothing moving, held or queued is not motion
   // from elsewhere; it is ALARM, left only by Clear alarm (C13, SAFETY §4.5b).
   const alarmed = t.config.release.motion && quiet && cls !== undefined && ALARM_CLASSES.has(cls);
-  if (resting) retireLimit(t);
+  if (resting) retireAlarmNotices(t);
   if (!resting && !alarmed) t.addOverlay('ORPHANED_MOTION');
   checkFlowControl(t, live, deps);
   t.set({ base: 'CONNECTED_UNKNOWN', queue: t.s.queue.filter((q) => q.purpose !== 'reading') });
@@ -151,7 +151,7 @@ function beginReading(t: Tx, c: Classification, deps: ReducerDeps): void {
   }
   // Only READING's own answers count: values from the earlier `{sr:null}` answer are dropped, so a
   // read that fails leaves its value unknown and the board is not trusted as resting.
-  const { stat: _stat, machineClass: _class, hold: _hold, vel: _vel, qr: _qr, ...kept } = t.s.live;
+  const { stat: _stat, homeAlarm: _homeAlarm, machineClass: _class, hold: _hold, vel: _vel, qr: _qr, ...kept } = t.s.live;
   t.set({ base: 'READING', live: kept, queue: [...t.s.queue, ...reads.map((token) => ({ token, purpose: 'reading' as const }))] });
 }
 

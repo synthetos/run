@@ -16,7 +16,7 @@ import type { FactPattern, Range, Risk, TypedConfirm, Unit } from '../overlays/t
 export type SettingAccess = 'write' | 'read' | 'forbidden' | 'readout' | 'reserved';
 
 /** Units a definition may carry: the overlay's units plus the describe-only ones. */
-export type DefinitionUnit = Unit | 'none' | 'text' | 'Hz' | 'mm/min2' | 'ratio' | 'rpm' | 'ms' | 'deg/rev';
+export type DefinitionUnit = Unit | 'none' | 'text' | 'Hz' | 'mm/min2' | 'ratio' | 'ms' | 'deg/rev';
 
 /** The unit a setting reads in when another token says its motor drives a rotary axis (`{m}tr` on A, B or C). */
 export interface RotaryUnit {

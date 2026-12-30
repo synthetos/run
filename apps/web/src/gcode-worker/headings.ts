@@ -1,4 +1,5 @@
 /** CAM comments name cuts for Check and Analyze. Nothing here feeds the interpreter. */
+import { parseLine } from '@synthetos/gcode';
 import type { OperationHeading } from '@synthetos/advisor';
 import { lineText } from './lines.ts';
 
@@ -7,7 +8,6 @@ const EXPLICIT = /^(?:begin operation|operation|toolpath(?: name)?|no\.\s*\d+)\s
 const SKIP = /^(?:T\d+\b|TC(?:$|:)|tool(?:\b|\d)|stock|machine units|change tool|fixture\b|finish operation|project\b|created |generated |exported |design file|post processor|output time|begin\b|end\b|machining time|required tools|units\b|material\b|[\d.]+$)/i;
 const CUTTER = /^(?:mm\b|inch(?:es)?(?:$|\s+(?:drill|bit|mill|end|stock|tool|cutter)\b)|x\s*\d|ball nose\b|flat end mill\b|drill bit\b|v-bit\b|[\d.]+\s*(?:mm|in)\b)/i;
 const FUSION = /^(?:(?:2D|3D)\s+)?(?:pocket|adaptive|contour|face|drill|bore|trace|slot|chamfer|parallel|scallop|engrave|ramp|helix)(?:\b|\d)/i;
-const TOOL_CHANGE = /(?:^|[^A-Z.])M0*6(?![0-9.])/i;
 export const MAX_HEADINGS = 500;
 
 function heading(text: string, inline = false) {
@@ -49,7 +49,7 @@ function hasComment(bytes: Uint8Array, at: number, end: number): boolean {
 // Only explicit labels on an M6 line qualify, never a cutter description.
 function changeHeading(text: string, line: number, pending: OperationHeading | null) {
   const start = text.search(/[;(]/);
-  if (!TOOL_CHANGE.test(start < 0 ? text : text.slice(0, start))) return null;
+  if (!parseLine(text).words.some(w => w.letter === 'M' && w.value === 6)) return null;
   const inline = start < 0 ? null : heading(text.slice(start), true);
   return inline?.direct ? { line, name: inline.name } : pending;
 }

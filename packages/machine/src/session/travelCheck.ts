@@ -165,7 +165,10 @@ export function straightFinding(finding: TravelFinding, start: StartState, line:
   const from = start.machine?.[p.axis];
   if (!span || from === undefined || round(from) !== p.reach) return finding;
   const target = round(from === span.min ? span.max : span.min);
-  if ((target - p.limit) * (p.reach - p.limit) <= 0) return finding;
+  if ((target - p.limit) * (p.reach - p.limit) <= 0) {
+    const text = `line 1: ${p.axis} starts at machine ${p.reach} ${p.unit}, beyond its travel limit of ${p.limit} ${p.unit}. The target is machine ${target} ${p.unit}, and the ${p.axis} position was not set by a homing cycle in this connection`;
+    return { ...finding, text, past: { ...p, target } };
+  }
   const text = `line 1: ${p.axis} would reach machine ${target} ${p.unit}, beyond its travel limit of ${p.limit} ${p.unit}, and the ${p.axis} position was not set by a homing cycle in this connection`;
   return { ...finding, text, past: { ...p, reach: target } };
 }

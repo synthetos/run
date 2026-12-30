@@ -1,8 +1,9 @@
+import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -26,7 +27,7 @@ import type { JobLocationState } from './jobLocationState.ts';
  */
 import type { StartMode } from './fileModes.ts';
 import type { TravelCheck, TravelFinding } from './travelTypes.ts';
-import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound, JsonValue } from '@synthetos/protocol';
+import type { ApprovedBuilds, ClassifyReason, Dialect, DialectId, FooterRev, Inbound } from '@synthetos/protocol';
 import type { BaseState, Decision, Intent, Overlay, Release, SentLine } from '@synthetos/safety';
 import type { PortSelector, TransportInfo } from '../transport.ts';
 import type { ReportStep } from './reports.ts';
@@ -136,55 +137,9 @@ export interface SessionConfig {
   readonly timings: SessionTimings;
 }
 
-export type { ChangeReceipt, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
+export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 
-/** How a settings write ended. */
-export type SettingWriteOutcome =
-  /** Written, and the read-back matches at the table's precision. */
-  | 'verified'
-  /** Written (status 0), but the read-back differs or could not be read. */
-  | 'mismatch'
-  /** The board answered the write with a non-zero status: nothing was stored. */
-  | 'rejected'
-  /** Not written: the idle gate failed (or could not be read). */
-  | 'refused'
-  /** The write was sent but its answer never came or arrived damaged: the board may or may not hold the value. */
-  | 'unconfirmed'
-  /** The link dropped, the board reset or a FAULT latched while the write was in progress. */
-  | 'interrupted';
-
-/**
- * One settings write in progress or just finished (SAFETY §4.6, amendment 2026-11-02). At most one exists:
- * a new write is refused until this one is `done`.
- */
-export interface SettingWriteState {
-  /** Increases by one per accepted write on this session (the window matches results by it). */
-  readonly id: number;
-  readonly key: string;
-  readonly value: number;
-  readonly phase: 'gate' | 'writing' | 'readback' | 'done';
-  /** Polled gate values, as read right before the write. */
-  readonly gate: Readonly<Partial<Record<'stat' | 'hold' | 'vel' | 'qr' | 'unit', number>>>;
-  /** The board's answer to the write: footer status and the value it echoed. */
-  readonly answer?: { readonly status: number; readonly value: JsonValue | null };
-  /** An exception report (`er`) the board sent while this write was being answered: its status (106 on EN, 9 on TG). */
-  readonly exception?: number;
-  /** The value read back after the write. */
-  readonly readBack?: JsonValue | null;
-  readonly outcome?: SettingWriteOutcome;
-  /** Plain words: why it was refused, or what went wrong. */
-  readonly detail?: string;
-}
-
-/** An answer the board still owes, oldest first (the board answers lines in order). */
-export interface Expected extends PendingRead {
-  /**
-   * Its answer timed out. A late answer may still arrive and is then
-   * consumed; if a later line's answer arrives first, this one is dropped
-   * as lost.
-   */
-  readonly late: boolean;
-}
+export type { SettingWriteOutcome, SettingWriteState } from './settingWriteTypes.ts';
 
 export type FaultKind = 'integrity' | 'liveness';
 
@@ -256,6 +211,9 @@ export interface TypedLowZ {
   readonly why: string | null;
 }
 
+/** The board bound to a rotary profile on one link. A newer selection retires the old one. */
+export type RotaryBinding = { readonly epoch: number; readonly board: string | null; readonly sequence: number };
+
 export interface SessionNotices extends FaultNotices, ConnectionNotices {
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
   readonly pauseRequestedAt?: number;
@@ -265,7 +223,7 @@ export interface SessionNotices extends FaultNotices, ConnectionNotices {
    * Phase 2 (SAFETY §4.4, §4.5b): the last motion result in plain words, decided from polled state only
    * ("Paused", "Stopped: queue cleared, spindle and coolant off", "Resumed", or why a move ended).
    */
-  readonly motion?: { readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
+  readonly motion?: { readonly outputsPending?: true; readonly kind: 'paused' | 'stopped' | 'resumed' | 'done' | 'refused' | 'failed'; readonly text: string; readonly at: number };
   /**
    * How this link's machine position was last established, for the words only (first-time walk 2026-11-08, S2):
    * `homing` after a homing cycle read back with X, Y and Z homed, `hand` after a G28.3 (set machine position)
@@ -481,7 +439,7 @@ export interface JobState extends LoadSource, JobLocationState {
   /** Set when a stop sequence for this job is under way (Stop job, a fault). */
   readonly stopping: boolean;
   /** The offsets were queued to be read again after the job ended (jobOffsets.ts). */
-  readonly offsetsReread?: true;
+  readonly offsetsReread?: true | 'reviewAfterStop';
   /**
    * OD-19: the modes the preview assumes that the file relies on (`needs`, found at the check), what Start decided
    * to write from the values it read (`modes`), and `written` once that line went into the queue (jobModes.ts).
@@ -545,6 +503,7 @@ export interface DwellWait { readonly durationMs: number; readonly until: number
 
 /** The reducer's whole state. Plain, frozen data. */
 export interface SessionState {
+  readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;
   readonly base: SessionBase;
@@ -555,8 +514,8 @@ export interface SessionState {
   readonly port: PortSelector | null;
   /** The id of the machine the user selected, when any (T-S21). */
   readonly expectedDeviceId: string | null;
-  /** The next connect starts with the UNKNOWN overlay (after LOST; SAFETY §3). */
-  readonly unknownOnNextConnect: boolean;
+  /** The next connect starts with the UNKNOWN overlay (after LOST or an update reset, SAFETY §3). */
+  readonly unknownOnNextConnect: boolean | 'update';
   readonly interruptedHomes?: ReadonlyMap<string, readonly JogAxis[]>;
   /** The board has said XOFF and not yet XON (lines wait; realtime bytes do not). */
   readonly xoff: boolean;
@@ -736,7 +695,7 @@ export type SessionIntent =
    * `unknown`: the window knows the previous session ended without a clean disconnect (a reload or
    * discard while LIVE, W6), so this connect starts in the UNKNOWN overlay (SAFETY §3).
    */
-  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean; readonly interruptedHomes?: SessionState['interruptedHomes'] }
+  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean | 'update'; readonly interruptedHomes?: SessionState['interruptedHomes'] }
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
   | { readonly intent: 'stopJob' }
@@ -771,7 +730,7 @@ export type SessionIntent =
   /** Spindle or coolant off alone, idle (Phase 2). Stop class. */
   | { readonly intent: 'spindleOffNow'; readonly outputs: 'spindle' | 'coolant' }
   /** One settings write (SAFETY §4.6, amendment 2026-11-02): gate reads, `{"<key>":<value>}`, then a read-back. */
-  | { readonly intent: 'settingsWrite'; readonly key: string; readonly value: number }
+  | { readonly intent: 'settingsWrite'; readonly notFitted?: true; readonly key: string; readonly value: number }
   /** The firmware update (SAFETY §4.8 as amended 2026-11-03): the idle gate, then `{"boot":1}`, then the link closes. */
   | { readonly intent: 'flash' }
   // --- Phase 3 jobs (SAFETY §4.4a). Denied by the matrix and the session under any release without jobs.
@@ -846,6 +805,7 @@ export type SessionEvent =
   | { readonly type: 'driftDetected'; readonly epoch: number }
   /** The user kept the board's settings as this computer's reference (C23, writes nothing): NEEDS_REVIEW is resolved (OD-13 §5). */
   | { readonly type: 'driftResolved'; readonly epoch: number }
+  | ({ readonly type: 'rotary' } & RotaryBinding)
   /** Phase 3 (H77): the page's remembered line mode for this board (0 or 1), or null when it remembers none. */
   | { readonly type: 'lineModeMemory'; readonly epoch: number; readonly remembered: number | null };
 

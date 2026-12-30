@@ -42,12 +42,12 @@ describe('Pause, Stop job and Spindle off variants', () => {
 });
 
 describe('Pause, Stop job and Spindle off variants', () => {
-  it('Spindle off alone is M5; under ORPHANED_MOTION Stop job stays ! with "Use your E-stop"', () => {
+  it('Spindle off alone is M5; under Phase 1 ORPHANED_MOTION Stop job stays ! with "Use your E-stop"', () => {
     const d = connected();
     d.intent({ intent: 'spindleOffNow', outputs: 'spindle' });
     d.answer(answers());
     expect(motionLines(d)).toEqual(['M5']);
-    const o = connected({ stat: num('stat', 5) });
+    const o = connected({ stat: num('stat', 5) }, { release: PHASE_1_RELEASE });
     expect(o.state.overlays).toContain('ORPHANED_MOTION');
     o.intent({ intent: 'stopJob' });
     expect(realtimeNames(o)).toEqual(['feedhold']);

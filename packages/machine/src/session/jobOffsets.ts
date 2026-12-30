@@ -9,6 +9,8 @@
  *
  * Pure: it only queues reads on the reducer's transition.
  */
+import { refreshJog } from './motion/jogTravel.ts';
+import { prepReads } from './job/shared.ts';
 import { isReadAllowed } from '@synthetos/schema';
 import type { Dialect } from '@synthetos/protocol';
 import { jobActive, patchJob, type JobTx } from './jobState.ts';
@@ -20,19 +22,36 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   const s = t.s;
   if (!allowedNow || requestEndpoint(t)) return;
   const job = s.job;
+  if (refreshPrep(t)) return;
   if (job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
-  if (s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late) || s.rxm.step !== null) return;
+  if (!quiet(s)) return;
+  if (job.offsetsReread === 'reviewAfterStop') {
+    // Use the settled position and the offsets just read, without extra traffic.
+    // An incomplete endpoint is no basis for a new preview. Start always checks again.
+    patchJob(t, { offsetsReread: true });
+    if (canReviewStop(s, job.endedAt)) {
+      patchJob(t, { previousEnd: 'stopped', phase: 'loading', check: { purpose: 'load', epoch: s.epoch, source: job.source } });
+    }
+    return;
+  }
   const d = s.dialect as Dialect;
   const reads: PendingRead[] = JOB_END_OFFSET_TOKENS.filter((token) => isReadAllowed(d.id, token)).map((token) => ({ token, purpose: 'seed' }));
-  patchJob(t, { offsetsReread: true });
+  patchJob(t, { offsetsReread: job.phase === 'stopped' ? 'reviewAfterStop' : true });
   t.set({ queue: [...s.queue, ...reads] });
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
+}
+
+function canReviewStop(s: JobTx['s'], endedAt: number): boolean {
+  if (s.job?.phase !== 'stopped' || !s.job.axisReadings || !readyForPosition(s)) return false;
+  const read = s.values['mpo'];
+  return s.live.awaitingAxes === undefined && read?.status === 0 && read.at >= endedAt;
 }
 
 // Filtered reports sometimes omit even a commanded jog axis. Recover it
 // through the same quiet, one-shot read as homing, probe and job endpoints.
 function requestEndpoint(t: JobTx): boolean {
-  const { live } = t.s;
+  const { live, motion, job } = t.s;
+  if ((readyForPosition(t.s) || (job?.phase === 'toolChange' && !motion && quiet(t.s))) && refreshJog(t)) return true;
   const pending = live.awaitingAxes;
   if (pending !== 'read' && !Array.isArray(pending)) return false;
   if (!readyForPosition(t.s)) return false;
@@ -41,8 +60,22 @@ function requestEndpoint(t: JobTx): boolean {
   return true;
 }
 
+function quiet(s: JobTx['s']): boolean {
+  return !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
+}
+
 function readyForPosition(s: JobTx['s']): boolean {
   return s.base.startsWith('IDLE_') && s.motion === null && !jobActive(s) &&
-    ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length &&
-    !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
+    ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length && quiet(s);
+}
+
+// A verified re-zero after a settings write needs one full load pass.
+// The final answer installs the check before this hook runs again.
+function refreshPrep(t: JobTx): boolean {
+  const s = t.s;
+  if (!s.job?.previousEnd || s.job.check) return false;
+  const busy = s.queue.some(q => q.purpose === 'jobPrep') || s.writing?.purpose === 'jobPrep'
+    || s.expected.some(e => e.purpose === 'jobPrep' && !e.late);
+  if (!busy) t.set({ queue: [...s.queue, ...prepReads(s)] });
+  return true;
 }

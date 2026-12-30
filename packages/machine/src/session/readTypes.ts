@@ -3,6 +3,7 @@ import type { Intent } from '@synthetos/safety';
 
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
+  readonly travelUnit?: number;
   readonly value: JsonValue | null;
   readonly status: number;
   readonly at: number;
@@ -70,6 +71,7 @@ export interface ChangeReceipt {
 }
 
 export interface PendingRead {
+  readonly jogTravel?: boolean;
   /** Local identity retained when a queued output-off line becomes the active write. */
   readonly offWrite?: object;
   readonly receipt?: ChangeReceipt;
@@ -103,6 +105,8 @@ export interface ProbeProgress {
   readonly restarts: number;
   /** Lines read before the first answer on this link: a previous program's unread output, discarded (H49 amendment 2026-11-03). */
   readonly backlog: number;
+  /** Display hint only. Never identity or permission to send another probe. */
+  readonly legacySyntax?: true;
   /** OD-14: `{jv:4}` was written on this link because GETs answered empty (once per link), and whether it is in flight. */
   readonly normalized: boolean;
   readonly normalizing: boolean;
@@ -112,4 +116,16 @@ export interface FaultNotices {
   /** Why the last `ackFault` did not complete (it stays latched). */
   readonly ackFaultRefused?: string;
   readonly limitHit?: string;
+  /** Descent during this alarm only. Null means the probe reported no distance. */
+  readonly probeNoContact?: number | null;
+}
+
+/** An answer the board still owes, oldest first (the board answers lines in order). */
+export interface Expected extends PendingRead {
+  /**
+   * Its answer timed out. A late answer may still arrive and is then
+   * consumed; if a later line's answer arrives first, this one is dropped
+   * as lost.
+   */
+  readonly late: boolean;
 }

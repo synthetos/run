@@ -37,7 +37,7 @@ export function executeBlock(board: EdgeState, g: GcodeInput): number {
 // ---- homing (model limit LIM-EN-HOMING)
 
 function lostLatch(board: EdgeState, axis: number, min: boolean): boolean {
-  return board.options.lostZLatch === true && axis === 2 && min && board.options.build?.fb === 450.07;
+  return board.options.lostZLatch === true && axis === 2 && min && (board.options.build?.fb === 450.07 || board.options.build?.fb === 450.08);
 }
 
 /**
@@ -76,6 +76,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
     }
     if (missing) {
       queueCommand(board, 'homing failed', () => {
+        board.completedHome = false;
         board.homed[i] = false;
         board.homingCycle = false;
         respond(board, closed ? 247 : 240, {}, { tid: undefined, msg: `Homing error - ${a.toUpperCase()} axis` });
@@ -88,7 +89,7 @@ function homing(board: EdgeState, g: GcodeInput): number {
     queueCommand(board, `homing ${a}`, () => {
       board.motion.setPosition(homedAt);
       board.homed[i] = true;
-      if (last) { board.homingCycle = false; board.manualOriginOnly = false; }
+      if (last) { board.homingCycle = false; board.completedHome = true; }
     });
     cur = homedAt;
   }
@@ -104,7 +105,6 @@ function setAbsoluteOrigin(board: EdgeState, g: GcodeInput): void {
   });
   queueCommand(board, 'set absolute origin', () => {
     // A manual origin sets hom.<axis> but does not assert global home on 450.07.
-    if (edge45007OrLater(board.options.build?.fb) && !board.homed.slice(0, 3).every(Boolean)) board.manualOriginOnly = true;
     const pos = board.motion.position(boardTime(board));
     values.forEach((v, i) => {
       if (v === undefined) return;

@@ -44,7 +44,8 @@ export function pollHold(t: MotionTx, at: number, { ctx, s, p, confirm }: PollCo
 }
 
 export function pollFlush(t: MotionTx, at: number, { s, p, confirm }: PollContext): void {
-  const confirmed = confirm(p.hold === 0 && p.qr === planner(s) && motionLinesSettled(s));
+  const clear = s.overlays.includes('ORPHANED_MOTION') ? atRestPolled(s, p) : p.hold === 0 && p.qr === planner(s);
+  const confirmed = confirm(clear && motionLinesSettled(s));
   if (confirmed < MOTION_LIMITS.confirmations) {
     setMotion(t, { confirmed });
     requestPoll(t);
