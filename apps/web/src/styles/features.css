@@ -590,3 +590,22 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .my-machine .machine-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .my-machine .machine-edit .field:has(select) { grid-column: 1 / -1; }
 }
+
+/* Keep the confirmation's own Cancel and Delete as the only choices. */
+.tool-modal .dialog-actions:has([data-tool-delete="confirm"]) > :is([data-action="cancel-tool"], [data-action="save-tool"]) { display: none; }
+
+@media (min-width: 1100px) and (min-height: 740px) {
+  .settings-view > .scroll-region { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 12px; }
+  .settings-view > .scroll-region > * { min-width: 0; margin: 0; }
+  .settings-view > .scroll-region > :first-child { grid-column: 1 / -1; }
+  .projects-view .project-detail { display: flex; flex-direction: column; }
+  .project-detail > .project-sections { overflow: auto; min-height: 0; }
+  .project-detail > :first-child { flex: none; }
+  .dialog.tool-modal { height: 616px; }
+  .hub:has(.flash-confirm) { padding-bottom: 4px; }
+  .hub > .flash-confirm { margin-top: 4px; gap: 6px; padding-block: 8px; }
+  .hub .flash-confirm-warnings { gap: 6px; }
+}
+@media (min-width: 1100px) and (min-height: 740px) {
+  .tool-table-wrap .tool-table td { padding-block: 7px; }
+}

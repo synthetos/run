@@ -27,7 +27,6 @@ export function currentBlock(model: WorkspaceModel | null | undefined): ControlB
  * the machines list, or disconnects.
  */
 export function blockAction(id: BlockActionId, model: WorkspaceModel | null): void {
-  const actions = model?.actions.value;
   switch (id) {
     case 'trust':
       openFirmwareUpdate();
@@ -44,6 +43,14 @@ export function blockAction(id: BlockActionId, model: WorkspaceModel | null): vo
     case 'machines':
       viewRequest.value = 'machines';
       return;
+    default:
+      sessionAction(id, model);
+  }
+}
+
+function sessionAction(id: 'ack-fault' | 'clear-alarm' | 'disconnect' | 'reconnect', model: WorkspaceModel | null) {
+  const actions = model?.actions.value;
+  switch (id) {
     case 'ack-fault':
       // Later deferred the earlier check, not the new check after fault verification.
       askUnknownAgain();

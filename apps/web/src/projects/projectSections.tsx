@@ -1,3 +1,4 @@
+import { jobStep } from '../workspace/jobWorkflow.ts';
 import { toolDisplayName } from '../workspace/tools/displayName.ts';
 /** Project descriptions, links and setup references. */
 import { usePendingEdit } from './pendingEdit.ts';
@@ -163,7 +164,7 @@ function recordedChoice(label: string, saved: RecordRef | null, choices: readonl
   return missing ? h('div', null, select, h('div', { class: 'ref-version' }, saved.name + ' (recorded version unavailable)')) : select;
 }
 
-export function SetupSection({ project }: { readonly project: Project }): ComponentChild {
+export function SetupSection({ project, onView }: { readonly project: Project; readonly onView: (view: string) => void }): ComponentChild {
   const setup = project.setup;
   const save = (next: ProjectSetup): void => void act((s) => s.setSetup(project.id, next, project)).catch(reportProjectError);
   const machines = machineStore.value.value;
@@ -179,12 +180,12 @@ export function SetupSection({ project }: { readonly project: Project }): Compon
     h('span', null, 'Machine'),
     recordedChoice('Machine', setup.machine, machines.map(m => ({ id: m.id, name: m.name, version: machineRevision(m) })),
       machine => save({ ...setup, machine })),
-    h('span', null, 'Stock'),
+    h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-stock', onClick: () => { jobStep.value = 'stock'; onView('job'); } }, 'Stock'),
     h(
       'div',
       null,
       setup.stock === null ? h('span', { class: 'fine' }, 'Not recorded. ') : h('span', null, setup.stock.name, ' '),
-      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-use-stock', onClick: () => save({ ...setup, stock: { id: 'setup.stock', name: stockText() }, ...(activeJob.value === null ? {} : { stockSnapshot: structuredClone(activeJob.value.setup.stock) }) }) }, setup.stock === null ? 'Use the stock from Setup' : 'Update from Setup'),
+      h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-use-stock', onClick: () => save({ ...setup, stock: { id: 'setup.stock', name: stockText() }, ...(activeJob.value === null ? {} : { stockSnapshot: structuredClone(activeJob.value.setup.stock) }) }) }, setup.stock === null ? 'Use stock from Job' : 'Update from Stock'),
     ),
     h('span', null, 'Material'),
     recordedChoice('Material', setup.material, materials.map(({ material: m }) => ({ id: m.id, name: m.name, version: m.version })),

@@ -227,3 +227,7 @@ export function connected(view: LiveView): boolean {
   const s = snapshotOf(view);
   return s !== null && s.base !== 'NOT_CONNECTED';
 }
+
+export function reconnectFor(view: LiveView | null, actions: LiveActions | null, gated = false) {
+  return !gated && view?.message?.snapshot.overlays.includes('LOST') ? actions?.reconnectLost : undefined;
+}

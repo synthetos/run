@@ -45,7 +45,7 @@ import { Icon } from './icons.ts';
 import { stripMachine } from './run/reviewedRun.ts';
 import { MachineStrip } from './MachineStrip.ts';
 import { pendantSlot } from './pendantSlot.ts';
-import { INITIAL_LIVE_VIEW, portOpen, type LiveView, type WorkspaceModel } from './model.ts';
+import { INITIAL_LIVE_VIEW, portOpen, reconnectFor, type LiveView, type WorkspaceModel } from './model.ts';
 import { stripStatus } from './status.ts';
 import { resumeAction } from './resumeAction.ts';
 import { FirmwareOffer } from './FirmwareOffer.ts';
@@ -106,7 +106,7 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   const resume = resumeAction(props.model);
   const status = retired.value ? stripStatus(view, null) : stripStatus(view, stripMachine.value.name, stripMachine.value.coolant);
   const actions = props.model?.actions.value ?? null;
-  const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, retry: view.message?.snapshot.overlays.includes('LOST') && !props.gatedStop ? actions.reconnectLost : undefined, refused: view.disconnectRefused } : null;
+  const connection = actions !== null && portOpen(view) ? { onDisconnect: actions.disconnect, retry: reconnectFor(view, actions, props.gatedStop), refused: view.disconnectRefused } : null;
   return h(MachineStrip, {
     pendant: pendantSlot(props),
     stopsOnly: props.stopsOnly,
