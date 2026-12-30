@@ -252,3 +252,19 @@ describe('EN spindle PWM range', () => {
     for (const key of ['p1frq', 'p1cpl', 'p1cph', 'p1wpl', 'p1wph', 'p1pof']) expect(plan({ [key]: 1 }).ok).toBe(false);
   });
 });
+
+describe('spindle ranges in settings backups', () => {
+  const board = { p1csl: 1000, p1csh: 2000, p1wsl: 800, p1wsh: 5000 };
+  it.each([[0, 0], [2000, 1500], [1, 100001], [10.5, 2000], [-1, 3000], [10, undefined], [undefined, 4000]] as const)(
+    'never proposes an endpoint of an unusable pair %s / %s', (low, high) => {
+      const backup = { ...(low === undefined ? {} : { p1csl: low }), ...(high === undefined ? {} : { p1csh: high }), p1wsl: 0, p1wsh: 5000 };
+      const result = restoreChanges('tinyg-en', backup, board);
+      expect(result.changes).toEqual([{ key: 'p1wsl', value: 0 }]);
+      expect(result.skipped.map(s => s.key).sort()).toEqual(Object.keys(backup).filter(k => k.startsWith('p1cs')).sort());
+    });
+  it('widens first on downward restore and resumes from the verified end', () => {
+    const backup = { p1wsl: 500, p1wsh: 4000 };
+    expect(restoreChanges('tinyg-en', backup, board).changes.map(c => c.key)).toEqual(['p1wsl','p1wsh']);
+    expect(restoreChanges('tinyg-en', backup, { ...board, p1wsl: 500 }).changes).toEqual([{ key: 'p1wsh', value: 4000 }]);
+  });
+});

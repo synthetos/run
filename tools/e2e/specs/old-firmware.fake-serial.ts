@@ -36,7 +36,9 @@ test('a stock 440.20 v8 can back up its settings and reach the current release d
 
 // UF-2: reproduce an existing device-safety record, without running a new flash.
 // The old worker already wrote zsn and recorded a required switch test.
-test('reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch check', async ({ page }) => {
+for (const changed of [false, true]) test(changed
+  ? 'a 440.20 backup restores changed spindle ranges before the switch check'
+  : 'reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch check', async ({ page }) => {
   const id = 'SIM-OLD-440';
   const old = await machineWorker(page);
   const image = [...simFirmwareImage({ fb: 440.20, fv: 0.97, hv: 8, layout: 44020 }, 0x8000, 44020)];
@@ -82,17 +84,28 @@ test('reconnect after a 440.20 restore stranded on bjd/cjd resumes at the switch
   }), { id, tokens, takenAt });
   const worker = await machineWorker(page);
   const target = [...simFirmwareImage({ fb: 450.07, fv: 0.97, hv: 8, layout: 10004 }, 0x8800, 45007)];
-  await worker.evaluate(({ target, id, tokens }) => {
-    const migrated = Object.fromEntries(Object.entries(tokens as Record<string, number>).filter(([k]) => /^(?:si|gun|[xyzabc][a-z]{2}|[1-6][a-z]{2}|g5[4-9][xyzabc])$/.test(k)));
+  await worker.evaluate(({ target, id, tokens, changed }) => {
+    const migrated = Object.fromEntries(Object.entries(tokens as Record<string, number>).filter(([k]) => /^(?:si|gun|p1[cw]s[lh]|[xyzabc][a-z]{2}|[1-6][a-z]{2}|g5[4-9][xyzabc])$/.test(k)));
     (globalThis as unknown as { __RUN_FAKE_SERIAL__: unknown }).__RUN_FAKE_SERIAL__ = {
-      ports: [], flashable: { id, flash: new Uint8Array(target), eeprom: { ...migrated, __build: 450.07, __layout: 10004, bjd: 0.05, cjd: 0.05 } },
+      ports: [], flashable: { id, flash: new Uint8Array(target), eeprom: { ...migrated, ...(changed ? { p1csl: 500, p1csh: 1500, p1wsl: 1500, p1wsh: 2500 } : {}), __build: 450.07, __layout: 10004, bjd: 0.05, cjd: 0.05 } },
     };
-  }, { target, id, tokens });
+  }, { target, id, tokens, changed });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base).toMatch(/IDLE_UNHOMED|CONNECTED_UNKNOWN/);
   await page.locator('[data-region="rail"] [data-view="board"]').click();
   await page.locator('[data-board-tab="firmware"]').click();
   await expect(page.getByText(/The board keeps its current/)).toBeVisible();
+  if (changed) {
+    const restore = page.locator('[data-post-flash="restoreRequired"]');
+    for (const key of ['p1csl','p1csh','p1wsl','p1wsh']) await expect(restore).toContainText(key);
+    await restore.locator('[data-action="restore-after-flash"]').click();
+    await page.locator('[data-action="apply-settings"]').click();
+    const apply = page.locator('[data-dialog="apply-confirm"]');
+    await expect(apply).toBeVisible();
+    for (const box of await apply.locator('input[type="checkbox"]').all()) await box.check();
+    await apply.locator('#apply-typed').fill('WRITE');
+    await apply.locator('[data-action="confirm-apply"]').click();
+  }
   const check = page.locator('[data-post-flash="switchCheck"]');
   await expect(check).toBeVisible({ timeout: 30_000 });
   await expect(check.getByText('The board keeps its current values for bjd (backup 0, board 0.05), cjd (backup 0, board 0.05).')).toHaveCount(1);
