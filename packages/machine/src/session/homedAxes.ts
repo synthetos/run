@@ -33,13 +33,14 @@ export function homReads(s: SessionState): Readonly<Record<string, unknown>> {
 export function noteHomed(t: NoticeTx, axes: readonly JogAxis[]): void {
   const hom = homReads(t.s);
   const now = new Set(t.s.notices.homedAxes ?? []);
-  for (const a of axes) if (hom[a] === 1) now.add(a);
+  for (const a of axes) if (hom[a] === 1 && (a !== 'a' || rotaryAvailable(t.s))) now.add(a);
   t.set({ notices: { ...t.s.notices, homedAxes: [...now] } });
 }
 
 /** A G28.3 set `axes` here by hand: they are no longer known from a homing. */
 export function noteSetByHand(t: NoticeTx, axes: readonly JogAxis[]): void {
-  const now = (t.s.notices.homedAxes ?? []).filter((a) => !axes.includes(a));
+  if (!t.s.notices.homedAxes?.some(a => axes.includes(a))) return;
+  const now = t.s.notices.homedAxes.filter((a) => !axes.includes(a));
   t.set({ notices: { ...t.s.notices, homedAxes: now } });
 }
 
@@ -50,6 +51,12 @@ export function forgetHomed(t: NoticeTx): void {
 
 /** A read of `home` or `hom` was answered: a `home` of 0 forgets every axis, a `hom` forgets each axis it shows at 0. */
 export function noteHomingRead(t: NoticeTx, token: string, status: number, value: unknown): void {
+  if (/^[xyza](?:am)?$/.test(token)) {
+    const axis = token[0] as JogAxis;
+    const mode = axisMode(t.s, axis);
+    if (mode !== 1 && !(axis === 'a' && mode === 3)) noteSetByHand(t, [axis]);
+    return;
+  }
   if (status !== 0) return;
   // Partial searches can leave the aggregate flag at zero until the last switch.
   if (token === 'home' && value === 0 && t.s.motion?.op !== 'home') forgetHomed(t);
@@ -77,22 +84,40 @@ function axisMode(s: SessionState, a: JogAxis): unknown {
   return fields['am'] ?? fields[a + 'am'];
 }
 
-/** Unread configuration is indeterminate. Disabled axes don't need a switch. */
+export function rotaryConfigured(s: SessionState): boolean {
+  const r = s.rotary;
+  return r?.epoch === s.epoch && !!r.board && r.board === s.identity?.id;
+}
+
+export function rotaryAvailable(s: SessionState): boolean {
+  const mode = axisMode(s, 'a');
+  return rotaryConfigured(s) && (mode === 1 || mode === 3);
+}
+
+export function bindRotary(t: NoticeTx, { epoch, board, sequence }: NonNullable<SessionState['rotary']>): void {
+  const prev = t.s.rotary;
+  if (epoch !== t.s.epoch || (prev?.epoch === epoch && sequence <= prev.sequence)) return;
+  t.set({ rotary: { epoch, board, sequence } });
+  noteSetByHand(t, ['a']);
+  if (t.s.base === 'IDLE_HOMED' || t.s.base === 'IDLE_UNHOMED') {
+    t.set({ base: allSwitchHomed(t.s) ? 'IDLE_HOMED' : 'IDLE_UNHOMED' });
+  }
+}
+
+/** A configured axis cannot be certified by an unread, disabled or inhibited motor. */
 export function missingSwitchAxes(s: SessionState): JogAxis[] | null {
   const missing: JogAxis[] = [];
-  let enabled = false;
   for (const a of axes) {
+    if (a === 'a' && !rotaryConfigured(s)) continue;
     const mode = axisMode(s, a);
-    if (mode === 0) continue;
-    if (mode !== 1 && mode !== 2 && !(a === 'a' && mode === 3)) return null;
-    enabled = true;
-    if (!hasEvidence(s, a)) missing.push(a);
+    if (mode !== 0 && mode !== 1 && mode !== 2 && !(a === 'a' && mode === 3)) return null;
+    if (mode === 0 || mode === 2 || !hasEvidence(s, a)) missing.push(a);
   }
-  return enabled ? missing : null;
+  return missing;
 }
 
 function hasEvidence(s: SessionState, a: JogAxis): boolean {
-  return s.live.home === 1 && s.notices.homedAxes?.includes(a) === true && homReads(s)[a] === 1;
+  return (a !== 'a' || rotaryAvailable(s)) && s.live.home === 1 && s.notices.homedAxes?.includes(a) === true && homReads(s)[a] === 1;
 }
 
 export function allSwitchHomed(s: SessionState): boolean {

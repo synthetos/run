@@ -1,4 +1,4 @@
-import { missingSwitchAxes } from './homedAxes.ts';
+import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
  * a plain, frozen, structured-clone-safe object derived from the reducer's
@@ -95,6 +95,7 @@ export interface SessionSnapshot {
   /** Probe progress while IDENTIFYING: answered GETs out of all, and the banner shape seen. */
   readonly probe: { readonly silentTimeout?: true; readonly motionReported?: true; readonly answered: number; readonly of: number; readonly banner: 'r-footer' | 'bare-sr' | 'none'; readonly restarts: number } | null;
   readonly identity: Identity | null;
+  readonly rotaryAvailable?: boolean;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
   readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
@@ -188,6 +189,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
         ? null
         : probeSnapshot(probe, state.expected),
     identity: capIdentity(state.identity),
+    rotaryAvailable: rotaryAvailable(state),
     classification: state.classification === null ? null : { ...state.classification, detail: cap(state.classification.detail) },
     footerRev: state.footerRev ?? null,
     missingSwitchAxes: missingSwitchAxes(state),

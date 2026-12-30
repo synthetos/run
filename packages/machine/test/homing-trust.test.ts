@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { droView } from '../src/index.ts';
+import { checkWrite, droView } from '../src/index.ts';
 import { axisHomedHere } from '../src/session/homedAxes.ts';
 import { JOBS_RELEASE_NO_FI, writes } from './jobHarness.ts';
 import { BUILD_450_02, EN_450_02_APPROVED, probeHarness } from './probeHarness.ts';
@@ -10,7 +10,7 @@ async function board(aam = 0) {
   return probeHarness({
     device: { build: { ...BUILD_450_02, fb } },
     session: { release: { ...JOBS_RELEASE_NO_FI, settings: true }, manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map(b => ({ ...b, fb })) } },
-    eeprom: { xam: 1, yam: 1, zam: 1, aam, xsx: 1, xsv: 1500, xtm: 20, ysx: 1, ysv: 1500, ytm: 20, zsn: 0, zsx: 1, zsv: 400, ztn: 0, ztm: 20 },
+    eeprom: { xam: 1, yam: 1, zam: 1, aam, asx: 1, asv: 500, atm: 20, xsx: 1, xsv: 1500, xtm: 20, ysx: 1, ysv: 1500, ytm: 20, zsn: 0, zsx: 1, zsv: 400, ztn: 0, ztm: 20 },
   });
 }
 
@@ -42,16 +42,16 @@ it.each([false, true])('450.07 Home Z alone cannot establish X or Y (previous ma
   expect(state.base).toBe(previous ? 'CONNECTED_UNKNOWN' : 'IDLE_UNHOMED');
 });
 
-it('includes the default rotary A axis and never certifies unread configuration', async () => {
+it('ignores a board-only rotary A axis and never certifies unread configuration', async () => {
   const h = await board(3);
   expect(h.session.snapshot.missingSwitchAxes).toBeNull();
   expect(h.session.read(['x', 'y', 'z', 'a']).allowed).toBe(true);
   await h.run(400);
-  expect(h.session.snapshot.missingSwitchAxes).toEqual(['x', 'y', 'z', 'a']);
+  expect(h.session.snapshot.missingSwitchAxes).toEqual(['x', 'y', 'z']);
 });
 
 it('accumulates separate searches and revokes the reference before a changed switch can be used', async () => {
-  const h = await board();
+  const h = await board(3);
   expect(h.session.read(['x', 'y', 'z', 'a']).allowed).toBe(true);
   await h.run(500);
   for (const axis of ['z', 'x', 'y'] as const) {
@@ -61,6 +61,16 @@ it('accumulates separate searches and revokes the reference before a changed swi
     expect(axisHomedHere(h.session.state, axis)).toBe(true);
     expect(h.session.snapshot.base).toBe(axis === 'y' ? 'IDLE_HOMED' : 'IDLE_UNHOMED');
   }
+  const { epoch, identity } = h.session.state;
+  h.session.bindRotary(epoch, String(identity?.id), 1);
+  expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
+  expect(h.session.snapshot.missingSwitchAxes).toEqual(['a']);
+  h.session.bindRotary(epoch, null, 2);
+  expect(h.session.snapshot.base).toBe('IDLE_HOMED');
+  expect(h.session.request({ intent: 'settingsWrite', key: 'sl', value: 1 })).toEqual({ allowed: true });
+  await h.run(500);
+  expect(h.session.snapshot.settingWrite).toMatchObject({ outcome: 'verified', readBack: 1 });
+  expect(h.session.snapshot.base).toBe('IDLE_HOMED');
   expect(h.session.request({ intent: 'settingsWrite', key: 'xsx', value: 0 })).toEqual({ allowed: true });
   await h.run(500);
   expect(h.session.snapshot.settingWrite).toMatchObject({ outcome: 'verified', readBack: 0 });
@@ -76,4 +86,65 @@ it('uses a newer individual axis mode read and excludes only disabled axes', asy
   await h.run(500);
   expect(h.session.snapshot.settingWrite).toMatchObject({ outcome: 'verified', readBack: 0 });
   expect(h.session.snapshot.missingSwitchAxes).toEqual(['x', 'y', 'z']);
+});
+
+const rotary = { intent: 'jog', axes: { x: 1, a: 1 }, distanceMm: 1, feed: 100 } as const;
+it('cannot jog A on board defaults or with an old binding, including a piece awaiting write', async () => {
+  const h = await board(3);
+  const session = h.session;
+  session.read(['x', 'y', 'z', 'a']);
+  await h.run(400);
+  const { epoch, identity } = session.state;
+  const id = String(identity?.id);
+  expect(session.request(rotary).allowed).toBe(false);
+  expect(session.request({ intent: 'home', axes: ['a'] })).toMatchObject({ allowed: false, reason: 'Choose a machine on the Job page first.' });
+  expect(session.request({ intent: 'setMachinePosition', axes: ['a'] }).allowed).toBe(false);
+  session.bindRotary(epoch - 1, id, 1);
+  session.bindRotary(epoch, id + 'x', 2);
+  expect(session.request(rotary).allowed).toBe(false);
+  session.bindRotary(epoch, id, 3);
+  expect(session.snapshot.missingSwitchAxes).toEqual(['x', 'y', 'z', 'a']);
+  expect(session.request(rotary)).toEqual({ allowed: true });
+  const emitted = session.state;
+  const bytes = new TextEncoder().encode('G21 G91 G1 X1 A1 F100\n');
+  const check = () => checkWrite(session.state, emitted, JOBS_RELEASE_NO_FI, bytes, 'motion', 'jog');
+  expect(check()).toBeUndefined();
+  session.bindRotary(epoch, null, 4);
+  session.bindRotary(epoch, id, 3);
+  expect(check()?.kind).toBe('denied');
+  session.bindRotary(epoch, id, 5);
+  expect(check()?.kind).toBe('denied');
+});
+
+it.each([0, 2])('does not allow an A jog with board mode %i even for a rotary profile', async mode => {
+  const h = await board(mode);
+  const s = h.session;
+  s.read(['x', 'y', 'z', 'a']);
+  await h.run(400);
+  s.bindRotary(s.state.epoch, String(s.state.identity?.id), 1);
+  expect(s.snapshot.missingSwitchAxes).toEqual(['x', 'y', 'z', 'a']);
+  expect(s.request(rotary).allowed).toBe(false);
+});
+
+it('requires a fresh A search after changing the bound machine, even on the same board', async () => {
+  const h = await board(3);
+  const session = h.session;
+  const { epoch, identity } = session.state;
+  const id = String(identity?.id);
+  session.bindRotary(epoch, id, 1);
+  expect(session.request(rotary).allowed).toBe(false);
+  session.read(['x', 'y', 'z', 'a']);
+  await h.run(400);
+  expect(session.request({ intent: 'home', axes: ['a'] })).toEqual({ allowed: true });
+  await h.run(10000);
+  expect(axisHomedHere(session.state, 'a')).toBe(true);
+  expect(session.snapshot.rotaryAvailable).toBe(true);
+  session.bindRotary(epoch, null, 2);
+  expect(session.snapshot.rotaryAvailable).toBe(false);
+  expect(axisHomedHere(session.state, 'a')).toBe(false);
+  session.bindRotary(epoch, id, 3);
+  expect(axisHomedHere(session.state, 'a')).toBe(false);
+  await session.disconnect();
+  session.bindRotary(epoch, id, 4);
+  expect(session.snapshot.rotaryAvailable).toBe(false);
 });

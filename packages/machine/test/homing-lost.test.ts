@@ -112,7 +112,8 @@ it('a refused single-mode read cannot turn a disabled machine into a homed one',
   expect(d.intent({ intent: 'read', tokens: ['x', 'y', 'z', 'a'] }).allowed).toBe(true);
   const disabled = (a: string) => JSON.stringify({ r: { [a]: { [a + 'am']: 0 } }, f: [3, 0, 10] });
   d.answer({ ...BASE, x: disabled('x'), y: disabled('y'), z: disabled('z'), a: disabled('a') });
-  expect(missingSwitchAxes(d.state)).toBeNull();
+  expect(missingSwitchAxes(d.state)).toEqual(['x', 'y', 'z']);
+  expect(axisHomedHere(d.state, 'X')).toBe(false);
   expect(d.intent({ intent: 'read', tokens: ['xam'] }).allowed).toBe(true);
   d.answer({ ...BASE, xam: '{"r":{},"f":[3,100,10]}' });
   expect(missingSwitchAxes(d.state)).toBeNull();
@@ -125,4 +126,13 @@ it('a pushed loss of home cannot be reversed by a later positive bit', () => {
   d.line('{"sr":{"home":1}}');
   expect(homedAxes(d.state)).toEqual([]);
   expect(d.state.base).toBe('IDLE_UNHOMED');
+});
+
+it('a repeated unhomed push does not change an unrelated base', () => {
+  const d = homedHere();
+  d.line('{"sr":{"home":0}}');
+  expect(d.state.base).toBe('IDLE_UNHOMED');
+  d.line('{"sr":{"home":0}}');
+  expect(d.state.base).toBe('IDLE_UNHOMED');
+  expect(homedAxes(d.state)).toEqual([]);
 });

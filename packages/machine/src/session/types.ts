@@ -2,7 +2,7 @@ import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
 import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
-import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
+import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -136,7 +136,7 @@ export interface SessionConfig {
   readonly timings: SessionTimings;
 }
 
-export type { ChangeReceipt, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress } from './readTypes.ts';
+export type { ChangeReceipt, Expected, ReadPurpose, ModesOwner, FollowUp, PendingRead, ProbeProgress } from './readTypes.ts';
 
 /** How a settings write ended. */
 export type SettingWriteOutcome =
@@ -174,16 +174,6 @@ export interface SettingWriteState {
   readonly outcome?: SettingWriteOutcome;
   /** Plain words: why it was refused, or what went wrong. */
   readonly detail?: string;
-}
-
-/** An answer the board still owes, oldest first (the board answers lines in order). */
-export interface Expected extends PendingRead {
-  /**
-   * Its answer timed out. A late answer may still arrive and is then
-   * consumed; if a later line's answer arrives first, this one is dropped
-   * as lost.
-   */
-  readonly late: boolean;
 }
 
 export type FaultKind = 'integrity' | 'liveness';
@@ -262,6 +252,9 @@ export interface TypedLowZ {
   /** Why Raise is not offered, or null. */
   readonly why: string | null;
 }
+
+/** The board bound to a rotary profile on one link. A newer selection retires the old one. */
+export type RotaryBinding = { readonly epoch: number; readonly board: string | null; readonly sequence: number };
 
 export interface SessionNotices extends FaultNotices, ConnectionNotices {
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
@@ -552,6 +545,7 @@ export interface DwellWait { readonly durationMs: number; readonly until: number
 
 /** The reducer's whole state. Plain, frozen data. */
 export interface SessionState {
+  readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;
   readonly base: SessionBase;
@@ -854,6 +848,7 @@ export type SessionEvent =
   /** The user kept the board's settings as this computer's reference (C23, writes nothing): NEEDS_REVIEW is resolved (OD-13 §5). */
   | { readonly type: 'driftResolved'; readonly epoch: number }
   /** Phase 3 (H77): the page's remembered line mode for this board (0 or 1), or null when it remembers none. */
+  | ({ readonly type: 'rotary' } & RotaryBinding)
   | { readonly type: 'lineModeMemory'; readonly epoch: number; readonly remembered: number | null };
 
 /**

@@ -1,3 +1,4 @@
+import { rotaryAvailable } from './homedAxes.ts';
 /**
  * The Phase 1 write gate (ROADMAP P1-02; SAFETY §3 ^X and ^D rules, T-S24a,
  * T-S24b, T-S26, T-S38; PN §2.3).
@@ -333,6 +334,7 @@ export function checkWrite(
   });
   const refused = verdictRefusal(verdict, intent, matrixIntent);
   if (refused !== undefined) return refused;
+  if (rotaryDenied(current, emitted, bytes, matrixIntent)) return { kind: 'denied', reason: 'Choose a machine on the Job page first.' };
   // OD-19: the two session-issued mode lines, each only as the exact line the session planned.
   const own = ownModeLineRefusal(current, matrixIntent, bytes);
   if (own !== undefined) return { kind: 'refused', reason: own };
@@ -342,4 +344,10 @@ export function checkWrite(
 function clearStillAllowed(current: SessionState, emitted: SessionState): boolean {
   if (!current.overlays.includes('UNKNOWN') && !emitted.overlays.includes('UNKNOWN')) return true;
   return canClearHomeAlarm(current, 'clearing');
+}
+
+function rotaryDenied(current: SessionState, emitted: SessionState, bytes: Uint8Array, intent: Intent): boolean {
+  if (intent !== 'jog' && intent !== 'home' && intent !== 'setMachinePosition') return false;
+  if (!bytes.includes(65)) return false; // A in the checked, uppercase motion grammar
+  return current.rotary !== emitted.rotary || !rotaryAvailable(current);
 }

@@ -1,3 +1,4 @@
+import { rotaryAvailable } from '../homedAxes.ts';
 import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
@@ -30,6 +31,7 @@ export function onHome(t: MotionTx, request: Extract<SessionIntent, { readonly i
     const why = missing.map((a) => `${LETTER[a]}: ${config[a].reason as string}`).join('; ');
     return deny(`Homing is not configured for ${axisNames(missing)} (${why}).`, 'Configure the homing switch and search speed in the Board view, or set the machine position here (G28.3) on a machine without switches.');
   }
+  if (request.axes.includes('a') && !rotaryAvailable(s)) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
   if (missesSearch(s, request.axes)) return unverified();
   const { hom: _old, ...values } = s.values;
   t.set({ values });
@@ -47,6 +49,7 @@ export function onSetMachinePosition(t: MotionTx, request: Extract<SessionIntent
   /* c8 ignore next -- defence in depth, as for home */
   if (!motionCapable(s, t.config)) return deny('This board is not approved for motion in this session.', 'Use an approved firmware build.');
   if (!validAxisList(request.axes)) return deny('Set machine position names one or more of X, Y, Z and A.', 'Choose an axis.');
+  if (request.axes.includes('a') && !rotaryAvailable(s)) return deny('Choose a machine on the Job page first.', 'Choose an axis.');
   if (missesSearch(s, request.axes)) return unverified();
   return startChange(t, 'setPosition', setPositionLine(request.axes.map((a) => LETTER[a])), 'setMachinePosition', request.axes);
 }
