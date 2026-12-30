@@ -14,6 +14,12 @@ it('only opens the v2 chip for a staging LIVE holder with the explicit grant',()
   expect(pairSubject(staging,{...grant,canConnect:false},true,1)).toBeNull();
   expect(pairSubject(staging,{subject:'a',canConnect:true},true,1)).toBeNull();
 });
+it.each(['elsewhere','notSaved','full'] as const)('offers Close after %s',phase=>{
+  const html=render(h(PairPopover,{state:{phase},act:vi.fn(),v2:true}));
+  expect(html).toContain('>Close<');
+  expect(html).not.toContain('Cancel');
+});
+
 it('uses the approved PC words on v2 and preserves v1',()=>{
   const state={phase:'qr' as const,matrix:[[true]],seconds:100,refused:false};
   const act=vi.fn();

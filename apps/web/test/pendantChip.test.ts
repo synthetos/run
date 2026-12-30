@@ -104,7 +104,7 @@ it.each([true,false])('shows the comparison and closes the v2 worker after answe
   click(yes?2:1);
   expect(worker.postMessage).toHaveBeenLastCalledWith(yes);
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
-  expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Cancel']);
+  expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Close']);
   click(1);
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);

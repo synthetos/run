@@ -17,8 +17,10 @@ async function pair(subject:string){
   const name='synthetos-pendant:'+subject;
   if((await navigator.locks.query()).held?.some(row=>row.name===name)) return post({phase:'elsewhere'});
   const wait=setTimeout(()=>live.abort(),10000);
+  let entered=false;
   try{
     await hostRooms(grant,live.signal,navigator.locks,host=>{
+      entered=true;
       clearTimeout(wait);
       const run=async()=>{
         const book=host.pairings;
@@ -38,6 +40,7 @@ async function pair(subject:string){
       };
       void run().catch(()=>post({phase:'notSaved'})).finally(()=>live.abort());
     });
+    if(!entered) post({phase:'elsewhere'});
   }finally{clearTimeout(wait);}
 }
 

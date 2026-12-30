@@ -6,6 +6,7 @@ function wording(state:PageState,v2:boolean){
   const title=state.phase==='saved'?'Pendants':v2?'Pair a pendant':'Pair pendant';
   const connected = state.phase === 'connected';
   const lost = state.phase === 'disconnected';
+  if(v2 && ['notSaved','elsewhere','full'].includes(state.phase)) return {title,action:'Close'};
   const action = connected ? 'Disconnect pendant' : lost || (!v2 && state.phase==='notSaved') ? 'Pair pendant' : 'Cancel';
   return {title:connected?'Pendant connected':lost?'Pendant disconnected':title,action};
 }

@@ -44,6 +44,25 @@ it.each(['production','account','other tab','full'])('opens no QR for %s',async 
   expect(pair).not.toHaveBeenCalled();
 });
 
+function blockedLock(_name:string,options:unknown){
+  const {signal}=options as {signal:AbortSignal};
+  return new Promise<void>((_,reject)=>{
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  });
+}
+
+it('reports a lock taken after query when the waiting request expires',async()=>{
+  const {post,start,request}=await setup();
+  request.mockImplementationOnce(blockedLock);
+  vi.useFakeTimers();
+  try{
+    start();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(post.mock.calls).toEqual([[{phase:'elsewhere'}]]);
+    expect(pair).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
+});
+
 it.each(['yes','no','signout'])('rechecks the same account before confirming %s',async choice=>{
   const {post,start,send,request}=await setup();
   start();start();
