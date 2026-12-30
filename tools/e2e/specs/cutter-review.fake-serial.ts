@@ -36,3 +36,22 @@ test('Library changes recalculate T8 clearance without reopening the file', asyn
   await step('run');
   await expect(page.locator('.job-work-panel')).toContainText('T8 is not in the Library');
 });
+
+test('a missing cutter cannot hide a centre path outside the stock', async ({ page }) => {
+  const worker = await machineWorker(page);
+  await request(worker, { v: 3, kind: 'open', port: PORT });
+  await expect.poll(() => session(worker)).toMatchObject({ reports: { phase: 'done' } });
+  await page.locator('[data-job-step=file]').click();
+  await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
+    name: 'long.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nT8 M6\nS12000 M3\nG0 Z5\nG1 X350 F150\nM5\nM30\n'),
+  });
+  await page.locator('[data-job-step=check]').click();
+  const summary = page.locator('[data-preview=summary]');
+  await expect(summary).toContainText('T8 is not in the Library');
+  await expect(summary).toContainText('mm past');
+  await expect(summary).not.toContainText('To spare');
+  await summary.getByText('Go to Zero').click();
+  await page.locator('[data-job-step=run]').click();
+  await page.locator('.job-work-panel').getByRole('button', { name: 'Library', exact: true }).click();
+  await expect(page.locator('#library-tab-tools')).toHaveAttribute('aria-selected', 'true');
+});

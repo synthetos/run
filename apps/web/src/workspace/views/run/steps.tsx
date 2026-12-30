@@ -34,7 +34,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
-        h(RunPanel, { parts, model, receipt: receipt.show, onAnalyze: () => onView('analyze') }),
+        h(RunPanel, { parts, model, receipt: receipt.show, onView }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
         !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null));
 }

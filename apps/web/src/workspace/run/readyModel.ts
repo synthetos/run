@@ -13,7 +13,7 @@ import type { Mark, TickPart } from './runCopy.ts';
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
-export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'analyze' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
+export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'analyze' | 'tools' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
 
 export interface ReadyItem {
   readonly comparison?: readonly string[];
@@ -146,7 +146,7 @@ function feedsItem(feeds: string): ReadyItem {
 }
 
 function toolItems(input: ReadyInput): ReadyItem[] {
-  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool, actions: [] }];
+  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool, actions: [{ id: 'tools', label: 'Library' }] }];
   if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
   if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
   const count = input.check.toolChanges;

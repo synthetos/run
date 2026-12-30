@@ -43,7 +43,7 @@ describe('job page text sweep (spec §7)', () => {
 
 describe('guided Job step states', () => {
   const preview = (blocked = false, warn = 0) => ({ state: { status: 'ready', result: {
-    hash: 'sample', summary: { blocked, counts: { warn } },
+    hash: 'sample', segments: { lineToVertex: [0], kinds: [] }, tools: { lines: [], tools: [] }, sourceLines: [], summary: { blocked, counts: { warn } },
   } } } as never);
   const live = (phase: string, hash = 'sample') => ({ live: { value: { message: {
     snapshot: { base: 'IDLE_HOMED', job: { phase, hash } },

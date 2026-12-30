@@ -13,7 +13,7 @@ const cache = new WeakMap<PreviewResult, { table: typeof runTools.value; choice:
 
 /** Only cutting spans count. Never rescan a long path on a position update. */
 export function missingCutter(result: PreviewResult): Missing {
-  if (!result.segments) return null;
+  if (result.segments === null) return { number: null, label: 'Tool size not known' };
   const table = runTools.value;
   const choice = spindleToolChoice.value;
   const prior = cache.get(result);
