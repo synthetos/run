@@ -39,10 +39,7 @@ function phoneRoute(request: Request, env: Env, url: URL): Response | null {
   if (env.RUN_ENV !== 'staging' || url.protocol !== 'https:' || url.host !== STAGING_HOST ||
     (request.method !== 'GET' && request.method !== 'HEAD')) return notFound();
   const apps = ['YJ6Y72HALX.com.synthetos.pendant.staging'];
-  const file = json(200, {
-    webcredentials: { apps },
-    applinks: { details: [{ appIDs: apps, components: [{ '/': '/auth/pendant/ios' }] }] },
-  });
+  const file = json(200, { webcredentials: { apps } });
   return request.method === 'HEAD' ? withoutBody(file) : file;
 }
 
