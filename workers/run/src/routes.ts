@@ -23,12 +23,26 @@ import { firmwareAssetPath, firmwareHeaders, NO_CACHE, proxyFirmwareAsset, type 
 import { authConfig, type AuthEnv } from './authConfig.ts';
 import { authRoute } from './authRoutes.ts';
 import { identityOf, lookupSession, runSessionIdentity } from './authSession.ts';
-import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL } from './headers.ts';
+import { API_CACHE_CONTROL, HASHED_ASSET_CACHE_CONTROL, STAGING_HOST } from './headers.ts';
 import { loadGithubReleases } from './githubReleaseRoute.ts';
 import { PENDANT_API_PREFIX } from './pendantProtocol.ts';
 import { pendantConfig, pendantRoute, type PendantNamespace } from './pendantRoute.ts';
 
 export const VERSION = '0.0.0';
+
+function phoneRoute(request: Request, env: Env, url: URL): Response | null {
+  const { pathname } = url;
+  if (pathname === '/auth/pendant/ios' || pathname === '/auth/pendant/android') {
+    return new Response(null, { status: 404, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  }
+  if (pathname !== '/.well-known/apple-app-site-association') return null;
+  if (env.RUN_ENV !== 'staging' || url.protocol !== 'https:' || url.host !== STAGING_HOST ||
+    (request.method !== 'GET' && request.method !== 'HEAD')) return notFound();
+  const file = json(200, { applinks: { details: [{
+    appIDs: ['YJ6Y72HALX.com.synthetos.pendant.staging'], components: [{ '/': '/auth/pendant/ios' }],
+  }] } });
+  return request.method === 'HEAD' ? withoutBody(file) : file;
+}
 
 /** The deployment environments. Set by `vars.RUN_ENV` in wrangler.jsonc. */
 export type RunEnvironment = 'production' | 'staging' | 'development';
@@ -201,12 +215,18 @@ function apiRoute(request: Request, env: Env, pathname: string, firmwareDeps?: F
 export async function route(request: Request, env: Env, firmwareDeps?: FirmwareProxyDeps, now: () => number = () => Math.floor(Date.now() / 1000)): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
+  const phone = phoneRoute(request, env, url);
+  if (phone) return phone;
   if (pathname === '/firmware' || pathname === '/firmware/') return new Response(null, { status: 302, headers: { location: '/update/', 'cache-control': 'no-store' } });
   // The relay's sockets (pendantRoute.ts) sit under /api; /pendant itself is left to the assets for the pendant page.
   if (under(pathname, PENDANT_API_PREFIX)) return pendantRoute(request, env, now());
   if (under(pathname, '/api')) return apiRoute(request, env, pathname, firmwareDeps);
   if (under(pathname, '/auth')) return authRoute(request, env, now());
   if (firmwareAssetPath(pathname) !== null) return firmware(request, env, pathname, { ...(firmwareDeps ?? liveFirmwareDeps(url.origin)), releases: releasesFor(env, firmwareDeps) });
+  return assetRoute(request, env, pathname);
+}
+
+async function assetRoute(request: Request, env: Env, pathname: string): Promise<Response> {
   // Every other request (the Worker runs first for all of them: P1-00 on
   // staging, OD-29 in production). The asset layer answers; the caller
   // applies the headers.
