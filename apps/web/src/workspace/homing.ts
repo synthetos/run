@@ -16,8 +16,9 @@ import { selectedMachineStore } from './library.ts';
  */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
+import { stalledHomeReport } from './interruptedSearch.ts';
 import { answered, remember } from '../live/motionAnswers.ts';
-import { c4, c26 } from '@synthetos/safety';
+import { c4, c26, RESET_AFTER_INTERRUPTED_HOME } from '@synthetos/safety';
 import type { MotionAxis, MotionCommand } from '../machine-worker/rpc.ts';
 import { settingsOf } from './boardFacts.ts';
 import { connected, type LiveView, type WorkspaceModel } from './model.ts';
@@ -94,7 +95,7 @@ function showSetup(hv: HomingView): boolean {
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { view, hv, asking, setAsking, note, enabled, run } = controls;
-  const change = view?.message?.snapshot.notices.change?.text || null;
+  const change = hv.reason === RESET_AFTER_INTERRUPTED_HOME ? hv.reason : view?.message?.snapshot.notices.change?.text || null;
   return h(
     'section',
     { class: 'insp sec-home', 'aria-labelledby': 'home-title' },
@@ -113,6 +114,8 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
   const { hv, asking, setAsking, enabled, run } = controls;
+  const s = controls.view?.message?.snapshot;
+  if (s && stalledHomeReport(s)) return null;
   const note = quickNote(controls);
   return h(
     'div',
@@ -154,7 +157,9 @@ export function unknownApplies(view: LiveView | null): boolean {
 function searchFailure(view: LiveView | null | undefined): string | null {
   const s = view?.message?.snapshot;
   const notices = s?.notices;
-  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') return notices.change.text;
+  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') {
+    return stalledHomeReport(s) ? RESET_AFTER_INTERRUPTED_HOME : notices.change.text;
+  }
   return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
 }
 

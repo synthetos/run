@@ -42,7 +42,7 @@ function expectScanFinding(result: GateResult, rule: string): void {
   expect(result.output).toContain(rule);
 }
 
-/** dependency-cruiser exits with its error count. */
+/** `pnpm deps` exits 1 on any import error (tools/gates/src/source/imports-cli.ts). */
 function expectDepsFailure(result: GateResult, rule: string): void {
   expect(result.status, result.output).not.toBe(0);
   expect(result.status, result.output).not.toBeNull();

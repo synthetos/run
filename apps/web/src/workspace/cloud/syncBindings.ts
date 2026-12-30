@@ -1,3 +1,4 @@
+import { protectedMachine } from './opaqueMachines.ts';
 import type { SeedTool } from '../librarySeed.ts';
 import { toolDisplayName } from '../tools/displayName.ts';
 import type { StoredBinding } from '../storage.ts';
@@ -12,7 +13,7 @@ export function machineLocals(binding: StoredBinding, cache: CloudCache): unknow
   const local = binding.local();
   if (!Array.isArray(local)) return [];
   const known = new Set([...cache.records, ...cache.pending].filter(r => r.kind === 'machine').map(r => r.id));
-  return local.filter((m: { id: string }) => !known.has(m.id) || !validContent('machine', m));
+  return local.filter((m: { id: string }) => !protectedMachine(cache, m.id) && (!known.has(m.id) || !validContent('machine', m)));
 }
 export function showBindings(bindings: readonly StoredBinding[], cache: CloudCache): string[] {
   const notices: string[] = [];

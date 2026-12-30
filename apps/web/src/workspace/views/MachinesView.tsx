@@ -20,6 +20,8 @@ import { executionLock } from '../fileBridge.ts';
 import { Icon } from '../icons.ts';
 import { updateActiveJob, withMachine } from '../jobModel.ts';
 import { jobStep, machinesTab, uiLevel, type MachinesTab } from '../jobWorkflow.ts';
+import { librarySyncView } from '../cloud/librarySync.ts';
+import { NEWER_RECORD } from '../cloud/recordReaders.ts';
 import { librarySavedLine } from '../cloud/SyncNotice.tsx';
 import { machineStore, selectedMachine, selectedMachineStore, type MachineProfile } from '../library.ts';
 import { CATALOGUE, type MachineTemplate } from '../machineDrawings.ts';
@@ -134,6 +136,7 @@ export function MachinesView({ model, onView }: { readonly model: WorkspaceModel
         'div',
         { tabindex: 0, class: 'scroll-region' },
         h(MyMachine, { model, onView }),
+        librarySyncView.value.newerMachines?.map(m => h('p', { key: m.id, class: 'fine' }, h('strong', null, m.name), ' · ', NEWER_RECORD)),
         mine.length > 1 || (mine.length === 1 && selectedMachine.value === null)
           ? h(
               'div',

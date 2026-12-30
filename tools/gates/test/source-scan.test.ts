@@ -15,7 +15,7 @@ const rules = (code: string, path = 'packages/machine/src/x.ts'): string[] => sc
 describe('pnpm deps runs the source check', () => {
   it('after dependency-cruiser, in the package.json script CI calls', () => {
     const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-    expect(pkg.scripts['deps']).toBe('depcruise packages apps workers tools --config .dependency-cruiser.cjs && node tools/gates/src/source/cli.ts');
+    expect(pkg.scripts['deps']).toBe('node tools/gates/src/source/imports-cli.ts && node tools/gates/src/source/cli.ts');
   });
 });
 

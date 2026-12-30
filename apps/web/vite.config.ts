@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import { firmwareBoundary } from './build/firmwareBoundary.ts';
 import { buildInfo } from './build/buildInfo.ts';
-import { CLOUD_CHUNK_NAME, SERIAL_CHOOSER_CHUNK_NAME, SERIAL_CHUNK_NAME, chunkPolicy } from './build/chunks.ts';
+import { CLOUD_CHUNK_NAME, SERIAL_CHOOSER_CHUNK_NAME, SERIAL_CHUNK_NAME, WORKER_CLOUD_CHUNK_NAME, chunkPolicy } from './build/chunks.ts';
 import { FAKE_SERIAL_MODE, FAKE_SERIAL_OUT_DIR, TRANSPORT_CHUNK_NAME, assertBuildMode, fakeSerialPlugins, transportSeam } from './build/fakeSerial.ts';
 import { prerender } from './build/prerender.ts';
 import { BENCH_MODE, BENCH_OUT_DIR, CHANNEL_CHUNK_NAME, benchPlugin, channelSeam } from './build/bench.ts';
@@ -75,7 +75,7 @@ export default defineConfig(({ command, mode }) => {
             groups: [
               { name: SERIAL_CHUNK_NAME, test: (id: string) => chunks.isWebSerialModule(id), priority: 2 },
               { name: TRANSPORT_CHUNK_NAME, test: (id: string) => seam.isSeamModule(id), priority: 1 },
-              { name: CLOUD_CHUNK_NAME, test: (id: string) => chunks.isCloudModule(id) },
+              { name: WORKER_CLOUD_CHUNK_NAME, test: (id: string) => chunks.isCloudModule(id) },
             ],
           },
           chunkFileNames: (chunk) => chunks.workerChunkFileName(chunk),

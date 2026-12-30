@@ -10,7 +10,10 @@ import { HomeSection, unknownApplies } from '../src/workspace/homing.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
 import { homingView } from '../src/workspace/motion.ts';
 import { stripStatus } from '../src/workspace/status.ts';
-import { UnknownModal } from '../src/workspace/unknownModal.ts';
+import { memoryDeviceSafety } from '../src/live/deviceSafety.ts';
+import { positionLabel } from '../src/workspace/homeControls.ts';
+import { remember, restoreMotionAnswers } from '../src/live/motionAnswers.ts';
+import { UnknownChip, UnknownModal } from '../src/workspace/unknownModal.ts';
 import { snap, view, type Snapshot } from './runMotionHarness.ts';
 
 const HOMING = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2, yam: 1, ysn: 1, ysx: 0, ysv: 500, yam2: 0, zam: 1, zsn: 0, zsx: 0, zsv: 0, aam: 0, asn: 0, asx: 0, asv: 0 };
@@ -125,15 +128,14 @@ it('omits homing setup only for the profile that chose no limit switches', () =>
   }
 });
 
-it('keeps the failed search visible after a stop timeout and offers only verified recovery', () => {
+it.each([true, false])('keeps the failed search visible after a stop timeout and offers recovery only at confirmed rest (%s)', interruptedRest => {
   const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
-    live: { ...snap({}).live, interruptedHome: ['x'] },
+    interruptedRest, live: { ...snap({}).live, interruptedHome: ['x'] },
     notices: { ...snap({}).notices, change: { kind: 'failed', at: 10, text: 'The machine is not homed: home again before relying on positions.' },
       motion: { kind: 'failed', at: 20, text: 'Stop not confirmed: use your E-stop.' } },
   }), HOMING);
   const html = renderToString(h(UnknownModal, { model: model(v) }));
-  expect(html).not.toContain('data-action="unknown-home"');
-  expect(html).toContain('data-action="unknown-position"');
+  expect(html.includes('data-action="unknown-position"')).toBe(interruptedRest);
   expect(html).not.toContain('data-action="unknown-verify"');
   const card = renderToString(h(HomeQuick, { model: model(v) }));
   expect(card).toContain('Home all configured axes');
@@ -185,12 +187,49 @@ it('reserves the previous-session explanation for an unresolved prior session', 
   }
 });
 
-it('shows the reset exit for a failed search stranded at stat 5 without reporting idle', () => {
+it.each([false, true])('shows only the reset exit for a failed search at stat 5 (confirmed %s)', confirmed => {
   const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
-    live: { ...snap().live, stat: 5, vel: 0, hold: 0, searchStill: { since: 0, confirmed: true }, interruptedHome: ['z'], machineClass: 'running' },
+    live: { ...snap().live, stat: 5, vel: 0, hold: 0, searchStill: { since: 0, confirmed }, interruptedHome: ['z'], machineClass: 'running' },
     notices: { change: { kind: 'failed', at: 1, text: 'Homing failed on Z. Check the home switch and its wiring.' } } }), HOMING);
   const html = renderToString(h(UnknownModal, { model: model(v) }));
   expect(html).toContain('Reset or power-cycle the controller');
   expect(html).not.toContain('data-action="unknown-position"');
   expect(html).toContain('data-action="unknown-later"');
+  for (const component of [UnknownChip, HomeQuick]) {
+    const card = renderToString(h(component, { model: model(v) }));
+    expect(card).not.toContain('Home all configured axes');
+    expect(card).not.toContain('data-region="home-quick"');
+  }
+});
+
+it('does not invite a retry at stat 5 before Later, even without a failed notice', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, interruptedHome: ['x'], machineClass: 'running', stat: 5, hold: 0, vel: 0, qr: 32 },
+  }), HOMING);
+  expect(renderToString(h(UnknownChip, { model: model(v) }))).not.toContain('Home all configured axes');
+});
+
+it('keeps Home in the Position card after the board returns to rest, without first pressing Later', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    interruptedRest: true, live: { ...snap().live, interruptedHome: ['x'], machineClass: 'programStop', stat: 3, hold: 0, vel: 0, qr: 32 },
+  }), HOMING);
+  const card = renderToString(h(UnknownChip, { model: model(v) }));
+  expect(card).toContain('Home all configured axes');
+  expect(card).not.toContain('disabled');
+  const question = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(question).not.toContain('Home all configured axes');
+  expect(question).toContain('Set position…');
+});
+
+it('names the axes set immediately after C26 has been accepted', async () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN' }), HOMING);
+  remember('C26');
+  try {
+    expect(positionLabel('Set position…', ['x', 'y'])).toBe('Set X and Y to zero here');
+    for (const component of [UnknownModal, HomeSection, HomeQuick]) {
+      expect(renderToString(h(component, { model: model(v) }))).toContain('Set X, Y and Z to zero here');
+    }
+  } finally {
+    await restoreMotionAnswers(memoryDeviceSafety());
+  }
 });

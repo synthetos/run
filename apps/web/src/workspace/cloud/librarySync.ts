@@ -1,3 +1,5 @@
+import { NEWER_RECORD } from './recordReaders.ts';
+import { hiddenSetup, newerMachines, onDroppedEdit } from './opaqueMachines.ts';
 import { browserLibraryCheck, installBrowserWork } from './browserWork.ts';
 import { browserWorkRows } from './browserWorkRows.ts';
 import { queueSeedCleanup } from './seedCleanup.ts';
@@ -8,7 +10,7 @@ import { type CloudCache, readCache, saveCache, saveUnderLock, watchCache } from
 import { LIBRARY_NAMES } from './libraryRecords.ts';
 import { UNSAVED_RECORD, pendingName, type SyncStatus } from './syncQueue.ts';
 /** `browserOnly`: browser originals are available, including items hidden by the account library. */
-export interface SyncView { readFailed?: boolean; pendingLibrary?: readonly string[]; toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
+export interface SyncView { newerMachines?: readonly { id: string; name: string }[]; readFailed?: boolean; pendingLibrary?: readonly string[]; toolNotices?: readonly string[]; pendingProjects?: readonly string[]; unavailable?: 401 | 503; mode: 'local' | 'account'; status: SyncStatus; display: string; notice: string | null; remaining: string[]; browserOnly?: boolean }
 export const librarySyncView = signal<SyncView>({ mode: 'local', status: 'saved', display: '', notice: null, remaining: [] });
 export const librarySyncActions = { refresh: () => {}, dismiss: () => {}, retry: () => {} };
 export function librarySavedText(saved: boolean): string {
@@ -56,6 +58,7 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
   const update = (patch: Partial<SyncView>) => { if (!stopped) librarySyncView.value = { ...librarySyncView.peek(), ...patch, ...pendingWork(cache) }; };
   const persist = () => !stopped && saveCache(options.storage, options.subject, cache);
   const notice = (message: string) => update({ notice: message });
+  onDroppedEdit(cache, notice);
   const pendingNames = () => cache.pending.map(p => (p.content as { name?: string } | null)?.name ?? p.id);
   const machinesBinding = bindings.find(b => b.name === 'machines');
   const originals = browserWorkRows(bindings.filter(b => b.name !== 'machines'), [], cache);
@@ -77,6 +80,10 @@ export function startLibrarySync(options: SyncOptions): { stop(): void; wake(): 
     if (stopped) return;
     if (queueSeedCleanup(cache)) persist();
     const toolNotices = showBindings(bindings, cache);
+    const machines = newerMachines(cache);
+    const previous = librarySyncView.peek();
+    if (JSON.stringify(machines) !== JSON.stringify(previous.newerMachines ?? [])) update({ newerMachines: machines });
+    if (previous.notice === NEWER_RECORD && !machines.length && !hiddenSetup(cache)) update({ notice: null });
     const key = toolNotices.join('\n');
     if (key !== previousNumbers) { previousNumbers = key; update({ toolNotices }); }
     projects?.show(); setup.show();
