@@ -80,7 +80,16 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     const token=epoch;
     void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link);});
   }
-  return {dial,close};
+  async function removed(){
+    // The durable delete already succeeded. A lost socket cannot undo it.
+    closed=true;
+    try{
+      if(confirmed && link) await link.send({id:83,reason:2});
+    }catch{
+      // The next join no longer has a pairing to authenticate against.
+    }finally{reset(false);}
+  }
+  return {dial,close,removed};
 }
 
 export function watchHost(owner:Owner,post:(mark:number)=>void){
@@ -108,7 +117,17 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
       if(closed) return;
     }
   }
-  return {restore,publish:hub.publish,close(){
+  async function remove(id:string){
+    const peer=peers.get(id);
+    if(!peer || closed) return;
+    const drop=tail.then(()=>owner.pairings.remove(id));
+    tail=drop.catch(()=>{});
+    await drop;
+    await peer.removed();
+    owner.remove(id);
+    peers.delete(id);
+  }
+  return {restore,remove,publish:hub.publish,close(){
     closed=true;
     for(const [id,peer] of peers){peer.close();owner.remove(id);}
     peers.clear();

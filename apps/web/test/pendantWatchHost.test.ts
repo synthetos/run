@@ -118,5 +118,8 @@ it('restores the saved phone, advances on Hello, and keeps watch read-only acros
     const second=await phone(sockets[1]!,mobile,pc.pub);
     expect(await second.read()).toMatchObject([{id:82,n:3}]);
     expect((await book.load(Date.now()))?.peers[0]?.n).toBe(3);
+    await host.remove(pending.id);
+    expect(await second.read()).toMatchObject([{id:83,reason:2}]);
+    expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}
 });
