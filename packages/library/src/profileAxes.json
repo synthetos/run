@@ -1,0 +1,41 @@
+{
+  "tinyg-en": {
+    "controllable": [
+      "x",
+      "y",
+      "z",
+      "a"
+    ],
+    "required": [
+      "x",
+      "y",
+      "z"
+    ]
+  },
+  "tinyg-440": {
+    "controllable": [
+      "x",
+      "y",
+      "z",
+      "a"
+    ],
+    "required": [
+      "x",
+      "y",
+      "z"
+    ]
+  },
+  "tinyg-449-stock": {
+    "controllable": [
+      "x",
+      "y",
+      "z",
+      "a"
+    ],
+    "required": [
+      "x",
+      "y",
+      "z"
+    ]
+  }
+}
