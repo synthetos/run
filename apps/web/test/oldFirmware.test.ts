@@ -22,6 +22,9 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   expect(session.snapshot.classification).toMatchObject({ dialectId: 'tinyg-440', mode: 'readOnly', upgradeOffer: true });
   expect(backupBlocked(session.snapshot)).toBeNull();
   const file = await readStock(r);
+  // Real v8 query capture, 440.20. A radius axis, the G55 centre and PWM
+  // settings must survive the read even when not eligible for automatic restore.
+  expect(file.tokens).toMatchObject({ xjm: 20, xjh: 40, zsv: 400, avm: 230400, g55x: 75, g55y: 75, p1cpl: 0.125 });
   const partial = { ...file.tokens };
   delete partial['zsn'];
   const source = { kind: 'release', hv: image.hv, fb: image.fb, file: image.file };
@@ -77,6 +80,8 @@ async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | st
   expect([...comparison.compared, ...comparison.excluded].sort()).toEqual(Object.keys(tokens).sort());
   expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'xvm', backup: 744 }));
   const board = currentSettings(session.snapshot, 'tinyg-en');
+  // 450.07 derives the same A rates as 440.20. No over-range rewrite.
+  expect(board).toMatchObject({ avm: 230400, afr: 230400 });
   const proposed = r.host.flash.postFlash!.differences.map(d => ({ key: d.key, value: d.backup }));
   const plan = planSettingsWrite('tinyg-en', proposed, board);
   expect(plan.ok ? [] : plan.refused).toEqual([]);
