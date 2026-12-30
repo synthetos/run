@@ -249,6 +249,7 @@ it('keeps grants pending across room recreation and applies revocation to both p
     for (const id of [2,3,5,16,18,19,21]) expect(first.accepts('cmd',id)).toBe(false);
     expect(first.accepts('rt',2)).toBe(false);
     for(const path of ['relay','rt'] as const) expect(first.accepts(path,4)).toBe(true);
+    expect(first.accepts('relay',17)).toBe(true);
     host.remove('1');
     expect(first.accepts('rt',4)).toBe(false);
     events.grants.mockClear();
