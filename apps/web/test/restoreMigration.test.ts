@@ -41,3 +41,28 @@ it('requires the exact original local backup for a legacy obligation, even if re
   expect(legacySource(p, { ...record, dialect: 'tinyg-en' })).toBeNull();
   expect(await recordedSource({ ...p, sourceFb: null })).toBeNull();
 });
+
+it('replays the profile-oldfix440 backup and both 450.07 reads without rewriting migrated values', async () => {
+  const { beforeUpdate, afterUpdate } = await import('./stock440Capture.ts');
+  const { legacySource } = await import('../src/machine-worker/restoreSource.ts');
+  const { settingsRecord } = await import('../src/firmware/store.ts');
+  const file: Parameters<typeof settingsRecord>[0] = {
+    format: 'synthetos-run-settings-backup', version: 1, reason: 'manual', takenAt: '2026-12-30T09:00:11.012Z',
+    board: { id: beforeUpdate.id, fb: 440.20, dialect: 'tinyg-440', fv: 0.97, hv: 8, hp: 1, fbs: null },
+    units: { unit: 1, label: 'mm', g21Sent: false, note: '' },
+    method: 'Read only', groups: {}, tokens: beforeUpdate, unanswered: [],
+  };
+  const record = settingsRecord(file, 'before-update');
+  const p = { boardId: beforeUpdate.id, baseline: beforeUpdate, backupId: record.id, at: '2026-12-30T09:00:11.021Z', unit: 1 };
+  const sourceFb = legacySource(p, record);
+  expect(sourceFb).toBe(440.20);
+  expect(Object.keys(beforeUpdate)).toHaveLength(230);
+  expect(Object.keys(afterUpdate)).toHaveLength(186);
+  const target = { fb: 450.07, sourceFb };
+  const initial = mappedRestore('tinyg-en', beforeUpdate, afterUpdate, target);
+  expect(initial.diff.changes).toEqual([{ key: 'zsn', value: 0 }]);
+  expect(initial.kept).toEqual(['bjd (backup 0, board 0.05)', 'cjd (backup 0, board 0.05)']);
+  const afterSwitchWrite = mappedRestore('tinyg-en', beforeUpdate, { ...afterUpdate, zsn: 0 }, target);
+  expect(afterSwitchWrite.diff.changes).toEqual([]);
+  expect(afterSwitchWrite.kept).toEqual(initial.kept);
+});
