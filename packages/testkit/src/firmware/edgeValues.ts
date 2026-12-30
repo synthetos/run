@@ -69,7 +69,7 @@ function modalValue(board: EdgeState, reading: Reading): OutValue | undefined {
     case 'cm_get_toolv':
       return board.gm.tool;
     case 'cm_get_home':
-      return board.homed.slice(0, 3).every(Boolean) ? 1 : 0;
+      return !board.manualOriginOnly && board.homed.slice(0, 3).every(Boolean) ? 1 : 0;
     default: return outputValue(board, reading);
   }
 }

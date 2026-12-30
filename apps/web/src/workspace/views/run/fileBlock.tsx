@@ -12,7 +12,7 @@ import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { on, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.tsx';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
-import { closeJob, executionLock, pendingOpen, reopening } from '../../fileBridge.ts';
+import { closeJob, closingPreviews, pendingUnloads, executionLock, pendingOpen, reopening } from '../../fileBridge.ts';
 import { Icon } from '../../icons.ts';
 import { activeJob } from '../../jobModel.ts';
 import { jobUi } from '../../jobUi.ts';
@@ -27,7 +27,7 @@ type Note = Dispatch<StateUpdater<string | null>>;
 export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly step: JobStep }): ComponentChild {
   const { state, actions } = parts;
   const loading = state.status === 'loading';
-  const locked = jobUi(model?.live.value ?? null).active;
+  const locked = jobUi(model?.live.value ?? null).active || model?.jobStarting.value === true;
   const disabled = !state.ready || loading || locked;
   const result = state.status === 'ready' ? state.result : null;
   const [note, setNote] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
       'div',
       { class: 'job-file-actions' },
       picker({ actions, disabled, result, setNote, hidden: !here }),
-      open ? closeButton({ actions, locked, setNote }) : null,
+      open ? closeButton({ actions, locked, setNote, model }, result) : null,
       executionLock.value === null ? null : h(ContextHelp, { id: 'job-file-lock-help', label: 'Why closing or replacing the job is unavailable' }, `${executionLock.value} Stop the current job before closing it or opening another file.`),
     ),
     h(JobProjectLine, { job: activeJob.value, fileOpen: result !== null, onNote: setNote }),
@@ -92,14 +92,36 @@ function picker({ actions, disabled, result, setNote, hidden }: PickerProps): Co
   );
 }
 
-function closeButton({ actions, locked, setNote }: { readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }): ComponentChild {
+async function unloadCheck(model: WorkspaceModel | null): Promise<string | null> {
+  // Keep the receipt from a finished run.
+  if (!model) return null;
+  const { snapshot, job } = jobUi(model.live.value);
+  if (!snapshot || !job || !['loading', 'ready', 'blocked'].includes(job.phase)) return null;
+  const pending = { epoch: snapshot.epoch, id: job.id, hash: job.hash };
+  pendingUnloads.set(model, pending);
+  const answer = await model.actions.value?.job?.({ op: 'unload' });
+  if (answer === null && pendingUnloads.get(model) === pending) pendingUnloads.delete(model);
+  return answer ?? null;
+}
+
+function closeButton({ actions, locked, setNote, model }: { readonly model: WorkspaceModel | null; readonly actions: PreviewViewActions; readonly locked: boolean; readonly setNote: Note }, preview: PreviewResult | null): ComponentChild {
   return h('button', {
     type: 'button', class: 'small', 'data-action': 'job-close', disabled: locked || actions.onCancel === undefined, onClick: () => {
-      const result = closeJob();
-      if (!result.ok) { setNote(result.reason); return; }
-      actions.onCancel?.();
-      setNote(null);
-      jobStep.value = 'machine';
+      if (model?.jobStarting.value || (preview && closingPreviews.has(preview))) return;
+      if (preview) closingPreviews.add(preview);
+      let closed = false;
+      try {
+        const result = closeJob();
+        if (!result.ok) return setNote(result.reason);
+        // Close is local. A refused or unanswered worker unload must not trap the file.
+        void unloadCheck(model).catch(() => null);
+        closed = true;
+        actions.onCancel?.();
+        setNote(null);
+        jobStep.value = 'machine';
+      } finally {
+        if (!closed && preview) closingPreviews.delete(preview);
+      }
     },
   }, 'Close job');
 }

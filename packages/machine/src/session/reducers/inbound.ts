@@ -1,10 +1,14 @@
+import { isReadAllowed } from '@synthetos/schema';
 import {
   checkFooterForDialect,
   classifyLine,
+  parseFooter,
   type ClassifiedLine,
+  type JsonObject,
   type Inbound
 } from '@synthetos/protocol';
 import { stationaryDisplay } from '../positionTime.ts';
+import { isSoftLimit, recordSoftLimit } from '../limitHit.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -127,8 +131,22 @@ function onInboundException(t: Tx, message: Omit<InboundMessage, 'event'> & { ev
   }
   // Probe Z: the alarm a probe ends in (250, 220, 203, 207) is its outcome; the owner clears it (C13).
   if (features.onProbeAlarm?.(t, event, at)) return;
-  enterFault(t, 'exceptionReport', 'integrity', `the board reported an exception (status ${event.st}): ${event.msg.slice(0, 80)}`, at);
+  const limit = limitReason(t, event.st, event.msg, at);
+  enterFault(t, 'exceptionReport', 'integrity', limit ?? `the board reported an exception (status ${event.st}): ${event.msg.slice(0, 80)}`, at);
   return;
+}
+
+function limitReason(t: Tx, status: number, message: string, at: number): string | undefined {
+  if (isSoftLimit(t.s, status)) {
+    t.emit({ kind: 'log', text: `status ${status}: ${message.slice(0, 120)}` });
+    return recordSoftLimit(t, at);
+  }
+  if (t.s.dialect?.id !== 'tinyg-en' || t.s.dialect.status.get(status)?.statusClass !== 'limitHit') return undefined;
+  const input = Number(/\binput ([1-8])$/.exec(message)?.[1]);
+  if (!input) return undefined;
+  const limitHit = `${'XYZA'[Math.floor((input - 1) / 2)]} ${input % 2 ? 'min' : 'max'} limit hit (input ${input}).`;
+  t.set({ live: { ...t.s.live, home: 0 }, notices: { ...t.s.notices, limitHit, homedAxes: [] } });
+  return limitHit;
 }
 
 function onInboundProbeReport(t: Tx, message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'ProbeReport'; }>; }, deps: ReducerDeps): void {
@@ -147,11 +165,45 @@ function onInboundAck(t: Tx, message: Omit<InboundMessage, 'event'> & { event: E
 }
 
 function onInboundGarbled(t: Tx, message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'Garbled'; }>; }, deps: ReducerDeps): void {
-  const { at } = message;
-  const { onGarbled } = deps;
+  const { event, at } = message;
+  const ctx = t.s.motion;
+  const frame = event.value;
+  // EN answers G28.2 immediately, then reports a failed search separately.
+  // Only the strict asynchronous envelope is independent of a pending poll.
+  // TinyG 450.07 firmware/tinyg/error.h:356-363 defines 240–247.
+  // Match the failed search by its envelope, not a particular failure code.
+  if (ctx?.op === 'home' && deps.isObject(frame) && (parseFooter(frame['f'])?.status ?? 0) > 0) {
+    const axis = /^Homing error - ([XYZABC]) axis$/i.exec(String(frame['msg']))?.[1];
+    const refusal = axis ? `Homing failed on ${axis.toUpperCase()}. Check the home switch and its wiring.`
+      : 'Homing failed. Check the home switches and their wiring.';
+    if (ctx.phase === 'homing') t.set({ motion: { ...ctx, refusal } });
+    if (event.reason === 'unrecognized-shape' && deferredHomeError(t, frame, deps)) {
+      if (ctx.phase === 'homing' || ctx.phase === 'readback') failedSearch(t, refusal, at);
+      return;
+    }
+  }
+  deps.onGarbled(t, at);
+}
 
-  onGarbled(t, at);
-  return;
+// A failed latch may leave EN reporting RUN indefinitely at a fictitious endpoint.
+function failedSearch(t: Tx, text: string, at: number): void {
+  const { position: _old, ...notices } = t.s.notices;
+  const failure = { kind: 'failed', text, at } as const;
+  const queue = t.s.queue.filter(q => !['motion', 'poll'].includes(q.purpose));
+  const reads = ['hom', 'home', 'stat', 'hold', 'vel', 'qr'].filter(token => isReadAllowed('tinyg-en', token));
+  for (const token of reads) queue.push({ token, purpose: 'seed' });
+  t.cancel('motion');
+  t.addOverlay('UNKNOWN');
+  t.set({ motion: null, base: 'CONNECTED_UNKNOWN', queue,
+    live: { ...t.s.live, interruptedHome: t.s.motion!.axes!, home: 0 },
+    notices: { ...notices, homedAxes: [], change: failure, motion: failure } });
+}
+
+function deferredHomeError(t: Tx, frame: JsonObject, deps: ReducerDeps): boolean {
+  return t.s.dialect?.id === 'tinyg-en' && parseFooter(frame['f'])?.rev === t.s.footerRev &&
+    Object.keys(frame).length === 3 && deps.isObject(frame['r']) && Object.keys(frame['r']).length === 0 &&
+    typeof frame['msg'] === 'string' && /^Homing error(?: - [XYZABC] axis)?$/.test(frame['msg']) &&
+    !t.s.queue.some(e => e.intent === 'home') && !deps.owedAnswers(t.s).some(e => e.intent === 'home');
 }
 
 function onInboundRxReport(_t: Tx, _message: Omit<InboundMessage, 'event'> & { event: Extract<ClassifiedLine, { kind: 'RxReport' | 'Text'; }>; }, _deps: ReducerDeps): void {

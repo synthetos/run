@@ -13,6 +13,7 @@ import { positionEstablished } from '../../preview/livePlacement.ts';
 import { advisorSummary } from '../advisorState.ts';
 import { settingsOf } from '../boardFacts.ts';
 import { activeJob } from '../jobModel.ts';
+import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
@@ -64,12 +65,14 @@ function useSession(parts: PreviewParts, model: WorkspaceModel | null) {
   const startLock = useRef<JobSnapshot | null>(null);
   const setStarting = (value: boolean): void => {
     startLock.current = value ? ui.job : null;
+    if (model) model.jobStarting.value = value;
     showStarting(value);
   };
+  useLayoutEffect(() => () => { if (model) model.jobStarting.value = false; }, [model]);
   const job = ui.job;
   const s = ui.snapshot;
   const idle = s !== null && (s.base === 'IDLE_HOMED' || s.base === 'IDLE_UNHOMED');
-  return { state, result, view, ui, send, motion, text, hash, key, ticked, setTicked, modal, setModal,
+  return { model, state, result, view, ui, send, motion, text, hash, key, ticked, setTicked, modal, setModal,
     travelOk, setTravelOk, note, setNote, planTick, setPlanTick, starting, startLock, setStarting, job, s, idle };
 }
 
@@ -79,11 +82,36 @@ function jobEnded({ job, s }: Session): boolean {
   return job?.phase === 'done' || job?.phase === 'stopped' || job?.phase === 'failed' || s?.overlays.includes('LOST') === true;
 }
 
+// Closing a file is local even when the session cannot unload it. Retry a stale
+// check only on a transition back to an eligible state, never on every snapshot.
+function idleForUnload({ ui, idle, s, starting }: Session) {
+  return idle && ui.enabled && !starting && s !== null && !s.overlays.length && !s.motion && !s.rxm.busy;
+}
+
+function useIdleUnload(session: Session) {
+  const { model, send, state, job, s } = session;
+  const eligible = idleForUnload(session) && state.fileName === null && state.status !== 'loading' &&
+    (job?.phase === 'ready' || job?.phase === 'blocked');
+  useEffect(() => {
+    if (!model) return;
+    const pending = pendingUnloads.get(model);
+    if (!pending) return;
+    if (pending.epoch !== s?.epoch || pending.id !== job?.id || pending.hash !== job.hash ||
+        state.fileName !== null || state.status === 'loading') {
+      pendingUnloads.delete(model);
+      return;
+    }
+    if (eligible) void send?.({ op: 'unload' }).catch(() => null);
+  }, [model, eligible, s?.epoch, job?.id, job?.hash, job?.phase, state.fileName, state.status]);
+}
+
 function useSessionEffects(session: Session, fingerprint: string) {
+  useIdleUnload(session);
   const { send, ui, idle, text, hash, state, job, setNote, s, setTicked, setTravelOk, starting, setStarting, setModal } = session;
   // The open file goes to the worker to be checked with this board (once per file and link, never while a job runs).
   useEffect(() => {
     if (send === undefined || !ui.enabled || !idle || text === null || hash === null || state.fileName === null || ui.active) return;
+    if (session.result && closingPreviews.has(session.result)) return;
     if (job?.hash === hash) return;
     if (job?.phase === 'loading') return;
     void send({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);

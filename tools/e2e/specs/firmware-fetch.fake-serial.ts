@@ -98,6 +98,35 @@ async function openFirmware(page: Page, worker: Worker): Promise<void> {
   await page.locator('[data-board-tab="firmware"]').click();
 }
 
+test('reopening Firmware retries an unavailable release list and keeps a successful result', async ({ page }) => {
+  let requests = 0;
+  let offline = true;
+  await page.route('**/api/firmware/releases', route => {
+    requests++;
+    return offline ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  const worker = await machineWorker(page);
+  await hv8Board(worker);
+  const initial = requests;
+  await openFirmware(page, worker);
+  await expect.poll(() => requests).toBe(initial + 1);
+  await expect(page.locator('[data-releases="none"]')).toContainText('it could not be read');
+  const reopen = async () => {
+    await page.locator('[data-board-tab="backups"]').click();
+    await page.locator('[data-board-tab="firmware"]').click();
+  };
+  await page.locator('[data-board-tab="backups"]').click();
+  const before = requests;
+  offline = false;
+  await page.locator('[data-board-tab="firmware"]').click();
+  await expect.poll(() => requests).toBe(before + 1);
+  const release = page.locator('[data-release="tinyg-440.21.hex"]');
+  await expect(release).toBeVisible();
+  await reopen();
+  await expect(release).toBeVisible();
+  expect(requests).toBe(before + 1);
+});
+
 test('440.21 is listed as an older build from GitHub Releases; Update fetches it through the firmware route, checks it, and asks C6; nothing is flashed', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });

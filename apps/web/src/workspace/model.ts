@@ -17,7 +17,7 @@ import { signal, type Signal } from '@preact/signals';
 import type { FirmwareRelease, FirmwareReleases } from '@synthetos/protocol';
 import type { UpdaterStep } from '../firmware/updater.ts';
 import type { FirmwareBackupRecord, InstalledRecord, SettingsBackupRecord, TrustRecord } from '../firmware/store.ts';
-import type { BoardSettings, SettingValue } from '@synthetos/schema';
+import type { BoardSettings } from '@synthetos/schema';
 import type { AdvisoryCheck } from '../live/advisoryGate.ts';
 import type { ConsoleAnswer } from '../live/consoleRead.ts';
 import type { EntryState } from '../live/liveEntry.ts';
@@ -86,19 +86,6 @@ export interface FirmwareHubView {
   readonly pollingSwitches: boolean;
   /** The last message from a firmware action (a refusal, a result), or null. */
   readonly notice: { readonly kind: 'ok' | 'error'; readonly text: string } | null;
-  /** A comparison of a stored settings backup with the board, when one was asked for. */
-  readonly compare: {
-    readonly id: string;
-    readonly changes: number;
-    readonly same: number;
-    readonly skipped: number;
-    readonly notes?: readonly string[];
-    readonly keys: readonly string[];
-    /** The backup was read under G20, so its lengths are inches. */
-    readonly backupInches?: boolean;
-    /** Each setting that differs: its value in the backup and on the board now. */
-    readonly diffs?: readonly { readonly key: string; readonly backup: number; readonly board: SettingValue | undefined }[];
-  } | null;
   /** A release image being fetched from the site's own origin (OD-10), or null. */
   readonly download: FirmwareDownload | null;
 }
@@ -123,6 +110,7 @@ export interface ReleaseImage {
 
 /** The firmware actions (each resolves with a refusal or null). */
 export interface FirmwareActions {
+  readonly retryCatalog?: () => Promise<void>;
   /**
    * Fetch a listed image from this site's own origin (the Worker's proxy for a GitHub release, OD-10) and check it
    * against the signed entry (SHA-256 and size); progress is in the hub view's `download`. Resolves with the checked
@@ -148,7 +136,6 @@ export interface FirmwareActions {
   readonly exportSettings: (id: string) => Promise<void>;
   readonly importSettings: (text: string) => Promise<string | null>;
   readonly deleteSettings: (id: string) => Promise<void>;
-  readonly compareSettings: (id: string) => Promise<string | null>;
   readonly stageSettings: (id: string) => Promise<string | null>;
   readonly downloadFirmware: (id: string) => Promise<void>;
   readonly deleteFirmware: (id: string) => Promise<void>;
@@ -160,6 +147,7 @@ export interface LiveActions {
   readonly connect: () => void;
   readonly confirm: (ticked: readonly boolean[]) => void;
   readonly cancel: () => void;
+  readonly ackFault?: () => Promise<string | null>;
   readonly disconnect: () => void;
   readonly saveTranscript: () => void;
   readonly keepBoardSettings: () => void;
@@ -207,6 +195,7 @@ export const INITIAL_LIVE_VIEW: LiveView = Object.freeze({
 });
 
 export interface WorkspaceModel {
+  readonly jobStarting: Signal<boolean>;
   readonly deferredFirmware: Signal<{ boardId: string; epoch: number; fb: number } | null>;
   readonly zeroMove: Signal<{ epoch: number; height: number | null; accepted: string | null } | null>;
   readonly live: Signal<LiveView>;
@@ -214,7 +203,7 @@ export interface WorkspaceModel {
 }
 
 export function createWorkspaceModel(): WorkspaceModel {
-  return { live: signal(INITIAL_LIVE_VIEW), actions: signal(null), zeroMove: signal(null), deferredFirmware: signal(null) };
+  return { jobStarting: signal(false), live: signal(INITIAL_LIVE_VIEW), actions: signal(null), zeroMove: signal(null), deferredFirmware: signal(null) };
 }
 
 /** The session snapshot of a live view, or null. */

@@ -1,6 +1,7 @@
-import { STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import { strandedSearch } from './interruptedSearch.ts';
+import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
-import { unconfirmedMotion } from '../report/notice.ts';
+import { UNEXPECTED_REPLY, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
 import { readOnlyWhy } from './readOnlyWhy.ts';
 import type { Readout } from './spindleReadout.ts';
@@ -48,7 +49,7 @@ function readOnlyReleases(view: LiveView): import('@synthetos/protocol').Firmwar
 function linkStatus(s: Snapshot, base: Base): StripStatus | null {
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
-  if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: s.fault?.detail ?? 'The session stopped trusting the link.' };
+  if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: 'Look at the machine: if it moves, use your E-stop.' };
   if (o.includes('ORPHANED_MOTION')) return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. To clear them, reset or power-cycle the controller, then reload this page and connect again." };
@@ -60,17 +61,35 @@ function linkStatus(s: Snapshot, base: Base): StripStatus | null {
   return null;
 }
 
+// A G4 dwell keeps stat 5 with zero velocity. No file line can be inferred from that.
+function runningAtZeroSpeed(s: Snapshot): boolean {
+  return s.live.machineClass === 'running' && s.job?.phase === 'running' && s.live.vel === 0;
+}
+
+function moving(s: Snapshot): boolean {
+  const cls = s.live.machineClass;
+  return cls !== undefined && MOVING.has(cls) && !strandedSearch(s);
+}
+
+function interruptedText(s: Snapshot, detail: string): string {
+  return strandedSearch(s) ? RESET_AFTER_INTERRUPTED_HOME : detail;
+}
+
 function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
   if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
-  if (cls !== undefined && MOVING.has(cls)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
+  if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
+  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
+  if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
+    return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: interruptedText(s, s.notices.change.text) };
+  }
   // A hold reported by the board is never "Machine idle" (first-time walk 2026-11-08, S3). A LIVE tab's own Pause
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: w6Strip() };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: !s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6Strip() };
   return null;
 }
 
@@ -103,10 +122,15 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // The real reason, never a generic "Phase 1" line (owner's bench 2026-11-09: a board left on RTS/CTS flow control),
   // in words that fit beside the pill (owner 2026-11-18, picture 149); the Position card has the rest.
   if (o.includes('READ_ONLY')) return { ...base, title: 'Connected · read only', tone: 'live', pill: readOnlyStripPill(s, readOnlyStrip(s, readOnlyReleases(view))), text: readOnlyStrip(s, readOnlyReleases(view)) };
+  const title = s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle';
+  // The board can report idle between the clearance, traverse and final Z moves.
+  const action = s.motion?.op === 'goToZero' && !s.motion.stopping;
+  const status = action ? { title: 'Go to zero', tone: 'run' as const, text: null }
+    : { title, tone: 'live' as const, text: idleNotice(s) };
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
-  if (trusted) return { ...base, title: 'Machine idle', tone: 'live', pill: { text: w48(), tone: 'warn' }, text: idleNotice(s) ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
+  if (trusted) return { ...base, ...status, pill: { text: w48(), tone: 'warn' }, text: status.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
-  return { ...base, title: 'Machine idle', tone: 'live', pill: null, text: idleNotice(s) };
+  return { ...base, ...status, pill: null };
 }
 
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */
@@ -115,4 +139,8 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
     ?? motionStatus(s, base)
     ?? updateStatus(view, s, base)
     ?? idleStatus(view, s, base);
+}
+
+function faultText(s: Snapshot): string {
+  return s.fault?.cause === 'unexpectedResponse' ? UNEXPECTED_REPLY : s.fault?.detail ?? 'The session stopped trusting the link.';
 }

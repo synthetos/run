@@ -355,7 +355,7 @@ describe('the settings controls gate (enabled only with the phase switch on and 
     expect(settingsWriteBlocked(view(snap({ overlays: ['FAULT'] } as Partial<Snapshot>)))).toMatch(/fault/);
     expect(settingsWriteBlocked(view(snap({ overlays: ['UNKNOWN'] } as Partial<Snapshot>)))).toMatch(/not trusted/);
     expect(settingsWriteBlocked(view(snap({ overlays: ['STALE'] } as Partial<Snapshot>)))).toMatch(/stopped answering/);
-    expect(settingsWriteBlocked(view(snap({ live: { machineClass: 'running', stat: 5, vel: 100, pos: {}, mpo: {} } } as Partial<Snapshot>)))).toMatch(/running/);
+    expect(settingsWriteBlocked(view(snap({ live: { machineClass: 'running', stat: 5, vel: 100, pos: {}, mpo: {} } } as Partial<Snapshot>)))).toMatch(/only while the machine is idle/);
     expect(settingsWriteBlocked(view(snap({ live: { machineClass: 'idle', stat: 1, vel: 3, pos: {}, mpo: {} } } as Partial<Snapshot>)))).toMatch(/moving/);
     expect(settingsWriteBlocked(view(snap({ live: { machineClass: 'idle', stat: 1, vel: 0, hold: 4, pos: {}, mpo: {} } } as Partial<Snapshot>)))).toMatch(/holding/);
     expect(settingsWriteBlocked(view(snap(), true, {}))).toMatch(/settings read/);
@@ -457,4 +457,27 @@ it('does not offer a reverse whose complete receipt exceeds the worker limit', (
   const plan = (n: number) => reversePlan(board, 1, { ...BACKUP, tokens }, steps.slice(0, n));
   expect(plan(32).revert?.changes).toHaveLength(32);
   expect(plan(33).revert).toBeUndefined();
+});
+
+it('permits a completed EN stat 3 with no hold or velocity, never a program pause or uncertain TG', () => {
+  const live = { ...snap().live, machineClass: 'programStop' as const, stat: 3, vel: 0, hold: 0, qr: 32 };
+  expect(settingsWriteBlocked(view(snap({ live })))).toBeNull();
+  for (const s of [snap({ live: { ...live, qr: 30 } }), snap({ live: { ...live, hold: 6 } }), snap({ live: { ...live, vel: 1 } }), snap({ live, classification: { ...snap().classification!, dialectId: 'tinyg-440' } })]) {
+    const message = settingsWriteBlocked(view(s));
+    expect(message).toContain('idle');
+    expect(message).not.toContain('programStop');
+  }
+});
+
+it.each([[1, 'idle'], [3, 'programStop'], [4, 'end']] as const)('refuses a checked, unstarted file at rest in stat %i', (stat, machineClass) => {
+  const job = { phase: 'ready' } as NonNullable<Snapshot['job']>;
+  const live = { ...snap().live, machineClass, stat, vel: 0, hold: 0, qr: 32 };
+  expect(settingsWriteBlocked(view(snap({ live, job, base: 'IDLE_UNHOMED' })))).toBe('Settings are written only while idle with no job loaded or armed.');
+});
+
+it.each([false, true])('settings reopen at rest after a manual move at EN stat 3, finished job loaded = %s', finished => {
+  const job = finished ? { phase: 'done' } as NonNullable<Snapshot['job']> : null;
+  const live = { ...snap().live, machineClass: 'programStop' as const, stat: 3, vel: 0, hold: 0, qr: 32 };
+  expect(settingsWriteBlocked(view(snap({ live, job, base: 'JOGGING' })))).toContain('idle');
+  expect(settingsWriteBlocked(view(snap({ live, job, base: 'IDLE_UNHOMED' })))).toBeNull();
 });

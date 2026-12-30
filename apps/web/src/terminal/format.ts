@@ -49,6 +49,7 @@ export function typedResult(notice: TypedMoveNotice): Shown {
     case 'done':
       return { symbol: SYMBOL.done, cls: KIND_CLASS.note, text: `${notice.line}: ${notice.text}` };
     case 'confirm':
+      return { symbol: SYMBOL.warn, cls: KIND_CLASS.note, text: notice.travel?.past ? travelQuestion(notice.travel).text : notice.text };
     case 'lowZ':
       return { symbol: SYMBOL.warn, cls: KIND_CLASS.note, text: notice.text };
     case 'stopped':
@@ -78,7 +79,7 @@ export function travelQuestion(finding: TravelFinding): TravelQuestion {
   const p = finding.past;
   const text =
     p !== undefined
-      ? `${p.axis} isn't homed, so Run can't check its travel. ${p.axis} would reach ${p.reach} ${p.unit}, past its ${p.limit} ${p.unit} limit. Move only if you have checked where it is.`
+      ? `${p.axis} wasn't homed in this connection. From the reported position, ${p.axis} would reach ${p.reach} ${p.unit}, past its ${p.limit} ${p.unit} limit. Move only if you have checked where it is.`
       : `Run can't check this move against the travel: ${finding.text.replace(/^line \d+: /, '')}. Move only if you have checked that it fits.`;
   return {
     text,

@@ -103,6 +103,7 @@ export class EdgeState {
   /** A hold entered during a dwell: the dwell ending does not end the cycle or the hold. */
   dwellHeld = false;
   homed = ALL_AXES_UNHOMED();
+  manualOriginOnly = false;
   gm: GcodeModel = EN_FRESH_GCODE();
   /** `tool_select`: the last T word; M6 moves it to the reported `tool` when it runs. */
   toolSelect = 0;

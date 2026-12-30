@@ -9,7 +9,7 @@ import { backupTarget } from '../firmware/backupTarget.ts';
 import { checkedImage, localCopyHint } from '../firmware/imageVerification.ts';
 import { releasePath } from '@synthetos/protocol';
 import { restoreChanges, settingsReadGroups, type PlannedChange, type SettingValue } from '@synthetos/schema';
-import { loadFirmwareCatalog } from './firmwareCatalog.ts';
+import { openFirmwareCatalog } from './firmwareCatalog.ts';
 import { fetchFirmwareImage } from '../cloud/live.ts';
 import { FirmwareUpdater } from '../firmware/updater.ts';
 import { installedKey, memoryRepository, NOT_MILLIMETRES, openRepository, parseBackupImport, settingsRecord, trustRecords, type BackupRepository, type InstalledRecord, type SettingsBackupRecord } from '../firmware/store.ts';
@@ -55,15 +55,6 @@ export function restoreRefusal(r: SettingsBackupRecord | undefined, dialect: str
   return null;
 }
 
-/** A backup compared with the board: counts, the differing keys, and each one's value in the backup and on the board. */
-function compareView(c: { readonly id: string; readonly record: SettingsBackupRecord; readonly dialect: string; readonly board: Readonly<Record<string, SettingValue>>; readonly fb: number | undefined }): FirmwareHubView['compare'] {
-  const result = restoreChanges(c.dialect, c.record.file.tokens, c.board, c.fb);
-  const notes = [...new Set(result.skipped.filter((skip) => skip.reason.startsWith('Not on 450.05:')).map((skip) => skip.reason))];
-  const diffs = result.changes.map((ch) => ({ key: ch.key, backup: ch.value, board: c.board[ch.key] }));
-  const backupInches = c.record.file.units?.unit === 0;
-  return { id: c.id, changes: result.changes.length, same: result.same, skipped: result.skipped.length, keys: result.changes.map((ch) => ch.key), backupInches, diffs, notes };
-}
-
 async function backupRepository(required: boolean): Promise<BackupRepository> {
   try {
     return await openRepository(globalThis.indexedDB);
@@ -75,16 +66,13 @@ async function backupRepository(required: boolean): Promise<BackupRepository> {
 
 export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub> {
   const repo = await backupRepository(deps.requirePersistent === true);
-  const environment = approvalEnvironment(location.origin);
-  const releases = await loadFirmwareCatalog(environment);
+  const catalog = await openFirmwareCatalog(approvalEnvironment(location.origin), deps.onChange);
   let message: SnapshotMessage | null = null;
   let settings: FirmwareHubView['settings'] = [];
   let firmware: FirmwareHubView['firmware'] = [];
   let trust: FirmwareHubView['trust'] = [];
   let installed: InstalledRecord | null = null;
   let notice: FirmwareHubView['notice'] = null;
-  let readSequence = -1;
-  let compare: FirmwareHubView['compare'] = null;
   let download: FirmwareDownload | null = null;
   let loadedRevision = -1;
   let installedFor: string | null = null;
@@ -129,7 +117,6 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     deps.onChange();
   };
   const changed = (): void => {
-    compare = null;
     updater.revision++;
     void reload();
   };
@@ -141,6 +128,7 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
 
 
   const actions: FirmwareActions = {
+    retryCatalog: catalog.retry,
     downloadRelease: async (release) => {
       if (download !== null && download.phase === 'fetching') return { ok: false, message: 'A download is already running.' };
       const path = releasePath(release);
@@ -209,17 +197,6 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
       await repo.deleteSettings(id);
       changed();
     },
-    compareSettings: async (id) => {
-      const revision = updater.revision;
-      const r = (await repo.listSettings()).find((x) => x.id === id);
-      if (revision !== updater.revision) return null;
-      const dialect = message?.snapshot.classification?.dialectId ?? null;
-      if (r === undefined) return 'That backup is not on this computer.';
-      if (dialect === null) return 'Connect the board to compare.';
-      compare = compareView({ id, record: r, dialect, board: deps.boardSettings(), fb: message?.snapshot.identity?.fb });
-      deps.onChange();
-      return null;
-    },
     stageSettings: async (id) => {
       const target = backupTarget(message);
       const r = (await repo.listSettings()).find((x) => x.id === id);
@@ -261,11 +238,9 @@ export async function mountFirmware(deps: FirmwareHubDeps): Promise<FirmwareHub>
     updater,
     actions,
     record,
-    view: () => ({ releases, step: updater.step, settings, firmware, trust, installed, pollingSwitches: updater.pollingSwitches, notice, compare, download }),
+    view: () => ({ releases: catalog.releases, step: updater.step, settings, firmware, trust, installed, pollingSwitches: updater.pollingSwitches, notice, download }),
     onSnapshot(m, readoutDone, readoutSeq) {
       const before = message?.snapshot.identity?.id;
-      if (!readoutDone || readSequence !== readoutSeq || before !== m.snapshot.identity?.id) compare = null;
-      readSequence = readoutSeq;
       message = m;
       updater.onSnapshot(m, readoutDone, String(readoutSeq));
       if (m.snapshot.identity?.id !== before || updater.revision !== loadedRevision) void reload();

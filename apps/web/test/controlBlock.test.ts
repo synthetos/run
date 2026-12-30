@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { createWorkspaceModel, INITIAL_LIVE_VIEW, type LiveActions, type LiveView } from '../src/workspace/model.ts';
-import { buildText, controlBlock, type BlockContext } from '../src/workspace/controlBlock.ts';
+import { noticeAction, buildText, controlBlock, type BlockContext } from '../src/workspace/controlBlock.ts';
 import { PositionPanel } from '../src/workspace/views/RunView.tsx';
 import { observingElsewhere } from '../src/workspace/tabControl.ts';
 import { UnknownModal } from '../src/workspace/unknownModal.ts';
@@ -218,4 +218,71 @@ describe('competing reasons for the control card', () => {
   it.each(['IDENTIFYING', 'READING', 'OPENING', 'PORT_REQUEST'])('waits in %s even with a classification', base => {
     expect(controlBlock(view(snap({ ...READ_ONLY, base })), CTX)).toBeNull();
   });
+});
+
+it('offers fault verification, its refusal and the cause through Clear alarm', () => {
+  const notices = { limitHit: 'X max limit hit (input 2).', ackFaultRefused: 'hold is 4' };
+  const fault = controlBlock(view(snap({ overlays: ['FAULT'], notices })), CTX);
+  expect(fault?.actions.map(a => a.id)).toEqual(['ack-fault', 'disconnect']);
+  expect(fault?.lines).toContain('Use Stop job at the top first.');
+  expect(fault?.lines).not.toContain(notices.ackFaultRefused);
+  expect(controlBlock(view(snap({ base: 'ALARM', notices })), CTX)?.lines).toContain(notices.limitHit);
+});
+
+describe('Stop not confirmed during a homing search', () => {
+  function card(ackFaultRefused?: string, cause = 'stopNotConfirmed') {
+    return controlBlock(view(snap({
+      overlays: ['FAULT'], fault: { cause, detail: 'the controller did not report the hold within 3 s' },
+      live: { stat: 5, hold: 0, qr: 31, interruptedHome: ['z'] }, notices: { ackFaultRefused },
+    })), CTX);
+  }
+
+  const reset = 'Reset or power-cycle the controller, then reload this page and connect again.';
+  it('replaces the Stop loop on the first short planner read, keeping the refusal and exits', () => {
+    expect(card()?.lines).not.toContain(reset);
+    const failed = card('hold is 0 and the planner has 31 of 32 buffers free: the board has not stopped');
+    expect(failed?.lines).toContain('The board has not stopped.');
+    expect(failed?.lines).toContain(reset);
+    expect(failed?.lines).not.toContain('Use Stop job at the top first.');
+    expect(failed?.actions.map(a => a.id)).toEqual(['ack-fault', 'disconnect']);
+  });
+
+  it('does not ask for a reset when Stop begins between verification polls', () => {
+    const lines = card('Another move is still running.')?.lines;
+    expect(lines).not.toContain(reset);
+    expect(lines).toContain('Use Stop job at the top first.');
+  });
+
+  it('keeps the missing-read reason alongside the reset path', () => {
+    const failed = card('no answer to the qr read');
+    expect(failed?.lines).toContain('No answer from the board.');
+    expect(failed?.lines).toContain(reset);
+  });
+
+  it('does not redirect an unrelated fault just because there is a saved search', () => {
+    expect(card('no answer to the qr read', 'exceptionReport')?.lines).toContain('Use Stop job at the top first.');
+  });
+});
+
+it('keeps the failed job cause in the Job readout', () => {
+  const message = 'The job ended. X max limit hit (input 2).';
+  const strip = stripStatus(view(snap({ job: { phase: 'failed', message } })), null);
+  expect(strip.readouts.find(row => row.label === 'Job')?.value).toBe(message);
+});
+
+it('waits for the motion and the job stop before offering verification', () => {
+  for (const pending of [{ motion: { phase: 'finish' } }, { job: { stopping: true } }]) {
+    const fault = controlBlock(view(snap({ overlays: ['FAULT'], ...pending })), CTX);
+    expect(fault?.actions.map(a => a.id)).toEqual(['disconnect']);
+  }
+});
+
+it('never substitutes another notice’s recovery action', () => {
+  const fault = controlBlock(view(snap({ overlays: ['FAULT'] })), CTX);
+  const alarm = controlBlock(view(snap({ base: 'ALARM' })), CTX);
+  expect(noticeAction('fault', alarm)).toBeUndefined();
+  expect(noticeAction('alarm', fault)).toBeUndefined();
+  expect(noticeAction('settings-defaulted', alarm)).toBeUndefined();
+  expect(noticeAction('unexpected-response', fault)?.id).toBe('ack-fault');
+  expect(noticeAction('fault', controlBlock(view(snap({ overlays: ['FAULT'], ackVerifying: true })), CTX))).toBeUndefined();
 });

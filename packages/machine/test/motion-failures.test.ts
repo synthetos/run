@@ -32,10 +32,12 @@ describe('refusals, timeouts and damaged answers', () => {
     d.answer(answers({ stat: num('stat', 5), vel: num('vel', 10), qr: num('qr', 31) }));
     d.intent({ intent: 'stopJob' });
     d.answer(answers({ stat: num('stat', 5), vel: num('vel', 10), qr: num('qr', 31) }));
+    d.line('{"sr":{"hold":4}}');
     d.at += MOTION_LIMITS.stopStepMs + 1;
     d.fire('motion');
     expect(d.state.overlays).toContain('FAULT');
     expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+    expect(d.last).toContainEqual({ kind: 'log', text: 'No completed hold within 3 s (last hold 4).' });
     expect(d.state.motion).toBeNull();
     expect(d.state.notices.motion?.kind).toBe('failed');
   });

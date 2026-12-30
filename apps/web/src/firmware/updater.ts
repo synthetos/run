@@ -21,6 +21,7 @@ import { backupTarget } from './backupTarget.ts';
  *    while the user presses each switch); the pending record is cleared only
  *    when the worker's lock is clear.
  */
+import { unfinishedWork } from './flashWork.ts';
 import { X192A3, parseIntelHex, sha256Hex } from '@synthetos/flasher';
 import { CHECK_BOARD } from '../machine-worker/settingGuard.ts';
 import { planSettingsWrite, type PlannedChange, type SettingValue } from '@synthetos/schema';
@@ -129,6 +130,28 @@ async function begin(d: UpdaterDeps, command: Extract<FlashCommand, { op: 'begin
   catch (error) { return error instanceof Error ? error.message : String(error); }
 }
 
+async function preflight(d: UpdaterDeps, message: SnapshotMessage, req: UpdateRequest, boardId: string | null) {
+  if (boardId !== null && await d.store.get(pendingKey(boardId)) !== undefined) return pendingReason(message);
+  const parsed = parseIntelHex(req.hex, X192A3);
+  if (!parsed.ok) return `The image was refused: ${parsed.error.message}`;
+  if (!recoveryEntry(message)) {
+    const s = message.snapshot;
+    if (unfinishedWork(s)) {
+      return 'Something else is in progress: a move, a job or a settings write.';
+    }
+    const refusal = await d.flash({ op: 'checkFlash' });
+    if (refusal) return refusal;
+  }
+  return { sha256: await sha256Hex(req.hex) };
+}
+
+async function collectBackup(d: UpdaterDeps, bootloader: boolean) {
+  const file = bootloader ? null : await d.settingsBackup();
+  if (file !== null) await d.repo.putSettings(settingsRecord(file, 'before-update'));
+  if (d.confirmBackup && !await d.confirmBackup(file)) return undefined;
+  return file;
+}
+
 export class FirmwareUpdater {
   readonly #d: UpdaterDeps;
   #step: UpdaterStep = { kind: 'idle' };
@@ -164,23 +187,26 @@ export class FirmwareUpdater {
   /** Start an update. Resolves once the worker accepted it (or with why not). */
   async start(req: UpdateRequest): Promise<string | null> {
     if (this.#step.kind === 'preparing' || this.#step.kind === 'flashing') return 'An update is already in progress.';
-    const s = this.#message?.snapshot ?? null;
-    const bootloader = recoveryEntry(this.#message);
-    if (s === null || (s.base === 'NOT_CONNECTED' && !bootloader)) return this.#fail('Connect the board first.');
+    const initial = this.#message;
+    if (initial === null) return this.#fail('Connect the board first.');
+    const s = initial.snapshot;
+    const bootloader = recoveryEntry(initial);
+    if (s.base === 'NOT_CONNECTED' && !bootloader) return this.#fail('Connect the board first.');
     const boardId = typeof s.identity?.id === 'string' ? s.identity.id : null;
     try {
+      this.#set({ kind: 'preparing', what: 'Checking the image' });
+      const check = await preflight(this.#d, initial, req, boardId);
+      if (typeof check === 'string') return this.#fail(check);
+      const { sha256 } = check;
+      if (s.epoch !== this.#message?.snapshot.epoch) return this.#fail('The connection changed.');
       this.#set({ kind: 'preparing', what: 'Backing up every setting' });
-      const file = bootloader ? null : await this.#d.settingsBackup();
-      if (file !== null) await this.#d.repo.putSettings(settingsRecord(file, 'before-update'));
-      this.#baseline = file;
-      if (this.#d.confirmBackup !== undefined && !(await this.#d.confirmBackup(file))) {
+      const file = await collectBackup(this.#d, bootloader);
+      if (file === undefined) {
         this.#set({ kind: 'idle' });
         return null;
       }
-      this.#set({ kind: 'preparing', what: 'Checking the image' });
-      const parsed = parseIntelHex(req.hex, X192A3);
-      if (!parsed.ok) return this.#fail(`The image was refused: ${parsed.error.message}`);
-      const sha256 = await sha256Hex(req.hex);
+      this.#baseline = file;
+      if (s.epoch !== this.#message?.snapshot.epoch) return this.#fail('The connection changed.');
       if (!await reserveRestore(this.#d, boardId, file, sha256)) return this.#fail(pendingReason(this.#message));
       this.#request = req;
       this.#set({ kind: 'flashing' });

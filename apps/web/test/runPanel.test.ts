@@ -1,3 +1,4 @@
+import { pendingUnloads } from '../src/workspace/fileBridge.ts';
 import { screenLock, WAKE_REFUSAL } from '../src/machine-worker/wakeLock.ts';
 import { checkingSubject } from '../src/memberScope.ts';
 import { librarySyncView } from '../src/workspace/cloud/librarySync.ts';
@@ -92,11 +93,12 @@ function scenario(base: string, flag: string, s = snapshot(base, flag)) {
   return { model, parts: { state } as unknown as PreviewParts };
 }
 
-function panel(base: string, flag: string, ticked: boolean, { modal = null, s }: { modal?: unknown; s?: ReturnType<typeof snap> } = {}) {
+function panel(base: string, flag: string, ticked: boolean, { modal = null, s, closed = false }: { closed?: boolean; modal?: unknown; s?: ReturnType<typeof snap> } = {}) {
   hooks.lock.current = null;
   hooks.values = [ticked, modal, null, null, 0, flag === 'failed'];
   hooks.events = [];
   const props = scenario(base, flag, s);
+  if (closed) pendingUnloads.set(props.model, { epoch: props.model.live.value.message!.snapshot.epoch, id: job().id, hash: job().hash });
   return () => {
     hooks.index = 0;
     hooks.effects = [];
@@ -221,15 +223,25 @@ it('distinguishes a silent first probe from a latched motion warning in the mach
   expect(summary(0)).toBe('The machine is moving and this page didn’t start it.');
 });
 
+it.each(['ready', 'blocked'])('an empty preview does not close a %s job loaded directly in the worker', phase => {
+  const s = snap({ ...snapshot('IDLE_UNHOMED', 'no-file'), job: { ...job(), phase } });
+  panel('IDLE_UNHOMED', 'no-file', false, { s })();
+  for (const effect of hooks.effects) effect();
+  expect(hooks.events).not.toContainEqual({ op: 'unload' });
+});
+
 it('pins the state × flag × tick matrix', async () => {
   const sums: Record<string, string> = {};
   for (const base of BASE_STATES) {
     const digest = createHash('sha256');
     for (const flag of flags) for (const ticked of [false, true]) {
-      const node = panel(base, flag, ticked)();
+      const node = panel(base, flag, ticked, { closed: flag === 'no-file' })();
       const html = renderToString(h('div', null, node));
       for (const effect of hooks.effects) effect();
       await Promise.resolve();
+      const unloads = hooks.events.filter(event => (event as { op?: string })?.op === 'unload');
+      const stale = flag === 'no-file' && (base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED');
+      expect(unloads).toEqual(stale ? [{ op: 'unload' }] : []);
       const line = JSON.stringify([base, flag, ticked, html, hooks.notes, hooks.events]);
       digest.update(line);
     }
@@ -237,36 +249,36 @@ it('pins the state × flag × tick matrix', async () => {
   }
   expect(sums).toMatchInlineSnapshot(`
     {
-      "ALARM": "ea4fd471bce4ccec349f8439723804f32e602ec527bf3d8280fdfcd7e1df2a8f",
-      "ARMED": "3900965d8a4416601f168cb8fc53058ab950652ea85911804a2ef0c1da6429f7",
-      "BARRIER_DRAINING": "2b42643459cf33869ef007789b263769ed5ba90e9423a36026d0dcc46c542dc9",
-      "BLOCKED": "d601c6e5f67afb5b602ef38ad4f1d092357ff5ceaea591e14db43a2445a25fa0",
-      "BOOTLOADER_MODE": "52541410a8495336ed1aef1b8705663f46502ae0b516123ed187a10458c46eda",
-      "CONNECTED_UNKNOWN": "fbd78d5d53563df9fc135814bf9a01c90540cf70ae8be563f8412e982c25398c",
-      "DONE": "48e458bed0d1d575f8122a3e13271ba916d66778c549544406894fabb8f24547",
-      "END_HOLDBACK": "8e23a845b9b67bd6e27dbc3238d0298716590390593bd2345fbb03e965290e86",
-      "HELD": "9555a4f629c957fcb31eac184030cf6aa09dad7914309d9814c5d7eed40bcf4d",
-      "HOLD_REQUESTED": "d9897fc20763625111a0a4815da99c66201a63d5de33fe89d4a18294c6c53f14",
-      "HOMING": "d5a49f07736b415b357199ceb6b38468ef079688893e2318b98e4e2ba6fe74a2",
-      "IDENTIFYING": "c28ee76209dd93dcb402b786022eb07fcbe1027704b02b60fb3d71d0a8b833d7",
-      "IDLE_HOMED": "3b0cdee9c63bcb443d5f04779deb530dec36eb8ca19c50e6d51576ab589dea5f",
-      "IDLE_UNHOMED": "2f18f45cdec2c880a3e9ee2f09624cd79417042d5d77b456f86d393edc38a444",
-      "INTERLOCK": "addc85a2fb61eb306cc08fc0f31bee240e072c7e807fe16496f9a4d15ede1d99",
-      "JOB_LOADED": "9759c5fac9116314fcc68ddd8919e7825f61dc7bde2d69e5de7cecef6ef61a09",
-      "JOGGING": "a7938a9e1e16a3cecaf46cb75f3d197d7677366c4a74714d4070cfec06a56726",
+      "ALARM": "1007f55b8bba4bad28729102a7267601b844355da22655ef5845bffdd4a6347c",
+      "ARMED": "c7701baaa728668552a747b304615ea2a3c51eefe77d5a2b80224ebb9978e583",
+      "BARRIER_DRAINING": "2087f92e06490b8aa9241e2be127fe2209d9bf74949f6bc433ab4dec53de113f",
+      "BLOCKED": "70987e67fbd3c678faf120410f32078041f9e0c83a5911f07baf93643a0fcaff",
+      "BOOTLOADER_MODE": "86f21fcb07083ca9032f644ecff5f9e3fb90f8dff3531400b6797d81b2161888",
+      "CONNECTED_UNKNOWN": "64bf1dea1c9317fc49f78108891159644cbdb7642f7d047ab489bbbe6541ba6f",
+      "DONE": "03bff5d124a83bfe6582b13970e8282b45dc338caae21f10fda3fa49a9d2f815",
+      "END_HOLDBACK": "45507b9d2a6bb83dbabc05ee2cfecd0e045b56863acd9699811554d5ba89f9dc",
+      "HELD": "4a83004815affb45742a35f46ee884ca3d81b3336e45ca5d7e42b5697d384da9",
+      "HOLD_REQUESTED": "a63366111970cf38a192650dbf62a5f660eea78b35d0e70b83fe3440b574e9ad",
+      "HOMING": "cfc2052d8a834ea556cacb3fdb06e7a75e44b8430f6f1528af27b5a4bd190c03",
+      "IDENTIFYING": "2263799b37bad967ccc4833966d8595ece1c0d90a5439723a037f44155e6ece0",
+      "IDLE_HOMED": "8f5897269dd20bb7a6aba9bac9e425532a6b032e7b7a984a8fa9af60faa9eecd",
+      "IDLE_UNHOMED": "9cece2d788d83b48eb943140c023c8b046708763fbf8d9943848cc7b7338043c",
+      "INTERLOCK": "957d08e3019c5f8006c6bc22e4916030f3dcb4972972e18e7f2837db52b61f63",
+      "JOB_LOADED": "254c0ddd33a46a78186b2069e89c59898143394941a000ef5593297ac74d5ce5",
+      "JOGGING": "a48d66d19b2b7c158039195dc8308ce66d1160a41fd7f068b7e4336ab95ac29b",
       "NOT_CONNECTED": "7730da9dae2849db615ced202515f19508b04b8c3626ea3ffa5331a13c63a917",
-      "OPENING": "1899d89fc93fb0f2128c4877dd2d4af06c461fb3c5cd602ef4f122c3bf8253cf",
-      "PANIC": "ba70d937640f5a3ac76e24d95d37f409e65f651a9b82974f9724542c15f77c07",
-      "PORT_REQUEST": "182e58fdeac4fdfec345f25f36a9ca5787565acf811cf7c4a42bc2f29d94cf04",
-      "PREAMBLE": "5ea6c7d08fdbd4e7e673f47c0ebeb0d287c8ccfde7e143da0e9a8ad57268cd70",
-      "PREFLIGHT_BLOCKED": "a26b399ed8bd750eee004ad6af03faa76492e4e0b1336228557f2bef6d0684f5",
-      "PREFLIGHT_OK": "d774e5fe9c6a6000a94911c216f99d4c26de435b71c00a57f72aa88c67a06f78",
-      "PROGRAM_PAUSED": "d5e20bd3965b43ce97fa1979c091749045e8e2e21a620a611f6c37aa23ccc0f2",
-      "READING": "2d5aa40b77ec91cf3e06825a4f7b81087ffb6ab42afc2036fbbd4fcda1574d0c",
-      "RUNNING": "d1b489d7b4c52ff293841e52dcdecf0c8a7f233cb20ed3fd94f8cc902112e0a3",
-      "SETTINGS_WRITE": "27e822c5a6f3626c3931f771f1a8ab4aeb361ffe1e29210b79bc6194c0109c5c",
-      "SHUTDOWN": "0dfc04d13a1d389a8e1e390deae538f17a849b5e1baf3f93a4abc5b26546b17f",
-      "STOPPING_JOB": "8ef7c4d5f0e456fa9efff8af2d8e7f682102deba2de1bdb046fa83f87d6bd9a4",
+      "OPENING": "58f065d4c8aa8b2d5c47d3f64c886cd8a0ec2a12bb213c3d646914ae40045a7d",
+      "PANIC": "ef0b5c3945c9093aa9875303c673aa20d5fb3713e624a40ff66b013a2f2a2375",
+      "PORT_REQUEST": "53f73cfc84f172c0ca4aed7f5dace04c40552f943898282c2493f86385c44251",
+      "PREAMBLE": "9c83ea20ba9cd031fda2f25707f5b2c5bda794c78004b2fa3b3959e6e89587e0",
+      "PREFLIGHT_BLOCKED": "39574ce5af94482e43f489f00bbd7e985ade0d09bae9e02b0a9f87dead0daf9c",
+      "PREFLIGHT_OK": "1fa1227bc60685fe6737c816583c603999f01909e6a7117635566f86dc1c6e40",
+      "PROGRAM_PAUSED": "a06581a74e0390c495ccab85eae7490a4765e0013b768b4e5c3a612919563a59",
+      "READING": "4e77554ebef50def446dda7c63288071abae725ebaa9f9712f8092a80156daac",
+      "RUNNING": "65f411161a70545d3d4693f020bfd09a33cf3c0ae4a9e4d654711f8878a726b2",
+      "SETTINGS_WRITE": "9e1f7ae1e598c68e01ca4f00e3661d9607d57923d6084fe6ccd0a535e8a8c4bd",
+      "SHUTDOWN": "f3b45da2af5b84d7e8cc621dfbb9ff1410eaff20996ba024fca79a4ec41e4c36",
+      "STOPPING_JOB": "cafa40fcdafb96b20a27aea184653c4eb593ed311a4a3bbacf197a033462501f",
     }
   `);
 });

@@ -43,7 +43,7 @@ it('keeps Install disabled until the initial probe permits a settings backup', (
   const blocked = html({ hub, message: { ...probing, snapshot: { ...probing.snapshot, base: 'IDENTIFYING' } } });
   expect(blocked).toContain('Wait until the board is identified, read and at rest.');
   expect(blocked).toMatch(/<button[^>]*disabled[^>]*>Install/);
-  const ready = html({ hub, message: { ...probing, snapshot: { ...probing.snapshot, classification: { dialectId: 'tinyg-en' } as NonNullable<SnapshotMessage['snapshot']['classification']> } } });
+  const ready = html({ hub, message: { ...probing, flasher: true, snapshot: { ...probing.snapshot, classification: { dialectId: 'tinyg-en' } as NonNullable<SnapshotMessage['snapshot']['classification']> } } });
   expect(ready).toMatch(/<button class="primary">Install/);
 });
 
@@ -142,6 +142,13 @@ it('immediately explains a lost connection even without release choices', () => 
   const m = message(null);
   const out = html({ message: { ...m, snapshot: { ...m.snapshot, overlays: ['LOST'] } } });
   expect(out).toContain('The connection was lost. Reconnect to back up the settings.');
+});
+
+it.each(['RUNNING', 'HELD', 'JOGGING', 'HOMING'] as const)('retires the update-page checklist in %s', base => {
+  const m = message(null);
+  const state = { ...initialUpdateState(), message: { ...m, flasher: true, snapshot: { ...m.snapshot, base } } };
+  const view = updateView(null, state);
+  expect(checklistStep(view, { release: { file: 'test', sha256: '00000000' } } as NonNullable<Parameters<typeof checklistStep>[1]>, () => {})).toBeNull();
 });
 
 it('removes the selected image confirmation on link loss', () => {

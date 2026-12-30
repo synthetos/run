@@ -20,6 +20,7 @@
  * advisory or LIVE entry (DECISIONS D1): nothing here consults them.
  */
 import { splitMachineLocks } from '../machine-worker/ownerLock.ts';
+import { ReleaseEvidence } from './releaseEvidence.ts';
 import { heldMachineLocks, parseStopAck, STOP_ACK_TIMEOUT_MS, STOP_PROTOCOL_VERSION, type BroadcastChannelLike, type LockManagerLike, type StopAction, type StopRequest } from '../machine-worker/stopChannel.ts';
 
 export interface Timers {
@@ -124,6 +125,7 @@ export interface TabRole {
   /** Machine locks this tab's own worker holds: this tab controls those machines, LIVE or not. */
   readonly own: readonly string[];
   /** Locks this tab watched as an observer that have since been released (W29), until dismissed or held again. */
+  readonly quietRelease?: boolean;
   readonly released: readonly string[];
   /** True while this tab is not LIVE and another tab holds a machine lock. */
   readonly observing: boolean;
@@ -133,6 +135,7 @@ export const LOCK_POLL_MS = 250;
 export const NO_ROLE: TabRole = Object.freeze({ held: [], own: [], released: [], observing: false });
 
 export interface LockWatcherOptions {
+  readonly channel?: BroadcastChannelLike | null;
   readonly locks: LockManagerLike | null;
   /** This tab's token (ownerLock.ts): its own worker's machine locks are never observed. Null: none known. */
   readonly owner: string | null;
@@ -147,6 +150,7 @@ export class LockWatcher {
   readonly #isLive: () => boolean;
   readonly #timers: Timers;
   readonly #onChange: (role: TabRole) => void;
+  readonly #evidence: ReleaseEvidence;
   #role: TabRole = NO_ROLE;
   #identifying = new Map<string, string>();
   #betweenLocks = new Set<string>();
@@ -154,6 +158,7 @@ export class LockWatcher {
   #handle: unknown = null;
 
   constructor(options: LockWatcherOptions) {
+    this.#evidence = new ReleaseEvidence(options.channel);
     this.#locks = options.locks;
     this.#owner = options.owner;
     this.#isLive = options.isLive;
@@ -183,7 +188,8 @@ export class LockWatcher {
   /** Clears W29 for the released locks (the user read it). */
   dismissReleased(): void {
     for (const name of this.#role.released) this.#watched.delete(name);
-    this.#set({ ...this.#role, released: [] });
+    this.#evidence.clear();
+    this.#set({ ...this.#role, released: [], quietRelease: false });
   }
 
   #followIdentification(held: readonly string[], identities: Map<string, string>): void {
@@ -205,14 +211,16 @@ export class LockWatcher {
   }
 
   async poll(): Promise<void> {
+    const generation = this.#evidence.generation;
     const identities = new Map<string, string>();
     const split = await splitMachineLocks(this.#locks, this.#owner, identities);
-    if (split === null) return; // Cannot tell: keep what is shown.
+    if (split === null) return this.#evidence.clear(); // Cannot tell: keep what is shown.
     const { others: held, own } = split;
     // A lock this tab's worker now holds is controlled here: it is no longer watched, and its going is not W29.
     for (const name of own) this.#watched.delete(name);
     if (this.#isLive()) {
       // This tab controls its machine; it watches nothing as an observer.
+      this.#evidence.clear();
       this.#watched.clear();
       this.#identifying.clear();
       this.#betweenLocks.clear();
@@ -222,13 +230,14 @@ export class LockWatcher {
     this.#followIdentification(held, identities);
     for (const name of held) this.#watched.add(name);
     const released = [...this.#watched].filter((n) => !held.includes(n) && !this.#betweenLocks.has(n)).sort();
-    this.#set({ held, own, released, observing: held.length > 0 });
+    const quiet = this.#evidence.poll(held, released, identities, generation);
+    this.#set({ held, own, released, ...(quiet ? { quietRelease: true } : {}), observing: held.length > 0 });
   }
 
   #set(role: TabRole): void {
-    const key = (r: TabRole): string => `${String(r.observing)}|${r.held.join()}|${r.own.join()}|${r.released.join()}`;
+    const key = (r: TabRole): string => `${String(r.quietRelease)}|${String(r.observing)}|${r.held.join()}|${r.own.join()}|${r.released.join()}`;
     const same = key(role) === key(this.#role);
-    this.#role = Object.freeze({ held: Object.freeze([...role.held]), own: Object.freeze([...role.own]), released: Object.freeze([...role.released]), observing: role.observing });
+    this.#role = Object.freeze({ ...(role.quietRelease ? { quietRelease: true } : {}), held: Object.freeze([...role.held]), own: Object.freeze([...role.own]), released: Object.freeze([...role.released]), observing: role.observing });
     if (!same) this.#onChange(this.#role);
   }
 }

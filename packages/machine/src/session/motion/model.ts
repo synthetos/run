@@ -1,9 +1,9 @@
 import { mapStat, type Dialect, type MachineClass } from '@synthetos/protocol';
-import { type Decision } from '@synthetos/safety';
+import { BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME, type Decision } from '@synthetos/safety';
 import { jobActive } from '../jobState.ts';
 import { restingStat } from '../resting.ts';
 import type { JogAxis, MotionCtx, PolledValues, SessionBase, SessionConfig, SessionState } from '../types.ts';
-import { JOG_AXES, LETTER } from './limits.ts';
+import { ALARMED, JOG_AXES, LETTER } from './limits.ts';
 
 export function deny(reason: string, remedy: string): Decision {
   return { allowed: false, reason, remedy, citation: 'SAFETY §4.5b' };
@@ -84,6 +84,13 @@ export function returnBase(ctx: MotionCtx, s: SessionState): SessionBase {
 
 /** Common preconditions of every motion intent beyond the matrix (SAFETY §4.5b). */
 export function precondition(s: SessionState): Decision | undefined {
+  if (s.live.interruptedHome && (s.live.stat === undefined || !restingStat(dialect(s), s.live.stat, s.live.hold) ||
+    s.live.hold !== 0 || s.live.vel !== 0 || s.live.qr !== planner(s))) {
+    return deny(BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME);
+  }
+  if (s.base === 'CONNECTED_UNKNOWN' && ALARMED.has(machineClass(s)!)) {
+    return deny('The controller is in alarm, so it stopped.', 'Clear the alarm before moving.');
+  }
   // An idle base is reached only in a motion-capable session (an approved board with a motion release). The matrix has already required an idle base (or JOGGING, for the jog row): JOGGING always has a motion,
   // and an alarm moves the base to ALARM (checkAlarm).
   if (s.motion !== null) return deny('Another move is still running.', 'Wait for it to finish, or use Pause or Stop job.');

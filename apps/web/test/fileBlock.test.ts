@@ -2,8 +2,9 @@
  * The job's file block (spec §7, workspace/views/run/fileBlock.ts): the top "No file open" bar is gone, and the file
  * controls it carried (the picker, the file name, Close job, Save to project) live in step 3, "Open & place job".
  */
-import { describe, expect, it } from 'vitest';
-import { h } from 'preact';
+import { describe, expect, it, vi } from 'vitest';
+import { createWorkspaceModel, type WorkspaceModel } from '../src/workspace/model.ts';
+import { h, options } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import type { PreviewParts } from '../src/preview/PreviewPanel.tsx';
 import { SEED_JOB } from '../src/workspace/jobModel.ts';
@@ -70,4 +71,47 @@ describe('the project line', () => {
     expect(html).toContain('data-job="project"');
     expect(html).not.toContain('job-save-to-project');
   });
+});
+
+it.each(['FAULT', 'UNKNOWN', 'LOST', 'ALARM', 'JOGGING', 'loading', 'no reply'])(
+  'Close job clears the inactive file even when unload is refused or unavailable (%s)', async state => {
+    const onCancel = vi.fn();
+    const job = vi.fn(() => state === 'no reply' ? new Promise(() => {}) : Promise.resolve('The machine is busy.'));
+    const snapshot = {
+      base: ['ALARM', 'JOGGING'].includes(state) ? state : 'IDLE_UNHOMED',
+      overlays: ['FAULT', 'UNKNOWN', 'LOST'].includes(state) ? [state] : [],
+      job: { phase: state === 'loading' ? 'loading' : 'ready', startedAt: null, endedAt: null },
+    };
+    const model = { jobStarting: { value: false }, live: { value: { message: { snapshot } } }, actions: { value: { job } } } as unknown as WorkspaceModel;
+    const previous = options.vnode;
+    const buttons: Array<{ disabled: boolean; onClick: () => void }> = [];
+    options.vnode = node => {
+      previous?.(node);
+      const props = node.props as { children: unknown; 'data-action'?: string; disabled: boolean; onClick: () => void };
+      if (props['data-action'] === 'job-close') buttons.push(props);
+    };
+    try {
+      const view = parts('part.nc');
+      renderToString(h(JobFileBlock, { model, step: 'place', parts: { ...view, actions: { ...view.actions, onCancel } } }));
+      expect(buttons[0]?.disabled).toBe(false);
+      buttons[0]?.onClick();
+      await Promise.resolve();
+      expect(job).toHaveBeenCalledWith({ op: 'unload' });
+      expect(onCancel).toHaveBeenCalledOnce();
+    } finally {
+      if (previous) options.vnode = previous;
+      else delete options.vnode;
+    }
+  });
+
+it('locks Close while Start is awaiting its first worker snapshot', () => {
+  const model = createWorkspaceModel();
+  const view = parts('part.nc');
+  const props = { model, step: 'place' as const, parts: { ...view, actions: { ...view.actions, onCancel: vi.fn() } } };
+  const close = () => renderToString(h(JobFileBlock, props)).match(/<button[^>]*data-action="job-close"[^>]*>/)?.[0];
+  expect(close()).not.toContain('disabled');
+  model.jobStarting.value = true;
+  expect(close()).toContain('disabled');
+  model.jobStarting.value = false;
+  expect(close()).not.toContain('disabled');
 });

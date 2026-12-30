@@ -1,3 +1,4 @@
+import { currentBlock, blockAction } from './ControlBlockCard.tsx';
 import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
 import { DialogWrap } from './dialogs/DialogWrap.tsx';
 /**
@@ -61,7 +62,8 @@ import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWork
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
-import { eventNotice } from '../report/notice.ts';
+import { noticeAction } from './controlBlock.ts';
+import { eventNotice, type EventNotice } from '../report/notice.ts';
 import { ReportDialog } from '../report/ReportDialog.tsx';
 import { openReport } from '../report/state.ts';
 import { ReviewExits } from './reviewExits.ts';
@@ -153,6 +155,18 @@ function Strip(props: AppShellProps & { readonly stopsOnly: boolean; readonly ga
   });
 }
 
+// Keep dismissal independent. Explicit acknowledgement starts the same
+// worker verification as the Position card, without a preliminary OK.
+function faultAction(kind: EventNotice['kind'], model: AppShellProps['model'], dismiss: () => void): ComponentChild {
+  const action = noticeAction(kind, currentBlock(model));
+  if (!action || !model) return null;
+  const actions = model.actions.value;
+  if (action.id === 'ack-fault' ? !actions?.ackFault : !actions?.motion) return null;
+  return h('button', { type: 'button', class: 'small', 'data-action': 'notice-' + action.id,
+    ...(action.id === 'clear-alarm' ? { 'data-machine-control': 'clear-alarm' } : {}),
+    onClick: () => { dismiss(); blockAction(action.id, model); } }, action.label);
+}
+
 function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChild {
   const view = props.model?.live.value ?? null;
   const snapshot = view?.message?.snapshot ?? null;
@@ -193,7 +207,8 @@ function Banners(props: AppShellProps & { readonly view: ViewId }): ComponentChi
             { class: 'event-notice', role: 'status', 'data-event-notice': notice.kind },
             h('span', { class: 'event-icon', 'aria-hidden': 'true' }, Icon('hazard', 16)),
             h('p', null, h('strong', null, notice.title), ' ', notice.detail),
-            h('div', { class: 'notice-actions' }, h('button', { type: 'button', class: 'small', 'data-action': 'report-event', onClick: () => openReport({ origin: 'notice', event: notice.event }) }, Icon('flag', 14), 'Report this'), h('label', { class: 'check notice-hide' }, h('input', { type: 'checkbox', 'data-action': 'hide-notice', onChange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) hide(notice.kind); } }), ' Don’t show this again'), h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-notice', onClick: () => setSeen(noticeKey) }, 'OK')),
+            h('div', { class: 'notice-actions' }, h('button', { type: 'button', class: 'small', 'data-action': 'report-event', onClick: () => openReport({ origin: 'notice', event: notice.event }) }, Icon('flag', 14), 'Report this'), h('label', { class: 'check notice-hide' }, h('input', { type: 'checkbox', 'data-action': 'hide-notice', onChange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) hide(notice.kind); } }), ' Don’t show this again'),
+              faultAction(notice.kind, props.model, () => setSeen(noticeKey)), h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-notice', onClick: () => setSeen(noticeKey) }, 'OK')),
           ),
       releasedBanner(role, live, props),
     ),
@@ -398,8 +413,8 @@ function releasedBanner(role: TabRole | null, live: boolean, props: AppShellProp
   return role !== null && !live && role.released.length > 0
     ? h(
         'div',
-        { class: 'overlay-banner overlay-banner-warn', 'data-safety': 'W29', role: 'alert' },
-        h('p', null, ...signalText(w29())),
+        role.quietRelease ? { class: 'overlay-banner', role: 'status' } : { class: 'overlay-banner overlay-banner-warn', 'data-safety': 'W29', role: 'alert' },
+        role.quietRelease ? h('p', null, STOP_TEXT.noController) : h('p', null, ...signalText(w29())),
         h('p', { 'data-machines': '' }, role.released.map(machineLabel).join(', ')),
         h('button', { type: 'button', class: 'small primary', 'data-action': 'dismiss-w29', onClick: props.onDismissReleased }, 'OK'),
       )

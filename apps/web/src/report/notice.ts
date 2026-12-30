@@ -30,12 +30,14 @@ export interface EventNotice {
 
 const ALARM_CLASSES = new Set(['alarm', 'shutdown', 'panic', 'softAlarm', 'interlock']);
 
+export const UNEXPECTED_REPLY = 'The board sent an answer run did not expect.';
+
 const CAUSE_TEXT: Readonly<Record<string, string>> = {
   bannerAfterReady: 'The board printed its start-up banner after it was ready: it reset.',
   resetLoop: 'The board kept resetting while it was being identified.',
   writeFailed: 'Writing to the port failed.',
   writeRefused: 'run’s own write check refused bytes it had built.',
-  unexpectedResponse: 'The board sent an answer run did not expect.',
+  unexpectedResponse: UNEXPECTED_REPLY,
   footerRevisionChanged: 'The board’s answer format changed during the session.',
   exceptionReport: 'The board reported an internal exception.',
 };
@@ -65,7 +67,7 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     return {
       kind: 'alarm',
       title: 'The controller reports an alarm.',
-      detail: `Machine state: ${cls}.`,
+      detail: s.notices?.limitHit ?? `Machine state: ${cls}.`,
       event: { code: `ALARM ${cls}`, message: `The controller reported machine state ${cls}.`, ...context },
     };
   }
@@ -90,7 +92,7 @@ function faultNotice(s: Pick<SessionSnapshot, 'fault'>, context: Omit<ReportEven
   return {
     kind: unexpected ? 'unexpected-response' : 'fault',
     title: unexpected ? 'Unexpected response.' : 'Fault.',
-    detail,
+    detail: unexpected ? UNEXPECTED_REPLY : detail,
     event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
   };
 }

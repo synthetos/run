@@ -1,3 +1,4 @@
+import { retireLimit } from '../limitHit.ts';
 import {
   type Banner
 } from '@synthetos/protocol';
@@ -22,8 +23,8 @@ export function onOpened(t: Tx, deps: ReducerDeps): void {
   const timings = t.config.timings;
   t.set({ base: 'IDENTIFYING', link: { heartbeatMs: null, silenceMs: timings.livenessIdleMs + timings.staleAfterMs } });
   if (t.s.unknownOnNextConnect) {
-    t.addOverlay('UNKNOWN');
-    t.set({ unknownOnNextConnect: false });
+    t.requirePositionCheck();
+    t.set({ unknownOnNextConnect: false, notices: { ...t.s.notices, previousLiveSession: true } });
   }
   startProbe(t, 0, undefined);
 }
@@ -66,6 +67,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).
   // An ENQ written before the reset was either answered before the banner (lines arrive in order) or
   // lost with the RX ring, so no `ack` is still owed.
+  retireLimit(t);
   t.set({ xoff: false, enqOutstanding: false });
   if (t.s.ready) {
     // SAFETY H19, T-S10: any banner after Ready means the board reset. FAULT, then UNKNOWN. A job is over (H72).
@@ -74,7 +76,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
     features.onJobReset?.(t, at);
     features.abandonLoad?.(t, at, 'the controller reset');
     enterFault(t, 'bannerAfterReady', 'integrity', `the board printed a boot banner (${banner.shape}) after it was ready: it reset`, at);
-    t.addOverlay('UNKNOWN');
+    t.requirePositionCheck();
     return;
   }
   // Not ready means IDENTIFYING with a probe running (ready is cleared only when a probe starts).
@@ -83,7 +85,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   if (t.s.overlays.includes('ORPHANED_MOTION') && t.s.classification === null) {
     // The reset ended whatever motion was running (SAFETY §3 ORPHANED_MOTION exits); the position is gone.
     t.removeOverlay('ORPHANED_MOTION');
-    t.addOverlay('UNKNOWN');
+    t.requirePositionCheck();
   }
   t.cancel('answer');
   const isReady = banner.ready !== false;

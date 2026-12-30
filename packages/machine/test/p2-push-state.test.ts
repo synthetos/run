@@ -200,7 +200,9 @@ describe('T-S104: homing', () => {
     const w = writes(h).slice(from);
     expect(w[0]).toBe('!');
     expect(w).toContain('%');
-    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
+    expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
+    expect(h.session.snapshot.live.interruptedHome).toEqual(['x']);
+    expect(h.session.request({ intent: 'positionVerify' }).allowed).toBe(false);
     expect(h.session.snapshot.notices.change?.text).toContain('Homing stopped by Pause');
     expect(model(h).snapshot().homed[0]).toBe(false);
   });
@@ -215,7 +217,9 @@ describe('T-S104: homing', () => {
     await h.run(5000);
     const w = writes(h).slice(from).filter((x) => !x.startsWith('{"'));
     expect(w).toEqual(['!', '%', 'M5\\n', 'M9\\n', 'G90\\n']);
-    expect(h.session.snapshot.base).toBe('IDLE_UNHOMED');
+    expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
+    expect(h.session.snapshot.live.interruptedHome).toEqual(['x']);
+    expect(h.session.request({ intent: 'positionVerify' }).allowed).toBe(false);
   });
 });
 

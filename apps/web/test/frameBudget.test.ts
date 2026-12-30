@@ -86,26 +86,134 @@ describe('FrameBudget', () => {
   });
 });
 
-describe('FrameBudget: slow frames and disposal', () => {
-  it('two slow frames in a row turn light mode on; more slow frames step the resolution down to the floor', () => {
-    const clock = fakeClock();
-    const seen: BudgetState[] = [];
-    const budget = new FrameBudget(clock, { software: false, onChange: (s) => seen.push(s) });
-    const frame = (cost: number): void => {
+function stream(software = false) {
+  const clock = fakeClock();
+  let period = 0;
+  clock.visiblePeriod = () => period;
+  const seen: BudgetState[] = [];
+  const budget = new FrameBudget(clock, { software, onChange: (s) => seen.push(s) });
+  function draw(count: number, cost: number, gap = 0) {
+    for (let i = 0; i < count; i++) {
+      clock.advance(gap);
       budget.requestFrame(() => {});
-      clock.advance(10_000);
+      clock.advance(Math.max(0, (clock.timers[0]?.at ?? clock.t) - clock.t));
       clock.runFrame(cost);
-    };
-    frame(SLOW_FRAME_MS + 10);
-    frame(10); // a fast frame in between resets the run
-    frame(SLOW_FRAME_MS + 10);
+    }
+  }
+  return { budget, clock, seen, draw, switchTab: () => period++ };
+}
+
+describe('FrameBudget: slow frames and recovery', () => {
+  it('ignores startup, short stalls and isolated expensive redraws', () => {
+    const { budget, draw } = stream();
+    draw(3, 160);
+    draw(16, SLOW_FRAME_MS + 10);
+    draw(1, 8);
+    draw(2, 90, 5000);
     expect(budget.state.light).toBeNull();
-    frame(SLOW_FRAME_MS + 10);
-    expect(budget.state).toMatchObject({ light: 'slow', scale: SCALES[1], costMs: SLOW_FRAME_MS + 10 });
-    for (let i = 0; i < 20; i++) frame(700);
-    expect(budget.state.scale).toBe(SCALES[SCALES.length - 1]);
-    expect(seen.map((s) => s.scale)).toEqual(SCALES.slice(1));
-    expect(seen[0]?.light).toBe('slow');
+  });
+
+  it('starts a fresh warm-up on resize, geometry change and return to visible', () => {
+    const { budget, draw, switchTab } = stream();
+    draw(3, 5);
+    for (const change of [() => budget.warmUp(), switchTab]) {
+      draw(12, 100);
+      expect(budget.state.light).toBeNull();
+      change();
+      draw(3, 180);
+      expect(budget.state.light).toBeNull();
+    }
+    draw(20, 100);
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('ignores delayed measurements from before a new upload', () => {
+    const { budget, draw, clock } = stream();
+    draw(3, 5);
+    for (let i = 0; i < 8; i++) {
+      budget.requestFrame(() => {});
+      clock.frames.shift()!();
+      clock.advance(250);
+    }
+    budget.warmUp();
+    for (const post of clock.after.splice(0)) post();
+    expect(budget.state.light).toBeNull();
+  });
+
+  it('steps down on sustained slowness and recovers one step at a time after longer fast runs', () => {
+    const { budget, draw, seen, clock } = stream();
+    draw(100, 80);
+    expect(seen.map(s => s.scale)).toEqual(SCALES.slice(1));
+    expect(budget.state).toMatchObject({ light: 'slow', scale: 0.25, costMs: 80 });
+    draw(25, 8);
+    draw(60, 35);
+    expect(budget.state.scale).toBe(0.25);
+    draw(130, 8);
+    expect(seen.map(s => s.scale)).toEqual([0.5, 0.35, 0.25, 0.35, 0.5, 1]);
+    expect(lightText(budget.state)).toBeNull();
+    expect(budget.intervalMs).toBe(0);
+    expect(clock.frames).toHaveLength(0);
+  });
+
+  it('keeps software light even after fast frames and still cuts costly software frames immediately', () => {
+    const { budget, draw } = stream(true);
+    budget.setJobRunning(true);
+    draw(2, 700);
+    expect(budget.state.scale).toBe(0.35);
+    draw(40, 5);
+    expect(budget.state.light).toBe('software');
+    expect(budget.intervalMs).toBe(1000 / LIGHT_JOB_FPS);
+  });
+});
+
+describe('slow and fill-bound renderers', () => {
+  it.each([true, false])('counts sparse 1.2 s frames, job %s', job => {
+    const { budget, clock, draw } = stream();
+    budget.setJobRunning(job);
+    draw(1, 1200);
+    draw(1, 1200, 1300);
+    expect(clock.t).toBe(3700);
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('protects an unnamed software renderer even through repeated warm-ups', () => {
+    const { budget, clock, draw } = stream();
+    budget.setJobRunning(true);
+    draw(1, 700);
+    budget.warmUp();
+    draw(1, 700);
+    expect(budget.state.scale).toBe(0.5);
+    expect(clock.t).toBe(1400);
+  });
+
+  it.each([60, 72])('backs off and retires unsuccessful full-resolution retries at %i ms', cost => {
+    const { budget, draw, clock, seen } = stream();
+    const retries: number[] = [];
+    budget.setJobRunning(cost === 60);
+    while (clock.t < 120_000) {
+      const before = budget.state.scale;
+      const ms = cost * before ** 2;
+      draw(1, ms, cost === 60 ? 250 - ms : 0);
+      if (before < 1 && budget.state.scale === 1) retries.push(clock.t);
+    }
+    expect(retries).toHaveLength(3);
+    expect(retries[1]! - retries[0]!).toBeGreaterThan(6000);
+    expect(retries[2]! - retries[1]!).toBeGreaterThan(12000);
+    expect(seen.map(s => s.scale)).toEqual([0.5, 1, 0.5, 1, 0.5, 1, 0.5]);
+  });
+});
+
+describe('FrameBudget: job pacing', () => {
+  it('retains the job cap through a slow spell and a recovery without any idle polling', () => {
+    const { budget, draw, clock } = stream();
+    budget.setJobRunning(true);
+    draw(24, 85);
+    expect(budget.intervalMs).toBe(1000 / LIGHT_JOB_FPS);
+    draw(50, 10);
+    expect(budget.state.light).toBeNull();
+    expect(budget.intervalMs).toBeCloseTo(1000 / JOB_FPS);
+    expect(clock.timers).toHaveLength(0);
+    expect(clock.frames).toHaveLength(0);
   });
 
   it('dispose drops a waiting frame and releases the clock', () => {

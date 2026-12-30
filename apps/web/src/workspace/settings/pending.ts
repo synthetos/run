@@ -11,6 +11,7 @@
  * session checks all of this again, with fresh polled reads, before every
  * single write: this gate only keeps the controls honest.
  */
+import { dialectById } from '@synthetos/protocol';
 import { probeBusy } from '../operationState.ts';
 import { currentSettings } from '../../machine-worker/settingGuard.ts';
 import { connectHint } from '../../live/account.ts';
@@ -69,12 +70,23 @@ function boardRefusal(s: NonNullable<LiveView['message']>['snapshot']): string |
   return notIdle(s);
 }
 
+function classRefusal(s: NonNullable<LiveView['message']>['snapshot']): string | null {
+  if (s.job && !['done', 'failed', 'stopped'].includes(s.job.phase)) return 'Settings are written only while idle with no job loaded or armed.';
+  const { machineClass: cls, stat, hold, vel } = s.live;
+  if (cls === undefined || cls === 'idle' || cls === 'end') return null;
+  // SAFETY H14: on EN only, a cycle ending without M30 is stat 3 with no hold.
+  // The worker independently polls all four fields immediately before writing.
+  if (cls === 'programStop' && stat === 3 && s.classification?.dialectId === 'tinyg-en'
+    && hold === 0 && vel === 0 && s.live.qr === dialectById('tinyg-en')!.limits.plannerBlocks) return null;
+  return 'Settings are changed only while the machine is idle.';
+}
+
 /** Why the machine is not idle, or null when it is idle with nothing moving or held. */
 function notIdle(s: NonNullable<LiveView['message']>['snapshot']): string | null {
   if (s.base !== 'CONNECTED_UNKNOWN' && s.base !== 'IDLE_UNHOMED' && s.base !== 'IDLE_HOMED') return 'Settings are changed only while the machine is idle.';
   if (s.motion !== null && s.motion !== undefined) return 'A move is in progress. Settings are changed only while the machine is idle.';
-  const cls = s.live.machineClass;
-  if (cls !== undefined && cls !== 'idle' && cls !== 'end') return `The machine is ${cls}. Settings are changed only while it is idle.`;
+  const state = classRefusal(s);
+  if (state) return state;
   if (s.live.vel !== undefined && s.live.vel !== 0) return 'The machine is moving. Settings are changed only while it is idle.';
   if (s.live.hold !== undefined && s.live.hold !== 0) return 'The machine is holding. Settings are changed only while it is idle.';
   return null;

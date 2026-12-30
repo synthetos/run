@@ -33,3 +33,8 @@ it('keeps the known issue on older live boards only', () => {
     expect(renderToString(h(FirmwareTab, { view })).includes('data-known-issue="n66"')).toBe(fb === 450.01);
   }
 });
+
+it.each(['RUNNING','JOGGING','HOMING','HELD','SETTINGS_WRITE'])('refuses to offer an update while %s', base => {
+  const view = board({ snapshot: { base, overlays: [], identity: { fb: 450.01, hv: 8 }, classification: { dialectId: 'tinyg-en' }, values: {} } });
+  expect(flashBlocked(view)).toContain('only while the machine is idle');
+});

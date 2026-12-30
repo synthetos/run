@@ -69,12 +69,12 @@ test('an observer tab sees the lock, its request reaches the worker while tab A 
 
   const before = bangs(await writes(workerA));
   // Freeze tab A's main thread for 3 s (HIL-1.7 shape): only its worker can answer.
-  void page.evaluate(() => {
+  const ownerResponsive = page.evaluate(() => {
     const end = Date.now() + 3000;
     while (Date.now() < end) {
       /* busy */
     }
-  }).catch(() => undefined);
+  });
   await tabB.locator('[data-action="pause-request"]').click();
   await expect(tabB.locator('[data-stop-outcome="delivered"]')).toContainText(BOARD);
   expect(bangs(await writes(workerA))).toBe(before + 1);
@@ -83,7 +83,15 @@ test('an observer tab sees the lock, its request reaches the worker while tab A 
   await expect.poll(async () => bangs(await writes(workerA))).toBe(before + 2);
   stopClassOnly(await writes(workerA));
 
-  // Tab A goes away: the browser releases its lock and tab B shows W29 in place of the request buttons.
+  // End the frozen-page phase before preparing the separate close-during-motion case.
+  // A quiet board can wait until the 5 s watchdog event to service the post-Stop position read.
+  await ownerResponsive;
+  // A completed idle Stop is now eligible for the quiet notice. Start a
+  // slow step so the release under test is unambiguously during motion.
+  await expect.poll(() => request(workerA, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { base: 'IDLE_UNHOMED', motion: null, live: { xyzAt: expect.any(Number) } } } });
+  const started = await request(workerA, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 100 } });
+  expect(started, JSON.stringify(started)).toMatchObject({ ok: true });
+  await expect.poll(() => heldLocks(tabB, 'synthetos_rest:')).toEqual([]);
   await page.close();
   const w29Banner = tabB.locator('[data-safety="W29"]');
   await expect(w29Banner).toContainText(w29().slice(w29().indexOf(' — ') + 3));
@@ -308,4 +316,15 @@ test('a contended live link stops even when the lock holder is LOST and takes ov
   await expect.poll(() => heldLocks(other, 'synthetos-machine:')).toEqual(['synthetos-machine:' + BOARD]);
   await expect(other.locator('[data-observer=controlled]')).toHaveCount(0);
   await expect(other.locator('[data-safety=W29]')).toHaveCount(0);
+});
+
+test('an observer retires both requests quietly on confirmed idle with all outputs off', async ({ page }) => {
+  await connectedTab(page);
+  const tab = await page.context().newPage();
+  await tab.goto('/');
+  await expect(tab.locator('[data-observer="controlled"]')).toBeVisible();
+  await expect.poll(async () => (await heldLocks(tab, 'synthetos_rest:')).length).toBe(1);
+  await page.close();
+  await expect(tab.getByText(STOP_TEXT.noController, { exact: true })).toBeVisible();
+  await expect(tab.locator('[data-safety="W29"], [data-action="pause-request"], [data-action="stop-job-request"]')).toHaveCount(0);
 });

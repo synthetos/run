@@ -164,3 +164,13 @@ describe('OD-31: piece bookkeeping', () => {
     expect(typedLineWritableIn(initialState(), 'G1 X1')).toBe(false);
   });
 });
+
+it('names the machine target when moving inward from beyond travel without relaxing the path check', async () => {
+  const start = withValue(await board(), 'mpo', { x: -70.97, y: 0, z: 0 });
+  const offset = { x: 31.661, y: 0, z: 0 };
+  const s = withValue(withValue(start, 'g54', offset), 'ofs', offset);
+  expect(typedCheck(s, 'G0 X-72')).toMatchObject({ kind: 'confirm', finding: {
+    text: expect.stringContaining('machine -40.339 mm'), past: { axis: 'X', reach: -40.339, limit: 0 },
+  } });
+  expect(typedCheck(homed(s), 'G0 X-72')).toMatchObject({ kind: 'refused' });
+});

@@ -1,4 +1,5 @@
 import type { UpdateController, UpdateState } from './controller.ts';
+import { flashWorkRefusal } from '../firmware/flashWork.ts';
 
 // A restored mark can carry bootloader metadata while Connect is still
 // listening. Only an actual bootloader detection offers hardware actions.
@@ -23,9 +24,11 @@ export function updateView(controller: UpdateController | null, state: UpdateSta
   };
   const check = state.message?.postFlash;
   const board = boardState(state);
+  const workRefusal = state.message && board.connected && !board.bootloader
+    ? flashWorkRefusal(state.message.snapshot, state.message.flasher === true) : null;
   const id = board.id?.id;
   const post = check?.boardId === id && (check?.phase !== 'clear' || check.verified) ? check : null;
-  return { controller, state, act, post, done: post?.phase === 'clear', hub: state.hub, ...board };
+  return { controller, state, act, post, done: post?.phase === 'clear', hub: state.hub, workRefusal, ...board };
 }
 
 export type UpdateView = ReturnType<typeof updateView>;

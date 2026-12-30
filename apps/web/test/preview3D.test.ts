@@ -50,7 +50,7 @@ function softwareDrawing(props: Preview3DProps) {
     updateCarve: vi.fn(), setCarve: vi.fn(),
   };
   renderer.current = draw;
-  budget.current = { state: { light: 'software' }, setJobRunning: vi.fn() };
+  budget.current = { state: { light: 'software' }, setJobRunning: vi.fn(), warmUp: vi.fn() };
   const cleanup = hooks.effects.map((effect) => effect());
   return { draw, dispose: () => { for (const release of cleanup) release?.(); } };
 }

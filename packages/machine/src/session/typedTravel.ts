@@ -27,7 +27,7 @@ import type { Dialect } from '@synthetos/protocol';
 import { CEILING_SECONDS, parseTypedLine, sanitizeJob, type StartState } from '@synthetos/safety';
 import { liveMotion, liveStart, sanitizeLive } from './job.ts';
 import { MOTION_LIMITS } from './motion.ts';
-import { checkTravel } from './travelCheck.ts';
+import { checkTravel, straightFinding } from './travelCheck.ts';
 import type { TravelFinding } from './travelTypes.ts';
 import type { SessionState } from './types.ts';
 
@@ -104,6 +104,10 @@ export function typedCheck(s: SessionState, line: string): TypedCheck {
   if (travel.block !== null) return refused(`Not sent: ${findingWords(travel.block)}.`);
   const pieces = typedPieces(s, line, start);
   if (pieces === null) return refused(TYPED_TOO_LONG);
-  if (travel.confirm !== null) return { kind: 'confirm', finding: travel.confirm, pieces };
+  if (travel.confirm !== null) {
+    const finding = motion <= 1 && result.extents.length === 1
+      ? straightFinding(travel.confirm, start, result.extents[0]!) : travel.confirm;
+    return { kind: 'confirm', finding, pieces };
+  }
   return { kind: 'clear', pieces };
 }

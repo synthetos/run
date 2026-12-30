@@ -17,3 +17,11 @@ export function releaseTitle(release: Pick<FirmwareRelease, 'dialect' | 'fb'>): 
   const product = Object.hasOwn(PRODUCT, release.dialect) ? PRODUCT[release.dialect] : 'Firmware';
   return `${product} ${Math.trunc(release.fb)} · ${release.fb.toFixed(2)}`;
 }
+
+/** Display release notes as text, including in title attributes. Never render
+ * markup or make a link from the contents of a release. */
+export function releaseText(notes: string): string {
+  return notes.replace(/^ {0,3}#{1,6}[ \t]+/gm, '')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1');
+}

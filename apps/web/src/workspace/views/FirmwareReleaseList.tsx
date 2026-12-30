@@ -9,7 +9,7 @@ import { useRef, useState } from 'preact/hooks';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
 import type { FirmwareHubView } from '../model.ts';
 import { Pager, pageOf, usePageSize, useStackedRows } from '../paging.tsx';
-import { releaseTitle } from '../../firmware/releaseTitle.ts';
+import { releaseText, releaseTitle } from '../../firmware/releaseTitle.ts';
 export const DOWNGRADE_NOTE = 'An older build starts with every setting at its default. Run backs your settings up first and puts them back afterwards; check them before you cut.';
 const fbText = (fb: number): string => fb.toFixed(2);
 const shortSha = (sha: string): string => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
@@ -45,7 +45,8 @@ function ImageDetails({ r, installed }: RowProps): ComponentChild {
   return h('p', { class: 'installed' }, `${r.file} · sha256 ${shortSha(r.sha256)} · ${Math.round(r.size / 1024)} KB · ${source}${installed ? ' · installed' : ''}`);
 }
 function RowActions({ r, blocked, running, fetching, enabled, installed, older, pick, pickLocal }: RowProps): ComponentChild {
-  const disabled = blocked !== null || running || fetching || r.unavailable !== undefined;
+  if (blocked !== null && !running) return null;
+  const disabled = running || fetching || r.unavailable !== undefined;
   const label = installed ? 'Flash again' : older ? `Install older version ${fbText(r.fb)} (downgrade)` : `Update to ${fbText(r.fb)}`;
   return h('div', { class: 'row-actions' },
     h('button', { type: 'button', class: recommended(r) ? 'primary small' : 'small', 'data-machine-control': 'flash', 'data-action': 'update-release', disabled: disabled || !enabled, title: blocked ?? undefined, onClick: () => pick(r) }, label),
@@ -68,10 +69,11 @@ function Detail({ r, installed, older }: RowProps): ComponentChild {
 }
 function Notes(props: RowProps): ComponentChild {
   const { r, advanced } = props;
+  const notes = releaseText(r.changelog);
   return h('div', { class: 'rel-notes' },
-    h('h3', { 'data-release-title': '', title: r.changelog }, `${releaseTitle(r)}${advanced ? ` · fv ${r.fv}` : ''}`),
+    h('h3', { 'data-release-title': '', title: notes }, `${releaseTitle(r)}${advanced ? ` · fv ${r.fv}` : ''}`),
     h(Detail, props),
-    advanced ? h('p', { class: 'changelog', title: r.changelog }, r.changelog) : null,
+    advanced ? h('p', { class: 'changelog', title: notes }, notes) : null,
     advanced ? h(ImageDetails, props) : null);
 }
 function ReleaseRow(props: Props & { readonly r: FirmwareRelease }): ComponentChild {
@@ -96,7 +98,10 @@ function Rows(props: Props & { readonly releases: readonly FirmwareRelease[] }):
   const rows = h('div', { key: 'rows', class: 'releases-page', ref: box },
     h('ul', { class: `releases${props.advanced ? ' adv' : ''}` }, shown.items.map((r) => h(ReleaseRow, { ...props, r, key: r.file }))));
   const pager = h(Pager, { key: 'pager', name: 'releases', page: shown.page, pages: shown.pages, onPage: setPage });
-  return stacked ? [pager, rows] : [rows, pager];
+  const reason = props.blocked !== null && !props.running
+    ? h('p', { key: 'blocked', class: 'fine pad', 'data-releases': 'blocked' }, props.blocked)
+    : null;
+  return stacked ? [reason, pager, rows] : [reason, rows, pager];
 }
 export function FirmwareReleaseList(props: Props): ComponentChild {
   const { hub, shown } = props;

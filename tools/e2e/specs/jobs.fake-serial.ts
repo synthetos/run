@@ -290,3 +290,27 @@ test('at connect, a board in line mode (the edge-next factory default) is left a
   expect((await session(worker)).rxm.pending).toBe(false);
   await expect(page.locator('[data-safety="W44"]')).toContainText('Run put it back to rxm 0');
 });
+
+test('Close job unloads a checked but unstarted file from the worker', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, zigzag(4));
+  await expect.poll(() => phase(worker)).toBe('ready');
+  await page.locator('[data-action="job-close"]').click();
+  await expect.poll(async () => (await session(worker)).job).toBeNull();
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
+});
+
+test('Close during a jog clears the page and retries a refused unload at idle', async ({ page }) => {
+  const worker = await connect(page);
+  await open(page, zigzag(4));
+  await expect.poll(() => phase(worker)).toBe('ready');
+  const start = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 } });
+  expect(start).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).base).toBe('JOGGING');
+  await page.locator('[data-action="job-close"]').click();
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
+  expect(await request(worker, { v: 3, kind: 'job', command: { op: 'unload' } })).toMatchObject({ ok: false });
+  expect(await phase(worker)).toBe('ready');
+  await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+  await expect.poll(async () => (await session(worker)).job).toBeNull();
+});

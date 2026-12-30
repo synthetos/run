@@ -17,6 +17,7 @@ import { publishNotes } from './notes/notes.ts';
  * excerpt, `currentPreview` for the Setup view's scene). Plain data between
  * views; nothing here reaches a machine.
  */
+import type { WorkspaceModel } from './model.ts';
 import { signal } from '@preact/signals';
 import type { Estimate, PlannerProfile } from '@synthetos/advisor';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
@@ -42,6 +43,14 @@ export interface OpenFile {
 
 /** The file the Run view has open and checked, or null. */
 export const currentFile = signal<OpenFile | null>(null);
+
+// The worker may publish an empty job before the unload reply reaches the
+// page. Never auto-load that same preview while Close is awaiting its reply.
+export const closingPreviews = new WeakSet<PreviewResult>();
+
+// Only an explicit Close can leave an unload to retry. A worker check can exist
+// independently of a preview. Never retire it just because the page is empty.
+export const pendingUnloads = new WeakMap<WorkspaceModel, { epoch: number; id: number; hash: string }>();
 
 /** The drawn path of the open file (for the Setup view's scene), or null. */
 export interface CurrentPreview {

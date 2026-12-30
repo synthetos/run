@@ -1,3 +1,4 @@
+import { retireLimit } from '../limitHit.ts';
 import type { Dialect } from '@synthetos/protocol';
 import {
   PROBE_STEPS,
@@ -8,6 +9,7 @@ import {
   type ProbeResult
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
+import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
 import { restingStat, restingUsesHold } from '../resting.ts';
 import type { LiveState } from '../types.ts';
@@ -70,6 +72,11 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null }, queue: [] });
     return;
   }
+  const interruptedHome = t.s.interruptedHomes?.get(homeRecordKey(identity));
+  if (interruptedHome) {
+    t.set({ live: { ...t.s.live, interruptedHome } });
+    t.addOverlay('UNKNOWN');
+  }
   beginReading(t, c, deps);
 }
 
@@ -112,6 +119,7 @@ export function finishReading(t: Tx, deps: ReducerDeps): void {
   // A motion session (Phase 2): a controller in alarm with nothing moving, held or queued is not motion
   // from elsewhere; it is ALARM, left only by Clear alarm (C13, SAFETY §4.5b).
   const alarmed = t.config.release.motion && quiet && cls !== undefined && ALARM_CLASSES.has(cls);
+  if (resting) retireLimit(t);
   if (!resting && !alarmed) t.addOverlay('ORPHANED_MOTION');
   checkFlowControl(t, live, deps);
   t.set({ base: 'CONNECTED_UNKNOWN', queue: t.s.queue.filter((q) => q.purpose !== 'reading') });

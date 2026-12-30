@@ -64,6 +64,7 @@ export function limitSwitch(): void {
   sim.host.sendLine('G1 X50 F600');
   sim.clock.advance(600);
   expect(exceptions(sim.host.lines()).map((e) => e.st)).toEqual([203]);
+  expect(exceptions(sim.host.lines())[0]?.msg).toBe("Limit hit [$clear to reset] - input 1");
   const s = sim.device.snapshot();
   expect(s.stat).toBe(2);
   expect(s.homed).toEqual([false, false, false, false, false, false]);

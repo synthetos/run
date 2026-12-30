@@ -36,3 +36,14 @@ it('clamps both control directions and strictly validates the RPC', () => {
   expect(parseJobCommand({ op: 'override', channel: 'rapid', percent: 100 })).toBeNull();
   expect(parseJobCommand({ op: 'override', channel: 'feed', percent: 100, extra: true })).toBeNull();
 });
+
+it.each([[299.998, 'mm', '300 mm/min'], [300, 'mm', '300 mm/min'], [1.25, 'in', '1 in/min'], [undefined, 'mm', 'Unknown']] as const)(
+  'distinguishes the requested override from reported velocity %s', (vel, units, expected) => {
+    const feed = { requested: 150, effective: 150, permitted: true, capped: false };
+    const s = { ...snapshot(), live: { ...base.live, vel, feed: 300 }, overrides: { feed, busy: false, error: null } };
+    const model = { live: signal({ message: { snapshot: s, dro: { units } } }), actions: signal({ job: async () => null }) } as unknown as WorkspaceModel;
+    const text = renderToString(h(OverrideControls, { model }));
+    expect(text).toContain('150% requested · Feed ' + expected);
+    expect(text).not.toContain('150% in effect');
+    expect(text).not.toContain('held at a speed limit');
+  });

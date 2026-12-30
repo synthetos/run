@@ -1,8 +1,8 @@
 import type { JogAxis, JogFeed } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
-import type { Axis, LiveState } from './liveState.ts';
-export type { Axis, LiveState } from './liveState.ts';
-import type { ChangeNotice, PendingRead, ProbeProgress } from './readTypes.ts';
+import type { Axis, ConnectionNotices, Identity, LiveState } from './liveState.ts';
+export type { Axis, Identity, LiveState } from './liveState.ts';
+import type { ChangeNotice, FaultNotices, PendingRead, ProbeProgress } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
 import type { JobLocationState } from './jobLocationState.ts';
 /**
@@ -226,15 +226,6 @@ export interface ClassificationInfo {
   readonly approvalSource?: 'release-list' | 'trusted';
 }
 
-export interface Identity {
-  readonly fb?: number;
-  readonly fv?: number;
-  readonly hp?: number | string;
-  readonly hv?: number | string;
-  readonly id?: string;
-  readonly fbs?: string;
-}
-
 /** A value read by a request, with the footer status it came with. */
 export interface ReadValue {
   readonly value: JsonValue | null;
@@ -272,13 +263,11 @@ export interface TypedLowZ {
   readonly why: string | null;
 }
 
-export interface SessionNotices {
+export interface SessionNotices extends FaultNotices, ConnectionNotices {
   /** When the last `!` was written for a Pause, Stop job or Spindle off request. */
   readonly pauseRequestedAt?: number;
   /** A Stop job or Spindle off was answered with `!` only: "Use your E-stop or the controller's own stop." */
   readonly adviseEstop: boolean;
-  /** Why the last `ackFault` did not complete (it stays latched). */
-  readonly ackFaultRefused?: string;
   /**
    * Phase 2 (SAFETY §4.4, §4.5b): the last motion result in plain words, decided from polled state only
    * ("Paused", "Stopped: queue cleared, spindle and coolant off", "Resumed", or why a move ended).
@@ -298,8 +287,6 @@ export interface SessionNotices {
   readonly change?: ChangeNotice;
   /** The last typed move's result (H91, typedMove.ts). Pause and Stop job keep their words in `motion`. */
   readonly typed?: TypedMoveNotice;
-  /** The last connect attempt failed before the port opened. */
-  readonly connectFailed?: { readonly code: 'unavailable' | 'open-failed'; readonly reason: string };
   /**
    * The firmware update (SAFETY §4.8 as amended 2026-11-03): `{"boot":1}` went out at `at` on the port `port`, the
    * link was closed, and the board is resetting into its bootloader. The flasher takes the same port from here.
@@ -577,6 +564,7 @@ export interface SessionState {
   readonly expectedDeviceId: string | null;
   /** The next connect starts with the UNKNOWN overlay (after LOST; SAFETY §3). */
   readonly unknownOnNextConnect: boolean;
+  readonly interruptedHomes?: ReadonlyMap<string, readonly JogAxis[]>;
   /** The board has said XOFF and not yet XON (lines wait; realtime bytes do not). */
   readonly xoff: boolean;
   /** Footer revision of the first response on this link; a change is a FAULT (SAFETY §3). */
@@ -755,7 +743,7 @@ export type SessionIntent =
    * `unknown`: the window knows the previous session ended without a clean disconnect (a reload or
    * discard while LIVE, W6), so this connect starts in the UNKNOWN overlay (SAFETY §3).
    */
-  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean }
+  | { readonly intent: 'connect'; readonly port: PortSelector; readonly expectedDeviceId: string | null; readonly unknown?: boolean; readonly interruptedHomes?: SessionState['interruptedHomes'] }
   | { readonly intent: 'disconnect' }
   | { readonly intent: 'feedhold' }
   | { readonly intent: 'stopJob' }

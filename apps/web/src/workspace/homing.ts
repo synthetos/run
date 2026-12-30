@@ -8,9 +8,8 @@ import { selectedMachineStore } from './library.ts';
  *   switch and homing settings are configured; C4 first, naming the axes and that the machine moves to its
  *   switches. When homing is not configured it says why per axis and offers "Set machine position here (G28.3)"
  *   behind C26, for machines without switches.
- * - `UnknownExits` (the banner above every view): "Connected · state unknown" with its primary actions, "I've
- *   checked the machine" (with a short explanation) and "Home machine" (or, without homing, set the position
- *   here). UNKNOWN never traps the user.
+ * - After Later, the Position card offers Home through HomeQuick. The UNKNOWN question itself
+ *   offers verification where allowed and Set position, without starting motion.
  *
  * The session decides every request again; this only shows what will be allowed. Confirmations are inline, never a
  * modal over the stop controls (SAFETY §4.1 UI rules); Cancel has the focus.
@@ -113,7 +112,8 @@ type HomeProps = { readonly model?: WorkspaceModel | null; readonly zeroOnly?: b
 /** Simple (OD-13): Home all and Set machine zero here on one row, with their confirmations in place. */
 function homeQuickBody(props: HomeProps, hk: Hooks): ComponentChild {
   const controls = homeState(props, hk);
-  const { hv, asking, setAsking, note, enabled, run } = controls;
+  const { hv, asking, setAsking, enabled, run } = controls;
+  const note = quickNote(controls);
   return h(
     'div',
     { class: 'home-quick', 'data-region': 'home-quick' },
@@ -149,4 +149,18 @@ export function HomeSection(props: HomeProps = {}): ComponentChild {
 export function unknownApplies(view: LiveView | null): boolean {
   const s = view !== null && connected(view) ? (view.message?.snapshot ?? null) : null;
   return s !== null && s.primaryOverlay === 'UNKNOWN' && s.base === 'CONNECTED_UNKNOWN' && s.classification !== null && !s.overlays.includes('READ_ONLY');
+}
+
+function searchFailure(view: LiveView | null | undefined): string | null {
+  const s = view?.message?.snapshot;
+  const notices = s?.notices;
+  if (s?.live.interruptedHome && notices?.change?.kind === 'failed') return notices.change.text;
+  return notices?.motion?.kind === 'failed' && notices.change?.at === notices.motion.at ? notices.motion.text : null;
+}
+
+function quickNote(controls: ReturnType<typeof homeState>): string | null {
+  const notices = controls.view?.message?.snapshot.notices;
+  const change = notices?.change;
+  const manual = change?.kind === 'done' && notices?.position?.by === 'hand' && notices.position.at === change.at;
+  return controls.note ?? (manual ? change.text : searchFailure(controls.view));
 }

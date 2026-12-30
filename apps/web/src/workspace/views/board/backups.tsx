@@ -1,7 +1,7 @@
 /**
  * The Board's Backups tab (Board settings spec §5.8, mockup 2026-11-18-board-config-backups): one section with
  * Back up settings beside its heading and one way to bring a file in (Add a backup file…, which lists it as "Added
- * from a file"); a zebra list (Taken, Why, Firmware, Board, Settings) with Compare in plain words, Restore… (which
+ * from a file"); a zebra list (Taken, Why, Firmware, Board, Settings) with Restore… (which
  * stages pending changes through the same restore path and opens the tab of the first change; absent on a read-only
  * board), Download and a quiet Delete. Restoring writes nothing: Review and apply does, after C5.
  */
@@ -15,11 +15,9 @@ import { Icon } from '../../icons.ts';
 import type { FirmwareActions, FirmwareHubView, LiveView, WorkspaceModel } from '../../model.ts';
 import { defsFor } from '../../settings/defs.ts';
 import { editBlocked } from '../../settings/editGate.ts';
-import { boardInches, valueWordsOf } from '../../settings/meta.ts';
 import { ConfirmCard } from '../../ui.ts';
 
 type Row = FirmwareHubView['settings'][number];
-type Compare = NonNullable<FirmwareHubView['compare']>;
 
 /** The last message from a backup action (a refusal, a result), shown under the heading. */
 export const backupMessage = signal<string | null>(null);
@@ -61,28 +59,17 @@ function restore(fw: FirmwareActions, id: string, view: LiveView | null): void {
     backupMessage.value = m;
     if (m !== null) return;
     const first = Object.keys(draftStore.value.value)[0];
-    const tab = first === undefined ? undefined : defsFor(view)?.tokens.get(first)?.tab;
+    if (first === undefined) {
+      backupMessage.value = 'There is nothing to restore.';
+      return;
+    }
+    const tab = defsFor(view)?.tokens.get(first)?.tab;
     boardTab.value = (tab ?? 'settings') as BoardTab;
   });
 }
 
-function CompareRows({ c, view }: { readonly c: Compare; readonly view: LiveView | null }): ComponentChild {
-  const defs = defsFor(view);
-  // Each column in the units it was read in: the backup's, and the board's now (G20 lengths are inches).
-  const words = (key: string, v: unknown, inches: boolean): string => (typeof v === 'number' ? valueWordsOf(defs?.tokens.get(key) ?? null, v, inches) : v === undefined ? 'Not read' : String(v));
-  const notes = (c.notes ?? []).map((n) => h('p', { key: n, class: 'fine' }, n));
-  if (c.changes === 0) return [...notes, h('p', { key: 'same', class: 'fine' }, c.same === 0 ? '0 settings' : `Matches the board (${c.same} settings).`)];
-  return [...notes, h(
-    'table',
-    { class: 'cfg-table compare-table' },
-    h('thead', null, h('tr', null, ...['Setting', 'In the backup', 'On the board now'].map((t) => h('th', { scope: 'col', key: t }, t)))),
-    h('tbody', null, (c.diffs ?? []).map((d) => h('tr', { key: d.key }, h('th', { scope: 'row' }, defs?.tokens.get(d.key)?.label ?? d.key), h('td', null, words(d.key, d.backup, c.backupInches === true)), h('td', null, words(d.key, d.board, boardInches(view)))))),
-  )];
-}
-
 function BackupRow({ b, view, fw, thisBoard, canRestore }: { readonly b: Row; readonly view: LiveView | null; readonly fw: FirmwareActions | undefined; readonly thisBoard: string | null; readonly canRestore: boolean }): ComponentChild {
   const other = b.boardId !== null && thisBoard !== null && b.boardId !== thisBoard;
-  const compare = view?.firmware?.compare;
   return [
     h(
       'tr',
@@ -99,14 +86,12 @@ function BackupRow({ b, view, fw, thisBoard, canRestore }: { readonly b: Row; re
         h(
           'div',
           { class: 'row-actions' },
-          h('button', { type: 'button', class: 'small', 'data-action': 'backup-compare', disabled: fw === undefined, onClick: () => fw !== undefined && say(fw.compareSettings(b.id)) }, 'Compare'),
           canRestore && fw !== undefined ? h('button', { type: 'button', class: 'small', 'data-machine-control': 'settings-write', 'data-action': 'backup-restore', onClick: () => restore(fw, b.id, view) }, 'Restore…') : null,
           h('button', { type: 'button', class: 'small', 'data-action': 'backup-export', disabled: fw === undefined, onClick: () => void fw?.exportSettings(b.id) }, 'Download'),
           h('button', { type: 'button', class: 'small subdued', 'data-action': 'backup-delete', disabled: fw === undefined, onClick: () => { deleting.value = b.id; } }, 'Delete'),
         ),
       ),
     ),
-    compare?.id === b.id ? h('tr', { key: `${b.id}-compare`, class: 'compare-row' }, h('td', { colSpan: 6, 'data-compare': b.id }, h(CompareRows, { c: compare, view }))) : null,
   ];
 }
 

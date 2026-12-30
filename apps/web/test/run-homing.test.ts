@@ -75,7 +75,7 @@ describe('amendment 2026-11-02: homing, offsets and the ways out of UNKNOWN (T-S
     expect(unknownApplies(unknown)).toBe(true);
     const html = renderToString(h(UnknownModal, { model: model(unknown) }));
     expect(html).toContain('data-action="unknown-verify"');
-    expect(html).toContain('data-action="unknown-home"');
+    expect(html).not.toContain('data-action="unknown-home"');
     // Set machine zero here is offered whenever the machine is at rest, switches or not (OD-13 §4).
     expect(html).toContain('data-action="unknown-position"');
     const noSwitches = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN' }), { xam: 1, xsn: 0, xsx: 0, xsv: 0 });
@@ -100,7 +100,7 @@ it('puts the available exits in order and keeps Later last even without homing',
     const html = renderToString(h(UnknownModal, { model: model(withSettings(s, settings, enabled)) }));
     return [...html.matchAll(/data-action="unknown-([^"]+)"/g)].map(match => match[1]);
   };
-  expect(exits(HOMING)).toEqual(['home', 'verify', 'position', 'later']);
+  expect(exits(HOMING)).toEqual(['verify', 'position', 'later']);
   expect(exits({ xam: 1, xsn: 0, xsx: 0 })).toEqual(['verify', 'position', 'later']);
   expect(exits(HOMING, false)).toEqual(['verify', 'later']);
   expect(renderToString(h(UnknownModal, { model: null }))).toBe('');
@@ -122,4 +122,73 @@ it('omits homing setup only for the profile that chose no limit switches', () =>
     setupView.value = prior;
     selectedMachineStore.set(selected);
   }
+});
+
+it('keeps the failed search visible after a stop timeout and offers only verified recovery', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, interruptedHome: ['x'] },
+    notices: { ...snap({}).notices, change: { kind: 'failed', at: 10, text: 'The machine is not homed: home again before relying on positions.' },
+      motion: { kind: 'failed', at: 20, text: 'Stop not confirmed: use your E-stop.' } },
+  }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('data-action="unknown-home"');
+  expect(html).toContain('data-action="unknown-position"');
+  expect(html).not.toContain('data-action="unknown-verify"');
+  const card = renderToString(h(HomeQuick, { model: model(v) }));
+  expect(card).toContain('Home all configured axes');
+  expect(card).toContain('The machine is not homed:');
+});
+
+it('keeps a soft limit in the machine check without claiming a switch hit', () => {
+  const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, machineClass: 'alarm' }, notices: { ...snap({}).notices, limitHit },
+  }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain(limitHit);
+  expect(html).not.toContain('last session ended');
+});
+
+it('points to reset when an interrupted search and an alarm bar all machine checks', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap({}).live, machineClass: 'alarm', interruptedHome: ['x'] },
+  }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain('Reset or power-cycle the controller, then reload this page and connect again.');
+  expect(html).not.toMatch(/data-action="unknown-(home|position|verify)"/);
+});
+
+it('shows the manual position readback even when firmware leaves global home at zero', () => {
+  const text = 'Machine position set to 0 here for X, Y, Z (G28.3); position read back.';
+  const v = withSettings(snap({ base: 'IDLE_UNHOMED', notices: { ...snap({}).notices,
+    position: { by: 'hand', at: 22 }, change: { kind: 'done', at: 22, text } } }), HOMING);
+  expect(renderToString(h(HomeQuick, { model: model(v) }))).toContain(text);
+});
+
+it('does not blame the last session for a failed search on this connection', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, interruptedHome: ['z'] } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).not.toContain('last session ended');
+  expect(html).toContain('The machine is not homed: home again before relying on positions.');
+});
+
+it('reserves the previous-session explanation for an unresolved prior session', () => {
+  for (const previousLiveSession of [false, true]) {
+    const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+      notices: { ...snap({}).notices, ...(previousLiveSession ? { previousLiveSession: true as const } : {}) } }), HOMING);
+    const html = renderToString(h(UnknownModal, { model: model(v) }));
+    expect(html.includes('last session ended')).toBe(previousLiveSession);
+    expect(html.includes('The machine may have kept moving after this page stopped.')).toBe(previousLiveSession);
+  }
+});
+
+it('shows the reset exit for a failed search stranded at stat 5 without reporting idle', () => {
+  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    live: { ...snap().live, stat: 5, vel: 0, hold: 0, searchStill: { since: 0, confirmed: true }, interruptedHome: ['z'], machineClass: 'running' },
+    notices: { change: { kind: 'failed', at: 1, text: 'Homing failed on Z. Check the home switch and its wiring.' } } }), HOMING);
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  expect(html).toContain('Reset or power-cycle the controller');
+  expect(html).not.toContain('data-action="unknown-position"');
+  expect(html).toContain('data-action="unknown-later"');
 });
