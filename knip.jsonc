@@ -14,6 +14,8 @@
       // The dependency contract is asserted in test/smoke.test.ts.
       "ignoreDependencies": ["valibot"]
     },
+    // The Flutter pendant tests invoke these stream emitters directly.
+    "packages/pendant-wire": { "entry": ["test/emit.ts", "test/emitSchedule.ts"] },
     "packages/protocol": { "entry": ["test/fixtures/extractForumJson.ts"] },
     "apps/web": {
       // Only production, bench and fake-serial builds can load the Vite config.
