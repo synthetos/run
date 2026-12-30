@@ -259,3 +259,102 @@ it('a disposed budget ignores a new redraw request', () => {
   budget.requestFrame(() => { throw new Error('draw after dispose'); });
   expect(clock.frames).toHaveLength(0);
 });
+
+describe('mixed frame costs and expiring retry penalties', () => {
+  it('cuts back after two blocking frames separated by one cheap frame, including during warm-up', () => {
+    const { budget, draw } = stream();
+    draw(1, 700);
+    draw(1, 30);
+    expect(budget.state.light).toBeNull();
+    draw(1, 700);
+    expect(budget.state.scale).toBe(0.5);
+  });
+
+  it('steps down for sustained alternating delays but ignores widely isolated spikes', () => {
+    const { budget, draw } = stream();
+    for (let i = 0; i < 20; i++) { draw(1, 60); draw(94, 10); }
+    expect(budget.state.light).toBeNull();
+    for (let i = 0; i < 18; i++) { draw(1, 85); draw(1, 12); }
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it.each([[300, false], [300, true], [120, true]] as const)('cuts back when %i/10/10 ms dominates drawing time (job %s)', (cost, job) => {
+    const { budget, draw, clock } = stream();
+    budget.setJobRunning(job);
+    while (clock.t < 4000 && !budget.state.light) {
+      draw(1, cost);
+      draw(2, 10, 7);
+    }
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('cuts back at 1250 ms of slow time even with only two costly draws, but ignores one late task', () => {
+    const { budget, draw } = stream();
+    budget.setJobRunning(true);
+    draw(3, 10);
+    draw(1, 1300);
+    expect(budget.state.light).toBeNull();
+    draw(2, 10, 1100);
+    draw(1, 625);
+    draw(2, 10);
+    expect(budget.state.light).toBeNull();
+    draw(1, 625);
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it.each([60, 4])('steps down for 300/10/10 ms job frames requested at %i Hz with display pacing', hz => {
+    const { budget, clock } = stream();
+    budget.setJobRunning(true);
+    let next = 0;
+    while (clock.t < 5000 && !budget.state.light) {
+      if (clock.t >= next) {
+        budget.requestFrame(() => {});
+        next += 1000 / hz;
+      }
+      // A timer expiring between refreshes still waits for the next animation frame.
+      clock.advance(17);
+      if (clock.frames.length) clock.runFrame(budget.drawn % 3 === 0 ? 300 : 10);
+    }
+    expect(budget.state.light).toBe('slow');
+  });
+
+  it('keeps full resolution when the same number of long frames uses a minority of drawing time', () => {
+    const { budget, draw } = stream();
+    for (let i = 0; i < 50; i++) { draw(1, 60); draw(2, 40); }
+    expect(budget.state.light).toBeNull();
+  });
+
+  it('allows a fresh trial after five minutes without another failed upgrade, only on fresh fast frames', () => {
+    const { budget, draw, clock } = stream();
+    draw(2, 300);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      draw(140, 10);
+      expect(budget.state.scale).toBe(1);
+      draw(2, 300);
+    }
+    draw(180, 10);
+    expect(budget.state.scale).toBe(0.5);
+    clock.advance(300_000);
+    expect(clock.frames).toHaveLength(0);
+    draw(3, 10);
+    expect(budget.state.scale).toBe(0.5);
+    draw(35, 10);
+    expect(budget.state.scale).toBe(1);
+  });
+});
+
+it('tries only once after a cooldown and doubles the next wait when that upgrade fails', () => {
+  const { budget, draw, clock } = stream();
+  budget.setJobRunning(true);
+  const upgrades: number[] = [];
+  while (clock.t < 30 * 60_000) {
+    const before = budget.state.scale;
+    draw(1, before === 1 ? 60 : 15);
+    if (before < 1 && budget.state.scale === 1) upgrades.push(clock.t);
+  }
+  // Three initial attempts, then one each after five and ten minutes.
+  // The next trial must wait a further twenty minutes.
+  expect(upgrades).toHaveLength(5);
+  expect(upgrades[3]! - upgrades[2]!).toBeGreaterThanOrEqual(300_000);
+  expect(upgrades[4]! - upgrades[3]!).toBeGreaterThanOrEqual(600_000);
+});

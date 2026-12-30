@@ -96,7 +96,7 @@ export function onResume(t: MotionTx, at: number, s: SessionState): Decision {
 
 // A stopped search can publish its programmed endpoint before (or without)
 // any error. Do not trust a later position report as proof of homing.
-function interruptHome(t: MotionTx, ctx: MotionCtx, at: number): MotionCtx {
+export function interruptHome(t: MotionTx, ctx: MotionCtx, at: number): MotionCtx {
   const { position: _old, ...notices } = t.s.notices;
   const text = 'The machine is not homed: home again before relying on positions.';
   const failure = { kind: 'failed', text, at } as const;
