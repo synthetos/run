@@ -78,14 +78,17 @@ export function orderWrites<T extends OrderedSetting>(items: readonly T[]): T[] 
     // A direct swap with no legal first write stays subject to board refusal.
     ordered[i] = pending.splice(ready < 0 ? 0 : ready, 1)[0]!;
   }
-  // Open the interval first if changing the other end would cross the old range.
+  // Widen before narrowing, even for overlapping ranges. A refused second
+  // write must not leave a narrower interval than either complete pair.
   for (const prefix of ['p1cs', 'p1ws']) {
     const lo = ordered.findIndex(v => v.key === prefix + 'l');
     const hi = ordered.findIndex(v => v.key === prefix + 'h');
     if (lo < 0 || hi < 0) continue;
     const low = ordered[lo]!;
     const high = ordered[hi]!;
-    if ((lo < hi && Number(low.to) >= Number(high.from)) || (hi < lo && Number(high.to) <= Number(low.from))) {
+    const lowerFloor = Number(low.to) < Number(low.from);
+    const raiseCeiling = Number(high.to) > Number(high.from);
+    if (lowerFloor !== raiseCeiling && (lo < hi ? raiseCeiling : lowerFloor)) {
       ordered[lo] = high;
       ordered[hi] = low;
     }
