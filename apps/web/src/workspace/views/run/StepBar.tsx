@@ -25,10 +25,10 @@ export function StepBar({ parts, model }: { parts: PreviewParts; model: Workspac
     {steps.map(({ id, label, value, state }, index) =>
       <button key={id} type="button" data-action={`job-step-${id}`} data-job-step={id} data-state={state}
         aria-controls="job-work-panel" aria-current={current === id ? 'step' : undefined}
-        aria-label={`${label}, ${labels[state]}${state === 'todo' ? '' : ', ' + value}`}
         onClick={() => { jobStep.value = id; }}>
         <StepMark state={state} number={index + 1} />
         <span class="step-copy"><strong title={label}>{label}</strong><small hidden={state === 'todo'} title={value}>{value}</small></span>
+        <span class="sr-only">, {labels[state]}</span>
       </button>)}
     <span aria-hidden="true" class="job-step-progress" data-progress={progress} />
   </nav>;

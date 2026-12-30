@@ -1,16 +1,12 @@
-import { activeJob } from '../../jobModel.ts';
-import { stockWarning } from '../placementCut.ts';
+import { CheckCard } from '../check/CheckCard.tsx';
 import { switchHomed } from '../../switchEvidence.ts';
-import { DEMO_ZERO, isDemoFile } from '../../../wizard/demoProgram.ts';
-import { currentFile } from '../../fileBridge.ts';
 import { h, type ComponentChild } from 'preact';
 import { PanelShell } from './PanelShell.tsx';
-import { MoreRow } from './MoreRow.tsx';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { AnalysisWarning } from '../../../preview/ViewerOptions.tsx';
 import { jobUi, PHASE_TEXT, type JobUi } from '../../jobUi.ts';
-import { uiLevel, jobStep } from '../../jobWorkflow.ts';
+import { jobStep } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
@@ -18,7 +14,6 @@ import type { FileFacts } from '../../samples.ts';
 import { JobStatus, type StopHooks } from '../JobViews.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
-import { jobChecks, JobDetails } from './fileDetails.tsx';
 
 export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly onView: (view: string) => void }): ComponentChild {
   const step = jobStep.value;
@@ -43,14 +38,8 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
 function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
-    result === null || facts === null ? h('p', null, 'Open G-code to check it.') : [
-      h('ul', { class: 'job-checks', 'data-preview': 'summary', 'aria-label': 'The file check' }, jobChecks(result, facts, stockWarning(activeJob.value))),
-      step === 'check' && isDemoFile(currentFile.value?.bytes) ? h('p', { class: 'fine' }, DEMO_ZERO) : null,
-      uiLevel.value.value === 'simple' ? h(MoreRow, { step: 'check', label: 'file details' }, h(JobDetails, { result, facts }))
-        : h('details', null, h('summary', null, 'File details'), h(JobDetails, { result, facts })),
-    ],
-    h('button', { type: 'button', class: 'small', 'data-action': 'advisor-open', onClick: () => onView('analyze') }, 'Analyze feeds & speeds'),
-    h('p', { class: 'fine' }, ui.connected ? 'Review the live board check in Run.' : 'Connect for the live board check.'));
+    result === null || facts === null ? h('p', null, 'Open G-code to check it.')
+      : h(CheckCard, { key: result.hash, result, onView, travel: setupTravel(ui) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;

@@ -72,7 +72,13 @@ describe('preview result carries the values previously computed by the page', ()
     expect(result.text).toBe(text);
     expect(result.hash).toBe(textHash(text));
     expect(fileKey(name, bytes, result.hash)).toBe(fileKey(name, bytes));
-    expect(result.facts).toEqual(original[name] ?? empty);
+    const { depths, ...originalFacts } = result.facts;
+    expect(originalFacts).toEqual(original[name] ?? empty);
+    expect(depths).toBeDefined();
+    for (const cut of depths ?? []) {
+      expect(cut.z).toBeGreaterThanOrEqual(result.segments!.cut!.minZ);
+      expect(cut.z).toBeLessThanOrEqual(result.segments!.cut!.maxZ);
+    }
     const segments = result.segments!;
     const timeline = await prepareTimeline(segments, result.feeds, 1240);
     expect(timeline).toEqual(oldTimeline(segments, result.feeds, 1240));

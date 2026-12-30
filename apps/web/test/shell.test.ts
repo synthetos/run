@@ -50,8 +50,8 @@ describe('workspace AppShell (prerendered)', () => {
     const nav = html.match(/<nav[^>]*aria-label="Job steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
     expect(nav.match(/aria-controls="job-work-panel"/g)).toHaveLength(5);
     expect(nav.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(nav).toContain('aria-label="File, current');
-    expect(nav).toContain('aria-label="Check, to do"');
+    expect(nav).toMatch(/data-job-step="file"[^>]*data-state="current".*?class="sr-only">, current<\/span>/);
+    expect(nav).toMatch(/data-job-step="check"[^>]*data-state="todo".*?class="sr-only">, to do<\/span>/);
     expect(nav).toContain('class="job-step-progress"');
   });
 

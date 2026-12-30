@@ -191,3 +191,4 @@ void startWorkspace()
   .finally(() => {
     document.documentElement.dataset['ready'] = 'true';
   });
+import '../styles/check-card.css';

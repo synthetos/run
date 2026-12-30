@@ -55,7 +55,7 @@ it('uses the tool table for unnamed operations and preserves the timing report',
   const named = parse('(Toolpath: Finish)');
   expect(named.analysis.operations.map(op => op.name)).toEqual(['Finish']);
   expect(named.analysis.operations.map(op => op.seconds)).toEqual(plain.analysis.operations.map(op => op.seconds));
-  const html = renderToString(h(JobDetails, { result: plain, facts: plain.facts }));
+  const html = renderToString(h(JobDetails, { result: plain, facts: plain.facts, tab: 'Operations', travel: null }));
   expect(html).toContain('T5 ·');
   expect(html).not.toContain('TOOL/MILL');
 });

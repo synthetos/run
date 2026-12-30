@@ -8,7 +8,8 @@ import { currentFile } from '../src/workspace/fileBridge.ts';
 import { SAMPLES, fileFacts } from '../src/workspace/samples.ts';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
-import { jobChecks } from '../src/workspace/views/run/fileDetails.tsx';
+import { all } from './tree.ts';
+import { JobDetails, jobChecks } from '../src/workspace/views/run/fileDetails.tsx';
 import { byAttr, one, root, text } from './tree.ts';
 
 const sample = SAMPLES.find(s => s.id === 'test-square')!;
@@ -19,7 +20,7 @@ afterEach(() => { currentFile.value = null; });
 it('counts each source line once when several clean-ups share it', () => {
   const source = readFileSync(new URL('../../../test-fixtures/cam/19-clean-job.nc', import.meta.url));
   const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
-  const rows = root(h('ul', null, jobChecks(result, fileFacts(source))));
+  const rows = root(JobDetails({ result: result, facts: fileFacts(source), tab: 'Details', travel: null }));
   expect(result.fileLines).toBe(17);
   expect(text(one(rows, byAttr('data-check', 'routine')))).toContain('17 lines');
 });
@@ -36,9 +37,9 @@ it('withholds the all-clear while Check lists a warning without a blocker', () =
 });
 
 it('counts source lines with commands before controller splitting', () => {
-  const rows = root(h('ul', null, jobChecks(preview, fileFacts(bytes))));
+  const rows = root(JobDetails({ result: preview, facts: fileFacts(bytes), tab: 'Details', travel: null }));
   expect(preview.fileLines).toBeGreaterThan(preview.sourceLines.length);
-  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain('Lines with commands' + preview.sourceLines.length);
+  expect(text(one(rows, byAttr('data-check', 'lines')))).toContain(preview.fileLines+' · '+preview.sourceLines.length+' sent');
 });
 
 it('scopes the clear result to file checks and surfaces missing cutting inputs beside it', () => {
@@ -60,7 +61,8 @@ it('Check keeps each mounting plate speed with its tool in file order', () => {
   const source = new TextEncoder().encode(SAMPLES.find(s => s.id === 'mounting-plate')!.text());
   const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
   const rows = root(h('ul', null, jobChecks(result, fileFacts(source))));
-  expect(text(one(rows, byAttr('data-check', 'tools')))).toContain('T5 · 10 000 rpm\nT1 · 18 000 rpm');
+  const tools = all(rows, byAttr('class','check-tool')).map(text);
+  expect(tools).toEqual([expect.stringMatching(/^T5.*drill.*10 000 rpm$/), expect.stringMatching(/^T1.*18 000 rpm$/)]);
 });
 
 it.each([
@@ -71,7 +73,15 @@ it.each([
 ])('Check separates programmed speeds by tool for %s', (code, expected) => {
   const facts = fileFacts(new TextEncoder().encode(code));
   const rows = root(h('ul', null, jobChecks(preview, facts)));
-  expect(text(one(rows, byAttr('data-check', 'tools')))).toBe('Tools' + expected);
+  const tools = all(rows, byAttr('class','check-tool')).map(text);
+  const wanted = expected.split('\n');
+  expect(tools).toHaveLength(wanted.length);
+  wanted.forEach((line,i) => {
+    const [tool, rpm] = line.split(' · ');
+    expect(tools[i]?.startsWith(tool!)).toBe(true);
+    expect(tools[i]?.endsWith(rpm ?? '')).toBe(true);
+    if (!rpm) expect(tools[i]).not.toContain('rpm');
+  });
 });
 
 it('keeps a file block above the placement warning when both apply', () => {
@@ -80,4 +90,10 @@ it('keeps a file block above the placement warning when both apply', () => {
   const rows = root(h('ul', null, jobChecks(blocked, fileFacts(bytes), warning)));
   expect(text(one(rows, byAttr('data-check', 'verdict')))).toContain('Blocked:');
   expect(text(one(rows, byAttr('data-check', 'stock')))).toBe(warning);
+});
+
+it('tracks the lowest cutting Z of each operation in file order and ignores traverses', () => {
+  const source = new TextEncoder().encode('G21 G90 G17\nT5 M6\nG0 Z10\nG1 Z-1.2 F200\nG0 Z8\nT1 M6\nG1 Z-7.35 F100\nG0 Z-12\nM30\n');
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  expect(result.facts.depths?.map(cut => [cut.tool, Number(cut.z.toFixed(2))])).toEqual([[5,-1.2],[1,-7.35]]);
 });

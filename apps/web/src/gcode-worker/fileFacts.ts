@@ -2,7 +2,12 @@ import { fileStock, type FileStock } from './fileStock.ts';
 import { operationHeadings } from './headings.ts';
 import { lineSpans } from './lines.ts';
 import { parseLine } from '@synthetos/gcode';
+import type { ProgramReport } from '@synthetos/advisor';
+import type { PreviewSegments } from '@synthetos/gcode';
+import { SEGMENT } from '@synthetos/gcode-view';
+
 export interface FileFacts {
+  readonly depths?: readonly OperationDepth[];
   readonly stock?: FileStock;
   readonly toolChanges: readonly { readonly line: number; readonly tool: number | null }[];
   readonly toolRuns: readonly { readonly tool: number | null; readonly speeds: readonly number[] }[];
@@ -67,4 +72,28 @@ function groupSpeeds(events: ToolEvent[], explicitChanges: boolean): FileFacts['
     if (rpm !== null && run.speeds.at(-1) !== rpm) run.speeds.push(rpm);
   }
   return runs;
+}
+
+export interface OperationDepth {
+  readonly name: string;
+  readonly tool: number | null;
+  readonly z: number;
+}
+
+/** Source spans may interleave. Scan only the sent vertices of each span, including both endpoints. */
+export function operationDepths(path: PreviewSegments, lines: Uint32Array, operations: ProgramReport['operations']): OperationDepth[] {
+  const spans = operations.flatMap((op, index) => op.spans.map(s => ({ ...s, index }))).sort((a,b) => a.fromLine-b.fromLine);
+  const lows = operations.map(() => Infinity);
+  let i = 0;
+  for (const { fromLine, toLine, index } of spans) {
+    while (i < lines.length && lines[i]! < fromLine) i++;
+    const start = path.lineToVertex[i] ?? 0;
+    while (i < lines.length && lines[i]! <= toLine) i++;
+    const end = path.lineToVertex[i] ?? start;
+    for (let v = Math.max(1,start); v < end; v++) {
+      if (path.kinds[v] !== SEGMENT.FEED && path.kinds[v] !== SEGMENT.ARC) continue;
+      lows[index] = Math.min(lows[index]!, path.vertices[v*3-1]!, path.vertices[v*3+2]!);
+    }
+  }
+  return operations.flatMap(({ name, tool }, index) => Number.isFinite(lows[index]) ? [{ name, tool, z: lows[index]! }] : []);
 }
