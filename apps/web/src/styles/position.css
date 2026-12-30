@@ -62,3 +62,6 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
 /* The per-axis actions' column heads, so the icons have words: Zero and Go. */
 .dro-head .dro-act-heads { display: inline-flex; gap: 4px; justify-content: flex-end; }
 .dro-head .dro-act-heads span[aria-hidden] { width: 28px; text-align: center; font-size: 10.5px; color: var(--muted); }
+.pos-all { position: relative; }
+.pos-all .all-axis-label { position: absolute; right: calc(100% + 5px); align-self: center; font: 600 11px var(--mono); }
+.dro-row.pos-status-row:has(.pos-all) .pos-status-cell { padding-right: 28px; }

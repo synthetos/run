@@ -46,7 +46,7 @@ describe('the job file block', () => {
     const html = block('plate.nc', 'file');
     expect(html).toMatch(/data-preview="file-name"[^>]*>plate\.nc</);
     expect(html).toContain('12 file lines');
-    expect(html).toContain('Run read these from the file.');
+    expect(html).not.toContain('Run read these from the file.');
     expect(html).toContain('Not in the file');
     expect(html).not.toContain('data-sample');
     expect(html).toContain('Open another');

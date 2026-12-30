@@ -37,13 +37,14 @@ function zeroLabel(result: PreviewResult) {
 
 export function FileReadout({ result, advanced }: { result: PreviewResult; advanced: boolean }) {
   const stock = result.facts.stock;
+  const zero = zeroLabel(result);
   const machine = activeJob.value?.machine;
   return <div class="job-source-readout">
-    <p>{Icon('file', 15)}Run read these from the file.</p>
+    {(stock || zero !== 'Not in the file') && <p>{Icon('file', 15)}Run read these from the file.</p>}
     <dl>
       <dt>Stock</dt>
       <dd>{stock ? <span class="mono">{stock.width} × {stock.depth} × {stock.thickness} <small>mm</small></span> : 'Not in the file'}</dd>
-      <dt>Zero</dt><dd>{zeroLabel(result)}</dd>
+      <dt>Zero</dt><dd>{zero}</dd>
     </dl>
     {advanced && <dl class="job-source-details">
       <dt>Lines</dt><dd>{num(result.fileLines)} · {num(result.sourceLines.length)} to send</dd>

@@ -104,7 +104,7 @@ it('withdraws the local all-clear while the board check is pending or interrupte
     return text(root(h('ul', null, jobChecks(preview, facts, null, job as never))));
   };
   expect(verdict('blocked')).toContain('check was interrupted');
-  expect(verdict('blocked')).not.toContain('No problems found');
+  expect(verdict('blocked')).not.toContain('File check passed');
   expect(verdict('loading')).toContain('Checking with this board');
   expect(verdict('blocked', 'another')).not.toContain('interrupted');
 });

@@ -36,7 +36,7 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Centre 
   await openFile(page, 'housing_top.nc', CENTRE_FILE);
   await page.locator('[data-job-step="zero"]').click();
   const place = page.locator('[data-job-panel="zero"]');
-  await expect(place).toContainText('Jog to the blue point, then press Zero.');
+  await expect(place).toContainText('Jog to the blue point, then press Zero on the XYZ row in Position.');
   await expect(place.locator('[data-place="file-zero"]')).toHaveText("Your file's zero: centre, top.");
   await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await expect(place.locator('[data-place="mismatch"]')).toHaveCount(0);

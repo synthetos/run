@@ -65,7 +65,7 @@ export function StockPanel(props: Props) {
   return <section class="stock-panel" data-setup-section="stock">
     <StockPlan {...plan}/>
     {stated && <small class="stock-source">{same ? 'From line ' + stated.line + ' of the file. Match your real stock.'
-      : 'The file says ' + stated.width + ' × ' + stated.depth + ' × ' + stated.thickness + ' mm.'}</small>}
+      : <><strong>Different from file</strong> · {'The file says ' + stated.width + ' × ' + stated.depth + ' × ' + stated.thickness + ' mm.'}</>}</small>}
     <p class="warn-text" data-setup="past-edge" role="status">{warning}</p>
     {props.material}
     {!compact && cut && <div class="stock-row"><span>Cut</span><span class="mono stock-cut">{cut.label} mm</span></div>}

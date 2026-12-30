@@ -59,7 +59,7 @@ export function DecimalControl(props: ReadoutProps & { readonly row?: boolean })
   return <div class="decimal-field" data-size={size}
     data-width={props.width} data-left={props.left} data-top={props.top}>
     <label data-changed={props.changed || undefined}>
-      <span class="decimal-label">{props.label}{props.changed && <span> · changed</span>}</span>
+      <span class="decimal-label">{props.label}</span>
       <span class="decimal-value" data-digits={Math.max(value.length, 1)}
         data-reserve={props.unit ? 4 + props.unit.length * 10 : 0}>{input}{props.unit && <span>{props.unit}</span>}</span>
     </label>
