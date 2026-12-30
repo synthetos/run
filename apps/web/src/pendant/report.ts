@@ -1,4 +1,3 @@
-import {machineLockName} from '../machine-worker/stopChannel.ts';
 import type {LiveView} from '../workspace/model.ts';
 import {pendantAxes,pendantPosition} from './axes.ts';
 import {pendantView} from './pendantView.ts';
@@ -51,14 +50,14 @@ function activeKey(message:Message,lock:string){
   return JSON.stringify([lock,message.snapshot.epoch,job.startedAt]);
 }
 
-export function reportSource(){
+export function reportSource(lockFor:(board:string)=>string){
   let previous='',run=0;
   let board:string|undefined;
   let digest:Promise<ArrayBuffer>|undefined;
   return async(view:LiveView,name:string|null,lock:string|undefined,now:number)=>{
     const {message,readout}=view;
     if(!message || message.observer || message.snapshot.base==='NOT_CONNECTED' ||
-        !message.snapshot.identity?.id || lock!==machineLockName(message.snapshot.identity.id,'')) return null;
+        !message.snapshot.identity?.id || lock!==lockFor(message.snapshot.identity.id)) return null;
     const axes=pendantAxes({settings:readout.settings,reading:['idle','reading','incomplete'].includes(readout.phase.kind)});
     if(!axes) return null;
     if(board!==lock){

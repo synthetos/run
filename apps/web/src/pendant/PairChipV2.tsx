@@ -2,8 +2,7 @@
 import {useLayoutEffect,useRef,useState} from 'preact/hooks';
 import {useDialogDismiss} from '../workspace/dialogs/useDialogDismiss.ts';
 import {PairPopover} from './PairPopover.tsx';
-import type {PageState} from './pairPage.ts';
-import type {PairTicket} from './owner.ts';
+import type {PageState,PairTicket} from './pairPage.ts';
 
 function Dialog({state,close,trigger}:{state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);

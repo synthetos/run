@@ -3,6 +3,7 @@ import {encode} from '../../../packages/pendant-wire/src/index.ts';
 import {reportSource} from '../src/pendant/report.ts';
 import type {LiveView} from '../src/workspace/model.ts';
 
+const lockFor=(board:string)=>'synthetos-machine:'+board;
 function view(board='one',phase='running'){
   return {
     readout:{settings:{xam:1,yam:1,zam:0,aam:1},phase:{kind:'match'}},
@@ -20,7 +21,7 @@ function view(board='one',phase='running'){
 }
 
 it('publishes only the named machine, board axes, position and active job',async()=>{
-  const read=reportSource();
+  const read=reportSource(lockFor);
   const a=await read(view(),'Shop','synthetos-machine:one',100);
   expect(a?.info).toMatchObject({axes:3,name:'Shop',lagMs:2400,staleMs:3000});
   expect(a?.status).toMatchObject({state:3,progress:2500,x:3000,y:5000,z:0,posAge:57});
@@ -40,7 +41,7 @@ it('publishes only the named machine, board axes, position and active job',async
 });
 
 it('withholds machine information on unknown axes, port loss and mismatched ownership',async()=>{
-  const read=reportSource();
+  const read=reportSource(lockFor);
   const sample=view();
   const lock='synthetos-machine:one';
   expect(await read(sample,'Shop','synthetos-machine:two',100)).toBeNull();
@@ -61,7 +62,7 @@ it('uses the latest mark and invalidates the old report on port loss',async()=>{
   const sent:unknown[]=[];
   const worker=Object.assign(target,{postMessage:(data:unknown)=>sent.push(data)});
   const stop=watchFeed({view:current,machine:signal({name:'Shop'}),
-    locks:signal({own:['synthetos-machine:one']})})(worker as unknown as Worker);
+    locks:signal({own:['synthetos-machine:one']})},lockFor)(worker as unknown as Worker);
   target.dispatchEvent(new MessageEvent('message',{data:{mark:5}}));
   await vi.waitFor(()=>expect(sent.length).toBe(1));
   expect(sent).toMatchObject([{mark:5,sample:{info:{name:'Shop'}}}]);

@@ -1,7 +1,7 @@
 import {signal} from '@preact/signals';
 import {afterEach,expect,it,vi} from 'vitest';
 import {accountIdentity} from '../src/live/account.ts';
-import {mountPendant} from '../src/pendant/owner.ts';
+import {mountPendant} from '../src/live/pendantOwner.ts';
 
 function account(subject:string){
   return {subject,canConnect:true,pendantV2:true} as NonNullable<typeof accountIdentity.value>;

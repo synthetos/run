@@ -39,7 +39,7 @@ import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { AppShell } from '../workspace/AppShell.ts';
 import { pairingSpawner } from '../pendant-worker/spawn.ts';
-import { mountPendant } from '../pendant/owner.ts';
+import { mountPendant } from '../live/pendantOwner.ts';
 import { createWorkspaceModel } from '../workspace/model.ts';
 import { watchReviewReads } from '../workspace/settings/reviewReads.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';

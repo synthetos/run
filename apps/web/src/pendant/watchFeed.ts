@@ -8,8 +8,8 @@ export type Feed={
   machine:ReadonlySignal<{name:string|null}>;
 };
 
-export function watchFeed(feed:Feed){
-  const read=reportSource();
+export function watchFeed(feed:Feed,lockFor:(board:string)=>string){
+  const read=reportSource(lockFor);
   return (worker:Worker)=>{
     let mark=0,revision=0,last=-Infinity;
     function publish(){

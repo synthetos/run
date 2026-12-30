@@ -6,6 +6,7 @@ export function pairAccount(host:string,account:Account|null){
     ? account.subject:null;
 }
 
+export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
 export type PageState=PairState|{phase:'saved';names:string[]}|{phase:'full'|'elsewhere'};
 
 export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)=>()=>void){

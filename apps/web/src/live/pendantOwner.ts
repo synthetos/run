@@ -1,10 +1,10 @@
-import {watchFeed,type Feed} from './watchFeed.ts';
+import {machineLockName} from '../machine-worker/stopChannel.ts';
+import {watchFeed,type Feed} from '../pendant/watchFeed.ts';
 import {effect,signal,type ReadonlySignal} from '@preact/signals';
-import {accountIdentity} from '../live/account.ts';
+import {accountIdentity} from './account.ts';
 import {retired} from '../memberScope.ts';
-import {livePage,pairOnce,pairAccount,type PageState} from './pairPage.ts';
+import {livePage,pairOnce,pairAccount,type PairTicket} from '../pendant/pairPage.ts';
 
-export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
 
 function hasBoard(feed?:Feed){
   if(!feed) return true;
@@ -29,7 +29,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
     if(subject===next) return;
     host?.close();
     subject=next;
-    host=next?livePage(next,spawn,feed?watchFeed(feed):undefined):undefined;
+    host=next?livePage(next,spawn,feed?watchFeed(feed,id=>machineLockName(id,'')):undefined):undefined;
   });
   const pair:PairTicket=(id,change)=>{
     if(host && subject===id) return host.pair(change);

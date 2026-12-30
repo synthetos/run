@@ -145,7 +145,7 @@ it('opens the staging QR with no board and keeps it across board changes',async(
   const spawnPair=vi.fn(()=>worker);
   const previous=accountIdentity.value;
   accountIdentity.value={subject:'a',canConnect:true,pendantV2:true} as typeof previous;
-  const pair:import('../src/pendant/owner.ts').PairTicket=(id,change)=>pairOnce(id,spawnPair,change);
+  const pair:import('../src/pendant/pairPage.ts').PairTicket=(id,change)=>pairOnce(id,spawnPair,change);
   function draw(live:boolean){
     index=0;
     return root(pendantSlot({model:{live:{value:{message:live?{observer:false}:null}}},
