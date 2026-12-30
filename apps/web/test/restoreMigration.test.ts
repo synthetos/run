@@ -66,3 +66,29 @@ it('replays the profile-oldfix440 backup and both 450.07 reads without rewriting
   expect(afterSwitchWrite.diff.changes).toEqual([]);
   expect(afterSwitchWrite.kept).toEqual(initial.kept);
 });
+
+it('keeps the worker locked for each rejected non-tuning value, even beside a kept tuning key', async () => {
+  const { rig } = await import('./firmwareRig.ts');
+  const { PostFlashLock } = await import('../src/machine-worker/postFlashLock.ts');
+  const { currentSettings } = await import('../src/machine-worker/settingGuard.ts');
+  const r = rig({ board: { eeprom: { __layout: 10002, xsn: 1, '1po': 0, '1mi': 8, '1ma': 0, xsv: 500, bjd: 0.05 } } });
+  await r.connect();
+  await r.readAll();
+  const session = r.host.session;
+  const id = session.snapshot.identity?.id;
+  if (!id) throw new Error('Expected a connected board');
+  const board = currentSettings(session.snapshot, 'tinyg-en');
+  const lock = new PostFlashLock({ session, source: { kind: 'fake', request: async () => null }, onChange: () => {} });
+  for (const [key, backup, current] of [['xsn', 7, 1], ['1po', 2, 0], ['1mi', 16, 8], ['1ma', 6, 0], ['xsv', 0, 500]] as const) {
+    expect(board[key]).toBe(current);
+    lock.arm(id, { ...stock, ...board, bjd: 0, [key]: backup }, 440.20);
+    expect(await lock.compare()).toMatchObject({ ok: true });
+    expect(lock.view?.phase).toBe('restoreRequired');
+    expect(lock.view?.differences).toEqual([{ key, backup, board: current }]);
+    expect(lock.view?.restoreNotes).toContain(`Check ${key} in Board settings. Run can’t restore the backed-up value on this firmware.`);
+    expect(lock.lockReason('motion')).not.toBeNull();
+    expect(lock.lockReason('job')).not.toBeNull();
+    expect(lock.lockReason('setting', { key, value: current })).not.toBeNull();
+    expect(lock.view?.restoreNotes).toContain('The board keeps its current values for bjd (backup 0, board 0.05).');
+  }
+});

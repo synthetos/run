@@ -1,5 +1,5 @@
 import { sessionSettings, type SessionSnapshot } from '@synthetos/machine';
-import { categoryOf, type RestoreChanges } from '@synthetos/schema';
+import { categoryOf, settingsSchemaFor, validate, type RestoreChanges } from '@synthetos/schema';
 import { fail, type FlashReply, type FlashServiceDeps, type PostFlashPhase, type PostFlashView } from './flashTypes.ts';
 import { mappedRestore } from './mappedRestore.ts';
 import { PostFlashProgress } from './postFlashProgress.ts';
@@ -75,6 +75,7 @@ export class PostFlashLock {
     const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;
     const restoreNotes = comparisonNotes(diff, p.baselineKeys, kept);
+    restoreNotes.push(...rejectedValues(dialect, diff));
     const skipped = new Set(diff.skipped.map(skip => skip.key));
     const comparison = { compared: Object.keys(p.baseline).filter(key => !skipped.has(key)).sort(), excluded: [...skipped] };
     let next = p;
@@ -128,4 +129,14 @@ function comparisonNotes(diff: RestoreChanges, total: number, kept: readonly str
   else if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
   if (diff.skipped.some(({ key }) => /^g5[4-9][xyzabc]$/.test(key))) restoreNotes.push('Work offsets were not compared.');
   return restoreNotes;
+}
+
+// A different value cannot discharge H81. Never direct the member to apply
+// a replacement that the worker must refuse.
+function rejectedValues(dialect: string, diff: RestoreChanges): string[] {
+  if (dialect !== 'tinyg-en' || !diff.changes.length) return [];
+  const schema = settingsSchemaFor('tinyg-en');
+  const values = Object.fromEntries(diff.changes.map(({ key, value }) => [key, value]));
+  const invalid = validate(values, schema).filter(i => ['range', 'belowMinimum', 'enum', 'hwAllowed', 'notInteger'].includes(i.code));
+  return invalid.map(i => `Check ${i.key} in Board settings. Run can’t restore the backed-up value on this firmware.`);
 }
