@@ -44,6 +44,10 @@ function clearOldJob(l:Lane,r:Item){
   if(l.fifo.some(obsolete)) l.fifo=l.fifo.filter(item=>!obsolete(item));
 }
 
+function usesFifo(id:number,repeat:boolean){
+  return [67,70].includes(id) || (!repeat && [68,71,72].includes(id));
+}
+
 // Call take immediately before reserving a counter, never pre-fill a send queue.
 export class Scheduler {
   readonly #lanes=new Map<Path,Lane>();
@@ -85,7 +89,7 @@ export class Scheduler {
     if(!this.#phone && [65,71,72].includes(r.id)) clearOldJob(l,r);
     if(r.id===66)l.rotation.ack(r);
     else if(this.#phone&&r.id>5)return this.#commands.offer(path,r);
-    else if([67,70].includes(r.id)||!repeat&&[68,71,72].includes(r.id)) {
+    else if(usesFifo(r.id,repeat)) {
       l.state.delete(r.id);
       l.fifo.push(r);
     }

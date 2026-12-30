@@ -1,7 +1,7 @@
 import {jobName} from './jobName.ts';
+import type {JobInfo} from './jobDelivery.ts';
 
 type Status = {machine:number;valid:number;jobRun:number};
-type JobInfo = ReturnType<typeof jobName> & {id:72;seq:number;machine:number;jobRun:number};
 
 // One projection per PC watch source, independent of session reconnects.
 // Only the selected job's display fields survive this call.
@@ -25,19 +25,4 @@ export class JobProjection {
   }
 }
 
-// Per session. Call on projection changes, initial watch and the repeat clock.
-export class JobDelivery {
-  #seq=0;
-  #next=0;
-  take(record:JobInfo|null,now:number) {
-    if(!record){
-      this.#seq=0;
-      return null;
-    }
-    const repeat=record.seq===this.#seq;
-    if(repeat && now<this.#next) return null;
-    this.#seq=record.seq;
-    this.#next=now+2000;
-    return {record,repeat};
-  }
-}
+export {JobDelivery} from './jobDelivery.ts';
