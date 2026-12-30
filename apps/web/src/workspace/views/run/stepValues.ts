@@ -45,7 +45,7 @@ function preparation(job: Job | null, open: boolean, name: string | null): Recor
   return {
     file: { value: name ?? 'None open', state: open ? 'done' : 'todo' },
     stock: { value: job ? stockSize(job) : 'Define stock', state: job ? 'done' : 'todo' },
-    zero: { value: job ? placement(job) : 'Choose datum', state: open && job ? 'done' : 'todo' },
+    zero: { value: job ? placement(job) : 'Choose datum', state: open && job ? (stockWarning(job) ? 'needs' : 'done') : 'todo' },
   };
 }
 

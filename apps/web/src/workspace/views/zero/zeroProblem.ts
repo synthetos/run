@@ -1,4 +1,5 @@
-import { inwardSigns, placementOffset, stockFootprint, type Job } from '../../jobModel.ts';
+import { POINT_NAMES } from '../../placeFit.ts';
+import { datumPoint, withDatum, withOffset, inwardSigns, placementOffset, stockFootprint, type Job } from '../../jobModel.ts';
 import { pastEdgesText, type Margins } from '../../placeMargins.ts';
 
 const size = (n: number) => Number(n.toFixed(1));
@@ -23,7 +24,21 @@ export function actLine(job: Job) {
     dx && Math.abs(dx).toFixed(1)+' mm '+(dx > 0 ? 'right' : 'left'),
     dy && Math.abs(dy).toFixed(1)+' mm '+(dy > 0 ? 'back' : 'forward'),
   ].filter(Boolean);
-  const origin = job.placement.datum.corner === 'center' ? 'centre' : 'corner';
+  const origin = POINT_NAMES[job.placement.datum.corner];
   const where = parts.length ? ', '+parts.join(' and ')+' of the '+origin : '';
   return 'Jog to the blue point'+where+', then press Zero.';
+}
+
+// Snap only when both coordinates coincide, preserving the user's vertical shift.
+export function centreCut(job: Job, shift: { x: number; y: number }) {
+  const offset = placementOffset(job);
+  const moved = withOffset(job, { ...offset, ...shift });
+  const target = datumPoint(moved);
+  const unshifted = withOffset(job, { x:0, y:0, z:offset.z });
+  for (const corner of Object.keys(POINT_NAMES) as (keyof typeof POINT_NAMES)[]) {
+    const candidate = withDatum(unshifted, { ...job.placement.datum, corner });
+    const point = datumPoint(candidate);
+    if (Math.hypot(target.x-point.x, target.y-point.y) < 1e-8) return candidate;
+  }
+  return moved;
 }

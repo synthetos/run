@@ -59,7 +59,7 @@ function outline(r: Rect, m: Margins, k: number) {
   const hole = c > a && e > b ? 'M'+a+' '+b+'H'+c+'V'+e+'H'+a+'Z' : '';
   return <>
     <path d={'M'+left+' '+top+'H'+right+'V'+bottom+'H'+left+'Z'+hole} fill-rule="evenodd" fill="var(--warn)" fill-opacity=".55"/>
-    <rect x={left} y={top} width={w} height={d} fill="none" stroke="var(--op-3)" stroke-width="1.5" stroke-dasharray="5 3"/>
+    <rect x={left} y={top} width={w} height={d} fill="none" stroke="var(--carve-cut)" stroke-width="1.5" stroke-dasharray="5 3"/>
     {edge(m.left,r.x-26,r.y+r.d/2+5)}{edge(m.right,r.x+r.w+28,r.y+r.d/2+5)}
     {edge(m.back,r.x+r.w/2,r.y+20)}{edge(m.front,r.x+r.w/2,r.y+r.d-8)}
   </>;

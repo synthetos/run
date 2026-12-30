@@ -116,8 +116,8 @@ it('offers a fitting stock point only in stock mode, even with a live machine ze
     expect(all(machine, useFit)).toHaveLength(0);
     expect(text(machine)).toContain('Zero set on the board. The plan uses it.');
     (one(place.draw(), useFit).props.onClick as () => void)();
-    expect(place.job().placement.datum.corner).toBe('front-left');
-    expect(placementOffset(place.job()).x).toBe(place.job().setup.stock.width / 2);
+    expect(place.job().placement.datum.corner).toBe('center');
+    expect(placementOffset(place.job()).x).toBe(0);
     expect(all(place.draw(), byAttr('data-place', 'mismatch'))).toHaveLength(0);
   } finally {
     currentFile.value = savedFile;

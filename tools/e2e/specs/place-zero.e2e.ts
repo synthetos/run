@@ -51,8 +51,9 @@ test('a centre-zero file is placed at the centre, a wrong corner offers "Centre 
   await ready(page);
   await page.locator('[data-job-step="zero"]').click();
   await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-job-step="zero"]')).toHaveAttribute('data-state','needs');
   await mismatch.getByRole('button', { name: 'Centre the cut' }).click();
-  await expect(point(place, 'front left')).toHaveAttribute('aria-checked', 'true');
+  await expect(point(place, 'center')).toHaveAttribute('aria-checked', 'true');
   await expect(mismatch).toHaveCount(0);
   // The zero depth: CAM set to the model top inside a thicker blank.
   await page.locator('[data-action="ui-level-advanced"]').click();

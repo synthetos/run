@@ -1,9 +1,9 @@
 import { h, type ComponentChild } from 'preact';
 import { ZeroMap } from './zero/ZeroMap.tsx';
 import { MoreRow, moreOpen } from './run/MoreRow.tsx';
-import { zeroProblem, actLine } from './zero/zeroProblem.ts';
+import { centreCut, zeroProblem, actLine } from './zero/zeroProblem.ts';
 import { placementCut } from './placementCut.ts';
-import { placementOffset, withOffset, withDatum, type Job } from '../jobModel.ts';
+import { placementOffset, withDatum, type Job } from '../jobModel.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
@@ -29,7 +29,7 @@ function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>) {
   const words = guess.corner && !unclear
     ? "Your file's zero: " + POINT_NAMES[guess.corner] + (guess.height ? ', ' + guess.height : '') + '.'
     : "Your file's zero is not clear. Pick the point you will use.";
-  return h('p', { class: unclear ? 'warn-text' : '', 'data-place': 'file-zero', 'data-confidence': guess.confidence }, words);
+  return h('p', { 'data-place': 'file-zero', 'data-confidence': guess.confidence }, words);
 }
 
 export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job; readonly edit: Edit; readonly advanced: boolean; readonly travel: string | null }): ComponentChild {
@@ -57,7 +57,8 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
 }
 
 function problem(issue: ReturnType<typeof zeroProblem>, onMachine: boolean, edit: Edit) {
+  const shift = issue?.shift;
   return issue && h('div', { class: 'zero-issue', role: 'status', 'data-place': 'mismatch' }, issue.text,
-      !onMachine && issue.shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
-        onClick: () => edit(j => withOffset(j, { ...placementOffset(j), ...issue.shift })) }, 'Centre the cut'));
+      !onMachine && shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
+        onClick: () => edit(j => centreCut(j, shift)) }, 'Centre the cut'));
 }
