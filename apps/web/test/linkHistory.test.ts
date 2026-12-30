@@ -65,6 +65,7 @@ it('keeps owed restore advice and Stop ahead of history on a classified orphan',
   const postFlash = { phase: 'restoreRequired', boardId: lostJob.boardId, differences: [], switchesChanged: false, inputs: [], baselineKeys: 186 } as const;
   const owed = { ...v, lostJob, message: { ...v.message, postFlash } };
   expect(stripStatus(owed, null).title).toContain('Restore your settings');
+  expect(stripStatus(owed, null).text).toContain('if it moves, use your E-stop');
   expect(controlBlock(owed, ctx)?.title).toContain('Restore your settings');
   expect(controlBlock(owed, ctx)?.lines).toContain('Use Stop job at the top first.');
   expect(controlBlock(owed, ctx)?.actions).toEqual([]);

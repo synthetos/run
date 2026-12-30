@@ -54,7 +54,7 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view) };
   if (history) {
     const recovery = pendingUpdate(view);
-    if (recovery) return { ...base, title: recovery, pill: { text: 'Check the machine', tone: 'danger' }, tone: 'alarm', text: 'Use Stop job at the top first.' };
+    if (recovery) return { ...base, title: recovery, pill: { text: 'Check the machine', tone: 'danger' }, tone: 'alarm', text: silentAdvice(view) };
     return { ...base, title: 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.live.hold === 0 ? RECHECK : silentAdvice(view) };
   }
   return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. To clear them, reset or power-cycle the controller, then reload this page and connect again." };
