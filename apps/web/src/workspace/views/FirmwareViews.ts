@@ -46,7 +46,9 @@ function PostFlash({ view, hub }: { readonly view: LiveView; readonly hub: Firmw
   const m = view.message;
   const post = m?.postFlash ?? null;
   if (post === null) return null;
-  if (post.phase === 'clear') return h('div', { 'data-region': 'restore-summary' }, post.restoreNotes?.map(note => h('p', { key: note }, note)));
+  if (post.phase === 'clear') return m?.flash?.phase === 'done'
+    ? h('div', { 'data-region': 'restore-summary' }, post.restoreNotes?.map(note => h('p', { key: note }, note)))
+    : null;
   return h(
     'section',
     { class: 'insp post-flash', 'data-region': 'post-flash', 'data-post-flash': post.phase },

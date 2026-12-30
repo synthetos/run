@@ -5,7 +5,7 @@ import { openRequest } from '../src/live/openPort.ts';
 import { describe, expect, it } from 'vitest';
 import { firmwareReleaseFor } from '../src/machine-worker/firmwareRelease.ts';
 import { extraApprovals, parseTrustedBuild } from '../src/machine-worker/approval.ts';
-import type { FlashBackupsPost, MachineReply } from '../src/machine-worker/rpc.ts';
+import type { FlashBackupsPost, MachineReply, SnapshotMessage } from '../src/machine-worker/rpc.ts';
 import { PORT, ORIGIN, sim, releaseList, rig, type Rig, flash, flashLines, type WireLine } from './firmwareRig.ts';
 
 async function beginUpdate(r: Rig): Promise<void> {
@@ -235,4 +235,43 @@ it('Start firmware on a board found in its bootloader: a banner 18 s after E con
 
 it.each([ORIGIN, 'https://run.synthetos.com'])('the dedicated updater on %s cannot enable jobs or motion', origin => {
   expect(firmwareReleaseFor(origin)).toMatchObject({ flash: true, settings: true, jobs: false, motion: false });
+});
+
+it('a fresh tab recovering a bootloader checks approvals before classifying the newly installed build', async () => {
+  const r = rig();
+  await r.connect();
+  await beginUpdate(r);
+  await r.until(() => r.backupsPost() !== undefined);
+  await r.call({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256: r.backupsPost()!.backups.sha256 } });
+  await r.until(() => r.board.xboot.pageWrites.length >= 20);
+  r.endpoint.disconnect('USB pulled');
+  await r.until(() => r.host.flash.view?.phase === 'failed');
+  r.endpoint.reconnect();
+  r.board.powerCycle();
+
+  const fresh = r.makeHost();
+  let backup: string | undefined;
+  await fresh.handle({ v: 3, kind: 'subscribe' }, { postMessage: (m: FlashBackupsPost | SnapshotMessage) => {
+    if (m.kind === 'flashBackups') backup = m.backups.sha256;
+  } });
+  let reply: MachineReply | undefined;
+  void fresh.handle({ v: 3, kind: 'open', port: PORT, boardId: null, previousSessionEnded: false }).then(v => { reply = v; });
+  await r.until(() => reply !== undefined);
+  expect(fresh.flash.view).toMatchObject({ recoveryOffered: true });
+  expect(await fresh.handle({ v: 3, kind: 'flash', command: { op: 'recover' } })).toMatchObject({ ok: true });
+  await r.until(() => backup !== undefined);
+  expect(await fresh.handle({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256: backup } })).toMatchObject({ ok: true });
+  await r.until(() => fresh.flash.view?.phase === 'done' || fresh.flash.view?.phase === 'failed');
+  expect(fresh.flash.view?.message ?? fresh.flash.view?.phase).toBe('done');
+  expect(fresh.session.snapshot.identity?.fb).toBe(450.02);
+  expect(fresh.session.snapshot.classification?.mode).toBe('full');
+});
+
+it('a flash reset still requires the machine check without blaming an earlier session', async () => {
+  const r = rig();
+  await r.connect();
+  await flash(r, 'update', {});
+  expect(r.host.flash.view?.phase).toBe('done');
+  expect(r.host.session.snapshot.overlays).toContain('UNKNOWN');
+  expect(r.host.session.snapshot.notices.previousLiveSession).toBeUndefined();
 });
