@@ -30,14 +30,17 @@ export function manualWriteRefusal(live: LiveState, bytes: Uint8Array) {
   return undefined;
 }
 
-// EN can coalesce an entire On/Off pulse between filtered reports. If no
-// On arrived, ask for the command explicitly after the ordered M5 answer.
+// A filtered report may omit spc. Ask once after the ordered M5 answer,
+// even if we previously saw On. Never infer physical standstill.
 export function afterManualOff(t: Tx): void {
   const { live, dialect, identity, queue } = t.s;
   if (!live.manualDirection && !live.reportedDirection) return;
-  t.set({ live: { ...live, manualDirection: 'checkingOff' } });
-  if (!live.reportedDirection && dialect && isReadAllowed(dialect.id, 'spc', identity?.fb)) {
-    t.set({ queue: [...queue, { token: 'spc', purpose: 'seed' }] });
+  if (dialect && isReadAllowed(dialect.id, 'spc', identity?.fb)) {
+    t.set({ live: { ...live, manualDirection: 'checkingOff' }, queue: [...queue, { token: 'spc', purpose: 'seed' }] });
+  } else {
+    // TG has no command readback. An accepted M5 ends the direction reservation.
+    const { manualDirection: _manual, reportedDirection: _reported, ...rest } = live;
+    t.set({ live: rest });
   }
 }
 
