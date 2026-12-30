@@ -2,14 +2,39 @@ import { expect, test } from './fixtures.ts';
 import { connect, open, phase, start, zigzag } from './jobFlow.ts';
 
 test('the ready review holds the screen through Start and releases it on completion', async ({ page }) => {
+  // Keep the browser's real sentinels. The strip alone cannot distinguish
+  // holding the old lock from acquiring one for the next Ready review.
+  await page.addInitScript(() => {
+    const request = navigator.wakeLock.request.bind(navigator.wakeLock);
+    const locks: WakeLockSentinel[] = [];
+    Object.assign(window, { reviewLocks: locks });
+    navigator.wakeLock.request = async type => {
+      const lock = await request(type);
+      locks.push(lock);
+      return lock;
+    };
+  });
   const worker = await connect(page);
   await open(page, zigzag(10));
   const status = page.locator('[data-strip="wake"]');
   await expect(status).toHaveText('Wake lock: ON');
+  const current = () => page.evaluateHandle(() => (window as Window & { reviewLocks?: WakeLockSentinel[] }).reviewLocks!.at(-1)!);
+  const first = await current();
   await start(page);
   await expect.poll(() => phase(worker)).toMatch(/^(running|draining|ending)$/);
   await expect(status).toHaveText('Wake lock: ON');
+  expect(await first.evaluate(lock => lock.released)).toBe(false);
   await expect.poll(() => phase(worker)).toBe('done');
+  await expect.poll(() => first.evaluate(lock => lock.released)).toBe(true);
+  // The finished file is already offered for another run.
+  await expect(page.locator('[data-action="start-job"]')).toBeVisible();
+  await expect(status).toHaveText('Wake lock: ON');
+  const next = await current();
+  expect(await next.evaluate(lock => lock.released)).toBe(false);
+  await page.locator('[data-action="job-close"]').click();
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
+  expect(await phase(worker)).toBe('done'); // The worker retains the receipt.
+  await expect.poll(() => next.evaluate(lock => lock.released)).toBe(true);
   await expect(status).toHaveCount(0);
 });
 
