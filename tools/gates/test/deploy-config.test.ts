@@ -44,14 +44,19 @@ type Config = Record<string, unknown> & { env: { staging: Record<string, unknown
 const load = (): Config => parseJsonc(TEXT) as Config;
 const OPTIONS = { requireRealAccount: false };
 
-it('keeps only the reviewed quarter-hour key refresh in both environments',()=>{
+it('keeps exactly the hourly staging refresh and refuses every production trigger',()=>{
   const input = load();
   const output = deployConfig(input,OPTIONS) as Config;
-  for (const scope of [output,output.env.staging]) {
-    expect(scope['triggers']).toEqual({crons:['*/15 * * * *']});
-    scope['triggers'] = {crons:['* * * * *']};
-    expect(checkWorkerConfig(output,OPTIONS).length).toBeGreaterThan(0);
-    scope['triggers'] = {crons:['*/15 * * * *']};
+  expect(output).not.toHaveProperty('triggers');
+  expect(output.env.staging['triggers']).toEqual({crons:['0 * * * *']});
+  for (const crons of [[],['0 * * * *'],['*/15 * * * *']]) {
+    expect(checkWorkerConfig({...input,triggers:{crons}},OPTIONS).length).toBeGreaterThan(0);
+  }
+  delete input.env.staging['triggers'];
+  expect(checkWorkerConfig(input,OPTIONS).length).toBeGreaterThan(0);
+  for (const crons of [[],['*/15 * * * *'],['0 * * * *','1 * * * *']]) {
+    input.env.staging['triggers'] = {crons};
+    expect(checkWorkerConfig(input,OPTIONS).length).toBeGreaterThan(0);
   }
 });
 
