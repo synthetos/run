@@ -9,7 +9,7 @@ function label(name:string){
 
 export function PairPopover({ state, act }: { state: PageState; act: () => void }) {
   const title=state.phase==='saved'||state.phase==='list'?'Pendants':'Pair a pendant';
-  const action=['notSaved','elsewhere','full','list'].includes(state.phase)?'Close':'Cancel';
+  const action=['notSaved','elsewhere','full','list','saved'].includes(state.phase)?'Close':'Cancel';
   return <div class="dialog pendant-panel" id="pendant-panel" role="dialog" aria-modal="true" aria-labelledby="pendant-title">
     <strong id="pendant-title">{title}</strong>
     {state.phase==='list' && <List state={state}/>}
@@ -17,8 +17,7 @@ export function PairPopover({ state, act }: { state: PageState; act: () => void 
     {state.phase==='elsewhere' && <span role="status">Pendants run in another Run tab.</span>}
     {state.phase==='saved' && <ul>{state.names.map(name=><li>{label(name)}</li>)}</ul>}
     <Body state={state} scan="Scan this code with your phone."/>
-    {state.phase==='saved' ? <button type="button" aria-label="Close" onClick={act}>×</button> :
-      <button type="button" onClick={act}>{action}</button>}
+    <button type="button" onClick={act}>{action}</button>
   </div>;
 }
 

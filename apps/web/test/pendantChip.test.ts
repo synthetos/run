@@ -50,7 +50,7 @@ it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes
   click(yes?2:1);
   expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
-  expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Close']);
+  expect(buttons().map(text)).toEqual(['Pair a pendant','Close']);
   expect(worker.terminate).toHaveBeenCalledOnce();
   click(1);
   window.dispatchEvent(new Event('pagehide'));
