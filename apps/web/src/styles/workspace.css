@@ -609,6 +609,7 @@ table { border-collapse: collapse; }
 .my-machine svg { width: 200px; height: 120px; }
 .my-machine h2 { font-size: 22px; margin: 2px 0 4px; }
 .my-machine p { color: var(--muted); font-size: 12.5px; }
+.my-machine .travel-comparison { min-block-size: 2lh; }
 .search-wrap { position: relative; display: flex; align-items: center; }
 .search-wrap svg { position: absolute; left: 10px; width: 15px; height: 15px; color: var(--muted); }
 .search-wrap .search { width: 240px; padding-left: 32px; }

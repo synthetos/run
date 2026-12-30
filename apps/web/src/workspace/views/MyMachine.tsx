@@ -64,7 +64,7 @@ function travelComparison(mine: MachineProfile, view: LiveView | null): string |
 function machineSummary(mine: MachineProfile, view: LiveView | null, isOn: boolean): ComponentChild {
   const comparison = travelComparison(mine, view);
   return [h('h2', { key: 'n' }, mine.name), h('p', { key: 'p' }, `${CATALOGUE.find((t) => t.id === mine.templateId)?.name ?? 'Custom'} · ${mine.drive === 'any' ? 'any drive' : `${mine.drive} drive`} · ${mine.travel.x} × ${mine.travel.y} × ${mine.travel.z} mm travel · ${mine.spindle}${uiLevel.value.value === 'advanced' ? ` · revision ${mine.revision ?? 1}` : ''}`), isOn && view !== null ? h('p', { key: 'b', class: 'fine' }, `Connected: ${boardLabel(view)}`) : null,
-    comparison === null ? null : h('p', { key: 'travel', class: 'fine' }, comparison)];
+    isOn ? h('p', { key: 'travel', class: 'fine travel-comparison' }, comparison) : null];
 }
 
 /**
