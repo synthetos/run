@@ -1,3 +1,4 @@
+import { rpmNumber } from './readyFacts.ts';
 import { switchHomed } from '../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
 import { screenLock, canStartAwake, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
@@ -26,8 +27,8 @@ import { ChoiceModal, Details } from './ChoiceModal.ts';
 
 function speedsText(job: JobSnapshot | null): string {
   const speeds = job?.report?.speeds ?? [];
-  // In plain words (C12): "16,000 rpm", not the G-code word "S16000".
-  return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${s.toLocaleString('en-US')} rpm`).join(', ');
+  // In plain words (C12): "16 000 rpm", not the G-code word "S16000".
+  return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${rpmNumber(s)} rpm`).join(', ');
 }
 
 function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {

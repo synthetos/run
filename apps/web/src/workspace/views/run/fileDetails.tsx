@@ -1,3 +1,4 @@
+import { rpmNumber } from '../../run/readyFacts.ts';
 import { missingCutter, reviewed } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
@@ -57,7 +58,7 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
     return h('div',{class:'check-tool',key:i},
       tool === null ? 'none named' : h('span',{class:'tool-chip'},'T'+tool),
       h('span',{title:name},name),
-      h('span',null,speeds.length ? speeds.map(x=>num(x)).join(', ')+' rpm' : ''));
+      h('span',null,speeds.length ? speeds.map(rpmNumber).join(', ')+' rpm' : ''));
   });
   rows.push(h('li',{'data-check':'tools','aria-label':'Tools'},tools.length ? tools : 'Tools · none named'));
   return rows;
