@@ -84,7 +84,7 @@ export const TERMINAL_TEXT = Object.freeze({
   noSystemHow: 'Select G54 to G59 first.',
   axesNeeded: 'Name the axes, e.g. X0 Y0 Z0.',
   axesHow: 'Only X, Y, Z and A, each at 0.',
-  settingsHow: 'Change settings in Board → Pending changes.',
+  settingsHow: 'Change settings in Board → All settings.',
   settingsWhy: 'Settings are not changed from here.',
 });
 
