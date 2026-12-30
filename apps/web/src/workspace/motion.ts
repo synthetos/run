@@ -1,4 +1,3 @@
-import { switchHomed } from './switchEvidence.ts';
 /**
  * Phase 2 motion in the page (owner 2026-11-02; SAFETY §4.5b, H50–H53, T-S89, T-S92).
  *
@@ -14,6 +13,7 @@ import { switchHomed } from './switchEvidence.ts';
  * Pure apart from the timers `JogController` is given. The page sees the session only through the worker
  * RPC (T-S39).
  */
+import { switchHomed } from './switchEvidence.ts';
 import { probeBusy } from './operationState.ts';
 import { homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';

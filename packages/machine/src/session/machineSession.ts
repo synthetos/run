@@ -1,5 +1,5 @@
-import { profileBinding } from './profileBinding.ts';
 /** Workspace session: the shared executor with the full control reducer and byte gate. */
+import { profileBinding } from './profileBinding.ts';
 import { SessionExecutor, type MachineSessionOptions } from './sessionExecutor.ts';
 import { workspaceRuntime } from './workspaceRuntime.ts';
 import { assertWorkspaceFeatures } from './workspaceFeatureContract.ts';

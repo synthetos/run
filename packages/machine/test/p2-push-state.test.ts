@@ -247,7 +247,7 @@ describe('T-S105: the ways out of UNKNOWN', () => {
     await h.run(10_000);
     expect(h.session.snapshot.overlays).toEqual(['UNKNOWN']);
     expect(h.session.snapshot.base).toBe('CONNECTED_UNKNOWN');
-    expect(h.session.snapshot.notices.change?.kind).toBe('failed');
+    expect(h.session.snapshot.notices.change).toMatchObject({ kind: 'done', text: 'Homed Z. Machine position is set from the switches.' });
   });
 
   it('set machine position here (G28.3) on a machine without switches clears UNKNOWN once X, Y and Z are set', async () => {

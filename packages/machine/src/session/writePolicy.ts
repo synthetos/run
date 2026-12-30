@@ -1,4 +1,3 @@
-import { rotaryAvailable } from './homedAxes.ts';
 /**
  * The Phase 1 write gate (ROADMAP P1-02; SAFETY §3 ^X and ^D rules, T-S24a,
  * T-S24b, T-S26, T-S38; PN §2.3).
@@ -20,6 +19,7 @@ import { rotaryAvailable } from './homedAxes.ts';
  * upstream asks for. A refusal is reported as a FAULT (the code path that
  * built the bytes is the bug, SAFETY §3).
  */
+import { rotaryAvailable } from './homedAxes.ts';
 import { BYTE, SPLICE_GUARD_LINE } from '@synthetos/protocol';
 import { allowed, type Intent, type Release } from '@synthetos/safety';
 import { LINE_INTENTS, motionLineKind, type MotionLineKind } from './motionLines.ts';

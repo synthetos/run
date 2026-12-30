@@ -1,4 +1,3 @@
-import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
 /**
  * What the UI sees of a session (ROADMAP P1-02; OLD-TP §4.2 `snapshot`):
  * a plain, frozen, structured-clone-safe object derived from the reducer's
@@ -9,6 +8,7 @@ import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
  * `textContent` after bidi sanitising (SAFETY T-S85). They are also capped
  * here so a misbehaving board cannot post megabytes.
  */
+import { missingSwitchAxes, rotaryAvailable } from './homedAxes.ts';
 import { boardModesText } from './boardModes.ts';
 import { OVERLAYS, type Overlay } from '@synthetos/safety';
 import { PROBE_STEPS, type FooterRev } from '@synthetos/protocol';

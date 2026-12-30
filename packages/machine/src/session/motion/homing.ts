@@ -1,9 +1,8 @@
-import { rotaryAvailable } from '../homedAxes.ts';
 import { retireLimit } from '../limitHit.ts';
 import { mapStat } from '@synthetos/protocol';
 import { OVERLAYS, type Decision } from '@synthetos/safety';
 import { homingAxes } from '@synthetos/schema';
-import { allSwitchHomed, homeRecordKey, homReads, noteHomed } from '../homedAxes.ts';
+import { allSwitchHomed, homeRecordKey, homReads, noteHomed, rotaryAvailable } from '../homedAxes.ts';
 import {
   homeLine,
   setPositionLine
@@ -103,7 +102,7 @@ export function onFollowUp(t: MotionTx, then: Exclude<FollowUp, 'typedCheck'>, a
   if (homed && s.overlays.includes('UNKNOWN')) t.set({ overlays: s.overlays.filter((o) => o !== 'UNKNOWN') });
   // Distinguish a manual origin from a switch homing even if both report home 1.
   if (homed) t.set({ notices: { ...t.s.notices, position: { by: then === 'homed' ? 'homing' : 'hand', at } } });
-  if (then === 'homed') finishSearch(t, homed, at);
+  if (then === 'homed') finishSearch(t, at);
   // Nothing else of ours runs and the base is idle-class (an alarm meanwhile has moved it to ALARM): follow the homing state.
   if (t.s.motion !== null || !SETTLE_BASES.has(t.s.base)) return;
   t.set({ base: t.s.overlays.length === 0 ? idleBase(t.s) : 'CONNECTED_UNKNOWN' });
@@ -155,11 +154,13 @@ export function pollHoming(t: MotionTx, { ctx, s, p, confirm }: PollContext): vo
   return;
 }
 
-function finishSearch(t: MotionTx, homed: boolean, at: number): void {
+// recordHomeFailure already checked each requested axis. Overall trust
+// may still be incomplete when this particular search succeeded.
+function finishSearch(t: MotionTx, at: number): void {
   const ctx = t.s.motion;
   if (ctx?.op === 'home' && ctx.phase === 'readback') {
     const axes = axisNames(ctx.axes as readonly JogAxis[]);
     t.set({ motion: null });
-    changeNotice(t, homed ? 'done' : 'failed', homed ? `Homed ${axes}. Machine position is set from the switches.` : `Homing of ${axes} ended, but the board does not report X, Y and Z all homed.`, at);
+    changeNotice(t, 'done', `Homed ${axes}. Machine position is set from the switches.`, at);
   }
 }

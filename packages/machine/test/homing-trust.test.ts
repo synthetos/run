@@ -37,6 +37,7 @@ it.each([false, true])('450.07 Home Z alone cannot establish X or Y (previous ma
   expect(h.session.snapshot.missingSwitchAxes).toEqual(['x', 'y']);
   expect(droView(h.session.snapshot, 15000).axes.slice(0, 3).map(a => a.homed)).toEqual([false, false, true]);
   expect(state.notices.homedAxes).toEqual(['z']);
+  expect(state.notices.change).toMatchObject({ kind: 'done', text: 'Homed Z. Machine position is set from the switches.' });
   expect(axisHomedHere(state, 'X')).toBe(false);
   expect(axisHomedHere(state, 'Y')).toBe(false);
   expect(state.base).toBe(previous ? 'CONNECTED_UNKNOWN' : 'IDLE_UNHOMED');
