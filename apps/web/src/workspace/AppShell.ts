@@ -1,3 +1,4 @@
+import { guardFileDrops } from './jobDrop.ts';
 import { currentBlock, blockAction } from './ControlBlockCard.tsx';
 import { ProjectSetupChoice } from '../projects/ProjectSetupChoice.tsx';
 import { DialogWrap } from './dialogs/DialogWrap.tsx';
@@ -312,6 +313,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
     );
   const pane = (id: ViewId, child: ComponentChild): ComponentChild => h('section', { class: 'view', 'data-screen': id, hidden: current !== id, 'aria-label': VIEWS.find((v) => v.id === id)?.label, key: id }, child);
   const { ref: appRoot, lock, stopsOnly, gatedStop } = useWorkspaceLock(props.stop, model);
+  useLayoutEffect(() => guardFileDrops(current, stopsOnly), [current, stopsOnly]);
   return h(
     DrawingWorker.Provider,
     { value: props.spawn ?? null },
