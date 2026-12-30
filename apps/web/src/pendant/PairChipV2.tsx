@@ -50,12 +50,6 @@ export function PairChipV2({subject,spawn}:{subject:string;spawn:()=>Worker}){
   </div>;
 }
 
-export function PairSpace(){
-  return <div class="pendant pair-space" aria-hidden="true">
-    <button type="button" class="pendant-chip" disabled>{pairLabel()}</button>
-  </div>;
-}
-
 function pairLabel(){
   return <>
       <svg class="pair-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">

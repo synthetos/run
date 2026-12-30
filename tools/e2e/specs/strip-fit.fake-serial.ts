@@ -17,17 +17,38 @@ import { FAKE_SERIAL_SITE, REPO_ROOT } from '../src/served.ts';
 
 function installPendantRelay() {
   class Relay {
-    protocol = 'run-pendant.v1';
+    protocol = typeof window === 'undefined' ? 'run-pendant.v2' : 'run-pendant.v1';
     onopen = () => {};
     constructor() { setTimeout(() => this.onopen(), 5); }
     close() {}
   }
-  Object.defineProperty(window, 'WebSocket', { value: Relay });
+  Object.defineProperty(globalThis, 'WebSocket', { value: Relay });
 }
 
 test.describe('Watch-only pairing', () => {
   // Simulate the eligible origin entirely from local fake-serial assets.
   test.use({ baseURL: 'https://staging.run.synthetos.com', serviceWorkers: 'block' });
+  test('an eligible account opens its pairing code before any board connects', async ({ page, context, baseURL }) => {
+    const account = { subject: 'usr_alice', canConnect: true, display: '@alice' };
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== baseURL) return route.abort();
+      if (url.pathname === '/api/session') return route.fulfill({ json: { account, signIn: true, pendantV2: true } });
+      if (url.pathname === '/api/identity') return route.fulfill({ json: { identity: { ...account, provider: 'run-session' } } });
+      const file = join(REPO_ROOT, FAKE_SERIAL_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({ path: file });
+    });
+    await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+    const pairing = page.waitForEvent('worker', { predicate: w => w.url().includes('/pair.worker-') });
+    await machineWorker(page);
+    const button = page.getByRole('button', { name: 'Pair a pendant', exact: true });
+    await expect(button).toBeVisible();
+    await (await pairing).evaluate(installPendantRelay);
+    await button.click();
+    await expect(page.locator('.pendant-panel > svg')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  });
   for (const colorScheme of ['light', 'dark'] as const) {
     test('pendant fit ' + colorScheme, async ({ page, context, baseURL }) => {
       await page.emulateMedia({ colorScheme });

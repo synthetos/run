@@ -134,3 +134,32 @@ it('offers only disconnect after pairing and no control even on refusal', () => 
   expect(all(panel, el => el.tag === 'button').map(text)).toEqual(['Disconnect pendant']);
   expect(all(panel, el => el.tag === 'svg')).toHaveLength(0);
 });
+
+it('opens the staging QR with no board and keeps it across board changes',async()=>{
+  const {pendantSlot}=await import('../src/workspace/pendantSlot.ts');
+  const {accountIdentity}=await import('../src/live/account.ts');
+  vi.stubGlobal('window',new EventTarget());
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+  const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+  const spawnPair=vi.fn(()=>worker);
+  const previous=accountIdentity.value;
+  accountIdentity.value={subject:'a',canConnect:true,pendantV2:true} as typeof previous;
+  function draw(live:boolean){
+    index=0;
+    return root(pendantSlot({model:{live:{value:{message:live?{observer:false}:null}}},
+      role:{value:{own:live?['board']:[]}},liveTab:{value:live},stopsOnly:false,spawnPair
+    } as unknown as Parameters<typeof pendantSlot>[0]));
+  }
+  try{
+    const button=all(draw(false),el=>el.tag==='button')[0]!;
+    expect(button.props.disabled).toBeFalsy();
+    (button.props.onClick as ()=>void)();
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,start:true});
+    worker.onmessage!(new MessageEvent('message',{data:{ticket:1,phase:'qr',matrix:[[true]]}}));
+    for(const live of [false,true,false]){
+      expect(all(draw(live),el=>el.props.role==='img')).toHaveLength(1);
+    }
+    expect(spawnPair).toHaveBeenCalledOnce();
+    expect(worker.terminate).not.toHaveBeenCalled();
+  }finally{accountIdentity.value=previous;}
+});

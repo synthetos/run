@@ -2,17 +2,16 @@ import {expect,it,vi} from 'vitest';
 import {h} from 'preact';
 import {render} from 'preact-render-to-string';
 import {PairPopover} from '../src/pendant/PairPopover.tsx';
-import {pairSubject,livePage} from '../src/pendant/pairPage.ts';
+import {pairAccount,livePage} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
-it('only opens the v2 chip for a staging LIVE holder with the explicit grant',()=>{
-  expect(pairSubject(staging,grant,true,1)).toBe('a');
-  expect(pairSubject('run.synthetos.com',grant,true,1)).toBeNull();
-  expect(pairSubject(staging,grant,false,1)).toBeNull();
-  expect(pairSubject(staging,grant,true,0)).toBeNull();
-  expect(pairSubject(staging,{...grant,canConnect:false},true,1)).toBeNull();
-  expect(pairSubject(staging,{subject:'a',canConnect:true},true,1)).toBeNull();
+it('permits account pairing on staging before a board connects',()=>{
+  expect(pairAccount(staging,null)).toBeNull();
+  expect(pairAccount(staging,grant)).toBe('a');
+  expect(pairAccount('run.synthetos.com',grant)).toBeNull();
+  expect(pairAccount(staging,{...grant,canConnect:false})).toBeNull();
+  expect(pairAccount(staging,{subject:'a',canConnect:true})).toBeNull();
 });
 it.each(['elsewhere','notSaved','full'] as const)('offers Close after %s',phase=>{
   const html=render(h(PairPopover,{state:{phase},act:vi.fn(),v2:true}));
