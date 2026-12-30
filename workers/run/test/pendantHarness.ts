@@ -27,6 +27,7 @@ export class FakeState implements RoomState {
   /** The room's stored keys (the tombstone). */
   readonly stored = new Map<string, unknown>();
   readonly storage = {
+    delete: async (key: string) => this.stored.delete(key),
     get: (key: string): Promise<unknown> => Promise.resolve(this.stored.get(key)),
     put: (key: string, value: unknown): Promise<void> => {
       this.stored.set(key, value);

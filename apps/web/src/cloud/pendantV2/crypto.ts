@@ -3,10 +3,6 @@ export type Bytes = Uint8Array<ArrayBuffer>;
 const subtle = crypto.subtle;
 const curve = { name: 'ECDH', namedCurve: 'P-256' };
 
-export function fresh(size: number) {
-  return crypto.getRandomValues(new Uint8Array(size));
-}
-
 export async function generate() {
   const pair = await subtle.generateKey(curve, false, ['deriveBits']);
   const pub = new Uint8Array(await subtle.exportKey('raw', pair.publicKey));
@@ -21,12 +17,6 @@ export async function agree(key: CryptoKey, point: Bytes) {
 
 export async function digest(data: Bytes) {
   return new Uint8Array(await subtle.digest('SHA-256', data));
-}
-
-export async function hmac(raw: Bytes, data: Bytes) {
-  const algo = { name: 'HMAC', hash: 'SHA-256' };
-  const key = await subtle.importKey('raw', raw, algo, false, ['sign']);
-  return new Uint8Array(await subtle.sign(algo, key, data));
 }
 
 export async function hkdf(raw: Bytes, salt: Bytes, info: Bytes, size: number) {
