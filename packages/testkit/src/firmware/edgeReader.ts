@@ -1,7 +1,7 @@
 /** Line and character mode input for the edge-next model. */
 import '../marker.ts';
 import { transmit } from './edgeOutput.ts';
-import { CHAR, XOFF_LO, RX_HEADERS, RX_POOL_SIZE, RX_REQUESTED_SIZE, type GetsResult, type ReadResult, classifyLine, edge45007OrLater } from './edgeDefinitions.ts';
+import { CHAR, FW_BUILD, XOFF_LO, RX_HEADERS, RX_POOL_SIZE, RX_REQUESTED_SIZE, type GetsResult, type ReadResult, classifyLine, edge45007OrLater } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 // =====================================================================
@@ -33,7 +33,7 @@ function readlineLineMode(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult 
       const before = board.pool.length;
       postLine(board, takePartial(board), status === 'OVERFLOW');
       // TinyG 1865f767 returns this control before allocating the next header.
-      if ((board.options.build?.fb ?? 0) >= 450.08 && board.pool[before]?.kind === 'ctrl') fill = false;
+      if ((board.firstAfterFlush || (board.options.build?.fb ?? FW_BUILD) >= 450.08) && board.pool[before]?.kind === 'ctrl') fill = false;
     }
   }
   // 3-5. take a free buffer and fill it
@@ -46,6 +46,9 @@ function readlineLineMode(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult 
       postLine(board, takePartial(board), status === 'OVERFLOW');
     }
   }
+  // pausecap/r2/test.txt:117-121: the first complete line after reclaiming fragments
+  // with % occupies one header before speculative reads resume.
+  if (board.pool.length) board.firstAfterFlush = false;
   return nextBuffer(board, flags);
 }
 
@@ -62,7 +65,7 @@ function nextBuffer(board: EdgeState, flags: 'ctrl' | 'both'): ReadResult {
 // question behind waiting data. Fragments retire when the base advances.
 function releaseProcessed(board: EdgeState, index: number): void {
   if (index < 0) return;
-  if (board.options.build?.fb === 450.07 && index > 0 && (board.filling || index < board.pool.length - 1)) {
+  if ((board.options.build?.fb ?? FW_BUILD) < 450.08 && index > 0 && (board.filling || index < board.pool.length - 1)) {
     board.pool[index]!.state = 'fragment';
     return;
   }

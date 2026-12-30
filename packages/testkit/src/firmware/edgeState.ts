@@ -71,6 +71,7 @@ export class EdgeState {
   flushMarked = false;
   flushMark = -1;
   pool: PoolLine[] = [];
+  firstAfterFlush = false;
   filling = false;
   charHeld: { text: string } | null = null;
   linelen = 0;

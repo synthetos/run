@@ -19,7 +19,7 @@ it('450.08 returns the top slot before starting another line, including a split 
 
 // bench-201/pausecap/r2/test.txt: five G-code lines behind a full planner,
 // repeated status GETs, !, then ESC S LF and a query. Control: control.txt.
-it.each([450.07, 450.08])('N117: %s line slots while data waits and across the reconnect probe', fb => {
+it.each([450.06, 450.07, 450.08])('N117: %s line slots while data waits and across the reconnect probe', fb => {
   const sim = simFor(fb);
   sim.host.sendLine('G91');
   sim.clock.advance(30);
@@ -29,17 +29,18 @@ it.each([450.07, 450.08])('N117: %s line slots while data waits and across the r
   }
   sim.host.take();
   const counts = Array.from({ length: 14 }, () => ask(sim, true));
-  if (fb === 450.07) expect(counts).toEqual([5,4,3,2,1,0,0,0,0,0,0,0,0,0]);
+  if (fb < 450.08) expect(counts).toEqual([5,4,3,2,1,0,0,0,0,0,0,0,0,0]);
   else expect(counts).toEqual(Array(14).fill(6));
   sim.host.send('!');
   sim.clock.advance(500);
-  expect(ask(sim, true)).toBe(fb === 450.07 ? 0 : 6);
+  expect(ask(sim, true)).toBe(fb < 450.08 ? 0 : 6);
   sim.host.send('\x1bS\n');
   sim.clock.advance(20);
-  expect(ask(sim, true)).toBe(fb === 450.07 ? undefined : 5);
+  expect(ask(sim, true)).toBe(fb < 450.08 ? undefined : 5);
   sim.host.send('%');
-  sim.clock.advance(300);
-  expect(ask(sim, true)).toBe(fb === 450.07 ? 10 : 11);
+  // test.txt:117–121: the first GET is sent with the flush, no delay.
+  expect(ask(sim, false)).toBe(11);
+  expect(ask(sim, true)).toBe(fb < 450.08 ? 10 : 11);
 });
 
 it('450.07 control: no slot leak when the planner has no waiting data', () => {

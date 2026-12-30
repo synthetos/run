@@ -3,7 +3,7 @@ import '../marker.ts';
 import { DEFAULT_HOLD_DECEL_MS } from './common.ts';
 import { e060, layout3, holdSetting, pauseOutputs, exitHoldState, cycleStart, cycleEnd, spindleReset, coolantOff, outputsInhibited } from './edgeCycle.ts';
 import { exception, sideEffect, boardTime } from './edgeOutput.ts';
-import { ST, HOLD, edge45007OrLater, FW_BUILD, ALL_AXES_UNHOMED } from './edgeDefinitions.ts';
+import { ST, HOLD, FW_BUILD, ALL_AXES_UNHOMED } from './edgeDefinitions.ts';
 import type { EdgeState } from './edgeState.ts';
 
 // =====================================================================
@@ -12,7 +12,7 @@ import type { EdgeState } from './edgeState.ts';
 
 export function interruptedSearch(board: EdgeState): boolean {
   const next = board.motion.queue[1];
-  return board.homingCycle && edge45007OrLater(board.options.build?.fb) && (board.options.missingHomeSwitch === 'z' || board.options.lostZLatch === true)
+  return board.homingCycle && (board.options.build?.fb === 450.07 || board.options.build?.fb === 450.08) && (board.options.missingHomeSwitch === 'z' || board.options.lostZLatch === true)
     && next?.kind === 'command' && next.label === 'homing failed';
 }
 
@@ -272,6 +272,7 @@ function serviceInputFlush(board: EdgeState): void {
   if (board.flushMarked) board.ring.dropThrough(board.flushMark);
   else board.ring.clear();
   board.flushMarked = false;
+  board.firstAfterFlush = board.pool.some(line => line.state === 'fragment');
   board.pool = [];
   board.filling = false;
   board.charHeld = null;
