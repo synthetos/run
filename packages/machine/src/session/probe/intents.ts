@@ -107,7 +107,7 @@ export function onProbeIntent(t: ProbeTx, request: Extract<SessionIntent, { inte
 function start(t: ProbeTx, confirm: unknown, at: number): Decision {
   const s = t.s;
   const p = s.probeZ;
-  if (confirm !== true) return deny('Starting the probe needs its confirmation (C39).', 'Read it, tick the plate box, then start.');
+  if (confirm !== true) return deny('Confirm before starting the probe.', 'Read it, tick the plate box, then start.');
   if (p.step !== 'ready' || p.plan === null || !touchPassed(p.touch)) return deny('The touch test has not passed.', 'Run the touch test first.');
   const block = probeBlock(s, t.config);
   if (block !== null) return blocked(block);

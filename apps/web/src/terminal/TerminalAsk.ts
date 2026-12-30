@@ -74,7 +74,7 @@ function TravelAsk({ ask, model, onResult }: { readonly model: WorkspaceModel | 
   const configured = homingView(view, settingsOf(view)).configured;
   const homeAxis = past !== undefined && ['X', 'Y', 'Z', 'A'].includes(past.axis) ? (past.axis.toLowerCase() as MotionAxis) : null;
   return h(ChoiceModal, { onDismiss: () => onResult({ kind: 'cancel' }),
-    title: past === undefined ? 'Travel not checked' : `${past.axis} isn't homed`,
+    title: past === undefined ? 'Travel not checked' : `${past.axis} travel limit`,
     body: q.text,
     safety: past === undefined ? 'C40' : 'C41',
     region: 'terminal-travel',

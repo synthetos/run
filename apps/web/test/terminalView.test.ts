@@ -306,5 +306,6 @@ it.each([0, 1])('only offers an X search for a configured homing switch (xsx %i)
   const model = { live: { value: { message: { snapshot }, readout: { settings } } } } as unknown as WorkspaceModel;
   const finding = { kind: 'outside', line: 1, text: 'Past X travel.', past: { axis: 'X', reach: -40.339, limit: 0, unit: 'mm', more: 0 } } as const;
   const modal = rootUntil(TerminalAsk({ model, ask: { kind: 'travel', line: 'G0 X-72', finding, lowZ: null }, onResult: vi.fn() }), [ChoiceModal]);
+  expect(modal.props['title']).toBe('X travel limit');
   expect((modal.props['choices'] as { id: string }[]).some(c => c.id === 'terminal-travel-home')).toBe(xsx === 1);
 });
