@@ -19,14 +19,14 @@ it('retains the board and rotary settings while A is removed from the active axe
   expect(axisSelection(saved, true).axes).toEqual(machine.axes);
 });
 
-it('never offers binding without a current board id or on a bound machine', () => {
+it('never offers binding without a current board id or when the current board already matches', () => {
   const model = createWorkspaceModel();
   for (const state of [{ identity: null }, { identity: { id: ' ' } }, { overlays: ['LOST'] }, { overlays: ['STALE'] }]) {
     model.live.value = view(snap(state));
     expect(text(root(h(MachineAxesField, { machine, model })))).not.toContain('Use this board');
   }
   model.live.value = view(snap());
-  for (const patch of [{ axes: {} }, { boardId: 'another' }]) {
+  for (const patch of [{ axes: {} }, { boardId: 'SIM-EN-0001' }]) {
     expect(text(root(h(MachineAxesField, { machine: { ...machine, ...patch }, model })))).not.toContain('Use this board');
   }
 });
@@ -47,4 +47,41 @@ it('names a previous owner and rechecks the connection and ownership at click ti
   expect(machineStore.value.value[0]?.boardId).toBeUndefined();
   expect(text(field())).toContain('This board is Lathe.');
   expect(one(field(), el => el.tag === 'button').props['disabled']).toBe(true);
+});
+
+const swapped = { ...machine, boardId: 'former' };
+function swapEditor() {
+  const model = createWorkspaceModel();
+  model.live.value = view(snap());
+  machineStore.set([swapped]);
+  selectedMachineStore.set(swapped.id);
+  const field = () => root(h(MachineAxesField, { machine: swapped, model }));
+  const button = () => one(field(), el => el.tag === 'button').props;
+  const checkbox = () => one(field(), el => el.tag === 'input').props;
+  const bind = button()['onClick'] as () => void;
+  const untick = checkbox()['onChange'] as (e: unknown) => void;
+  return { model, button, checkbox, bind, untick, field };
+}
+
+it('requires a deliberate press for a swapped controller and retains tuning', () => {
+  const { model, field, bind } = swapEditor();
+  expect(text(field())).toContain('A is set up for a different board.');
+  expect(machineStore.value.value[0]).toEqual(swapped);
+  model.live.value = view(snap({ identity: { id: 'changed-without-epoch' } }));
+  bind();
+  expect(machineStore.value.value[0]).toEqual(swapped);
+  model.live.value = view(snap());
+  bind();
+  expect(machineStore.value.value[0]).toMatchObject({ boardId: 'SIM-EN-0001', axes: swapped.axes });
+});
+
+it.each([{ base: 'RUNNING', job: { phase: 'running' } }, { base: 'HOMING' }, { base: 'JOGGING' },
+  { probeZ: { step: 'probing' } }, { base: 'HELD' }, { motion: { op: 'home' } }])('locks the controls and rechecks pending clicks during %j', state => {
+  const { model, button, checkbox, bind, untick } = swapEditor();
+  model.live.value = view(snap(state));
+  expect(button()['disabled']).toBe(true);
+  expect(checkbox()['disabled']).toBe(true);
+  bind();
+  untick({ currentTarget: { checked: false } });
+  expect(machineStore.value.value[0]).toEqual(swapped);
 });

@@ -1,6 +1,15 @@
+import type { Page } from '@playwright/test';
+import { selectRotaryProfile } from './rotaryProfile.ts';
 import { expect, test } from './fixtures.ts';
 import { PORT, session } from './jobFlow.ts';
 import { machineWorker, request } from './machineWorker.ts';
+
+async function shot(page: Page, state: string): Promise<void> {
+  const shots = process.env['RUN_AXIS_SHOTS'];
+  await page.locator('.machine-axes').scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (shots) await page.screenshot({ path: `${shots}/${state}.png` });
+}
 
 for (const theme of ['dark', 'light'] as const) {
   for (const width of [1280, 390]) {
@@ -26,13 +35,13 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(axis).not.toBeChecked();
       await axis.check();
       await expect(bind).toHaveCount(0);
+      await expect(page.getByText('Connect your board to finish setting up A.')).toBeVisible();
+      await shot(page, `offline-${theme}-${width}`);
       expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
       await expect.poll(() => session(worker), { timeout: 10_000 }).toMatchObject({ rotaryAvailable: false, reports: { phase: 'done' } });
       await expect(bind).toBeEnabled();
-      await bind.scrollIntoViewIfNeeded();
-      expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const shots = process.env['RUN_AXIS_SHOTS'];
-      if (shots) await page.screenshot({ path: `${shots}/${theme}-${width}.png` });
+      await expect(page.getByText('A works only with the board you choose here.')).toBeVisible();
+      await shot(page, `connected-${theme}-${width}`);
       await bind.click();
       await page.locator('.my-machine').getByRole('button', { name: 'Done', exact: true }).click();
       await expect(bind).toHaveCount(0);
@@ -48,6 +57,22 @@ for (const theme of ['dark', 'light'] as const) {
         await edit.click();
         await axis.uncheck();
       }
+    });
+
+    test(`replacement board requires explicit rebind and leaves A unhomed, ${theme} ${width}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+      await selectRotaryProfile(page, 'FORMER');
+      const worker = await machineWorker(page);
+      expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+      await expect.poll(() => session(worker), { timeout: 10_000 }).toMatchObject({ rotaryAvailable: false, reports: { phase: 'done' } });
+      await page.locator('[data-region=rail] [data-view=library]').first().click();
+      await page.locator('.my-machine').getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(page.getByText('A is set up for a different board.')).toBeVisible();
+      await shot(page, `swapped-${theme}-${width}`);
+      await page.getByRole('button', { name: 'Use this board' }).click();
+      await expect.poll(() => session(worker)).toMatchObject({ rotaryAvailable: true, missingSwitchAxes: expect.arrayContaining(['a']) });
+      await expect(page.locator('.machine-axes [role=status]')).toHaveCount(0);
     });
   }
 }
