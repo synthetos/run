@@ -24,11 +24,25 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   if (refreshPrep(t)) return;
   if (job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
   if (s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late) || s.rxm.step !== null) return;
+  if (job.offsetsReread === 'reviewAfterStop') {
+    // Use the settled position and the offsets just read, without extra traffic.
+    // An incomplete endpoint is no basis for a new preview. Start always checks again.
+    patchJob(t, { offsetsReread: true });
+    if (job.phase === 'stopped' && job.axisReadings && readyForPosition(s) && endpointRead(s, job.endedAt)) {
+      patchJob(t, { previousEnd: 'stopped', phase: 'loading', check: { purpose: 'load', epoch: s.epoch, source: job.source } });
+    }
+    return;
+  }
   const d = s.dialect as Dialect;
   const reads: PendingRead[] = JOB_END_OFFSET_TOKENS.filter((token) => isReadAllowed(d.id, token)).map((token) => ({ token, purpose: 'seed' }));
-  patchJob(t, { offsetsReread: true });
+  patchJob(t, { offsetsReread: job.phase === 'stopped' ? 'reviewAfterStop' : true });
   t.set({ queue: [...s.queue, ...reads] });
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
+}
+
+function endpointRead(s: JobTx['s'], endedAt: number): boolean {
+  const read = s.values['mpo'];
+  return s.live.awaitingAxes === undefined && read?.status === 0 && read.at >= endedAt;
 }
 
 // Filtered reports sometimes omit even a commanded jog axis. Recover it

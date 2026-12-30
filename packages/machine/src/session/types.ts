@@ -481,7 +481,7 @@ export interface JobState extends LoadSource, JobLocationState {
   /** Set when a stop sequence for this job is under way (Stop job, a fault). */
   readonly stopping: boolean;
   /** The offsets were queued to be read again after the job ended (jobOffsets.ts). */
-  readonly offsetsReread?: true;
+  readonly offsetsReread?: true | 'reviewAfterStop';
   /**
    * OD-19: the modes the preview assumes that the file relies on (`needs`, found at the check), what Start decided
    * to write from the values it read (`modes`), and `written` once that line went into the queue (jobModes.ts).

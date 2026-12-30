@@ -383,3 +383,23 @@ it.each(['done', 'stopped'] as const)('rechecks a %s file after setting Z20 with
   expect(h.session.startJob([], CONFIRM)).toEqual({ allowed: true });
   expect(h.session.state.job?.travelConfirmed).toBeUndefined();
 });
+
+it('reviews a Stop outside X before the first restart, replacing the old Y finding on each run', async () => {
+  const h = await jobHarness({ rxm: 1 });
+  await load(h, 'G21 G90 G54\nG1 Y-2 F600\nG1 X-30\nG4 P5\nM30');
+  expect(confirmFor(h).travel).toContain('Y would reach');
+  for (const run of [1, 2]) {
+    const answer = confirmFor(h);
+    expect(h.session.startJob([], answer)).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
+    expect(await runUntil(h, () => (h.session.state.live.mpo.x ?? 0) < -run * 5, 30000, 50)).toBe(true);
+    expect(h.session.stopJob().allowed).toBe(true);
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped')).toBe(true);
+    const end = h.session.snapshot.job!.endedAt;
+    await h.run(1000);
+    const j = h.session.snapshot.job!;
+    expect(j).toMatchObject({ phase: 'stopped', endedAt: end });
+    expect(j.report?.travel?.confirm?.past).toMatchObject({ axis: 'X', reach: h.session.state.live.mpo.x });
+    expect(h.session.state.values['g59']!.at).toBeGreaterThan(end!);
+  }
+});
