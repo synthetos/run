@@ -21,7 +21,7 @@ export function unconfirmedMotion(s: Pick<SessionSnapshot, 'base' | 'live' | 'ov
     ? NO_IDENTIFICATION : null;
 }
 
-export function identificationAdvice(s: Pick<SessionSnapshot, 'probe'>): string {
+export function identificationAdvice(s: Partial<Pick<SessionSnapshot, 'probe'>>): string {
   const stop = 'Look at the machine: if it moves, use your E-stop.';
   return s.probe?.legacySyntax
     ? stop + ' Use Stop job at the top first. When the machine is safe, disconnect and open Connect. Press Reset on the board, then immediately choose the port. Open Board → Firmware to update.'
