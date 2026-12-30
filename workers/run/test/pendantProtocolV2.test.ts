@@ -35,7 +35,7 @@ it('accepts only v2 followed by one canonical 32-byte token and HTTP optional wh
 });
 
 it('notices are bare ASCII tokens only, separate from automatic ping/pong', () => {
-  for (const kind of ['joined','peer-joined','peer-absent','join-refused'] as const) {
+  for (const kind of ['joined','peer-joined','peer-absent','join-refused','peer-signed-out'] as const) {
     expect(notice(kind)).toBe(kind);
     expect(parseNotice(kind)).toBe(kind);
     expect(parseNotice(kind+' ')).toBeNull();

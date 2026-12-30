@@ -1,3 +1,5 @@
+import type { AuthEnv } from './authConfig.ts';
+import { Revocation, SIGNED_OUT } from './pendantRevocation.ts';
 import { accountCall } from './pendantLedger.ts';
 import { JOIN_WINDOW_MS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
 import { CLOSE, sameHash } from './pendantProtocol.ts';
@@ -10,7 +12,7 @@ const OWNER = 'v2-owner';
 const UNUSED = 30 * 86400000;
 type Owner = { version:string; account: string; room: string; lease: string; until: number; pair: boolean; origin: string };
 type Phone = {sid:string; clientId:string};
-type Resources = { state: RoomState; sockets: RoomSockets; deps: RoomDeps; rooms: PendantNamespace };
+type Resources = { state: RoomState; sockets: RoomSockets; deps: RoomDeps; rooms: PendantNamespace; accounts:AuthEnv['ACCOUNTS'] };
 const refuse = (status: number) => new Response(null, { status });
 
 // Only an absent header denotes a browser. Reject malformed metadata before accepting a socket.
@@ -31,7 +33,13 @@ function phoneMetadata(header:string|null):Phone|null|undefined {
 export class V2Room {
   readonly #r: Resources;
   #busy = false;
-  constructor(resources: Resources) { this.#r = resources; }
+  readonly #checks:Revocation;
+  constructor(resources: Resources) {
+    this.#r = resources;
+    this.#checks = new Revocation(resources);
+  }
+
+  signedOut() { return this.#checks.signedOut(); }
 
   // A PC can already hold a lease while its socket is still being accepted.
   occupied() {
@@ -51,9 +59,7 @@ export class V2Room {
       if (owner && (!sameHash(owner.account,account) || owner.room !== room || owner.pair !== pair)) return refuse(403);
       if (pathname.endsWith('/phone')) {
         if (!owner) return refuse(404);
-        const phone = phoneMetadata(request.headers.get('x-phone'));
-        if (phone===null) return refuse(403);
-        return await this.#join(owner,hash,phone);
+        return await this.#admit(owner,hash,request.headers.get('x-phone'));
       }
       if (pair && owner) return refuse(410);
       const lease = crypto.randomUUID();
@@ -81,19 +87,28 @@ export class V2Room {
     const expiresAt = openedAt + (owner.pair ? JOIN_WINDOW_MS : PAIRED_LIFETIME_MS);
     const status = await this.#charge(owner, 'pc');
     if (status !== 204) return refuse(status);
-    sockets.closeAll(CLOSE.peerLeft, 'replaced');
+    sockets.closeAll(this.signedOut() ? SIGNED_OUT : CLOSE.peerLeft, 'replaced');
     try {
       await state.storage.put(OWNER, owner);
       await state.storage.setAlarm(expiresAt);
+      const repeat = await this.#checks.repeat();
       const { server, response } = deps.upgrade(PENDANT_PROTOCOL);
       state.acceptWebSocket(server, ['pc','v2']);
       server.serializeAttachment({ role:'pc', openedAt, expiresAt, joins:0, joinHash } satisfies PcAttachment);
+      if (repeat) trySend(server,'peer-signed-out');
       return response;
     } catch (error) {
       sockets.closeAll(CLOSE.peerLeft, 'not opened');
       await this.#charge(owner, 'release');
       throw error;
     }
+  }
+
+  async #admit(owner:Owner,hash:string,header:string|null) {
+    const phone=phoneMetadata(header);
+    if (phone===null) return refuse(403);
+    if (phone && await this.#checks.refused(phone.sid)) return refuse(403);
+    return this.#join(owner,hash,phone);
   }
 
   async #join(owner: Owner, hash: string, phone?:Phone) {
@@ -113,9 +128,11 @@ export class V2Room {
     const { server, response } = deps.upgrade(PENDANT_PROTOCOL);
     try {
       state.acceptWebSocket(server, ['phone','v2']);
-      server.serializeAttachment({ role:'phone', openedAt:now, ...phone });
+      const next=now+60000;
+      server.serializeAttachment({ role:'phone', openedAt:now, ...phone, next });
       pc.ws.serializeAttachment({ ...pc.attachment, joins:1, pairedUntil });
-      await state.storage.setAlarm(pairedUntil);
+      await state.storage.setAlarm(phone ? Math.min(pairedUntil,next) : pairedUntil);
+      await this.#checks.joined();
       trySend(pc.ws,'peer-joined');
       trySend(server,'joined');
       return response;
@@ -142,13 +159,14 @@ export class V2Room {
     const pc = sockets.pc();
     if (pc) {
       const end = pc.attachment.joins ? pc.attachment.pairedUntil! : pc.attachment.expiresAt;
-      if (deps.now() < end) await state.storage.setAlarm(end);
+      if (deps.now() < end) await this.#checks.schedule(end,deps.now(),async()=> (await this.#owner())?.lease===owner.lease);
       else {
-        sockets.closeAll(pc.attachment.joins ? CLOSE.lifetime : CLOSE.expired, 'expired');
+        const code=pc.attachment.joins ? CLOSE.lifetime : CLOSE.expired;
+        sockets.closeAll(this.signedOut() ? SIGNED_OUT : code, 'expired');
         await this.ended();
       }
     } else {
-      if (owner.until <= deps.now()) await state.storage.delete(OWNER);
+      if (owner.until <= deps.now()) await Promise.all([state.storage.delete(OWNER),this.#checks.forget()]);
       else await state.storage.setAlarm(owner.until);
     }
     return true;

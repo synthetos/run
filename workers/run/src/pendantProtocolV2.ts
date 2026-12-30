@@ -28,7 +28,7 @@ export function offeredToken(header: string | null): string | null {
   return isToken(token) ? token : null;
 }
 
-const notices = ['joined', 'peer-joined', 'peer-absent', 'join-refused'] as const;
+const notices = ['joined', 'peer-joined', 'peer-absent', 'join-refused', 'peer-signed-out'] as const;
 type Notice = typeof notices[number];
 
 // No timestamps or JSON wrappers. Notices are hints, never proof of peer identity.
