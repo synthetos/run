@@ -117,6 +117,12 @@
 }
 .dial-cell[data-changed] input { border-color: var(--tan); box-shadow: 0 0 0 1px var(--tan); }
 .dial-cell input[aria-invalid="true"] { border-color: var(--danger); }
+/* Ten to twelve positions stay on one row, so the card still fits a short window. */
+@media (min-width: 901px) {
+  .dial-table ol:has(> :nth-child(10)) { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+  .dial-table ol:has(> :nth-child(10)) .dial-cell { padding-inline: 2px; }
+  .dial-table ol:has(> :nth-child(10)) input { padding: 0 4px; font-size: 13px; }
+}
 .dial-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .analyze-page .dial-foot p { font-size: 12px; }
 .dial-foot p:not(.field-error) { color: var(--muted); }

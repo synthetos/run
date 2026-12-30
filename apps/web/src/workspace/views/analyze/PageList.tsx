@@ -68,7 +68,7 @@ function Operations({ rows, page, onPage }: Pick<PageListProps, 'rows' | 'page' 
   return <ul class="analyze-list">{rows.map((row, i) => {
     const title = operationTitle(row, tools), mark = operationMark(row), tool = toolLabel(row.operation.tool, tools);
     return <Item key={i} badge={String(i + 1)} colour={i + 1} title={title} mark={mark} current={page === `op-${i}`}
-      text={[tool === title ? null : tool, mark === null ? 'Needs answers' : null].filter(Boolean).join(' · ')} onPick={() => onPage(`op-${i}`)} />;
+      text={[mark === null ? 'Needs answers' : null, tool === title ? null : tool].filter(Boolean).join(' · ')} onPick={() => onPage(`op-${i}`)} />;
   })}</ul>;
 }
 
