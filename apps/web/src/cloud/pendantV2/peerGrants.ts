@@ -39,6 +39,13 @@ export class PeerGrants {
 
   get caps() { return this.#current?.caps ?? 0; }
 
+  // A new numbered room must earn its own admission. Retain an existing
+  // sign-out restriction and any initial request queued before first start.
+  awaitingPeer() {
+    this.#ready=false;
+    this.#current=undefined;
+  }
+
   joined() {
     this.#ready=true;
     const pending=this.#pending;
@@ -56,7 +63,7 @@ export class PeerGrants {
   }
 
   signedOut() {
-    if (this.#limited) return;
+    if (this.#limited) return this.joined();
     this.#limited=true;
     if (this.#current) this.#current=restricted(this.#current.caps);
     this.#sink.disarm({id:70,code:1,arg:2}); // Disarmed, NotGranted

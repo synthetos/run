@@ -96,7 +96,8 @@ export class PairBook {
     const data = await this.#read(scope);
     const p = current(data,id);
     if (p.state !== 'confirmed' || !Number.isInteger(n) || n > 0xffffffff ||
-      n < p.n || n > p.n + 1 || now - p.lastUsedAt >= IDLE) throw new Error('invalid advance');
+      (scope.side==='pc' ? n!==p.n+1 : n<p.n || n>p.n+1) ||
+      now - p.lastUsedAt >= IDLE) throw new Error('invalid advance');
     p.n = n;
     p.lastUsedAt = now;
     return current(await this.#save(scope,data), id);

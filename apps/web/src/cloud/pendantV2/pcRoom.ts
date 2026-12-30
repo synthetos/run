@@ -37,6 +37,7 @@ export class PcRoom {
 
   async start(joinHash: Bytes) {
     this.stop();
+    this.#grants.awaitingPeer();
     if (joinHash.length !== 32 || !this.#subject) throw new RangeError();
     const generation = this.#generation;
     const hash = joinHash.slice();
