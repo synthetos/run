@@ -32,7 +32,7 @@ for (const theme of ['light', 'dark'] as const) {
     const diameter = stock.getByRole('spinbutton', { name: /Diameter/ });
     await diameter.fill('45');
     await diameter.blur();
-    await expect(clamps).toHaveText('No clamps');
+    await expect(clamps).toHaveText('2 clamps');
     const fixture = page.locator('[data-setup-section="fixture"]');
     await fixture.getByRole('button', { name: 'Remove the fixture' }).click();
     await fixture.getByRole('button', { name: 'Use the sample plate' }).click();
