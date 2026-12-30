@@ -138,5 +138,5 @@ function rejectedValues(dialect: string, diff: RestoreChanges): string[] {
   const schema = settingsSchemaFor('tinyg-en');
   const values = Object.fromEntries(diff.changes.map(({ key, value }) => [key, value]));
   const invalid = validate(values, schema).filter(i => ['range', 'belowMinimum', 'enum', 'hwAllowed', 'notInteger'].includes(i.code));
-  return invalid.map(i => `Check ${i.key} in Board settings. Run can’t restore the backed-up value on this firmware.`);
+  return invalid.map(i => `Run can’t restore ${i.key}. This firmware doesn’t accept the backed-up value.`);
 }

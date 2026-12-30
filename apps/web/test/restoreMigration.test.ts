@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { restoreChanges, settingsSchemaFor } from '@synthetos/schema';
 import { mappedRestore } from '../src/machine-worker/mappedRestore.ts';
+import { PostFlashLock } from '../src/machine-worker/postFlashLock.ts';
+import { currentSettings } from '../src/machine-worker/settingGuard.ts';
+import { rig } from './firmwareRig.ts';
 
 const stock = Object.fromEntries([...settingsSchemaFor('tinyg-440').table.tokens.values()]
   .filter(t => t.persist).map(t => [t.token, 1]));
@@ -68,9 +71,6 @@ it('replays the profile-oldfix440 backup and both 450.07 reads without rewriting
 });
 
 it('keeps the worker locked for each rejected non-tuning value, even beside a kept tuning key', async () => {
-  const { rig } = await import('./firmwareRig.ts');
-  const { PostFlashLock } = await import('../src/machine-worker/postFlashLock.ts');
-  const { currentSettings } = await import('../src/machine-worker/settingGuard.ts');
   const r = rig({ board: { eeprom: { __layout: 10002, xsn: 1, '1po': 0, '1mi': 8, '1ma': 0, xsv: 500, bjd: 0.05 } } });
   await r.connect();
   await r.readAll();
@@ -85,7 +85,7 @@ it('keeps the worker locked for each rejected non-tuning value, even beside a ke
     expect(await lock.compare()).toMatchObject({ ok: true });
     expect(lock.view?.phase).toBe('restoreRequired');
     expect(lock.view?.differences).toEqual([{ key, backup, board: current }]);
-    expect(lock.view?.restoreNotes).toContain(`Check ${key} in Board settings. Run can’t restore the backed-up value on this firmware.`);
+    expect(lock.view?.restoreNotes).toContain(`Run can’t restore ${key}. This firmware doesn’t accept the backed-up value.`);
     expect(lock.lockReason('motion')).not.toBeNull();
     expect(lock.lockReason('job')).not.toBeNull();
     expect(lock.lockReason('setting', { key, value: current })).not.toBeNull();
