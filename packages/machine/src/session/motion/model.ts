@@ -83,10 +83,14 @@ export function returnBase(ctx: MotionCtx, s: SessionState): SessionBase {
   return ctx.returnTo === 'CONNECTED_UNKNOWN' && s.overlays.length > 0 ? 'CONNECTED_UNKNOWN' : idleBase(s);
 }
 
+export function interruptedRest(s: SessionState): boolean {
+  return s.dialect !== null && s.live.stat !== undefined && restingStat(dialect(s), s.live.stat, s.live.hold) &&
+    s.live.hold === 0 && s.live.vel === 0 && s.live.qr === planner(s);
+}
+
 /** Common preconditions of every motion intent beyond the matrix (SAFETY §4.5b). */
 export function precondition(s: SessionState): Decision | undefined {
-  if (s.live.interruptedHome && (s.live.stat === undefined || !restingStat(dialect(s), s.live.stat, s.live.hold) ||
-    s.live.hold !== 0 || s.live.vel !== 0 || s.live.qr !== planner(s))) {
+  if (s.live.interruptedHome && !interruptedRest(s)) {
     return deny(BOARD_NOT_STOPPED, RESET_AFTER_INTERRUPTED_HOME);
   }
   if (s.base === 'CONNECTED_UNKNOWN' && ALARMED.has(machineClass(s)!)) {

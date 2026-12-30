@@ -1,7 +1,7 @@
+import { stalledHomeReport, strandedSearch } from './interruptedSearch.ts';
 import { pendingRestore, pendingUpdate } from './pendingUpdate.ts';
-import { historyLine, RECHECK, silentAdvice } from '../live/linkHistory.ts';
-import { strandedSearch } from './interruptedSearch.ts';
-import { RESET_AFTER_INTERRUPTED_HOME, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
+import { canRecheckOrphan, historyLine, orphanAdvice, RECHECK, silentAdvice } from '../live/linkHistory.ts';
+import { FAILED_HOME_ADVICE, STOP_TEXT, w48, w50, w6Strip } from '@synthetos/safety';
 import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
@@ -54,10 +54,12 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view) };
   if (history) {
     const recovery = pendingUpdate(view);
-    if (recovery) return { ...base, title: recovery, pill: { text: 'Check the machine', tone: 'danger' }, tone: 'alarm', text: silentAdvice(view) };
-    return { ...base, title: 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.live.hold === 0 ? RECHECK : silentAdvice(view) };
+    const advice = view.message?.observer ? silentAdvice(view) : silentAdvice(null) + ' ' + orphanAdvice(s, true);
+    return { ...base, title: recovery ?? 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' },
+      text: !recovery && canRecheckOrphan(s) ? RECHECK : advice };
   }
-  return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. To clear them, reset or power-cycle the controller, then reload this page and connect again." };
+  return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. " +
+    (view.message?.observer ? '' : orphanAdvice(s, false)) };
 }
 
 function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
@@ -84,8 +86,9 @@ function moving(s: Snapshot): boolean {
 }
 
 function interruptedText(s: Snapshot, detail: string): string {
-  return strandedSearch(s) ? RESET_AFTER_INTERRUPTED_HOME : detail;
+  return stalledHomeReport(s) ? FAILED_HOME_ADVICE : detail;
 }
+
 
 function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
@@ -93,7 +96,7 @@ function motionStatus(s: Snapshot, base: Base): StripStatus | null {
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
   if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
-  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: null };
+  if (moving(s)) return { ...base, title: 'Moving', tone: 'run', pill: null, text: stalledHomeReport(s) ? FAILED_HOME_ADVICE : null };
   if (s.live.interruptedHome && s.notices.change?.kind === 'failed') {
     return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: interruptedText(s, s.notices.change.text) };
   }
