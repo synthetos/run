@@ -208,8 +208,13 @@ export class FrameBudget {
     if (cost >= FAST_FRAME_MS || start - this.#lastEnd > MAX_IDLE_MS) this.#samples = 0;
     this.#lastEnd = end;
     if (cost >= FAST_FRAME_MS) return;
+    const span = this.#recoverySpan(start);
+    if (span === null) {
+      this.#samples = 0;
+      return;
+    }
     if (this.#samples++ === 0) this.#runStart = start;
-    if (this.#samples >= 8 && start - this.#runStart >= this.#recoverySpan()) this.#step(-1);
+    if (this.#samples >= 8 && start - this.#runStart >= span) this.#step(-1);
   }
 
   #overBudget(start: number, cost: number): boolean {
@@ -228,14 +233,14 @@ export class FrameBudget {
       this.#slowMs > (this.#drawMs - first.priorMs) / 2;
   }
 
-  #recentFailures(level: number): number {
-    const failure = this.#failures.get(level);
-    return failure && this.#clock.now() - failure.at < PENALTY_MS ? failure.count : 0;
-  }
-
-  #recoverySpan(): number {
-    const attempts = this.#recentFailures(this.#scaleIndex - 1);
-    return RECOVERY_SPANS[attempts] ?? Number.POSITIVE_INFINITY;
+  #recoverySpan(start: number): number | null {
+    const failure = this.#failures.get(this.#scaleIndex - 1);
+    if (!failure) return FAST_SPAN_MS;
+    const span = RECOVERY_SPANS[failure.count];
+    if (span !== undefined) return span;
+    // After the initial ladder, each expiry allows just one fresh trial.
+    const cooldown = PENALTY_MS * 2 ** (failure.count - RECOVERY_SPANS.length);
+    return start - failure.at >= cooldown ? FAST_SPAN_MS : null;
   }
 
   #step(direction: number): void {
@@ -246,7 +251,10 @@ export class FrameBudget {
     // Temporarily retire only the level that repeatedly failed. Lower levels can still recover.
     const now = this.#clock.now();
     if (direction > 0 && now - this.#lastUpgrade <= RETRY_WINDOW_MS) {
-      this.#failures.set(this.#scaleIndex, { count: this.#recentFailures(this.#scaleIndex) + 1, at: now });
+      const count = this.#failures.get(this.#scaleIndex)?.count ?? 0;
+      this.#failures.set(this.#scaleIndex, { count: count + 1, at: now });
+    } else if (direction > 0) {
+      this.#failures.delete(this.#scaleIndex);
     }
     this.#lastUpgrade = direction < 0 ? now : Number.NEGATIVE_INFINITY;
     this.#scaleIndex = next;

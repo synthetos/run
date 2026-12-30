@@ -312,3 +312,19 @@ describe('mixed frame costs and expiring retry penalties', () => {
     expect(budget.state.scale).toBe(1);
   });
 });
+
+it('tries only once after a cooldown and doubles the next wait when that upgrade fails', () => {
+  const { budget, draw, clock } = stream();
+  budget.setJobRunning(true);
+  const upgrades: number[] = [];
+  while (clock.t < 30 * 60_000) {
+    const before = budget.state.scale;
+    draw(1, before === 1 ? 60 : 15);
+    if (before < 1 && budget.state.scale === 1) upgrades.push(clock.t);
+  }
+  // Three initial attempts, then one each after five and ten minutes.
+  // The next trial must wait a further twenty minutes.
+  expect(upgrades).toHaveLength(5);
+  expect(upgrades[3]! - upgrades[2]!).toBeGreaterThanOrEqual(300_000);
+  expect(upgrades[4]! - upgrades[3]!).toBeGreaterThanOrEqual(600_000);
+});
