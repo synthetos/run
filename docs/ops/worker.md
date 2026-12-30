@@ -58,6 +58,15 @@ JSON 404, as in local `wrangler dev` and the e2e suites. The deploy jobs apply
 `workers/run/migrations` to `RUN_AUTH` before the code. The owner's go-live
 steps are in docs/ops/go-live-staging.md.
 
+The serialized staging deploy checks the secret names on `run-staging` before
+upload. It stops if the list cannot be verified or either sign-in key is
+missing. Only when `PENDANT_SUBJECT_KEY` is absent does CI generate 32 random
+bytes, encode them as unpadded base64url and include the key in Wrangler's
+temporary secrets file. The job deletes the file on exit and checks the name
+after deployment. A failed check requires investigation. Never replace an
+existing key in a routine deploy because existing pairings depend on it.
+Production has no pendant provisioning step.
+
 The Worker also serves `/api/firmware/releases`, `/api/catalog/tools`,
 `/api/records/*` and `/api/files/*` (`workers/run/src/dataRoute.ts`).
 Account data requests require the `RUN_DATA` binding and a validated session.
