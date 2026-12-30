@@ -1,6 +1,6 @@
 /** A second update must never replace a restore that is still owed: the add and the first-write mark share one commit. */
 import { expect, it } from 'vitest';
-import { browserBootloaderMarks, type BootloaderMark } from '../src/machine-worker/bootloaderMark.ts';
+import { browserBootloaderMarks, memoryBootloaderMarks, type BootloaderMark } from '../src/machine-worker/bootloaderMark.ts';
 import type { PendingRestore } from '../src/firmware/backupRecords.ts';
 
 const mark: BootloaderMark = { nonce: 'second', port: { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 }, boardId: 'B1', recovery: null, wrote: true };
@@ -37,6 +37,17 @@ it('refuses the first-write mark while an earlier restore is still owed, and kee
   const records = new Map<string, unknown>([[KEY, owed]]);
   await expect(browserBootloaderMarks(() => database(records)).put(mark, pending(0))).rejects.toThrow('ConstraintError');
   expect([...records]).toEqual([[KEY, owed]]);
+});
+
+it('keeps the owed restore of a simulated board in device safety, and its mark in memory', async () => {
+  const records = new Map<string, unknown>();
+  const marks = memoryBootloaderMarks(() => database(records));
+  await marks.put(mark, pending(0));
+  expect([...records]).toEqual([[KEY, pending(0)]]);
+  expect(await marks.find(mark.port)).toEqual(mark);
+  await expect(marks.put({ ...mark, nonce: 'third' }, pending(1))).rejects.toThrow('ConstraintError');
+  expect(await marks.find(mark.port)).toEqual(mark);
+  expect(records.get(KEY)).toEqual(pending(0));
 });
 
 it('saves the restore and the mark together when nothing is owed', async () => {

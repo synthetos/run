@@ -19,13 +19,19 @@ export interface BootloaderMarks {
 }
 const key = (p: PortSelector): string => `bootloader#${p.usbVendorId}#${p.usbProductId}`;
 const recordKey = (m: BootloaderMark): string => `${key(m.port)}#${JSON.stringify(m.boardId)}`;
+const pendingRestoreKey = (boardId: string): string => `flashRestorePending/${boardId}`;
 const matches = (m: BootloaderMark, p: PortSelector, id?: string): boolean => key(m.port) === key(p) || (id !== undefined && m.boardId === id);
 
-export function memoryBootloaderMarks(): BootloaderMarks {
+/** Marks for a simulated board. A browser still keeps its owed restore in device safety, where the settings check reads it. */
+export function memoryBootloaderMarks(factory: (() => IDBFactory) | null = typeof indexedDB === 'undefined' ? null : () => indexedDB): BootloaderMarks {
   const records = new Map<string, BootloaderMark>();
+  const transaction = factory === null ? null : safetyTransaction(factory);
   return {
     find: async (p, id) => structuredClone([...records.values()].find(m => matches(m, p, id)) ?? null),
-    put: async m => { records.set(recordKey(m), structuredClone(m)); },
+    put: async (m, pending) => {
+      if (pending && transaction) await transaction<void>('readwrite', (s, done) => { s.add(pending, pendingRestoreKey(pending.boardId)); done(undefined); });
+      records.set(recordKey(m), structuredClone(m));
+    },
     clear: async m => { if (records.get(recordKey(m))?.nonce === m.nonce) records.delete(recordKey(m)); },
   };
 }
@@ -70,7 +76,7 @@ export function browserBootloaderMarks(factory?: () => IDBFactory): BootloaderMa
     }),
     put: (m, pending) => transaction<void>('readwrite', (s, done) => {
       // One commit before page zero. add() refuses to replace a prior obligation.
-      if (pending) s.add(pending, `flashRestorePending/${pending.boardId}`);
+      if (pending) s.add(pending, pendingRestoreKey(pending.boardId));
       s.put(m, recordKey(m));
       done(undefined);
     }),
