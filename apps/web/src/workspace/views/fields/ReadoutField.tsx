@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useId, useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { decimalDraft, type DecimalOptions } from './decimalDraft.ts';
 
 export interface FieldProps extends DecimalOptions {
@@ -26,12 +26,15 @@ export function DecimalControl(props: ReadoutProps & { readonly row?: boolean })
   const id = useId();
   const [, redraw] = useState(0);
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Removing thousands separators on focus resets the browser's selection.
+  useLayoutEffect(() => { if (focused) inputRef.current?.select(); }, [focused]);
   const draft = useMemo(() => decimalDraft(() => redraw(n => n + 1)), []);
   useLayoutEffect(() => draft.cancel, [draft]);
   const field = draft.bind(props);
   const size = props.row ? 'row' : props.size ?? 'static';
   const value = focused || field.invalid ? field.text : display(field.text);
-  const input = <input type="text" inputmode="decimal" value={value} min={props.min} max={props.max} step={props.step}
+  const input = <input ref={inputRef} type="text" inputmode="decimal" value={value} min={props.min} max={props.max} step={props.step}
     disabled={props.disabled} aria-invalid={field.invalid} aria-describedby={field.invalid ? id : undefined}
     onFocus={() => setFocused(true)}
     onInput={e => field.edit(e.currentTarget.value)}
