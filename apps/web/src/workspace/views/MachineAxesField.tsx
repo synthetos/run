@@ -1,17 +1,48 @@
 import { h, type ComponentChild } from 'preact';
-import { machineStore, selectedMachine, updateMachine, type MachineProfile } from '../library.ts';
+import { axisOptions, profileAxes, PROFILE_AXIS_RULES, type TinyGDialectId } from '@synthetos/schema';
+import { machineStore, selectedMachine, updateMachine, type MachineProfile, type AxisProfile } from '../library.ts';
 import { jobActive } from './JobStatusCard.ts';
 import { connected, snapshotOf, type WorkspaceModel } from '../model.ts';
 
-export function axisSelection(machine: MachineProfile, enabled: boolean): Partial<MachineProfile> {
-  const { a, ...linear } = machine.axes ?? {};
-  if (enabled) return { axes: { ...linear, a: a ?? machine.disabledA ?? {} }, disabledA: undefined };
-  return { axes: linear, disabledA: a ?? machine.disabledA };
+type Choice = ReturnType<typeof axisOptions>[number];
+type Model = WorkspaceModel | null;
+
+export function axisSelection(machine: MachineProfile, name: string, tuning: AxisProfile | null): Partial<MachineProfile> {
+  const axes = { ...machine.axes };
+  const inactiveAxes = { ...machine.inactiveAxes };
+  if (tuning) {
+    axes[name] = inactiveAxes[name] ?? tuning;
+    delete inactiveAxes[name];
+  } else if (axes[name]) {
+    inactiveAxes[name] = axes[name];
+    delete axes[name];
+  }
+  return { axes, inactiveAxes };
+}
+
+function tuningOf(choice: Choice, settings: Readonly<Record<string, unknown>>): AxisProfile {
+  const n = choice.name;
+  const m = choice.motors[0];
+  const keys: Partial<Record<keyof AxisProfile, string>> = {
+    stepAngle: m + 'sa', microsteps: m + 'mi', travelPerRev: m + 'tr',
+    maxVelocity: n + 'vm', maxFeed: n + 'fr', jerk: n + 'jm',
+    ...(choice.homing ? {
+      homingSearch: n + 'sv', homingLatch: n + 'lv', latchBackoff: n + 'lb',
+      zeroBackoff: n + 'zb', minSwitch: n + 'sn', maxSwitch: n + 'sx',
+    } : {}),
+  };
+  const tuning: Record<string, number> = {};
+  for (const [field, key] of Object.entries(keys)) {
+    const value = settings[key];
+    if (typeof value === 'number' && Number.isFinite(value)) tuning[field] = value;
+  }
+  return tuning;
 }
 
 function busy(model: WorkspaceModel | null): boolean {
   if (!model) return false;
   const s = snapshotOf(model.live.value);
+  if (model.live.value?.apply.kind === 'writing') return true;
   if (model.jobStarting.value || s?.motion || (s?.job && jobActive(s.job))) return true;
   if (!s) return false;
   if (s.probeZ && !['closed', 'result'].includes(s.probeZ.step)) return true;
@@ -19,42 +50,79 @@ function busy(model: WorkspaceModel | null): boolean {
     'BARRIER_DRAINING', 'PROGRAM_PAUSED', 'END_HOLDBACK', 'STOPPING_JOB'].includes(s.base);
 }
 
-function boardChoice(model: WorkspaceModel | null, machine: MachineProfile) {
-  if (!machine.axes?.a) return null;
+function boardFor(model: Model) {
   const view = model?.live.value;
-  const s = view && connected(view) ? snapshotOf(view) : null;
-  const id = s?.identity?.id;
-  if (!s || !id?.trim() || machine.boardId === id || s.overlays.includes('LOST') || s.overlays.includes('STALE')) return null;
+  if (!view || !connected(view)) return null;
+  const s = snapshotOf(view);
+  if (!s?.identity || !s.classification) return null;
+  const id = s.identity.id;
+  const { dialectId, phase, settings } = view.readout;
+  if (!id?.trim() || !dialectId || dialectId !== s.classification.dialectId ||
+      !['match','recorded','drift'].includes(phase.kind) || s.overlays.some(o => o === 'LOST' || o === 'STALE')) return null;
+  const data = profileAxes(dialectId, s.identity.fb);
+  if (!data) return null;
   const owner = machineStore.value.value.find(m => m.boardId === id);
-  return { id, epoch: s.epoch, owner };
+  return { id, epoch: s.epoch, owner, settings, data, dialect: dialectId as TinyGDialectId, choices: axisOptions(data, settings) };
 }
 
-function guidance(machine: MachineProfile, choice: ReturnType<typeof boardChoice>): string | null {
-  if (!machine.axes?.a) return null;
-  if (choice) return machine.boardId === undefined ? 'A works only with the board you choose here.' : 'A is set up for a different board.';
-  return machine.boardId === undefined ? 'Connect your board to finish setting up A.' : null;
+function current(model: Model, machine: MachineProfile, shown: ReturnType<typeof boardFor>) {
+  if (!shown || selectedMachine.value !== machine || busy(model)) return null;
+  const now = boardFor(model);
+  if (!now || now.id !== shown.id || now.epoch !== shown.epoch || now.dialect !== shown.dialect ||
+      (now.owner && now.owner.id !== machine.id)) return null;
+  return now;
 }
 
-export function MachineAxesField({ machine, model }: { readonly machine: MachineProfile; readonly model: WorkspaceModel | null }): ComponentChild {
-  const choice = boardChoice(model, machine);
+function add(model: Model, machine: MachineProfile, shown: ReturnType<typeof boardFor>, choice: Choice): void {
+  const now = current(model, machine, shown);
+  const fresh = now?.choices.find(c => c.name === choice.name);
+  if (!now || !fresh?.available || fresh.mode !== choice.mode || fresh.motors.join() !== choice.motors.join()) return;
+  updateMachine(machine.id, {
+    ...axisSelection(machine, choice.name, tuningOf(fresh, now.settings)),
+    boardId: now.id, axisDialect: now.dialect,
+  });
+}
+
+function selection(machine: MachineProfile, model: Model) {
+  const board = boardFor(model);
   const locked = busy(model);
-  const line = guidance(machine, choice);
+  const data: Pick<import('@synthetos/schema').ProfileAxes, 'required' | 'controllable'> =
+    board?.data ?? PROFILE_AXIS_RULES[machine.axisDialect ?? 'tinyg-en'] ?? PROFILE_AXIS_RULES['tinyg-en'];
+  const extra = data.controllable.filter(n => !data.required.includes(n) && machine.axes?.[n]);
+  const choices = board?.choices.filter(c => !machine.axes?.[c.name]) ?? [];
+  const other = board?.owner && board.owner.id !== machine.id ? board.owner : null;
+  const rebind = board && extra.length && machine.boardId !== board.id;
+  return { board, locked, data, extra, choices, other, rebind };
+}
+
+export function MachineAxesField({ machine, model }: { readonly machine: MachineProfile; readonly model: Model }): ComponentChild {
+  const { board, locked, data, extra, choices, other, rebind } = selection(machine, model);
+  const bindable = (options: readonly Choice[]) => extra.every(n => options.some(c => c.name === n && c.available));
   function bind(): void {
-    if (!choice || selectedMachine.value !== machine || busy(model)) return;
-    const current = boardChoice(model, machine);
-    if (current?.epoch === choice.epoch && current.id === choice.id && !current.owner) {
-      updateMachine(machine.id, { boardId: current.id });
-    }
+    const now = current(model, machine, board);
+    if (now && bindable(now.choices)) updateMachine(machine.id, { boardId: now.id, axisDialect: now.dialect });
   }
-  function toggle(e: Event): void {
-    if (selectedMachine.value === machine && !busy(model)) updateMachine(machine.id, axisSelection(machine, (e.currentTarget as HTMLInputElement).checked));
+  function remove(name: string): void {
+    if (selectedMachine.value === machine && !busy(model) && extra.includes(name)) updateMachine(machine.id, axisSelection(machine, name, null));
   }
   return h('div', { class: 'wide-field machine-axes' },
     h('span', { class: 'kicker' }, 'Machine axes'),
-    h('label', null, h('input', { type: 'checkbox', disabled: locked, checked: !!machine.axes?.a, onChange: toggle, 'aria-describedby': 'axes-help' }), 'This machine has an A axis'),
-    h('p', { id: 'axes-help' }, 'X, Y and Z are included. Select A only if your machine has a rotary axis.'),
-    line && h('p', { role: 'status' }, line),
-    choice && h('button', { type: 'button', class: 'small', onClick: bind, disabled: locked || !!choice.owner }, 'Use this board'),
-    choice?.owner && h('p', { role: 'status' }, 'This board is ', h('strong', null, choice.owner.name), '.'),
+    h('div', { class: 'axis-list' }, data.required.map(n => h('span', { key: n }, n.toUpperCase())),
+      extra.map(n => h('button', { key: n, type: 'button', class: 'small', disabled: locked, onClick: () => remove(n) }, 'Remove ' + n.toUpperCase()))),
+    !!rebind && extra.map(n => h('p', { key: n, role: 'status' }, n.toUpperCase() + ' is set up for a different board.')),
+    !!rebind && board && h('button', { type: 'button', class: 'small', onClick: bind, disabled: locked || !!other || !bindable(board.choices) }, 'Use this board'),
+    other && h('p', { role: 'status' }, 'This board is ', h('strong', null, other.name), '.'),
+    (!board || !choices.length || locked || other || rebind)
+      ? h('button', { type: 'button', class: 'small', disabled: true }, 'Add axis')
+      : h(AxisChoices, { key: board.id + board.epoch, choices, choose: choice => add(model, machine, board, choice) }),
+    !board && h('p', null, 'Connect your board to add an axis.'),
   );
+}
+
+export function AxisChoices({ choices, choose }: { readonly choices: readonly Choice[]; readonly choose: (choice: Choice) => void }): ComponentChild {
+  return h('details', null,
+    h('summary', { role: 'button', class: 'small' }, 'Add axis'),
+    choices.map(c => h('div', { key: c.name, 'data-axis-choice': c.name },
+      h('span', null, (c.motors.length ? 'Motor ' + c.motors.join(', ') : 'No motor mapped') + ' · ' + c.mode),
+      h('button', { type: 'button', class: 'small', disabled: !c.available, onClick: () => choose(c) }, 'Add ' + c.name.toUpperCase()))));
 }

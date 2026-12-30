@@ -582,8 +582,10 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
 }
 
 .machine-axes { display: grid; justify-items: start; gap: 6px; }
-.machine-axes label { display: flex; align-items: center; gap: 8px; }
-.machine-axes input[type=checkbox] { width: 16px; height: 16px; margin: 0; }
+.machine-axes .axis-list, .machine-axes [data-axis-choice] { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.machine-axes .axis-list span { font-weight: 600; }
+.machine-axes summary { cursor: pointer; width: fit-content; }
+.machine-axes [data-axis-choice] { margin-top: 6px; }
 @media (max-width: 700px) {
   .my-machine .machine-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .my-machine .machine-edit .field:has(select) { grid-column: 1 / -1; }
