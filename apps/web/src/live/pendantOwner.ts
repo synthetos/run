@@ -13,6 +13,13 @@ function dialogChannel(){
 }
 
 
+function idleForDialog(feed?:Feed){
+  const state=feed?.view.peek().message?.snapshot;
+  if(!state || (state.base!=='IDLE_UNHOMED' && state.base!=='IDLE_HOMED')) return false;
+  if(state.motion || state.live.vel!==0) return false;
+  return !state.job || ['done','failed','stopped'].includes(state.job.phase);
+}
+
 function hasBoard(feed?:Feed){
   if(!feed) return true;
   const message=feed.view.value.message;
@@ -33,7 +40,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
   const channel=dialogChannel();
   function listen(id:string,open:()=>void){
     const receive=({data}:MessageEvent)=>{
-      if(data==='open-pairing' && host?.ready && subject===id) open();
+      if(data==='open-pairing' && host?.ready && subject===id && idleForDialog(feed)) open();
     };
     if(channel) channel.onmessage=receive;
     return ()=>{if(channel?.onmessage===receive) channel.onmessage=null;};

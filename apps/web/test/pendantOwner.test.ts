@@ -66,12 +66,14 @@ it('an idle tab can request the dialog only on the ready LIVE host, without shar
   vi.stubGlobal('BroadcastChannel',Channel);
   const workers:Worker[]=[];
   const spawn=()=>{
-    const w={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+    const w=Object.assign(new EventTarget(),{postMessage:vi.fn(),terminate:vi.fn()}) as unknown as Worker;
     workers.push(w);
     return w;
   };
   accountIdentity.value=account('private-subject');
-  const owner=mountPendant(signal(true),spawn)!;
+  const sample=(base:string,vel=0,job:unknown=null)=>({message:{observer:false,snapshot:{base,job,live:{vel}}}} as unknown as import('../src/workspace/model.ts').LiveView);
+  const view=signal(sample('IDLE_UNHOMED'));
+  const owner=mountPendant(signal(true),spawn,{view,locks:signal({own:['a']}),machine:signal({name:'Mill'})})!;
   const queued=mountPendant(signal(true),spawn)!;
   const idle=mountPendant(signal(false),spawn)!;
   const open=vi.fn(),other=vi.fn();
@@ -93,6 +95,12 @@ it('an idle tab can request the dialog only on the ready LIVE host, without shar
     expect(open).toHaveBeenCalledOnce();
     expect(sent).toEqual(['open-pairing','open-pairing']);
     expect([...channels].every(c=>c.name==='run-pendant-dialog')).toBe(true);
+    for(const reading of [sample('JOGGING'),sample('RUNNING'),sample('IDLE_HOMED',3),sample('IDLE_HOMED',0,{phase:'running'})]){
+      view.value=reading;
+      request();
+      expect(open).toHaveBeenCalledOnce();
+    }
+    view.value=sample('IDLE_UNHOMED');
     for(const c of channels) c.onmessage?.({data:{answer:true}});
     expect(open).toHaveBeenCalledOnce();
     deliver(workers[0]!,{restart:true});
