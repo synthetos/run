@@ -126,3 +126,34 @@ async function captureLevel(page: Page, testInfo: TestInfo, level: string, axes:
     await page.screenshot({animations:'disabled', path:testInfo.outputPath(`${axes}-${level}-${theme}.png`)});
   }
 }
+
+test('Space chooses once and leaving idle closes the list without choosing', async ({ page }) => {
+  const worker = await connect(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const picker = page.getByRole('button', { name: 'Work coordinate system' });
+  const choices = () => page.locator('.sec-position [role=option]');
+  await picker.click();
+  await expect(choices()).toHaveCount(6);
+  expect(await choices().evaluateAll(options => options.every(option => {
+    const rect = option.getBoundingClientRect();
+    const rail = option.closest('.run-inspector')!.getBoundingClientRect();
+    return rect.top >= Math.max(0, rail.top) && rect.bottom <= Math.min(innerHeight, rail.bottom)
+      && rect.left >= rail.left && rect.right <= rail.right
+      && document.elementFromPoint(rect.x + rect.width / 2, rect.top + 1) === option
+      && document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 1) === option;
+  }))).toBe(true);
+  const changes = async () => (await writes(worker)).filter(w => /^G5[4-9]\b/.test(w));
+  const initial = await changes();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await expect(picker).toHaveText('G55');
+  await expect.poll(() => session(worker)).toMatchObject({ motion: null, live: { xyzAt: expect.any(Number) } });
+  await picker.click();
+  await page.keyboard.press('End');
+  await expect(choices().last()).toHaveClass('highlight');
+  const jog = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 } });
+  expect(jog, JSON.stringify(jog)).toMatchObject({ ok: true });
+  await expect(choices()).toHaveCount(0);
+  await expect(picker).toBeFocused();
+  expect((await changes()).slice(initial.length)).toEqual(['G55\n']);
+});

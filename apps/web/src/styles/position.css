@@ -76,7 +76,7 @@ button.icon-btn.with-text { width: auto; padding: 0 10px 0 8px; display: inline-
 .dro-grid.dual .dro-row [data-position="machine"] { font-size: clamp(11px, calc(8cqi - 7px), 14px); }
 .system-picker { position: relative; }
 .system-picker button::after { content: ' ▾'; }
-.system-picker [role=listbox] { position: absolute; bottom: 100%; left: 0; z-index: var(--z-panel); background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.system-picker [role=listbox] { position: fixed; z-index: var(--z-panel); background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--r-sm); }
 .system-picker [role=option] { display: block; cursor: pointer; padding: 4px 12px; }
 .system-picker [role=option]:hover, .system-picker .highlight { background: var(--ink); color: var(--paper); }
 .system-picker button { width: auto; min-height: 24px; padding: 1px 3px; font: inherit; }
