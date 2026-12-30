@@ -86,7 +86,7 @@ test('a matching work zero is named without C31 when the spindle requires confir
   if ((await travel.count()) > 0) await travel.click();
   await expect(c30.locator('[data-safety="W5"], [data-full="attestation"]')).toHaveCount(0);
   await expect(c30.locator('[data-full="C32"]')).toHaveCount(1);
-  await expect(c30).toContainText('Work zero: the machine’s work zero.');
+  await expect(c30).toContainText('Work zero: the machine’s work zero (G54).');
   await expect(c30.locator('[data-details]')).toContainText('Work zero on the board: X ');
   await expect(c30.locator('[data-full="C31"]')).toHaveCount(0);
   await c30.locator('[data-action="motion-cancel"]').click();
