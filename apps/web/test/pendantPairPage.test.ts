@@ -76,6 +76,24 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
   }finally{vi.useRealTimers();}
 });
 
+it('starts backoff at one second again after a successful restore',()=>{
+  vi.useFakeTimers();
+  const spawn=vi.fn(()=>({postMessage:vi.fn()}) as unknown as Worker);
+  try{
+    spawn.mockImplementationOnce(()=>{throw new Error('offline');});
+    const page=livePage('a',spawn);
+    vi.advanceTimersByTime(1000);
+    const w=spawn.mock.results.at(-1)!.value;
+    w.terminate=vi.fn();
+    w.onmessage({data:{ready:true}});
+    w.onmessage({data:{restart:true}});
+    vi.advanceTimersByTime(1000);
+    expect(spawn).toHaveBeenCalledTimes(3);
+    spawn.mock.results.at(-1)!.value.terminate=vi.fn();
+    page.close();
+  }finally{vi.useRealTimers();}
+});
+
 it('retries a busy pairing from the second tab without a reload',()=>{
   let locked=false;
   const spawn=vi.fn(()=>{

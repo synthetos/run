@@ -70,6 +70,11 @@ it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
   expect(sent.at(-1)).toEqual({subject:'a',watch:true});
   const change=vi.fn();
   page('a',change);
+  window.dispatchEvent(new Event('visibilitychange'));
+  locks.value={own:[]};
+  view.value={message:null} as unknown as typeof view.value;
+  expect(change).toHaveBeenLastCalledWith({phase:'opening'});
+  expect(spawn).toHaveBeenCalledTimes(2);
   live.value=false;
   expect(change).toHaveBeenLastCalledWith({phase:'notSaved'});
   page.dispose();

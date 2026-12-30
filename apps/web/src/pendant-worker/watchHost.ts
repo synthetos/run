@@ -17,7 +17,8 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   let link:Link|undefined;
   let grants:unknown;
   const room=ctx.owner.add(peer.id,{
-    frame,ended:()=>reset(false),notice(){},signedOut:close,disarm(){},
+    frame,ended:()=>reset(false),signedOut:close,disarm(){},
+    notice(value){if(value==='peer-joined') room?.setGrants(limits);},
     grants(row){
       grants=row;
       if(confirmed && link) publish(link);
@@ -38,6 +39,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   }
   function reset(force:boolean){
     epoch++;
+    grants=undefined;
     link?.close();
     link=undefined;
     busy=confirmed=false;
@@ -97,7 +99,12 @@ export function watchHost(owner:Owner,post:(mark:number)=>void){
       if(!peer || peer.state!=='confirmed' || peer.kind===1 || peers.has(peer.id)) continue;
       const current=watchPeer({owner,hub,advance},data.local,peer);
       peers.set(peer.id,current);
-      await current.dial();
+      try{await current.dial();}
+      catch{
+        current.close();
+        owner.remove(peer.id);
+        peers.delete(peer.id);
+      }
       if(closed) return;
     }
   }

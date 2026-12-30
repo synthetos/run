@@ -39,7 +39,9 @@ async function acquire(hostSessions:boolean){
       host=owner;
       if(hostSessions){
         watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
-        void watch.restore(data).catch(()=>owner.close());
+        void watch.restore(data).then(()=>{
+          if(!live.signal.aborted && host===owner) globalThis.postMessage({ready:true});
+        }).catch(()=>owner.close());
       }
       if(dialog) void run(dialog,owner);
     }).catch(()=>owner.close()).finally(()=>clearTimeout(timeout));

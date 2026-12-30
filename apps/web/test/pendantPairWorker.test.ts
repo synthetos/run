@@ -71,6 +71,14 @@ it('reports contention to the dialog but keeps the lock request queued for takeo
   }finally{vi.useRealTimers();}
 });
 
+it('checks the account again when the queued lock is granted',async()=>{
+  const {post,start}=await setup(true);
+  grant.mockResolvedValueOnce(eligible).mockResolvedValue({signedIn:null});
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({restart:true},undefined));
+  expect(load).not.toHaveBeenCalled();
+});
+
 it('does not blame another tab for failed storage and asks for a restart',async()=>{
   const {post,start}=await setup();
   load.mockRejectedValue(new Error('storage'));

@@ -24,8 +24,10 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
   let host:ReturnType<typeof livePage>|undefined;
   let subject:string|null=null;
   const stop=effect(()=>{
-    const next=visible.value && live.value && hasBoard(feed) && !retired.value
+    const eligible=visible.value && live.value && !retired.value
       ? pairAccount(location.hostname,accountIdentity.value):null;
+    // After the first board, keep reporting disconnection until LIVE ends.
+    const next=eligible && (subject===eligible || hasBoard(feed))?eligible:null;
     if(subject===next) return;
     host?.close();
     subject=next;

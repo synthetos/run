@@ -18,6 +18,11 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   let retry:ReturnType<typeof setTimeout>|undefined;
   let delay=1000;
   let failed:(()=>void)|undefined;
+  function system(current:Worker,data:{ready?:boolean;restart?:boolean}|null){
+    if(worker!==current) return;
+    if(data?.ready) delay=1000;
+    if(data?.restart) restart();
+  }
   function restart(){
     if(ended || retry!==undefined) return;
     detach?.();
@@ -35,7 +40,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
     try{
       const current=worker=spawn();
       current.onerror=()=>{if(worker===current) restart();};
-      current.onmessage=({data})=>{if(worker===current && data?.restart) restart();};
+      current.onmessage=({data})=>system(current,data);
       detach=attach?.(current);
       current.postMessage(attach?{subject,watch:true}:{subject});
     }catch{restart();}
@@ -47,9 +52,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
 
       if(!worker){change({phase:'notSaved'});return ()=>{};}
       const current=worker;
-      const request=requestPair(++ticket,current,change,()=>{
-        if(worker===current) restart();
-      });
+      const request=requestPair(++ticket,current,change,data=>system(current,data));
       failed=request.fail;
       cancel=request.stop;
       return cancel;
@@ -68,7 +71,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   };
 }
 
-function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,restart:()=>void){
+function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
@@ -90,7 +93,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
     worker.postMessage({ticket,answer:yes});
   };
   worker.onmessage=({data})=>{
-    if(data?.restart) return restart();
+    if(data?.restart || data?.ready) return system(data);
     if(closed || data?.ticket!==ticket) return;
     clearInterval(timer);
     answering=false;
