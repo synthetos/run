@@ -8,9 +8,45 @@ export function pairSubject(host:string,account:Account|null,live:boolean,owned:
 
 export type PageState=PairState|{phase:'saved';names:string[]}|{phase:'full'|'elsewhere'};
 
-export function requestPair(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){
-  let worker:Worker;
-  try {worker=spawn();} catch {change({phase:'notSaved'});return ()=>{};}
+export function livePage(subject:string,spawn:()=>Worker){
+  let worker:Worker|undefined;
+  let ticket=0;
+  let cancel:(()=>void)|undefined;
+  let ended=false;
+  function start(){
+    try{
+      worker=spawn();
+      worker.onerror=()=>{worker?.terminate();worker=undefined;};
+      worker.postMessage({subject});
+    }catch{worker?.terminate();worker=undefined;}
+  }
+  start();
+  return {
+    pair(change:(state:PageState)=>void){
+      cancel?.();
+      if(!worker && !ended) start();
+      if(!worker){change({phase:'notSaved'});return ()=>{};}
+      const current=worker;
+      cancel=requestPair(++ticket,current,change);
+      current.onerror=()=>{
+        if(current!==worker) return;
+        cancel?.();
+        current.terminate();
+        worker=undefined;
+        change({phase:'notSaved'});
+      };
+      return cancel;
+    },
+    close(){
+      ended=true;
+      cancel?.();
+      worker?.terminate();
+      worker=undefined;
+    },
+  };
+}
+
+function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
@@ -18,7 +54,7 @@ export function requestPair(subject:string,spawn:()=>Worker,change:(state:PageSt
     if(closed) return;
     closed=true;
     clearInterval(timer);
-    worker.terminate();
+    worker.postMessage({ticket,cancel:true});
   };
   const finish=(state:PageState)=>{
     if(closed) return;
@@ -29,11 +65,10 @@ export function requestPair(subject:string,spawn:()=>Worker,change:(state:PageSt
     if(closed || !answering) return;
     answering=false;
     change({phase:'pairing'});
-    worker.postMessage(yes);
+    worker.postMessage({ticket,answer:yes});
   };
-  worker.onerror=()=>finish({phase:'notSaved'});
   worker.onmessage=({data})=>{
-    if(closed) return;
+    if(closed || data?.ticket!==ticket) return;
     clearInterval(timer);
     answering=false;
     if(data.phase==='qr'){
@@ -54,6 +89,6 @@ export function requestPair(subject:string,spawn:()=>Worker,change:(state:PageSt
     else finish({phase:'notSaved'});
   };
   change({phase:'opening'});
-  worker.postMessage({subject});
+  worker.postMessage({ticket,start:true});
   return stop;
 }

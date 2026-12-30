@@ -2,7 +2,7 @@ import {expect,it,vi} from 'vitest';
 import {h} from 'preact';
 import {render} from 'preact-render-to-string';
 import {PairPopover} from '../src/pendant/PairPopover.tsx';
-import {pairSubject,requestPair} from '../src/pendant/pairPage.ts';
+import {pairSubject,livePage} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
@@ -33,9 +33,10 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
   try{
     const postMessage=vi.fn(),terminate=vi.fn(),change=vi.fn();
     const worker={postMessage,terminate} as unknown as Worker;
-    const cancel=requestPair('a',()=>worker,change);
+    const host=livePage('a',()=>worker);
     expect(postMessage).toHaveBeenCalledWith({subject:'a'});
-    const deliver=worker.onmessage!.bind(worker);
+    const cancel=host.pair(change);
+    const deliver=(event:MessageEvent)=>worker.onmessage!(new MessageEvent('message',{data:{...event.data,ticket:1}}));
     deliver(new MessageEvent('message',{data:{phase:'qr',matrix:[[true]]}}));
     vi.advanceTimersByTime(1000);
     expect(change).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr',seconds:119}));
@@ -43,12 +44,17 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
     expect(change).toHaveBeenLastCalledWith(expect.objectContaining({kind:2}));
     const answer=change.mock.calls.at(-1)![0].answer;
     answer(false);answer(true);
-    expect(postMessage.mock.calls.slice(1)).toEqual([[false]]);
+    expect(postMessage.mock.calls.slice(1)).toEqual([[{ticket:1,start:true}],[{ticket:1,answer:false}]]);
     cancel();
+    change.mockClear();
+    expect(terminate).not.toHaveBeenCalled();
+    host.pair(change);
     change.mockClear();
     deliver(new MessageEvent('message',{data:{phase:'saved',names:['one']}}));
     vi.advanceTimersByTime(130000);
     expect(change).not.toHaveBeenCalled();
+    host.close();
+    host.close();
     expect(terminate).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}
