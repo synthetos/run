@@ -49,6 +49,13 @@ describe('guided Job step states', () => {
     snapshot: { base: 'IDLE_HOMED', job: { phase, hash } },
   } } } } as never);
 
+  it('does not declare a blocked or pending board check done, and ignores another file', () => {
+    const check = (phase: string, hash = 'sample') => stepValues(preview(), live(phase, hash), 'run').steps[3];
+    expect(check('blocked')).toMatchObject({ state: 'blocked', value: 'Blocked' });
+    expect(check('loading')).toMatchObject({ state: 'todo', value: 'Checking…' });
+    expect(check('blocked', 'previous')).toMatchObject({ value: 'File checked' });
+  });
+
   it('preserves a warning or a block when navigating away from Check', () => {
     const warning = stepValues(preview(false, 1), null, 'run');
     expect(warning.steps[3]).toMatchObject({ state: 'needs', value: 'Review findings' });

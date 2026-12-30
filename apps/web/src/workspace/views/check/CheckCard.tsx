@@ -11,7 +11,7 @@ import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
 import { SideView } from './SideView.tsx';
 import { checkTime, feedStatus, spare } from './checkFacts.ts';
 
-type Props = { tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
+type Props = { job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
 const pages = ['Summary','Operations','Details'] as const;
 const mm = (n: number) => Number(n.toFixed(2));
 
@@ -29,9 +29,9 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
 }
 
 type ToolColor = (n: number | null) => string;
-function Summary({ result, onView, color }: Props & {color: ToolColor}) {
+function Summary({ result, onView, color, job }: Props & {color: ToolColor}) {
   const stock = stockWarning(activeJob.value);
-  const rows = jobChecks(result,result.facts,stock);
+  const rows = jobChecks(result, result.facts, stock, job);
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
     {stock && <button type="button" class="small" onClick={() => { jobStep.value = 'zero'; }}>Go to Zero</button>}

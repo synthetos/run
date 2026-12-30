@@ -60,7 +60,7 @@ function fileCheckPanel({ tools, step, ui, result, facts, onView }: { tools: Pre
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.')
-      : h(CheckCard, { key: result.hash, tools, result, onView, travel: setupTravel(ui) }));
+      : h(CheckCard, { key: result.hash, tools, result, job: ui.job, onView, travel: setupTravel(ui) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;

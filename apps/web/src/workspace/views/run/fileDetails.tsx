@@ -8,27 +8,36 @@ import { fileFacts } from '../../samples.ts';
 import { num } from '../../status.ts';
 import { toolStore } from '../../library.ts';
 import { toolLabel } from '../../tools/displayName.ts';
+import type { JobSnapshot } from '../../jobUi.ts';
 import { CheckRow } from '../../ui.ts';
 
 
 const fmtMm = (n: number): string => String(Math.round(n * 100) / 100);
 
-function verdictRows(s: PreviewResult['summary'], stock: string | null): ComponentChild[] {
+function verdictRows(s: PreviewResult['summary'], stock: string | null, board: ComponentChild, changes: number): ComponentChild[] {
   const rows: ComponentChild[] = [];
   if (s.blocked) rows.push(h(CheckRow, { key: 'v', tone: 'danger', label: `Blocked: ${num(Math.max(1, s.counts.block))} ${s.counts.block === 1 ? 'finding stops' : 'findings stop'} this file`, attr: 'verdict' }));
-  else if (stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'No problems found', attr: 'verdict' }));
+  else if (board) rows.push(board);
+  else if (!changes && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'No problems found', attr: 'verdict' }));
   if (stock !== null) rows.push(h(CheckRow, { key: 'stock', tone: 'warn', label: stock, attr: 'stock' }));
   return rows;
 }
 
+function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
+  if (!job || job.hash !== hash) return null;
+  if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
+  if (job.phase !== 'blocked') return null;
+  const label = job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
+  return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
+}
+
 /** The job's checks as a compact list: icon, short label, value. Details sit behind the expander. */
-export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null): ComponentChild[] {
+export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null, job: JobSnapshot | null = null): ComponentChild[] {
   const s = result.summary;
 
   const counts = shownCounts(result);
   const changes = counts.change;
-  const rows = verdictRows(s, stock);
-  if (changes && !s.blocked && !stock && !s.counts.warn) rows.length = 0;
+  const rows = verdictRows(s, stock, boardVerdict(job, result.hash), changes);
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));

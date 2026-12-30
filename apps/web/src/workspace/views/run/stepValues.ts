@@ -32,6 +32,14 @@ function check(result: PreviewResult | null, job: Job | null, passed: boolean): 
   return { value: 'File checked', state: passed ? 'done' : 'todo' };
 }
 
+function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null, current: JobStep): Indicator {
+  if (ui.job && ui.job.hash === result?.hash) {
+    if (ui.job.phase === 'blocked') return { value: 'Blocked', state: 'blocked' };
+    if (ui.job.phase === 'loading' && !result.summary.blocked) return { value: 'Checking…', state: 'todo' };
+  }
+  return check(result, job, current === 'run');
+}
+
 function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {
   if (ui.active || finished) {
     const phase = ui.job?.phase ?? 'running';
@@ -57,7 +65,7 @@ export function stepValues(parts: PreviewParts, model: WorkspaceModel | null, cu
   const finished = ui.job?.phase === 'done' && result !== null && result.hash === ui.job.hash;
   const values = {
     ...preparation(job, result !== null, parts.state.fileName),
-    check: check(result, job, current === 'run'),
+    check: checkStep(ui, result, job, current),
     run: execution(ui, current, finished),
   };
   const steps = JOB_STEPS.map(item => {

@@ -96,3 +96,15 @@ it('tracks the lowest cutting Z of each operation in file order and ignores trav
   const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
   expect(result.facts.depths?.map(cut => [cut.tool, Number(cut.z.toFixed(2))])).toEqual([[5,-1.2],[1,-7.35]]);
 });
+
+it('withdraws the local all-clear while the board check is pending or interrupted', () => {
+  const facts = fileFacts(bytes);
+  const verdict = (phase: 'blocked' | 'loading', hash = preview.hash) => {
+    const job = { phase, hash, report: null, message: 'The file could not be checked: the check was interrupted.' };
+    return text(root(h('ul', null, jobChecks(preview, facts, null, job as never))));
+  };
+  expect(verdict('blocked')).toContain('check was interrupted');
+  expect(verdict('blocked')).not.toContain('No problems found');
+  expect(verdict('loading')).toContain('Checking with this board');
+  expect(verdict('blocked', 'another')).not.toContain('interrupted');
+});
