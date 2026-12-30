@@ -35,7 +35,7 @@ export function previewNotes(key: SceneKeyProps | null): readonly Note[] {
     // The Z difference is part of the work zero note (one note, owner 2026-11-09): "… from where you planned it (Z 18.4 mm lower)".
     if (text.startsWith(Z_NOTE_START)) return;
     if (FOOTPRINT.has(text)) {
-      out.push({ id: `scene/${text}`, topic: 'Preview', title: text, body: '', tone: 'warn', link: { kind: 'step', step: 'place', label: 'Place job' } });
+      out.push({ id: `scene/${text}`, topic: 'Preview', title: text, body: '', tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } });
       return;
     }
     const { title, body } = splitNote(text);

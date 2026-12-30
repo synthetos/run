@@ -93,7 +93,7 @@ function scenario(base: string, flag: string, s = snapshot(base, flag)) {
     return flag === 'accepted' ? null : 'The job did not start. check the board. Confirm C31 to start.';
   };
   model.actions.value = flag === 'no-actions' ? null : { job: send, motion: send } as unknown as LiveActions;
-  const result = { text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
+  const result = { segments: { lineToVertex: [0], kinds: [] }, tools: { lines: [], tools: [] }, text: sample, hash: job().hash, bytes: new TextEncoder().encode(sample), fileLines: 2, sourceLines: [1, 2],
     fileTools: flag === 'mismatch' ? [{ number: 1, diameterMm: 6, type: 'flat', line: 1, text: 'T1' }] : [] };
   const state = flag === 'file-error' ? { status: 'error', fileName: 'part.nc', error: 'Bad file.' }
     : flag === 'no-file' ? { status: 'empty', fileName: null } : { status: 'ready', result, fileName: 'part.nc' };
@@ -209,11 +209,11 @@ it('pins the questions, safety details and refusal dialogs', () => {
   const html = dialogs.map(([flag, modal]) => renderToString(h('div', null, panel('IDLE_UNHOMED', flag, true, { modal })())));
   expect(html.map(value => createHash('sha256').update(value).digest('hex'))).toMatchInlineSnapshot(`
     [
-      "591a509be33fb7a6f6b0aa223465ee89820b6df1fd982f427a6a7ca759f61fa6",
-      "a722c21d62bf6a05d8cf15600a6353025b4dbcb21e4eb8d8d906cb670e76e24d",
-      "5beb143f401e02c7b503e15c721770d59176d363d90aa5562b65ecb64fe32289",
-      "b5c7f4af3b9106593793e48f5af57b2073c3e3b639d7aefd86ad38304bd67d25",
-      "0ec78a0560ad8c65dd0ec3c3f0dd4c40db697a29bdbe4ea0a85aa97b4c896044",
+      "1c0ceccd9291b6f144aa73e6ece1cd1710d500d3e8c30163d262df815c9720f5",
+      "66661f88ea29baf53e857ee34d0a07d7f99a26239cdfc41e1db2320f561ad1bb",
+      "768be40275b8b6433fb28771091fbb58f54234d6664fb7c36c7976bf463dc6b0",
+      "32fbe123c7ad68ddf5a970f857f170febfb3ce3272c7328f353e5b41db02f757",
+      "86d6541480b376b954d955118079c8d14ffc446a3a895ef0202ee1ed4442b4a6",
     ]
   `);
 });
@@ -256,36 +256,36 @@ it('pins the state × flag × tick matrix', async () => {
   }
   expect(sums).toMatchInlineSnapshot(`
     {
-      "ALARM": "a5debc4cef17be71333cad421ed58b4fe2cc047230e47a94d88fa98e484f6999",
-      "ARMED": "711aff666aa1fb686510277650da97e04409594dfb3fb241263b503686315a13",
-      "BARRIER_DRAINING": "1a893208723a3a61850a0c860ad7472f67953a5488da979e0c523b079b20154a",
-      "BLOCKED": "1ce1c2c84719f7d62478f6cbdda330db54b69f3868ea6aa1c0572b70aedb1e00",
-      "BOOTLOADER_MODE": "a0452d51d6a7bb1b6d1bf179d716efd72b95cad98bb8522941a0292082a60c93",
-      "CONNECTED_UNKNOWN": "91d7857512ae2d9b138353455ee7a74153fb123526b59c903e23f229f5424853",
-      "DONE": "f677b841659f84232a8d95e13643b2ad413bc6affe0bc3920fadc5ad1e74f9a4",
-      "END_HOLDBACK": "9b4c2f64c37a848ff95a3241a5e6dee44ac7318b9bb4276e9d101e0ed89155da",
-      "HELD": "9de39054c7491910bf2f954cdd0b2715cfbc3711b0f76556648f8d564cd2173a",
-      "HOLD_REQUESTED": "d8d83c6a05f645f4d2cfa1f103227c8ea7324c62959dd88f636e96e51bf08771",
-      "HOMING": "5182a4d4df3a9b3aeeea209a2b37f88f0bf93d22bcb53a53efc2645d60ee1c8d",
-      "IDENTIFYING": "7c94034f9e4256854535b0317a3136523c0d3f8884c4317701898856f810a832",
-      "IDLE_HOMED": "e40a966c6a175b4ebcd604ec5e9e9998fb3bf8731631f09f0b4957b52faf4704",
-      "IDLE_UNHOMED": "24d62af65154a2d30a81536d080c883c6d6455ce4816ce3a569e70bed262b162",
-      "INTERLOCK": "a7b6dcb3372d3c364cc47b8b568cb83b9ceece137098d39b446a4934010dd9db",
-      "JOB_LOADED": "a5e7984f03fad8b683f4f294f51d3f52183a7c3cd6c2ca71e1bf40d205c559ac",
-      "JOGGING": "8ab7fb9b0dcb0c95a9f25507380c7a6899000f198fd53d47137e9061740c4709",
-      "NOT_CONNECTED": "7730da9dae2849db615ced202515f19508b04b8c3626ea3ffa5331a13c63a917",
-      "OPENING": "1304a7651ce928c6ea409199484ce37f3c6888c777ffe27f4e2fb18a54123da5",
-      "PANIC": "3107ad1effca42e6ef87d4b9767aba25056e765ca0aba384b966238646931aa2",
-      "PORT_REQUEST": "d04d571e6a2085549dbddcb4a2411b32353195cc2dd23537a12e21d5772a5bed",
-      "PREAMBLE": "1aa9d8daf880f4af8690653e8893f79da3587293fd2e637234e60e940388676b",
-      "PREFLIGHT_BLOCKED": "4b47ca77a24382e9314f293a59c3f9407e6681512a978a071c47db618bbeb84d",
-      "PREFLIGHT_OK": "af53c2864fe3f6b666c0d75ff99667ab4e0f060e22ba80ee0bb9c5e921f38c35",
-      "PROGRAM_PAUSED": "6ce88b6801bb5d850cab952608cce5b8d80292de2dcc446ee58c6cf7aaf94523",
-      "READING": "08b74f142523f676e9d585a1e6a6e3aaa60478edfe553431b47d505229a5c7d7",
-      "RUNNING": "651aee28aea295c9ceb6ccc1cb4b5bf2eb6ee0cfd0440de4cab80fe6fd80edd3",
-      "SETTINGS_WRITE": "3aa1c8e0f11fd161f3906064cc7893197ea8d0fe10a1c21857b19eb6fd850539",
-      "SHUTDOWN": "71baf950a87f9bb70cfb665ec59f0f98817b3ac765ca996db8fa0b37d84d9398",
-      "STOPPING_JOB": "4bd470f3b0168add2ec1e809eea60c6a1dc91b701a424e961b9690904ba0fec8",
+      "ALARM": "7f53fc6d20b0fad7f72df79290d89d4feb128825639f952cffebdc9f1f5543eb",
+      "ARMED": "0e15f082cab837f166287a812e5b2b7f2633d24e5fc1ddb2a0d9c735fdc87026",
+      "BARRIER_DRAINING": "db7205bf9f214a472e5c67d955b91d3f1f604105455787d598bc7786228b5403",
+      "BLOCKED": "a1f25b9d56341052333db00bde79088bca10da4305842d32a51826589593cd7c",
+      "BOOTLOADER_MODE": "d6b8c5bc435db1f7954df5e225e1ac64ff99df273944f5bcb8d233cb98dfbb7b",
+      "CONNECTED_UNKNOWN": "db6bdb1159238013e0a6346871e43581ffbb9eb4f14fc3e534442f14cad369e3",
+      "DONE": "4d309a744c79c6f496021240de239d9c6250641a64332500c43a78a9e086bd0c",
+      "END_HOLDBACK": "b2fae3837ef1da0806ffeb5c97892aec27e4ef64dd0c01693009b36bf07fa039",
+      "HELD": "0f56a75f38d0d1a5b428619d551899d341af086ed916eb841ab04cdd4dfd94d5",
+      "HOLD_REQUESTED": "0c48d2b2c825d349fae29c215248ee3a0ed6cfd3bfeea106981a1ecdd5b19c7d",
+      "HOMING": "638226fbee1bec228245dea02db6c3e57f3f557a2b6c5220ba48b64ff765b677",
+      "IDENTIFYING": "718967787051bc3b14c419e1e13d4e1219c51bd9700a4d2ce419c262ab5f8dd9",
+      "IDLE_HOMED": "bfa31461470d3be5cabb26d1f1bd9eabdc40a94dfbcee807f749c9ca0b9b6fdd",
+      "IDLE_UNHOMED": "6ebae1658b65df3d9e9024df6f28d20e303c302c2fea53fff2e4616a0b652557",
+      "INTERLOCK": "92ab0b2916ea082fc21f96ad12d52100aa3bba74479b1b081bb65ee1bf2ad192",
+      "JOB_LOADED": "bee7e307d56b37ef55cc3230f830ea95a3f4dfb18bc95f69813364aeee983469",
+      "JOGGING": "36e567cbe14fadcae6e80c421029ca355239819f897013685196045d81b78103",
+      "NOT_CONNECTED": "670f9a21b5b282fc4ac4077bd6eaed5390b107a6ff400b5286f659cfe4560453",
+      "OPENING": "0c795b900e0ffcbd79683a8803c4ae992417f11c150e1c480d6d90634826eccc",
+      "PANIC": "a62b59b06f5372da4fc2d49fbee63d234b20a33540d5645dc93db13239d212f8",
+      "PORT_REQUEST": "6c8cfa00d885f34ecd7133225fd6a89d50f2137711e9c86a48831176e8c9657f",
+      "PREAMBLE": "e1abafda87d244f473730a1c3fefb5326c0bf58fe8c1ea56c50149a2311dff8d",
+      "PREFLIGHT_BLOCKED": "43c2ba7976ea0fc85cb6f0d02f2790fc0301b356edffa05e42f31da65e44aafc",
+      "PREFLIGHT_OK": "1468d9fbb0183a2bd7b64de2d56d45576e5ce8708a4d3f67a41a488a5c4e80bc",
+      "PROGRAM_PAUSED": "ae45234bb0b8ef7dcea0f3a4a6eb129378d2e35b576fb03a8714d5ee68bf4607",
+      "READING": "cb526687297833730103e11e1c76a15d3b40ccea72dea6482bc6d95ad2ab3265",
+      "RUNNING": "f390e0876be341f9c4bbfd167e9791eef59cc526cbbc3f21350822ef33dd0663",
+      "SETTINGS_WRITE": "60af6513c6776b97c92d9789d9a31dde83faf9ddc8767c51ad066b3b6a3e9efa",
+      "SHUTDOWN": "baaccae1b81a350a5773c263ed84b5c715cd3c2294e49634081f842e1b625d9f",
+      "STOPPING_JOB": "ac872088ef1470310d1b588e91f237ae219cf81223c8cda7922a4b0240e985e5",
     }
   `);
 });
@@ -381,4 +381,23 @@ it('allows just three automatic retries until the review finishes, the file reop
   expect([7,8,9,10].map(i => render(i, s.epoch + 1))).toEqual([1,1,1,0]);
   props.parts = scenario('IDLE_UNHOMED', 'refused-load').parts;
   expect(render(11, s.epoch + 1)).toBe(1);
+});
+
+it.each(['blocked-load', 'refused-load', 'file-error'])('offers manual Check again only for a failed review: %s', flag => {
+  const node = panel('IDLE_HOMED', flag, false)();
+  const html = renderToString(h('div', null, node));
+  if (flag !== 'refused-load') {
+    expect(html).not.toContain('Check again');
+    return;
+  }
+  expect(html).toContain('Check again');
+  click(node, 'ready-recheck');
+  expect(hooks.events).toEqual([{ op: 'load', name: 'part.nc', text: sample, c22: false }]);
+});
+
+it.each(['busy','UNKNOWN','motion'])('hides manual Check again during %s', guard => {
+  const s = snapshot('IDLE_UNHOMED', guard);
+  const node = panel('IDLE_UNHOMED', 'refused-load', false, { s: { ...s, motion: guard === 'motion' ? {} as never : null,
+    job: { ...s.job!, phase: 'blocked', report: null } } })();
+  expect(renderToString(h('div', null, node))).not.toContain('Check again');
 });

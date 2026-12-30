@@ -43,18 +43,22 @@ test('unhomed at 0, 0, 0: the job is shown as planned with a note; scene parts o
   // The viewer's one settings menu (owner, 2026-11-09) holds the hint and the links at both levels.
   const menu = job.locator('[data-preview="viewer-menu"]');
   await menu.locator('summary').click();
-  await expect(menu.locator('[data-scene="pick-hint"]')).toHaveText('Click the bed, fixture or stock to change it');
+  await expect(menu.locator('[data-scene="pick-hint"]')).toHaveText('Click the bed or stock to change it');
   await menu.locator('[data-scene-link="stock"]').click();
   await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('aria-current', 'step');
-  await expect(page.locator('[data-setup-section="stock"] h2')).toBeFocused();
+  await expect(page.locator('.job-panel-heading h2')).toBeFocused();
   await page.locator('[data-job-step="run"]').click();
   await menu.locator('summary').click();
   await menu.locator('[data-scene-link="bed"]').click();
   await expect(page.locator('[data-setup-section="bed"] h2')).toBeFocused();
 
+  await expect(page.getByText('Bed for this job', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-job-bed] input').first()).toBeEnabled();
+  await page.locator('[data-region="rail"] [data-view="job"]').click();
+
   // The pointer path, with a file open (no prompt over the drawing): a drag orbits and opens nothing; a click on the middle of the scene opens a part's settings.
   await page.locator('[data-job-step="run"]').click();
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="test-square"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await page.locator('[data-job-step="run"]').click();
@@ -70,7 +74,7 @@ test('unhomed at 0, 0, 0: the job is shown as planned with a note; scene parts o
   await expect(page.locator('[data-job-step="run"]')).toHaveAttribute('aria-current', 'step');
   await page.locator('[data-preview="view-top"], [data-preview="fit"]').first().click();
   await page.mouse.click(cx, cy);
-  await expect(page.locator('[data-job-step][aria-current="step"]')).toHaveAttribute('data-job-step', /^(machine|stock)$/);
+  await expect(page.locator('[data-job-step="stock"][aria-current="step"]:visible, [data-job-bed][open]:visible')).toHaveCount(1);
 
   expect((await writes(worker)).slice(before).filter((w) => !/^\{"?[a-z0-9_]+"?:null\}\n$/.test(w) && w !== '\u0005')).toEqual([]);
   expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });

@@ -1,3 +1,4 @@
+import { sendWithPlan } from '../../zeroAdoption.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { useLayoutEffect } from 'preact/hooks';
 import { zeroMove } from './zeroMove.ts';
@@ -22,7 +23,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
   const { enabled, system, off, work } = offsetsReadouts({ view, ui, send });
   const run = (command: MotionCommand): void => {
     setNote(null);
-    void send?.(command).then(setNote);
+    if (send) void sendWithPlan(model, send, command).then(setNote);
   };
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts); a blocked button says why.
   const snap = view?.message?.snapshot ?? null;

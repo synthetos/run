@@ -50,6 +50,7 @@ import { liveNow } from '../workspace/liveNow.ts';
 import { watchAccount } from '../live/account.ts';
 import '../styles/base.css';
 import '../styles/workspace.css';
+import '../styles/readout-field.css';
 import '../styles/strip-fit.css';
 import '../pendant/pairing.css';
 import '../styles/job-status.css';
@@ -59,9 +60,13 @@ import '../styles/project-zip.css';
 import '../styles/gate.css';
 import '../styles/wizard.css';
 import '../styles/analyze.css';
+import '../styles/job-steps.css';
 import '../styles/job-layout.css';
 import '../styles/position.css';
 import '../styles/run-panel.css';
+import '../styles/job-panel.css';
+import '../styles/stock-panel.css';
+import '../styles/zero-panel.css';
 import '../styles/overrides.css';
 import '../styles/zebra.css';
 import '../styles/viewer-bar.css';
@@ -191,3 +196,4 @@ void startWorkspace()
   .finally(() => {
     document.documentElement.dataset['ready'] = 'true';
   });
+import '../styles/check-card.css';

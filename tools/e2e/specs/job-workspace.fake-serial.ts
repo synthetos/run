@@ -12,8 +12,8 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
   await page.locator('[data-action="job-use-machine"]').click();
   await expect(page.locator('[data-screen="job"]')).toBeVisible();
-  await expect(page.locator('[data-setup="machine"]')).toHaveValue(/.+/);
-  await page.locator('[data-job-step="place"]').click();
+  await expect(page.locator('.topbar button.crumb')).toContainText('My X-Carve');
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="test-square"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   const canvas = page.locator('[data-screen="job"] [data-preview="canvas"], [data-screen="job"] [data-preview="svg"]');
@@ -22,9 +22,9 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await page.locator('[data-preview="view-top"]').click();
   await page.locator('[data-job-step="stock"]').click();
   const stock = page.locator('[data-job-panel="stock"]');
-  await stock.getByLabel('Width X').fill('240');
-  await stock.getByLabel('Width X').press('Tab');
-  await page.locator('[data-job-step="place"]').click();
+  await stock.getByLabel('Width').fill('240');
+  await stock.getByLabel('Width').press('Tab');
+  await page.locator('[data-job-step="zero"]').click();
   await page.getByRole('radio', { name: 'front left', exact: true }).click();
   // Simple shows the margins; the planned zero in machine mm is Advanced.
   await expect(page.locator('[data-place="margins"]')).toBeVisible();
@@ -39,8 +39,9 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await rail.locator('[data-view="projects"]').click();
   await page.locator('[data-action="project-new"]').click();
   await rail.locator('[data-view="job"]').click();
-  // Save to project sits with the file at step 3 (spec §7); the saved file is then in the Projects view.
-  await page.locator('[data-job-step="place"]').click();
+  // Save to project sits with the file at step 1; the saved file is then in the Projects view.
+  await page.locator('[data-job-step="file"]').click();
+  await page.getByRole('button', { name: 'More · save to project' }).click();
   await page.locator('[data-job="save-target"]').selectOption({ index: 1 });
   await page.locator('[data-action="job-save-to-project"]').click();
   await expect(page.locator('[data-job="project"]')).toHaveText('Project 1');
@@ -52,7 +53,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await expect(canvas).toHaveAttribute('data-retained', 'yes');
   expect(await page.locator('[data-region="stop-controls"]').boundingBox(), JSON.stringify({ stopBox })).toEqual(stopBox);
   await page.locator('[data-job-step="stock"]').click();
-  await expect(stock.getByLabel('Width X')).toHaveValue('240');
+  await expect(stock.getByLabel('Width')).toHaveValue('240');
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => { document.documentElement.dataset['theme'] = value; }, theme);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`job-${theme}.png`) });
@@ -60,7 +61,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await page.reload();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await page.locator('[data-job-step="stock"]').click();
-  await expect(stock.getByLabel('Width X')).toHaveValue('240');
+  await expect(stock.getByLabel('Width')).toHaveValue('240');
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
     const size = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, iw: innerWidth, ih: innerHeight }));

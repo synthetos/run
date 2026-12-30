@@ -7,6 +7,8 @@ Owner, 2026-11-09: "this is a job sender not a cam tool… should this be in the
 - **CAM owns the toolpath and the file's zero.** Where zero is in the file was chosen when the file was made. Run never moves, mirrors or offsets the file's coordinates.
 - **Run owns where that zero goes on the real stock.** Place job asks for the same point on the stock, and the preview, the margins and Run's zero check follow from it. Setting the board's work offset stays with the Offsets controls (and the user).
 
+The Job steps are File → Stock → Zero → Check → Run. The Zero step handles placement.
+
 ## What Place job does
 
 - **Reads the file's zero** (`workspace/fileZero.ts`, `fileZeroOf.ts`). From the cutting moves' bounds (feeds and arcs; a plunge counts):

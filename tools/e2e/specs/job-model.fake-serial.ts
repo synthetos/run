@@ -18,6 +18,12 @@ async function show(page: Page, view: string): Promise<void> {
   await showWorkspace(page, view);
 }
 
+// Stock shows the two parts of the fixture top (-65 + 15 = -50 mm).
+async function fixtureStack(page: Page) {
+  await expect(page.locator('[data-stock-fixture]')).toContainText('Sits on: fixture, 15 mm');
+  await expect(page.locator('.stock-panel small').filter({ hasText: 'My X-Carve’s bed, Z -65.00' })).toBeVisible();
+}
+
 const GCODE = ['(plate)', 'G21 G90', 'G0 Z5', 'G0 X10 Y10', 'G1 Z-2 F200', 'G1 X150 F600', 'G1 Y90', 'G1 X10', 'G1 Y10', 'G0 Z5', 'M2', ''].join('\n');
 const FIXTURE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect x="0" y="0" width="300" height="200"/><circle cx="25" cy="25" r="3"/><circle cx="275" cy="175" r="3"/><text x="1" y="1">plate</text></svg>';
 
@@ -69,15 +75,18 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('plate.nc', { timeout: 30_000 });
   await page.locator('[data-job-step="check"]').click();
   await expect(page.locator('[data-preview="summary"]')).toBeVisible({ timeout: 30_000 });
-  // The top bar is gone (spec §7): the file block names the project, step 1 names the machine, the bed tag says placeholder.
-  const machineStep = page.locator('[data-job-step="machine"] small');
+  // The top bar is gone (spec §7): the file block names the project, the breadcrumb names the machine, the bed tag says placeholder.
+  const machineStep = page.locator('.topbar button.crumb');
   await expect(page.locator('[data-job="project"]')).toHaveText('Mounting plate');
   await expect(machineStep).toContainText('My X-Carve');
-  await page.locator('[data-job-step="machine"]').click();
+  await page.locator('.topbar button.crumb').click();
+  await page.locator('#mach-tab-mine').click();
+  await page.locator('[data-job-bed] summary').first().click();
   await expect(page.locator('[data-setup="bed"] .tag')).toHaveAttribute('data-bed', 'placeholder');
+  await expect(page.locator('[data-setup="bed"] [data-bed="owner"]')).not.toContainText('revision');
+  await show(page, 'run');
   // Simple (the default level) says the bed's size, with no "(not measured yet)" (owner, 2026-11-09), and no revision numbers (C3).
   await expect(page.locator('[data-screen="job"] [data-preview="viewer-menu"] [data-scene="bed"]')).toContainText('750 × 750 mm');
-  await expect(page.locator('[data-setup="bed"] [data-bed="owner"]')).not.toContainText('revision');
   await expect(page.locator('[data-screen="job"] [data-preview="canvas"], [data-screen="job"] [data-preview="svg"]')).toHaveCount(1);
   await shot('run-scene-3d');
   await page.locator('[data-screen="job"] [data-preview="view-top"]').click();
@@ -85,12 +94,13 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
 
   // Setup edits the same job and shows the same scene with the path on it.
   await show(page, 'setup');
-  // Simple names the job's machine on step 1, and the viewer's menu gives the bed's size.
-  await expect(machineStep).toHaveText('My X-Carve, revision 1');
+  // Simple names the job's machine in the breadcrumb, and the viewer's menu gives the bed's size.
+  await expect(machineStep).toHaveText('My X-Carve');
   await expect(page.locator('[data-screen="job"] [data-preview="viewer-menu"] [data-scene="bed"]')).toContainText('750 × 750 mm');
   await expect(page.locator('[data-screen="job"] [data-preview="canvas"], [data-screen="job"] [data-preview="svg"]')).toHaveCount(1);
-  await page.locator('[data-job-step="place"]').click();
-  await expect(page.locator('[data-height="fixture"]')).toHaveText('-50.00');
+  await page.locator('[aria-controls="job-more-stock"]').click();
+  await fixtureStack(page);
+  await page.locator('[aria-controls="job-more-stock"]').click();
   await shot('setup-scene');
 
   // Projects lists the job; it is the open one.
@@ -106,8 +116,8 @@ test('a project file opens as the project’s job on a machine bed; the scene, U
   await expect(page.locator('[data-job="project"]')).toHaveText('Mounting plate');
   await expect(machineStep).toContainText('My X-Carve');
   await show(page, 'setup');
-  await page.locator('[data-job-step="place"]').click();
-  await expect(page.locator('[data-height="fixture"]')).toHaveText('-50.00');
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await fixtureStack(page);
   await show(page, 'run');
   await shot('run-reopened-job');
 });

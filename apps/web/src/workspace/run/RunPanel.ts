@@ -17,7 +17,7 @@ import { useRunPanelState } from './runPanelState.ts';
 import { useRunWarnings } from './RunWarnings.ts';
 import { runActions } from './RunActions.tsx';
 
-export function RunPanel({ parts, model, onAnalyze }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onAnalyze?: () => void }): ComponentChild {
+export function RunPanel({ parts, model, onView, receipt }: { receipt?: boolean; readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onView?: (view: 'analyze' | 'tools') => void }): ComponentChild {
   const panel = useRunPanelState(parts, model);
   const interrupted = panel.s?.overlays.some(o => o === 'FAULT' || o === 'LOST');
   const review = !interrupted && panel.ui.connected && panel.ui.enabled && panel.job !== null && ['ready', 'done', 'stopped', 'failed'].includes(panel.job.phase) && !panel.ready.blocked;
@@ -26,5 +26,5 @@ export function RunPanel({ parts, model, onAnalyze }: { readonly parts: PreviewP
     return () => screenLock.disarm();
   }, [review, panel.key, panel.job?.endedAt]);
   useRunWarnings(panel);
-  return runActions(panel, onAnalyze);
+  return receipt ? null : runActions(panel, onView);
 }

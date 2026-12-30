@@ -2,8 +2,7 @@
  * What sits over the 3D drawing (owner, 2026-11-09: "the viewer shows the picture, explanations go in Notes, and
  * actions go in modals or one menu"): one small bar with the viewer's settings menu (ViewerMenu.ts), a "Not homed" (or
  * "Not trusted") chip while the machine position is not established, and an "N notes" pill that opens the Notes tab;
- * under it the compact colour legend (SceneKey.ts). The live position is in the Position panel, not here. With no
- * file open, the prompt to open one leads the stack; Play preview's notice stays in view (OD-25).
+ * under it the compact colour legend (SceneKey.ts). The live position is in the Position panel, not here. Play preview's notice stays in view (OD-25).
  */
 import { h, type ComponentChild } from 'preact';
 import { SceneKey, type SceneKeyProps } from './SceneKey.ts';
@@ -19,7 +18,7 @@ import { usePublishNotes } from '../workspace/notes/usePublishNotes.ts';
 export interface ViewerOverlayProps {
   /** The scene key's props, or null when there is no key (a lite file, nothing to show). */
   readonly sceneKey: SceneKeyProps | null;
-  /** The prompt to open a file, or null: with no file open it leads the stack, so nothing covers its buttons. */
+  /** A pending reopen or a read error. An empty viewer has no prompt. */
   readonly prompt?: ComponentChild;
   /** A notice that must stay in view (Play preview's, OD-25), outside the part that scrolls. */
   readonly notice?: ComponentChild;

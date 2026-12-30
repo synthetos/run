@@ -233,3 +233,15 @@ it('names the axes set immediately after C26 has been accepted', async () => {
     await restoreMotionAnswers(memoryDeviceSafety());
   }
 });
+
+it.each([false, true])('W6 distinguishes a reload from a cable pull on this page (%s)', lostHere => {
+  const live = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
+    notices: { ...snap({}).notices, previousLiveSession: true } }), HOMING);
+  const v = { ...live, lostHere };
+  const html = renderToString(h(UnknownModal, { model: model(v) }));
+  const strip = stripStatus(v, null);
+  expect(html.includes('The machine may have kept moving after the connection was lost.')).toBe(lostHere);
+  expect(html.includes('The machine may have kept moving after this page stopped.')).toBe(!lostHere);
+  expect(strip.text).toBe(lostHere ? 'Position not verified: this page lost its connection to the board.'
+    : 'Position not verified: the last session ended while connected.');
+});

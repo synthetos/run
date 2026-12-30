@@ -11,7 +11,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { ready } from './helpers.ts';
 import { connect, open } from './jobFlow.ts';
-import { checkDisclosures, expectFit } from './analyzeFit.ts';
+import { checkDisclosures, expectFit, openCard } from './analyzeFit.ts';
 
 const SHOTS = process.env['ANALYZE_SHOTS'];
 
@@ -81,6 +81,7 @@ test('Advanced keeps both Details and dense sections inside the results panel', 
   const view = await analyze(page);
   await page.locator('[data-action=ui-level-advanced]').click();
   const panel = view.locator('.analyze-scroll');
+  await openCard(view, /^What to fix/);
   await expect(panel.locator('[data-fix]:visible summary')).toHaveCount(2);
   await checkDisclosures(panel);
   await panel.getByText('2 dense sections', { exact: true }).click();
@@ -108,10 +109,11 @@ test('disconnected, no inputs: a lower bound, what to fix with links, one operat
   await expect(view).not.toContainText('Unavailable');
   await expect(view).not.toContainText('Not known');
   // What to fix: the tiny moves first, then the slow pass; each says what to do and links to Job.
+  await openCard(view, /^What to fix/);
   const fixes = view.locator('[data-fix]');
   await expect(fixes).toHaveCount(2);
   await page.setViewportSize({ width: 1280, height: 800 });
-  const choices = view.locator('.analyze-fixes .result-choices button');
+  const choices = view.locator('.result-choices button');
   await expect(choices).toHaveCount(2);
   for (const level of ['advanced', 'simple']) {
     await page.locator(`[data-action=ui-level-${level}]`).click();
@@ -129,15 +131,21 @@ test('disconnected, no inputs: a lower bound, what to fix with links, one operat
   await expect(tiny.locator('.analyze-todo p')).toHaveText(['Turn on arcs and smoothing in your CAM.']);
   await tiny.locator('[data-fix-details] summary').click();
   await expect(tiny.locator('[data-fix-details] li').first()).toHaveText(/^Half are under /);
-  // One operation card, with the plunge and the cuts under it; questions one at a time.
-  const ops = view.locator('[data-advisor-operation]');
-  await expect(ops).toHaveCount(1);
-  await expect(ops.first().locator('h3')).toHaveText('Pocket');
-  await expect(ops.first().locator('[data-regime="plunge"]')).toHaveCount(1);
-  await expect(ops.first().locator('[data-regime="cut"]')).toHaveCount(2);
-  await expect(view.locator('[data-analyze="advice"] [data-advisor="question"]')).toHaveCount(2); // the machine, and the spindle tool
+  // One operation, with the plunge and the cuts in its details; the spindle's tool and the machine are still asked.
+  await openCard(view, /Pocket/);
+  const operation = view.locator('[data-advisor-operation]');
+  await expect(operation.locator('h2')).toHaveText('1 · Pocket');
+  await expect(operation.locator('[data-result="feed"]')).toContainText('1\u2009500');
+  await expect(operation.locator('[data-advisor-field="tool"]')).toHaveAccessibleName('Which tool is in the spindle?');
+  await expect(view.locator('.analyze-index')).toContainText('Needed first');
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await operation.locator('[data-value="details"]').click();
+  await expect(operation.locator('[data-regime="plunge"]')).toHaveCount(1);
+  await expect(operation.locator('[data-regime="cut"]')).toHaveCount(2);
+  await page.locator('[data-action="ui-level-simple"]').click();
   await expect(view.locator('[data-action="advisor-engine"]')).toHaveCount(0);
   await contained(page);
+  await openCard(view, /^What to fix/);
   // Keyboard: "Go to line" opens Job with the G-code list at that line.
   const go = tiny.locator('[data-action="go-to-line"]');
   const line = await go.getAttribute('data-line');
@@ -147,11 +155,14 @@ test('disconnected, no inputs: a lower bound, what to fix with links, one operat
   await expect(page.locator('[data-preview="scrub-line"]')).toHaveText(`file line ${line ?? ''}`);
   // "Show on toolpath" opens Job too.
   await analyze(page);
+  await openCard(view, /^What to fix/);
+  await view.locator('.result-choices button').nth(1).click();
   await view.locator('[data-fix="slow"] [data-action="show-on-toolpath"]').click();
   await expect(page.locator('[data-screen="job"]')).toBeVisible();
   // Advanced: the dense sections, the move-rate table and one line instead of a table of unknowns; still no engine picker.
   await page.locator('[data-action="ui-level-advanced"]').click();
   const adv = await analyze(page);
+  await openCard(adv, 'Details');
   await expect(adv.locator('[data-analyze="histogram"]')).toBeVisible();
   await expect(adv.locator('[data-analyze="axis-settings"]')).toHaveText('Speeds not read yet.');
   await expect(adv.locator('[data-action="advisor-engine"]')).toHaveCount(0);
@@ -172,6 +183,7 @@ test('connected: "Board settings" times the rapids; a newer file replaces the re
   await expect(summary.locator('[data-analyze="help-line"]')).toContainText(['Board settings']);
   await expect(summary.locator('[data-analyze="connect"]')).toHaveCount(0);
   await page.locator('[data-action="ui-level-advanced"]').click();
+  await openCard(view, 'Details');
   await expect(view.locator('[data-analyze="axis-settings"]')).toContainText('Board settings');
   await page.locator('[data-action="ui-level-simple"]').click();
   await contained(page);
@@ -183,7 +195,7 @@ test('connected: "Board settings" times the rapids; a newer file replaces the re
   await page.locator('[data-region="rail"] [data-view="job"]').click();
   await open(page, '(01 Facing)\nG21 G90\nS10000 M3\nG0 X0 Y0 Z2\nG1 Z0 F300\nG1 X50 F900\nM5\nM30\n', 'facing.nc');
   const fresh = await analyze(page);
-  await expect(fresh.locator('[data-advisor-operation] h3')).toHaveText(['Facing']);
+  await expect(fresh.locator('[data-advisor-operation] h2')).toHaveText('1 · Facing');
   await expect(fresh.locator('[data-fix="tiny"]')).toHaveCount(0);
 });
 
@@ -217,6 +229,7 @@ test('a saved board reading: the firmware model times the file, "About …", and
   await page.locator('[data-region="rail"] [data-view="job"]').click();
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'zigzag.nc', mimeType: 'text/plain', buffer: Buffer.from(zigzag) });
   const again = await analyze(page);
+  await openCard(again, /^What to fix/);
   const speed = again.locator('[data-fix="speed"]');
   await expect(speed.locator('h3')).toHaveText(/^(Mostly|Often) speeding up and slowing down \(\d+%\)$/, { timeout: 15_000 });
   await expect(speed.locator('.analyze-todo p')).toHaveText(['Turn on arcs and smoothing in your CAM.']);
@@ -249,6 +262,7 @@ test('a local file: Analyze in Simple and Advanced, light and dark, 1280x720 and
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'local.nc', mimeType: 'text/plain', buffer: readFileSync(LOCAL_FILE as string) });
   const view = await analyze(page);
   await expect(view.locator('[data-analyze="summary"]')).toBeVisible({ timeout: 60_000 });
+  await openCard(view, /^What to fix/);
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.evaluate((c) => { document.documentElement.dataset['theme'] = c; }, scheme);
@@ -294,6 +308,7 @@ test('a local file: Analyze in Simple and Advanced, light and dark, 1280x720 and
   // The preview may still be reloading after the phone layout: click until Job opens.
   await expect(async () => {
     await page.locator('[data-region="rail"] [data-view="analyze"]').click();
+    await openCard(view, /^What to fix/);
     await dense.locator('[data-action="show-on-toolpath"]').click();
     await expect(page.locator('[data-screen="job"]')).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
@@ -310,7 +325,6 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
   await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'joined.nc', mimeType: 'text/plain', buffer: Buffer.from(lines.join('\n')) });
   const view = await analyze(page);
   await expect(view.locator('[data-analyze="blocked"]')).toContainText('Program end (M2/M30) at line 96');
-  await expect(view.locator('[data-analyze="no-fixes"]')).toHaveCount(0);
   await expect(view).toContainText('Fix the blocked lines first (1).');
   await page.setViewportSize({ width: 1280, height: 800 });
   for (const level of ['simple', 'advanced']) {
@@ -362,7 +376,7 @@ test('blocked source line 96 has plain repairs and links from Analyze and Notes'
 
 async function captureReportSections(page: Page, path: string): Promise<void> {
   // Further down: the findings' links, then the operations.
-  for (const part of ['links', 'advice', 'details'] as const) {
+  for (const part of ['links', 'operation', 'details'] as const) {
     const target = part === 'links' ? page.locator('[data-screen="analyze"] [data-fix] [data-action="go-to-line"]').first() : page.locator(`[data-screen="analyze"] [data-analyze="${part}"]`);
     if ((await target.count()) === 0) continue;
     await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));

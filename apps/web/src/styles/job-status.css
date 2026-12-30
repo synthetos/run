@@ -21,7 +21,7 @@
 }
 .job-status-head { grid-area: head; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; min-width: 0; }
 .job-status-head strong { font: 600 14px/1.2 var(--cond); color: var(--state-run); }
-.job-status.phase-paused .job-status-head strong, .job-status.phase-refused .job-status-head strong, .job-status.phase-toolChange .job-status-head strong, .job-status.phase-breakpoint .job-status-head strong { color: var(--state-hold); }
+.job-status.phase-paused:has(.job-resume-row) .job-status-head strong, .job-status.phase-refused .job-status-head strong, .job-status.phase-toolChange .job-status-head strong, .job-status.phase-breakpoint .job-status-head strong { color: var(--state-hold); }
 .job-status.phase-failed .job-status-head strong { color: var(--state-alarm); }
 .job-status.phase-done .job-status-head strong, .job-status.phase-stopped .job-status-head strong { color: var(--ink); }
 .job-pct { font: 500 12px/1 var(--mono); color: var(--muted); }
@@ -31,7 +31,7 @@
 .job-status .job-progress.stopped i { background: repeating-linear-gradient(135deg, var(--state-hold) 0 6px, color-mix(in srgb, var(--state-hold) 55%, transparent) 6px 12px); }
 
 /* Narrow: one fact per row, label left, value right; a long value drops under its label rather than squeezing. */
-.job-status .job-status-grid .job-facts { grid-area: facts; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 0; min-width: 0; }
+.job-status .job-status-grid .job-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 0; min-width: 0; }
 .job-status .job-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 10px; min-width: 0; }
 .job-status .job-facts dt { color: var(--muted); }
 .job-status .job-facts dd { margin: 0 0 0 auto; font: 500 12px/1.35 var(--mono); text-align: right; overflow-wrap: anywhere; }
@@ -59,3 +59,44 @@
   .job-status-head { justify-content: flex-start; }
   .job-status .job-status-grid .job-facts { grid-template-columns: repeat(4, minmax(0, max-content)); gap: 2px 20px; }
 }
+
+/* The live values share the step panel's left edge. Stop controls keep their own row. */
+.job-work-panel .job-status { border:0; padding-top:4px; }
+.job-status .run-data { grid-area:facts; display:grid; gap:12px; min-width:0; }
+.run-operation { font:600 16px/1.3 var(--cond); overflow-wrap:anywhere; }
+.job-work-panel .run-wells {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0;
+}
+.run-wells > div { padding:10px; border:1px solid var(--line-soft); border-radius:6px; background:var(--bg); }
+.run-wells dt { font-size:12px; color:var(--muted); }
+.run-wells dd { margin:5px 0 0; font:600 17px/1.3 var(--mono); overflow-wrap:anywhere; }
+.job-work-panel .job-status .job-facts > div { border-bottom:1px solid var(--line-soft); padding:6px 0; }
+.job-work-panel .job-stop { border:none; margin:0; padding:6px 0; }
+.job-work-panel .job-stop h2 { font-size:18px; }
+.job-work-panel .job-stop.tool-change .job-facts > div {
+  display:flex; gap:8px; justify-content:space-between; border-bottom:1px solid var(--line-soft); padding:4px 0;
+}
+.job-work-panel .job-stop.tool-change dd { text-align:right; }
+.tool-steps { display:grid; gap:8px; padding-left:22px; margin:12px 0; font-size:14px; }
+.tool-steps li { list-style: decimal; }
+.tool-steps li::marker { color:var(--muted); font-weight:600; }
+.job-work-panel .tool-change .job-controls { display:flex; gap:8px; justify-content:space-between; align-items:center; }
+.job-work-panel .tool-change .job-controls .primary { margin-left:auto; min-height:40px; min-width:128px; }
+.job-work-panel .tool-safety { margin-top:8px; }
+@container job-status (min-width: 760px) {
+  .job-status-grid { grid-template-areas:"head operation operation" "resume resume resume" "wells wells wells" "bar bar bar" "facts facts controls" "msg msg msg"; }
+  .job-status .run-data { display:contents; }
+  .run-operation { grid-area:operation; }
+  .run-wells { grid-area:wells; }
+  .job-status .job-status-grid .job-facts { grid-area:facts; }
+}
+
+.job-work-panel .job-status .job-status-grid { gap: 6px; }
+.job-work-panel .job-status .run-data { gap: 7px; }
+.job-work-panel .job-status .run-wells > div { padding: 6px 8px; }
+.job-work-panel .job-status .job-status-grid .job-facts { gap: 2px; }
+.job-work-panel .job-status .job-facts > div { padding-block: 2px; }
+.job-work-panel .phase-paused .job-status-grid:has(.job-resume-row) { grid-template-areas: "resume resume" "bar head" "facts facts" "msg msg" "controls controls"; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+.job-work-panel .phase-paused .job-resume-row { padding: 4px 8px; }
+.job-work-panel .phase-stopped .run-wells dd[data-job="lines"] { font-size: 13px; }
+.job-work-panel .phase-paused:has(.job-resume-row) .job-status-head strong { display: none; }

@@ -168,7 +168,11 @@ for (const which of ['banner', 'ConfirmCard', 'tool editor']) {
     await expect.poll(edge).toBeGreaterThan(original);
     for (const action of ['Pause', 'Stop job']) {
       await expect(overlay).toBeVisible();
-      await expect.poll(async () => Math.abs((await overlay.boundingBox())!.y - await edge())).toBeLessThanOrEqual(0.5).catch(withBounds(overlay, strip));
+      // The initial offset replies can replace the keyed C25 card during the measurement.
+      await expect.poll(async () => {
+        const box = await overlay.boundingBox();
+        return box === null ? Infinity : Math.abs(box.y - await edge());
+      }).toBeLessThanOrEqual(0.5).catch(withBounds(overlay, strip));
       const button = strip.locator(action === 'Pause' ? '.stop-button.pause' : '[data-action="stop-job"]');
       const from = (await writes(worker)).length;
       await button.click({ timeout: 3000 });

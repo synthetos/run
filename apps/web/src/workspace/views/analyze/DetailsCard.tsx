@@ -7,20 +7,20 @@ import { h, type ComponentChild } from 'preact';
 import type { Evidence } from '@synthetos/advisor';
 import type { MotionView } from '../../analysisState.ts';
 import type { MotionCoverage } from '../../../gcode-worker/motionCoverage.ts';
+import { Card } from './Card.tsx';
 import { plural, whole } from './format.ts';
 
 function cell(e: Evidence<number>): ComponentChild {
   return h('td', null, e.value === null ? '—' : `${whole(e.value)} mm/min`, e.value === null ? null : h('small', { class: 'analyze-source' }, e.label));
 }
 
-export function DetailsCard({ view, motion }: { readonly view: MotionView; readonly motion?: MotionCoverage | undefined }): ComponentChild {
+export function DetailsCard({ view, motion, footer }: { readonly view: MotionView; readonly motion?: MotionCoverage | undefined; readonly footer?: ComponentChild }): ComponentChild {
   const { report } = view;
   const known = view.settings.some((s) => s.rapid.value !== null || s.feed.value !== null);
   const most = Math.max(1, ...report.density.buckets.map((b) => b.lines));
   return h(
-    'section',
-    { class: 'panel analyze-details', 'data-analyze': 'details', 'aria-labelledby': 'analyze-details-title' },
-    h('h2', { id: 'analyze-details-title' }, 'Details'),
+    Card,
+    { name: 'details', title: 'Details', footer },
     known
       ? h(
           'table',

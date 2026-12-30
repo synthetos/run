@@ -76,7 +76,7 @@ async function openSample(page: Page, width: number, height: number): Promise<Wo
   const worker = await machineWorker(page);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
-  await page.locator('[data-job-step="place"]').click();
+  await page.locator('[data-job-step="file"]').click();
   await page.locator('[data-sample="mounting-plate"], [data-sample]').first().click();
   await expect(page.locator('[data-preview="drawing"]')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.viewer-overlay-bar')).toBeVisible({ timeout: 10_000 });
@@ -90,7 +90,7 @@ for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 
     await overlaySettled(page);
     const doc = await page.evaluate(() => ({ scroll: document.scrollingElement?.scrollHeight ?? 0, inner: innerHeight, top: document.scrollingElement?.scrollTop ?? 0 }));
     expect(doc.scroll, 'the page does not scroll ' + JSON.stringify({ doc })).toBeLessThanOrEqual(doc.inner);
-    const overlaid = ['.scene-key-line', '.viewer-overlay-bar'];
+    const overlaid = ['.scene-key-line', '.viewer-overlay-bar', '[data-preview="light"]'];
     const [strip, bar, canvas, top, ...over] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]', '.job-view .viewer-top', ...overlaid]);
     expect(bar?.y ?? 0, 'the step bar starts below the strip ' + JSON.stringify({ bar, strip })).toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
     expect(canvas?.h ?? 0, 'the 3D view keeps a usable height').toBeGreaterThanOrEqual(270);
@@ -179,4 +179,108 @@ function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, can
     expect(r.x + r.w, `${s} stays inside the drawing`).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.w ?? 0) + 0.5);
     for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap ${JSON.stringify({ r, q })}`).toBe(false);
   }
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test('guided steps fit the File panel at 1280 × 800 in both levels, ' + theme, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: theme });
+    const worker = await machineWorker(page);
+    expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+    await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+    const bar = page.getByRole('navigation', { name: 'Job steps' });
+    const progress = () => bar.evaluate(el => el.querySelector('.job-step-progress')!.getBoundingClientRect().width / el.clientWidth);
+    for (const level of ['simple', 'advanced']) {
+      await page.locator(`[data-action="ui-level-${level}"]`).click();
+      await bar.locator('[data-job-step="file"]').click();
+      await page.evaluate(() => document.fonts.ready);
+      const fit = await page.locator('.job-panel-scroll').evaluate(panel => {
+        const bottom = Math.max(...Array.from(panel.children, child => child.getBoundingClientRect().bottom));
+        return { spare: panel.getBoundingClientRect().bottom - bottom, height: document.documentElement.scrollHeight,
+          width: document.documentElement.scrollWidth };
+      });
+      const shell = page.locator('.job-work-panel');
+      await expect(shell).toHaveCSS('width', '352px');
+      await expect(shell.locator('.job-panel-heading h2')).toHaveText('File');
+      await expect(shell.locator('.job-panel-heading .help-trigger')).toBeVisible();
+      await expect(shell.locator('.job-panel-heading .job-advanced')).toHaveCount(level === 'advanced' ? 1 : 0);
+      await expect(shell.locator('.job-step-actions')).toHaveCSS('height', '62px');
+      expect(fit.height).toBeLessThanOrEqual(800);
+      expect(fit.width).toBeLessThanOrEqual(1280);
+      expect(fit.spare, level).toBeGreaterThanOrEqual(20);
+      await expect(bar).toHaveCSS('height', '56px');
+      await expect(bar.locator('button')).toHaveCount(5);
+      await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
+      await expect(bar.locator('[aria-current="step"] .step-number')).toHaveCSS('width', '28px');
+      const selected = bar.locator('[aria-current="step"]');
+      await page.mouse.move(0, 0);
+      const background = () => selected.evaluate(async el => {
+        await Promise.all(el.getAnimations().map(animation => animation.finished));
+        return getComputedStyle(el).backgroundColor;
+      });
+      const wash = await background();
+      await selected.hover();
+      expect.soft(await background()).toBe(wash);
+      expect(await progress()).toBeCloseTo(0.1);
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'file');
+      await expect(shell.locator('[data-action="job-step-next"]')).toBeDisabled();
+      await shell.locator('.job-panel-scroll').press('Enter');
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'file');
+      await bar.locator('[data-job-step="stock"]').click();
+      await shell.locator('input:visible').first().press('Enter');
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
+      await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
+      expect(await progress()).toBeCloseTo(0.1);
+    }
+    await bar.locator('[data-job-step="file"]').click();
+    await page.locator('[data-sample]').first().click();
+    await expect(page.locator('[data-preview="drawing"]')).toBeVisible();
+    await checkFilePanel(page);
+    await bar.locator('[data-job-step="check"]').click();
+    await expect(bar.locator('[data-job-step="stock"]')).toHaveAccessibleName(/Stock.*done/);
+    await expect(bar.locator('[data-job-step="stock"] svg')).toBeVisible();
+    await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'check');
+    await expect(page.locator('[data-preview="summary"]')).toBeVisible();
+    await page.locator('[data-action="ui-level-simple"]').click();
+    const more = page.locator('[data-job-panel="check"] .job-more > button');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect.soft(await more.innerText()).toBe('More · operations, details');
+    const row = await page.locator('[data-job-panel="check"] .job-more').boundingBox();
+    const panel = await page.locator('.job-work-panel').boundingBox();
+    if (!row || !panel) throw new Error('Missing More row or Job panel');
+    expect.soft(row.x).toBeGreaterThanOrEqual(panel.x);
+    expect.soft(row.y).toBeGreaterThanOrEqual(panel.y);
+    expect.soft(row.x + row.width).toBeLessThanOrEqual(panel.x + panel.width);
+    expect.soft(row.y + row.height).toBeLessThanOrEqual(panel.y + panel.height);
+    await more.click();
+    await bar.locator('[data-job-step="stock"]').click();
+    await bar.locator('[data-job-step="check"]').click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(await progress()).toBeCloseTo(0.7);
+    await bar.locator('[data-job-step="run"]').click();
+    await expect(page.locator('.ready-buttons .start-job')).toBeVisible();
+    expect(await page.locator('.ready-buttons .start-job').boundingBox()).toMatchObject({ width: 164, height: 40 });
+  });
+}
+
+async function checkFilePanel(page: Page) {
+  const bar = page.getByRole('navigation', { name: 'Job steps' });
+  const card = page.locator('[data-job-panel="file"]');
+  await expect(card).toContainText('Run sample · 3 operations · 2 tools');
+  await expect(card).toContainText('200 × 140 × 6.35 mm');
+  await expect(card).toContainText('Front-left, top');
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action="ui-level-${level}"]`).click();
+    const fit = await card.evaluate(el => {
+      const panel = el.closest('.job-panel-scroll')!;
+      return { spare: panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+        overflow: panel.scrollHeight - panel.clientHeight, height: document.documentElement.scrollHeight,
+        width: document.documentElement.scrollWidth };
+    });
+    expect(fit, level).toMatchObject({ overflow: 0, height: 800, width: 1280 });
+    expect(fit.spare, level).toBeGreaterThanOrEqual(20);
+  }
+  await expect(page.locator('[data-action="job-step-next"]')).toBeEnabled();
+  await page.locator('.job-panel-scroll').press('Enter');
+  await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
 }

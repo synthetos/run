@@ -10,7 +10,7 @@ test('changing placement invalidates the previous work-zero confirmation', async
   const start = page.locator('[data-action=start-job]');
   await box.check();
   await expect(start).toBeEnabled();
-  await page.locator('[data-job-step=place]').click();
+  await page.locator('[data-job-step=zero]').click();
   await page.getByRole('radio', { name: 'back right', exact: true }).click();
   await page.locator('[data-job-step=run]').click();
   await expect(box).not.toBeChecked({ timeout: 2000 });

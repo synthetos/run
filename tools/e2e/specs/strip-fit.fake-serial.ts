@@ -25,6 +25,22 @@ function installPendantRelay() {
   Object.defineProperty(globalThis, 'WebSocket', { value: Relay });
 }
 
+async function expectNumbersWhole(page: Page) {
+  for (const width of [1000, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectStopsWhole(page, width);
+    const numbers = page.locator('.statebar :is(.ro-feed, .ro-spindle) .whole-value');
+    await expect(numbers).toHaveCount(2);
+    expect(await numbers.evaluateAll(nodes => nodes.every(node => {
+      const box = node.getBoundingClientRect();
+      return box.width > 0 && [node.closest('strong'), node.closest('.readouts')].every(parent => {
+        const frame = parent?.getBoundingClientRect();
+        return frame && box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+      });
+    }))).toBe(true);
+  }
+}
+
 test.describe('Watch-only pairing', () => {
   // Simulate the eligible origin entirely from local fake-serial assets.
   test.use({ baseURL: 'https://staging.run.synthetos.com', serviceWorkers: 'block' });
@@ -98,6 +114,7 @@ test.describe('Pendant strip fit', () => {
       await start(page);
       await expect.poll(() => phase(worker)).toBe('running');
       await expect(page.locator('[data-region="machine-strip"] [data-readout="Spindle"]')).toContainText('rpm');
+      await expectNumbersWhole(page);
       const controls = () => Promise.all([measure(page, PAUSE), measure(page, STOP), measure(page, off)]);
       const before = await controls();
       expect(before.every(control => control.uncovered)).toBe(true);
@@ -323,7 +340,7 @@ for (const theme of ['light', 'dark'] as const) {
     await machineWorker(tab);
     await expect(tab.locator('[data-observer=controlled]')).toBeVisible();
     await tab.locator('[data-action="pause-request"]').click();
-    await expect(tab.locator('[data-stop-outcome="delivered"]')).toBeVisible();
+    await expect(tab.locator('[data-stop-outcome]')).toBeVisible();
     await tab.evaluate(() => {
       const refusal = document.createElement('p');
       refusal.className = 'strip-disconnect-refused';

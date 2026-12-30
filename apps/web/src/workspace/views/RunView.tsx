@@ -1,3 +1,4 @@
+import { plannedJob } from '../zeroAdoption.ts';
 import { placementHome } from '../switchEvidence.ts';
 import type { PreviewPanelProps } from '../../preview/PreviewPanel.tsx';
 /**
@@ -119,13 +120,13 @@ function previewSession({ model }: { readonly model: WorkspaceModel | null }) {
 }
 
 function usePreviewScene(live: import('../model.ts').LiveView | null, ui: JobUi) {
-  const active = activeJob.value;
+  const active = plannedJob(activeJob.value);
   // The live machine (preview/livePlacement.ts): the job placed where the board is once its position is established, its work position mapped into the path's frame at the line it reports (pathFrame.ts).
   const snap = live !== null && connected(live) ? (live.message?.snapshot ?? null) : null;
   // The board's work zero while the position is established (OD-28): a job that uses it is planned there.
   const liveReport = snap === null ? null : { ...snap.live, overlays: snap.overlays, home: placementHome(snap) };
   const liveZero = useLiveWorkZero(liveReport);
-  const zeroAt = active === null ? null : effectiveZero(active, liveZero);
+  const zeroAt = active === null ? null : effectiveZero(active, active.placement.plannedZero ? liveZero : null);
   const planned = useMemo(() => (active === null || zeroAt === null ? null : jobScene(active, sceneColors(tokenReader()), materialColor(active.setup.stock.materialRef.id), zeroAt)), [active, zeroAt?.x, zeroAt?.y, zeroAt?.z]);
   useAutoZero(active);
   const { scene, tool } = useLivePlacement(planned, liveReport, useLivePathFrame(currentFile.value?.preview ?? null, ui.job));

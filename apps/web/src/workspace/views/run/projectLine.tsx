@@ -22,14 +22,15 @@ export function JobProjectLine({ job, fileOpen, onNote }: { readonly job: Job | 
   }
   if (!fileOpen) return null;
   return h(
-    'p',
+    'div',
     { class: 'job-save', 'data-job': 'save' },
+    h('span', null, 'Save to a project'),
     h(
       'select',
       { 'aria-label': 'Project for this draft', value: target, 'data-job': 'save-target', onChange: (e: Event) => setTarget((e.currentTarget as HTMLSelectElement).value) },
       h('option', { value: '' }, projects.list.length === 0 ? 'Projects → New project' : 'Choose a project'),
       projects.list.map((p) => h('option', { key: p.id, value: p.id }, p.name)),
     ),
-    h('button', { type: 'button', class: 'small', 'data-action': 'job-save-to-project', disabled: target === '', onClick: () => void saveDraftToProject(target).then((r) => onNote(r.ok ? `Saved “${r.job.name}” to the project.` : r.reason)) }, 'Save to project'),
+    h('button', { type: 'button', class: 'small', 'data-action': 'job-save-to-project', disabled: target === '', onClick: () => void saveDraftToProject(target).then((r) => onNote(r.ok ? `Saved “${r.job.name}” to the project.` : r.reason)) }, 'Save'),
   );
 }

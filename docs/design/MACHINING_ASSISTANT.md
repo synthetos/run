@@ -52,7 +52,7 @@ There are three sources, shown together with a badge on each: **Built-in** (cura
 | `cutting[]` | per tool material: surface speed `vc` range (m/min), a chipload factor or a chipload-by-diameter curve, maximum axial and radial engagement for hobby/medium/rigid machines |
 | `coolant` | required / recommended / none / avoid, with the reason ("aluminium welds to the flutes without air or mist") |
 | `behaviour` | melts (acrylic: keep the chips thick, don't dwell), work-hardens, chip evacuation, grain direction |
-| `safety[]` | Shown wherever the material is chosen, never hidden. Examples: "Do not machine PVC: it releases corrosive, toxic gas"; "Carbon fibre, G10 and FR4 dust is hazardous: extraction and a respirator"; "MDF: dust extraction"; magnesium is not offered (fire) |
+| `safety[]` | Shown on the material's page in Library → Materials, never hidden there. Not repeated in Stock or Analyze. A material marked "Do not machine" is left out of the Stock picker. Examples: "Do not machine PVC: it releases corrosive, toxic gas"; "Carbon fibre, G10 and FR4 dust is hazardous: extraction and a respirator"; "MDF: dust extraction"; magnesium is not offered (fire) |
 | `stockForms[]` | Sheet thicknesses and bar diameters available, which feed the stock picker |
 | `purchase[]`, `description`, `notes` | Same shape as for tools |
 

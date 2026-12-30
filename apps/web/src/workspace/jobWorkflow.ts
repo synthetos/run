@@ -3,14 +3,14 @@ import { signal } from '@preact/signals';
 import { stored } from './storage.ts';
 
 export const JOB_STEPS = [
-  { id: 'machine', label: 'Machine' },
-  { id: 'stock', label: 'Stock & workholding' },
-  { id: 'place', label: 'Open & place job' },
+  { id: 'file', label: 'File' },
+  { id: 'stock', label: 'Stock' },
+  { id: 'zero', label: 'Zero' },
   { id: 'check', label: 'Check' },
   { id: 'run', label: 'Run' },
 ] as const;
 export type JobStep = typeof JOB_STEPS[number]['id'];
-export const jobStep = signal<JobStep>('machine');
+export const jobStep = signal<JobStep>('file');
 export type LibrarySection = 'machines' | 'tools' | 'catalog' | 'materials';
 export const librarySection = signal<LibrarySection>('machines');
 /** Library → Machines: your machine, its board's settings, or the catalogue. Kept while you move around the app. */

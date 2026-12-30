@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { connect } from './boardSetup.ts';
-import { checkDisclosures, expectFit } from './analyzeFit.ts';
+import { checkDisclosures, expectFit, openCard } from './analyzeFit.ts';
 
 function panelJob(count: number): string {
   const lines = ['G21 G90 G17', 'G0 Z5'];
@@ -23,15 +23,15 @@ async function loadPanel(page: Page, wood: string, count = 12) {
     name: 'panel.nc', mimeType: 'text/plain', buffer: Buffer.from(panelJob(count)),
   });
   await page.locator('[data-region=rail] [data-view=analyze]').click();
-  await expect(page.locator('[data-advisor-operation]')).toHaveCount(count);
+  await expect(page.locator('.analyze-numbers button')).toHaveCount(count);
   await page.evaluate(() => document.fonts.ready);
 }
 
 async function fits(page: Page, wood: string) {
   const panel = page.locator('.analyze-scroll');
-  await expect(panel.getByRole('heading', { name: 'What to fix' })).toBeInViewport({ ratio: 1 });
-  await expect(panel.locator('.analyze-fixes .warn-text:visible')).toBeInViewport({ ratio: 1 });
-  await expect(panel.getByText('Material: ' + wood + '.', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByText('Fix the blocked lines first (2).')).toBeInViewport({ ratio: 1 });
+  await expect(panel.locator('[data-fact=material]')).toHaveText('Material ' + wood);
+  await expect(panel.locator('[data-fact=material]')).toBeInViewport({ ratio: 1 });
   await expect(panel.getByText('dust is hazardous', { exact: false })).toHaveCount(0);
   await expectFit(panel);
 }
@@ -45,47 +45,44 @@ for (const theme of ['light', 'dark'] as const) {
       for (const level of ['simple', 'advanced']) {
         await page.locator(`[data-action=ui-level-${level}]`).click();
         const count = level === 'simple' ? 3 : 8;
+        const view = page.locator('.analyze-view');
+        await openCard(view, /^What to fix/);
         await expect(page.locator('[data-fix]')).toHaveCount(count);
-        const blocker = page.locator('.analyze-fixes [data-analyze=blocked]:visible');
+        const blocker = view.locator('[data-analyze=blocked]:visible');
         await expect(blocker).toContainText('G999');
         const dir = process.env['ANALYZE_SHOTS'];
         if (dir) await page.screenshot({ path: `${dir}/${wood.split(' ')[0]}-${level}-${theme}.png` });
         await fits(page, wood);
         await expect(page.getByRole('button', { name: /^Must fix/ })).toHaveCount(2);
-        for (const [selector, size] of [['.analyze-fixes', count + 2], ['.analyze-ops', 12]] as const) {
-          const list = page.locator(selector);
-          const buttons = list.locator('.result-choices button');
-          await expect(buttons).toHaveCount(size);
-          for (let i = 0; i < size; i++) {
-            await buttons.nth(i).click();
-            await expect(list.locator('[data-result-current]').nth(i)).toBeVisible();
-            await fits(page, wood);
-            if (selector === '.analyze-fixes') await checkDisclosures(page.locator('.analyze-scroll'));
-          }
-          await buttons.first().click();
+        const results = view.locator('.result-choices button');
+        await expect(results).toHaveCount(count + 2);
+        for (let i = 0; i < count + 2; i++) {
+          await results.nth(i).click();
+          await expect(view.locator('[data-result-current]').nth(i)).toBeVisible();
+          await fits(page, wood);
+          await checkDisclosures(page.locator('.analyze-scroll'));
+        }
+        const operations = view.locator('.analyze-numbers button');
+        for (let i = 0; i < 12; i++) {
+          await operations.nth(i).click();
+          await expect(view.locator('[data-advisor-operation] h2')).toHaveText(`${i + 1} · Pocket ${i + 1}`);
+          await fits(page, wood);
         }
       }
     });
   }
 }
 
-test('a 30-operation job scrolls as one view and the last choices remain reachable', async ({ page }) => {
+test('a 30-operation job fits, and its last choices remain reachable', async ({ page }) => {
   await loadPanel(page, 'MDF', 30);
   await page.locator('[data-action=ui-level-advanced]').click();
   const view = page.locator('.analyze-view');
-  await expect.poll(() => view.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
-  for (const list of ['.analyze-fixes', '.analyze-ops']) {
-    const group = view.locator(list);
-    const choices = group.locator('.result-choices');
-    const last = choices.locator('button').last();
-    await last.click();
-    const card = group.locator('[data-result-current=true]');
-    await expect(card).toBeVisible();
-    await expect(group.locator('[data-result-current]').last()).toBeVisible();
-    const box = (await choices.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual((await card.boundingBox())!.y);
-    expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
-  }
-  await view.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  expect(await view.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  const panel = page.locator('.analyze-scroll');
+  await openCard(view, /^What to fix/);
+  await view.locator('.result-choices button').last().click();
+  await expect(view.locator('[data-result-current]').last()).toBeVisible();
+  await expectFit(panel);
+  await view.locator('.analyze-numbers button').last().click();
+  await expect(view.locator('[data-advisor-operation] h2')).toHaveText('30 · Pocket 30');
+  await expectFit(panel);
 });

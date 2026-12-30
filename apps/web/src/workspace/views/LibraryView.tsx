@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'preact/hooks';
 import { ToolCatalog } from './tools/ToolCatalog.tsx';
 import { h, type ComponentChild } from 'preact';
 import type { WorkspaceModel } from '../model.ts';
@@ -6,8 +7,9 @@ import { TabBar, TabPane } from '../ui.ts';
 import { MaterialsView, ToolsView } from './LibraryViews.ts';
 import { MachinesView } from './MachinesView.tsx';
 
-export function LibraryView({ model, onView }: { readonly model: WorkspaceModel | null; readonly onView: (view: string) => void }): ComponentChild {
+export function LibraryView({ model, onView, onReady }: { readonly onReady?: () => void; readonly model: WorkspaceModel | null; readonly onView: (view: string) => void }): ComponentChild {
   const current = librarySection.value;
+  useLayoutEffect(() => { onReady?.(); }, [current, onReady]);
   return h('div', { class: 'library-view' },
     h('div', { class: 'view-head library-head' }, h('h1', null, 'Library'),
       h(TabBar<LibrarySection>, { prefix: 'library', label: 'Library', variant: 'underline', current, onSelect: (id) => { librarySection.value = id; }, tabs: [
