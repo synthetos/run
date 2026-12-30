@@ -4,7 +4,7 @@ import { reduceOverrides } from './overrides/reducer.ts';
 import { Tx } from './reducers/transaction.ts';
 import { abandonLoad, checkedText, finishModes, finishStart } from './job/load.ts';
 import { ownsCheck } from './job/loadRunner.ts';
-import { JOB_PREP_TOKENS } from './job/prepReads.ts';
+import { JOB_PREP_TOKENS } from './job/limits.ts';
 import { sessionSettings } from './settingWrite.ts';
 import { patchJob, jobEvent } from './jobState.ts';
 import type { LoadFinished, SessionConfig, SessionState, SessionEvent, Transition } from './types.ts';

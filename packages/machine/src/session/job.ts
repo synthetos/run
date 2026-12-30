@@ -40,8 +40,7 @@
 export { feedLimitWindow, foldFeedLimit } from './feedLimit.ts';
 export { type JobDeps, type JobLayerTx } from './job/contract.ts';
 export { onJobFault, onJobLinkLost, onJobReset, onJobStop } from './job/endings.ts';
-export { JOB_DIALECTS, JOB_LIMITS } from './job/limits.ts';
-export { JOB_PREP_TOKENS } from './job/prepReads.ts';
+export { JOB_DIALECTS, JOB_LIMITS, JOB_PREP_TOKENS } from './job/limits.ts';
 export { maybeRestoreLineMode, onLineModeAnswer, onLineModeMemory, rxmLine, rxmTarget } from './job/lineMode.ts';
 export { abandonLoad, onJobPrepAnswer, onLoadJob, textHash } from './job/load.ts';
 export { liveMotion, liveStart, sanitizeLive } from './job/model.ts';

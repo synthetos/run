@@ -1,4 +1,3 @@
-import { prepReads } from './job/prepReads.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 
 type Tx = { s: SessionState; set(values: Partial<SessionState>): void };
@@ -60,7 +59,6 @@ function recheckOffsets(t: Tx) {
   if (phase === 'ready' || phase === 'blocked' || ended) {
     const refresh = ended && !job.axisReadings;
     t.set({
-      queue: refresh ? [...t.s.queue, ...prepReads(t.s)] : t.s.queue,
       job: {
         ...job, phase: 'loading', report: ended ? job.report : null,
         previousEnd: ended ? phase : undefined,

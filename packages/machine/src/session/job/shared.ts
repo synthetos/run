@@ -3,12 +3,13 @@ import {
   type Decision,
   type Intent
 } from '@synthetos/safety';
+import { isReadAllowed } from '@synthetos/schema';
 import { restartDwellWait } from '../dwell.ts';
 import { jobEvent, patchJob } from '../jobState.ts';
 import { idleBase, motionCapable } from '../motion.ts';
 import type { JobState, PendingRead, SessionConfig, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
-import { JOB_DIALECTS } from './limits.ts';
+import { JOB_DIALECTS, JOB_PREP_TOKENS } from './limits.ts';
 
 export const ALLOWED: Decision = Object.freeze({ allowed: true });
 
@@ -56,6 +57,11 @@ export function startFailed(t: JobLayerTx, at: number, text: string): void {
   t.set({ base: idleBase(t.s), queue: t.s.queue.filter((q) => q.purpose !== 'jobPrep') });
   patchJob(t, { phase: 'failed', message: text, endedAt: at });
   jobEvent(t, at, 'error', text);
+}
+
+/** The prep reads (JOB_PREP_TOKENS through the read allowlist): taken at load, and again at Start (R3). */
+export function prepReads(s: SessionState): PendingRead[] {
+  return JOB_PREP_TOKENS.filter((tok) => isReadAllowed(dialect(s).id, tok)).map((token) => ({ token, purpose: 'jobPrep' as const }));
 }
 
 export function dataSettled(s: SessionState): boolean {

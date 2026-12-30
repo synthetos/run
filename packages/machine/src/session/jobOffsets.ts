@@ -9,6 +9,7 @@
  *
  * Pure: it only queues reads on the reducer's transition.
  */
+import { prepReads } from './job/shared.ts';
 import { isReadAllowed } from '@synthetos/schema';
 import type { Dialect } from '@synthetos/protocol';
 import { jobActive, patchJob, type JobTx } from './jobState.ts';
@@ -20,6 +21,7 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   const s = t.s;
   if (!allowedNow || requestEndpoint(t)) return;
   const job = s.job;
+  if (refreshPrep(t)) return;
   if (job === null || job.endedAt === null || job.offsetsReread === true || jobActive(s) || s.motion !== null) return;
   if (s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late) || s.rxm.step !== null) return;
   const d = s.dialect as Dialect;
@@ -45,4 +47,15 @@ function readyForPosition(s: JobTx['s']): boolean {
   return s.base.startsWith('IDLE_') && s.motion === null && !jobActive(s) &&
     ['closed', 'result'].includes(s.probeZ.step) && !s.overlays.length &&
     !s.queue.length && !s.writing && !s.expected.some(e => !e.late) && !s.rxm.step;
+}
+
+// A verified re-zero after a settings write needs one full load pass.
+// The final answer installs the check before this hook runs again.
+function refreshPrep(t: JobTx): boolean {
+  const s = t.s;
+  if (!s.job?.previousEnd || s.job.check) return false;
+  const busy = s.queue.some(q => q.purpose === 'jobPrep') || s.writing?.purpose === 'jobPrep'
+    || s.expected.some(e => e.purpose === 'jobPrep' && !e.late);
+  if (!busy) t.set({ queue: [...s.queue, ...prepReads(s)] });
+  return true;
 }

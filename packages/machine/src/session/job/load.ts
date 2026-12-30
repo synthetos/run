@@ -1,4 +1,3 @@
-import { prepReads } from './prepReads.ts';
 import type { ModesFinished } from './loadTicket.ts';
 import { type Response } from '@synthetos/protocol';
 import {
@@ -13,7 +12,7 @@ import { clearMotionNotice, idleBase } from '../motion.ts';
 import type { LoadFinished, JobReportSummary, JobState, PendingRead, SessionIntent } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
-import { ALLOWED, deny, jobsCapable, queue, startFailed } from './shared.ts';
+import { ALLOWED, deny, jobsCapable, prepReads, queue, startFailed } from './shared.ts';
 
 /** FNV-1a (32 bit) of the text, as 8 hex digits: an identity for the page to compare, not a security hash. */
 export function textHash(text: string): string {

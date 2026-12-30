@@ -1,3 +1,4 @@
+import { maybeRereadOffsets } from '../src/session/jobOffsets.ts';
 import { acceptReadback, beginReceipt } from '../src/session/changeReceipt.ts';
 import { classifyLine } from '@synthetos/protocol';
 import { checkedRequest } from '../src/session/job/resumeCheck.ts';
@@ -286,6 +287,7 @@ it('a missing prep snapshot never borrows live axis values for an ended-job revi
   const receipt = beginReceipt(t, ['g54'], 'Offsets read back.', 900);
   acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 1 }, status: 0 });
   expect(t.s.job?.check).toBeUndefined();
+  maybeRereadOffsets(t, true);
   expect(t.s.queue.map(q => q.token)).toEqual(expect.arrayContaining(['unit', 'x', 'y', 'z']));
   const { state } = reduceWorkspace(t.config, t.s, { type: 'intent', at: 902, request: { intent: 'feedhold' } });
   expect(state.job).toMatchObject({ phase: 'done', endedAt: 880, report: job.report });
