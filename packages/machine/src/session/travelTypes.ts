@@ -5,6 +5,8 @@ export interface TravelPast {
   readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C';
   /** The machine coordinate the move would reach, and the limit it passes (mm, or degrees on A, B and C). */
   readonly reach: number;
+  /** For a straight return from outside travel, reach is the offending start and target is the endpoint. */
+  readonly target?: number;
   readonly limit: number;
   readonly unit: 'mm' | '°';
   /** How many more moves (a line and an axis each) leave the travel after this one. */
