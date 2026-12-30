@@ -16,7 +16,7 @@
  * under the CSP, the shell would not mount, and the Playwright suite fails.)
  *
  * - `rs-worker` turns a path into a TrustedScriptURL in production only for a same-origin
- *   `/assets/**.js` chunk. Vite dev serves the four source URLs listed below.
+ *   `/assets/**.js` chunk. Vite dev serves the five source URLs listed below.
  * - `rs-svg-export` turns a string into TrustedHTML only when the wiring
  *   export renderer produced it (`brandSvgExport`), so an SVG export is the
  *   only markup the app ever turns into a document-like value. The export is
@@ -84,6 +84,7 @@ export function checkWorkerScriptUrl(input: string, origin: string): string {
     '/src/carve-worker/carve.worker.ts?worker_file&type=module',
     '/src/machine-worker/machine.worker.ts?worker_file&type=module',
     '/src/machine-worker/firmware.worker.ts?worker_file&type=module',
+    '/src/pendant-worker/pair.worker.ts?worker_file&type=module',
   ].includes(input)) return url.href;
   if (hasQueryOrFragment(url, input)) fail('query or fragment');
   if (!url.pathname.startsWith(ASSET_PREFIX)) fail(`not under ${ASSET_PREFIX}`);
