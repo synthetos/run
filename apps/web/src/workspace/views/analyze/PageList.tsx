@@ -87,8 +87,10 @@ export function PageList({ page, pages, rows, blocks, fixes, summary, problem, o
   const file = fileState(blocks.length, fixes, summary);
   return <section class="analyze-card analyze-index" data-analyze="list" aria-labelledby="analyze-list-title">
     <header class="analyze-card-head">
-      <h2 id="analyze-list-title">Feeds and speeds</h2>
-      <p>{ready ? 'Checked for each operation.' : 'Answer once for this machine.'}</p>
+      <div>
+        <h2 id="analyze-list-title">Feeds and speeds</h2>
+        <p>{ready ? 'Checked for each operation.' : 'Answer once for this machine.'}</p>
+      </div>
     </header>
     <div class="analyze-card-body">
       <ul class="analyze-list">

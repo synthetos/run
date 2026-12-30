@@ -5,10 +5,11 @@ import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { advisorProfiles, advisorRows, machineFields, setMachineFields, setOperationField } from '../src/workspace/advisorState.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
 import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
-import { jobStep } from '../src/workspace/jobWorkflow.ts';
+import { jobStep, uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { SAMPLES } from '../src/workspace/samples.ts';
 import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
 import { MachineCard } from '../src/workspace/views/analyze/MachineCard.tsx';
+import { OperationCard } from '../src/workspace/views/analyze/OperationCard.tsx';
 import { pageOrder, startPage } from '../src/workspace/views/analyze/pages.ts';
 import { operationMark, resultRows, suggestion } from '../src/workspace/views/analyze/results.ts';
 import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
@@ -121,6 +122,27 @@ it('shows results without an ok mark or a suggestion while the data is a placeho
   const low = { ...row, plan: { ...plan, comparison } };
   expect(resultRows(low, 'MDF', []).find(r => r.key === 'chip')).toMatchObject({ mark: 'warn', words: expect.stringMatching(/^Low for MDF: [\d.]+ to [\d.]+$/) as string });
   expect(suggestion(low)).toMatch(/^Try .+ mm\/min at .+ rpm\. Change it in your CAM program and save the file again\.$/);
+});
+
+it('leaves an empty answer to its own field, and never asks a drill for a stepover', () => {
+  plate();
+  setMachineFields(router);
+  const card = () => {
+    const row = advisorRows.value[0]!;
+    return renderToString(h(OperationCard, { row, number: 1, material: 'MDF', advanced: false, footer: null, onMachine: () => {} }));
+  };
+  expect(advisorRows.value[0]!.problem).not.toBeNull();
+  expect(card().toLowerCase()).not.toContain('stepover');
+  expect(card()).not.toContain('data-advisor="needs-input"');
+  for (const [key, value] of [['ap', '2'], ['coolant', 'none']] as const) setOperationField(advisorRows.value[0]!.operation.id, key, value);
+  expect(card()).toContain('From placeholder data. Not advice yet.');
+});
+
+it('counts the file’s lines only in Advanced', () => {
+  plate();
+  expect(page()).not.toContain('data-fact="lines"');
+  uiLevel.set('advanced');
+  try { expect(page()).toContain('data-fact="lines"'); } finally { uiLevel.set('simple'); }
 });
 
 it('goes back to the Job step it came from', () => {

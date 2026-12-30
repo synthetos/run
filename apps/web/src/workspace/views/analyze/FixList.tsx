@@ -69,10 +69,9 @@ export interface FixListProps {
 export function FixList({ report, cam, estimate, advanced, blocks = [], footer }: FixListProps): ComponentChild {
   const fixes = fixesFor(report, cam, estimate);
   const shown = advanced ? fixes : fixes.slice(0, SIMPLE_COUNT);
-  const lead = blocks.length > 0 ? `${blocks.length} ${blocks.length === 1 ? 'blocks' : 'block'} the job.` : null;
   return h(
     Card,
-    { name: 'fixes', title: 'What to fix', lead, footer },
+    { name: 'fixes', title: 'What to fix', footer },
     h(ResultList, {
       name: 'What to fix', list: 'analyze-fix-list',
       items: [...blocks.map((b, i) => blocker(b, i, advanced)), ...shown.map(fix => ({

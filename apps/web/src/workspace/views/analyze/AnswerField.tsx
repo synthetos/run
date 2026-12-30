@@ -3,7 +3,7 @@
  * A number answer that may still be empty. It has the shared readout well's look (readout-field.css) and the shared
  * draft (fields/decimalDraft.ts): saved after a short pause, on blur or on Enter. `bare` is a cell of the dial table.
  */
-import { useId, useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { decimalDraft, type DecimalOptions } from '../fields/decimalDraft.ts';
 import { grouped } from './format.ts';
 
@@ -30,12 +30,15 @@ export function AnswerField(props: AnswerProps) {
   const [, redraw] = useState(0);
   const [focused, setFocused] = useState(false);
   const draft = useMemo(() => decimalDraft(() => redraw(n => n + 1)), []);
+  const well = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => draft.cancel, [draft]);
+  // Focus drops the thousands spaces, which clears the browser's own selection: select again, so typing replaces.
+  useLayoutEffect(() => { if (focused) well.current?.select(); }, [focused]);
   const field = draft.bind({ ...props, value: props.value ?? NaN });
   const typed = field.text === 'NaN' ? '' : field.text;
   const value = focused || field.invalid ? typed : grouped(typed);
   const unit = value === '' && props.empty !== undefined ? undefined : props.unit;
-  const input = <input type="text" inputmode="decimal" value={value} placeholder={props.empty}
+  const input = <input ref={well} type="text" inputmode="decimal" value={value} placeholder={props.empty}
     aria-label={props.bare ? props.label : undefined} data-advisor-field={props.name}
     aria-invalid={field.invalid} aria-describedby={field.invalid ? id : undefined}
     onFocus={() => setFocused(true)}

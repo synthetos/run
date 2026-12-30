@@ -72,17 +72,28 @@ function CutAnswers({ id, fields, flutes }: { readonly id: string; readonly fiel
 }
 
 /** What the check still needs from somewhere else, with the way there. */
-function Missing({ row, material, onMachine }: { readonly row: AdvisorRow; readonly material: string | null; readonly onMachine: () => void }) {
+function Missing({ row, material, quiet, onMachine }: { readonly row: AdvisorRow; readonly material: string | null; readonly quiet: boolean; readonly onMachine: () => void }) {
   if (material === null) return <p data-advisor="needs-input">Choose a material to check cutting conditions. <button type="button" class="small" data-action="open-setup" onClick={() => { viewRequest.value = 'setup'; }}>Stock settings</button></p>;
   if (machineInput.value.machine === null) return <p data-advisor="needs-input">Needed first: <button type="button" class="small" data-action="analyze-machine" onClick={onMachine}>Spindle and frame</button></p>;
   if (goodPlan(row)?.provenance.placeholder) return <p data-advisor="placeholder">From placeholder data. Not advice yet.</p>;
-  return row.problem === null ? null : <p data-advisor="needs-input">{row.problem}</p>;
+  return row.problem === null || quiet ? null : <p data-advisor="needs-input">{row.problem}</p>;
 }
+
+/** True while a question on this card is still empty. The empty field says so itself. */
+const unanswered = (fields: AdvisorFields, toolKnown: boolean): boolean =>
+  !toolKnown || ['kind', 'ap', 'coolant', ...(fields['kind'] === 'drill' ? [] : ['ae'])].some((key) => (fields[key] ?? '') === '');
 
 function MissingTool({ number }: { readonly number: number }) {
   return <Row label={`Add T${number} to the tool library.`}>
     <button type="button" class="small" data-action="open-tools" onClick={() => { toolFocus.value = number; viewRequest.value = 'tools'; }}>Add it</button>
   </Row>;
+}
+
+/** The tool, the file lines and the time, under the title. */
+function leadText({ operation: { tool, summary } }: AdvisorRow, title: string): string {
+  const label = toolLabel(tool, toolStore.value.value);
+  return [label === title ? null : label, lineRange(summary.fromLine, summary.toLine),
+    summary.seconds === null ? null : `At least ${time(summary.seconds)}`].filter(Boolean).join(' · ');
 }
 
 type Tab = 'summary' | 'compare' | 'details';
@@ -98,20 +109,18 @@ export interface OperationCardProps {
 
 export function OperationCard({ row, number, material, advanced, footer, onMachine }: OperationCardProps) {
   const [picked, pick] = useState<Tab>('summary');
-  const { id, tool, summary } = row.operation;
+  const { id, tool } = row.operation;
   const tools = toolStore.value.value;
   const fields = operationAnswers(row.operation);
   const entry = tools.find((t) => t.number === (tool ?? positive(fields['tool'])));
   const title = operationTitle(row, tools);
   const tab = advanced ? picked : 'summary';
-  const label = toolLabel(tool, tools);
-  const lead = [label === title ? null : label, lineRange(summary.fromLine, summary.toLine), summary.seconds === null ? null : `At least ${time(summary.seconds)}`];
-  return <Card name="operation" operation={id} title={`${number} · ${title}`} lead={lead.filter(Boolean).join(' · ')} footer={footer}>
+  const tabs = <Choice name="operation-tab" label="Results" value={tab} options={[['summary', 'Summary'], ['compare', 'Compare speeds'], ['details', 'Details']]} onPick={v => pick(v as Tab)} />;
+  return <Card name="operation" operation={id} title={`${number} · ${title}`} lead={leadText(row, title)} aside={advanced ? tabs : null} footer={footer}>
     {tool === null ? <ToolQuestion id={id} chosen={fields['tool'] ?? ''} /> : entry === undefined && tool > 0 ? <MissingTool number={tool} /> : null}
     <KindQuestion id={id} kind={fields['kind'] ?? ''} />
     <CutAnswers id={id} fields={fields} flutes={entry?.tool.geometry.flutes ?? null} />
-    {advanced ? <Choice name="operation-tab" label="Results" value={tab} options={[['summary', 'Summary'], ['compare', 'Compare speeds'], ['details', 'Details']]} onPick={v => pick(v as Tab)} /> : null}
     {tab === 'summary' ? <ResultRows row={row} material={material ?? ''} /> : tab === 'compare' ? <CompareSpeeds row={row} /> : <OperationDetails row={row} />}
-    <Missing row={row} material={material} onMachine={onMachine} />
+    <Missing row={row} material={material} quiet={tab !== 'compare' && unanswered(fields, entry !== undefined)} onMachine={onMachine} />
   </Card>;
 }

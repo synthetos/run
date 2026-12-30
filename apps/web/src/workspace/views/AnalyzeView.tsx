@@ -47,7 +47,7 @@ export function AnalyzeView({ analysis, onView, onReady }: { onReady?: () => voi
         : h(
             'div',
             { class: 'analyze-page' },
-            h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null, material: advisorStock.value?.name ?? null, missing: profile === null ? missingPlannerSettings(reading) : [] }),
+            h(HeadlineStrip, { view, connected: live !== null && connected(live), estimate, settingsLabel, modelled: profile !== null, reading: reading !== null, material: advisorStock.value?.name ?? null, advanced: analysis.advanced, missing: profile === null ? missingPlannerSettings(reading) : [] }),
             h(Pages, { analysis, view, onJob }),
           ),
     ),

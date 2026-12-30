@@ -15,12 +15,10 @@ for (const theme of ['light', 'dark'] as const) {
     const picker = page.locator('[data-advisor-field=tool]');
     await picker.selectOption('1');
     await expect(picker).toHaveValue('1');
-    await page.getByRole('button', { name: 'Choose tool', exact: true }).click();
-    await expect(picker).toBeFocused();
     await picker.selectOption('2');
     await expect(picker).toHaveValue('2');
     await expect(picker).toHaveAccessibleName('Selected tool');
-    await expect(page.locator('.analyze-op')).toContainText('The file does not say.');
+    await expect(page.locator('[data-advisor-operation]')).toContainText('The file does not say.');
     const dir = process.env['RUN_VIEW_SHOTS'];
     if (dir) await page.screenshot({ path: dir + '/implicit-' + theme + '.png', animations: 'disabled' });
   });
@@ -39,9 +37,11 @@ for (const theme of ['light', 'dark'] as const) {
       buffer: Buffer.from('G21 G90 G17\nT19 M6\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X100 F1500\nG0 Z5\nM30\n'),
     });
     const analyze = rail.locator('[data-view="analyze"]');
-    const op = page.locator('.analyze-op').first();
+    const op = page.locator('[data-advisor-operation]');
+    const openOperation = () => page.locator('.analyze-index').getByRole('button', { name: /T19/ }).click();
     for (const action of ['cancel-tool', 'save-tool']) {
       await analyze.click();
+      await openOperation();
       await expect(op).toContainText('T19 · not in your tool table');
       await op.locator('[data-action="open-tools"]').click();
       await expect(page.locator('[data-tool-field="number"]')).toHaveValue('19');
@@ -52,6 +52,7 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await expect(page.locator('[data-tool-row="19"]')).toBeVisible();
     await analyze.click();
+    await openOperation();
     await expect(op).toContainText('T19');
     await expect(op).not.toContainText('not in your tool table');
     await expect(op.locator('[data-action="open-tools"]')).toHaveCount(0);

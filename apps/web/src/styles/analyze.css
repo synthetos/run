@@ -35,7 +35,9 @@
   border: 1px solid var(--rule); border-top: 3px solid var(--tan); border-radius: var(--r); background: var(--sheet);
 }
 .analyze-card:focus { outline: none; }
-.analyze-card-head { flex: none; padding: 12px 16px 8px; }
+.analyze-card-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 16px 8px; }
+.analyze-card-head > div:first-child { min-width: 0; }
+.analyze-card-head > .analyze-choice { flex: none; }
 .analyze-card-head h2 {
   font: 600 22px/1.15 var(--cond); letter-spacing: -.1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -68,7 +70,7 @@
   width: 100%; min-height: 44px; padding: 4px 10px; display: flex; align-items: center; gap: 10px;
   border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400;
 }
-.analyze-list button:hover:not(:disabled) { background: var(--row-hover); }
+.analyze-list button:hover:not([aria-current]) { background: var(--row-hover); }
 .analyze-list button[aria-current] { background: var(--blue-wash); box-shadow: inset 0 0 0 1px var(--blue); }
 .analyze-list button:focus-visible { outline-offset: -3px; }
 .analyze-item-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
@@ -161,6 +163,8 @@
   .analyze-index .analyze-card-body { gap: 5px; }
   .analyze-card-foot { min-height: 52px; }
   .analyze-list :is(button, div) { min-height: 40px; }
+  .analyze-results > li { min-height: 31px; padding-block: 2px; }
+  .analyze-numbers button { min-height: 28px; }
 }
 
 /* Narrow windows and phones: the list, then the card; the page scrolls. */
@@ -173,6 +177,7 @@
 }
 @media (max-width: 560px) {
   .analyze-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .analyze-card-head { flex-wrap: wrap; }
   .analyze-card-foot { flex-wrap: wrap; padding-block: 10px; }
   .dial-table ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
