@@ -3,11 +3,19 @@ import { Symmetric } from './symmetric.ts';
 
 export type Mode = 'pair' | 'session';
 type Local = Awaited<ReturnType<typeof generate>>;
-type Options = { pc: boolean; room: string; local: Local; ephemeral?: Local } &
+type Options = { pc: boolean; room: string; local: Local } &
   ({ mode: 'pair'; psk: Bytes } | { mode: 'session'; remote: Bytes; kind: number });
 
+export class HandshakeFault extends Error {
+  readonly code: 'ProtocolError' | 'Closed';
+  constructor(code: 'ProtocolError' | 'Closed' = 'ProtocolError') {
+    super(code);
+    this.code = code;
+  }
+}
+
 export function prologue(mode: Mode, room: string) {
-  if (room.length !== 22 || !/^[A-Za-z0-9_-]{21}[AQgw]$/.test(room)) throw new Error();
+  if (room.length !== 22 || !/^[A-Za-z0-9_-]{21}[AQgw]$/.test(room)) throw new HandshakeFault();
   return new TextEncoder().encode('run-pendant v2 ' + mode + room);
 }
 
@@ -19,9 +27,9 @@ const steps = {
 function validate(id: number, data: Bytes, kind: number, offered: number) {
   if (id === 3) return offered;
   const features = new DataView(data.buffer, data.byteOffset).getUint32(4, true);
-  if (data[0] !== 2 || data[3] !== 0) throw new Error();
+  if (data[0] !== 2 || data[3] !== 0) throw new HandshakeFault();
   if (id === 1 || id === 17) {
-    if (data[1] !== 2 || data[2] !== (id === 1 ? 0 : kind)) throw new Error();
+    if (data[1] !== 2 || data[2] !== (id === 1 ? 0 : kind)) throw new HandshakeFault();
     return features;
   }
   checkSelection(id, data, kind, features & ~offered);
@@ -31,27 +39,26 @@ function validate(id: number, data: Bytes, kind: number, offered: number) {
 function checkSelection(id: number, data: Bytes, kind: number, extra: number) {
   const selectedKind = id === 2 ? data[1] : kind;
   const features = new DataView(data.buffer,data.byteOffset).getUint32(4,true);
-  if (data[2] !== 0 || (id === 18 && data[1] !== 0)) throw new Error();
-  if (!selectedKind || selectedKind > 3 || extra || (features & ~5)) throw new Error();
-  if (selectedKind === 1 && features !== 0) throw new Error();
+  if (data[2] !== 0 || (id === 18 && data[1] !== 0)) throw new HandshakeFault();
+  if (!selectedKind || selectedKind > 3 || extra || (features & ~5)) throw new HandshakeFault();
+  if (selectedKind === 1 && features !== 0) throw new HandshakeFault();
 }
 
 // The caller supplies its locally computed room and consumes the PSK once.
-// A supplied ephemeral must be freshly generated for this handshake only.
 async function initialize(options: Options) {
   const pair = options.mode === 'pair';
   const initiator = options.pc === pair;
   const state = new Symmetric(pair);
   const local = options.local;
-  const ephemeral = options.ephemeral ?? await generate();
+  const ephemeral = await generate();
   const remote = options.mode === 'session' ? options.remote.slice() : new Uint8Array();
   const kind = options.mode === 'session' ? options.kind : 0;
   await state.hash(prologue(options.mode, options.room));
   if (options.mode === 'pair') {
-    if (options.psk.length !== 32) throw new Error();
+    if (options.psk.length !== 32) throw new HandshakeFault();
     try { await state.mix(options.psk, true); } finally { options.psk.fill(0); }
   } else {
-    if (![1,2,3].includes(kind)) throw new Error();
+    if (![1,2,3].includes(kind)) throw new HandshakeFault();
     await state.hash(initiator ? local.pub : remote);
     await state.hash(initiator ? remote : local.pub);
   }
@@ -60,7 +67,8 @@ async function initialize(options: Options) {
 }
 
 export async function start(options: Options) {
-  const { pair, initiator, state, local, ephemeral, remote: known, kind } = await initialize(options);
+  const { pair, initiator, state, local, ephemeral, remote: known, kind } =
+    await initialize(options).catch(()=>{throw new HandshakeFault();});
   let remote = known;
   let peerE = new Uint8Array();
   async function dh(own: Local, point: Bytes) {
@@ -123,21 +131,22 @@ function handshake(mode: Mode, initiator: boolean, state: Symmetric, stepsForPee
     const current = index;
     const step = pattern[current];
     try {
-      if (closed || !step || write !== (initiator === (current % 2 === 0))) throw new Error();
+      if (closed || !step || write !== (initiator === (current % 2 === 0))) throw new HandshakeFault();
       index = -1;
       const [id,length,size] = step;
+      if (bytes.length !== (write ? size : length)) throw new HandshakeFault();
       const input = bytes.slice();
-      if (input.length !== (write ? size : length)) throw new Error();
-      if (!write && (input[0] !== 2 || input[1] !== id)) throw new Error();
+      if (!write && (input[0] !== 2 || input[1] !== id)) throw new HandshakeFault();
       const prefix = await tokens(id,write,input);
       const data = await state.crypt(write,write ? input : input.slice(prefix.length));
-      if (closed) throw new Error();
+      if (closed) throw new HandshakeFault();
       offered = validate(id,write ? input : data,kind,offered);
       index = current + 1;
       return write ? new Uint8Array([...prefix,...data]) : data;
-    } catch (error) {
+    } catch {
+      const fault = closed ? new HandshakeFault('Closed') : new HandshakeFault();
       close();
-      throw error;
+      throw fault;
     }
   }
   return {
@@ -145,15 +154,17 @@ function handshake(mode: Mode, initiator: boolean, state: Symmetric, stepsForPee
     read: (data: Bytes) => advance(false,data),
     async finish() {
       try {
-        if (closed || index !== pattern.length) throw new Error();
+        if (closed || index !== pattern.length) throw new HandshakeFault();
         index = -1;
         const { h, k1, k2 } = await state.split();
         if (closed) {
           k1.fill(0);
           k2.fill(0);
-          throw new Error();
+          throw new HandshakeFault();
         }
         return { h, sendKey: initiator ? k1 : k2, receiveKey: initiator ? k2 : k1, remote: stepsForPeer.remote() };
+      } catch {
+        throw closed ? new HandshakeFault('Closed') : new HandshakeFault();
       } finally { close(); }
     },
   };

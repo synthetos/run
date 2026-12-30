@@ -1,4 +1,5 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
+import * as adapter from '../src/cloud/pendantV2/crypto.ts';
 import { Symmetric } from '../src/cloud/pendantV2/symmetric.ts';
 import fixture from '../../../packages/pendant-wire/test/fixtures/noise.json' with {type:'json'};
 import { start, prologue, type Mode } from '../src/cloud/pendantV2/noise.ts';
@@ -17,11 +18,19 @@ async function local(i:number) {
 const room = {pair:'Q8MOOTHclaSJzVCNbJvKwg',session:'kw0E5wYV19ByfY7FSyHuaw'};
 async function peer(mode: Mode, pc: boolean) {
   const i=pc?1:2;
-  const common={pc,room:room[mode],local:await local(i),ephemeral:await local(i+2)};
+  const common={pc,room:room[mode],local:await local(i)};
+  const ephemeral=await local(i+2);
+  vi.spyOn(adapter,'generate').mockResolvedValueOnce(ephemeral);
   return mode==='pair'
     ?start({...common,mode,psk:Uint8Array.from({length:32},(_,i)=>i)})
     :start({...common,mode,remote:hex(fixture.keys[2-i]),kind:2});
 }
+
+it('tags malformed input and subsequent use of a closed handshake separately',async()=>{
+  const p=await peer('pair',false);
+  await expect(p.read(new Uint8Array())).rejects.toMatchObject({code:'ProtocolError'});
+  await expect(p.finish()).rejects.toMatchObject({code:'Closed'});
+});
 for(const mode of ['pair','session'] as const){
   it(mode+' matches every transcript byte and directional key',async()=>{
     const f=fixture[mode];
@@ -48,8 +57,8 @@ for(const mode of ['pair','session'] as const){
       const original=hex(fixture[mode].wire[0]);
       const bad=original.slice();
       if(index>=0)bad[index]=255;
-      await expect(p.read(index<0?bad.slice(1):bad)).rejects.toMatchObject({name:index===80?'OperationError':'Error'});
-      await expect(p.read(original)).rejects.toThrow(Error);
+      await expect(p.read(index<0?bad.slice(1):bad)).rejects.toMatchObject({code:'ProtocolError'});
+      await expect(p.read(original)).rejects.toMatchObject({code:'Closed'});
     }
   });
 }
