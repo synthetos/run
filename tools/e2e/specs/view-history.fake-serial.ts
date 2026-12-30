@@ -3,6 +3,7 @@ import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
 
 test('Back stays on the same running job with Pause and Stop reachable', async ({ page }) => {
   const worker = await connect(page);
+  await page.locator('[data-job-step="stock"]').click();
   await open(page, zigzag(80));
   await start(page);
   await expect.poll(() => phase(worker)).toBe('running');
@@ -11,6 +12,8 @@ test('Back stays on the same running job with Pause and Stop reachable', async (
   await expect(page).toHaveURL(/#analyze$/);
   await page.goBack();
   await expect(page.locator('[data-screen="job"]')).toBeVisible();
+  await page.goBack(); // The Stock entry cannot move a live job out of Run.
+  await expect(page.locator('[data-job-step="run"]')).toHaveAttribute('aria-current', 'step');
   expect((await session(worker)).job?.total).toBe(total);
   expect(await phase(worker)).toBe('running');
   const controls = page.locator('[data-region="stop-controls"]');

@@ -46,3 +46,54 @@ test('Back preserves a modal and cannot enter a disabled view', async ({ page })
   await page.goBack();
   await expect(page.locator('[data-screen="board"]')).toBeVisible();
 });
+
+for (const entry of ['/', '/#job']) test('Back and Forward walk the Job steps after landing on ' + entry, async ({ page }) => {
+  await page.goto(entry);
+  await ready(page);
+  const at = (step: string) => expect(page.locator('[data-job-step="' + step + '"]')).toHaveAttribute('aria-current', 'step');
+  const step = (name: string) => page.locator('[data-job-step="' + name + '"]').click();
+  await at('file');
+  await page.locator('[data-sample="test-square"]').click();
+  await expect(page.locator('[data-action=job-step-next]')).toBeEnabled();
+  await page.locator('[data-action=job-step-next]').click();
+  await step('zero');
+  await step('zero');
+  await step('check');
+  await page.locator('[data-action="advisor-open"]:visible').click();
+  await expect(page).toHaveURL(/#analyze$/);
+  await page.goBack();
+  await at('check');
+  await page.goBack();
+  await at('zero');
+  await page.goBack();
+  await at('stock');
+  await page.goBack();
+  await at('file');
+  await expect(page.locator('[data-preview=file-name]')).toHaveText('test-square.nc');
+  await page.goForward();
+  await at('stock');
+  await page.reload();
+  await ready(page);
+  await at('stock');
+  await page.goForward();
+  await at('zero');
+  await step('run');
+  await page.goBack();
+  await at('zero');
+});
+
+test('Back between steps leaves a question open on its original step', async ({ page }) => {
+  await page.goto('/#job');
+  await ready(page);
+  await page.locator('[data-job-step="stock"]').click();
+  await page.evaluate(() => {
+    const dialog = document.createElement('dialog');
+    dialog.id = 'step-question';
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => history.state?.step)).toBe('stock');
+  await expect(page.locator('#step-question')).toBeVisible();
+  await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('aria-current', 'step');
+});

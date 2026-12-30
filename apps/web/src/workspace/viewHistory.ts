@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { JOB_STEPS, jobStep, type JobStep } from './jobWorkflow.ts';
 import type { IconName } from './icons.ts';
 
 export type ViewId = 'job' | 'library' | 'board' | 'projects' | 'analyze' | 'settings' | 'safety';
@@ -41,9 +42,18 @@ function indexOf(state: unknown): number | null {
   return typeof index === 'number' && Number.isSafeInteger(index) ? index : null;
 }
 
+export function storedStep(state: unknown): JobStep | undefined {
+  const step = (state as { step?: unknown } | null)?.step;
+  return JOB_STEPS.find(item => item.id === step)?.id;
+}
+
+function entry(view: ViewId, runView: number) {
+  return view === 'job' ? { runView, step: jobStep.peek() } : { runView };
+}
+
 export function restoreView([current, here]: readonly [ViewId, number | null], hash: string, state: unknown, show: (id: ViewId) => void): void {
   const view = readView(hash);
-  if (!view || view === current) return;
+  if (!view || (view === current && (view !== 'job' || !storedStep(state)))) return;
   if (blocked(view)) {
     const target = indexOf(state);
     if (target !== null && here !== null && target !== here) history.go(here - target);
@@ -62,7 +72,7 @@ function focusHeading(view: ViewId): void {
   }
 }
 
-export function useViewHistory(needsCheck: boolean, identified: boolean): readonly [ViewId, (view: ViewId) => void] {
+export function useViewHistory(needsCheck: boolean, identified: boolean, active: boolean): readonly [ViewId, (view: ViewId) => void] {
   const [current, show] = useState<ViewId>('job');
   const landing = useRef(false);
   const focus = useRef(false);
@@ -70,15 +80,17 @@ export function useViewHistory(needsCheck: boolean, identified: boolean): readon
     const initial = readView(location.hash);
     if (!initial) return;
     landing.current = initial !== 'job';
+    const saved = storedStep(history.state);
+    if (initial === 'job' && saved) jobStep.value = active ? 'run' : saved;
     show(initial);
-    if (indexOf(history.state) === null) history.replaceState({ ...history.state, runView: 0 }, '');
+    history.replaceState({ ...history.state, ...entry(initial, indexOf(history.state) ?? 0) }, '');
   }, []);
   // Only the restored landing view yields to the initial machine check. A deliberate
   // visit to Board (including a firmware reconnect) keeps its normal behaviour.
   useLayoutEffect(() => {
     if (!landing.current) return;
     if (needsCheck) {
-      history.replaceState(history.state, '', '#job');
+      history.replaceState(entry('job', indexOf(history.state) ?? 0), '', '#job');
       show('job');
     }
     if (needsCheck || identified) landing.current = false;
@@ -86,21 +98,40 @@ export function useViewHistory(needsCheck: boolean, identified: boolean): readon
   useLayoutEffect(() => {
     if (focus.current) focusHeading(current);
     focus.current = false;
-    const here = indexOf(history.state);
+    let here = indexOf(history.state);
+    // The first notification describes the already visible step. A pop has
+    // already selected its entry, so neither case should push another one.
+    let initialStep = true;
+    const unsubscribe = current === 'job' ? jobStep.subscribe(step => {
+      if (initialStep || active || readView(location.hash) !== 'job' || storedStep(history.state) === step) return;
+      here = (here ?? 0) + 1;
+      history.pushState({ runView: here, step }, '', '#job');
+    }) : undefined;
+    initialStep = false;
     const restore = (event: PopStateEvent): void => {
       restoreView([current, here], location.hash, event.state, view => {
         landing.current = false;
+        here = indexOf(event.state);
+        const step = storedStep(event.state);
+        if (view === 'job' && step) jobStep.value = active ? 'run' : step;
+        if (view === current) {
+          requestAnimationFrame(() => document.querySelector<HTMLElement>('.job-panel-scroll')?.focus({ preventScroll: true }));
+          return;
+        }
         focus.current = true;
         show(view);
       });
     };
     window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
-  }, [current]);
+    return () => {
+      unsubscribe?.();
+      window.removeEventListener('popstate', restore);
+    };
+  }, [current, active]);
   return [current, view => {
     landing.current = false;
     if (view === current) return;
-    history.pushState({ runView: (indexOf(history.state) ?? 0) + 1 }, '', '#' + view);
+    history.pushState(entry(view, (indexOf(history.state) ?? 0) + 1), '', '#' + view);
     show(view);
   }];
 }

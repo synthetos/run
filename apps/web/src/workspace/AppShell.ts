@@ -59,6 +59,7 @@ import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
 import { historyLine } from '../live/linkHistory.ts';
+import { jobUi } from './jobUi.ts';
 import { uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
@@ -359,5 +360,6 @@ function useShellHistory({ model }: AppShellProps) {
     const base = model?.live.value.message?.snapshot.base;
     return base === 'IDLE_HOMED' || base === 'IDLE_UNHOMED';
   }), [model]);
-  return useViewHistory(check.value, idle.value);
+  const active = useMemo(() => computed(() => jobUi(model?.live.value ?? null).active), [model]);
+  return useViewHistory(check.value, idle.value, active.value);
 }
