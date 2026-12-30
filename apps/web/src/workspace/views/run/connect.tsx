@@ -82,7 +82,7 @@ function connectActions({ step, panel, isConnected, actions, onView }: { readonl
 }
 
 function bootloaderAction(view: LiveView | null, actions: LiveActions | null) {
-  if (!view?.message?.flasher || !view.message.flash?.bootloader || !actions) return null;
+  if (view?.entry.step !== 'refused' || view.entry.refusal.kind !== 'open-failed' || !view.message?.flasher || !view.message.flash?.bootloader || !actions) return null;
   return h('button', { type: 'button', class: 'button', onClick: () => {
     actions.cancel();
     openFirmwareUpdate();
