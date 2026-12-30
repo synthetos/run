@@ -82,6 +82,7 @@ export function silentAdvice(view: Source | null): string {
 
 /** The worker alone knows whether Stop will do more than send a feedhold. */
 export function orphanAdvice(s: Snapshot, history: boolean, card = false): string {
+  if (!s.canStopOrphan && history && !card) return 'To clear the moves left in the board, reset or power-cycle the controller, then reload this page and connect again.';
   if (!s.canStopOrphan) return card ? RESET_AFTER_INTERRUPTED_HOME : 'To clear them, reset or power-cycle the controller, then reload this page and connect again.';
   if (s.notices.motion?.outputsPending) return 'Use Stop job to turn the spindle and coolant off.';
   if (card) return 'Use Stop job at the top first.';

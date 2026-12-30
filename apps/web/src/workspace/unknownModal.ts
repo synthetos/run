@@ -6,7 +6,6 @@ import { historyLine } from '../live/linkHistory.ts';
  * It is drawn inside the one machine-message modal (AppShell's banner
  * stack). A board Run could not identify is the control card's, not this.
  */
-import { atRest } from '../live/stopControls.ts';
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
 import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
@@ -80,7 +79,7 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
 
 function canRetryHome(view: LiveView | null): boolean {
   const s = view?.message?.snapshot;
-  if (!s?.live.interruptedHome || s.live.hold !== 0 || s.live.vel !== 0 || !atRest(s)) return false;
+  if (!s?.live.interruptedHome || !s.interruptedRest) return false;
   const hv = homingView(view, settingsOf(view));
   return hv.enabled && hv.configured.length > 0;
 }

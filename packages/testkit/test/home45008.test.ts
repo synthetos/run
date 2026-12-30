@@ -20,6 +20,7 @@ it.each(['x', 'y', 'z'] as const)('450.08 ends an interrupted or already closed 
       expect(get(sim, key), key).toBe(value);
     }
     const position = sim.device.snapshot().motors['xyz'.indexOf(axis)] ?? NaN;
+    if (closed) expect(position).toBeCloseTo(5, 3);
     expect(Math.abs(position)).toBeGreaterThan(1);
     expect(Math.abs(position)).toBeLessThan(20);
     expect(get(sim, 'mpo' + axis)).toBeCloseTo(position, 2);

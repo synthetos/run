@@ -212,7 +212,7 @@ it('does not invite a retry at stat 5 before Later, even without a failed notice
 
 it('keeps Home in the Position card after the board returns to rest, without first pressing Later', () => {
   const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
-    live: { ...snap().live, interruptedHome: ['x'], machineClass: 'programStop', stat: 3, hold: 0, vel: 0, qr: 32 },
+    interruptedRest: true, live: { ...snap().live, interruptedHome: ['x'], machineClass: 'programStop', stat: 3, hold: 0, vel: 0, qr: 32 },
   }), HOMING);
   const card = renderToString(h(UnknownChip, { model: model(v) }));
   expect(card).toContain('Home all configured axes');

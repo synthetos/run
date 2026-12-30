@@ -54,12 +54,12 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
   if (reason !== null) return { ...base, title: reason, tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view) };
   if (history) {
     const recovery = pendingUpdate(view);
-    const advice = 'Look at the machine: if it moves, use your E-stop. ' + orphanAdvice(s, true);
+    const advice = view.message?.observer ? silentAdvice(view) : silentAdvice(null) + ' ' + orphanAdvice(s, true);
     return { ...base, title: recovery ?? 'Job connection lost', tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' },
       text: !recovery && canRecheckOrphan(s) ? RECHECK : advice };
   }
   return { ...base, title: "Moves this page didn't send", tone: 'alarm', pill: { text: 'Check the machine', tone: 'danger' }, text: "Look at the machine: if it moves, use your E-stop. The board reported being paused, moving or holding queued moves that this page didn't send. " +
-    orphanAdvice(s, false) };
+    (view.message?.observer ? '' : orphanAdvice(s, false)) };
 }
 
 function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {

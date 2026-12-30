@@ -25,6 +25,7 @@ it('retains the stat answer behind an interrupted Z search and never trusts its 
   expect(s.fault).toBeNull();
   expect(s.notices.change?.text).toBe('The machine is not homed: home again before relying on positions.');
   expect(s.live.stat).toBe(5);
+  expect(s.interruptedRest).toBe(false);
   expect(droView(s, 0).axes.find(a => a.axis === 'z')?.machine).toBeNull();
   expect(writes(h).slice(mark).filter(line => line === '!')).toEqual(['!']);
   const beforeFault = writes(h).length;
@@ -96,6 +97,7 @@ it('450.08 retires the interrupted block at the actual stop position without gra
   expect(h.model.snapshot().position[2]).toBeCloseTo(h.model.snapshot().motors[2]!, 2);
   expect(h.model.snapshot().plannerAvailable).toBe(32);
   expect(s.live).toMatchObject({ stat: 3, hold: 0, interruptedHome: ['z'] });
+  expect(s.interruptedRest).toBe(true);
   expect(s.fault).toBeNull();
   expect(s.base).toBe('CONNECTED_UNKNOWN');
   expect(s.notices.homedAxes).not.toContain('z');
