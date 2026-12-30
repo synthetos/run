@@ -1,0 +1,110 @@
+import type {Local,Pair,Snapshot} from '../cloud/pendantV2/pairStore.ts';
+import type {Bytes} from '../cloud/pendantV2/crypto.ts';
+import {confirmWatch,watchRoom} from '../cloud/pendantV2/watchSession.ts';
+import {reports,watchLink,type Owner} from './watchLink.ts';
+
+const limits={caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0};
+type Link=Awaited<ReturnType<typeof watchLink>>;
+type Context={
+  owner:Owner;
+  hub:ReturnType<typeof reports>;
+  advance:(id:string,n:number)=>Promise<Pair>;
+};
+
+function watchPeer(ctx:Context,local:Local,peer:Pair){
+  let closed=false,busy=false,confirmed=false;
+  let epoch=0,number=peer.n;
+  let link:Link|undefined;
+  let grants:unknown;
+  const room=ctx.owner.add(peer.id,{
+    frame,ended:()=>reset(false),notice(){},signedOut:close,disarm(){},
+    grants(row){
+      grants=row;
+      if(confirmed && link) publish(link);
+    },
+  });
+  function publish(target:Link){
+    void target.send(grants).catch(()=>{if(link===target) reset(true);});
+  }
+  async function dial(){
+    if(closed || !room) return;
+    const token=epoch;
+    const offer=await watchRoom(local,peer);
+    if(token!==epoch) return;
+    number=peer.n;
+    grants=undefined;
+    await room.start(offer.hash);
+    if(token===epoch) room.setGrants(limits);
+  }
+  function reset(force:boolean){
+    epoch++;
+    link?.close();
+    link=undefined;
+    busy=confirmed=false;
+    if(!closed && (force || number!==peer.n)) void dial().catch(close);
+  }
+  function close(){
+    if(closed) return;
+    closed=true;
+    reset(false);
+  }
+  async function open(bytes:Bytes,token:number){
+    const accepted=await (await watchRoom(local,peer)).accept(bytes);
+    const active=await watchLink(accepted.keys,room!,ctx.hub,()=>{
+      if(epoch===token) reset(true);
+    });
+    if(token!==epoch){active.close();throw new Error('Ended');}
+    link=active;
+    if(!room!.send(accepted.response)) throw new Error('Closed');
+    return {active,hello:await active.hello};
+  }
+  async function run(bytes:Bytes,token:number){
+    const {active,hello}=await room!.handshake(()=>open(bytes,token));
+    if(token!==epoch) return;
+    const probe=await confirmWatch(number,hello,async n=>{
+      peer=await ctx.advance(peer.id,n);
+      if(token!==epoch){reset(true);throw new Error('Ended');}
+    },active.send);
+    if(token!==epoch) return;
+    confirmed=true;
+    if(grants) publish(active);
+    active.start(probe);
+  }
+  function frame(bytes:Bytes){
+    if(closed) return;
+    if(bytes.length!==91){link?.receive(bytes);return;}
+    if(busy) return;
+    busy=true;
+    const token=epoch;
+    void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link);});
+  }
+  return {dial,close};
+}
+
+export function watchHost(owner:Owner,post:(mark:number)=>void){
+  const hub=reports(post);
+  const peers=new Map<string,ReturnType<typeof watchPeer>>();
+  let closed=false;
+  let tail=Promise.resolve();
+  function advance(id:string,n:number){
+    const save=tail.then(()=>owner.pairings.saveCounter(id,n,Date.now()));
+    tail=save.then(()=>{},()=>{});
+    return save;
+  }
+  async function restore(data:Snapshot|null){
+    if(!data || closed) return;
+    for(const peer of data.peers){
+      if(!peer || peer.state!=='confirmed' || peer.kind===1 || peers.has(peer.id)) continue;
+      const current=watchPeer({owner,hub,advance},data.local,peer);
+      peers.set(peer.id,current);
+      await current.dial();
+      if(closed) return;
+    }
+  }
+  return {restore,publish:hub.publish,close(){
+    closed=true;
+    for(const [id,peer] of peers){peer.close();owner.remove(id);}
+    peers.clear();
+    hub.close();
+  }};
+}

@@ -108,3 +108,30 @@ it('keeps the same host across cancelled and completed dialogs and ignores stale
   expect(request).toHaveBeenCalledOnce();
   expect(pair).toHaveBeenCalledTimes(3);
 });
+
+it.each(['startup','confirmation'])('opens the stored session at %s without another dialog',async when=>{
+  const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
+  const {send,start,post}=await setup();
+  const dial=vi.fn();
+  vi.useFakeTimers();
+  try{
+  vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
+  vi.stubGlobal('WebSocket',function socket(url:string){
+    dial(new URL(url).pathname);
+    return {close(){}};
+  });
+  const snapshot={local:await generate(),peers:[{id:'stable',state:'confirmed',kind:2,
+    pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()}]};
+  if(when==='startup'){
+    load.mockResolvedValue(snapshot);
+    send({subject:'a'});
+  }else{
+    start();
+    await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'compare'}),1));
+    load.mockResolvedValue(snapshot);
+    send({ticket:1,answer:true});
+  }
+  await vi.waitFor(()=>expect(dial).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/pendant\/s\/.+\/pc$/)));
+  expect(dial).toHaveBeenCalledOnce();
+  }finally{vi.useRealTimers();}
+});

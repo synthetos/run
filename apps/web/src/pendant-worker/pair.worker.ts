@@ -1,3 +1,5 @@
+import {watchHost} from './watchHost.ts';
+let watch:ReturnType<typeof watchHost>|undefined;
 import {readSession} from '../cloud/account.ts';
 import {hostRooms} from '../cloud/pendantV2/host.ts';
 import type {PairBook} from '../cloud/pendantV2/pairBook.ts';
@@ -32,9 +34,11 @@ async function acquire(){
     waiting=busyElsewhere=false;
     const timeout=setTimeout(()=>owner.close(),10000);
     const granted=queued?check():Promise.resolve();
-    void granted.then(()=>owner.pairings.load(Date.now())).then(()=>{
+    void granted.then(()=>owner.pairings.load(Date.now())).then(data=>{
       if(live.signal.aborted) return;
       host=owner;
+      watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
+      void watch.restore(data).catch(()=>owner.close());
       if(dialog) void run(dialog,owner);
     }).catch(()=>owner.close()).finally(()=>clearTimeout(timeout));
   });
@@ -50,6 +54,8 @@ function dismiss(phase:'elsewhere'|'notSaved'){
 }
 
 function restart(){
+  watch?.close();
+  watch=undefined;
   host=undefined;
   live.abort();
   dismiss('notSaved');
@@ -79,6 +85,8 @@ async function pair(d:Dialog,book:PairBook){
   });
   const names=data?.peers.filter(p=>p.state==='confirmed').map(p=>p.name)??[];
   post(d,{phase:'saved',names:[...names,saved.name]});
+  // The peer is already durable. Session failures restart hosting only.
+  void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
 }
 
 async function run(d:Dialog,owner:Host){
@@ -123,6 +131,10 @@ globalThis.onmessage=({data})=>{
   if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
     void acquire().then(restart,restart);
+    return;
+  }
+  if(watch && Number.isSafeInteger(data?.mark) && 'sample' in data){
+    watch.publish(data.sample,data.mark);
     return;
   }
   request(data);

@@ -48,6 +48,7 @@ it('withholds machine information on unknown axes, port loss and mismatched owne
   expect(await read({...sample,readout:{...sample.readout,settings:{}}},'Shop',lock,100)).toBeNull();
   const stale=await read({...sample,staleSince:1},'Shop',lock,100);
   expect(stale?.status).toMatchObject({valid:0,x:0,y:0,z:0});
+  expect(encode('pc',stale!.status,3)).not.toBeNull();
   const late=await read(sample,'Shop',lock,4100);
   expect(late!.status.valid & 1).toBe(0);
 });

@@ -1,0 +1,100 @@
+import {Receiver} from '../../../../packages/pendant-wire/src/receiver.ts';
+import {Sender} from '../../../../packages/pendant-wire/src/frames.ts';
+import {aes,type Bytes} from '../cloud/pendantV2/crypto.ts';
+import type {hostRooms} from '../cloud/pendantV2/host.ts';
+import {statusHub} from '../cloud/pendantV2/statusRate.ts';
+import type {WatchSample} from '../pendant/report.ts';
+
+export type Owner=Parameters<Parameters<typeof hostRooms>[3]>[0];
+type Room=NonNullable<ReturnType<Owner['add']>>;
+type Report=WatchSample['status'] & {info:WatchSample['info']|null};
+export function reports(post:(mark:number)=>void){
+  const hub=statusHub<Report>(post);
+  let machine=0;
+  function publish(sample:WatchSample|null,mark:number){
+    if(sample){
+      machine=sample.info.machine;
+      hub.publish({...sample.status,info:sample.info},mark);
+    }else{
+      hub.publish({info:null,id:65,seq:1,machine,revision:0,state:0,probe:0,links:2,gate:1,
+        trust:0,valid:0,posAge:0,x:0,y:0,z:0,feed:0,override:0,progress:0,jobRun:0,
+        gesture:0,outputs:0,homed:0},mark);
+    }
+  }
+  return {...hub,publish};
+}
+
+type Row={id:number;probe?:unknown;opId?:unknown};
+type Hub=ReturnType<typeof reports>;
+type Keys={sendKey:Bytes;receiveKey:Bytes};
+
+async function importKeys(keys:Keys){
+  try{return await Promise.all([aes(keys.sendKey),aes(keys.receiveKey)]);}
+  finally{keys.sendKey.fill(0);keys.receiveKey.fill(0);}
+}
+
+// No command port in this host. Every Stop, including a retry, reports NotWritten.
+function controls(send:(row:unknown)=>Promise<void>,hub:Hub,fail:()=>void){
+  let stream:ReturnType<Hub['open']>|undefined;
+  function probe(value:number){
+    stream?.probe(value);
+    hub.mark();
+  }
+  return {
+    start(write:(sample:Report)=>Promise<void>,initial:number){
+      stream=hub.open(write,fail);
+      probe(initial);
+    },
+    receive(row:Row){
+      if(row.id===1 && stream) probe(Number(row.probe));
+      if(row.id!==4) return;
+      const resume=stream?.stopPending();
+      void send({id:66,opId:row.opId,phase:4,applied:0}).then(resume,fail);
+    },
+    close(){stream?.close();},
+  };
+}
+
+export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
+  const [outgoing,incoming]=await importKeys(keys);
+  const sender=new Sender(outgoing.seal);
+  const ctx={axes:0,features:0,channel:'relay' as const};
+  let stopped=false,seq=0;
+  let wake!:(row:Row)=>void;
+  const hello=new Promise<Row>(resolve=>{wake=resolve;});
+  async function send(...rows:unknown[]){
+    if(stopped) throw new Error('Closed');
+    const bytes=await sender.send({...ctx,from:'pc'},rows);
+    if(stopped || typeof bytes==='string' || !room.send(bytes)) throw new Error('Closed');
+  }
+  const control=controls(send,hub,fail);
+  function session(row:Row){
+    if(row.id===35) wake(row);
+    if(row.id===36) fail();
+  }
+  function dispatch(row:Row){
+    if(!stopped) room.dispatchRelay(row,session,control.receive);
+  }
+  const receiver=new Receiver(incoming.open,{
+    deliver:rows=>rows.forEach(dispatch),reply:dispatch,end:()=>{if(!stopped) fail();},
+  });
+  async function report({info,...status}:Report){
+    const batch=[];
+    if(info){
+      ctx.axes=info.axes;
+      batch.push({...info,seq:++seq});
+    }
+    await send(...batch,{...status,seq:++seq});
+  }
+  return {
+    hello,send,
+    receive(bytes:Bytes){void receiver.receive({...ctx,from:'phone'},1,bytes).catch(fail);},
+    start(probe:number){control.start(report,probe);},
+    close(){
+      stopped=true;
+      wake({id:0});
+      control.close();
+      receiver.close();
+    },
+  };
+}

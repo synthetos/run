@@ -1,0 +1,111 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {hostRooms} from '../src/cloud/pendantV2/host.ts';
+import {generate,aes,type Bytes} from '../src/cloud/pendantV2/crypto.ts';
+import {start} from '../src/cloud/pendantV2/noise.ts';
+import {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
+import type {Snapshot} from '../src/cloud/pendantV2/pairStore.ts';
+import {watchHost} from '../src/pendant-worker/watchHost.ts';
+import {Sender} from '../../../packages/pendant-wire/src/frames.ts';
+import {Receiver} from '../../../packages/pendant-wire/src/receiver.ts';
+import {firstReport} from './qr/firstReport.ts';
+
+const sockets:Socket[]=[];
+class Socket {
+  protocol='run-pendant.v2';
+  frames:Bytes[]=[];
+  room:string;
+  onopen?:()=>void;
+  onclose?:()=>void;
+  onmessage?:(e:{data:string|ArrayBuffer})=>void;
+  constructor(url:string){
+    this.room=new URL(url).pathname.split('/').at(-2)!;
+    sockets.push(this);
+  }
+  send(bytes:Bytes){this.frames.push(bytes);}
+  close(){}
+  count=0;
+  async read(){
+    const index=++this.count;
+    await vi.waitFor(()=>expect(this.frames.length,`frame ${index}`).toBeGreaterThan(0));
+    return this.frames.shift()!;
+  }
+}
+afterEach(()=>{vi.unstubAllGlobals();sockets.length=0;});
+
+async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes){
+  socket.onopen!();
+  const noise=await start({pc:false,mode:'session',room:socket.room,local,remote,kind:2});
+  const first=await noise.write(new Uint8Array([2,2,2,0,0,0,0,0]));
+  socket.onmessage!({data:first.buffer});
+  await noise.read(await socket.read());
+  const keys=await noise.finish();
+  const tx=new Sender((await aes(keys.sendKey)).seal);
+  let rows:unknown[]=[];
+  const rx=new Receiver((await aes(keys.receiveKey)).open,{
+    deliver:batch=>{rows=[...batch];},end:()=>{throw new Error('unexpected end');},
+  });
+  const ctx={axes:7,features:0,channel:'relay' as const};
+  async function write(row:unknown){
+    const bytes=await tx.send({...ctx,from:'phone'},[row]);
+    if(typeof bytes==='string') throw new Error(bytes);
+    socket.onmessage!({data:bytes.buffer});
+  }
+  async function read(){
+    rows=[];
+    await rx.receive({...ctx,from:'pc'},1,await socket.read());
+    return rows;
+  }
+  await write({id:35,probe:42});
+  return {read,write,first};
+}
+
+it('restores the saved phone, advances on Hello, and keeps watch read-only across room changes',async()=>{
+  vi.stubGlobal('location',{origin:'https://run.example'});
+  vi.stubGlobal('WebSocket',Socket);
+  vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
+  const locks={request:(_:string,_o:unknown,run:()=>Promise<void>)=>run()} as unknown as LockManager;
+  const controller=new AbortController();
+  let owner!:Parameters<Parameters<typeof hostRooms>[3]>[0];
+  const held=hostRooms({subject:'a',pendantV2:true},controller.signal,locks,h=>{owner=h;});
+  let data:Snapshot|null=null;
+  const book=new PairBook({read:async()=>structuredClone(data),
+    commit:async(_,next)=>{data=structuredClone(next);}},'pc',()=> 'a');
+  vi.spyOn(owner,'pairings','get').mockReturnValue(book);
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  let last=0;
+  const host=watchHost(owner,n=>{last=n;});
+  try{
+    await host.restore(await book.load(Date.now()));
+    expect(sockets).toHaveLength(0);
+    await book.confirm(pending.id,Date.now());
+    await host.restore(await book.load(Date.now()));
+    await host.restore(await book.load(Date.now()));
+    expect(sockets).toHaveLength(1);
+    const socket=sockets[0]!;
+    const client=await phone(socket,mobile,pc.pub);
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    socket.onmessage!({data:client.first.buffer});
+    await client.write({id:4,opId:1,action:1,target:0,machine:7});
+    expect(await client.read()).toMatchObject([{id:66,opId:1,phase:4,applied:0}]);
+    for(const opId of [2,2]){
+      await client.write({id:4,opId,action:4,target:1,machine:7});
+      expect(await client.read()).toMatchObject([{id:66,opId,phase:4,applied:0}]);
+    }
+    socket.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:68,caps:1}]);
+    const sample=await firstReport(0);
+    host.publish(sample,last);
+    expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:65,probe:42,state:3}]);
+    host.publish(null,last);
+    expect((await client.read()).at(-1)).toMatchObject({id:65,state:0,x:0,y:0,z:0});
+    socket.onclose!();
+    await vi.waitFor(()=>expect(sockets).toHaveLength(2));
+    expect(sockets[1]!.room).not.toBe(socket.room);
+    await new Promise(resolve=>setTimeout(resolve,1050));
+    const second=await phone(sockets[1]!,mobile,pc.pub);
+    expect(await second.read()).toMatchObject([{id:82,n:3}]);
+    expect((await book.load(Date.now()))?.peers[0]?.n).toBe(3);
+  }finally{host.close();controller.abort();await held;}
+});

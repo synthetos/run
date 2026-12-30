@@ -24,7 +24,7 @@ function information(message:Message,axes:number,machine:number,title:string|nul
 function programmed(message:Message,state:number,jobRun:number){
   const speed=message.snapshot.live.feed;
   if(state!==3 || !jobRun || message.dro.units!=='mm' || typeof speed!=='number' ||
-    !Number.isFinite(speed) || speed<0 || speed>4294967) return null;
+    !Number.isFinite(speed) || speed<0 || speed>100000) return null;
   return Math.round(speed*1000);
 }
 
@@ -40,9 +40,9 @@ function status(view:LiveView,info:ReturnType<typeof information>,jobRun:number,
   const valid=Number(!!position) | (Number(feed!==null)<<1) | (Number(progress!==null)<<3);
   const [x,y,z]=position?.map(v=>Math.round(v*1000))??[0,0,0];
   return {id:65,seq:1,machine:info.machine,revision:0,state,probe:0,links:2,gate:1,
-    trust:position?Number(posAge>=info.lagMs):2,valid,posAge,
+    trust:position?Number(posAge>=info.lagMs):0,valid,posAge,
     ...pendantPosition(info.axes,{valid,x:x!,y:y!,z:z!}),feed:feed??0,
-    override:0,progress:(progress??0)*100,jobRun,gesture:0,outputs:0,homed:0};
+    override:0,progress:(progress??0)*100,jobRun:progress===null?0:jobRun,gesture:0,outputs:0,homed:0};
 }
 
 function activeKey(message:Message,lock:string){
