@@ -17,6 +17,8 @@ export interface LoadSource {
   readonly axisReadings?: Readonly<Record<string, ReadValue>> | undefined;
   /** Restore the receipt even when interrupted before the first prep answer. */
   readonly previousEnd?: 'done' | 'stopped' | 'failed' | undefined;
+  /** Only an interrupted idle review may be submitted again automatically. */
+  readonly retryCheck?: boolean;
   /** Each ticket's identity is a fresh generation, private to this session. */
   readonly check?: LoadTicket | undefined;
 }

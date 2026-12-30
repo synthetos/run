@@ -347,3 +347,28 @@ it('estimates at the commanded feed while keeping the conservative queue and spl
   expect(running?.remainingSeconds).toBeCloseTo(10);
   expect(running?.queuedSeconds).toBeCloseTo(20);
 });
+
+it.each([0, 42])('restarts the parked review with the final machine X at %i', async x => {
+  const { t, ticket } = await pending();
+  const plan = complete(checkFile(t.s));
+  t.set({ live: { ...t.s.live, awaitingAxes: 'requested' }, expected: [{ purpose: 'request', token: 'mpo', late: false }] });
+  const event = classifyLine('{"r":{"mpo":{"x":' + x + ',"y":0,"z":0}},"f":[2,0,13]}');
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'inbound', epoch: t.s.epoch, at: 102, event });
+  expect(state.job?.phase).toBe('loading');
+  expect(state.live.mpo.x).toBe(x);
+  const next = state.job!.check!;
+  expect(next).not.toBe(ticket);
+  expect(reduceWorkspace(t.config, state, { type: 'loadFinished', at: 103, ticket, plan }).state).toBe(state);
+  const fresh = complete(checkFile(state));
+  const done = reduceWorkspace(t.config, state, { type: 'loadFinished', at: 104, ticket: next, plan: fresh });
+  expect(done.state.job?.report).toBe(fresh.report);
+});
+
+it('a failed final position read blocks without automatically repeating a failed read', async () => {
+  const { t } = await pending();
+  t.set({ live: { ...t.s.live, awaitingAxes: 'requested' }, expected: [{ purpose: 'request', token: 'mpo', late: false }] });
+  const event = classifyLine('{"r":{"mpo":null},"f":[2,40,13]}');
+  const { state } = reduceWorkspace(t.config, t.s, { type: 'inbound', epoch: t.s.epoch, at: 102, event });
+  expect(state.job).toMatchObject({ phase: 'blocked', message: 'The file could not be checked: position not verified.' });
+  expect(state.job?.retryCheck).not.toBe(true);
+});

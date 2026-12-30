@@ -344,3 +344,13 @@ it.each(['done', 'stopped'] as const)('releases the previous sentinel before acq
   expect(events).toEqual(['acquire 1', 'release 1', 'acquire 2']);
   expect(screenLock.held()).toBe(true);
 });
+
+it('retries a same-file interruption again after a second interruption, never while busy', () => {
+  for (const base of ['IDLE_UNHOMED','JOGGING','IDLE_UNHOMED']) {
+    const s = snapshot(base, 'refused-load');
+    const node = panel(base, 'refused-load', false, { s: { ...s, job: { ...s.job!, retryCheck: true } } })();
+    for (const effect of hooks.effects) effect();
+    expect(hooks.events.filter(e => !Array.isArray(e))).toHaveLength(base === 'JOGGING' ? 0 : 1);
+    expect(one(root(node), byAttr('data-action', 'start-job')).props['disabled']).toBe(true);
+  }
+});
