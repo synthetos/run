@@ -155,6 +155,33 @@ it('keeps the same host across cancelled and completed dialogs and ignores stale
   expect(pair).toHaveBeenCalledTimes(3);
 });
 
+it('closes the live room when only the dialog reload confirms removal',async()=>{
+  const {send,post}=await setup();
+  const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
+  const close=vi.fn();
+  const local=await generate();
+  const peer={id:'stable',state:'confirmed',kind:2,name:'iPhone',
+    pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()};
+  vi.stubGlobal('fetch',async()=>Response.json({pendantV2:true,account:{subject:'a',canConnect:true}}));
+  vi.stubGlobal('WebSocket',function socket(){return {close};});
+  load.mockResolvedValue({local,peers:[peer]});
+  remove.mockImplementationOnce(async()=>{
+    load.mockRejectedValueOnce(new Error('host read failed')).mockResolvedValue({local,peers:[]});
+    throw new Error('committed before error');
+  });
+  send({subject:'a',watch:true});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({ready:true},undefined));
+  send({ticket:1,start:true});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'list',revision:1}),1));
+  expect(close).not.toHaveBeenCalled();
+  send({ticket:1,revision:1,index:0});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'list',revision:2,rows:[],full:false},1));
+  expect(remove).toHaveBeenCalledExactlyOnceWith('stable');
+  expect(load).toHaveBeenCalledTimes(4);
+  expect(close).toHaveBeenCalledOnce();
+  send({ticket:1,cancel:true});
+});
+
 it('never dials stored peers from a pairing-only tab',async()=>{
   const {send}=await setup();
   const dial=vi.fn();
