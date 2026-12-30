@@ -82,9 +82,9 @@ test('Done opens File and the demo keeps its declared zero through Check and Run
   await expect(page.locator('[data-job-step=file]')).toHaveAttribute('aria-current', 'step');
   await page.locator('[data-job-step=zero]').click();
   await expect(page.locator('[data-place=file-zero]')).toBeVisible();
-  await expect(page.locator('[data-place=file-zero]')).toContainText('front-left corner of the stock top');
+  await expect(page.locator('[data-place=file-zero]')).toContainText('front-left corner, top');
   await page.locator('[data-job-step=check]').click();
-  await expect(page.locator('[data-job-panel=check]')).toContainText('front-left corner of the stock top');
+  await expect(page.locator('[data-job-step=zero]')).toContainText('front left · top');
   await page.locator('[data-job-step=run]').click();
   await page.locator('[data-job=confirm-start-box]').check();
   await page.locator('[data-action=start-job]').click();

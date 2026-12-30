@@ -1,0 +1,38 @@
+import { expect, test } from './fixtures.ts';
+import { machineWorker, request } from './machineWorker.ts';
+import { PORT, session } from './jobFlow.ts';
+
+test('Library changes recalculate T8 clearance without reopening the file', async ({ page }) => {
+  const worker = await machineWorker(page);
+  await request(worker, { v: 3, kind: 'open', port: PORT });
+  await expect.poll(() => session(worker)).toMatchObject({ reports: { phase: 'done' } });
+  const step = (id: string) => page.locator('[data-job-step=' + id + ']').click();
+  const nav = (id: string) => page.locator('[data-region=rail] [data-view=' + id + ']').click();
+  const summary = page.locator('[data-preview=summary]');
+  await step('file');
+  await page.locator('[data-region=job] [data-preview=file]').setInputFiles({
+    name: 'eight.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nT8 M6\nS12000 M3\nG0 Z5\nG1 X7 F150\nM5\nM30\n'),
+  });
+  await step('check');
+  await summary.getByText('Add T8 to your tool table').click();
+  await page.locator('[data-tool-field=diameter]').fill('6.35');
+  await page.locator('[data-action=save-tool]').click();
+  await nav('job');
+  await step('check');
+  await expect(summary).toContainText('3.2 mm past');
+  await nav('library');
+  await page.locator('#library-tab-tools').click();
+  await page.locator('[data-tool-row="8"] .row-link').click();
+  await page.locator('[data-action=tool-delete]').click();
+  await page.locator('[data-action=tool-delete-confirm]').click();
+  await nav('job');
+  await step('check');
+  await expect(summary).toContainText('T8 is not in the Library');
+  await expect(summary).toContainText('to the tool’s centre');
+  await expect(summary).not.toContainText(/File check passed|mm past|0.0 mm at/);
+  await expect(page.locator('[data-job-step=check]')).toContainText('T8 is not in the Library');
+  await step('zero');
+  await expect(page.locator('.job-work-panel')).toContainText('to the tool’s centre');
+  await step('run');
+  await expect(page.locator('.job-work-panel')).toContainText('T8 is not in the Library');
+});

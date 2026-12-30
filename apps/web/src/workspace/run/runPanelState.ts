@@ -20,6 +20,7 @@ import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
+import { missingCutter } from '../views/check/verdict.ts';
 import { runTools } from './reviewedRun.ts';
 import { mismatchSummary, toolMismatches } from '../toolMismatch.ts';
 import { runZeroCheck, setupPlan } from '../zeroPlan.ts';
@@ -244,6 +245,7 @@ function checklist(session: Session, facts: Facts) {
     travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
     modes: s?.boardModes.text ?? null,
     feeds: advisorSummary.value,
+    unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },

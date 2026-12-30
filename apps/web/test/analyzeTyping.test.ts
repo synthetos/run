@@ -1,3 +1,4 @@
+import { jobStep } from '../src/workspace/jobWorkflow.ts';
 /** A board that connects or leaves makes Run read the open file again. Nothing typed in Analyze may go with it. */
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -145,4 +146,22 @@ it('clears the estimate request while waiting and requests only the fresh previe
   const request = vi.spyOn(analysis, 'requestEstimate');
   await readAgain(() => expect(request.mock.calls.map(([file]) => file)).toEqual([null]));
   expect(request.mock.calls[1]?.[0] === currentFile.value).toBe(true);
+});
+
+it('Back to Job without a history entry returns to Run during an active job', async () => {
+  const before = jobStep.value;
+  const onView = vi.fn();
+  vi.stubGlobal('history', { state: null });
+  vi.stubGlobal('requestAnimationFrame', vi.fn());
+  function Active() {
+    const live = { message: { snapshot: { base: 'RUNNING', job: { phase: 'running' } } } } as never;
+    return h(AnalyzeView, { analysis: { ...useAnalysis(null), live }, onView });
+  }
+  try {
+    jobStep.value = 'stock';
+    await act(() => { render(h(Active, null), host as unknown as HTMLElement); });
+    await fire(host.find('data-action', 'analyze-back')!, 'click');
+    expect(onView).toHaveBeenCalledWith('job');
+    expect(jobStep.value).toBe('run');
+  } finally { jobStep.value = before; }
 });

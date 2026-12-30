@@ -140,7 +140,7 @@ export function advisorRow(operation: FileOperation, fields: AdvisorFields, mach
 
 export function partialReview(rows: readonly AdvisorRow[]): string | null {
   const checked = rows.filter(row => !row.problem && row.plan?.ok && row.plan.comparison).length;
-  return checked > 0 && checked < rows.length ? checked+' of '+rows.length+' operations checked' : null;
+  return checked > 0 && checked < rows.length ? checked+' of '+rows.length+' operations answered' : null;
 }
 
 export function advisorCheck(rows: readonly AdvisorRow[]): string {

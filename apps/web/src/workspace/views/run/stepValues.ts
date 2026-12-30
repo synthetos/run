@@ -1,3 +1,4 @@
+import { missingCutter, reviewed } from '../check/verdict.ts';
 import { plannedJob } from '../../zeroAdoption.ts';
 import { stockWarning } from '../placementCut.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
@@ -24,20 +25,22 @@ interface Indicator {
   state: Exclude<StepState, 'current'>;
 }
 
-function check(result: PreviewResult | null, job: Job | null, passed: boolean): Indicator {
+function check(result: PreviewResult | null, job: Job | null, passed: boolean, checked: boolean): Indicator {
   if (result?.summary.blocked) return { value: 'Blocked', state: 'blocked' };
+  const missing = result && missingCutter(result);
+  if (missing) return { value: missing.label, state: 'needs' };
   if (result && (result.summary.counts.warn > 0 || stockWarning(job) !== null)) return { value: 'Review findings', state: 'needs' };
   if (sourceProblem(job)) return { value: 'Review the safety verdict', state: 'needs' };
   if (!result) return { value: 'Review the safety verdict', state: 'todo' };
-  return { value: 'File checked', state: passed ? 'done' : 'todo' };
+  return { value: checked ? 'File checked' : 'File read', state: checked && passed ? 'done' : 'todo' };
 }
 
 function checkStep(ui: JobUi, result: PreviewResult | null, job: Job | null, current: JobStep): Indicator {
   if (ui.job && ui.job.hash === result?.hash) {
-    if (ui.job.phase === 'blocked') return { value: 'Blocked', state: 'blocked' };
+    if (ui.job.phase === 'blocked' || ui.job.report?.blocked) return { value: 'Blocked', state: 'blocked' };
     if (ui.job.phase === 'loading' && !result.summary.blocked) return { value: 'Checking…', state: 'todo' };
   }
-  return check(result, job, current === 'run');
+  return check(result, job, current === 'run', result !== null && reviewed(ui.job, result.hash));
 }
 
 function execution(ui: JobUi, current: JobStep, finished: boolean): Indicator {

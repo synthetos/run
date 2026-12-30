@@ -1,3 +1,4 @@
+import { toolStore } from '../src/workspace/libraryStores.ts';
 import { readFileSync } from 'node:fs';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
@@ -107,4 +108,23 @@ it('withdraws the local all-clear while the board check is pending or interrupte
   expect(verdict('blocked')).not.toContain('File check passed');
   expect(verdict('loading')).toContain('Checking with this board');
   expect(verdict('blocked', 'another')).not.toContain('interrupted');
+});
+
+it('T8 deletion withdraws the pass, and a pass requires this file’s completed board report', () => {
+  const source = new TextEncoder().encode('G21 G90\nT8 M6\nS12000 M3\nG0 Z5\nG1 X7 F150\nM5\nM30\n');
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const ready = { hash: result.hash, phase: 'ready', report: { blocked: false } };
+  const verdict = (job: unknown) => text(root(h('ul', null, jobChecks(result, result.facts, null, job as never))));
+  const table = toolStore.value.value;
+  try {
+    toolStore.value.value = [...table, { ...table[0]!, number: 8 }];
+    expect(verdict(null)).toContain('No problems in the file');
+    expect(verdict({ ...ready, hash: 'old' })).toContain('No problems in the file');
+    expect(verdict({ ...ready, report: null })).not.toContain('File check passed');
+    expect(verdict(ready)).toContain('File check passed');
+    toolStore.value.value = table.filter(t => t.number !== 8);
+    expect(verdict(ready)).toContain('T8 is not in the Library');
+    expect(verdict(null)).not.toContain('No problems in the file');
+    expect(verdict(ready)).not.toContain('File check passed');
+  } finally { toolStore.value.value = table; }
 });

@@ -1,3 +1,4 @@
+import { missingCutter, reviewed } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { shownCounts } from '../../../preview/gcodeList.ts';
@@ -14,11 +15,12 @@ import { CheckRow } from '../../ui.ts';
 
 const fmtMm = (n: number): string => String(Math.round(n * 100) / 100);
 
-function verdictRows(s: PreviewResult['summary'], stock: string | null, board: ComponentChild, changes: number): ComponentChild[] {
+function verdictRows(s: PreviewResult['summary'], stock: string | null, changes: number, review: { board: ComponentChild; checked: boolean }): ComponentChild[] {
+  const { board, checked } = review;
   const rows: ComponentChild[] = [];
   if (s.blocked) rows.push(h(CheckRow, { key: 'v', tone: 'danger', label: `Blocked: ${num(Math.max(1, s.counts.block))} ${s.counts.block === 1 ? 'finding stops' : 'findings stop'} this file`, attr: 'verdict' }));
   else if (board) rows.push(board);
-  else if (!changes && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: 'File check passed', attr: 'verdict' }));
+  else if (!changes && stock === null && !s.counts.warn) rows.push(h(CheckRow, { key: 'v', tone: 'ok', label: checked ? 'File check passed' : 'No problems in the file', attr: 'verdict' }));
   if (stock !== null) rows.push(h(CheckRow, { key: 'stock', tone: 'warn', label: stock, attr: 'stock' }));
   return rows;
 }
@@ -26,9 +28,18 @@ function verdictRows(s: PreviewResult['summary'], stock: string | null, board: C
 function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   if (!job || job.hash !== hash) return null;
   if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
-  if (job.phase !== 'blocked') return null;
+  if (job.phase !== 'blocked' && !job.report?.blocked) return null;
   const label = job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
   return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
+}
+
+function reviewRows(result: PreviewResult, stock: string | null, job: JobSnapshot | null, changes: number) {
+  const missing = missingCutter(result);
+  const board = boardVerdict(job, result.hash);
+  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict' });
+  const rows = verdictRows(result.summary, stock, changes, { board: board || unknown, checked: reviewed(job, result.hash) });
+  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool' }));
+  return rows;
 }
 
 /** The job's checks as a compact list: icon, short label, value. Details sit behind the expander. */
@@ -37,7 +48,7 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
 
   const counts = shownCounts(result);
   const changes = counts.change;
-  const rows = verdictRows(s, stock, boardVerdict(job, result.hash), changes);
+  const rows = reviewRows(result, stock, job, changes);
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));

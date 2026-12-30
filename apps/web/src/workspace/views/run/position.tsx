@@ -57,7 +57,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   const block = currentBlock(model);
   const actions = block === null;
   const advanced = uiLevel.value.value === 'advanced';
-  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: advanced ? systemPicker(wcs?.code, enabled && actions && !atToolChange(snap), run) : wcs?.code, homed, tool, view, xyz, card, note: note ?? unverified(snap) });
+  return positionSection({ m, age, block, model, actions, advanced, units, axes, row, act, choose, snap, wcs: systemPicker(wcs, { advanced, enabled, actions, snap }, run), homed, tool, view, xyz, card, note: note ?? unverified(snap) });
 }
 
 type PositionProps = { readonly model?: WorkspaceModel | null };
@@ -213,9 +213,10 @@ export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoc
   return phase !== 'loading' && phase !== 'checking' && (s.base.startsWith('IDLE_') || atToolChange(s));
 }
 
-function systemPicker(code: string | null | undefined, enabled: boolean, run: (command: MotionCommand) => void): ComponentChild {
-  const reported = code ?? '';
-  const disabled = !enabled || !reported;
+function systemPicker(wcs: DroWcs | null, state: { advanced: boolean; enabled: boolean; actions: boolean; snap: SessionSnapshot | null }, run: (command: MotionCommand) => void): ComponentChild {
+  if (!state.advanced) return wcs?.code;
+  const reported = wcs?.code ?? '';
+  const disabled = !state.enabled || !state.actions || atToolChange(state.snap) || !reported;
   return h('select', {
     'aria-label': 'Work coordinate system', 'data-machine-control': 'offset', disabled, value: reported,
     onChange: (event: Event) => {

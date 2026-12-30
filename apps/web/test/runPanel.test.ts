@@ -394,3 +394,10 @@ it.each(['blocked-load', 'refused-load', 'file-error'])('offers manual Check aga
   click(node, 'ready-recheck');
   expect(hooks.events).toEqual([{ op: 'load', name: 'part.nc', text: sample, c22: false }]);
 });
+
+it.each(['busy','UNKNOWN','motion'])('hides manual Check again during %s', guard => {
+  const s = snapshot('IDLE_UNHOMED', guard);
+  const node = panel('IDLE_UNHOMED', 'refused-load', false, { s: { ...s, motion: guard === 'motion' ? {} as never : null,
+    job: { ...s.job!, phase: 'blocked', report: null } } })();
+  expect(renderToString(h('div', null, node))).not.toContain('Check again');
+});

@@ -32,11 +32,13 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
   useNoteAction('show-home', blocked ? null : showHome);
   // While a block holds, the Position panel's card says why and nothing that cannot work is drawn (owner, 2026-11-09):
   // no jog, home or offsets. The spindle shows only while it or the coolant may be on, for its Off (never gated).
+  const zero = !blocked && !simple ? () => setTab('zero') : undefined;
+  const stop = jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, onZeroZ: zero, model, ...stops });
   if (blocked) {
     return h(
       'aside',
       { class: `inspector run-inspector blocked${simple ? ' simple' : ''}`, 'aria-label': 'Machine', 'data-ui-level': simple ? 'simple' : 'advanced', 'data-blocked': 'true' },
-      jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, model, ...stops }),
+      stop,
       h(PositionPanel, { model }),
       outputsOff(model?.live.value ?? null) ? null : h('div', { class: simple ? 'simple-pane' : 'insp-pane' }, h(SpindleSection, { model, compact: simple })),
     );
@@ -46,7 +48,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
     return h(
       'aside',
       { class: 'inspector run-inspector simple', 'aria-label': 'Machine', 'data-ui-level': 'simple' },
-      jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, model, ...stops }),
+      stop,
       h(PositionPanel, { model }),
       h('div', { class: 'simple-pane' }, h(JogSection, { model, onGoToZero: (axes) => go.current?.(axes) }), h(HomeQuick, { model }), h(SpindleSection, { model, compact: true })),
       h(ZeroSection, { model, go, goOnly: true }),
@@ -55,7 +57,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
   return h(
     'aside',
     { class: 'inspector run-inspector', 'aria-label': 'Machine', 'data-ui-level': 'advanced' },
-    jobStep.value === 'run' ? null : h(JobStopCard, { compact: true, onZeroZ: () => setTab('zero'), model, ...stops }),
+    stop,
     h(PositionPanel, { model }),
     h(
       'div',

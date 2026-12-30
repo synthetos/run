@@ -53,7 +53,8 @@ describe('guided Job step states', () => {
     const check = (phase: string, hash = 'sample') => stepValues(preview(), live(phase, hash), 'run').steps[3];
     expect(check('blocked')).toMatchObject({ state: 'blocked', value: 'Blocked' });
     expect(check('loading')).toMatchObject({ state: 'todo', value: 'Checking…' });
-    expect(check('blocked', 'previous')).toMatchObject({ value: 'File checked' });
+    expect(check('blocked', 'previous')).toMatchObject({ value: 'File read' });
+    expect(stepValues(preview(), null, 'run').steps[3]?.value).toBe('File read');
   });
 
   it('preserves a warning or a block when navigating away from Check', () => {

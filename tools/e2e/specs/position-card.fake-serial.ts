@@ -29,12 +29,12 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
     }
     for (const theme of ['light', 'dark']) {
       if ((await page.locator('html').getAttribute('data-theme') ?? 'light') !== theme) await page.locator('[data-theme-toggle]').click();
-      await expect.poll(() => card.locator('[data-position-axis=x] [data-position]').evaluateAll(cells => cells.every(c => c.scrollWidth <= c.clientWidth))).toBe(true);
       const widths = await card.locator('[data-position-axis=x] [data-position]').evaluateAll(cells => cells.map(c => {
         const range = document.createRange();
         range.selectNodeContents(c);
-        return [range.getBoundingClientRect().width, c.clientWidth];
+        return { text: range.getBoundingClientRect().width, available: c.clientWidth };
       }));
+      for (const cell of widths) expect(cell.text).toBeLessThanOrEqual(cell.available);
       writeFileSync(testInfo.outputPath(level + '-' + theme + '.json'), JSON.stringify(widths));
       await page.screenshot({path:testInfo.outputPath(`${axes}-${level}-${theme}.png`)});
     }

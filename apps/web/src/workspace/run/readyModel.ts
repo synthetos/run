@@ -63,6 +63,7 @@ export interface ReadyInput {
    * The file's tools against the tool table (workspace/toolMismatch.ts): the first mismatched T number and the row's
    * words ("T1 doesn't match the file."), or null. Never blocking: the board runs what the file says.
    */
+  readonly unknownTool?: string | null;
   readonly toolMismatch?: { readonly number: number; readonly summary: string } | null;
 }
 
@@ -145,6 +146,7 @@ function feedsItem(feeds: string): ReadyItem {
 }
 
 function toolItems(input: ReadyInput): ReadyItem[] {
+  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool, actions: [] }];
   if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
   if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
   const count = input.check.toolChanges;
