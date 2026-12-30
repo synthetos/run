@@ -54,8 +54,10 @@ type Wire = Awaited<ReturnType<typeof socket>>;
 async function channel(w:Wire, keys:Keys) {
   const sender = new Sender((await aes(keys.sendKey)).seal);
   const batch:Row[] = [];
+  const copies:Row[] = [];
   const rx = new Receiver((await aes(keys.receiveKey)).open,{
     deliver(records){ batch.push(...records); }, end:w.close,
+    reply(record,kind){ if (kind==='copy') copies.push(record); },
   });
   const ctx = {channel:'relay',features:0,axes:7} as const;
   async function read(id?:number) {
@@ -64,12 +66,18 @@ async function channel(w:Wire, keys:Keys) {
     if (!record || (id!==undefined && record.id !== id) || batch.length) throw new Error('Expected single record '+id);
     return record;
   }
+  async function readCopy() {
+    await rx.receive({...ctx,from:'phone'},1,await w.next());
+    const copy=copies.shift();
+    if (copy?.id!==4 || copies.length || batch.length) throw new Error('Expected a repeated stop request');
+    return copy;
+  }
   async function send(...records:unknown[]) {
     const frame = await sender.send({...ctx,from:'pc'},records);
     if (typeof frame === 'string') throw new Error(frame);
     w.write(frame);
   }
-  return {read,send,close:w.close};
+  return {read,readCopy,send,close:w.close};
 }
 
 async function pair(w:Wire,local:Local,psk:Bytes) {
@@ -106,6 +114,7 @@ export async function connect(key:string) {
     z.fill(0);
     const rid = await room(rk,1);
     const next = await room(rk,2);
+    const hash = await digest(await hmac(rk,label('v2 join',new Uint8Array([0,0,0,2]))));
     rk.fill(0);
     async function establish(w:Wire,n:1|2){
       const noise = await start({pc:true,mode:'session',local,room:n===1?rid:next,remote:paired.remote,kind:3});
@@ -120,8 +129,8 @@ export async function connect(key:string) {
       return {...c,probe:hello.probe,nonce:Buffer.from(sid.slice(0,8)).toString('hex')};
     }
     const first=await establish(w,1);
-    return {...first, reconnect:async()=>{
-      const second=await socket();
+    return {...first, reconnect:async(dial?:(hash:Bytes)=>Promise<Wire>)=>{
+      const second=dial ? await dial(hash) : await socket();
       try {return await establish(second,2);}
       catch(error){second.close();throw error;}
     }};

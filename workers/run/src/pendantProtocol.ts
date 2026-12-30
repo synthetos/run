@@ -86,6 +86,8 @@ export const CLOSE = {
   lifetime: 4003,
   /** A socket sent frames faster than FRAMES_PER_SECOND allows. */
   tooFast: 4004,
+  /** V2 only, on natural session end after the phone signed out. */
+  signedOut: 4011,
 } as const;
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
