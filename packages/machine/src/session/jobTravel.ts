@@ -129,7 +129,7 @@ export function* resumeTravel(s: SessionState, j: JobState, system: number | nul
   }
   const fromLine = (j.lines[tc.index] as JobState['lines'][number]).sourceLine;
   const travel = yield* travelSteps(state, result.extents, fromLine);
-  if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Re-zero Z again, or stop the job.`, note: null };
+  if (travel.block !== null) return { refusal: `With the new Z zero, ${travel.block.text}. Set Z zero again or stop the job.`, note: null };
   // Could not run (a limit or a position not read): refused, never guessed.
   if (travel.confirm !== null && travel.confirm.kind === 'unchecked') return { refusal: `With the new Z zero the rest of the job cannot be checked against the travel: ${travel.confirm.text}.`, note: null };
   if (travel.confirm !== null && j.travelConfirmed === undefined) return { refusal: `With the new Z zero, ${travel.confirm.text}. Travel wasn’t confirmed at Start. Set Z zero again or stop the job.`, note: null };

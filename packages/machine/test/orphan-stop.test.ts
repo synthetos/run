@@ -1,0 +1,111 @@
+import { it, expect } from 'vitest';
+import { answers, connected, motionLines, num, realtimeNames } from './motionHarness.ts';
+
+const held = answers({ stat: num('stat', 6), hold: num('hold', 6), qr: num('qr', 17) });
+const moving = answers({ stat: num('stat', 5), vel: num('vel', 30), qr: num('qr', 17) });
+
+it.each([held, moving])('ends a classified orphan only on explicit Stop and two complete checks ($stat)', initial => {
+  const d = connected(initial);
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(d.state.classification?.mode).toBe('full');
+  expect(realtimeNames(d)).toEqual([]);
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  expect(realtimeNames(d)).toEqual(['feedhold', 'flush']);
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  d.answer(answers(), token => token === 'gc');
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  d.answer(answers());
+  expect(motionLines(d)).toEqual(['M5','M9','G90']);
+  expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+  expect(d.state.notices.homedAxes ?? []).toEqual([]);
+  expect(d.state.job).toBeNull();
+  expect(d.intent({ intent: 'resume' }).allowed).toBe(false);
+  expect(realtimeNames(d)).toEqual(['feedhold', 'flush']);
+});
+
+it('never flushes on partial hold and enters W12 on timeout', () => {
+  const d = connected(moving);
+  d.intent({ intent: 'stopJob' });
+  d.answer({ ...moving, hold: num('hold', 4) });
+  d.at += 3100;
+  d.fire('motion');
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+  expect(realtimeNames(d)).not.toContain('flush');
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+});
+
+it('never clears an orphan while stat still reports motion even on a full planner count', () => {
+  const d = connected(held);
+  d.intent({ intent: 'stopJob' });
+  d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers({ stat: num('stat', 5) }));
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(d.state.motion?.phase).toBe('flush');
+});
+
+it.each(['unclassified', 'read-only', 'fault', 'lost'])('keeps the fallback for %s', kind => {
+  const d = connected(held);
+  if (kind === 'unclassified') d.state = { ...d.state, classification: null };
+  if (kind === 'read-only') d.state = { ...d.state, overlays: ['ORPHANED_MOTION', 'READ_ONLY'] };
+  if (kind === 'fault') d.state = { ...d.state, overlays: ['FAULT', 'ORPHANED_MOTION'] };
+  if (kind === 'lost') d.feed({ type: 'linkLost', epoch: d.state.epoch, at: d.at });
+  d.intent({ intent: 'stopJob' });
+  expect(d.state.motion).toBeNull();
+  if (kind !== 'lost') expect(realtimeNames(d)).toEqual(['feedhold']);
+  expect(motionLines(d)).toEqual([]);
+});
+
+it('drops an in-flight check on loss and repeats only the hold on a second press', () => {
+  const d = connected(held);
+  d.intent({ intent: 'stopJob' });
+  d.intent({ intent: 'stopJob' });
+  expect(d.state.motion?.phase).toBe('hold');
+  expect(realtimeNames(d)).toEqual(['feedhold','feedhold']);
+  d.feed({ type: 'linkLost', epoch: d.state.epoch, at: d.at });
+  expect(d.state.overlays).toContain('LOST');
+  expect(realtimeNames(d)).not.toContain('flush');
+  expect(motionLines(d)).toEqual([]);
+});
+
+it.each(['CONNECTED_UNKNOWN', 'IDLE_UNHOMED'] as const)('keeps the warning on shutdown refusal and retries from %s', base => {
+  const d = connected(held);
+  if (base === 'IDLE_UNHOMED') d.state = { ...d.state, base };
+  d.intent({ intent: 'stopJob' });
+  d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers(), token => token === 'gc');
+  expect(realtimeNames(d)).toEqual(['feedhold', 'flush']);
+  expect(motionLines(d)).toEqual(['M5']);
+  d.answer(answers({ gc: '{"r":{},"f":[3,204,10]}' }));
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  expect(d.state.notices.motion?.kind).not.toBe('stopped');
+  expect(d.state.base).toBe(base);
+  const from = d.effects.length;
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.answer(answers());
+  expect(motionLines(d, from)).toEqual(['M5', 'M9', 'G90']);
+  expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
+  expect(d.state.base).toBe('CONNECTED_UNKNOWN');
+});
+
+it('keeps the orphan and never flushes when an alarm interrupts hold verification', () => {
+  const d = connected(moving);
+  d.intent({ intent: 'stopJob' });
+  d.line('{"sr":{"stat":2,"vel":0,"hold":0}}');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.motion).toBeNull();
+  expect(d.state.overlays).toContain('ORPHANED_MOTION');
+  d.answer(held);
+  expect(realtimeNames(d)).not.toContain('flush');
+  expect(motionLines(d)).toEqual([]);
+});
+
+it.each(['spindleOffNow', 'feedhold'] as const)('does not start a flush for %s', intent => {
+  const d = connected(held);
+  d.intent(intent === 'feedhold' ? { intent: 'feedhold' } : { intent: 'spindleOffNow' });
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  expect(d.state.motion).toBeNull();
+});

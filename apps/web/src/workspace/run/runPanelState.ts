@@ -1,3 +1,4 @@
+import { displayLimit } from './travelDisplay.ts';
 import { placementHome } from '../switchEvidence.ts';
 import { librarySyncActions, librarySyncView } from '../cloud/librarySync.ts';
 import { machineStore } from '../libraryStores.ts';
@@ -33,12 +34,12 @@ function speedRange(job: JobSnapshot | null): string {
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */
-function travelAskOf(job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
+function travelAskOf(view: Session['view'], job: JobSnapshot | null, homeable: (axis: string) => boolean, zeroFirst: boolean): TravelAsk | null {
   const f = job?.report?.travel?.confirm ?? null;
   if (f === null) return null;
   if (f.kind === 'outside' && f.past !== undefined && f.line !== null) {
     const p = f.past;
-    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: p.limit, unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
+    return { kind: 'past', axis: p.axis, line: f.line, reach: p.reach, limit: displayLimit(p, view), unit: p.unit, more: p.more, text: f.text, homeable: homeable(p.axis), zeroFirst };
   }
   return { kind: 'unchecked', why: f.text, text: f.text };
 }
@@ -204,7 +205,7 @@ function checklist(session: Session, facts: Facts) {
     canHome,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
-    travel: report === null ? null : (travelAskOf(job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
+    travel: report === null ? null : (travelAskOf(session.view, job, homeable, zero.state !== 'match') ?? { kind: 'fits' }),
     modes: s?.boardModes.text ?? null,
     feeds: advisorSummary.value,
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(job) },

@@ -5,6 +5,7 @@
 import type { FlashBackupsPost, SnapshotMessage } from '../machine-worker/rpc.ts';
 import { RPC_VERSION } from '../machine-worker/rpc.ts';
 import { startPagePulse } from '../machine-worker/pagePulse.ts';
+import { linkHistory } from './linkHistory.ts';
 import { markerFrom } from './liveSamples.ts';
 import type { LiveContext } from './liveState.ts';
 
@@ -30,6 +31,7 @@ export function startDroTick(ctx: Pick<LiveContext, 'options' | 'state' | 'publi
 /** One snapshot, handed to every part in the same order as before the split, then published. */
 export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   const { state, readout } = ctx;
+  state.lostJob = linkHistory(state.message, message, state.lostJob);
   state.message = message;
   state.receivedAt = performance.now();
   const snapshot = message.snapshot;

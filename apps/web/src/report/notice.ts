@@ -6,6 +6,7 @@
  * the worker already posted; it never asks the board anything.
  */
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
+import { noContactBody } from './probeDetail.ts';
 import type { ReportEvent } from './collect.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
@@ -50,7 +51,7 @@ const CAUSE_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** The notice to show for this snapshot, or null. FAULT first, then ORPHANED_MOTION, then an alarm. */
-export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices' | 'probe'>>) | null): EventNotice | null {
+export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fault' | 'live'> & Partial<Pick<SessionSnapshot, 'notices' | 'probe'>>) | null, history: string | null = null): EventNotice | null {
   if (s === null || s.base === 'NOT_CONNECTED') return null;
   const context = { state: s.base, overlays: [...s.overlays], line: typeof s.live.line === 'number' ? s.live.line : null, stat: typeof s.live.stat === 'number' ? s.live.stat : null };
   if (s.overlays.includes('FAULT')) return faultNotice(s, context);
@@ -64,8 +65,7 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     };
     return {
       kind: 'orphaned-motion',
-      title: 'Motion this page did not send.',
-      detail: 'Held or queued moves from a previous session.',
+      ...orphanWords(history),
       event: { code: 'ORPHANED_MOTION', message: 'The board had held or queued moves when this page connected.', ...context },
     };
   }
@@ -74,7 +74,7 @@ export function eventNotice(s: (Pick<SessionSnapshot, 'base' | 'overlays' | 'fau
     return {
       kind: 'alarm',
       title: 'The controller reports an alarm.',
-      detail: s.notices?.limitHit ?? `Machine state: ${cls}.`,
+      detail: alarmDetail(cls, s.notices),
       event: { code: `ALARM ${cls}`, message: `The controller reported machine state ${cls}.`, ...context },
     };
   }
@@ -102,4 +102,16 @@ function faultNotice(s: Pick<SessionSnapshot, 'fault'>, context: Omit<ReportEven
     detail: unexpected ? UNEXPECTED_REPLY : detail,
     event: { code: `FAULT ${cause}`, message: CAUSE_TEXT[cause] === undefined ? raw : `${CAUSE_TEXT[cause]} (${raw})`, ...context },
   };
+}
+
+function alarmDetail(cls: string, notices: SessionSnapshot['notices'] | undefined): string {
+  if (notices?.limitHit) return notices.limitHit;
+  const descent = notices?.probeNoContact;
+  return cls === 'alarm' && descent !== undefined ? noContactBody(descent) : `Machine state: ${cls}.`;
+}
+
+function orphanWords(history: string | null) {
+  return history
+    ? { title: 'Job connection lost', detail: history }
+    : { title: 'Motion this page did not send.', detail: 'Held or queued moves from a previous session.' };
 }

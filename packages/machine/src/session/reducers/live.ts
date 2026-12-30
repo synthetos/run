@@ -1,3 +1,5 @@
+import { spindleReport } from '../spindleGuard.ts';
+import { speedEndpoint } from '../settingWrite.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import { reportedMotion } from '../probeMotion.ts';
 import {
@@ -42,7 +44,7 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
     if (typeof v === 'number' && Number.isFinite(v)) live = withNumber(t, live, key, v);
   }
   live = observeSearch(positionSample(live, fields), fields['vel']);
-  t.set({ live });
+  t.set({ live: spindleReport(live, fields) });
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
   const n = fields['line'];
@@ -80,6 +82,16 @@ function filteredPosition(t: Tx, sr: JsonObject, at: number, prior: LiveState): 
   t.set({ live: { ...live, xyzAt: at } });
 }
 
+// A push cannot prove off. A contradiction retires this gate, even if the
+// very next push reports off again before the serial writer runs.
+function interruptRange(t: Tx, sr: JsonObject, deps: ReducerDeps): void {
+  const w = t.s.settingWrite;
+  if (!w || (w.phase !== 'gate' && w.phase !== 'writing') || !speedEndpoint(w.key)) return;
+  if (['spe', 'spc'].some(k => Object.hasOwn(sr, k) && sr[k] !== 0)) {
+    deps.interruptSettingWrite(t, 'the spindle is not confirmed off');
+  }
+}
+
 export function onStatusReport(t: Tx, message: { report: StatusReport; at: number; }, deps: ReducerDeps): void {
   const { report, at } = message;
   const { mergeLive, features, MOTION_CLASSES } = deps;
@@ -87,6 +99,7 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   // Remember positive evidence across later quiet reports, only for this identification attempt.
   if (t.s.probe && reportedMotion(report.sr)) t.set({ probe: { ...t.s.probe, motionReported: true } });
   const prior = t.s.live;
+  interruptRange(t, report.sr, deps);
   mergeLive(t, report.sr);
   observeHome(t, report);
   if (confirmsOff(t.s, report.sr, at)) t.set({ live: { ...t.s.live, outputsOff: true } });
@@ -109,7 +122,7 @@ export function mergeStateValue(t: Tx, message: { token: string; value: JsonValu
   const { token, value } = message;
   const { withNumber, isObject, mergeLive } = deps;
   if (typeof value === 'number' && Number.isFinite(value)) {
-    t.set({ live: observeSearch(withNumber(t, t.s.live, token, value), token === 'vel' ? value : undefined) });
+    t.set({ live: observeSearch(spindleReport(withNumber(t, t.s.live, token, value), { [token]: value }, true), token === 'vel' ? value : undefined) });
     return;
   }
   if ((token === 'mpo' || token === 'pos') && isObject(value)) {

@@ -272,6 +272,7 @@ function serviceInputFlush(board: EdgeState): void {
   if (board.flushMarked) board.ring.dropThrough(board.flushMark);
   else board.ring.clear();
   board.flushMarked = false;
+  board.firstAfterFlush = board.pool.some(line => line.state === 'fragment');
   board.pool = [];
   board.filling = false;
   board.charHeld = null;

@@ -1,5 +1,5 @@
 import { beginReceipt } from '../changeReceipt.ts';
-import { STOP_TEXT } from '@synthetos/safety';
+import { OVERLAYS, STOP_TEXT } from '@synthetos/safety';
 import { noteSetByHand } from '../homedAxes.ts';
 import { jobStopped } from '../jobState.ts';
 import {
@@ -73,9 +73,24 @@ export function complete(t: MotionTx, at: number): void {
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
   if (ctx.reason === 'stopJob') {
+    if (!releaseOrphan(t, ctx, at)) return;
     message(t, 'stopped', STOP_TEXT.stopped, at);
     jobStopped(t, at);
   }
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);
+}
+
+// Only the local stop sequence can retire the warning. The hold or flush
+// cycle verified rest and an empty planner before queuing the closing lines.
+function releaseOrphan(t: MotionTx, ctx: MotionCtx, at: number): boolean {
+  if (ctx.op !== 'stop' || !t.s.overlays.includes('ORPHANED_MOTION')) return true;
+  if (ctx.refusal !== null) {
+    message(t, 'failed', ctx.refusal, at);
+    return false;
+  }
+  const { position: _position, ...notices } = t.s.notices;
+  const overlays = OVERLAYS.filter(o => o !== 'ORPHANED_MOTION' && (o === 'UNKNOWN' || t.s.overlays.includes(o)));
+  t.set({ base: 'CONNECTED_UNKNOWN', overlays, notices: { ...notices, homedAxes: [] } });
+  return true;
 }

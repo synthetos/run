@@ -62,7 +62,7 @@ describe('the work zero note', () => {
     expect(far.body).not.toMatch(/X \d/);
     expect(far.detail).toContain('X 31.000');
     const unhomed = zeroNote({ ...base, state: 'differs', text: 'not comparable' } as RunZeroCheck, false, true);
-    expect(unhomed).toMatchObject({ body: 'Can’t compare until the machine is homed.', link: { kind: 'action', action: 'home', label: 'Home' } });
+    expect(unhomed).toMatchObject({ body: 'Can’t compare until the machine is homed.', link: { kind: 'action', action: 'show-home', label: 'Home' } });
     const noHoming = zeroNote({ ...base, state: 'differs', text: 'x' } as RunZeroCheck, false, false);
     expect(noHoming.body).toBe('Can’t compare until the machine position is set.');
     expect(noHoming.link).toBeUndefined();
@@ -89,7 +89,7 @@ it('orders home, placement, general, tool and skipped-line notes with their acti
     carve: { status: { value: { below: null } }, uncarved: ['First cut', 'Last cut'] },
   } as never);
   expect(notes).toMatchObject([
-    { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'home' } },
+    { title: 'Machine position not trusted.', detail: UNTRUSTED_NOTE, link: { action: 'show-home' } },
     { title: STOCK_OFF_FIXTURE, link: { step: 'place' } },
     { title: 'Check.', body: 'First. Next.' },
     { title: 'T7 isn’t in your tool table.', link: { view: 'tools' } },

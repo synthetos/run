@@ -6,6 +6,7 @@ import { CATALOGUE, machineDrawing } from '../machineDrawings.ts';
 import { connected, snapshotOf, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardLabel } from '../status.ts';
 import { BedSection } from './BedSection.tsx';
+import { MachineAxesField } from './MachineAxesField.tsx';
 import { MachineCoolantField } from './MachineCoolantField.tsx';
 
 export function MachineArt({ id, label }: { readonly id: string; readonly label?: string }): ComponentChild {
@@ -64,7 +65,7 @@ function travelComparison(mine: MachineProfile, view: LiveView | null): string |
 function machineSummary(mine: MachineProfile, view: LiveView | null, isOn: boolean): ComponentChild {
   const comparison = travelComparison(mine, view);
   return [h('h2', { key: 'n' }, mine.name), h('p', { key: 'p' }, `${CATALOGUE.find((t) => t.id === mine.templateId)?.name ?? 'Custom'} · ${mine.drive === 'any' ? 'any drive' : `${mine.drive} drive`} · ${mine.travel.x} × ${mine.travel.y} × ${mine.travel.z} mm travel · ${mine.spindle}${uiLevel.value.value === 'advanced' ? ` · revision ${mine.revision ?? 1}` : ''}`), isOn && view !== null ? h('p', { key: 'b', class: 'fine' }, `Connected: ${boardLabel(view)}`) : null,
-    comparison === null ? null : h('p', { key: 'travel', class: 'fine' }, comparison)];
+    isOn ? h('p', { key: 'travel', class: 'fine travel-comparison' }, comparison) : null];
 }
 
 /**
@@ -100,6 +101,7 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
             ...(['x', 'y', 'z'] as const).map((a) => h('label', { class: 'field', key: a }, h('span', null, `Travel ${a.toUpperCase()}`), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: 1, value: mine.travel[a], onChange: (e: Event) => update({ travel: { ...mine.travel, [a]: num((e.currentTarget as HTMLInputElement).value, mine.travel[a]) } }) }), h('i', null, 'mm')))),
             h('label', { class: 'field' }, h('span', null, 'Spindle'), h('span', { class: 'unit-input' }, h('input', { value: mine.spindle, maxLength: 40, onChange: (e: Event) => update({ spindle: (e.currentTarget as HTMLInputElement).value.slice(0, 40) }) }))),
             h(MachineCoolantField, { machine: mine, update }),
+            h(MachineAxesField, { machine: mine, model }),
           )
         : machineSummary(mine, view, isOn),
     ),

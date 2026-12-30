@@ -164,7 +164,7 @@ export interface SettingWriteState {
   readonly value: number;
   readonly phase: 'gate' | 'writing' | 'readback' | 'done';
   /** Polled gate values, as read right before the write. */
-  readonly gate: Readonly<Partial<Record<'stat' | 'hold' | 'vel' | 'qr' | 'unit', number>>>;
+  readonly gate: Readonly<Partial<Record<'stat' | 'hold' | 'vel' | 'qr' | 'unit' | 'spe' | 'spc', number>>>;
   /** The board's answer to the write: footer status and the value it echoed. */
   readonly answer?: { readonly status: number; readonly value: JsonValue | null };
   /** An exception report (`er`) the board sent while this write was being answered: its status (106 on EN, 9 on TG). */
@@ -474,7 +474,7 @@ export interface JobState extends LoadSource, JobLocationState {
   /** Set when a stop sequence for this job is under way (Stop job, a fault). */
   readonly stopping: boolean;
   /** The offsets were queued to be read again after the job ended (jobOffsets.ts). */
-  readonly offsetsReread?: true;
+  readonly offsetsReread?: true | 'reviewAfterStop';
   /**
    * OD-19: the modes the preview assumes that the file relies on (`needs`, found at the check), what Start decided
    * to write from the values it read (`modes`), and `written` once that line went into the queue (jobModes.ts).

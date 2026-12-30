@@ -1,3 +1,4 @@
+import { manualWriteRefusal } from './spindleGuard.ts';
 /**
  * The Phase 1 write gate (ROADMAP P1-02; SAFETY §3 ^X and ^D rules, T-S24a,
  * T-S24b, T-S26, T-S38; PN §2.3).
@@ -25,7 +26,7 @@ import { allowed, type Intent, type Release } from '@synthetos/safety';
 import { LINE_INTENTS, motionLineKind, type MotionLineKind } from './motionLines.ts';
 import { JV_LINE, reportLineShape } from './reports.ts';
 import { enqAllowedNow, matrixSnapshot, readableNow } from './reducer.ts';
-import { SETTING_LINE, settingRefusal } from './settingWrite.ts';
+import { SETTING_LINE, settingRefusal, spindleGate } from './settingWrite.ts';
 import { probeKillWritable, probeLineWritable } from './probe/sync.ts';
 import { probeLineAllowed } from './probe/common.ts';
 import { ownModeLineRefusal } from './modeWrites.ts';
@@ -268,7 +269,7 @@ export function settingWritableIn(state: SessionState, token: string, value: num
   const w = state.settingWrite;
   const dialect = state.dialect;
   if (w === null || w.phase !== 'writing' || w.key !== token || w.value !== value || dialect === null) return false;
-  return settingRefusal(dialect.id, token, value, state.values, state.identity?.fb) === null;
+  return spindleGate(token, w.gate) && settingRefusal(dialect.id, token, value, state.values, state.identity?.fb) === null;
 }
 
 function matrixIntentFor(intent: WriteIntent, issuedBy: Intent | undefined): Intent | undefined {
@@ -334,7 +335,12 @@ export function checkWrite(
   });
   const refused = verdictRefusal(verdict, intent, matrixIntent);
   if (refused !== undefined) return refused;
+  return finalWriteRefusal(current, emitted, bytes, matrixIntent);
+}
+
+function finalWriteRefusal(current: SessionState, emitted: SessionState, bytes: Uint8Array, matrixIntent: Intent): ReturnType<typeof checkWrite> {
   if (rotaryDenied(current, emitted, bytes, matrixIntent)) return { kind: 'denied', reason: 'Choose a machine on the Job page first.' };
+  if (matrixIntent === 'spindleOn') return manualWriteRefusal(current.live, bytes);
   // OD-19: the two session-issued mode lines, each only as the exact line the session planned.
   const own = ownModeLineRefusal(current, matrixIntent, bytes);
   if (own !== undefined) return { kind: 'refused', reason: own };

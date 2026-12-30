@@ -493,6 +493,17 @@ function checkWriteOf(d: Driver, bytes: Uint8Array, issuedBy: Intent, emitted: D
 }
 
 describe('Travel confirmation from a position already beyond the limit', () => {
+  it('G53 G0 Z0 from below travel asks about the start and names the actual endpoint', () => {
+    const d = driver();
+    const from = d.effects.length;
+    d.intent({ intent: 'typedMove', line: 'G53 G0 Z0' });
+    d.answer({ ...BASE, mpo: group('mpo', { ...ZEROS, z: -4.241 }) });
+    expect(d.state.notices.typed).toMatchObject({
+      kind: 'confirm', travel: { past: { axis: 'Z', reach: -4.241, limit: 0, target: 0 } },
+    });
+    expect(written(d, from)).toEqual([]);
+  });
+
   it.each([
     [170, 'G0 X160', 160, 150],
     [-20, 'G0 X-10', -10, 0],

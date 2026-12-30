@@ -1,5 +1,6 @@
 import { h, type ComponentChild } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useNoteAction } from '../../notes/noteActions.ts';
+import { useCallback, useRef, useState } from 'preact/hooks';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { outputsOff } from '../../controlBlock.ts';
 import { currentBlock } from '../../ControlBlockCard.tsx';
@@ -21,9 +22,18 @@ export function RunInspector({ model, stops, fileTool = null }: { readonly model
   const [tab, setTab] = useState<InspTab>('jog');
   const go = useRef<((axes: readonly MotionAxis[]) => void) | null>(null);
   const simple = uiLevel.value.value !== 'advanced';
+  const blocked = currentBlock(model) !== null;
+  const showHome = useCallback(() => {
+    if (!simple) setTab('home');
+    queueMicrotask(() => {
+      const target = simple ? document.querySelector('.run-inspector .home-quick') : document.getElementById('insp-pane-home');
+      target?.scrollIntoView({ block: 'nearest' });
+    });
+  }, [simple]);
+  useNoteAction('show-home', blocked ? null : showHome);
   // While a block holds, the Position panel's card says why and nothing that cannot work is drawn (owner, 2026-11-09):
   // no jog, home or offsets. The spindle shows only while it or the coolant may be on, for its Off (never gated).
-  if (currentBlock(model) !== null) {
+  if (blocked) {
     return h(
       'aside',
       { class: `inspector run-inspector blocked${simple ? ' simple' : ''}`, 'aria-label': 'Machine', 'data-ui-level': simple ? 'simple' : 'advanced', 'data-blocked': 'true' },

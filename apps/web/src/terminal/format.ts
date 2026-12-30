@@ -77,9 +77,12 @@ export interface TravelQuestion {
 /** The question in short sentences. "Home" is offered first; "Move anyway" sends the line again with the finding. */
 export function travelQuestion(finding: TravelFinding): TravelQuestion {
   const p = finding.past;
+  const path = p && (p.target === undefined
+    ? `From the reported position, ${p.axis} would reach ${p.reach} ${p.unit}, past its ${p.limit} ${p.unit} limit.`
+    : `${p.axis} starts at ${p.reach} ${p.unit}, past its ${p.limit} ${p.unit} limit. The target is ${p.target} ${p.unit}.`);
   const text =
     p !== undefined
-      ? `${p.axis} wasn't homed in this connection. From the reported position, ${p.axis} would reach ${p.reach} ${p.unit}, past its ${p.limit} ${p.unit} limit. Move only if you have checked where it is.`
+      ? `${p.axis} wasn't homed in this connection. ${path} Move only if you have checked where it is.`
       : `Run can't check this move against the travel: ${finding.text.replace(/^line \d+: /, '')}. Move only if you have checked that it fits.`;
   return {
     text,

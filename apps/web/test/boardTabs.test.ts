@@ -44,6 +44,7 @@ describe('Spindle and coolant', () => {
     const pwm = pwmTab();
     expect(text(pwm)).toContain('Spindle PWM frequency');
     expect(text(pwm)).toContain('100 Hz');
+    for (const key of ['p1csl', 'p1csh', 'p1wsl', 'p1wsh']) expect(one(pwm, byAttr('data-setting-control', key)).props['data-control-kind']).toBe('number');
   });
 
   it('two sub-tabs, Outputs then Spindle speed (PWM); PWM in three short columns (owner walk 2026-11-19: no scrolling)', () => {
