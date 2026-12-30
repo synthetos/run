@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "enums": {"State":{"Idle":0,"Running":2,"Held":3},"Action":{"Stop":1,"Pause":3},"Result":{"Received":0,"Refused":2}},
+  "records": [
+    {"version":2,"id":240,"name":"IllustrativeStatus","from":"pc","class":"state","stream":"status","length":13,"fields":[
+      {"name":"state","offset":2,"type":"u8","unit":"code","min":0,"max":3,"enum":"State","reserved":0,"example":2},
+      {"name":"progress","offset":3,"type":"u16","unit":"percent","min":0,"max":100,"enum":null,"reserved":0,"example":3},
+      {"name":"x","offset":5,"type":"i32","unit":"um","min":-2000000,"max":2000000,"enum":null,"reserved":0,"example":-10},
+      {"name":"sample","offset":9,"type":"u32","unit":"sequence","min":0,"max":4294967295,"enum":null,"reserved":0,"example":4294967294}
+    ]},
+    {"version":2,"id":241,"name":"IllustrativeHold","from":"phone","class":"state","stream":"gesture","length":11,"fields":[
+      {"name":"challenge","offset":2,"type":"u64","unit":"token","min":0,"max":4294967295,"enum":null,"reserved":0,"example":[305419896,2427178479]},
+      {"name":"flags","offset":10,"type":"u8","unit":"bits","min":0,"max":255,"enum":null,"reserved":252,"example":1}
+    ]},
+    {"version":2,"id":242,"name":"IllustrativeStop","from":"phone","class":"stop","stream":"stop","length":5,"fields":[
+      {"name":"request","offset":2,"type":"u16","unit":"sequence","min":1,"max":65535,"enum":null,"reserved":0,"example":4660},
+      {"name":"action","offset":4,"type":"u8","unit":"code","min":1,"max":3,"enum":"Action","reserved":0,"example":1}
+    ]},
+    {"version":2,"id":243,"name":"IllustrativeAck","from":"pc","class":"state","stream":"receipt","length":5,"fields":[
+      {"name":"request","offset":2,"type":"u16","unit":"sequence","min":1,"max":65535,"enum":null,"reserved":0,"example":4660},
+      {"name":"result","offset":4,"type":"u8","unit":"code","min":0,"max":2,"enum":"Result","reserved":0,"example":2}
+    ]},
+    {"version":2,"id":97,"name":"PathChunk","from":"pc","class":"bulk","stream":"bulk","length":10,"fields":[
+      {"name":"pathId","type":"u32","offset":2,"unit":"seq","min":0,"max":4294967295,"enum":null,"reserved":0,"example":1},
+      {"name":"index","type":"u16","offset":6,"unit":"index","min":0,"max":65535,"enum":null,"reserved":0,"example":0},
+      {"name":"length","type":"u16","offset":8,"unit":"bytes","min":1,"max":1900,"enum":null,"reserved":0,"example":2},
+      {"name":"data","type":"tail","offset":10,"unit":"bytes","min":1,"max":1900,"enum":null,"reserved":0,"example":[0,255]}
+    ]}
+  ]
+}
