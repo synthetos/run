@@ -10,6 +10,17 @@ async function issuer() {
   return { key:{ crv,kty,x,y,kid,alg:'ES256',use:'sig' }, privateKey:pair.privateKey };
 }
 
+it('production neither queues a deploy fill nor refreshes on a scheduled event',async()=>{
+  const {env,accounts,origin}=authEnv('production',()=>0);
+  const signingKeys=vi.fn().mockResolvedValue([]);
+  Object.assign(accounts,{signingKeys});
+  const waitUntil=vi.fn();
+  await worker.fetch(new Request(origin+'/api/health',{headers:{'x-run-deploy':'1'}}),env,{waitUntil});
+  await worker.scheduled({},env);
+  expect(waitUntil).not.toHaveBeenCalled();
+  expect(signingKeys).not.toHaveBeenCalled();
+});
+
 it('deploy fills only an empty cache even after the cooldown',async()=>{
   const {env,accounts}=authEnv('staging',()=>0);
   const signingKeys=vi.fn().mockResolvedValue([(await issuer()).key]);
