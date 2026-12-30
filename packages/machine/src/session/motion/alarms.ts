@@ -41,9 +41,9 @@ function alarmMotion(t: MotionTx, s: SessionState, at: number): boolean {
   if (s.motion !== null && s.motion.op === 'typed') typedAlarmed(t, s.motion, at);
   t.set({ motion: null, base: 'ALARM', queue: s.queue.filter((q) => q.purpose !== 'motion') });
   t.cancel('motion');
-  // A search can leave a false endpoint even if the axis was homed before
-  // the attempt. Keep ALARM and the same quarantine as an interrupted Home.
-  if (s.motion?.op === 'home') interruptHome(t, s.motion, at);
+  // An interrupted attempt to recover UNKNOWN cannot establish the position,
+  // even if a later push reports idle. Preserve the alarm until then.
+  if (s.motion?.op === 'home' && s.overlays.includes('UNKNOWN')) interruptHome(t, s.motion, at);
   else if (moving) message(t, 'failed', 'The controller alarmed and stopped the move. Read the alarm, then clear it.', at);
   // Phase 3: an alarm ends the job (on edge-next the controller has already flushed and turned its outputs off).
   if (jobActive(t.s)) failJob(t, at, 'The controller alarmed and stopped the job. Read the alarm, then clear it.');
