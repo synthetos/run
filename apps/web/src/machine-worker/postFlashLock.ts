@@ -1,6 +1,7 @@
 import { sessionSettings, type SessionSnapshot } from '@synthetos/machine';
-import { categoryOf, restoreChanges } from '@synthetos/schema';
+import { categoryOf, type RestoreChanges } from '@synthetos/schema';
 import { fail, type FlashReply, type FlashServiceDeps, type PostFlashPhase, type PostFlashView } from './flashTypes.ts';
+import { mappedRestore } from './mappedRestore.ts';
 import { PostFlashProgress } from './postFlashProgress.ts';
 import { observeInputs, requiredInputs, type SeenInputs } from './switchInputs.ts';
 
@@ -63,11 +64,11 @@ export class PostFlashLock {
     const dialect = s.classification?.dialectId ?? null;
     if (dialect === null) return fail('The board was not identified after the update, so its settings cannot be compared.');
     const board = sessionSettings(dialect, s.values);
-    const diff = restoreChanges(dialect, p.baseline, board, s.identity?.fb);
+    const { diff, kept } = mappedRestore(dialect, p.baseline, board, s.identity?.fb);
     const differences = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
     const changed = differences.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;
-    const restoreNotes = comparisonNotes(diff, p.baselineKeys);
+    const restoreNotes = comparisonNotes(diff, p.baselineKeys, kept);
     const skipped = new Set(diff.skipped.map(skip => skip.key));
     const comparison = { compared: Object.keys(p.baseline).filter(key => !skipped.has(key)).sort(), excluded: [...skipped] };
     let next = p;
@@ -115,9 +116,10 @@ export class PostFlashLock {
   }
 }
 
-function comparisonNotes(diff: ReturnType<typeof restoreChanges>, total: number): string[] {
+function comparisonNotes(diff: RestoreChanges, total: number, kept: readonly string[]): string[] {
   const restoreNotes = [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))];
-  if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
+  if (kept.length) restoreNotes.push(`The board keeps its current values for ${kept.join(', ')}.`);
+  else if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
   if (diff.skipped.some(({ key }) => /^g5[4-9][xyzabc]$/.test(key))) restoreNotes.push('Work offsets were not compared.');
   return restoreNotes;
 }

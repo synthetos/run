@@ -1,5 +1,6 @@
 import { sha256Hex } from '@synthetos/flasher';
 import { simFirmwareImage, simHex } from '@synthetos/testkit';
+import { mappedRestore } from '../src/machine-worker/mappedRestore.ts';
 import { currentSettings } from '../src/machine-worker/settingGuard.ts';
 import { planSettingsWrite, settingsReadGroups, settingsSchemaFor } from '@synthetos/schema';
 import { expect, it } from 'vitest';
@@ -16,7 +17,7 @@ it.each([false, true])('takes a stock 440.20 v8 through a verified update (captu
   const release = { ...list.boards[0]!.releases[0]!, ...image, simulatorOnly: true };
   const releases = { ...list, boards: [{ hv: 8, minimumFb: 450.01, releases: [release] }] };
   const r = rig({ releases, board: { flash: simFirmwareImage(build, 0x8000, 44020), id: 'OLD-1',
-    eeprom: { __build: 440.20, xvm: replay ? 800 : 744, uda0: 0x1a2b },
+    eeprom: { __build: 440.20, xvm: replay ? 800 : 744, uda0: 0x1a2b, ...(replay ? { bjd: 0, cjd: 0 } : {}) },
     replayStock44020: replay } });
   await r.connect();
   const session = r.host.session;
@@ -81,6 +82,7 @@ async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | st
   expect([...comparison.compared, ...comparison.excluded].sort()).toEqual(Object.keys(tokens).sort());
   // Bench backups/after-440.20-to-450.07-update.json, 2026-12-30.
   if (replay) {
+    checkUnmapped(r, tokens);
     expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'zsn', backup: 0 }));
     expect(currentSettings(session.snapshot, 'tinyg-en')).toMatchObject({ zsn: 4, zsx: 1, xsn: 1, xjm: 20, zsv: 400 });
   } else expect(r.host.flash.postFlash?.differences).toContainEqual(expect.objectContaining({ key: 'xvm', backup: 744 }));
@@ -104,4 +106,23 @@ async function verifyRestore(r: Rig, tokens: Readonly<Record<string, number | st
   expect(await r.host.flash.compare()).toMatchObject({ ok: true });
   expect(r.host.flash.postFlash?.differences).toEqual([]);
   expect(r.host.flash.postFlash?.phase).toBe('switchCheck');
+}
+
+function checkUnmapped(r: Rig, tokens: Readonly<Record<string, number | string>>) {
+  const session = r.host.session;
+  // UF-2: legal on the source with unused B/C, refused on the target.
+  expect(tokens).toMatchObject({ bjd: 0, cjd: 0 });
+  expect(currentSettings(session.snapshot, 'tinyg-en')).toMatchObject({ bjd: 0.05, cjd: 0.05 });
+  const board = currentSettings(session.snapshot, 'tinyg-en');
+  const { bjd, ...partial } = board;
+  expect(bjd).toBe(0.05);
+  const missing = mappedRestore('tinyg-en', tokens, partial, 450.07);
+  expect(missing.diff.changes).toContainEqual({ key: 'bjd', value: 0 });
+  const equal = mappedRestore('tinyg-en', tokens, { ...board, bjd: 0 }, 450.07);
+  expect(equal.diff.same).toBe(missing.diff.same + 1);
+  expect(equal.kept).toEqual(['cjd (0.05)']);
+  expect(r.host.flash.postFlash?.comparison?.excluded).toEqual(expect.arrayContaining(['bjd', 'cjd']));
+  for (const key of ['bjd', 'cjd']) {
+    expect(r.host.flash.postFlash?.restoreNotes?.filter(line => line.includes(key))).toHaveLength(1);
+  }
 }

@@ -224,7 +224,7 @@ export class FlashableBoard implements SimDevice {
       // 2026-12-30 backups/after-440.20-to-450.07-update.json, selected
       // persisted settings only. Never overwrite later verified restores.
       for (const key of Object.keys(this.eeprom)) delete this.eeprom[key];
-      Object.assign(this.eeprom, { __layout: build.layout, zsn: 4, zsx: 1, xsn: 1, ysn: 1, asn: 1, xsx: 0,
+      Object.assign(this.eeprom, { __layout: build.layout, bjd: 0.05, cjd: 0.05, zsn: 4, zsx: 1, xsn: 1, ysn: 1, asn: 1, xsx: 0,
         xvm: 800, xfr: 800, yvm: 800, yfr: 800, xjm: 20, xjh: 40, zsv: 400, aam: 3, ara: 0.199,
         avm: 230400, afr: 230400, g55x: 75, g55y: 75, p1cpl: 0.125, jv: 3, si: 500, rxm: 0 });
     }
