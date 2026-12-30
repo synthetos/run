@@ -1,12 +1,20 @@
-import { simFirmwareImage } from '@synthetos/testkit';
+import { sha256Hex } from '@synthetos/flasher';
+import { simFirmwareImage, simHex } from '@synthetos/testkit';
 import { settingsReadGroups } from '@synthetos/schema';
 import { expect, it } from 'vitest';
 import { backupBlocked, SettingsBackup } from '../src/live/backup.ts';
-import { flash, rig } from './firmwareRig.ts';
+import { flashFixture, releaseList, rig } from './firmwareRig.ts';
 
 it('takes a stock 440.20 v8 from Connect through a settings read and software boot into a verified update', async () => {
   const build = { fb: 440.20, fv: 0.97, hv: 8, layout: 44020 };
-  const r = rig({ board: { flash: simFirmwareImage(build, 0x8000, 44020), id: 'OLD-1',
+  // In-memory simulator only. No image or catalogue leaves this test.
+  const target = { fb: 450.07, fv: 0.97, hv: 8, layout: 10004 };
+  const hex = simHex(simFirmwareImage(target, 0x8800, 45007));
+  const image = { hex, sha256: await sha256Hex(hex), size: hex.length, file: 'sim-450.07.hex', fb: target.fb, hv: 8 };
+  const list = await releaseList(450.01);
+  const release = { ...list.boards[0]!.releases[0]!, ...image, simulatorOnly: true };
+  const releases = { ...list, boards: [{ hv: 8, minimumFb: 450.01, releases: [release] }] };
+  const r = rig({ releases, board: { flash: simFirmwareImage(build, 0x8000, 44020), id: 'OLD-1',
     eeprom: { __build: 440.20, xvm: 744 } } });
   await r.connect();
   const session = r.host.session;
@@ -32,9 +40,10 @@ it('takes a stock 440.20 v8 from Connect through a settings read and software bo
   expect(Object.keys(file.groups).sort()).toEqual(groups.sort());
   expect(file.tokens['xvm']).toBe(744);
   expect(file.units.unit).toBe(1);
-  await flash(r, 'update', file.tokens, 'custom');
+  await flashFixture(r, image, file.tokens, 'release');
   expect(r.host.flash.view?.phase).toBe('done');
-  expect(session.snapshot.identity?.fb).toBe(450.02);
+  expect(session.snapshot.identity?.fb).toBe(450.07);
+  expect(session.snapshot.classification?.mode).toBe('full');
   await r.readAll();
   expect(await r.host.flash.compare()).toMatchObject({ ok: true });
   const comparison = r.host.flash.postFlash?.comparison;

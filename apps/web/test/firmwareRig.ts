@@ -96,8 +96,14 @@ export function rig(options: { readonly firmwareOnly?: boolean; readonly release
 export type Rig = ReturnType<typeof rig>;
 
 export async function flash(r: Rig, name: SimImageName, baseline: Readonly<Record<string, number | string>> | null, kind: 'release' | 'custom' = 'release'): Promise<void> {
-  const x = await sim(name);
-  const source = kind === 'release' ? { kind: 'release', hv: 99, fb: x.fb, file: x.file } : { kind: 'custom', name: x.file, confirmed: true };
+  return flashFixture(r, { ...await sim(name), hv: 99 }, baseline, kind);
+}
+
+export async function flashFixture(
+  r: Rig, x: Awaited<ReturnType<typeof sim>> & { hv: number },
+  baseline: Readonly<Record<string, number | string>> | null, kind: 'release' | 'custom',
+): Promise<void> {
+  const source = kind === 'release' ? { kind: 'release', hv: x.hv, fb: x.fb, file: x.file } : { kind: 'custom', name: x.file, confirmed: true };
   const begin = await r.call({ v: 3, kind: 'flash', command: { op: 'begin', source, hex: x.hex, sha256: x.sha256, settingsBackup: baseline === null ? 'unreadable' : 'saved', baseline, recovery: false } });
   expect(begin).toMatchObject({ ok: true });
   expect(await r.until(() => r.backupsPost() !== undefined)).toBe(true);
