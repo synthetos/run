@@ -4,51 +4,76 @@ export function pairAccount(host:string,account:Account|null){
     ? account.subject:null;
 }
 
+export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
 export type PageState=
   | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
   | {phase:'opening'|'pairing'|'notSaved'|'full'|'elsewhere'}
   | {phase:'qr';matrix:boolean[][];seconds:number}
   | {phase:'saved';names:string[]};
 
-export function livePage(subject:string,spawn:()=>Worker){
+export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)=>()=>void){
+  let detach:(()=>void)|undefined;
   let worker:Worker|undefined;
   let ticket=0;
   let cancel:(()=>void)|undefined;
   let ended=false;
+  let retry:ReturnType<typeof setTimeout>|undefined;
+  let delay=1000;
+  let failed:(()=>void)|undefined;
+  function system(current:Worker,data:{ready?:boolean;restart?:boolean}|null){
+    if(worker!==current) return;
+    if(data?.ready) delay=1000;
+    if(data?.restart) restart();
+  }
+  function restart(){
+    if(ended || retry!==undefined) return;
+    detach?.();
+    detach=undefined;
+    worker?.terminate();
+    worker=undefined;
+    failed?.();
+    failed=undefined;
+    if(!ended) retry=setTimeout(start,delay);
+    delay=Math.min(delay*2,30000);
+  }
   function start(){
+    retry=undefined;
+    if(ended) return;
     try{
-      worker=spawn();
-      worker.onerror=()=>{worker?.terminate();worker=undefined;};
-      worker.postMessage({subject});
-    }catch{worker?.terminate();worker=undefined;}
+      const current=worker=spawn();
+      current.onerror=()=>{if(worker===current) restart();};
+      current.onmessage=({data})=>system(current,data);
+      detach=attach?.(current);
+      current.postMessage(attach?{subject,watch:true}:{subject});
+    }catch{restart();}
   }
   start();
   return {
     pair(change:(state:PageState)=>void){
       cancel?.();
-      if(!worker && !ended) start();
+
       if(!worker){change({phase:'notSaved'});return ()=>{};}
       const current=worker;
-      cancel=requestPair(++ticket,current,change);
-      current.onerror=()=>{
-        if(current!==worker) return;
-        cancel?.();
-        current.terminate();
-        worker=undefined;
-        change({phase:'notSaved'});
-      };
+      const request=requestPair(++ticket,current,change,data=>system(current,data));
+      failed=request.fail;
+      cancel=request.stop;
       return cancel;
     },
     close(){
+      if(ended) return;
       ended=true;
+      if(attach) failed?.();
+      clearTimeout(retry);
       cancel?.();
+      detach?.();
+      detach=undefined;
       worker?.terminate();
       worker=undefined;
     },
   };
 }
 
-function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void){
+function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,system:(data:object)=>void){
   let timer:ReturnType<typeof setInterval>|undefined;
   let closed=false;
   let answering=false;
@@ -70,6 +95,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
     worker.postMessage({ticket,answer:yes});
   };
   worker.onmessage=({data})=>{
+    if(data?.restart || data?.ready) return system(data);
     if(closed || data?.ticket!==ticket) return;
     clearInterval(timer);
     answering=false;
@@ -92,7 +118,7 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
   };
   change({phase:'opening'});
   worker.postMessage({ticket,start:true});
-  return stop;
+  return {stop,fail:()=>finish({phase:'notSaved'})};
 }
 
 export function pairOnce(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){

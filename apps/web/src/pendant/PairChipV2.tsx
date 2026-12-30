@@ -2,7 +2,7 @@
 import {useLayoutEffect,useRef,useState} from 'preact/hooks';
 import {useDialogDismiss} from '../workspace/dialogs/useDialogDismiss.ts';
 import {PairPopover} from './PairPopover.tsx';
-import {pairOnce,type PageState} from './pairPage.ts';
+import type {PageState,PairTicket} from './pairPage.ts';
 
 function Dialog({state,close,trigger}:{state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);
@@ -11,7 +11,7 @@ function Dialog({state,close,trigger}:{state:PageState;close:()=>void;trigger:HT
   </div>;
 }
 
-export function PairChipV2({subject,spawn}:{subject:string;spawn:()=>Worker}){
+export function PairChipV2({subject,pair}:{subject:string;pair:PairTicket}){
   const [state,setState]=useState<PageState|null>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const pending=useRef<(()=>void)|null>(null);
@@ -27,10 +27,10 @@ export function PairChipV2({subject,spawn}:{subject:string;spawn:()=>Worker}){
       window.removeEventListener('pagehide',close);
       pending.current?.();
     };
-  },[subject,spawn]);
+  },[subject,pair]);
   function toggle(){
     if(pending.current) return close();
-    pending.current=pairOnce(subject,spawn,setState);
+    pending.current=pair(subject,setState);
   }
   return <div class="pendant" data-phase={state?.phase??'idle'}>
     <button type="button" class="pendant-chip" ref={trigger} onClick={toggle}

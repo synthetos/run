@@ -71,6 +71,38 @@ it('routes session records independently of control grants',async()=>{
   }finally{controller.abort();await held;}
 });
 
+it('holds one early watch offer until spacing permits, inside the original Hello deadline',async()=>{
+  const {rooms,controller,held}=await start();
+  const room=rooms[0]!;
+  try{
+    await room.handshake(async()=>1);
+    await vi.advanceTimersByTimeAsync(328);
+    const accept=vi.fn(()=>new Promise<void>(()=>{}));
+    const pending=expect(room.handshake(accept,true)).rejects.toThrow('Handshake timeout');
+    await vi.advanceTimersByTimeAsync(671);
+    expect(accept).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(accept).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(9328);
+    await pending;
+  }finally{controller.abort();await held;}
+});
+
+it('a cancelled watch offer never consumes a start or runs after the room closes',async()=>{
+  const {rooms,controller,held}=await start();
+  const room=rooms[0]!;
+  try{
+    await room.handshake(async()=>1);
+    const accept=vi.fn(async()=>2);
+    const pending=expect(room.handshake(accept,true)).rejects.toThrow('Room ended');
+    await room.start(new Uint8Array(32).fill(8));
+    await pending;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(accept).not.toHaveBeenCalled();
+    await expect(room.handshake(accept)).resolves.toBe(2);
+  }finally{controller.abort();await held;}
+});
+
 it('spaces five starts per rolling minute per pendant across replacements',async()=>{
   const {rooms,host,events,controller,held}=await start();
   try{

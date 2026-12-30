@@ -5,6 +5,23 @@ import {PairPopover} from '../src/pendant/PairPopover.tsx';
 import {pairAccount,livePage,pairOnce} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
+it('restarts a failed worker with backoff and cancels restart on shutdown',()=>{
+  vi.useFakeTimers();
+  try{
+    const spawn=vi.fn(()=>({postMessage:vi.fn(),terminate:vi.fn()}) as unknown as Worker);
+    const host=livePage('a',spawn);
+    spawn.mock.results[0]!.value.onerror(new Event('error'));
+    vi.advanceTimersByTime(999);
+    expect(spawn).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    spawn.mock.results[1]!.value.onmessage(new MessageEvent('message',{data:{restart:true}}));
+    vi.advanceTimersByTime(1999);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    host.close();
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
 it('permits account pairing on staging before a board connects',()=>{
   expect(pairAccount(staging,null)).toBeNull();
@@ -56,6 +73,24 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
     host.close();
     expect(terminate).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});
+
+it('starts backoff at one second again after a successful restore',()=>{
+  vi.useFakeTimers();
+  const spawn=vi.fn(()=>({postMessage:vi.fn()}) as unknown as Worker);
+  try{
+    spawn.mockImplementationOnce(()=>{throw new Error('offline');});
+    const page=livePage('a',spawn);
+    vi.advanceTimersByTime(1000);
+    const w=spawn.mock.results.at(-1)!.value;
+    w.terminate=vi.fn();
+    w.onmessage({data:{ready:true}});
+    w.onmessage({data:{restart:true}});
+    vi.advanceTimersByTime(1000);
+    expect(spawn).toHaveBeenCalledTimes(3);
+    spawn.mock.results.at(-1)!.value.terminate=vi.fn();
+    page.close();
   }finally{vi.useRealTimers();}
 });
 

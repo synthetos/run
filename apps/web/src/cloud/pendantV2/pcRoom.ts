@@ -146,6 +146,7 @@ export class PcRoom {
     ws.onopen = () => {
       if (retired) return;
       if (ws.protocol !== protocol) return notify('refused');
+      this.#grants.awaitingPeer();
       this.#ws = ws;
       notify('open');
     };

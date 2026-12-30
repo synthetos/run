@@ -97,7 +97,7 @@ export interface AppShellProps {
   readonly spawn?: (() => WorkerLike) | null;
   /** Starts the carve worker for the 3D preview's stock carving (carve-worker/spawn.ts); null or absent for none. */
   readonly spawnCarve?: (() => CarveWorkerLike) | null;
-  readonly spawnPair?: (()=>Worker)|null;
+  readonly pairTicket?: import('../pendant/pairPage.ts').PairTicket|null;
   readonly marker?: ReadonlySignal<LiveMarkerView | null>;
 }
 
