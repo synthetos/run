@@ -53,6 +53,10 @@ it('offers Remove by last use, keeps pairing closed when full, and ignores a sta
   const state=change.mock.calls.at(-1)![0];
   const markup=render(h(PairPopover,{state,act:close}));
   for(const word of ['Pendants','Last used','Remove a pendant first.','>Remove<','>Close<']) expect(markup).toContain(word);
+  expect(markup).toContain('Remove iPhone');
+  expect(markup).not.toContain('Run app on');
+  const saved=render(h(PairPopover,{state:{phase:'saved',names:['Run app on Android']},act:vi.fn()}));
+  expect(saved).toContain('>Android phone<');
   expect(markup).not.toContain('Pair a pendant');
   expect(worker.postMessage).toHaveBeenCalledTimes(2);
   state.select(0);
