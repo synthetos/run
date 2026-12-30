@@ -26,6 +26,7 @@
  */
 import '../marker.ts';
 import type { DeviceIo, SimDevice } from '../device.ts';
+import { Stock380Model } from './tg380.ts';
 import { TinyG440Model } from './tg440.ts';
 import { TinyGEdgeNextModel } from './edgeNext.ts';
 import type { TinyGModelOptions } from './common.ts';
@@ -87,7 +88,7 @@ export class FlashableBoard implements SimDevice {
   #options: FlashableBoardOptions;
   #io: DeviceIo | null = null;
   #state: BoardState = 'dead';
-  #app: TinyGEdgeNextModel | TinyG440Model | null = null;
+  #app: TinyGEdgeNextModel | TinyG440Model | Stock380Model | null = null;
   #bannerDelay = 0;
   /**
    * Test control: set true, the running application stops reading the host (a hung firmware). It answers nothing, not
@@ -218,7 +219,7 @@ export class FlashableBoard implements SimDevice {
       return;
     }
     this.#state = 'app';
-    const Application = build.fb === 440.20 ? TinyG440Model : TinyGEdgeNextModel;
+    const Application = build.fb === 380.08 ? Stock380Model : build.fb === 440.20 ? TinyG440Model : TinyGEdgeNextModel;
     const model = new Application({
       ...this.#options.model,
       ...(this.#options.id === undefined ? {} : { id: this.#options.id }),
