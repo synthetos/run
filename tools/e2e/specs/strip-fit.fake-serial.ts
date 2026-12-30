@@ -228,7 +228,7 @@ for (const state of ['idle', 'locked', 'long', 'lost', 'fault', 'orphan', 'runni
       await page.evaluate(() => document.fonts.ready);
       // setViewportSize can return before the resize event updates belowStrip.
       // Check the first frame after resize, without retrying a covered button.
-      if (state.endsWith('orphan')) {
+      if (state.endsWith('orphan') || state.endsWith('fault')) {
         const edges = await page.evaluate(async () => {
           await new Promise<number>(resolve => requestAnimationFrame(resolve));
           return {
