@@ -91,10 +91,14 @@ it('checks direct frames at delivery, including Step sealed before sign-out and 
     const replies=vi.fn(async (_row:unknown)=>{});
     const pending:Promise<void>[]=[];
     const decisions:boolean[]=[];
-    const receiver=new Receiver(key.open,{end:vi.fn(),deliver(rows,channel){
+    const disarm=vi.fn();
+    const receiver=new Receiver(key.open,{end:vi.fn(),reply(record,kind){
+      if(kind==='copy' && record.id===4) pending.push(fake.replay(record,replies));
+    },deliver(rows,channel){
       if(channel!=='cmd' && channel!=='rt') throw new Error('expected direct channel');
       for(const row of rows) decisions.push(peer.dispatchDirect(channel,row,record=>{
         if(record.id===4) pending.push(fake.stop(record,replies));
+        else if(record.id===17) disarm(record);
         else motion(record);
       }));
     }});
@@ -122,6 +126,14 @@ it('checks direct frames at delivery, including Step sealed before sign-out and 
     peer=host.add('1',events)!;
     const replay=await open();
     await (await seal('cmd',{...step,cmdId:3}))();
+    expect(peer.caps).toBe(0);
+    await (await seal('rt',{id:4,machine:7,opId:1,action:1,target:0}))();
+    await (await seal('rt',{id:17,armId:1,reason:1}))();
+    await Promise.all(pending);
+    expect(decisions).toEqual([true,false,false,true,true]);
+    expect(disarm).toHaveBeenCalledExactlyOnceWith({id:17,armId:1,reason:1});
+    expect(fake.written()).toBe(1);
+    expect(replies).toHaveBeenLastCalledWith(expect.objectContaining({id:66,opId:1,phase:3}));
     replay('peer-signed-out');
     replay('peer-joined');
     await (await seal('cmd',{...step,cmdId:4}))();
@@ -131,7 +143,7 @@ it('checks direct frames at delivery, including Step sealed before sign-out and 
       await Promise.all(pending);
       expect(replies).toHaveBeenLastCalledWith(expect.objectContaining({id:66,opId:request.opId,phase:3}));
     }
-    expect(decisions).toEqual([true,false,false,false,true,true]);
+    expect(decisions).toEqual([true,false,false,true,true,false,true]);
     expect(fake.stopped()).toBe(true);
     expect(fake.written()).toBe(2);
   } finally {controller.abort();await held;}
