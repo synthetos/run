@@ -85,7 +85,7 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
   noteModeRead(t, e.token, r === null ? -1 : r.footer.status, value);
   if (t.s.queue.some((q) => q.purpose === 'jobPrep')) return;
   if (t.s.job?.phase === 'loading') {
-    patchJob(t, { check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });
+    patchJob(t, { axisReadings: t.s.values, check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });
   } else if (t.s.job?.phase === 'checking') {
     if (t.s.job.startModes?.written) finishModes(t, at, t.s.job.startModes.needs);
     else patchJob(t, { check: { purpose: 'modes', epoch: t.s.epoch, source: t.s.job.source } });
@@ -103,6 +103,12 @@ export function abandonLoad(t: JobLayerTx, at: number, why: string): void {
   if (j.phase === 'checking') {
     patchJob(t, { check: undefined });
     startFailed(t, at, `The job did not start: the file could not be checked again (${why}).`);
+    return;
+  }
+  // Re-zero only refreshed the next review. The previous run's result
+  // and receipt still belong to it if the refresh could not finish.
+  if (j.check?.purpose === 'load' && j.check.previousEnd) {
+    patchJob(t, { phase: j.check.previousEnd, check: undefined });
     return;
   }
   patchJob(t, { phase: 'blocked', check: undefined, message: `The file could not be checked: ${why}.` });
@@ -129,7 +135,7 @@ export function finishModes(t: JobLayerTx, at: number, needs: NonNullable<ModesF
   }
   // OD-24 (review M1): the values this check uses, kept for the Resume re-check after a Z re-zero.
   const source = t.s.job!.source;
-  patchJob(t, { startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
+  patchJob(t, { axisReadings: t.s.values, startValues: t.s.values, check: { purpose: 'start', epoch: t.s.epoch, source } });
 }
 
 export function finishStart(t: JobLayerTx, at: number, result: NonNullable<LoadFinished['plan']>): void {

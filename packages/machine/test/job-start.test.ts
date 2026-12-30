@@ -48,3 +48,14 @@ describe('more of the job layer, through its edges', () => {
     expect(r.t.s.job?.events.at(-1)?.text).not.toMatch(/already queued/);
   });
 });
+
+it.each(['S16000M3', 'M04S16000', 's16000m003'])('requires C32 before starting a job containing %s', async block => {
+  const s = await ready(`G21 G90\n${block}\nG1 X1 F600\nM5\nM30`);
+  expect(s.job?.report).toMatchObject({ startsSpindle: true, speeds: [16000] });
+  expect(why(onStartJob(tx(s).t, { intent: 'startJob', breakpoints: [], confirm: { ...CONFIRM, spindle: false } }, 0))).toBe('This job starts the spindle.');
+});
+
+it('a compact M30 and commented starts do not ask for C32', async () => {
+  const s = await ready('G21 G90 (S9000M3)\nG1 X1 F600 ; M4\nM30');
+  expect(s.job?.report?.startsSpindle).toBe(false);
+});

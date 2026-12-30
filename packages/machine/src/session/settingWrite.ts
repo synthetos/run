@@ -54,7 +54,11 @@ export function sessionSettings(dialectId: string, values: Readonly<Record<strin
   // Called only for a dialect with a settings schema (settingRefusal checks that first).
   const settings: Record<string, SettingValue> = { ...boardSettingsFrom(dialectId, values as Readonly<Record<string, GroupAnswer | undefined>>).settings };
   for (const [key, v] of Object.entries(values)) {
-    if (v.status === 0 && (typeof v.value === 'number' || typeof v.value === 'string') && settings[key] !== undefined) settings[key] = v.value;
+    if (v.status !== 0 || (typeof v.value !== 'number' && typeof v.value !== 'string') || settings[key] === undefined) continue;
+    // Only a member of a successfully flattened group gets here. An older
+    // read-back may even be in different units from this job's prep reads.
+    const group = settingsSchemaFor(dialectId).table.tokens.get(key)!.group;
+    if (v.at >= values[group]!.at) settings[key] = v.value;
   }
   return settings;
 }

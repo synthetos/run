@@ -20,11 +20,11 @@ import { runActions } from './RunActions.tsx';
 export function RunPanel({ parts, model, onAnalyze }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onAnalyze?: () => void }): ComponentChild {
   const panel = useRunPanelState(parts, model);
   const interrupted = panel.s?.overlays.some(o => o === 'FAULT' || o === 'LOST');
-  const review = !interrupted && panel.ui.connected && panel.ui.enabled && panel.job?.phase === 'ready' && !panel.ready.blocked;
+  const review = !interrupted && panel.ui.connected && panel.ui.enabled && panel.job !== null && ['ready', 'done', 'stopped', 'failed'].includes(panel.job.phase) && !panel.ready.blocked;
   useEffect(() => {
     if (review) void screenLock.arm();
     return () => screenLock.disarm();
-  }, [review, panel.key]);
+  }, [review, panel.key, panel.job?.endedAt]);
   useRunWarnings(panel);
   return runActions(panel, onAnalyze);
 }

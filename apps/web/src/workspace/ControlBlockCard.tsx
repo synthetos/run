@@ -14,6 +14,7 @@ import type { WorkspaceModel } from './model.ts';
 import { observingElsewhere } from './tabControl.ts';
 import { ContextHelp } from '../shell/ContextHelp.tsx';
 import { trustOffered } from './trustOffer.ts';
+import { askUnknownAgain } from './unknownModal.ts';
 
 /** The block that holds for this page now, or null (controlBlock.ts with this page's tab role and trust offer). */
 export function currentBlock(model: WorkspaceModel | null | undefined): ControlBlock | null {
@@ -44,6 +45,8 @@ export function blockAction(id: BlockActionId, model: WorkspaceModel | null): vo
       viewRequest.value = 'machines';
       return;
     case 'ack-fault':
+      // Later deferred the earlier check, not the new check after fault verification.
+      askUnknownAgain();
       void actions?.ackFault?.();
       return;
     case 'clear-alarm':

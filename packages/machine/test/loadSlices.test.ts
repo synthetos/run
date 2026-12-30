@@ -1,3 +1,4 @@
+import { acceptReadback, beginReceipt } from '../src/session/changeReceipt.ts';
 import { classifyLine } from '@synthetos/protocol';
 import { checkedRequest } from '../src/session/job/resumeCheck.ts';
 import { expect, it, vi } from 'vitest';
@@ -246,4 +247,31 @@ it('fails closed on a settings answer when the pending check has no dialect', as
   const late = reduceWorkspace(t.config, state, { type: 'loadFinished', at: 103, ticket, plan });
   expect(late.state).toBe(state);
   expect(late.effects).toEqual([]);
+});
+
+it.each(['feedhold', 'failed check'] as const)('an ended job keeps its receipt through a re-zero interrupted by %s and can recheck again', async cause => {
+  const original = withJob(await ready(), { phase: 'stopped', offsetsReread: true, endedAt: 880, message: 'Stopped at line 3' });
+  const recheck = (s: typeof original) => {
+    const { t } = tx(s);
+    const receipt = beginReceipt(t, ['g54'], 'Offsets read back.', 900);
+    acceptReadback(t, { receipt, token: 'g54', purpose: 'request' }, { at: 901, value: { x: 0, y: 0, z: 1 }, status: 0 });
+    return { t, ticket: t.s.job!.check!, plan: complete(checkFile(t.s)) };
+  };
+  const { t, ticket, plan } = recheck(original);
+  const jog = reduceWorkspace(t.config, t.s, { type: 'intent', at: 902, request: { intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 300 } });
+  expect(jog.state.motion).toBeNull();
+  expect(jog.state.job?.check).toBe(ticket);
+  const { state, effects } = reduceWorkspace(t.config, jog.state, cause === 'feedhold'
+    ? { type: 'intent', at: 903, request: { intent: 'feedhold' } }
+    : { type: 'loadFinished', at: 902, ticket, plan: null });
+  if (cause === 'feedhold') expect(effects).toContainEqual(expect.objectContaining({ kind: 'writeRealtime', name: 'feedhold' }));
+  expect(state.job).toEqual(original.job);
+  expect(reduceWorkspace(t.config, state, { type: 'loadFinished', at: 903, ticket, plan }).state).toBe(state);
+  if (cause === 'failed check') {
+    const retry = recheck(state);
+    expect(retry.ticket).not.toBe(ticket);
+    const result = reduceWorkspace(t.config, retry.t.s, { type: 'loadFinished', at: 904, ticket: retry.ticket, plan: retry.plan });
+    expect(result.state.job?.report).toBe(retry.plan.report);
+    expect(result.state.job?.phase).toBe('stopped');
+  }
 });
