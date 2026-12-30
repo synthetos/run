@@ -1,4 +1,4 @@
-import type { PendingRestore } from '../firmware/store.ts';
+import type { PendingRestore } from '../firmware/backupRecords.ts';
 import { recordedSource, sameTokens } from './restoreSource.ts';
 import { safetyTransaction } from './bootloaderMark.ts';
 

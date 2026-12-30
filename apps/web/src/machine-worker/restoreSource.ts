@@ -1,4 +1,4 @@
-import { openRepository, recordId, type PendingRestore, type SettingsBackupRecord } from '../firmware/store.ts';
+import { BACKUPS_DB, recordId, type PendingRestore, type SettingsBackupRecord } from '../firmware/backupRecords.ts';
 
 type Tokens = PendingRestore['baseline'];
 export function sameTokens(a: Tokens, b: Tokens): boolean {
@@ -20,7 +20,25 @@ export function legacySource(p: PendingRestore, record?: SettingsBackupRecord): 
 export async function recordedSource(p: PendingRestore): Promise<number | null> {
   if (Object.hasOwn(p, 'sourceFb')) return p.sourceFb ?? null;
   try {
-    const repo = await openRepository(indexedDB);
-    return legacySource(p, (await repo.listSettings()).find(r => r.id === p.backupId));
+    return legacySource(p, await originalBackup(p.backupId));
   } catch { return null; }
+}
+
+// A missing repository is not evidence. Read one key without creating a store.
+function originalBackup(id: string): Promise<SettingsBackupRecord | undefined> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(BACKUPS_DB, 1);
+    open.onupgradeneeded = () => open.transaction?.abort();
+    open.onerror = () => reject(open.error);
+    open.onblocked = () => resolve(undefined);
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        const read = db.transaction('settings', 'readonly').objectStore('settings').get(id);
+        read.onerror = () => reject(read.error);
+        read.onsuccess = () => resolve(read.result as SettingsBackupRecord | undefined);
+      } catch (error) { reject(error); }
+      finally { db.close(); }
+    };
+  });
 }

@@ -1,7 +1,7 @@
 /** Browser-local, account-independent quarantine. A committed mark precedes boot entry (proposed H92). */
 import type { PortSelector } from '@synthetos/machine';
 
-import type { PendingRestore } from '../firmware/store.ts';
+import type { PendingRestore } from '../firmware/backupRecords.ts';
 
 export interface BootloaderMark {
   readonly nonce: string;

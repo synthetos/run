@@ -21,35 +21,12 @@ import type { WorkerStatus } from '../machine-worker/rpc.ts';
 
 type SessionSnapshot = WorkerStatus['session'];
 
-export const BACKUP_FORMAT = 'synthetos-run-settings-backup';
-export const BACKUP_FORMAT_VERSION = 1;
+import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, type BackupFile } from '../firmware/backupRecords.ts';
+export { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, type BackupFile };
 /** How long one token may take to answer before it is recorded as unanswered. */
 export const BACKUP_TOKEN_TIMEOUT_MS = 5000;
 /** Read before the settings groups: the units and the active coordinate system. */
 export const BACKUP_CONTEXT_TOKENS: readonly string[] = Object.freeze(['unit', 'coor']);
-
-export interface BackupFile {
-  readonly format: typeof BACKUP_FORMAT;
-  readonly version: typeof BACKUP_FORMAT_VERSION;
-  readonly takenAt: string;
-  readonly reason: 'manual';
-  readonly board: {
-    readonly id: string | null;
-    readonly dialect: string;
-    readonly fb: number | null;
-    readonly fv: number | null;
-    readonly hp: number | string | null;
-    readonly hv: number | string | null;
-    readonly fbs: string | null;
-  };
-  readonly units: { readonly unit: number | null; readonly label: 'mm' | 'in' | 'unknown'; readonly g21Sent: false; readonly note: string };
-  readonly method: string;
-  /** Each group's answer exactly as the board sent it. */
-  readonly groups: Readonly<Record<string, unknown>>;
-  /** The same values flattened to token names (`xvm`, `1ma`, ...). */
-  readonly tokens: Readonly<Record<string, number | string>>;
-  readonly unanswered: readonly { readonly token: string; readonly reason: string }[];
-}
 
 export interface BackupProgress {
   readonly done: number;
