@@ -9,7 +9,7 @@ it('associates only the staging iPhone callback with the staging app', async () 
   const response = await worker.fetch(new Request(host + path), env);
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toContain('application/json');
-  expect(await response.json()).toEqual({ applinks: { details: [{
+  expect(await response.json()).toEqual({ webcredentials: { apps: ['YJ6Y72HALX.com.synthetos.pendant.staging'] }, applinks: { details: [{
     appIDs: ['YJ6Y72HALX.com.synthetos.pendant.staging'], components: [{ '/': '/auth/pendant/ios' }],
   }] } });
 });
