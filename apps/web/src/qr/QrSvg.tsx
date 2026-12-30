@@ -2,7 +2,7 @@
 import { RunWordmark } from '../brand/RunWordmark.tsx';
 
 /** Render only geometric modules. A four-module paper border is part of the image. */
-export function QrSvg({ matrix, label='Scan this code with your pendant.' }: { matrix: boolean[][]; label?:string }) {
+export function QrSvg({ matrix, label='Scan this code with the Run Pendant app on your phone.' }: { matrix: boolean[][]; label?:string }) {
   const size = matrix.length + 8;
   const path = matrix.map((row, y) =>
     row.map((dark, x) => dark ? 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z' : '').join('')).join('');
