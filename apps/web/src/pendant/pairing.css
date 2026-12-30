@@ -34,8 +34,8 @@
 .pendant-panel strong.pair-number { font: 600 40px var(--mono); text-align: center; }
 .pendant-panel > svg { width: 324px; height: 324px; max-width: 100%; }
 .pendant-mark { color: black; --blue: black; }
-.pendant-scan { display: flex; align-items: center; justify-content: space-between; }
-.pendant-scan span:last-child { font: 13px var(--mono); color: var(--muted); }
+.pendant-scan { display: flex; gap: 12px; white-space: normal; align-items: center; justify-content: space-between; }
+.pendant-scan span:last-child { flex: none; white-space: nowrap; font: 13px var(--mono); color: var(--muted); }
 .pendant-panel button { min-height: 36px; }
 .pendant-list { padding: 0; margin: 0; max-height: 44vh; overflow: auto; }
 .pendant-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; }
