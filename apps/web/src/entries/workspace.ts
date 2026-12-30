@@ -38,6 +38,7 @@ import type { LiveMarkerView } from '../preview/PreviewPanel.tsx';
 import { startTheme } from '../theme/theme.ts';
 import { AppShell } from '../workspace/AppShell.ts';
 import { pairingSpawner } from '../pendant-worker/spawn.ts';
+import { mountPendant } from '../pendant/owner.ts';
 import { createWorkspaceModel } from '../workspace/model.ts';
 import { watchReviewReads } from '../workspace/settings/reviewReads.ts';
 import { watchBoardChange } from '../workspace/settings/boardChange.ts';
@@ -120,7 +121,7 @@ renderGuarded(
         onDismissReleased: () => watcher.dismissReleased(),
         spawn: gcodeWorkerSpawner(trustedTypes),
         spawnCarve: carveWorkerSpawner(trustedTypes),
-        spawnPair: pairingSpawner(trustedTypes),
+        pairTicket: mountPendant(stopControls.liveState, pairingSpawner(trustedTypes)),
         marker,
       }),
       root,

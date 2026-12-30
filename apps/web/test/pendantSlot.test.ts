@@ -27,7 +27,7 @@ it('shows v2 to the LIVE owner and retains the v1 status subscription',()=>{
   const live=signal({message:{observer:false}});
   const liveTab=signal(true);
   const slot=()=>pendantSlot({
-    model:{live},liveTab,role:signal({own:['one']}),stopsOnly:false,spawnPair:vi.fn(),
+    model:{live},liveTab,role:signal({own:['one']}),stopsOnly:false,pairTicket:vi.fn(),
   } as unknown as Parameters<typeof pendantSlot>[0]);
   const account={subject:'one',canConnect:true};
   accountIdentity.value={...account,pendantV2:true} as NonNullable<typeof accountIdentity.value>;

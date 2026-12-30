@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PendantChip } from '../src/pendant/PendantChip.tsx';
 import { PairChipV2 } from '../src/pendant/PairChipV2.tsx';
+import { livePage } from '../src/pendant/pairPage.ts';
 import type { PairState } from '../src/pendant/pcPairing.ts';
 import { h } from 'preact';
 import { PairPopover } from '../src/pendant/PairPopover.tsx';
@@ -91,9 +92,10 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
 it.each([true,false])('keeps the v2 host after answer %s until the page closes',yes=>{
   vi.stubGlobal('window',new EventTarget());
   const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+  const host=livePage('a',()=>worker);
   const buttons=()=>{
     index=0;
-    return all(root(h(PairChipV2,{subject:'a',spawn:()=>worker})),e=>e.tag==='button');
+    return all(root(h(PairChipV2,{subject:'a',pair:(_,change)=>host.pair(change)})),e=>e.tag==='button');
   };
   const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
   const deliver=(data:object)=>worker.onmessage!(new MessageEvent('message',{data:{...data,ticket:1}}));
@@ -109,6 +111,8 @@ it.each([true,false])('keeps the v2 host after answer %s until the page closes',
   click(1);
   expect(worker.terminate).not.toHaveBeenCalled();
   window.dispatchEvent(new Event('pagehide'));
+  expect(worker.terminate).not.toHaveBeenCalled();
+  host.close();
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);
 });
