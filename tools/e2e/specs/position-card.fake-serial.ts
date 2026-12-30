@@ -45,6 +45,13 @@ for (const axes of [3, 4]) test(`Position shows reported coordinates at both lev
     }
     for (const theme of ['light', 'dark']) {
       if ((await page.locator('html').getAttribute('data-theme') ?? 'light') !== theme) await page.locator('[data-theme-toggle]').click();
+      if (level === 'advanced') {
+        for (const tab of ['live', 'home', 'zero', 'spindle', 'jog']) {
+          await page.locator('#insp-tab-' + tab).click();
+          console.log(axes, theme, tab, await page.locator('.run-inspector').evaluate(el => [el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth]));
+          await page.screenshot({path:testInfo.outputPath(axes + '-' + tab + '-' + theme + '.png')});
+        }
+      }
       const widths = await card.locator('[data-position-axis=x] [data-position]').evaluateAll(cells => cells.map(c => {
         const range = document.createRange();
         range.selectNodeContents(c);
