@@ -40,16 +40,33 @@ export class PcRoom {
     if (generation !== this.#generation) return;
     const url = new URL('/api/pendant/s/' + id + '/pc', location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    await this.#current(generation, () => this.#retry.start(notify => this.#dial(url.href, offer, notify)));
+    let opening: Promise<void> | undefined;
+    this.#retry.start(notify => {
+      let close: (()=>void) | undefined;
+      opening = this.#current(generation, () => {
+        try { close = this.#dial(url.href,offer,notify); }
+        catch { notify('local'); }
+      },notify);
+      return () => {
+        this.#cancelCheck();
+        close?.();
+      };
+    });
+    await opening;
   }
 
   wake() { this.#retry.wake(); }
 
   stop() {
     this.#generation++;
+    this.#cancelCheck();
+    this.#retry.stop();
+  }
+
+  #cancelCheck() {
     clearTimeout(this.#timer);
     this.#check?.abort();
-    this.#retry.stop();
+    this.#check = undefined;
   }
 
   send(bytes: Bytes): boolean {
@@ -62,40 +79,45 @@ export class PcRoom {
     }
   }
 
-  async #current(generation: number, start?: () => void): Promise<void> {
-    const controller = new AbortController();
-    this.#check = controller;
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    let allowed: boolean | undefined;
-    let enabled = false;
+  async #grant(signal:AbortSignal):Promise<'allowed'|'signedOut'|'disabled'|'unavailable'> {
     try {
       const result = await fetch('/api/session', {
-        cache:'no-store', mode:'same-origin', redirect:'error', signal: controller.signal,
+        cache:'no-store', mode:'same-origin', redirect:'error', signal,
       });
       if (result.ok) {
         const { account, unavailable, pendantV2 } = await result.json() as {
           pendantV2?: true;
           account?: { subject:string; canConnect:boolean }; unavailable?: boolean;
         };
-        if (!unavailable) allowed = account?.subject === this.#subject && account.canConnect === true;
-        enabled = pendantV2 === true;
+        if (unavailable) return 'unavailable';
+        if (account?.subject !== this.#subject || account.canConnect !== true) return 'signedOut';
+        return pendantV2 === true ? 'allowed' : 'disabled';
       }
     } catch {
       // A transport error does not establish a sign-out. The relay checks every new opening.
-    } finally {
-      clearTimeout(timeout);
     }
-    if (generation !== this.#generation) return;
-    if (allowed === false) {
+    return 'unavailable';
+  }
+
+  async #current(generation: number, start?: () => void, notify?: Notify): Promise<void> {
+    const controller = new AbortController();
+    this.#check = controller;
+    // RoomRetry bounds a dial including its grant check. Only live checks need a separate timeout.
+    if (!start) this.#timer = setTimeout(() => controller.abort(), 5000);
+    const grant = await this.#grant(controller.signal);
+    if (generation !== this.#generation || this.#check !== controller) return;
+    this.#check = undefined;
+    clearTimeout(this.#timer);
+    if (grant === 'signedOut') {
       this.stop();
       this.#events.signedOut();
       return;
     }
-    if (start && allowed === undefined) {
-      this.#timer = setTimeout(() => { void this.#current(generation, start); }, 1000);
+    if (start && grant === 'unavailable') {
+      notify?.('local');
       return;
     }
-    if (start && !enabled) {
+    if (grant === 'disabled') {
       this.stop();
       this.#events.ended();
       return;
