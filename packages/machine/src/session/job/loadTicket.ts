@@ -1,4 +1,4 @@
-import type { ReadValue } from '../types.ts';
+import type { ReadValue } from '../readTypes.ts';
 import type { StartMode } from '../fileModes.ts';
 
 /** Each new load has its own source, even after unload resets the numeric job id. */
