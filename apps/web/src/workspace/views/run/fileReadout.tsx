@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { headerHints } from '../../fileZero.ts';
+import { fileZeroOf } from '../../fileZeroOf.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { SAMPLES } from '../../samples.ts';
 import { Icon } from '../../icons.ts';
@@ -28,12 +28,11 @@ export function FileCard({ name, result }: { name: string; result: PreviewResult
   </div>;
 }
 
-function zeroLabel(bytes: Uint8Array) {
-  const header = new TextDecoder().decode(bytes.subarray(0, 8192));
-  if (header.includes('(Units mm. Work zero: stock front-left corner, top.)')) return 'Front-left, top';
-  const { corner, height } = headerHints(header);
-  if (!corner || !height) return 'Not in the file';
-  return (corner === 'center' ? 'Centre' : corner.charAt(0).toUpperCase() + corner.slice(1)) + ', ' + height;
+function zeroLabel(result: PreviewResult) {
+  const stated = fileZeroOf({ bytes: result.bytes, preview: result })?.stated;
+  const corner = stated?.corner;
+  const label = corner === 'center' ? 'Centre' : corner && corner.charAt(0).toUpperCase() + corner.slice(1);
+  return [label, stated?.height].filter(Boolean).join(', ') || 'Not in the file';
 }
 
 export function FileReadout({ result, advanced }: { result: PreviewResult; advanced: boolean }) {
@@ -44,7 +43,7 @@ export function FileReadout({ result, advanced }: { result: PreviewResult; advan
     <dl>
       <dt>Stock</dt>
       <dd>{stock ? <span class="mono">{stock.width} × {stock.depth} × {stock.thickness} <small>mm</small></span> : 'Not in the file'}</dd>
-      <dt>Zero</dt><dd>{zeroLabel(result.bytes)}</dd>
+      <dt>Zero</dt><dd>{zeroLabel(result)}</dd>
     </dl>
     {advanced && <dl class="job-source-details">
       <dt>Lines</dt><dd>{num(result.fileLines)} · {num(result.sourceLines.length)} to send</dd>

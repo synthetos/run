@@ -33,7 +33,10 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
         h(JobStatus, { model, ...stops }),
         ui.job?.phase === 'done' && result && result.hash === ui.job.hash
-          ? h('button', { type: 'button', class: 'small', onClick: () => { jobStep.value = 'file'; } }, 'Open another file')
+          ? h('button', { type: 'button', class: 'small', onClick: () => {
+            jobStep.value = 'file';
+            document.querySelector<HTMLInputElement>('[data-region="job"] input[data-preview="file"]')?.click();
+          } }, 'Open another file')
           : null));
 }
 

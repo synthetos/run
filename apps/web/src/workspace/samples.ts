@@ -17,7 +17,7 @@ const f = (n: number): string => (Math.round(n * 1000) / 1000).toString();
 function mountingPlate(): string {
   const out: string[] = [
     '(mounting-plate.nc - sample - 3 operations)',
-    '(Units mm. Work zero: stock front-left corner, top.)',
+    '(Units mm. Work zero: front-left corner, top of stock.)',
     '(Stock 200 x 140 x 6.35)',
     'G21 G90 G17 G94',
     '(01 Drill mounting holes - T5 5 mm drill)',

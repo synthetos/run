@@ -47,11 +47,16 @@ export function JobFileBlock({ parts, model, step }: { readonly parts: PreviewPa
       open ? closeButton({ actions, locked, setNote, model }, result) : null,
       executionLock.value === null ? null : h(ContextHelp, { id: 'job-file-lock-help', label: 'Why closing or replacing the job is unavailable' }, `${executionLock.value} Stop the current job before closing it or opening another file.`),
     ),
+    fileError(state, here),
     empty ? sampleButtons(actions, disabled, setNote) : null,
     here && result ? h(FileReadout, { result, advanced }) : null,
     projectRow({ advanced, here, fileOpen: result !== null, onNote: setNote }),
     note === null ? null : h('p', { class: 'fine tone-warn', role: 'status', 'data-job': 'note' }, note),
   );
+}
+
+function fileError(state: PreviewParts['state'], here: boolean) {
+  return here && state.status === 'error' ? h('p', { class: 'warn-text' }, state.error ?? 'The preview failed.') : null;
 }
 
 function projectRow({ here, advanced, fileOpen, onNote }: {
