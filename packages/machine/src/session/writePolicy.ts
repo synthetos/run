@@ -335,6 +335,10 @@ export function checkWrite(
   });
   const refused = verdictRefusal(verdict, intent, matrixIntent);
   if (refused !== undefined) return refused;
+  return finalWriteRefusal(current, emitted, bytes, matrixIntent);
+}
+
+function finalWriteRefusal(current: SessionState, emitted: SessionState, bytes: Uint8Array, matrixIntent: Intent): ReturnType<typeof checkWrite> {
   if (rotaryDenied(current, emitted, bytes, matrixIntent)) return { kind: 'denied', reason: 'Choose a machine on the Job page first.' };
   if (matrixIntent === 'spindleOn') return manualWriteRefusal(current.live, bytes);
   // OD-19: the two session-issued mode lines, each only as the exact line the session planned.
