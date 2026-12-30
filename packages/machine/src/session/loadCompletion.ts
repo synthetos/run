@@ -94,6 +94,9 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   const t = new Tx(config, s);
   const at = 'at' in event ? event.at : undefined;
   abandonLoad(t, at ?? 0, 'the check was interrupted');
+  // Stop or loss may already have ended a Start. Retire that ticket too,
+  // after abandonLoad has had a chance to recover a previous receipt.
+  patchJob(t, { check: undefined });
   return { state: t.done().state, effects: [...result.effects, ...t.fx] };
 }
 
