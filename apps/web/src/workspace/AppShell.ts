@@ -112,7 +112,8 @@ function useJobLock(view: typeof INITIAL_LIVE_VIEW): void {
   const snapshot = view.message?.snapshot;
   const phase = snapshot?.job?.phase;
   const interrupted = snapshot?.overlays.some(o => o === 'FAULT' || o === 'LOST') === true;
-  useEffect(() => {
+  // Retire the finished run before the Run panel arms a new review in its effect.
+  useLayoutEffect(() => {
     screenLock.observe(phase, snapshot?.overlays ?? []);
   }, [phase, interrupted, snapshot?.job?.endedAt]);
   useEffect(() => {

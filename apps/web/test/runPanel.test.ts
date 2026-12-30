@@ -302,3 +302,16 @@ it('releases the lock and exits Starting if the message fails', async () => {
   expect(hooks.values[5]).toBe(false);
   expect(hooks.values[1]).toEqual({ refused: 'The worker could not complete the request.' });
 });
+
+it.each(['done', 'stopped'] as const)('arms the next review after %s before the first restart press', phase => {
+  const from = snapshot('IDLE_HOMED', 'accepted');
+  const s = snap({ ...from, job: { ...from.job!, phase, startedAt: 1, endedAt: 10 } });
+  const arm = vi.spyOn(screenLock, 'arm').mockResolvedValue();
+  onTestFinished(() => arm.mockRestore());
+  const draw = panel('IDLE_HOMED', 'accepted', false, { s });
+  screenLock.running(true);
+  screenLock.observe(phase, []);
+  draw();
+  for (const effect of hooks.effects) effect();
+  expect(arm).toHaveBeenCalledOnce();
+});
