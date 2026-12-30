@@ -20,6 +20,31 @@ async function setup() {
   return { clock, state, open, get room() { return room; }, evict() { room = create(); } };
 }
 
+it('reads every subject hash character even on a mismatch at the first one', async()=>{
+  const h=await setup();
+  const hash='a'.repeat(64);
+  expect(await h.open('pc',hash)).toBe(200);
+  const reads=new Set<number>();
+  const owner=h.state.stored.get('v2-owner') as object;
+  // Instrument the stored operand to observe the comparison without a timing assertion.
+  const account={length:hash.length,charCodeAt(index:number){
+    reads.add(index);
+    return hash.charCodeAt(index);
+  }};
+  h.state.stored.set('v2-owner',{...owner,account});
+  expect(await h.open('phone','b'+hash.slice(1))).toBe(403);
+  expect(reads.size).toBe(64);
+});
+
+it('ignores a previous subject version until the PC rebinds the room',async()=>{
+  const h=await setup();
+  h.state.stored.set('v2-owner',{account:'a',room:'room',pair:false});
+  expect(await h.open('phone','b')).toBe(404);
+  expect(await h.open('pc','b')).toBe(200);
+  expect(await h.open('phone','a')).toBe(403);
+  expect(await h.open('phone','b')).toBe(200);
+});
+
 it('reserves the room during acceptance and recovers occupancy from hibernating sockets',async()=>{
   const h=await setup();
   const probe=async()=> (await h.room.fetch(new Request('https://room.invalid/lease'))).status;

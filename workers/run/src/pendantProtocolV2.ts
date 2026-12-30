@@ -2,6 +2,7 @@
 import { fromBase64url, isToken } from './authCrypto.ts';
 
 export const PENDANT_PROTOCOL = 'run-pendant.v2';
+export const SUBJECT_LABEL = 'run-pendant subject v1';
 export const PING = 'ping';
 export const PONG = 'pong';
 

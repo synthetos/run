@@ -1,14 +1,15 @@
 import { accountCall } from './pendantLedger.ts';
 import { JOIN_WINDOW_MS, PAIRED_LIFETIME_MS } from './pendantLimits.ts';
 import { CLOSE, sameHash } from './pendantProtocol.ts';
-import { PENDANT_PROTOCOL } from './pendantProtocolV2.ts';
+import { PENDANT_PROTOCOL, SUBJECT_LABEL } from './pendantProtocolV2.ts';
 import type { RoomDeps } from './pendantRoom.ts';
 import type { PendantNamespace } from './pendantRoute.ts';
 import { type PcAttachment, type RoomSockets, type RoomState, trySend } from './pendantSockets.ts';
 
 const OWNER = 'v2-owner';
 const UNUSED = 30 * 86400000;
-type Owner = { account: string; room: string; lease: string; until: number; pair: boolean; origin: string };
+type Owner = { version:string; account: string; room: string; lease: string; until: number; pair: boolean; origin: string };
+type Phone = {sid:string; clientId:string};
 type Resources = { state: RoomState; sockets: RoomSockets; deps: RoomDeps; rooms: PendantNamespace };
 const refuse = (status: number) => new Response(null, { status });
 
@@ -32,20 +33,25 @@ export class V2Room {
     try {
       const pair = pathname.startsWith('/p/');
       const owner = await this.#owner();
-      if (owner && (owner.account !== account || owner.room !== room || owner.pair !== pair)) return refuse(403);
-      if (pathname.endsWith('/phone')) return owner ? await this.#join(owner, hash) : refuse(pair ? 403 : 404);
+      if (owner && (!sameHash(owner.account,account) || owner.room !== room || owner.pair !== pair)) return refuse(403);
+      if (pathname.endsWith('/phone')) {
+        if (!owner) return refuse(404);
+        const phone = request.headers.get('x-phone');
+        return await this.#join(owner,hash,phone ? JSON.parse(decodeURIComponent(phone)) as Phone : undefined);
+      }
       if (pair && owner) return refuse(410);
       const lease = crypto.randomUUID();
       const until = this.#r.deps.now() + UNUSED;
       // A close or alarm after hibernation has no request. Keep only its origin.
-      return await this.#open({ account, room, lease, until, pair, origin }, hash);
+      return await this.#open({ version:SUBJECT_LABEL, account, room, lease, until, pair, origin }, hash);
     } finally {
       this.#busy = false;
     }
   }
 
   async #owner() {
-    return await this.#r.state.storage.get(OWNER) as Owner | undefined;
+    const owner = await this.#r.state.storage.get(OWNER) as Owner | undefined;
+    return owner?.version === SUBJECT_LABEL ? owner : undefined;
   }
 
   async #charge(owner: Owner, op: 'pc' | 'phone' | 'release' | 'cancel-join', expiresAt?: number) {
@@ -74,7 +80,7 @@ export class V2Room {
     }
   }
 
-  async #join(owner: Owner, hash: string) {
+  async #join(owner: Owner, hash: string, phone?:Phone) {
     const { sockets, deps, state } = this.#r;
     const pc = sockets.pc();
     if (!pc || deps.now() >= pc.attachment.expiresAt) return refuse(owner.pair ? 403 : 404);
@@ -91,7 +97,7 @@ export class V2Room {
     const { server, response } = deps.upgrade(PENDANT_PROTOCOL);
     try {
       state.acceptWebSocket(server, ['phone','v2']);
-      server.serializeAttachment({ role:'phone', openedAt:now });
+      server.serializeAttachment({ role:'phone', openedAt:now, ...phone });
       pc.ws.serializeAttachment({ ...pc.attachment, joins:1, pairedUntil });
       await state.storage.setAlarm(pairedUntil);
       trySend(pc.ws,'peer-joined');

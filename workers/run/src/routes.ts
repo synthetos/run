@@ -41,6 +41,8 @@ export interface AssetsBinding {
 }
 
 export interface Env extends AuthEnv {
+  readonly PENDANT_SUBJECT_KEY?: string;
+  readonly background?: import('./pendantKeys.ts').Background;
   /** The account data Worker (records and files); bound on staging, and in production from go-live. */
   readonly RUN_DATA?: RunDataBinding & RunFilesBinding;
   readonly ASSETS: AssetsBinding;

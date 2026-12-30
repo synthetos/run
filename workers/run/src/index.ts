@@ -27,6 +27,10 @@ import { type Env, json, route } from './routes.ts';
 
 export { PendantRoom } from './pendantRoom.ts';
 
+function requestEnv(env:Env, ctx?:Background):Env {
+  return ctx && env.PENDANT === 'v2' ? { ...env, background:ctx } : env;
+}
+
 export default {
   scheduled(_event: unknown, env: Env): Promise<void> {
     return refreshKeys(env,'cron',Math.floor(Date.now()/1000));
@@ -39,7 +43,7 @@ export default {
     let connectAllowed = false;
     let htmlDocument = false;
     try {
-      response = await route(request, env);
+      response = await route(request, requestEnv(env,ctx));
       htmlDocument = response.ok && (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() === 'text/html';
       if ((response.headers.get('content-type') ?? '').toLowerCase().includes('text/html') && new URL(request.url).pathname !== '/update/') connectAllowed = await serialSession(request, env);
     } catch {

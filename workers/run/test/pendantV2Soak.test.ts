@@ -98,7 +98,7 @@ it('recovers leases after two silent deploys without evicting surviving sockets'
 
 it('four paired clients change rooms across 20 outages behind an exhausted address',async()=>{
   const s = shop();
-  const h = await harness({ PENDANT:'v2', PENDANT_ROOMS:s.rooms });
+  const h = await harness({ PENDANT:'v2', PENDANT_ROOMS:s.rooms, PENDANT_SUBJECT_KEY:Buffer.alloc(32,5).toString('base64url') });
   async function client(index:number) {
     const { hash,join } = await joinPair(index);
     const room = roomOf(hash);
