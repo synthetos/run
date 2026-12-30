@@ -2,7 +2,7 @@
 import {useLayoutEffect,useRef,useState} from 'preact/hooks';
 import {useDialogDismiss} from '../workspace/dialogs/useDialogDismiss.ts';
 import {PairPopover} from './PairPopover.tsx';
-import {livePage,type PageState} from './pairPage.ts';
+import {pairOnce,type PageState} from './pairPage.ts';
 
 function Dialog({state,close,trigger}:{state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);
@@ -15,7 +15,6 @@ export function PairChipV2({subject,spawn}:{subject:string;spawn:()=>Worker}){
   const [state,setState]=useState<PageState|null>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const pending=useRef<(()=>void)|null>(null);
-  const host=useRef<ReturnType<typeof livePage>|null>(null);
   function close(){
     pending.current?.();
     pending.current=null;
@@ -23,22 +22,15 @@ export function PairChipV2({subject,spawn}:{subject:string;spawn:()=>Worker}){
     trigger.current?.focus();
   }
   useLayoutEffect(()=>{
-    const start=()=>{host.current??=livePage(subject,spawn);};
-    const end=()=>{host.current?.close();host.current=null;};
-    const hide=()=>{end();close();};
-    start();
-    window.addEventListener('pagehide',hide);
-    window.addEventListener('pageshow',start);
+    window.addEventListener('pagehide',close);
     return ()=>{
-      window.removeEventListener('pagehide',hide);
-      window.removeEventListener('pageshow',start);
+      window.removeEventListener('pagehide',close);
       pending.current?.();
-      end();
     };
   },[subject,spawn]);
   function toggle(){
     if(pending.current) return close();
-    pending.current=host.current?.pair(setState)??null;
+    pending.current=pairOnce(subject,spawn,setState);
   }
   return <div class="pendant" data-phase={state?.phase??'idle'}>
     <button type="button" class="pendant-chip" ref={trigger} onClick={toggle}

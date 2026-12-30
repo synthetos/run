@@ -92,3 +92,12 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void)
   worker.postMessage({ticket,start:true});
   return stop;
 }
+
+export function pairOnce(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){
+  const page=livePage(subject,spawn);
+  page.pair(state=>{
+    if(['saved','full','notSaved','elsewhere'].includes(state.phase)) page.close();
+    change(state);
+  });
+  return ()=>page.close();
+}

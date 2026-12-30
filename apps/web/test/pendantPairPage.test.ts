@@ -2,7 +2,7 @@ import {expect,it,vi} from 'vitest';
 import {h} from 'preact';
 import {render} from 'preact-render-to-string';
 import {PairPopover} from '../src/pendant/PairPopover.tsx';
-import {pairAccount,livePage} from '../src/pendant/pairPage.ts';
+import {pairAccount,livePage,pairOnce} from '../src/pendant/pairPage.ts';
 
 const staging='staging.run.synthetos.com';
 const grant={subject:'a',canConnect:true,pendantV2:true as const};
@@ -57,4 +57,34 @@ it('retires the QR, accepts one answer and ignores events after dismissal',()=>{
     expect(terminate).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}
+});
+
+it('retries a busy pairing from the second tab without a reload',()=>{
+  let locked=false;
+  const spawn=vi.fn(()=>{
+    const acquired=!locked;
+    locked=true;
+    const w={
+      onmessage:(_event:MessageEvent)=>{},
+      postMessage(data:{start?:boolean;ticket:number}){
+        if(data.start) w.onmessage(new MessageEvent('message',{data:{
+          ticket:data.ticket,phase:acquired?'qr':'elsewhere',matrix:[[true]],
+        }}));
+      },
+      terminate(){if(acquired) locked=false;},
+    };
+    return w as unknown as Worker;
+  });
+  const a=vi.fn(),b=vi.fn();
+  const closeA=pairOnce('a',spawn,a);
+  expect(a).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr'}));
+  pairOnce('a',spawn,b)();
+  expect(b).toHaveBeenLastCalledWith(expect.objectContaining({phase:'elsewhere'}));
+  expect(locked).toBe(true);
+  closeA();
+  expect(locked).toBe(false);
+  const closeB=pairOnce('a',spawn,b);
+  expect(b).toHaveBeenLastCalledWith(expect.objectContaining({phase:'qr'}));
+  closeB();
+  expect(locked).toBe(false);
 });

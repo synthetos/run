@@ -88,7 +88,7 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   expect(render().labels).toEqual(['Pairing…', 'Cancel']);
 });
 
-it.each([true,false])('keeps the v2 host after answer %s until the page closes',yes=>{
+it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes=>{
   vi.stubGlobal('window',new EventTarget());
   const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
   const buttons=()=>{
@@ -106,8 +106,8 @@ it.each([true,false])('keeps the v2 host after answer %s until the page closes',
   expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
   expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Close']);
+  expect(worker.terminate).toHaveBeenCalledOnce();
   click(1);
-  expect(worker.terminate).not.toHaveBeenCalled();
   window.dispatchEvent(new Event('pagehide'));
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);
@@ -153,6 +153,7 @@ it('opens the staging QR with no board and keeps it across board changes',async(
   try{
     const button=all(draw(false),el=>el.tag==='button')[0]!;
     expect(button.props.disabled).toBeFalsy();
+    expect(spawnPair).not.toHaveBeenCalled();
     (button.props.onClick as ()=>void)();
     expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,start:true});
     worker.onmessage!(new MessageEvent('message',{data:{ticket:1,phase:'qr',matrix:[[true]]}}));
