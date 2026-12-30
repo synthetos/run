@@ -1,3 +1,4 @@
+import { stockWarning } from './placementCut.ts';
 import { reviewedMachine } from '../machineBeds.ts';
 /**
  * The Setup view: the active job's machine, stock, fixture, clamps and bed
@@ -217,10 +218,12 @@ function StockDimension({ label, value, save, min = 0, step = 0.5 }: {
 
 function stockSection(state: Setup): ComponentChild {
   const { job, fits, fx, st, setup, setStock } = state;
+  const warning = stockWarning(job);
   return h(
     'section',
     { class: 'insp', 'data-setup-section': 'stock' },
     h('header', null, h('h2', null, h(ContextHelp, { trigger: 'Stock', id: 'stock-position-help', label: 'Stock help' }, 'Measure from the bed’s front-left corner to the stock’s front-left corner.')), h('span', { class: `tag${fits ? '' : ' warn'}` }, fx === null ? 'On the bed' : fits ? 'On fixture' : 'Wider than fixture')),
+    warning === null ? null : h('p', { class: 'warn-text', 'data-setup': 'past-edge' }, warning),
     job.setup.stockOutline === null
       ? h(
           'div',
