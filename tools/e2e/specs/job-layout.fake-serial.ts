@@ -223,7 +223,10 @@ for (const theme of ['light', 'dark'] as const) {
       expect.soft(await background()).toBe(wash);
       expect(await progress()).toBeCloseTo(0.1);
       await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'file');
+      await expect(shell.locator('[data-action="job-step-next"]')).toBeDisabled();
       await shell.locator('.job-panel-scroll').press('Enter');
+      await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'file');
+      await bar.locator('[data-job-step="stock"]').click();
       await shell.locator('input:visible').first().press('Enter');
       await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
       await expect(bar.locator('[aria-current="step"] small')).toBeVisible();
@@ -232,6 +235,7 @@ for (const theme of ['light', 'dark'] as const) {
     await bar.locator('[data-job-step="file"]').click();
     await page.locator('[data-sample]').first().click();
     await expect(page.locator('[data-preview="drawing"]')).toBeVisible();
+    await checkFilePanel(page);
     await bar.locator('[data-job-step="check"]').click();
     await expect(bar.locator('[data-job-step="stock"]')).toHaveAccessibleName(/Stock, done/);
     await expect(bar.locator('[data-job-step="stock"] svg')).toBeVisible();
@@ -257,4 +261,26 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('.ready-buttons .start-job')).toBeVisible();
     expect(await page.locator('.ready-buttons .start-job').boundingBox()).toMatchObject({ width: 164, height: 40 });
   });
+}
+
+async function checkFilePanel(page: Page) {
+  const bar = page.getByRole('navigation', { name: 'Job steps' });
+  const card = page.locator('[data-job-panel="file"]');
+  await expect(card).toContainText('Run sample · 3 operations · 2 tools');
+  await expect(card).toContainText('200 × 140 × 6.35 mm');
+  await expect(card).toContainText('Front-left, top');
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action="ui-level-${level}"]`).click();
+    const fit = await card.evaluate(el => {
+      const panel = el.closest('.job-panel-scroll')!;
+      return { spare: panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+        overflow: panel.scrollHeight - panel.clientHeight, height: document.documentElement.scrollHeight,
+        width: document.documentElement.scrollWidth };
+    });
+    expect(fit, level).toMatchObject({ overflow: 0, height: 800, width: 1280 });
+    expect(fit.spare, level).toBeGreaterThanOrEqual(20);
+  }
+  await expect(page.locator('[data-action="job-step-next"]')).toBeEnabled();
+  await page.locator('.job-panel-scroll').press('Enter');
+  await expect(bar.locator('[aria-current="step"]')).toHaveAttribute('data-job-step', 'stock');
 }

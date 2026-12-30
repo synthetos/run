@@ -175,7 +175,7 @@ describe('the machine’s work zero as the placement', () => {
   it('places the job at the board’s zero only while it is known, and keeps only the choice in the job', () => {
     const j = withMachineZero(base(), true, clock);
     expect(j.placement.zeroFrom).toBe('machine');
-    expect(JSON.stringify(j)).not.toContain('140');
+    expect(JSON.stringify(j)).not.toContain(JSON.stringify(live));
     expect(effectiveZero(j, live)).toEqual(live);
     expect(effectiveZero(j, null)).toEqual(plannedZero(j));
     expect(effectiveZero(base(), live)).toEqual(plannedZero(base()));

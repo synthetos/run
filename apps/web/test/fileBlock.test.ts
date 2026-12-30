@@ -12,7 +12,7 @@ import { JobFileBlock } from '../src/workspace/views/run/fileBlock.tsx';
 import { JobProjectLine } from '../src/workspace/views/run/projectLine.tsx';
 
 function parts(fileName: string | null): PreviewParts {
-  const result = fileName === null ? null : { fileLines: 12, sourceLines: [], summary: { blocked: false, counts: { warn: 0 } } };
+  const result = fileName === null ? null : { fileLines: 12, facts: { operations: [], tools: [] }, bytes: new Uint8Array(), sourceLines: [], summary: { blocked: false, counts: { warn: 0 } } };
   const state = { ready: true, dialect: 'tinyg', mode: 'auto', status: fileName === null ? 'idle' : 'ready', progress: null, fileName, error: null, result, showRapids: true, scrub: 0, drawing: 'svg' };
   return { state, actions: {}, slots: {}, live: null, scene: null, toolInPath: null, tool: null } as unknown as PreviewParts;
 }
@@ -27,7 +27,10 @@ describe('the job file block', () => {
     expect(html).not.toMatch(/<section[^>]*\shidden/);
     expect(html).toContain('data-preview="file"');
     expect(html).toMatch(/data-preview="file-name"[^>]*>none</);
-    expect(html).toContain('Open a file');
+    expect(html).toContain('Open a G-code file');
+    expect(html).toContain('or drop it here');
+    expect(html).toContain('Or try a sample');
+    expect(html).toContain('Mounting plate');
     expect(html).not.toContain('data-action="job-close"');
     expect(html).not.toContain('data-action="job-files"');
     expect(html).not.toContain('data-action="job-projects"');
@@ -43,13 +46,16 @@ describe('the job file block', () => {
     const html = block('plate.nc', 'file');
     expect(html).toMatch(/data-preview="file-name"[^>]*>plate\.nc</);
     expect(html).toContain('12 file lines');
+    expect(html).toContain('Run read these from the file.');
+    expect(html).toContain('Not in the file');
+    expect(html).not.toContain('data-sample');
     expect(html).toContain('Open another');
     expect(html).toContain('data-action="job-close"');
   });
 
-  it('with a file open on another step, the file and Close job stay in view; the picker and heading wait for step 1', () => {
+  it('with a file open on another step, the file block stays mounted but hidden', () => {
     const html = block('plate.nc', 'stock');
-    expect(html).not.toMatch(/<section[^>]*\shidden/);
+    expect(html).toMatch(/<section[^>]*\shidden/);
     expect(html).toMatch(/data-preview="file-name"[^>]*>plate\.nc</);
     expect(html).toContain('data-action="job-close"');
     expect(html).toMatch(/<label[^>]*\shidden/);

@@ -31,6 +31,8 @@ test('the ready review holds the screen through Start and releases it on complet
   await expect(status).toHaveText('Wake lock: ON');
   const next = await current();
   expect(await next.evaluate(lock => lock.released)).toBe(false);
+  await page.getByRole('button', { name: 'Open another file' }).click();
+  await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
   await page.locator('[data-action="job-close"]').click();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('none');
   expect(await phase(worker)).toBe('done'); // The worker retains the receipt.

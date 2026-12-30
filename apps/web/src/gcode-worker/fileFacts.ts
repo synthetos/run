@@ -1,7 +1,9 @@
+import { fileStock, type FileStock } from './fileStock.ts';
 import { operationHeadings } from './headings.ts';
 import { lineSpans } from './lines.ts';
 import { parseLine } from '@synthetos/gcode';
 export interface FileFacts {
+  readonly stock?: FileStock;
   readonly toolChanges: readonly { readonly line: number; readonly tool: number | null }[];
   readonly toolRuns: readonly { readonly tool: number | null; readonly speeds: readonly number[] }[];
   readonly tools: readonly number[];
@@ -38,7 +40,9 @@ export function fileFacts(bytes: Uint8Array, headings?: FileFacts['operations'])
     if (tool || change || rpm !== null) events.push({ tool: lastT, change, rpm });
     if (change) toolChanges.push({ line: i + 1, tool: lastT });
   });
-  return { toolChanges, toolRuns: groupSpeeds(events, toolChanges.length > 0), tools: [...tools].sort((a, b) => a - b), spindle: [...spindle].sort((a, b) => a - b), operations };
+  // A truncated scan cannot rule out later changes of units.
+  const stock = bytes.length === source.length && lines.length < 400_000 ? fileStock(lines) : null;
+  return { ...(stock ? { stock } : {}), toolChanges, toolRuns: groupSpeeds(events, toolChanges.length > 0), tools: [...tools].sort((a, b) => a - b), spindle: [...spindle].sort((a, b) => a - b), operations };
 }
 
 interface ToolEvent {

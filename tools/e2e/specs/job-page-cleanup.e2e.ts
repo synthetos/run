@@ -39,24 +39,25 @@ test('the Job page opens on the steps; the file lives at step 1; Check hints its
   await page.locator('[data-job-step="file"]').click();
   await expect(file).toBeVisible();
   await expect(page.locator('.job-panel-heading h2')).toHaveText('File');
-  await expect(file.locator('.file-button')).toHaveText(/Open a file/);
+  await expect(file.locator('.file-button')).toHaveText(/Open a G-code file/);
   await expect(file.locator('[data-action="job-close"]')).toHaveCount(0);
-  await expect(page.locator('[data-action="job-open-file"]')).toBeVisible();
+  await expect(file).toContainText('or drop it here');
+  await expect(file.locator('[data-sample]')).toHaveCount(2);
   if (SCREENSHOTS) await page.screenshot({ path: `${SHOT_DIR}job-step1-light-1280.png` });
   // Opening a sample fills the block: the name, its lines, Open another and Close job.
   await page.locator('[data-sample="test-square"]').click();
   await expect(file.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
   await expect(file.locator('.file-button')).toHaveText(/Open another/);
   await expect(file.locator('[data-action="job-close"]')).toBeEnabled();
+  await expect(file).toContainText('Not in the file');
+  await file.getByRole('button', { name: 'More · save to project' }).click();
   await expect(file.locator('[data-job="save-target"]')).toBeVisible();
   if (SCREENSHOTS) await page.locator('#job-work-panel').screenshot({ path: `${SHOT_DIR}file-block-open-light.png` });
-  // With a file open the name and Close job follow the user to every step (a finished run is closed from step 5).
-  await page.locator('[data-job-step="run"]').click();
-  await expect(file).toBeVisible();
-  await expect(file.locator('[data-preview="file-name"]')).toHaveText('test-square.nc');
-  await expect(file.locator('[data-action="job-close"]')).toBeVisible();
-  await expect(file.locator('.file-button')).toBeHidden();
-  await expect(file.locator('h2')).toHaveCount(0);
+  for (const step of ['stock', 'zero', 'check', 'run']) {
+    await page.locator('[data-job-step="' + step + '"]').click();
+    await expect(file).toBeHidden();
+    await expect(page.locator('[data-job-step="file"]')).toContainText('test-square.nc');
+  }
   await page.locator('[data-job-step="file"]').click();
   await file.locator('[data-action="job-close"]').click();
   await expect(file.locator('[data-preview="file-name"]')).toHaveText('none');

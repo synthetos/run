@@ -72,9 +72,9 @@ const MDF = (BUILTIN_MATERIALS.find((m) => m.id === 'builtin.mdf') ?? BUILTIN_MA
 
 export const SEED_SETUP: SetupState = {
   bed: { width: 790, depth: 790, thickness: 19 },
-  stock: { shape: 'block', width: 180, depth: 120, thickness: 6.35, materialRef: { id: MDF.id, version: MDF.version }, position: { x: 160, y: 120 }, zero: { corner: 'front-left', height: 'top' } },
+  stock: { shape: 'block', width: 200, depth: 140, thickness: 6.35, materialRef: { id: MDF.id, version: MDF.version }, position: { x: 160, y: 120 }, zero: { corner: 'front-left', height: 'top' } },
   fixture: sampleFixture(),
-  clamps: true,
+  clamps: false,
 };
 /**
  * The pre-job setup record (`setup.v2`). Kept for the migration into the draft job only (jobModel.ts): it is

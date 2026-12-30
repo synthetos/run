@@ -14,9 +14,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-sample]')).toHaveCount(2);
     await page.locator('[data-job-step="stock"]').click();
     await expect(page.locator('[data-sample]')).toHaveCount(0);
-    const stepChip = page.getByRole('button', { name: 'Step 1 opens your file.' });
-    await expect(stepChip).toBeVisible();
-    expect(await stepChip.evaluate(el => { const s = getComputedStyle(el); return { solid: s.backgroundColor !== 'rgba(0, 0, 0, 0)', border: parseFloat(s.borderTopWidth) > 0, padded: parseFloat(s.paddingTop) >= 6 }; })).toEqual({ solid: true, border: true, padded: true });
+    await expect(page.locator('.viewer-file-prompt')).toContainText('Your file appears here.');
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-stock-${theme}.png` });
     // The coolant row is one toggle named by the machine's wiring, with its own "?" (OD-43).
     const help = page.getByRole('button', { name: 'What the coolant button sends' });
@@ -45,7 +43,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ animations: 'disabled', path: `${screens}/polish-help-compact-${theme}.png` });
     await page.keyboard.press('Escape');
     await expect(popover).not.toBeVisible();
-    await page.getByRole('button', { name: 'Step 1 opens your file.' }).click();
+    await page.locator('[data-job-step=file]').click();
     await expect(page.locator('[data-job-step="file"]')).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('[data-sample]')).toHaveCount(2);
     const card = page.locator('.viewer-file-prompt .empty-prompt');

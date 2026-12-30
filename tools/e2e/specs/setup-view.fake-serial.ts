@@ -28,6 +28,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(stock.getByRole('combobox')).toHaveValue('builtin.mdf');
     await stock.getByRole('button', { name: 'Round', exact: true }).click();
     const clamps = page.locator('[data-setup-section="fixture"] button.toggle');
+    await expect(clamps).toHaveText('No clamps');
+    await clamps.click();
     await expect(clamps).toHaveText('4 clamps');
     const diameter = stock.getByRole('textbox', { name: /Diameter/ });
     await diameter.fill('45');

@@ -41,6 +41,7 @@ test('one Job keeps its scene and setup across steps, Library and project reopen
   await rail.locator('[data-view="job"]').click();
   // Save to project sits with the file at step 1; the saved file is then in the Projects view.
   await page.locator('[data-job-step="file"]').click();
+  await page.getByRole('button', { name: 'More · save to project' }).click();
   await page.locator('[data-job="save-target"]').selectOption({ index: 1 });
   await page.locator('[data-action="job-save-to-project"]').click();
   await expect(page.locator('[data-job="project"]')).toHaveText('Project 1');

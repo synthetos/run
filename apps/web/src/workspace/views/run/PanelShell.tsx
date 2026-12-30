@@ -18,10 +18,11 @@ export function panelFooter(step: JobStep, primary: ComponentChild): ComponentCh
     primary);
 }
 
-export function PanelShell({ active, children }: { readonly active: boolean; readonly children?: ComponentChildren }): ComponentChild {
+export function PanelShell({ active, fileOpen, children }: { readonly active: boolean; readonly fileOpen?: boolean; readonly children?: ComponentChildren }): ComponentChild {
   const step = jobStep.value;
   const index = JOB_STEPS.findIndex((s) => s.id === step);
   const next = JOB_STEPS[index + 1];
+  const waiting = step === 'file' && !fileOpen;
   const title = {
     file: 'File',
     stock: 'Stock',
@@ -49,12 +50,12 @@ export function PanelShell({ active, children }: { readonly active: boolean; rea
       h(ContextHelp, { id: 'panel-help-' + step, label: title, below: true }, HELP[step])),
     h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !active ? ' run-mode' : ''}`, tabindex: 0,
       onKeyDown: (event: KeyboardEvent) => {
-        if (!next || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||
+        if (!next || waiting || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||
             event.repeat || event.isComposing || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
         event.preventDefault();
         jobStep.value = next.id;
       },
     }, children),
-    next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next',
+    next ? panelFooter(step, h('button', { type: 'button', class: 'small primary', 'data-action': 'job-step-next', disabled: waiting,
       onClick: () => { jobStep.value = next.id; } }, 'Next: ' + next.label)) : null);
 }

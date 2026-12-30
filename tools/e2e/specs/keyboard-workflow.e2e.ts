@@ -69,6 +69,7 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   const panel = page.locator('.job-panel-scroll');
   await expect(panel).toBeFocused();
   await expect(panel).toContainText('plate.nc');
+  await expect(page.locator('[data-action="job-step-next"]')).toBeEnabled();
   await enter('[data-action="job-step-next"]');
   await expect(panel).toHaveAttribute('aria-label', 'Stock');
   await enter('[data-action="job-step-next"]');

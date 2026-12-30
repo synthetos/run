@@ -22,7 +22,7 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   await expect(offset).toContainText('Positive moves the job in, toward the middle of the stock.');
   const margins = place.locator('[data-place="margins"]');
   // At the corner the cut's edge, less the 1.6 mm radius, runs past the stock.
-  await expect(margins).toHaveText('Left −1.6 mm · Front −1.6 mm · Right 158.4 mm · Back 108.4 mm');
+  await expect(margins).toHaveText('Left −1.6 mm · Front −1.6 mm · Right 178.4 mm · Back 128.4 mm');
   await expect(place.locator('[data-place="past-edge"]')).toHaveText('The cut goes 1.6 mm past the left edge. The cut goes 1.6 mm past the front edge.');
   await expect(place.locator('[data-place="margins-tool"]')).toHaveText('Includes the tool’s 1.6 mm radius.');
   await expect(place.locator('[data-job="planned-zero"]')).toHaveCount(0);
@@ -34,7 +34,7 @@ test('an offset from the corner moves the job in: the margins and the planned ze
   const y = offset.getByLabel('Y');
   await y.fill('5');
   await y.press('Tab');
-  await expect(margins).toHaveText('Left 3.4 mm · Front 3.4 mm · Right 153.4 mm · Back 103.4 mm');
+  await expect(margins).toHaveText('Left 3.4 mm · Front 3.4 mm · Right 173.4 mm · Back 123.4 mm');
   await expect(place.locator('[data-place="past-edge"]')).toHaveCount(0);
   const zeroAfter = await place.locator('[data-job="planned-zero"]').innerText();
   const xOf = (t: string): number => Number(/X (-?[\d.]+)/.exec(t)?.[1]);

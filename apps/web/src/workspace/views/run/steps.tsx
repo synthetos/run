@@ -25,14 +25,16 @@ export function JobWorkPanel({ parts, model, stops, onView }: { readonly parts: 
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const facts = result?.facts ?? null;
   const ui = jobUi(model?.live.value ?? null);
-  return h(PanelShell, { active: ui.active },
-      // Step 1 opens the file (spec §7): the block is in the tree on every step, hidden, so the viewer's prompt can click its picker.
+  return h(PanelShell, { active: ui.active, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: placeTravelText({ connected: ui.connected, homed: switchHomed(ui.snapshot), travel: ui.job?.report?.travel }) }),
       fileCheckPanel({ step, ui, result, facts, onView }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, onAnalyze: () => onView('analyze') }),
-        h(JobStatus, { model, ...stops })));
+        h(JobStatus, { model, ...stops }),
+        ui.job?.phase === 'done' && result && result.hash === ui.job.hash
+          ? h('button', { type: 'button', class: 'small', onClick: () => { jobStep.value = 'file'; } }, 'Open another file')
+          : null));
 }
 
 function fileCheckPanel({ step, ui, result, facts, onView }: { readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {

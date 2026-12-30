@@ -147,6 +147,6 @@ test('opening project G-code applies recorded Hardwood and asks before replacing
   await job.locator('[data-setup-section="stock"]').getByRole('combobox').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('project-hardwood.png') });
   await job.getByRole('tab', { name: /^Notes/ }).click();
-  await expect(job.locator('[data-notes="list"]')).toContainText('From project Project 1: Hardwood (oak, maple), Block 180 × 120 × 6.35 mm.');
+  await expect(job.locator('[data-notes="list"]')).toContainText('From project Project 1: Hardwood (oak, maple), Block 200 × 140 × 6.35 mm.');
   await page.screenshot({ path: testInfo.outputPath('project-setup-note.png') });
 });
