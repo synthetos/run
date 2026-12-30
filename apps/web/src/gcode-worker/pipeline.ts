@@ -242,7 +242,8 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   onProgress?.({ phase: 'interpret' });
   const analysis = interpretJob(sanitized, dialect, { start });
   onProgress?.({ phase: 'pack' });
-  const report = analyzeProgram(analysis.events, { headings: operationHeadings(bytes, spans) });
+  const headings = operationHeadings(bytes, spans);
+  const report = analyzeProgram(analysis.events, { headings });
   const findings = indexFindings(analysis.findings);
   const shown = listVerdictsOf(analysis.findings, fileLines);
   return {
@@ -255,7 +256,7 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       segments: { ...previewSegments(analysis), cut: scanCutBounds(analysis) },
       text,
       hash: bytesHash(bytes),
-      facts: fileFacts(bytes),
+      facts: fileFacts(bytes, headings),
       verdicts: shown.verdicts,
       renumbered: shown.renumbered,
       routine: shown.routine,

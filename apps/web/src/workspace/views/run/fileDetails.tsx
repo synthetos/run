@@ -5,6 +5,8 @@ import { fileLevel } from '../../../preview/PreviewView.tsx';
 import { Icon } from '../../icons.ts';
 import { fileFacts } from '../../samples.ts';
 import { num } from '../../status.ts';
+import { toolStore } from '../../library.ts';
+import { toolLabel } from '../../tools/displayName.ts';
 import { CheckRow } from '../../ui.ts';
 
 
@@ -41,16 +43,20 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
 export function JobDetails({ result, facts }: { readonly result: PreviewResult; readonly facts: ReturnType<typeof fileFacts> }): ComponentChild {
   const s = result.summary;
   const b = s.bounds;
+  const operations = facts.operations.length ? facts.operations : result.analysis.operations.flatMap(op => {
+    const name = toolLabel(op.tool, toolStore.value.value);
+    return name === null ? [] : [{ line: op.fromLine, name }];
+  });
   return h(
     'div',
     { class: 'job-details' },
-    facts.operations.length === 0
+    operations.length === 0
       ? null
       : h(
         'section',
         null,
         h('h3', null, 'Operations'),
-        h('ol', { class: 'job-ops' }, facts.operations.slice(0, 8).map((op, i) => h('li', { key: String(op.line) }, h('span', { class: `op-swatch op-${i < 3 ? i + 1 : 4}`, 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'name' }, op.name, h('small', null, `from line ${num(op.line)}`))))),
+        h('ol', { class: 'job-ops' }, operations.slice(0, 8).map((op, i) => h('li', { key: String(op.line) }, h('span', { class: `op-swatch op-${i < 3 ? i + 1 : 4}`, 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'name' }, op.name, h('small', null, `from line ${num(op.line)}`))))),
       ),
     h(
       'section',

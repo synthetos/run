@@ -2,7 +2,7 @@ import type { Finding } from '@synthetos/gcode';
 import { blockedLines } from '../../blockingFindings.ts';
 import { goToSourceLine } from '../../analysisState.ts';
 import { ResultList } from './ResultList.tsx';
-import { toolDisplayName } from '../../tools/displayName.ts';
+import { toolLabel } from '../../tools/displayName.ts';
 /**
  * Analyze → Operations (docs/design/ANALYZE.md §3, slice 1): one card per CAM operation, named as the file names it,
  * with its tool from the tool table, its plunge and cut feeds, and the cutting check, which asks one question at a
@@ -19,7 +19,7 @@ import { machineFields, operationFields, setMachineField, setOperationField } fr
 import { toolFocus } from '../../toolNumbers.ts';
 import { viewRequest } from '../../boardNavigation.ts';
 import { assumedToolQuestion, machineQuestion, operationQuestion, type Question } from '../../cuttingQuestions.ts';
-import { selectedMachine, toolStore, type ToolEntry } from '../../library.ts';
+import { selectedMachine, toolStore } from '../../library.ts';
 import { lineRange, mm, plural, time, whole } from './format.ts';
 import { DialFields } from './DialFields.tsx';
 import { QuestionField } from './QuestionField.tsx';
@@ -29,13 +29,6 @@ const KIND_TEXT: Readonly<Record<FeedRegime['kind'], string>> = { plunge: 'Plung
 export function regimeText(r: FeedRegime): string {
   const feed = r.feed === null ? 'no feed set' : `${whole(r.feed)} mm/min`;
   return `${KIND_TEXT[r.kind]} at ${feed}: ${mm(r.mm)}, ${r.seconds === null ? 'not timed' : time(r.seconds)}${r.kind === 'cut' ? '' : `, ${plural(r.moves, 'move', 'moves')}`}.`;
-}
-
-/** "T1 · 6 mm flat end mill", or "T1 · not in your tool table", or null with no tool. */
-export function toolLabel(tool: number | null, tools: readonly ToolEntry[]): string | null {
-  if (tool === null) return null;
-  const entry = tools.find((t) => t.number === tool);
-  return entry === undefined ? `T${tool} · not in your tool table` : `T${tool} · ${toolDisplayName(entry.tool)}`;
 }
 
 function Levels({ row }: { readonly row: AdvisorRow }): ComponentChild {
