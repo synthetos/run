@@ -148,6 +148,7 @@ export interface LiveActions {
   readonly confirm: (ticked: readonly boolean[]) => void;
   readonly cancel: () => void;
   readonly ackFault?: () => Promise<string | null>;
+  readonly bindRotary?: (epoch: number, board: string | null) => void;
   readonly disconnect: () => void;
   readonly saveTranscript: () => void;
   readonly keepBoardSettings: () => void;

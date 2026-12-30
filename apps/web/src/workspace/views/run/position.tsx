@@ -3,13 +3,12 @@ import { positionReason } from '../../manualPosition.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
-import { settingsOf } from '../../boardFacts.ts';
 import type { ControlBlock } from '../../controlBlock.ts';
 import { ControlBlockCard, currentBlock } from '../../ControlBlockCard.tsx';
 import { type IconName } from '../../icons.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { connected, type LiveView, type WorkspaceModel } from '../../model.ts';
-import { axesText, machineAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
+import { axesText, liveAxes, motionUi, offsetsView, type MotionUi } from '../../motion.ts';
 import { PositionStatus } from '../../positionStatus.tsx';
 import { ProbeZ } from '../../probe/ProbeZ.ts';
 import { ageText } from '../../reportAge.ts';
@@ -107,8 +106,7 @@ function positionMachine({ model }: { readonly model: WorkspaceModel | null | un
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
   const enabled = ui.enabled && send !== undefined;
-  const settings = settingsOf(view);
-  const axes = machineAxes(settings);
+  const axes = liveAxes(view);
   return { m, view, axes, ui, send, enabled };
 }
 

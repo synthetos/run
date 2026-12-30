@@ -79,7 +79,7 @@ test('a normal board: no card, one plain status line, and the X, Y and Z actions
     copy.querySelectorAll('.help-copy').forEach((n) => n.remove());
     return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
   });
-  expect(words).toBe('G54 · X, Y, Z and A not homed · Tool T0');
+  expect(words).toBe('G54 · X, Y and Z not homed · Tool T0');
   await expect(status.locator('[data-position="homing"] .help-copy')).toHaveAttribute('data-safety', 'W34');
   const row = page.locator('[data-region="position"] .pos-status-row');
   await expect(row.getByRole('button', { name: 'Set X, Y and Z work zero here' })).toBeEnabled();
