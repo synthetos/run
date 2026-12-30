@@ -12,6 +12,10 @@ export async function typedLimit() {
   const { session } = h;
   expect(session.request({ intent: 'setMachinePosition', axes: ['x', 'y', 'z'] }).allowed).toBe(true);
   await h.run(1000);
+  // Start at the original split's 39th boundary (120 = 160 × 39/52).
+  // The real position read and final 13 pieces stay on the same grid, including
+  // the first refused X150.7692. Skip 24 simulated seconds of unrelated travel.
+  h.model.setMachinePosition({ x: 120 });
   const move = { intent: 'typedMove', line: 'G0 X160' } as const;
   expect(session.request(move).allowed).toBe(true);
   await h.run(500);
@@ -22,11 +26,12 @@ export async function typedLimit() {
   expect(session.snapshot.notices.typed?.kind).toBe('lowZ');
   const start = writes(h).length;
   expect(session.request({ ...move, travel: travel!, lowZ: 'asTyped' }).allowed).toBe(true);
-  expect(await runUntil(h, () => session.snapshot.overlays.includes('FAULT'), 45000, 100)).toBe(true);
+  expect(await runUntil(h, () => session.state.overlays.includes('FAULT'), 12000, 100)).toBe(true);
   await h.run(1000);
   const pieces = writes(h).slice(start).filter(w => w.startsWith('G0 X')).map(w => Number(w.slice(4)));
   expect(pieces.length).toBeGreaterThan(1);
   expect(pieces.at(-2)).toBeLessThanOrEqual(150);
+  expect(pieces.at(-2)).toBe(147.6923);
   expect(pieces.at(-1)).toBe(150.7692);
   return h;
 }
