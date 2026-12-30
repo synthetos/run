@@ -22,20 +22,26 @@ it('only starts the worker through the trusted script policy',()=>{
   expect(worker).toHaveBeenCalledWith('/trusted',{type:'module',name:'pendant-pair'});
 });
 
-it('shows v2 to the LIVE owner and retains the v1 status subscription',()=>{
+it('shows v2 only on staging even without LIVE or an owned port and retains the v1 subscription',()=>{
   vi.stubGlobal('location',{hostname:'staging.run.synthetos.com'});
   const live=signal({message:{observer:false}});
   const liveTab=signal(true);
+  const role=signal({own:['one']});
   const slot=()=>pendantSlot({
-    model:{live},liveTab,role:signal({own:['one']}),stopsOnly:false,pairTicket:vi.fn(),
+    model:{live},liveTab,role,stopsOnly:false,pairTicket:vi.fn(),
   } as unknown as Parameters<typeof pendantSlot>[0]);
   const account={subject:'one',canConnect:true};
   accountIdentity.value={...account,pendantV2:true} as NonNullable<typeof accountIdentity.value>;
   expect(slot()).toMatchObject({type:PairChipV2});
   liveTab.value=false;
+  expect(slot()).toMatchObject({type:PairChipV2});
+  role.value={own:[]};
+  expect(slot()).toMatchObject({type:PairChipV2});
+  liveTab.value=true;
+  expect(slot()).toMatchObject({type:PairChipV2});
   const reserved=renderToString(slot() as Parameters<typeof renderToString>[0]);
-  expect(reserved).toContain('aria-hidden="true"');
-  expect(reserved).toContain('disabled');
+  expect(reserved).toContain('aria-label="Pair a pendant"');
+  expect(reserved).not.toContain('disabled');
   expect(reserved).toContain('class="pendant-chip"');
   expect(reserved).toContain('class="pair-icon"');
   vi.stubGlobal('location',{hostname:'run.synthetos.com'});

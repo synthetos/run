@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { PendantChip } from '../src/pendant/PendantChip.tsx';
 import { PairChipV2 } from '../src/pendant/PairChipV2.tsx';
-import { livePage } from '../src/pendant/pairPage.ts';
+import { pairOnce } from '../src/pendant/pairPage.ts';
 import type { PairState } from '../src/pendant/pcPairing.ts';
 import { h } from 'preact';
 import { PairPopover } from '../src/pendant/PairPopover.tsx';
@@ -89,13 +89,12 @@ it('dismisses a pending scan, preserves a connected link and offers a fresh retr
   expect(render().labels).toEqual(['Pairing…', 'Cancel']);
 });
 
-it.each([true,false])('keeps the v2 host after answer %s until the page closes',yes=>{
+it.each([true,false])('releases the v2 worker as soon as answer %s finishes',yes=>{
   vi.stubGlobal('window',new EventTarget());
   const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
-  const host=livePage('a',()=>worker);
   const buttons=()=>{
     index=0;
-    return all(root(h(PairChipV2,{subject:'a',pair:(_,change)=>host.pair(change)})),e=>e.tag==='button');
+    return all(root(h(PairChipV2,{subject:'a',pair:(id,change)=>pairOnce(id,()=>worker,change)})),e=>e.tag==='button');
   };
   const click=(n:number)=>(buttons()[n]!.props.onClick as ()=>void)();
   const deliver=(data:object)=>worker.onmessage!(new MessageEvent('message',{data:{...data,ticket:1}}));
@@ -108,11 +107,9 @@ it.each([true,false])('keeps the v2 host after answer %s until the page closes',
   expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,answer:yes});
   deliver(yes?{phase:'saved',names:['Run app on Android']}:{phase:'notSaved'});
   expect(buttons().map(text)).toEqual(['Pair a pendant',yes?'×':'Close']);
+  expect(worker.terminate).toHaveBeenCalledOnce();
   click(1);
-  expect(worker.terminate).not.toHaveBeenCalled();
   window.dispatchEvent(new Event('pagehide'));
-  expect(worker.terminate).not.toHaveBeenCalled();
-  host.close();
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(buttons()).toHaveLength(1);
 });
@@ -137,4 +134,35 @@ it('offers only disconnect after pairing and no control even on refusal', () => 
   expect(text(panel)).toContain('Pendant already paired');
   expect(all(panel, el => el.tag === 'button').map(text)).toEqual(['Disconnect pendant']);
   expect(all(panel, el => el.tag === 'svg')).toHaveLength(0);
+});
+
+it('opens the staging QR with no board and keeps it across board changes',async()=>{
+  const {pendantSlot}=await import('../src/workspace/pendantSlot.ts');
+  const {accountIdentity}=await import('../src/live/account.ts');
+  vi.stubGlobal('window',new EventTarget());
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+  const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+  const spawnPair=vi.fn(()=>worker);
+  const previous=accountIdentity.value;
+  accountIdentity.value={subject:'a',canConnect:true,pendantV2:true} as typeof previous;
+  const pair:import('../src/pendant/owner.ts').PairTicket=(id,change)=>pairOnce(id,spawnPair,change);
+  function draw(live:boolean){
+    index=0;
+    return root(pendantSlot({model:{live:{value:{message:live?{observer:false}:null}}},
+      role:{value:{own:live?['board']:[]}},liveTab:{value:live},stopsOnly:false,pairTicket:pair
+    } as unknown as Parameters<typeof pendantSlot>[0]));
+  }
+  try{
+    const button=all(draw(false),el=>el.tag==='button')[0]!;
+    expect(button.props.disabled).toBeFalsy();
+    expect(spawnPair).not.toHaveBeenCalled();
+    (button.props.onClick as ()=>void)();
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ticket:1,start:true});
+    worker.onmessage!(new MessageEvent('message',{data:{ticket:1,phase:'qr',matrix:[[true]]}}));
+    for(const live of [false,true,false]){
+      expect(all(draw(live),el=>el.props.role==='img')).toHaveLength(1);
+    }
+    expect(spawnPair).toHaveBeenCalledOnce();
+    expect(worker.terminate).not.toHaveBeenCalled();
+  }finally{accountIdentity.value=previous;}
 });

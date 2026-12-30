@@ -109,9 +109,22 @@ it('keeps the same host across cancelled and completed dialogs and ignores stale
   expect(pair).toHaveBeenCalledTimes(3);
 });
 
+it('never dials stored peers from a pairing-only tab',async()=>{
+  const {send}=await setup();
+  const dial=vi.fn();
+  vi.stubGlobal('fetch',dial);
+  const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
+  load.mockResolvedValue({local:await generate(),peers:[{id:'stable',state:'confirmed',kind:2,
+    pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()}]});
+  send({subject:'a'});
+  await vi.waitFor(()=>expect(load).toHaveBeenCalledOnce());
+  await new Promise(resolve=>setTimeout(resolve,50));
+  expect(dial).not.toHaveBeenCalled();
+});
+
 it.each(['startup','confirmation'])('opens the stored session at %s without another dialog',async when=>{
   const {generate}=await import('../src/cloud/pendantV2/crypto.ts');
-  const {send,start,post}=await setup();
+  const {send,post}=await setup();
   const dial=vi.fn();
   vi.useFakeTimers();
   try{
@@ -124,9 +137,10 @@ it.each(['startup','confirmation'])('opens the stored session at %s without anot
     pub:(await generate()).pub,h:new Uint8Array(32),n:1,lastUsedAt:Date.now()}]};
   if(when==='startup'){
     load.mockResolvedValue(snapshot);
-    send({subject:'a'});
+    send({subject:'a',watch:true});
   }else{
-    start();
+    send({subject:'a',watch:true});
+    send({ticket:1,start:true});
     await vi.waitFor(()=>expect(post).toHaveBeenCalledWith(expect.objectContaining({phase:'compare'}),1));
     load.mockResolvedValue(snapshot);
     send({ticket:1,answer:true});

@@ -22,7 +22,7 @@ async function check(){
   return {subject,pendantV2:true as const};
 }
 
-async function acquire(){
+async function acquire(hostSessions:boolean){
   if(location.protocol!=='https:' || location.host!=='staging.run.synthetos.com' || !navigator.locks) throw new Error('Unavailable');
   const grant=await check();
   const name='synthetos-pendant:'+subject;
@@ -37,8 +37,10 @@ async function acquire(){
     void granted.then(()=>owner.pairings.load(Date.now())).then(data=>{
       if(live.signal.aborted) return;
       host=owner;
-      watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
-      void watch.restore(data).catch(()=>owner.close());
+      if(hostSessions){
+        watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
+        void watch.restore(data).catch(()=>owner.close());
+      }
       if(dialog) void run(dialog,owner);
     }).catch(()=>owner.close()).finally(()=>clearTimeout(timeout));
   });
@@ -86,7 +88,7 @@ async function pair(d:Dialog,book:PairBook){
   const names=data?.peers.filter(p=>p.state==='confirmed').map(p=>p.name)??[];
   post(d,{phase:'saved',names:[...names,saved.name]});
   // The peer is already durable. Session failures restart hosting only.
-  void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
+  if(watch) void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
 }
 
 async function run(d:Dialog,owner:Host){
@@ -130,7 +132,7 @@ function request(data:{ticket:number; start?:boolean; cancel?:boolean; answer?:b
 globalThis.onmessage=({data})=>{
   if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
-    void acquire().then(restart,restart);
+    void acquire(data.watch===true).then(restart,restart);
     return;
   }
   if(watch && Number.isSafeInteger(data?.mark) && 'sample' in data){

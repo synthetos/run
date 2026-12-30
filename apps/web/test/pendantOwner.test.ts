@@ -47,3 +47,30 @@ it('owns one host even without a chip and cancels tickets on account, LIVE and p
   page.dispose();
   expect(workers.at(-1)!.terminate).toHaveBeenCalledOnce();
 });
+
+it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
+  vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+  vi.stubGlobal('window',new EventTarget());
+  const live=signal(false);
+  const locks=signal({own:[] as string[]});
+  const view=signal({message:{observer:false,snapshot:{base:'IDLE_UNHOMED'}}} as
+    unknown as import('../src/workspace/model.ts').LiveView);
+  const sent:unknown[]=[];
+  const spawn=vi.fn(()=>Object.assign(new EventTarget(),{
+    postMessage:(message:unknown)=>sent.push(message),terminate:vi.fn(),
+  }) as unknown as Worker);
+  accountIdentity.value=account('a');
+  const page=mountPendant(live,spawn,{locks,view,machine:signal({name:'Mill'})})!;
+  const close=page('a',vi.fn());
+  expect(sent).toEqual([{subject:'a'},{ticket:1,start:true}]);
+  live.value=true;
+  expect(spawn).toHaveBeenCalledOnce();
+  close();
+  locks.value={own:['synthetos-machine:one']};
+  expect(sent.at(-1)).toEqual({subject:'a',watch:true});
+  const change=vi.fn();
+  page('a',change);
+  live.value=false;
+  expect(change).toHaveBeenLastCalledWith({phase:'notSaved'});
+  page.dispose();
+});

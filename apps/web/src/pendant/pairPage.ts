@@ -1,10 +1,6 @@
 import type {PairState} from './pcPairing.ts';
 
 type Account={subject:string;canConnect?:boolean;pendantV2?:true};
-export function pairSubject(host:string,account:Account|null,live:boolean,owned:number){
-  return live && owned>0 ? pairAccount(host,account) : null;
-}
-
 export function pairAccount(host:string,account:Account|null){
   return host==='staging.run.synthetos.com' && account?.canConnect && account.pendantV2
     ? account.subject:null;
@@ -29,7 +25,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
     worker=undefined;
     failed?.();
     failed=undefined;
-    retry=setTimeout(start,delay);
+    if(!ended) retry=setTimeout(start,delay);
     delay=Math.min(delay*2,30000);
   }
   function start(){
@@ -40,7 +36,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
       current.onerror=()=>{if(worker===current) restart();};
       current.onmessage=({data})=>{if(worker===current && data?.restart) restart();};
       detach=attach?.(current);
-      current.postMessage({subject});
+      current.postMessage(attach?{subject,watch:true}:{subject});
     }catch{restart();}
   }
   start();
@@ -58,12 +54,14 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
       return cancel;
     },
     close(){
+      if(ended) return;
       ended=true;
+      if(attach) failed?.();
       clearTimeout(retry);
       cancel?.();
       detach?.();
-    detach=undefined;
-    worker?.terminate();
+      detach=undefined;
+      worker?.terminate();
       worker=undefined;
     },
   };
@@ -115,4 +113,13 @@ function requestPair(ticket:number,worker:Worker,change:(state:PageState)=>void,
   change({phase:'opening'});
   worker.postMessage({ticket,start:true});
   return {stop,fail:()=>finish({phase:'notSaved'})};
+}
+
+export function pairOnce(subject:string,spawn:()=>Worker,change:(state:PageState)=>void){
+  const page=livePage(subject,spawn);
+  page.pair(state=>{
+    if(['saved','full','notSaved','elsewhere'].includes(state.phase)) page.close();
+    change(state);
+  });
+  return ()=>page.close();
 }

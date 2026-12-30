@@ -2,9 +2,16 @@ import {watchFeed,type Feed} from './watchFeed.ts';
 import {effect,signal,type ReadonlySignal} from '@preact/signals';
 import {accountIdentity} from '../live/account.ts';
 import {retired} from '../memberScope.ts';
-import {livePage,pairAccount,type PageState} from './pairPage.ts';
+import {livePage,pairOnce,pairAccount,type PageState} from './pairPage.ts';
 
 export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
+
+function hasBoard(feed?:Feed){
+  if(!feed) return true;
+  const message=feed.view.value.message;
+  return feed.locks.value.own.length===1 && !!message && !message.observer &&
+    message.snapshot.base!=='NOT_CONNECTED';
+}
 
 // Document lifetime. The chip can disappear while the machine is still LIVE.
 export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|null,feed?:Feed){
@@ -17,7 +24,7 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
   let host:ReturnType<typeof livePage>|undefined;
   let subject:string|null=null;
   const stop=effect(()=>{
-    const next=visible.value && live.value && !retired.value
+    const next=visible.value && live.value && hasBoard(feed) && !retired.value
       ? pairAccount(location.hostname,accountIdentity.value):null;
     if(subject===next) return;
     host?.close();
@@ -26,6 +33,9 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
   });
   const pair:PairTicket=(id,change)=>{
     if(host && subject===id) return host.pair(change);
+    if(visible.peek() && !retired.peek() && id===pairAccount(location.hostname,accountIdentity.peek())){
+      return pairOnce(id,spawn,change);
+    }
     change({phase:'notSaved'});
     return ()=>{};
   };
