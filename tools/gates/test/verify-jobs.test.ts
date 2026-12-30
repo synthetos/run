@@ -57,7 +57,7 @@ function testedPaths(filters: string[]): string[] {
 it('assigns every workspace test script once and pins the gate script being partitioned', () => {
   const workspace = [
     'apps/cli', 'apps/web', 'packages/advisor', 'packages/contracts', 'packages/flasher', 'packages/gcode',
-    'packages/gcode-view', 'packages/library', 'packages/machine', 'packages/protocol', 'packages/provenance',
+    'packages/gcode-view', 'packages/library', 'packages/machine', 'packages/pendant-wire', 'packages/protocol', 'packages/provenance',
     'packages/safety', 'packages/schema', 'packages/testkit', 'packages/wiring', 'tools/e2e', 'workers/run', 'workers/run-data',
   ];
   expect(testedPaths([]).sort()).toEqual([...workspace, 'tools/gates'].sort());
