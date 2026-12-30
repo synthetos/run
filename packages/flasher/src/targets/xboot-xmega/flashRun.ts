@@ -88,6 +88,8 @@ export type FlashOutcome =
 class Cancelled extends Error {}
 class BackupNotSaved extends Error {}
 
+const asError = (error: unknown): XbootError => (error instanceof XbootError ? error : new XbootError('unexpected', String(error)));
+
 /** Run the flash described by `plan`. Never throws. */
 export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: FlashHooks, options: FlashOptions): Promise<FlashOutcome> {
   const part = plan.part;
@@ -103,7 +105,6 @@ export async function runFlash(client: XbootClient, plan: FlashPlan, hooks: Flas
     hooks.onProgress(p);
   };
 
-  const asError = (error: unknown): XbootError => (error instanceof XbootError ? error : new XbootError('unexpected', String(error)));
   const retryable = (e: XbootError): boolean => e.code === 'timeout' || e.code === 'unexpected';
 
   /** Run `step`, resyncing and retrying on a lost or damaged reply. */

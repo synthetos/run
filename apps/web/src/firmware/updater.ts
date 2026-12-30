@@ -270,18 +270,6 @@ export class FirmwareUpdater {
     this.#d.onChange();
   }
 
-  #restoreFromStorage(m: SnapshotMessage, id: string | null): void {
-    const s = m.snapshot;
-    // A board this browser left mid-update (a reload): re-arm the worker's lock once per link.
-    if (id !== null && s.epoch !== this.#lockEpoch && (m.postFlash?.boardId !== id || m.postFlash.phase === 'clear') && m.flasher === true) {
-      this.#lockEpoch = s.epoch;
-      void this.#d.store.get(pendingKey(id)).then((v) => {
-        const p = v as PendingRestore | undefined;
-        if (p !== undefined && this.#message?.snapshot.epoch === s.epoch && this.#message.snapshot.identity?.id === id) void this.#d.flash({ op: 'lock', boardId: id, baseline: p.baseline });
-      });
-    }
-  }
-
   /** Every snapshot from the worker. */
   onSnapshot(m: SnapshotMessage, readoutDone: boolean, readoutAt: string): void {
     this.#message = m;
@@ -296,7 +284,13 @@ export class FirmwareUpdater {
       this.revision++;
     }
     const id = typeof s.identity?.id === 'string' ? s.identity.id : null;
-    this.#restoreFromStorage(m, id);
+    if (id !== null && s.epoch !== this.#lockEpoch && shouldRearm(m, id)) {
+      this.#lockEpoch = s.epoch;
+      void this.#d.store.get(pendingKey(id)).then((v) => {
+        const p = v as PendingRestore | undefined;
+        if (p !== undefined && this.#message?.snapshot.epoch === s.epoch && this.#message.snapshot.identity?.id === id) void this.#d.flash({ op: 'lock', boardId: id, baseline: p.baseline });
+      });
+    }
     const post = m.postFlash ?? null;
     if (post === null || post.boardId !== id) {
       this.#stopPolling();
@@ -387,4 +381,8 @@ export class FirmwareUpdater {
     this.revision++;
     this.#d.onChange();
   }
+}
+
+function shouldRearm(m: SnapshotMessage, id: string): boolean {
+  return m.flasher === true && (m.postFlash?.boardId !== id || m.postFlash.phase === 'clear');
 }
