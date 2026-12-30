@@ -104,8 +104,15 @@ export function useViewHistory(needsCheck: boolean, identified: boolean, active:
     let initialStep = true;
     const unsubscribe = current === 'job' ? jobStep.subscribe(step => {
       if (initialStep || active || readView(location.hash) !== 'job' || storedStep(history.state) === step) return;
+      // Returning to the step immediately behind us consumes that entry.
+      // Otherwise browser Back after panel Back would move forward.
+      if (history.state?.from === step && history.length > 1) {
+        history.back();
+        return;
+      }
+      const from = storedStep(history.state);
       here = (here ?? 0) + 1;
-      history.pushState({ runView: here, step }, '', '#job');
+      history.pushState({ runView: here, step, from }, '', '#job');
     }) : undefined;
     initialStep = false;
     const restore = (event: PopStateEvent): void => {

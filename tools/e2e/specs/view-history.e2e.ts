@@ -97,3 +97,19 @@ test('Back between steps leaves a question open on its original step', async ({ 
   await expect(page.locator('#step-question')).toBeVisible();
   await expect(page.locator('[data-job-step="stock"]')).toHaveAttribute('aria-current', 'step');
 });
+
+test('after panel Back, browser Back continues to the earlier step', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-sample="mounting-plate"]').click();
+  const next = page.locator('[data-action=job-step-next]');
+  await next.click();
+  await next.click();
+  await expect(page.locator('[data-job-step=zero]')).toHaveAttribute('aria-current', 'step');
+  await page.locator('[data-action=job-step-back]:visible').click();
+  await expect.poll(() => page.evaluate(() => history.state?.step)).toBe('stock');
+  await page.goBack();
+  await expect(page.locator('[data-job-step=file]')).toHaveAttribute('aria-current', 'step');
+  await page.goForward();
+  await expect(page.locator('[data-job-step=stock]')).toHaveAttribute('aria-current', 'step');
+});
