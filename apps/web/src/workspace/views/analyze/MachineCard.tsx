@@ -9,7 +9,7 @@ import { AnswerField } from './AnswerField.tsx';
 import { Card } from './Card.tsx';
 import { Choice, Row } from './Choice.tsx';
 import { DialTable } from './DialTable.tsx';
-import { dialRows, withMachineAnswer, withPositions } from './dialSpread.ts';
+import { dialRows, MAX_POSITIONS, withMachineAnswer, withPositions } from './dialSpread.ts';
 import { Mark } from './Mark.tsx';
 
 const answer = (key: string, value: string): void => setMachineFields(withMachineAnswer(machineFields.value, key, value));
@@ -32,7 +32,7 @@ function Speeds() {
     </div>
     <AnswerField name="powerKw" label="Power" unit="kW" width={128} empty="On its label" value={saved('powerKw')} positive error="Above 0." save={v => answer('powerKw', String(v))} />
     {fields['spindle'] === 'dial-router' && rows.length > 0
-      ? <AnswerField name="dial" label="Dial positions" width={104} value={rows.length} min={2} max={100} error="2 to 100."
+      ? <AnswerField name="dial" label="Dial positions" width={104} value={rows.length} min={2} max={MAX_POSITIONS} error={`2 to ${MAX_POSITIONS}.`}
         save={count => { const dial = withPositions(fields, count); if (dial !== null) answer('dial', dial); }} />
       : null}
   </Row>;

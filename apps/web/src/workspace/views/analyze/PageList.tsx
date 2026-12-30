@@ -46,7 +46,7 @@ function Item({ badge, colour, title, text, mark, current, onPick }: ItemProps) 
   return <li>{onPick ? <button type="button" aria-current={current ? 'true' : undefined} onClick={onPick}>{content}</button> : <div>{content}</div>}</li>;
 }
 
-export function fileState(blocks: number, fixes: number, summary: PreviewSummary | undefined): { readonly text: string; readonly mark: MarkKind | null } {
+function fileState(blocks: number, fixes: number, summary: PreviewSummary | undefined): { readonly text: string; readonly mark: MarkKind | null } {
   if (blocks > 0) return { text: `${blocks} ${blocks === 1 ? 'blocks' : 'block'} the job.`, mark: 'stop' };
   if (fixes > 0) return { text: `${fixes} to look at.`, mark: 'info' };
   if (summary === undefined || summary.blocked || summary.counts.block > 0) return { text: '', mark: null };
