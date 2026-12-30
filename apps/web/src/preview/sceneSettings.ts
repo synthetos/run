@@ -21,7 +21,7 @@ export const SCENE_PARTS: Readonly<Record<ScenePart, PartInfo>> = Object.freeze(
   bed: { name: 'Bed', settings: 'Bed settings', step: null, heading: '[data-setup-section="bed"] h2' },
   fixture: { name: 'Fixture', settings: 'Fixture settings', step: 'stock', heading: '[data-setup-section="fixture"] h2' },
   stock: { name: 'Stock', settings: 'Stock settings', step: 'stock', heading: '[data-setup-section="stock"] h2' },
-  clamp: { name: 'Clamp', settings: 'Stock & workholding', step: 'stock', heading: '[data-job-panel="stock"] > h2' },
+  clamp: { name: 'Clamp', settings: 'Stock settings', step: 'stock', heading: '[data-setup-section="fixture"] h2' },
 });
 
 /** The part a solid's tag names, or null for anything else. */
@@ -31,7 +31,7 @@ export function scenePart(tag: string | null | undefined): ScenePart | null {
 
 /** "Fixture: open settings"; a clamp opens stock & workholding. */
 export function pickLabel(part: ScenePart): string {
-  return part === 'clamp' ? 'Clamp: open stock & workholding' : `${SCENE_PARTS[part].name}: open settings`;
+  return part === 'clamp' ? 'Clamp: open stock settings' : `${SCENE_PARTS[part].name}: open settings`;
 }
 
 /**

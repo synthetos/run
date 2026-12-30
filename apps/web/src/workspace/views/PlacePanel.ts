@@ -8,13 +8,11 @@
  *   display and plan only: nothing is written to the board.
  */
 import { h, type ComponentChild } from 'preact';
-import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import type { StockCorner } from '@synthetos/library';
 import { placementCut } from './placementCut.ts';
 import { fixtureTop, withDatum, withMachineZero, type Job } from '../jobModel.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { fitSuggestion } from '../placeFit.ts';
-import { CLAMPS_NOT_CHECKED } from '../placeTravel.ts';
 import { PlaceMargins, PlaceOffset } from './PlaceOffset.tsx';
 
 type Edit = (change: (job: Job) => Job) => void;
@@ -66,8 +64,6 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
   return h(
     'div',
     { class: 'place-panel' },
-    h('h2', null, h(ContextHelp, { id: 'job-datum-help', trigger: 'Place job', label: 'Place job help' }, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
-      h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED))),
     h('p', { class: 'place-lead' }, 'Your CAM program chose where zero is. Pick the same point on your stock.'),
     guess === null ? null : h('p', { class: guess.confidence === 'unclear' ? 'fine warn-text' : 'fine', 'data-place': 'file-zero', 'data-confidence': guess.confidence }, guess.note),
     h(ZeroSource, { job, edit, live }),

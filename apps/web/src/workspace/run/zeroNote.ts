@@ -18,10 +18,10 @@ export function zeroNote(zero: RunZeroCheck, established: boolean, canHome: bool
     return { id: 'zero', topic: 'Work zero', title: 'Work zero not compared.', body: 'Can’t compare until the machine is homed.', detail, tone: 'warn', link: { kind: 'action', action: 'show-home', label: 'Home' } };
   }
   const plan = zero.plan;
-  if (plan === null) return { id: 'zero', topic: 'Work zero', title: 'No plan for work zero.', body: 'Start cuts from the board’s work zero.', detail, tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Place job' } };
+  if (plan === null) return { id: 'zero', topic: 'Work zero', title: 'No plan for work zero.', body: 'Start cuts from the board’s work zero.', detail, tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } };
   const mm = Math.round(Math.hypot(zero.board.x - plan.x, zero.board.y - plan.y, zero.board.z - plan.z));
   // The Z part in a few words (the preview's separate Z note folds in here); the sentence with the stock top is behind More.
   const dz = zero.board.z - plan.z;
   const z = Math.abs(dz) > Z_NOTE_MM ? ` (Z ${Math.abs(dz).toFixed(1)} mm ${dz < 0 ? 'lower' : 'higher'})` : '';
-  return { id: 'zero', topic: 'Work zero', title: 'Work zero isn’t where you planned it.', body: `Your work zero is ${mm.toLocaleString('en-US')} mm from where you planned it${z}.`, detail, tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Place job' } };
+  return { id: 'zero', topic: 'Work zero', title: 'Work zero isn’t where you planned it.', body: `Your work zero is ${mm.toLocaleString('en-US')} mm from where you planned it${z}.`, detail, tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } };
 }

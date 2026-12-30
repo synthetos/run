@@ -95,7 +95,7 @@ describe('the cutting rows', () => {
   });
   it('says what is missing, in one line each, with the fix', () => {
     expect(cuttingRows({ ...base, toolNumber: 7 }).missing).toEqual([{ text: 'Tool T7 isn’t in your tool table.', fix: { kind: 'tool', number: 7, label: 'Add T7' } }]);
-    expect(cuttingRows({ ...base, materialId: null, material: null }).missing).toEqual([{ text: 'No material set for this job.', fix: { kind: 'step', step: 'stock', label: 'Stock & workholding' } }]);
+    expect(cuttingRows({ ...base, materialId: null, material: null }).missing).toEqual([{ text: 'No material set for this job.', fix: { kind: 'step', step: 'stock', label: 'Stock settings' } }]);
     expect(cuttingRows({ ...base, sps: null }).missing[0]?.text).toBe('Spindle speed not known: the board does not report it.');
     expect(cuttingRows({ ...base, sps: null, fileSpeed: 16000 }).spindle).toEqual({ rpm: 16000, from: 'file' });
     expect(cuttingRows({ ...base, toolNumber: 0 }).missing[0]?.text).toBe('No tool chosen (T0).');

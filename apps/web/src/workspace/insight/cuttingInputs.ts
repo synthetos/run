@@ -72,7 +72,7 @@ export function activeTool(i: CuttingInput, missing: Missing[]) {
 }
 
 export function cuttingReference(i: CuttingInput, t: Tool | null, missing: Missing[]) {
-  if (i.materialId === null) missing.push({ text: 'No material set for this job.', fix: { kind: 'step', step: 'stock', label: 'Stock & workholding' } });
+  if (i.materialId === null) missing.push({ text: 'No material set for this job.', fix: { kind: 'step', step: 'stock', label: 'Stock settings' } });
   const reference = t === null || i.materialId === null ? null : referenceFor(t, i.materialId, i.material);
   if (t !== null && i.materialId !== null && reference === null) {
     missing.push({ text: `No chip-load data for ${toolMaterialLabel(t.toolMaterial)} in ${i.material?.name ?? 'this material'}.`, fix: { kind: 'view', view: 'materials', label: 'Materials' } });

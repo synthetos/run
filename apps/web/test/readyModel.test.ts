@@ -66,7 +66,7 @@ describe('readyModel', () => {
 
   it('never offers to save over an existing plan on a mismatch', () => {
     const actions = (hasPlan: boolean) => readyModel({ ...READY, zero: { state: 'differs', comparable: true, hasPlan } }).items.find(i => i.id === 'zero')?.actions;
-    expect(actions(true)).toEqual([{ id: 'place', label: 'Place job' }]);
+    expect(actions(true)).toEqual([{ id: 'place', label: 'Go to Zero' }]);
     expect(actions(false)).toEqual([{ id: 'save-zero', label: 'Save board zero for this file' }]);
   });
 

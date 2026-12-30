@@ -90,7 +90,7 @@ for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 
     await overlaySettled(page);
     const doc = await page.evaluate(() => ({ scroll: document.scrollingElement?.scrollHeight ?? 0, inner: innerHeight, top: document.scrollingElement?.scrollTop ?? 0 }));
     expect(doc.scroll, 'the page does not scroll ' + JSON.stringify({ doc })).toBeLessThanOrEqual(doc.inner);
-    const overlaid = ['.scene-key-line', '.viewer-overlay-bar'];
+    const overlaid = ['.scene-key-line', '.viewer-overlay-bar', '[data-preview="light"]'];
     const [strip, bar, canvas, top, ...over] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]', '.job-view .viewer-top', ...overlaid]);
     expect(bar?.y ?? 0, 'the step bar starts below the strip ' + JSON.stringify({ bar, strip })).toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
     expect(canvas?.h ?? 0, 'the 3D view keeps a usable height').toBeGreaterThanOrEqual(270);

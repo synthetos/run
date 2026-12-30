@@ -48,6 +48,7 @@
 
 /* ---------- Laptop heights: compact header, the drawing keeps its height, no page scroll ---------- */
 @media (min-width: 651px) {
+  .job-view .viewer:has(.preview-light-chip) > .viewer-overlay { margin-bottom: 36px; }
   .job-view .job-main { min-height: 0; overflow: hidden; }
   .job-view .job-grid { flex: 1 1 auto; min-height: 0; }
   .job-view .canvas-column { min-height: 0; overflow: hidden; }

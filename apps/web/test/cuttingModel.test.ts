@@ -40,6 +40,6 @@ it('lists missing spindle, tool and stock fixes in order without guessing a spee
   expect(r.missing).toEqual([
     { text: 'Spindle speed not known: the board does not report it.', fix: null },
     { text: 'Tool T12 isn’t in your tool table.', fix: { kind: 'tool', number: 12, label: 'Add T12' } },
-    { text: 'No material set for this job.', fix: { kind: 'step', step: 'stock', label: 'Stock & workholding' } },
+    { text: 'No material set for this job.', fix: { kind: 'step', step: 'stock', label: 'Stock settings' } },
   ]);
 });

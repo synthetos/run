@@ -113,7 +113,7 @@ function zeroItem(input: ReadyInput): ReadyItem {
   if (z.state === 'unknown') return { id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' };
   const action: ReadyItem['actions'][number] = z.hasPlan === false
     ? { id: 'save-zero', label: 'Save board zero for this file' }
-    : { id: 'place', label: 'Place job' };
+    : { id: 'place', label: 'Go to Zero' };
   return { id: 'zero', label: 'Work zero', mark: 'needs', summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
 }
 

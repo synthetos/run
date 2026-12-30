@@ -17,7 +17,7 @@ export function TopBar(p: { readonly locked: boolean; readonly model: WorkspaceM
     h(
       'nav',
       { class: 'context', 'aria-label': 'Breadcrumb' },
-      h('button', { type: 'button', class: 'crumb', title: machineName, onClick: () => p.onView('machines') }, h('span', null, machineName), Icon('chevron', 14)),
+      h('button', { type: 'button', class: 'crumb', title: machineName, onClick: () => p.onView('machines') }, h('span', null, machineName)),
       h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'),
       h('span', { class: 'crumb current', 'aria-current': 'page' }, p.label),
     ),

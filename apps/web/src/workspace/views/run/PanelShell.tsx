@@ -1,10 +1,12 @@
-import { h, type ComponentChildren, type ComponentChild } from 'preact';
+import { Fragment, h, type ComponentChildren, type ComponentChild } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
+import { CLAMPS_NOT_CHECKED } from '../../placeTravel.ts';
 import { JOB_STEPS, jobStep, uiLevel, type JobStep } from '../../jobWorkflow.ts';
 
-const HELP: Record<JobStep, string> = {
-  zero: 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates.',
+const HELP: Record<JobStep, string | (() => ComponentChild)> = {
+  zero: () => h(Fragment, null, 'Your CAM program set zero when it made the file. Run never changes the file’s coordinates. This step places the preview on the stock. It does not set the board’s work offset. Use the Offsets controls to set and check the real zero. ',
+      h('span', { 'data-place': 'clamps' }, CLAMPS_NOT_CHECKED)),
   stock: 'The block you will cut. Run checks the cut fits it and draws it in the 3D view. Width runs left to right, depth front to back.',
   file: 'Open the G-code file your CAM program saved. Run reads it and never changes it.',
   check: 'Run read every line. Feeds and speeds are checked in Analyze.',
@@ -27,9 +29,10 @@ export function PanelShell({ active, fileOpen, children }: { readonly active: bo
     file: 'File',
     stock: 'Stock',
     zero: 'Zero',
-    check: 'Check file',
-    run: active ? 'Run job' : 'Ready to start?',
+    check: 'Check',
+    run: 'Run',
   }[step];
+  const help = HELP[step];
   const panel = useRef<HTMLDivElement>(null);
   const footerNavigation = useRef(false);
   // Footer navigation moves focus to the new panel.
@@ -47,7 +50,7 @@ export function PanelShell({ active, fileOpen, children }: { readonly active: bo
     h('header', { class: 'job-panel-heading' },
       h('h2', null, title),
       uiLevel.value.value === 'advanced' ? h('span', { class: 'job-advanced' }, 'Advanced') : null,
-      h(ContextHelp, { id: 'panel-help-' + step, label: title, below: true }, HELP[step])),
+      h(ContextHelp, { id: 'panel-help-' + step, label: title, below: true }, typeof help === 'string' ? help : help())),
     h('div', { ref: panel, role: 'region', 'aria-label': JOB_STEPS[index]?.label, class: `job-panel-scroll${step === 'run' && !active ? ' run-mode' : ''}`, tabindex: 0,
       onKeyDown: (event: KeyboardEvent) => {
         if (!next || waiting || event.target !== event.currentTarget || event.defaultPrevented || event.key !== 'Enter' ||

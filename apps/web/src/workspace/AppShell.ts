@@ -59,7 +59,7 @@ import { unknownApplies } from './homing.ts';
 import { UnknownModal } from './unknownModal.ts';
 import { lazyView } from './lazyView.tsx';
 import { historyLine } from '../live/linkHistory.ts';
-import { jobStep, librarySection, uiLevel, type LibrarySection } from './jobWorkflow.ts';
+import { uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
@@ -73,7 +73,8 @@ import { readStored, writeStored } from './storage.ts';
 import { ConnectNotice } from './views/RunView.tsx';
 import { pressHandlers } from './pressAction.ts';
 
-import { VIEWS, routeView, useViewHistory, type ViewId } from './viewHistory.ts';
+import { useViewShortcuts } from './viewShortcuts.ts';
+import { VIEWS, useViewHistory, type ViewId } from './viewHistory.ts';
 export { VIEWS, type ViewId } from './viewHistory.ts';
 
 export interface AppShellProps {
@@ -216,35 +217,6 @@ function OnFirstVisit({ active, children }: { readonly active: boolean; readonly
   return visited.current ? children : null;
 }
 
-function useShortcutFocus(current: ViewId) {
-  const destination = useRef<string | null>(null);
-  // A shortcut can arrive before the Library or Analyze chunk mounts.
-  const focus = (): void => {
-    const selector = destination.current;
-    if (!selector) return;
-    const target = document.querySelector<HTMLElement>(selector);
-    if (!target || target.closest('[hidden]')) return;
-    destination.current = null;
-    const bed = target.closest<HTMLDetailsElement>('[data-job-bed]');
-    if (bed) {
-      bed.open = true;
-      target.tabIndex = -1;
-      target.scrollIntoView({ block: 'nearest' });
-    }
-    if (document.activeElement === document.body || document.activeElement?.closest('[hidden]')) target.focus();
-  };
-  useLayoutEffect(focus, [current]);
-  const request = (v: string): void => {
-    destination.current = null;
-    if (v === 'job-bed') destination.current = '[data-setup-section="bed"] h2';
-    if (current === 'projects' && v === 'job') destination.current = '.job-panel-scroll';
-    if (current === 'job' && v === 'analyze' && document.activeElement?.matches('[data-action="advisor-open"]')) {
-      destination.current = '.analyze-scroll';
-    }
-  };
-  return { request, focus };
-}
-
 // A sign-out can finish after a port opens. Keep the workspace locked but leave the stop path accessible.
 function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | null) {
   const setup = wizardShowing.value;
@@ -259,15 +231,7 @@ function useWorkspaceLock(stop: AppShellProps['stop'], model: WorkspaceModel | n
 
 export function AppShell(props: AppShellProps): ComponentChild {
   const [current, setCurrent] = useShellHistory(props);
-  const focusShortcut = useShortcutFocus(current);
-  const onView = (destination: string): void => {
-    focusShortcut.request(destination);
-    const v = destination === 'job-bed' ? 'machines' : destination;
-    if (v === 'run' || v === 'setup') jobStep.value = v === 'setup' ? 'stock' : 'run';
-    if (v === 'machines' || v === 'tools' || v === 'materials') librarySection.value = v as LibrarySection;
-    const target = routeView(v);
-    if (target) setCurrent(target);
-  };
+  const { onView, focusShortcut } = useViewShortcuts(current, setCurrent);
   useEffect(() => {
     document.documentElement.dataset['view'] = current;
   }, [current]);

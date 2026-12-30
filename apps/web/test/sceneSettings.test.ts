@@ -26,7 +26,7 @@ describe('scene parts open their settings', () => {
   it('tags name parts; the hover label says what a click opens', () => {
     expect(['bed', 'fixture', 'stock', 'clamp', 'zero', undefined].map(scenePart)).toEqual(['bed', 'fixture', 'stock', 'clamp', null, null]);
     expect(pickLabel('fixture')).toBe('Fixture: open settings');
-    expect(pickLabel('clamp')).toBe('Clamp: open stock & workholding');
+    expect(pickLabel('clamp')).toBe('Clamp: open stock settings');
   });
 
   it('a part opens the Job view at its step, then shows its section and focuses the heading', () => {
