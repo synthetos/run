@@ -146,3 +146,4 @@ export {
   valueWords,
 } from './settingsWrite.ts';
 export type { ChangeRisk, PlannedChange, ProposedValue, RestoreChanges, RestoreSkip, RiskCategory, SettingsPlan } from './settingsWrite.ts';
+export { PROFILE_AXIS_RULES, axisOptions, profileAxes, type ProfileAxes } from './profileAxes.ts';

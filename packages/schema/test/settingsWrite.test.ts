@@ -39,8 +39,8 @@ const expectedKeys = {
     'jid', 'jida', 'jidb', 'jidc', 'jidd', 'jog', 'joga', 'jogx', 'jogy', 'jogz', 'line', 'm',
     'm48e', 'ma', 'macs', 'mcp', 'md', 'me', 'mfc', 'mfe', 'mfo', 'mfoe', 'momo', 'mots',
     'mpo', 'mpoa', 'mpob', 'mpoc', 'mpox', 'mpoy', 'mpoz', 'msg', 'mt', 'n', 'net', 'o',
-    'ofs', 'ofsa', 'ofsb', 'ofsc', 'ofsx', 'ofsy', 'ofsz', 'os', 'p1', 'p1cph', 'p1cpl', 'p1csh',
-    'p1csl', 'p1frq', 'p1pof', 'p1wph', 'p1wpl', 'p1wsh', 'p1wsl', 'panic', 'path', 'plan', 'pos', 'posa',
+    'ofs', 'ofsa', 'ofsb', 'ofsc', 'ofsx', 'ofsy', 'ofsz', 'os', 'p1', 'p1cph', 'p1cpl',
+    'p1frq', 'p1pof', 'p1wph', 'p1wpl', 'panic', 'path', 'plan', 'pos', 'posa',
     'posb', 'posc', 'posx', 'posy', 'posz', 'prb', 'prba', 'prbb', 'prbc', 'prbe', 'prbx', 'prby',
     'prbz', 'pwr', 'pwr1', 'pwr2', 'pwr3', 'pwr4', 'q', 'qf', 'qi', 'qo', 'qr', 'qv',
     'rt', 'rtfi', 'rtflf', 'rtflk', 'rtflm', 'rtflp', 'rtfs', 'rthb', 'rtqt', 'rtup', 'rx', 'scp',
@@ -83,6 +83,7 @@ const expectedKeys = {
   comms: [
     'ec', 'ee', 'ej', 'ex', 'js', 'jv', 'rxm',
   ],
+  spindleRange: ['p1csl', 'p1csh', 'p1wsl', 'p1wsh'],
   polarity: [
     'prbp', 'spdp', 'spep',
   ],
@@ -234,4 +235,36 @@ it.each(['zsx', 'xsx'])('releases the probe before assigning %s', next => {
   const board = { ...BOARD, zsn: 4, [next]: 0 };
   const plan = planSettingsWrite('tinyg-en', [{ key: next, value: 4 }, { key: 'xfr', value: 1400 }, { key: 'zsn', value: 0 }], board);
   expect(plan.ok && plan.changes.map(c => c.key)).toEqual(['zsn', 'xfr', next]);
+});
+
+describe('EN spindle PWM range', () => {
+  const board = { p1csl: 1000, p1csh: 2000, p1wsl: 1000, p1wsh: 2000 };
+  const plan = (values: Record<string, number>) => planSettingsWrite('tinyg-en', Object.entries(values).map(([key, value]) => ({ key, value })), board);
+  it.each(['p1csl', 'p1csh', 'p1wsl', 'p1wsh'])('requires C5 and a known ordered pair for %s', key => {
+    expect(plan({ [key]: 1500 })).toMatchObject({ ok: true, changes: [{ risk: { highRisk: true } }] });
+    expect(changeRisk('tinyg-en', key, board[key as keyof typeof board], 1500).consequence).toContain('rpm');
+    expect(planSettingsWrite('tinyg-en', [{ key, value: 1500 }], {})).toMatchObject({ ok: false });
+    for (const value of [-1, 100001, 1500.5, key.endsWith('l') ? 2000 : 1000]) expect(plan({ [key]: value }).ok).toBe(false);
+  });
+  it('widens before narrowing and leaves duty and frequency read only', () => {
+    expect(plan({ p1csl: 5000, p1csh: 18000 })).toMatchObject({ ok: true, changes: [{ key: 'p1csh' }, { key: 'p1csl' }] });
+    expect(plan({ p1wsh: 900, p1wsl: 0 })).toMatchObject({ ok: true, changes: [{ key: 'p1wsl' }, { key: 'p1wsh' }] });
+    for (const key of ['p1frq', 'p1cpl', 'p1cph', 'p1wpl', 'p1wph', 'p1pof']) expect(plan({ [key]: 1 }).ok).toBe(false);
+  });
+});
+
+describe('spindle ranges in settings backups', () => {
+  const board = { p1csl: 1000, p1csh: 2000, p1wsl: 800, p1wsh: 5000 };
+  it.each([[0, 0], [2000, 1500], [1, 100001], [10.5, 2000], [-1, 3000], [10, undefined], [undefined, 4000]] as const)(
+    'never proposes an endpoint of an unusable pair %s / %s', (low, high) => {
+      const backup = { ...(low === undefined ? {} : { p1csl: low }), ...(high === undefined ? {} : { p1csh: high }), p1wsl: 0, p1wsh: 5000 };
+      const result = restoreChanges('tinyg-en', backup, board);
+      expect(result.changes).toEqual([{ key: 'p1wsl', value: 0 }]);
+      expect(result.skipped.map(s => s.key).sort()).toEqual(Object.keys(backup).filter(k => k.startsWith('p1cs')).sort());
+    });
+  it('widens first on downward restore and resumes from the verified end', () => {
+    const backup = { p1wsl: 500, p1wsh: 4000 };
+    expect(restoreChanges('tinyg-en', backup, board).changes.map(c => c.key)).toEqual(['p1wsl','p1wsh']);
+    expect(restoreChanges('tinyg-en', backup, { ...board, p1wsl: 500 }).changes).toEqual([{ key: 'p1wsh', value: 4000 }]);
+  });
 });

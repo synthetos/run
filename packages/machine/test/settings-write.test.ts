@@ -435,3 +435,93 @@ it('a partial prep without an X group still drops an older individual rate befor
   expect(d.state.job?.axisReadings).toBeUndefined();
   expect(axisReadings.xvm.value).toBe(900);
 });
+
+describe('spindle speed endpoints require a fresh commanded-off pair', () => {
+  function start(): Driver {
+    const d = ready();
+    expect(d.intent({ intent: 'read', tokens: ['p1'] }).allowed).toBe(true);
+    d.answer({ ...ANSWERS, p1: '{"r":{"p1":{"csl":1000,"csh":2000}},"f":[3,0,10]}' });
+    expect(d.intent({ intent: 'settingsWrite', key: 'p1csh', value: 18000 })).toEqual({ allowed: true });
+    return d;
+  }
+  it('a conflicting push during or after the gate invalidates the write even if the push is followed by off', () => {
+    for (const stage of ['gate', 'writing']) {
+      const d = start();
+      if (stage === 'gate') d.answer(ANSWERS, token => token === 'spc');
+      else passGate(d);
+      const emitted = d.state;
+      const bytes = new TextEncoder().encode('{"p1csh":18000}\n');
+      if (stage === 'writing') expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toBeUndefined();
+      d.line('{"sr":{"spe":1}}');
+      d.line('{"sr":{"spe":0}}');
+      expect(d.state.settingWrite?.phase).toBe('done');
+      expect(checkWrite(d.state, emitted, PHASE_1_SETTINGS_RELEASE, bytes, 'settingsWrite')).toMatchObject({ kind: 'refused' });
+    }
+  });
+  it('a push that agrees the spindle is off lets the range write continue', () => {
+    const d = start();
+    d.line('{"sr":{"spe":0,"spc":0}}');
+    expect(d.state.settingWrite?.phase).toBe('gate');
+    passGate(d);
+    d.answer({ p1csh: '{"r":{"p1csh":18000},"f":[3,0,10]}' });
+    expect(d.state.settingWrite?.outcome).toBe('verified');
+  });
+  it('a spindle push leaves another setting, and a range already written, to finish', () => {
+    const other = ready();
+    expect(other.intent({ intent: 'settingsWrite', key: 'xvm', value: 1234 })).toEqual({ allowed: true });
+    other.line('{"sr":{"spe":1}}');
+    expect(other.state.settingWrite).toMatchObject({ key: 'xvm', phase: 'gate' });
+
+    const range = start();
+    passGate(range);
+    range.written();
+    range.line('{"r":{"p1csh":18000},"f":[3,0,10]}');
+    expect(range.state.settingWrite?.phase).toBe('readback');
+    range.line('{"sr":{"spe":1}}');
+    expect(range.state.settingWrite?.phase).toBe('readback');
+    range.written();
+    range.line('{"r":{"p1csh":18000},"f":[3,0,10]}');
+    expect(range.state.settingWrite?.outcome).toBe('verified');
+  });
+  it('reads both off fields before the one write, then verifies readback', () => {
+    const d = start();
+    passGate(d);
+    expect(d.lines().slice(-3)).toEqual(['{"spe":null}', '{"spc":null}', '{"p1csh":18000}']);
+    d.answer({ p1csh: '{"r":{"p1csh":18000},"f":[3,0,10]}' });
+    expect(d.state.settingWrite?.outcome).toBe('verified');
+  });
+  it.each([['spe', 1], ['spc', 1], ['spc', 2], ['spe', null]] as const)('rejects %s = %s', (key, value) => {
+    const d = start();
+    passGate(d, { ...ANSWERS, [key]: JSON.stringify({ r: { [String(key)]: value }, f: [3, 0, 10] }) });
+    expect(d.state.settingWrite?.outcome).toBe('refused');
+    expect(d.lines()).not.toContain('{"p1csh":18000}');
+  });
+});
+
+it('can retry the second spindle endpoint after the spindle-off check refuses it', () => {
+  const d = ready();
+  expect(d.intent({ intent: 'read', tokens: ['p1'] }).allowed).toBe(true);
+  d.answer({ ...ANSWERS, p1: '{"r":{"p1":{"csl":1000,"csh":2000}},"f":[3,0,10]}' });
+  const write = (key: string, value: number, on: boolean) => {
+    expect(d.intent({ intent: 'settingsWrite', key, value })).toEqual({ allowed: true });
+    const before = d.lines().length;
+    passGate(d, on ? { ...ANSWERS, spc: '{"r":{"spc":1},"f":[3,0,10]}' } : ANSWERS);
+    const lines = d.lines().slice(before);
+    expect(lines).toContain('{"spe":null}');
+    expect(lines).toContain('{"spc":null}');
+    const command = JSON.stringify({ [key]: value });
+    if (on) {
+      expect(lines).not.toContain(command);
+      expect(d.state.settingWrite?.outcome).toBe('refused');
+    } else {
+      expect(lines.at(-1)).toBe(command);
+      d.answer({ [key]: JSON.stringify({ r: { [key]: value }, f: [3,0,10] }) });
+      expect(d.lines().at(-1)).toBe(JSON.stringify({ [key]: null }));
+      expect(d.state.settingWrite?.outcome).toBe('verified');
+    }
+  };
+  write('p1csh', 20000, false);
+  write('p1csl', 5000, true);
+  d.line('{"sr":{"spe":0,"spc":0}}');
+  write('p1csl', 5000, false);
+});

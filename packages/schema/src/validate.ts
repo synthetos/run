@@ -40,6 +40,7 @@ export type IssueCode =
   | 'range'
   | 'enum'
   | 'hwAllowed'
+  | 'spindleRange'
   | 'travelOrder'
   | 'travelFirmwareEqual'
   | 'travelTooNarrow'
@@ -130,6 +131,7 @@ function checkCrossKey(schema: SettingsSchema, valid: ReadonlyMap<string, number
 
   for (const a of TRAVEL_AXES) issues.push(...axisTravelIssues(a, schema, valid, known));
   issues.push(...switchIssues(schema, valid, known));
+  issues.push(...spindleRangeIssues(valid, known));
 
   if (ctx.declaredSwitchType !== undefined && schema.settings.get('st')?.overlay !== undefined) {
     const st = known('st');
@@ -227,4 +229,32 @@ export function validate(draft: Readonly<Record<string, unknown>>, schema: Setti
   }
   if (schema.mode === 'writable') issues.push(...checkCrossKey(schema, valid, ctx));
   return Object.freeze(issues);
+}
+
+function spindleRangeIssues(valid: ReadonlyMap<string, number>, known: (key: string) => number | undefined): Issue[] {
+  const issues: Issue[] = [];
+  for (const prefix of ['p1cs', 'p1ws']) {
+    const low = prefix + 'l';
+    const high = prefix + 'h';
+    if (!valid.has(low) && !valid.has(high)) continue;
+    const lo = known(low);
+    const hi = known(high);
+    const key = valid.has(low) ? low : high;
+    if (lo === undefined || hi === undefined) issues.push(issue(key, 'crossFieldUnknown', 'Read both spindle speeds before changing the range.'));
+    else if (lo < 0 || lo >= hi || hi > 100000) issues.push(issue(key, 'spindleRange', 'The lowest spindle speed must be below the highest speed.'));
+  }
+  return issues;
+}
+
+/** Validate both ends from the backup alone. The target cannot supply a missing end. */
+export function unusableSpeedEndpoints(schema: SettingsSchema | null, tokens: Readonly<Record<string, unknown>>, board: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+  const keep = new Set<string>();
+  if (schema?.dialectId !== 'tinyg-en') return keep;
+  for (const prefix of ['p1cs', 'p1ws']) {
+    const keys = [prefix + 'l', prefix + 'h'];
+    if (!keys.some(k => Object.hasOwn(tokens, k) && tokens[k] !== board[k])) continue;
+    const pair = Object.fromEntries(keys.map(k => [k, tokens[k]]));
+    if (validate(pair, schema).length) keys.forEach(k => keep.add(k));
+  }
+  return keep;
 }
