@@ -4,7 +4,10 @@ export function pairAccount(host:string,account:Account|null){
     ? account.subject:null;
 }
 
-export type PairTicket=(subject:string,change:(state:PageState)=>void)=>()=>void;
+export type PairTicket={
+  (subject:string,change:(state:PageState)=>void):()=>void;
+  listen?:(subject:string,open:()=>void)=>()=>void;
+};
 export type PageState=
   | {phase:'compare';kind:2|3;code:string;answer:(yes:boolean)=>void}
   | {phase:'opening'|'pairing'|'notSaved'|'full'|'elsewhere'}
@@ -19,14 +22,16 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   let ended=false;
   let retry:ReturnType<typeof setTimeout>|undefined;
   let delay=1000;
+  let ready=false;
   let failed:(()=>void)|undefined;
   function system(current:Worker,data:{ready?:boolean;restart?:boolean}|null){
     if(worker!==current) return;
-    if(data?.ready) delay=1000;
+    if(data?.ready){delay=1000;ready=true;}
     if(data?.restart) restart();
   }
   function restart(){
     if(ended || retry!==undefined) return;
+    ready=false;
     detach?.();
     detach=undefined;
     worker?.terminate();
@@ -49,6 +54,7 @@ export function livePage(subject:string,spawn:()=>Worker,attach?:(worker:Worker)
   }
   start();
   return {
+    get ready(){return ready && !ended;},
     pair(change:(state:PageState)=>void){
       cancel?.();
 
