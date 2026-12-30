@@ -22,6 +22,7 @@ const SECRETS_FILE = '"$RUNNER_TEMP/run-worker-keys.json"';
 
 /** The reviewed deploy step, line by line (block lines without their indentation). */
 export function releasesKeyDeployStep(environment: string): readonly string[] {
+  const staging=environment==='staging';
   return [
     `- name: Deploy the attested artifact to ${environment}`,
     'id: deploy',
@@ -30,11 +31,13 @@ export function releasesKeyDeployStep(environment: string): readonly string[] {
     'CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
     `${RELEASES_KEY_SECRET}: \${{ secrets.${RELEASES_KEY_SECRET} }}`,
     'run: |',
-    `node tools/gates/src/deploy/releasesKey-cli.ts ${SECRETS_FILE}`,
+    ...(staging ? [`trap 'rm -f ${SECRETS_FILE}' EXIT`] : []),
+    `node tools/gates/src/deploy/releasesKey-cli.ts ${SECRETS_FILE}${staging ? ' --staging' : ''}`,
     'set --',
     `if [ -f ${SECRETS_FILE} ]; then set -- --secrets-file ${SECRETS_FILE}; fi`,
     `ci/deploy-toolchain/node_modules/.bin/wrangler deploy worker/index.mjs --no-bundle --config workers/run/wrangler.deploy.json${environment === 'staging' ? ' --env staging' : ''} --assets deploy-site "$@"`,
     `rm -f ${SECRETS_FILE}`,
+    ...(staging ? ['node tools/gates/src/deploy/releasesKey-cli.ts --verify-staging'] : []),
   ];
 }
 
