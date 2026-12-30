@@ -104,6 +104,10 @@ it('converts G20 linear rates and rotary radii, never degree rates, before estim
 it('a G21 file checked after a G20 M30 has the same time, split count and travel verdict as after G21', async () => {
   const check = async (units: string) => {
     const h = await jobHarness({ device: { eeprom: { __layout: 10002, xvm: 2540, xfr: 1270, xtm: 254 } } });
+    // Individual mm reads from an earlier review must not override the new axis group.
+    expect(h.session.read(['xvm', 'xtm']).allowed).toBe(true);
+    await h.run(500);
+    expect(h.session.state.values['xtm']?.value).toBe(254);
     await start(h, units + '\nM30');
     expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done')).toBe(true);
     await h.run(500);

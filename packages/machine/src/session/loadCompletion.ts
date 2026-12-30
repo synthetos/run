@@ -39,7 +39,7 @@ function settingsChanged(before: SessionState, after: SessionState): boolean {
   if (!dialect) return true;
   const previous = sessionSettings(dialect.id, before.values);
   const next = sessionSettings(dialect.id, after.values);
-  return Object.keys(previous).length !== Object.keys(next).length || Object.keys(previous).some(k => previous[k] !== next[k]);
+  return Object.keys(previous).length !== Object.keys(next).length || Object.keys(previous).some(k => previous[k] !== next[k] || before.values[k] !== after.values[k]);
 }
 
 function changed(before: SessionState, after: SessionState) {
