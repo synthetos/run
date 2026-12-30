@@ -50,7 +50,7 @@ function fileState(blocked: number, fixes: number, summary: PreviewSummary | und
   if (blocked > 0) return { text: `${blocked} ${blocked === 1 ? 'line stops' : 'lines stop'} the job.`, mark: 'stop' };
   if (fixes > 0) return { text: `${fixes} to look at.`, mark: 'info' };
   if (summary === undefined || summary.blocked || summary.counts.block > 0) return { text: '', mark: null };
-  return summary.counts.warn > 0 ? { text: plural(summary.counts.warn, 'warning', 'warnings'), mark: 'info' } : { text: 'Nothing to fix.', mark: 'ok' };
+  return summary.counts.warn > 0 ? { text: plural(summary.counts.warn, 'warning', 'warnings'), mark: 'info' } : { text: 'Nothing to fix in the file', mark: 'ok' };
 }
 
 function Operations({ rows, page, onPage }: Pick<PageListProps, 'rows' | 'page' | 'onPage'>) {
@@ -98,7 +98,7 @@ export function PageList({ page, pages, rows, blocks, fixes, summary, problem, o
     </header>
     <div class="analyze-card-body">
       <ul class="analyze-list">
-        <Item title="What to fix" text={file.text} mark={file.mark} current={page === 'fixes'} onPick={pages.includes('fixes') ? () => onPage('fixes') : undefined} />
+        <Item title="What to fix" text={file.text} mark={file.mark === 'ok' && rows.some(row => operationMark(row) === null) ? null : file.mark} current={page === 'fixes'} onPick={pages.includes('fixes') ? () => onPage('fixes') : undefined} />
       </ul>
       <h3>Machine</h3>
       <ul class="analyze-list">

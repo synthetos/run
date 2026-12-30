@@ -1,4 +1,5 @@
 import { planEstimate } from '../../analysisState.ts';
+import { partialReview } from '../../advisorModel.ts';
 import { advisorRows } from '../../advisorState.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import type { Margins } from '../../placeMargins.ts';
@@ -21,6 +22,8 @@ export function spare(m: Margins) {
 
 export function feedStatus() {
   const rows = advisorRows.value;
+  const partial = partialReview(rows);
+  if (partial) return partial;
   if (!rows.length || rows.some(r => r.problem || !r.plan?.ok || !r.plan.comparison || r.plan.provenance.placeholder)) return 'Not checked. Optional.';
   const count = rows.filter(r => r.plan?.ok && r.plan.comparison?.verdict !== 'within').length;
   return count ? 'Checked. '+count+' to look at.' : 'Checked. All in range.';

@@ -138,7 +138,14 @@ export function advisorRow(operation: FileOperation, fields: AdvisorFields, mach
   return { operation, context: plan.ok ? context : null, plan, problem: plan.ok ? null : plan.message };
 }
 
+export function partialReview(rows: readonly AdvisorRow[]): string | null {
+  const checked = rows.filter(row => !row.problem && row.plan?.ok && row.plan.comparison).length;
+  return checked > 0 && checked < rows.length ? checked+' of '+rows.length+' operations checked' : null;
+}
+
 export function advisorCheck(rows: readonly AdvisorRow[]): string {
+  const partial = partialReview(rows);
+  if (partial) return 'Feeds: '+partial;
   if (rows.length === 0) return 'Feeds: open a cutting file to check';
   if (rows.some((r) => r.problem !== null || r.plan === null)) return 'Feeds: needs review in Analyze';
   const plans = rows.map((r) => r.plan).filter((p): p is Extract<OperationPlan, { ok: true }> => p?.ok === true);

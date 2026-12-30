@@ -57,7 +57,7 @@ export function MachineCard({ footer }: { readonly footer: ComponentChild }) {
   if (machine === null) return <NoMachine footer={footer} />;
   const fields = machineFields.value;
   const foot = <><span class="analyze-saved"><Mark kind="ok" />Saved as you type</span>{footer}</>;
-  return <Card name="machine" title="Spindle and frame" lead={`Saved with ${machine.name}.`} footer={foot}>
+  return <Card name="machine" title="Spindle and frame" lead={Object.keys(fields).length ? `Saved with ${machine.name}.` : null} footer={foot}>
     <Row label="How stiff is the machine?">
       <Choice name="frame" label="How stiff is the machine?" value={fields['frame'] ?? ''} options={FRAMES} onPick={v => answer('frame', v)} />
     </Row>

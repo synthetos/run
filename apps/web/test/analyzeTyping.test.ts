@@ -121,7 +121,7 @@ it('withdraws verdicts during a read and shows the preview error without losing 
   await act(() => setMachineFields({ minRpm: '6500' }));
   await act(beginRead);
   expect(host.textContent).toContain('Reading the file again.');
-  expect(host.textContent).not.toContain('Nothing to fix.');
+  expect(host.textContent).not.toContain('Nothing to fix in the file');
   expect(advisorSummary.value).toContain('open a cutting file');
   await act(() => { previewRead.value = { loading: false, error: 'File read failed.' }; });
   expect(host.textContent).toContain('File read failed.');

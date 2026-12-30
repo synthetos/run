@@ -83,6 +83,7 @@ describe('the advice rows', () => {
     const row = advisorRow(op, cutting, advisorMachine(profile, inputs).machine, stock, SEED_TOOLS, null, null);
     expect(row.plan?.ok).toBe(true);
     expect(advisorCheck([row])).toContain('placeholder data; not advice');
+    expect(advisorCheck([row, { ...row, plan: null }, { ...row, plan: null }])).toBe('Feeds: 1 of 3 operations checked');
     if (row.context === null) throw new Error(row.problem ?? 'no context');
     const rules = await new GuardedEngine(new RulesEngine()).plan(row.context);
     expect(rules.recommendations.map((r) => r.level)).toEqual(['conservative', 'balanced', 'aggressive']);
