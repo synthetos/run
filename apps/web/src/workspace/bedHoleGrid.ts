@@ -18,3 +18,9 @@ export function gridHoles(grid: BedHoleGrid, units: 'mm' | 'in' = 'mm'): readonl
   if (g === null) return [];
   return Array.from({ length: g.columns * g.rows }, (_, i) => [g.firstX + (i % g.columns) * g.pitchX, g.firstY + Math.floor(i / g.columns) * g.pitchY, g.diameter / 2] as const);
 }
+
+/** Fit only the initial suggestion. Never alter a stored pattern or change its pitch. */
+export function defaultGrid(width: number, depth: number): BedHoleGrid {
+  const g = XCARVE_HOLE_GRID;
+  return { ...g, columns: Math.min(g.columns, Math.floor(width / g.pitchX) + 1), rows: Math.min(g.rows, Math.floor(depth / g.pitchY) + 1) };
+}

@@ -183,7 +183,7 @@ function fileCheck({ job, state, result }: Session, { report, mine }: Facts): Re
 
 function position({ s }: Session, { zero, established }: Facts) {
   return {
-    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', comparable: established || zero.source !== 'setup' } as const,
+    zero: s === null ? null : { state: zero.state === 'match' ? 'match' : zero.state === 'unknown' ? 'unknown' : 'differs', hasPlan: zero.source !== 'none', comparable: established || zero.source !== 'setup' } as const,
     homed: s === null || s.live.home === undefined ? null : s.live.home === 1,
     homedBy: s?.notices.position?.by,
   };

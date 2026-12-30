@@ -1,13 +1,14 @@
 /** A local bed revision, never a controller setting. Drawing imports replace this grid and vice versa. */
+import { ContextHelp } from '../../shell/ContextHelp.tsx';
 import { outsideBedHoleNote } from '../bedHoles.ts';
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { gridHoles, holeGridMm, XCARVE_HOLE_GRID, type BedHoleGrid } from '../bedHoleGrid.ts';
+import { defaultGrid, gridHoles, holeGridMm, XCARVE_HOLE_GRID, type BedHoleGrid } from '../bedHoleGrid.ts';
 import { bedOf, saveMachineBed, type MachineProfile } from '../library.ts';
 
 export function BedGridForm({ machine }: { readonly machine: MachineProfile }): ComponentChild {
   const bed = bedOf(machine);
-  const [grid, setGrid] = useState<BedHoleGrid>(bed.holeGrid?.description ?? (machine.templateId === 'xcarve' ? XCARVE_HOLE_GRID : { ...XCARVE_HOLE_GRID, columns: 1, rows: 1 }));
+  const [grid, setGrid] = useState<BedHoleGrid>(bed.holeGrid?.description ?? (machine.templateId === 'xcarve' ? defaultGrid(bed.width, bed.depth) : { ...XCARVE_HOLE_GRID, columns: 1, rows: 1 }));
   const [units, setUnits] = useState<'mm' | 'in'>('mm');
   const [note, setNote] = useState('');
   const outside = outsideBedHoleNote({ ...bed, holes: gridHoles(grid, units) });
@@ -16,7 +17,9 @@ export function BedGridForm({ machine }: { readonly machine: MachineProfile }): 
       'aria-label': `${label}, hole grid${count ? '' : `, ${units}`}`, onInput: (e: Event) => setGrid({ ...grid, [key]: Number.parseFloat((e.currentTarget as HTMLInputElement).value) }) }));
   return h('details', { class: 'bed-grid', 'data-bed': 'hole-grid' }, h('summary', null, 'Threaded insert hole grid'),
     h('p', { class: 'fine' }, 'Display only: holes are not used for clearance checks, travel limits or commands sent to the machine. Saving replaces any drawing’s holes; importing a drawing replaces this grid.'),
-    machine.templateId === 'xcarve' ? h('p', { class: 'fine' }, 'X-Carve grid: approximate, for placing stock and clamps. Owner-counted 12 holes per row (X) × 13 rows (Y), 75 mm centres, 6.5 mm diameter. This is not an Inventables drawing.') : null,
+    machine.templateId === 'xcarve' ? h('p', { class: 'fine' }, h(ContextHelp, {
+      id: 'xcarve-grid-source', trigger: 'X-Carve grid', label: 'X-Carve grid',
+    }, 'X-Carve grid: approximate, for placing stock and clamps. Owner-counted 12 holes per row (X) × 13 rows (Y), 75 mm centres, 6.5 mm diameter. This is not an Inventables drawing.')) : null,
     h('div', { class: 'seg', role: 'group', 'aria-label': 'Hole grid units' }, (['mm', 'in'] as const).map(u => h('button', { type: 'button', class: units === u ? 'selected' : undefined, 'aria-pressed': units === u, 'data-action': `bed-grid-${u}`, onClick: () => {
       if (units === u) return;
       const scale = u === 'in' ? 1 / 25.4 : 25.4;

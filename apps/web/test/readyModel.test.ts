@@ -64,6 +64,12 @@ describe('readyModel', () => {
     expect(travelUncheckedText(unchecked.why)).toEqual({ title: "Run can't check this job against the travel.", body: 'The travel limits of X were not read. Start only if every move fits.' });
   });
 
+  it('never offers to save over an existing plan on a mismatch', () => {
+    const actions = (hasPlan: boolean) => readyModel({ ...READY, zero: { state: 'differs', comparable: true, hasPlan } }).items.find(i => i.id === 'zero')?.actions;
+    expect(actions(true)).toEqual([{ id: 'place', label: 'Place job' }]);
+    expect(actions(false)).toEqual([{ id: 'save-zero', label: 'Save board zero for this file' }]);
+  });
+
   it('work zero not the plan’s adds C31; not read yet blocks; the spindle adds C32', () => {
     expect(readyModel({ ...READY, zero: { state: 'differs', comparable: true } }).tick).toEqual(['workZero']);
     expect(readyModel({ ...READY, zero: { state: 'differs', comparable: false } }).items.find((i) => i.id === 'zero')?.summary).toBe('Can’t compare.');

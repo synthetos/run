@@ -31,7 +31,8 @@ async function fits(page: Page, wood: string) {
   const panel = page.locator('.analyze-scroll');
   await expect(panel.getByRole('heading', { name: 'What to fix' })).toBeInViewport({ ratio: 1 });
   await expect(panel.locator('.analyze-fixes .warn-text:visible')).toBeInViewport({ ratio: 1 });
-  await expect(panel.getByText(wood.split(' ')[0] + ' dust is hazardous', { exact: false })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByText('Material: ' + wood + '.', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByText('dust is hazardous', { exact: false })).toHaveCount(0);
   await expectFit(panel);
 }
 
