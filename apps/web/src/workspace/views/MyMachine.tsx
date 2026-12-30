@@ -6,6 +6,7 @@ import { CATALOGUE, machineDrawing } from '../machineDrawings.ts';
 import { connected, snapshotOf, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardLabel } from '../status.ts';
 import { BedSection } from './BedSection.tsx';
+import { MachineActions } from './MachineActions.tsx';
 import { MachineAxesField } from './MachineAxesField.tsx';
 import { MachineCoolantField } from './MachineCoolantField.tsx';
 
@@ -110,6 +111,7 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
             travelError === mine.id ? h('span', { class: 'wide-field fine', role: 'status' }, 'Enter a valid positive number.') : null,
             h(MachineCoolantField, { machine: mine, update }),
             h(MachineAxesField, { machine: mine, model }),
+            h(MachineActions, { key: mine.id, machine: mine, model }),
           )
         : machineSummary(mine, view, isOn),
     ),

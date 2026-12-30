@@ -101,3 +101,27 @@ for (const theme of ['dark', 'light'] as const) {
     });
   }
 }
+
+test('detach, bind again and delete a profile without selecting a replacement', async ({ page }) => {
+  await selectRotaryProfile(page, 'FORMER');
+  const worker = await machineWorker(page);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect.poll(() => session(worker), { timeout: 10_000 }).toMatchObject({ reports: { phase: 'done' } });
+  await page.locator('[data-region=rail] [data-view=library]').first().click();
+  const machine = page.locator('.my-machine');
+  const action = (name: string) => machine.getByRole('button', { name, exact: true });
+  await action('Edit').click();
+  await action('Use this board').click();
+  await expect.poll(() => session(worker)).toMatchObject({ rotaryAvailable: true });
+  await action('Detach board').click();
+  await expect.poll(() => session(worker)).toMatchObject({ rotaryAvailable: false });
+  await action('Use this board').click();
+  await expect.poll(() => session(worker)).toMatchObject({ rotaryAvailable: true });
+  await action('Delete machine…').click();
+  await expect(action('Cancel')).toBeFocused();
+  await action('Cancel').click();
+  await action('Delete machine…').click();
+  await action('Delete').click();
+  await expect(machine).toContainText('No machine yet');
+  await expect.poll(() => session(worker)).toMatchObject({ rotaryAvailable: false });
+});

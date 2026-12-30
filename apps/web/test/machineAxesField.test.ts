@@ -29,9 +29,20 @@ it('never offers binding without a current board id or when the current board al
     expect(text(root(h(MachineAxesField, { machine, model })))).not.toContain('Use this board');
   }
   model.live.value = ready();
-  for (const patch of [{ axes: {} }, { boardId: 'SIM-EN-0001' }]) {
-    expect(text(root(h(MachineAxesField, { machine: { ...machine, ...patch }, model })))).not.toContain('Use this board');
-  }
+  expect(text(root(h(MachineAxesField, { machine: { ...machine, boardId: 'SIM-EN-0001' }, model })))).not.toContain('Use this board');
+});
+
+it('can bind an XYZ-only profile again after detaching', () => {
+  const model = createWorkspaceModel();
+  model.live.value = ready();
+  const xyz = { ...machine, axes: {} };
+  machineStore.set([xyz]);
+  selectedMachineStore.set(xyz.id);
+  const field = root(h(MachineAxesField, { machine: xyz, model }));
+  expect(text(field)).not.toContain('different board');
+  const bind = one(field, el => el.tag === 'button' && text(el) === 'Use this board').props['onClick'] as () => void;
+  bind();
+  expect(machineStore.value.peek()[0]?.boardId).toBe('SIM-EN-0001');
 });
 
 it('names a previous owner and rechecks the connection and ownership at click time', () => {

@@ -4,6 +4,7 @@ import { DownloadProject } from '../src/projects/ProjectZipActions.tsx';
 import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 import { projectDownload } from '../src/workspace/cloud/projectSyncState.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
+import { createWorkspaceModel } from '../src/workspace/model.ts';
 import { MyMachine, MachineArt } from '../src/workspace/views/MyMachine.tsx';
 import { MachineAxesField } from '../src/workspace/views/MachineAxesField.tsx';
 import { MachineCoolantField } from '../src/workspace/views/MachineCoolantField.tsx';
@@ -157,5 +158,54 @@ it('keeps the last valid travel and explains a refused measurement', () => {
     fire(travel(), 'onChange', '80');
     expect(machineStore.value.peek()[0]?.travel.z).toBe(80);
     expect(text(render())).not.toContain('Enter a valid positive number.');
+  } finally { selectedMachineStore.set(old); }
+});
+
+it('detaches only the board, and deleting after confirmation never selects a different machine', () => {
+  const old = selectedMachineStore.value.peek();
+  const bound = { ...machine, boardId: 'my-board' };
+  const other = { ...machine, id: 'other' };
+  machineStore.set([bound, other]);
+  selectedMachineStore.set(machine.id);
+  try {
+    const render = replay(() => rootUntil(MyMachine({ model: null, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
+    const click = (label: string) => fire(one(render(), el => el.tag === 'button' && text(el) === label), 'onClick');
+    click('Edit');
+    click('Detach board');
+    expect(machineStore.value.peek()[0]).not.toHaveProperty('boardId');
+    expect(machineStore.value.peek()[0]?.bed).toEqual(machine.bed);
+    expect(selectedMachineStore.value.peek()).toBe(machine.id);
+    click('Delete machine…');
+    expect(text(render())).toContain(`Delete ${machine.name}?`);
+    expect(text(render())).not.toContain('Saved jobs keep their copy.');
+    click('Cancel');
+    expect(machineStore.value.peek()).toHaveLength(2);
+    click('Delete machine…');
+    click('Delete');
+    expect(machineStore.value.peek()).toEqual([other]);
+    expect(selectedMachineStore.value.peek()).toBeNull();
+    expect(text(render())).toContain('No machine yet');
+  } finally { selectedMachineStore.set(old); }
+});
+
+it('rechecks a busy machine before detaching or deleting from an older render', () => {
+  const old = selectedMachineStore.value.peek();
+  const bound = { ...machine, boardId: 'my-board' };
+  machineStore.set([bound]);
+  selectedMachineStore.set(bound.id);
+  const model = createWorkspaceModel();
+  try {
+    const render = replay(() => rootUntil(MyMachine({ model, onView: vi.fn() }), [MachineArt, MachineAxesField, MachineCoolantField, BedSection, ContextHelp]));
+    const button = (label: string) => one(render(), el => el.tag === 'button' && text(el) === label);
+    fire(button('Edit'), 'onClick');
+    const detach = button('Detach board');
+    fire(button('Delete machine…'), 'onClick');
+    const remove = button('Delete');
+    model.jobStarting.value = true;
+    fire(detach, 'onClick');
+    fire(remove, 'onClick');
+    expect(machineStore.value.peek()).toEqual([bound]);
+    expect(button('Detach board').props.disabled).toBe(true);
+    expect(button('Delete machine…').props.disabled).toBe(true);
   } finally { selectedMachineStore.set(old); }
 });
