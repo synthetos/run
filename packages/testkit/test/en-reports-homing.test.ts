@@ -447,3 +447,21 @@ it('450.07 G28.3 sets the named flags without asserting global home', () => {
   expect(sim.device.snapshot().homed.slice(0, 3)).toEqual([true, true, true]);
   expect(get(sim, 'home')).toBe(0);
 });
+
+it('450.07 reset then Home Z reports a completed cycle with only Z flagged', () => {
+  const sim = enSim({ build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 } });
+  sim.device.setHomed(['x', 'y', 'z']);
+  sim.device.resetBoard();
+  sim.clock.advance(3000);
+  sim.host.take();
+  expect(get(sim, 'home')).toBe(0);
+  for (const line of ['{"zsn":1}', '{"zsv":600}']) sim.host.sendLine(line);
+  sim.clock.advance(100);
+  sim.device.setMachinePosition({ z: 30 });
+  sim.host.take();
+  sim.host.sendLine('G28.2 Z0');
+  sim.clock.advance(10000);
+  sim.host.take();
+  expect(sim.device.snapshot().homed.slice(0, 3)).toEqual([false, false, true]);
+  expect(get(sim, 'home')).toBe(1);
+});
