@@ -1,90 +1,191 @@
-/* Analyze (docs/design/ANALYZE.md slice 1): the headline, What to fix, Operations, and Details in Advanced.
-   Stack panels on phones. At desktop widths keep findings alongside operations and machine details. */
-.analyze-scroll { padding: 14px 16px 24px; }
-.analyze-page { display: grid; gap: 14px; max-width: 1180px; }
-.analyze-page > .panel { margin: 0; min-width: 0; }
-.analyze-page h2 { font-size: 15px; margin: 0 0 8px; }
-.analyze-page h3 { font-size: 14px; margin: 0 0 6px; overflow-wrap: anywhere; }
-.analyze-page p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
-.analyze-page .fine { font-size: 12px; }
+/* Analyze (docs/design/ANALYZE.md): the headline strip, a list on the left and one open card on the right. At
+   desktop sizes the page fits the window; on phones the list and the card stack and the page scrolls. */
+.analyze-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.analyze-view .title-block p { font: 13px var(--mono); }
+.analyze-scroll { padding: 0 20px 14px; display: flex; flex-direction: column; }
+.analyze-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.analyze-page :is(h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+.analyze-page h3 { font-size: 14px; overflow-wrap: anywhere; }
+.analyze-page p { font-size: 13px; line-height: 1.45; }
+.analyze-page :is(.fine, small) { font-size: 12px; color: var(--muted); }
+.analyze-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
 /* The headline strip. */
-.analyze-strip .analyze-headline { font-size: 24px; font-weight: 600; margin: 0 0 2px; }
-.analyze-strip-sub { color: var(--muted); }
+.analyze-strip {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 9px 16px;
+  border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet);
+}
+.analyze-page .analyze-headline { font: 400 13px var(--sans); color: var(--muted); }
+.analyze-headline b { font: 500 28px/1 var(--mono); color: var(--ink); letter-spacing: -.6px; }
+.analyze-strip-sub { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.analyze-strip-sub > :is(button, .context-help) { flex: none; }
 .analyze-strip-sub .help-line { display: block; }
-.analyze-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 8px 0 6px; padding: 0; }
-.analyze-chips li { border: 1px solid var(--rule); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; background: var(--paper); }
-.analyze-source { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.analyze-chips { list-style: none; display: flex; flex-wrap: wrap; row-gap: 4px; margin-left: auto !important; }
+.analyze-chips li { padding: 3px 14px; border-left: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
+.analyze-chips li:last-child { padding-right: 0; }
+.analyze-chips b { font: 500 17px/1 var(--mono); color: var(--ink); }
+.analyze-strip > [data-analyze="coverage"] { flex-basis: 100%; }
+.analyze-source { display: block; font-size: 11px; font-weight: 400; }
 
-/* What to fix: equal cards on one grid. */
-.analyze-fix-list, .analyze-op-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); align-items: stretch; }
-.analyze-fix, .analyze-op { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--rule); border-radius: var(--r); padding: 12px 14px; background: var(--sheet); }
-.analyze-fix { border-left: 4px solid var(--warn); }
+/* The list and the open card share one shell. */
+.analyze-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 10px; }
+.analyze-open { min-width: 0; min-height: 0; display: flex; }
+.analyze-card {
+  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  border: 1px solid var(--rule); border-top: 3px solid var(--tan); border-radius: var(--r); background: var(--sheet);
+}
+/* Next and Previous move focus here. Keyboard users see the ring; a mouse click shows none. */
+.analyze-card:focus:not(:focus-visible) { outline: none; }
+.analyze-card:focus-visible { outline-offset: -2px; }
+.analyze-card-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 16px 8px; }
+.analyze-card-head > div:first-child { min-width: 0; }
+.analyze-card-head > .analyze-choice { flex: none; }
+.analyze-card-head h2 {
+  font: 600 22px/1.15 var(--cond); letter-spacing: -.1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.analyze-card-head p { font-size: 12.5px; color: var(--muted); }
+/* Scrolls only when an unusual file does not fit; nothing is ever cut off. */
+.analyze-card-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+.analyze-card-body > * { flex: none; }
+.analyze-card-foot {
+  flex: none; min-height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--rule);
+}
+.analyze-card-foot button.small { min-height: 36px; }
+.analyze-card-foot button.primary { margin-left: auto; min-width: 170px; max-width: 60%; min-height: 40px; font-size: 14px; font-weight: 600; }
+.analyze-card-foot button span { overflow: hidden; text-overflow: ellipsis; }
+.analyze-saved { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+
+.analyze-mark {
+  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--muted); color: var(--muted);
+}
+.analyze-mark[data-mark="ok"] { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 50%, var(--rule)); }
+.analyze-mark[data-mark="warn"] { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 50%, var(--rule)); }
+.analyze-mark[data-mark="stop"] { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 50%, var(--rule)); }
+
+/* The list. */
+.analyze-index .analyze-card-body { gap: 8px; }
+.analyze-index h3 { font-size: 12px; font-weight: 600; color: var(--muted); }
+.analyze-list { list-style: none; border: 1px solid var(--line-soft); border-radius: var(--r-sm); overflow: hidden; }
+.analyze-list > li:nth-child(even) { background: var(--row-stripe); }
+.analyze-list :is(button, div) {
+  width: 100%; min-height: 44px; padding: 4px 10px; display: flex; align-items: center; gap: 10px;
+  border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400;
+}
+.analyze-list button:hover:not([aria-current]) { background: var(--row-hover); }
+.analyze-list button[aria-current] { background: var(--blue-wash); box-shadow: inset 0 0 0 1px var(--blue); }
+.analyze-list button:focus-visible { outline-offset: -3px; }
+.analyze-item-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.analyze-item-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.analyze-item-text strong { font-size: 13px; font-weight: 500; }
+.analyze-badge {
+  flex: none; display: grid; place-items: center; width: 22px; height: 20px; border: 1px solid var(--muted); border-radius: 4px;
+  color: var(--muted); font: 600 11.5px var(--mono);
+}
+.analyze-badge[data-colour] {
+  --badge: var(--op-4); border: 2px solid var(--badge); color: var(--ink);
+  background: color-mix(in srgb, var(--badge) 24%, transparent);
+}
+.analyze-badge[data-colour="1"] { --badge: var(--op-1); }
+.analyze-badge[data-colour="2"] { --badge: var(--op-2); }
+.analyze-badge[data-colour="3"] { --badge: var(--op-3); }
+.analyze-page .analyze-names { font-size: 12px; color: var(--muted); }
+.analyze-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; }
+.analyze-numbers button { padding: 0; font-family: var(--mono); }
+.analyze-numbers button[data-mark="warn"] { border-color: var(--warn); color: var(--warn); }
+.analyze-numbers button[aria-current] { background: var(--blue-wash); border-color: var(--blue); color: var(--blue); }
+
+/* Questions: the label on the left, the answers on the right. */
+.analyze-row { display: grid; grid-template-columns: 158px minmax(0, 1fr); align-items: center; gap: 12px; }
+.analyze-row-label { font-size: 12.5px; color: var(--muted); }
+.analyze-row-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+.analyze-row-answers select { width: 260px; max-width: 100%; }
+.analyze-choice { justify-self: start; flex-wrap: wrap; }
+.analyze-choice button[aria-pressed="true"] { background: var(--blue-wash); color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.analyze-fact { display: grid; padding: 0 6px; }
+.analyze-fact b { font: 500 20px/1.2 var(--mono); }
+.analyze-view .decimal-field input::placeholder { font: 400 12px var(--sans); letter-spacing: normal; color: var(--muted); opacity: 1; }
+.analyze-view .decimal-field input:placeholder-shown { width: 100%; }
+
+.dial-table { display: grid; gap: 8px; }
+.dial-table ol { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); border: 1px solid var(--line-soft); border-radius: var(--r-sm); overflow: hidden; }
+.dial-table li > span { display: block; padding: 4px; text-align: center; font: 600 13px var(--mono); background: var(--row-stripe); }
+.dial-cell { padding: 6px 5px; }
+.dial-cell input {
+  box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 8px; text-align: right; font: 500 15px var(--mono);
+  color: var(--ink); background: var(--paper); border: 1px solid var(--muted); border-radius: var(--r-sm);
+}
+.dial-cell[data-changed] input { border-color: var(--tan); box-shadow: 0 0 0 1px var(--tan); }
+.dial-cell input[aria-invalid="true"] { border-color: var(--danger); }
+/* Ten to twelve positions stay on one row, so the card still fits a short window. */
+@media (min-width: 901px) {
+  .dial-table ol:has(> :nth-child(10)) { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+  .dial-table ol:has(> :nth-child(10)) .dial-cell { padding-inline: 2px; }
+  .dial-table ol:has(> :nth-child(10)) input { padding: 0 4px; font-size: 13px; }
+}
+.dial-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.analyze-page .dial-foot p { font-size: 12px; }
+.dial-foot p:not(.field-error) { color: var(--muted); }
+
+/* One operation's results. */
+.analyze-results { border: 1px solid var(--line-soft); border-radius: var(--r-sm); }
+.analyze-results > li { min-height: 36px; padding: 4px 11px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.analyze-page .analyze-results small { display: block; color: var(--warn); }
+.analyze-result-value { flex: none; display: flex; align-items: center; gap: 6px; }
+.analyze-result-value b { font: 500 16px var(--mono); color: var(--ink); }
+.analyze-result-value i { font-style: normal; font-size: 11.5px; }
+.analyze-op-details { display: grid; gap: 8px; }
+.analyze-op-details .rows > li { padding: 3px 6px; font-size: 12.5px; }
+
+/* What to fix. */
+.analyze-fix-list { list-style: none; }
+.analyze-fix { display: flex; flex-direction: column; gap: 6px; }
 .analyze-todo { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--grid); }
-.analyze-todo strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
-.analyze-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 10px; }
-.analyze-sections { margin-top: 8px; font-size: 12px; }
-.analyze-sections ul { margin: 6px 0 0; display: grid; gap: 2px; }
+.analyze-todo strong { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.analyze-fix > button { align-self: flex-start; }
+.analyze-links { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
+.analyze-sections { font-size: 12px; }
+.analyze-sections ul { padding-top: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.analyze-sections .rows > li { padding: 3px 6px; }
 .analyze-sections .linklike { min-height: 0; padding: 0; border: 0; background: none; color: var(--blue); font: inherit; text-decoration: underline; cursor: pointer; }
 
-/* Operations. */
-.analyze-ops-head { margin-bottom: 10px; }
-.analyze-op-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); }
-.analyze-regimes { margin: 4px 0 8px; font-size: 13px; }
-.analyze-regimes > li, .analyze-sections .rows > li { padding: 3px 6px; border-radius: 3px; }
-.analyze-question { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; max-width: 420px; }
-.analyze-question input, .analyze-question select { min-width: 0; width: 100%; }
-p.analyze-question { display: block; }
-.analyze-advice p { margin: 4px 0; }
-.analyze-levels { margin-top: 6px; }
+.result-choices { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+.result-choices button { white-space: normal; overflow-wrap: anywhere; }
+.result-choices .analyze-mark { width: 16px; height: 16px; }
+.result-choices button[aria-pressed="true"] { background: var(--blue-wash); border-color: var(--blue); color: var(--blue); }
+.analyze-page [data-result-current="false"] { display: none; }
 
 /* Details (Advanced). */
-.analyze-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 4px 0 10px; }
+.analyze-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .analyze-table caption { text-align: left; margin-bottom: 4px; }
 .analyze-table th, .analyze-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--grid); vertical-align: top; }
 .analyze-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .analyze-bar-cell { width: 45%; }
 .analyze-bar { display: block; height: 8px; border-radius: 4px; background: var(--blue); min-width: 1px; }
 
-.result-choices, .blocked-count { display: none; }
-@media (min-width: 1200px) and (min-height: 760px) {
-  .analyze-page {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto 1fr;
-    align-items: start;
-  }
-  .analyze-page:has(.analyze-details) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .analyze-fixes { grid-area: 2 / 1; }
-  .analyze-ops { grid-area: 1 / 2 / 3 / 3; }
-  .analyze-details { grid-area: 1 / 3 / 3 / 4; }
-  .analyze-view { overflow-y: auto; }
-  .analyze-view .analyze-scroll { flex: none; overflow: visible; padding-bottom: 14px; }
-  .blocked-count { display: inline; }
-  .blocked-total { display: none; }
-  .analyze-fixes > .warn-text { display: inline-block; margin-left: 10px; }
-  .analyze-fixes:has(.blocked-count) > h2 { display: inline-block; }
-  .result-choices { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
-  .result-choices button { white-space: normal; overflow-wrap: anywhere; }
-  .result-choices button[title] { padding-inline: 6px; }
-  .result-choices .must-fix { color: var(--warn); border-color: var(--warn); }
-  .analyze-fix:has(details[open]) > :is(p, .analyze-todo, .analyze-links) { display: none; }
-  .analyze-fix:has(details[open]) > details:not([open]) { display: none; }
-  .analyze-sections[data-fix-details] .rows:has(li:nth-child(5)) {
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    row-gap: 0;
-    font-size: 12px;
-    line-height: 1.3;
-  }
-  .analyze-sections[data-fix-details] .rows:has(li:nth-child(5)) > li { padding-block: 0; }
-  .result-choices button[aria-pressed="true"] { background: var(--blue); color: var(--on-blue); }
-  .analyze-page [data-result-current="false"] { display: none; }
+/* Short laptops: the same content, closer together. */
+@media (max-height: 760px) and (min-width: 901px) {
+  .analyze-names { display: none; }
+  .analyze-card-head { padding: 8px 16px 4px; }
+  .analyze-card-body { gap: 8px; padding-bottom: 8px; }
+  .analyze-index .analyze-card-body { gap: 5px; }
+  .analyze-card-foot { min-height: 52px; }
+  .analyze-list :is(button, div) { min-height: 40px; }
+  .analyze-results > li { min-height: 31px; padding-block: 2px; }
+  .analyze-numbers button { min-height: 28px; }
 }
 
-@media (max-width: 560px) {
-  .analyze-scroll { padding: 10px 12px 20px; }
-  .analyze-strip .analyze-headline { font-size: 20px; }
+/* Narrow windows and phones: the list, then the card; the page scrolls. */
+@media (max-width: 900px) {
+  .analyze-view { flex: none; }
+  .analyze-scroll { padding: 0 12px 20px; overflow: visible; flex: none; }
+  .analyze-columns { grid-template-columns: minmax(0, 1fr); }
+  .analyze-chips { margin-left: 0 !important; }
+  .analyze-chips li:first-child { padding-left: 0; border-left: 0; }
 }
-.dial-positions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 100px)); gap: 6px 10px; }
-.dial-positions input { display: block; width: min(100%, 96px); }
-.dial-positions [data-advisor-field="dial"] { width: min(100%, 64px); }
-.dial-positions label:first-child { grid-column: 1 / -1; }
+@media (max-width: 560px) {
+  .analyze-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .analyze-card-head { flex-wrap: wrap; }
+  .analyze-card-foot { flex-wrap: wrap; padding-block: 10px; }
+  .dial-table ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

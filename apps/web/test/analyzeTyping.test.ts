@@ -1,0 +1,108 @@
+/** A board that connects or leaves makes Run read the open file again. Nothing typed in Analyze may go with it. */
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { advisorProfiles, advisorRows, machineFields, operationFields, setMachineFields } from '../src/workspace/advisorState.ts';
+import { currentFile } from '../src/workspace/fileBridge.ts';
+import { activeJobStore, cloneJob, newDraftJob, reviseJob } from '../src/workspace/jobModel.ts';
+import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
+import { AnalyzeView } from '../src/workspace/views/AnalyzeView.tsx';
+import { useAnalysis } from '../src/workspace/views/useAnalysis.ts';
+import { miniHost, type MiniNode } from './miniDom.ts';
+
+const SOURCE = 'G21 G90 G17\n(1 Outline)\nT1 M6\nS12000 M3\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X30 F600\nG1 Y40\nG0 Z5\nM5\nM30\n';
+let host: MiniNode;
+
+/** Publishes the file as the Run view does, checked for a board with this build. */
+function publish(source: string, firmwareBuild?: number) {
+  const bytes = new TextEncoder().encode(source);
+  currentFile.value = { name: 'job.nc', bytes, preview: analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full', ...(firmwareBuild === undefined ? {} : { firmwareBuild }) }).result };
+}
+async function open(source: string, hash: string) {
+  await act(() => {
+    activeJobStore.set(reviseJob(activeJobStore.value.value ?? newDraftJob(), { file: { projectId: null, fileId: null, name: 'job.nc', hash, size: source.length } }));
+    currentFile.value = null;
+  });
+  await act(() => publish(source));
+}
+/** What a connect does: the file goes away while it is read again, then comes back as a new report. */
+async function readAgain(during: () => void = () => {}) {
+  await act(() => { currentFile.value = null; });
+  await act(during);
+  await act(() => publish(SOURCE, 450.07));
+}
+const field = (name: string) => host.find('data-advisor-field', name);
+const fire = (node: MiniNode, event: string) => act(() => { node.dispatchEvent(new Event(event)); });
+const enter = (node: MiniNode, value: string) => act(() => { node.enter(value); });
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  machineStore.set([{ id: 'test', name: 'Test machine', templateId: 'custom', drive: 'screw', travel: { x: 300, y: 300, z: 100 }, spindle: 'Router', createdAt: '2026-11-03' }]);
+  selectedMachineStore.set('test');
+  host = miniHost();
+  function Probe() { return h(AnalyzeView, { analysis: useAnalysis(null), onView: () => {} }); }
+  await act(() => { render(h(Probe, null), host as unknown as HTMLElement); });
+  await open(SOURCE, 'a');
+});
+afterEach(async () => {
+  await act(() => { render(null, host as unknown as HTMLElement); });
+  currentFile.value = null;
+  activeJobStore.set(null);
+  advisorProfiles.set({});
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('keeps a half-typed speed, its field and the open card while the file is read again', async () => {
+  const lowest = field('minRpm')!, highest = field('maxRpm')!;
+  await fire(lowest, 'focus');
+  await enter(lowest, '12000');
+  await fire(lowest, 'blur');
+  await fire(highest, 'focus');
+  await enter(highest, '24');
+  await readAgain(() => {
+    expect(field('maxRpm') === highest).toBe(true);
+    highest.enter('240');
+  });
+  expect(field('maxRpm') === highest).toBe(true);
+  expect(highest.value).toBe('240');
+  await enter(highest, '24000');
+  await fire(highest, 'blur');
+  expect(machineFields.value).toMatchObject({ minRpm: '12000', maxRpm: '24000' });
+});
+
+it('keeps an operation’s card, its answers and the half-typed one', async () => {
+  await fire(host.find('data-action', 'analyze-next')!, 'click');
+  const depth = field('ap')!, stepover = field('ae')!;
+  await enter(depth, '1.5');
+  await fire(depth, 'blur');
+  await enter(stepover, '2.');
+  await readAgain();
+  expect(field('ae') === stepover).toBe(true);
+  expect([depth.value, stepover.value]).toEqual(['1.5', '2.']);
+  expect(operationFields(advisorRows.value[0]!.operation.id)).toMatchObject({ ap: '1.5' });
+});
+
+it('stays on the machine card when its last answer was just given', async () => {
+  await act(() => setMachineFields({ frame: 'hobby', spindle: 'vfd', minRpm: '6000', maxRpm: '24000', powerKw: '1.5', xy: '5000', z: '1000' }));
+  const highest = field('maxRpm');
+  expect(highest).not.toBeNull();
+  await readAgain();
+  expect(field('maxRpm') === highest).toBe(true);
+});
+
+it('lets go of the file when another one opens or it is closed', async () => {
+  await fire(host.find('data-action', 'analyze-next')!, 'click');
+  const depth = field('ap')!;
+  await enter(depth, '1.5');
+  await fire(depth, 'blur');
+  await open(SOURCE.replace('X30', 'X31'), 'b');
+  expect(operationFields(advisorRows.value[0]!.operation.id)).toEqual({});
+  expect(field('ap')).toBeNull();
+  // Close clears the file, then makes a job without one (fileBridge.ts closeJob).
+  await act(() => { currentFile.value = null; });
+  await act(() => activeJobStore.set(cloneJob(activeJobStore.value.value!)));
+  expect(host.find('data-analyze', 'empty')).not.toBeNull();
+  expect(advisorRows.value).toEqual([]);
+});

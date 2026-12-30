@@ -61,7 +61,7 @@ export function advisorMachine(profile: MachineProfile | null, fields: AdvisorFi
   const maxFeed = feedLimits(profile, fields);
   if (!maxFeed) return missing('Enter maximum XY and Z feeds, or set them in the machine profile.');
   const dial = routerDial(fields);
-  if (kind === 'dial-router' && (dial.length === 0 || dial.some((d) => d.setting === '' || !Number.isFinite(d.rpm) || d.rpm < minRpm || d.rpm > maxRpm || d.rpm <= 0) || new Set(dial.map((d) => d.setting)).size !== dial.length)) return missing('Keep each dial speed within the spindle speed range.');
+  if (kind === 'dial-router' && (dial.length === 0 || dial.some((d) => d.setting === '' || !Number.isFinite(d.rpm) || d.rpm < minRpm || d.rpm > maxRpm || d.rpm <= 0) || new Set(dial.map((d) => d.setting)).size !== dial.length)) return missing('Keep each speed between Lowest and Highest.');
   return { problem: null, machine: {
     frameClass, spindle: { kind, minRpm, maxRpm, powerKw, sControlled: kind !== 'dial-router', ...(kind === 'dial-router' ? { dial } : {}) }, maxFeed, ...motionLimits(profile, fields),
   } };
@@ -128,7 +128,8 @@ export function advisorRow(operation: FileOperation, fields: AdvisorFields, mach
   if (machine === null) return empty(machineProblem ?? 'Complete the machine inputs.');
   const tool = tools.find((t) => t.number === (operation.tool ?? positive(fields['tool'])));
   if (tool === undefined) return empty(operation.tool === null ? 'Select the tool already in the spindle.' : `Add T${operation.tool} to the tool library.`);
-  const settings = operationSettings(fields);
+  // A drill always cuts its full width: planOperation uses its diameter, whatever the stepover says.
+  const settings = operationSettings(fields['kind'] === 'drill' ? { ...fields, ae: String(tool.tool.geometry.diameter) } : fields);
   if (typeof settings === 'string') return empty(settings);
   const { coolant, kind, ap, ae } = settings;
   if (operation.feed === null || operation.rpm === null || operation.feed <= 0 || operation.rpm <= 0) return empty('The file needs explicit positive feed and spindle speed for comparison.');

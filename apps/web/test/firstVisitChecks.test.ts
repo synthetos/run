@@ -32,8 +32,9 @@ it('withholds the all-clear while Check lists a warning without a blocker', () =
   expect(result.summary.blocked).toBe(false);
   currentFile.value = { name: 'warning.nc', bytes: source, preview: result };
   const html = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
-  expect(html).not.toContain('File checks found nothing to fix.');
-  expect(html).toContain('Choose machine');
+  expect(html).not.toContain('Nothing to fix.');
+  expect(html).toContain('1 warning');
+  expect(html).toContain('Needed first');
 });
 
 it('counts source lines with commands before controller splitting', () => {
@@ -44,17 +45,15 @@ it('counts source lines with commands before controller splitting', () => {
 
 it('scopes the clear result to file checks and surfaces missing cutting inputs beside it', () => {
   currentFile.value = { name: sample.name, bytes, preview };
-  const fixes = () => renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null)).split('data-analyze="fixes"')[1]!.split('</section>')[0]!;
-  const initial = fixes();
-  expect(initial).toContain('File checks found nothing to fix.');
-  expect(initial).toContain('Choose machine');
-  expect(initial).toContain('Choose tool');
+  const page = () => renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
+  const initial = page();
+  expect(initial).toContain('Nothing to fix.');
+  expect(initial).toContain('Needed first');
+  expect(initial).toContain('Which tool is in the spindle?');
+  expect(initial).toContain('The file does not name it.');
   setOperationField(advisorRows.value[0]!.operation.id, 'tool', '1');
-  expect(fixes()).toContain('Choose tool');
-  const selected = renderToString(h(() => h(AnalyzeView, { analysis: useAnalysis(null) }), null));
-  expect(selected).toContain('Selected tool');
-  expect(selected).toContain('The file does not say.');
-  expect(fixes()).toContain('Choose machine');
+  expect(page()).not.toContain('Which tool is in the spindle?');
+  expect(page()).toContain('Needed first');
 });
 
 it('Check keeps each mounting plate speed with its tool in file order', () => {
