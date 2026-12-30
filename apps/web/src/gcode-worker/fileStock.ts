@@ -27,7 +27,7 @@ function needsLexing(raw: string, moved: boolean): boolean {
 }
 
 function motion(letter: string, value: number) {
-  return 'XYZABC'.includes(letter) || (letter === 'G' && value >= 0 && value <= 3);
+  return 'XYZABC'.includes(letter) || (letter === 'G' && ((value >= 0 && value <= 3) || value === 28 || value === 28.2 || value === 30));
 }
 
 /** Only explicit stock headers in unambiguously metric files. Display only. */
@@ -36,12 +36,10 @@ export function fileStock(lines: readonly string[]): FileStock | null {
   let mm = false;
   let moved = false;
   for (const [index, raw] of lines.entries()) {
-    if (/stock/i.test(raw)) {
+    if (/^\s*\(stock(?:\/block,|\s+[+\-.\d])/i.test(raw)) {
       const next = dimensions(raw.trim(), index);
-      if (next) {
-        if (conflicts(stock, next)) return null;
-        stock ??= next;
-      }
+      if (!next || conflicts(stock, next)) return null;
+      stock ??= next;
     }
     if (!needsLexing(raw, moved)) continue;
     for (const { letter, value } of parseLine(raw).words) {
