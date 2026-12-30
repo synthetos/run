@@ -11,6 +11,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { open, phase } from './jobFlow.ts';
 import { machineWorker, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
@@ -168,4 +169,36 @@ test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear
   await page.getByRole('button', { name: 'Clear the temporary offset (G92.1)' }).click();
   await expect(page.locator('[data-safety="C28"]')).toHaveCount(0);
   await expect.poll(async () => (await writes(worker)).includes('G92.1\n')).toBe(true);
+});
+
+test('stock M30 clears the temporary offset and returns to the default work system on every run', async ({ page }) => {
+  const worker = await connect(page);
+  await tab(page, 'zero');
+  await page.locator('.sec-zero [data-machine-control="offset"]', { hasText: /^G56$/ }).click();
+  const system = page.locator('[data-offsets="system"]');
+  await expect(system).toHaveText('G56');
+  await open(page, 'G21 G90\nG0 X5 Y5\nG1 X10 F800\nM30');
+
+  async function checkStart(expected: string) {
+    const tick = page.locator('[data-job="confirm-start-box"]');
+    if (await tick.count()) await tick.check();
+    await page.locator('[data-action="start-job"]').click();
+    const travel = page.locator('[data-action="travel-start"]');
+    const dialog = page.locator('[data-safety="C30"]');
+    await expect(dialog.or(travel)).toBeVisible();
+    if (await travel.isVisible()) await travel.click();
+    await expect(dialog).toContainText(expected);
+    const before = (await writes(worker)).length;
+    await dialog.locator('[data-action="motion-confirm"]').click();
+    await expect.poll(async () => (await writes(worker)).slice(before).some(line => line.includes('M30'))).toBe(true);
+    await expect.poll(() => phase(worker), { timeout: 15000 }).toBe('done');
+    await expect(system).toHaveText('G54');
+  }
+
+  await checkStart('G56');
+  await page.getByRole('button', { name: 'Temporary offset: Y reads 0 here' }).click();
+  await expect(page.locator('[data-position="g92"]')).toHaveText('G92 on');
+  await checkStart('G54 with G92');
+  await expect(page.locator('[data-position="g92"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Clear the temporary offset (G92.1)' })).toBeDisabled();
 });

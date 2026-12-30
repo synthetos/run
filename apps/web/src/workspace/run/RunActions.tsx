@@ -12,6 +12,7 @@ import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { ConfirmCard } from '../ui.ts';
+import { offsetsView } from '../motion.ts';
 import { jobStep } from '../jobWorkflow.ts';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
 import { ReadyList } from './ReadyList.tsx';
@@ -175,7 +176,10 @@ function startDialog(panel: PanelState): ComponentChild {
   const { startsSpindle, job, board, zero, sp, established, modal, state, setModal, ready } = panel;
   const spindleWords = startsSpindle ? `starts with ${speedsText(job)}` : 'not used';
   // Plain words in C30 (where the job cuts from); the board's numbers under Details.
-  const workZeroWords = c30ZeroWords(board, zero, sp, established);
+  const { system, temporaryInForce } = offsetsView(panel.view);
+  const active = [system, temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
+  const where = c30ZeroWords(board, zero, sp, established);
+  const workZeroWords = active ? where + ' (' + active + ')' : where;
   const zeroNumbers = c30ZeroNumbers(board);
   return modal === 'start' && job !== null && state.fileName !== null
     ? h(
