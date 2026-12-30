@@ -103,6 +103,8 @@ describe('the Ready list row', () => {
     expect(row).toEqual({ id: 'tool', label: 'Tools', mark: 'needs', summary: 'T1 doesn’t match the file.', actions: [{ id: 'edit-tool', label: 'Edit T1' }, { id: 'use-file-tool', label: 'Use the file’s tool' }], note: 'tool-mismatch/1' });
     expect(m.blocked).toBe(false);
     // Without a mismatch, the row is the tool change count as before.
-    expect(readyModel(READY).items.find((i) => i.id === 'tool')?.mark).toBe('done');
+    expect(readyModel(READY).items.find((i) => i.id === 'tool')).toMatchObject({
+      mark: 'info', summary: '3 tool changes. Run stops for each.',
+    });
   });
 });

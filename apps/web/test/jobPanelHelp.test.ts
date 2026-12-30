@@ -30,7 +30,7 @@ it('keeps the offset and clamp cautions in the single Zero heading', () => {
     expect(html).toContain('<h2>Zero</h2>');
     expect(html.split('data-job-panel="zero"')[1]).not.toContain('<h2');
     expect(html).toContain('aria-describedby="panel-help-zero"');
-    expect(html).toContain('It does not set the board’s work offset.');
+    expect(html).toContain('Set the same point on the machine: jog there and press Zero. Run then uses the board’s zero for this job.');
     expect(html).toContain('data-place="clamps"');
   } finally {
     jobStep.value = initial;
