@@ -1,11 +1,12 @@
 import { digest, type Bytes } from './crypto.ts';
 import { RoomRetry, type Notify } from './roomRetry.ts';
+import { PeerGrants, type GrantSink, type Limits } from './peerGrants.ts';
 
 const protocol = 'run-pendant.v2';
 const label = new TextEncoder().encode('run-pendant room');
 const token = (bytes: Bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 
-type Events = {
+type Events = GrantSink & {
   notice(value: 'peer-joined' | 'join-refused'): void;
   frame(bytes: Bytes): void;
   /** Only this relay path ended. A live direct session remains independent. */
@@ -19,6 +20,7 @@ export class PcRoom {
   readonly #retry = new RoomRetry();
   readonly #subject: string;
   readonly #events: Events;
+  readonly #grants: PeerGrants;
   #ws: WebSocket | undefined;
   #generation = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -27,7 +29,11 @@ export class PcRoom {
   constructor(subject: string, events: Events) {
     this.#subject = subject;
     this.#events = events;
+    this.#grants = new PeerGrants(events);
   }
+
+  get caps() { return this.#grants.caps; }
+  setGrants(limits:Limits) { this.#grants.set(limits); }
 
   async start(joinHash: Bytes) {
     this.stop();
@@ -145,7 +151,8 @@ export class PcRoom {
     ws.onclose = ws.onerror = finish;
     ws.onmessage = ({ data }) => {
       if (retired || this.#ws !== ws) return;
-      if (data === 'peer-joined' || data === 'join-refused') this.#events.notice(data);
+      if (data === 'peer-signed-out') this.#grants.signedOut();
+      else if (data === 'peer-joined' || data === 'join-refused') this.#events.notice(data);
       else if (data instanceof ArrayBuffer && data.byteLength <= 2048) this.#events.frame(new Uint8Array(data));
       else if (data !== 'pong') finish();
     };

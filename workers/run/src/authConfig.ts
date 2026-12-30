@@ -42,6 +42,7 @@ export interface ExchangeResult {
 /** accounts' `RunEntrypoint` over the service binding (accounts docs/RP_CONTRACT.md "Run binding"). */
 export interface AccountsBinding {
   signingKeys?(): Promise<unknown>;
+  pendantSessionActive?(sid:string):Promise<'active'|'revoked'>;
   exchangeCode(code: string, verifier: string, context: { redirectUri: string; deviceRecordId: string; sharedComputer?: boolean }): Promise<ExchangeResult>;
   validateSession(token: string): Promise<AccountsSession | null>;
   revokeSession(token: string): Promise<void>;

@@ -1,5 +1,6 @@
 import { PcRoom } from './pcRoom.ts';
 import type { Bytes } from './crypto.ts';
+import type { Limits } from './peerGrants.ts';
 
 type Grant = { subject:string; pendantV2?:true };
 type Events = ConstructorParameters<typeof PcRoom>[1];
@@ -22,6 +23,8 @@ class Host {
     const room = new PcRoom(this.#subject,{
       frame:data=>events.frame(data),
       notice:value=>events.notice(value),
+      disarm:event=>events.disarm(event),
+      grants:record=>events.grants(record),
       ended:()=>events.ended(),
       signedOut:()=>{
         const peers = [...this.#rooms.values()];
@@ -34,6 +37,8 @@ class Host {
     return {
       start:(hash:Bytes)=> current() ? room.start(hash) : Promise.resolve(),
       send:(bytes:Bytes)=> current() && room.send(bytes),
+      get caps(){ return current() ? room.caps : 0; },
+      setGrants:(limits:Limits)=>{ if (current()) room.setGrants(limits); },
       wake:()=>{ if (current()) room.wake(); },
     };
   }
