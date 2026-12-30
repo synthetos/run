@@ -26,12 +26,17 @@ export class Handshakes {
       now-(this.#failures.at(-1)??-Infinity)>=600000;
   }
 
-  async run<T>(accept:()=>Promise<T>,waitForSpacing=false):Promise<T>{
-    const now=performance.now();
+  #earliest(now:number,waitForSpacing:boolean){
     this.#starts=this.#starts.filter(at=>now-at<60000);
     const earliest=(this.#starts.at(-1)??-Infinity)+1000;
     if(!this.#room || this.#cancel || now<this.#pausedUntil || this.#starts.length>=5 ||
       (!waitForSpacing && now<earliest)) throw new Error('Handshake unavailable');
+    return earliest;
+  }
+
+  async run<T>(accept:()=>Promise<T>,waitForSpacing=false):Promise<T>{
+    const now=performance.now();
+    const earliest=this.#earliest(now,waitForSpacing);
     let spacing:ReturnType<typeof setTimeout>|undefined;
     let reject!:(error:Error)=>void;
     const ended=new Promise<never>((_,fail)=>{reject=fail;});
