@@ -116,7 +116,7 @@ function zeroItem(input: ReadyInput): ReadyItem {
   const action: ReadyItem['actions'][number] = z.hasPlan === false
     ? { id: 'save-zero', label: "Use the board's zero" }
     : { id: 'place', label: 'Go to Zero' };
-  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparison ?? [], summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
+  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
 }
 
 function positionItem(input: ReadyInput): ReadyItem {

@@ -56,6 +56,12 @@ test('Run leaves space above Start with the board and plan comparison visible', 
   await page.locator('[data-job-step="run"]').click();
   await expect(page.locator('[data-job="confirm-start"]')).toBeVisible();
   await expect(page.locator('[data-ready-item="feeds"]')).toHaveAttribute('data-mark','info');
+  await expect(page.locator('[data-ready-item="zero"]')).toContainText('Can’t compare.');
+  await expect(page.locator('.ready-zero')).toHaveCount(0);
+  await page.locator('[data-action="ui-level-simple"]').click();
+  await page.getByRole('button', { name: /Set (the )?machine zero here, without homing/ }).first().click();
+  await page.locator('[data-region="home-quick"] button', { hasText: 'Set machine position' }).click();
+  await expect(page.locator('[data-homed-by="hand"]').first()).toBeVisible();
   await expect(page.locator(".ready-zero").first()).toBeVisible();
   for (const level of ['simple','advanced']) {
     await page.locator('[data-action="ui-level-'+level+'"]').click();

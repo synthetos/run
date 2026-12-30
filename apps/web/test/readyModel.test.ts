@@ -72,6 +72,8 @@ describe('readyModel', () => {
 
   it('work zero not the plan’s adds C31; not read yet blocks; the spindle adds C32', () => {
     expect(readyModel({ ...READY, zero: { state: 'differs', comparable: true } }).tick).toEqual(['workZero']);
+    const hidden = readyModel({ ...READY, zero: { state: 'differs', comparable: false, comparison:['Board X 0'] } });
+    expect(hidden.items.find(i => i.id === 'zero')?.comparison).toEqual([]);
     expect(readyModel({ ...READY, zero: { state: 'differs', comparable: false } }).items.find((i) => i.id === 'zero')?.summary).toBe('Can’t compare.');
     expect(readyModel({ ...READY, zero: { state: 'unknown', comparable: false } }).blocked).toBe(true);
     const spindle = readyModel({ ...READY, spindle: { starts: true, speeds: '12,000 rpm' } });

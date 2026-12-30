@@ -26,10 +26,10 @@ function Item({ item, onAction }: { readonly item: ReadyItem; readonly onAction:
   return h(
     'li',
     { class: `ready-item mark-${item.mark}`, 'data-ready-item': item.id, 'data-mark': item.mark },
-    h('span', { class: 'ready-mark', 'aria-hidden': 'true' }, MARK_TEXT[item.mark]),
+    item.mark === 'info' ? infoMark() : h('span', { class: 'ready-mark', 'aria-hidden': 'true' }, MARK_TEXT[item.mark]),
     h('span', { class: 'sr-only' }, `${MARK_WORDS[item.mark]}: `),
     h('span', { class: 'ready-text' }, h('strong', { class: 'ready-label' }, item.label), h('span', { class: 'ready-summary', 'data-ready-summary': item.id }, restricted ? CONNECT_RESTRICTED : item.summary),
-      item.comparison?.map(line => h('small', { class: 'ready-zero', key: line }, line))),
+      item.comparison?.map(line => h('small', { class: 'ready-zero', key: line }, line.replace(/([XYZ]) /g, '$1\u00a0')))),
     restricted || item.actions.length === 0
       ? null
       : h(
@@ -67,4 +67,10 @@ function foldLabel(passed: readonly ReadyItem[], waiting: boolean) {
 function checkMark() {
   return h('svg', { class: 'ready-mark', 'aria-hidden': true, width:16, height:16, viewBox:'0 0 16 16' },
     h('path',{ d:'M2 8l4 4 8-9', fill:'none', stroke:'currentColor', 'stroke-width':2 }));
+}
+
+function infoMark() {
+  return h('svg', { class:'ready-mark', 'aria-hidden':true, width:16, height:16, viewBox:'0 0 16 16', fill:'none', stroke:'currentColor', 'stroke-width':1.5 },
+    h('circle',{cx:8,cy:8,r:6.25}),
+    h('path',{d:'M8 7.5v3.5M8 5v.2','stroke-linecap':'round'}));
 }
