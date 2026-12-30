@@ -83,10 +83,55 @@ describe('the live start state and motion model for the sanitiser', () => {
 describe('the live start state and motion model for the sanitiser', () => {
   it('takes vm, fr, am and ra per axis, skipping what is missing or not valid', async () => {
     const base = await ready();
-    const m = liveMotion({ ...base, values: { x: value({ vm: 900, fr: 0, am: 1 }), y: value({ am: 7 }), a: value({ am: 3, ra: 0 }), b: value({ am: 3, ra: 2 }) } });
+    const m = liveMotion({ ...base, values: { unit: value(1), x: value({ vm: 900, fr: 0, am: 1 }), y: value({ am: 7 }), a: value({ am: 3, ra: 0 }), b: value({ am: 3, ra: 2 }) } });
     expect(m.maxVelocity).toEqual({ X: 900 });
     expect(m.feedrateMax).toEqual({});
     expect(m.linear).toEqual({ X: 1 });
     expect(m.rotary).toEqual({ A: { mode: 3 }, B: { mode: 3, radiusMm: 2 } });
   });
+});
+
+it('converts G20 linear rates and rotary radii, never degree rates, before estimating and splitting', async () => {
+  const base = await ready();
+  const board = (unit: number, factor: number) => liveMotion({ ...base, values: {
+    unit: value(unit), x: value({ vm: 100 * factor, fr: 50 * factor, am: 1 }),
+    a: value({ am: 3, ra: 2 * factor, vm: 360, fr: 180 }),
+  } });
+  expect(board(7, 1).maxVelocity).toEqual({ A: 360 });
+  expect(board(0, 1)).toEqual(board(1, 25.4));
+});
+
+it('a G21 file checked after a G20 M30 has the same time, split count and travel verdict as after G21', async () => {
+  const check = async (units: string) => {
+    const h = await jobHarness({ device: { eeprom: { __layout: 10002, xvm: 2540, xfr: 1270, xtm: 254 } } });
+    // Individual mm reads from an earlier review must not override the new axis group.
+    expect(h.session.read(['xvm', 'xtm']).allowed).toBe(true);
+    await h.run(500);
+    expect(h.session.state.values['xtm']?.value).toBe(254);
+    await start(h, units + '\nM30');
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done')).toBe(true);
+    await h.run(500);
+    await load(h, 'G21 G90\nG0 X200\nG1 X260 F600\nM30');
+    const r = h.session.snapshot.job!.report!;
+    expect(r.travel?.confirm?.text).toContain('254 mm');
+    return { lines: h.session.snapshot.job!.total, seconds: r.seconds, splits: r.splits, travel: r.travel };
+  };
+  expect(await check('G20')).toEqual(await check('G21'));
+});
+
+it('uses the same axis limits and rates after an inch M30 and a verified re-zero', async () => {
+  const h = await jobHarness({ device: { eeprom: { __layout: 10002, xvm: 2540, xfr: 1270, xtm: 254 } } });
+  await start(h, 'G20 G90\nG0 X11\nG0 X0\nM30');
+  expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60000, 100)).toBe(true);
+  await h.run(1000);
+  const before = h.session.snapshot.job!.report!;
+  expect(before.travel?.confirm?.past?.limit).toBe(254);
+  expect(h.session.state.values['unit']?.value).toBe(0);
+  expect(h.session.request({ intent: 'setWorkZero', axes: ['z'] }).allowed).toBe(true);
+  await h.run(1000);
+  expect(h.session.snapshot.notices.change?.kind).toBe('done');
+  const after = h.session.snapshot.job!.report!;
+  expect(after).not.toBe(before);
+  expect(after.travel).toEqual(before.travel);
+  expect(after.seconds).toBeCloseTo(before.seconds);
 });

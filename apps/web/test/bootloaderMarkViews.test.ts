@@ -5,7 +5,8 @@
  */
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { restoreView } from '../src/workspace/viewHistory.ts';
 import type { BannerWaitView } from '../src/machine-worker/bannerWait.ts';
 import type { FlashView } from '../src/machine-worker/flashService.ts';
 import { createWorkspaceModel, type LiveActions, type LiveView } from '../src/workspace/model.ts';
@@ -127,4 +128,26 @@ it('offers neither Cancel nor retry during the handoff from recovery to writing'
   const html = page({ ...flash(null), phase: 'recovery', canCancel: false, note: 'The bootloader answered.' });
   expect(html).not.toContain('data-action="flash-cancel"');
   expect(html).not.toContain('data-action="flash-recover"');
+});
+
+it('Back preserves the actual Reset dialog and unknown hashes never rewrite entries', () => {
+  const markup = strip(flash({ phase: 'waiting', seconds: 12 }), { step: 'opening' }, false);
+  const go = vi.fn();
+  const show = vi.fn();
+  const replaceState = vi.fn();
+  try {
+    vi.stubGlobal('history', { go, replaceState });
+    vi.stubGlobal('document', {
+      querySelector: () => ({ disabled: false, closest: () => null }),
+      querySelectorAll: (selectors: string) => markup.includes('role="alertdialog"') && selectors.includes('[role="alertdialog"]')
+        ? [{ getClientRects: () => [1] }] : [],
+    });
+    restoreView(['board', 2], '#job', {runView: 1}, show);
+    expect(go).toHaveBeenCalledWith(1);
+    restoreView(['board', 2], '#unknown', null, show);
+    restoreView(['board', 2], '#safety', null, show);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
 });

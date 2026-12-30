@@ -140,12 +140,12 @@ function inputValue(board: EdgeState, { info, p, axis, key }: Reading): OutValue
 }
 
 /**
- * A value as the serializer prints it: the coordinate offsets and stored positions on X, Y and Z (`F_CONVERT`)
+ * A value as the serializer prints it: linear coordinates, rates, travel and rotary radii (`F_CONVERT`)
  * in inches while the model is in G20 (@cite EN json_parser.c:828; config_app.c:858-871, :388-450). The other
  * `F_CONVERT` tokens still print in mm here (LIM-EN-PRINT-UNITS).
  */
 function printedUnits(board: EdgeState, key: string, mm: number): number {
-  return board.gm.units === 'in' && /^(g5[4-9]|g92|g28|g30)[xyz]$/.test(key) ? mm / 25.4 : mm;
+  return board.gm.units === 'in' && /^(?:(?:g5[4-9]|g92|g28|g30)[xyz]|[xyz](?:vm|fr|tn|tm)|[abc]ra)$/.test(key) ? mm / 25.4 : mm;
 }
 
 export function groupValues(board: EdgeState, group: string): OutObject {

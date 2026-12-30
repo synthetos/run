@@ -89,8 +89,9 @@ test('a normal board: no card, one plain status line, and the X, Y and Z actions
   expect(Math.abs((perAxis?.x ?? 0) + (perAxis?.width ?? 0) - ((all?.x ?? 0) + (all?.width ?? 0))), JSON.stringify({ perAxis, all })).toBeLessThan(1);
 });
 
-test('limit hit: verify the fault, check the machine and clear without reconnecting', async ({ page }) => {
-  const worker = await connect(page);
+for (const later of [false, true]) test('limit hit: verify the fault, check the machine and clear without reconnecting' + (later ? ' after Later' : ''), async ({ page }) => {
+  const worker = await connect(page, { unknown: later });
+  if (later) await page.locator('[data-action="unknown-later"]').click();
   await worker.evaluate(() => {
     const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { devices: { injectLimitSwitch(input: number): void }[] } };
     scope.__RUN_FAKE_SERIAL__.devices.at(-1)!.injectLimitSwitch(2);

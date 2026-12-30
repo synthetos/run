@@ -1,0 +1,48 @@
+import { expect, test } from './fixtures.ts';
+import { ready } from './helpers.ts';
+
+test('Analyze from Check returns to the open file, Forward and reload restore Analyze', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('[data-region="job"] [data-preview="file"]').setInputFiles({ name: 'keep.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG1 X2 F60\nM30') });
+  await page.locator('[data-job-step="check"]').click();
+  await expect(page.locator('[data-preview="summary"]')).toBeVisible();
+  await page.locator('[data-action="advisor-open"]:visible').click();
+  await expect(page).toHaveURL(/#analyze$/);
+  await page.goBack();
+  await expect(page.locator('[data-preview="file-name"]')).toHaveText('keep.nc');
+  await expect(page.locator('[data-preview="summary"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-screen=job]'))).toBe(true);
+  await page.goForward();
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('[data-screen="analyze"]')).toBeVisible();
+  await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.goBack();
+  await expect(page.locator('[data-screen="analyze"]')).toBeVisible();
+});
+
+test('Back preserves a modal and cannot enter a disabled view', async ({ page }) => {
+  await page.goto('/#board');
+  await ready(page);
+  await page.locator('[data-region="rail"] [data-view="analyze"]').click();
+  await page.evaluate(() => {
+    const dialog = document.createElement('dialog');
+    dialog.id = 'test-question';
+    dialog.append(document.createElement('input'));
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/#analyze$/);
+  await expect(page.locator('#test-question input')).toBeFocused();
+  await page.evaluate(() => document.getElementById('test-question')?.remove());
+  const board = page.locator('[data-region="rail"] [data-view="board"]');
+  await board.evaluate(el => el.setAttribute('disabled', ''));
+  await page.goBack();
+  await expect(page).toHaveURL(/#analyze$/);
+  await expect(page.locator('[data-screen="analyze"]')).toBeVisible();
+  await board.evaluate(el => el.removeAttribute('disabled'));
+  await page.goBack();
+  await expect(page.locator('[data-screen="board"]')).toBeVisible();
+});

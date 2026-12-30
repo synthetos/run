@@ -13,7 +13,7 @@ function completeLoad(config: SessionConfig, state: SessionState, event: LoadFin
   if (event.ticket.purpose === 'resume' || !ownsCheck(state, event.ticket)) return { state, effects: [] };
   if ((event.type === 'modesFinished') !== (event.ticket.purpose === 'modes')) return { state, effects: [] };
   const t = new Tx(config, state);
-  patchJob(t, { check: undefined });
+  if (event.type === 'modesFinished' || event.plan) patchJob(t, { check: undefined });
   if (event.type === 'modesFinished') {
     if (event.needs) finishModes(t, event.at, event.needs);
     else abandonLoad(t, event.at, 'the check failed');
@@ -22,7 +22,10 @@ function completeLoad(config: SessionConfig, state: SessionState, event: LoadFin
   else {
     const { plan } = event;
     const { report } = plan;
-    patchJob(t, { ...plan, phase: report.blocked ? 'blocked' : 'ready' });
+    // On re-zero, refresh the next review without rewriting the last run's
+    // line map, stop point or receipt. Start always prepares its own plan.
+    if (event.ticket.previousEnd) patchJob(t, { report, phase: event.ticket.previousEnd });
+    else patchJob(t, { ...plan, phase: report.blocked ? 'blocked' : 'ready' });
     jobEvent(t, event.at, report.blocked ? 'error' : 'info', checkedText(plan, report));
   }
   const result = t.done();
@@ -39,7 +42,7 @@ function settingsChanged(before: SessionState, after: SessionState): boolean {
   if (!dialect) return true;
   const previous = sessionSettings(dialect.id, before.values);
   const next = sessionSettings(dialect.id, after.values);
-  return Object.keys(previous).length !== Object.keys(next).length || Object.keys(previous).some(k => previous[k] !== next[k]);
+  return Object.keys(previous).length !== Object.keys(next).length || Object.keys(previous).some(k => previous[k] !== next[k] || before.values[k] !== after.values[k]);
 }
 
 function changed(before: SessionState, after: SessionState) {
@@ -89,9 +92,11 @@ function cancelInterrupted(config: SessionConfig, before: SessionState, event: S
   if (!interrupt(event) && !(check && invalidated(before, s))) return result;
   if (check?.purpose === 'resume') return clearTicket(config, result);
   const t = new Tx(config, s);
-  patchJob(t, { check: undefined });
   const at = 'at' in event ? event.at : undefined;
   abandonLoad(t, at ?? 0, 'the check was interrupted');
+  // Stop or loss may already have ended a Start. Retire that ticket too,
+  // after abandonLoad has had a chance to recover a previous receipt.
+  patchJob(t, { check: undefined });
   return { state: t.done().state, effects: [...result.effects, ...t.fx] };
 }
 

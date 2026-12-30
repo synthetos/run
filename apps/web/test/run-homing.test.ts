@@ -1,3 +1,4 @@
+import { typedLimit } from '../../../packages/machine/test/typedLimitHarness.ts';
 import { setupView } from '../src/workspace/cloud/setupSync.ts';
 import { selectedMachineStore } from '../src/workspace/library.ts';
 import { EMPTY_SETUP_RECORD } from '@synthetos/library';
@@ -139,11 +140,12 @@ it('keeps the failed search visible after a stop timeout and offers only verifie
   expect(card).toContain('The machine is not homed:');
 });
 
-it('keeps a soft limit in the machine check without claiming a switch hit', () => {
+it('keeps a soft limit in the machine check without claiming a switch hit', async () => {
   const limitHit = 'The board refused part of this move because it exceeded a soft limit.';
-  const v = withSettings(snap({ base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'], primaryOverlay: 'UNKNOWN',
-    live: { ...snap({}).live, machineClass: 'alarm' }, notices: { ...snap({}).notices, limitHit },
-  }), HOMING);
+  const board = await typedLimit();
+  expect(board.session.ackFault().allowed).toBe(true);
+  await board.run(3000);
+  const v = withSettings(board.session.snapshot, HOMING);
   const html = renderToString(h(UnknownModal, { model: model(v) }));
   expect(html).toContain(limitHit);
   expect(html).not.toContain('last session ended');

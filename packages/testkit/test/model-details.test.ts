@@ -143,3 +143,10 @@ describe('440.21 details', () => {
     }
   });
 });
+
+it('EN prints linear rates, travel and rotary radius in G20 but keeps rotary rates in degrees', () => {
+  const sim = enSim({ eeprom: { __layout: 10002, xvm: 2540, xfr: 1270, xtm: 254, ara: 25.4, avm: 360 } });
+  sim.host.sendLine('G20');
+  sim.clock.advance(20);
+  expect(['xvm', 'xfr', 'xtm', 'ara', 'avm'].map(token => get(sim, token))).toEqual([100, 50, 10, 1, 360]);
+});
