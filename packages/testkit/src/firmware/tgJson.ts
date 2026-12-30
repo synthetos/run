@@ -1,7 +1,7 @@
 /** JSON and configuration for the 440.21 model. */
 import '../marker.ts';
 import { ModelGapError } from './common.ts';
-import { parseHostJson, type HostValue } from './hostJson.ts';
+import { parseHostJson, type HostPairs, type HostValue } from './hostJson.ts';
 import { axisModeTooLarge } from './canonical.ts';
 import { fixed, type OutObject, type OutValue } from './output.ts';
 import { groupMembers, token, type TokenInfo } from './table.ts';
@@ -40,10 +40,7 @@ export function jsonParser(board: TgState, line: string): void {
   }
   // Every pair is parsed and its token validated first (@cite TG json_parser.c:107-132) ...
   if (parsed.pairs.some(([k]) => token(T, k) === undefined)) {
-    // run-connect-440.20.txt: a missing capability echoes the GET.
-    const first = parsed.pairs[0];
-    const echo = board.build === 440.20 && parsed.pairs.length === 1 && first?.[1] === null;
-    respond(board, ST('UNRECOGNIZED_NAME'), echo ? { [first[0]]: null } : {});
+    unrecognized(board, parsed);
     return;
   }
   const [key, value] = parsed.pairs[0] as readonly [string, HostValue];
@@ -61,6 +58,13 @@ export function jsonParser(board: TgState, line: string): void {
   // The rest are serialized as parsed: a GET pair echoes null (EN-HIL test_identity.py:45-48)
   for (const [k, v] of parsed.pairs.slice(1)) body[k] = v === null ? null : typeof v === 'object' ? null : v;
   respond(board, status, body);
+}
+
+// run-connect-440.20.txt: a missing capability echoes the GET.
+function unrecognized(board: TgState, parsed: HostPairs): void {
+  const first = parsed.pairs[0];
+  const echo = board.build === 440.20 && parsed.pairs.length === 1 && first?.[1] === null;
+  respond(board, ST('UNRECOGNIZED_NAME'), echo ? { [first[0]]: null } : {});
 }
 
 function getToken(board: TgState, key: string, body: Record<string, OutValue>): number {
