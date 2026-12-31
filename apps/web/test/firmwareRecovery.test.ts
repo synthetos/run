@@ -298,3 +298,18 @@ it('commits the restore obligation alongside the first-write mark before sending
   await r.until(() => r.board.xboot.pageWrites.length > 0);
   expect(saved).toMatchObject({ sourceFb, at: backupAt, unit: 1, baseline: { zsn: 1 }, sha256: x.sha256 });
 });
+
+it('a cut after the application page zero write but before its verification keeps the unfinished receipt', async () => {
+  const r = rig();
+  await r.connect();
+  await beginUpdate(r);
+  await r.until(() => r.backupsPost() !== undefined);
+  const { boardId, sha256 } = r.backupsPost()!.backups;
+  if (!boardId) throw new Error('Missing fixture board id');
+  await r.call({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256 } });
+  const writes = r.board.xboot.pageWrites;
+  expect(await r.until(() => writes.length > 1 && writes.at(-1) === 0)).toBe(true);
+  r.endpoint.disconnect('USB pulled');
+  expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
+  expect(await r.marks.unfinished?.(boardId)).toBe(true);
+}, 60_000);

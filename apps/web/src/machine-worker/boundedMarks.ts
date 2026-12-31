@@ -31,7 +31,9 @@ function bounded<T>(work: Promise<T>, clock: SessionClock, what: string): Promis
 export function boundedMarks(marks: BootloaderMarks, clock: SessionClock): BootloaderMarks {
   return {
     find: (port, boardId) => bounded(marks.find(port, boardId), clock, 'reading the board safety record'),
-    put: (mark, pending) => bounded(marks.put(mark, pending), clock, 'saving the board safety record'),
+    unfinished: id => bounded(marks.unfinished?.(id) ?? Promise.resolve(true), clock, 'checking the last write'),
+    verified: mark => bounded(marks.verified?.(mark) ?? Promise.resolve(), clock, 'recording verification'),
+    put: (mark, pending, beforeWrite) => bounded(marks.put(mark, pending, beforeWrite), clock, 'saving the board safety record'),
     clear: (mark) => bounded(marks.clear(mark), clock, 'clearing the board safety record'),
   };
 }

@@ -58,6 +58,14 @@ export function bootloaderJump(part: Part): Uint8Array {
   return Uint8Array.of(hi & 0xff, hi >> 8, lo & 0xff, lo >> 8);
 }
 
+/**
+ * True for an image whose first page is still the plan's stub. The plan writes that stub before any other page and
+ * puts the application's reset vector back last, so such an image was read from a board mid-update.
+ */
+export function startsInBootloader(bytes: Uint8Array, part: Part): boolean {
+  return bootloaderJump(part).every((v, i) => v === bytes[i]);
+}
+
 function page(target: Uint8Array, part: Part, index: number): PageWrite {
   const start = index * part.pageBytes;
   return Object.freeze({ page: index, byteAddress: start, data: target.slice(start, start + part.pageBytes) });

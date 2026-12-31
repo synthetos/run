@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { FirmwareRelease } from '@synthetos/protocol';
-import { MAX_OPENS, X192A3, authorizeFlash, consumeBootloaderCapability, sha256Hex, toIntelHex, type FlashCheck } from '../src/index.ts';
+import { INCOMPLETE_IMAGE, MAX_OPENS, X192A3, authorizeFlash, bootloaderJump, consumeBootloaderCapability, sha256Hex, toIntelHex, type FlashCheck } from '../src/index.ts';
 
 function hexText(fill = 0x11): string {
   const bytes = new Uint8Array(0x30000).fill(0xff);
@@ -98,6 +98,16 @@ describe('authorizeFlash', () => {
     expect((await authorizeFlash(await check({ source: { kind: 'backup', boardId: '0084-ab', fb: 450.01 } }))).ok).toBe(true);
     expect(await authorizeFlash(await check({ source: { kind: 'custom', confirmed: false, name: 'mine.hex' } }))).toMatchObject({ ok: false, code: 'not-confirmed' });
     expect((await authorizeFlash(await check({ source: { kind: 'custom', confirmed: true, name: 'mine.hex' } }))).ok).toBe(true);
+  });
+
+  it('refuses a copy whose first page is still the jump to the bootloader, as a backup and as a custom file', async () => {
+    const bytes = new Uint8Array(0x30000).fill(0xff);
+    bytes.set(bootloaderJump(X192A3));
+    bytes.fill(0x11, 0x200, 0x400);
+    const text = toIntelHex(bytes, X192A3);
+    const refused = { ok: false, code: 'bad-image', message: INCOMPLETE_IMAGE };
+    expect(await authorizeFlash(await check({ text, source: { kind: 'backup', boardId: '0084-ab', fb: null } }))).toEqual(refused);
+    expect(await authorizeFlash(await check({ text, source: { kind: 'custom', confirmed: true, name: 'copy.hex' } }))).toEqual(refused);
   });
 
   it('needs the settings backup first (or says the firmware cannot be read that way)', async () => {
