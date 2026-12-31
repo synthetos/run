@@ -1,3 +1,19 @@
+.projects-view > .view-head { gap: 12px; min-height: 60px; padding: 12px 20px 10px; }
+.projects-view > .view-head .view-actions { gap: 12px; }
+.project-status [data-project-saved] { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.project-status[data-saved=true] .sync-line::before, .project-status [data-project-saved].tone-warn::before {
+  content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.project-status [data-project-saved].tone-warn::before { background: var(--warn); }
+.projects-view > .view-head h1 { font-size: 22px; }
+.project-status { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.project-status p { margin: 0; }
+.projects-menu { position: relative; }
+[data-project-more] svg { transform: rotate(90deg); }
+.projects-options { position: absolute; z-index: 5; top: calc(100% + 7px); right: 0; min-width: 230px;
+  background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); padding: 5px; box-shadow: var(--pop); }
+.projects-options button { display: block; width: 100%; padding: 9px 12px; border: 0; text-align: left; }
+.projects-options small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; }
+
 /* Progress and refusals wrap beside the action without widening the Projects header. */
 .project-zip-action { max-width: 32ch; }
 .project-zip-action [data-project-zip="notice"] { margin: 6px 0 0; overflow-wrap: anywhere; }

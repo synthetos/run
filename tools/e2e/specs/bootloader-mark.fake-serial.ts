@@ -172,7 +172,8 @@ test('a marked board: press Reset during the countdown; the wait runs out, Try a
 
   // Firmware runs and the mark is gone: the normal Update view, no Recovery card, and Update to 451.00 opens C6.
   await expect(recovery).toHaveCount(0);
-  await expect(page.locator('[data-region="firmware-plan"]')).toBeVisible();
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('.fw-options > summary').click();
   const next = page.locator('[data-release="sim-edge-next-451.00.hex"] [data-action="update-release"]');
   await expect(next).toBeEnabled({ timeout: 20_000 });
   await shots(page, 'firmware-update-1280');

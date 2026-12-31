@@ -305,6 +305,8 @@ export interface HomingView {
   readonly read: boolean;
   /** Homing is running now. */
   readonly homing: boolean;
+  /** Every configured axis has switch evidence: there is nothing left to home. */
+  readonly homed: boolean;
   /** The largest search distance of the configured axes, mm (C4), when known. */
   readonly searchMm: number | null;
 }
@@ -319,7 +321,7 @@ export function homingView(view: LiveView | null, settings: Readonly<Record<stri
   const searches = configured.map((a) => axes[a].searchMm).filter((v): v is number => v !== null);
   const searchMm = searches.length === 0 ? null : Math.max(...searches);
   const reason = homeRefusal(s, flag) ?? probeBusy(s);
-  return Object.freeze({ enabled: reason === null, reason, axes, configured, read, homing: s?.base === 'HOMING', searchMm });
+  return Object.freeze({ enabled: reason === null, reason, axes, configured, read, homing: s?.base === 'HOMING', homed: switchHomed(s), searchMm });
 }
 
 function homeRefusal(s: Snapshot | null, flag: boolean): string | null {

@@ -35,23 +35,29 @@ export function jobActive(job: JobSnapshot): boolean {
   return !['ready', 'blocked', 'loading', 'done', 'stopped', 'failed'].includes(job.phase);
 }
 
-/** The paused job's Resume row, at the top of the card. */
-function resumeRow(spindleOn: boolean, onResume: () => void): ComponentChild {
+/** The paused job's Resume row, at the top of the card; `help` sits beside the words it explains. */
+function resumeRow(spindleOn: boolean, onResume: () => void, help: ComponentChild): ComponentChild {
   return h(
     'div',
     { class: 'job-resume-row', 'data-job': 'resume-row', role: 'status' },
-    h('span', null, spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
+    h('span', null, spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, help === null ? null : ' ', help),
     h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'resume', onClick: onResume }, 'Resume'),
   );
 }
 
-function jobHeading(job: JobSnapshot, { stopped, pct }: JobProgress): ComponentChild {
+function jobHeading(job: JobSnapshot, { stopped, pct }: JobProgress, help: ComponentChild): ComponentChild {
+  const phase = h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase);
   return h(
     'div',
     { class: 'job-status-head' },
-    h('strong', { 'data-job': 'phase' }, PHASE_TEXT[job.phase] ?? job.phase),
+    help === null ? phase : h('span', null, phase, ' ', help),
     pct === null ? null : h('span', { class: 'job-pct', 'data-job': 'pct' }, stopped ? `stopped at ${pct}%` : `${pct}%`),
   );
+}
+
+/** Whether Pause stops the spindle and coolant. Never a line of its own (owner: no lone "?"). */
+function holdHelp(job: JobSnapshot, s: JobUi['snapshot']): ComponentChild {
+  return showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null;
 }
 
 function progressBar({ stopped, pct }: JobProgress): ComponentChild {
@@ -103,6 +109,7 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
   if (compact && job.phase === 'toolChange') return h('section', { class:'job-status tool-safety', 'data-job':'status' },
     jobMessage(job, null, null), controls);
   const progress = jobProgress(job);
+  const help = holdHelp(job, s);
   const card = (resume: (() => void) | null, note: string | null) => h(
     'section',
     { class: `job-status phase-${job.phase}`, 'data-job': 'status', 'data-phase': job.phase, 'aria-label': 'Job' },
@@ -110,11 +117,10 @@ export function JobStatus({ model, onPause, onStopJob, facts, compact, footer }:
     h(
       'div',
       { class: 'job-status-grid' },
-      jobHeading(job, progress),
-      resume === null ? null : resumeRow(s?.live.spe === 1, resume),
+      jobHeading(job, progress, resume === null ? help : null),
+      resume === null ? null : resumeRow(s?.live.spe === 1, resume, help),
       progressBar(progress),
       h(jobActive(job) ? RunningPanel : FinishedPanel, { job, ui, line: progress.line, units: feedUnits(view), facts }),
-      showHoldHelp(job, s) ? h(ContextHelp, { id: 'hold-outputs', label: 'About Pause and Resume' }, 'The board settings decide whether Pause stops the spindle and coolant. Resume may restart them and wait for spindle spin-up before moving.') : null,
       jobMessage(job, note, resume === null ? null : s?.live.spe === 1 ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused),
       controls,
     ),

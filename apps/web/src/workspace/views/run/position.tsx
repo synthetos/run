@@ -46,7 +46,10 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
   }, [model, idle, snap?.epoch, snap?.base, snap?.overlays.length, snap?.live.xyzAt === undefined]);
   const act = (icon: IconName, label: string, onClick: () => void, restriction: string | null = null): ComponentChild => {
     const blocked = restriction ?? (icon === 'goZero' ? stale : null);
-    return h(IconButton, { icon, label, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(enabled && blocked === null ? { onClick } : { disabled: true }) });
+    const on = enabled && blocked === null;
+    // At a tool change the one Zero left to press (Z) is the step's action, so it is blue.
+    const primary = on && icon === 'zeroHere' && atToolChange(snap);
+    return h(IconButton, { icon, label, primary, why: blocked ?? ui.reason ?? null, attrs: { 'data-machine-control': 'zero' }, ...(on ? { onClick } : { disabled: true }) });
   };
   const move = zeroMove(model, hk, ui.homed, run);
   const choose = (v: PositionAction): void => {

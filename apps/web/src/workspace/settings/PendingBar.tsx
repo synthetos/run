@@ -12,7 +12,7 @@ import type { LiveView, WorkspaceModel } from '../model.ts';
 import type { ApplyState } from '../../live/settingsApply.ts';
 import { editBlocked, readOnlyNotice } from './editGate.ts';
 import { pendingPlan, settingsWriteBlocked } from './pending.ts';
-import { reviewOpen } from './reviewState.ts';
+import { openReview, reviewOpen } from './reviewState.ts';
 
 const RUN_WORDS: Readonly<Record<Exclude<ApplyState['kind'], 'idle'>, string>> = { backingUp: 'Backing up…', writing: 'Writing changes…', done: 'Changes written', failed: 'Writing stopped' };
 
@@ -49,17 +49,17 @@ function refusedWords(n: number): string {
 }
 
 function BarActions({ s }: { readonly s: BarState }): ComponentChild {
-  const idle = s.apply.kind === 'idle';
   const running = s.apply.kind === 'backingUp' || s.apply.kind === 'writing';
   return h(
     'span',
     { class: 'bar-actions' },
     h('button', { type: 'button', class: 'small quiet', 'data-action': 'discard-pending', disabled: running || s.drafts === 0, onClick: () => clearDraft() }, 'Discard'),
-    h(
+    // The drawer (ReviewPanel.tsx) has the main button while it is open; a run or its result keeps it open.
+    reviewOpen.value || s.apply.kind !== 'idle' ? null : h(
       'button',
       // A refused change still opens the review: the panel says why each one can't be written.
-      { type: 'button', class: 'small primary', 'data-action': 'review-apply', disabled: idle && s.refused === 0 && (s.blocked !== null || s.changes.length === 0), title: s.blocked ?? 'See every change before it is written', onClick: () => { reviewOpen.value = true; } },
-      idle ? 'Review and apply…' : 'Show progress',
+      { type: 'button', class: 'small primary', 'data-action': 'review-apply', disabled: s.refused === 0 && (s.blocked !== null || s.changes.length === 0), title: s.blocked ?? 'See every change before it is written', onClick: openReview },
+      'Review and apply…',
     ),
   );
 }

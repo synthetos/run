@@ -9,7 +9,7 @@ import { expectFit, openCard } from './analyzeFit.ts';
 for (const theme of ['light', 'dark'] as const) {
   test(`Connected Analyze results fit the workspace in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    await connect(page, { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+    await connect(page, { eeprom: { __layout: 10003, xjm: 0, xsx: 2 } });
     await page.locator('[data-region=rail] [data-view=job]').click();
     await page.locator('[data-job-step=run]').click();
     await page.locator('[data-region=job] [data-preview=file]').setInputFiles({

@@ -20,6 +20,7 @@ import { field } from './numberField.ts';
 import { stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
+import { passStep } from '../passedSteps.ts';
 
 type Stock = Job['setup']['stock'];
 
@@ -40,21 +41,31 @@ function bedSourceText(bed: MachineBed): string {
   return `From ${s.file} (${s.units}${s.scale === 1 ? '' : `, scale ${s.scale}`}).`;
 }
 
-function useSetup() {
+/** `inStep`: the Stock step's own controls, where a changed value passes the step. */
+function useSetup(inStep = false) {
   const job = plannedJob(activeJob.value) ?? SEED_JOB;
   const [receipt, setReceipt] = useState<{ job: string; machine: string | undefined; text: string } | null>(null);
   const bedNote = receipt?.job === job.id && receipt.machine === job.machine?.id ? receipt.text : null;
   const setBedNote = (text: string | null) => setReceipt(text === null ? null : { job: job.id, machine: job.machine?.id, text });
-  const edit = (change: (job: Job) => Job): void => {
-    if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
+  const refused = (): boolean => executionLock.value !== null || activeJob.value?.id !== job.id;
+  /** False when the edit was refused: such an edit passes no step. */
+  const edit = (change: (job: Job) => Job): boolean => {
+    if (refused()) return false;
     updateActiveJob(change);
+    return true;
   };
-  const setup = (patch: Partial<Job['setup']>): void => edit((j) => withSetup(j, patch));
+  const passed = (): void => { if (inStep) passStep(job, 'stock'); };
+  const setup = (patch: Partial<Job['setup']>): void => {
+    if (edit((j) => withSetup(j, patch))) passed();
+  };
   // `job` may show the stock at the board's zero. Every edit starts from the stored stock, so that place is never saved.
-  const setStock = (patch: Partial<Stock>): void => edit((j) => withSetup(j, { stock: stockWithPatch(j.setup.stock, patch) }));
+  const setStock = (patch: Partial<Stock>): void => {
+    if (edit((j) => withSetup(j, { stock: stockWithPatch(j.setup.stock, patch) }))) passed();
+  };
   const setCorner = (axis: 'x' | 'y', at: number): void => {
-    if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
+    if (refused()) return;
     typeCorner(axis, (j) => withSetup(j, { stock: stockWithCorner(j.setup.stock, { [axis]: at }) }));
+    passed();
   };
   const st = job.setup.stock;
   const machines = machineStore.value.value;
@@ -220,8 +231,11 @@ export function JobBedEditor(): ComponentChild {
 
 /** Setup controls live beside the single Job scene; they never create another renderer. */
 export function JobSetupPanel({ step, locked, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null }): ComponentChild {
-  const state = useSetup();
-  const { job, edit, advanced } = state;
+  const state = useSetup(true);
+  const { job, advanced } = state;
+  const edit = (change: (job: Job) => Job): void => {
+    if (state.edit(change)) passStep(job, 'zero');
+  };
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },

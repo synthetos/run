@@ -3,7 +3,7 @@ import { connect } from './boardSetup.ts';
 import { expect, test } from './fixtures.ts';
 
 test('replacing custom firmware starts a fresh checklist without flashing', async ({ page }) => {
-  await connect(page, { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003 } });
+  await connect(page, { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003 } });
   await page.locator('#board-tab-firmware').click();
   await page.locator('#board-firmware-tab-custom').click();
   const card = page.locator('[data-region=flash-confirm]');

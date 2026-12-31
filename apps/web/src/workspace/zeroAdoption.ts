@@ -6,6 +6,7 @@ import { activeJob, updateActiveJob, type Job } from './jobModel.ts';
 import { jobUi, loadPlan, type JobUi, type ZeroPoint } from './jobUi.ts';
 import type { LiveActions, LiveView, WorkspaceModel } from './model.ts';
 import { offsetsView } from './motion.ts';
+import { passStep } from './passedSteps.ts';
 import { placementHome } from './switchEvidence.ts';
 
 type Send = NonNullable<LiveActions['motion']>;
@@ -127,6 +128,8 @@ function applyZero(request: RequestPlan, read: ZeroPoint) {
   // A zero saved for this file plans the axes not set here, from the first Zero that has the file's key.
   const saved = before?.plans && kept.length ? before.saved : key === null ? null : loadPlan(key);
   hold(source, { job, axes, point, saved, plans: key !== null }, axes);
+  // One axis alone leaves the step to do.
+  if (axes.length === XYZ.length) passStep(job, 'zero');
 }
 
 /** Holds the zero for `axes`, until its source ends or the person plans those axes again. What is dropped stays dropped. */

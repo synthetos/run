@@ -8,7 +8,7 @@ import { machineWorker, request } from './machineWorker.ts';
 test('a stock 440.20 v8 can back up its settings and reach the current release directly from Connect', async ({ page }) => {
   await page.removeLocatorHandler(page.locator('[data-action="firmware-offer-later"]'));
   const current = { ...FIRMWARE_CATALOG.releases[0]!, tag: '450.07', file: 'tinyg-450.07.hex', prerelease: false };
-  await stubFirmwareCatalog(page, { ...FIRMWARE_CATALOG, releases: [current, ...FIRMWARE_CATALOG.releases.slice(0, 4)] });
+  await stubFirmwareCatalog(page, { ...FIRMWARE_CATALOG, releases: [current, ...FIRMWARE_CATALOG.releases.slice(2)] });
   const worker = await machineWorker(page);
   const image = [...simFirmwareImage({ fb: 440.20, fv: 0.97, hv: 8, layout: 44020 }, 0x8000, 44020)];
   await worker.evaluate(bytes => {

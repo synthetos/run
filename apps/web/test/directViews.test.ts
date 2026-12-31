@@ -70,6 +70,7 @@ it('requires the linked file id even if a project holds a replacement of the sam
   const open = (el: El) => one(el, byAttr('data-action', 'project-open-job'));
   expect(text(row('replacement'))).toContain('plate.nc (file removed)');
   expect(open(row('replacement')).props['disabled']).toBe(true);
+  expect(text(open(row('original')))).toBe('Open job');
   expect(open(row('original')).props['disabled']).toBe(false);
 });
 

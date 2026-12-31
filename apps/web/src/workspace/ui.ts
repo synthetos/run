@@ -64,14 +64,15 @@ export type CheckTone = 'ok' | 'warn' | 'danger' | 'info' | 'todo';
 
 const TONE_ICON: Readonly<Record<CheckTone, IconName>> = { ok: 'check', warn: 'warning', danger: 'hazard', info: 'info', todo: 'info' };
 
-/** A compact check row: icon, short label, value. */
-export function CheckRow(props: { readonly tone: CheckTone; readonly label: string; readonly value?: string; readonly icon?: IconName; readonly attr?: string }): ComponentChild {
+/** A compact check row: icon, short label, value, and the button that clears it. */
+export function CheckRow(props: { readonly action?: ComponentChild;readonly tone: CheckTone; readonly label: string; readonly value?: string; readonly icon?: IconName; readonly attr?: string }): ComponentChild {
   return h(
     'li',
     { class: `check-row tone-${props.tone}`, ...(props.attr === undefined ? {} : { 'data-check': props.attr }) },
     h('span', { class: 'check-icon' }, Icon(props.icon ?? TONE_ICON[props.tone], 15)),
     h('span', { class: 'check-label' }, props.label),
     props.value === undefined ? null : h('strong', { class: 'check-value' }, props.value),
+    props.action ?? null,
   );
 }
 

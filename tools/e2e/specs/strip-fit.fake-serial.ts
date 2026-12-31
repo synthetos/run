@@ -6,6 +6,7 @@
  * instead (they shrink and end in an ellipsis, with the whole value as a title).
  */
 import type { BrowserContext, Page } from '@playwright/test';
+import { indicatorFit } from './phoneIndicator.ts';
 import { expect, test } from './fixtures.ts';
 import { connect as connectBoard } from './boardSetup.ts';
 import { heldLocks, machineWorker, request } from './machineWorker.ts';
@@ -240,7 +241,7 @@ async function prepare(page: Page, scenario: string): Promise<void> {
   }
   const worker = state === 'running' ? await connect(page) : await connectBoard(page, locked
     ? readOnly
-    : { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+    : { eeprom: { __layout: 10003, xjm: 0, xsx: 2 } });
   if (state === 'running') {
     await open(page, zigzag(300, [], ['M3 S16000', 'M8']));
     await start(page);
@@ -380,3 +381,16 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test.describe('Control indicator', () => {
+  test.use({ baseURL: 'https://staging.run.synthetos.com', serviceWorkers: 'block' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test('keeps the strip still in ' + colorScheme, async ({ page, context, baseURL }) => {
+      await page.emulateMedia({ colorScheme });
+      await localPairing(context, baseURL);
+      await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+      await connect(page);
+      for (const width of [1280, 1000, 390]) await indicatorFit(page, width, expectStopsWhole);
+    });
+  }
+});

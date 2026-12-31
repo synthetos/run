@@ -5,18 +5,20 @@ import {words} from './pairWords.ts';
 import {PairPopover} from './PairPopover.tsx';
 import type {PageState,PairTicket} from './pairPage.ts';
 
-function Dialog({state,close,trigger,retry,connected,available}:{retry:()=>void;connected:boolean;available:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
+function Dialog({state,close,trigger,retry,connected,available,owner}:{owner:string|null|undefined;retry:()=>void;connected:boolean;available:boolean;state:PageState;close:()=>void;trigger:HTMLButtonElement|null}){
   const {ref}=useDialogDismiss(close,false,trigger);
   return <div class="dialog-wrap pendant-wrap" role="presentation" ref={ref}>
-    <PairPopover state={state} act={close} retry={retry} connected={connected} available={available}/>
+    <PairPopover owner={owner} state={state} act={close} retry={retry} connected={connected} available={available}/>
   </div>;
 }
 
-type Chip={subject:string;pair:PairTicket;connected?:boolean;available?:boolean};
-export function PairChipV2({subject,pair,connected=false,available=false}:Chip){
+// undefined until the indicator is installed. null reserves the same space
+// while watching or during a handover. Only confirmed ownership supplies an id.
+type Chip={owner?:string|null|undefined;subject:string;pair:PairTicket;connected?:boolean;available?:boolean};
+export function PairChipV2({owner,subject,pair,connected=false,available=false}:Chip){
   const [state,setState]=useState<PageState|null>(null);
   const [phones,setPhones]=useState(false);
-  const title=phones?words.phones:words.pair;
+  const title=owner?words.controlling:phones?words.phones:words.pair;
   const lookup=useRef<(()=>void)|null>(null);
   function open(fresh=false){
     lookup.current?.();
@@ -61,12 +63,12 @@ export function PairChipV2({subject,pair,connected=false,available=false}:Chip){
     open();
   }
   return <div class="pendant" data-phase={state?.phase??'idle'}>
-    <button type="button" class="pendant-chip" ref={trigger} onClick={toggle}
+    <button type="button" class="pendant-chip" data-control={owner===undefined?undefined:owner?"held":"watch"} ref={trigger} onClick={toggle}
       aria-expanded={!!state} aria-controls={state?'pendant-panel':undefined}
       aria-label={title} title={title}>
       {pairLabel(title)}
     </button>
-    {state && <Dialog retry={()=>open(true)} connected={connected} available={available} state={state} close={close} trigger={trigger.current}/>}
+    {state && <Dialog owner={owner} retry={()=>open(true)} connected={connected} available={available} state={state} close={close} trigger={trigger.current}/>}
   </div>;
 }
 

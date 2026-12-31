@@ -46,7 +46,7 @@ async function connectEx2(page: Page): Promise<Worker> {
   await worker.evaluate(() => {
     const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
     scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
-    scope.__RUN_FAKE_SERIAL__.next = { eeprom: { __layout: 10002, ex: 2 } };
+    scope.__RUN_FAKE_SERIAL__.next = { eeprom: { __layout: 10003, ex: 2 } };
   });
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await page.locator('[data-action="ui-level-advanced"]').click();

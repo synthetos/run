@@ -17,7 +17,7 @@ import { boardBuild } from './defs.ts';
 import { editBlocked, readOnlyNotice } from './editGate.ts';
 import { pendingPlan, settingsWriteBlocked } from './pending.ts';
 import { confirmMissingSwitch } from './missingSwitch.ts';
-import { confirming, reviewOpen } from './reviewState.ts';
+import { confirming, focusOpened, reviewOpen } from './reviewState.ts';
 import { ApplyConfirm } from './SettingsUi.tsx';
 import { stepsChange } from './stepsChange.ts';
 
@@ -133,7 +133,8 @@ export function ReviewPanel({ model }: { readonly model: WorkspaceModel | null }
   const { gate, blocked } = reviewBlock(view, changes);
   return h(
     'section',
-    { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title' },
+    // The bar's button goes away when the drawer opens, so the drawer takes the focus.
+    { class: 'review-panel', 'data-region': 'pending-changes', 'aria-labelledby': 'review-title', tabindex: -1, ref: focusOpened },
     h(ReviewHead, { blocked, running, count: changes.length, idle: apply.kind === 'idle' }),
     reversing ? null : h(PlanNotes, { plan }),
     changes.length === 0 ? null : h(DiffTable, { changes, view, running }),
