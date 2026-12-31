@@ -6,7 +6,8 @@
  */
 .board-view { position: relative; }
 button.danger { background: var(--danger); border-color: var(--danger); color: var(--sheet); }
-button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, var(--ink)); border-color: color-mix(in srgb, var(--danger) 85%, var(--ink)); }
+/* The workspace shows danger buttons soft (workspace.css); hovered they fill, so the text turns light. */
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, var(--ink)); border-color: color-mix(in srgb, var(--danger) 85%, var(--ink)); color: var(--sheet); }
 button.danger:disabled { background: color-mix(in srgb, var(--danger) 18%, var(--sheet)); border-color: transparent; color: color-mix(in srgb, var(--danger) 60%, var(--ink)); }
 
 /* ---------- Review panel diff (the bar and panel themselves: board-settings.css) ---------- */

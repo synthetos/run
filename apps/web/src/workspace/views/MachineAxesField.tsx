@@ -2,6 +2,7 @@ import { h, type ComponentChild } from 'preact';
 import { axisOptions, profileAxes, type ProfileAxes } from '@synthetos/schema';
 import { storedAxes } from '@synthetos/library';
 import { machineStore, selectedMachine, updateMachine, type MachineProfile, type AxisProfile } from '../library.ts';
+import { firstTravel } from './profileTravel.ts';
 import { jobActive } from './JobStatusCard.ts';
 import { connected, snapshotOf, type WorkspaceModel } from '../model.ts';
 
@@ -100,7 +101,7 @@ export function MachineAxesField({ machine, model }: { readonly machine: Machine
   const bindable = (options: readonly Choice[]) => extra.every(n => options.some(c => c.name === n && c.available));
   function bind(): void {
     const now = current(model, machine, board);
-    if (now && bindable(now.choices)) updateMachine(machine.id, { boardId: now.id });
+    if (now && bindable(now.choices)) updateMachine(machine.id, { boardId: now.id, ...firstTravel(machine, model?.live.value) });
   }
   function remove(name: string): void {
     if (selectedMachine.value === machine && !machineBusy(model) && extra.includes(name)) updateMachine(machine.id, axisSelection(machine, name, null));
