@@ -103,6 +103,16 @@ it.each<[string, SessionIntent, readonly string[]]>([
   expect(d.state.notices.bootRefused).toBe('something else is in progress: a move, a job or a settings write');
 });
 
+it('the Probe Z settings Run reads by itself after connecting are no press: the entry goes on', () => {
+  // Recovery of a marked board asks for the bootloader as soon as the board is identified, ahead of these reads.
+  const d = connected({}, { release: FLASH });
+  d.state = { ...d.state, queue: [{ token: 'prbp', purpose: 'probeZ' }, { token: 'zjh', purpose: 'probeZ' }] };
+  expect(d.intent({ intent: 'flash' })).toEqual({ allowed: true });
+  d.answer(answers({ stat: num('stat', 1) }), (token) => token === 'boot' || d.state.bootEntry === null);
+  expect(d.state.notices.bootRefused).toBeUndefined();
+  expect(d.lines()).toContain(BOOT_LINE);
+});
+
 it('the bootloader gate whose read is lost behind another: refused, and the entry can be asked for again', () => {
   const d = connected({}, { release: FLASH });
   d.intent({ intent: 'flash' });

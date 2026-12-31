@@ -9,7 +9,7 @@ import { answers, connected, motionLines, num, OK, req } from './motionHarness.t
 import { LOST_MS, boardIn, expectIdle, gcode, loseOne, lostRead } from './droppedPressHarness.ts';
 import type { Driver } from './sessionDriver.ts';
 
-const NOT_SENT = 'Not sent: the board did not answer the check reads in time.';
+const NOT_SENT = 'Not sent: the board did not answer in time.';
 const cw = { intent: 'spindleOn', output: 'spindle', direction: 'cw', rpm: 800 } as const;
 const ccw = { ...cw, direction: 'ccw' } as const;
 
@@ -55,7 +55,7 @@ it('Load file with the read before it lost: said, not left loading, and the file
   await lostRead(h);
   expect(h.session.loadJob({ name: 'part.nc', text: 'G21 G90\nG1 X1 F600\nM30' })).toEqual({ allowed: true });
   await h.run(LOST_MS + 1000);
-  expect(h.session.snapshot.job).toMatchObject({ phase: 'blocked', message: 'The file could not be checked: the controller did not answer the sys read in time.' });
+  expect(h.session.snapshot.job).toMatchObject({ phase: 'blocked', message: 'The file could not be checked: the board did not answer the sys read in time.' });
   await load(h, 'G21 G90\nG1 X1 F600\nM30');
   expect(h.session.snapshot.job?.phase).toBe('ready');
 });
@@ -67,7 +67,7 @@ it('the modes line before Start dropped: the job did not start, and nothing of i
   loseOne(h, (line) => line === '{"sys":null}');
   h.session.read(['sys']);
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'failed', 5000)).toBe(true);
-  expect(h.session.snapshot.job?.message).toBe('The job did not start: the file could not be checked again (the controller did not answer the sys read in time).');
+  expect(h.session.snapshot.job?.message).toBe('The job did not start: the file could not be checked again (the board did not answer the sys read in time).');
   await h.run(10_000);
   expect(gcode(h)).toEqual([]);
   expectIdle(h);
@@ -147,7 +147,7 @@ it('Start with its line mode, modes line or feed-limit line dropped is not left 
   const line = tx(withJob({ ...s, rxm: { ...s.rxm, step: { kind: 'write', purpose: 'job', value: 1 } } }, { phase: 'preparing' }));
   onJobDropped(line.t, [{ token: 'rxm', purpose: 'lineMode', value: 1 }], missed, 5);
   expect(line.t.s.rxm.step).toBeNull();
-  expect(line.t.s.job).toMatchObject({ phase: 'failed', message: 'The job did not start: line mode could not be confirmed (the controller did not answer the sys read in time).' });
+  expect(line.t.s.job).toMatchObject({ phase: 'failed', message: 'The job did not start: line mode could not be confirmed (the board did not answer the sys read in time).' });
   const modes = tx(withJob(s, { phase: 'checking' }));
   onJobDropped(modes.t, [{ token: 'gc', purpose: 'motion', line: 'G90', intent: 'jobModes' }], missed, 5);
   expect(modes.t.s.job?.phase).toBe('failed');

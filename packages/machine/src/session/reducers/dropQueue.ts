@@ -7,7 +7,7 @@
  * is being identified nothing stays: only `!` may go to a board that is not classified.
  */
 import { endPendingChange } from '../changeReceipt.ts';
-import { fullStopAfter, orphanStopAfter } from '../faultStop.ts';
+import { orphanStopAfter } from '../faultStop.ts';
 import { takeBackOutputs } from '../outputsDropped.ts';
 import type { FaultCause, PendingRead, SessionState } from '../types.ts';
 import { unanswered } from '../unanswered.ts';
@@ -23,6 +23,15 @@ export function dropQueue(t: Tx, missed: PendingRead, at: number, deps: ReducerD
   const dropped = t.s.queue.filter((q) => !ofStop(q));
   t.set({ queue: t.s.queue.filter(ofStop) });
   tellOwners(t, dropped, { missed, at }, deps);
+}
+
+/** A press line was held back as it was to be written: its press ends as when it had been dropped from the queue. */
+export function lineHeldBack(t: Tx, line: PendingRead, at: number, deps: ReducerDeps): void {
+  if (line.purpose !== 'motion') return;
+  if (ofStop(line)) return deps.features.onPressDropped?.(t, [], line, at);
+  const rest = t.s.queue.filter((q) => q.purpose === 'motion' && !ofStop(q));
+  t.set({ queue: t.s.queue.filter((q) => !rest.includes(q)) });
+  deps.features.onPressDropped?.(t, [line, ...rest], line, at);
 }
 
 /** Identification ended or starts again: nothing that was queued may follow. */
@@ -53,12 +62,13 @@ function settingsDropped(t: Tx, dropped: readonly PendingRead[], missed: Pending
 }
 
 /**
- * The M5 and M9 a press had queued before a FAULT latched: they still go out (SAFETY §4.1: Stop job and Spindle off are
- * allowed under a FAULT). Not after the faults that let Run start no full stop by itself, and not in ALARM. An off press
- * not while the machine moves or a job runs (`busy`): held moves get only `!`, and the job's own full stop has its M5.
+ * The M5 and M9 a press had queued before a FAULT latched: they still go out, as for the same press just after it
+ * (SAFETY §4.4, Stop job and Spindle off). Not after a restart banner, where nothing older may be sent, not in ALARM,
+ * and with ORPHANED_MOTION only after the faults that leave the full stop. An off press not while the machine moves or
+ * a job runs (`busy`): held moves get only `!`, and the job's own full stop has its M5.
  */
 export function offsAfterFault(s: SessionState, cause: FaultCause, busy: boolean): readonly PendingRead[] {
-  if (!fullStopAfter(cause) || s.base === 'ALARM') return [];
+  if (cause === 'bannerAfterReady' || s.base === 'ALARM') return [];
   if (s.overlays.includes('ORPHANED_MOTION') && !orphanStopAfter(cause)) return [];
   // The full stop queues its own only after a confirmed hold or flush, with the planner empty.
   const full = s.motion?.phase === 'finish' && s.motion.reason === 'stopJob';

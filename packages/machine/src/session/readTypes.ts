@@ -64,7 +64,16 @@ export type ModesOwner = 'motion' | 'probe' | 'toolChange';
 /** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
 export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
 
+/** What the read-back must hold: `value` in `token`, for a group on each of `axes` (absent: on all it has). */
+export interface ChangeExpectation {
+  readonly token: string;
+  readonly axes?: readonly string[];
+  readonly value: number;
+}
+
 export interface ChangeReceipt {
+  /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
+  readonly expected?: ChangeExpectation | null;
   readonly settingWorkZero?: boolean;
   readonly pending: ChangeNotice;
   readonly tokens: readonly string[];

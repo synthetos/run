@@ -8,6 +8,7 @@ import {
 import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
+import type { ChangeExpectation } from '../readTypes.ts';
 import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, message, queueLine, readBack, setMotion } from './effects.ts';
@@ -43,6 +44,15 @@ const CHANGE_READBACK: Readonly<Record<ChangeKind, (s: SessionState) => readonly
   selectCoord: () => ['coor', 'ofs', 'pos', 'g54', 'g55', 'g56', 'g57', 'g58', 'g59'],
 };
 
+/** What the read-back holds when a change reached the board. G28.3 moves the machine zero, which no read tells from the old one. */
+const CHANGE_SHOWS: Readonly<Record<ChangeKind, (ctx: MotionCtx) => ChangeExpectation | null>> = {
+  setZero: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0 }),
+  setPosition: () => null,
+  tempOffset: (ctx) => ({ token: 'pos', axes: ctx.axes as readonly JogAxis[], value: 0 }),
+  clearTempOffset: () => ({ token: 'g92', value: 0 }),
+  selectCoord: (ctx) => ({ token: 'coor', value: Number((ctx.line as string).slice(1)) - 53 }), // G54 is 1
+};
+
 const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
   setZero: (axes) => `Work zero set for ${axes} (saved on the controller); offsets read back.`,
   setPosition: (axes) => `Machine position set to 0 here for ${axes} (G28.3); position read back.`,
@@ -60,7 +70,10 @@ export function complete(t: MotionTx, at: number): void {
     if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
     const tokens = CHANGE_READBACK[change](t.s);
     const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
-    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, { ...receipt, settingWorkZero: change === 'setZero' });
+    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, {
+      ...receipt, settingWorkZero: change === 'setZero',
+      ...(ctx.changeUnanswered ? { expected: CHANGE_SHOWS[change](ctx) } : {}),
+    });
   }
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.
