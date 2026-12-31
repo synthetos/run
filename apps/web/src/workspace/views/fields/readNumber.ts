@@ -10,7 +10,16 @@ export function readNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** One arrow key press. Both operands are scaled, so 0.1 + 0.05 gets no floating-point tail. */
+/** The on-screen keyboard for a number. An iPhone's decimal keys have no minus. */
+export const keypad = (min = -Infinity): 'text' | 'decimal' => (min < 0 ? 'text' : 'decimal');
+
+/** Which way an arrow key steps the number, or null. With another key held it moves or selects text as usual. */
+export function arrowStep(e: KeyboardEvent): 1 | -1 | null {
+  if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return null;
+  return e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : null;
+}
+
+/** One arrow key press.Both operands are scaled, so 0.1 + 0.05 gets no floating-point tail. */
 export function stepNumber(value: number, step: number, direction: 1 | -1): number {
   const places = (n: number): number => String(n).split('.')[1]?.length ?? 0;
   const scale = 10 ** Math.max(places(value), places(step));

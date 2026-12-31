@@ -5,7 +5,7 @@
 import { h, type ComponentChild } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BedTopField } from '../src/projects/BedTopField.tsx';
+import { BedTopField, DrawingNumber } from '../src/projects/BedTopField.tsx';
 import { ContextHelp } from '../src/shell/ContextHelp.tsx';
 import { activeJob, placementOffset, SEED_JOB, setActiveJob, withOffset, type Job } from '../src/workspace/jobModel.ts';
 import { bedOf, machineStore, type MachineProfile } from '../src/workspace/library.ts';
@@ -49,7 +49,12 @@ function drawingBed(): Field {
   return { input: () => labelled(drawn(() => h(BedTopField, { value, save: (z: number) => { value = z; } })), 'Bed top'), stored: () => value };
 }
 
-const FIELDS: readonly (readonly [string, () => Field])[] = [
+function drawingSize(min: number): Field {
+  let value = 7;
+  return { input: () => labelled(drawn(() => h(DrawingNumber, { label: 'Scale', unit: '×', name: 'scale', value, step: min, min, save: (n: number) => { value = n; } })), 'Scale'), stored: () => value };
+}
+
+const FIELDS:readonly (readonly [string, () => Field])[] = [
   ['Zero depth, below top', () => zeroDepth('top')],
   ['Zero depth, above bottom', () => zeroDepth('bottom')],
   ['Bed top in Machines', machineBed],
@@ -87,16 +92,84 @@ describe.each(FIELDS)('%s', (_name, make) => {
   });
 });
 
-it('the arrow keys step from the text in the field, and stop at a limit', () => {
-  const field = zeroDepth('top');
-  const input = { value: '−0.1' };
-  const key = (name: string) => { (field.input().props['onKeyDown'] as (e: unknown) => void)({ key: name, currentTarget: input, preventDefault: vi.fn() }); };
-  key('ArrowUp');
-  key('ArrowUp');
-  expect([input.value, field.stored()]).toEqual(['0.1', 0.1]);
-  input.value = '10000';
-  key('ArrowUp');
-  expect([input.value, field.stored()]).toEqual(['10000', 0.1]);
+/** One input on the page. It keeps its text while the panel redraws, and every event goes to the newest handlers. */
+function keyboard(field: Field) {
+  const input = { value: String(field.input().props['defaultValue']) };
+  const fire = (name: string, more: object = {}): void => { (field.input().props[name] as ((e: unknown) => void) | undefined)?.({ currentTarget: input, preventDefault: vi.fn(), ...more }); };
+  return { input, fire, key: (key: string, held: object = {}) => { fire('onKeyDown', { key, ...held }); } };
+}
+
+describe('the arrow keys', () => {
+  it('step from the text in the field, and stop at a limit', () => {
+    const field = zeroDepth('top');
+    const { input, key, fire } = keyboard(field);
+    input.value = '−0.1';
+    key('ArrowUp');
+    key('ArrowUp');
+    fire('onBlur');
+    expect([input.value, field.stored()]).toEqual(['0.1', 0.1]);
+    input.value = '10000';
+    key('ArrowUp');
+    expect([input.value, field.stored()]).toEqual(['10000', 0.1]);
+  });
+
+  it.each([['leaving the field', 'onBlur', {}], ['Enter', 'onKeyDown', { key: 'Enter' }]])('held down in Machines save one bed revision, on %s', (_how, name, event) => {
+    const field = machineBed();
+    const revision = () => bedOf(machineStore.value.peek()[0]!).revision;
+    const before = revision();
+    const { input, key, fire } = keyboard(field);
+    for (let i = 0; i < 20; i++) key('ArrowUp', { repeat: i > 0 });
+    expect([input.value, revision()]).toEqual(['-48', before]);
+    fire(name, event);
+    fire('onBlur');
+    expect([field.stored(), revision()]).toEqual([-48, before + 1]);
+  });
+
+  it('after typing save one revision on Enter, though the browser reports the typing as well', () => {
+    const field = machineBed();
+    const { input, key, fire } = keyboard(field);
+    input.value = '4';
+    key('ArrowUp');
+    key('Enter');
+    fire('onChange');
+    fire('onBlur');
+    expect([field.stored(), bedOf(machineStore.value.peek()[0]!).revision]).toEqual([4.1, 1]);
+  });
+
+  it('save nothing when they end where they began, and typing after them is saved once', () => {
+    const field = machineBed();
+    const revision = () => bedOf(machineStore.value.peek()[0]!).revision;
+    const before = revision();
+    const { input, key, fire } = keyboard(field);
+    key('ArrowUp');
+    key('ArrowDown');
+    fire('onBlur');
+    expect(revision()).toBe(before);
+    key('ArrowUp');
+    input.value = '5';
+    fire('onChange');
+    fire('onBlur');
+    expect([field.stored(), revision()]).toEqual([5, before + 1]);
+  });
+
+  it.each(['shiftKey', 'metaKey', 'ctrlKey', 'altKey'])('keep their text meaning with %s', (held) => {
+    const { input, fire } = keyboard(zeroDepth('top'));
+    const preventDefault = vi.fn();
+    fire('onKeyDown', { key: 'ArrowUp', [held]: true, preventDefault });
+    expect([input.value, preventDefault.mock.calls.length]).toEqual(['7', 0]);
+  });
+});
+
+it('asks a phone for a keyboard with a minus only where a negative number is allowed', () => {
+  const keypads = [zeroDepth('top'), machineBed(), jobBed(), drawingBed(), drawingSize(0.1)].map((field) => field.input().props['inputmode']);
+  expect(keypads).toEqual(['text', 'text', 'text', 'text', 'decimal']);
+});
+
+it.each(['2,5', '−5', '0', ''])('Scale and Height of a drawing refuse "%s"', (typed) => {
+  const field = drawingSize(0.1);
+  expect(enter(field, typed)).toBe('7');
+  expect(field.stored()).toBe(7);
+  expect([enter(field, '2.5'), field.stored()]).toEqual(['2.5', 2.5]);
 });
 
 it('reads a number only from the whole text, and steps without a floating-point tail', () => {

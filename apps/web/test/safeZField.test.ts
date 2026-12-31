@@ -13,9 +13,10 @@ import { snap, view } from './runMotionHarness.ts';
 type Handler = (event: unknown) => void;
 
 /** The Offsets panel with a stand-in input that takes each redraw as the browser's own would. */
-function panel(stored: number) {
+function panel(stored: number | null) {
   const model = createWorkspaceModel();
-  model.live.value = { ...view(snap(), true, [{ axis: 'z', machine: -20, work: 0 }]), receivedAt: performance.now() };
+  const at = (machine: number) => { model.live.value = { ...view(snap(), true, [{ axis: 'z', machine, work: 0 }]), receivedAt: performance.now() }; };
+  at(-20);
   model.actions.value = { motion: () => Promise.resolve(null) } as unknown as LiveActions;
   model.zeroMove.value = { epoch: model.live.value.message!.snapshot.epoch, height: stored, accepted: null };
   const input = { value: '' };
@@ -39,6 +40,8 @@ function panel(stored: number) {
     type(text: string) { put(''); for (const key of text) put(input.value + key); },
     paste: put,
     key: (key: string) => { fire('onKeyDown', { key }); },
+    /** Z moves while the field is idle: it then shows the newest value (numberDraft's ref). */
+    zAt(machine: number) { at(machine); redraw(); input.value = String(field!.props['defaultValue']); },
     leave() { fire('onChange'); fire('onBlur'); },
   };
 }
@@ -71,16 +74,25 @@ describe('Safe Z', () => {
     expect(field.shown()).toBe(String(height));
   });
 
-  it('the arrow keys still step by 1 mm, through 0', () => {
+  it('the arrow keys step by 1 mm, through 0, and save when the field is left', () => {
     const field = panel(0.5);
     field.key('ArrowDown');
-    expect(field.stored()).toBe(-0.5);
+    expect([field.shown(), field.stored()]).toEqual(['-0.5', 0.5]);
     field.key('ArrowUp');
     field.key('ArrowUp');
-    expect(field.stored()).toBe(1.5);
-    expect(field.shown()).toBe('1.5');
+    field.leave();
+    expect([field.shown(), field.stored()]).toEqual(['1.5', 1.5]);
     field.paste('-');
     field.key('ArrowUp');
-    expect(field.stored()).toBe(1.5);
+    expect([field.shown(), field.stored()]).toEqual(['-', 1.5]);
+  });
+
+  it('leaving Run’s own suggestion as it is does not save it: it still follows Z', () => {
+    const field = panel(null);
+    expect(field.shown()).toBe('-20');
+    field.leave();
+    expect(field.stored()).toBeNull();
+    field.zAt(-10);
+    expect(field.shown()).toBe('-10');
   });
 });
