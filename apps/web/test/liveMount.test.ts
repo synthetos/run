@@ -305,6 +305,9 @@ it.each(['reload', 'discard', 'lost here', 'left moving here'])('only a reload n
   expect(await opened(entry)).toEqual({ previousSessionEnded: true, previousBoards: how === 'reload' ? ['board'] : undefined });
   expect(!!h.view().notReloaded || !!h.view().lostHere).toBe(how !== 'reload');
   if (how !== 'left moving here') return;
+  // Another tab's idle machine says nothing about the session left here.
+  h.emit({ ...snapshot(4), observer: true });
+  expect(h.view().notReloaded).toBe(true);
   h.emit(snapshot(4));
   expect(h.view().notReloaded).toBeUndefined();
 });

@@ -122,3 +122,15 @@ it('a reset after the board was identified takes the decision away from the relo
   expect(d.state.overlays).toEqual(expect.arrayContaining(['FAULT', 'UNKNOWN']));
   expect(d.state.previousBoards).toBeUndefined();
 });
+
+it('an acknowledged fault keeps its own check, whatever the board reads afterwards', () => {
+  const d = reopened();
+  d.answer(EN_ANSWERS, (t) => t === 'stat');
+  d.feed({ type: 'writeFailed', epoch: d.state.epoch, at: 1, detail: 'x' });
+  expect(d.state.previousBoards).toEqual([A]);
+  expect(d.intent({ intent: 'ackFault' })).toEqual({ allowed: true });
+  d.answer(EN_ANSWERS);
+  d.fire('verify');
+  d.answer(EN_ANSWERS);
+  expect(d.state).toMatchObject({ fault: null, base: 'CONNECTED_UNKNOWN', overlays: ['UNKNOWN'] });
+});
