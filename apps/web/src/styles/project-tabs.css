@@ -69,7 +69,17 @@ p.cut-meta { margin-top: 10px; }
 .project-files .usage { padding: 8px 0 0; }
 .project-files .tan-label, .project-files .image-strip { margin: 0; }
 .project-files .image-strip { display: flex; overflow-x: auto; flex: none; }
-.project-files .image-tile { width: 144px; flex: none; }
+.project-files .image-tile { width: 144px; flex: none; aspect-ratio: auto; background: var(--sheet); }
+.project-files .image-tile img { height: 88px; }
+.project-files .image-tile .tile-actions { position: static; opacity: 1; padding: 4px; }
+.projects-view [data-project=account-only] { place-self: center; width: min(100%, 560px); padding: 34px; overflow-wrap: anywhere; }
+.projects-view [data-project=account-only] h2 { font-size: 32px; margin-top: 16px; }
+.projects-view [data-project=account-only] [role=status] { border: 1px solid var(--warn); color: var(--warn); padding: 12px; }
+.projects-view [data-project=account-only] .primary { margin-right: 12px; min-height: 44px; }
+.project-tabs > #project-panel-overview { flex: 1; }
+.project-sections > section:first-child > div { flex: 1; display: flex; flex-direction: column; align-items: stretch; }
+.project-sections .description-view { flex: 1; }
+.project-sections .quiet-link { align-self: start; }
 @media (max-width: 650px) {
   .project-files { height: auto; }
   .project-files .dropzone { flex: none; flex-direction: column; }
@@ -118,7 +128,7 @@ p.cut-meta { margin-top: 10px; }
 .project-tools .tool-chip { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 950px) { .project-setup { grid-template-columns: minmax(0, 1fr); } }
 .projects-start { width: min(860px, 95%); margin: auto; display: grid; gap: 12px; padding-bottom: 60px; }
-.projects-start > .panel { display: flex; align-items: center; gap: 20px; padding: 18px 24px; }
+.projects-start > .panel { margin: 0; display: flex; align-items: center; gap: 20px; padding: 18px 24px; }
 .projects-start > .panel:first-child { border-left: 4px solid var(--blue); padding: 30px 32px; }
 .projects-start .panel:first-child svg { color: var(--blue); }
 .projects-start h2 { font-size: 21px; }
@@ -133,3 +143,4 @@ p.cut-meta { margin-top: 10px; }
 .project-placeholder div:first-child { width: 35%; height: 32px; }
 .project-placeholder div:nth-child(2) { height: 18px; }
 .project-placeholder div:nth-child(3) { width: 100%; height: 110px; }
+:root[data-view="projects"] .library-sync-notice button { color: var(--ink); background: var(--sheet); }
