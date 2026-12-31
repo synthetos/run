@@ -133,7 +133,13 @@ export class LocalAdmission {
     const {room,account,lease,origin}=owner;
     const expiresAt=pc.attachment.expiresAt;
     const status=await accountCall(rooms,account,{op:'phone',room,lease,expiresAt},origin).catch(()=>503);
-    if(sockets.pc()?.ws!==pc.ws || sockets.live('phone')[0]!==phone) return;
+    // The join can re-adopt a released lease while we await the ledger.
+    // Cancel only this retired computer's lease, never a successor's.
+    if(sockets.pc()?.ws!==pc.ws || deps.now()>=expiresAt){
+      if(status===204) await accountCall(rooms,account,{op:'cancel-join',room,lease},origin).catch(()=>{});
+      return;
+    }
+    if(sockets.live('phone')[0]!==phone) return;
     if(status!==204 || deps.now()>=pending.deadline) return this.leave(phone);
     pc.ws.serializeAttachment({...pc.attachment,local:{room,account,lease,origin,pair:false},joins:1,pairedUntil:expiresAt});
     trySend(pc.ws,'peer-joined');

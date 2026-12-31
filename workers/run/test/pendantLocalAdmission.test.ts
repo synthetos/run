@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import { FakeState, bytes, joinPair, roomDeps } from './pendantHarness.ts';
 
@@ -23,7 +23,7 @@ async function open(pair=false) {
     await room.webSocketMessage(pc,bytes(64));
     await room.webSocketMessage(phone(),bytes(128));
   };
-  return {state,pc,claim,request,phone,count,prove,get room(){return room;},
+  return {state,pc,ledger,account,claim,request,phone,count,prove,get room(){return room;},
     sleep(){room=create();},at(t:number){now=t;}};
 }
 
@@ -131,4 +131,38 @@ it('expiry after sleep frees even a candidate whose socket has already gone',asy
   expect(h.count()).toBe(0);
   expect(h.pc.closed).toBeFalsy();
   expect((await h.claim()).ok).toBe(true);
+});
+
+function gate(){
+  let resolve!:()=>void;
+  const promise=new Promise<void>(ok=>{resolve=ok;});
+  return {promise,resolve};
+}
+
+async function charging(){
+  const h=await open();
+  await h.claim();
+  await h.prove();
+  const waiting=gate();
+  const entered=gate();
+  const fetch=h.ledger.fetch.bind(h.ledger);
+  vi.spyOn(h.ledger,'fetch').mockImplementation(async request=>{
+    if(request.headers.get('x-operation')==='phone'){
+      entered.resolve();
+      await waiting.promise;
+    }
+    return fetch(request);
+  });
+  const done=h.room.webSocketMessage(h.pc,String(h.pc.sent[0]).replace('candidate:','confirm:'));
+  await entered.promise;
+  return {...h,finish:()=>{waiting.resolve();return done;}};
+}
+
+it('cancels a late ledger charge if the computer left before the charge reached the account',async()=>{
+  const h=await charging();
+  await h.room.webSocketClose(h.pc,1000,'',true);
+  await h.finish();
+  expect(h.count()).toBe(0);
+  expect(h.account.stored.get('session-account')).toMatchObject({rooms:[]});
+  expect(h.pc.sent).not.toContain('peer-joined');
 });
