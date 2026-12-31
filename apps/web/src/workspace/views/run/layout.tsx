@@ -19,17 +19,16 @@ import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { Dock } from '../../dock/Dock.tsx';
 import { pendingOpen, reopening } from '../../fileBridge.ts';
 import { feedDiagnosis, jobUi } from '../../jobUi.ts';
-import { JOB_STEPS, jobStep, uiLevel } from '../../jobWorkflow.ts';
+import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
-import { sampleFile, SAMPLES } from '../../samples.ts';
 import { ToolMismatchNotes } from '../../ToolMismatchNotes.tsx';
 import { openToolNumber } from '../../toolNumbers.ts';
 import { type StopHooks } from '../JobViews.ts';
-import { openFrom } from '../openRunFile.ts';
 import { OverrideControls } from '../OverrideControls.tsx';
 import { RunBridge } from './bridge.ts';
-import { RunInspector } from './inspector.tsx';
-import { JobWorkPanel, stepStatus } from './steps.tsx';
+import { RunInspector, type InspTab } from './inspector.tsx';
+import { StepBar } from './StepBar.tsx';
+import { JobWorkPanel } from './steps.tsx';
 import { TraverseToggle } from './traverses.tsx';
 
 /** No file, no described tools (one array, so the note's memo holds). */
@@ -42,6 +41,7 @@ export function runLayout(parts: PreviewParts, model: WorkspaceModel | null, onV
 function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewParts; readonly model: WorkspaceModel | null; readonly onView: (view: string) => void; readonly stops: StopHooks }): ComponentChild {
   const { state, actions, slots, scene } = parts;
   const simple = uiLevel.value.value !== 'advanced';
+  const [tab, setTab] = useState<InspTab>('jog');
   const [preset, setPreset] = useState<ViewPreset>('iso');
   const step = jobStep.value;
   const active = jobUi(model?.live.value ?? null).active;
@@ -59,36 +59,36 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
     h(
       'div',
       { class: 'job-main' },
-      // The top "No file open" bar is gone (spec §7): the file opens at step 3, projects live in the Projects view.
+      // The top "No file open" bar is gone (spec §7): the file opens at step 1, projects live in the Projects view.
       // The bar carried the page's level-one heading; the page keeps one for the document outline, unseen.
       h('h1', { class: 'sr-only', id: 'run-title' }, 'Job'),
       h(OverrideControls, { model }),
-      h('nav', { class: 'job-step-bar', 'aria-label': 'Job steps' }, JOB_STEPS.map((item, i) => h('button', { type: 'button', key: item.id, 'data-action': `job-step-${item.id}`, 'data-job-step': item.id, 'aria-current': step === item.id ? 'step' : undefined, 'aria-controls': 'job-work-panel', onClick: () => { jobStep.value = item.id; } }, h('span', { class: 'step-number' }, String(i + 1)), h('span', null, h('strong', null, item.label), h('small', null, stepStatus(item.id, parts, model)))))),
+      h(StepBar, { parts, model }),
       h(
         'div',
         { class: 'workspace-grid run-grid job-grid' },
-        h(JobWorkPanel, { parts, model, stops, onView }),
+        h(JobWorkPanel, { parts, model, stops, onView, onZeroZ: () => setTab('zero') }),
         h(
           'div',
           { class: 'canvas-column' },
-          previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading, step }),
+          previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading }),
           previewTimeline({ parts, result, actions }),
           h(Dock, { parts, model, stops }),
         ),
       ),
     ),
-    h(RunInspector, { model, stops, fileTool: parts.tool?.number ?? null }),
+    h(RunInspector, { model, stops, tab, setTab, fileTool: parts.tool?.number ?? null }),
   );
 }
 
-function previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading, step }: { readonly result: PreviewResult | null; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly parts: PreviewParts; readonly slots: PreviewSlots; readonly simple: boolean; readonly disabled: boolean; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>>; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly step: string }): ComponentChild {
+function previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, model, active, onView, loading }: { readonly result: PreviewResult | null; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly parts: PreviewParts; readonly slots: PreviewSlots; readonly simple: boolean; readonly disabled: boolean; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>>; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean }): ComponentChild {
   return h(
     'div',
     { class: 'viewer', ...(result === null ? {} : { 'data-lite': result.lite ? 'true' : 'false' }) },
     (scene !== null || result !== null) && !result?.lite ? h('div', { class: 'preview-drawing', 'data-preview': 'drawing', 'data-drawing': state.drawing, 'data-tool': parts.toolInPath?.map((v) => v.toFixed(3)).join(' ') }, slots.drawing ?? null) : null,
     viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset }),
     // The viewer's bar (settings menu, position chip, notes) and the legend; the live position is in the Position panel.
-    viewerOverlay({ parts, scene, result, simple, model, active, onView, loading, state, step, disabled, actions }),
+    viewerOverlay({ parts, scene, result, simple, model, active, onView, loading, state }),
     loading
       ? h(
         'div',
@@ -101,39 +101,26 @@ function previewViewer({ result, scene, state, parts, slots, simple, disabled, p
   );
 }
 
-function viewerOverlay({ parts, scene, result, simple, model, active, onView, loading, state, step, disabled, actions }: { readonly parts: PreviewParts; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly simple: boolean; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly state: PreviewViewState; readonly step: string; readonly disabled: boolean; readonly actions: PreviewViewActions }): ComponentChild {
-  return h(ViewerOverlay, overlayProps({ parts, scene, result, simple, model, active, onView, loading, state, step, disabled, actions }));
+function viewerOverlay({ parts, scene, result, simple, model, active, onView, loading, state }: { readonly parts: PreviewParts; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly simple: boolean; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly state: PreviewViewState }): ComponentChild {
+  return h(ViewerOverlay, overlayProps({ parts, scene, result, simple, model, active, onView, loading, state }));
 }
 
-function overlayProps({ parts, scene, result, simple, model, active, onView, loading, state, step, disabled, actions }: { readonly parts: PreviewParts; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly simple: boolean; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly state: PreviewViewState; readonly step: string; readonly disabled: boolean; readonly actions: PreviewViewActions }): ViewerOverlayProps {
+function overlayProps({ parts, scene, result, simple, model, active, onView, loading, state }: { readonly parts: PreviewParts; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly simple: boolean; readonly model: WorkspaceModel | null; readonly active: boolean; readonly onView: (view: string) => void; readonly loading: boolean; readonly state: PreviewViewState }): ViewerOverlayProps {
   return {
     // Play preview's notice stays in view for the whole session (OD-25).
     notice: h(PlayNotice, { play: parts.play }),
     sceneKey: (scene === null && parts.tool === null) || result?.lite ? null : { scene, tool: parts.tool, markerPreview: parts.markerPreview, carve: parts.carve, simple, tools: parts.tools, planner: parts.planner !== null, starved: parts.starved, feedDiagnosis: jobUi(model?.live.value ?? null).job?.phase === 'running' ? feedDiagnosis(jobUi(model?.live.value ?? null).job?.feedLimit ?? null) : null, spin: parts.spin, ...(active ? {} : { onOpen: (part: ScenePart) => openSceneSettings(part, onView), onAddTool: (n: number) => { openToolNumber(n); onView('tools'); } }) },
-    // With no file open, the prompt to open one leads the stack, so the key never covers its buttons. While the
-    // job's file is being reopened after a reload (or a chosen file waits for the preview), it says so instead of
-    // offering the samples for a moment.
-    prompt: viewerPrompt({ result, loading, scene, state, step, disabled, actions }),
+    prompt: viewerPrompt({ result, loading, scene, state }),
   };
 }
 
-function viewerPrompt({ result, loading, scene, state, step, disabled, actions }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState; readonly step: string; readonly disabled: boolean; readonly actions: PreviewViewActions }): ComponentChild {
-  return result === null && !loading && fileReopening()
-    ? reopeningPrompt({ scene })
-    : result === null && !loading && state.status !== 'error' && (step === 'machine' || step === 'stock')
-      ? h('button', { type: 'button', class: 'small viewer-step-chip', 'data-action': 'job-step-place', onClick: () => { jobStep.value = 'place'; } }, 'Step 3 opens your file.')
-      : result === null && !loading
-        ? h(
-          'div',
-          { class: `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}` },
-          h('h2', null, state.status === 'error' ? 'The file could not be checked' : 'Open a file to check and preview it'),
-          h('button', { type: 'button', class: 'primary', disabled, 'data-action': 'job-open-file', onClick: () => document.querySelector<HTMLInputElement>('[data-preview="file"]')?.click() }, 'Open a file'),
-          state.status === 'error'
-            ? h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.')
-            : null,
-          h('div', { class: 'sample-row' }, SAMPLES.map((s) => h('button', { type: 'button', class: 'small', key: s.id, disabled, 'data-sample': s.id, ...on('onClick', actions.onFile, () => () => { openFrom(sampleFile(s), { kind: 'sample' }, () => undefined); }) }, `Open the ${s.title.toLowerCase()} sample`)))
-        )
-        : null;
+function viewerPrompt({ result, loading, scene, state }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState }): ComponentChild {
+  if (result || loading) return null;
+  if (fileReopening()) return reopeningPrompt({ scene });
+  if (state.status !== 'error') return null;
+  return h('div', { class: `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}` },
+    h('h2', null, 'The file could not be checked'),
+    h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.'));
 }
 
 function reopeningPrompt({ scene }: { readonly scene: JobScene | null }): ComponentChild {

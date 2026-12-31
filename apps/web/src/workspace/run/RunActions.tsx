@@ -1,3 +1,4 @@
+import { rpmNumber } from './readyFacts.ts';
 import { switchHomed } from '../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
 import { screenLock, canStartAwake, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
@@ -13,6 +14,7 @@ import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
 import { ConfirmCard } from '../ui.ts';
+import { panelFooter } from '../views/run/PanelShell.tsx';
 import { offsetsView } from '../motion.ts';
 import { jobStep } from '../jobWorkflow.ts';
 import { c30ZeroNumbers, c30ZeroWords } from './c30Zero.ts';
@@ -25,8 +27,8 @@ import { ChoiceModal, Details } from './ChoiceModal.ts';
 
 function speedsText(job: JobSnapshot | null): string {
   const speeds = job?.report?.speeds ?? [];
-  // In plain words (C12): "16,000 rpm", not the G-code word "S16000".
-  return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${s.toLocaleString('en-US')} rpm`).join(', ');
+  // In plain words (C12): "16 000 rpm", not the G-code word "S16000".
+  return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${rpmNumber(s)} rpm`).join(', ');
 }
 
 function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
@@ -60,7 +62,13 @@ function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: Pan
   }
 }
 
-function actions(panel: PanelState, onAnalyze?: () => void) {
+function checkAgain({ state, text, send, setNote }: PanelState) {
+  if (state.fileName !== null && text !== null) {
+    void send?.({ op: 'load', name: state.fileName, text, c22: false }).then(setNote);
+  }
+}
+
+function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void) {
   const { model, setModal, ready, travelOk, travelText } = panel;
   const act = (id: ReadyActionId): void => {
     switch (id) {
@@ -70,13 +78,16 @@ function actions(panel: PanelState, onAnalyze?: () => void) {
       case 'verify':
         askUnknownAgain();
         return;
+      case 'recheck':
+        return checkAgain(panel);
       case 'home':
         return home(panel);
       case 'place':
-        jobStep.value = 'place';
+        jobStep.value = 'zero';
         return;
       case 'analyze':
-        onAnalyze?.();
+      case 'tools':
+        onView?.(id);
         return;
       case 'edit-tool':
       case 'use-file-tool':
@@ -134,10 +145,7 @@ function footer({ ready, ticked, setTicked, note, canStart, starting }: PanelSta
       ? null
       : h('label', { class: 'job-tick ready-tick', 'data-job': 'confirm-start' }, h('input', { type: 'checkbox', checked: ticked, 'data-job': 'confirm-start-box', onChange: (e: Event) => setTicked((e.currentTarget as HTMLInputElement).checked) }), ' ', tickText(ready.tick)),
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
-    h(
-      'div',
-      { class: 'ready-buttons' },
-      h('button', { type: 'button', class: 'small', 'data-action': 'job-step-back', onClick: () => { jobStep.value = 'check'; } }, 'Back'),
+    panelFooter('run',
       h(
         'button',
         {
@@ -204,9 +212,9 @@ function startDialog(panel: PanelState): ComponentChild {
     : null;
 }
 
-export function runActions(panel: PanelState, onAnalyze?: () => void): ComponentChild {
+export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void): ComponentChild {
   const { ready, modal, setModal, hv, motion, setNote, ui } = panel;
-  const { act, begin } = actions(panel, onAnalyze);
+  const { act, begin } = actions(panel, onView);
   if (ui.active) return null;
   return h(
     'div',

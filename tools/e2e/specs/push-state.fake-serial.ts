@@ -192,12 +192,14 @@ test('stock M30 clears the temporary offset and returns to the default work syst
     await dialog.locator('[data-action="motion-confirm"]').click();
     await expect.poll(async () => (await writes(worker)).slice(before).some(line => line.includes('M30'))).toBe(true);
     await expect.poll(() => phase(worker), { timeout: 15000 }).toBe('done');
+    await expect.poll(async () => (await session(worker)).live.coor).toBe(1);
     await expect(system).toHaveText('G54');
   }
 
   await checkStart('G56');
   await page.getByRole('button', { name: 'Temporary offset: Y reads 0 here' }).click();
   await expect(page.locator('[data-position="g92"]')).toHaveText('G92 on');
+  await page.locator('[data-action="run-again"]').click();
   await checkStart('G54 with G92');
   await expect(page.locator('[data-position="g92"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Clear the temporary offset (G92.1)' })).toBeDisabled();

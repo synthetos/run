@@ -29,7 +29,7 @@ import { analyzeProgram, type ProgramReport } from '@synthetos/advisor';
 import { camName, operationHeadings } from './headings.ts';
 import { fileTools, type FileTool } from './camTools.ts';
 import { scanCutBounds, type CutBounds } from './cutBounds.ts';
-import { fileFacts, type FileFacts } from './fileFacts.ts';
+import { operationDepths, fileFacts, type FileFacts } from './fileFacts.ts';
 import { bytesHash, latin1, lineSpans } from './lines.ts';
 import { motionCoverage, type MotionCoverage } from './motionCoverage.ts';
 
@@ -242,7 +242,10 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
   onProgress?.({ phase: 'interpret' });
   const analysis = interpretJob(sanitized, dialect, { start });
   onProgress?.({ phase: 'pack' });
-  const report = analyzeProgram(analysis.events, { headings: operationHeadings(bytes, spans) });
+  const sourceLines = sentSourceLines(sanitized);
+  const segments = previewSegments(analysis);
+  const headings = operationHeadings(bytes, spans);
+  const report = analyzeProgram(analysis.events, { headings });
   const findings = indexFindings(analysis.findings);
   const shown = listVerdictsOf(analysis.findings, fileLines);
   return {
@@ -252,15 +255,15 @@ export function analyseBytes(bytes: Uint8Array, request: PreviewRequest, onProgr
       lite,
       liteBySize,
       fileLines,
-      segments: { ...previewSegments(analysis), cut: scanCutBounds(analysis) },
+      segments: { ...segments, cut: scanCutBounds(analysis) },
       text,
       hash: bytesHash(bytes),
-      facts: fileFacts(bytes),
+      facts: { ...fileFacts(bytes, headings), depths: operationDepths(segments, sourceLines, report.operations) },
       verdicts: shown.verdicts,
       renumbered: shown.renumbered,
       routine: shown.routine,
       routineLines: shown.routineLines,
-      sourceLines: sentSourceLines(sanitized),
+      sourceLines,
       frameTable: analysis.frameTable,
       tools: toolChanges(sanitized.lines, analysis),
       // Play preview needs them only where the file is drawn.

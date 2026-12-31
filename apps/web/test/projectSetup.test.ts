@@ -4,7 +4,7 @@ import { machineStore } from '../src/workspace/libraryStores.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { SetupSection } from '../src/projects/projectSections.tsx';
-import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
+import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { activeJobStore, withMachine, withSetup } from '../src/workspace/jobModel.ts';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_MATERIALS } from '@synthetos/library';
@@ -72,7 +72,7 @@ it('a missing material cannot silently display the first option (Aluminium)', ()
   const job = newDraftJob(clock);
   try {
     activeJobStore.value.value = withSetup(job, { stock: { ...job.setup.stock, materialRef: { id: 'deleted-hardwood', version: 2 } } }, clock);
-    const html = renderToString(h(JobSetupPanel, { step: 'stock', locked: false, onView: () => undefined }));
+    const html = renderToString(h(JobSetupPanel, { step: 'stock', locked: false }));
     expect(html).toContain('selected value="missing/deleted-hardwood/2"');
     expect(html).toContain('deleted-hardwood version 2 (unavailable)');
   } finally { activeJobStore.value.value = before; }
@@ -81,7 +81,7 @@ it('a missing material cannot silently display the first option (Aluminium)', ()
 it('names the reviewed revision with the current name and never compares an archived machine', () => {
   const before = activeJobStore.value.value;
   const list = machineStore.value.value;
-  const render = () => renderToString(h(JobSetupPanel, { step: 'machine', locked: false, onView: () => undefined }));
+  const render = () => renderToString(h(JobBedEditor, null));
   try {
     activeJobStore.value.value = withMachine(newDraftJob(clock), machine, clock);
     machineStore.value.value = [];
@@ -96,7 +96,7 @@ it('names the reviewed revision with the current name and never compares an arch
 
 it('a newer profile keeps the changed-bed explanation and the original pinned revision', () => {
   const before = activeJobStore.value.value, list = machineStore.value.value, level = uiLevel.value.value;
-  const render = () => renderToString(h(JobSetupPanel, { step: 'machine', locked: false, onView: () => undefined }));
+  const render = () => renderToString(h(JobBedEditor, null));
   try {
     const bed = bedOf(machine);
     activeJobStore.value.value = withMachine(newDraftJob(clock), machine, clock);

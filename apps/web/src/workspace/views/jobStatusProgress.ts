@@ -1,3 +1,4 @@
+import { reportedRapid } from '../rapidReport.ts';
 import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 
 type Snapshot = SnapshotMessage['snapshot'];
@@ -25,7 +26,7 @@ export function jobProgress(job: JobSnapshot): JobProgress {
   const pct = done === undefined ? null : job.total === 0 ? 0 : Math.min(100, Math.round((done / job.total) * 100));
   if (job.phase === 'toolChange' && job.toolChange) return { stopped, pct, line: `Tool change at line ${job.toolChange.line}` };
   const starting = job.acked === 0 && ['checking', 'preparing', 'running'].includes(job.phase);
-  const line = at === null ? (starting ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'stopped at ' : ''}file line ${at.line}`;
+  const line = at === null ? (starting ? 'Starting' : 'Waiting for the board’s report') : `${stopped ? 'Stopped at ' : ''}file line ${at.line}`;
   return { stopped, pct, line };
 }
 
@@ -35,6 +36,7 @@ export function showHoldHelp(job: JobSnapshot, s: Snapshot | null): boolean {
 
 export function feedText(s: Snapshot | null, units: string): string {
   if (s?.overlays.includes('LOST')) return `unknown / unknown ${units}`;
+  if (reportedRapid(s)) return typeof s?.live.vel === 'number' ? Math.round(s.live.vel) + ' ' + units : 'unknown';
   const feed = s?.live.feed;
   const vel = s?.live.vel;
   return `${typeof vel === 'number' ? Math.round(vel) : 'unknown'} / ${typeof feed === 'number' ? Math.round(feed) : 'unknown'} ${units}`;

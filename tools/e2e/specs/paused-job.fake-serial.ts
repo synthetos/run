@@ -40,12 +40,12 @@ test('after Stop job the card holds the stop line and its progress, and the bar 
   await expect.poll(async () => (await session(worker)).job?.executing?.n ?? 0, { timeout: 20_000 }).toBeGreaterThan(0);
   await page.locator('[data-region="machine-strip"] [data-action="stop-job"]').click();
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
-  await expect(page.locator('[data-job="confirm-start-box"]')).not.toBeChecked();
+  await expect(page.locator('[data-job="confirm-start-box"]')).toHaveCount(0);
   const message = await page.locator('[data-job="message"]').textContent();
   const line = /^Stopped at line (\d+):/.exec(message ?? '')?.[1];
   expect(line).toBeDefined();
   const facts = page.locator('[data-job="line"]');
-  await expect(facts).toHaveText(`stopped at file line ${String(line)}`);
+  await expect(facts).toHaveText(`Stopped at file line ${String(line)}`);
   const bar = page.locator('[data-job="status"] [role="progressbar"]');
   await expect(bar).toHaveAttribute('data-stopped', 'true');
   await expect(bar).toHaveAttribute('aria-valuetext', /^Stopped at \d+%$/);
@@ -54,4 +54,6 @@ test('after Stop job the card holds the stop line and its progress, and the bar 
   const before = await facts.textContent();
   await page.waitForTimeout(1500);
   await expect(facts).toHaveText(before ?? '');
+  await page.locator('[data-action="run-again"]').click();
+  await expect(page.locator('[data-job="confirm-start-box"]')).not.toBeChecked();
 });

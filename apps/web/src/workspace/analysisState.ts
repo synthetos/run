@@ -12,13 +12,14 @@ import { computed, signal } from '@preact/signals';
 import type { Finding } from '@synthetos/gcode';
 import { motionTime, type Estimate, type MotionTime, type PlannerProfile, type ProgramReport } from '@synthetos/advisor';
 import type { PreviewResult } from '../gcode-worker/pipeline.ts';
+import { analysisFile } from './analysisFile.ts';
 import { axisSettings, boardReading, motionInputs, savedReading, type AxisSetting, type BoardReading, type InputSources } from './analysisInputs.ts';
 import { viewRequest } from './boardNavigation.ts';
 import { currentFile, type OpenFile } from './fileBridge.ts';
 import { selectedMachine } from './library.ts';
 import type { LiveView } from './model.ts';
 
-export const programReport = computed<ProgramReport | null>(() => currentFile.value?.preview?.analysis ?? null);
+export const programReport = computed<ProgramReport | null>(() => analysisFile.value?.file.preview?.analysis ?? null);
 
 /** Keeps the connected board's reading for later ("Last read …"), writing only when it changed. */
 export function rememberReading(r: BoardReading | null): void {

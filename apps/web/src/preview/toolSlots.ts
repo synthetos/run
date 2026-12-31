@@ -86,7 +86,7 @@ interface ToolSpan {
   readonly tool: number | null;
 }
 
-function toolSpans(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceLines: Uint32Array, spindleTool: number | null): ToolSpan[] {
+export function toolSpans(changes: Pick<ToolChanges, 'lines' | 'tools'>, sourceLines: Uint32Array, spindleTool: number | null): ToolSpan[] {
   // Spans: [start, tool) where tool is a T number, NO_TOOL, or null before the first change.
   const spans: ToolSpan[] = [{ start: 0, tool: spindleTool }];
   for (let k = 0; k < changes.lines.length; k++) {

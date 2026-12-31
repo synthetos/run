@@ -12,7 +12,7 @@ const seen = new WeakMap<Uint8Array, FileZero | null>();
 /** The header comments a CAM post writes before the moves: the first 8 KB is plenty. */
 const HEADER_BYTES = 8192;
 
-export function fileZeroOf(file: OpenFile | null): FileZero | null {
+export function fileZeroOf(file: Pick<OpenFile, 'preview' | 'bytes'> | null): FileZero | null {
   if (file === null || file.preview?.segments == null) return null;
   const cached = seen.get(file.bytes);
   if (cached !== undefined) return cached;

@@ -28,8 +28,8 @@ it('explains missing placement data and shows planned coordinates only in advanc
   const panel = (advanced: boolean, travel: string | null) => renderToString(h(PlacePanel, { job: SEED_JOB, edit, advanced, travel }));
   const simple = panel(false, null);
   expect(simple).toContain('Open a file to see its margins.');
-  expect(simple).toContain('Travel is checked when a machine is connected and homed.');
-  expect(simple).not.toContain('data-job="planned-zero"');
+  expect(simple).not.toContain('Travel is checked when a machine is connected and homed.');
+  expect(simple).toContain('data-job="planned-zero"');
   expect(simple).not.toContain('place-machine-zero');
   const advanced = panel(true, 'Travel detail');
   expect(advanced).toContain('data-job="planned-zero"');
@@ -39,11 +39,12 @@ it('explains missing placement data and shows planned coordinates only in advanc
 
 it('shows the reported stop line and progress even when more lines were acknowledged', () => {
   const { model, job: send } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 0, endedAt: 1,
-    total: 20, acked: 16, executing: { n: 14, line: 40 }, stoppedAt: { n: 5, line: 12 } }) }));
+    total: 20, sent: 18, acked: 16, executing: { n: 14, line: 40 }, stoppedAt: { n: 5, line: 12 } }) }));
   const html = renderToString(h(JobStatus, { model }));
   expect(html).toContain('aria-valuetext="Stopped at 25%"');
-  expect(html).toContain('stopped at file line 12');
-  expect(html).toContain('Not running');
+  expect(html).toContain('Stopped at file line 12');
+  expect(html).toContain('18 of 20 commands sent');
+  expect(html).not.toContain('16 of 20');
   expect(send).not.toHaveBeenCalled();
 });
 

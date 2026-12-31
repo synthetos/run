@@ -1,3 +1,5 @@
+import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
+import { currentFile } from '../src/workspace/fileBridge.ts';
 import { stripStatus } from '../src/workspace/status.ts';
 import { w37 } from '@synthetos/safety';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
@@ -43,7 +45,9 @@ it('keeps the reviewed cutter during a tool stop even after Library replacement'
   try {
     captureRun(model, table, null);
     toolStore.set([]);
-    expect(renderToString(h(JobStopCard, { model }))).toContain('(3.175 mm)');
+    const card = renderToString(h(JobStopCard, { model }));
+    expect(card).toContain('3.175 mm');
+    expect(card).not.toContain('(3.175 mm)');
     model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
     expect(runTools.value).toEqual([]);
   } finally { toolStore.set(table); }
@@ -72,6 +76,34 @@ it('shows W37 once and names the Simple controls at the tool stop', () => {
   expect(card).toContain('data-safety="W37"');
   expect(renderToString(h(JobStatus, { model }))).not.toContain('Tool change. The job is stopped');
   expect(card).not.toContain('Jog tab');
-  expect(card).toContain('jog pad');
-  expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('Jog tab');
+  expect(card).toContain('Zero Z: press Zero on the Z row.');
+  const rail = renderToString(h(JobStopCard, { model, compact: true }));
+  expect(rail).toContain('data-safety="W37"');
+  expect(rail).toContain('data-action="tool-resume"');
+  expect(rail).not.toContain('tool-steps');
+  expect(rail).not.toContain('job-facts');
+  expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('Zero Z on the new bit.');
+});
+
+
+it('keeps the executing tool and operation during a pause, even if the board read ahead', () => {
+  const bytes = new TextEncoder().encode('G21\nT5 M6\nS10000 M3\nG1 X1 F300\nT1 M6\nM30');
+  const preview = analyseBytes(bytes, {dialect:'tinyg-en', mode:'full'}).result;
+  const saved = currentFile.value;
+  try {
+    currentFile.value = { bytes, name:'test.nc', preview };
+    const facts = { ...preview.facts, operations:[{name:'Drill',line:2}] };
+    for (const phase of ['running','paused'] as const) {
+      const { model } = liveModel(snap({live:{tool:1},job:job({hash:preview.hash, phase, startedAt:2, executing:{n:4,line:4}})}));
+      const html = renderToString(h(JobStatus, {model,facts}));
+      expect(html).toContain('Cutting: Drill');
+      expect(html).toContain('T5 · 5 mm carbide drill');
+      expect(html).not.toContain('rpm');
+    }
+    const toolChange = {line:5, tool:1, spindle:'off' as const, speed:null, mist:false, flood:false, restartsSpindle:false, moved:false};
+    const {model} = liveModel(snap({live:{tool:0},job:job({hash:preview.hash,phase:'toolChange',toolChange,startedAt:2})}));
+    const stop = renderToString(h(JobStopCard,{model,onZeroZ:()=>{}}));
+    expect(stop).toContain('None reported');
+    expect(stop).toContain('5: T1 M6');
+  } finally { currentFile.value = saved; }
 });

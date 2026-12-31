@@ -11,7 +11,7 @@ import { SEED_SETUP } from '../src/workspace/library.ts';
 import { datumPoint, inwardSigns, isJob, jobFromSetup, placementOffset, plannedZero, withDatum, withOffset, type Job, type JobClock } from '../src/workspace/jobModel.ts';
 import { cutBounds, marginsText, pastEdgesText, placeMargins, radiusText } from '../src/workspace/placeMargins.ts';
 import { CLAMPS_NOT_CHECKED, placeTravelText } from '../src/workspace/placeTravel.ts';
-import { cutToolRadius } from '../src/workspace/placeTool.ts';
+import { cutToolRadius, toolEnvelope } from '../src/workspace/placeTool.ts';
 import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
 import { placeWords, runZeroCheck, setupPlan } from '../src/workspace/zeroPlan.ts';
 
@@ -100,15 +100,15 @@ describe('the margins', () => {
   it('take the cutting moves only', () => {
     expect(cutBounds(list)).toEqual({ minX: 0, minY: 0, maxX: 20, maxY: 10, minZ: -1, maxZ: -1 });
   });
-  it('measure from the cut, widened by the tool radius, to each stock edge (the sample stock is 180 × 120 mm)', () => {
+  it('measure from the cut, widened by the tool radius, to each stock edge (the sample stock is 200 × 140 mm)', () => {
     const cut = cutBounds(list);
     if (cut === null) throw new Error('no cut');
     const m = placeMargins(at('front-left', 5, 5), cut, 1.5875);
     expect(m.left).toBeCloseTo(5 - 1.5875, 6);
     expect(m.front).toBeCloseTo(5 - 1.5875, 6);
-    expect(m.right).toBeCloseTo(180 - 25 - 1.5875, 6);
-    expect(m.back).toBeCloseTo(120 - 15 - 1.5875, 6);
-    expect(marginsText(placeMargins(at('front-left', 5, 5), cut, null))).toBe('Left 5 mm · Front 5 mm · Right 155 mm · Back 105 mm');
+    expect(m.right).toBeCloseTo(200 - 25 - 1.5875, 6);
+    expect(m.back).toBeCloseTo(140 - 15 - 1.5875, 6);
+    expect(marginsText(placeMargins(at('front-left', 5, 5), cut, null))).toBe('Left 5 mm · Front 5 mm · Right 175 mm · Back 125 mm');
     expect(radiusText(1.5875)).toBe('Includes the tool’s 1.6 mm radius.');
     expect(radiusText(null)).toBe('Tool size not known: margins are to the tool’s centre.');
   });
@@ -155,6 +155,14 @@ describe('Run’s zero check (C31) uses the offset zero', () => {
 describe('the tool radius the margins add', () => {
   const segments = { vertices: Float32Array.from([0, 0, 0, 1, 0, 0, 2, 0, 0]), kinds: Uint8Array.from([SEGMENT.BREAK, SEGMENT.FEED, SEGMENT.FEED]), lineToVertex: Uint32Array.from([1, 2, 3]), lineMarks: new Uint8Array(2) };
   const sourceLines = Uint32Array.from([1, 2]);
+  it('uses the tool that actually cuts each edge, including the starting vertex', () => {
+    const path = { ...segments, vertices: Float32Array.of(0, 0, 0, 30, 0, 0, 40, 0, 0) };
+    const preview = { tools: { lines: Uint32Array.of(1, 2), tools: Int32Array.of(1, 4), firstCut: 1 }, sourceLines, segments: path };
+    const box = toolEnvelope(preview, SEED_TOOLS, null);
+    expect(box?.minX).toBeCloseTo(-1.5875, 5);
+    expect(box?.maxX).toBeCloseTo(46.35, 5);
+    expect(box?.minY).toBeCloseTo(-6.35, 5);
+  });
   it('is the largest radius of the tools that cut', () => {
     expect(cutToolRadius({ tools: { lines: Uint32Array.from([1, 2]), tools: Int32Array.from([1, 4]), firstCut: 1 }, sourceLines, segments }, SEED_TOOLS, null)).toBeCloseTo(6.35, 6);
   });
@@ -176,5 +184,9 @@ it('fits the mounting plate cut including the largest sample tool radius', async
   const bytes = new TextEncoder().encode(SAMPLES.find(s => s.id === 'mounting-plate')!.text());
   const result = analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full' }).result;
   const cut = cutBounds(result.segments!)!;
-  expect(pastEdgesText(placeMargins(at('front-left', 0, 0), cut, 2.5))).toBeNull();
+  const margins = placeMargins(at('front-left', 0, 0), cut, 2.5);
+  expect(pastEdgesText(margins)).toBeNull();
+  for (const edge of [margins.left, margins.right, margins.front, margins.back]) expect(edge).toBeGreaterThan(10);
+  expect(margins.left).toBeCloseTo(margins.right, 2);
+  expect(margins.front).toBeCloseTo(margins.back, 2);
 });

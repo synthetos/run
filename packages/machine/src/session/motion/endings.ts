@@ -59,7 +59,7 @@ export function complete(t: MotionTx, at: number): void {
     if (change === 'setPosition') noteSetByHand(t, ctx.axes as readonly JogAxis[]);
     const tokens = CHANGE_READBACK[change](t.s);
     const receipt = beginReceipt(t, tokens, CHANGE_DONE[change](axisNames(ctx.axes as readonly JogAxis[])), at);
-    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, receipt);
+    readBack(t, tokens, change === 'setPosition' ? 'positionSet' : undefined, { ...receipt, settingWorkZero: change === 'setZero' });
   }
   if (ctx.op === 'home') {
     // Homing ended by Pause, Stop job or a refusal: the machine is not homed. Read the homing state back.

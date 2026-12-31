@@ -13,9 +13,10 @@ import type { Mark, TickPart } from './runCopy.ts';
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
-export type ReadyActionId = BlockActionId | 'connect' | 'verify' | 'home' | 'analyze' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
+export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'analyze' | 'tools' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
 
 export interface ReadyItem {
+  readonly comparison?: readonly string[];
   readonly id: ReadyItemId;
   readonly label: string;
   readonly mark: Mark;
@@ -42,10 +43,10 @@ export interface ReadyInput {
   readonly fileName: string | null;
   readonly check:
     | { readonly state: 'none' | 'checking' }
-    | { readonly state: 'blocked'; readonly line: number | null; readonly message: string; readonly more: number }
+    | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
-  readonly zero: { readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
+  readonly zero: { readonly comparison?: readonly string[]; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
   /** All of X, Y and Z homed (or set), false when not, null when not known. */
   readonly homed: boolean | null;
   readonly homedBy: 'homing' | 'hand' | undefined;
@@ -56,11 +57,13 @@ export interface ReadyInput {
   readonly modes: string | null;
   /** The Analyze summary ("Feeds: within range", "Feeds: needs review in Analyze"). */
   readonly feeds: string;
+  readonly toolSequence?: readonly number[];
   readonly spindle: { readonly starts: boolean; readonly speeds: string } | null;
   /**
    * The file's tools against the tool table (workspace/toolMismatch.ts): the first mismatched T number and the row's
    * words ("T1 doesn't match the file."), or null. Never blocking: the board runs what the file says.
    */
+  readonly unknownTool?: string | null;
   readonly toolMismatch?: { readonly number: number; readonly summary: string } | null;
 }
 
@@ -101,7 +104,7 @@ function fileItem(input: ReadyInput): ReadyItem {
     if (!input.jobsOn || input.block !== null) return { id: 'file', label: 'File', mark: 'needs', summary: 'Checked once the board can run jobs.', actions: [] };
     return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   }
-  if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: [], note: 'file-check' };
+  if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: c.recheck ? [{ id: 'recheck', label: 'Check again' }] : [], note: 'file-check' };
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
@@ -112,9 +115,9 @@ function zeroItem(input: ReadyInput): ReadyItem {
   if (z.state === 'match') return { id: 'zero', label: 'Work zero', mark: 'done', summary: 'Matches your plan.', actions: [], note: 'zero' };
   if (z.state === 'unknown') return { id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' };
   const action: ReadyItem['actions'][number] = z.hasPlan === false
-    ? { id: 'save-zero', label: 'Save board zero for this file' }
-    : { id: 'place', label: 'Place job' };
-  return { id: 'zero', label: 'Work zero', mark: 'needs', summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
+    ? { id: 'save-zero', label: "Use the board's zero" }
+    : { id: 'place', label: 'Go to Zero' };
+  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
 }
 
 function positionItem(input: ReadyInput): ReadyItem {
@@ -137,14 +140,20 @@ function toolMismatchItem(m: { readonly number: number; readonly summary: string
 }
 
 function feedsItem(feeds: string): ReadyItem {
-  return { id: 'feeds', label: 'Feeds', mark: /within range/.test(feeds) ? 'done' : 'needs', summary: /needs review/.test(feeds) ? 'Review.' : feeds.replace(/^Feeds: /, '').replace(/^./, (c) => c.toUpperCase()), actions: /within range/.test(feeds) ? [] : [{ id: 'analyze', label: 'Analyze' }] };
+  const review = /needs review|open a cutting file/.test(feeds);
+  const summary = review ? 'Not checked. Optional.' : feeds.replace(/^Feeds: /,'').replace(/^./,c => c.toUpperCase());
+  return { id: 'feeds', label: 'Feeds and speeds', mark: 'info', summary, actions: [{ id: 'analyze', label: 'Check feeds' }] };
 }
 
 function toolItems(input: ReadyInput): ReadyItem[] {
+  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool, actions: [{ id: 'tools', label: 'Library' }] }];
   if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
   if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
   const count = input.check.toolChanges;
-  return [{ id: 'tool', label: 'Tools', mark: 'done', summary: `${count} tool ${count === 1 ? 'change' : 'changes'}. Run stops for each.`, actions: [] }];
+  const pair = input.toolSequence;
+  const which = pair?.length === 2 ? ', T'+pair[0]+' to T'+pair[1] : '';
+  const summary = count === 1 ? '1 tool change'+which+'. Run stops for it.' : count+' tool changes. Run stops for each.';
+  return [{ id: 'tool', label: 'Tools', mark: 'info', summary, actions: [] }];
 }
 
 /** The list and what Start needs, from what the page knows now. */
@@ -158,13 +167,13 @@ export function readyModel(input: ReadyInput): ReadyModel {
   const items: ReadyItem[] = [
     ...(machine === null ? [] : [machine]),
     fileItem(input),
-    zeroItem(input),
-    positionItem(input),
     travelItem(input),
     ...(input.modes === null ? [] : [{ id: 'modes' as const, label: 'Board modes', mark: 'done' as const, summary: `${input.modes}.`, actions: [], note: 'modes' }]),
-    feedsItem(input.feeds),
     ...toolItems(input),
-    ...(spindle?.starts === true ? [{ id: 'spindle' as const, label: 'Spindle', mark: 'needs' as const, summary: `${spindle.speeds}, on by itself.`, actions: [] }] : []),
+    feedsItem(input.feeds),
+    positionItem(input),
+    zeroItem(input),
+    ...(spindle?.starts === true ? [{ id: 'spindle' as const, label: 'Spindle', mark: 'needs' as const, summary: `Run turns it on. ${spindle.speeds}.`, actions: [] }] : []),
   ];
   const tick: TickPart[] = !fileReady || machine !== null
     ? []

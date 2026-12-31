@@ -18,5 +18,5 @@ export function ViewerOptions({ parts, disabled }: { readonly parts: PreviewPart
 /** The connected-board warning belongs to Check, in both Simple and Advanced. */
 export function AnalysisWarning({ connected, dialect }: { readonly connected: boolean; readonly dialect: DialectId | null | undefined }): ComponentChild {
   const note = connected ? analysisDialect(true, dialect).note : null;
-  return note === null ? null : h('p', { class: 'notice tone-warn', 'data-preview': 'analysis-note' }, note);
+  return note === null ? null : h('p', { class: 'warn-text', 'data-preview': 'analysis-note' }, note);
 }

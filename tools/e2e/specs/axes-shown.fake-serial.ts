@@ -16,7 +16,7 @@ test('board enablement alone never shows A, with no profile or with an X-Carve',
   await page.locator('[data-tab="catalogue"]').click();
   await page.locator('[data-template="xcarve"] [data-action="copy-machine"]').click();
   await page.locator('[data-action="job-use-machine"]').click();
-  await expect(page.locator('[data-job-step="machine"] small')).toContainText('My X-Carve');
+  await expect(page.locator('.topbar button.crumb')).toContainText('My X-Carve');
   await expect(page.locator('[data-position-axis="z"]')).toBeVisible();
   await expect(a).toHaveCount(0);
 });
