@@ -75,6 +75,8 @@ export interface ChangeReceipt {
   /** Only when the change itself got no answer: it is done only if the read-back shows this. Null: no read can. */
   readonly expected?: ChangeExpectation | null;
   readonly settingWorkZero?: boolean;
+  readonly settingTemporary?: boolean;
+  readonly temporaryBefore?: ReadValue | undefined;
   readonly pending: ChangeNotice;
   readonly tokens: readonly string[];
   readonly text: string;

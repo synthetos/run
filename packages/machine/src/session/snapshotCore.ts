@@ -25,6 +25,8 @@ export interface JobView {
   readonly hash: string;
   readonly bytes: number;
   readonly phase: JobPhase;
+  /** Receipt retained while the file is checked against fresh offsets. */
+  readonly previousEnd?: JobState['previousEnd'];
   /** Last completed transport write on loss. Never implies execution. */
   readonly lastWrittenN?: number;
   /** Lines to send, queued, and answered. */
