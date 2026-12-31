@@ -186,8 +186,10 @@ describe('after the queue was cleared, before the lift', () => {
     expect(late.state.motion).toBeNull();
     expect(late.lift?.state).toBe('closed');
   });
+});
 
-  it.each(['M5', 'M9', 'G90'])('one answer too many, here to %s, ends the job and lifts nothing', async (line) => {
+describe('one answer too many', () => {
+  it.each(['M5', 'M9', 'G90'])('here to %s, ends the job and lifts nothing', async (line) => {
     const h = await liftBoard();
     await cutting(h);
     swap(h, { [line]: `${line}\n${line}` });
