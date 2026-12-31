@@ -115,6 +115,7 @@
 /packages/machine/src/session/settingWrite.ts     @ril3y
 /packages/machine/src/session/motion/             @ril3y
 /packages/machine/src/session/jogFeed.ts          @ril3y
+/packages/machine/src/session/holdDeadline.ts     @ril3y
 /packages/machine/src/session/missingSwitch.ts    @ril3y
 /packages/machine/src/session/reducers/events.ts  @ril3y
 /packages/schema/src/settingsWrite.ts             @ril3y

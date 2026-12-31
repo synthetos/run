@@ -1,4 +1,4 @@
-import { holdExpired } from '../jogFeed.ts';
+import { holdExpired } from '../holdDeadline.ts';
 import { bindRotary } from '../homedAxes.ts';
 import { allowed } from '@synthetos/safety';
 import {
@@ -48,7 +48,7 @@ export function bindEvents(deps: ReducerDeps): Pick<ReducerDeps, 'reduce' | 'onJ
 
 function checkHold(t: Tx, at: number | undefined, deps: ReducerDeps): void {
   const jog = t.s.motion?.jog;
-  if (at !== undefined && jog?.remainingMm === null && holdExpired(jog, at)) {
+  if (at !== undefined && jog?.remainingMm === null && holdExpired(t.s, jog, at)) {
     deps.features.onMotionTimer?.(t, deps.MOTION_DEPS, at);
   }
 }
@@ -115,7 +115,12 @@ function reduceLineWritten(t: Tx, message: Omit<EventMessage, 'event'> & { event
   const { linkUp, onLineWritten } = deps;
 
   // Only for the line being written: its answer may already have arrived (and the next line been asked for).
-  if (event.epoch === t.s.epoch && linkUp(t.s) && t.s.writing?.seq === event.seq) onLineWritten(t, event.at ?? 0);
+  if (event.epoch === t.s.epoch && linkUp(t.s) && t.s.writing?.seq === event.seq) {
+    const at = event.at ?? 0;
+    onLineWritten(t, at);
+    // A second phone piece may already be queued when the first write completes.
+    if (t.s.motion?.jog?.phone) checkHold(t, at, deps);
+  }
 }
 
 function reduceLineDropped(t: Tx, message: Omit<EventMessage, 'event'> & { event: Extract<SessionEvent, { type: 'lineDropped'; }>; }, deps: ReducerDeps): void {

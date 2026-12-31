@@ -284,3 +284,41 @@ it('fails closed for absent and nonfinite firmware',()=>{
     expect(d.writing).toBeUndefined();
   }
 });
+
+it.each(['pending','readback','unknown','raised','lowered'] as const)(
+  'releases the phone hold before topping up when the computer feed override is %s',mode=>{
+    const d=two();
+    const state={...d.state,
+      overrides:{since:0,epoch:d.state.epoch,nextRead:0,error:null,
+        pending:mode==='pending'?'{"rt":{"mfo":1.5}}':null,
+        ...(mode==='readback'?{feedCheck:{at:1}}:{})},
+      values:{...d.state.values,mfo:{at:1,status:0,value:
+        mode==='unknown'?null:mode==='raised'?1.5:mode==='lowered'?0.5:1}}};
+    d.state=state;
+    d.line(OK);
+    expect(realtimeNames(d)).toEqual(['feedhold']);
+    d.line(OK);
+    expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(2);
+  });
+
+it('withholds both first pieces if feed becomes unknown during the start poll',()=>{
+  const d=phoneBoard();
+  d.intent(press);
+  d.answer(reply,t=>t==='stat');
+  d.state={...d.state,values:{...d.state.values,mfo:{at:1,status:0,value:null}}};
+  d.answer(reply,()=>realtimeNames(d).length>0 || motionLines(d).some(l=>l.includes('G91')));
+  expect(realtimeNames(d)).toContain('feedhold');
+  expect(motionLines(d).join(' ')).not.toContain('G91');
+});
+
+it('blocks an emitted phone piece and drops the queued one on a feed change',()=>{
+  const d=first(false);
+  const emitted=d.state;
+  const item={emitted,seq:emitted.writing!.seq,epoch:emitted.epoch,motion:'jog' as const,
+    bytes:new TextEncoder().encode('G21 G91 G1 X0.4166 F500\n')};
+  d.state={...emitted,values:{...emitted.values,mfo:{at:1,status:0,value:1.5}}};
+  expect(checkQueuedLine(workspaceRuntime,[d.state,emitted,d.config.release,item],1)).toMatchObject({kind:'denied'});
+  d.written();
+  expect(realtimeNames(d)).toContain('feedhold');
+  expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(1);
+});

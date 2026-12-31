@@ -31,7 +31,7 @@ export function sameOwner(a: JogFeed['owner'], b: JogFeed['owner']): boolean {
 
 /** A jog being fed (SAFETY §4.5b, H50). */
 export interface JogFeed {
-  readonly phone?: { readonly count: number; readonly fullAt: number; readonly due: number; readonly end: number };
+  readonly phone?: { readonly percent: number; readonly count: number; readonly fullAt: number; readonly due: number; readonly end: number };
   readonly bounds: readonly { axis: JogAxis; start: number; delta: number; edge: number | null }[];
   readonly sent: number;
   readonly owner: PendantOwner | string | undefined;
@@ -45,7 +45,4 @@ export interface JogFeed {
   /** When the owner last renewed a hold jog. */
   readonly until: number;
   readonly renewedAt: number;
-}
-export function holdExpired(jog: JogFeed, at: number): boolean {
-  return at >= jog.until || (!!jog.phone && (at >= jog.phone.end || at > jog.phone.due + 50));
 }

@@ -45,8 +45,9 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
 
 function prepare(t: MotionTx, s: SessionState, jog: JogFeed, at: number): Decision {
   if (typeof jog.owner === 'object') {
-    if (!phoneStart(s, jog)) return deny('Not available now.', '');
-    return startJog(t, s, { ...jog, pieceMm: 0, phone: { count: 0, due: Infinity, fullAt: at, end: at + 30000 } }, at);
+    const percent = phoneStart(s, jog);
+    if (percent === null) return deny('Not available now.', '');
+    return startJog(t, s, { ...jog, pieceMm: 0, phone: { percent, count: 0, due: Infinity, fullAt: at, end: at + 30000 } }, at);
   }
   return startJog(t, s, jog, at);
 }
