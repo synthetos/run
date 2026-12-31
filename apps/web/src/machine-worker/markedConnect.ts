@@ -34,6 +34,13 @@ export function versionCheck(expected: number | null, reported: number | null): 
 
 /** The version check for a finished view still waiting for it, once the session identified the board; else null. */
 export function versionCheckDue(view: FlashView | null, s: SessionSnapshot): FlashView['versionCheck'] {
-  if (view?.phase !== 'done' || view.versionCheck !== null || s.base === 'NOT_CONNECTED' || s.classification === null) return null;
+  if (view?.phase !== 'done' || view.versionCheck !== null) return null;
+  return identifiedVersion(view, s);
+}
+
+/** Loss ends the wait, but only a fresh identification can settle the result. */
+export function identifiedVersion(view: FlashView, s: SessionSnapshot): FlashView['versionCheck'] {
+  if (s.base === 'NOT_CONNECTED' || s.overlays.includes('LOST') || s.classification === null) return null;
+  if (view.boardId !== null && s.identity?.id !== view.boardId) return null;
   return versionCheck(view.target.fb, s.identity?.fb ?? null);
 }
