@@ -1,7 +1,8 @@
 import { computed, signal } from '@preact/signals';
 import { analysisFile } from './analysisFile.ts';
+import { jobTools } from './demoTools.ts';
 import { currentFile } from './fileBridge.ts';
-import { material, selectedMachine, toolStore } from './library.ts';
+import { material, selectedMachine } from './library.ts';
 import { advisorCheck, advisorFile, advisorMachine, advisorRow, type AdvisorFields, type FileOperation } from './advisorModel.ts';
 import { cutKind } from './cutKind.ts';
 import { activeJob, SEED_JOB } from './jobModel.ts';
@@ -41,7 +42,7 @@ export function setMachineFields(fields: AdvisorFields): void {
 export const advisorRows = computed(() => {
   const file = advisorOperations.value;
   const input = machineInput.value;
-  return file.operations.map((o) => advisorRow(o, operationAnswers(o), input.machine, advisorStock.value, toolStore.value.value, file.problem, input.problem));
+  return file.operations.map((o) => advisorRow(o, operationAnswers(o), input.machine, advisorStock.value, jobTools.value, file.problem, input.problem));
 });
 export const advisorSummary = computed(() => currentFile.value === null ? advisorCheck([]) : advisorOperations.value.problem === null ? advisorCheck(advisorRows.value) : 'Feeds: fix the blocked lines in Analyze before reviewing cutting speeds.');
 

@@ -67,12 +67,24 @@ export function demoGcode(number: number): string {
 /** Match the generated program including its assigned slot. A file name or a copied
  * comment alone never changes placement. */
 export function isDemoProgram(program: string): boolean {
-  const slot = /^T(\d+) M6$/m.exec(program);
-  return slot !== null && program === demoGcode(Number(slot[1]));
+  return programSlot(program) !== null;
 }
 
-export function isDemoFile(bytes: Uint8Array | undefined): boolean {
-  return !!bytes && bytes.length <= demoGcode(Number.MAX_SAFE_INTEGER).length && isDemoProgram(new TextDecoder().decode(bytes));
+function programSlot(program: string): number | null {
+  const slot = /^T(\d+) M6$/m.exec(program);
+  return slot !== null && program === demoGcode(Number(slot[1])) ? Number(slot[1]) : null;
+}
+
+/** The T number of the demo program these bytes are, or null for any other file. */
+export function demoSlot(bytes: Uint8Array | undefined): number | null {
+  return !!bytes && bytes.length <= demoGcode(Number.MAX_SAFE_INTEGER).length ? programSlot(new TextDecoder().decode(bytes)) : null;
+}
+
+export const isDemoFile = (bytes: Uint8Array | undefined): boolean => demoSlot(bytes) !== null;
+
+/** A stored project file that is the demo program, told by its name and exact size (its bytes are not loaded). */
+export function looksLikeDemoFile(file: { readonly name: string; readonly size: number }): boolean {
+  return file.name === DEMO_FILE_NAME && [1, 10, 100].some((slot) => demoGcode(slot).length === file.size);
 }
 
 export const DEMO_ZERO = 'The file places work zero at the front-left corner of the stock top.';

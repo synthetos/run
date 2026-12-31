@@ -3,7 +3,7 @@ import { makeProjectStore } from '../src/projects/browserStore.ts';
 import type { ProjectStore } from '../src/projects/store.ts';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { cutToolRadius } from '../src/workspace/placeTool.ts';
-import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
+import { projectTools } from '../src/workspace/demoTools.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { memoryRecordStore } from '../src/workspace/storage.ts';
 import { createDemo, createNamed, openExisting } from '../src/wizard/createDemo.ts';
@@ -14,34 +14,25 @@ function deps(lock: string | null = null) {
   const open = vi.fn(async () => ({ ok: true as const, job: {} as never }));
   return { store, open, deps: { projects: <T>(fn: (s: ProjectStore) => Promise<T>) => fn(store), open, lock: () => lock } };
 }
-afterEach(() => { toolStore.set(SEED_TOOLS); });
+afterEach(() => { toolStore.set([]); });
 
 describe('createDemo (spec §6.3 step 6, §6.4)', () => {
-  it.each([7, 8])('uses the free slot T%i for the file, project and cutting radius', async number => {
-    const table = [...SEED_TOOLS];
-    if (number === 8) table.push({ ...table[0]!, number: 7, tool: { ...table[0]!.tool, id: 'mine.seven' } });
+  it('uses its own T7 for the file, project and cutting radius, whatever My tools holds', async () => {
+    const table = [{ number: 7, store: null, tool: { ...DEMO_TOOL, id: 'mine.seven', geometry: { ...DEMO_TOOL.geometry, diameter: 4 } } }];
     toolStore.set(table);
     const d = deps();
     const result = await createDemo(d.deps);
     const project = d.store.find(result.projectId!)!;
     const file = (await d.store.blob(project.files[0]!.id))!;
     const text = await file.text();
-    expect(text).toContain(`T${number} M6\n`);
-    expect(text.split(`T${number} 6.35 mm end mill`)).toHaveLength(3);
-    expect(project.setup.tools[0]).toMatchObject({ id: DEMO_TOOL.id, number });
-    expect(toolStore.value.value).toEqual([...table, { number, store: null, tool: DEMO_TOOL }]);
+    expect(text).toContain('T7 M6\n');
+    expect(text.split('T7 6.35 mm end mill')).toHaveLength(3);
+    expect(project.setup.tools[0]).toMatchObject({ id: DEMO_TOOL.id, number: 7 });
+    expect(toolStore.value.value).toEqual(table);
     const preview = analyseBytes(new Uint8Array(await file.arrayBuffer()), { dialect: 'tinyg-en', mode: 'full' }).result;
-    expect(cutToolRadius(preview, toolStore.value.value, null)).toBe(3.175);
+    expect(cutToolRadius(preview, projectTools(project), null)).toBe(3.175);
   });
-  it('preserves a member’s changed demo cutter and reuses the replacement on a repeat visit', async () => {
-    const edited = { number: 7, store: null, tool: { ...DEMO_TOOL, geometry: { ...DEMO_TOOL.geometry, diameter: 4 } } };
-    toolStore.set([...SEED_TOOLS, edited]);
-    const d = deps();
-    await createDemo(d.deps);
-    await createDemo(d.deps);
-    expect(toolStore.value.value.slice(-2)).toMatchObject([edited, { number: 8, tool: { geometry: { diameter: 6.35 } } }]);
-  });
-  it('creates the project with the file and the setup, adds the demo tool once, and opens the file', async () => {
+  it('creates the project with the file and the setup, adds nothing to My tools, and opens the file', async () => {
     const d = deps();
     const result = await createDemo(d.deps);
     expect(result).toMatchObject({ ok: true, name: DEMO_NAME, reason: null });
@@ -49,10 +40,8 @@ describe('createDemo (spec §6.3 step 6, §6.4)', () => {
     expect(p?.files.map((f) => [f.name, f.role])).toEqual([['name-plate.nc', 'gcode']]);
     expect(p?.setup.tools[0]?.id).toBe(DEMO_TOOL.id);
     expect(p?.setup.stockSnapshot?.width).toBe(180);
-    expect(toolStore.value.value.filter((e) => e.tool.id === DEMO_TOOL.id)).toHaveLength(1);
+    expect(toolStore.value.value).toEqual([]);
     expect(d.open).toHaveBeenCalledWith(result.projectId, p?.files[0]?.id);
-    await createDemo(d.deps);
-    expect(toolStore.value.value.filter((e) => e.tool.id === DEMO_TOOL.id)).toHaveLength(1);
   });
   it('OD-42: the demo keeps its own built-in stock, 180 × 120 × 6.35 mm MDF, whatever an older setup record says', async () => {
     const d = deps();

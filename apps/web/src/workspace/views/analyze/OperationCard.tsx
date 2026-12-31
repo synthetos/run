@@ -6,7 +6,7 @@ import { positive, type AdvisorFields, type AdvisorRow } from '../../advisorMode
 import { machineInput, operationAnswers, operationFields, setOperationField } from '../../advisorState.ts';
 import { viewRequest } from '../../boardNavigation.ts';
 import { COOLANTS, OPERATION_KINDS, spindleTools } from '../../cuttingQuestions.ts';
-import { toolStore } from '../../library.ts';
+import { jobTools } from '../../demoTools.ts';
 import { toolFocus } from '../../toolNumbers.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import { AnswerField } from './AnswerField.tsx';
@@ -20,7 +20,7 @@ import { ResultRows } from './ResultRows.tsx';
 import { goodPlan } from './results.ts';
 
 function ToolQuestion({ id, chosen }: { readonly id: string; readonly chosen: string }) {
-  const options = spindleTools(toolStore.value.value);
+  const options = spindleTools(jobTools.value);
   const known = options.some(([v]) => v === chosen);
   const field = `advisor-operation-tool-${id}`;
   return <div class="analyze-row">
@@ -86,7 +86,7 @@ function MissingTool({ number }: { readonly number: number }) {
 
 /** The tool, the file lines and the time, under the title. */
 function leadText({ operation: { tool, summary } }: AdvisorRow, title: string): string {
-  const label = toolLabel(tool, toolStore.value.value);
+  const label = toolLabel(tool, jobTools.value);
   return [label === title ? null : label, lineRange(summary.fromLine, summary.toLine),
     summary.seconds === null ? null : `At least ${time(summary.seconds)}`].filter(Boolean).join(' · ');
 }
@@ -110,7 +110,7 @@ function quietResult(tab: Tab, fields: AdvisorFields, known: boolean): boolean {
 export function OperationCard({ refreshing, row, number, material, advanced, footer, onMachine }: OperationCardProps) {
   const [picked, pick] = useState<Tab>('summary');
   const { id, tool } = row.operation;
-  const tools = toolStore.value.value;
+  const tools = jobTools.value;
   const fields = operationAnswers(row.operation);
   const entry = tools.find((t) => t.number === (tool ?? positive(fields['tool'])));
   const title = operationTitle(row, tools);
