@@ -20,7 +20,7 @@ const OUTPUTS_ON: ReadonlySet<string | undefined> = new Set(['M3', 'M4', 'M7', '
  */
 export function* firstToolSteps(lines: readonly SentLine[]): Generator<void, FirstTool | null> {
   for (const [index, line] of lines.entries()) {
-    if (index % 64 === 0) yield;
+    if (index % 64 === 63) yield;
     if (line.motion !== null || line.barrier) return null;
     const lexed = lexLine(line.body);
     if (lexed.kind !== 'ok' || lexed.words.some((w) => w.letter === 'M' && OUTPUTS_ON.has(canonicalCode(w)))) return null;
