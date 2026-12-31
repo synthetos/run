@@ -57,6 +57,13 @@ it.each([
   expect(notes(...file).map((n) => n[2])).toEqual([`Tool change${tool}: Run stops here for a manual tool change.`]);
 });
 
+it('the note goes to the change that is sent, not to a blocked one before it', () => {
+  expect(notes('T2 M6 F-1', 'T1 M6', 'G1 X5 F600')).toEqual([
+    [1, 'info', 'Tool change (T2): Run stops here for a manual tool change.'],
+    [2, 'info', 'Tool change (T1): Run stops here, unless you confirm this bit at Start.'],
+  ]);
+});
+
 it('a line that cannot be read ends the search', () => {
   const [line] = run('T1 M6\nM30', TINYG_EN).lines as readonly SentLine[];
   expect(complete(firstToolSteps([{ ...line!, body: 'T1 M6 ?' }]))).toBeNull();

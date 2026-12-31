@@ -35,7 +35,8 @@ export function* firstToolSteps(lines: readonly SentLine[]): Generator<void, Fir
 export function* noteFirstTool(entries: ReportEntry[], lines: readonly SentLine[]): Generator<void, void> {
   const first = yield* firstToolSteps(lines);
   if (first === null) return;
-  // Each stop has its note (analyze/toolWords.ts), so the first note is this change's.
-  const at = entries.findIndex((e) => e.rule === 'tool-change-stop');
+  // Each stop has its note (analyze/toolWords.ts), also a blocked one that is not sent: this change's is on its own line.
+  const source = (lines[first.index] as SentLine).sourceLine;
+  const at = entries.findIndex((e) => e.rule === 'tool-change-stop' && e.line === source);
   entries[at] = { ...(entries[at] as ReportEntry), message: `Tool change (T${first.tool}): Run stops here, unless you confirm this bit at Start.` };
 }
