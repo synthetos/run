@@ -3,6 +3,7 @@ import { datumPoint, activeJob, activeJobStore, reviseJob, plannedZero, SEED_JOB
 import { currentFile, type OpenFile } from '../src/workspace/fileBridge.ts';
 import { plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import { fileKey } from '../src/preview/gcodeList.ts';
+import { stepPassed } from '../src/workspace/passedSteps.ts';
 import { savePlan } from '../src/workspace/jobUi.ts';
 import { runZeroCheck, setupPlan } from '../src/workspace/zeroPlan.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
@@ -54,6 +55,7 @@ it('Z alone leaves the stock XY intact and C31 still applies to an old board XY'
   await sendWithPlan(model,async()=>null,{op:'setZero',axes:['z']});
   model.live.value=view(success);
   expect(plan()).toEqual({...plannedZero(SEED_JOB),z:5});
+  expect(stepPassed(activeJob.peek()!, 'zero')).toBe(true);
   expect(runZeroCheck(point,null,setupPlan(plannedJob(activeJob.peek())!, point),true).state).toBe('differs');
 });
 

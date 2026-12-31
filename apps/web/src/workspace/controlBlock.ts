@@ -142,12 +142,17 @@ function faultLines(s: Snapshot): string[] {
     const paused = refusal.endsWith('the board is paused with moves waiting');
     lines.push(missing ? 'No answer from the board.' : paused ? BOARD_PAUSED_WITH_MOVES : BOARD_NOT_STOPPED);
     const failedRestCheck = missing || paused || refusal.endsWith('the board has not stopped');
-    const stuckHome = failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome;
-    if (stuckHome) {
-      if (!s.fault?.detail.includes(RESET_AFTER_INTERRUPTED_HOME)) lines.push(RESET_AFTER_INTERRUPTED_HOME);
-    } else if (s.fullStop !== false) lines.push('Use Stop job at the top first.'); // false: it would only pause
+    const out = faultWayOut(s, failedRestCheck);
+    if (out !== null && !s.fault?.detail.includes(out)) lines.push(out);
   }
   return lines;
+}
+
+/** What to do after a refused Acknowledge. Where Stop job would send only `!`, it is not the way out. */
+function faultWayOut(s: Snapshot, failedRestCheck: boolean): string | null {
+  if (failedRestCheck && s.fault?.cause === 'stopNotConfirmed' && s.live.interruptedHome) return RESET_AFTER_INTERRUPTED_HOME;
+  if (s.fullStop !== false) return 'Use Stop job at the top first.';
+  return s.overlays.includes('ORPHANED_MOTION') ? RESET_AFTER_INTERRUPTED_HOME : null;
 }
 
 function faultBlock(s: Snapshot, disconnect: BlockAction): ControlBlock {
@@ -161,7 +166,7 @@ function connectionBlock(s: Snapshot, view: LiveView | null): ControlBlock | nul
   const history = historyLine(view);
   const disconnect: BlockAction = { id: 'disconnect', label: 'Disconnect' };
   const o = s.overlays;
-  if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then connect again.'], actions: [{ id: 'reconnect', label: 'Reconnect', primary: true }] };
+  if (o.includes('LOST')) return { kind: 'lost', title: 'The connection to the board is lost.', lines: ['Check the cable and the power, then press Reconnect.'], actions: [{ id: 'reconnect', label: 'Reconnect', primary: true }] };
   if (o.includes('FAULT')) return faultBlock(s, disconnect);
   const reason = unconfirmedMotion(s);
   if (reason !== null) return { kind: 'orphaned', title: reason, lines: [s.probe?.legacySyntax ? identificationAdvice(s) : silentAdvice(view)], actions: [] };

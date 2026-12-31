@@ -9,7 +9,7 @@ import { LevelSwitch } from './LevelSwitch.tsx';
 
 /** The top bar: brand, breadcrumb, level switch, theme toggle and the account menu. */
 export function TopBar(p: { readonly locked: boolean; readonly model: WorkspaceModel | undefined; readonly label: string; readonly onView: (v: string) => void }): ComponentChild {
-  const machineName = selectedMachine.value?.name ?? 'Workshop';
+  const machineName = selectedMachine.value?.name ?? 'Choose a machine';
   return h(
     'header',
     { class: 'topbar', inert: p.locked },

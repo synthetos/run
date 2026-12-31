@@ -87,6 +87,26 @@ it('a newer individual limit forces one refresh even across repeated presses', (
   expect(d.state.queue.map(q => q.token)).toEqual(['x', 'mpo']);
 });
 
+it('a second press during one read does not queue the reads again', () => {
+  const d = atX(1);
+  d.state = { ...d.state, live: { ...d.state.live, mpo: {} } };
+  const refused = { allowed: false, reason: 'Checking X travel…' };
+  expect(d.intent(step)).toMatchObject(refused);
+  let pressed = false;
+  const read = d.answer(answers({ x: '{"r":{"x":{"am":1,"tn":0,"tm":150}},"f":[3,0,10]}',
+    mpo: '{"r":{"mpo":{"x":1,"y":0,"z":0}},"f":[3,0,10]}' }), () => {
+    if (!pressed && d.writing === 'x') {
+      pressed = true;
+      expect(d.intent(step)).toMatchObject(refused);
+    }
+    return false;
+  });
+  expect(pressed).toBe(true);
+  expect(read).toEqual(['unit', 'x', 'mpo']);
+  expect(motionLines(d)).toEqual([]);
+  expect(d.intent(step).allowed).toBe(true);
+});
+
 it('retries an unread range on the next press and retires the failure after success', () => {
   const d = atX(100);
   d.state = { ...d.state, live: { ...d.state.live, missingAxes: ['x'] } };

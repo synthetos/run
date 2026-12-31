@@ -109,7 +109,8 @@ describe('controlBlock: the reason and the way out', () => {
     expect(controlBlock(view(snap({ base: 'ALARM' })), CTX)?.actions.map((a) => a.id)).toEqual(['clear-alarm']);
     expect(controlBlock(view(snap({ overlays: ['NEEDS_REVIEW'] })), CTX)?.actions.map((a) => a.id)).toEqual(['review']);
     expect(controlBlock(view(snap({ base: 'BLOCKED' })), CTX)?.actions.map((a) => a.id)).toEqual(['machines']);
-    expect(controlBlock(view(snap({ overlays: ['LOST'] })), CTX)?.actions.map((a) => a.id)).toEqual(['reconnect']);
+    expect(controlBlock(view(snap({ overlays: ['LOST'] })), CTX)).toMatchObject({
+      lines: ['Check the cable and the power, then press Reconnect.'], actions: [{ id: 'reconnect', label: 'Reconnect' }] });
     expect(controlBlock(view(snap({ overlays: ['FAULT'] })), CTX)?.kind).toBe('fault');
     expect(controlBlock(view(snap({ overlays: ['ORPHANED_MOTION'] })), CTX)?.kind).toBe('orphaned');
     expect(controlBlock(view(snap({ classification: { dialectId: null, mode: 'readOnly', reason: 'conflict', detail: '', upgradeOffer: false } })), CTX)?.kind).toBe('unidentified');
@@ -262,11 +263,17 @@ it.each([
   expect(lines?.slice(-2)).toEqual([line, 'Use Stop job at the top first.']);
 });
 
-it('does not send the person to Stop job where it would only pause', () => {
+it('names the reset, not Stop job, for leftover moves that Stop job would only pause', () => {
   const ackFaultRefused = 'hold is 6 and the planner has 11 of 32 buffers free: the board is paused with moves waiting';
   const lines = controlBlock(view(snap({ overlays: ['FAULT', 'ORPHANED_MOTION'], fullStop: false, notices: { ackFaultRefused } })), CTX)?.lines;
-  expect(lines?.at(-1)).toBe('The board is paused with moves still waiting.');
+  expect(lines?.slice(-2)).toEqual(['The board is paused with moves still waiting.', 'Reset or power-cycle the controller, then reload this page and connect again.']);
   expect(lines).not.toContain('Use Stop job at the top first.');
+});
+
+it('names neither for a FAULT in ALARM, where there are no leftover moves', () => {
+  const ackFaultRefused = 'hold is 4 and the planner has 11 of 32 buffers free: the board has not stopped';
+  const lines = controlBlock(view(snap({ base: 'ALARM', overlays: ['FAULT'], fullStop: false, notices: { ackFaultRefused } })), CTX)?.lines;
+  expect(lines?.at(-1)).toBe('The board has not stopped.');
 });
 
 describe('Stop not confirmed during a homing search', () => {

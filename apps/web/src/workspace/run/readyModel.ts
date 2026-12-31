@@ -46,7 +46,7 @@ export interface ReadyInput {
     | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
-  readonly zero: { readonly comparison?: readonly string[]; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
+  readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
   /** All of X, Y and Z homed (or set), false when not, null when not known. */
   readonly homed: boolean | null;
   readonly homedBy: 'homing' | 'hand' | undefined;
@@ -119,7 +119,7 @@ function zeroItem(input: ReadyInput): ReadyItem {
   const action: ReadyItem['actions'][number] = z.hasPlan === false
     ? { id: 'save-zero', label: "Use the board's zero" }
     : { id: 'place', label: 'Go to Zero' };
-  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? 'Not your plan’s.' : 'Can’t compare.', actions: [action], note: 'zero' };
+  return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? z.distance ?? 'Not your plan’s.' :'Can’t compare.', actions: [action], note: 'zero' };
 }
 
 function positionItem(input: ReadyInput): ReadyItem {

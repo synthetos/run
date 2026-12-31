@@ -41,7 +41,7 @@ import {
   type StockOutline,
   type ToolRef,
 } from '@synthetos/library';
-import { SAMPLE_HASH, SEED_SETUP, sampleFixture, bedOf, legacySetupStore, machineRevision, type MachineBed, type MachineProfile, type SetupState } from './library.ts';
+import { SAMPLE_HASH, SEED_SETUP, bedOf, legacySetupStore, machineRevision, type MachineBed, type MachineProfile, type SetupState } from './library.ts';
 import { afterLoad, stored } from './storage.ts';
 
 // The record types and the readers are the package's (`@synthetos/library` job.ts), shared with the account store.
@@ -137,15 +137,15 @@ export function jobFromSetup(setup: SetupState, name: string, clock: JobClock): 
   };
 }
 
-// Only a plate supplied by the sample button is temporary. Older drafts
-// and a deliberately chosen sample plate have a different, persistent id.
-const SAMPLE_ONLY = 'sample.draft-plate';
+/**
+ * The sample button used to add this plate by itself. A draft that still has one drops it with the next file.
+ * A sample plate the person chose has a different id and stays.
+ */
+const OLD_SAMPLE_PLATE = 'sample.draft-plate';
 
-export function draftFixture(job: Job, sample: boolean): Job['setup']['fixture'] {
-  const fixture = job.setup.fixture;
-  if (sample && !fixture && job.setup.clamps.length === 0) return { ...sampleFixture(), id: SAMPLE_ONLY };
-  if (!sample && fixture?.id === SAMPLE_ONLY) return null;
-  return fixture;
+export function chosenFixture(job: Job): Job['setup']['fixture'] {
+  const { fixture } = job.setup;
+  return fixture?.id === OLD_SAMPLE_PLATE ? null : fixture;
 }
 
 /** A fresh draft from the seed setup; the job's own Stock step sets the stock (OD-42: setup no longer does). */

@@ -75,6 +75,8 @@ describe('readyModel', () => {
     const hidden = readyModel({ ...READY, zero: { state: 'differs', comparable: false, comparison:['Board X 0'] } });
     expect(hidden.items.find(i => i.id === 'zero')?.comparison).toEqual([]);
     expect(readyModel({ ...READY, zero: { state: 'differs', comparable: false } }).items.find((i) => i.id === 'zero')?.summary).toBe('Can’t compare.');
+    const measured = readyModel({ ...READY, zero: { state: 'differs', comparable: true, distance: '10 mm from your plan (Z 9.9 mm lower).', comparison: ['Board Z 8.50'] } });
+    expect(measured.items.find(i => i.id === 'zero')).toMatchObject({ summary: '10 mm from your plan (Z 9.9 mm lower).', comparison: ['Board Z 8.50'] });
     expect(readyModel({ ...READY, zero: { state: 'unknown', comparable: false } }).blocked).toBe(true);
     const spindle = readyModel({ ...READY, spindle: { starts: true, speeds: '12,000 rpm' } });
     expect(spindle.tick).toEqual(['spindle']);
