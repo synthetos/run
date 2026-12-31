@@ -4,13 +4,14 @@ import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
-import { activeJobStore, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
+import { activeJobStore, plannedZero, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
 import { jobStep } from '../src/workspace/jobWorkflow.ts';
 import type { JobSnapshot } from '../src/workspace/jobUi.ts';
 import { readyModel, type ReadyInput } from '../src/workspace/run/readyModel.ts';
 import { blockedNote } from '../src/workspace/run/RunWarnings.ts';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
-import { job } from './jobFixtures.ts';
+import { stepValues } from '../src/workspace/views/run/stepValues.ts';
+import { job, liveModel, snap } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 const WORDS = 'Z zero is too high. Lower the tool to the stock and set Z again.';
@@ -41,12 +42,24 @@ afterEach(() => { activeJobStore.value.value = before; currentFile.value = null;
 
 it('Check says what to do, with one button to Zero', () => {
   const card = check(blocked(true));
-  expect(text(one(card, byAttr('data-check', 'verdict')))).toBe(WORDS);
+  const row = one(card, byAttr('data-check', 'verdict'));
+  expect(text(one(row, byAttr('class', 'check-label')))).toBe(WORDS);
+  expect(all(row, byAttr('data-action', 'check-zero'))).toHaveLength(1);
   expect(text(card)).not.toContain('travel limit');
   const [button, ...rest] = all(card, el => el.tag === 'button' && text(el) === 'Go to Zero');
   expect(rest).toEqual([]);
   (button!.props['onClick'] as () => void)();
   expect(jobStep.value).toBe('zero');
+});
+
+it('the step bar asks for a look at Zero, not a tick, until Z is set again', () => {
+  const zero = (lowerZero: boolean) => {
+    const plan = plannedZero(SEED_JOB);
+    const { model } = liveModel(snap({ missingSwitchAxes: [], job: blocked(lowerZero), values: { ofs: { value: plan, status: 0, at: 0 } } }));
+    return stepValues({ state: { status: 'ready', fileName: 'part.nc', result } } as never, model, 'check').steps[2]?.state;
+  };
+  expect(zero(true)).toBe('needs');
+  expect(zero(false)).toBe('done');
 });
 
 it('Check keeps the limit text where a lower zero would not cure it', () => {

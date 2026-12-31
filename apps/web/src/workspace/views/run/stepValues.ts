@@ -11,6 +11,7 @@ import type { WorkspaceModel } from '../../model.ts';
 import { fileKey } from '../../../preview/gcodeList.ts';
 import { boardZeroCheck } from '../../boardZeroCheck.ts';
 import { stockPassed } from '../../passedSteps.ts';
+import { zeroTooHigh } from '../../run/zeroTooHigh.ts';
 
 export type StepState = 'todo' | 'current' | 'done' | 'needs' | 'blocked';
 
@@ -66,7 +67,7 @@ function statedStock({ setup: { stock } }: Job, result: PreviewResult | null): b
 /** Done only while Run's own list says the board's zero matches the plan. */
 function zeroState(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Indicator['state'] {
   if (!result || !job) return 'todo';
-  if (stockWarning(job)) return 'needs';
+  if (stockWarning(job) || (board?.job?.hash === result.hash && zeroTooHigh(board.job.report))) return 'needs';
   if (board === null) return 'todo';
   const saved = name === null ? null : loadPlan(fileKey(name, result.bytes, result.hash));
   return boardZeroCheck(board, saved).zero.state === 'match' ? 'done' : 'todo';

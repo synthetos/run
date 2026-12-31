@@ -13,6 +13,7 @@ import { num } from '../../status.ts';
 import { toolStore } from '../../library.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { JobSnapshot } from '../../jobUi.ts';
+import { jobStep } from '../../jobWorkflow.ts';
 import { CheckRow } from '../../ui.ts';
 
 
@@ -32,7 +33,9 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   if (!job || job.hash !== hash) return null;
   if (job.phase === 'loading') return h(CheckRow, { tone: 'todo', label: 'Checking with this board…', attr: 'verdict' });
   if (job.phase !== 'blocked' && !job.report?.blocked) return null;
-  const label = zeroTooHigh(job.report) ? zeroTooHighText() : job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
+  if (zeroTooHigh(job.report)) return h(CheckRow, { tone: 'danger', label: zeroTooHighText(), attr: 'verdict',
+    action: h('button', { type: 'button', class: 'small', 'data-action': 'check-zero', onClick: () => { jobStep.value = 'zero'; } }, 'Go to Zero') });
+  const label = job.report?.blocks[0]?.message ?? job.message ?? 'The check stopped this file.';
   return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
 }
 
