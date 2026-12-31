@@ -601,6 +601,15 @@ a.button svg, .report-actions button svg { width: 15px; height: 15px; }
   .projects-view .project-detail { display: flex; flex-direction: column; }
   .project-detail > .project-sections { overflow: auto; min-height: 0; }
   .project-detail > :first-child { flex: none; }
+  /* A new project shows its Links without an inner scroll. */
+  .project-detail > .pj-hero { padding-block: 8px; }
+  .pj-hero .project-title { gap: 4px; }
+  .pj-hero .project-open { margin: 0; }
+  .pj-hero .usage { padding: 0; border-top: 0; }
+  .project-detail .project-sections > section { padding-block: 8px; }
+  .project-detail .project-sections .tan-label { margin-block: 8px 4px; }
+  .project-detail .project-sections .tan-label:first-child { margin-top: 0; }
+  .project-detail .setup-refs { row-gap: 4px; }
   .dialog.tool-modal { height: 616px; }
   .hub:has(.flash-confirm) { padding-bottom: 4px; }
   .hub > .flash-confirm { margin-top: 4px; gap: 6px; padding-block: 8px; }

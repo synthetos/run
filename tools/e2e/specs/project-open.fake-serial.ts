@@ -27,6 +27,25 @@ test('phone project files give the name and date room above the actions at both 
   }
 });
 
+test('a project with one file shows its Links at 1280 by 800 without an inner scroll', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+  await page.locator('[data-region=rail] [data-view=projects]').click();
+  const projects = page.locator('[data-screen=projects]');
+  await projects.locator('[data-action=project-new]').click();
+  await projects.locator('[data-project=file-input]').setInputFiles({
+    name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n'),
+  });
+  await expect(projects.locator('[data-project-file="plate.nc"]')).toBeVisible();
+  const sections = projects.locator('.project-sections');
+  const links = (await sections.locator('.link-form').boundingBox())!;
+  const area = (await sections.boundingBox())!;
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('project-links-1280.png') });
+  expect(await sections.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+  expect(area.y + area.height - links.y - links.height).toBeGreaterThanOrEqual(8);
+});
+
 test('create project, load demo, close it, open project G-code from Projects, then reverse the order', async ({ page }, testInfo) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
