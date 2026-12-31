@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'preact/hooks';
 import { jogContacts } from './jogContacts.ts';
-import { positionReason } from '../../manualPosition.ts';
+import { jogWait } from '../../pressWait.ts';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
@@ -74,13 +74,12 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const steps = units === 'mm' ? STEPS_MM : STEPS_IN;
   const settings = (): { stepMm: number | null; feed: number } => ({ stepMm: stepIndex === null ? null : (steps[stepIndex] as number) * (units === 'in' ? MM_PER_IN : 1), feed: feed.value });
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
-  const stale = positionReason(view);
-  const stepBlocked = stepIndex !== null && stale !== null;
+  const wait = jogWait(view);
   const travel = jogTravelNote(snapshot, ui);
-  const reason = () => blocked ?? travel ?? (stepBlocked && enabled ? stale : note ?? refused.note);
-  const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
+  const reason = () => blocked ?? travel ?? (enabled ? wait.line : null) ?? note ?? refused.note;
+  const live = padLive(controller, ui, available, feed.valid && wait.why === null);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
-    if (!contacts.pointer(e) || notTaken() || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
+    if (!contacts.pointer(e) || notTaken() || !feed.valid || jogWait(model?.live.peek() ?? null).why !== null) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     clearNotes();
     controller.press(axes, settings());
@@ -103,7 +102,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     const axes = jogKey(e.key);
     if (axes === null || !live || !document.hasFocus() || editing(e.target)) return;
     e.preventDefault();
-    if (!contacts.key(e) || e.repeat || notTaken() || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
+    if (!contacts.key(e) || e.repeat || notTaken() || !feed.valid || jogWait(model?.live.peek() ?? null).why !== null) return;
     // The selected step button disables during motion. Keep focus inside the pad.
     (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     clearNotes();
@@ -114,7 +113,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     'section',
     { class: 'insp sec-jog', 'aria-labelledby': 'jog-title' },
     h('header', null, h('h2', { id: 'jog-title' }, 'Jog')),
-    jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero: stale || atToolChange(snapshot) ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
+    jogPad({ live, ui, wait: wait.why, onKeyDown, onKeyUp, controller, enabled, onGoToZero: wait.why || atToolChange(snapshot) ? undefined : onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }),
     feed.error,
     motionNote(reason()),
   );
@@ -122,7 +121,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
 
 type JogProps = { readonly model?: WorkspaceModel | null; readonly onGoToZero?: (axes: readonly MotionAxis[]) => void };
 
-function jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly live: boolean; readonly ui: MotionUi; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
+function jogPad({ live, ui, wait, onKeyDown, onKeyUp, controller, enabled, onGoToZero, jogButton, steps, units, stepIndex, setStepIndex, setUnits, feed }: { readonly live: boolean; readonly ui: MotionUi; readonly wait: string | null; readonly onKeyDown: (e: KeyboardEvent) => void; readonly onKeyUp: (e: KeyboardEvent) => void; readonly controller: JogController; readonly enabled: boolean; readonly onGoToZero: ((axes: readonly MotionAxis[]) => void) | undefined; readonly jogButton: (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string) => ComponentChild; readonly steps: readonly number[]; readonly units: string; readonly stepIndex: number | null; readonly setStepIndex: (v: number | null) => void; readonly setUnits: (v: "mm" | "in") => void; readonly feed: SpeedField }): ComponentChild {
   return h(
     'div',
     {
@@ -131,7 +130,7 @@ function jogPad({ live, ui, onKeyDown, onKeyUp, controller, enabled, onGoToZero,
       tabindex: live ? 0 : -1,
       'data-jog': 'panel',
       'aria-label': 'Jog pad. Arrow keys jog X and Y, Page Up and Page Down jog Z, while this panel has focus.',
-      ...(live ? {} : { title: feed.reason ?? ui.reason ?? undefined }),
+      ...(live ? {} : { title: feed.reason ?? ui.reason ?? wait ?? undefined }),
       ...(live
         ? {
           onKeyDown,

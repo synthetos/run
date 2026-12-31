@@ -18,6 +18,7 @@ import { activeJob } from '../jobModel.ts';
 import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
+import { pressWait } from '../pressWait.ts';
 import { setUpWithoutSwitches } from '../setupHoming.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { zeroTooHigh } from './zeroTooHigh.ts';
@@ -265,6 +266,11 @@ function syncNote() {
   return unsynced ? 'Account sync is unavailable.' : null;
 }
 
+/** Whether anything takes a Start now: a live machine, and no Start already on its way. */
+function startTaken({ starting, send, ui }: Session): boolean {
+  return !starting && send !== undefined && ui.connected && ui.enabled;
+}
+
 export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | null) {
   const session = useSession(parts, model);
   // Refresh in the background on review entry. Start and Stop never await I/O.
@@ -279,14 +285,14 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
-  const { ticked, send, ui, modal } = session;
+  const { ticked, modal } = session;
   const { report, zero } = facts;
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
-  const live = send !== undefined && ui.connected && ui.enabled;
-  const canStart = !session.starting && live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const pressWaits = pressWait(session.s);
+  const canStart = startTaken(session) && pressWaits === null && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart, pressWaits };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

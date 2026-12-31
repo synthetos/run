@@ -146,7 +146,7 @@ describe('ProbeTouch', () => {
 
 describe('ProbeReady', () => {
   function render(extra: Partial<ProbeReadyProps> = {}): El {
-    return root(h(ProbeReady, { plan: PLAN, system: 'G54', input: probeSnap().input, homed: true, advanced: false, onStart: noop, onCancel: noop, ...extra }));
+    return root(h(ProbeReady, { plan: PLAN, system: 'G54', input: probeSnap().input, homed: true, advanced: false, wait: null, onStart: noop, onCancel: noop, ...extra }));
   }
 
   it('C39 keeps Cancel focused and both warnings in help, with one Start and no plate tick', () => {
@@ -156,7 +156,7 @@ describe('ProbeReady', () => {
     expect(text(one(help, byAttr('data-safety', 'W51')))).toBe(w51());
     expect(text(one(help, byAttr('data-safety', 'W52')))).toBe(w52());
     expect(text(el)).toContain('about 12 s');
-    expect(focused(h(ProbeReady, { plan: PLAN, system: 'G54', input: null, homed: true, advanced: false, onStart: noop, onCancel: noop }))).toEqual(['button:probe-cancel']);
+    expect(focused(h(ProbeReady, { plan: PLAN, system: 'G54', input: null, homed: true, advanced: false, wait: null, onStart: noop, onCancel: noop }))).toEqual(['button:probe-cancel']);
     expect(all(el, (e) => e.tag === 'input')).toHaveLength(0);
     expect(enabled(button(el, 'probe-start'))).toBe(true);
     let started = 0;
