@@ -14,7 +14,7 @@ async function paused(ranMs = 1200) {
     session: { manifest: { ...EN_APPROVED, builds: EN_APPROVED.builds.map(b => ({ ...b, fb: 450.06 })) } },
   });
   await h.run(1500);
-  await start(h, zigzag(200));
+  await start(h, zigzag(40));
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
   await h.run(ranMs);
   h.session.feedhold();
@@ -35,13 +35,15 @@ describe('Resume and the override reads, on the wire', () => {
     expect(writes(h)[from]).toBe('~');
     // The other reads of the batch still go out, each after the answer before it, and no job line while one is owed.
     const rest = OVERRIDE_TOKENS.slice(OVERRIDE_TOKENS.indexOf(token) + 1).map(t => `{"${t}":null}`);
-    let lines = 0;
+    // Only a new write is decoded: decoding all of them at every step made this test slow.
+    let sent = from;
     expect(await runUntil(h, () => {
-      const sent = jobLines(h, from).length;
-      if (sent > lines) expect(open(h)).toEqual([]);
-      lines = sent;
-      return sent > 0;
+      const total = h.transports.at(-1)!.writes.length;
+      if (total === sent) return false;
+      sent = total;
+      return jobLines(h, from).length > 0;
     }, 10_000, 1)).toBe(true);
+    expect(open(h)).toEqual([]);
     expect(writes(h).slice(from + 1, from + 1 + rest.length)).toEqual(rest);
     expect(h.session.snapshot).toMatchObject({ base: 'RUNNING', fault: null, job: { phase: 'running' } });
   });
@@ -76,6 +78,8 @@ describe('Resume and the override reads, the guard', () => {
     expect(why(await ask([read('g54')]))).toBe(ANSWERING);
     expect(why(await ask([read('mfo'), read('g54')]))).toBe(ANSWERING);
     expect(why(await ask([read('rt', 'jobRuntime')]))).toBe(ANSWERING);
+    // The same value read back after a write is not one of Run's own reads.
+    expect(why(await ask([read('mfo', 'readback')]))).toBe(ANSWERING);
   });
 
   it('passes them only at a reported hold, and only with no change on its way', async () => {
