@@ -230,7 +230,7 @@ export function JobBedEditor(): ComponentChild {
 }
 
 /** Setup controls live beside the single Job scene; they never create another renderer. */
-export function JobSetupPanel({ step, locked, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null }): ComponentChild {
+export function JobSetupPanel({ step, locked, travel = null, tooHigh = false }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null; readonly tooHigh?: boolean }): ComponentChild {
   const state = useSetup(true);
   const { job, advanced, edit } = state;
   return h('div', { class: 'job-setup-panels' },
@@ -239,5 +239,5 @@ export function JobSetupPanel({ step, locked, travel = null }: { readonly step: 
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),
       ),
-      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel }))));
+      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel, tooHigh }))));
 }

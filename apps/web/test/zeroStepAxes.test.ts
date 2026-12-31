@@ -30,7 +30,7 @@ function drawn(node: () => Parameters<typeof root>[0]): El {
   renderToString(h(() => { panels.push(root(node())); return null; }, null));
   return panels[0]!;
 }
-const zeroStep = (advanced = true) => drawn(() => h(PlacePanel, { job: plannedJob(activeJob.peek())!, edit: () => {}, advanced, travel: null }));
+const zeroStep = (advanced = true, tooHigh = false) => drawn(() => h(PlacePanel, { job: plannedJob(activeJob.peek())!, edit: () => {}, advanced, travel: null, tooHigh }));
 const simpleZeroStep = () => zeroStep(false);
 const stepValue = () => stepValues({ state: { status: 'idle', fileName: null } } as unknown as Parameters<typeof stepValues>[0], null, 'zero')
   .steps.find(step => step.id === 'zero')!.value;
@@ -62,6 +62,7 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
   await setZero('y', ++at);
   const panel = zeroStep();
   expect(text(one(panel, byAttr('data-place', 'machine-zero')))).toBe('Zero set on the board. The plan uses it.');
+  expect(text(one(zeroStep(true, true), byAttr('data-place', 'machine-zero')))).toBe('Z zero is too high. Lower the tool to the stock and set Z again.');
   expect(text(panel)).not.toContain('the blue point');
   expect(all(panel, byAttr('data-place', 'set-axes'))).toHaveLength(0);
   expect(all(simpleZeroStep(), byAttr('data-place', 'file-zero'))).toHaveLength(0);

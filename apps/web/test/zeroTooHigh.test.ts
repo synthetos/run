@@ -9,6 +9,8 @@ import { jobStep } from '../src/workspace/jobWorkflow.ts';
 import type { JobSnapshot } from '../src/workspace/jobUi.ts';
 import { readyModel, type ReadyInput } from '../src/workspace/run/readyModel.ts';
 import { blockedNote } from '../src/workspace/run/RunWarnings.ts';
+import { zeroTooHighFor } from '../src/workspace/run/zeroTooHigh.ts';
+import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';
@@ -60,6 +62,19 @@ it('the step bar asks for a look at Zero, not a tick, until Z is set again', () 
   };
   expect(zero(true)).toBe('needs');
   expect(zero(false)).toBe('done');
+});
+
+it('the Zero card says it in place of its usual sentence, until Z is set again', () => {
+  const card = (lowerZero: boolean) => {
+    const { model } = liveModel(snap({ missingSwitchAxes: [], job: blocked(lowerZero) }));
+    const tooHigh = zeroTooHighFor(model.live.value!.message!.snapshot.job, result);
+    let el: El | undefined;
+    renderToString(h(() => { el = root(h(PlacePanel, { job: SEED_JOB, edit: () => {}, advanced: false, travel: null, tooHigh })); return null; }, null));
+    return one(el!, byAttr('class', 'zero-act'));
+  };
+  expect(text(card(true))).toBe(WORDS);
+  expect(text(card(false))).toContain('Jog the tool to the blue point');
+  expect(zeroTooHighFor(blocked(true), { hash: 'another file' })).toBe(false);
 });
 
 it('Check keeps the limit text where a lower zero would not cure it', () => {

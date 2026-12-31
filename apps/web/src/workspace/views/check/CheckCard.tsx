@@ -10,7 +10,7 @@ import { jobChecks, JobDetails } from '../run/fileDetails.tsx';
 import type { ToolColorView } from '../../../preview/useToolColors.ts';
 import { rgb } from '../../../preview/ToolLegend.tsx';
 import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
-import { zeroTooHigh } from '../../run/zeroTooHigh.ts';
+import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import { SideView } from './SideView.tsx';
 import { checkTime, feedStatus, spare } from './checkFacts.ts';
 
@@ -35,7 +35,7 @@ type ToolColor = (n: number | null) => string;
 function Summary({ result, onView, color, job, ranges }: Props & {color: ToolColor}) {
   const stock = stockWarning(plannedJob(activeJob.value));
   // The finding's own row then has the way to Zero.
-  const tooHigh =job?.hash === result.hash && zeroTooHigh(job.report);
+  const tooHigh = zeroTooHighFor(job, result);
   const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
   const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
   return <div data-preview="summary" aria-label="The file check">

@@ -86,8 +86,8 @@ function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | n
 }
 
 /** The hold a Pause asked for came and went (Resume, Stop job): only what moves now keeps the buttons loud. */
-function holdOver(before: boolean, now: boolean, phase: string): boolean {
-  return before && !now && phase === 'none';
+function holdOver(before: boolean, now: boolean): boolean {
+  return before && !now;
 }
 
 // Observe a new homing hold, then the abort that releases it. This only
@@ -254,7 +254,7 @@ export class StopControls {
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
-    const over = holdOver(wasHeld, this.#held(), this.#pausePhase);
+    const over = holdOver(wasHeld, this.#held());
     this.#holdWanted = this.#holdWanted && !over;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held() || response.ended) this.#setPausePhase('none');

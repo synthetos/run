@@ -12,6 +12,11 @@ export function zeroTooHigh(report: Report | null | undefined): boolean {
   return report?.blocked === true && report.travel?.block?.lowerZero === true;
 }
 
+/** The same for the open file: a check of another file says nothing about it. */
+export function zeroTooHighFor(job: Pick<JobSnapshot, 'hash' | 'report'> | null | undefined, file: { readonly hash: string } | null): boolean {
+  return job != null && job.hash === file?.hash && zeroTooHigh(job.report);
+}
+
 export function zeroTooHighText(): string {
   return `${Z_ZERO_TOO_HIGH.title} ${Z_ZERO_TOO_HIGH.body}`;
 }
