@@ -403,11 +403,16 @@ for (const ending of ['done', 'stopped']) test(`the first Start after ${ending} 
     await expect(line).toBeVisible();
     expect(await line.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   }
-  const again = await page.locator('[data-action="run-again"]').boundingBox();
+  // The main button keeps its corner: the next file after a whole run, the same file after a stop, then Start.
+  const main = page.locator(`[data-action="${ending === 'done' ? 'open-another' : 'run-again'}"]`);
+  await expect(main).toHaveClass(/primary/);
+  await expect(page.locator('.ready-buttons button.primary')).toHaveCount(1);
+  const corner = async (l: typeof main) => { const b = (await l.boundingBox())!; return [Math.round(b.x + b.width), Math.round(b.y + b.height)]; };
+  const before = await corner(main);
   await page.locator('[data-action="run-again"]').click();
   expect(await phase(worker)).toBe(ending);
   await expect(page.locator('[data-action="start-job"]')).toBeVisible();
-  expect(await page.locator('[data-action="start-job"]').boundingBox()).toEqual(again);
+  expect(await corner(page.locator('[data-action="start-job"]'))).toEqual(before);
   // Stop and M30 both trigger an offset refresh. Start is refused while those reads are owed.
   await expect.poll(async () => {
     const s = await session(worker) as unknown as { values: Record<string, { at: number }>; job: { endedAt: number } };

@@ -148,9 +148,38 @@ it('pairs the elapsed and remaining wells and reports only completed lines on fi
   expect(active).not.toContain('31 of 31');
   model.live.value = view(snap({ job: job({ phase: 'done', startedAt: 0, endedAt: 20, total: 31, acked: 31 }) }));
   const finished = renderToString(h(JobStatus, { model }));
-  expect(finished).toContain('Took');
   expect(finished).toContain('31 of 31');
   expect(finished).not.toContain('Remaining');
+});
+
+describe('Finished is its own moment (owner 2026-12-31)', () => {
+  const done = (spindle: string, message: string) => {
+    const endState = { spindle, mist: false, flood: false };
+    const { model } = liveModel(snap({ live: { spe: spindle === 'off' ? 0 : 1 }, job: job({ phase: 'done', startedAt: 0, endedAt: 35_000, total: 75, acked: 75,
+      executing: { n: 75, line: 75 }, message, report: { endState } as never }) }));
+    return renderToString(h(JobStatus, { model }));
+  };
+
+  it('shows the mark, the word and the time in the head; Lines and Spindle as facts; no bar, wells or line', () => {
+    const html = done('off', 'Job finished: 75 controller lines, spindle and coolant commanded off.');
+    expect(html).toMatch(/class="job-status-head"><span class="done-mark" aria-hidden="true">.*<strong data-job="phase">Finished<\/strong><span class="done-took" data-job="elapsed">/);
+    expect(html).toMatch(/<dt>Lines<\/dt><dd data-job="lines">75 of 75/);
+    expect(html).toContain('<dt>Spindle</dt><dd>Off</dd>');
+    expect(html).not.toMatch(/progressbar|run-wells|100%|data-job="line"|Job finished|controller lines/);
+  });
+
+  it('keeps the job\'s own sentence when the file leaves an output on', () => {
+    const text = 'Job finished: 75 controller lines, spindle ON, coolant off (commanded).';
+    expect(done('cw', text)).toContain(text);
+  });
+
+  it('a stopped job keeps its card: the bar, the wells and no done mark', () => {
+    const { model } = liveModel(snap({ job: job({ phase: 'stopped', startedAt: 0, endedAt: 2, total: 10, stoppedAt: { n: 5, line: 5 } }) }));
+    const html = renderToString(h(JobStatus, { model }));
+    expect(html).toContain('run-wells');
+    expect(html).toContain('progressbar');
+    expect(html).not.toContain('done-mark');
+  });
 });
 
 it('omits the old F word only on a rapid reported for the executing line', () => {

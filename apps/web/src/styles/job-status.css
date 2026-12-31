@@ -100,3 +100,8 @@
 .job-work-panel .phase-paused .job-resume-row { padding: 4px 8px; }
 .job-work-panel .phase-stopped .run-wells dd[data-job="lines"] { font-size: 13px; }
 .job-work-panel .phase-paused:has(.job-resume-row) .job-status-head strong { display: none; }
+
+/* Finished (run/DoneCard.tsx): the mark, the word and the time in large type. */
+.job-status.phase-done .job-status-head { display: grid; grid-template-columns: auto 1fr; justify-content: start; align-items: center; gap: 6px 10px; padding: 6px 0 14px; }
+.job-status.phase-done .job-status-head strong { font: 600 22px/1.1 var(--cond); }
+.job-status.phase-done .done-took { grid-column: 1 / -1; font: 600 46px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
