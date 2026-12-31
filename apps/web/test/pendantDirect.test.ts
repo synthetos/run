@@ -1,0 +1,73 @@
+import {it,expect,vi} from 'vitest';
+import {offerParts,answerStream} from '../src/pendant-worker/signals.ts';
+import {pagePeer,supported} from '../src/pendant/directPage.ts';
+import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
+
+const sdp='v=0\r\n'+'a'.repeat(1794)+'\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+const candidate='candidate:0 1 udp 2 example.local 50000 typ host';
+const answer=(text:string)=>offerParts(1,text).map(p=>({...p,id:37,kind:2}));
+it('splits even across CRLF, accepts reordered identical copies and rejects conflicts',()=>{
+  const parts=offerParts(1,sdp);
+  expect(parts.map(p=>p.length)).toEqual([1800,sdp.length-1800]);
+  for(const part of parts){
+    const ctx={channel:'relay',features:4,from:'pc',axes:0} as const;
+    expect(unpack(ctx,pack(ctx,[part])!)).toEqual([part]);
+  }
+  const [a,b]=answer(sdp),got=vi.fn();
+  const accept=answerStream(1,got);
+  accept(b!);accept(b!);accept(a!);accept(a!);
+  expect(got.mock.calls).toEqual([[{answer:sdp}]]);
+  expect(()=>accept({...a!,text:'other'})).toThrow();
+  expect(()=>offerParts(1,'x'.repeat(4097))).toThrow();
+  expect(offerParts(1,'x'.repeat(4096))).toHaveLength(3);
+});
+it('counts both embedded and trickled candidates, queues before Answer, and observes End',()=>{
+  const got=vi.fn(),accept=answerStream(1,got);
+  const ice={negotiation:1,kind:3,text:candidate,parts:1,part:0};
+  accept(ice);
+  expect(got).not.toHaveBeenCalled();
+  const text=sdp+'a='+candidate+'\r\n';
+  answer(text).forEach(accept);
+  expect(got.mock.calls).toEqual([[{answer:text}],[{candidate}]]);
+  for(let i=0;i<18;i++) accept(ice);
+  expect(()=>accept(ice)).toThrow();
+  const next=answerStream(2,got);
+  expect(next(ice)).toBeUndefined();
+  expect(next({...ice,negotiation:2,kind:4,text:''})).toBe('declined');
+});
+function page(){
+  const channels: {label:string;init:RTCDataChannelInit;close:ReturnType<typeof vi.fn>}[]=[];
+  const close=vi.fn(),setRemoteDescription=vi.fn(async()=>{}),addIceCandidate=vi.fn(async()=>{});
+  const peer={close,setRemoteDescription,addIceCandidate,
+    createDataChannel(label:string,init:RTCDataChannelInit){
+      const c={label,init,close:vi.fn()};channels.push(c);return c;
+    },
+    createOffer:async()=>({type:'offer',sdp}),setLocalDescription:async()=>{}};
+  return {peer,channels,close};
+}
+it('limits the broker to staging Chrome 130 or newer',()=>{
+  const site='https://staging.run.synthetos.com';
+  expect(supported(site,'Chrome/130.0')).toBe(true);
+  expect(supported(site,'Chrome/129.0')).toBe(false);
+  expect(supported('https://run.synthetos.com','Chrome/150.0')).toBe(false);
+});
+it.each([true,false])('hands off all three channels in the creation task, transfer fails=%s',async fail=>{
+  const {channels,peer,close}=page();
+  const send=vi.fn((data:unknown,transfer?:unknown[])=>{if(fail && transfer) throw Error('transfer');});
+  const port={postMessage:send,close:vi.fn()} as unknown as MessagePort;
+  const create=vi.fn(()=>peer as unknown as RTCPeerConnection);
+  const dispose=pagePeer(port,create);
+  expect(create).toHaveBeenCalledWith({iceServers:[]});
+  expect(channels.map(c=>[c.label,c.init])).toEqual([
+    ['rt',{ordered:false,maxRetransmits:0}],['cmd',{ordered:true}],['bulk',{ordered:true}],
+  ]);
+  expect(send.mock.calls[0]![1]).toEqual(channels);
+  if(fail){
+    for(const c of channels) expect(c.close).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  }else{
+    await vi.waitFor(()=>expect(send).toHaveBeenCalledWith({offer:sdp}));
+    dispose();
+    expect(close).toHaveBeenCalledOnce();
+  }
+});
