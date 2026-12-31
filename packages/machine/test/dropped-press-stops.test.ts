@@ -1,6 +1,5 @@
 /** What a stop queued goes out also when a line got no answer or a FAULT latched, and what it says is true. */
 import { expect, it } from 'vitest';
-import { STOP_TEXT } from '@synthetos/safety';
 import { snapshotOf, type SessionState } from '../src/index.ts';
 import { offsAfterFault } from '../src/session/reducers/dropQueue.ts';
 import type { FaultCause } from '../src/session/types.ts';
@@ -9,6 +8,7 @@ import { answers, connected, motionLines, num, realtimeNames, req } from './moti
 import { LOST_MS, boardIn, gcode, loseOne, lostRead } from './droppedPressHarness.ts';
 import { EN_READY_BANNER, type Driver } from './sessionDriver.ts';
 
+const remedy = 'The machine did not answer a command. Press Stop job, then acknowledge the fault.';
 const MAY_BE_ON = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
 const UNEXPECTED = '{"r":{"bogus":1},"f":[3,0,10]}';
 const held = { stat: num('stat', 6), hold: num('hold', 6), vel: num('vel', 0), qr: num('qr', 20) };
@@ -40,7 +40,7 @@ it.each([
   ['M5', ['M5'], MAY_BE_ON, true],
   ['M9', ['M9'], MAY_BE_ON, true],
   ['every line', ['M5', 'M9', 'G90'], MAY_BE_ON, true],
-  ['only G90', ['G90'], STOP_TEXT.stopped, false],
+  ['only G90', ['G90'], remedy, false],
 ] as const)('a full stop with %s unanswered still writes M5, M9 and G90, ends, and says what is known', (_, lost, text, advise) => {
   const d = connected();
   closing(d);
@@ -48,18 +48,24 @@ it.each([
   expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
   expect(d.state.motion).toBeNull();
   expect(d.state.queue).toEqual([]);
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
   expect(d.state.notices.motion?.text).toBe(text);
   expect(d.state.notices.adviseEstop || !advise).toBe(true);
 });
 
-it('a full stop of moves Run did not send, with M5 unanswered: Stop job stays offered', () => {
+it('a full stop of moves Run did not send, with M5 unanswered: repeat only sends feedhold', () => {
   const d = connected(held);
   expect(d.state.overlays).toContain('ORPHANED_MOTION');
   closing(d);
   finishWithout(d, ['M5']);
   expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
   expect(d.state.notices.motion).toMatchObject({ kind: 'failed', text: MAY_BE_ON, outputsPending: true });
-  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(true);
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(false);
+  const before = realtimeNames(d);
+  d.intent({ intent: 'stopJob' });
+  expect(realtimeNames(d)).toEqual([...before, 'feedhold']);
+  expect(d.state.motion).toBeNull();
 });
 
 it('Stop job of a running job whose M5 the board never gets: M9 and G90 go out and the job is not left stopping', async () => {
@@ -71,7 +77,7 @@ it('Stop job of a running job whose M5 the board never gets: M9 and G90 go out a
   expect(h.session.stopJob()).toEqual({ allowed: true });
   expect(await runUntil(h, () => h.session.state.job?.stopping === false && h.session.state.motion === null, 12_000)).toBe(true);
   expect(gcode(h).slice(from).filter((l) => !l.startsWith('N'))).toEqual(['M5', 'M9', 'G90']);
-  expect(h.session.state.job).toMatchObject({ phase: 'stopped', message: MAY_BE_ON });
+  expect(h.session.state.job).toMatchObject({ phase: 'stopped', message: remedy });
   expect(h.session.state.notices).toMatchObject({ adviseEstop: true, motion: { kind: 'failed', text: MAY_BE_ON } });
 });
 
@@ -190,4 +196,27 @@ it('a FAULT takes back the direction of a start that was never written', () => {
   d.line(UNEXPECTED);
   expect(d.state.live.manualDirection).toBeUndefined();
   expect(motionLines(d)).toEqual([]);
+});
+
+it('after an orphan stop loses M5 only a new classified connection can flush again', () => {
+  const d = connected(held);
+  closing(d);
+  finishWithout(d, ['M5']);
+  const lost = snapshotOf(d.state, d.config);
+  const reconnect = 'Check the machine is stopped, then disconnect and connect again.';
+  expect(lost.fault?.detail).toBe('The machine did not answer a command. ' + reconnect);
+  expect(lost.notices.motion?.text).toBe(MAY_BE_ON);
+  expect(d.intent({ intent: 'ackFault' })).toMatchObject({ allowed: false, remedy: reconnect });
+  expect(d.intent({ intent: 'disconnect' }).allowed).toBe(true);
+  expect(d.state.base).toBe('NOT_CONNECTED');
+  d.open();
+  d.answer(answers(held));
+  expect(d.state.classification?.mode).toBe('full');
+  expect(snapshotOf(d.state, d.config).canStopOrphan).toBe(true);
+  const from = d.effects.length;
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.answer(answers(held), token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers());
+  expect(realtimeNames(d, from)).toEqual(['feedhold', 'flush']);
+  expect(motionLines(d, from)).toEqual(['M5', 'M9', 'G90']);
 });

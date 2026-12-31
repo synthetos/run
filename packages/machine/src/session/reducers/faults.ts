@@ -5,7 +5,7 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
-import { ackStage, clearStopNotice } from '../stopNotice.ts';
+import { ackStage, clearStopNotice, stopRemedy } from '../stopNotice.ts';
 import { fullStopAfter } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import {
@@ -23,7 +23,7 @@ export function onAckFault(t: Tx, matrix: Decision, deps: ReducerDeps): void {
   const dialect = dialectOf(t.s);
   const stage = ackStage(t.s);
   if (stage === 'stop') {
-    t.decide('ackFault', deny('Stop not confirmed.', 'Press Stop job, then acknowledge the fault.', 'SAFETY §4.4'));
+    t.decide('ackFault', deny('Stop not confirmed.', stopRemedy(t.s), 'SAFETY §4.4'));
     return;
   }
   if (stage === 'closing') {

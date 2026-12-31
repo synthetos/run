@@ -13,11 +13,18 @@ export function ackStage(state: SessionState): 'closing' | 'verify' | 'stop' | '
   return state.expected.some(e => e.stopBarrier) ? 'stop' : 'ready';
 }
 
+// Under both overlays another press can only send !, so it cannot clear a missing-answer barrier.
+export function stopRemedy(state: SessionState): string {
+  return state.overlays.includes('ORPHANED_MOTION') && state.fault?.cause === 'stopNotConfirmed'
+    ? 'Check the machine is stopped, then disconnect and connect again.'
+    : 'Press Stop job, then acknowledge the fault.';
+}
+
 export function stopText(state: SessionState, text: string): string {
   if (text !== unanswered) return text;
   if (state.fault?.detail === w12()) return state.fault.detail;
   const stage = ackStage(state);
-  if (stage === 'stop') return unanswered;
+  if (stage === 'stop') return missingAnswer + ' ' + stopRemedy(state);
   return stage === 'ready' ? missingAnswer + ' Acknowledge the fault.' : missingAnswer;
 }
 
