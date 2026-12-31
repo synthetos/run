@@ -20,6 +20,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue } from './dropQueue.ts';
 import { followStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
@@ -72,7 +73,8 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
   if (c.dialect !== null) t.emit({ kind: 'tightenLineCap', epoch: t.s.epoch, maxLineBytes: writeLineCapFor(c.dialect) });
   if (t.s.expectedDeviceId !== null && result.id !== t.s.expectedDeviceId) {
     // T-S21: the board is not the selected machine. Nothing more is written.
-    t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null }, queue: [] });
+    clearQueue(t, deps);
+    t.set({ base: 'BLOCKED', blocked: { expected: t.s.expectedDeviceId, reported: result.id ?? null } });
     return;
   }
   const interruptedHome = t.s.interruptedHomes?.get(homeRecordKey(identity));
@@ -106,7 +108,7 @@ export function checkUnclassifiedResting(t: Tx, deps: ReducerDeps): void {
     (live.hold !== undefined && live.hold !== 0);
   if (!busy) return;
   t.addOverlay('ORPHANED_MOTION');
-  t.set({ queue: [] });
+  clearQueue(t, deps);
   t.emit({ kind: 'log', text: `probe: unclassified board not resting (stat ${live.stat ?? 'unknown'}, vel ${live.vel ?? 'unknown'}, hold ${live.hold ?? 'unknown'}) → ORPHANED_MOTION` });
 }
 

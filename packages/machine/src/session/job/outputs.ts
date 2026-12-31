@@ -6,6 +6,8 @@ import {
 import { jobEvent, patchJob } from '../jobState.ts';
 import { queueModeReads } from '../modes.ts';
 import { idleBase } from '../motion.ts';
+import { motionLineKind } from '../motionLines.ts';
+import { OUTPUTS_MAY_BE_ON } from '../outputsDropped.ts';
 import type { JobReportSummary, JobState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { feedLimitLine } from './runtime.ts';
@@ -40,9 +42,8 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
   }
   if (j.phase !== 'resuming') return false;
   if (status !== 0) {
-    patchJob(t, { phase: 'toolChange', resumeSteps: [], passed: null });
-    jobEvent(t, at, 'error', `The controller refused ${String(line)} (status ${status}); the job is still at the tool change.`);
-  }
+    resumeFailed(t, line, at, `The controller refused ${String(line)} (status ${status}); the job is still at the tool change.`);
+  } else if (j.resumeSteps[0]?.queued && j.resumeSteps[0].line === line) patchJob(t, { resumeSteps: j.resumeSteps.slice(1) });
   return true;
 }
 
@@ -68,16 +69,38 @@ export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: 
   }
   if (j.phase === 'resuming') {
     t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'motion') });
-    patchJob(t, { phase: 'toolChange', resumeSteps: [], passed: null });
-    jobEvent(t, at, 'error', `The controller did not answer ${String(line)} in time; the job is still at the tool change.`);
+    resumeFailed(t, line, at, `The controller did not answer ${String(line)} in time; the job is still at the tool change.`);
   }
+}
+
+/**
+ * Back to the card. The spindle and coolant lines come last on the way back: when it fails at one of them, the spindle
+ * may be turning again, and the card says it is off (W37). So `M5` and `M9` go first, as when the job stopped.
+ */
+function resumeFailed(t: JobLayerTx, line: string | undefined, at: number, text: string): void {
+  const kind = motionLineKind(String(line));
+  patchJob(t, { phase: 'toolChange', resumeSteps: [], passed: null });
+  jobEvent(t, at, 'error', text);
+  if (kind === 'spindle' || kind === 'coolant') turnOff(t);
+}
+
+function turnOff(t: JobLayerTx): void {
+  const j = job(t.s);
+  const { index } = j.toolChange as NonNullable<JobState['toolChange']>;
+  // `offWrite`: when a read before them gets no answer, both still go out (reducers/timers.ts, finishTimeout).
+  queue(t, { token: 'gc', purpose: 'motion', line: 'M5', intent: 'spindleOffNow', offWrite: {} });
+  queue(t, { token: 'gc', purpose: 'motion', line: 'M9', intent: 'spindleOffNow', offWrite: {} });
+  patchJob(t, {
+    phase: 'outputsOff',
+    message: `Tool change at line ${(j.lines[index] as SentLine).sourceLine}: turning the spindle and coolant off (M5, M9). Wait for the card.`,
+  });
 }
 
 /** The spindle or coolant could not be confirmed off at a tool change (R6): the job ends, the outputs may be on. */
 function outputsOffFailed(t: JobLayerTx, at: number, why: string): void {
   const j = job(t.s);
   const line = j.lines[(j.toolChange as NonNullable<JobState['toolChange']>).index]?.sourceLine ?? 0;
-  const text = `The job ended at the tool change at line ${line}: ${why}. The spindle and coolant may still be on: use your E-stop or the controller's own stop.`;
+  const text = `The job ended at the tool change at line ${line}: ${why}. ${OUTPUTS_MAY_BE_ON}`;
   t.cancel('job');
   t.set({ queue: t.s.queue.filter((q) => q.purpose !== 'motion'), base: idleBase(t.s), notices: { ...t.s.notices, adviseEstop: true } });
   patchJob(t, { phase: 'failed', message: text, endedAt: at, toolChange: null, stop: null });
@@ -120,13 +143,8 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     // The job's units and distance mode, read at rest after every line of the job was answered and before M5, so
     // they are known when the card comes (modes.ts): the last pushed report may predate the job's last mode change.
     queueModeReads(t, 'toolChange');
-    queue(t, { token: 'gc', purpose: 'motion', line: 'M5', intent: 'spindleOffNow' });
-    queue(t, { token: 'gc', purpose: 'motion', line: 'M9', intent: 'spindleOffNow' });
-    patchJob(t, {
-      phase: 'outputsOff',
-      message: `Tool change at line ${line}: turning the spindle and coolant off (M5, M9). Wait for the card.`,
-      toolChange: { index: stop.index, ...tc, at: null, units: undefined, dist: undefined, stoppedAt: at },
-    });
+    patchJob(t, { toolChange: { index: stop.index, ...tc, at: null, units: undefined, dist: undefined, stoppedAt: at } });
+    turnOff(t);
     jobEvent(t, at, 'toolchange', `Tool change at line ${line}${tc.tool === null ? '' : `: T${tc.tool}`}: sending M5 and M9.`, line);
     return;
   }

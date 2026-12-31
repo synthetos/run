@@ -1,10 +1,12 @@
 import { failReadback } from '../changeReceipt.ts';
+import { onAnswerMissed } from '../owedLines.ts';
 import {
   MAX_PROBE_RESTARTS,
   type Expected,
   type TimerId
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue, dropQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -69,12 +71,13 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
   if (missed.purpose === 'splice' || missed.purpose === 'probe') {
     // A busy or silent board (PN §2.3 step 0): only stop-class bytes from now on.
     t.addOverlay('ORPHANED_MOTION');
-    t.set({ queue: [] });
+    clearQueue(t, deps);
     return;
   }
   missedSetting(t, missed, deps);
   missedWork(t, { missed, at }, deps);
   finishTimeout(t, { missed, at }, deps);
+  onAnswerMissed(t, missed, deps.features.POLL_TOKENS);
 }
 
 function missedSetting(t: Tx, missed: Expected, deps: ReducerDeps): void {
@@ -92,8 +95,8 @@ function missedWork(t: Tx, message: { missed: Expected; at: number; }, deps: Red
   if (missed.purpose === 'jobPrep') features.abandonLoad?.(t, at, `the controller did not answer the ${missed.token} read in time`);
   if (missed.purpose === 'lineMode') features.onLineModeAnswer?.(t, null, at);
   // A tool change's M5/M9 or a resume step unanswered: the job layer fails closed (independent review 2026-11-03, R6).
-  if (missed.purpose === 'motion') features.onJobMotionTimeout?.(t, missed.line, at);
-  if (missed.intent === 'alarmRestore') features.onAlarmRestoreMissed?.(t);
+  // The stop's own M5 and M9 are the stop's (motion/dropped.ts), at a tool change too.
+  if (missed.purpose === 'motion' && missed.intent !== 'stopJob') features.onJobMotionTimeout?.(t, missed.line, at);
   if (missed.purpose === 'probeZ') features.onProbeMissed?.(t, missed);
 
 }
@@ -108,8 +111,7 @@ function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: 
   // Clear either timed out itself or is discarded below behind an unanswered Home poll.
   if (t.s.live.homeAlarm === 'clearing') t.set({ live: { ...t.s.live, homeAlarm: 'failed' } });
   const pendingReading = t.s.queue.some((q) => q.purpose === 'reading') || missed.purpose === 'reading';
-  // The M5 and M9 of a Spindle off press still go out: they are allowed on a stale link (SAFETY §4.1, normative rule).
-  t.set({ queue: t.s.queue.filter((q) => q.offWrite) });
+  dropQueue(t, missed, at, deps);
   if (missed.purpose === 'verify' || t.s.ackVerify !== null) {
     t.emit({ kind: 'log', text: `no answer to the ${missed.token} read` });
     t.set({ ackVerify: null, notices: { ...t.s.notices, ackFaultRefused: `no answer to the ${missed.token} read` } });

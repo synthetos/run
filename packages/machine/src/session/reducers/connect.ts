@@ -7,6 +7,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue, endPresses } from './dropQueue.ts';
 import { dropStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
@@ -53,6 +54,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   interruptSettingWrite(t, 'the connection was lost');
   features.onJobLinkLost?.(t, at);
   features.abandonLoad?.(t, at, 'the connection was lost');
+  endPresses(t, at);
   features.abandonMotion?.(t);
   features.abandonProbe?.(t, 'lost', at);
   t.cancelAll();
@@ -93,7 +95,8 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   }
   t.cancel('answer');
   const isReady = banner.ready !== false;
-  t.set({ queue: [], expected: [], probe: { ...probe, banner, settling: isReady ? 'ready' : 'boot' } });
+  clearQueue(t, deps);
+  t.set({ expected: [], probe: { ...probe, banner, settling: isReady ? 'ready' : 'boot' } });
   // N93: startup input may be discarded on 450.04. Retry the splice guard only after READY
   // and at least 500 ms quiet; a silent/damaged unclassified answer still fails closed.
   const readyDelay = typeof banner.fb === 'number' && banner.fb >= 450.04 ? Math.max(500, t.config.timings.bannerSettleMs) : t.config.timings.bannerSettleMs;

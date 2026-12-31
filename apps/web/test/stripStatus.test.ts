@@ -37,6 +37,14 @@ it.each([
   expect(stripStatus(view(snap({ base, overlays, live })), null)).toMatchObject({ title, tone });
 });
 
+it.each([{ overlays: [] }, { overlays: ['STALE'] }, { overlays: ['ORPHANED_MOTION'] }, { overlays: ['UNKNOWN'] }])('a stop whose M5 or M9 failed says so while it still stops, with $overlays', ({ overlays }) => {
+  const text = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
+  const s = snap({ base: 'STOPPING_JOB', overlays, notices: { motion: { kind: 'failed', text, at: 1 } },
+    motion: { op: 'stop', phase: 'finish', hold: false, held: false, stopping: true, outputsUnconfirmed: true } });
+  expect(stripStatus(view(s), null)).toMatchObject({ title: 'Stopping', tone: 'warn', text });
+  expect(stripStatus(view({ ...s, overlays: ['FAULT'] }), null).title).toBe('Fault');
+});
+
 it('keeps reported direction ahead of the direction bit and a held machine ahead of unknown state', () => {
   const live = { ...snap().live, machineClass: 'held', spc: 2, spd: 0, sps: 7500 };
   const values = { spe: { status: 0, value: 1 }, spc: { status: 0, value: 1 } };

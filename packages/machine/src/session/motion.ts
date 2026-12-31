@@ -48,6 +48,7 @@
 export { abandonMotion, checkAlarm } from './motion/alarms.ts';
 export { onMotionAnswer } from './motion/answers.ts';
 export { type MotionDeps, type MotionTx } from './motion/contract.ts';
+export { onMotionDropped } from './motion/dropped.ts';
 export { clearMotionNotice, newCtx, queueMotionLine, requestPoll } from './motion/effects.ts';
 export { onFollowUp, onMotionReport } from './motion/homing.ts';
 export { onMotionIntent } from './motion/intents.ts';

@@ -9,7 +9,14 @@ import { snap, view } from './jobFixtures.ts';
 
 const fault = { cause: 'stopNotConfirmed', detail: 'Stop not confirmed: use your E-stop.' };
 
+const mayBeOn = { kind: 'failed', text: "The spindle and coolant may still be on: use your E-stop or the controller's own stop.", at: 1 };
+
 it.each([
+  ['a stop still going, its M5 or M9 failed', { base: 'STOPPING_JOB', notices: { adviseEstop: true, motion: mayBeOn },
+    motion: { op: 'stop', phase: 'finish', hold: false, held: false, stopping: true, outputsUnconfirmed: true } }],
+  ['a stop that ended with M5 or M9 failed', { notices: { adviseEstop: true, motion: { ...mayBeOn, outputsPending: true } } }],
+  ['such a stop on a board that went silent', { overlays: ['STALE'], notices: { adviseEstop: true, motion: { ...mayBeOn, outputsPending: true } } }],
+  ['such a stop with the position unknown', { overlays: ['UNKNOWN'], notices: { adviseEstop: true, motion: { ...mayBeOn, outputsPending: true } } }],
   ['failed stop', { overlays: ['FAULT'], fault }],
   ['W12', { overlays: ['FAULT'], fault: { ...fault, detail: w12() } }],
   ['lost link', { overlays: ['LOST'] }],
@@ -27,6 +34,12 @@ it.each([
   const before = draw(null);
   expect(before).toContain(STOP_TEXT.notDelivered);
   for (const band of ['pausing', 'pause-no-answer', 'paused-idle', 'held'] as const) expect(draw(band)).toBe(before);
+});
+
+it('a jog that ended later does not go before the Pause band, although an earlier stop advised the E-stop', () => {
+  const motion = { kind: 'failed', text: 'Jog stopped: the button was let go, or the page lost touch with it.', at: 2 };
+  expect(stripStatus(view(snap({ notices: { adviseEstop: true, motion } })), null)).toMatchObject({ text: motion.text });
+  expect(stripStatus(view(snap({ notices: { adviseEstop: true, motion } })), null).stopPriority).not.toBe(true);
 });
 
 it('a second Pause still reaches the worker while the stop fault remains visible', () => {

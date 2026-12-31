@@ -4,6 +4,7 @@ import {
   type Expected
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -34,14 +35,14 @@ export function bindGarbled(deps: ReducerDeps): Pick<ReducerDeps, 'onGarbled'> {
 
 interface GarbledMessage { entry: Expected; at: number; }
 
-function onGarbledSplice(t: Tx, _message: GarbledMessage, _deps: ReducerDeps): void {
+function onGarbledSplice(t: Tx, _message: GarbledMessage, deps: ReducerDeps): void {
 
   // A damaged answer cannot prove that the first line was parsed as sr.
   // It may have completed a pre-existing motion fragment. Only a validated
   // sr-bearing error in onAnswer may retry; uncertainty stops the probe.
   t.emit({ kind: 'log', text: 'probe: the answer to the first line ({sr:null}) arrived damaged: it cannot show the line was read as a status request, and a leftover partial line in the board\'s buffer may have joined it and run → ORPHANED_MOTION' });
   t.addOverlay('ORPHANED_MOTION');
-  t.set({ queue: [] });
+  clearQueue(t, deps);
   return;
 
 }
@@ -50,10 +51,10 @@ function onGarbledProbe(t: Tx, message: GarbledMessage, deps: ReducerDeps): void
   const { entry } = message;
   const { checkUnclassifiedResting } = deps;
 
+  clearQueue(t, deps);
   t.set({
     ready: true,
     base: 'CONNECTED_UNKNOWN',
-    queue: [],
     classification: { dialectId: null, mode: 'readOnly', reason: 'probeFailed', detail: `the answer to the ${entry.token} probe arrived damaged`, upgradeOffer: false },
   });
   t.addOverlay('READ_ONLY');

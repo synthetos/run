@@ -1,4 +1,5 @@
 import { reportedOffsets, TRAVEL_AXES } from '@synthetos/schema';
+import { changeShown } from './changeShown.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 
 type Tx = { s: SessionState; set(values: Partial<SessionState>): void };
@@ -32,6 +33,13 @@ export function failReadback(t: Tx, e: PendingRead, at: number): false {
   return false;
 }
 
+/** The rest of the read-back never comes: a change still waiting for it is not verified. */
+export function endPendingChange(t: Tx, at: number): void {
+  if (t.s.notices.change?.kind !== 'pending') return;
+  const change: Change = { unverified: true, kind: 'failed', text: 'Position not verified.', at };
+  t.set({ changeAnswers: {}, notices: { ...t.s.notices, change } });
+}
+
 function receiptText(batch: ChangeReceipt, answers: Readonly<Record<string, ReadValue>>): string {
   const before = batch.temporaryBefore;
   if (!batch.settingTemporary) return batch.text;
@@ -55,6 +63,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
     t.set({ changeAnswers: answers });
     return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
   }
+  if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at);
   // Capture the verified offset before any later report or external change.
   const change: Change = { kind: 'done', text: receiptText(batch, answers), at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };
