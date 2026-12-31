@@ -9,6 +9,7 @@ import { BedSection } from './BedSection.tsx';
 import { MachineActions } from './MachineActions.tsx';
 import { MachineAxesField } from './MachineAxesField.tsx';
 import { MachineCoolantField } from './MachineCoolantField.tsx';
+import { SafeZField } from './SafeZField.tsx';
 import { numberInput } from './numberField.ts';
 
 export function MachineArt({ id, label }: { readonly id: string; readonly label?: string }): ComponentChild {
@@ -111,6 +112,7 @@ export function MyMachine({ model, onView }: { readonly model: WorkspaceModel | 
             h('label', { class: 'field' }, h('span', null, 'Spindle'), h('span', { class: 'unit-input' }, h('input', { value: mine.spindle, maxLength: 40, onChange: (e: Event) => update({ spindle: (e.currentTarget as HTMLInputElement).value.slice(0, 40) }) }))),
             travelError === mine.id ? h('span', { class: 'wide-field fine', role: 'status' }, 'Enter a valid positive number.') : null,
             h(MachineCoolantField, { machine: mine, update }),
+            h(SafeZField, { key: `safe-z-${mine.id}`, machine: mine, view }),
             h(MachineAxesField, { machine: mine, model }),
             h(MachineActions, { key: mine.id, machine: mine, model }),
           )

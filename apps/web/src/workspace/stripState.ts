@@ -6,6 +6,7 @@ import type { LiveView } from './model.ts';
 import { UNEXPECTED_REPLY, identificationAdvice, unconfirmedMotion } from '../report/notice.ts';
 import { readOnlyPill, readOnlyStrip, updateFixes } from './readOnlyState.ts';
 import { readOnlyWhy } from './readOnlyWhy.ts';
+import { liftResult, SAFE_Z_TEXT } from './safeZText.ts';
 import type { Readout } from './spindleReadout.ts';
 
 export type StripTone = 'off' | 'live' | 'run' | 'hold' | 'alarm' | 'warn';
@@ -99,7 +100,7 @@ function unknownText(s: Snapshot, lostHere: boolean): string {
 
 function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus | null {
   // Phase 2 (SAFETY §4.4): the Stop job sequence, from the session's own state; never "requested".
-  if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: 'Clearing the queue, then spindle and coolant off.' };
+  if (s.base === 'STOPPING_JOB') return { ...base, title: 'Stopping', tone: 'run', pill: null, text: stoppingText(s) };
   if (s.base === 'HOMING') return { ...base, title: 'Homing', tone: 'run', pill: null, text: 'Each axis moves to its switch. Pause or Stop job ends it.' };
   const cls = s.live.machineClass;
   if (runningAtZeroSpeed(s)) return { ...base, title: 'Running', tone: 'run', pill: null, text: null };
@@ -111,7 +112,7 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [stopResult(s), unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
 }
 
@@ -138,7 +139,16 @@ function idleNotice(s: Snapshot): string | null {
   const motion = s.notices.motion;
   const resuming = s.live.machineClass === 'held' && (s.job?.phase === 'running' || s.motion?.held === false);
   if (motion?.kind === 'resumed' && !resuming) return null;
-  return motion?.text ?? null;
+  return stopResult(s) ?? motion?.text ?? null;
+}
+
+function stoppingText(s: Snapshot): string {
+  return s.lift?.outcome === 'lifting' ? SAFE_Z_TEXT.lifting : 'Clearing the queue, then spindle and coolant off.';
+}
+
+/** Where Z is after Stop job, as long as that stop is the last thing that moved. The job card says the job stopped. */
+function stopResult(s: Snapshot): string | null {
+  return s.notices.motion?.kind === 'stopped' ? liftResult(s.lift) : null;
 }
 
 function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {

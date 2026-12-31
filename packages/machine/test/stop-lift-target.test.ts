@@ -64,7 +64,7 @@ describe('the boards that may lift', () => {
 
 describe('the height', () => {
   const travel = { min: -20, max: 5 };
-  const withZ = (fields: Record<string, unknown>): SessionState => {
+  const withZ = (fields: Record<string, number>): SessionState => {
     const z = homed.values['z']!;
     return { ...homed, values: { ...homed.values, z: { ...z, value: { ...(z.value as object), ...fields } } } };
   };

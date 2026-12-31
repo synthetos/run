@@ -18,6 +18,7 @@
  * one, and such code has the worker's full power anyway. The fake-serial
  * Playwright test drives the worker that way (docs/testing/fake-serial.md).
  */
+import { parseLiftMessage } from './liftMessage.ts';
 import { sendReply } from './reply.ts';
 import { releaseSource } from './releaseSource.ts';
 import { MachineWorkerHost, realClock, workerPlatform } from './host.ts';
@@ -66,10 +67,16 @@ function phoneBootstrap(event: MessageEvent) {
       && m.sequence > 0 && (m.board === null || typeof m.board === 'string')) host.session.bindRotary(m.epoch, m.board, m.sequence);
     if (m?.kind === 'pagePulse' && Number.isSafeInteger(m.epoch) && Number.isSafeInteger(m.sequence)
       && m.sequence > 0 && typeof m.visible === 'boolean') pulse(m.epoch, m.sequence, m.visible);
+    bindLift(m);
     return;
   }
   handleRequest(event, reply);
 });
+
+function bindLift(message: unknown) {
+  const setting = parseLiftMessage(message);
+  if (setting !== null) host.session.bindLift(setting);
+}
 
 function handleRequest(event: MessageEvent, reply: MessagePort) {
   if (!phoneBootstrap(event)) sendReply(host.handle(event.data, reply), reply, event.data);
