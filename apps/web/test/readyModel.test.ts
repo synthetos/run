@@ -267,3 +267,18 @@ it('set up without switches: Position offers Set machine zero, and Work zero is 
   expect(switches.items.find((i) => i.id === 'position')).toMatchObject({ summary: 'Not homed.', actions: [{ id: 'home', label: 'Home' }] });
   expect(switches.items.find((i) => i.id === 'zero')?.summary).toBe('Can’t compare.');
 });
+
+// First walk 2 (a board that is not homed): after Zero was pressed, the row still said "Can't compare" and offered
+// Go to Zero, which cannot change that.
+it('a work zero just set in Run, before the position is set: Work zero is left out, the tick still names it', () => {
+  const unhomed = { ...READY, homed: false, zero: { state: 'differs', comparable: false } } as const;
+  const set = readyModel({ ...unhomed, zero: { ...unhomed.zero, setHere: true } });
+  expect(set.items.some((i) => i.id === 'zero')).toBe(false);
+  expect(set.tick).toEqual(['workZero', 'unhomed']);
+  expect(set.items.find((i) => i.id === 'position')).toMatchObject({ summary: 'Not homed.', actions: [{ id: 'home', label: 'Home' }] });
+  // Before a zero is set here, the row leads to the Zero step.
+  expect(readyModel(unhomed).items.find((i) => i.id === 'zero')).toMatchObject({ summary: 'Can’t compare.', actions: [{ id: 'place', label: 'Go to Zero' }] });
+  // Once the position is set, a zero set here is compared like any other.
+  const compared = readyModel({ ...READY, zero: { state: 'differs', comparable: true, setHere: true, distance: '3 mm from your plan.' } });
+  expect(compared.items.find((i) => i.id === 'zero')?.summary).toBe('3 mm from your plan.');
+});

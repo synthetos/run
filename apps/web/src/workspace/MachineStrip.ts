@@ -193,18 +193,26 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
   );
 }
 
+function stopDisplay({ status, stop, motion = false }: MachineStripProps) {
+  // A retry may change the Pause band, never urgent stop advice or the space for readouts.
+  // A job can also report an unanswered Pause directly, without a FAULT overlay.
+  const priority = status.stopPriority === true;
+  const reported = outcomeText(stop, motion);
+  // Never repeat or revive "Paused: the machine was idle, nothing changed".
+  const outcome = (priority || stop?.band === 'paused-idle') && reported?.text === STOP_TEXT.pausedIdle ? null : reported;
+  return { stop: priority && stop?.band ? { ...stop, band: null } : stop, outcome };
+}
+
 export function MachineStrip(props: MachineStripProps): ComponentChild {
-  const { status, stop, motion = false } = props;
+  const { status } = props;
+  const { stop, outcome } = stopDisplay(props);
   const held = stop?.band === 'held';
   // "spindle still on" only when the board reports spe=1 while held; wording only, nothing decides on it.
   const title = held ? (status.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused) : status.title;
   const tone = held ? 'hold' : status.tone;
-  const reported = outcomeText(stop, motion);
-  // The band already says "Paused: the machine was idle, nothing changed"; do not say it twice.
-  const outcome = stop?.band === 'paused-idle' && reported?.text === STOP_TEXT.pausedIdle ? null : reported;
   const strip = h(
     'section',
-    { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'aria-label': 'Machine state and stop controls' },
+    { class: 'statebar', 'data-setup-stops': props.stopsOnly, 'data-region': 'machine-strip', 'data-tone': tone, 'data-alarm-band': status.tone === 'alarm' && !status.stopPriority ? 'replaceable' : undefined, 'aria-label': 'Machine state and stop controls' },
     h(
       'div',
       { class: 'state-title' },
@@ -214,7 +222,7 @@ export function MachineStrip(props: MachineStripProps): ComponentChild {
     ),
     connectionArea(props),
     props.pendant,
-    band(props),
+    band({ ...props, stop }),
     stripReadouts(status, stop),
     stopButtons(props),
   );

@@ -11,6 +11,7 @@ import type { Readout } from './spindleReadout.ts';
 export type StripTone = 'off' | 'live' | 'run' | 'hold' | 'alarm' | 'warn';
 
 export interface StripStatus {
+  readonly stopPriority?: boolean;
   readonly connected: boolean;
   readonly title: string;
   readonly name: string;
@@ -64,9 +65,9 @@ function orphanStatus(s: Snapshot, base: Base, view: LiveView): StripStatus {
 
 function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null {
   const o = s.overlays;
-  if (o.includes('LOST')) return { ...base, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
-  if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
-  if (o.includes('ORPHANED_MOTION')) return orphanStatus(s, base, view);
+  if (o.includes('LOST')) return { ...base, stopPriority: true, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
+  if (o.includes('FAULT')) return { ...base, stopPriority: s.fault?.cause === 'stopNotConfirmed', title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
+  if (o.includes('ORPHANED_MOTION')) return { ...orphanStatus(s, base, view), stopPriority: true };
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
   if (s.base === 'BLOCKED') return { ...base, title: 'Not the selected board', tone: 'alarm', pill: { text: 'Blocked', tone: 'danger' }, text: 'Nothing is sent to this board.' };
@@ -177,10 +178,12 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
 
 /** Return the first matching state. Link warnings take precedence even when motion is also reported. */
 export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
-  return linkStatus(s, base, view)
+  const status = linkStatus(s, base, view)
     ?? motionStatus(s, base, !!view.lostHere)
     ?? updateStatus(view, base)
     ?? idleStatus(view, s, base);
+  // Job Pause has no separate notice code. Match its registered constant exactly.
+  return status.text === STOP_TEXT.pauseNoAnswer ? { ...status, stopPriority: true } : status;
 }
 
 function faultText(s: Snapshot): string {

@@ -208,6 +208,13 @@ export function spindleRange(view: LiveView | null, snapshot: Snapshot | undefin
   return { low: lo, high: hi };
 }
 
+/** Where the speed field starts: 10000 rpm, moved inside the board's CW range once it is read. */
+export function startRpm(ranges: SpindleRanges | null): number {
+  if (!ranges) return 10000;
+  const rpm = Math.max(Math.ceil(ranges.cw.low), Math.min(10000, Math.floor(ranges.cw.high)));
+  return rpm >= 1 ? rpm : 10000;
+}
+
 export function spindleLimits(view: LiveView | null, snapshot: Snapshot | undefined): string | null {
   const ranges = spindleRanges(view, snapshot);
   if (!ranges) return null;

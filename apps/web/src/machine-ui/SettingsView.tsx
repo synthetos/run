@@ -8,9 +8,9 @@
  *   where one exists (edge-next); other keys show their token only.
  * - Values are text nodes; string values from the board go through
  *   `boardText` (T-S85).
- * - Drift (NEEDS_REVIEW) shows the key-level diff; the default action,
- *   "Keep the board's settings", writes nothing to the machine (RUN_PLAN
- *   §7.2 step 7). There is no action that writes to the board here.
+ * - Drift shows the key-level diff. Run has already kept the board's
+ *   settings as the new reference (OD-17), so there is nothing to press.
+ *   There is no action that writes to the board here.
  *
  * A pure function of its props.
  */
@@ -25,7 +25,6 @@ export interface SettingsViewProps {
   readonly phase: ReadoutPhase;
   /** The flattened settings of the last complete read. */
   readonly settings: Readonly<Record<string, SettingValue>>;
-  readonly onKeep: () => void;
 }
 
 export function valueText(v: SettingValue | null | undefined): string {
@@ -33,9 +32,9 @@ export function valueText(v: SettingValue | null | undefined): string {
   return typeof v === 'number' ? String(v) : boardText(v);
 }
 
-/** The read's outcome: reading, recorded, match, or the drift diff with "Keep the board's settings". */
-export function SettingsStatus({ phase, onKeep }: { readonly phase: ReadoutPhase; readonly onKeep: () => void }): ComponentChild {
-  return status(phase, onKeep);
+/** The read's outcome: reading, recorded, match, or the drift diff. */
+export function SettingsStatus({ phase }: { readonly phase: ReadoutPhase }): ComponentChild {
+  return status(phase);
 }
 
 function referenceTime(at: string): string {
@@ -43,7 +42,7 @@ function referenceTime(at: string): string {
   return Number.isNaN(date.getTime()) ? at : date.toLocaleString();
 }
 
-function status(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
+function status(phase: ReadoutPhase): ComponentChild {
   switch (phase.kind) {
     case 'idle':
       return h('p', { 'data-settings': 'idle' }, connectHint('Connect a board to read its settings.'));
@@ -75,20 +74,20 @@ function status(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
           ),
         ),
         phase.accepted
-          ? h('p', { 'data-settings': 'accepted' }, "The board's settings are now the reference on this computer. Nothing was written to the machine. Reconnect to clear NEEDS REVIEW.")
-          : h('button', { type: 'button', class: 'button', 'data-action': 'keep-board-settings', onClick: onKeep }, "Keep the board's settings (writes nothing to the machine)"),
+          ? h('p', { 'data-settings': 'accepted' }, "The board's settings are now the reference on this computer. Nothing was written to the machine.")
+          : null,
       );
   }
 }
 
-export function SettingsView({ dialectId, phase, settings, onKeep }: SettingsViewProps): ComponentChild {
+export function SettingsView({ dialectId, phase, settings }: SettingsViewProps): ComponentChild {
   const groups = dialectId === null ? [] : settingsReadGroups(dialectId);
   const defs = dialectId === null || groups.length === 0 ? null : settingsSchemaFor(dialectId).settings;
   return h(
     'section',
     { class: 'settings-read', 'data-region': 'settings', 'aria-labelledby': 'settings-title' },
     h('h2', { id: 'settings-title' }, 'Board settings (read only)'),
-    status(phase, onKeep),
+    status(phase),
     Object.keys(settings).length === 0
       ? null
       : groups.map((g) =>
