@@ -1,3 +1,4 @@
+import {pageGeneration} from './pendant/pageGeneration.ts';
 import { MachineSession } from '@synthetos/machine';
 import type { Decision } from '@synthetos/safety';
 import { RPC_VERSION, parseRequest, type WindowIntent, type MotionCommand, type JobCommand, type MachineReply } from './rpc.ts';
@@ -23,6 +24,7 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('motion');
           if (locked !== null) return locked;
         }
+        if(request.command.op!=='jogRelease' && request.command.op!=='jogRenew') pageGeneration.get(s)?.();
         return respond('motion', motion(s, request.command));
       }
       case 'job': {
@@ -30,6 +32,7 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('job');
           if (locked !== null) return locked;
         }
+        if(request.command.op==='start' || request.command.op==='resume') pageGeneration.get(s)?.();
         return respond('job', job(s, request.command));
       }
       default: return null;
@@ -37,6 +40,7 @@ export const workspaceRole: HostRole = {
   },
 };
 function intent(session: MachineSession, intent: WindowIntent): Decision {
+    if(intent==='feedhold' || intent==='stopJob' || intent==='spindleOffNow') pageGeneration.get(session)?.();
     switch (intent) {
       case 'feedhold':
         return session.feedhold();

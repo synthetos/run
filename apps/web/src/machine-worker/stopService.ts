@@ -8,7 +8,7 @@
  *   closes or crashes, the browser releases it and observer tabs show W29.
  *   If another tab already holds the same board's lock, this worker holds
  *   none and says so in `lock` (`contended`); only the holder answers for that board.
- * - Every new stop-class request on the channel is acted on at once (the
+ * - Page stop requests on the channel are acted on at once (the
  *   session writes `!` in Phase 1) and acknowledged after
  *   the session call, well inside the 250 ms the requester waits. The worker
  *   runs on its own thread, so a busy loop in its tab's window does not
@@ -20,6 +20,8 @@ import type { SessionSnapshot } from '@synthetos/machine';
 import { RestWitness } from './restWitness.ts';
 import { MachineLock, type LockState } from './machineLock.ts';
 import { machineLockName, parseStopRequest, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { PhoneWrites } from './pendant/phoneWrites.ts';
+import { stopPort } from './pendant/stops.ts';
 import { StopHistory } from './stopHistory.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
@@ -54,8 +56,16 @@ export class MachineStopService {
   readonly #lock: MachineLock;
   readonly #rest: RestWitness;
   readonly #port: string;
+  readonly #writes:PhoneWrites;
+  #phone?: ReturnType<typeof stopPort>;
+  attachPhone(port: MessagePort) {
+    this.#phone?.dispose();
+    this.#phone = stopPort(port, {session:this.#session,lock:()=>this.machine,history:this.#history,writes:this.#writes});
+    return this.#phone.sync();
+  }
   constructor(options: StopServiceOptions) {
     this.#session = options.session;
+    this.#writes = new PhoneWrites(options.session);
     this.#channel = options.channel;
     this.#port = machineLockName(undefined, options.instance);
     this.#rest = new RestWitness(options);
@@ -63,8 +73,9 @@ export class MachineStopService {
       options.onLock?.(lock);
       this.#rest.update(lock);
     } });
+    this.#history.onNewStop = () => this.#phone?.raise();
     this.#session.beforeActuation = () => this.#rest.retire();
-    this.#session.subscribe(() => this.#rest.update(this.lock));
+    this.#session.subscribe(() => { this.#rest.update(this.lock); void this.#phone?.sync(); });
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }
   get lock(): LockState { return this.#lock.lock; }
@@ -80,14 +91,17 @@ export class MachineStopService {
     const reply = this.#history.begin(request, machine, ack => this.#channel?.postMessage(ack));
     if (reply === null) return;
     const epoch = this.#session.snapshot.epoch;
-    const written = this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : request.action === 'stopJob' ? 'stopJob' : 'spindleOffNow');
+    const phone=request.action==='pause' && /^p\.([0-9a-f]{16})\.[1-9]\d{0,9}$/.exec(request.id);
+    const written = phone ? this.#writes.write(phone[1]!,'feedhold') :
+      this.#session.stopWritten(request.action === 'pause' ? 'feedhold' : request.action === 'stopJob' ? 'stopJob' : 'spindleOffNow');
     // Do not wait for physical standstill. A hung write must still answer within the acknowledgement window.
     let answered = false;
     const timer = setTimeout(() => { answered = true; reply(false); }, STOP_ACK_TIMEOUT_MS - 50);
     void written.then(ok => {
       clearTimeout(timer);
       const s = this.#session.snapshot;
-      if (!answered) reply(s.epoch === epoch && this.machine === target && !s.overlays.includes('LOST') ? ok : false);
+      const same = s.epoch === epoch && this.machine === target && !s.overlays.includes('LOST');
+      if (!answered || (phone && ok === true && same)) reply(same ? ok : false);
     });
   }
 }

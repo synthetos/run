@@ -5,6 +5,7 @@ import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';
+import { currentFile } from '../src/workspace/fileBridge.ts';
 import { readouts } from '../src/workspace/spindleReadout.ts';
 
 describe('JobStatus progress and board reports', () => {
@@ -59,7 +60,7 @@ describe('JobStatus progress and board reports', () => {
     }));
     const html = renderToString(h(JobStatus, { model }));
     expect(html.includes('spindle spin-up')).toBe(hold !== 0);
-    expect(html).toContain('unknown / unknown units/min');
+    expect(html).toContain('data-job="feed">unknown<');
     expect(html).not.toContain('data-machine-control="resume"');
   });
 
@@ -91,9 +92,30 @@ it('does not present the last feed as current when a stopped job loses its link'
   expect(renderToString(h(JobStatus, { model }))).toContain('unknown / unknown');
 });
 
-it('keeps missing programmed feed distinct from a reported zero actual speed', () => {
-  const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }), live: { vel: 0 } }));
-  expect(readouts(model.live.value, null)[0]?.value).toBe('0 / Unknown');
+it('shows only the actual speed until the board reports a programmed feed', () => {
+  const shown = (live: Record<string, number>) => {
+    const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }), live }));
+    const html = renderToString(h(JobStatus, { model }));
+    return [readouts(model.live.value, null)[0]?.value, /<dt>(Feed[^<]*)<\/dt><dd data-job="feed">([^<]*)</.exec(html)?.slice(1)];
+  };
+  expect(shown({ vel: 0 })).toEqual(['0', ['Feed, actual', '0 units/min']]);
+  expect(shown({ vel: 0, feed: 900 })).toEqual(['0 / 900', ['Feed, actual / programmed', '0 / 900 units/min']]);
+});
+
+it('a finished job counts the file’s own lines; without its file open, the commands sent', () => {
+  const lines = (phase: 'done' | 'stopped') => {
+    const { model } = liveModel(snap({ job: job({ phase, startedAt: 1, endedAt: 9, total: 42, sent: 21, hash: 'h' }) }));
+    return /data-job="lines">([^<]*)</.exec(renderToString(h(JobStatus, { model })))?.[1];
+  };
+  const before = currentFile.peek();
+  const open = (hash: string) => { currentFile.value = { name: 'part.nc', bytes: new Uint8Array(1), preview: { hash, fileLines: 28 } } as never; };
+  try {
+    open('h');
+    expect(lines('done')).toBe('28 of 28');
+    expect(lines('stopped')).toBe('21 of 42 commands sent');
+    open('another');
+    expect(lines('done')).toBe('42 of 42 commands sent');
+  } finally { currentFile.value = before; }
 });
 
 it('retires Resumed after the job ends while keeping the last reported file line', () => {

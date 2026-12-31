@@ -175,11 +175,11 @@ describe('firmware hub: downloading a listed release (OD-10)', () => {
     expect(h.updater.step).toEqual({ kind: 'idle' });
   });
 
-  it('the committed staging list offers 440.21 for hardware version 8 from GitHub Releases, not recommended, not below the minimum', async () => {
+  it('the staging catalog retains the 440.21 asset for v8 and sets the minimum at 450.07', async () => {
     const { hub: h, release } = await hub(served());
     expect(release).toMatchObject({ fb: 440.21, hv: 8, file: 'tinyg-440.21.hex', repo: 'synthetos/TinyG', tag: '440.21', recommended: true, simulatorOnly: false, size: IMAGE.length });
     const view = h.view();
-    expect(view.releases.ok && releasesForHardware(view.releases.list, 8)?.minimumFb).toBe(450.01);
+    expect(view.releases.ok && releasesForHardware(view.releases.list, 8)?.minimumFb).toBe(450.07);
     expect(view.download).toBeNull();
   });
 

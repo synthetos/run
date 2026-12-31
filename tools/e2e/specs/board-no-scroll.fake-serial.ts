@@ -24,39 +24,13 @@ function scrolling(page: Page): Promise<string[]> {
   });
 }
 
-/** A fixed-height release row hides its overflow, so a control cut off at its bottom edge would not scroll: check it fits. */
-function releaseRowCuts(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    for (const row of Array.from(document.querySelectorAll<HTMLElement>('li[data-release]'))) {
-      const bottom = row.getBoundingClientRect().bottom;
-      for (const c of Array.from(row.querySelectorAll<HTMLElement>('button, label, .tag'))) {
-        const cut = c.getBoundingClientRect().bottom - bottom;
-        if (c.offsetParent !== null && cut > 1) out.push(`release ${row.dataset['release'] ?? ''} cuts off "${c.textContent ?? ''}" by ${cut}px (control bottom ${bottom + cut}, row bottom ${bottom})`);
-      }
-    }
-    return out;
-  });
-}
-
-/** A page of releases clips at its bottom edge, so every row must sit inside it (MR-39). */
-function releasePageCuts(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    for (const box of Array.from(document.querySelectorAll<HTMLElement>('.releases-page'))) {
-      const edge = box.getBoundingClientRect().bottom;
-      for (const li of Array.from(box.querySelectorAll<HTMLElement>('.releases > li'))) {
-        const over = li.getBoundingClientRect().bottom - edge;
-        if (over > 1) out.push(`release ${li.dataset['release'] ?? ''} is cut off at the page bottom by ${Math.round(over)}px`);
-      }
-    }
-    return out;
-  });
-}
-
-/** Every element that scrolls (or the page itself), or a release control or row that is cut off. */
 async function overflowing(page: Page): Promise<string[]> {
-  return [...(await scrolling(page)), ...(await releaseRowCuts(page)), ...(await releasePageCuts(page))];
+  const issues = await scrolling(page);
+  for (const card of await page.locator('.fw-sheet:visible, .fw-options:visible').all()) {
+    const spare = await card.evaluate(el => Math.min(innerHeight, el.closest('.fw-column')!.getBoundingClientRect().bottom) - el.getBoundingClientRect().bottom);
+    if (spare < 20) issues.push('Firmware has only ' + spare + 'px spare');
+  }
+  return issues;
 }
 
 /** The tab, then each of its sub-tabs (data-subtab), each measured. */

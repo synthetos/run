@@ -51,18 +51,17 @@ test('the read-only notice gives the text a full row above both actions', async 
 
 for (const level of ['simple', 'advanced']) {
   test(`read-only firmware releases and update actions scroll into view in ${level}`, async ({ page }) => {
-    await readOnly(page);
+    await readOnly(page, 440.20);
     await page.locator(`[data-action=ui-level-${level}]`).click();
     await page.locator('[data-board-tab=firmware]').click();
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
-      const release = page.locator('.release-list [data-release]');
-      // The phone pager renders one row after the media-query change event.
+      const release = page.locator('.release-list .fw-sheet');
       await expect(release).toHaveCount(1);
       const title = await reachable(release.locator('[data-release-title]'));
       expect(title.width, JSON.stringify({ title, width, height })).toBeGreaterThanOrEqual(120);
       await reachable(release.locator('[data-action=update-release]'));
-      await reachable(page.locator('.release-list .pager'));
+      if (level === 'advanced') await reachable(page.locator('.fw-options > summary'));
     }
   });
 }

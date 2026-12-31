@@ -138,11 +138,11 @@ function executionAndReopenCases(): void {
     await store.add(p.id, [new File(['G0 X1\n'], 'a.nc')]);
     const file = store.find(p.id)?.files[0];
     pendingOpen.value = null;
-    executionLock.value = 'Job running: the job owns the preview.';
+    executionLock.value = 'Job running.';
     for (const source of [{ kind: 'picker' } as const, { kind: 'sample' } as const, { kind: 'project', projectId: p.id, fileId: file?.id ?? '' } as const]) {
       const r = await openJob(new File(['G0 X1\n'], 'a.nc'), source, d);
       expect(r.ok).toBe(false);
-      expect(!r.ok && r.reason).toContain('Stop the current job before opening another file');
+      expect(!r.ok && r.reason).toContain('Stop the job to open another file');
     }
     expect(pendingOpen.value).toBeNull();
     executionLock.value = null;
@@ -309,6 +309,11 @@ describe('Use in Job: roles and the drawing import', () => {
     const file = { id: 'f1', name: 'plate.svg', size: svg.length, hash: 'a'.repeat(64), role: 'drawing' as const, note: '', addedAt: '' };
     const check = checkDrawing(file, svg);
     if (!check.ok) throw new Error('refused');
+    executionLock.value = 'Job running.';
+    try {
+      expect(applyImport('fixture', file, check, { units: 'mm', scale: 1, height: 15, bedTopZ: 0 }))
+        .toEqual({ ok: false, reason: 'Job running. Stop the job to open another file.' });
+    } finally { executionLock.value = null; }
     const fixture = applyImport('fixture', file, check, { units: 'mm', scale: 1, height: 15, bedTopZ: 0 });
     expect(fixture.ok).toBe(true);
     // The sample fixture's position is kept (a replaced fixture stays where it was); the source is the stored file's.

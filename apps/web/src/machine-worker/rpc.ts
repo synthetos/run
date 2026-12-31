@@ -150,6 +150,8 @@ export type MachineReply =
 
 /** What the worker posts on a subscribed port. */
 export interface SnapshotMessage {
+  readonly revision?: number;
+  readonly jobRun?: number;
   readonly v: typeof RPC_VERSION;
   readonly kind: 'snapshot';
   readonly snapshot: SessionSnapshot;

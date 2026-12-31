@@ -38,7 +38,7 @@
 .job-status .job-message { grid-area: msg; }
 /* A paused job: Resume at the top of the card, with the spindle's state in words (first-time walk, B2). */
 .job-status .job-resume-row { grid-area: resume; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--state-hold) 12%, transparent); color: var(--state-hold); font-weight: 600; font-size: 12.5px; }
-.job-status .job-resume-row button { flex: none; min-height: 36px; padding: 0 18px; font-size: 13px; }
+.job-status .job-resume-row > button { flex: none; min-height: 36px; padding: 0 18px; font-size: 13px; }
 
 .job-status .job-controls { grid-area: controls; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; align-items: center; }
 .job-status .job-controls button.small { flex: none; width: auto; min-height: 36px; padding: 0 16px; font-size: 13px; white-space: nowrap; text-align: center; }

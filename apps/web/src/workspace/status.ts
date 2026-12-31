@@ -26,13 +26,13 @@ function disconnected(machineName: string | null, entry: LiveView['entry']['step
 /** `coolant`: what the chosen machine says is wired to the coolant output (names the readout), null when unset. */
 export function stripStatus(view: LiveView, machineName: string | null, coolant?: MachineCoolant | null): StripStatus {
   const s = view.message?.snapshot ?? null;
-  const name = `${machineName ?? 'No machine profile'} · ${boardLabel(view)}`;
+  const name = `${machineName ?? 'No machine chosen'} · ${boardLabel(view)}`;
   const entry = view.entry.step;
   // The firmware update (SAFETY §4.8 as amended 2026-11-03): the session has no link while the board is in its bootloader.
   const flash = view.message?.flash ?? null;
   if (flash !== null && flash.phase !== 'done' && flash.phase !== 'failed' && (s === null || s.base === 'NOT_CONNECTED')) {
     const recovering = flash.phase === 'recovery';
-    return { connected: false, title: recovering ? 'Recovering the firmware' : 'Updating the firmware', name: machineName ?? 'Board in its bootloader', tone: 'warn', pill: { text: 'Bootloader', tone: 'warn' }, text: 'Do not unplug the board or close this tab until the update finishes.', readouts: [], spindleOn: false };
+    return { connected: false, title: recovering ? 'Recovering the firmware' : 'Updating firmware', name: machineName ?? 'Board in its bootloader', tone: 'warn', pill: { text: 'Bootloader', tone: 'warn' }, text: 'Do not unplug the board or close this tab until the update finishes.', readouts: [], spindleOn: false };
   }
   if (s === null || s.base === 'NOT_CONNECTED') return disconnected(machineName, entry);
   const base = { connected: true, name, readouts: readouts(view, coolant), spindleOn: spindleReportedOn(view) };

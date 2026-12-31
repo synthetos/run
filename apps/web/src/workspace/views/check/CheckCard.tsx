@@ -28,7 +28,7 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
     <SideView color={color} job={job} cuts={result.facts.depths ?? []} zeroZ={pathZero.z}/>
     <div class="check-stat">Cut area <strong>{mm(cut.maxX-cut.minX)} × {mm(cut.maxY-cut.minY)} mm</strong></div>
     {!stockWarning(job) && !result.summary.blocked && result.summary.counts.warn === 0 &&
-      <div class="check-stat">To spare <strong>{margins.radius === null ? "to the tool’s centre" : spare(margins)}</strong></div>}
+      <div class="check-stat">To spare <strong>{margins.radius === null ? 'to the tool’s centre' : spare(margins)}</strong></div>}
   </>;
 }
 
@@ -37,10 +37,11 @@ function Summary({ result, onView, color, job, ranges }: Props & {color: ToolCol
   const missing = missingCutter(result);
   const number = missing?.number;
   const stock = stockWarning(plannedJob(activeJob.value));
-  const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null });
+  const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
+  const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null, onChooseTool: active ? undefined : () => onView('analyze') });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
-    {number != null && !ACTIVE_JOB_PHASES.has(job?.phase ?? '') && <button type="button" class="link" onClick={() => { openToolNumber(number); onView('tools'); }}>Add T{number} to your tool table</button>}
+    {number != null && !active &&<button type="button" class="link" onClick={() => { openToolNumber(number); onView('tools'); }}>Add T{number} to your tool table</button>}
     {stock && <button type="button" class="small" onClick={() => { jobStep.value = 'zero'; }}>Go to Zero</button>}
     <Geometry color={color} result={result}/>
     <div class="check-stat">Time <strong>{checkTime(result)}</strong></div>

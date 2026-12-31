@@ -4,6 +4,7 @@ import type {LiveView} from '../workspace/model.ts';
 import {reportSource} from './report.ts';
 
 export type Feed={
+  worker?:()=>Worker|null;
   view:ReadonlySignal<LiveView>;
   locks:ReadonlySignal<{own:readonly string[]}>;
   machine:ReadonlySignal<{name:string|null}>;
@@ -12,6 +13,12 @@ export type Feed={
 export function watchFeed(feed:Feed,lockFor:(board:string)=>string){
   const read=reportSource(lockFor);
   return (worker:Worker)=>{
+    const device=feed.worker?.();
+    if(device){
+      const {port1,port2}=new MessageChannel();
+      device.postMessage({kind:'pendant-port'},[port1]);
+      worker.postMessage({kind:'pendant-port'},[port2]);
+    }
     let mark=0,revision=0,last=-Infinity;
     function publish(){
       if(!mark) return;

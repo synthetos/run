@@ -3,12 +3,13 @@ import { jogContacts } from './jogContacts.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
-import type { MotionAxis, SnapshotMessage } from '../../../machine-worker/rpc.ts';
+import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { speedField, type SpeedField } from './speedField.ts';
 import { JOG_FEED, JogController, jogKey, MM_PER_IN, motionUi, STEPS_IN, STEPS_MM, type JogTimers, type MotionUi } from '../../motion.ts';
 import { atToolChange, jogBlocked } from '../../toolChangeControls.ts';
+import { jogTravelNote, refusedPress } from './jogTravelNote.ts';
 import { isLive, LIVE_HOOKS, motionNote, STATIC_HOOKS, type Hooks } from './motionHooks.tsx';
 
 const PAD: readonly { readonly label: string; readonly text: string; readonly axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>> | null }[] = [
@@ -50,11 +51,13 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const [stepIndex, setStepIndex] = hk.state<number | null>(2);
   const feed = speedField(hk, { ...JOG_FEED, arrowStep: 10 }, 'Jog speed must be 10 to 5000 mm/min.', 'jog-feed-error');
   const [note, setNote] = hk.state<string | null>(null);
+  const refused = refusedPress(hk, model, ui);
+  const clearNotes = () => { setNote(null); refused.forget(); };
   const controller = hk.memo(
     () =>
       new JogController(async (c) => {
         const reason = send ? await send(c) : 'Not connected.';
-        if (c.op === 'jog') setNote(reason?.startsWith('Checking ') ? null : reason);
+        if (c.op === 'jog') setNote(refused.answer(reason));
         return reason;
       }, realTimers),
     [send],
@@ -62,7 +65,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const contacts = hk.memo(() => jogContacts(controller), [controller]);
   hk.effect(contacts.listen, [contacts]);
   // A press during a step is not taken, and says so; the note goes with the move.
-  hk.effect(() => { if (!ui.busy) setNote(null); }, [ui.busy]);
+  hk.effect(() => { if (!ui.busy) clearNotes(); }, [ui.busy]);
   const notTaken = (): boolean => {
     if (enabled) return false;
     if (ui.busy && !controller.holding) setNote(ui.reason);
@@ -74,12 +77,12 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const stale = positionReason(view);
   const stepBlocked = stepIndex !== null && stale !== null;
   const travel = jogTravelNote(snapshot, ui);
-  const reason = () => blocked ?? travel ?? (stepBlocked && enabled ? stale : note);
+  const reason = () => blocked ?? travel ?? (stepBlocked && enabled ? stale : note ?? refused.note);
   const live = padLive(controller, ui, available, feed.valid && !stepBlocked);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
     if (!contacts.pointer(e) || notTaken() || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    setNote(null);
+    clearNotes();
     controller.press(axes, settings());
   };
   const jogButton = (label: string, text: string, axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>, cls: string): ComponentChild =>
@@ -103,7 +106,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
     if (!contacts.key(e) || e.repeat || notTaken() || !feed.valid || (stepIndex !== null && positionReason(model?.live.peek() ?? null))) return;
     // The selected step button disables during motion. Keep focus inside the pad.
     (e.currentTarget as HTMLElement).focus({ preventScroll: true });
-    setNote(null);
+    clearNotes();
     controller.press(axes, settings());
   };
   const onKeyUp = (e: KeyboardEvent): void => { if (jogKey(e.key) !== null) controller.release(); };
@@ -197,13 +200,4 @@ function JogLive(props: JogProps): ComponentChild {
 
 export function JogSection(props: JogProps = {}): ComponentChild {
   return isLive(props.model) ? h(JogLive, props) : jogBody(props, STATIC_HOOKS);
-}
-
-function jogTravelNote(snapshot: SnapshotMessage['snapshot'] | undefined, ui: MotionUi) {
-  // The read can finish before the press reply gets back. Its progress belongs to the snapshot.
-  const read = snapshot?.live.jogRead;
-  if (read?.pending) return null;
-  const axis = read?.axes[0];
-  return axis ? `Checking ${axis.toUpperCase()} travel…` :
-    ui.notice?.includes(' travel') && snapshot?.notices.motion?.kind === 'refused' ? ui.notice : null;
 }
