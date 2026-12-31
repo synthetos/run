@@ -26,6 +26,7 @@ describe('T-S112: manual tool change (H74)', () => {
     await refreshPosition(h);
     expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.motion === null && h.session.snapshot.base === 'PROGRAM_PAUSED');
+    await h.run(100); // where the jog ended is read
     expect(h.session.snapshot.job?.toolChange?.moved).toBe(true);
     const at = writes(h).length;
     expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
@@ -33,7 +34,7 @@ describe('T-S112: manual tool change (H74)', () => {
     const after = writes(h).slice(at).filter((x) => !x.startsWith('{"') && x !== '\\x05');
     // Explicit absolute millimetres first, the job's modes put back after the return (independent review 2026-11-03, R1).
     expect(after[0]).toBe('G90 G21');
-    expect(after[1]).toMatch(/^G53 G0 Z[45](\.\d+)?$/);
+    expect(after[1]).toBe('G53 G0 Z5');
     expect(after.slice(2, 6)).toEqual(['G53 G0 X0 Y0', 'G90', 'M3 S12000', 'N5 T2 M6']);
     expect(h.session.snapshot.job?.phase).toBe('done');
   });

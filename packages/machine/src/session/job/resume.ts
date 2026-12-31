@@ -107,6 +107,8 @@ function returnToJob(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'r
   const steps: { line: string; intent: Intent }[] = [];
   const here = s.live.mpo;
   const back = tc.at;
+  // A jog's end is read at rest too (jobOffsets.ts): the last report can be from while it still moved.
+  if (back === null || s.live.awaitingAxes !== undefined) return deny('The machine position is not known.', 'Wait for the position to be reported.');
   const moved = (['x', 'y', 'z'] as const).some((a) => back[a] !== undefined && (here[a] === undefined || Math.abs((here[a] as number) - (back[a] as number)) > JOB_LIMITS.returnToleranceMm));
   const returnRefusal = appendReturnSteps(steps, here, tc, moved);
   if (returnRefusal !== null) return returnRefusal;
@@ -138,7 +140,7 @@ export function nextResumeStep(t: JobLayerTx, at: number): void {
 function appendReturnSteps(steps: { line: string; intent: Intent }[], here: SessionState['live']['mpo'], tc: NonNullable<JobState['toolChange']>, moved: boolean): Decision | null {
   const back = tc.at;
   if (moved) {
-    if (here.z === undefined || back.x === undefined || back.y === undefined || back.z === undefined) return deny('The machine position is not known.', 'Wait for the position to be reported.');
+    if (back === null || here.z === undefined || back.x === undefined || back.y === undefined || back.z === undefined) return deny('The machine position is not known.', 'Wait for the position to be reported.');
     // Explicit absolute millimetres on their own answered line first (R1): G53 keeps G91 and G20, under which the
     // "safe" Z would be a distance (down) or inches. Then the job's own modes are put back before it goes on.
     steps.push(

@@ -38,6 +38,11 @@ export function SettingsStatus({ phase, onKeep }: { readonly phase: ReadoutPhase
   return status(phase, onKeep);
 }
 
+function referenceTime(at: string): string {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? at : date.toLocaleString();
+}
+
 function status(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
   switch (phase.kind) {
     case 'idle':
@@ -49,16 +54,16 @@ function status(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
     case 'noBoardId':
       return h('p', { 'data-settings': 'no-board-id' }, 'This board reports no id, so its settings cannot be compared with an earlier read.', h('span', { 'data-advanced-only': 'true' }, ' Settings hash ', h('code', null, phase.hash.slice(0, 12)), '.'));
     case 'recorded':
-      return h('p', { 'data-settings': 'recorded' }, 'First read of this board on this computer: recorded as the reference for later connections.', h('span', { 'data-advanced-only': 'true' }, ' Settings hash ', h('code', null, phase.hash.slice(0, 12)), '.'));
+      return h('p', { 'data-settings': 'recorded' }, phase.afterWrite ? 'Settings written and read back: now the reference on this computer.' : 'First read of this board on this computer: recorded as the reference for later connections.', h('span', { 'data-advanced-only': 'true' }, ' Settings hash ', h('code', null, phase.hash.slice(0, 12)), '.'));
     case 'match':
-      return h('p', { 'data-settings': 'match' }, 'The settings match the reference taken ', phase.reference.at, '.', h('span', { 'data-advanced-only': 'true' }, ' Settings hash ', h('code', null, phase.hash.slice(0, 12)), '.'));
+      return h('p', { 'data-settings': 'match' }, 'The settings match the reference taken ', referenceTime(phase.reference.at), '.', h('span', { 'data-advanced-only': 'true' }, ' Settings hash ', h('code', null, phase.hash.slice(0, 12)), '.'));
     case 'drift':
       return h(
         'div',
         { class: 'overlay-banner overlay-banner-warn', role: 'alert', 'data-settings': 'drift' },
         h('p', null, phase.accepted
-          ? `The board's settings changed since the reference taken ${phase.reference.at} (changed by another program, or on another computer). Run kept the board's settings as the new reference; the differences are below.`
-          : `The board's settings changed since the reference taken ${phase.reference.at} (changed by another program, or on another computer). Review the differences before you use this machine.`),
+          ? `The board's settings changed since the reference taken ${referenceTime(phase.reference.at)} (changed by another program, or on another computer). Run kept the board's settings as the new reference; the differences are below.`
+          : `The board's settings changed since the reference taken ${referenceTime(phase.reference.at)} (changed by another program, or on another computer). Review the differences before you use this machine.`),
         h(
           'table',
           { class: 'settings-diff' },

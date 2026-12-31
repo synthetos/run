@@ -1,3 +1,4 @@
+import { TRAVEL_AXES } from '@synthetos/schema';
 import { sendWithPlan } from '../../zeroAdoption.ts';
 import { positionReason } from '../../manualPosition.ts';
 import { viewWait } from '../../pressWait.ts';
@@ -41,8 +42,12 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
     go.current = requestGo;
     return () => { go.current = null; };
   }, [go, enabled, tc, requestGo]);
-  const offsetLine = (o: Readonly<Partial<Record<MotionAxis, number>>> | null): string =>
-    o === null ? UNKNOWN : liveAxes(view).map((a) => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
+  const offsetLine = (o: OffsetsView['temporary']): string => {
+    if (o === null) return UNKNOWN;
+    const active = liveAxes(view);
+    const axes = TRAVEL_AXES.filter(a => (o[a] ?? 0) !== 0 || active.some(axis => axis === a));
+    return axes.map(a => `${a.toUpperCase()} ${coord(o[a])}`).join(', ');
+  };
   // Simple: only the Go-to-zero confirmation the jog pad asked for (C25), in place; nothing else of the Offsets tab.
   if (goOnly) return confirmCard === null && note === null ? null : h('div', { class: 'insp sec-zero go-only' }, confirmCard, motionNote(note));
   return h(

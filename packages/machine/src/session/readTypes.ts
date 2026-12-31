@@ -65,6 +65,8 @@ export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
 
 export interface ChangeReceipt {
   readonly settingWorkZero?: boolean;
+  readonly settingTemporary?: boolean;
+  readonly temporaryBefore?: ReadValue | undefined;
   readonly pending: ChangeNotice;
   readonly tokens: readonly string[];
   readonly text: string;
@@ -94,6 +96,8 @@ export interface PendingRead {
   readonly index?: number;
   /** `modes` only: where the answer is kept. */
   readonly modesFor?: ModesOwner;
+  /** `request` of `mpo` only: where the job stopped at a tool change, read at rest (stopPosition.ts). */
+  readonly stopPosition?: true;
 }
 
 /** Progress of the capability probe (PN §2.3). */

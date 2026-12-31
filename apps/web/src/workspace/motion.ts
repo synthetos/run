@@ -16,7 +16,7 @@
 import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobStrip } from '@synthetos/safety';
 import { switchHomed } from './switchEvidence.ts';
 import { probeBusy } from './operationState.ts';
-import { homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
+import { reportedOffsets, type TravelAxis, homingAxes, type HomingAxisConfig, type SettingValue } from '@synthetos/schema';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../machine-worker/rpc.ts';
 import type { LiveView } from './model.ts';
 import { unconfirmedMotion } from '../report/notice.ts';
@@ -359,7 +359,7 @@ export interface OffsetsView {
   /** Its saved offsets, as read. */
   readonly saved: Readonly<Partial<Record<MotionAxis, number>>> | null;
   /** The temporary (G92) offset, as read; null when not read. */
-  readonly temporary: Readonly<Partial<Record<MotionAxis, number>>> | null;
+  readonly temporary: Readonly<Partial<Record<TravelAxis, number>>> | null;
   /** A temporary offset is in force (any axis not 0). */
   readonly temporaryInForce: boolean;
   /** The total offset (`ofs`), as read. */
@@ -369,12 +369,13 @@ export interface OffsetsView {
 /** The active offsets as the board reported them (each change is read back once). */
 export function offsetsView(view: LiveView | null): OffsetsView {
   const sys = activeSystem(view);
-  const temporary = group(view, 'g92');
+  const read = snapshotOf(view)?.values['g92'];
+  const temporary = read?.status === 0 ? reportedOffsets(read.value) : null;
   return Object.freeze({
     system: sys?.code ?? null,
     saved: sys === null ? null : group(view, sys.code.toLowerCase()),
-    temporary,
-    temporaryInForce: temporary !== null && Object.values(temporary).some((v) => v !== 0),
+    temporary: temporary?.axes ?? null,
+    temporaryInForce: temporary?.active ?? false,
     total: group(view, 'ofs'),
   });
 }

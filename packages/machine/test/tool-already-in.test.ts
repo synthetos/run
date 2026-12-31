@@ -56,6 +56,19 @@ describe('confirmed', () => {
     expect(await outcome(h)).toEqual({ phase: 'toolChange', line: 5, sent: ['N2 T1 M6'] });
   });
 
+  it('nothing is turned off and no position is read for it; the next change does both', async () => {
+    const h = await loaded(TWO);
+    const from = writes(h).length;
+    startIn(h);
+    await outcome(h);
+    const lines = writes(h).slice(from);
+    const at = lines.indexOf('N2 T1 M6');
+    const stopLines = (some: string[]) => some.filter((w) => ['M5', 'M9', '{"mpo":null}'].includes(w));
+    expect(at).toBeGreaterThan(-1);
+    expect(stopLines(lines.slice(0, at))).toEqual([]);
+    expect(stopLines(lines.slice(at))).toEqual(['M5', 'M9', '{"mpo":null}']);
+  });
+
   it('a second M6 for the same tool stops', async () => {
     const h = await loaded(file('T1 M6', ...CUT, 'T1 M6', ...CUT));
     startIn(h);

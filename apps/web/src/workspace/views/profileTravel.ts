@@ -42,12 +42,12 @@ export function reportedTravel(machine: MachineProfile, view: LiveView | null | 
 }
 
 // Setup may store a placeholder with dimensions the operator has already edited.
-function untouched(machine: MachineProfile) {
+function untouched(machine: MachineProfile, boardTop?: number) {
   const bed = machine.bed;
   if (!bed) return true;
   const base = placeholderBed(machine);
   return bed.source.kind === 'placeholder' && bed.width === base.width && bed.depth === base.depth &&
-    bed.thickness === base.thickness && bed.toMachine.z === base.toMachine.z;
+    bed.thickness === base.thickness && (bed.toMachine.z === base.toMachine.z || bed.toMachine.z === boardTop);
 }
 
 export function firstTravel(machine: MachineProfile, view: LiveView | null | undefined) {
@@ -59,7 +59,7 @@ export function firstTravel(machine: MachineProfile, view: LiveView | null | und
 }
 
 export function travelPatch(machine: MachineProfile, { travel, top }: NonNullable<ReturnType<typeof reportedTravel>>) {
-  if (!untouched(machine)) return { travel };
+  if (!untouched(machine, top)) return { travel };
   // An implicit bed assumes Z zero at the top. Persist the actual lower limit
   // when that assumption would shift the bed in machine coordinates.
   const bed = machine.bed ?? placeholderBed({ travel });
