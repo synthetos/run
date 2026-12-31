@@ -1,6 +1,7 @@
 import { sessionSettings, type SessionSnapshot } from '@synthetos/machine';
 import { categoryOf, settingsSchemaFor, validate, type RestoreChanges } from '@synthetos/schema';
 import { fail, type FlashReply, type FlashServiceDeps, type PostFlashPhase, type PostFlashView } from './flashTypes.ts';
+import { offsetChanges } from './offsetChanges.ts';
 import { mappedRestore } from './mappedRestore.ts';
 import { axes, modeKeys, openNow, refresh, verifiedExceptions } from './switchDisable.ts';
 import { PostFlashProgress } from './postFlashProgress.ts';
@@ -84,10 +85,11 @@ export class PostFlashLock {
     const mismatches = diff.changes.map((c) => ({ key: c.key, backup: c.value, board: board[c.key] ?? null }));
     const changed = mismatches.some((d) => categoryOf(d.key) === 'switch' || categoryOf(d.key) === 'homing');
     const fb = s.identity.fb ?? null;
-    const restoreNotes = comparisonNotes(diff, p.baselineKeys, kept);
+    const offsets = offsetChanges(p.baseline, board);
+    const restoreNotes = comparisonNotes(diff, p.baselineKeys, kept, offsets.read);
     restoreNotes.push(...rejectedValues(dialect, diff));
     const skipped = new Set(diff.skipped.map(skip => skip.key));
-    const comparison = { compared: Object.keys(p.baseline).filter(key => !skipped.has(key)).sort(), excluded: [...skipped] };
+    const comparison = { compared: Object.keys(p.baseline).filter(key => !skipped.has(key)).sort(), excluded: [...skipped], reasons: Object.fromEntries(diff.skipped.map(item => [item.key, item.reason])) };
     let next = p;
     // Commit the obligation before exposing a restore write, even if the page exits immediately.
     try {
@@ -105,7 +107,7 @@ export class PostFlashLock {
           return key && verified && dialect === 'tinyg-en' && p.baseline[key] === 1 && board[key] === 1
             ? { ...input, disableKey: key } : input;
         }) : [];
-        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes, comparison };
+        next = { ...p, phase, differences, switchesChanged, inputs, restoreNeeded, verified, restoreNotes, comparison, offsets };
         return phase === 'clear' ? null : { fb, verified, restoreNeeded, switchesChanged, exceptions };
       });
     } catch { return fail('Safety storage failed.'); }
@@ -210,11 +212,11 @@ export class PostFlashLock {
   }
 }
 
-function comparisonNotes(diff: RestoreChanges, total: number, kept: readonly string[]): string[] {
+function comparisonNotes(diff: RestoreChanges, total: number, kept: readonly string[], offsetsRead: boolean): string[] {
   const restoreNotes = [...new Set(diff.skipped.filter(skip => skip.reason.startsWith('Not on 450.05:')).map(skip => skip.reason))];
   if (kept.length) restoreNotes.push(`The board keeps its current values for ${kept.join(', ')}.`);
   else if (!diff.changes.length && diff.same > 0) restoreNotes.push(`${diff.same} of ${total} settings compared. No differences found.`);
-  if (diff.skipped.some(({ key }) => /^g5[4-9][xyzabc]$/.test(key))) restoreNotes.push('Work offsets were not compared.');
+  if (!offsetsRead) restoreNotes.push('Work offsets were not compared.');
   return restoreNotes;
 }
 

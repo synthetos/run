@@ -101,8 +101,12 @@ export interface PostFlashView {
   readonly restoreNeeded?: boolean;
   readonly verified?: boolean;
   readonly baselineKeys: number;
-  readonly comparison?: { readonly compared: readonly string[]; readonly excluded: readonly string[] };
+  readonly comparison?: { readonly compared: readonly string[]; readonly excluded: readonly string[]; readonly reasons?: Readonly<Record<string, string>> };
   readonly restoreNotes?: readonly string[];
+  /** Display only. Never staged for a settings write. */
+  readonly offsets?: { readonly read: boolean; readonly changes: readonly {
+    readonly offset: string; readonly axis: string; readonly before: number; readonly now: number;
+  }[] };
 }
 
 export interface FlashServiceDeps {
