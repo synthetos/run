@@ -123,13 +123,17 @@ describe('the live placement of a job', () => {
     expect(liveTool(planned, { ...live, home: 0 })?.map((v) => Math.round(v * 1000) / 1000)).toEqual([45.4, 25.4, -21.25]);
   });
 
-  it('the stock moved off the bed or over the fixture’s edge is said, not hidden', () => {
-    const planned = scene();
-    expect(placeLive(planned, report([0, 0, 0], [700, 0, -46.65], { home: 1 })).scene.notes).toEqual([]);
-    const edge = placeLive(scene(270), report([0, 0, 0], [20, 0, -46.65], { home: 1 }));
-    expect(edge.scene.notes).toEqual(['The stock overhangs the fixture at this work zero.']);
-    const off = placeLive(scene(800), report([0, 0, 0], [20, 0, -46.65], { home: 1 }));
-    expect(off.scene.notes).toEqual(['The stock runs off the bed at this work zero.', 'The stock is off the fixture at this work zero.']);
+  it('a stock off the bed or over the fixture’s edge is said once the live zero leaves the plan', () => {
+    const notes = (planned: JobScene, x = planned.zero[0]) => placeLive(planned, report([0, 0, 0], [x, planned.zero[1], planned.zero[2]], { home: 1 })).scene.notes;
+    expect(notes(scene(), 700)).toEqual([]);
+    expect(notes(scene(270), 20)).toEqual(['The stock overhangs the fixture at this work zero.']);
+    expect(notes(scene(800), 20)).toEqual(['The stock runs off the bed at this work zero.', 'The stock is off the fixture at this work zero.']);
+    // The board is at the planned zero (give or take report rounding): the person planned the overhang.
+    for (const x of [270, 800]) {
+      const planned = scene(x);
+      expect(notes(planned)).toEqual([]);
+      expect(notes(planned, planned.zero[0] + 0.03)).toEqual([]);
+    }
   });
 
   it('placeJobAt keeps an outlined stock (a prism) at its heights', () => {

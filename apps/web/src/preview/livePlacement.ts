@@ -116,13 +116,18 @@ export const STOCK_OVERHANGS = 'The stock overhangs the fixture at this work zer
 /** How the Z note starts: the Notes tab folds it into the work zero note (run/zeroNote.ts), which says the same. */
 export const Z_NOTE_START = 'Work zero Z is ';
 
-/** The notes of an established placement: the Z zero against the plan, then the stock's footprint. */
+/** X and Y differences up to this many mm are the planned zero (jobUi ZERO_TOLERANCE_MM). */
+const XY_NOTE_MM = 0.05;
+
+/** The notes of an established placement: the Z zero against the plan, then the stock's footprint once X or Y left it. */
 export function placementNotes(planned: JobScene, placed: JobScene): string[] {
   const notes: string[] = [];
   const dz = placed.zero[2] - planned.zero[2];
   if (Math.abs(dz) > Z_NOTE_MM) {
     notes.push(`${Z_NOTE_START}${fmt1(Math.abs(dz))} mm ${dz < 0 ? 'below' : 'above'} the planned zero${zeroRef(planned)}. The toolpath is drawn where it will cut.`);
   }
+  // At the planned zero the stock is where the person put it: nothing about this work zero to say.
+  if (![0, 1].some((i) => Math.abs((placed.zero[i] as number) - (planned.zero[i] as number)) > XY_NOTE_MM)) return notes;
   const stock = footprint(placed, 'stock');
   const bed = footprint(placed, 'bed');
   if (stock !== null && bed !== null && !stock.every((p) => inside(p, bed))) notes.push(STOCK_OFF_BED);
