@@ -3,14 +3,36 @@
  * the highlighted row and the text name the M0's own line; the strip never says "Machine idle" while the job owns the
  * machine, never "feedhold", and offers Resume as after a Pause.
  */
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { request } from './machineWorker.ts';
 import { connect, open, phase, session, start } from './jobFlow.ts';
 
 const BOARD = { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003, p1csh: 12000 } };
 // The M0 is line 11 of the file; the last move before it is line 10.
-const FILE = ['G21 G90', 'M3 S8000', 'G0 X0 Y0', ...Array.from({ length: 7 }, (_, i) => `G1 X${i % 2 === 0 ? 5 : 0} F600`), 'M0', 'G1 X9', 'G1 X0', 'M5', 'M30'].join('\n');
+const FILE = ['G21 G90', 'M3 S8000 M8', 'G0 X0 Y0', ...Array.from({ length: 7 }, (_, i) => `G1 X${i % 2 === 0 ? 5 : 0} F600`), 'M0', 'G1 X9', 'G1 X0', 'M5', 'M30'].join('\n');
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
+
+/** A phone's indicator at its widest, where the strip has it (PairChipV2.tsx's markup; this host has no pairing). */
+async function addPhone(page: Page): Promise<void> {
+  await page.locator('[data-region="strip-connection"]').evaluate((el) => {
+    const chip = Object.assign(document.createElement('button'), { className: 'pendant-chip', textContent: 'A phone has control.' });
+    chip.setAttribute('data-control', 'held');
+    el.after(chip);
+  });
+}
+
+/** What the strip's parts do to each other: any two that overlap, and any that leaves the window. */
+function stripFaults(page: Page): Promise<string[]> {
+  return page.locator('[data-region="machine-strip"]').evaluate((strip) => {
+    const parts = ['.state-title', '.strip-disconnect', '.pendant-chip', '.resume', '.readouts', '.stop-button', '.stop-job']
+      .flatMap((name) => [...strip.querySelectorAll(name)].filter((e) => e.getClientRects().length > 0).map((e) => ({ name, r: e.getBoundingClientRect() })));
+    const faults = parts.filter(({ r }) => r.left < 0 || r.right > innerWidth).map(({ name }) => `${name} leaves the window`);
+    for (const [i, a] of parts.entries()) for (const b of parts.slice(i + 1)) if (a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5) faults.push(`${a.name} over ${b.name}`);
+    for (const name of ['.resume', '.stop-button', '.stop-job']) if (!parts.some((p) => p.name === name)) faults.push(`${name} is gone`);
+    return faults;
+  });
+}
 
 test('at an M0: one warning, the M0 line everywhere, Resume in the strip, never Machine idle', async ({ page }) => {
   test.setTimeout(120_000);
@@ -51,6 +73,14 @@ test('at an M0: one warning, the M0 line everywhere, Resume in the strip, never 
   await expect.soft(strip.locator('[data-safety="W2"]')).toBeEnabled();
   await expect.soft(strip.locator('[data-action="stop-job"]')).toBeEnabled();
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/program-stop.png` });
+  for (const phone of [false, true]) {
+    if (phone) await addPhone(page);
+    for (const width of [1000, 1100, 1200, 1201, 1240, 1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect.soft(await stripFaults(page), `the strip at ${String(width)} px${phone ? ', a phone in control' : ''}`).toEqual([]);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await strip.locator('[data-machine-control="resume"]').click({ timeout: 5000 });
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });

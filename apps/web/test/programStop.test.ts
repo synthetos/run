@@ -29,6 +29,10 @@ describe('O-1: the spindle warning is said once, on the card', () => {
     expect(html).toContain('data-machine-control="resume"');
     expect(html).not.toMatch(/feedhold does not|data-safety="W30"|data-safety="W10"/);
     expect(strip(HELD)).toMatch(/data-safety="W30"/);
+    // No words stand there, so the values stay, the stop's own line among them (O-2). A Pause's words take their place.
+    expect(html).toContain('data-readout="Job"');
+    expect(html).toContain('file line 43');
+    expect(strip(HELD)).not.toContain('data-readout');
   });
 });
 

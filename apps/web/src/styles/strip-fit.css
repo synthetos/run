@@ -22,6 +22,12 @@
 @media (min-width: 651px) and (max-width: 1200px) {
   .statebar .ro-job { display: none; }
 }
+/* At a program stop the values stay beside Resume where the Job line shows; Resume keeps its size and the Job line
+   gives way. Narrower, Resume has the values' place, as in a Pause. */
+.statebar .state-band[data-stop="program"] { flex: 1 0 auto; }
+@media (max-width: 1200px) {
+  .statebar:has(.state-band[data-stop="program"]) .readouts { display: none; }
+}
 /* From 651 to 999 px one row has no room for the values beside the stops: Feed and Spindle were cut in every state
    at 651 px. The readouts take a band of their own at the strip's foot, at full width, so every value is whole. The
    first row does not wrap: a wrapping row breaks at each item's full size, so the stops would drop to a line of their
