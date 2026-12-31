@@ -153,8 +153,8 @@ it('pairs the elapsed and remaining wells and reports only completed lines on fi
 });
 
 describe('Finished is its own moment (owner 2026-12-31)', () => {
-  const done = (spindle: string, message: string) => {
-    const endState = { spindle, mist: false, flood: false };
+  const done = (spindle: string, message: string, coolant: { mist?: boolean; flood?: boolean } = {}) => {
+    const endState = { spindle, mist: false, flood: false, ...coolant };
     const { model } = liveModel(snap({ live: { spe: spindle === 'off' ? 0 : 1 }, job: job({ phase: 'done', startedAt: 0, endedAt: 35_000, total: 75, acked: 75,
       executing: { n: 75, line: 75 }, message, report: { endState } as never }) }));
     return renderToString(h(JobStatus, { model }));
@@ -171,6 +171,8 @@ describe('Finished is its own moment (owner 2026-12-31)', () => {
   it('keeps the job\'s own sentence when the file leaves an output on', () => {
     const text = 'Job finished: 75 controller lines, spindle ON, coolant off (commanded).';
     expect(done('cw', text)).toContain(text);
+    const coolant = 'Job finished: 75 controller lines, spindle off, coolant ON (commanded).';
+    for (const left of [{ flood: true }, { mist: true }]) expect(done('off', coolant, left)).toContain(coolant);
   });
 
   it('a stopped job keeps its card: the bar, the wells and no done mark', () => {

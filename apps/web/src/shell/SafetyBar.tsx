@@ -16,7 +16,7 @@ export interface StopBarView {
    * machine was or came to rest, nothing changed).
    */
   readonly outputsOff?: boolean;
-  /** Held by the program's own M0 or M1, not by a Pause: the stop's card has the warning (W17), the strip only Resume. */
+  /** Held by the program's own M0 or M1, not by a Pause: while its card's warning (W17) is in sight, the strip has only Resume. */
   readonly programStop?: boolean;
   readonly band: 'held' | 'pausing' | 'pause-no-answer' | 'paused-idle' | null;
   /** The last stop request's result, per machine (SAFETY §4.3), and what was asked for. */

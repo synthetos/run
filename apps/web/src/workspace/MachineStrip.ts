@@ -39,6 +39,8 @@ export interface MachineStripProps {
   readonly gatedDisconnect?: boolean;
   readonly status: StripStatus;
   readonly stop: StopBarView | null;
+  /** A program stop's own warning (W17) can be read on the job card right now (ProgramStopWarning.tsx). */
+  readonly stopWarningShown?: boolean;
   readonly previousSession: boolean;
   readonly onPause?: () => void;
   readonly onStopJob?: () => void;
@@ -64,7 +66,8 @@ function resumeButton({ gatedDisconnect, onResume, stopsOnly }: ResumeProps): Co
 }
 
 function holdBand(props: ResumeProps, { outputsOff: off = false, programStop = false }: StopBarView): ComponentChild {
-  // The program's own stop: its card says what the spindle may be doing (W17); the state is the strip's title.
+  // The program's own stop, warned of on its card or with the outputs proved off (heldView): only Resume; the state is
+  // the strip's title.
   if (programStop) return h('div', { class: 'state-meta state-band', 'data-state': 'held', 'data-stop': 'program' }, resumeButton(props));
   return h(
     'div',
@@ -193,7 +196,17 @@ function connectionArea({ connection, connect, stopsOnly, gatedDisconnect }: Mac
   );
 }
 
-function stopDisplay({ status, stop, motion = false }: MachineStripProps) {
+/**
+ * A program stop is a hold like any other (W30 with W10, SAFETY §4.4 step 5) unless both outputs are proved off or the
+ * job card's own warning (W17) is in sight.
+ */
+function heldView({ stop, stopWarningShown = false }: MachineStripProps): StopBarView | null {
+  return stop?.programStop !== true || stop.outputsOff === true || stopWarningShown ? stop : { ...stop, programStop: false };
+}
+
+function stopDisplay(props: MachineStripProps) {
+  const { status, motion = false } = props;
+  const stop = heldView(props);
   // A retry may change the Pause band, never urgent stop advice or the space for readouts.
   // A job can also report an unanswered Pause directly, without a FAULT overlay.
   const priority = status.stopPriority === true;

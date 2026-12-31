@@ -150,7 +150,8 @@ test('on a phone, Pause and Stop job stay put from running to paused, program st
   await expectPut('paused');
   await resume.click();
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
-  await expect(page.locator(`${STRIP} [data-stop="program"]`)).toBeVisible();
+  // The stop's card is below the screen of a phone, so the strip keeps the warning beside Resume.
+  await expect(page.locator(`${STRIP} [data-safety="W30"]`)).toBeVisible();
   await expectPut('program stop');
   await resume.click();
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('toolChange');

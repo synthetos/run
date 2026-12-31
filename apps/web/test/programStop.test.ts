@@ -2,6 +2,7 @@
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { describe, expect, it, vi } from 'vitest';
+import { fileFacts } from '../src/gcode-worker/fileFacts.ts';
 import type { StopBarView } from '../src/shell/SafetyBar.tsx';
 import { MachineStrip } from '../src/workspace/MachineStrip.ts';
 import type { LiveActions } from '../src/workspace/model.ts';
@@ -23,7 +24,7 @@ describe('O-1: the spindle warning is said once, on the card', () => {
   });
 
   it('the strip keeps its state word and Resume, and never says feedhold there', () => {
-    const strip = (stop: StopBarView) => renderToString(h(MachineStrip, { status: stripStatus(view(stopped()), null), stop, previousSession: false, onResume: () => {} }));
+    const strip = (stop: StopBarView) => renderToString(h(MachineStrip, { status: stripStatus(view(stopped()), null), stop, stopWarningShown: true, previousSession: false, onResume: () => {} }));
     const html = strip({ ...HELD, programStop: true });
     expect(html).toContain('Paused · spindle still on');
     expect(html).toContain('data-machine-control="resume"');
@@ -34,6 +35,35 @@ describe('O-1: the spindle warning is said once, on the card', () => {
     expect(html).toContain('file line 43');
     expect(strip(HELD)).not.toContain('data-readout');
   });
+
+  it('while the card is out of sight the strip has W30 and W10 beside Resume, also with only the coolant on (JR-1)', () => {
+    for (const live of [{ spe: 1 }, { spe: 0, cof: 1 }, {}]) {
+      const s = snap({ live: { machineClass: 'programStop', stat: 3, hold: 6, vel: 0, ...live }, job: job({ phase: 'programStop', startedAt: 1 }) });
+      const strip = (stop: StopBarView) => renderToString(h(MachineStrip, { status: stripStatus(view(s), null), stop, previousSession: false, onResume: () => {} }));
+      const html = strip({ ...HELD, programStop: true });
+      expect(html).toContain('data-safety="W30"');
+      expect(html).toContain('data-safety="W10"');
+      expect(html).toContain('data-machine-control="resume"');
+      expect(html).not.toContain('data-readout');
+      // Proved off, there is nothing to warn of.
+      const off = strip({ ...HELD, programStop: true, outputsOff: true });
+      expect(off).not.toMatch(/data-safety="W30"|data-safety="W10"/);
+      expect(off).toContain('data-machine-control="resume"');
+    }
+  });
+});
+
+it('"Next" names the first stop ahead: a program stop before a tool change comes first (JR-4)', () => {
+  const facts = fileFacts(new TextEncoder().encode(['G21', 'G1 X1 F100', '(M0)', 'M1', 'G1 X2', 'M0', 'G1 X3', 'M60', 'T2 M6', 'G1 X4', 'M30'].join('\n')));
+  const next = (line: number) => {
+    const s = snap({ job: job({ phase: 'running', startedAt: 1, executing: { n: line, line }, total: 11 }) });
+    return /<dt>Next<\/dt><dd>([^<]*)</.exec(renderToString(h(JobStatus, { model: liveModel(s).model, facts })))?.[1];
+  };
+  // M1 stops nothing: the board skips it, or Run leaves it out.
+  expect(next(2)).toBe('Program stop, line 6');
+  expect(next(6)).toBe('Program stop, line 8');
+  expect(next(8)).toBe('Tool change to T2, line 9');
+  expect(next(9)).toBeUndefined();
 });
 
 it('O-3: the strip never says "Machine idle" while a running job owns the machine', () => {

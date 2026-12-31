@@ -61,6 +61,7 @@ import { jobViewShown, uiLevel } from './jobWorkflow.ts';
 import { SafetyView } from './views/OtherViews.tsx';
 import { useAnalysis } from './views/useAnalysis.ts';
 import { JobView } from './views/JobView.ts';
+import { stopWarningShown } from './views/run/ProgramStopWarning.tsx';
 import { noticeAction } from './controlBlock.ts';
 import { eventNotice, type EventNotice } from '../report/notice.ts';
 import { ReportDialog } from '../report/ReportDialog.tsx';
@@ -296,6 +297,7 @@ export function AppShell(props: AppShellProps): ComponentChild {
 function stripControls(props: AppShellProps, view: LiveView, resume: ReturnType<typeof resumeAction>) {
   return {
     stop: props.stop?.value ?? null,
+    stopWarningShown: stopWarningShown.value,
     previousSession: props.previousSession?.value === true,
     ...(props.onPause === undefined ? {} : { onPause: props.onPause }),
     ...(props.onStopJob === undefined ? {} : { onStopJob: props.onStopJob }),

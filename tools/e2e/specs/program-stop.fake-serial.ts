@@ -1,5 +1,6 @@
 /**
- * A program stop (M0) as the board run of 2026-12-31 saw it (O-1 to O-4): the warning once, on the card; the Line fact,
+ * A program stop (M0) as the board run of 2026-12-31 saw it (O-1 to O-4): the warning once, on the card, or in the
+ * strip wherever the card is out of sight; the Line fact,
  * the highlighted row and the text name the M0's own line; the strip never says "Machine idle" while the job owns the
  * machine, never "feedhold", and offers Resume as after a Pause.
  */
@@ -85,7 +86,52 @@ test('at an M0: one warning, the M0 line everywhere, Resume in the strip, never 
   await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });
 
-test('Stop job at an M0 names the M0 line', async ({ page }) => {
+/** Whether the card's warning is whole on the screen, and whether the strip has its own, with Resume. */
+async function warnings(page: Page): Promise<{ card: boolean; strip: boolean; resume: boolean; stops: number[] }> {
+  return page.evaluate(() => {
+    const strip = document.querySelector('[data-region="machine-strip"]') as HTMLElement;
+    const text = document.querySelector('.job-work-panel [data-safety="W17"]');
+    const r = text?.getBoundingClientRect();
+    const at = (y: number): Element | null => (r === undefined ? null : document.elementFromPoint(r.left + r.width / 2, y));
+    return {
+      card: r !== undefined && r.height > 0 && text!.contains(at(r.top + 2)) && text!.contains(at(r.bottom - 2)),
+      strip: strip.querySelector('[data-safety="W30"]') !== null && strip.querySelector('[data-safety="W10"]') !== null,
+      resume: strip.querySelector('[data-machine-control="resume"]')?.checkVisibility() === true,
+      stops: ['[data-safety="W2"]', '[data-action="stop-job"]'].flatMap((q) => { const b = strip.querySelector(q)!.getBoundingClientRect(); return [b.left, b.top]; }),
+    };
+  });
+}
+
+for (const outputs of ['M3 S8000', 'M8']) {
+  test(`at an M0 after ${outputs} the warning is always in sight: on the card, or else in the strip (JR-1)`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const worker = await connect(page, BOARD);
+    await open(page, FILE.replace('M3 S8000 M8', outputs));
+    await start(page);
+    await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('programStop');
+    for (const [width, height] of [[1280, 800], [760, 900], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      const places: number[][] = [];
+      for (const view of ['job', 'library', 'job'] as const) {
+        await page.locator(`[data-region=rail] [data-view=${view}]`).click();
+        const where = `${view} at ${String(width)} px`;
+        await expect.poll(async () => { const w = await warnings(page); return w.card !== w.strip && w.resume; }, { message: `one warning and Resume: ${where}` }).toBe(true);
+        const now = await warnings(page);
+        if (view === 'library') expect(now.strip, where).toBe(true);
+        if (view === 'job' && width === 1280) expect(now.card, where).toBe(true);
+        places.push(now.stops);
+        if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/m0-${outputs.slice(0, 2)}-${view}-${String(width)}.png` });
+      }
+      expect(places[1], `the stops stay put at ${String(width)} px`).toEqual(places[0]);
+      // On a phone the card is under the picture: scrolled to, it says it, and the strip no longer does.
+      await page.locator('.job-work-panel [data-safety="W17"]').scrollIntoViewIfNeeded();
+      await expect.poll(async () => { const w = await warnings(page); return [w.card, w.strip]; }, { message: `scrolled to the card at ${String(width)} px` }).toEqual([true, false]);
+      expect((await warnings(page)).stops, `the stops stay put at ${String(width)} px`).toEqual(places[0]);
+    }
+  });
+}
+
+test('Stop job at an M0 names the M0 line',async ({ page }) => {
   test.setTimeout(120_000);
   const worker = await connect(page, BOARD);
   await open(page, FILE);
