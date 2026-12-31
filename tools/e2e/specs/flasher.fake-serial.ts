@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { machineWorker, request } from './machineWorker.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 const SHOTS = process.env['RUN_FLASHER_SHOTS'];
@@ -176,7 +176,7 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   // The settings check: the new layout loaded the defaults, so the restore is required and jog is locked.
   await expect(page.locator('[data-post-flash="restoreRequired"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-safety="W45"]')).toBeVisible();
-  const jog = (await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } })) as { ok: boolean };
+  const jog = await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 });
   expect(jog.ok).toBe(false);
   await shot(page, 'update-restore-required');
   const verify = page.locator('[data-action="post-flash-verify"]');

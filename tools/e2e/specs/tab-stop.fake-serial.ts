@@ -12,7 +12,7 @@ import { expectOwnPause, traceEscape, tracePage, traceWorker } from './escapeTra
 import { expect, test } from './fixtures.ts';
 import { afterRunningFirmwarePrecheck, isReportConfig } from './helpers.ts';
 import { STOP_TEXT, w29 } from '../../../packages/safety/src/strings.ts';
-import { heldLocks, machineWorker, request } from './machineWorker.ts';
+import { heldLocks, machineWorker, motion, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 const BOARD = 'SIM-EN-0001';
@@ -89,7 +89,7 @@ test('an observer tab sees the lock, its request reaches the worker while tab A 
   // A completed idle Stop is now eligible for the quiet notice. Start a
   // slow step so the release under test is unambiguously during motion.
   await expect.poll(() => request(workerA, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { base: 'IDLE_UNHOMED', motion: null, live: { xyzAt: expect.any(Number) } } } });
-  const started = await request(workerA, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 100 } });
+  const started = await motion(workerA, { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 100 });
   expect(started, JSON.stringify(started)).toMatchObject({ ok: true });
   await expect.poll(() => heldLocks(tabB, 'synthetos_rest:')).toEqual([]);
   await page.close();
@@ -289,7 +289,7 @@ test('a second port reporting the same board cannot jog or answer for the owner'
   const before = (await writes(second)).length;
   const offer = other.locator('[data-action="firmware-offer-later"]');
   if (await offer.isVisible()) await offer.click();
-  const jog = await request(second, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 } });
+  const jog = await motion(second, { op: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 });
   expect(jog).toMatchObject({ ok: false });
   await expect(other.locator('[data-observer="controlled"]')).toContainText(STOP_TEXT.controlledElsewhere);
   await other.locator('[data-action="pause-request"]').click();

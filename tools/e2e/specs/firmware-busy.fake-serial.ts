@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { request } from './machineWorker.ts';
+import { motion, request } from './machineWorker.ts';
 import { stubFirmwareCatalog } from './firmwareCatalogFixture.ts';
 import { connect, open, phase, start, zigzag } from './jobFlow.ts';
 
@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(list.locator('.fw-sheet')).toBeVisible();
     const folder = process.env['FIRMWARE_SHOTS'];
     if (folder) await page.screenshot({ path: folder + '/idle-' + theme + '.png' });
-    expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 50 } })).toMatchObject({ ok: true });
+    expect(await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 50 })).toMatchObject({ ok: true });
     await expect(buttons.first()).toBeDisabled();
     const reason = list.getByText(/only while the machine is idle/);
     await expect(reason.first()).toBeVisible();
@@ -114,7 +114,7 @@ for (const base of ['JOGGING', 'HOMING', 'RUNNING'] as const) {
       await expect.poll(() => phase(worker)).toBe('ready');
       expect(await request(worker, { v: 3, kind: 'job', command: { op: 'start', breakpoints: [],
         confirm: { unhomed: true, workZero: true, spindle: true, travel: null } } })).toMatchObject({ ok: true });
-    } else expect(await request(worker, { v: 3, kind: 'motion', command: move })).toMatchObject({ ok: true });
+    } else expect(await motion(worker, move)).toMatchObject({ ok: true });
     await expect.poll(async () => (await state(worker)).base).toBe(base);
     await denied(page, worker, base);
     await expect(dialog).toHaveCount(0);
