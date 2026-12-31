@@ -53,11 +53,35 @@ async function expectFits(page: Page, state: string): Promise<void> {
       const fit = await measure(page);
       expect.soft(fit.scroll, `page scroll: ${at}`).toEqual([0, 0]);
       expect.soft(fit.cut, at).toEqual([]);
+      expect.soft(await runStepFaults(page, RUN_STEP), `the Run step's words: ${at}`).toEqual([]);
       expect.soft(fit.spare['key'], `spare right of the key: ${at}`).toBeGreaterThanOrEqual(8);
       expect.soft(fit.spare['override buttons'], `spare right of the rows' buttons: ${at}`).toBeGreaterThanOrEqual(8);
       if (process.env['RUN_SHOW_SPARE'] !== undefined) console.log(`SPARE ${at} ${JSON.stringify(fit.spare)}`);
     }
   }
+}
+
+/** The longest words the Run step can say (stepValues.ts; jobPageText.test.ts pins the list). */
+const RUN_STEP = ['Turning the spindle and coolant off', 'Stopping at the next stop point', 'Checking again with this board', 'Stopped at a breakpoint'];
+
+/** Each text put in the Run step: what is cut, or changes a box of the step bar or of the picture under it. */
+function runStepFaults(page: Page, texts: readonly string[]): Promise<string[]> {
+  return page.evaluate((list) => {
+    const step = document.querySelector<HTMLElement>('[data-job-step="run"]')!;
+    const small = step.querySelector('small')!;
+    const frame = (): string => JSON.stringify([...document.querySelectorAll('.job-step-bar, .job-step-bar button, .job-view .viewer')].map((e) => e.getBoundingClientRect()));
+    const was = small.textContent;
+    const before = frame();
+    const bad = list.filter((text) => {
+      small.textContent = text;
+      const box = step.getBoundingClientRect();
+      const copy = step.querySelector('.step-copy')!.getBoundingClientRect();
+      // The bar's progress line is its lowest 3 px.
+      return small.scrollWidth > small.clientWidth || small.scrollHeight > small.clientHeight + 1 || copy.top < box.top || copy.bottom > box.bottom - 3 || frame() !== before;
+    });
+    small.textContent = was;
+    return bad;
+  }, texts);
 }
 
 /** The box of every part of the strip and of the Job page. */
