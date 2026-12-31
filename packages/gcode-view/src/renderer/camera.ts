@@ -26,8 +26,9 @@ export function pathInView(ctx: RendererContext): boolean {
   const m = viewProjection(ctx.view, ctx.width / ctx.height);
   const ends = [box.min, box.max];
   return ends.every(({ 0: x }) => ends.every(({ 1: y }) => ends.every(({ 2: z }) => {
+    const [px, py, pz] = project(m, [x, y, z]);
     // A point behind the camera lands on the canvas too, but its depth is out of range.
-    return project(m, [x, y, z]).every(v => Math.abs(v) <= 1);
+    return Math.abs(px) <= 1 && Math.abs(py) <= 1 && Math.abs(pz) <= 1;
   })));
 }
 
