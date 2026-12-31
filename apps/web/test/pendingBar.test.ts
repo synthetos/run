@@ -47,6 +47,19 @@ beforeEach(() => {
   draftOwner.set(null);
 });
 
+it('the bar has no review button while the drawer is open, so there is one main button', () => {
+  setDraft('xsn', 3);
+  const review = (view: LiveView) => all(bar(view) as El, byAttr('data-action', 'review-apply')).length;
+  const idle = boardView({ settings: BOARD });
+  expect(review(idle)).toBe(1);
+  reviewOpen.value = true;
+  expect(review(idle)).toBe(0);
+  expect(all(bar(idle) as El, byAttr('data-action', 'discard-pending'))).toHaveLength(1);
+  reviewOpen.value = false;
+  // A run or its result keeps the drawer open by itself.
+  expect(review({ ...idle, apply: { kind: 'backingUp' } } as unknown as LiveView)).toBe(0);
+});
+
 describe('PendingBar', () => {
   it('counts only drafts that differ at the board precision', () => {
     const view = boardView({ settings: { xfr: 800, xsn: 1 } });
@@ -73,19 +86,6 @@ describe('PendingBar', () => {
     const row = one(panel, byAttr('data-pending-key', 'xsn'));
     expect(text(row)).toContain('Homing and limit');
     expect(row.props['class']).toBe('high-risk');
-  });
-
-  it('the bar has no review button while the drawer is open, so there is one main button', () => {
-    setDraft('xsn', 3);
-    const review = (view: LiveView) => all(bar(view) as El, byAttr('data-action', 'review-apply')).length;
-    const idle = boardView({ settings: BOARD });
-    expect(review(idle)).toBe(1);
-    reviewOpen.value = true;
-    expect(review(idle)).toBe(0);
-    expect(all(bar(idle) as El, byAttr('data-action', 'discard-pending'))).toHaveLength(1);
-    reviewOpen.value = false;
-    // A run or its result keeps the drawer open by itself.
-    expect(review({ ...idle, apply: { kind: 'backingUp' } } as unknown as LiveView)).toBe(0);
   });
 
   it('several changes: the count and high-risk count, no single consequence', () => {
