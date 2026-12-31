@@ -17,3 +17,8 @@ it('ignores fully tree-shaken modules and allows identity/flash code', () => {
 it('fails closed on an unresolved chunk', () => {
   expect(checkFirmwareGraph({}, ['missing'])).toEqual(['missing update chunk missing']);
 });
+it.each(['motionRpc.ts', 'jobRpc.ts'])('keeps %s out of the firmware worker', name => {
+  const path = '/apps/web/src/machine-worker/' + name;
+  const graph = { worker: chunk(['/src/machine-worker/firmware.worker.ts'], ['shared']), shared: chunk([path]) };
+  expect(checkFirmwareGraph(graph, ['worker'])).toEqual([`control module in update graph: ${path}`]);
+});

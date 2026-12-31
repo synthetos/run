@@ -16,6 +16,7 @@ export interface ConnectPanelProps {
   readonly state: EntryState;
   /** The advisory poll's block while connected, or null. */
   readonly advisoryBlocked: AdvisoryCheck | null;
+  readonly connectDisabled?: boolean;
   readonly onConnect: () => void;
   readonly onConfirm: (ticked: readonly boolean[]) => void;
   readonly onCancel: () => void;
@@ -56,22 +57,30 @@ export function refusedTitle(entry: EntryState | null): string {
   return entry?.step === 'refused' && entry.refusal.kind === 'signed-out' && !entry.refusal.signIn ? ACCOUNT_TITLE : 'Not connected';
 }
 
+export function connectPrompt(step: EntryState['step']) {
+  if (step !== 'live' && accountIdentity.value?.canConnect === false) return CONNECT_RESTRICTED;
+  if (step === 'checking') return 'Checking sign-in and the safety advisory…';
+  if (step === 'opening') return 'Choose the port, then wait while the board is identified…';
+  return null;
+}
+
 export function ConnectPanel(props: ConnectPanelProps): ComponentChild {
   const { state } = props;
-  if (state.step !== 'live' && accountIdentity.value?.canConnect === false) {
+  const prompt = connectPrompt(state.step);
+  if (prompt === CONNECT_RESTRICTED) {
     const notice = h('p', { class: 'fine', 'data-connect': 'role-required' }, CONNECT_RESTRICTED);
     if (state.step !== 'refused' && state.step !== 'c1') return notice;
     return h('div', { class: 'live-entry' }, notice,
       h('button', { type: 'button', class: 'button', 'data-action': 'dismiss', onClick: props.onCancel }, 'Close'));
   }
-  const connect = h('button', { type: 'button', class: 'button', 'data-action': 'connect', onClick: props.onConnect }, 'Connect');
+  const connect = h('button', { type: 'button', class: 'button', 'data-action': 'connect', disabled: props.connectDisabled, onClick: props.onConnect }, 'Connect');
   switch (state.step) {
     case 'idle':
       return h('div', { class: 'live-entry', 'data-entry': 'idle' }, connect);
     case 'checking':
-      return h('div', { class: 'live-entry', 'data-entry': 'checking', role: 'status' }, h('p', null, 'Checking sign-in and the safety advisory…'));
+      return h('div', { class: 'live-entry', 'data-entry': 'checking', role: 'status' }, h('p', null, prompt));
     case 'opening':
-      return h('div', { class: 'live-entry', 'data-entry': 'opening', role: 'status' }, h('p', null, 'Choose the port, then wait while the board is identified…'));
+      return h('div', { class: 'live-entry', 'data-entry': 'opening', role: 'status' }, h('p', null, prompt));
     case 'refused':
       return h(ConnectRefusal, { refusal: state.refusal, message: refusalText(state.refusal), signInHref: props.signInHref ?? null, onCancel: props.onCancel });
     case 'c1':

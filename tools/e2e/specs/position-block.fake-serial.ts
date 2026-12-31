@@ -40,7 +40,7 @@ for (const level of ['simple', 'advanced'] as const) {
     await expect(card).toHaveAttribute('data-block', 'not-approved');
     // Owner 150: the state in two words and one short line; the long reason sits behind the card's "?".
     await expect(card).toContainText('Update required');
-    await expect(card).toContainText('449.01 is read only in Run. Install 450.06.');
+    await expect(card).toContainText('449.01 is read only in Run. Install 450.08.');
     for (const sel of ['[data-jog="panel"]', '[data-machine-control="zero"]', '[data-machine-control="jog"]', '.sec-home', '[data-region="home-quick"]', '#insp-tab-jog']) {
       await expect(inspector(page).locator(sel), sel).toHaveCount(0);
     }
@@ -52,16 +52,16 @@ for (const level of ['simple', 'advanced'] as const) {
   });
 }
 
-test('after a reconnect: one question on connect, "It hasn’t moved" clears UNKNOWN, and the controls come back', async ({ page }) => {
+test('after a reload: one question on connect, "Position is right" clears UNKNOWN, and the controls come back', async ({ page }) => {
   const worker = await connect(page, { unknown: true });
   const card = page.locator('[data-region="unknown-exits"]');
-  await expect(card).toContainText('Has the machine moved since last time?');
+  await expect(card).toContainText('Is the position still right?');
   await expect(inspector(page).locator('[data-jog="panel"]')).toHaveCount(0);
-  // Later puts it off; the Position panel's Check… brings it back.
+  // Not sure puts it off; the Position panel's Check… brings it back.
   await card.locator('[data-action="unknown-later"]').click();
   await expect(card).toHaveCount(0);
   await page.locator('[data-region="position"] [data-action="unknown-ask"]').click();
-  await card.getByRole('button', { name: "It hasn't moved" }).click();
+  await card.getByRole('button', { name: 'Position is right' }).click();
   await expect.poll(async () => (await session(worker)).overlays).toEqual([]);
   await expect(card).toHaveCount(0);
   await expect(inspector(page).locator('[data-jog="panel"]')).toHaveCount(1);

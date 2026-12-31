@@ -22,6 +22,7 @@ it('keeps quarantine on cancellation after marking and clears it on a guarded Co
   const accepted = await flash.begin(begin);
   expect(accepted, JSON.stringify(accepted)).toEqual({ ok: true });
   expect(await r.until(() => flash.view?.phase === 'failed')).toBe(true);
+  expect(flash.view).toMatchObject({ cancelled: true, restarting: false, marked: true, recoveryOffered: false, message: null });
   expect(await r.marks.find(PORT)).not.toBeNull();
   expect(session.snapshot.base).toBe('NOT_CONNECTED');
   expect(session.snapshot.notices.bootloaderEntered).toBeUndefined();

@@ -47,3 +47,27 @@ export function request(worker: Worker, message: unknown): Promise<unknown> {
     message,
   );
 }
+
+export interface MotionReply {
+  readonly ok: boolean;
+  readonly message?: string;
+}
+
+/** What Run says while the connection's own reads run (SAFETY §4.5b). */
+const READS_RUN: readonly (string | undefined)[] = ['The connection is still being set up.', 'Wait a moment.'];
+
+/**
+ * Sends a command that starts a move or changes zero, and sends it again while the only answer is that the
+ * connection's reads still run: how long they take depends on the computer. A refused press is dropped, never sent
+ * later, so sending it again cannot start two moves. Any other answer, a different refusal too, is returned at once
+ * for the test to judge.
+ */
+export async function motion(worker: Worker, command: Readonly<Record<string, unknown>>): Promise<MotionReply> {
+  const end = Date.now() + 10_000;
+  for (;;) {
+    const reply = (await request(worker, { v: 3, kind: 'motion', command })) as MotionReply;
+    if (reply.ok || !READS_RUN.includes(reply.message)) return reply;
+    if (Date.now() > end) throw new Error(`the connection's reads did not end within 10 s: ${String(reply.message)}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}

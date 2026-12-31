@@ -79,8 +79,8 @@ function wholeInView(page: Page, selector: string) {
 /** Step 3 → Update firmware → Board → Firmware → Update with Back to setup, then C6 in full view and the update started. */
 async function updateFromTheStep(page: Page, theme: 'light' | 'dark'): Promise<void> {
   const frame = wizard(page);
-  await expect(frame.locator('table.wizard-facts')).toContainText('TinyG 450.01');
-  await expect(frame.locator('table.wizard-facts')).toContainText('TinyG 451.00');
+  // An optional update: one line from the real values (first walk, finding 8).
+  await expect(frame.locator('[data-firmware-step="text"]')).toHaveText('451.00 is ready; this board has 450.01.');
   // Once the board is read and at rest the offer is up: no held line, just Update firmware.
   await expect(frame.locator('[data-firmware-step="held"]')).toHaveCount(0, { timeout: 20_000 });
   await expect(frame.locator('[data-region="firmware-releases"], [data-action="update-release"]')).toHaveCount(0);

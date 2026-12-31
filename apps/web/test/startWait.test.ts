@@ -122,6 +122,8 @@ it.each<[string, (p: Page) => Promise<void>, ((p: Page) => Promise<void>)?]>([
   ['another job', report({ job: job({ hash: result.hash, id: 2 }) })],
   ['an alarm', report({ base: 'ALARM' }), report({})],
   ['another work zero on the board', report({ values: { ofs: { value: { x: 11, y: 20, z: -5 }, status: 0, at: 1 } } })],
+  ['a read of the board that is still running', report({ connectionReads: 'read' })],
+  ['a read of the board that has ended', report({ connectionReads: 'setup' }), report({})],
   ['a hidden page', async () => { page.hidden = true; page.dispatchEvent(new Event('visibilitychange')); }, async () => { page.hidden = false; }],
   ['a hidden page whose event has not come yet', async () => { page.hidden = true; }],
   ['a new travel finding', report({ job: job({ hash: result.hash, report: { ...job().report!, travel: { confirm: { kind: 'outside', text: 'X exceeds travel', line: 2 } } } as never }) })],

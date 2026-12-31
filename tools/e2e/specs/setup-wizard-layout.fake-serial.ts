@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { setupRecord } from './accountRecords.ts';
-import { connect, next, open, shot as shotIn, step, wizard } from './wizardPage.ts';
+import { connect, next, open, pickMachine, shot as shotIn, step, wizard } from './wizardPage.ts';
 
 const SHOT_DIR = new URL('../../../docs/design/screenshots/wizard-fixes/', import.meta.url).pathname;
 const WALK_DIR = new URL('../../../docs/design/screenshots/setup-wizard/', import.meta.url).pathname;
@@ -95,7 +95,7 @@ function expectC1Layout(g: C1Geometry): void {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`146: a board on 449.01 with a list whose newest is 450.06 is never "current" (${theme})`, async ({ page }) => {
+  test(`146: a board on 449.01 with a list whose newest is 450.08 is never "current" (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 1280, height: 800 });
     const { worker } = await open(page, [setupRecord({ step: 3, done: [1, 2] })], 3);
@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-firmware-step="text"]')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-firmware-step="current"]')).toHaveCount(0);
     await expect(wizard(page).locator('table.wizard-facts')).toContainText('TinyG 449.01');
-    await expect(wizard(page).locator('table.wizard-facts')).toContainText('TinyG 450.06');
+    await expect(wizard(page).locator('table.wizard-facts')).toContainText('TinyG 450.08');
     await expect(page.locator('[data-action="wizard-skip"]')).toHaveCount(0);
     await shot(page, `step-3-449-${theme}-1280`);
   });
@@ -149,7 +149,9 @@ for (const theme of ['light', 'dark'] as const) {
       await page.locator('[data-action="wizard-catalog"]').click();
       const catalog = page.locator('.wizard-catalog');
       await expect(catalog.locator('tbody tr').first()).toBeVisible({ timeout: 15_000 });
-      expect(await catalog.boundingBox(), JSON.stringify({ width, height, viewport: page.viewportSize() })).toEqual({ x: 0, y: 0, width, height });
+      // The whole page under the strip, where the frame starts too.
+      const top = Math.ceil(await page.locator('[data-region="machine-strip"]').evaluate((el) => el.getBoundingClientRect().bottom));
+      expect(await catalog.boundingBox(), JSON.stringify({ width, height, viewport: page.viewportSize() })).toEqual({ x: 0, y: top, width, height: height - top });
       expect(await catalog.locator('tbody tr').count()).toBeGreaterThan(10);
       await expect(catalog.getByLabel('Search catalog')).toHaveValue('');
       await expect(page.locator('[data-action="wizard-catalog-back"]')).toBeFocused();
@@ -175,6 +177,22 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('[data-action="wizard-catalog"]')).toBeFocused();
     });
 
+    test(`the card sits below the strip from the first step and stays put when the board connects (${theme}, ${width})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width, height: width === 1280 ? 800 : 700 });
+      const { worker } = await open(page);
+      const card = page.locator('.wizard-dialog');
+      const stripBottom = (): Promise<number> => page.locator('[data-region="machine-strip"]').evaluate((el) => el.getBoundingClientRect().bottom);
+      const first = await card.boundingBox();
+      expect(first?.y, JSON.stringify({ first, strip: await stripBottom() })).toBeGreaterThanOrEqual(await stripBottom());
+      await next(page).click();
+      await expect(step(page, 2)).toBeVisible();
+      expect(await card.boundingBox()).toEqual(first);
+      await connect(worker);
+      await expect(page.locator('[data-wizard="board"]')).toBeVisible({ timeout: 15_000 });
+      expect(await card.boundingBox(), JSON.stringify({ first, strip: await stripBottom() })).toEqual(first);
+    });
+
     test(`every step is tidy with the board connected (${theme}, ${width})`, async ({ page }) => {
       test.setTimeout(90_000);
       await page.emulateMedia({ colorScheme: theme });
@@ -191,10 +209,11 @@ for (const theme of ['light', 'dark'] as const) {
       await expectTidy(page);
       await connect(worker);
       await expect(page.locator('[data-wizard="board"]')).toBeVisible({ timeout: 15_000 });
+      await pickMachine(page);
       await expectTidy(page);
       await walk(`step-2-${tag}`);
       await next(page).click();
-      // 3 Firmware: the simulated 450.02 against a list naming 450.06.
+      // 3 Firmware: the simulated 450.07 against a list naming 450.08.
       await expect(page.locator('[data-firmware-step="text"]')).toBeVisible({ timeout: 15_000 });
       await expectTidy(page);
       await walk(`step-3-${tag}`);

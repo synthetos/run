@@ -1,3 +1,4 @@
+import { cancelledUpdate } from './cancelledUpdate.ts';
 import { stockBackupMissing, INCOMPLETE_STOCK_BACKUP } from './stockBackup.ts';
 /**
  * The firmware update in `machine.worker` (SAFETY §4.8 as amended 2026-11-03,
@@ -85,6 +86,14 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
 
 // Recovery of an already-written image keeps its original pending record. The image is on the board and checked by
 // now, so a receipt that cannot be cleared stays (the next copy reads as incomplete) and the update carries on.
+function initialMark(state: FlashLifecycle, port: PortSelector, begin: FlashBegin, recovery: boolean): BootloaderMark {
+  return { nonce: crypto.randomUUID(), port, boardId: state.board?.id ?? null, recovery: { begin, view: state.view }, wrote: startsWritten(recovery, state.view) };
+}
+
+function cancelledBeforeWrite(mark: BootloaderMark, outcome: Extract<FlashOutcome, { ok: false }>, cancelled: boolean) {
+  return !mark.wrote && !outcome.wrote && (outcome.code === 'cancelled' || (outcome.code === 'backup-not-saved' && cancelled));
+}
+
 async function finishReceipt(marks: BootloaderMarks, mark: BootloaderMark) {
   try { await marks.verified?.(mark); } catch { /* The receipt stays. */ }
 }
@@ -199,7 +208,7 @@ export class FlashService extends FlashConnection {
       this.#state.stopWait();
       return { ok: true };
     }
-    if (!this.#state.running) return fail('Nothing to cancel.');
+    if (!this.#state.running || this.#state.view?.cancelled) return fail('Nothing to cancel.');
     if (this.#state.view?.wrote === true || (this.#state.view?.phase === 'saving' && this.#state.view.canCancel === false)) return fail('Writing has started: it cannot be cancelled. Let it finish.');
     this.#state.cancelled = true;
     this.#state.set({ cancelling: true });
@@ -249,12 +258,12 @@ export class FlashService extends FlashConnection {
     this.#state.entryTrace = new FlashEntryTrace(id, recovery);
     try {
       const markSource = this.#state.board?.fb;
-      const mark: BootloaderMark = { nonce: crypto.randomUUID(), port, boardId: this.#state.board?.id ?? null, recovery: { begin, view: this.#state.view }, wrote: startsWritten(recovery, this.#state.view) };
+      const mark = initialMark(this.#state, port, begin, recovery);
       await this.#state.deps.marks.put(mark);
       this.#state.set({ marked: true });
       if (!recovery && this.#state.cancelled) {
         await this.#state.deps.session.disconnect();
-        this.#finish(id, { phase: 'failed', message: BOOTLOADER_ADVICE, recoveryOffered: true });
+        this.#finish(id, { phase: 'failed', cancelled: true, cancelling: false, restarting: false, message: null, recoveryOffered: false });
         return;
       }
       const entry = await this.#entryLink(id, auth, port, recovery);
@@ -271,14 +280,16 @@ export class FlashService extends FlashConnection {
         {
           onProgress: (p) => {
             if (p.phase === 'exit') link?.armFirmwareBanner();
-            this.#state.set({ phase: p.phase === 'failed' ? 'failed' : p.phase === 'done' ? 'exit' : p.phase, done: p.done, of: p.of, note: p.note ?? null });
+            if (p.phase === 'failed') return; // Publish failure with the final outcome, retaining the last progress.
+            this.#state.set({ phase: p.phase === 'done' ? 'exit' : p.phase, done: p.done, of: p.of, note: p.note ?? null,
+              ...(p.phase === 'write' ? { writePage: { done: p.done, of: p.of } } : {}) });
           },
           // The last step before the first page: the mark, then the view, say the flash was written. From here a
           // cancel is refused, so the view and the mark agree (a restored card reads the mark).
           backupsReady: async (backups) => {
             const interrupted = mark.wrote === true || !mark.boardId ||
               (await this.#state.deps.marks.unfinished?.(mark.boardId) ?? true);
-            await this.#state.saved.save(id, this.#state.board, backups, interrupted);
+            await this.#state.saved.save(id, this.#state.board, backups, { interrupted, cancelled: () => this.#state.cancelled });
             if (this.#state.cancelled) return;
             this.#state.set({ canCancel: false });
             await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin, markSource), true);
@@ -290,6 +301,10 @@ export class FlashService extends FlashConnection {
         { entryMs: entry.viaBoot ? 10_000 : 4000 },
       );
       if (!outcome.ok) {
+        if (cancelledBeforeWrite(mark, outcome, this.#state.cancelled)) {
+          this.#finish(id, await cancelledUpdate(this.#state, link, mark));
+          return;
+        }
         await link.close();
         link = null;
         const message = outcome.code === 'no-entry' ? `${outcome.message}. ${entryLogDiagnosis(this.#state.transcript)}` : outcome.message;
@@ -312,7 +327,7 @@ export class FlashService extends FlashConnection {
       this.#state.set({ phase: 'done', message: r.ok ? null : r.message });
     } catch (error) {
       await link?.close().catch(() => undefined);
-      this.#finish(id, { phase: 'failed', message: withAdvice(error instanceof Error ? error.message : String(error)), recoveryOffered: true });
+      this.#finish(id, { phase: 'failed', restarting: false, message: withAdvice(error instanceof Error ? error.message : String(error)), recoveryOffered: true });
     }
   }
 

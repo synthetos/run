@@ -19,7 +19,7 @@ import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { afterRunningFirmwarePrecheck, isReportConfig } from './helpers.ts';
 import { STOP_TEXT, w2Label } from '../../../packages/safety/src/strings.ts';
-import { heldLocks, machineWorker, request } from './machineWorker.ts';
+import { heldLocks, machineWorker, motion, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 const BOARD = 'SIM-EN-0001';
@@ -86,7 +86,7 @@ test('switching views keeps the same machine worker and link, without replacing 
   // The board view reads the real probe facts from the same session.
   await show(page, 'board');
   await expect(page.locator('[data-board-fact="id"]')).toHaveText(BOARD);
-  await expect(page.locator('[data-board-fact="fb"]')).toHaveText('450.02');
+  await expect(page.locator('[data-board-fact="fb"]')).toHaveText('450.07');
   expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
 });
 
@@ -126,7 +126,7 @@ test('Pause and Stop job turn prominent, in the safety-bar colours only, while a
   await expect(tabB.locator('[data-observer="controlled"]')).toContainText(BOARD);
   // A confirmed idle disconnect is quiet. Close during a real simulated step for W29.
   await expect.poll(() => request(worker, { v: 3, kind: 'status' })).toMatchObject({ status: { session: { live: { xyzAt: expect.any(Number) } } } });
-  const step = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 100 } });
+  const step = await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 100 });
   expect(step).toMatchObject({ ok: true });
   await expect.poll(() => heldLocks(tabB, 'synthetos_rest:')).toEqual([]);
   await page.close();

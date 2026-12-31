@@ -39,8 +39,8 @@ describe('a held machine in the strip (S3)', () => {
 describe('Resume at the top of the paused job card (B2)', () => {
   const paused = snap({ base: 'HELD', live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', message: STOP_TEXT.pausedSpindleOn, startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) });
 
-  async function resumeCard(reply: string | null) {
-    const { model, job: send } = liveModel(paused);
+  async function resumeCard(reply: string | null, s = paused) {
+    const { model, job: send } = liveModel(s);
     send.mockResolvedValue(reply);
     const host = { childNodes: [] } as unknown as HTMLElement;
     let tree!: El;
@@ -79,6 +79,31 @@ describe('Resume at the top of the paused job card (B2)', () => {
     const { after, send } = await resumeCard('The controller is still answering.');
     expect(send).toHaveBeenCalledTimes(1);
     expect(text(one(after, byAttr('data-job', 'message')))).toContain('The controller is still answering.');
+  });
+
+  // The owner does not want a "?" alone on its own line (walkthrough of PR 223, picture 20).
+  it('puts the Pause and Resume help on the Resume row, never on a line of its own', async () => {
+    const { before: tree } = await resumeCard(null, snap({ base: 'HELD', identity: { fb: 450.04 }, live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', message: STOP_TEXT.pausedSpindleOn, startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) }));
+    const grid = one(tree, (e) => e.props['class'] === 'job-status-grid');
+    const holders = grid.children.filter((c): c is El => typeof c !== 'string' && text(c).includes('spindle spin-up'));
+    expect(holders.map((c) => c.props['data-job'])).toEqual(['resume-row']);
+  });
+
+  // Review RA-S1: the help's copy must not sit inside the live region, or opening it could be read out as news.
+  it('keeps the Resume row live region to its words, without the help or the button', async () => {
+    const { before: tree } = await resumeCard(null, snap({ base: 'HELD', identity: { fb: 450.04 }, live: { ...HELD, spe: 1 }, job: job({ phase: 'paused', message: STOP_TEXT.pausedSpindleOn, startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) }));
+    const row = one(tree, byAttr('data-job', 'resume-row'));
+    expect(row.props['role']).toBeUndefined();
+    const live = all(row, byAttr('role', 'status'));
+    expect(live).toHaveLength(1);
+    expect(text(live[0] as El)).toBe(STOP_TEXT.pausedSpindleOn);
+  });
+
+  it('puts the help beside the phase while a running job is held, never on a line of its own', () => {
+    const { model } = liveModel(snap({ identity: { fb: 450.04 }, live: { hold: 4 }, job: job({ phase: 'running', startedAt: 0, sent: 1, acked: 1, executing: { n: 1, line: 1 } }) }));
+    const grid = one(root(h(JobStatus, { model })), (e) => e.props['class'] === 'job-status-grid');
+    const holders = grid.children.filter((c): c is El => typeof c !== 'string' && text(c).includes('spindle spin-up'));
+    expect(holders.map((c) => c.props['class'])).toEqual(['job-status-head']);
   });
 
   it('has no Resume row while the job runs', () => {

@@ -4,7 +4,7 @@ import type { PageState } from './pairPage.ts';
 import {Dial,Phone,ScanPhone} from './PairMarks.tsx';
 import {device,lastUsed,words as w} from './pairWords.ts';
 
-type Props={available?:boolean;state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
+type Props={owner?:string|null|undefined;available?:boolean;state:PageState;act:()=>void;retry?:()=>void;connected?:boolean};
 export function PairPopover(props:Props){
   const {state}=props;
   const list=state.phase==='list';
@@ -48,11 +48,19 @@ function Scan({state,available=false}:Pick<Props,'state'|'available'>){
   </>;
 }
 
-function List({state}:{state:Extract<PageState,{phase:'list'}>}){
+function Watch(){
+  return <span class="phone-watch"><svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M1 6Q8-4 15 6Q8 16 1 6Z"/><circle cx="8" cy="6" r="2"/>
+  </svg>{w.watch}</span>;
+}
+
+function List({state,owner}:{owner:string|null|undefined;state:Extract<PageState,{phase:'list'}>}){
   return <><ul class="pendant-list">
-    {state.rows.map(({name,lastUsedAt},index)=>{
+    {state.rows.map(({phone,name,lastUsedAt},index)=>{
+      const held=!!owner && owner===phone;
       const when=lastUsed(lastUsedAt);
-      return <li key={index}><Phone/><div>{device(name)}<small>{when}</small></div>
+      return <li key={index}><Phone/><div>{device(name)}<small class={held?'phone-owner':undefined}>{held?w.inControl:when}</small></div>
+        {owner!==undefined && !held && <Watch/>}
         <button type="button" aria-label={[w.remove,device(name),when].join(' ')} onClick={()=>state.select(index)}>{w.remove}</button>
       </li>;
     })}
@@ -62,7 +70,7 @@ function List({state}:{state:Extract<PageState,{phase:'list'}>}){
 function Body(props:Props){
   const {state,connected}=props;
   switch(state.phase){
-    case 'list':return <List state={state}/>;
+    case 'list':return <List state={state} owner={props.owner}/>;
     case 'opening':case 'qr':case 'pairing':return <Scan {...props}/>;
     case 'compare':return <div class="pair-stack">
       <div class="pair-who"><Phone/>{state.kind===2?w.iphone:w.android}</div>

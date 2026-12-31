@@ -8,6 +8,7 @@ import { Icon } from '../icons.ts';
 import { focusOnMount, TabBar, TabPane } from '../ui.ts';
 import { MATERIAL_FAMILIES, TOOL_MATERIALS, type BehaviourKind, type CoolantNeed, type HardnessScale, type SafetySeverity } from '@synthetos/library';
 import { FAMILIES, type Material, type MaterialFields } from '../library.ts';
+import { readNumber } from './fields/readNumber.ts';
 import { cutFormOf, fieldsFromForm, FRAMES, materialFormOf, type CutForm, type MaterialFormState } from './materialFormState.ts';
 
 type FormTab = 'basics' | 'cutting' | 'safety' | 'stock';
@@ -34,7 +35,7 @@ function textArea({ label, value, onChange, max, rows }: TextAreaOptions): Compo
 }
 
 const numIn = (label: string, value: string, onInput: (s: string) => void, unit = ''): ComponentChild =>
-  h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: 0, step: 'any', value, onInput: (e: Event) => onInput((e.currentTarget as HTMLInputElement).value) }), unit === '' ? null : h('i', null, unit)));
+  h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', { type: 'text', inputmode: 'decimal', 'data-number': '', value, onInput: (e: Event) => onInput((e.currentTarget as HTMLInputElement).value) }), unit === '' ? null : h('i', null, unit)));
 const select = <T extends string>(label: string, value: T, options: readonly (readonly [T, string])[], onChange: (v: T) => void): ComponentChild =>
   h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'select-wrap' }, h('select', { value, onChange: (e: Event) => onChange((e.currentTarget as HTMLSelectElement).value as T) }, options.map(([v, l]) => h('option', { value: v, key: v }, l)))));
 
@@ -184,8 +185,8 @@ export function MaterialForm({ initial, onClose, onSave }: { readonly initial: M
         onSubmit: (e: Event) => {
           e.preventDefault();
           const form = e.currentTarget as HTMLFormElement;
-          const invalid = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=number]')).find(
-            input => !input.validity.valid || (input.value !== '' && input.valueAsNumber <= 0),
+          const invalid = Array.from(form.querySelectorAll<HTMLInputElement>('input[data-number]')).find(
+            input => input.value.trim() !== '' && (readNumber(input.value) ?? 0) <= 0,
           );
           if (invalid) {
             setTab('cutting');

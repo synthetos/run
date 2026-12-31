@@ -14,9 +14,11 @@ import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
 import { fileSpeedRanges } from '../../run/boardSpeed.ts';
+import { zeroTooHighFor } from '../../run/zeroTooHigh.ts';
 import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
+import { ToolResumeButton } from './toolResume.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
 import { JobFileBlock } from './fileBlock.tsx';
 
@@ -30,16 +32,26 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
   const receipt = useReceipt(ui, result);
   const current = currentFacts(result, ui);
-  const runFooter = ui.active && ui.job?.startedAt != null
-    ? h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob)) : receipt.actions;
+  const runFooter = runningFooter(ui, stops, step === 'run' ? model : null) ?? receipt.actions;
   return h(PanelShell, { runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
-      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
+      h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui), tooHigh: zeroTooHighFor(ui.job, result) }),
       fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
         !receipt.reviewing ? h(JobStatus, { model, ...stops, facts: current, compact: tool, footer:true }) : null));
+}
+
+/**
+ * The fixed footer while a started job is active: Pause and Stop job. At a tool change on the Run step, where the stop
+ * card asks C34, Resume… takes Start's old place to their right; they do not move (first walk, finding 9). `onRunStep`
+ * is the model when the Run step is shown, else null.
+ */
+function runningFooter(ui: JobUi, stops: StopHooks, onRunStep: WorkspaceModel | null): ComponentChild | null {
+  if (!ui.active || ui.job?.startedAt == null) return null;
+  const resume = ui.job.phase === 'toolChange' && ui.job.toolChange !== null && onRunStep?.actions.value?.job !== undefined;
+  return h('div', { class:'job-step-actions' }, jobControls(stops.onPause,stops.onStopJob), resume ? h(ToolResumeButton, null) : null);
 }
 
 function useReceipt(ui: JobUi, result: PreviewResult | null) {
@@ -70,7 +82,8 @@ export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase
 
 function setupTravel(ui: JobUi): string | null {
   const travel = ui.job?.report?.travel;
-  if (!ui.connected || !switchHomed(ui.snapshot) || !travel) return null;
+  // A block is about an axis that is homed, whatever the others are.
+  if (!ui.connected || !travel || (travel.block === null && !switchHomed(ui.snapshot))) return null;
   return placeTravelText({ connected: true, homed: true, travel });
 }
 

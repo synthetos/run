@@ -65,8 +65,8 @@ test('walks all seven steps with the fake board, saves the setup record as it go
   expect(machine.name).toBe('Shapeoko on the bench');
   expect(machine.bed?.width).toBe(425);
   expect(typeof machine.boardId).toBe('string');
-  // 3 Firmware: the simulated board runs 450.02, the list names 450.06: available, skippable.
-  await expect(page.locator('[data-firmware-step="text"]')).toHaveText('This board runs 450.02. 450.06 is released.', { timeout: 15_000 });
+  // 3 Firmware: the simulated board runs 450.07, the list names 450.08: available, skippable.
+  await expect(page.locator('[data-firmware-step="text"]')).toHaveText('450.08 is ready; this board has 450.07.', { timeout: 15_000 });
   await expect(page.locator('[data-action="wizard-skip"]')).toBeVisible();
   await shot(page, 'step-3-light-1280');
   await next(page).click();
@@ -144,12 +144,46 @@ test('dark: the first and the last step', async ({ page }) => {
   await shot(page, 'step-7-dark-1280');
 });
 
-test('below 1024 px the frame fills the page, with the dots strip', async ({ page }) => {
+test('step 2 starts with no machine chosen and holds Next until one is picked (first walk, finding 7)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, [setupRecord({ step: 2, done: [1] })], 2);
+  const select = page.locator('.wizard .wizard-select select');
+  await expect(select).toHaveValue('');
+  await expect(page.locator('.wizard .wizard-name input')).toHaveValue('');
+  await expect(next(page)).toBeDisabled();
+  await select.selectOption('shapeoko');
+  await expect(page.locator('.wizard .wizard-name input')).toHaveValue('My Shapeoko');
+  await expect(next(page)).toBeEnabled();
+});
+
+test('an optional firmware update and the Tools step leave Next the one blue button (first walk, finding 8)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { worker } = await open(page, [setupRecord({ step: 3, done: [1, 2] })], 3);
+  await connectBoard(worker);
+  const frame = wizard(page);
+  await expect(frame.locator('[data-firmware-step="text"]')).toHaveText('450.08 is ready; this board has 450.07.', { timeout: 15_000 });
+  // Each fact once: the board line leaves the version to the line below it.
+  await expect(frame.locator('[data-wizard="board"]')).toHaveText('Connected · TinyG v8 · SIM-EN-0001');
+  await expect(frame.locator('table.wizard-facts')).toHaveCount(0);
+  await expect(frame.locator('[data-action="wizard-update"]')).toBeVisible();
+  await expect(frame.locator('button.primary')).toHaveCount(1);
+  await expect(frame.locator('button.primary')).toHaveAttribute('data-action', 'wizard-next');
+  await next(page).click();
+  await page.locator('input[name="wizard-homing"][value="none"]').check();
+  await next(page).click();
+  await expect(step(page, 5)).toBeVisible();
+  await expect(frame.locator('[data-action="wizard-catalog"]')).toBeVisible();
+  await expect(frame.locator('button.primary')).toHaveCount(1);
+  await expect(frame.locator('button.primary')).toHaveAttribute('data-action', 'wizard-next');
+});
+
+test('below 1024 px the frame fills the page under the strip, with the dots strip', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 700 });
   await open(page, [setupRecord({ step: 2, done: [1] })], 2);
   const box = await page.locator('.wizard-dialog').boundingBox();
+  const top = Math.ceil(await page.locator('[data-region="machine-strip"]').evaluate((el) => el.getBoundingClientRect().bottom));
   await expect(page.locator('[data-region="safety-bar"]')).toHaveCount(0);
-  expect(box, JSON.stringify({ box })).toEqual({ x: 0, y: 0, width: 960, height: 700 });
+  expect(box, JSON.stringify({ box })).toEqual({ x: 0, y: top, width: 960, height: 700 - top });
   await expect(page.locator('.wizard-dot-name')).toHaveText('Machine');
   await shot(page, 'step-2-light-960');
 });
@@ -159,13 +193,13 @@ test('firmware needed (simulated): no skip, Next held, Update firmware opens Boa
   const { worker } = await open(page, [setupRecord({ step: 3, done: [1, 2] })], 3);
   await page.removeLocatorHandler(page.locator('[data-action="firmware-offer-later"]'));
   await connect(page, worker, NEEDED);
-  await expect(page.locator('[data-firmware-step="text"]')).toHaveText("Run can't control firmware 450.00. Install 450.06, the newest release Run supports.", { timeout: 15_000 });
+  await expect(page.locator('[data-firmware-step="text"]')).toHaveText("Run can't control firmware 450.00. Install 450.08, the newest release Run supports.", { timeout: 15_000 });
   await expect(page.locator('[data-action="wizard-skip"]')).toHaveCount(0);
   await expect(next(page)).toBeDisabled();
   await shot(page, 'step-3-needed-light-1280');
   await page.locator('[data-action="wizard-update"]').click();
   await expect(page.locator('[data-wizard-step]')).toHaveCount(0);
-  const row = page.locator('[data-screen="board"] [data-release="tinyg-450.06.hex"]');
+  const row = page.locator('[data-screen="board"] [data-release="tinyg-450.08.hex"]');
   await expect(row).toHaveAttribute('data-release-focus', '');
   // The flash closes the session: back in setup, the step offers no Connect and holds Next and Skip.
   expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });

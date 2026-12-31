@@ -1,5 +1,6 @@
 import { sameOwner } from '../jogFeed.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
+import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
 import type { HoldReason, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
@@ -12,11 +13,18 @@ import { deny, motionCapable } from './model.ts';
 export function motionStopApplies(s: SessionState, config: SessionConfig, intent: SessionIntent['intent']): boolean {
   if (!motionCapable(s, config) || !STOPPABLE.has(s.base) || s.overlays.includes('LOST')) return false;
   if (!s.overlays.includes('ORPHANED_MOTION')) return true;
-  // Never upgrade Pause, Off or an unclassified session to a queue flush.
+  // Never upgrade Pause or an unclassified session to a queue flush.
   // motionCapable already requires full control. The polled stop sequence
   // also needs a dialect with the completed hold code it verifies.
   const classifiedForFullStop = s.dialect?.hold[6] === 'HOLD';
-  return intent === 'stopJob' && !s.overlays.includes('FAULT') && classifiedForFullStop;
+  // Under a FAULT it is the way out (SAFETY §3 Exits), except after the faults that rule a flush out (faultStop.ts).
+  const faultAllows = !s.overlays.includes('FAULT') || orphanStopAfter(s.fault?.cause);
+  return intent !== 'feedhold' && faultAllows && classifiedForFullStop;
+}
+
+/** Something is moving or held, or may be: M5 would queue behind it, so Spindle off ends it like Stop job (§4.4). */
+function offEndsMoves(s: SessionState): boolean {
+  return s.motion !== null || s.overlays.includes('ORPHANED_MOTION') || (s.overlays.includes('FAULT') && orphanStopAfter(s.fault?.cause));
 }
 
 /** Starts the hold step of a stop or release (SAFETY §4.4 Phase 2 steps 1–3). */
@@ -24,13 +32,16 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   const s = t.s;
   const stop = reason === 'stopJob';
   writeRealtime(t, 'feedhold', stop ? 'stopJob' : 'feedhold');
-  // Stop feeding: unsent pieces and steps never go out.
-  const queue = t.s.queue.filter((q) => q.purpose !== 'motion');
+  // Discard unsent moves and their startup read. Only full polls can confirm a hold.
+  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart);
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
   const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
   const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;
+  // A refused Acknowledge spoke of the board before this stop.
+  const { ackFaultRefused: _before, ...notices } = t.s.notices;
   t.set({
     queue,
+    notices,
     motion: { ...ctx, phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
     ...(stop ? { base: 'STOPPING_JOB' as const } : {}),
   });
@@ -57,9 +68,8 @@ export function onMotionStop(t: MotionTx, request: SessionIntent, at: number): b
     return true;
   }
   // spindleOffNow (the reducer passes only the stop class here).
-  if (ctx !== null) {
-    // Something of ours is moving or held: M5 would queue behind it, so end it like Stop job (§4.4).
-    if (ctx.reason !== 'stopJob') beginHold(t, 'stopJob', at);
+  if (offEndsMoves(t.s)) {
+    if (ctx?.reason !== 'stopJob') beginHold(t, 'stopJob', at);
     return true;
   }
   const outputs = 'outputs' in request ? request.outputs : undefined;
@@ -85,7 +95,8 @@ function feedholdRequest(t: MotionTx, request: Extract<SessionIntent, { readonly
   }
   // A typed move still being checked (H91) ends here too, so its line never goes out after a Pause.
   if (ctx !== null && (ctx.phase === 'feed' || ctx.phase === 'drain' || ctx.phase === 'check')) {
-    beginHold(t, 'pause', at);
+    // A hold jog runs only while the button is down: a paused one is over, like a released one (H50).
+    beginHold(t, ctx.jog?.remainingMm === null ? 'release' : 'pause', at);
     return true;
   }
   return false; // nothing of ours is moving: `!` alone, as in Phase 1

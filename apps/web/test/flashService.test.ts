@@ -81,3 +81,16 @@ it('shows unplug advice immediately when the bootloader port misses its close de
   expect(flash.view?.bootloader).toBeUndefined();
   expect(flash.busy).toBe(false);
 });
+
+it.each(['OTHER', 'stuck'] as const)('keeps the cancellation mark on a foreign banner or a stuck close: %s', async mode => {
+  const { cancelledUpdate } = await import('../src/machine-worker/cancelledUpdate.ts');
+  let clears = 0;
+  const state = { set: () => undefined, deps: { marks: { clear: async () => { clears++; } } } };
+  const link = { armFirmwareBanner: () => undefined, firmwareBanner: { id: mode === 'stuck' ? 'BOARD' : mode },
+    waitForFirmwareBanner: async () => true, close: async () => mode !== 'stuck' };
+  const args = [state, link, { boardId: 'BOARD' }] as unknown as Parameters<typeof cancelledUpdate>;
+  const patch = await cancelledUpdate(...args);
+  expect(clears).toBe(0);
+  expect(patch).toMatchObject({ marked: true, restarting: false });
+  if (mode === 'stuck') expect(patch.message).toContain('USB port stopped answering');
+});

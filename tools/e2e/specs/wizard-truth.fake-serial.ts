@@ -1,11 +1,12 @@
 import { test, expect } from './fixtures.ts';
-import { connect, next, open, step, wizard } from './wizardPage.ts';
+import { connect, next, open, pickMachine, step, wizard } from './wizardPage.ts';
 
 for (const occupied of [false, true]) {
   test('demo resolves its own tool on Job with T7 ' + (occupied ? 'occupied' : 'free'), async ({ page }) => {
     const { account } = await open(page);
     const skip = page.locator('[data-action=wizard-skip]');
     await next(page).click();
+    await pickMachine(page);
     await next(page).click();
     await skip.click();
     await skip.click();
@@ -125,6 +126,7 @@ test('a cable pull offers Reconnect without losing the position question', async
   await expect(wizard(page)).toContainText('The safety advisory could not be verified');
   await wizard(page).locator('[data-action=dismiss]').click();
   await connect(worker);
+  await pickMachine(page);
   await next(page).click();
   await next(page).click();
   await wizard(page).locator('input[name=wizard-homing][value=none]').check();
@@ -139,6 +141,7 @@ test('account controls, Stock link and the settings review fit below the strip',
   const { worker } = await open(page);
   await next(page).click();
   await connect(worker, { fb: 450.07, fv: 0.97, hv: 8, layout: 10004 });
+  await pickMachine(page);
   await next(page).click();
   await next(page).click();
   await wizard(page).locator('input[name=wizard-homing][value=none]').check();
@@ -153,6 +156,7 @@ test('account controls, Stock link and the settings review fit below the strip',
   await nav('settings');
   await fits('.settings-view > .scroll-region');
   await nav('projects');
+  await page.locator('[data-project-tab=setup]').click();
   await page.locator('[data-action=project-go-stock]').click();
   await expect(page.locator('[data-job-step=stock]')).toHaveAttribute('aria-current', 'step');
   await page.goBack();

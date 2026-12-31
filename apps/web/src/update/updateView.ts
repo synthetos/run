@@ -1,10 +1,11 @@
+import { PORT_STUCK_ADVICE } from '../machine-worker/bootloaderAdvice.ts';
 import type { UpdateController, UpdateState } from './controller.ts';
 import { flashWorkRefusal } from '../firmware/flashWork.ts';
 
 // A restored mark can carry bootloader metadata while Connect is still
 // listening. Only an actual bootloader detection offers hardware actions.
 function foundBootloader(flash: NonNullable<UpdateState['message']>['flash']): boolean {
-  return !!flash?.bootloader && !flash.bannerWait && (!flash.marked || flash.message !== null);
+  return !!flash?.bootloader && flash.message !== PORT_STUCK_ADVICE && !flash.bannerWait && (!flash.marked || flash.message !== null);
 }
 
 function boardState(state: UpdateState) {

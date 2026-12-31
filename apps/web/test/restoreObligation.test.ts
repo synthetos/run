@@ -1,6 +1,9 @@
 /** A second update must never replace a restore that is still owed: the add and the first-write mark share one commit. */
 import { expect, it } from 'vitest';
 import { browserBootloaderMarks, memoryBootloaderMarks, type BootloaderMark } from '../src/machine-worker/bootloaderMark.ts';
+import { rig } from './firmwareRig.ts';
+import { PostFlashLock } from '../src/machine-worker/postFlashLock.ts';
+import { mappedRestore } from '../src/machine-worker/mappedRestore.ts';
 import type { PendingRestore } from '../src/firmware/backupRecords.ts';
 
 const mark: BootloaderMark = { nonce: 'second', port: { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 }, boardId: 'B1', recovery: null, wrote: true };
@@ -83,4 +86,29 @@ it('keeps an interrupted write across a banner, reload and another tab until tha
   await second.verified?.(retry);
   expect(await open().unfinished?.('B1')).toBe(false);
   expect(records.get(KEY)).toEqual(pending(0));
+});
+
+it('never stages work offsets alongside restorable settings or makes them a restore obligation', () => {
+  const backup = { g54x: 120, g57y: 20, g59c: 83 };
+  const current = { g54x: 0, g57y: 0, g59c: 0 };
+  const builds = { sourceFb: 450.07, fb: 450.08 };
+  expect(mappedRestore('tinyg-en', backup, current, builds).diff.changes).toEqual([]);
+  const { diff } = mappedRestore('tinyg-en', { ...backup, zsn: 1 }, { ...current, zsn: 0 }, builds);
+  expect(diff.changes.map(c => c.key)).toEqual(['zsn']);
+});
+
+it('compares the freshly read offsets while releasing the ordinary settings lock', async () => {
+  const r = rig();
+  await r.connect();
+  await r.readAll();
+  const session = r.host.session;
+  const id = session.snapshot.identity?.id;
+  if (!id) throw Error('board id missing');
+  const lock = new PostFlashLock({ session, source: { kind: 'fake', request: async () => null }, onChange: () => {} });
+  const before = Object.fromEntries([54, 55, 56, 57, 58, 59].flatMap(n => [...'xyzabc'].map(axis => ['g' + n + axis, 0])));
+  lock.restoreLock(id, { ...before, g54x: 125.4 });
+  expect(await lock.compare()).toEqual({ ok: true });
+  expect(lock.view?.phase).toBe('clear');
+  expect(lock.view?.offsets).toEqual({ read: true, changes: [{ offset: 'G54', axis: 'X', before: 125.4, now: 0 }] });
+  expect(lock.view?.restoreNotes).not.toContain('Work offsets were not compared.');
 });

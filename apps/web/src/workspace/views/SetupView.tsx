@@ -20,7 +20,7 @@ import { field } from './numberField.ts';
 import { stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
-import { passStep } from '../passedSteps.ts';
+import { passStock } from '../passedSteps.ts';
 
 type Stock = Job['setup']['stock'];
 
@@ -54,9 +54,11 @@ function useSetup(inStep = false) {
     updateActiveJob(change);
     return true;
   };
-  const passed = (): void => { if (inStep) passStep(job, 'stock'); };
-  const setup = (patch: Partial<Job['setup']>): void => {
-    if (edit((j) => withSetup(j, patch))) passed();
+  const passed = (): void => { if (inStep) passStock(job); };
+  const setup = (patch: Partial<Job['setup']>): boolean => {
+    if (!edit((j) => withSetup(j, patch))) return false;
+    passed();
+    return true;
   };
   // `job` may show the stock at the board's zero. Every edit starts from the stored stock, so that place is never saved.
   const setStock = (patch: Partial<Stock>): void => {
@@ -73,11 +75,11 @@ function useSetup(inStep = false) {
   const behind = bedBehind(job, machine);
   const advanced = uiLevel.value.value === 'advanced';
   const bed = job.setup.bed;
-  const setBed = (patch: Partial<Pick<MachineBed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): void => {
+  const setBed = (patch: Partial<Pick<MachineBed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): boolean => {
     setBedNote(null);
     const { z, ...dims } = patch;
     const at = new Date().toISOString();
-    setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
+    return setup({ bed: { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Setup.', at } } });
   };
   return {
     job, edit, setup, advanced,
@@ -225,22 +227,19 @@ export function JobBedEditor(): ComponentChild {
   const state = useSetup();
   return h('details', { class: 'job-setup-panels', 'data-job-bed': true },
     h('summary', null, 'Bed for this job'),
-    h('fieldset', { class: 'job-edit-fields', disabled: executionLock.value !== null },
+    h('fieldset', { class: 'job-edit-fields', key: state.job.id, disabled: executionLock.value !== null },
       machinePicker(state), bedSection(state)));
 }
 
 /** Setup controls live beside the single Job scene; they never create another renderer. */
-export function JobSetupPanel({ step, locked, travel = null }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null }): ComponentChild {
+export function JobSetupPanel({ step, locked, travel = null, tooHigh = false }: { readonly step: JobStep; readonly locked: boolean; readonly travel?: string | null; readonly tooHigh?: boolean }): ComponentChild {
   const state = useSetup(true);
-  const { job, advanced } = state;
-  const edit = (change: (job: Job) => Job): void => {
-    if (state.edit(change)) passStep(job, 'zero');
-  };
+  const { job, advanced, edit } = state;
   return h('div', { class: 'job-setup-panels' },
     locked ? h('p', { class: 'fine', role: 'status' }, 'Setup is locked while this job owns the machine.') : null,
     h('fieldset', { class: 'job-edit-fields', key: job.id, disabled: locked },
       h('div', { hidden: step !== 'stock', 'data-job-panel': 'stock' },
         stockSection(state),
       ),
-      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel }))));
+      h('div', { hidden: step !== 'zero', 'data-job-panel': 'zero' }, h(PlacePanel, { job, edit, advanced, travel, tooHigh }))));
 }

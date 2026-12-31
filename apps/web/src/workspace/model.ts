@@ -48,6 +48,8 @@ export type BackupStatus =
 
 export interface LiveView {
   readonly lostHere?: boolean;
+  /** The last session did not end with a reload: a discarded page, or a session this page left open. */
+  readonly notReloaded?: boolean;
   readonly lostJob?: import('../live/linkHistory.ts').LostJob;
   readonly entry: EntryState;
   readonly advisoryBlocked: AdvisoryCheck | null;
@@ -80,7 +82,7 @@ export interface FirmwareHubView {
   readonly step: UpdaterStep;
   /** The settings backups on this computer, each with how many settings it holds. */
   readonly settings: readonly (Omit<SettingsBackupRecord, 'file'> & { readonly settingsCount: number })[];
-  readonly firmware: readonly Omit<FirmwareBackupRecord, 'hex' | 'eeprom'>[];
+  readonly firmware: readonly (Omit<FirmwareBackupRecord, 'hex' | 'eeprom'> & { readonly imageDigest?: string | null })[];
   readonly trust: readonly TrustRecord[];
   /** The image this browser last flashed onto the connected board, or null. */
   readonly installed: InstalledRecord | null;
@@ -140,7 +142,7 @@ export interface FirmwareActions {
   readonly deleteSettings: (id: string) => Promise<void>;
   readonly stageSettings: (id: string) => Promise<string | null>;
   readonly downloadFirmware: (id: string) => Promise<void>;
-  readonly deleteFirmware: (id: string) => Promise<void>;
+  readonly deleteFirmware: (ids: readonly string[]) => Promise<void>;
   readonly trust: (boardId: string) => Promise<string | null>;
   readonly revoke: (boardId: string, sha256: string) => Promise<void>;
 }

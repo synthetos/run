@@ -10,7 +10,7 @@
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
-      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 173,
+      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 170,
       "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 23
     },
     "apps/web/src/live/liveMarker.ts": {
@@ -196,7 +196,7 @@
       "complexity $/FunctionDeclaration:snapshotOf#1": 18
     },
     "packages/machine/src/session/types.ts": {
-      "max-lines $file": 502
+      "max-lines $file": 500
     },
     "packages/machine/src/session/workspaceReducerFeatures.ts": {
       "max-methods $/ObjectExpression:Object.freeze()[0]#1": 58

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readyModel, type ReadyInput } from '../src/workspace/run/readyModel.ts';
-import { tickText, travelPastText, travelUncheckedText } from '../src/workspace/run/runCopy.ts';
+import { tickText,travelPastText, travelUncheckedText } from '../src/workspace/run/runCopy.ts';
 
 const READY: ReadyInput = {
   connected: true,
@@ -237,8 +237,33 @@ it('names the board speed beside the one the file asks for, only where the board
   expect(spindleSpeeds([16000], [], [], { cw: range(1000, 2000), ccw: range(900, 3500) })).toBe('16 000 rpm');
 });
 
-it('offers the Library for a missing cutter on the Run list', () => {
-  const unknownTool = 'T8 is not in the Library';
-  const row = readyModel({ ...READY, unknownTool }).items.find(i => i.id === 'tool');
-  expect(row).toMatchObject({ mark: 'needs', summary: unknownTool, actions: [{ id: 'tools', label: 'Library' }] });
+it.each([
+  ['T8 is not in the Library', { id: 'tools', label: 'Library' }],
+  ['Tool size not known', { id: 'analyze', label: 'Choose the tool' }],
+  ['Tool size not known', null],
+] as const)('shows a missing cutter on the Run list with its own way forward: %s, %o', (label, way) => {
+  const row = readyModel({ ...READY, unknownTool: { label, way } }).items.find(i => i.id === 'tool');
+  expect(row).toMatchObject({ mark: 'needs', summary: label, actions: way ? [way] : [] });
+});
+
+it('set up without switches: Position offers Set machine zero, and Work zero is left out while nothing can be compared', () => {
+  const none = { ...READY, homed: false, noSwitches: true, canSetZero: true, zero: { state: 'differs', comparable: false } } as const;
+  const m = readyModel(none);
+  expect(m.items.find((i) => i.id === 'position')).toEqual({ id: 'position', label: 'Position', mark: 'needs', summary: 'Machine zero not set.', actions: [{ id: 'machine-zero', label: 'Set machine zero' }] });
+  expect(m.items.some((i) => i.id === 'zero')).toBe(false);
+  // The tick still names the board's work zero and the position (C31, C36): only the list row changes.
+  expect(m.tick).toEqual(['workZero', 'unhomed']);
+  expect(readyModel({ ...none, canSetZero: false }).items.find((i) => i.id === 'position')?.actions).toEqual([]);
+  // Still blocked until the board's zero is read; compared as before once machine zero is set.
+  expect(readyModel({ ...none, zero: { state: 'unknown', comparable: false } }).items.find((i) => i.id === 'zero')?.summary).toBe('Not read from the board yet.');
+  // After Set machine zero the board still reports not homed (no switch evidence), so the tick keeps C36.
+  const hand = readyModel({ ...none, homedBy: 'hand', zero: { state: 'differs', comparable: true, distance: '3 mm from your plan.' } });
+  expect(hand.items.find((i) => i.id === 'zero')?.summary).toBe('3 mm from your plan.');
+  expect(hand.items.find((i) => i.id === 'position')).toMatchObject({ mark: 'done', summary: 'Set by hand.', actions: [] });
+  expect(hand.tick).toEqual(['workZero', 'unhomed']);
+  // A machine with switches keeps "Not homed." with Home, and "Can't compare."
+  expect(readyModel({ ...none, noSwitches: false, homedBy: 'hand' }).items.find((i) => i.id === 'position')?.summary).toBe('Not homed.');
+  const switches = readyModel({ ...none, noSwitches: false });
+  expect(switches.items.find((i) => i.id === 'position')).toMatchObject({ summary: 'Not homed.', actions: [{ id: 'home', label: 'Home' }] });
+  expect(switches.items.find((i) => i.id === 'zero')?.summary).toBe('Can’t compare.');
 });

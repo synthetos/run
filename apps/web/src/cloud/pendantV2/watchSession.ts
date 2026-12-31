@@ -31,15 +31,19 @@ export async function watchRoom(local:Local,stored:Pair) {
   const id=(await digest(new Uint8Array([...label('room'),...hash]))).slice(0,16);
   const room=btoa(String.fromCharCode(...id)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
   let used=false;
-  async function accept(first:Bytes) {
+  async function accept(first:Bytes,direct=false) {
     if (used) throw new Error('Already opened');
     used=true;
     const handshake=await start({pc:true,mode:'session',local,room,remote:peer.pub,kind:peer.kind});
-    try {await handshake.read(first);}
+    let features=0;
+    try {
+      const data=await handshake.read(first);
+      if(direct && peer.kind!==1) features=data[4]! & 4;
+    }
     catch {throw new InvalidOffer();}
     const sid=crypto.getRandomValues(new Uint8Array(16));
-    const response=await handshake.write(new Uint8Array([2,0,0,0,0,0,0,0,...sid]));
-    return {response,session:Array.from(sid,b=>b.toString(16).padStart(2,'0')).join(''),keys:await handshake.finish(),nonce:sid.slice(0,8)};
+    const response=await handshake.write(new Uint8Array([2,0,0,0,features,0,0,0,...sid]));
+    return {response,features,session:Array.from(sid,b=>b.toString(16).padStart(2,'0')).join(''),keys:await handshake.finish(),nonce:sid.slice(0,8)};
   }
   return {hash,accept};
 }

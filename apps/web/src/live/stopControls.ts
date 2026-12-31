@@ -18,6 +18,7 @@
  * is awaited first.
  */
 
+import { finishedCycle } from '../pendant/finishedCycle.ts';
 import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
@@ -61,16 +62,6 @@ export function atRest(snapshot: SessionSnapshot | null): boolean {
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
 }
 
-/**
- * The page's copy of the one stat-3 rule (SAFETY H14 as amended 2026-11-02; machine session resting.ts): on
- * edge-next only, PROGRAM_STOP with hold 0 and no velocity is a finished cycle, not a pause. A program pause
- * (M0, hold 6) and every other dialect keep stat 3 as held or moving.
- */
-function finishedCycle(snapshot: SessionSnapshot): boolean {
-  const live = snapshot.live;
-  return snapshot.classification?.dialectId === 'tinyg-en' && live.machineClass === 'programStop' && live.hold === 0 && live.vel === 0;
-}
-
 export interface StopControlsDeps {
   /** Broadcasts a stop request and resolves with each machine's outcome (TabStop.request). */
   readonly broadcast: (action: StopAction) => Promise<StopOutcome>;
@@ -83,6 +74,11 @@ export interface StopControlsDeps {
 
 function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | null): boolean {
   return next?.base === 'HELD' || previous?.base === 'HELD' || next?.job?.phase === 'resuming';
+}
+
+/** The hold a Pause asked for came and went (Resume, Stop job): only what moves now keeps the buttons loud. */
+function holdOver(before: boolean, now: boolean): boolean {
+  return before && !now;
 }
 
 // Observe a new homing hold, then the abort that releases it. This only
@@ -119,6 +115,8 @@ export class StopControls {
   #pauseGeneration = 0;
   /** The machine was at rest when the latest Pause was pressed (the message then says nothing changed). */
   #idleAtPress = false;
+  /** The latest Stop job or Spindle off found this tab's board in a state where only `!` goes out. */
+  #holdOnly = false;
   /**
    * What the latest Pause has come to in this LIVE tab (SAFETY §4.4 step 4, amended 2026-11-02): `pausing`
    * until a hold is reported, `no-answer` when none was within PAUSE_ANSWER_MS, `idle` when the machine was
@@ -186,6 +184,7 @@ export class StopControls {
     const connection = this.#connection;
     const generation = this.#pauseGeneration;
     const lost = this.#controls && this.#disconnected();
+    this.#holdOnly = action !== 'pause' && this.#controls && this.#snapshot?.fullStop === false;
     const sent = this.#deps.broadcast(action);
     this.#draw();
     void sent.then((outcome) => {
@@ -238,6 +237,7 @@ export class StopControls {
   }
 
   setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
+    const wasHeld = this.#held();
     this.#observer = observer;
     const changed = snapshot === null || snapshot.base === 'NOT_CONNECTED' || snapshot.overlays.includes('LOST') || (this.#snapshot !== null && snapshot.epoch !== this.#snapshot.epoch);
     if (changed && !observerStartup(this.#snapshot, snapshot, this.#controls, this.role.value)) this.#retirePause();
@@ -245,6 +245,8 @@ export class StopControls {
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
+    const over = holdOver(wasHeld, this.#held());
+    this.#holdWanted = this.#holdWanted && !over;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held() || response.ended) this.#setPausePhase('none');
       else if (atRest(snapshot)) {
@@ -295,7 +297,7 @@ export class StopControls {
     this.#outcome =
       outcome.kind === 'no-machine'
         ? null
-        : { kind: outcome.kind, action: outcome.action, machines: outcome.machines, ...(outcome.kind === 'delivered' && outcome.action === 'pause' && this.#idleAtPress ? { idle: true } : {}) };
+        : { kind: outcome.kind, action: outcome.action, machines: outcome.machines, ...(outcome.kind === 'delivered' && outcome.action === 'pause' && this.#idleAtPress ? { idle: true } : {}), ...(this.#holdOnly ? { holdOnly: true } : {}) };
     if (outcome.kind === 'delivered') {
       this.#clearOutcome = this.#deps.timers.setTimeout(() => {
         this.#clearOutcome = null;

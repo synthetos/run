@@ -24,6 +24,7 @@ import { ConfirmCard } from '../ui.ts';
 import { jobUi, type JobSnapshot, type JobUi } from '../jobUi.ts';
 import type { StopHooks } from './JobStatusCard.ts';
 import { pressHandlers } from '../pressAction.ts';
+import { ToolResumeButton, toolResumeAsked } from './run/toolResume.ts';
 
 export { JobStatus, type StopHooks } from './JobStatusCard.ts';
 
@@ -47,6 +48,7 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false 
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     setAsking(null);
+    toolResumeAsked.value = false;
     setRestart(false);
     setNote(null);
   }, [job?.phase]);
@@ -54,6 +56,7 @@ export function JobStopCard({ model, onZeroZ, onStopJob, facts, compact = false 
   const s = ui.snapshot;
   const resume = (skip: boolean, spindleRestart: boolean): void => {
     setAsking(null);
+    toolResumeAsked.value = false;
     void send({ op: 'resume', skip, spindleRestart }).then(setNote);
   };
   if (job.phase === 'toolChange' && job.toolChange !== null) {
@@ -101,8 +104,7 @@ function reportedTool(number: number | null | undefined) {
   return number ? toolName(number,true)+' (reported)' : 'Not reported';
 }
 
-function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, asking, setAsking, restart, setRestart, resume, note }: ToolStop): ComponentChild {
-  const needsRestart = tc.spindle !== 'off' && !tc.restartsSpindle && tc.speed !== null;
+function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, restart, setRestart, resume, note }: ToolStop): ComponentChild {
   const reported = s?.live.tool;
   return h(
     'section',
@@ -118,22 +120,32 @@ function toolChangeCard({ compact, source, tc, s, facts, onZeroZ, asking, setAsk
       h('div', null, h('dt', null, 'Spindle'), h('dd', { 'data-job': 'tool-spindle' }, s?.live.spe === 0 ? (onZeroZ ? 'Stopped (Run sent M5 and M9)' : 'Stopped') : 'Run sent M5 and M9: wait until it has stopped')),
       h('div', null, h('dt', null, 'Moved'), h('dd', { 'data-job': 'tool-moved' }, tc.moved ? 'Yes: Resume returns at a safe height first' : 'No')),
     ),
-    h(
-      'div',
-      { class: 'job-controls' },
-      onZeroZ === undefined ? null : h('button', { type: 'button', class: 'small', 'data-machine-control': 'zero', 'data-action': 'tool-zero-z', onClick: onZeroZ }, 'Re-zero Z…'),
-      h('button', { type: 'button', class: 'small primary', 'data-machine-control': 'resume', 'data-action': 'tool-resume', onClick: () => setAsking('resume') }, 'Resume…'),
-    ),
-    asking === 'resume'
-      ? h(
-          ConfirmCard,
-          { text: c34({ tool: toolName(tc.tool), line: tc.line }), confirm: 'Resume', safety: 'C34', onCancel: () => setAsking(null), onConfirm: () => resume(false, needsRestart && restart) },
-          needsRestart
-            ? h('label', { class: 'job-tick', 'data-safety': 'C35' }, h('input', { type: 'checkbox', checked: restart, 'data-job': 'confirm-restart', onChange: (e: Event) => setRestart((e.currentTarget as HTMLInputElement).checked) }), c35({ direction: tc.spindle === 'ccw' ? 'M4' : 'M3', rpm: tc.speed as number }))
-            : null,
-        )
-      : null,
+    toolControls(compact, onZeroZ),
+    toolResumeAsked.value ? resumeConfirm(tc, { restart, setRestart, resume }) : null,
     note === null ? null : h('p', { class: 'unavailable', role: 'status' }, note),
+  );
+}
+
+/** Re-zero Z… (Advanced). On the Run step Resume… is in the panel's fixed footer (toolResume.ts); the compact card keeps its own. */
+function toolControls(compact: boolean, onZeroZ: (() => void) | undefined): ComponentChild {
+  if (onZeroZ === undefined && !compact) return null;
+  return h(
+    'div',
+    { class: 'job-controls' },
+    onZeroZ === undefined ? null : h('button', { type: 'button', class: 'small', 'data-machine-control': 'zero', 'data-action': 'tool-zero-z', onClick: onZeroZ }, 'Re-zero Z…'),
+    compact ? h(ToolResumeButton, null) : null,
+  );
+}
+
+/** C34, with C35 when the spindle was on and the file does not start it again. */
+function resumeConfirm(tc: ToolStop['tc'], { restart, setRestart, resume }: Pick<ToolStop, 'restart' | 'setRestart' | 'resume'>): ComponentChild {
+  const needsRestart = tc.spindle !== 'off' && !tc.restartsSpindle && tc.speed !== null;
+  return h(
+    ConfirmCard,
+    { text: c34({ tool: toolName(tc.tool), line: tc.line }), confirm: 'Resume', safety: 'C34', onCancel: () => { toolResumeAsked.value = false; }, onConfirm: () => resume(false, needsRestart && restart) },
+    needsRestart
+      ? h('label', { class: 'job-tick', 'data-safety': 'C35' }, h('input', { type: 'checkbox', checked: restart, 'data-job': 'confirm-restart', onChange: (e: Event) => setRestart((e.currentTarget as HTMLInputElement).checked) }), c35({ direction: tc.spindle === 'ccw' ? 'M4' : 'M3', rpm: tc.speed as number }))
+      : null,
   );
 }
 

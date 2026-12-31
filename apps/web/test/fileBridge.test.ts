@@ -82,7 +82,7 @@ it.each(['cancel', 'changed', 'locked'] as const)('checks %s after the setup pro
   } });
   const reasons = {
     changed: 'The job changed while choosing its setup. Open the project file again.',
-    locked: 'Running. Stop the current job before opening another file.',
+    locked: 'Running. Stop the job to open another file.',
     cancel: 'Opening the project file was cancelled.',
   };
   expect(result).toEqual({ ok: false, reason: reasons[outcome] });
@@ -99,7 +99,7 @@ it('checks the execution lock again after storage completes', async () => {
     executionLock.value = 'Running.';
     return saved;
   });
-  expect(await openJob(file(), { kind: 'picker' }, deps)).toEqual({ ok: false, reason: 'Running. Stop the current job before opening another file.' });
+  expect(await openJob(file(), { kind: 'picker' }, deps)).toEqual({ ok: false, reason: 'Running. Stop the job to open another file.' });
   expect(local.find(id)!.jobs).toHaveLength(1);
   expect(activeJobStore.value.value).toBeNull();
   expect(pendingOpen.value).toBeNull();
@@ -161,7 +161,8 @@ it('blocks project replacement and Close from the Start press until the worker d
   expect(closeJob(deps).ok).toBe(false);
   expect((await openJob(file(), { kind: 'picker' }, deps)).ok).toBe(false);
   expect(pendingOpen.value).toBeNull();
-  setExecutionLock('Running', false);
+  setExecutionLock('Job running', false);
+  expect(executionLock.value).toBe('Job running.');
   expect(closeJob(deps).ok).toBe(false);
   setExecutionLock(null, false);
   expect(closeJob(deps).ok).toBe(true);

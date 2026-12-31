@@ -170,9 +170,16 @@ test('a marked board: press Reset during the countdown; the wait runs out, Try a
   await expect(note).toHaveCount(0);
   expect(await writesBeforeBanner(worker)).toEqual(['1b', '53', '0a']);
 
-  // Firmware runs and the mark is gone: the normal Update view, no Recovery card, and Update to 451.00 opens C6.
+  // The verified result owns this visit. Returning to Firmware restores the release choices.
+  await expect(update.locator('[data-region="flash-done"][data-version-check="ok"]')).toContainText('450.02');
+  await expect(update.locator('[data-region="firmware-releases"]')).toHaveCount(0);
+  await page.locator('[data-board-tab="overview"]').click();
+  await expect(update).toBeHidden();
+  await page.locator('[data-board-tab="firmware"]').click();
+  await expect(update.locator('[data-region="flash-done"]')).toHaveCount(0);
   await expect(recovery).toHaveCount(0);
-  await expect(page.locator('[data-region="firmware-plan"]')).toBeVisible();
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('.fw-options > summary').click();
   const next = page.locator('[data-release="sim-edge-next-451.00.hex"] [data-action="update-release"]');
   await expect(next).toBeEnabled({ timeout: 20_000 });
   await shots(page, 'firmware-update-1280');
@@ -222,4 +229,25 @@ test('setup, Machine step: a marked board gets the countdown, Try again, and con
   await expect.poll(() => base(worker), { timeout: 15_000 }).toMatch(/IDLE_UNHOMED|CONNECTED_UNKNOWN/);
   await expect(step(page, 2)).toBeVisible();
   expect(await writesBeforeBanner(worker)).toEqual(['1b', '53', '0a']);
+});
+
+test('Install firmware needs a deliberate choice of the printed hardware version', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serveSim(page);
+  const worker = await machineWorker(page);
+  await flashableBoard(worker, 'bootloader');
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: false });
+  await page.locator('[data-region="rail"] [data-view="board"]').click();
+  await page.locator('[data-board-tab="firmware"]').click();
+  const panel = page.locator('[data-region="bootloader-found"]');
+  await expect(panel).toContainText('Your board is in its bootloader');
+  await shots(page, 'fw-bootloader');
+  await panel.getByRole('button', { name: 'Install firmware' }).click();
+  const choice = panel.getByRole('combobox', { name: 'Hardware version printed on the board' });
+  await expect(choice).toHaveValue('');
+  const confirm = panel.getByRole('button', { name: 'Confirm and install' });
+  await expect(confirm).toBeDisabled();
+  await shots(page, 'fw-hardware');
+  await choice.selectOption('8');
+  await expect(confirm).toBeEnabled();
 });

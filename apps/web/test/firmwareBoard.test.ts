@@ -64,28 +64,31 @@ describe('shownBoard', () => {
 });
 
 describe('Board → Firmware during an update', () => {
-  it('shows "Updating 3Y2462-WWR: 450.02 → 450.02 (GitHub release)" and the releases for hv 8, not "Connect a board"', () => {
+  it('shows only the progress card during an update', () => {
     const release = { hv: 8, fb: 450.02, fv: 0.97, dialect: 'tinyg-en', part: 'x192a3', file: 'tinyg-450.02.hex', sha256: 'b'.repeat(64), size: 200_000, date: '2026-11-07', changelog: 'c', recommended: true, simulatorOnly: false, repo: null, tag: null };
     const view = {
       message: { snapshot: { base: 'NOT_CONNECTED', identity: null, classification: null, values: {} }, flash: flashView(), flasher: true, oldFirmware: null },
       firmware: { releases: { ok: true, list: { env: 'staging', issuedMs: 0, expiresMs: Number.MAX_SAFE_INTEGER, boards: [{ hv: 8, minimumFb: 440.2, releases: [release] }] } }, download: null, trust: [], settings: [], firmware: [], installed: null, pollingSwitches: false, notice: null, step: { kind: 'idle' } },
     } as unknown as LiveView;
     const html = renderToString(h(FirmwareTab, { view }));
-    expect(html).toContain('Updating 3Y2462-WWR: 450.02 → 450.02 (GitHub release)');
-    expect(html).toContain('data-board-shown="updating"');
+    expect(html).toContain('Updating to 450.02');
+    expect(html).toContain('Writing has started.');
+    expect(html).toContain('data-safety="W11"');
+    expect(html).not.toContain('flash-cancel');
+    expect(html).not.toContain('data-region="firmware-releases"');
     expect(html).not.toContain('Firmware not read');
     expect(html).not.toContain('Connect a board');
-    expect(html).toContain('data-release="tinyg-450.02.hex"');
+    expect(html).not.toContain('data-release="tinyg-450.02.hex"');
     expect(html).toContain('data-region="firmware-update"');
   });
 });
 
-it('offers Start firmware only for an unmarked bootloader, with Update as a separate action', () => {
+it('offers Start firmware only for an unmarked bootloader, with Install as a separate action', () => {
   for (const startAllowed of [true, false]) {
     const view = { message: { snapshot: { base: 'NOT_CONNECTED', identity: null, classification: null, values: {} }, flash: flashView({ phase: 'failed', board: null, bootloader: { startAllowed } }), flasher: true } } as unknown as LiveView;
     const html = renderToString(h(FirmwareTab, { view }));
     expect(html.includes('data-action="start-firmware"')).toBe(startAllowed);
-    expect(html).toContain('Update firmware');
+    expect(html).toContain('Install firmware');
   }
 });
 
@@ -99,4 +102,18 @@ it('uses a partial live identity only while connected and formats the supplied f
     kind: 'none', heading: 'Firmware not read', detail: 'Connect a board to read its firmware version.',
     fb: null, hv: null, id: null,
   });
+});
+
+it('offers Cancel only while the worker permits it before the first write', async () => {
+  const { UpdateProgress } = await import('../src/workspace/views/firmware/UpdateProgress.tsx');
+  const card = (patch: Partial<FlashView>) => renderToString(h(UpdateProgress, {
+    flash: flashView({ phase: 'backup', wrote: false, ...patch }), advanced: true, cancel: () => {},
+  }));
+  expect(card({})).toContain('data-action="flash-cancel"');
+  expect(card({ canCancel: false })).not.toContain('flash-cancel');
+  expect(card({ wrote: true })).not.toContain('flash-cancel');
+  expect(card({ cancelling: true })).toContain('Stopping');
+  expect(card({ phase: 'write' })).not.toContain('flash-cancel');
+  expect(card({ phase: 'verify' })).toContain('page 40 of 385');
+  expect(card({ phase: 'recovery' })).toBe('');
 });

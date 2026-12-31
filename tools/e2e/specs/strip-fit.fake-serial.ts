@@ -5,33 +5,14 @@
  * wholly inside the window, at their full size, and nothing in the strip covers them. The readouts give way
  * instead (they shrink and end in an ellipsis, with the whole value as a title).
  */
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { indicatorFit } from './phoneIndicator.ts';
 import { expect, test } from './fixtures.ts';
 import { connect as connectBoard } from './boardSetup.ts';
 import { heldLocks, machineWorker, request } from './machineWorker.ts';
 import { PORT, connect, open, phase, session, start, zigzag } from './jobFlow.ts';
 import { fakeRecords, setupRecord } from './accountRecords.ts';
-import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { FAKE_SERIAL_SITE, REPO_ROOT } from '../src/served.ts';
-
-async function localPairing(context: BrowserContext, baseURL: string | undefined) {
-  const account = { subject: 'usr_alice', canConnect: true, display: '@alice' };
-  await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== baseURL) return route.abort();
-    if (url.pathname === '/api/session') return route.fulfill({ json: { account, signIn: true, pendantV2: true } });
-    if (url.pathname === '/api/identity') return route.fulfill({ json: { identity: { ...account, provider: 'run-session' } } });
-    const file = join(REPO_ROOT, FAKE_SERIAL_SITE, url.pathname === '/' ? 'index.html' : url.pathname);
-    if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return route.fulfill({ status: 404, body: '' });
-    if (url.pathname.includes('/pair.worker-')) {
-      const body = "globalThis.WebSocket = class { protocol='run-pendant.v2'; " +
-        "constructor(){setTimeout(()=>this.onopen(),5)} close(){} };\n" + readFileSync(file, 'utf8');
-      return route.fulfill({ body, contentType: 'text/javascript' });
-    }
-    return route.fulfill({ path: file });
-  });
-}
+import { localPairing } from './pairingRoute.ts';
 
 function pairButton(page: Page) {
   return page.getByRole('button', { name: 'Pair a phone', exact: true });
@@ -240,7 +221,7 @@ async function prepare(page: Page, scenario: string): Promise<void> {
   }
   const worker = state === 'running' ? await connect(page) : await connectBoard(page, locked
     ? readOnly
-    : { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+    : { eeprom: { __layout: 10003, xjm: 0, xsx: 2 } });
   if (state === 'running') {
     await open(page, zigzag(300, [], ['M3 S16000', 'M8']));
     await start(page);
@@ -380,3 +361,16 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test.describe('Control indicator', () => {
+  test.use({ baseURL: 'https://staging.run.synthetos.com', serviceWorkers: 'block' });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test('keeps the strip still in ' + colorScheme, async ({ page, context, baseURL }) => {
+      await page.emulateMedia({ colorScheme });
+      await localPairing(context, baseURL);
+      await fakeRecords(page, [setupRecord({ dismissed: true, step: 7, done: [1, 2, 3, 4, 5, 6, 7] })]);
+      await connect(page);
+      for (const width of [1280, 1000, 390]) await indicatorFit(page, width, expectStopsWhole);
+    });
+  }
+});

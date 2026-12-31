@@ -7,6 +7,7 @@ import {
   type ProbeProgress
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { dropStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -55,6 +56,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
   features.abandonMotion?.(t);
   features.abandonProbe?.(t, 'lost', at);
   t.cancelAll();
+  dropStopWish(t);
   t.addOverlay('LOST');
   t.set({ queue: [], expected: [], writing: null, ackVerify: null, xoff: false, enqOutstanding: false, liveness: null, unknownOnNextConnect: true });
   t.emit({ kind: 'close', epoch: t.s.epoch });
@@ -64,6 +66,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   const { banner, at } = message;
   const { interruptSettingWrite, features, enterFault } = deps;
   t.set({ dwellWait: null }); // a board reset cancels its dwell timer
+  dropStopWish(t);
   interruptSettingWrite(t, 'the board reset');
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).
   // An ENQ written before the reset was either answered before the banner (lines arrive in order) or
@@ -77,7 +80,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
     features.onJobReset?.(t, at);
     features.abandonLoad?.(t, at, 'the controller reset');
     enterFault(t, 'bannerAfterReady', 'integrity', `the board printed a boot banner (${banner.shape}) after it was ready: it reset`, at);
-    t.requirePositionCheck();
+    t.requireOwnPositionCheck();
     return;
   }
   // Not ready means IDENTIFYING with a probe running (ready is cleared only when a probe starts).
@@ -86,7 +89,7 @@ export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: 
   if (t.s.overlays.includes('ORPHANED_MOTION') && t.s.classification === null) {
     // The reset ended whatever motion was running (SAFETY §3 ORPHANED_MOTION exits); the position is gone.
     t.removeOverlay('ORPHANED_MOTION');
-    t.requirePositionCheck();
+    t.requireOwnPositionCheck();
   }
   t.cancel('answer');
   const isReady = banner.ready !== false;

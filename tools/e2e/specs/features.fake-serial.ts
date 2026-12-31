@@ -1,3 +1,4 @@
+import { samplePhoto } from './samplePhoto.ts';
 import { showWorkspace } from './workspace-navigation.ts';
 /**
  * Report a problem, the Terminal's reads and Projects in the built app
@@ -20,8 +21,9 @@ import type { Locator, Page, Worker } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from './fixtures.ts';
 import { machineWorker, request } from './machineWorker.ts';
+import { NEWEST_BUILD } from './firmwareCatalogFixture.ts';
+import { connect } from './wizardPage.ts';
 
-const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 const BOARD = 'SIM-EN-0001';
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
@@ -31,7 +33,7 @@ interface Status {
 
 async function connectedTab(page: Page): Promise<Worker> {
   const worker = await machineWorker(page);
-  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await connect(worker, NEWEST_BUILD);
   // This spec drives the Advanced pane (tabs, the DRO sources); Simple is the default (OD-13).
   await page.locator('[data-action="ui-level-advanced"]').click();
   await expect.poll(async () => ((await request(worker, { v: 3, kind: 'status' })) as Status).status.session.base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
@@ -256,9 +258,11 @@ test('a new project takes a G-code file and opens it in Run', async ({ page }) =
   await page.locator('[data-action="project-save-name"]').click();
   await expect(page.locator('[data-project="name"]')).toHaveText('Fixture plate');
   const gcode = ['(fixture plate test)', 'G21 G90', 'G0 X0 Y0 Z5', 'G1 Z-1 F200', 'G1 X40 F600', 'G1 Y30', 'G1 X0', 'G1 Y0', 'G0 Z5', 'M2', ''].join('\n');
+  await page.locator('[data-project-tab=files]').click();
   await page.locator('[data-project="file-input"]').setInputFiles({ name: 'plate-test.nc', mimeType: 'text/plain', buffer: Buffer.from(gcode) });
   const row = page.locator('[data-project-file="plate-test.nc"]');
   await expect(row).toBeVisible();
+  await page.locator('[data-action=ui-level-advanced]').click();
   await expect(row.locator('[data-project="file-role"]')).toHaveValue('gcode');
   await expect(page.locator('[data-project="usage"]')).toContainText('of 500 MB');
   const axe = await new AxeBuilder({ page }).include('[data-screen="projects"]').analyze();
@@ -268,6 +272,7 @@ test('a new project takes a G-code file and opens it in Run', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
   await show(page, 'projects');
   await expect(page.locator('[data-project-row="Fixture plate"]')).toBeVisible();
+  await page.locator('[data-project-tab=files]').click();
   await page.locator('[data-project-file="plate-test.nc"] [data-action="project-open-in-run"]').click();
   await expect(page.locator('[data-screen="job"]')).toBeVisible();
   await expect(page.locator('[data-preview="file-name"]')).toHaveText('plate-test.nc', { timeout: 30_000 });
@@ -276,32 +281,6 @@ test('a new project takes a G-code file and opens it in Run', async ({ page }) =
 });
 
 /** A PNG made in the page (a 2400 × 1600 gradient), to show the 2000 px re-encode. */
-async function samplePhoto(page: Page): Promise<Buffer> {
-  const b64 = await page.evaluate(async () => {
-    const c = new OffscreenCanvas(2400, 1600);
-    const ctx = c.getContext('2d') as OffscreenCanvasRenderingContext2D;
-    const g = ctx.createLinearGradient(0, 0, 2400, 1600);
-    g.addColorStop(0, '#c9c3b6');
-    g.addColorStop(1, '#6f7c86');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 2400, 1600);
-    ctx.fillStyle = '#9aa3aa';
-    ctx.fillRect(500, 420, 1400, 760);
-    ctx.fillStyle = '#3d454c';
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) {
-      ctx.beginPath();
-      ctx.arc(640 + i * 225, 560 + j * 240, 38, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const blob = await c.convertToBlob({ type: 'image/png' });
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let s = '';
-    for (const b of bytes) s += String.fromCharCode(b);
-    return btoa(s);
-  });
-  return Buffer.from(b64, 'base64');
-}
-
 async function reportShots(page: Page, worker: Worker, shot: (name: string) => Promise<void>): Promise<void> {
   // Report from a notice.
   await resetBoard(worker);
@@ -364,10 +343,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-action="project-rename"]').click();
     await page.locator('[data-project="name-input"]').fill('Fixture plate, 6061');
     await page.locator('[data-action="project-save-name"]').click();
-    await page.locator('[data-action="project-edit-description"]').click();
+    await page.locator('[data-project-tab=notes]').click();
     await page.locator('[data-project="description-input"]').fill('A 300 × 200 mm fixture plate for the router, drilled on a 50 mm grid.\n\n- 5 mm holes, tapped M6 by hand\n- Faced both sides first\n\nNext time: **slow the drill** to 0.04 mm/rev. Notes on the [forum thread](https://synthetos.com/forum/).');
     await page.locator('[data-action="project-save-description"]').click();
     const plate = Buffer.from(['(fixture plate)', 'G21 G90', 'G0 Z5', 'G0 X25 Y25', 'G81 Z-6 R2 F120', 'X75', 'X125', 'G80', 'M2', ''].join('\n'));
+    await page.locator('[data-project-tab=files]').click();
     await page.locator('[data-project="file-input"]').setInputFiles([
       { name: 'plate-drill.nc', mimeType: 'text/plain', buffer: plate },
       { name: 'plate-outline.dxf', mimeType: 'application/dxf', buffer: Buffer.from('0\nSECTION\n0\nEOF\n') },
@@ -375,22 +355,26 @@ for (const theme of ['light', 'dark'] as const) {
     ]);
     await expect(page.locator('[data-project-image]')).toHaveCount(1, { timeout: 10_000 });
     await page.locator('[data-project-file="plate-drill.nc"] [data-project="file-note"]').fill('Drilling, T5 5 mm drill');
+    await page.locator('[data-project-tab=notes]').click();
     await page.locator('[data-project="detail"] .link-form input[type="text"]').fill('Fixture drawing');
     await page.locator('[data-project="detail"] .link-form input[type="url"]').fill('https://example.com/fixture-plate.pdf');
     await page.locator('[data-action="project-add-link"]').click();
+    await page.locator('[data-project-tab=setup]').click();
     await page.locator('[data-project="setup"] select[aria-label="Material"]').selectOption({ label: 'Aluminium 6061-T6' });
     await page.locator('[data-action="project-use-stock"]').click();
     await page.locator('[data-project="setup"] .tool-chip').nth(4).click();
     const huge = test.info().outputPath('huge-surfacing.nc');
     const { writeFile } = await import('node:fs/promises');
     await writeFile(huge, Buffer.alloc(51 * 1024 * 1024, 0x47));
+    await page.locator('[data-project-tab=files]').click();
     await page.locator('[data-project="file-input"]').setInputFiles(huge);
     await expect(page.locator('.upload-errors li')).toHaveCount(1);
-    await page.locator('[data-project="detail"] .project-sections h2').nth(1).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.locator('.upload-errors').scrollIntoViewIfNeeded();
     await shot('projects-upload');
     await page.locator('[data-action="project-new"]').click();
     await page.locator('[data-action="project-new"]').click();
     await page.locator('[data-project-row="Fixture plate, 6061"]').click();
+    await page.locator('[data-project-tab=overview]').click();
     await page.locator('[data-project="detail"]').evaluate((el) => el.scrollTo(0, 0));
     await shot('projects-detail');
     await page.locator('[data-project-row="Project 3"]').click();

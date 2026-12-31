@@ -63,3 +63,25 @@ describe('FirmwareSection', () => {
     expect(boardTab.value).toBe('firmware');
   });
 });
+
+it('shows the newest images first and explains the board restriction without needing a tooltip', async () => {
+  const { uiLevel } = await import('../src/workspace/jobWorkflow.ts');
+  const before = uiLevel.value.value;
+  const row = { id: 'one', boardId: 'OTHER', imageKind: 'release', fb: 450.07, fv: 0.97, takenAt: '2026-12-30T08:00:00.000Z', sha256: 'a'.repeat(64), size: 1024 };
+  const rows = [row, { ...row, id: 'two', imageKind: 'incomplete', takenAt: '2026-12-31T08:00:00.000Z' }];
+  const view = { ...boardView(), firmware: { firmware: rows, notice: null } } as unknown as LiveView;
+  firmwareSubTab.value = 'images';
+  const render = () => renderToString(h(FirmwareSection, { model: model(view) }));
+  try {
+    uiLevel.value.value = 'simple';
+    const out = render();
+    expect(out.indexOf('Incomplete firmware copy')).toBeLessThan(out.indexOf('Firmware 450.07'));
+    expect(out).toContain('>Only on the board it was read from.<');
+    expect(out).not.toContain('sha256');
+    expect(out.match(/data-action="firmware-put-back"/g)).toHaveLength(1);
+    expect(out.match(/data-action="firmware-download"/g)).toHaveLength(2);
+    expect(out.match(/data-action="firmware-delete"/g)).toHaveLength(2);
+    uiLevel.value.value = 'advanced';
+    expect(render()).toContain('fv 0.97 · sha256');
+  } finally { uiLevel.value.value = before; }
+});

@@ -12,12 +12,12 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { open, phase } from './jobFlow.ts';
-import { machineWorker, request } from './machineWorker.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 
 /** Homing switches at the maximum end of X and Z, with a short travel so homing takes about a second. */
-const HOMING_EEPROM = { __layout: 10002, xsx: 1, xsv: 1500, xtm: 20, zsx: 1, zsv: 1500, ztm: 10 };
+const HOMING_EEPROM = { __layout: 10003, xsx: 1, xsv: 1500, xtm: 20, zsx: 1, zsv: 1500, ztm: 10 };
 
 interface Session {
   readonly base: string;
@@ -112,10 +112,10 @@ test('Home all from the Home tab: C4 names the configured axes, one G28.2, then 
   expect(g).toEqual(['G28.2 X0 Z0\n']);
 });
 
-test('after a reconnect one question offers its exits: "It hasn\'t moved" clears it', async ({ page }) => {
+test('after a reload one question offers its exits: "Position is right" clears it', async ({ page }) => {
   const worker = await connect(page, { unknown: true });
   const banner = page.locator('[data-region="unknown-exits"]');
-  await expect(banner).toContainText('Has the machine moved since last time?');
+  await expect(banner).toContainText('Is the position still right?');
   // One click (owner, 2026-11-04): the question is the W6 confirmation.
   await banner.locator('[data-action="unknown-verify"]').click();
   await expect.poll(async () => (await session(worker)).overlays).toEqual([]);
@@ -127,7 +127,8 @@ for (const theme of ['light', 'dark'] as const) test('Position alone offers Home
   const worker = await connect(page, { unknown: true, board: { eeprom: { ...HOMING_EEPROM, aam: 0, ysx: 1, ysv: 1500, ytm: 20 } } });
   await page.setViewportSize({ width: 1280, height: 800 });
   const banner = page.locator('[data-region="unknown-exits"]');
-  await expect(banner.locator('[data-action="unknown-position"]')).toBeVisible();
+  await expect(banner.locator('[data-action="unknown-later"]')).toHaveText('Not sure');
+  await expect(banner.locator('[data-action="unknown-position"]')).toHaveCount(0);
   const folder = process.env['CAPTURE_HOME'];
   if (folder) await page.screenshot({ path: folder + '/' + theme + '.png' });
   await expect(banner.locator('[data-action="unknown-home"]')).toHaveCount(0);
@@ -158,7 +159,7 @@ test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear
   // G10 invalidates the position. The direct worker request must wait for the same read as the pad.
   await expect.poll(async () => (await session(worker)).live.xyzAt).toBeDefined();
   // Move Y off zero so the temporary offset is not 0.
-  expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { y: 1 }, distanceMm: 2, feed: 1000 } })).toMatchObject({ ok: true });
+  expect(await motion(worker, { op: 'jog', axes: { y: 1 }, distanceMm: 2, feed: 1000 })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Temporary offset: Y reads 0 here' }).click();
