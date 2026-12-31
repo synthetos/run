@@ -251,3 +251,21 @@ it.each(['busy','unknown'] as const)('refuses a phone start with override %s at 
   expect(d.state.motion).toBeNull();
   expect(d.writing).toBeUndefined();
 });
+
+it('the writer itself holds a third queued phone line until an answer',()=>{
+  const d=first(false);
+  // Bypass the producer's two-piece limit. Complete transport writes only.
+  const second=d.state.queue[0]!;
+  expect(second.phonePieceAt).toBeDefined();
+  const third={...second,phonePieceAt:d.at+1};
+  d.state={...d.state,queue:[second,third]};
+  d.written();
+  expect(d.writing).toBe('gc');
+  d.written();
+  expect(d.state.expected.map(e=>e.token)).toEqual(['gc','gc']);
+  expect(d.writing).toBeUndefined();
+  expect(d.state.queue).toEqual([third]);
+  d.at+=2;
+  d.line(OK);
+  expect(d.state.writing?.phonePieceAt).toBe(third.phonePieceAt);
+});
