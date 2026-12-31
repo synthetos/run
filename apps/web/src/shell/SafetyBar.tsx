@@ -24,10 +24,12 @@ export interface StopBarView {
     readonly machines: readonly { readonly machine: string; readonly delivered: boolean }[];
     /** A delivered Pause pressed while this tab's machine was at rest (OD-6: "nothing changed"). */
     readonly idle?: boolean;
+    /** Only `!` went out to this tab's machine: no flush, and nothing was turned off. */
+    readonly holdOnly?: boolean;
   } | null;
 }
 
-/** A machine lock name as the user reads it (the board id). */
+/** A machine lock name as the user reads it: the board id, or "the board" until it has been read (stopChannel.ts). */
 export function machineLabel(lockName: string): string {
-  return lockName.replace(/^synthetos-machine:/, '');
+  return lockName.replace(/^synthetos-machine:(unidentified-.*$)?/, (_, unread?: string) => unread === undefined ? '' : 'the board');
 }

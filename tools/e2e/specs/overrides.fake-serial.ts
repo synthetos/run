@@ -17,7 +17,7 @@ async function screens(page: Page, name: string): Promise<void> {
 
 test('feed +20% and spindle -20% are confirmed while running, and spindle cap is shown', async ({ page }) => {
   test.setTimeout(120_000);
-  const worker = await connect(page, { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003, p1csh: 12000 } });
+  const worker = await connect(page, { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, eeprom: { __layout: 10003, p1csh: 12000 } });
   await open(page, zigzag(100, [], ['M3 S10000']), 'overrides.nc');
   await start(page);
   await expect.poll(() => phase(worker)).toBe('running');
@@ -49,7 +49,7 @@ test('feed +20% and spindle -20% are confirmed while running, and spindle cap is
 
 
 test('permissions left by an earlier program disable both controls without changing the request', async ({ page }) => {
-  const worker = await connect(page, { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10003 }, start: 'ready', overrideProgram: { feed: false, spindle: false } });
+  const worker = await connect(page, { build: { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 }, start: 'ready', overrideProgram: { feed: false, spindle: false } });
   await open(page, zigzag(100), 'program-locked.nc');
   await start(page);
   await expect.poll(() => phase(worker)).toBe('running');

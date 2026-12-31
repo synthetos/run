@@ -147,7 +147,7 @@ for (const id of ['SIM-EN-0001', 'SIM-EN-0002']) test(`a completed apply cannot 
   await expect(revert).toHaveCount(0);
   await worker.evaluate(boardId => {
     const reg = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { next: unknown } }).__RUN_FAKE_SERIAL__;
-    reg.next = { id: boardId, eeprom: { __layout: 10002, xfr: 950 } };
+    reg.next = { id: boardId, eeprom: { __layout: 10003, xfr: 950 } };
   }, id);
   expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
   await expect(field).toHaveValue('950', { timeout: 15_000 });
@@ -197,7 +197,7 @@ for (const stale of [false, true]) test(stale ? 'a stale second reverse step sto
 });
 
 test('PWM speed endpoints require C5, backup and verified readback while the spindle is off', async ({ page }) => {
-  const worker = await connect(page, { eeprom: { __layout: 10002, p1csl: 1000, p1csh: 2000 } });
+  const worker = await connect(page, { eeprom: { __layout: 10003, p1csl: 1000, p1csh: 2000 } });
   await page.locator('[data-board-tab="io"]').click();
   const io = page.locator('#board-pane-io');
   await io.locator('[data-subtab="pwm"]').click();

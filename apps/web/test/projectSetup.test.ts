@@ -1,9 +1,10 @@
+import { byAttr, root, one, text } from './tree.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { bedOf } from '../src/workspace/machineBeds.ts';
 import { machineStore } from '../src/workspace/libraryStores.ts';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { SetupSection } from '../src/projects/projectSections.tsx';
+import { SetupSection } from '../src/projects/projectSetupTab.tsx';
 import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { activeJobStore, withMachine, withSetup } from '../src/workspace/jobModel.ts';
 import { describe, expect, it } from 'vitest';
@@ -110,4 +111,19 @@ it('a newer profile keeps the changed-bed explanation and the original pinned re
     machineStore.value.value = [];
     expect(render()).toContain('data-bed="owner">My mill, revision 2 (recorded version unavailable)');
   } finally { activeJobStore.value.value = before; machineStore.value.value = list; uiLevel.value.value = level; }
+});
+it('cannot save a placeholder stock with no job open', () => {
+  const before = activeJobStore.value.value;
+  const p = project(EMPTY_SETUP);
+  const button = () => one(root(SetupSection({ project: p, onView: () => {} })), byAttr('data-action', 'project-use-stock'));
+  try {
+    activeJobStore.value.value = null;
+    expect(button().props['disabled']).toBe(true);
+    expect(button().props['title']).toBe('No job is open yet.');
+    expect(text(button())).toBe('Use the stock from Job');
+    expect(button().props['onClick']).toBeUndefined();
+    activeJobStore.value.value = newDraftJob(clock);
+    expect(button().props['disabled']).toBe(false);
+    expect(button().props['onClick']).toBeTypeOf('function');
+  } finally { activeJobStore.value.value = before; }
 });

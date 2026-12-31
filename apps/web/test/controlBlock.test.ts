@@ -255,6 +255,27 @@ it('offers fault verification, its refusal and the cause through Clear alarm', (
   expect(controlBlock(view(snap({ base: 'ALARM', notices })), CTX)?.lines).toContain(notices.limitHit);
 });
 
+it.each([
+  ['hold is 6 and the planner has 11 of 32 buffers free: the board is paused with moves waiting', 'The board is paused with moves still waiting.'],
+  ['hold is 4 and the planner has 11 of 32 buffers free: the board has not stopped', 'The board has not stopped.'],
+])('after a refused acknowledgement the card says what the board is doing: %s', (ackFaultRefused, line) => {
+  const lines = controlBlock(view(snap({ overlays: ['FAULT'], notices: { ackFaultRefused } })), CTX)?.lines;
+  expect(lines?.slice(-2)).toEqual([line, 'Use Stop job at the top first.']);
+});
+
+it('names the reset, not Stop job, for leftover moves that Stop job would only pause', () => {
+  const ackFaultRefused = 'hold is 6 and the planner has 11 of 32 buffers free: the board is paused with moves waiting';
+  const lines = controlBlock(view(snap({ overlays: ['FAULT', 'ORPHANED_MOTION'], fullStop: false, notices: { ackFaultRefused } })), CTX)?.lines;
+  expect(lines?.slice(-2)).toEqual(['The board is paused with moves still waiting.', 'Reset or power-cycle the controller, then reload this page and connect again.']);
+  expect(lines).not.toContain('Use Stop job at the top first.');
+});
+
+it('names neither for a FAULT in ALARM, where there are no leftover moves', () => {
+  const ackFaultRefused = 'hold is 4 and the planner has 11 of 32 buffers free: the board has not stopped';
+  const lines = controlBlock(view(snap({ base: 'ALARM', overlays: ['FAULT'], fullStop: false, notices: { ackFaultRefused } })), CTX)?.lines;
+  expect(lines?.at(-1)).toBe('The board has not stopped.');
+});
+
 describe('Stop not confirmed during a homing search', () => {
   function card(ackFaultRefused?: string, cause = 'stopNotConfirmed') {
     return controlBlock(view(snap({

@@ -78,3 +78,24 @@ it('times out without claiming Done, then accepts a late write and board report'
     expect(write).toHaveBeenCalledOnce();
   }finally{vi.useRealTimers();}
 });
+it('expires a Stop job outside the window without touching the current run',async()=>{
+  const {create,write,send}=setup();
+  const gate=create('1234567890123456');
+  await gate.stop({...pause,opId:1024},send);
+  await gate.stop({...pause,opId:1025},send);
+  await gate.stop({...pause,action:4,target:10},send);
+  expect(send).toHaveBeenLastCalledWith({id:66,opId:1,phase:6,applied:0});
+  expect(write).toHaveBeenCalledTimes(2);
+});
+
+it('checks the live job again when a different one starts during confirmation',async()=>{
+  const {write,send,history,close}=setup();
+  let job=43;
+  const gate=new PendantStops(history,{nonce:'0123456789abcdef',machine:7,lockName:'board',jobRun:()=>job,write,close});
+  const confirmation={...pause,opId:2,action:4,target:job};
+  await gate.stop(pause,send);
+  job++;
+  await gate.stop(confirmation,send);
+  expect(write.mock.calls).toEqual([['feedhold'],['feedhold']]);
+  expect(send).toHaveBeenLastCalledWith({id:66,opId:2,phase:2,applied:2});
+});

@@ -43,7 +43,7 @@ it.each(['RUNNING','JOGGING','HOMING','HELD','SETTINGS_WRITE'])('refuses to offe
 
 it('only says Updated for a matching read-back', () => {
   function card(versionCheck: FlashView['versionCheck']) {
-    const flash = { versionCheck, result: null, message: versionCheck ? null : 'Run lost the board while reconnecting.' } as FlashView;
+    const flash = { versionCheck, result: null, message: versionCheck ? null : 'The new firmware started, but Run lost the board while reconnecting.' } as FlashView;
     return renderToString(h(FlashDoneCard, { flash, actions: null, onMessage: () => {} }));
   }
   expect(card(null)).toContain('Reconnect to finish');
@@ -51,4 +51,42 @@ it('only says Updated for a matching read-back', () => {
   expect(card(null)).not.toContain('Updated');
   expect(card({ expected: 450.08, reported: 450.07, ok: false })).toContain('Not updated');
   expect(card({ expected: 450.08, reported: 450.08, ok: true })).toContain('Updated');
+});
+
+it('offers one recommended update and puts only eligible alternatives behind Advanced', async () => {
+  const { UpdateCard } = await import('../src/workspace/views/firmware/UpdateCard.tsx');
+  const { verifyFirmwareReleases, FIRMWARE_RELEASES_FORMAT } = await import('@synthetos/protocol');
+  const releases = ['450.08', '450.07', '450.06'].map(tag => ({
+    repo: 'synthetos/TinyG', tag, file: 'tinyg-' + tag + '.hex', date: '2026-11-15T00:00:00Z',
+    notes: '## For users\n- Smoother stops', prerelease: true, sha256: 'a'.repeat(64), size: 100, unavailable: null,
+  }));
+  const catalog = await verifyFirmwareReleases({ format: FIRMWARE_RELEASES_FORMAT, releases }, { environment: 'production', now: new Date() });
+  if (!catalog.ok) throw Error('catalog');
+  const show = (advanced: boolean, fb: number) => renderToString(h(UpdateCard, {
+    board: { on: true, shown: { kind: 'live', fb, hv: 8 } },
+    releases: { advanced, hub: { releases: { ok: true, list: catalog.releases } }, enabled: true, blocked: null },
+  } as unknown as Parameters<typeof UpdateCard>[0]));
+  expect(show(false, 450.07)).toContain('Firmware 450.08 is ready');
+  expect(show(false, 450.07)).toContain('Smoother stops');
+  expect(show(false, 450.07)).not.toContain('Other versions');
+  expect(show(true, 450.08)).toContain('Your board is up to date');
+  expect(show(true, 450.08)).toContain('Install 450.07');
+  expect(show(true, 450.08)).not.toContain('450.06');
+  expect(show(true, 450.08)).toContain('data-release-note="downgrade"');
+});
+
+it('offers releases again only after the board confirms the update and the settings check clears', () => {
+  function show(ok: boolean | null, phase: 'clear' | 'awaitingRead') {
+    const view = board({
+      snapshot: { base: 'IDLE_UNHOMED', overlays: [], identity: { fb: 450.02, hv: 99 }, classification: { dialectId: 'tinyg-en' }, values: {} },
+      flash: { phase: 'done', result: null, message: null,
+        versionCheck: ok === null ? null : { expected: 450.02, reported: ok ? 450.02 : 450.01, ok } },
+      postFlash: { phase, differences: [] },
+    });
+    return renderToString(h(FirmwareTab, { view })).includes('data-region="firmware-releases"');
+  }
+  expect(show(null, 'clear')).toBe(false);
+  expect(show(false, 'clear')).toBe(false);
+  expect(show(true, 'awaitingRead')).toBe(false);
+  expect(show(true, 'clear')).toBe(true);
 });

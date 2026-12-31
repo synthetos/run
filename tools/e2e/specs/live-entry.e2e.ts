@@ -15,6 +15,7 @@ test('signed out on a release origin: Connect explains unavailable sign-in, befo
   });
   await page.goto('/');
   await ready(page);
+  await expect(page.locator('[data-action="firmware-connect"]')).toHaveCount(1);
   await page.locator('[data-action="connect"]').click();
   const refused = page.locator('[data-entry="refused"][data-refusal="signed-out"]');
   await expect(refused).toBeVisible();

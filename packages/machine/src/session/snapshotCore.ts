@@ -103,6 +103,8 @@ export interface SessionSnapshot {
   readonly rotaryAvailable?: boolean;
   readonly interruptedRest?: boolean;
   readonly canStopOrphan?: boolean;
+  /** Stop job ends the moves and turns the outputs off. False: only `!` goes out. */
+  readonly fullStop?: boolean;
   readonly classification: ClassificationInfo | null;
   readonly footerRev: FooterRev | null;
   readonly missingSwitchAxes?: readonly ('x' | 'y' | 'z' | 'a')[] | null;
