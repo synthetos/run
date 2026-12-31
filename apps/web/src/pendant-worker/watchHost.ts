@@ -61,13 +61,10 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     frame,ended:()=>reset(false),signedOut:close,
     disarm:admission.revoke,
     notice(value){
-      if(value==='peer-joined' && admission.restricted && confirmed && link && grants && !controlled) publish(link);
+      if(value==='peer-joined' && admission.restricted) publish(link);
       admission.join(value,()=>room?.setGrants(available));
     },
-    grants(row){
-      grants=row;
-      publish(link);
-    },
+    grants(row){grants=row;publish(link);},
   });
   function publish(target:Link|undefined){
     if(controlled || !target || target!==link || !confirmed || !grants) return;

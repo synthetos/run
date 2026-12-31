@@ -127,11 +127,12 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
       }
     }
     observed=next;
-    if(info && identified){
-      const notify=identified;
-      identified=undefined;
-      notify();
-    }
+    if(info) machineDelivered();
+  }
+  function machineDelivered(){
+    const notify=identified;
+    identified=undefined;
+    notify?.();
   }
   return {
     hello,send,
