@@ -30,7 +30,7 @@ export function finish(t: MotionTx, at: number): void {
   // Phase 3: the hold and the flush are confirmed, so every job line the board still had is gone (`%` dropped its
   // line buffers) and every one it ran has been answered: none is owed any more, and M5's answer is M5's.
   if (stop) t.set({ expected: t.s.expected.filter((e) => e.purpose !== 'job') });
-  for (const line of lines) queueLine(t, line, stop ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
+  for (const line of lines) queueLine(t, line, stop || ctx.lostAnswer ? 'stopJob' : ctx.op === 'goToZero' ? 'goToZero' : 'jog');
   t.cancel('motion');
   if (lines.length === 0) complete(t, at);
 }
@@ -86,6 +86,7 @@ export function complete(t: MotionTx, at: number): void {
     t.set({ live });
   }
   if (ctx.op === 'typed') typedEnded(t, ctx, at);
+  if (ctx.lostAnswer) return;
   if (ctx.reason === 'stopJob') stopEnded(t, ctx, at);
   else if (ctx.reason === 'keepalive') message(t, 'failed', 'Jog stopped: the button was let go, or the page lost touch with it.', at);
   else if (ctx.refusal !== null) message(t, 'refused', ctx.refusal, at);

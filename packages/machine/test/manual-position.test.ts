@@ -126,13 +126,13 @@ it('a damaged endpoint reply releases the one-shot request for a manual retry', 
   expect(d.state.live.xyzAt).toBeDefined();
 });
 
-it('a stale link during an X jog retires the old Y and Z baseline too', () => {
+it('a lost travel answer during an X jog retires the old Y and Z baseline too', () => {
   const d = connected();
   expect(d.intent({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 100 }).allowed).toBe(true);
   d.answer(answers(), token => token === 'gc' && d.state.writing?.line?.includes('G1 X') === true);
   d.written();
   d.fire('answer');
-  expect(d.state.overlays).toContain('STALE');
+  expect(d.state.overlays).toContain('FAULT');
   d.line('{"sr":{"stat":1,"vel":0,"mpox":1}}');
   expect(d.state.live.xyzAt).toBeUndefined();
   expect(d.intent({ intent: 'goToZero', axes: ['x'], safeZ: 0 }).allowed).toBe(false);

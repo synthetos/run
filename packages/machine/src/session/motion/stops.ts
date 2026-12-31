@@ -42,7 +42,8 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   t.set({
     queue,
     notices,
-    motion: { ...ctx, phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
+    motion: { ...ctx, ...(s.expected.some(e => e.stopBarrier) ? { lostAnswer: true } : {}),
+      phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
     ...(stop ? { base: 'STOPPING_JOB' as const } : {}),
   });
   // A stop with no motion of ours (a job's Stop job, a Stop job from idle) reads the units it puts back with its

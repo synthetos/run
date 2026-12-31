@@ -1,3 +1,4 @@
+import { lostTravel } from './lostTravel.ts';
 import { failReadback } from '../changeReceipt.ts';
 import {
   MAX_PROBE_RESTARTS,
@@ -82,6 +83,7 @@ function answerTimer(t: Tx, at: number, deps: ReducerDeps): void {
     clearQueue(t, deps);
     return;
   }
+  if (lostTravel(t, index, at, deps)) return;
   missedSetting(t, missed, deps);
   missedWork(t, { missed, at }, deps);
   finishTimeout(t, { missed, at }, deps);
