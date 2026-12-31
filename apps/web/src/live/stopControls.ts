@@ -85,6 +85,11 @@ function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | n
   return next?.base === 'HELD' || previous?.base === 'HELD' || next?.job?.phase === 'resuming';
 }
 
+/** The hold a Pause asked for came and went (Resume, Stop job): only what moves now keeps the buttons loud. */
+function holdOver(before: boolean, now: boolean, phase: string): boolean {
+  return before && !now && phase === 'none';
+}
+
 // Observe a new homing hold, then the abort that releases it. This only
 // retires the Pause answer timer. It never establishes held or verified rest.
 function homeAnswer(previous: SessionSnapshot | null, next: SessionSnapshot | null, seen: boolean) {
@@ -246,8 +251,8 @@ export class StopControls {
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
     this.#snapshot = snapshot;
-    // The hold this Pause asked for came and went (Resume, Stop job): only what moves now keeps the buttons loud.
-    if (wasHeld && !this.#held() && this.#pausePhase === 'none') this.#holdWanted = false;
+    const over = holdOver(wasHeld, this.#held(), this.#pausePhase);
+    this.#holdWanted = this.#holdWanted && !over;
     if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
       if (this.#held() || response.ended) this.#setPausePhase('none');
       else if (atRest(snapshot)) {
