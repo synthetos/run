@@ -27,6 +27,9 @@ for (const theme of ['light', 'dark'] as const) {
     const notice = page.locator('[data-region="strip-connection"] [data-connect="role-required"]');
     await expect(notice).toBeVisible();
     await expect(notice).toHaveText('Connecting is open to testers for now.');
+    const card = page.locator('[data-region="firmware-releases"]');
+    await expect(card.locator('button').filter({ hasText: /^Connect$/ })).toHaveCount(0);
+    await expect(card).toContainText('Connecting is open to testers for now.');
     await expect(page.locator('[data-action="connect"]')).toHaveCount(0);
     // The picture: same-origin, round, over the cloud icon; the menu head shows it larger.
     const picture = page.locator('.account-button img.avatar-image');

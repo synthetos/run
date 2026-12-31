@@ -9,7 +9,7 @@ async function demo(page: Page, skipFirmware = false) {
   await page.locator('.wizard-select select').selectOption('shapeoko');
   await connect(worker);
   await next(page).click();
-  await expect(step(page, 3)).toContainText('450.06');
+  await expect(step(page, 3)).toContainText('450.08');
   await expect(step(page, 3).locator('[data-action=wizard-update]')).toBeVisible();
   await expect(step(page, 3)).toContainText('Firmware update available');
   if (skipFirmware) await page.locator('[data-action=wizard-skip]').click();

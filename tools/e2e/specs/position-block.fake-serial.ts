@@ -40,7 +40,7 @@ for (const level of ['simple', 'advanced'] as const) {
     await expect(card).toHaveAttribute('data-block', 'not-approved');
     // Owner 150: the state in two words and one short line; the long reason sits behind the card's "?".
     await expect(card).toContainText('Update required');
-    await expect(card).toContainText('449.01 is read only in Run. Install 450.06.');
+    await expect(card).toContainText('449.01 is read only in Run. Install 450.08.');
     for (const sel of ['[data-jog="panel"]', '[data-machine-control="zero"]', '[data-machine-control="jog"]', '.sec-home', '[data-region="home-quick"]', '#insp-tab-jog']) {
       await expect(inspector(page).locator(sel), sel).toHaveCount(0);
     }

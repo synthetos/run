@@ -57,7 +57,7 @@ describe('Connect on a board marked after a failed update', () => {
     await r.succeeds(OPEN);
     expect(await r.marks.find(PORT)).toBeNull();
     expect(r.host.flash.view).toBeNull();
-    expect(firmwarePage(null)).toContain('data-region="firmware-plan"');
+    expect(firmwarePage(null)).toContain('data-region="firmware-releases"');
   }, 60_000);
 
   it('a banner from another board keeps its mark, shows a note about that board, and never prompts this one', async () => {

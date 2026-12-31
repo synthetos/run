@@ -13,7 +13,7 @@ function panelJob(count: number): string {
 }
 
 async function loadPanel(page: Page, wood: string, count = 12) {
-  await connect(page, { eeprom: { __layout: 10002, xjm: 0, xsx: 2 } });
+  await connect(page, { eeprom: { __layout: 10003, xjm: 0, xsx: 2 } });
   await page.locator('[data-region=rail] [data-view=job]').click();
   await page.locator('[data-job-step=stock]').click();
   const stock = page.locator('[data-job-panel=stock] select').filter({ hasText: 'MDF' }).first();
