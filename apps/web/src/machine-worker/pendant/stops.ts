@@ -1,3 +1,5 @@
+import type {MachineSession} from '@synthetos/machine';
+import {controlBoard,type ControlOptions} from './controlBoard.ts';
 import {tickPort} from './tickPort.ts';
 import type {PhoneWrites} from './phoneWrites.ts';
 import {pack} from '../../../../../packages/pendant-wire/src/packing.ts';
@@ -7,6 +9,7 @@ import type {StopHistory} from '../stopHistory.ts';
 import {workerJobRun} from './jobRun.ts';
 import {bindControlPort} from './port.ts';
 
+export type Install={device:MachineSession;options:Omit<ControlOptions,'machine'>};
 type Board={session:StopSession;lock:()=>string|null;history:StopHistory;writes:PhoneWrites};
 type Reply=ReturnType<typeof bindControlPort>['post'];
 type Request=Parameters<PendantStops['stop']>[0];
@@ -51,10 +54,11 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
   return {request,check};
 }
 
-export function stopPort(port:MessagePort,board:Board){
+export function stopPort(port:MessagePort,board:Board,install?:Install){
   let lock:string|null=null,machine=-1;
   const sessions=new Map<string,ReturnType<typeof phone>>();
-  const ticks=tickPort(board.session);
+  const control=install && controlBoard(install.device,{...install.options,machine:()=>machine});
+  const ticks=tickPort(board.session,control?.sync,()=>control?.lapse('pageMotion'));
   const endpoint=bindControlPort(port,m=>{
     if(m.kind==='open'){
       sessions.set(m.session,phone(board,m.session,()=>machine,endpoint.post));
@@ -64,6 +68,7 @@ export function stopPort(port:MessagePort,board:Board){
       if(row?.id===4 && (row['action']===1 || row['action']===4)) sessions.get(m.session)?.request(row);
     }
     // Clock bookkeeping must never prevent a stop from reaching the session.
+    if(m.kind==='page') control?.lapse(m.event);
     ticks.receive(m,endpoint.post);
   });
   function sync(){
@@ -72,12 +77,13 @@ export function stopPort(port:MessagePort,board:Board){
     if(lock!==name){
       lock=name;
       machine=-1;
+      control?.sync();
       if(name) return crypto.subtle.digest('SHA-256',new TextEncoder().encode(name)).then(hash=>{
-        if(lock===name) machine=new DataView(hash).getUint32(0,true)||1;
+        if(lock===name){machine=new DataView(hash).getUint32(0,true)||1;control?.sync();}
       });
     }
     for(const entry of sessions.values()) entry.check();
     return undefined;
   }
-  return {sync,raise:ticks.raise,dispose(){ticks.dispose();sessions.clear();endpoint.dispose();}};
+  return {sync,control,raise:ticks.raise,dispose(){control?.dispose();ticks.dispose();sessions.clear();endpoint.dispose();}};
 }

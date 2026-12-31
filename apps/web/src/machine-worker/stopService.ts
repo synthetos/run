@@ -21,7 +21,7 @@ import { RestWitness } from './restWitness.ts';
 import { MachineLock, type LockState } from './machineLock.ts';
 import { machineLockName, parseStopRequest, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
 import { PhoneWrites } from './pendant/phoneWrites.ts';
-import { stopPort } from './pendant/stops.ts';
+import { stopPort, type Install } from './pendant/stops.ts';
 import { StopHistory } from './stopHistory.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
@@ -58,12 +58,16 @@ export class MachineStopService {
   readonly #port: string;
   readonly #writes:PhoneWrites;
   #phone?: ReturnType<typeof stopPort>;
-  attachPhone(port: MessagePort) {
+  readonly #locks:LockManagerLike|null;
+  attachPhone(port: MessagePort, control?:Pick<Install,'device'> & Omit<Install['options'],'lock'|'locks'>) {
+    if(control && control.device!==this.#session) throw new Error('Mismatched control session');
+    const install=control && {device:control.device,options:{...control,locks:this.#locks,lock:()=>this.lock}};
     this.#phone?.dispose();
-    this.#phone = stopPort(port, {session:this.#session,lock:()=>this.machine,history:this.#history,writes:this.#writes});
+    this.#phone = stopPort(port, {session:this.#session,lock:()=>this.machine,history:this.#history,writes:this.#writes},install);
     return this.#phone.sync();
   }
   constructor(options: StopServiceOptions) {
+    this.#locks=options.locks;
     this.#session = options.session;
     this.#writes = new PhoneWrites(options.session);
     this.#channel = options.channel;
@@ -72,6 +76,7 @@ export class MachineStopService {
     this.#lock = new MachineLock({ ...options, onLock: lock => {
       options.onLock?.(lock);
       this.#rest.update(lock);
+      this.#phone?.control?.sync();
     } });
     this.#history.onNewStop = () => this.#phone?.raise();
     this.#session.beforeActuation = () => this.#rest.retire();

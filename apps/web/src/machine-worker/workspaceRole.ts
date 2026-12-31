@@ -24,7 +24,7 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('motion');
           if (locked !== null) return locked;
         }
-        if(request.command.op!=='jogRelease' && request.command.op!=='jogRenew') pageGeneration.get(s)?.();
+        if(request.command.op!=='jogRelease' && request.command.op!=='jogRenew') pageGeneration.get(s)?.(!NEVER_LOCKED.has(request.command.op));
         return respond('motion', motion(s, request.command));
       }
       case 'job': {
@@ -32,7 +32,7 @@ export const workspaceRole: HostRole = {
           const locked = checkLock('job');
           if (locked !== null) return locked;
         }
-        if(request.command.op==='start' || request.command.op==='resume') pageGeneration.get(s)?.();
+        if(request.command.op==='start' || request.command.op==='resume') pageGeneration.get(s)?.(true);
         return respond('job', job(s, request.command));
       }
       default: return null;

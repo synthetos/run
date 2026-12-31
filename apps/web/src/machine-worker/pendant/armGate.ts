@@ -219,6 +219,8 @@ export class ArmGate {
     if(now>=wait.deadline) return this.#cancel(4);
   }
 
+  get needsRest(){return typeof this.#after==='number';}
+
   // A report that also ends motion cannot serve as the later proof.
   // Both fields must be present on this report, never a merged snapshot.
   report(row:Report,now:number){

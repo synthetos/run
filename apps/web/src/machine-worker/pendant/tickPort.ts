@@ -26,7 +26,7 @@ function realtime(m:Frame,book:TickBook,post:Post){
   if(bytes) post({kind:'send',session,class:'state',channel:'rt',pathGen,bytes});
 }
 
-export function tickPort(device:StopSession,deadline?:(due:number)=>void){
+export function tickPort(device:StopSession,deadline?:(due:number)=>void,pageMotion?:()=>void){
   const books=new Map<string,TickBook>();
   function clear(){for(const book of books.values()) book.clear();}
   const clock=new ClockGuard(clear);
@@ -79,9 +79,10 @@ export function tickPort(device:StopSession,deadline?:(due:number)=>void){
     if(valid && m.kind==='records' && m.channel==='rt') realtime(m,book,post);
     schedule();
   }
-  pageGeneration.set(device,raise);
+  const page=(motion=false)=>{if(motion) pageMotion?.();raise();};
+  pageGeneration.set(device,page);
   return {receive,check,raise,quality:(session:string)=>books.get(session)?.quality(performance.now()),dispose(){
-    if(pageGeneration.get(device)===raise) pageGeneration.delete(device);
+    if(pageGeneration.get(device)===page) pageGeneration.delete(device);
     books.clear();
     schedule();
   }};

@@ -70,9 +70,9 @@ function connect(host:Host,c:Client){
 }
 
 // Isolated composition for one machine. No live port installs this adapter.
-export function holdHost(device:MachineSession,board:Board){
+export function holdHost(device:MachineSession,board:Board,sharedReads?:Host['reads']){
   const clients=new Map<string,ReturnType<typeof connect>>();
-  const reads=pendantReads(device);
+  const reads=sharedReads??pendantReads(device);
   function release(id:string){
     const jog=device.state.motion?.jog;
     const slow=jog?.phone && board.now()>jog.phone.due+50;
@@ -113,14 +113,14 @@ export function holdHost(device:MachineSession,board:Board){
       clients.delete(c.session);
     }};
   }
-  return {open,check,lapse:(reason:Parameters<typeof gate.lapse>[0])=>gate.lapse(reason),
+  return {open,check,get needsRest(){return gate.needsRest;},lapse:(reason:Parameters<typeof gate.lapse>[0])=>gate.lapse(reason),
     report(row:Parameters<typeof gate.report>[0]){
       if(check()) gate.report(row,board.now());
     },
     dispose(){
       unsubscribe();
       detach();
-      reads.close();
+      if(!sharedReads) reads.close();
       for(const c of clients.values()) c.close();
       clients.clear();
     }};
