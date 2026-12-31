@@ -112,3 +112,32 @@ it('keeps the search quarantined and refuses Clear on a shutdown', () => {
   expect(d.state.live.homeAlarm).toBeUndefined();
   expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
 });
+
+it.each(['clear', 'stat'])('fails Clear after interrupted Home when %s times out without retrying or trusting a late reply', token => {
+  const d = idle();
+  expect(d.intent({ intent: 'home', axes: ['x'] }).allowed).toBe(true);
+  d.written(); d.line(OK);
+  d.answer({ ...BASE, stat: num('stat', 9), vel: num('vel', 5), qr: num('qr', 31) });
+  d.line('{"sr":{"stat":2,"vel":0}}');
+  expect(d.intent({ intent: 'clearAlarm' })).toEqual({ allowed: true });
+  // The last search poll may still be ahead of Clear. A timeout discards the queue.
+  d.answer({ ...BASE, stat: num('stat', 2) }, next => next === token);
+  expect(d.writing).toBe(token);
+  d.written();
+  expect(d.state.live.homeAlarm).toBe('clearing');
+  d.at += 2001;
+  d.fire('answer');
+  expect(d.state.live.homeAlarm).toBe('failed');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.overlays).toContain('STALE');
+  d.line(BASE[token]!);
+  d.line('{"sr":{"stat":3,"hold":0,"vel":0}}');
+  expect(d.state.live.homeAlarm).toBe('failed');
+  expect(d.state.base).toBe('ALARM');
+  expect(d.state.overlays).toContain('UNKNOWN');
+  expect(d.state.live.interruptedHome).toEqual(['x']);
+  expect(d.state.notices.position).toBeUndefined();
+  d.answer(BASE);
+  expect(d.effects.filter(e => e.kind === 'writeLine' && e.token === 'clear')).toHaveLength(token === 'clear' ? 1 : 0);
+  expect(d.intent({ intent: 'clearAlarm' }).allowed).toBe(false);
+});
