@@ -123,7 +123,7 @@ function pollPause(t: JobLayerTx, p: PolledValues, at: number): void {
   t.cancel('job');
   t.set({ base: 'HELD', notices: { ...t.s.notices, motion: { kind: 'paused', text: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused', at } } });
   if (j.phase === 'pausing') {
-    patchJob(t, { phase: 'paused', message: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused' });
+    patchJob(t, { phase: 'paused', repeatOn: null, message: s.live.spe === 1 ? 'Paused · spindle still on' : 'Paused' });
     jobEvent(t, at, 'info', 'Paused.', stopLocation(j)?.line);
   }
   return;
