@@ -66,7 +66,7 @@ function onGarbledReading(t: Tx, message: GarbledMessage, deps: ReducerDeps): vo
 
   const { finishReading } = deps;
 
-  if (!t.s.queue.some((q) => q.purpose === 'reading')) finishReading(t);
+  if (!t.s.queue.some((q) => q.purpose === 'reading')) finishReading(t, message.at);
   return;
 }
 

@@ -111,5 +111,5 @@ function finishTimeout(t: Tx, message: { missed: Expected; at: number; }, deps: 
     t.emit({ kind: 'log', text: `no answer to the ${missed.token} read` });
     t.set({ ackVerify: null, notices: { ...t.s.notices, ackFaultRefused: `no answer to the ${missed.token} read` } });
   }
-  if (t.s.base === 'READING' && pendingReading) finishReading(t);
+  if (t.s.base === 'READING' && pendingReading) finishReading(t, at);
 }
