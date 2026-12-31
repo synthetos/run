@@ -117,7 +117,9 @@ it.each([440.20, 450.07])('keeps the obligation across an interrupted range rest
   lock.restoreLock(id, { p1csl: 0, p1csh: 0 });
   expect(await lock.compare()).toEqual({ ok: true });
   expect(lock.view?.phase).toBe('clear');
-  expect(lock.view?.restoreNotes).toHaveLength(1);
+  expect(lock.view?.offsets).toEqual({ read: false, changes: [] });
+  expect(lock.view?.restoreNotes).toHaveLength(2);
+  expect(lock.view?.restoreNotes?.[1]).toBe('Work offsets were not compared.');
   expect(lock.view?.restoreNotes?.[0]).toContain('The board keeps its current values for p1csh (backup 0, board 10000), p1csl (backup 0, board 1000)');
   lock.arm(id, { p1csl: 5000, p1csh: 20000, zsn: 0 }, sourceFb);
   const compare = async () => {
