@@ -187,3 +187,26 @@ it('checks quality during silence, checks the timer deadline and cancels on clos
     expect(check).not.toHaveBeenCalled();
   }finally{port.dispose();quality.mockRestore();check.mockRestore();vi.useRealTimers();}
 });
+
+it('runs no clock checks for a relay-only book before or after a direct path',async()=>{
+  const h=await runningBoard();
+  vi.useFakeTimers();
+  const check=vi.spyOn(ClockGuard.prototype,'check');
+  const port=tickPort(h.session);
+  const post=vi.fn(()=>true);
+  const path={kind:'path',session,pathGen:1,relay:true} as const;
+  try{
+    port.receive({kind:'open',session,pendantId:'ef'.repeat(8),features:4,choices:1,n:1,clientKind:2},post);
+    check.mockClear();
+    vi.advanceTimersByTime(40);
+    expect(check).not.toHaveBeenCalled();
+    port.receive({...path,direct:true},post);
+    check.mockClear();
+    vi.advanceTimersByTime(20);
+    expect(check).toHaveBeenCalledOnce();
+    port.receive({...path,direct:false},post);
+    check.mockClear();
+    vi.advanceTimersByTime(40);
+    expect(check).not.toHaveBeenCalled();
+  }finally{port.dispose();check.mockRestore();vi.useRealTimers();}
+});

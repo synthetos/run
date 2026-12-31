@@ -108,3 +108,25 @@ it('a repeated successful Arm cannot invalidate the fresh challenge issued after
   peer.arm(cmd,1,1110);
   expect(ticks.echo(1,after,1120)?.current).toBe(true);
 });
+
+it('rechecks the speed ceiling at the gate before a changed override is published',()=>{
+  const {phone,gate,release}=fixture();
+  const {peer,ticks,input,rows}=phone(2);
+  const tick=ticks.tick(1,40,1010)!;
+  const grant=rows.at(-1)!;
+  expect(peer.arm({...tick,cmdId:1,machine:7,grantGen:grant['gen']!},1,1050)?.result).toBe(1);
+  input.percent=150;
+  gate.check(1060);
+  expect(rows.at(-1)).toBe(grant);
+  expect(gate.owner(1060)).toBeNull();
+  expect(release).toHaveBeenCalledOnce();
+});
+
+it('requires the path to be up even if the source and echo quality still say direct',()=>{
+  const {phone}=fixture();
+  const {peer,ticks,rows}=phone(3);
+  expect(rows.at(-1)?.['caps']).toBe(23);
+  vi.spyOn(ticks,'quality').mockReturnValue({hold:true,wheel:true,command:true});
+  peer.path(1,false,1010);
+  expect(rows.at(-1)).toMatchObject(stops);
+});

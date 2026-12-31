@@ -95,3 +95,10 @@ it.each(['reset','path'])('carries recovery debt across %s until a continuous cl
     expect(book.quality(now+30).hold).toBe(i===59);
   }
 });
+
+it.each([100,200,1000])('pending probes at %i ms cannot dilute a measured breach of that limit',limit=>{
+  const measured=samples(30);
+  measured[0]=measured[1]=limit+1;
+  const quality=new LinkQuality().observe(measured,2000,samples(limit));
+  expect(quality[limit===100?'hold':limit===200?'wheel':'command']).toBe(false);
+});
