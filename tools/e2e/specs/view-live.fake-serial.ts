@@ -8,6 +8,7 @@
 import { expect, test } from './fixtures.ts';
 import { chooseSpindleTool } from './helpers.ts';
 import { connect, open, phase, start } from './jobFlow.ts';
+import { ownTools } from './ownTools.ts';
 
 const SHOTS = process.env['RUN_SCREENSHOTS_DIR'];
 
@@ -21,6 +22,7 @@ for (const reduced of [false, true]) {
   test(`while a job runs: the planner legend, and the spindle badge${reduced ? ' (reduced motion)' : ''}`, async ({ page }) => {
     test.setTimeout(120_000);
     if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await ownTools(page);
     const worker = await connect(page);
     await open(page, job(20), 'spin.nc');
     await chooseSpindleTool(page, '1');

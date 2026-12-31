@@ -33,6 +33,6 @@ test('Library-only work survives quota dismissal, cancelled sign-out and retry i
     await other.goto('/');
     await other.locator('[data-region=rail] [data-view=library]').click();
     await other.locator('#library-tab-tools').click();
-    await expect(other.locator('[data-tool-row="7"]')).toContainText('Only in this profile');
+    await expect(other.locator('[data-tool-row="1"]')).toContainText('Only in this profile');
   } finally { await other.close(); }
 });

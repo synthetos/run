@@ -8,13 +8,16 @@ import { view } from './jobFixtures.ts';
 import { captureRun, runTools, stripMachine } from '../src/workspace/run/reviewedRun.ts';
 import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
 import { machine } from './syncFixtures.ts';
-import { expect, it } from 'vitest';
+import { SEED_TOOLS } from '../src/workspace/librarySeed.ts';
+import { beforeEach, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { JobStopCard } from '../src/workspace/views/JobViews.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';
 import { ToolResumeButton, toolResumeAsked } from '../src/workspace/views/run/toolResume.ts';
 import { root, text } from './tree.ts';
+
+beforeEach(() => { toolStore.value.value = SEED_TOOLS; });
 
 it.each([['breakpoint', 'W43'], ['programStop', 'W17']] as const)('keeps the %s warning and disables Stop without a handler', (phase, warning) => {
   const { model, job: send } = liveModel(snap({ job: job({ phase, message: 'Stopped here' }) }));

@@ -25,7 +25,7 @@ import {
 import { JobStatus, JobStopCard } from '../src/workspace/views/JobViews.ts';
 import { motionUi } from '../src/workspace/motion.ts';
 import { byAttr, one, root, text } from './tree.ts';
-import { job, snap, view } from './jobFixtures.ts';
+import { withJobTools, job, snap, view } from './jobFixtures.ts';
 
 type Snapshot = NonNullable<LiveView['message']>['snapshot'];
 
@@ -106,6 +106,7 @@ describe('T-S117: the Phase 3 controls', () => {
   });
 
   it('the tool-change card: W37, the tools, Resume behind C34 (and C35 when the file does not restart the spindle)', () => {
+    withJobTools();
     const tc = { line: 5, tool: 2, spindle: 'cw' as const, speed: 12000, mist: false, flood: false, restartsSpindle: false, moved: true };
     const { model, job: jobFn } = live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', startedAt: 0, toolChange: tc, message: 'x' }), live: { tool: 1, spe: 0, pos: {}, mpo: {} } }));
     const html = renderToString(h(JobStopCard, { model }));

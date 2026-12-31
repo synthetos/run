@@ -1,4 +1,3 @@
-import { SEED_TOOLS } from '../librarySeed.ts';
 import type { RecordKind } from '@synthetos/contracts';
 import { RecordsError, type RecordsClient } from '../../cloud/recordsClient.ts';
 import { FilesError } from '../../cloud/filesClient.ts';
@@ -10,14 +9,10 @@ export type SyncStatus = 'saved' | 'saving' | 'retry' | 'quota' | 'refused';
 export interface QueueHooks { persist(): boolean | Promise<boolean>; change(): void; notice(message: string): void; prepare?(pending: PendingWrite, signal: AbortSignal): Promise<PendingWrite> }
 export function visibleRecords(cache: CloudCache): LibraryRecord[] {
   const result = new Map<string, LibraryRecord>();
-  for (const r of cache.records) if (validContent(r.kind, r.content) && (r.archivedAt === null || (r.kind === 'tool' && SEED_TOOLS.some(e => e.tool.id === r.id)))) result.set(`${r.kind}:${r.id}`, { ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }), kind: r.kind, id: r.id, content: r.content, ...(r.archivedAt === null ? {} : { archived: true as const }) });
+  for (const r of cache.records) if (validContent(r.kind, r.content) && r.archivedAt === null) result.set(`${r.kind}:${r.id}`, { ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }), kind: r.kind, id: r.id, content: r.content });
   for (const p of cache.pending) {
     const key = `${p.kind}:${p.id}`;
-    if (p.content === null) {
-      const seed = p.kind === 'tool' ? SEED_TOOLS.find(e => e.tool.id === p.id) : undefined;
-      if (seed === undefined) result.delete(key);
-      else result.set(key, { kind: 'tool', id: p.id, content: seed.tool, archived: true });
-    }
+    if (p.content === null) result.delete(key);
     else if (validContent(p.kind, p.content)) {
       const createdAt = result.get(key)?.createdAt;
       result.set(key, { ...(createdAt === undefined ? {} : { createdAt }), kind: p.kind, id: p.id, content: p.content });
@@ -38,11 +33,9 @@ export function pendingName(cache: CloudCache, p: PendingWrite): string {
 interface QueueRun { cache: CloudCache; client: RecordsClient; allowed(): boolean; signal: AbortSignal; hooks: QueueHooks }
 async function writeOne(run: QueueRun, pending: PendingWrite): Promise<void> {
   const { cache, client, signal, hooks } = run;
-  const seed = pending.kind === 'tool' ? SEED_TOOLS.find(e => e.tool.id === pending.id) : undefined;
+  // Nothing to remove: the account never held it.
   if (pending.content === null && pending.parent === null) {
-    if (seed === undefined) { cache.pending = cache.pending.filter(p => p.token !== pending.token); return; }
-    const record = await client.put('tool', pending.id, null, seed.tool, signal);
-    if (!signal.aborted) accept(cache, pending, record, false);
+    cache.pending = cache.pending.filter(p => p.token !== pending.token);
     return;
   }
   const next = hooks.prepare ? await hooks.prepare(pending, signal) : pending;

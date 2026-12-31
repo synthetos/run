@@ -3,7 +3,8 @@ import { retired } from '../../memberScope.ts';
 import { ACTIVE_JOB_PHASES } from '../jobUi.ts';
 import { selectedMachine, selectedCoolant, machineRevision } from '../machineBeds.ts';
 import type { JobMachine } from '../jobModel.ts';
-import { machineStore, toolStore, type ToolEntry } from '../libraryStores.ts';
+import { jobTools } from '../demoTools.ts';
+import { machineStore, type ToolEntry } from '../libraryStores.ts';
 import type { WorkspaceModel } from '../model.ts';
 
 interface Review {
@@ -35,7 +36,7 @@ const running = computed(() => {
   return r;
 });
 
-export const runTools = computed(() => running.value?.tools ?? toolStore.value.value);
+export const runTools = computed(() => running.value?.tools ?? jobTools.value);
 
 export const stripMachine = computed(() => running.value?.machine ?? {
   name: selectedMachine.value?.name ?? null, coolant: selectedCoolant.value,

@@ -10,7 +10,7 @@ import { visibleNotes } from '../../notes/notes.ts';
 import { checkTime } from '../check/checkFacts.ts';
 import { fileFacts } from '../../samples.ts';
 import { num } from '../../status.ts';
-import { toolStore } from '../../library.ts';
+import { jobTools } from '../../demoTools.ts';
 import { toolLabel } from '../../tools/displayName.ts';
 import type { JobSnapshot } from '../../jobUi.ts';
 import { jobStep } from '../../jobWorkflow.ts';
@@ -69,7 +69,7 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
   const tools = facts.toolRuns.map(({tool, speeds}, i) => {
-    const name = toolLabel(tool,toolStore.value.value)?.split(' · ').slice(1).join(' · ');
+    const name = toolLabel(tool,jobTools.value)?.split(' · ').slice(1).join(' · ');
     return h('div',{class:'check-tool',key:i},
       tool === null ? h('span', null, speeds.length ? 'Spindle' : 'none named') : h('span',{class:'tool-chip'},'T'+tool),
       h('span',{title:name},name),
@@ -83,7 +83,7 @@ export function JobDetails({ result, facts, tab, travel, color }: { color?: (too
   const s = result.summary;
   const b = s.bounds;
   const operations = facts.operations.length ? headingTools(result, facts.operations) : result.analysis.operations.flatMap(op => {
-    const name = toolLabel(op.tool, toolStore.value.value);
+    const name = toolLabel(op.tool, jobTools.value);
     return name === null ? [] : [{ line: op.fromLine, name, tool: op.tool }];
   });
   return h(

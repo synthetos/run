@@ -32,5 +32,5 @@ export async function numberSelection(page: Page, report?: () => Promise<void>) 
   await page.locator('[data-action=add-tool]').click();
   await selectNumber(page, '[data-tool-field=diameter]', ['3.175', '2'], report);
   await page.locator('[data-action=save-tool]').click();
-  await expect(page.locator('tr[data-tool-row="7"]')).toContainText('2 mm end mill');
+  await expect(page.locator('tr[data-tool-row="1"]')).toContainText('2 mm end mill');
 }

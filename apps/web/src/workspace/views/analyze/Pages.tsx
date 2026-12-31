@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Finding } from '@synthetos/gcode';
 import type { MotionView } from '../../analysisState.ts';
 import { advisorOperations, advisorRows, advisorStock, machineInput, operationAnswers } from '../../advisorState.ts';
-import { toolStore } from '../../library.ts';
+import { jobTools } from '../../demoTools.ts';
 import type { useAnalysis } from '../useAnalysis.ts';
 import { DetailsCard } from './DetailsCard.tsx';
 import { fixesFor } from './findings.ts';
@@ -25,7 +25,7 @@ export interface PagesProps {
 }
 
 function pageInputs(blocks: readonly Finding[], fixes: number, advanced: boolean): PageInputs {
-  const known = toolStore.value.value.map((t) => String(t.number));
+  const known = jobTools.value.map((t) => String(t.number));
   return {
     blocked: blocks.length > 0, fixes: fixes > 0, advanced, machineReady: machineInput.value.machine !== null,
     needsTool: advisorRows.value.map(({ operation }) => operation.tool === null && !known.includes(operationAnswers(operation)['tool'] ?? '')),
@@ -45,7 +45,7 @@ function Footer({ page, pages, onStep, onJob }: { readonly page: Page; readonly 
   const at = pages.indexOf(page);
   const before = pages[at - 1], after = pages[at + 1];
   const row = after?.startsWith('op-') ? advisorRows.value[Number(after.slice(3))] : undefined;
-  const title = row === undefined ? after === 'details' ? 'Details' : 'Spindle and frame' : operationTitle(row, toolStore.value.value);
+  const title = row === undefined ? after === 'details' ? 'Details' : 'Spindle and frame' : operationTitle(row, jobTools.value);
   const next = page === 'machine' && row !== undefined ? 'Check the operations' : `Next: ${title}`;
   return <>
     {before === undefined || page === 'machine' ? null : <button type="button" class="small" data-action="analyze-previous" onClick={() => onStep(before)}>Previous</button>}
