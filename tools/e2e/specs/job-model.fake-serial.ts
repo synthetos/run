@@ -32,6 +32,11 @@ async function importFixture(page: Page, shot: (name: string) => Promise<void>) 
   await page.locator('[data-project-tab=files]').click();
   await page.locator('[data-project-file="fixture.svg"] [data-action="project-use-in-job"]').click();
   await expect(page.locator('[data-project-file="fixture.svg"] [role="menu"]')).toBeVisible();
+  const end = page.locator('[data-project-file="fixture.svg"] [role=menuitem]').last();
+  expect(await end.evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.left + 10, rect.bottom - 5));
+  })).toBe(true);
   await shot('projects-use-in-job');
   await page.locator('[data-project-file="fixture.svg"] [data-use-as="fixture"]').click();
   const card = page.locator('[data-project="import"]');

@@ -10,7 +10,8 @@ import { fileMetaText } from './fileMeta.ts';
 import { reportProjectError, withProjects as act, projectStore, projectScope } from './browserStore.ts';
 import { formatBytes, isGcodeFile, LIMITS, ROLE_LABEL, type FileRole } from './limits.ts';
 import { type Project, type ProjectFile } from './store.ts';
-import { JOB_ROLE_LABEL, rolesFor, type JobRole } from './useInJob.ts';
+import { UseInJob } from './projectRoleMenu.tsx';
+import type { JobRole } from './useInJob.ts';
 
 export function fileLabel(project: Project, file: ProjectFile): string {
   const matches = project.files.filter(f => f.name === file.name);
@@ -121,7 +122,6 @@ export interface ImportRequest {
 export function FileRow({ project, file, onView, onImport, openLabel = 'Open in Job' }: { readonly project: Project; readonly file: Project['files'][number]; readonly onView: (v: string) => void; readonly onImport: (r: ImportRequest) => void; readonly openLabel?: string }): ComponentChild {
   const [error, setError] = useState<string | null>(null);
   const advanced = uiLevel.value.value === 'advanced';
-  const [menu, setMenu] = useState(false);
   const open = (): void => {
     setError(null);
     const opener = document.activeElement;
@@ -135,7 +135,6 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The file could not be opened.'));
   };
   const use = (role: JobRole): void => {
-    setMenu(false);
     if (executionLock.value !== null) { setError(executionLock.value); return; }
     if (role === 'gcode') open();
     else if (role === 'reference') {
@@ -160,18 +159,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
       'div',
       { class: 'row-actions' },
       isGcodeFile(file) ? h('button', { type: 'button', class: 'small', 'data-action': 'project-open-in-run', disabled: executionLock.value !== null, title: executionLock.value ?? undefined, onClick: open }, Icon('run', 14), openLabel) : null,
-      h(
-        'span',
-        { class: 'use-menu' },
-        h('button', { type: 'button', class: 'small', 'data-action': 'project-use-in-job', 'aria-haspopup': 'menu', 'aria-expanded': menu ? 'true' : 'false', onClick: () => setMenu(!menu) }, 'Add to this job', Icon('chevron', 12)),
-        menu
-          ? h(
-              'div',
-              { class: 'account-menu use-menu-list', role: 'menu', 'aria-label': `Use ${file.name} in the job as` },
-              rolesFor(file).map((role) => h('button', { type: 'button', key: role, class: 'menu-item', role: 'menuitem', 'data-use-as': role, onClick: () => use(role) }, JOB_ROLE_LABEL[role])),
-            )
-          : null,
-      ),
+      h(UseInJob, { file, use }),
       h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove ${file.name}`, 'data-action': 'project-remove-file', onClick: () => void act((s) => s.removeFile(project.id, file.id, project)).catch(reportProjectError) }, Icon('trash', 15)),
     ),
     (advanced || file.role === 'other') && h(

@@ -25,6 +25,6 @@ export function useProjectFiles({ project, upload, result, onView }: {
     importing === null ? null : h(DrawingImport, { key: `${importing.file.id}:${importing.role}`, request: importing, onDone: (text) => { setImporting(null); setImported(text); } }),
     imported === null ? null : h('p', { class: 'fine', role: 'status', 'data-project': 'import-result' }, imported),
     project.images.length === 0 ? null : [h('h2', { key: 'h', class: 'tan-label' }, 'Photos'), h('ul', { key: 'l', class: 'image-strip' }, project.images.map((i) => h(ImageTile, { key: i.id, project, image: i })))],
-    h(Dropzone, { busy: upload.busy, add: upload.add }),
+    !importing && h(Dropzone, { busy: upload.busy, add: upload.add }),
     h(UsageMeter, { used: projectUsage(project) }));
 }

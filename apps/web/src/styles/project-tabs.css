@@ -105,3 +105,9 @@ p.cut-meta { margin-top: 10px; }
 .project-job-list .file-name strong { font: 600 14px var(--sans); }
 .project-job-list .job-row { min-height: 54px; }
 .project-job-list .job-row:nth-child(even) { background: var(--row-stripe); }
+.use-menu-list.account-menu[popover] { position: fixed; margin: 0; bottom: auto; left: auto; color: var(--ink); overflow: auto; }
+.project-files [data-project=import] { flex: 1 0 auto; }
+.project-files .usage { margin-top: auto; display: flex; align-items: center; gap: 12px; border: 0; }
+.project-files .usage-bar { width: 160px; margin-top: 0; }
+.project-files .file-name strong { font: 500 14px var(--mono); }
+.project-files .dropzone > svg { color: var(--blue); }
