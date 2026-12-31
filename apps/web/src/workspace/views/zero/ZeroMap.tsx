@@ -54,16 +54,17 @@ interface Rect { x: number; y: number; w: number; d: number; outside: boolean }
 /** The scale and place of the stock. Small stock is drawn larger, its longer side at least 120 px. */
 function frame({ w, d }: { w: number; d: number }, compact: boolean): { r: Rect; k: number } {
   const height = compact ? 124 : 140;
-  const k = Math.min(Math.max(compact ? 0.95 : 1.1, 120/Math.max(w,d)), 200/w, height/d);
-  const outside = w*k <= 120 || d*k <= 100;
-  // Beside the stock, a number such as 132.0 takes 45 px and stays 12 px clear of it.
-  return { k, r: { x: outside ? Math.max(60, 150-w*k/2) : 50, y: outside ? 40 : 34, w: w*k, d: d*k, outside } };
+  const full = Math.min(Math.max(compact ? 0.95 : 1.1, 120/Math.max(w,d)), 200/w, height/d);
+  const outside = w*full <= 120 || d*full <= 100;
+  // Beside the stock, a number such as 132.0 takes 48 px and stays 16 px clear of it, past the target's cross.
+  const k = outside ? Math.min(full, 190/w) : full;
+  return { k, r: { x: outside ? Math.max(64, 150-w*k/2) : 50, y: outside ? 40 : 34, w: w*k, d: d*k, outside } };
 }
 
 function sideLabels(r: Rect, m: Margins) {
   const side = (name: 'left' | 'right', x: number) =>
     <text class="edge" data-side={name} data-past={m[name] < -0.05} x={x} y={r.y+r.d/2+5}>{mm(m[name])}</text>;
-  return <>{side('left',r.x-12)}{side('right',r.x+r.w+12)}</>;
+  return <>{side('left',r.x-16)}{side('right',r.x+r.w+16)}</>;
 }
 
 function endLabel(name: 'Back' | 'Front', r: Rect, margins: Margins | null) {
