@@ -5,10 +5,11 @@ import { probeView } from './probe/view.ts';
 import { overrideView, type OverrideView } from './overrides/model.ts';
 import { interruptedRest } from './motion/model.ts';
 import { motionStopApplies } from './motion/stops.ts';
+import { liftView, type LiftView } from './stopLift/view.ts';
 import type { SessionConfig, SessionState } from './types.ts';
 export { SNAPSHOT_STRING_MAX } from './snapshotCore.ts';
 export type { JobView } from './snapshotCore.ts';
-export type SessionSnapshot = import('./snapshotCore.ts').SessionSnapshot & { readonly overrides?: OverrideView | null };
+export type SessionSnapshot = import('./snapshotCore.ts').SessionSnapshot & { readonly overrides?: OverrideView | null; readonly lift?: LiftView };
 export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
   const fullStop = !!config && motionStopApplies(state, config, 'stopJob');
   return Object.freeze({
@@ -18,6 +19,7 @@ export const snapshotOf = (state: SessionState, config?: SessionConfig) => {
     canStopOrphan: fullStop && state.overlays.includes('ORPHANED_MOTION'),
     fullStop,
     ...(motionUnjudged(state) ? { motionUnjudged: true as const } : {}),
+    ...liftView(state, config),
   });
 };
 

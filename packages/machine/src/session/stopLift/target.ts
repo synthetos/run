@@ -13,13 +13,18 @@ export function zTravel(s: SessionState): (LiftBinding['travel'] & { readonly sl
   return z.kind === 'set' && z.min !== null && z.max !== null ? { min: z.min, max: z.max, slack: z.slack } : null;
 }
 
+/** The heights a lift may go to: from the bottom of Z travel to 1 mm below its top. */
+export function liftRange(s: SessionState): LiftBinding['travel'] | null {
+  const read = zTravel(s);
+  // The same rounding as Go to zero's safe Z (typedLowZ.ts).
+  return read === null ? null : { min: read.min, max: Math.round((read.max - BELOW_TOP_MM) * 1000) / 1000 };
+}
+
 /** The target and the travel it lies in. Null: Z was not homed on its switch in this connection, or the height is not one a lift may go to. */
 export function liftTarget(s: SessionState, choice: Exclude<LiftChoice, 'off'>): Pick<LiftBinding, 'target' | 'travel'> | null {
   const read = zTravel(s);
-  if (read === null || !axisHomedHere(s, 'z')) return null;
-  const { min, max } = read;
-  // The same rounding as Go to zero's safe Z (typedLowZ.ts).
-  const top = Math.round((max - BELOW_TOP_MM) * 1000) / 1000;
-  const target = choice === 'automatic' ? top : choice.z;
-  return Number.isFinite(target) && target >= min && target <= top ? { target, travel: { min, max } } : null;
+  const range = liftRange(s);
+  if (read === null || range === null || !axisHomedHere(s, 'z')) return null;
+  const target = choice === 'automatic' ? range.max : choice.z;
+  return Number.isFinite(target) && target >= range.min && target <= range.max ? { target, travel: { min: read.min, max: read.max } } : null;
 }
