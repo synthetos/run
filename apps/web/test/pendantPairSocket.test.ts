@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {open} from '../src/cloud/pendantV2/pairSocket.ts';
+import {CodeExpired,open} from '../src/cloud/pendantV2/pairSocket.ts';
 import {confirm} from '../src/pendant-worker/pairAndroid.ts';
 import type {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
 
@@ -75,6 +75,7 @@ it.each(['cancel','refused','expiry'])('retires the QR after %s and never reopen
   } else if(fault==='refused') ws.onmessage!({data:'join-refused'});
   else controller.abort();
   await closed;
+  expect(room.signal.reason instanceof CodeExpired).toBe(fault==='expiry');
   ws.onmessage!({data:'peer-joined'});
   expect(show).toHaveBeenLastCalledWith(null);
   expect(ws.close).toHaveBeenCalledOnce();

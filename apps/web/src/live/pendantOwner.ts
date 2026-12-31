@@ -70,7 +70,20 @@ export function mountPendant(live:ReadonlySignal<boolean>,spawn:(()=>Worker)|nul
     change({phase:'notSaved'});
     return ()=>{};
   };
-  return Object.assign(pair,{listen,dispose(){
+  function summary(id:string,report:(phones:boolean)=>void){
+    if(!spawn || retired.peek() || id!==pairAccount(location.hostname,accountIdentity.peek())) return ()=>{};
+    const worker=spawn();
+    const stop=()=>{clearTimeout(timer);worker.terminate();};
+    const timer=setTimeout(stop,10000);
+    worker.onerror=stop;
+    worker.onmessage=({data})=>{
+      stop();
+      if(!retired.peek() && id===pairAccount(location.hostname,accountIdentity.peek())) report(data.phones===true);
+    };
+    worker.postMessage({subject:id,summary:true});
+    return stop;
+  }
+  return Object.assign(pair,{listen,summary,dispose(){
     channel?.close();
     stop();
     window.removeEventListener('pagehide',hide);

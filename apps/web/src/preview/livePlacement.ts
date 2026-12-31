@@ -8,10 +8,8 @@
  * planned and the tool at the planned zero plus the reported work position, the one frame that means
  * something before the machine knows where it is (mapped into the toolpath's frame, below).
  *
- * Once established, the stock and clamps move in X and Y only (they rest on the fixture or bed, never in
- * it) and the toolpath moves by the full offset, Z included, because that is where the cut will go. The
- * notes say in words what the drawing cannot: a Z zero away from the plan, a stock moved off the bed or
- * over the fixture's edge.
+ * The bed, fixture, stock and clamps keep their job coordinates. Only the path and zero
+ * marker follow the established work zero. The tool uses machine coordinates.
  *
  * The reported work position is in the program's frame, the toolpath in its own (gcode frames.ts): they
  * differ by the file's offsets at the line the board is on, a G92 above all (pathFrame.ts). So the tool in
@@ -22,8 +20,7 @@
  *
  * Pure: the same scene, reports and frame give the same placement.
  */
-import type { Pt2, SceneLayers, SceneSolid, Vec3 } from '@synthetos/gcode-view';
-import { sceneBounds } from '@synthetos/gcode-view';
+import type { Vec3 } from '@synthetos/gcode-view';
 import { PLANNED_FRAME, type LivePathFrame } from './pathFrame.ts';
 import { liveFrame, type JobScene, type LiveFrame } from './sceneModel.ts';
 
@@ -104,53 +101,23 @@ function workTool(planned: JobScene, frame: LiveFrame, toPath: Vec3): Vec3 {
   return [z[0] + t[0], z[1] + t[1], z[2] + t[2]];
 }
 
-/** The job's solids that follow the work zero (in X and Y): the stock and what clamps it. The bed and fixture stay put. */
-const MOVES_WITH_ZERO = new Set(['stock', 'clamp']);
-
-/**
- * The scene with the job placed at a live work zero: the stock and its clamps move by the XY part of
- * (live zero minus planned zero) and stay at their planned heights; the toolpath and the zero triad move by
- * all of it. Unchanged when the zeros already agree.
- */
+/* A board report cannot relocate material or workholding. */
 export function placeJobAt(scene: JobScene, zero: Vec3): JobScene {
-  const dx = zero[0] - scene.zero[0];
-  const dy = zero[1] - scene.zero[1];
-  if (dx === 0 && dy === 0 && zero[2] === scene.zero[2]) return scene;
-  const solids = scene.layers.solids.map((s): SceneSolid => {
-    if (s.tag === undefined || !MOVES_WITH_ZERO.has(s.tag) || (dx === 0 && dy === 0)) return s;
-    return s.kind === 'box'
-      ? { ...s, min: [s.min[0] + dx, s.min[1] + dy, s.min[2]], max: [s.max[0] + dx, s.max[1] + dy, s.max[2]] }
-      : { ...s, outline: s.outline.map(([x, y]) => [x + dx, y + dy] as const) };
-  });
-  const layers: SceneLayers = { solids, rings: scene.layers.rings };
-  return { ...scene, layers, pathOffset: zero, zero, bounds: sceneBounds(layers) };
+  if (scene.zero.every((v, i) => v === zero[i])) return scene;
+  return { ...scene, pathOffset: zero, zero };
 }
 
 const fmt1 = (n: number): string => n.toFixed(1);
 
-/** The stock's footprint at the live work zero, short (owner, 2026-11-09); the Notes tab adds [Place job]. */
-export const STOCK_OFF_BED = 'The stock runs off the bed at this work zero.';
-export const STOCK_OFF_FIXTURE = 'The stock is off the fixture at this work zero.';
-export const STOCK_OVERHANGS = 'The stock overhangs the fixture at this work zero.';
 /** How the Z note starts: the Notes tab folds it into the work zero note (run/zeroNote.ts), which says the same. */
 export const Z_NOTE_START = 'Work zero Z is ';
 
-/** The notes of an established placement: the Z zero against the plan, then the stock's footprint. */
+/** The notes of an established placement: the Z zero against the plan. */
 export function placementNotes(planned: JobScene, placed: JobScene): string[] {
   const notes: string[] = [];
   const dz = placed.zero[2] - planned.zero[2];
   if (Math.abs(dz) > Z_NOTE_MM) {
     notes.push(`${Z_NOTE_START}${fmt1(Math.abs(dz))} mm ${dz < 0 ? 'below' : 'above'} the planned zero${zeroRef(planned)}. The toolpath is drawn where it will cut.`);
-  }
-  const stock = footprint(placed, 'stock');
-  const bed = footprint(placed, 'bed');
-  if (stock !== null && bed !== null && !stock.every((p) => inside(p, bed))) notes.push(STOCK_OFF_BED);
-  const fixture = footprint(placed, 'fixture');
-  const before = footprint(planned, 'stock');
-  if (stock !== null && fixture !== null && before !== null) {
-    // Only a change from the plan: a stock planned wider than its fixture is the Setup view's to show.
-    const now = supported(stock, fixture);
-    if (now < supported(before, fixture) - 0.01) notes.push(now === 0 ? STOCK_OFF_FIXTURE : STOCK_OVERHANGS);
   }
   return notes;
 }
@@ -161,47 +128,4 @@ function zeroRef(scene: JobScene): string {
   if (Math.abs(z - scene.heights.stockTop) < 1e-6) return ' (the stock top)';
   if (Math.abs(z - scene.heights.fixtureTop) < 1e-6) return ' (the stock bottom)';
   return '';
-}
-
-/** A solid's footprint as an outline (a box's four corners), or null when the scene has none. */
-function footprint(scene: JobScene, tag: string): Pt2[] | null {
-  const s = scene.layers.solids.find((x) => x.tag === tag);
-  if (s === undefined) return null;
-  if (s.kind === 'prism') return [...s.outline];
-  return [[s.min[0], s.min[1]], [s.max[0], s.min[1]], [s.max[0], s.max[1]], [s.min[0], s.max[1]]];
-}
-
-/** The share of the stock's footprint over the fixture, 0..1, from its outline points and an 11 × 11 grid inside it. */
-function supported(stock: readonly Pt2[], fixture: readonly Pt2[]): number {
-  const xs = stock.map((p) => p[0]);
-  const ys = stock.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const pts: Pt2[] = [...stock];
-  for (let i = 0; i <= 10; i++) {
-    for (let j = 0; j <= 10; j++) {
-      const p: Pt2 = [x0 + ((x1 - x0) * i) / 10, y0 + ((y1 - y0) * j) / 10];
-      if (inside(p, stock)) pts.push(p);
-    }
-  }
-  return pts.filter((p) => inside(p, fixture)).length / pts.length;
-}
-
-/** Point in polygon (even-odd), with points on an edge (within 1 µm) counted inside. */
-function inside(p: Pt2, poly: readonly Pt2[]): boolean {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i] as Pt2;
-    const b = poly[j] as Pt2;
-    if (onSegment(p, a, b)) return true;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-  }
-  return hit;
-}
-
-function onSegment(p: Pt2, a: Pt2, b: Pt2): boolean {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (len === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]) < 1e-3;
-  const cross = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / len;
-  const along = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
-  return Math.abs(cross) < 1e-3 && along >= -1e-3 && along <= len + 1e-3;
 }

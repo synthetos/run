@@ -7,7 +7,10 @@ import { approvedBuildsFor } from '../src/machine-worker/approval.ts';
 import { releaseFor } from '../src/machine-worker/motionFlag.ts';
 import { refusal, type MachineReply, type MachineRequest } from '../src/machine-worker/rpc.ts';
 import { confirmFor, jobHarness, jobLines, load, runUntil, writes, zigzag } from '../../../packages/machine/test/jobHarness.ts';
+import { MachineStopService } from '../src/machine-worker/stopService.ts';
 import { TestClock } from './machineWorkerClock.ts';
+import { FakeChannel } from './tabStopChannel.ts';
+import { FakeLocks } from './tabStopLocks.ts';
 import { BENCH_ORIGIN, BoardTransport, classifyWith, COMMITTED_MANIFEST, DESKTOP_NAVIGATOR, settle, source, VALID_NOW } from './machineWorkerFixtures.ts';
 
 vi.stubGlobal('navigator', DESKTOP_NAVIGATOR);
@@ -83,6 +86,21 @@ it.each(['stopJob', 'feedhold', 'spindleOffNow'] as const)('%s during the wait a
   expect(r.sent().filter(line => line.startsWith('N'))).toEqual([]);
   await turn();
   expect(r.store.size).toBe(0);
+});
+
+it.each([['stopJob', '!'], ['pause', '!'], ['spindleOff', 'M5']] as const)('%s from another tab during the wait acts at once, and the job does not start', async (action, line) => {
+  const r = await ready();
+  const channel = new FakeChannel({ channels: [] });
+  new MachineStopService({ session: r.h.session, channel, locks: new FakeLocks(), instance: 'worker' });
+  channel.deliver({ v: 1, kind: 'stop-request', id: 'other-tab', action });
+  await r.h.run(100);
+  expect(r.sent()).toContain(line);
+  expect(channel.posted).toMatchObject([{ id: 'other-tab', accepted: true }]);
+  r.stored();
+  expect(await r.reply).toMatchObject({ ok: false, message: 'The job did not start.' });
+  await r.h.run(5000);
+  expect(r.send).not.toHaveBeenCalled();
+  expect(jobLines(r.h)).toEqual([]);
 });
 
 it('a lost link or another file during the wait does not start the job', async () => {

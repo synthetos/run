@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { activeJob, activeJobStore, reviseJob, plannedZero, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { datumPoint, activeJob, activeJobStore, reviseJob, plannedZero, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { currentFile, type OpenFile } from '../src/workspace/fileBridge.ts';
 import { plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import { fileKey } from '../src/preview/gcodeList.ts';
@@ -108,4 +108,66 @@ it('retains both X and Y when Y is accepted during the X read-back', async () =>
   expect(plan()).toBeNull();
   model.live.value = view(success);
   expect(plan()).toEqual({ ...plannedZero(SEED_JOB), x: point.x, y: point.y });
+});
+
+it('only confirmed X moves the corner, preserving the bed transform, datum shift and Y', async () => {
+  const { model } = liveModel(snapshot());
+  const j = activeJob.peek()!;
+  const original = reviseJob(j, { setup: { ...j.setup, bed: { ...j.setup.bed, toMachine: { x:-10, y:-20, z:-65 } } },
+    placement: { ...j.placement, offset: { x: 7, y: 8 } } });
+  activeJobStore.value.value = original;
+  await sendWithPlan(model, async () => null, { op:'setZero', axes:['x'] });
+  expect(plannedJob(original)).toBe(original);
+  model.live.value = view(success);
+  const next = plannedJob(activeJob.peek())!;
+  expect(datumPoint(next).x - 10).toBe(point.x);
+  expect(next.setup.stock.position.y).toBe(original.setup.stock.position.y);
+  expect(activeJob.peek()).toBe(original);
+});
+
+it('without a file a confirmed XY zero moves a round centre datum but pins no plan', async () => {
+  currentFile.value = null;
+  const j = SEED_JOB;
+  activeJobStore.value.value = reviseJob(j, {
+    file: null,
+    placement: { ...j.placement, datum: { corner: 'center', height: 'top' } },
+    setup: { ...j.setup, stock: { ...j.setup.stock, shape:'round', diameter: 80, zero: { corner:'center', height:'top' } },
+      bed: { ...j.setup.bed, toMachine: { x:-10, y:-20, z:-65 } } },
+  });
+  const { model } = liveModel(snapshot());
+  await sendWithPlan(model, async () => null, { op:'setZero', axes:['x','y'] });
+  model.live.value = view(success);
+  expect(plannedJob(activeJob.peek())?.setup.stock.position).toEqual({ x:13, y:24 });
+  expect(plan()).toBeNull();
+});
+
+it.each(['failed', 'timeout', 'UNKNOWN', 'unhomed', 'held'])('keeps the corner on %s', async reason => {
+  vi.useFakeTimers();
+  try {
+    const before = activeJob.peek();
+    const { model } = liveModel(snapshot(reason === 'unhomed' ? {missingSwitchAxes:['x']} : {}));
+    await sendWithPlan(model, async () => null, command);
+    if (reason === 'timeout') vi.advanceTimersByTime(10001);
+    if (reason === 'failed') model.live.value = view(snapshot({ notices:{change:{kind:'failed',at:15}} }));
+    if (reason === 'UNKNOWN') model.live.value = view(snapshot({overlays:['UNKNOWN']}));
+    if (reason === 'held') model.live.value = view(snapshot({job:job({phase:'paused',startedAt:2})}));
+    model.live.value = view(success);
+    expect(activeJob.peek()).toBe(before);
+    expect(plan()).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it('uses the confirmed millimetres once under G20 and leaves the user’s own clamps', async () => {
+  const initial = activeJob.peek()!;
+  const old = reviseJob(initial, { setup: { ...initial.setup, clamps: [{ kind: 'strap', x: 1, y: 2, w: 3, d: 4, h: 5 }] } });
+  activeJobStore.value.value = old;
+  const live = { ...success.live, unit: 0 };
+  const { model } = liveModel(snapshot({ live }));
+  await sendWithPlan(model, async () => null, command);
+  model.live.value = view({ ...success, live });
+  const next = plannedJob(activeJob.peek())!;
+  expect(datumPoint(next).x + next.setup.bed.toMachine.x).toBe(point.x);
+  expect(datumPoint(next).y + next.setup.bed.toMachine.y).toBe(point.y);
+  expect(next.setup.clamps).toEqual(old.setup.clamps);
+  expect(plan()).toEqual(point);
 });

@@ -2,8 +2,10 @@ import { h, type ComponentChild } from 'preact';
 import { ZeroMap } from './zero/ZeroMap.tsx';
 import { MoreRow, moreOpen } from './run/MoreRow.tsx';
 import { centreCut, zeroProblem, actLine } from './zero/zeroProblem.ts';
+import { placeMargins } from '../placeMargins.ts';
 import { placementCut } from './placementCut.ts';
 import { placementOffset, withDatum, type Job } from '../jobModel.ts';
+import { boardAxes } from '../zeroAdoption.ts';
 import { fileZeroOf } from '../fileZeroOf.ts';
 import { POINT_NAMES } from '../placeFit.ts';
 import { PlaceOffset } from './PlaceOffset.tsx';
@@ -32,8 +34,31 @@ function fileNote(guess: NonNullable<ReturnType<typeof fileZeroOf>>) {
   return h('p', { 'data-place': 'file-zero', 'data-confidence': guess.confidence }, words);
 }
 
+/** "Set on the board: X and Z." while an axis is still to be set. */
+function setAxes(job: Job) {
+  const axes = boardAxes(job);
+  if (axes.length === 0 || axes.length === 3) return null;
+  return h('p', { class: 'fine', 'data-place': 'set-axes' }, 'Set on the board: ' + axes.join(' and ').replace(/\b[xyz]\b/g, a => a.toUpperCase()) + '.');
+}
+
+/** Where to jog while the point on the stock still counts. */
+function stockPoint(job: Job, edit: Edit) {
+  return [heightToggle(job, edit),
+    h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
+      h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })), actLine(job)),
+    setAxes(job)];
+}
+
+function plannedIssue(job: Job, { onMachine, live, cut, zero }: ReturnType<typeof placementCut>, issue: ReturnType<typeof zeroProblem>) {
+  if (onMachine) return null;
+  // A plan edit cannot move the live path. Keep the warning about the actual cut,
+  // but base Centre the cut on the datum the user can edit.
+  return issue && live && cut ? zeroProblem(job, placeMargins(job, cut, 0, zero)) : issue;
+}
+
 export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job; readonly edit: Edit; readonly advanced: boolean; readonly travel: string | null }): ComponentChild {
-  const { file, onMachine, zero, preview, margins } = placementCut(job);
+  const placement = placementCut(job);
+  const { file, onMachine, zero, preview, margins } = placement;
   const guess = fileZeroOf(file);
   const issue = margins && zeroProblem(job, margins);
   const offset = placementOffset(job);
@@ -48,17 +73,14 @@ export function PlacePanel({ job, edit, advanced, travel }: { readonly job: Job;
       h(ZeroMap, { job, margins, compact: advanced || moreOpen('zero'), machine: onMachine,
         pick: corner => edit(j => withDatum(j, { ...j.placement.datum, corner })) })),
     !margins && h('p', { class: 'fine' }, !preview ? 'Open a file to see its margins.' : 'Margins need the drawn file (not lite mode).'),
-    onMachine && h('p', { class:'zero-act', 'data-place':'machine-zero' }, 'Zero set on the board. The plan uses it.'),
-    !onMachine && heightToggle(job, edit),
-    !onMachine && h('p', { class: 'zero-act' }, h('svg', { width: 18, height: 18, 'aria-hidden': true, stroke: 'var(--blue)', fill: 'none' },
-      h('circle', { cx: 9, cy: 9, r: 6 }), h('path', { d: 'M9 0V18M0 9H18' })), actLine(job)),
-    problem(issue, onMachine, edit),
+    onMachine ? h('p', { class:'zero-act', 'data-place':'machine-zero' }, 'Zero set on the board. The plan uses it.') : stockPoint(job, edit),
+    problem(issue, plannedIssue(job, placement, issue), edit),
     advanced ? rows : h(MoreRow, { step: 'zero', label: 'shift, depth, machine Z', changed: Object.values(offset).filter(Boolean).length }, rows));
 }
 
-function problem(issue: ReturnType<typeof zeroProblem>, onMachine: boolean, edit: Edit) {
-  const shift = issue?.shift;
+function problem(issue: ReturnType<typeof zeroProblem>, planned: ReturnType<typeof zeroProblem>, edit: Edit) {
+  const shift = planned?.shift;
   return issue && h('div', { class: 'zero-issue', role: 'status', 'data-place': 'mismatch' }, issue.text,
-      !onMachine && shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
+      shift && h('button', { type: 'button', class: 'small', 'data-action': 'place-use-fit',
         onClick: () => edit(j => centreCut(j, shift)) }, 'Centre the cut'));
 }

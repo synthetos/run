@@ -114,6 +114,23 @@ it('an idle tab can request the dialog only on the ready LIVE host, without shar
   expect(channels.size).toBe(0);
 });
 
+it.each([['the same account','a',1],['another account','b',0],['no account',null,0]] as const)(
+  'labels the chip from the phone lookup only for %s',(_name,later,reports)=>{
+    vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
+    vi.stubGlobal('window',new EventTarget());
+    const worker={postMessage:vi.fn(),terminate:vi.fn()} as unknown as Worker;
+    accountIdentity.value=account('a');
+    const page=mountPendant(signal(false),()=>worker)!;
+    const report=vi.fn();
+    page.summary!('a',report);
+    expect(worker.postMessage).toHaveBeenCalledWith({subject:'a',summary:true});
+    accountIdentity.value=later===null?null:account(later);
+    worker.onmessage!(new MessageEvent('message',{data:{phones:true}}));
+    expect(report).toHaveBeenCalledTimes(reports);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    page.dispose();
+  });
+
 it('pairs without a board but only a LIVE owner gets a watch worker',()=>{
   vi.stubGlobal('location',new URL('https://staging.run.synthetos.com'));
   vi.stubGlobal('window',new EventTarget());

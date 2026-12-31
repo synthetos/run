@@ -1,4 +1,4 @@
-import { plannedJob } from '../zeroAdoption.ts';
+import { plannedJob, typeCorner } from '../zeroAdoption.ts';
 import { StockPanel } from './stock/StockPanel.tsx';
 import { reviewedMachine } from '../machineBeds.ts';
 /**
@@ -17,7 +17,7 @@ import { useState } from 'preact/hooks';
 import { allMaterials, bedIsPlaceholder, bedOf, doNotMachine, machineStore, material, materialLabels, saveMachineBed, selectedMachineStore, type MachineBed } from '../library.ts';
 import { activeJob, bedBehind, jobSaved, reviseJob, SEED_JOB, updateActiveJob, withMachine, withSetup, type Job } from '../jobModel.ts';
 import { field } from './numberField.ts';
-import { stockWithPatch } from '../cornerPosition.ts';
+import { stockWithCorner, stockWithPatch } from '../cornerPosition.ts';
 import { PlacePanel } from './PlacePanel.ts';
 import { executionLock } from '../fileBridge.ts';
 import { passStep } from '../passedSteps.ts';
@@ -51,11 +51,21 @@ function useSetup(inStep = false) {
     if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
     updateActiveJob(change);
   };
+  const passed = (): void => { if (inStep) passStep(job, 'stock'); };
   const setup = (patch: Partial<Job['setup']>): void => {
     edit((j) => withSetup(j, patch));
-    if (inStep) passStep(job, 'stock');
+    passed();
   };
-  const setStock = (patch: Partial<Stock>): void => setup({ stock: stockWithPatch(job.setup.stock, patch) });
+  // `job` may show the stock at the board's zero. Every edit starts from the stored stock, so that place is never saved.
+  const setStock = (patch: Partial<Stock>): void => {
+    edit((j) => withSetup(j, { stock: stockWithPatch(j.setup.stock, patch) }));
+    passed();
+  };
+  const setCorner = (axis: 'x' | 'y', at: number): void => {
+    if (executionLock.value !== null || activeJob.value?.id !== job.id) return;
+    typeCorner(axis, (j) => withSetup(j, { stock: stockWithCorner(j.setup.stock, { [axis]: at }) }));
+    passed();
+  };
   const st = job.setup.stock;
   const machines = machineStore.value.value;
   const machine = job.machine === null ? null : (machines.find((m) => m.id === job.machine?.id) ?? null);
@@ -71,11 +81,11 @@ function useSetup(inStep = false) {
   return {
     job, edit, setup, advanced,
     machines, machine, behind, bed, setBed, bedNote, setBedNote,
-    st, setStock,
+    st, setStock, setCorner,
   };
 }
 
-type Setup = ReturnType<typeof useSetup>;
+type Setup= ReturnType<typeof useSetup>;
 
 function machinePicker({ job, machines, edit, setBedNote }: Setup): ComponentChild {
   const reviewed = job.machine && reviewedMachine(job.machine);

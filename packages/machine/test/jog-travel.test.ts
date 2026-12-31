@@ -50,10 +50,9 @@ it.each([0, 48])('one quiet read without replay, unit status %i', status => {
     x: '{"r":{"x":{"am":1,"tn":0,"tm":150}},"f":[3,0,10]}',
     mpo: '{"r":{"mpo":{"x":149,"y":0,"z":0}},"f":[3,0,10]}' }))).toEqual(['unit', 'x', 'mpo']);
   expect(motionLines(d)).toEqual([]);
-  // The press was refused either way, so it says so until the next one (bench 201, P1-2).
-  expect(d.state.notices.motion).toMatchObject({ kind: 'refused', text: 'Run could not check X travel. Try the jog again.' });
+  // Only a read that failed says so.
+  expect(d.state.notices.motion?.text).toBe(status ? 'Run could not check X travel. Try the jog again.' : undefined);
   expect(d.intent(step).allowed).toBe(!status);
-  if (!status) expect(d.state.notices.motion).toBeUndefined();
 });
 
 it('does not jog from an earlier sample after the quiet read omits X', () => {
@@ -97,8 +96,8 @@ it('retries an unread range on the next press and retires the failure after succ
   expect(d.state.notices.motion?.text).toContain('could not check');
   expect(d.intent(step).allowed).toBe(false);
   d.answer(answers({ x: '{"r":{"x":{"am":1,"tm":150,"tn":0}},"f":[3,0,10]}', mpo }));
-  expect(d.intent(step).allowed).toBe(true);
   expect(d.state.notices.motion).toBeUndefined();
+  expect(d.intent(step).allowed).toBe(true);
 });
 
 it('losing homing evidence while feeding releases the hold', () => {

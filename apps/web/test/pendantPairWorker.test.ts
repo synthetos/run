@@ -2,11 +2,12 @@ import {afterEach,expect,it,vi} from 'vitest';
 
 const grant=vi.hoisted(()=>vi.fn());
 const pair=vi.hoisted(()=>vi.fn());
+const read=vi.hoisted(()=>vi.fn());
 const load=vi.hoisted(()=>vi.fn());
 const remove=vi.hoisted(()=>vi.fn());
 vi.mock('../src/cloud/account.ts',()=>({readSession:grant}));
 vi.mock('../src/cloud/pendantV2/pairBook.ts',()=>({PairBook:class {load=load;remove=remove;}}));
-vi.mock('../src/cloud/pendantV2/browserPairs.ts',()=>({browserPairs:()=>({})}));
+vi.mock('../src/cloud/pendantV2/browserPairs.ts',()=>({browserPairs:()=>({read})}));
 vi.mock('../src/pendant-worker/pairAndroid.ts',()=>({pairAndroid:pair}));
 
 afterEach(()=>{vi.unstubAllGlobals();vi.resetAllMocks();vi.resetModules();});
@@ -134,9 +135,17 @@ it.each(['yes','no','signout'])('rechecks the same account before confirming %s'
   if(choice==='signout') grant.mockResolvedValue({signedIn:null});
   send({ticket:1,answer:choice!=='no'});
   await vi.waitFor(()=>expect(post).toHaveBeenLastCalledWith(choice==='yes'
-    ?{phase:'saved',names:['Run app on iPhone']}:{phase:'notSaved'},1));
+    ?{phase:'saved',names:['Run app on iPhone']}:{phase:choice==='no'?'declined':'notSaved'},1));
   expect(pair).toHaveBeenCalledOnce();
   expect(grant).toHaveBeenCalledTimes(choice==='no'?2:3);
+});
+
+it('says nothing was paired when the phone answers No first',async()=>{
+  const {post,start}=await setup();
+  pair.mockRejectedValue(new Error('Declined'));
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'declined'},1));
+  expect(post).not.toHaveBeenCalledWith({phase:'notSaved'},1);
 });
 
 it('keeps the same host across cancelled and completed dialogs and ignores stale answers',async()=>{
@@ -221,4 +230,13 @@ it.each(['startup','confirmation'])('opens the stored session at %s without anot
   await vi.waitFor(()=>expect(dial).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/pendant\/s\/.+\/pc$/)));
   expect(dial).toHaveBeenCalledOnce();
   }finally{vi.useRealTimers();}
+});
+it.each(['confirmed','pending','expired'])('only reports a saved phone for the chip: %s',async mode=>{
+  const {send,post,request}=await setup();
+  read.mockResolvedValue({peers:[{kind:2,state:mode==='pending'?mode:'confirmed',lastUsedAt:mode==='expired'?0:Date.now()}]});
+  send({subject:'a',summary:true});
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phones:mode==='confirmed'},undefined));
+  expect(request).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledWith({partition:'pendant:a',side:'pc'});
+  expect(load).not.toHaveBeenCalled();
 });

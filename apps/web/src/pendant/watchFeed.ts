@@ -1,3 +1,4 @@
+import {noteInvalidReport} from './reportHealth.ts';
 import {effect,type ReadonlySignal} from '@preact/signals';
 import type {LiveView} from '../workspace/model.ts';
 import {reportSource} from './report.ts';
@@ -24,6 +25,7 @@ export function watchFeed(feed:Feed,lockFor:(board:string)=>string){
         });
     }
     const listen=({data}:MessageEvent)=>{
+      if(data?.invalidWatchReport===true) noteInvalidReport();
       if(!Number.isSafeInteger(data?.mark) || data.mark<=mark) return;
       mark=data.mark;
       if(performance.now()-last>=100) publish();

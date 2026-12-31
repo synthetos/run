@@ -61,6 +61,13 @@ it('clears a removed path before restoring the origin and prefers a live marker 
   expect(draw.setToolMarker).toHaveBeenCalledWith([1, 2, 3], false);
 });
 
+it('gives the renderer the path’s place before the scene it frames with it', () => {
+  const scene = { solids: [], rings: [] };
+  const { draw } = softwareDrawing({ ...base, scene, pathOffset: [1, 2, 3] });
+  expect(draw.setPathOffset).toHaveBeenCalledWith([1, 2, 3]);
+  expect(draw.setPathOffset).toHaveBeenCalledBefore(draw.setScene);
+});
+
 it('batches carve patches for two seconds during a software-rendered job and cancels queued work on cleanup', () => {
   vi.useFakeTimers();
   const off = vi.fn();

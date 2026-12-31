@@ -1,8 +1,11 @@
+import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
+import {CodeExpired} from '../cloud/pendantV2/pairSocket.ts';
 import {watchHost} from './watchHost.ts';
 let watch:ReturnType<typeof watchHost>|undefined;
 import {readSession} from '../cloud/account.ts';
 import {hostRooms} from '../cloud/pendantV2/host.ts';
 import type {PairBook} from '../cloud/pendantV2/pairBook.ts';
+import type {Scope} from '../cloud/pendantV2/pairStore.ts';
 import {pairAndroid} from './pairAndroid.ts';
 
 type Host=Parameters<Parameters<typeof hostRooms>[3]>[0];
@@ -39,7 +42,11 @@ async function acquire(hostSessions:boolean){
       if(live.signal.aborted) return;
       host=owner;
       if(hostSessions){
-        watch=watchHost(owner,mark=>globalThis.postMessage({mark}));
+        let reported=false;
+        watch=watchHost(owner,mark=>globalThis.postMessage({mark}),()=>{
+          if(!reported) globalThis.postMessage({invalidWatchReport:true});
+          reported=true;
+        });
         void watch.restore(data).then(()=>{
           if(!live.signal.aborted && host===owner) globalThis.postMessage({ready:true});
         }).catch(()=>owner.close());
@@ -137,12 +144,20 @@ async function pair(d:Dialog,book:PairBook){
   if(watch) void book.load(Date.now()).then(next=>watch?.restore(next)).catch(()=>host?.close());
 }
 
+// A No on either screen is an answer, not a failed save.
+function failure(error:unknown){
+  const reason=error instanceof Error?error.message:'';
+  if(reason==='Declined') return 'declined';
+  return reason==='elsewhere'?'elsewhere':'notSaved';
+}
+
 async function run(d:Dialog,owner:Host){
   clearTimeout(opening);
   try{
     await pair(d,owner.pairings);
   }catch(error){
-    post(d,{phase:error instanceof Error && error.message==='elsewhere'?'elsewhere':'notSaved'});
+    if(error instanceof CodeExpired) return post(d,{phase:'expired'});
+    post(d,{phase:failure(error)});
   }finally{
     if(dialog===d) dialog=undefined;
   }
@@ -176,9 +191,20 @@ function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; 
   }
 }
 
+// A label lookup may neither take the host lock nor prune the pair book.
+async function summary(){
+  if(location.protocol!=='https:' || location.host!=='staging.run.synthetos.com') return;
+  await check();
+  const data=await browserPairs().read({partition:('pendant:'+subject) as Scope['partition'],side:'pc'});
+  const phones=!!data?.peers.some(p=>p?.state==='confirmed' && (p.kind===2 || p.kind===3)
+    && Date.now()-p.lastUsedAt<30*86400000);
+  globalThis.postMessage({phones});
+}
+
 globalThis.onmessage=({data})=>{
   if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
+    if(data.summary===true) return void summary().catch(()=>globalThis.postMessage({phones:false}));
     void acquire(data.watch===true).then(restart,restart);
     return;
   }
