@@ -9,6 +9,7 @@ import { guidedAxes } from '../settings/GuidedSettings.tsx';
 import { editBlocked, writableKey } from '../settings/editGate.ts';
 import { num } from '../status.ts';
 import { mappingRows, nOf, rowDiff, type AxisId, type Diff, type MappingRow, type Settings } from './mappingRows.ts';
+import { numberInput } from './numberField.ts';
 
 const DIFF_TEXT: Readonly<Record<Diff, string>> = { same: 'Same', differs: 'Differs', unset: 'Not set', unread: 'Unknown' };
 
@@ -87,7 +88,7 @@ function mappingTable({ mine, rows, dialect, comparison, setField }: {
                 ? h('span', { class: 'mono' }, r.profile === undefined ? 'Not set' : num(r.profile, 3))
                 : r.options !== undefined
                   ? h('span', { class: 'select-wrap' }, h('select', { 'aria-label': `${r.label}, your profile`, value: r.profile === undefined ? '' : String(r.profile), onChange: (e: Event) => { const v = (e.currentTarget as HTMLSelectElement).value; setField(r, v === '' ? undefined : Number(v)); } }, h('option', { value: '' }, 'Not set'), r.options.map((o) => h('option', { value: String(o.value), key: o.value }, o.label))))
-                  : h('span', { class: 'unit-input' }, h('input', { type: 'number', step: 'any', min: 0, 'aria-label': `${r.label}, your profile`, placeholder: 'Not set', value: r.profile ?? '', onChange: (e: Event) => { const v = Number.parseFloat((e.currentTarget as HTMLInputElement).value); setField(r, Number.isFinite(v) && v >= 0 ? v : undefined); } }), r.unit === '' ? null : h('i', null, r.unit)),
+                  : h('span', { class: 'unit-input' }, h('input', { ...numberInput({ value: r.profile, min: 0, save: (v) => setField(r, v), ...(r.field === 'travel' ? {} : { empty: () => { setField(r, undefined); return undefined; } }) }), 'aria-label': `${r.label}, your profile`, placeholder: 'Not set' }), r.unit === '' ? null : h('i', null, r.unit)),
             ),
             h('td', null, h('code', { class: 'tinyg-key' }, r.keyText)),
             h('td', { class: r.board === undefined ? 'muted' : undefined }, r.boardText),

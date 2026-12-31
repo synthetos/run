@@ -8,6 +8,7 @@ import { h, type ComponentChild } from 'preact';
 import { inwardSigns, placementOffset, withOffset, type Job } from '../jobModel.ts';
 
 import { ReadoutField } from './fields/ReadoutField.tsx';
+import { numberInput } from './numberField.ts';
 import { executionLock } from '../fileBridge.ts';
 
 type Edit = (change: (job: Job) => Job) => void;
@@ -24,16 +25,8 @@ export function ZeroDepth({ job, edit }: { readonly job: Job; readonly edit: Edi
       'span',
       { class: 'unit-input' },
       h('input', {
-        type: 'number',
-        value: o.z,
-        step: 0.1,
+        ...numberInput({ value: o.z, step: 0.1, min: -10000, max: 10000, save: (z) => edit((j) => withOffset(j, { ...placementOffset(j), z })) }),
         'aria-label': top ? 'Zero depth below the stock top' : 'Zero height above the stock bottom',
-        onChange: (e: Event) => {
-          const input = e.currentTarget as HTMLInputElement;
-          const n = Number.parseFloat(input.value);
-          if (Number.isFinite(n) && Math.abs(n) <= 10000) edit((j) => withOffset(j, { ...placementOffset(j), z: n }));
-          else input.value = String(o.z);
-        },
       }),
       h('i', null, 'mm'),
     ),

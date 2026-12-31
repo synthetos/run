@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { BUILTIN_MATERIALS, TOOL_MATERIALS } from '@synthetos/library';
 import { fieldsFromForm, materialFormOf } from '../src/workspace/views/materialFormState.ts';
 
@@ -56,5 +56,31 @@ it('omits cutting data for prohibited materials and preserves stock and safety w
     safety: [{ severity: 'do-not-machine' as const, text: ' Avoid ' }] };
   expect(fieldsFromForm(form, null)).toMatchObject({ name: 'Sample', cutting: [], safety: [{ severity: 'do-not-machine', text: 'Avoid' }],
     stockForms: [{ kind: 'sheet', thickness: 3 }, { kind: 'sheet', thickness: 6 }, { kind: 'bar', diameter: 10 }, { kind: 'bar', diameter: 12 }] });
-  expect(fieldsFromForm({ ...form, bars: '0' }, null)).toBe('Stock sizes are positive numbers in millimetres, separated by commas.');
+});
+
+describe.each([['sheets', 'thickness'], ['bars', 'diameter']] as const)('the list of %s', (list, size) => {
+  const read = (typed: string) => {
+    const fields = fieldsFromForm({ ...blank, name: 'Test', [list]: typed }, null);
+    return typeof fields === 'string' ? fields : fields.stockForms.map(s => (s as unknown as Record<string, number>)[size]);
+  };
+
+  it.each([['19,5', '19,5'], ['3, 19,5, 6', '19,5'], ['12,19,5', '12,19,5'], ['3,6,12', '3,6,12'], ['3 ,5', ',5'], ['0', '0'], ['3, 5mm,', '5mm']])('"%s" is refused, and the message quotes "%s" whole', (typed, quoted) => {
+    expect(read(typed)).toBe(`“${quoted}” — Stock sizes are positive numbers in millimetres, separated by a comma and a space.`);
+  });
+
+  it.each(['3, 6.35, 12', '3 6.35 12', '3\n6.35\r\n12\n', '3\t6.35\t12', '3,\n6.35,\t12,', '3,, 6.35 12', '  3 , 6.35,  12  '])('%j gives three sizes', (typed) => {
+    expect(read(typed)).toEqual([3, 6.35, 12]);
+  });
+
+  it('an empty list has no sizes', () => {
+    expect([read(''), read(' '), read(',')]).toEqual([[], [], []]);
+  });
+});
+
+it('a saved material opens and saves again with the same sizes in both lists', () => {
+  const stockForms = [{ kind: 'sheet', thickness: 3 }, { kind: 'sheet', thickness: 19.5 }, { kind: 'sheet', thickness: 0.8 }, { kind: 'bar', diameter: 10 }, { kind: 'bar', diameter: 12.7 }] as const;
+  const saved = { ...mdf, stockForms };
+  const form = materialFormOf(saved);
+  expect([form.sheets, form.bars]).toEqual(['3, 19.5, 0.8', '10, 12.7']);
+  expect(fieldsFromForm(form, saved)).toMatchObject({ stockForms });
 });
