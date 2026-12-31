@@ -10,6 +10,7 @@ import { noteModeLine } from '../boardModes.ts';
 import { observeDwellPoll } from '../dwell.ts';
 import { allSwitchHomed, noteHomingRead } from '../homedAxes.ts';
 import { onModesAnswer } from '../modes.ts';
+import { takeStopPosition } from '../stopPosition.ts';
 import { JV_LINE } from '../reports.ts';
 import {
   type PendingRead,
@@ -112,20 +113,24 @@ export function onAnswerReading(t: Tx, message: AnswerMessage, deps: ReducerDeps
   return;
 }
 
-export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
-  if (message.e.token === 'mpo') {
-    // The Console can read during a move. Keep that answer in the transcript,
-    // but only a settled position can be used for the next clearance.
-    if (t.s.live.awaitingAxes === 'requested') t.set({ live: { ...t.s.live, awaitingAxes: 'retry' } });
-    if (message.r.footer.status === 0 && !t.s.motion && (t.s.base.startsWith('IDLE_') || t.s.job?.phase === 'toolChange')) {
-      deps.mergeStateValue(t, 'mpo', message.value);
-    }
+function positionAnswer(t: Tx, { e, r, value }: AnswerMessage, deps: ReducerDeps): void {
+  // The Console can read during a move. Keep that answer in the transcript,
+  // but only a settled position can be used for the next clearance.
+  if (t.s.live.awaitingAxes === 'requested') t.set({ live: { ...t.s.live, awaitingAxes: 'retry' } });
+  if (r.footer.status === 0 && !t.s.motion && (e.stopPosition || t.s.base.startsWith('IDLE_') || t.s.job?.phase === 'toolChange')) {
+    deps.mergeStateValue(t, 'mpo', value);
   }
+}
+
+export function onAnswerRequest(t: Tx, message: AnswerMessage, deps: ReducerDeps): void {
+  if (message.e.token === 'mpo') positionAnswer(t, message, deps);
   const { e, r, at, value } = message;
 
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at } } });
   noteHomingRead(t, e.token, r.footer.status, value);
   if (t.s.base === 'IDLE_HOMED' && !allSwitchHomed(t.s)) t.set({ base: 'IDLE_UNHOMED' });
+  // The last answer the tool-change card waits for, after those to M5 and M9.
+  if (e.stopPosition && r.footer.status === 0 && takeStopPosition(t, value)) deps.features.onJobMotionAnswer?.(t, undefined, 0, at);
   return;
 }
 

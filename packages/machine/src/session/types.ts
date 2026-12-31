@@ -405,18 +405,19 @@ export interface JobState extends LoadSource, JobLocationState, JobHold {
     readonly mist: boolean;
     readonly flood: boolean;
     readonly restartsSpindle: boolean;
-    /** Machine position where the job stopped (from reports), to return to at a safe height. */
-    readonly at: Readonly<Partial<Record<Axis, number>>>;
+    /** Machine position where the job stopped, read at rest (stopPosition.ts), to return to; null until read. */
+    readonly at: Readonly<Partial<Record<Axis, number>>> | null;
     /**
      * The job's units (`unit`, 0 inches) and distance mode (`dist`, 1 incremental) when it stopped, read at rest
      * after M5 and M9 (modes.ts): the return moves run in explicit absolute millimetres, then these are put back
      * before the job goes on (independent review 2026-11-03, R1). Unknown: a return is refused.
      */
-    readonly units: number | undefined;
-    readonly dist: number | undefined;
+    readonly units: number | undefined; readonly dist: number | undefined;
+    /** A return began, so the board may still have its modes: the next Resume puts the job's back, moved or not. */
+    readonly returnBegan?: true;
   } | null;
-  /** Lines still to send to put the machine back before the job continues (after a tool change). */
-  readonly resumeSteps: readonly { readonly line: string; readonly intent: Intent }[];
+  /** Lines not answered yet that put the machine back before the job continues (after a tool change), one queued at a time. */
+  readonly resumeSteps: readonly { readonly line: string; readonly intent: Intent; readonly queued?: true }[];
   readonly startedAt: number | null;
   readonly endedAt: number | null;
   /** The plain-words result or state (W42, W43, W38, ...). */
