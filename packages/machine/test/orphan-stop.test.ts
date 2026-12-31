@@ -1,5 +1,6 @@
 import { snapshotOf } from '../src/session/snapshot.ts';
 import { it, expect } from 'vitest';
+import type { FaultCause } from '../src/session/types.ts';
 import { answers, connected, motionLines, num, realtimeNames } from './motionHarness.ts';
 
 const held = answers({ stat: num('stat', 6), hold: num('hold', 6), qr: num('qr', 17) });
@@ -48,11 +49,38 @@ it('never clears an orphan while stat still reports motion even on a full planne
   expect(d.state.motion?.phase).toBe('flush');
 });
 
-it.each(['unclassified', 'read-only', 'fault', 'lost'])('keeps the fallback for %s', kind => {
+const faulted = (cause: FaultCause) => {
+  const d = connected(held);
+  d.state = { ...d.state, overlays: ['FAULT', 'ORPHANED_MOTION'], fault: { cause, kind: 'integrity', detail: 'test', at: d.at } };
+  return d;
+};
+
+// Bench 201, 2026-12-31: a leftover answer latched a FAULT on a held board with the spindle on. Only `!` went out.
+it.each(['unexpectedResponse', 'writeRefused', 'damagedLine', 'resetLoop', 'pageSilent', 'staleWhileRunning'] as const)('Stop job under a FAULT (%s) ends the moves and the outputs, and the FAULT stays for Acknowledge', cause => {
+  const d = faulted(cause);
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+  d.answer(answers());
+  expect(realtimeNames(d)).toEqual(['feedhold', 'flush']);
+  expect(motionLines(d)).toEqual(['M5', 'M9', 'G90']);
+  expect(d.state.overlays).toContain('FAULT');
+  expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
+});
+
+it.each(['stopNotConfirmed', 'bannerAfterReady', 'writeFailed', 'exceptionReport', 'footerRevisionChanged'] as const)('Stop job under a FAULT (%s) sends only the hold', cause => {
+  const d = faulted(cause);
+  expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
+  d.answer(held);
+  expect(realtimeNames(d)).toEqual(['feedhold']);
+  expect(motionLines(d)).toEqual([]);
+  expect(d.state.motion).toBeNull();
+});
+
+it.each(['unclassified', 'read-only', 'fault with no cause', 'lost'])('keeps the fallback for %s', kind => {
   const d = connected(held);
   if (kind === 'unclassified') d.state = { ...d.state, classification: null };
   if (kind === 'read-only') d.state = { ...d.state, overlays: ['ORPHANED_MOTION', 'READ_ONLY'] };
-  if (kind === 'fault') d.state = { ...d.state, overlays: ['FAULT', 'ORPHANED_MOTION'] };
+  if (kind === 'fault with no cause') d.state = { ...d.state, overlays: ['FAULT', 'ORPHANED_MOTION'] };
   if (kind === 'lost') d.feed({ type: 'linkLost', epoch: d.state.epoch, at: d.at });
   d.intent({ intent: 'stopJob' });
   expect(d.state.motion).toBeNull();

@@ -51,21 +51,21 @@ it('a half line that joins the first question gives only a Pause, and the next c
   expectTheQuestion(h, 1);
 });
 
-it('a link that returns before the board has read every line sent: a fault pauses it, and the record stays', async () => {
+it('a link that returns before the board has read every line sent: a fault pauses it, and Stop job is the way out', async () => {
   const { h, again } = await cutAt(300, 500);
   await again(true);
   // The board answers a line of the old page, which this session never sent.
   expect(h.session.snapshot).toMatchObject({ primaryOverlay: 'FAULT', fault: { cause: 'unexpectedResponse' } });
   expect(writes(h).at(-1)).toBe('!');
-  expect(h.session.stopJob().allowed).toBe(true);
-  await h.run(4000);
-  // Paused with moves left, a fault is not cleared: the board needs a reset. No line is sent, M5 included.
+  // Paused with moves left, a fault is not cleared, and nothing but the two reads is sent.
   expect(h.session.ackFault().allowed).toBe(true);
   await h.run(4000);
-  expect(h.session.snapshot.primaryOverlay).toBe('FAULT');
-  expect(writes(h)).not.toContain('M5');
-  h.device.receive(0x18, false);
+  expect(h.session.snapshot).toMatchObject({ primaryOverlay: 'FAULT', live: { spe: 1 }, notices: { ackFaultRefused: expect.stringContaining('the board has not stopped') } });
+  expect(h.session.stopJob().allowed).toBe(true);
   await h.run(4000);
+  expect(writes(h)).toEqual(expect.arrayContaining(['%', 'M5', 'M9']));
+  expect(h.session.snapshot.notices.ackFaultRefused, 'it spoke of the board before the stop').toBeUndefined();
+  expect(h.session.snapshot.primaryOverlay).toBe('FAULT');
   expect(h.session.ackFault().allowed).toBe(true);
   await h.run(4000);
   expectTheQuestion(h, 0);

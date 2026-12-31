@@ -1,4 +1,5 @@
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
+import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
 import { afterHold, piecesLeft } from '../typedPieces.ts';
 import type { HoldReason, MotionCtx, SessionConfig, SessionIntent, SessionState } from '../types.ts';
@@ -15,7 +16,9 @@ export function motionStopApplies(s: SessionState, config: SessionConfig, intent
   // motionCapable already requires full control. The polled stop sequence
   // also needs a dialect with the completed hold code it verifies.
   const classifiedForFullStop = s.dialect?.hold[6] === 'HOLD';
-  return intent === 'stopJob' && !s.overlays.includes('FAULT') && classifiedForFullStop;
+  // Under a FAULT it is the way out (SAFETY §3 Exits), except after the faults that rule a flush out (faultStop.ts).
+  const faultAllows = !s.overlays.includes('FAULT') || orphanStopAfter(s.fault?.cause);
+  return intent === 'stopJob' && faultAllows && classifiedForFullStop;
 }
 
 /** Starts the hold step of a stop or release (SAFETY §4.4 Phase 2 steps 1–3). */
@@ -28,8 +31,11 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
   const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
   const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;
+  // A refused Acknowledge spoke of the board before this stop.
+  const { ackFaultRefused: _before, ...notices } = t.s.notices;
   t.set({
     queue,
+    notices,
     motion: { ...ctx, phase: 'hold', reason, jog: null, steps: [], confirmed: 0, deadline: at + MOTION_LIMITS.stopStepMs, holdPolls: 0 },
     ...(stop ? { base: 'STOPPING_JOB' as const } : {}),
   });

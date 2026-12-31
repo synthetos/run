@@ -5,6 +5,7 @@ import {
 import { allowed, type Decision } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
 import { forgetBoardModes } from '../boardModes.ts';
+import { fullStopAfter } from '../faultStop.ts';
 import { forgetHomed } from '../homedAxes.ts';
 import {
   type FaultCause,
@@ -130,7 +131,7 @@ export function bindFaults(deps: ReducerDeps): Pick<ReducerDeps, 'onAckFault' | 
 }
 
 function faultStopUsable(t: Tx, cause: FaultCause): boolean {
-  return t.s.motion?.reason !== 'stopJob' && t.s.job?.stopping !== true && cause !== 'stopNotConfirmed' && cause !== 'bannerAfterReady' && cause !== 'writeFailed' && cause !== 'exceptionReport';
+  return t.s.motion?.reason !== 'stopJob' && t.s.job?.stopping !== true && fullStopAfter(cause);
 }
 
 function faultMotion(t: Tx, wasMoving: boolean, deps: ReducerDeps): boolean {
