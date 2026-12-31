@@ -127,3 +127,39 @@ it('losing homing evidence while feeding releases the hold', () => {
   d.answer(answers(), () => realtimeNames(d).includes('feedhold') || motionLines(d).length > 5);
   expect(realtimeNames(d)).toContain('feedhold');
 });
+
+function missingSpeed(x: number) {
+  const d = atX(x);
+  d.state = { ...d.state, values: { ...d.state.values,
+    x: { value: { tn: 0, tm: 150, am: 1 }, at: 0, status: 0, travelUnit: 1 } } };
+  return d;
+}
+
+const slowX = '{"r":{"x":{"am":1,"tn":0,"tm":150,"fr":300}},"f":[3,0,10]}';
+
+it.each([1, -1] as const)('budgets the freshly sized pieces towards the X limit, direction %i', x => {
+  const d = missingSpeed(x === 1 ? 147.6 : 2.4);
+  expect(d.intent({ ...hold, axes: { x } }).allowed).toBe(true);
+  expect(d.state.motion?.jog?.pieceMm).toBe(0);
+  d.answer(answers({ x: slowX }), () => realtimeNames(d).includes('feedhold') || motionLines(d).length > 6);
+  const moves = motionLines(d).filter(line => line.includes('G91 G1'));
+  expect(moves).toEqual(Array(3).fill(`G21 G91 G1 X${x * 0.75} F600`));
+  expect(realtimeNames(d)).toContain('feedhold');
+  expect(d.state.motion?.refusal).toBe('X would go past its travel limit.');
+});
+
+it('a speed answer after the jog ended cannot provide travel limits without the jog units', () => {
+  const d = missingSpeed(149);
+  expect(d.intent(hold).allowed).toBe(true);
+  d.answer(answers(), token => token === 'x');
+  expect(d.writing).toBe('x');
+  d.written();
+  d.state = { ...d.state, base: 'IDLE_HOMED', motion: null, queue: [] };
+  d.line(slowX);
+  expect(d.state.values.x?.travelUnit).toBeUndefined();
+  expect(d.state.values.x?.value).toMatchObject({ tm: 150 });
+  const idle = atX(149).state;
+  d.state = { ...idle, values: d.state.values };
+  expect(d.intent(step)).toMatchObject({ allowed: false, reason: 'Checking X travel…' });
+  expect(motionLines(d)).toEqual([]);
+});
