@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { decimalDraft, type DecimalOptions } from './decimalDraft.ts';
+import { arrowStep, keypad } from './readNumber.ts';
 
 export interface FieldProps extends DecimalOptions {
   readonly label: string;
@@ -34,7 +35,7 @@ export function DecimalControl(props: ReadoutProps & { readonly row?: boolean })
   const field = draft.bind(props);
   const size = props.row ? 'row' : props.size ?? 'static';
   const value = focused || field.invalid ? field.text : display(field.text);
-  const input = <input ref={inputRef} type="text" inputmode="decimal" value={value} min={props.min} max={props.max} step={props.step}
+  const input = <input ref={inputRef} type="text" inputmode={keypad(props.min)} value={value} min={props.min} max={props.max} step={props.step}
     disabled={props.disabled} aria-invalid={field.invalid} aria-describedby={field.invalid ? id : undefined}
     onFocus={() => setFocused(true)}
     onInput={e => field.edit(e.currentTarget.value)}
@@ -47,9 +48,10 @@ export function DecimalControl(props: ReadoutProps & { readonly row?: boolean })
     }}
     onKeyDown={e => {
       if (e.isComposing) return;
-      if (props.step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      const way = arrowStep(e);
+      if (props.step && way !== null) {
         e.preventDefault();
-        field.nudge(e.key === 'ArrowUp' ? 1 : -1);
+        field.nudge(way);
       }
       if (e.key === 'Enter') {
         e.preventDefault();

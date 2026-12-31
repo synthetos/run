@@ -12,13 +12,16 @@
  *   (a read-only board, a blocked edit, or a length while the board is in inches);
  * - text: the value in words (read, forbidden, reserved, readout, or no definition).
  *
- * Hook-free on purpose: the number field is uncontrolled and keyed by its
- * value, so a live snapshot never erases a number while it is typed.
+ * Hook-free on purpose: the number field is uncontrolled (views/numberField.ts)
+ * and takes a new value only while it is not in use, so a live snapshot never
+ * erases a number while it is typed. Text that is no number changes nothing.
  */
 import { h, type ComponentChild } from 'preact';
 import { sameSetting, type SettingValue, type ValueDef } from '@synthetos/schema';
 import { draftStore, setDraft } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
+import { keypad } from '../views/fields/readNumber.ts';
+import { numberInput } from '../views/numberField.ts';
 import { boardBuild } from './defs.ts';
 import { APPLY_RUNNING, editBlocked, plannedDrafts } from './editGate.ts';
 import { boardInches, metaWith, settingMeta, type SettingMeta } from './meta.ts';
@@ -121,28 +124,28 @@ function rangeWords(c: Ctx): string {
 function NumberField({ c }: { readonly c: Ctx }): ComponentChild {
   const r = c.meta.def?.write?.range;
   const shown = c.current === undefined ? '' : String(c.current);
+  const board = typeof c.board === 'number' ? c.board : undefined;
   const unit = unitWords(c.meta.def?.unit, c.inches);
   return h(
     'span',
     { class: 'unit-input' },
     h('input', {
-      key: `${c.k}:${shown}`,
-      type: 'number',
-      step: 'any',
-      inputMode: 'decimal',
+      ...numberInput({
+        value: c.current,
+        // The board's own value is no change: it stands, at the board's precision.
+        save: (n) => (pick(c, n) ? board : n),
+        empty: () => {
+          pick(c, null);
+          return board;
+        },
+      }),
+      key: c.k,
+      inputmode: keypad(r?.min),
       'aria-label': c.meta.label,
       min: r?.min,
       max: r?.max,
-      defaultValue: shown,
       title: rangeWords(c),
       style: `width: calc(${Math.max(4, shown.length + 1)}ch + 18px)`,
-      onChange: (e: Event) => {
-        const field = e.currentTarget as HTMLInputElement;
-        const raw = field.value.trim();
-        const n = Number(raw);
-        const same = pick(c, raw === '' || !Number.isFinite(n) ? null : n);
-        if (same || raw === '') field.value = typeof c.board === 'number' ? String(c.board) : '';
-      },
     }),
     unit === '' ? null : h('i', null, unit),
   );

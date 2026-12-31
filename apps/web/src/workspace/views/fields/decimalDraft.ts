@@ -1,3 +1,5 @@
+import { readNumber, stepNumber } from './readNumber.ts';
+
 /** A draft belongs to one field. Key the component by record when switching jobs. */
 export interface DecimalOptions {
   readonly value: number;
@@ -10,9 +12,8 @@ export interface DecimalOptions {
 }
 
 function numberInRange(text: string, options: DecimalOptions): number | null {
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
-  const n = Number(text);
-  if (!Number.isFinite(n) || (options.positive && n <= 0)) return null;
+  const n = readNumber(text);
+  if (n === null || (options.positive && n <= 0)) return null;
   return n >= (options.min ?? -Infinity) && n <= (options.max ?? Infinity) ? n : null;
 }
 
@@ -54,10 +55,7 @@ export function decimalDraft(redraw: () => void) {
     const current = numberInRange(draft ?? String(latest.value), latest);
     const step = latest.step;
     if (current === null || step === undefined || step <= 0) return;
-    // Scale both operands so 0.1 + 0.05 does not insert a floating-point tail.
-    const places = (n: number) => String(n).split('.')[1]?.length ?? 0;
-    const scale = 10 ** Math.max(places(current), places(step));
-    const next = (Math.round(current * scale) + direction * Math.round(step * scale)) / scale;
+    const next = stepNumber(current, step, direction);
     if (numberInRange(String(next), latest) !== null) edit(String(next));
   }
 
