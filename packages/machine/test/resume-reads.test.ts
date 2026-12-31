@@ -7,14 +7,20 @@ import { ready, tx, why, withJob } from './jobLayerHarness.ts';
 
 const ANSWERING = 'The controller is still answering.';
 
-/** A job on a 450.06 board, paused by the person after `ranMs`. */
-async function paused(ranMs = 1200) {
+/** A job started on a 450.06 board. */
+async function started(text: string, breakpoints: readonly number[] = []) {
   const h = await jobHarness({
     device: { build: { fb: 450.06, fv: 0.97, hv: 8, layout: 10003 } },
     session: { manifest: { ...EN_APPROVED, builds: EN_APPROVED.builds.map(b => ({ ...b, fb: 450.06 })) } },
   });
   await h.run(1500);
-  await start(h, zigzag(40));
+  await start(h, text, breakpoints);
+  return h;
+}
+
+/** Paused by the person after `ranMs`. */
+async function paused(ranMs = 1200) {
+  const h = await started(zigzag(40));
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
   await h.run(ranMs);
   h.session.feedhold();
@@ -48,6 +54,30 @@ describe('Resume and the override reads, on the wire', () => {
     expect(h.session.snapshot).toMatchObject({ base: 'RUNNING', fault: null, job: { phase: 'running' } });
   });
 
+  it('goes on from a breakpoint while the feed is being read: no ~, and the next line only after the answer', async () => {
+    const h = await started(zigzag(12), [9]);
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'breakpoint', 30_000)).toBe(true);
+    expect(h.session.state.live.hold).toBe(0);
+    expect(await runUntil(h, () => open(h).includes('mfo'), 5000, 1)).toBe(true);
+    const from = writes(h).length;
+    expect(resume(h)).toEqual({ allowed: true });
+    expect(open(h)).toEqual(['mfo']);
+    expect(jobLines(h, from)).toEqual([]);
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 30_000)).toBe(true);
+    expect(writes(h).slice(from)).not.toContain('~');
+    expect(jobLines(h, from)[0]).toMatch(/^N9 /);
+  });
+
+  it('reads no override values at a tool change, so none can be in the way', async () => {
+    const h = await started(['G21 G90', 'G0 X0 Y0', 'G1 X10 F3000', 'T2 M6', 'G1 X0', 'M30'].join('\n'));
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 30_000, 1)).toBe(true);
+    const from = writes(h).length;
+    expect(open(h)).toEqual([]);
+    await h.run(5000);
+    const reads: readonly string[] = OVERRIDE_TOKENS.map(t => `{"${t}":null}`);
+    expect(writes(h).slice(from).filter(w => reads.includes(w))).toEqual([]);
+  });
+
   it('still waits for a change of the feed that is behind an open read, and for its answer', async () => {
     // Paused soon before the next reads: the values on hand are still fresh enough to take a change.
     const h = await paused(1700);
@@ -68,7 +98,7 @@ describe('Resume and the override reads, the guard', () => {
   const read = (token: string, purpose = 'request') => ({ token, purpose, late: false }) as OverrideState['expected'][number];
   const ask = async (expected: OverrideState['expected'], { hold = 6, phase = 'paused', overrides = memory as OverrideMemory | null } = {}) => {
     const s = await ready();
-    const state = { ...withJob(s, { phase: phase as 'paused' }), live: { ...s.live, hold }, expected, overrides: overrides ?? undefined } as OverrideState;
+    const state = { ...withJob(s, { phase: phase as 'paused', stop: { kind: phase === 'breakpoint' ? 'breakpoint' : 'barrier', index: 1 } }), live: { ...s.live, hold }, expected, overrides: overrides ?? undefined } as OverrideState;
     return onJobResume(tx(state).t, { intent: 'resume' }, 0);
   };
 
@@ -84,14 +114,20 @@ describe('Resume and the override reads, the guard', () => {
 
   it('passes them only at a reported hold, and only with no change on its way', async () => {
     expect(why(await ask([read('mfo')], { hold: 0 }))).toBe(ANSWERING);
-    expect(why(await ask([read('mfo')], { hold: 0, phase: 'breakpoint' }))).toBe(ANSWERING);
     expect(why(await ask([read('mfo')], { overrides: { ...memory, pending: '{"rt":{"mfo":1.2}}' } }))).toBe(ANSWERING);
     expect(why(await ask([read('mfo')], { overrides: { ...memory, next: { spindle: 80 } } }))).toBe(ANSWERING);
     expect(why(await ask([read('mfo')], { overrides: null }))).toBe(ANSWERING);
   });
 
-  it('treats a program stop that the board holds like a pause', async () => {
-    expect((await ask([read('mfo')], { phase: 'programStop' })).allowed).toBe(true);
-    expect(why(await ask([read('mfo')], { hold: 0, phase: 'programStop' }))).toBe(ANSWERING);
+  it.each(['breakpoint', 'programStop'])('passes them at a %s, held or not, and nothing else there', async (phase) => {
+    expect((await ask([read('mfo')], { phase })).allowed).toBe(true);
+    expect((await ask([read('mfo')], { hold: 0, phase })).allowed).toBe(true);
+    expect(why(await ask([read('mfo'), read('stat', 'poll')], { hold: 0, phase }))).toBe(ANSWERING);
+    expect(why(await ask([read('mfo')], { hold: 0, phase, overrides: { ...memory, pending: '{"rt":{"mfo":1.2}}' } }))).toBe(ANSWERING);
+    expect(why(await ask([read('mfo')], { hold: 0, phase, overrides: { ...memory, next: { feed: 80 } } }))).toBe(ANSWERING);
+  });
+
+  it('still waits for them at a refused line and a tool change without a hold', async () => {
+    for (const phase of ['refused', 'toolChange']) expect(why(await ask([read('mfo')], { hold: 0, phase }))).toBe(ANSWERING);
   });
 });

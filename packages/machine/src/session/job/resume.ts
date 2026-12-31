@@ -35,11 +35,14 @@ export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): v
   t.arm('job', JOB_LIMITS.drainPollMs);
 }
 
-/** True while the board owes an answer that Resume must wait for: every one but job lines and, at a hold, the reads of the live-override values. */
+/** True while the board owes an answer that Resume must wait for: every one but job lines and, at a hold, a breakpoint or a program stop, the reads of the live-override values. */
 function owesAnswer(s: OverrideState, held: boolean): boolean {
   const o = s.overrides;
   // A change of the feed or the spindle can sit in the queue behind such a read: then nothing is passed over.
-  const quiet = held && o !== undefined && o.pending === null && o.next === undefined;
+  // At a breakpoint or a program stop the board is drained and at rest, whether it reports a hold or not.
+  const { phase } = job(s);
+  const stopped = held || phase === 'breakpoint' || phase === 'programStop';
+  const quiet = stopped && o !== undefined && o.pending === null && o.next === undefined;
   const passed = (e: SessionState['expected'][number]): boolean => quiet && e.purpose === 'request' && OVERRIDE_READS.has(e.token);
   return s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job' && !passed(e));
 }
