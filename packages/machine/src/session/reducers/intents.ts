@@ -5,6 +5,7 @@ import {
   type SessionIntent
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { noteStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
 
 function startsMotionDuringLoad(request: SessionIntent): boolean {
@@ -103,6 +104,7 @@ function onIntentFeedhold(t: Tx, message: Omit<IntentMessage, 'request'> & { req
   // Phase 1 (and every READ_ONLY session): the only stop is `!`, with "Use your E-stop" for Stop
   // job and Spindle off (SAFETY §4.4). Never ^D, `%` or an M-code.
   writeFeedhold(t);
+  noteStopWish(t, request.intent);
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at, adviseEstop: t.s.notices.adviseEstop || request.intent !== 'feedhold' } });
   t.decide(intent, matrix);
   return;
@@ -162,8 +164,8 @@ function onIntentJog(t: Tx, message: Omit<IntentMessage, 'request'> & { request:
     t.decide(intent, deny('Only Resume and Stop job are offered at this stop.', 'Resume the job, or stop it.', 'SAFETY §4.4a'));
     return;
   }
-  /* c8 ignore next 4 -- defence in depth: the matrix allows no motion intent but Resume in RUNNING, HELD or PREAMBLE */
-  if (features.jobActive?.(t.s) && t.s.base !== 'PROGRAM_PAUSED' && request.intent !== 'resume') {
+  // The matrix allows no motion intent but Resume in RUNNING, HELD or PREAMBLE; this also holds during a jog at a change.
+  if (features.jobActive?.(t.s) && !allowedInJob(t, request)) {
     t.decide(intent, deny('A job is running.', 'Pause or stop the job first.', 'SAFETY §4.4a'));
     return;
   }
@@ -302,6 +304,15 @@ function onIntentFamily3(t: Tx, message: IntentMessage, deps: ReducerDeps): bool
       onIntentOther(t, { ...message, request }, deps);
       return true;
   }
+}
+
+/**
+ * While a job is active: anything offered at its stop, Resume, and the keep-alive of a hold jog that was started at a
+ * tool change (renewJog checks whose jog it is, and its deadline).
+ */
+function allowedInJob(t: Tx, request: SessionIntent): boolean {
+  if (t.s.base === 'PROGRAM_PAUSED' || request.intent === 'resume') return true;
+  return request.intent === 'jog' && 'renew' in request && t.s.job?.phase === 'toolChange' && t.s.motion?.op === 'jog';
 }
 
 function atJobStopPoint(t: Tx): boolean {

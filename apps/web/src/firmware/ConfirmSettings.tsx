@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { TYPED_WORDS, boardText, c5 } from '@synthetos/safety';
 import type { PlannedChange } from '@synthetos/schema';
 import { DialogWrap } from '../workspace/dialogs/DialogWrap.tsx';
+import { belowStrip } from '../workspace/dialogs/refs.ts';
 /** The C5 confirmation. High-risk changes need a tick each and the typed word. */
 export function ConfirmSettings({ changes, boardId: rawBoardId, blocked, restoreOnly = false, onCancel, onConfirm }: { readonly changes: readonly PlannedChange[]; readonly boardId: string | null; readonly blocked: boolean; readonly restoreOnly?: boolean; readonly onCancel: () => void; readonly onConfirm: () => void }): ComponentChild {
   const high = changes.filter((c) => c.risk.highRisk);
@@ -14,7 +15,8 @@ export function ConfirmSettings({ changes, boardId: rawBoardId, blocked, restore
   const ready = high.every((c) => ticks.includes(c.key)) && (high.length === 0 || typed.trim() === TYPED_WORDS.write);
   return h(
     DialogWrap,
-    { class: 'dialog-wrap', 'data-dialog': 'apply-confirm', onDismiss: onCancel },
+    // Below the strip, as every confirmation: Pause, Stop job and Spindle off stay pressable.
+    { class: 'dialog-wrap confirm-modal', 'data-dialog': 'apply-confirm', setup: belowStrip, onDismiss: onCancel },
     h(
       'div',
       { class: 'dialog wide apply-confirm', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'apply-confirm-title' },

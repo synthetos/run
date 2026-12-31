@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { feedLimitWindow, foldFeedLimit } from '@synthetos/machine';
 import type { DockContext } from '../src/workspace/dock/dockTab.ts';
 import { liveJobTab } from '../src/workspace/dock/tabs/liveJobTab.tsx';
+import { readouts } from '../src/workspace/spindleReadout.ts';
 import { job, liveModel, snap, view } from './jobFixtures.ts';
 
 function render(model: DockContext['model']): string {
@@ -39,7 +40,7 @@ describe('Live job dock', () => {
     const { model } = liveModel(snap({ live: {}, classification: null }));
     const html = render(model);
     expect(html).toContain('No line reported');
-    expect(html).toContain('Unknown / Unknown');
+    expect(html).toContain('data-live="feed">Unknown<');
     expect(html).toContain('No job is running.');
     expect(html).not.toContain('planner-gauge');
     expect(html).not.toContain('job-time');
@@ -47,6 +48,16 @@ describe('Live job dock', () => {
     expect(render(model)).toContain('Running jobs is not enabled in this build.');
     expect(render(model)).toContain('Line 7 reported');
     expect(render(model)).toContain('data-live="qr">4<');
+  });
+
+  it('shows the feed as the strip does', () => {
+    const { model } = liveModel(snap());
+    for (const live of [{ vel: 800 }, { vel: 800, feed: 900 }, { feed: 900 }, {}]) {
+      const now = view(snap({ live }));
+      model.live.value = now;
+      const strip = readouts(now, null).find(r => r.label === 'Feed')!.value;
+      expect(render(model)).toContain(`data-live="feed">${strip}<`);
+    }
   });
 
   it('plots actual and programmed samples independently on the same 60-second scale', () => {

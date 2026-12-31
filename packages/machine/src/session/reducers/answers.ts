@@ -31,6 +31,10 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   }
   // Line mode (H76): f[2] is the free line slots, in every answer.
   updateFreeSlots(t, r, deps);
+  if (leftoverAnswer(t.s, r)) {
+    t.emit({ kind: 'log', text: `an answer to a job that was cut off, dropped: ${r.line.slice(0, 80)}` });
+    return;
+  }
   // The board answers lines in order; in line mode it serves control lines (`{...}`) before data lines (G-code),
   // so the answers come as two queues, each in order: data answers (no key but `gc`) match the oldest data line,
   // the rest the oldest control line. Late (timed-out) entries ahead of the match in its queue are lost. The line
@@ -50,6 +54,15 @@ export function onResponse(t: Tx, message: { r: Response; at: number; }, deps: R
   if (entry.late) return;
   if (entry.purpose !== 'job') t.cancel('answer');
   onAnswer(t, entry, r, at);
+}
+
+/**
+ * The board answers a line of a job from before this connection (SAFETY §3, amended 2026-12-30). Only a job line
+ * carries the N number that comes back as `n`, so before this connection has sent one it answers nothing of ours.
+ */
+function leftoverAnswer(s: SessionState, r: Response): boolean {
+  const keys = Object.keys(r.r);
+  return !s.jobLineSent && r.tid === undefined && r.footer.status === 0 && keys.length === 1 && keys[0] === 'n';
 }
 
 /** A data line (G-code): a job line or a motion line. Control lines are JSON (`{...}`). */

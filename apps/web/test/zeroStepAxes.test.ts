@@ -53,7 +53,7 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
     await setZero(axis, ++at);
     const panel = zeroStep();
     expect(text(one(panel, byAttr('data-place', 'set-axes')))).toBe(words);
-    expect(text(panel)).toContain('Jog to the blue point');
+    expect(text(panel)).toContain('Jog the tool to the blue point');
     expect(all(panel, byAttr('class', 'zero-pick'))).toHaveLength(1);
     expect(all(panel, byAttr('data-place', 'machine-zero'))).toHaveLength(0);
     expect(stepValue()).toBe('front left · top');
@@ -61,7 +61,7 @@ it('keeps the stock point in view until X, Y and Z are all set', async () => {
   await setZero('y', ++at);
   const panel = zeroStep();
   expect(text(one(panel, byAttr('data-place', 'machine-zero')))).toBe('Zero set on the board. The plan uses it.');
-  expect(text(panel)).not.toContain('Jog to the blue point');
+  expect(text(panel)).not.toContain('the blue point');
   expect(all(panel, byAttr('data-place', 'set-axes'))).toHaveLength(0);
   expect(stepValue()).toBe('machine’s work zero');
 });

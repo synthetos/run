@@ -2,7 +2,7 @@ import { projectSetupForJob, setupDescription, type SetupRecords } from '../proj
 import { chooseProjectSetup, type SetupChoice } from '../projects/setupChoice.ts';
 import type { ProjectStore } from '../projects/store.ts';
 import type { MachineProfile } from './library.ts';
-import { activeJobStore, cloneJob, draftFixture, newDraftJob, reviseJob, withMachine, type Job, type JobClock, type JobFile } from './jobModel.ts';
+import { activeJobStore, chosenFixture, cloneJob,newDraftJob, reviseJob, withMachine, type Job, type JobClock, type JobFile } from './jobModel.ts';
 
 /** Where an open request came from. */
 export type OpenSource =
@@ -52,7 +52,7 @@ export function resolveJobSource(projects: ProjectStore, source: OpenSource, fil
 
 function newProjectJob(found: Found, ref: JobFile, deps: OpenDeps): Job {
   const previous = activeJobStore.value.value ?? newDraftJob(deps.clock);
-  const base = cloneJob({ ...previous, setup: { ...previous.setup, fixture: draftFixture(previous, false) } }, deps.clock);
+  const base = cloneJob({ ...previous, setup: { ...previous.setup, fixture: chosenFixture(previous) } }, deps.clock);
   const fresh = base.machine === null ? withMachine(base, deps.machine(), deps.clock) : base;
   return { ...fresh, projectId: found.project.id, name: ref.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Job', file: ref, revision: 1 };
 }

@@ -26,7 +26,7 @@ export function actLine(job: Job) {
   ].filter(Boolean);
   const origin = POINT_NAMES[job.placement.datum.corner];
   const where = parts.length ? ', '+parts.join(' and ')+' of the '+origin : '';
-  return 'Jog to the blue point'+where+', then press Zero on the XYZ row in Position.';
+  return 'Jog the tool to the blue point on your real stock'+where+', then press Zero on the XYZ row in Position.';
 }
 
 // Snap only when both coordinates coincide, preserving the user's vertical shift.

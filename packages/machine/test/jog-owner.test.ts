@@ -30,6 +30,8 @@ it('refuses an unbound hold before any line is sent', () => {
 
 it.each(['renew', 'answer', 'poll'])('a late %s cannot feed a hold past the deadline before the timer runs', source => {
   const d = connected();
+  // X's rate is known, so its first piece is the next line (motion/jogSpeed.ts).
+  d.state = { ...d.state, values: { ...d.state.values, x: { value: { am: 1, fr: 1000 }, at: 0, status: 0, travelUnit: 1 } } };
   expect(d.intent(start).allowed).toBe(true);
   modes(d);
   if (source === 'poll') d.answer(answers(), token => token === 'qr');

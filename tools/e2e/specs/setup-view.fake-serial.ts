@@ -6,7 +6,7 @@ import { PORT, session } from './jobFlow.ts';
 import { machineWorker, request } from './machineWorker.ts';
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`Stock shows the plan, keeps the fixture visible and preserves the corner across steps (${theme})`, async ({ page }) => {
+  test(`Stock shows the plan, adds no fixture to a sample and preserves the corner across steps (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: theme });
     await page.goto('/');
@@ -30,7 +30,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(stock.getByRole('combobox')).toHaveValue('builtin.mdf');
     await expect(stock.locator('svg[data-stock-plan]')).toBeVisible();
     await expect(stock.locator('[data-action="fixture-file"]')).toHaveCount(0);
-    await expect(stock.locator('[data-stock-fixture]')).toContainText('12 mm');
+    // A sample is a first cut on real stock: Run adds no plate under it.
+    await expect(stock.locator('[data-stock-fixture]')).toHaveCount(0);
     const fit = async () => {
       const spare = await stock.evaluate(el => {
         const panel = el.closest('.job-panel-scroll')!;
@@ -62,8 +63,6 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-job-step="stock"]').click();
     await expect(diameter).toHaveValue('45');
     await expect(x).toHaveValue('27');
-    await stock.getByRole('button', { name: 'Remove fixture', exact: true }).click();
-    await expect(stock.locator('[data-stock-fixture]')).toHaveCount(0);
   });
 }
 

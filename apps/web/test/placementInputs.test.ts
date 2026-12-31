@@ -136,5 +136,6 @@ it('snaps within 0.05 mm but names the original corner for a real shift', () => 
   expect(near.placement.datum.corner).toBe('center');
   expect(placementOffset(near).x).toBe(0);
   const far = centreCut(SEED_JOB,{x:width/2-0.06, y:depth/2});
-  expect(actLine(far)).toContain('front-left corner');
+  expect(actLine(far)).toMatch(/^Jog the tool to the blue point on your real stock, [\d.]+ mm right and [\d.]+ mm back of the front-left corner, then press Zero on the XYZ row in Position\.$/);
+  expect(actLine(SEED_JOB)).toBe('Jog the tool to the blue point on your real stock, then press Zero on the XYZ row in Position.');
 });

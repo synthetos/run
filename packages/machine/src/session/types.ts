@@ -1,7 +1,7 @@
 import type { SettingWriteState } from './settingWriteTypes.ts';
-import type { JogAxis, JogFeed, JogIntent, PendantOwner } from './jogFeed.ts';
+import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
-import type { Axis, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
+import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRecords, LiveState } from './liveState.ts';
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
@@ -502,7 +502,7 @@ export type PolledValues = Readonly<Required<Pick<PollCycle, 'stat' | 'hold' | '
 export interface DwellWait { readonly durationMs: number; readonly until: number | null }
 
 /** The reducer's whole state. Plain, frozen data. */
-export interface SessionState extends InterruptedRecords {
+export interface SessionState extends ConnectionMemory {
   readonly rotary?: RotaryBinding;
   /** Accepted G4 durations not yet discharged by a conservative resting interval. */
   readonly dwellWait?: DwellWait | null;
@@ -616,11 +616,9 @@ export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish
 /** `homeAbort`: Pause during homing ends the homing (hold, then flush); the machine is then not homed. */
 export type HoldReason = 'pause' | 'release' | 'keepalive' | 'stopJob' | 'refused' | 'homeAbort';
 
-export interface MotionCtx {
+export interface MotionCtx extends JogContext {
   readonly op: MotionOp | 'stop';
   readonly phase: MotionPhase;
-  readonly jogOwner?: PendantOwner | 'page';
-  readonly jog: JogFeed | null;
   /** Go-to-zero lines still to send; each waits for polled idle before the next. */
   readonly steps: readonly string[];
   readonly reason: HoldReason | null;

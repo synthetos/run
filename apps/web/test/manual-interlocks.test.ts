@@ -57,6 +57,17 @@ it('manual tool change permits jog and Z re-zero only, with output stops still a
   expect(enabled('Probe Z')).toBe(false);
 });
 
+it('at a tool change the one Zero left to press is blue, and at rest none is', () => {
+  const blue = (extra: Record<string, unknown>) => {
+    const model = createWorkspaceModel();
+    model.live.value = view(snap(extra));
+    model.actions.value = { motion: async () => null } as unknown as LiveActions;
+    return [...renderToString(h(PositionPanel, { model })).matchAll(/<button[^>]*class="icon-btn primary"[^>]*aria-label="([^"]+)"/g)].map(m => m[1]);
+  };
+  expect(blue({ base: 'PROGRAM_PAUSED', job: { phase: 'toolChange' } })).toEqual(['Set Z work zero here']);
+  expect(blue({})).toEqual([]);
+});
+
 it('an observer with an open motion port can turn the spindle off but cannot start it', () => {
   const { enabled } = controls({}, true);
   expect(enabled('Off')).toBe(true);

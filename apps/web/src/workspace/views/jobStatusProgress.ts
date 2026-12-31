@@ -34,9 +34,18 @@ export function showHoldHelp(job: JobSnapshot, s: Snapshot | null): boolean {
   return (job.phase === 'paused' || (job.phase === 'running' && (s?.live.hold ?? 0) !== 0)) && s?.classification?.dialectId === 'tinyg-en' && (s.identity?.fb ?? 0) >= 450.04;
 }
 
+/** Only the actual speed is known: a rapid has no programmed feed, and at the start the board has not reported one yet. */
+function actualOnly(s: Snapshot | null): boolean {
+  return !s?.overlays.includes('LOST') && (reportedRapid(s) || typeof s?.live.feed !== 'number');
+}
+
+export function feedLabel(s: Snapshot | null): string {
+  return actualOnly(s) ? 'Feed, actual' : 'Feed, actual / programmed';
+}
+
 export function feedText(s: Snapshot | null, units: string): string {
   if (s?.overlays.includes('LOST')) return `unknown / unknown ${units}`;
-  if (reportedRapid(s)) return typeof s?.live.vel === 'number' ? Math.round(s.live.vel) + ' ' + units : 'unknown';
+  if (actualOnly(s)) return typeof s?.live.vel === 'number' ? Math.round(s.live.vel) + ' ' + units : 'unknown';
   const feed = s?.live.feed;
   const vel = s?.live.vel;
   return `${typeof vel === 'number' ? Math.round(vel) : 'unknown'} / ${typeof feed === 'number' ? Math.round(feed) : 'unknown'} ${units}`;
