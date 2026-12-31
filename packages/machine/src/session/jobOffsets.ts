@@ -51,10 +51,12 @@ function canReviewStop(s: JobTx['s'], endedAt: number): boolean {
 // through the same quiet, one-shot read as homing, probe and job endpoints.
 function requestEndpoint(t: JobTx): boolean {
   const { live, motion, job } = t.s;
-  if ((readyForPosition(t.s) || (job?.phase === 'toolChange' && !motion && quiet(t.s))) && refreshJog(t)) return true;
+  const atChange = job?.phase === 'toolChange' && !motion && quiet(t.s);
+  if ((readyForPosition(t.s) || atChange) && refreshJog(t)) return true;
   const pending = live.awaitingAxes;
   if (pending !== 'read' && !Array.isArray(pending)) return false;
-  if (!readyForPosition(t.s)) return false;
+  // Resume at a tool change goes back from where the jog ended.
+  if (!readyForPosition(t.s) && !(atChange && !t.s.overlays.length)) return false;
   const missingAxes = pending === 'read' ? ['x', 'y', 'z'] : pending;
   t.set({ live: { ...live, missingAxes, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'request' }] });
   return true;

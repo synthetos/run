@@ -209,15 +209,15 @@ describe('R1 (session): go to zero and the tool-change return establish G90 G21 
     await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 20_000);
     await refreshPosition(h);
     expect(h.session.request({ intent: 'jog', axes: { z: 1 }, distanceMm: 5, feed: 600 })).toEqual({ allowed: true });
-    await runUntil(h, () => h.session.snapshot.motion === null && h.session.snapshot.base === 'PROGRAM_PAUSED', 15_000);
+    await runUntil(h, () => h.session.snapshot.motion === null && h.session.snapshot.job?.toolChange?.moved === true, 15_000);
     expect(h.session.snapshot.job?.toolChange?.moved).toBe(true);
     const from = writes(h).length;
     expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
     await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 30_000);
     const after = writes(h).slice(from).filter((x) => !x.startsWith('{"') && x !== '\\x05');
     expect(after[0]).toBe('G90 G21');
-    expect(after[1]).toMatch(/^G53 G0 Z[3-5](\.\d+)?$/); // the machine Z as last reported (pushed reports lag a little)
-    expect(after[2]).toMatch(/^G53 G0 X(2|1\.9\d*) Y0$/);
+    // Both ends are read at rest, never taken from a report that lags.
+    expect(after.slice(1, 3)).toEqual(['G53 G0 Z5', 'G53 G0 X2 Y0']);
     expect(after.slice(3, 5)).toEqual(['G91', 'N3 T1 M6']);
     // Under G91 the return `G53 G0 X2` would have been a 2 mm step and the file would end near X6, not X4.
     expect(h.device.snapshot().position[0]).toBeCloseTo(4, 1);
@@ -593,7 +593,7 @@ describe('R6: the tool-change card comes only after M5 and M9 are answered', () 
     r.t.s = { ...r.t.s, queue: r.t.s.queue.slice(3), expected: [] };
     expect(onJobMotionAnswer(r.t, 'M5', 0, 10_003)).toBe(true);
     expect(r.t.s.job?.phase).toBe('outputsOff');
-    r.t.s = { ...r.t.s, queue: [] };
+    r.t.s = withJob({ ...r.t.s, queue: [] }, { toolChange: { ...r.t.s.job!.toolChange!, at: {} } }); // its read: tool-change-stop-position.test.ts
     expect(onJobMotionAnswer(r.t, 'M9', 0, 10_004)).toBe(true);
     expect(r.t.s.job?.phase).toBe('toolChange');
     expect(r.t.s.job?.message).toMatch(/^WARNING — Tool change\. The job is stopped and Run turned the spindle and coolant off\./);

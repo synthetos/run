@@ -10,6 +10,8 @@ import type { JobReportSummary, JobState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { feedLimitLine } from './runtime.ts';
 import { dataSettled, job, queue, startFailed } from './shared.ts';
+import { stopUnread } from '../stopPosition.ts';
+import { readStopPosition } from './readStop.ts';
 
 /**
  * A motion line of the job layer was answered: a tool change's `M5` or `M9` (`outputsOff`, R6), or a resume step.
@@ -29,8 +31,11 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
       outputsOffFailed(t, at, `the controller refused ${String(line)} (status ${status})`);
       return true;
     }
-    // Both M5 and M9 answered with status 0 (one line at a time, in order): now the card may say they are off.
-    if (dataSettled(t.s)) changeReady(t, at);
+    // Both M5 and M9 answered with status 0 (one line at a time, in order): now the card may say they are off, as
+    // soon as the position to come back to is read (reducers/answerCases.ts comes here again with it).
+    if (!dataSettled(t.s)) return true;
+    if (stopUnread(j)) readStopPosition(t);
+    else changeReady(t, at);
     return true;
   }
   if (j.phase !== 'resuming') return false;
@@ -111,7 +116,7 @@ export function stopReached(t: JobLayerTx, at: number, stop: NonNullable<JobStat
     patchJob(t, {
       phase: 'outputsOff',
       message: `Tool change at line ${line}: turning the spindle and coolant off (M5, M9). Wait for the card.`,
-      toolChange: { index: stop.index, ...tc, at: { ...s.live.mpo }, units: undefined, dist: undefined, stoppedAt: at },
+      toolChange: { index: stop.index, ...tc, at: null, units: undefined, dist: undefined, stoppedAt: at },
     });
     jobEvent(t, at, 'toolchange', `Tool change at line ${line}${tc.tool === null ? '' : `: T${tc.tool}`}: sending M5 and M9.`, line);
     return;
