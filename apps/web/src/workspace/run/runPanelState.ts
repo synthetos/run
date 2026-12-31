@@ -30,11 +30,12 @@ import { machineInput } from '../advisorState.ts';
 import { selectedMachine } from '../library.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { spindleSpeeds, zeroComparison } from './readyFacts.ts';
+import { fileSpeedRanges } from './boardSpeed.ts';
 
 function speedRange(session: Session): string {
   const bound = activeJob.value?.machine;
   const dial = bound && selectedMachine.value?.id === bound.id ? machineInput.value.machine?.spindle.dial : null;
-  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? []);
+  return spindleSpeeds(session.job?.report?.speeds ?? [], session.result?.facts?.toolRuns ?? [], dial ?? [], fileSpeedRanges(session.view));
 }
 
 /** The travel question Start asks, from the check's finding: C41 for a move past travel (axis not homed), else C40. */

@@ -211,6 +211,15 @@ it('never guesses a dial position for a programmed speed', () => {
   expect(spindleSpeeds([10000,18000], runs, dial)).toBe('Dial 1 for T5, 3 for T1');
   expect(spindleSpeeds([10000,18000], runs, dial.slice(1))).toBe('10 000, then 18 000 rpm');
 });
+it('names the board speed beside the one the file asks for, only where the board changes it (bench 201, P1-6)', () => {
+  const range = (low: number, high: number) => ({ low, high });
+  const both = { cw: range(1000, 2000), ccw: range(1000, 2000) };
+  expect(spindleSpeeds([16000], [], [], both)).toBe('2 000 rpm (file asks 16 000)');
+  expect(spindleSpeeds([1500, 16000, 500], [], [], both)).toBe('1 500 rpm, then 2 000 rpm (file asks 16 000), then 1 000 rpm (file asks 500)');
+  expect(spindleSpeeds([1500, 1800], [], [], both)).toBe('1 500, then 1 800 rpm');
+  // The file's direction is not known here: no guess when the two ranges give different speeds.
+  expect(spindleSpeeds([16000], [], [], { cw: range(1000, 2000), ccw: range(900, 3500) })).toBe('16 000 rpm');
+});
 
 it('offers the Library for a missing cutter on the Run list', () => {
   const unknownTool = 'T8 is not in the Library';

@@ -1,4 +1,4 @@
-import { rpmNumber } from './readyFacts.ts';
+import { fileSpeedRanges, speedList } from './boardSpeed.ts';
 import { switchHomed } from '../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
 import { screenLock, canStartAwake, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
@@ -25,10 +25,10 @@ import { askUnknownAgain } from '../unknownModal.ts';
 import { setWorkZeroFirst } from './zeroFirst.ts';
 import { ChoiceModal, Details } from './ChoiceModal.ts';
 
-function speedsText(job: JobSnapshot | null): string {
+function speedsText(job: JobSnapshot | null, view: PanelState['view']): string {
   const speeds = job?.report?.speeds ?? [];
   // In plain words (C12): "16 000 rpm", not the G-code word "S16000".
-  return speeds.length === 0 ? 'speed set by the machine' : speeds.map((s) => `${rpmNumber(s)} rpm`).join(', ');
+  return speeds.length === 0 ? 'speed set by the machine' : speedList(speeds, fileSpeedRanges(view), ', ');
 }
 
 function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
@@ -183,7 +183,7 @@ function travelDialog({ modal, ready, setModal, setTravelOk, travelText }: Panel
 
 function startDialog(panel: PanelState): ComponentChild {
   const { startsSpindle, job, board, zero, sp, established, modal, state, setModal, ready } = panel;
-  const spindleWords = startsSpindle ? `starts with ${speedsText(job)}` : 'not used';
+  const spindleWords = startsSpindle ? `starts with ${speedsText(job, panel.view)}` : 'not used';
   // Plain words in C30 (where the job cuts from); the board's numbers under Details.
   const { system, temporaryInForce } = offsetsView(panel.view);
   const active = [system, temporaryInForce ? 'G92' : null].filter(Boolean).join(' with ');
@@ -205,7 +205,7 @@ function startDialog(panel: PanelState): ComponentChild {
             ...(zeroNumbers === null ? [] : [{ text: zeroNumbers }]),
             ...(ready.tick.includes('workZero') && board !== null ? [{ safety: 'C31', text: c31({ board: zeroText(board), plan: zero.planText }) }] : []),
             ...(ready.tick.includes('unhomed') ? [{ safety: 'C36', text: c36() }] : []),
-            ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(job) }) }] : []),
+            ...(startsSpindle ? [{ safety: 'C32', text: c32({ speeds: speedsText(job, panel.view) }) }] : []),
           ],
         }),
       )

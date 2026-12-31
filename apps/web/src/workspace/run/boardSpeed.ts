@@ -1,0 +1,28 @@
+/**
+ * The spindle speed the board will command for a file's S word (bench 201, P1-6): a file asked for 16 000, the
+ * board's own range ended at 2 000, and every page said 16 000. The board brings an S outside its range to the
+ * nearest end. A fact for the rows that already name the speed; it decides nothing.
+ */
+import { machineFields } from '../advisorState.ts';
+import type { LiveView } from '../model.ts';
+import { num, spindleRanges, type SpindleRanges } from '../spindleReadout.ts';
+
+/** The connected board's ranges, or null: unknown, or a router whose dial sets the speed and not the board. */
+export function fileSpeedRanges(view: LiveView | null): SpindleRanges | null {
+  return machineFields.value['spindle'] === 'dial-router' ? null : spindleRanges(view, view?.message?.snapshot);
+}
+
+/** Null when it is the file's own speed, or when the two directions would differ (the file's direction is not known here). */
+function boardSpeed(speed: number, ranges: SpindleRanges | null): number | null {
+  if (ranges === null) return null;
+  const at = ({ low, high }: SpindleRanges['cw']) => Math.min(high, Math.max(low, speed));
+  const cw = at(ranges.cw);
+  return cw === speed || cw !== at(ranges.ccw) ? null : cw;
+}
+
+/** "10 000, then 18 000 rpm", and "2 000 rpm (file asks 16 000)" where the board's range changes a speed. */
+export function speedList(speeds: readonly number[], ranges: SpindleRanges | null, separator: string): string {
+  const board = speeds.map(s => boardSpeed(s, ranges));
+  if (board.every(b => b === null)) return speeds.map(s => num(s)).join(separator) + ' rpm';
+  return speeds.map((s, i) => board[i] == null ? `${num(s)} rpm` : `${num(board[i])} rpm (file asks ${num(s)})`).join(separator);
+}

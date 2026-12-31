@@ -102,11 +102,20 @@ it('tracks the lowest cutting Z of each operation in file order and ignores trav
   expect(result.facts.depths?.map(cut => [cut.tool, Number(cut.z.toFixed(2))])).toEqual([[5,-1.2],[1,-7.35]]);
 });
 
+it('Check names the speed the board will run at when the file asks for more (bench 201, P1-6)', () => {
+  const source = new TextEncoder().encode('G21 G90\nT1 M6\nS16000 M3\nG1 X7 F150\nT2 M6\nS1500\nG1 X9\nM5\nM30\n');
+  const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
+  const range = { low: 1000, high: 2000 };
+  const speeds = (ranges: { cw: typeof range; ccw: typeof range } | null) => all(root(h('ul', null, jobChecks(result, result.facts, null, { ranges }))), byAttr('class', 'check-tool')).map(text);
+  expect(speeds({ cw: range, ccw: range })).toEqual([expect.stringContaining('2 000 rpm (file asks 16 000)'), expect.stringMatching(/1 500 rpm$/)]);
+  expect(speeds(null)[0]).toMatch(/16 000 rpm$/);
+});
+
 it('withdraws the local all-clear while the board check is pending or interrupted', () => {
   const facts = fileFacts(bytes);
   const verdict = (phase: 'blocked' | 'loading', hash = preview.hash) => {
     const job = { phase, hash, report: null, message: 'The file could not be checked: the check was interrupted.' };
-    return text(root(h('ul', null, jobChecks(preview, facts, null, job as never))));
+    return text(root(h('ul', null, jobChecks(preview, facts, null, { job: job as never }))));
   };
   expect(verdict('blocked')).toContain('check was interrupted');
   expect(verdict('blocked')).not.toContain('File check passed');
@@ -118,7 +127,7 @@ it('T8 deletion withdraws the pass, and a pass requires this file’s completed 
   const source = new TextEncoder().encode('G21 G90\nT8 M6\nS12000 M3\nG0 Z5\nG1 X7 F150\nM5\nM30\n');
   const result = analyseBytes(source, { dialect: 'tinyg-en', mode: 'full' }).result;
   const ready = { hash: result.hash, phase: 'ready', report: { blocked: false } };
-  const verdict = (job: unknown) => text(root(h('ul', null, jobChecks(result, result.facts, null, job as never))));
+  const verdict = (job: unknown) => text(root(h('ul', null, jobChecks(result, result.facts, null, { job: job as never }))));
   const table = toolStore.value.value;
   try {
     toolStore.value.value = [...table, { ...table[0]!, number: 8 }];
@@ -134,7 +143,7 @@ it('T8 deletion withdraws the pass, and a pass requires this file’s completed 
     expect(step(false, 'run')?.state).toBe('todo');
     expect(step(true, 'run')?.state).toBe('done');
     const absent = { ...result, segments: null };
-    const labels = text(root(h('ul', null, jobChecks(absent, result.facts, null, ready as never))));
+    const labels = text(root(h('ul', null, jobChecks(absent, result.facts, null, { job: ready as never }))));
     expect(labels).not.toContain('File check passed');
     toolStore.value.value = table.filter(t => t.number !== 8);
     expect(step(true, 'run')).toMatchObject({ state: 'needs', value: 'T8 is not in the Library' });
