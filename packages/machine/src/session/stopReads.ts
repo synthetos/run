@@ -7,7 +7,7 @@
  * that is only slow still counts. One read is passed at a time, so no more than two are owed. A line that writes is
  * never passed and never goes past: M5 still waits for the proof of rest.
  */
-import { MOTION_LIMITS, POLL_TOKENS } from './motion/limits.ts';
+import { POLL_CONFIRMATIONS, POLL_TOKENS } from './pollCycle.ts';
 import type { Expected, PendingRead, SessionState } from './types.ts';
 
 const STOP_READ_WAIT_MS = 100;
@@ -34,7 +34,7 @@ function waitedFor(s: SessionState): readonly Expected[] {
  * for in advance would be thrown away by it on the board.
  */
 function waitFor(s: SessionState, slow: Expected): number {
-  const last = s.motion?.phase === 'hold' && s.motion.confirmed === MOTION_LIMITS.confirmations - 1 && slow.token === POLL_TOKENS.at(-1);
+  const last = s.motion?.phase === 'hold' && s.motion.confirmed === POLL_CONFIRMATIONS - 1 && slow.token === POLL_TOKENS.at(-1);
   return last ? LAST_READ_WAIT_MS : STOP_READ_WAIT_MS;
 }
 

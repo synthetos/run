@@ -5,8 +5,9 @@ import {
   MAX_RPM,
   type MotionAxisLetter
 } from '../motionLines.ts';
+import { POLL_CONFIRMATIONS } from '../pollCycle.ts';
 import type { JogAxis, SessionBase } from '../types.ts';
-
+export { POLL_TOKENS } from '../pollCycle.ts';
 
 /** Timing and bounds of the motion layer (SAFETY §4.5b). Milliseconds unless named otherwise. */
 export const MOTION_LIMITS = Object.freeze({
@@ -21,7 +22,7 @@ export const MOTION_LIMITS = Object.freeze({
   /** Each stop step (hold, flush) must complete within this. */
   stopStepMs: 3000,
   /** Consecutive polled reads that must agree (SAFETY §4.2). */
-  confirmations: 2,
+  confirmations: POLL_CONFIRMATIONS,
   /**
    * An offset write (G10 L20, G54..G59) refused with status 13 (buffer full) is written again after this long, at
    * most `offsetAttempts` times in all (firmware bug hunt 2026-11-02: back-to-back G10 can be refused with 13 even
@@ -39,9 +40,6 @@ export const MOTION_LIMITS = Object.freeze({
    */
   homingCheckMs: 1000,
 });
-
-/** The polled reads of the motion layer, in order; the cycle is complete when the last one is answered. */
-export const POLL_TOKENS: readonly string[] = Object.freeze(['stat', 'hold', 'vel', 'qr']);
 
 export const LETTER: Readonly<Record<JogAxis, MotionAxisLetter>> = { x: 'X', y: 'Y', z: 'Z', a: 'A' };
 
