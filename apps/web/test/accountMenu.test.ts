@@ -95,6 +95,8 @@ describe('the account menu', () => {
     const notOffered = menu({ status: 'signed-out', display: null, signIn: false, message: null });
     expect(all(notOffered, byAttr('data-action', 'sign-in'))).toHaveLength(0);
     expect(text(notOffered)).toContain(NOT_OFFERED);
+    expect(all(notOffered, byAttr('class', 'account-button'))[0]?.props['aria-label'])
+      .toBe('Account: Sign-in is unavailable on this site. Saved in this browser');
     expect(accountSummary(CHECKING).head).toBe('Checking your account…');
     const failed = menu({ ...signedIn, message: 'Signing out did not work. Check the connection and try again.' });
     expect(all(failed, byAttr('role', 'alert'))[0]).toBeDefined();
