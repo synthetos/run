@@ -70,7 +70,22 @@ describe('the renderer with a scene', () => {
     expect(live()).toBe(0);
   });
 
-  it('the path offset moves the path by a uniform (no re-upload) and refits the view around the moved path and the scene', async () => {
+  it('the path offset alone leaves the solids where they are on the canvas; the next scene is framed with the moved path', async () => {
+    const { gl } = fakeGl();
+    const r = createRenderer(gl, { colors: COLORS, requestFrame: frameQueue().request });
+    r.resize(300, 200);
+    await r.load(listOf([[[SEGMENT.FEED, 10, 0, 0]]]), instant);
+    r.setScene(SCENE);
+    const picks = () => Array.from({ length: 24 * 16 }, (_, i) => r.pick((i % 24) * 12.5 + 6, Math.floor(i / 24) * 12.5 + 6));
+    const before = picks();
+    expect(before).toContain('fixture');
+    r.setPathOffset([900, 700, 0]);
+    expect(picks()).toEqual(before);
+    r.setScene({ ...SCENE });
+    expect(picks()).not.toEqual(before);
+  });
+
+  it('the path offset moves the path by a uniform (no re-upload)', async () => {
     const { gl, uploads } = fakeGl();
     const frames = frameQueue();
     const r = createRenderer(gl, { colors: COLORS, requestFrame: frames.request });

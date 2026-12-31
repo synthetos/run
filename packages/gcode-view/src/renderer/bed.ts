@@ -107,8 +107,8 @@ export function sceneApi(ctx: RendererContext): Pick<PreviewRenderer, "setScene"
     },
     setPathOffset(offset) {
       if (offset[0] === ctx.pathOffset[0] && offset[1] === ctx.pathOffset[1] && offset[2] === ctx.pathOffset[2]) return;
+      // No refit: the board moved the path, and the stock must not slide across the canvas for it.
       ctx.pathOffset = offset;
-      if (ctx.autoFit) ctx.view = ctx.fitView();
       ctx.rebuildOverlay();
       ctx.requestRender();
     },
