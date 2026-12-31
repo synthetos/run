@@ -19,7 +19,7 @@ it('releases A at 500 and waits for a later board report with both rest facts be
   const board=connected();
   const owner={pendantId:'a',n:1,gesture:1};
   expect(a.arm(arm,0).result).toBe(1);
-  expect(indicator).toHaveBeenCalledWith('Pendant has control.');
+  expect(indicator).toHaveBeenCalledWith('a');
   expect(board.intent({intent:'jog',axes:{x:1},distanceMm:null,feed:500,owner,until:250}).allowed).toBe(true);
   state.motion=true;
   release.mockImplementation(()=>board.intent({intent:'feedhold',release:true,owner}));
@@ -35,11 +35,13 @@ it('releases A at 500 and waits for a later board report with both rest facts be
   gate.report({...rest,seq:3,vel:1},24);
   gate.report({...rest,seq:4,qr:31},25);
   expect(gate.owner(25)).toBeNull();
+  expect(indicator.mock.calls).toEqual([['a'],[null]]);
   gate.report({...rest,seq:5},26);
   expect(gate.owner(26)).toBe('b');
   expect(result).toHaveBeenLastCalledWith('b',{id:67,cmdId:1,result:1,reason:0});
   expect(a.arm(arm,27).result).toBe(1);
   expect(gate.owner(27)).toBe('b');
+  expect(indicator.mock.calls).toEqual([['a'],[null],['b']]);
   expect(a.arm({...arm,cmdId:2},28).result).toBe(5);
   gate.report({...rest,seq:6},29);
   expect(gate.owner(29)).toBe('a');
