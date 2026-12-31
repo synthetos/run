@@ -42,7 +42,7 @@ export function travelComparison(mine: MachineProfile, model: WorkspaceModel | n
     if (selectedMachine.value !== mine || machineBusy(model)) return;
     const now = reportedTravel(mine, model?.live.value);
     if (!now || now.id !== shown?.id || now.epoch !== shown.epoch || now.settings !== shown.settings) return;
-    updateMachine(mine.id, travelPatch(mine, now.travel));
+    updateMachine(mine.id, travelPatch(mine, now));
   }
   return [`Profile travel ${profile.join(' × ')} mm. Board travel ${board.join(' × ')} mm. Run checks the board’s limits. `,
     h('button', { type: 'button', class: 'small', disabled: machineBusy(model), onClick: apply }, 'Use board travel')];
