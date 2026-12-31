@@ -1,3 +1,4 @@
+import {LinkQuality} from './linkQuality.ts';
 type Hooks={release:()=>void;end:(reason:8)=>void};
 type Echo={tickSeq:number;challenge:readonly number[]};
 type Stamp={sentAt:number;g:number;challenge:readonly number[];seen:boolean};
@@ -8,29 +9,39 @@ export class TickBook {
   readonly #hooks:Hooks;
   readonly #stamps=new Map<number,Stamp>();
   readonly #quality:{at:number;age:number}[]=[];
+  readonly #meter=new LinkQuality();
+  #good={hold:false,wheel:false,command:false};
   #path=0;
   #up=false;
   #ended=false;
   #g=0;
+  #reset=0;
+  get reset(){return this.#reset;}
   #seq=0;
   #last=-Infinity;
 
   constructor(hooks:Hooks){this.#hooks=hooks;}
 
   path(gen:number,up:boolean){
-    if(this.#ended || gen<=this.#path) return;
+    if(this.#ended || gen<this.#path) return;
+    // A disconnect can retire the current generation. Only a new one can reopen.
+    if(gen===this.#path && (up || !this.#up)) return;
     this.#path=gen;
     this.#up=up;
     this.clear();
   }
 
+  get direct(){return this.#up && !this.#ended;}
+  advance(){this.#g++;}
   raise(){
-    this.#g++;
+    this.advance();
     this.#hooks.release();
   }
   clear(){
+    this.#reset++;
     this.#stamps.clear();
     this.#quality.length=0;
+    this.#good=this.#meter.observe([],0);
     this.raise();
   }
   #fail(){
@@ -47,7 +58,24 @@ export class TickBook {
       if(now-stamp.sentAt<2000) break;
       this.#stamps.delete(seq);
     }
-    while(this.#quality.length && now-this.#quality[0]!.at>=2000) this.#quality.shift();
+    while(this.#quality.length && now-this.#quality[0]!.at>=2000){
+      this.#quality.shift();
+    }
+    this.#measure(now);
+  }
+
+  #measure(now:number){
+    const was=this.#good;
+    const pending:number[]=[];
+    for(const stamp of this.#stamps.values()) if(!stamp.seen) pending.push(now-stamp.sentAt);
+    const next=this.#meter.observe(this.#quality.map(sample=>sample.age),now,pending);
+    this.#good=next;
+    if((was.hold&&!next.hold)||(was.wheel&&!next.wheel)||(was.command&&!next.command)) this.raise();
+  }
+
+  quality(now:number){
+    this.#expire(now);
+    return {...this.#good};
   }
   samples(now:number){
     this.#expire(now);
@@ -66,6 +94,7 @@ export class TickBook {
     if(!stamp.seen){
       stamp.seen=true;
       this.#quality.push({at:now,age});
+      this.#measure(now);
     }
     return {age,sentAt:stamp.sentAt,current:stamp.g===this.#g};
   }

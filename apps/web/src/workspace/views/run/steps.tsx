@@ -13,6 +13,8 @@ import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { type WorkspaceModel } from '../../model.ts';
 import { placeTravelText } from '../../placeTravel.ts';
 import { RunPanel } from '../../run/RunPanel.ts';
+import { fileSpeedRanges } from '../../run/boardSpeed.ts';
+import type { SpindleRanges } from '../../spindleReadout.ts';
 import type { FileFacts } from '../../samples.ts';
 import { JobStatus, JobStopCard, type StopHooks } from '../JobViews.ts';
 import { JobSetupPanel } from '../SetupView.tsx';
@@ -22,7 +24,8 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   const step = jobStep.value;
   const result = parts.state.status === 'ready' ? parts.state.result : null;
   const facts = result?.facts ?? null;
-  const ui = jobUi(model?.live.value ?? null);
+  const view = model?.live.value ?? null;
+  const ui = jobUi(view);
   const tool = ui.job?.phase === 'toolChange' && ui.job.toolChange !== null;
   const zero = uiLevel.value.value === 'advanced' && !currentBlock(model) ? onZeroZ : undefined;
   const receipt = useReceipt(ui, result);
@@ -32,7 +35,7 @@ export function JobWorkPanel({ parts, model, stops, onView, onZeroZ }: { onZeroZ
   return h(PanelShell, { runFooter, active: ui.active, tool, fileOpen: result !== null },
       h(JobFileBlock, { parts, model, step }),
       h(JobSetupPanel, { step, locked: ui.active, travel: setupTravel(ui) }),
-      fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView }),
+      fileCheckPanel({ tools: parts.tools, step, ui, result, facts, onView, ranges: fileSpeedRanges(view) }),
       h('section', { hidden: step !== 'run', 'data-job-panel': 'run' },
         h(RunPanel, { parts, model, receipt: receipt.show, onView }),
         step === 'run' ? h(JobStopCard, { model, ...stops, onZeroZ: zero, facts: current }) : null,
@@ -56,11 +59,11 @@ function useReceipt(ui: JobUi, result: PreviewResult | null) {
 }
 
 
-function fileCheckPanel({ tools, step, ui, result, facts, onView }: { tools: PreviewParts['tools']; readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
+function fileCheckPanel({ tools, step, ui, result, facts, onView, ranges }: { readonly ranges: SpindleRanges | null; tools: PreviewParts['tools']; readonly step: string; readonly ui: JobUi; readonly result: PreviewResult | null; readonly facts: FileFacts | null; readonly onView: (view: string) => void }): ComponentChild {
   return h('section', { hidden: step !== 'check', 'data-job-panel': 'check' },
     h(AnalysisWarning, { connected: ui.connected, dialect: ui.snapshot?.classification?.dialectId }),
     result === null || facts === null ? h('p', null, 'Open G-code to check it.')
-      : h(CheckCard, { key: result.hash, tools, result, job: ui.job, onView, travel: setupTravel(ui) }));
+      : h(CheckCard, { key: result.hash, ranges, tools, result, job: ui.job, onView, travel: setupTravel(ui) }));
 }
 
 export const PHASE_LABEL = (phase: string): string => PHASE_TEXT[phase] ?? phase;

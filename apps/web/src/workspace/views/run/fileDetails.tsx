@@ -1,4 +1,5 @@
-import { rpmNumber } from '../../run/readyFacts.ts';
+import { speedList } from '../../run/boardSpeed.ts';
+import type { SpindleRanges } from '../../spindleReadout.ts';
 import { missingCutter, reviewed } from '../check/verdict.ts';
 import { h, type ComponentChild } from 'preact';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
@@ -44,7 +45,8 @@ function reviewRows(result: PreviewResult, stock: string | null, job: JobSnapsho
 }
 
 /** The job's checks as a compact list: icon, short label, value. Details sit behind the expander. */
-export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null, job: JobSnapshot | null = null): ComponentChild[] {
+export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null, board: { readonly job?: JobSnapshot | null; readonly ranges?: SpindleRanges | null } = {}): ComponentChild[] {
+  const { job = null, ranges = null } = board;
   const s = result.summary;
 
   const counts = shownCounts(result);
@@ -58,7 +60,7 @@ export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFa
     return h('div',{class:'check-tool',key:i},
       tool === null ? 'none named' : h('span',{class:'tool-chip'},'T'+tool),
       h('span',{title:name},name),
-      h('span',null,speeds.length ? speeds.map(rpmNumber).join(', ')+' rpm' : ''));
+      h('span',null,speeds.length ? speedList(speeds, ranges, ', ') : ''));
   });
   rows.push(h('li',{'data-check':'tools','aria-label':'Tools'},tools.length ? tools : 'Tools · none named'));
   return rows;

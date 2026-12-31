@@ -182,3 +182,9 @@ describe('everything else is refused with a plain reason', () => {
     expect(c('{"a":1,"b":2}')).toMatchObject({ kind: 'refused', reason: expect.stringContaining('one request at a time') });
   });
 });
+it('keeps jerk and group writes out of the Terminal',()=>{
+  for(const line of ['$xjm=20','$x=20','{"xjm":20}','{"x":{"jm":20}}']){
+    expect(c(line).kind).toBe('refused');
+  }
+  expect(c('$x')).toMatchObject({kind:'read',token:'x'});
+});

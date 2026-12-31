@@ -9,8 +9,8 @@ const states={disconnected:0,initializing:1,idle:2,running:3,held:4,jogging:5,ho
 // Mirrors DEFAULT_TIMINGS.staleAfterMs. Keep the machine implementation out of the page.
 const enquiryMs=2000;
 function limits({lag,snapshot}:Message){
-  const window=snapshot.link.silenceMs;
-  const silence=Number.isFinite(window)?Math.max(0,Math.min(60000,Math.floor(window))):0;
+  const silenceMs=snapshot.link.silenceMs;
+  const silence=Number.isFinite(silenceMs)?Math.max(0,Math.min(60000,Math.floor(silenceMs))):0;
   const busy=!!snapshot.live.hold || ['held','running','homing'].includes(snapshot.live.machineClass??'');
   if(lag.redMs===Infinity && busy && silence>0){
     return {lagMs:silence,staleMs:Math.min(60000,silence+enquiryMs)};

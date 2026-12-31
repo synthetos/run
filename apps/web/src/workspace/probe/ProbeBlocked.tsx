@@ -1,11 +1,11 @@
 /** Why Probe Z can't run now and what to do next (SAFETY §4.5c). The flow only reads settings; it never says to change them. */
 import { h, type ComponentChild } from 'preact';
 import type { ProbeBlock } from '../../machine-worker/probeShared.ts';
-import { BLOCK_COPY } from './probeCopy.ts';
+import { blockCopy } from './probeCopy.ts';
 import { ProbeCard } from './ProbeCard.tsx';
 
-export function ProbeBlocked({ block, label, onClose }: { readonly block: ProbeBlock; readonly label: 'Close' | 'Cancel'; readonly onClose: () => void }): ComponentChild {
-  const copy = BLOCK_COPY[block];
+export function ProbeBlocked({ block, cutJob, label, onClose }: { readonly block: ProbeBlock; readonly cutJob?: boolean | undefined; readonly label: 'Close' | 'Cancel'; readonly onClose: () => void }): ComponentChild {
+  const copy = blockCopy(block, cutJob);
   return h(
     ProbeCard,
     { title: 'Probe Z', stage: null, step: 'blocked' },

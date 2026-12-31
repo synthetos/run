@@ -9,6 +9,7 @@ import {
   type ProbeResult
 } from '@synthetos/protocol';
 import { isReadAllowed } from '@synthetos/schema';
+import { recallCutJob } from '../cutJob.ts';
 import { homeRecordKey } from '../homedAxes.ts';
 import { writeLineCapFor } from '../../writeShape.ts';
 import { restingStat, restingUsesHold } from '../resting.ts';
@@ -77,6 +78,7 @@ export function finishProbe(t: Tx, deps: ReducerDeps): void {
     t.set({ live: { ...t.s.live, interruptedHome } });
     t.addOverlay('UNKNOWN');
   }
+  recallCutJob(t);
   beginReading(t, c, deps);
 }
 

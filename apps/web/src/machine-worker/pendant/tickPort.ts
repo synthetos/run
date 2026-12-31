@@ -33,7 +33,9 @@ export function tickPort(device:StopSession){
   let epoch=device.snapshot.epoch,write=device.snapshot.settingWrite?.id;
   function raise(){for(const book of books.values()) book.raise();}
   function check(due?:number){
-    const valid=clock.check(performance.now(),Date.now(),due);
+    const now=performance.now();
+    const valid=clock.check(now,Date.now(),due);
+    for(const book of books.values()) book.quality(now);
     const snapshot=device.snapshot;
     if(snapshot.epoch!==epoch || snapshot.settingWrite?.id!==write){
       epoch=snapshot.epoch;
@@ -41,6 +43,21 @@ export function tickPort(device:StopSession){
       raise();
     }
     return valid;
+  }
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  function schedule(){
+    if(!Array.from(books.values()).some(book=>book.direct)){
+      clearTimeout(timer);
+      timer=undefined;
+      return;
+    }
+    if(timer!==undefined) return;
+    const due=performance.now()+20;
+    timer=setTimeout(()=>{
+      timer=undefined;
+      check(due);
+      schedule();
+    },20);
   }
   function receive(m:Input,post:Post){
     const valid=check();
@@ -59,10 +76,12 @@ export function tickPort(device:StopSession){
     if(m.kind==='path') book.path(m.pathGen,m.direct);
     if(m.kind==='close') books.delete(session);
     if(valid && m.kind==='records' && m.channel==='rt') realtime(m,book,post);
+    schedule();
   }
   pageGeneration.set(device,raise);
-  return {receive,check,raise,dispose(){
+  return {receive,check,raise,quality:(session:string)=>books.get(session)?.quality(performance.now()),dispose(){
     if(pageGeneration.get(device)===raise) pageGeneration.delete(device);
     books.clear();
+    schedule();
   }};
 }

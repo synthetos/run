@@ -56,7 +56,6 @@ export function stopPort(port:MessagePort,board:Board){
   const sessions=new Map<string,ReturnType<typeof phone>>();
   const ticks=tickPort(board.session);
   const endpoint=bindControlPort(port,m=>{
-    ticks.receive(m,endpoint.post);
     if(m.kind==='open'){
       sessions.set(m.session,phone(board,m.session,()=>machine,endpoint.post));
     }else if(m.kind==='close') sessions.delete(m.session);
@@ -64,6 +63,8 @@ export function stopPort(port:MessagePort,board:Board){
       const row=m.records[0];
       if(row?.id===4 && (row['action']===1 || row['action']===4)) sessions.get(m.session)?.request(row);
     }
+    // Clock bookkeeping must never prevent a stop from reaching the session.
+    ticks.receive(m,endpoint.post);
   });
   function sync(){
     ticks.check();

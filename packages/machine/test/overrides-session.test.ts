@@ -11,11 +11,14 @@ it('live overrides are acknowledged during the job and hold; stop preserves fact
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
   await h.run(1200); // the next full set of factor/permission reads
   expect(h.session.setOverride({ channel: 'feed', percent: 120 })).toEqual({ allowed: true });
-  expect(h.session.setOverride({ channel: 'spindle', percent: 80 }).allowed).toBe(false);
-  await h.run(1200);
-  expect(h.session.snapshot.overrides?.feed.requested).toBe(120);
+  // One in flight: the second waits for the first answer, then goes out (P1-5).
   expect(h.session.setOverride({ channel: 'spindle', percent: 80 })).toEqual({ allowed: true });
   await h.run(1200);
+  const sent = writes(h).filter(line => /^\{"rt":\{"(mfo|sso)"/.test(line));
+  expect(sent).toEqual(['{"rt":{"mfo":1.2}}', '{"rt":{"sso":0.8}}']);
+  const between = h.session.log().slice(h.session.log().findIndex(e => e.text.includes('"mfo":1.2')), h.session.log().findIndex(e => e.text.includes('"sso":0.8')));
+  expect(between.some(e => e.dir === 'rx' && e.text.includes('"rt"'))).toBe(true);
+  expect(h.session.snapshot.overrides?.feed.requested).toBe(120);
   expect(h.session.snapshot.overrides?.spindle.requested).toBe(80);
   expect(h.session.snapshot.overrides?.spindle.effective).toBe(100); // off stays off
   h.session.feedhold();
@@ -29,6 +32,10 @@ it('live overrides are acknowledged during the job and hold; stop preserves fact
   await h.run(3000);
   expect(h.session.setOverride({ channel: 'feed', percent: 120 }).allowed).toBe(false);
   expect(h.session.snapshot.overrides?.feed.requested).toBe(110);
+  // The board keeps both after Stop job. The live reading goes old once nothing polls it; what the board said does not.
+  await h.run(10_000);
+  expect(h.session.snapshot.overrides?.feed.requested).toBeNull();
+  expect(h.session.snapshot.overrides?.standing).toEqual({ feed: 110, spindle: 80 });
 });
 it('executed M30 and kill restore board factors, and reset never reuses the prior request', async () => {
   const h = await jobHarness({
@@ -45,6 +52,7 @@ it('executed M30 and kill restore board factors, and reset never reuses the prio
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 60000)).toBe(true);
   await h.run(1500);
   expect(h.session.snapshot.overrides?.feed.requested).toBe(100);
+  expect(h.session.snapshot.overrides?.standing).toEqual({ feed: 100, spindle: 100 });
   await start(h, zigzag(24));
   expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'running')).toBe(true);
   await h.run(1200); // the next full set of factor/permission reads

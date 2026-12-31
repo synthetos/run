@@ -151,3 +151,62 @@ it('checks the clocks before Keep and clears evidence on freeze, resume and disc
     expect(post.mock.calls.map(args=>args[0])).toMatchObject([{kind:'send'},{kind:'close',reason:8}]);
   }finally{port.dispose();clear.mockRestore();vi.useRealTimers();}
 });
+it('retires the current path on a same-generation disconnect and ignores a late open',()=>{
+  const {book,release}=fixture();
+  const first=book.tick(1,1,0)!;
+  book.echo(1,first,20);
+  book.path(1,false);
+  expect(release).toHaveBeenCalledOnce();
+  expect(book.samples(21)).toEqual([]);
+  book.path(1,true);
+  book.path(1,false);
+  expect(release).toHaveBeenCalledOnce();
+  expect(book.tick(1,2,50)).toBeNull();
+  book.path(2,true);
+  expect(book.tick(2,3,100)?.probe).toBe(3);
+});
+
+it('checks quality during silence, checks the timer deadline and cancels on close',async()=>{
+  const h=await runningBoard();
+  vi.useFakeTimers();
+  const check=vi.spyOn(ClockGuard.prototype,'check');
+  const quality=vi.spyOn(TickBook.prototype,'quality');
+  const port=tickPort(h.session);
+  const post=vi.fn(()=>true);
+  try{
+    port.receive({kind:'open',session,pendantId:'ef'.repeat(8),features:4,choices:1,n:1,clientKind:2},post);
+    port.receive({kind:'path',session,pathGen:1,direct:true,relay:true},post);
+    quality.mockClear();
+    const due=performance.now()+20;
+    vi.advanceTimersByTime(20);
+    expect(check.mock.calls.at(-1)?.[2]).toBe(due);
+    expect(quality).toHaveBeenCalledOnce();
+    port.receive({kind:'close',session,reason:1},post);
+    check.mockClear();
+    vi.advanceTimersByTime(100);
+    expect(check).not.toHaveBeenCalled();
+  }finally{port.dispose();quality.mockRestore();check.mockRestore();vi.useRealTimers();}
+});
+
+it('runs no clock checks for a relay-only book before or after a direct path',async()=>{
+  const h=await runningBoard();
+  vi.useFakeTimers();
+  const check=vi.spyOn(ClockGuard.prototype,'check');
+  const port=tickPort(h.session);
+  const post=vi.fn(()=>true);
+  const path={kind:'path',session,pathGen:1,relay:true} as const;
+  try{
+    port.receive({kind:'open',session,pendantId:'ef'.repeat(8),features:4,choices:1,n:1,clientKind:2},post);
+    check.mockClear();
+    vi.advanceTimersByTime(40);
+    expect(check).not.toHaveBeenCalled();
+    port.receive({...path,direct:true},post);
+    check.mockClear();
+    vi.advanceTimersByTime(20);
+    expect(check).toHaveBeenCalledOnce();
+    port.receive({...path,direct:false},post);
+    check.mockClear();
+    vi.advanceTimersByTime(40);
+    expect(check).not.toHaveBeenCalled();
+  }finally{port.dispose();check.mockRestore();vi.useRealTimers();}
+});

@@ -1,5 +1,6 @@
 // Shared pairing dialog and chip copy.
 export const words={
+  controlling:'A phone has control.',inControl:'In control',watch:'Watch',
   need:'No app yet?',install:'How to get Run Pendant',
   pair:'Pair a phone',phones:'Phones',another:'Pair another phone',remove:'Remove',
   full:'Remove a phone first.',elsewhere:'Pairing is open in another Run window.',

@@ -120,7 +120,14 @@ export class Receiver {
       if (this.#drop(n)) return;
       this.#slots[n % 1024] = n;
       this.#max = Math.max(n, this.#max);
-      if (!this.#budget.realtime(c.channel, Number(bytes[1]), this.#now())) return this.close('ProtocolError');
+      const budget = this.#budget.realtime(c.channel, Number(bytes[1]), this.#now());
+      if (budget === 'close') return this.close('ProtocolError');
+      // Authenticated traffic proves liveness even when it must not reach the control port.
+      if (budget === 'drop') {
+        try { this.#sink.received?.(); }
+        catch { this.close('ApplicationError'); }
+        return;
+      }
       const records = unpack(c, bytes);
       if (!records) return this.close('ProtocolError');
       try { this.#dispatch(c, pathGen, records); }
