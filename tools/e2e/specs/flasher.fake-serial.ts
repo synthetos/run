@@ -213,6 +213,27 @@ test('put a firmware backup back: the image read before the update returns the b
   await expect(page.locator('[data-region="firmware-update"]')).toBeVisible({ timeout: 60_000 });
   await waitDone(page);
   await expect.poll(async () => (await status(worker)).session.identity?.fb, { timeout: 30_000 }).toBe(450.01);
+  // The same board now has the original bytes again. Another attempt saves a second copy.
+  await firmwarePart(page, 'images');
+  await expect(page.locator('[data-firmware-backups] li')).toHaveCount(2);
+  await page.locator('[data-action="firmware-put-back"]').last().click();
+  await confirmFlash(page);
+  await expect(page.locator('[data-region="flash-done"]')).toHaveCount(0);
+  await waitDone(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await firmwarePart(page, 'images');
+  const rows = page.locator('[data-firmware-backups] li');
+  const remove = page.getByRole('button', { name: 'Delete 2 copies' });
+  await expect(remove).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await page.locator('[data-action=ui-level-simple]').click();
+  await expect(rows.first()).not.toContainText('Taken 2 times');
+  await page.locator('[data-action=ui-level-advanced]').click();
+  await expect(rows.first()).toContainText('Taken 2 times');
+  await shot(page, 'backups-grouped');
+  await remove.click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('450.02');
 });
 
 test('a renamed release selected as custom still gets the release checklist', async ({ page }) => {
