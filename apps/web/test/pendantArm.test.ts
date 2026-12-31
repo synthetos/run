@@ -170,3 +170,14 @@ it('replays an old success after disarm without granting or publishing control a
   expect(gate.owner(1)).toBeNull();
   expect(indicator).not.toHaveBeenCalled();
 });
+
+it('a quality dip alone keeps the current owner but refuses a new slide',()=>{
+  const {gate,peer,a,b,arm}=fixture();
+  expect(a.arm(arm,0).result).toBe(1);
+  peer.quality=false;
+  expect(gate.owner(1)).toBe('a');
+  expect(b.arm(arm,2)).toMatchObject({result:2,reason:10});
+  expect(gate.owner(3)).toBe('a');
+  peer.caps=7;
+  expect(gate.owner(4)).toBeNull();
+});

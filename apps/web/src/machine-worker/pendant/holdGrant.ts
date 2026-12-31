@@ -53,13 +53,17 @@ export function controlPhone(gate:ArmGate,source:Source){
     const c=source.read();
     return {...c,direct:c.direct && up,quality:ticks.quality(now).hold && c.quality};
   }
-  function matches(next:Grant|null){
-    const previous=current;
+  function matches(next:Grant|null,previous=current){
     return !!next && !!previous && (Object.keys(previous) as (keyof Grant)[]).every(key=>previous[key]===next[key]);
   }
+  // Published caps follow quality. Keep a separate identity for the permissions
+  // behind them, so a transient quality loss cannot hide a real settings change.
+  let policy:{grant:Grant|null;reset:number}|undefined;
   const phone=gate.open(source.session,now=>{
     const c=sample(now);
-    return {kind:c.kind,features:c.features,path,grant:gen,caps:matches(holdGrant(c)) ? current!.caps : 0,
+    const grant=holdGrant({...c,quality:true});
+    if(!policy || policy.reset!==ticks.reset || !matches(grant,policy.grant)) policy={grant,reset:ticks.reset};
+    return {policy,kind:c.kind,features:c.features,path,grant:gen,caps:matches(holdGrant(c)) ? current!.caps : 0,
       direct:c.direct,quality:c.quality,known:!('reason' in c.limits)};
   },()=>ticks.advance());
 

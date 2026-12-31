@@ -15,6 +15,8 @@ export class TickBook {
   #up=false;
   #ended=false;
   #g=0;
+  #reset=0;
+  get reset(){return this.#reset;}
   #seq=0;
   #last=-Infinity;
 
@@ -36,6 +38,7 @@ export class TickBook {
     this.#hooks.release();
   }
   clear(){
+    this.#reset++;
     this.#stamps.clear();
     this.#quality.length=0;
     this.#good=this.#meter.observe([],0);

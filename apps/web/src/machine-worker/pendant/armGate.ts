@@ -8,7 +8,7 @@ export type ArmState = {
 };
 type Peer = {
   kind:number; features:number; path:number; grant:number; caps:number;
-  direct:boolean; quality:boolean; known:boolean;
+  policy?:object; direct:boolean; quality:boolean; known:boolean;
 };
 type Arm = {
   cmdId:number; machine:number; grantGen:number; path:number;
@@ -27,7 +27,7 @@ type Phone = {
   highest:number; seen:Set<number>; replies:Map<number,Receipt>;
 };
 type Claim = {
-  phone:Phone; arm:Arm; epoch:number; frame:number; active:number;
+  policy?:object; phone:Phone; arm:Arm; epoch:number; frame:number; active:number;
 };
 type Wait = {claim:Claim; deadline:number};
 type Report = {seq:number;vel:number|null;qr:number|null};
@@ -41,14 +41,25 @@ function boardRefusal(claim:Claim,state:ArmState){
   return state.safe ? 0 : 15;
 }
 
-function refusal(claim:Claim,state:ArmState,now:number) {
+function authorization(claim:Claim,p:Peer,armed:boolean){
+  // Only an existing owner may retain a slide across quality-only grant changes.
+  // New and pending slides always need the actual published caps and generation.
+  if(armed && claim.policy) return claim.policy===p.policy ? 0 : 2;
+  if(p.grant!==claim.arm.grantGen || !(p.caps&16)) return 2;
+  if(!armed && !p.quality) return 10;
+  if(p.policy) claim.policy=p.policy;
+  return 0;
+}
+
+function refusal(claim:Claim,state:ArmState,now:number,armed=false) {
   const {phone,arm}=claim;
   const p=phone.read(now);
   if(phone.closed || arm.cmdId<=phone.through) return 24;
   if(p.kind!==2 && p.kind!==3) return 12;
-  if(!state.staging || (p.features&5)!==5 || p.grant!==arm.grantGen || !(p.caps&16)) return 2;
+  if(!state.staging || (p.features&5)!==5) return 2;
   if(!p.direct || arm.channel!=='cmd' || !p.path || arm.path!==p.path) return 11;
-  if(!p.quality) return 10;
+  const reason=authorization(claim,p,armed);
+  if(reason) return reason;
   if(!p.known) return 17;
   return boardRefusal(claim,state);
 }
@@ -197,7 +208,7 @@ export class ArmGate {
     this.#observeMotion(state);
     const c=this.#armed ?? this.#waiting?.claim;
     if(!c) return;
-    const reason=refusal(c,state,now);
+    const reason=refusal(c,state,now,c===this.#armed);
     if(reason || !(now>=c.frame && now-c.frame<2000 && now-c.active<300000)){
       this.#cancel(reason || 4);
       this.#release(reason || 24);

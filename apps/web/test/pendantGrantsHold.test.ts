@@ -1,6 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 import {ArmGate} from '../src/machine-worker/pendant/armGate.ts';
+import {ClockGuard} from '../src/machine-worker/pendant/clockGuard.ts';
 import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
 import {holdGrant,holdSpeed,controlPhone} from '../src/machine-worker/pendant/holdGrant.ts';
 
@@ -39,7 +40,8 @@ function fixture(){
   const gate=new ArmGate({state:()=>state,release,indicator,result,raise:()=>{}});
   function phone(kind:number){
     const rows:Record<string,number>[]=[];
-    const ticks=new TickBook({release:()=>{},end:vi.fn()});
+    const retire=vi.fn();
+    const ticks=new TickBook({release:retire,end:vi.fn()});
     const input={...context,kind};
     const peer=controlPhone(gate,{session:'phone'+kind,ticks,read:()=>input,send:row=>rows.push(row)});
     peer.path(1,true,0);
@@ -48,7 +50,7 @@ function fixture(){
       ticks.echo(1,tick,50*i+35);
     }
     peer.refresh(1000);
-    return {rows,ticks,peer,input};
+    return {rows,ticks,peer,input,retire};
   }
   return {phone,gate,release};
 }
@@ -129,4 +131,62 @@ it('requires the path to be up even if the source and echo quality still say dir
   vi.spyOn(ticks,'quality').mockReturnValue({hold:true,wheel:true,command:true});
   peer.path(1,false,1010);
   expect(rows.at(-1)).toMatchObject(stops);
+});
+
+function armed(){
+  const {gate,phone,release}=fixture();
+  const client=phone(2);
+  const {ticks,peer,rows,retire}=client;
+  const first=ticks.tick(1,40,1010)!;
+  expect(peer.arm({...first,cmdId:1,machine:7,grantGen:rows.at(-1)!['gen']!},1,1050)?.result).toBe(1);
+  retire.mockClear();
+  const old=ticks.tick(1,41,1060)!;
+  ticks.tick(1,42,1110);
+  expect(gate.owner(1220)).toBe('phone2');
+  return {...client,gate,release,old};
+}
+
+it('retires the gesture on loss, preserves ownership through narrower grants and requires fresh proof',()=>{
+  const {peer,rows,ticks,old,retire,release,gate}=armed();
+  expect(retire).toHaveBeenCalledOnce();
+  expect(ticks.echo(1,old,1230)?.current).toBe(false);
+  peer.refresh(1230);
+  expect(rows.at(-1)).toMatchObject(stops);
+  expect(gate.owner(1230)).toBe('phone2');
+  let recovered=0;
+  for(let i=0;i<90;i++){
+    const now=1250+i*50;
+    const tick=ticks.tick(1,i,now)!;
+    ticks.echo(1,tick,now+30);
+    peer.frame(now+30);
+    peer.refresh(now+30);
+    if(rows.at(-1)!['caps']===23){
+      recovered=now+30;
+      expect(ticks.echo(1,tick,recovered)?.current).toBe(false);
+      break;
+    }
+  }
+  expect(recovered).toBeGreaterThanOrEqual(5000);
+  expect(gate.owner(recovered)).toBe('phone2');
+  expect(release).not.toHaveBeenCalled();
+  const next=ticks.tick(1,140,recovered+50)!;
+  expect(ticks.echo(1,next,recovered+80)?.current).toBe(true);
+});
+
+it.each(['clock','override','silence','path','lock'] as const)('a quality breach never masks %s loss',event=>{
+  const {peer,ticks,input,gate}=armed();
+  peer.refresh(1220);
+  if(event==='clock') expect(new ClockGuard(()=>ticks.clear()).check(1230,1230,1179)).toBe(false);
+  if(event==='override') input.percent=150;
+  if(event==='path') peer.path(2,false,1230);
+  if(event==='lock') input.locked=false;
+  expect(gate.owner(event==='silence'?3050:1230)).toBeNull();
+});
+
+it('refuses a fresh slide during the breach even from the retained owner',()=>{
+  const {peer,ticks,rows,gate}=armed();
+  peer.refresh(1220);
+  const tick=ticks.tick(1,50,1250)!;
+  expect(peer.arm({...tick,cmdId:2,machine:7,grantGen:rows.at(-1)!['gen']!},1,1280)?.result).toBe(2);
+  expect(gate.owner(1280)).toBe('phone2');
 });
