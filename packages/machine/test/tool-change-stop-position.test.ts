@@ -49,20 +49,15 @@ describe('where the job stopped', () => {
 
   // The bench's sweep (tc-phase.nc): each move ends about 25 ms later in the 250 ms between two reports. A stale
   // position was kept in 7 of the 10 changes.
-  it('at any point between two reports: no G53 line when nobody moved the machine', async () => {
+  it.each([0, 25, 50, 75, 100, 125, 150, 175, 200, 225])('a move that ends %i ms later: no G53 line when nobody moved the machine', async (ms) => {
     const h = await jobHarness({ rxm: 1 });
-    const cases = Array.from({ length: 10 }, (_, i) => [`G1 X2 F${(120 / (1 + i * 0.025)).toFixed(3)}`, 'T1 M6', 'G0 X0']);
-    const from = await start(h, ['G21 G90 G17', ...cases.flat(), 'M30'].join('\n'));
-    const cards = [];
-    for (let i = 0; i < cases.length; i++) {
-      expect(await runUntil(h, () => phase(h) === 'toolChange', 20_000)).toBe(true);
-      await h.run(300); // the report at rest is in: a stale position would now read as moved
-      cards.push([h.session.snapshot.job?.toolChange?.moved, h.session.state.job?.toolChange?.at?.x]);
-      expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
-      expect(await runUntil(h, () => phase(h) !== 'toolChange', 5000)).toBe(true);
-    }
-    expect(cards).toEqual(cases.map(() => [false, 2]));
-    expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
+    const from = await start(h, ['G21 G90 G17', `G1 X2 F${(120 / (1 + ms / 1000)).toFixed(3)}`, 'T1 M6', 'G0 X0', 'M30'].join('\n'));
+    expect(await runUntil(h, () => phase(h) === 'toolChange', 5000)).toBe(true);
+    await h.run(300); // the report at rest is in: a stale position would now read as moved
+    expect(h.session.snapshot.job?.toolChange?.moved).toBe(false);
+    expect(h.session.state.job?.toolChange?.at?.x).toBe(2);
+    expect(h.session.request({ intent: 'resume' })).toEqual({ allowed: true });
+    expect(await runUntil(h, () => phase(h) === 'done', 5000)).toBe(true);
     expect(g53(writes(h).slice(from))).toEqual([]);
   });
 
