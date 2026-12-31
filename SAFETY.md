@@ -487,7 +487,7 @@ Facts are device-local and never synced (H34). They are **bound to (machine id, 
 |---|---|
 | **Cause** | On stock 440.21, M0, M1 and M60 do not pause (PN §9.2). The old plan's C14 "pause for the tool change" would not stop a 440.21 machine. |
 | **Rating** | S4, L3 |
-| **Mitigations** | On every TinyG dialect, M0, M60, M1 (when optional stop is enabled) and the inserted tool-change stop are a **host barrier**. The streamer sends nothing after that line until drain is confirmed (stat 3/4, `qr` = plannerBlocks, `vel` = 0). Then PROGRAM_PAUSED. On EN the firmware pause is a second layer. |
+| **Mitigations** | On every TinyG dialect, M0, M60, M1 (when optional stop is enabled) and the inserted tool-change stop are a **host barrier**. The streamer sends nothing after that line until drain is confirmed (stat 3/4, `qr` = plannerBlocks, `vel` = 0). Then PROGRAM_PAUSED. On EN the firmware pause is a second layer. *Amended 2026-12-31:* Run reads `os` at every Start. A refused or damaged answer counts as on; without an answer the job does not start. When two polled reads in a row show the board at a program stop Run did not plan for (stat 3 with a hold, `vel` 0), the job is shown as PROGRAM_PAUSED at that stop, with Resume and Stop job. |
 | **Residual** | Low. |
 | **Verification** | M: T-S49 on both dialect models. H: HIL-3.5 (TG: the machine stops at the barrier even though the firmware would not). |
 
