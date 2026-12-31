@@ -1,38 +1,53 @@
 import { batch, effect, signal } from '@preact/signals';
 import { fileKey } from '../preview/gcodeList.ts';
 import { currentFile } from './fileBridge.ts';
-import { activeJob, datumPoint, plannedZero, setActiveJob, withoutBoardCorner, withSetup, type Job } from './jobModel.ts';
+import { heldJob, keptAxes, XYZ, type Axes, type HeldZero } from './heldZero.ts';
+import { activeJob, updateActiveJob, type Job } from './jobModel.ts';
 import { jobUi, loadPlan, type JobUi, type ZeroPoint } from './jobUi.ts';
-import type { LiveActions, WorkspaceModel } from './model.ts';
+import type { LiveActions, LiveView, WorkspaceModel } from './model.ts';
+import { offsetsView } from './motion.ts';
 import { placementHome } from './switchEvidence.ts';
 
 type Send = NonNullable<LiveActions['motion']>;
 type Snapshot = NonNullable<JobUi['snapshot']>;
-type Axes = readonly (keyof ZeroPoint)[];
-interface Held { placement: Job['placement']; axes: Axes }
-type Pin = { job: Job; held: Held; plans: WeakMap<Job, Job> };
+/** Where the held zero came from. It lives in this page only and ends with any of these. */
+interface Source { readonly model: WorkspaceModel; readonly epoch: number; readonly bytes: Uint8Array | undefined }
+interface Pin { readonly held: HeldZero; readonly source: Source; readonly plans: WeakMap<Job, Job> }
 const pin = signal<Pin | null>(null);
 const planAxes = new WeakMap<Job, Axes>();
-const XYZ = ['x', 'y', 'z'] as const;
 
 function established(s: Snapshot | null): s is Snapshot {
   return s !== null && s.base !== 'NOT_CONNECTED' && placementHome(s) === 1 && s.overlays.length === 0;
 }
 
-// Saving a draft to a project makes a new job object but shares its setup and placement.
-// Any edit, reload or other tab makes new ones, so the held zero does not follow those.
-function sameWork(a: Job, b: Job | null): b is Job {
-  return b !== null && a.id === b.id && a.file?.hash === b.file?.hash && a.setup === b.setup && a.placement === b.placement;
+/** G54 alone is in force. A running file may use other offsets; that is judged when it ends. */
+function inG54(view: LiveView, ui: JobUi): boolean {
+  if (ui.active) return true;
+  const { system, temporaryInForce } = offsetsView(view);
+  return (system === null || system === 'G54') && !temporaryInForce;
 }
 
-// A session plan, never permission inherited from a saved project or another tab.
+function sourceHolds({ model, epoch, bytes }: Source): boolean {
+  const view = model.live.value;
+  const ui = jobUi(view);
+  return established(ui.snapshot) && ui.snapshot.epoch === epoch && currentFile.value?.bytes === bytes && inG54(view, ui);
+}
+
+/**
+ * The job as it stands now: the one place that says where the stock is. While a work zero set on the board is held,
+ * the stock and the plan are at that zero; otherwise this is the stored job. For showing and checking only:
+ * an edit starts from the stored job (`updateActiveJob`), so the board's place is never saved.
+ */
 export function plannedJob(job: Job | null): Job | null {
   const pinned = pin.value;
-  if (!pinned || !sameWork(pinned.job, job)) return job;
+  if (!pinned || job === null) return job;
+  const known = pinned.plans.get(job);
+  if (known) return known;
   const { held, plans } = pinned;
-  const plan = plans.get(job) ?? { ...job, placement: held.placement };
+  const axes = keptAxes(held, job);
+  const plan = axes.length ? heldJob(held, job, axes) : job;
   plans.set(job, plan);
-  planAxes.set(plan, held.axes);
+  if (plan !== job && held.plans) planAxes.set(plan, axes);
   return plan;
 }
 
@@ -41,47 +56,16 @@ export function boardAxes(plan: Job): Axes {
   return planAxes.get(plan) ?? (plan.placement.zeroFrom === 'machine' ? XYZ : []);
 }
 
-// Concurrent Zero requests share only revisions created by their own read-backs.
-type Revision = { current: Job };
-const revisions = new WeakMap<Job, Revision>();
-interface RequestPlan { revision: Revision; bytes: Uint8Array | undefined; axes: Axes; key: string | null }
-
-function alignedJob(job: Job, axes: Axes, point: ZeroPoint): Job {
-  // The verified ofs reply and bed transform are in mm even under G20.
-  const datum = datumPoint(job);
-  const origin = job.setup.bed.toMachine;
-  const stock = job.setup.stock;
-  const position = { ...stock.position };
-  const moved = (['x','y'] as const).filter(axis => {
-    const by = point[axis] - origin[axis] - datum[axis];
-    if (!axes.includes(axis) || Math.abs(by) < 1e-6) return false;
-    position[axis] += by;
-    return true;
+/** A corner typed by the person wins over the board on its axis, even when it is the number already stored. */
+export function typeCorner(axis: 'x' | 'y', change: (job: Job) => Job): void {
+  batch(() => {
+    const pinned = pin.peek();
+    if (pinned) hold(pinned.source, pinned.held, pinned.held.axes.filter(other => other !== axis));
+    updateActiveJob(change);
   });
-  if (!moved.length) return job;
-  const next = withSetup(job, { stock: { ...stock, position } });
-  const boardCorner = (['x','y'] as const).filter(axis => moved.includes(axis) || job.placement.boardCorner?.includes(axis));
-  return { ...next, placement: { ...next.placement, boardCorner } };
 }
 
-function pinWorkZero(job: Job, axes: Axes, key: string, point: ZeroPoint): Held {
-  // Another axis may have been adopted while this read-back was pending.
-  const before = previousPlan(job, key);
-  const plannedZero = {...before.point};
-  for (const axis of axes) plannedZero[axis] = point[axis];
-  const all = XYZ.filter(axis => axes.includes(axis) || before.axes.includes(axis));
-  const { offset, ...rest } = withoutBoardCorner(before.placement, axes);
-  // The stock point stays in view, with its shift, until the board has all three axes.
-  const shift = offset && all.length < XYZ.length ? { offset } : {};
-  return { axes: all, placement: { ...rest, ...shift, plannedZero, zeroFrom:'machine',
-    datumFrom:{ kind:'user', hash: job.file?.hash ?? null } } };
-}
-
-function revisionOf(job: Job): Revision {
-  const revision = revisions.get(job) ?? { current: job };
-  revisions.set(job, revision);
-  return revision;
-}
+interface RequestPlan { readonly job: Job; readonly source: Source; readonly axes: Axes; readonly key: string | null }
 
 // Only Position and Offsets initiate adoption. Acceptance alone is insufficient.
 export async function sendWithPlan(model: WorkspaceModel | null | undefined, send: Send, command: Parameters<Send>[0]) {
@@ -90,13 +74,11 @@ export async function sendWithPlan(model: WorkspaceModel | null | undefined, sen
   const ui = jobUi(model?.live.peek() ?? null);
   const before = ui.snapshot;
   if (!model || command.op !== 'setZero' || ui.active || !job || !established(before)) return send(command);
-  const revision = revisionOf(job);
   const result = await send(command);
   if (result !== null) return result;
-  const axes = (['x','y','z'] as const).filter(axis => command.axes.includes(axis));
+  const axes = XYZ.filter(axis => command.axes.includes(axis));
   if (!axes.length) return result;
-  const key = planKey(job, file);
-  waitForZero(model, before, {revision, bytes:file?.bytes, axes, key});
+  waitForZero(before, { job, source: { model, epoch: before.epoch, bytes: file?.bytes }, axes, key: planKey(job, file) });
   return result;
 }
 
@@ -104,63 +86,58 @@ function planKey(job: Job, file: typeof currentFile.value) {
   return job.file && file?.preview ? fileKey(file.name, file.bytes, file.preview.hash) : null;
 }
 
-function previousPlan(job: Job, key: string): Held & { point: ZeroPoint } {
-  const plan = plannedJob(job) ?? job;
-  if (plan !== job) return { point: plannedZero(plan), axes: boardAxes(plan), placement: plan.placement };
-  const saved = loadPlan(key);
-  // A zero saved for this file is the person's own plan, wherever the board moved the corner.
-  if (saved) return { point: saved, axes: [], placement: withoutBoardCorner(job.placement, XYZ) };
-  return { point: plannedZero(job), axes: [], placement: job.placement };
-}
-
 function completed(change: Snapshot['notices']['change']): change is NonNullable<typeof change> & { workZero: ZeroPoint } {
   return change?.kind === 'done' && change.workZero !== undefined;
 }
 
-function waitForZero(model: WorkspaceModel, before: Snapshot, request: RequestPlan) {
-  const {revision,bytes} = request;
+/** The requested axes the job still leaves alone while the read-back is on its way. */
+function wanted({ job, axes }: RequestPlan): Axes {
+  return keptAxes({ job, axes, point: { x: 0, y: 0, z: 0 }, saved: null, plans: false }, activeJob.value);
+}
+
+function waitForZero(before: Snapshot, request: RequestPlan) {
+  const { source } = request;
   let settled = false;
   const previous = before.notices.change?.at;
   const timer = setTimeout(() => dispose(), 10000);
   const dispose = effect(() => {
     if (settled) return;
-    const ui = jobUi(model.live.value);
-    const s = ui.snapshot;
-    const current = established(s) && s.epoch === before.epoch && !ui.active &&
-      activeJob.value === revision.current && currentFile.value?.bytes === bytes;
-    const change = s?.notices.change;
+    const ui = jobUi(source.model.live.value);
+    const current = !ui.active && sourceHolds(source) && wanted(request).length > 0;
+    const change = ui.snapshot?.notices.change;
     if (current && (!change || change.at === previous || change.kind === 'pending')) return;
     settled = true;
     clearTimeout(timer);
     queueMicrotask(() => dispose());
-    if (current && completed(change)) {
-      applyZero(model, before.epoch, request, change.workZero);
-    }
+    if (current && completed(change)) applyZero(request, change.workZero);
   });
 }
 
-function applyZero(model: WorkspaceModel, epoch: number, request: RequestPlan, point: ZeroPoint) {
-  const { revision, bytes, axes, key } = request;
-  const old = revision.current;
-  const held = key && bytes ? pinWorkZero(old, axes, key, point) : null;
-  const job = alignedJob(old, axes, point);
-  batch(() => {
-    if (job !== old) {
-      revision.current = job;
-      revisions.set(job, revision);
-      setActiveJob(job);
-    }
-    if (held && bytes) holdPlan(model, epoch, bytes, { job, held, plans: new WeakMap() });
-  });
+function applyZero(request: RequestPlan, read: ZeroPoint) {
+  const job = activeJob.peek();
+  if (job === null) return;
+  const { source, key } = request;
+  const set = wanted(request);
+  // Another axis may have been set before, or while this read-back was pending.
+  const before = pin.peek()?.held;
+  const kept = before ? keptAxes(before, job) : [];
+  const point = { ...read };
+  for (const axis of kept) if (before && !set.includes(axis)) point[axis] = before.point[axis];
+  const axes = XYZ.filter(axis => set.includes(axis) || kept.includes(axis));
+  // A zero saved for this file plans the axes not set here, from the first Zero that has the file's key.
+  const saved = before?.plans && kept.length ? before.saved : key === null ? null : loadPlan(key);
+  hold(source, { job, axes, point, saved, plans: key !== null }, axes);
 }
 
-function holdPlan(model: WorkspaceModel, epoch: number, bytes: Uint8Array, held: Pin) {
-  pin.value = held;
+/** Holds the zero for `axes`, until its source ends or the person plans those axes again. What is dropped stays dropped. */
+function hold(source: Source, zero: HeldZero, axes: Axes) {
+  const next: Pin | null = axes.length ? { source, held: { ...zero, axes }, plans: new WeakMap() } : null;
+  pin.value = next;
+  if (!next) return;
   const dispose = effect(() => {
-    const s = model.live.value.message?.snapshot ?? null;
-    if (pin.value === held && sameWork(held.job, activeJob.value) && currentFile.value?.bytes === bytes &&
-        established(s) && s.epoch === epoch) return;
-    if (pin.peek() === held) pin.value = null;
+    const left = pin.value === next && sourceHolds(source) ? keptAxes(next.held, activeJob.value) : [];
+    if (left.length === axes.length) return;
+    if (pin.peek() === next) hold(source, next.held, left);
     queueMicrotask(() => dispose());
   });
 }

@@ -4,11 +4,14 @@ import { renderToString } from 'preact-render-to-string';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { analyseBytes } from '../src/gcode-worker/pipeline.ts';
 import { currentFile } from '../src/workspace/fileBridge.ts';
-import { activeJob, activeJobStore, reviseJob, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
+import { stockCorner } from '../src/workspace/cornerPosition.ts';
+import { activeJob, activeJobStore, reviseJob, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { liveWorkZero } from '../src/workspace/liveZero.ts';
+import { CheckCard } from '../src/workspace/views/check/CheckCard.tsx';
+import { stockWarning } from '../src/workspace/views/placementCut.ts';
+import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { PlacePanel } from '../src/workspace/views/PlacePanel.ts';
 import { stepValues } from '../src/workspace/views/run/stepValues.ts';
-import { StockPanel } from '../src/workspace/views/stock/StockPanel.tsx';
 import { plannedJob, sendWithPlan } from '../src/workspace/zeroAdoption.ts';
 import { liveModel, snap, view } from './jobFixtures.ts';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
@@ -67,13 +70,48 @@ it('says nothing about the board before a Zero in Run', () => {
   expect(all(zeroStep(), byAttr('data-place', 'set-axes'))).toHaveLength(0);
 });
 
-it('a corner typed on the Stock step is the person’s own plan again', () => {
-  let job: Job = { ...SEED_JOB, placement: { ...SEED_JOB.placement, boardCorner: ['x', 'y'] } };
-  const edit = (change: (j: Job) => Job) => { job = change(job); };
-  const panel = drawn(() => h(StockPanel, { job, edit, advanced: true, material: null, shape: null, setup: () => {}, setStock: () => {} }));
-  const x = all(one(panel, byAttr('class', 'field-grid corner-pair')), el => el.tag === 'input')[0]!;
-  (x.props.onInput as (event: unknown) => void)({ currentTarget: { value: '100' } });
-  (x.props.onBlur as () => void)();
-  expect(job.setup.stock.position.x).toBe(100 + job.setup.stock.width / 2);
-  expect(job.placement.boardCorner).toEqual(['y']);
+const stockStep = () => drawn(() => h(JobSetupPanel, { step: 'stock', locked: false }));
+const cornerInputs = () => all(one(stockStep(), byAttr('class', 'field-grid corner-pair')), el => el.tag === 'input');
+function type(input: El, value: string) {
+  (input.props.onInput as (event: unknown) => void)({ currentTarget: { value } });
+  (input.props.onBlur as () => void)();
+}
+
+it('the Stock step shows the board’s corner, and a typed one wins on its axis', async () => {
+  await setZero('x', 31);
+  await setZero('y', 32);
+  const typed = stockCorner(activeJob.peek()!.setup.stock);
+  const shown = stockCorner(plannedJob(activeJob.peek())!.setup.stock);
+  expect(shown).not.toEqual(typed);
+  expect(cornerInputs().map(input => Number(input.props.value))).toEqual([shown.x, shown.y]);
+  type(cornerInputs()[0]!, '100');
+  expect(stockCorner(activeJob.peek()!.setup.stock)).toEqual({ x: 100, y: typed.y });
+  expect(cornerInputs().map(input => Number(input.props.value))).toEqual([100, shown.y]);
+});
+
+it('a size typed on the Stock step never saves the board’s corner', async () => {
+  await setZero('x', 41);
+  await setZero('y', 42);
+  const typed = stockCorner(activeJob.peek()!.setup.stock);
+  const width = one(stockStep(), el => el.tag === 'label' && text(el) === 'Widthmm');
+  type(one(width, el => el.tag === 'input'), '77');
+  expect(activeJob.peek()!.setup.stock.width).toBe(77);
+  expect(stockCorner(activeJob.peek()!.setup.stock)).toEqual(typed);
+});
+
+it('the Check step judges the stock where the board’s zero puts it', async () => {
+  const open = currentFile.peek()!;
+  // Without the file's own warning, so the room to spare is shown when the cut fits.
+  const { summary } = open.preview!;
+  const result = { ...open.preview!, summary: { ...summary, counts: { ...summary.counts, warn: 0 } } };
+  currentFile.value = { ...open, preview: result };
+  const checks = () => renderToString(h(CheckCard, { result, onView: () => {}, travel: null }));
+  // The board cuts at `point`, away from the typed corner.
+  expect(checks()).toContain('Go to Zero');
+  expect(checks()).not.toContain('To spare');
+  await setZero('x', 51);
+  await setZero('y', 52);
+  expect(checks()).not.toContain('Go to Zero');
+  expect(checks()).toContain('To spare');
+  expect(stockWarning(activeJob.peek())).not.toBeNull();
 });

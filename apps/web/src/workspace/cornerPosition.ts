@@ -5,7 +5,7 @@
  * and a resize keeps the corner (the centre moves).
  */
 import type { Fixture } from '@synthetos/library';
-import { stockFootprint, withoutBoardCorner, withSetup, type Job } from './jobModel.ts';
+import { stockFootprint, type Job } from './jobModel.ts';
 
 type Stock = Job['setup']['stock'];
 export type Corner = { readonly x: number; readonly y: number };
@@ -18,16 +18,11 @@ export function stockCorner(stock: Stock): Corner {
   return { x: round3(f.x0), y: round3(f.y0) };
 }
 
-/** The stock moved so its corner is at `corner` (either axis); the size is unchanged. */
-export function stockWithCorner(stock: Stock, corner: Partial<Corner>): Stock {
-  const f = stockFootprint(stock);
-  return { ...stock, position: { x: round3((corner.x ?? f.x0) + f.w / 2), y: round3((corner.y ?? f.y0) + f.d / 2) } };
-}
-
-/** The job with its stock corner typed by the user: those axes are their own plan again. */
-export function withTypedCorner(job: Job, corner: Partial<Corner>): Job {
-  const moved = withSetup(job, { stock: stockWithCorner(job.setup.stock, corner) });
-  return { ...moved, placement: withoutBoardCorner(moved.placement, Object.keys(corner)) };
+/** The stock moved so its corner is at `corner`; the size and an axis not given are unchanged. */
+export function stockWithCorner(stock: Stock, { x, y }: Partial<Corner>): Stock {
+  const { w, d } = stockFootprint(stock);
+  const { position } = stock;
+  return { ...stock, position: { x: x === undefined ? position.x : round3(x + w / 2), y: y === undefined ? position.y : round3(y + d / 2) } };
 }
 
 /** Applies a stock edit; a size or shape change keeps the corner where it is (the board is squared on it). */

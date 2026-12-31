@@ -5,6 +5,7 @@ import { missingCutter } from './verdict.ts';
 import { useState } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { activeJob } from '../../jobModel.ts';
+import { plannedJob } from '../../zeroAdoption.ts';
 import { jobStep, uiLevel } from '../../jobWorkflow.ts';
 import { placementCut, stockWarning } from '../placementCut.ts';
 import { jobChecks, JobDetails } from '../run/fileDetails.tsx';
@@ -19,7 +20,7 @@ const pages = ['Summary','Operations','Details'] as const;
 const mm = (n: number) => Number(n.toFixed(2));
 
 function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) {
-  const job = activeJob.value;
+  const job = plannedJob(activeJob.value);
   if (!job) return null;
   const { cut, margins, pathZero, preview } = placementCut(job);
   if (!cut || !margins || preview !== result) return null;
@@ -35,7 +36,7 @@ type ToolColor = (n: number | null) => string;
 function Summary({ result, onView, color, job }: Props & {color: ToolColor}) {
   const missing = missingCutter(result);
   const number = missing?.number;
-  const stock = stockWarning(activeJob.value);
+  const stock = stockWarning(plannedJob(activeJob.value));
   const rows = jobChecks(result, result.facts, stock, job);
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>

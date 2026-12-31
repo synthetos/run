@@ -115,12 +115,12 @@ it('only confirmed X moves the corner, preserving the bed transform, datum shift
     placement: { ...j.placement, offset: { x: 7, y: 8 } } });
   activeJobStore.value.value = original;
   await sendWithPlan(model, async () => null, { op:'setZero', axes:['x'] });
-  expect(activeJob.peek()).toBe(original);
+  expect(plannedJob(original)).toBe(original);
   model.live.value = view(success);
-  const next = activeJob.peek()!;
+  const next = plannedJob(activeJob.peek())!;
   expect(datumPoint(next).x - 10).toBe(point.x);
   expect(next.setup.stock.position.y).toBe(original.setup.stock.position.y);
-  expect(next.placement.plannedZero).toBeNull();
+  expect(activeJob.peek()).toBe(original);
 });
 
 it('without a file a confirmed XY zero moves a round centre datum but pins no plan', async () => {
@@ -135,7 +135,7 @@ it('without a file a confirmed XY zero moves a round centre datum but pins no pl
   const { model } = liveModel(snapshot());
   await sendWithPlan(model, async () => null, { op:'setZero', axes:['x','y'] });
   model.live.value = view(success);
-  expect(activeJob.peek()?.setup.stock.position).toEqual({ x:13, y:24 });
+  expect(plannedJob(activeJob.peek())?.setup.stock.position).toEqual({ x:13, y:24 });
   expect(plan()).toBeNull();
 });
 
@@ -155,7 +155,7 @@ it.each(['failed', 'timeout', 'UNKNOWN', 'unhomed', 'held'])('keeps the corner o
   } finally { vi.useRealTimers(); }
 });
 
-it('uses the confirmed millimetres once under G20 and drops the pin on an unrelated edit', async () => {
+it('uses the confirmed millimetres once under G20 and leaves the user’s own clamps', async () => {
   const initial = activeJob.peek()!;
   const old = reviseJob(initial, { setup: { ...initial.setup, clamps: [{ kind: 'strap', x: 1, y: 2, w: 3, d: 4, h: 5 }] } });
   activeJobStore.value.value = old;
@@ -163,11 +163,9 @@ it('uses the confirmed millimetres once under G20 and drops the pin on an unrela
   const { model } = liveModel(snapshot({ live }));
   await sendWithPlan(model, async () => null, command);
   model.live.value = view({ ...success, live });
-  const next = activeJob.peek()!;
+  const next = plannedJob(activeJob.peek())!;
   expect(datumPoint(next).x + next.setup.bed.toMachine.x).toBe(point.x);
   expect(datumPoint(next).y + next.setup.bed.toMachine.y).toBe(point.y);
   expect(next.setup.clamps).toEqual(old.setup.clamps);
   expect(plan()).toEqual(point);
-  activeJobStore.value.value = reviseJob(next, { setup: { ...next.setup } });
-  expect(plan()).toBeNull();
 });

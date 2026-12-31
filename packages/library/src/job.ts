@@ -70,8 +70,6 @@ export interface JobDatum {
   readonly height: 'top' | 'bottom';
 }
 
-type BoardCornerAxis = 'x' | 'y';
-
 export interface JobPlacement {
   readonly wcs: 'G54';
   readonly datum: JobDatum;
@@ -79,8 +77,6 @@ export interface JobPlacement {
   readonly offset?: { readonly x: number; readonly y: number; readonly z?: number };
   readonly datumFrom?: { readonly kind: 'user' | 'file'; readonly hash: string | null };
   readonly zeroFrom?: 'machine';
-  /** Axes where the board's work zero moved the stock corner: nobody planned that position. */
-  readonly boardCorner?: readonly BoardCornerAxis[];
   readonly frame: 'bed';
 }
 
@@ -141,10 +137,9 @@ function isJobSetup(s: unknown): boolean {
 const isDatum = (d: unknown): boolean => isObject(d) && CORNERS.includes(d['corner'] as StockCorner) && (d['height'] === 'top' || d['height'] === 'bottom');
 const isOffset = (o: unknown): boolean => o === undefined || (isObject(o) && isNum(o['x']) && isNum(o['y']) && (o['z'] === undefined || isNum(o['z'])));
 const isDatumFrom = (f: unknown): boolean => f === undefined || (isObject(f) && (f['kind'] === 'user' || f['kind'] === 'file') && isNullableString(f['hash']));
-const isBoardCorner = (a: unknown): boolean => a === undefined || (isArray(a) && a.every((axis) => axis === 'x' || axis === 'y'));
 
 function isJobPlacement(p: unknown): boolean {
-  if (!isObject(p) || p['wcs'] !== 'G54' || p['frame'] !== 'bed' || !isDatum(p['datum']) || !isBoardCorner(p['boardCorner'])) return false;
+  if (!isObject(p) || p['wcs'] !== 'G54' || p['frame'] !== 'bed' || !isDatum(p['datum'])) return false;
   if (!isOffset(p['offset']) || !isDatumFrom(p['datumFrom']) || !(p['zeroFrom'] === undefined || p['zeroFrom'] === 'machine')) return false;
   return p['plannedZero'] === null || isXyz(p['plannedZero']);
 }

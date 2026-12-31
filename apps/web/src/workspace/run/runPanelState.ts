@@ -272,7 +272,7 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const tools = runTools.value;
   const bound = activeJob.value?.machine;
   const profile = bound && machineStore.value.value.find(m => m.id === bound.id);
-  const fingerprint = startFingerprint({ profile, file: session.key, job: activeJob.value, board: facts.board,
+  const fingerprint = startFingerprint({ profile, file: session.key, job: plannedJob(activeJob.value), board: facts.board,
     tools, report: facts.report, zero: facts.zero, tick: ready.tick });
   const travelText = useSessionEffects(session, fingerprint);
   const { ticked, send, ui, modal } = session;

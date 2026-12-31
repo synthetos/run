@@ -26,7 +26,7 @@ it('removing a fixture from a saved setup leaves the clamps alone', () => {
   const job = withSetup(SEED_JOB, { fixture: draftFixture(SEED_JOB, true), clamps });
   let patch: Partial<Job['setup']> = {};
   renderToString(h(() => {
-    const panel = root(h(StockPanel, { job, advanced: false, material: null, shape: null, edit: () => {}, setStock: () => {}, setup: p => { patch = p; } }));
+    const panel = root(h(StockPanel, { job, advanced: false, material: null, shape: null, setCorner: () => {}, setStock: () => {}, setup: p => { patch = p; } }));
     const button = all(panel, byAttr('data-action', 'job-remove-fixture'))[0]!;
     (button.props.onClick as () => void)();
     return null;

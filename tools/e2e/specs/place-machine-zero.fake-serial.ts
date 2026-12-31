@@ -162,7 +162,7 @@ test('an established zero set before opening a file still needs C31', async ({pa
   await expect(place.locator('[data-place="set-axes"]')).toHaveText('Set on the board: Z.');
   await expect(place).toContainText('Jog to the blue point');
   await page.locator('[data-job-step="run"]').click();
-  // The earlier Zero moved the stock corner, so X and Y agree with the board. That is not a plan for this job.
+  // The earlier Zero placed the stock only until this file was opened. X and Y are the typed corner again.
   const summary = page.locator('[data-ready-summary="zero"]');
   await expect(summary).toHaveText('Not your plan’s.');
   await expect(tick).toContainText("the board's work zero");
