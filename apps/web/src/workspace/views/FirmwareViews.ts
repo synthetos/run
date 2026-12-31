@@ -295,7 +295,7 @@ export function FirmwareTab({ model, view: viewProp }: { readonly model?: Worksp
     'div',
     { class: 'fw-column' },
     notices(inspector),
-    showChoices(view, inspector) && h(UpdateCard, { board, releases, actions }),
+    showChoices(view, inspector) && h(UpdateCard, { board, releases, actions, view }),
     updateInspector(inspector, releases, view, actions),
   );
 }
