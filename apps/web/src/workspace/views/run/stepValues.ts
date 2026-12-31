@@ -71,7 +71,7 @@ function zeroState(job: Job | null, result: PreviewResult | null, name: string |
   if (board === null) return 'todo';
   if (zeroPress.value !== null) return 'done';
   const saved = name === null ? null : loadPlan(fileKey(name, result.bytes, result.hash));
-  return boardZeroCheck(board, saved).zero.state === 'match' ? 'done' : 'todo';
+  return boardZeroCheck(board, saved, result.cutSystems).zero.state === 'match' ? 'done' : 'todo';
 }
 
 function preparation(job: Job | null, result: PreviewResult | null, name: string | null, board: JobUi['snapshot']): Record<'file' | 'stock' | 'zero', Indicator> {

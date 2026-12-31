@@ -48,7 +48,7 @@ export interface ReadyInput {
     | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number; /** Only a lower Z zero is missing (zeroTooHigh.ts). */ readonly lowerZero?: boolean }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
-  readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean; /** The last change on this connection was a Zero (boardZeroCheck.ts zeroSetHere). */ readonly setHere?: boolean } | null;
+  readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean; /** X, Y and Z were zeroed here, in the system the file cuts in (cutZero.ts zeroedHere). */ readonly setHere?: boolean; /** The file has no single zero to compare. */ readonly several?: boolean } | null;
   /** All of X, Y and Z homed (or set), false when not, null when not known. */
   readonly homed: boolean | null;
   readonly homedBy: 'homing' | 'hand' | undefined;
@@ -127,13 +127,13 @@ function zeroItem(input: ReadyInput): ReadyItem[] {
   if (z.state === 'match') return [{ id: 'zero', label: 'Work zero', mark: 'done', summary: 'Matches your plan.', actions: [], note: 'zero' }];
   if (z.state === 'unknown') return [{ id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' }];
   // Without switches, before machine zero is set, there is nothing to compare: Position says what to do, and the
-  // tick still names the board's work zero (C31). The same once a Zero was just set here: Go to Zero cannot help.
-  if (!z.comparable && (input.noSwitches === true || z.setHere === true)) return [];
+  // tick still names the board's work zero (C31). The same once X, Y and Z were zeroed here: Go to Zero cannot help.
+  if (!z.comparable && z.several !== true && (input.noSwitches === true || z.setHere === true)) return [];
   return [differsItem(z)];
 }
 
 function differsItem(z: NonNullable<ReadyInput['zero']>): ReadyItem {
-  const action: ReadyItem['actions'][number] = z.hasPlan === false
+  const action: ReadyItem['actions'][number] = z.hasPlan === false && z.several !== true
     ? { id: 'save-zero', label: "Use the board's zero" }
     : GO_TO_ZERO;
   return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? z.distance ?? 'Not your plan’s.' :'Can’t compare.', actions: [action], note: 'zero' };

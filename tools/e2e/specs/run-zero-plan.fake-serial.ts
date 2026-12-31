@@ -4,9 +4,10 @@
  * once it is set (here with Set machine zero here), it says how far, in mm and in words. It never says "No plan is
  * recorded" while Place job has a planned zero, and C31 names the plan.
  */
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { machineWorker, request } from './machineWorker.ts';
-import { PORT, session, zigzag } from './jobFlow.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
+import { connect, open, PORT, session, zigzag } from './jobFlow.ts';
 
 test('Run names Place job’s planned zero and the difference from the board’s work zero', async ({ page }) => {
   test.setTimeout(90_000);
@@ -50,4 +51,50 @@ test('Run names Place job’s planned zero and the difference from the board’s
   // C30's work zero in plain words: the job cuts from the board's zero, which is not the plan's.
   await expect(page.locator('[data-safety="C30"]')).toContainText('Work zero: the board’s work zero, not your plan’s (G54).');
   await page.locator('[data-safety="C30"] [data-action="motion-cancel"]').click();
+});
+
+/** Ticks, presses Start, answers the travel question, and gives the start question. */
+async function startQuestion(page: Page): Promise<Locator> {
+  await page.locator('[data-job="confirm-start-box"]').check();
+  await page.locator('[data-action="start-job"]').click();
+  const travel = page.locator('[data-action="travel-start"]');
+  const question = page.locator('[data-safety="C30"]');
+  await expect(travel.or(question).first()).toBeVisible();
+  if ((await travel.count()) > 0) await travel.click();
+  await expect(question).toBeVisible();
+  return question;
+}
+
+/** X 5 mm off, the board put in G55, and X, Y and Z zeroed there. G54 keeps its zero at 0. */
+async function zeroedInG55(page: Page): Promise<void> {
+  const worker = await connect(page);
+  for (const command of [{ op: 'jog', axes: { x: 1 }, distanceMm: 5, feed: 600 }, { op: 'selectCoord', system: 2 }, { op: 'setZero', axes: ['x', 'y', 'z'] }]) {
+    const reply = await motion(worker, command);
+    expect(reply, `${command.op}: ${JSON.stringify(reply)}`).toMatchObject({ ok: true });
+    // At rest, with the read-back in.
+    await expect.poll(() => session(worker)).toMatchObject({ base: 'IDLE_UNHOMED', motion: null, live: { xyzAt: expect.any(Number) } });
+  }
+}
+
+test('a zero set in G55 is not the zero of a file that cuts in G54: the row stays, and Start names G54 and its numbers', async ({ page }) => {
+  await zeroedInG55(page);
+  await open(page, zigzag(4, [], ['G54']), 'g54.nc');
+  const row = page.locator('[data-ready-item="zero"]');
+  await expect(row).toContainText('Can’t compare.');
+  await expect(row.getByRole('button', { name: 'Go to Zero' })).toBeVisible();
+  const one = await startQuestion(page);
+  await expect(one).toContainText('(G54)');
+  await expect(one.locator('[data-full="C31"]')).toContainText('X 0.000');
+  await expect(one.locator('[data-full="C31"]')).not.toContainText('X 5.000');
+  await one.locator('[data-action="motion-cancel"]').click();
+});
+
+test('a file that cuts in G54 and in G55 has no single zero: "Can’t compare.", and Start gives both', async ({ page }) => {
+  await zeroedInG55(page);
+  await open(page, zigzag(4, ['G55', 'G1 X1 F800'], ['G54']), 'both.nc');
+  await expect(page.locator('[data-ready-item="zero"]')).toContainText('Can’t compare.');
+  const two = await startQuestion(page);
+  await expect(two).toContainText('(G54, G55)');
+  await expect(two.locator('[data-full="C31"]')).toContainText(/G54 X 0\.000 .*G55 X 5\.000/);
+  await two.locator('[data-action="motion-cancel"]').click();
 });
