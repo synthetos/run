@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {expect,it,vi} from 'vitest';
 import worker from '../src/index.ts';
 import {installPage} from '../src/pendantInstall.ts';
@@ -18,6 +19,18 @@ it('serves a static, no-referrer install page only at the staging camera path',a
   expect(await head.text()).toBe('');
   expect((await worker.fetch(new Request(host+'/p/',{method:'POST'}),env)).status).toBe(404);
   expect(await (await worker.fetch(new Request(host+'/p/'),{...env,RUN_ENV:'production'})).text()).toBe('other');
+});
+
+it('draws the approved run wordmark, never typed text',()=>{
+  const html=installPage();
+  const mark=readFileSync(new URL('../../../apps/web/src/brand/run-wordmark.svg',import.meta.url),'utf8');
+  const shapes=[...mark.matchAll(/ (?:d|cx|cy|r|viewBox|stroke-width|stroke-dasharray)="[^"]*"/g)].map(([part])=>part);
+  expect(shapes.length).toBeGreaterThan(8);
+  const header=/<header>.*<\/header>/s.exec(html)![0];
+  for(const shape of shapes) expect(header).toContain(shape);
+  expect(header).toContain('aria-label="Run"');
+  expect(header.replace(/<[^>]*>/g,' ').trim()).toBe('Synthetos');
+  expect(header).not.toMatch(/style=|href=/);
 });
 
 it.each([[false,false],[true,false],[false,true],[true,true]])('only configured stores: Apple %s Google %s',(a,g)=>{
