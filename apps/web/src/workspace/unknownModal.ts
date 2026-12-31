@@ -85,9 +85,15 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
       { class: 'notice-actions' },
       cutShort(s) ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
       available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
+      spindleOff(s, () => run({ op: 'spindleOff' })),
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
   );
+}
+
+/** The question covers the Spindle section, so its Off is here while the spindle is on. It answers nothing. */
+function spindleOff(s: NonNullable<ReturnType<typeof unknownSnapshot>>, onClick: () => void): ComponentChild {
+  return displayReadouts(s)?.spe === 1 ? h('button', { type: 'button', class: 'small', 'data-output-off': '', onClick }, 'Spindle off') : null;
 }
 
 /** The Position panel's small way back to the question, while UNKNOWN holds. */

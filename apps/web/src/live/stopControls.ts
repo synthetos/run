@@ -124,6 +124,8 @@ export class StopControls {
   #pauseGeneration = 0;
   /** The machine was at rest when the latest Pause was pressed (the message then says nothing changed). */
   #idleAtPress = false;
+  /** The latest Stop job or Spindle off found this tab's board in a state where only `!` goes out. */
+  #holdOnly = false;
   /**
    * What the latest Pause has come to in this LIVE tab (SAFETY §4.4 step 4, amended 2026-11-02): `pausing`
    * until a hold is reported, `no-answer` when none was within PAUSE_ANSWER_MS, `idle` when the machine was
@@ -191,6 +193,7 @@ export class StopControls {
     const connection = this.#connection;
     const generation = this.#pauseGeneration;
     const lost = this.#controls && this.#disconnected();
+    this.#holdOnly = action !== 'pause' && this.#controls && this.#snapshot?.fullStop === false;
     const sent = this.#deps.broadcast(action);
     this.#draw();
     void sent.then((outcome) => {
@@ -303,7 +306,7 @@ export class StopControls {
     this.#outcome =
       outcome.kind === 'no-machine'
         ? null
-        : { kind: outcome.kind, action: outcome.action, machines: outcome.machines, ...(outcome.kind === 'delivered' && outcome.action === 'pause' && this.#idleAtPress ? { idle: true } : {}) };
+        : { kind: outcome.kind, action: outcome.action, machines: outcome.machines, ...(outcome.kind === 'delivered' && outcome.action === 'pause' && this.#idleAtPress ? { idle: true } : {}), ...(this.#holdOnly ? { holdOnly: true } : {}) };
     if (outcome.kind === 'delivered') {
       this.#clearOutcome = this.#deps.timers.setTimeout(() => {
         this.#clearOutcome = null;
