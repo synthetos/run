@@ -4,7 +4,7 @@ import type {holdLimits} from './limits.ts';
 
 type Limits=ReturnType<typeof holdLimits>;
 type Conditions={
-  revision?:number;
+  revision?:number;overridePending?:boolean;
   kind:number;features:number;axes:number;limits:Limits;percent:number;
   staging:boolean;admitted:boolean;locked:boolean;safe:boolean;direct:boolean;quality:boolean;
 };
@@ -32,7 +32,7 @@ function eligible(c:Conditions){
 
 export function holdGrant(c:Conditions){
   if(c.kind!==2 && c.kind!==3) return null;
-  if(!eligible(c)) return stops;
+  if(c.overridePending || !eligible(c)) return stops;
   if((c.features&5)!==5 || !Number.isInteger(c.axes) || c.axes<1 || c.axes>7) return stops;
   const speed=1000*holdSpeed(c.limits,c.percent);
   if(!speed) return stops;
@@ -72,12 +72,13 @@ export function controlPhone(gate:ArmGate,source:Source){
   const {sample,matches}=views(source,()=>up,()=>current);
   // Published caps follow quality. Keep a separate identity for the permissions
   // behind them, so a transient quality loss cannot hide a real settings change.
-  let policy:{grant:Grant|null;reset:number;percent:number}|undefined;
+  // A valid override retires the gesture via the grant key, not the arm.
+  let policy:{grant:Grant|null;reset:number}|undefined;
   const phone=gate.open(source.session,now=>{
     const c=sample(now);
-    const grant=holdGrant({...c,quality:true});
-    if(!policy || policy.percent!==c.percent || policy.reset!==ticks.reset || !matches(grant,policy.grant))
-      policy={grant,reset:ticks.reset,percent:c.percent};
+    const grant=holdGrant({...c,quality:true,overridePending:false});
+    if(!policy || policy.reset!==ticks.reset || !matches(grant,policy.grant))
+      policy={grant,reset:ticks.reset};
     return {policy,kind:c.kind,features:c.features,path,grant:gen,caps:matches(holdGrant(c)) ? current!.caps : 0,
       direct:c.direct,quality:c.quality,known:!('reason' in c.limits)};
   },()=>ticks.advance());

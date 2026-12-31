@@ -29,7 +29,7 @@ function read(host:Host,c:Client){
   const override=device.snapshot.overrides;
   return {axes,locked,safe,staging,kind:c.kind,features:c.features,admitted:c.admitted(),
     direct:c.ticks.direct,quality:true,revision:device.state.settingWrite?.id??0,
-    percent:override?.busy?0:override?.standing.feed??0,limits:reads.forAxes(keys)};
+    overridePending:override?.busy===true,percent:override?.standing.feed??0,limits:reads.forAxes(keys)};
 }
 
 function connect(host:Host,c:Client){

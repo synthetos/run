@@ -221,3 +221,21 @@ it('retires a gesture across direct reconnection and rearming in the same sessio
     intent:'jog',owner:{pendantId:'a',n:5,gesture:8},
   }));
 });
+it('an override ends the hold but keeps arming for a new press at the adjusted speed',()=>{
+  const {gate,hold,input,frame,request,at}=fixture();
+  hold.receive(frame(1050),1);
+  input.percent=150;
+  at(1090);
+  hold.check();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({intent:'feedhold',release:true}));
+  expect(gate.owner(1090)).toBe('one');
+  hold.receive({...frame(1100),feed:288000},1);
+  hold.receive({...frame(1150,2),feed:289000},1);
+  expect(request).toHaveBeenCalledTimes(2);
+  hold.receive({...frame(1200,3),feed:288000},1);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({
+    intent:'jog',feed:288,owner:{pendantId:'a',n:5,gesture:3},
+  }));
+});

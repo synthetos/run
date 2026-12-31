@@ -239,3 +239,22 @@ it('the first press after a late worker timer never reaches the machine',async()
   await h.run(100);
   expect(writes(h).join(' ')).not.toContain('G91 G1');
 });
+it('withholds Hold during an override write without losing the armed phone',async()=>{
+  const {phone,host,h,send,press,indicator}=await setup();
+  const snapshot=h.session.snapshot;
+  const view=vi.spyOn(h.session,'snapshot','get').mockReturnValue({
+    ...snapshot,overrides:{...snapshot.overrides!,busy:true},
+  });
+  host.check();
+  expect(send.mock.calls.at(-1)![0].caps).toBe(7);
+  expect(indicator).toHaveBeenCalledExactlyOnceWith('session');
+  const request=vi.spyOn(h.session,'request');
+  press();
+  expect(request).not.toHaveBeenCalled();
+  view.mockRestore();
+  await h.run(50);
+  host.check();
+  press(2);
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog'}));
+  phone.close();
+});
