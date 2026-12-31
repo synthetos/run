@@ -39,9 +39,11 @@ export class JobStart {
     return blocked ? refusal(request.kind, 'denied', 'This job is already running.') : null;
   }
 
-  async run(session: Session, send: () => MachineReply | Promise<MachineReply>): Promise<MachineReply> {
+  /** `pressed` is the count of stops when Start was pressed, when the page waited before asking. */
+  async run(session: Session, send: () => MachineReply | Promise<MachineReply>, pressed?: number): Promise<MachineReply> {
     const before = session.state;
     const stops = session.homeCheck.stops;
+    if (pressed !== undefined && pressed !== stops) return refusal('job', 'denied', NOT_STARTED);
     // Nothing to start: the session says why, and there is nothing to record.
     if (!before.identity || !before.base.startsWith('IDLE_') || before.job === null) return send();
     this.#waiting = true;

@@ -205,7 +205,7 @@ export class MachineWorkerCore {
       }
       const decide = () => this.#role.extra(request, this.#session, (kind) => this.#access.locked(kind));
       if (request.kind === 'job' && request.command.op === 'start') {
-        return this.#start.run(this.#session, () => (this.#observer ? null : decide()) ?? refusal('job', 'denied', STOP_TEXT.controlledElsewhere));
+        return this.#start.run(this.#session, () => (this.#observer ? null : decide()) ?? refusal('job', 'denied', STOP_TEXT.controlledElsewhere), request.command.stops);
       }
       const extra = decide();
       if (extra !== null) return Promise.resolve(extra);
@@ -423,6 +423,7 @@ export class MachineWorkerCore {
           settingsWrites: !this.#observer && this.#release.settings === true,
           jobs: !this.#observer && this.#release.jobs === true,
           jobElapsedMs,
+          stops: this.#session.homeCheck.stops,
           flasher: !this.#observer && this.#release.flash === true,
           flash: this.#flash.view,
           postFlash: this.#flash.postFlash,

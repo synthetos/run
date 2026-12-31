@@ -132,6 +132,19 @@ it('a start the session refuses leaves no record, and is not held up with no job
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it.each(['stopJob', 'feedhold', 'spindleOffNow'] as const)('%s between the press and the request refuses the start', async intent => {
+  const h = await jobHarness();
+  await load(h, zigzag(4));
+  const pressed = h.session.homeCheck.stops;
+  h.session[intent]();
+  await h.run(100);
+  const start = new JobStart(new JobRecords(new Set<string>()), new TestClock());
+  const send = vi.fn((): MachineReply => ({ v: 3, ok: true, kind: 'job' } as MachineReply));
+  expect(await start.run(h.session, send, pressed)).toMatchObject({ ok: false, message: 'The job did not start.' });
+  expect(send).not.toHaveBeenCalled();
+  expect(await start.run(h.session, send, h.session.homeCheck.stops)).toMatchObject({ ok: true });
+});
+
 it('while Start waits, only stops and notes pass', async () => {
   const r = await ready();
   const ask = (request: unknown) => r.start.refuse(request as MachineRequest);
@@ -165,4 +178,11 @@ it('the worker: Stop job goes through while Start waits, and the job then does n
   expect(t.writes.slice(from)).toContain('!');
   stored();
   expect(await reply).toMatchObject({ ok: false, message: 'The job did not start.' });
+  // The page is told the count, and a start pressed before that stop is refused.
+  const posted: { stops?: number }[] = [];
+  await host.handle({ v: 3, kind: 'subscribe' }, { postMessage: message => { posted.push(message as { stops?: number }); } });
+  const { stops } = posted.at(-1)!;
+  expect(stops).toBe(host.session.homeCheck.stops);
+  const late = { op: 'start', breakpoints: [], confirm: { unhomed: true, workZero: true, spindle: true, travel: null }, stops: stops! - 1 };
+  expect(await host.handle({ v: 3, kind: 'job', command: late })).toMatchObject({ ok: false, message: 'The job did not start.' });
 });

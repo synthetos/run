@@ -4,7 +4,9 @@ export type JobCommand =
   | { readonly op: 'load'; readonly name: string; readonly text: string; readonly c22: boolean }
   | { readonly op: 'override'; readonly channel: 'feed' | 'spindle'; readonly percent: number }
   | { readonly op: 'unload' }
-  | { readonly op: 'start'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel: string | null } }
+  | { readonly op: 'start'; readonly breakpoints: readonly number[]; readonly confirm: { readonly unhomed: boolean; readonly workZero: boolean; readonly spindle: boolean; readonly travel: string | null };
+      /** The count of stops (SnapshotMessage) when Start was pressed, from a page that waited before asking. */
+      readonly stops?: number }
   | { readonly op: 'resume'; readonly skip: boolean; readonly spindleRestart: boolean }
   | { readonly op: 'breakpoints'; readonly lines: readonly number[] }
   | { readonly op: 'lineModeMemory'; readonly epoch: number; readonly remembered: 0 | 1 | null };
@@ -27,11 +29,17 @@ function load(c: Record<string, unknown>, keys: string): JobCommand | null {
 }
 function start(c: Record<string, unknown>, keys: string): JobCommand | null {
   const breakpoints = lineList(c['breakpoints']), confirm = c['confirm'];
-  if (keys !== 'breakpoints,confirm,op' || breakpoints === null || plainKeys(confirm) !== 'spindle,travel,unhomed,workZero') return null;
+  const stops = stopCount(c, keys);
+  if (stops === null || breakpoints === null || plainKeys(confirm) !== 'spindle,travel,unhomed,workZero') return null;
   const f = confirm as Record<string, unknown>;
   if (typeof f['unhomed'] !== 'boolean' || typeof f['workZero'] !== 'boolean' || typeof f['spindle'] !== 'boolean') return null;
   if (!(f['travel'] === null || (typeof f['travel'] === 'string' && f['travel'].length <= 600))) return null;
-  return Object.freeze({ op: 'start', breakpoints, confirm: Object.freeze({ unhomed: f['unhomed'], workZero: f['workZero'], spindle: f['spindle'], travel: f['travel'] }) });
+  return Object.freeze({ op: 'start', breakpoints, confirm: Object.freeze({ unhomed: f['unhomed'], workZero: f['workZero'], spindle: f['spindle'], travel: f['travel'] }), ...stops });
+}
+/** The optional count of a start: none, a whole number, or null for a command with other keys. */
+function stopCount({ stops }: Record<string, unknown>, keys: string): { stops?: number } | null {
+  if (keys === 'breakpoints,confirm,op') return {};
+  return keys === 'breakpoints,confirm,op,stops' && typeof stops === 'number' && Number.isSafeInteger(stops) && stops >= 0 ? { stops } : null;
 }
 function override(c: Record<string, unknown>, keys: string): JobCommand | null {
   const { channel, percent } = c;

@@ -170,6 +170,8 @@ export interface SnapshotMessage {
   readonly jobs?: boolean;
   /** Time since the job started (or its run time once ended), ms on the worker's clock at post time; null without one. */
   readonly jobElapsedMs?: number | null;
+  /** Every Pause, Stop job and Spindle off this worker was asked for, from any page or phone. */
+  readonly stops?: number;
   /** The flasher phase switch of this worker (bench and staging only, never production). */
   readonly flasher?: boolean;
   /** The firmware update in progress or just finished, or null. */

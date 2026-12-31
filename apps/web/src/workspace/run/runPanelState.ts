@@ -287,9 +287,10 @@ export function useRunPanelState(parts: PreviewParts, model: WorkspaceModel | nu
   const startsSpindle = report?.startsSpindle === true;
   const zeroDone = zero.state === 'match' || (zero.state === 'differs' && ticked);
   const live = send !== undefined && ui.connected && ui.enabled;
-  const canStart = !session.starting && live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const eligible = live && !ready.blocked && (ready.tick.length === 0 || ticked) && modal === null;
+  const canStart = !session.starting && eligible;
   const note = session.note ?? syncNote();
-  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, canStart };
+  return { ...session, ...facts, note, tools, machine: bound ?? null, model, travelText, ready, startsSpindle, zeroDone, fingerprint, eligible, canStart };
 }
 
 export type PanelState = ReturnType<typeof useRunPanelState>;

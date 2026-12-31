@@ -1,15 +1,11 @@
 import { fileSpeedRanges, speedList } from './boardSpeed.ts';
-import { switchHomed } from '../switchEvidence.ts';
 import { h, type ComponentChild } from 'preact';
-import { screenLock, canStartAwake, WAKE_REFUSAL } from '../../machine-worker/wakeLock.ts';
-import { captureRun } from './reviewedRun.ts';
-import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { blockAction } from '../ControlBlockCard.tsx';
 import { confirmFor, requestHome } from '../homing.ts';
 import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
 import type { ReadyActionId } from './readyModel.ts';
-import type { PanelState } from './runPanelState.ts';
+import type { PanelState as RunState } from './runPanelState.ts';
 import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
 import { editToolAction, useFileToolAction } from '../ToolMismatchNotes.tsx';
@@ -24,6 +20,9 @@ import { TravelModal } from './TravelModal.tsx';
 import { askUnknownAgain } from '../unknownModal.ts';
 import { setWorkZeroFirst } from './zeroFirst.ts';
 import { ChoiceModal, Details } from './ChoiceModal.ts';
+
+/** `start`: Start itself (startJob.ts), after the questions here are answered. */
+type PanelState = RunState & { readonly start: () => void };
 
 function speedsText(job: JobSnapshot | null, view: PanelState['view']): string {
   const speeds = job?.report?.speeds ?? [];
@@ -101,39 +100,9 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
   const begin = (): void => {
     if (ready.travelAsk !== null && travelOk !== travelText) setModal('travel');
     else if (ready.tick.length > 0 || ready.travelAsk !== null) setModal('start');
-    else start(panel);
+    else panel.start();
   };
   return { act, begin };
-}
-
-function start(panel: PanelState): void {
-  const { send, job, setModal, key, ready, travelOk, setStarting, s, ticked, zeroDone, startsSpindle } = panel;
-  if (send === undefined || job === null || panel.startLock.current) return;
-  if (!canStartAwake()) {
-    void screenLock.arm();
-    setModal({ refused: WAKE_REFUSAL });
-    return;
-  }
-  screenLock.running(true);
-  setModal(null);
-  const breakpoints = key === null ? [] : [...loadBreakpoints(key)];
-  const travel = ready.travelAsk === null ? null : travelOk;
-  const pastUnhomed = ready.travelAsk?.kind === 'past' && travel !== null;
-  if (panel.model) captureRun(panel.model, panel.tools, panel.machine);
-  setStarting(true);
-  // A refusal now (the session's decision) or later (the start failed before the first line) is a modal, not text
-  // in a card: a plain title, the reason in a sentence, and OK.
-  void send({ op: 'start', breakpoints, confirm: { unhomed: switchHomed(s) || pastUnhomed || (ticked && ready.tick.includes('unhomed')), workZero: zeroDone, spindle: !startsSpindle || ticked, travel } }).then((refusal) => {
-    if (refusal !== null) {
-      screenLock.refused();
-      setStarting(false);
-      setModal({ refused: refusal });
-    }
-  }).catch(() => {
-    screenLock.running(false);
-    setStarting(false);
-    setModal({ refused: 'The worker could not complete the request.' });
-  });
 }
 
 type Actions = ReturnType<typeof actions>;
@@ -199,7 +168,7 @@ function startDialog(panel: PanelState): ComponentChild {
           confirm: 'Start job',
           safety: 'C30',
           onCancel: () => setModal(null),
-          onConfirm: () => start(panel),
+          onConfirm: panel.start,
         },
         h(Details, {
           texts: [
