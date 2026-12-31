@@ -1271,7 +1271,7 @@ As OLD-S §4.3.
 6. Reset counters.
 7. IDLE, spindle "UNCONFIRMED".
 
-**Stop job, Phase 2 motion session** (*amended 2026-11-02, owner; supersedes "Stop job went out as Pause" from Phase 1 for these sessions*). Applies to a classified, approved board (no READ_ONLY; includes classified ORPHANED_MOTION for Stop job and Spindle off, also under a FAULT, except a FAULT from an unconfirmed stop, a restart banner, a failed write, an exception report or a changed footer: then only `!` is sent) in a session with the motion flag on. *Amended 2026-12-30:* pressed while the board is still identified or read, `!` goes out at once, and the full stop follows by itself when the board is then classified: once, on the same connection, and not after a board reset. There are no jobs in Phase 2, so ^D is not used; it stays the Stop job of a running job from Phase 3.
+**Stop job, Phase 2 motion session** (*amended 2026-11-02, owner; supersedes "Stop job went out as Pause" from Phase 1 for these sessions*). Applies to a classified, approved board (no READ_ONLY; includes a FAULT, and classified ORPHANED_MOTION for Stop job and Spindle off) in a session with the motion flag on. *Amended 2026-12-30:* a FAULT alone keeps the full stop for every cause. With ORPHANED_MOTION and a FAULT from an unconfirmed stop, a restart banner, a failed write, an exception report or a changed footer, only `!` is sent. *Amended 2026-12-30:* pressed while the board is still identified or read, `!` goes out at once, and the full stop follows by itself when the board is then classified: once, on the same connection, and not after a board reset. There are no jobs in Phase 2, so ^D is not used; it stays the Stop job of a running job from Phase 3.
 1. Stop feeding (a jog's pieces, a go-to-zero sequence). Await the in-flight line.
 2. Write `!`.
 3. Poll `stat`, `hold`, `vel`, `qr` every 100 ms until two consecutive reads show the hold complete (`hold` 6) or the machine at rest with an empty planner, and every written line has been answered. Up to 3 s.
@@ -1289,7 +1289,7 @@ After any stop the tool never auto-clears an alarm. No stop sequence sends `^X`.
 **Spindle off now** (safety bar button, visible whenever the spindle is commanded on):
 - EN with a job active or motion: same as Stop job.
 - EN idle: `M5` then `M9`, each waiting for `r`.
-- *Amended 2026-12-30:* a classified board under ORPHANED_MOTION or a FAULT: same as Stop job, because `M5` would wait behind the held moves. The faults named under Stop job are excepted.
+- *Amended 2026-12-30:* a classified board under ORPHANED_MOTION or a FAULT: same as Stop job, because `M5` would wait behind the held moves. After one of the five faults named under Stop job: only `!` with ORPHANED_MOTION; `M5` then `M9` without it.
 - TG: `M5` then `M9`, labelled "queued behind any held moves — use Stop job to end the job".
 
 **Reset controller.** As OLD-S §4.4: Advanced disclosure, W16, W18, C15, then 0x18. Then UNKNOWN and re-homing. On TG, the guidance adds E128.
