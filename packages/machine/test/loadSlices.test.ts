@@ -293,6 +293,10 @@ it('a missing prep snapshot never borrows live axis values for an ended-job revi
   expect(t.s.job?.check).toBeUndefined();
   maybeRereadOffsets(t, true);
   expect(t.s.queue.map(q => q.token)).toEqual(expect.arrayContaining(['unit', 'x', 'y', 'z']));
+  // The last of them waits for its answer: they are not asked for a second time.
+  const { t: last } = tx({ ...t.s, queue: [], expected: [{ purpose: 'jobPrep', token: 'z', late: false }] });
+  maybeRereadOffsets(last, true);
+  expect(last.s.queue).toEqual([]);
   const { state } = reduceWorkspace(t.config, t.s, { type: 'intent', at: 902, request: { intent: 'feedhold' } });
   expect(state.job).toMatchObject({ phase: 'done', endedAt: 880, report: job.report });
   expect(state.queue.some(q => q.purpose === 'jobPrep')).toBe(false);
