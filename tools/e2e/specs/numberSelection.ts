@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect } from './fixtures.ts';
 
-async function selectNumber(page: Page, selector: string, value: string, replacement: string, report?: () => Promise<void>) {
+async function selectNumber(page: Page, selector: string, [value, replacement]: readonly [string, string], report?: () => Promise<void>) {
   const input = page.locator(selector);
   await expect(input).toHaveValue(value);
 
@@ -26,11 +26,11 @@ async function selectNumber(page: Page, selector: string, value: string, replace
 export async function numberSelection(page: Page, report?: () => Promise<void>) {
   await page.locator('[data-job-step=stock]').click();
   const stock = '[data-job-panel=stock] [data-well=depth] input';
-  await selectNumber(page, stock, await page.locator(stock).inputValue(), '20', report);
+  await selectNumber(page, stock, [await page.locator(stock).inputValue(), '20'], report);
   await page.locator('[data-region=rail] [data-view=library]').click();
   await page.locator('#library-tab-tools').click();
   await page.locator('[data-action=add-tool]').click();
-  await selectNumber(page, '[data-tool-field=diameter]', '3.175', '2', report);
+  await selectNumber(page, '[data-tool-field=diameter]', ['3.175', '2'], report);
   await page.locator('[data-action=save-tool]').click();
   await expect(page.locator('tr[data-tool-row="7"]')).toContainText('2 mm end mill');
 }
