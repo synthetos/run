@@ -67,7 +67,22 @@ it.each(['unexpectedResponse', 'writeRefused', 'damagedLine', 'resetLoop', 'page
   expect(d.state.overlays).not.toContain('ORPHANED_MOTION');
 });
 
-it.each(['stopNotConfirmed', 'bannerAfterReady', 'writeFailed', 'exceptionReport', 'footerRevisionChanged'] as const)('Stop job under a FAULT (%s) sends only the hold', cause => {
+const EXCLUDED = ['stopNotConfirmed', 'bannerAfterReady', 'writeFailed', 'exceptionReport', 'footerRevisionChanged'] as const;
+
+it.each(EXCLUDED)('under a FAULT alone (%s) Stop job stays the full stop, and Spindle off is M5 and M9', cause => {
+  for (const intent of ['stopJob', 'spindleOffNow'] as const) {
+    const d = faulted(cause);
+    d.state = { ...d.state, overlays: ['FAULT'] };
+    expect(d.intent(intent === 'stopJob' ? { intent } : { intent }).allowed).toBe(true);
+    d.answer(held, token => token === 'stat' && d.state.motion?.phase === 'flush');
+    d.answer(answers());
+    expect(realtimeNames(d)).toEqual(intent === 'stopJob' ? ['feedhold', 'flush'] : []);
+    expect(motionLines(d)).toEqual(intent === 'stopJob' ? ['M5', 'M9', 'G90'] : ['M5', 'M9']);
+    expect(d.state.overlays).toContain('FAULT');
+  }
+});
+
+it.each(EXCLUDED)('Stop job under a FAULT (%s) with leftover moves sends only the hold', cause => {
   const d = faulted(cause);
   expect(d.intent({ intent: 'stopJob' }).allowed).toBe(true);
   d.answer(held);
