@@ -1,12 +1,14 @@
 /**
  * The 3D view's explanatory notes, as notes in the Notes tab (owner, 2026-11-09): the scene's notes (machine position
- * not set, work zero versus the plan), a cut below the stock, and lines the stock
+ * not set, work zero versus the plan, the stock overhanging the fixture), a cut below the stock, and lines the stock
  * carving skipped. They no longer sit over the drawing; the key keeps a small "N notes" pill. Pure apart from reading
  * the carve progress signal.
  */
 import type { Note } from '../workspace/notes/notes.ts';
 import { belowText } from './CarveKey.tsx';
-import { UNSET_NOTE, UNTRUSTED_NOTE, Z_NOTE_START } from './livePlacement.ts';
+import { STOCK_OFF_BED, STOCK_OFF_FIXTURE, STOCK_OVERHANGS, UNSET_NOTE, UNTRUSTED_NOTE, Z_NOTE_START } from './livePlacement.ts';
+
+const FOOTPRINT = new Set([STOCK_OFF_BED, STOCK_OFF_FIXTURE, STOCK_OVERHANGS]);
 import type { SceneKeyProps } from './SceneKey.ts';
 
 /** A sentence's first clause as a title, the rest as its body: "A: b." → { title: "A.", body: "B." }. */
@@ -32,6 +34,10 @@ export function previewNotes(key: SceneKeyProps | null): readonly Note[] {
     }
     // The Z difference is part of the work zero note (one note, owner 2026-11-09): "… from where you planned it (Z 18.4 mm lower)".
     if (text.startsWith(Z_NOTE_START)) return;
+    if (FOOTPRINT.has(text)) {
+      out.push({ id: `scene/${text}`, topic: 'Preview', title: text, body: '', tone: 'warn', link: { kind: 'step', step: 'zero', label: 'Go to Zero' } });
+      return;
+    }
     const { title, body } = splitNote(text);
     out.push({ id: `scene/${title}`, topic: 'Preview', title, body, tone: 'warn' });
   });
