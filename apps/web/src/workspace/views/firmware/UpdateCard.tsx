@@ -81,13 +81,20 @@ function content(props: Props) {
   return listed(props, hub.releases.list, shown.fb, label);
 }
 
+function offeredRelease(rows: readonly FirmwareRelease[], focus: string | null) {
+  const eligible = rows.filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)));
+  // Cancelling the wizard's checklist must leave its requested newer release in view.
+  const requested = eligible.find(r => r.file === focus);
+  const recommended = eligible.find(r => r.recommended) ?? eligible.sort((a, b) => b.fb - a.fb)[0];
+  return requested && recommended && requested.fb > recommended.fb ? requested : recommended;
+}
+
 function listed(props: Props, catalog: Parameters<typeof releasesForHardware>[0], current: number | null, label: string) {
   const { board, releases } = props;
   const { shown } = board;
   const list = releasesForHardware(catalog, shown.hv);
   const rows = list?.releases.filter(r => r.fb >= (list.minimumFb ?? 0)) ?? [];
-  const eligible = rows.filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)));
-  const latest = eligible.find(r => r.recommended) ?? eligible.sort((a, b) => b.fb - a.fb)[0];
+  const latest = offeredRelease(rows, releases.focusRelease);
   const featured = latest && (current === null || latest.fb > current) ? latest : null;
   const quiet = latest ? 'Your board is up to date' : 'No release for hardware version ' + (shown.hv ?? 'unknown') + ' yet.';
   return [
