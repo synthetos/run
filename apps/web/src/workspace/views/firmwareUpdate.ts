@@ -3,7 +3,7 @@ import { flashWorkRefusal } from '../../firmware/flashWork.ts';
 import { boardText } from '@synthetos/safety';
 import type { Target } from '../../firmware/FlashViews.tsx';
 import type { FlashView } from '../../machine-worker/flashService.ts';
-import { connected, type LiveView, type WorkspaceModel } from '../model.ts';
+import { connected, type FirmwareDownload, type LiveView, type WorkspaceModel } from '../model.ts';
 import { boardTab, releaseRequest } from '../boardNavigation.ts';
 import { uiLevel } from '../jobWorkflow.ts';
 import { shownBoard } from './firmwareBoard.ts';
@@ -89,6 +89,10 @@ function usePrintedVersion(flash: FlashView | null) {
   return { chooseHardware, setChooseHardware, hardwareChoice, setHardwareChoice };
 }
 
+function fetchingRelease(download: FirmwareDownload | null): boolean {
+  return download !== null && (download.phase === 'fetching' || download.phase === 'checking');
+}
+
 export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel['actions']['value']) {
   const hub = view?.firmware ?? null;
   useCatalogRetry(actions);
@@ -110,7 +114,7 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
     void run.then(setMsg);
   };
   const download = hub?.download ?? null;
-  const fetching = download !== null && (download.phase === 'fetching' || download.phase === 'checking');
+  const fetching = fetchingRelease(download);
   const { pick, pickLocal, retry } = useReleasePick({ hv: shown.hv, actions, hub, setMsg, setTarget, blocked, running, fetching });
   return {
     confirmation: { target, setTarget, start },
