@@ -13,6 +13,7 @@ import {
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
 import { readAhead } from './lateReads.ts';
+import { stopFirst } from './stopFirst.ts';
 import type { Tx } from './transaction.ts';
 
 /** Pure transition handlers: only the local transaction changes; all I/O remains ordered effects. */
@@ -47,6 +48,7 @@ function answerOwed(s: SessionState): boolean {
 /** Writes the next queued read when nothing is in flight and the matrix allows a read now. */
 export function pump(t: Tx, deps: ReducerDeps): void {
   const { linkUp, matrixSnapshot, lineFor, enterFault, isDataEntry } = deps;
+  stopFirst(t, deps);
   if (t.s.writing !== null || t.s.queue.length === 0 || !linkUp(t.s) || answerOwed(t.s)) return;
   settleBefore(t, deps.features.POLL_TOKENS);
   const ahead = readAhead(t.s, t.s.queue[0] as PendingRead, isDataEntry);
