@@ -5,7 +5,7 @@ type Peer={session:string;pendantId:string;clientKind:number;n:number;features?:
 type Send=(row:unknown)=>Promise<void>;
 type Row={id:number;machine?:unknown;target?:unknown;opId?:unknown;action?:unknown;phase?:number;applied?:number};
 type Direct={tick:(gen:number,row:Row)=>void;network:()=>void};
-type Consumer=Direct & {receipt:(row:Row)=>void;fail:()=>void};
+type Consumer=Direct & {pendantId:string;receipt:(row:Row)=>void;fail:()=>void};
 export type Route=ReturnType<typeof relayStops>;
 
 type Channel=Pick<BroadcastChannel,'postMessage'>;
@@ -38,9 +38,31 @@ function progress(){
   };
 }
 
-export function relayStops(port:MessagePort,channel:Channel|null=null){
+type Listed={id:string;name:string;lastUsedAt:number};
+
+// The page receives one consistent view with row keys local to this list.
+// Neither the pairing handle nor the session nonce needs to leave this worker.
+function selection(clients:Map<string,Consumer>,changed:()=>void){
+  let current:string|null=null;
+  function indicator(session:string|null){
+    if(current===session) return;
+    current=session;
+    changed();
+  }
+  function phones(peers:readonly Listed[]){
+    const id=current===null?undefined:clients.get(current)?.pendantId;
+    const rows=peers.map(({name,lastUsedAt},index)=>({name,lastUsedAt,phone:String(index)}));
+    const index=peers.findIndex(peer=>peer.id===id);
+    const owner=current===null?null:rows[index]?.phone??'unknown';
+    return {rows,owner};
+  }
+  return {indicator,phones,drop(session:string){if(current===session) indicator(null);}};
+}
+
+export function relayStops(port:MessagePort,channel:Channel|null=null,changed=()=>{}){
   let page:(()=>MessagePort)|undefined;
   const clients=new Map<string,Consumer>();
+  const view=selection(clients,changed);
   function deliverTick(client:Consumer,gen:number,bytes:Uint8Array){
     const tick=unpack({...relay,from:'pc',channel:'rt',features:4},bytes)?.[0];
     if(tick?.id===64) client.tick(gen,tick);
@@ -85,7 +107,7 @@ export function relayStops(port:MessagePort,channel:Channel|null=null){
       port.postMessage({kind:'records',session,channel:'relay',pathGen:1,bytes});
     }
     const direct:Direct={tick(){},network(){}};
-    clients.set(session,{receipt,fail,tick:(g,r)=>direct.tick(g,r),network:()=>direct.network()});
+    clients.set(session,{pendantId:peer.pendantId,receipt,fail,tick:(g,r)=>direct.tick(g,r),network:()=>direct.network()});
     port.postMessage({...peer,kind:'open',features:peer.features??0,choices:0});
     return {request,direct,page:peer.features===4?page:undefined,
       state(pathGen:number,up:boolean,relay:boolean){
@@ -97,6 +119,7 @@ export function relayStops(port:MessagePort,channel:Channel|null=null){
       },
       close(){
       clients.delete(session);
+      view.drop(session);
       for(const timer of pending.values()) clearTimeout(timer);
       pending.clear();
       port.postMessage({kind:'close',session,reason:1});
@@ -106,5 +129,5 @@ export function relayStops(port:MessagePort,channel:Channel|null=null){
     if(value==='network') for(const c of clients.values()) c.network();
     if(value==='freeze'||value==='resume'||value==='discarded') port.postMessage({kind:'page',event:value});
   }
-  return {open,event,enable(factory:()=>MessagePort){page=factory;},get direct(){return !!page;}};
+  return {open,event,phones:view.phones,indicator:view.indicator,enable(factory:()=>MessagePort){page=factory;},get direct(){return !!page;}};
 }
