@@ -35,20 +35,22 @@ function* followsZero(lines: readonly SentLine[], start: ReturnType<typeof liveS
   return true;
 }
 
-/** How far past the top of Z this line goes (0 when it fits), or null when another limit is in the way or unknown. */
-function pastTop(extent: Extent, limits: Limits): number | null {
+/** How far past the top of Z this line goes (0 when it fits) and its lowest Z, or null when another limit is in the way or unknown. */
+function pastTop(extent: Extent, limits: Limits): { over: number; bottom: number } | null {
   let over = 0;
+  let bottom = Infinity;
   for (const axis of AXES) {
     const limit = limits[axis];
     if (limit.kind === 'none') continue;
     const reach = extent[axis];
     if (limit.kind === 'unread' || reach === null) return null;
+    if (axis === 'Z') bottom = reach.min;
     const past = pastLimit(limit, reach);
     if (past === null) continue;
     if (axis !== 'Z' || past.limit !== limit.max) return null;
     over = past.at - past.limit;
   }
-  return over;
+  return { over, bottom };
 }
 
 function* lowerZeroCures(s: SessionState, { extents, lines }: SanitizeResult, limits: Limits): Generator<void, boolean> {
@@ -61,10 +63,10 @@ function* lowerZeroCures(s: SessionState, { extents, lines }: SanitizeResult, li
   let scanned = 0;
   for (const { extent } of extents) {
     if (++scanned % 64 === 0) yield;
-    const over = pastTop(extent, limits);
-    if (over === null) return false;
-    lower = Math.max(lower, over);
-    bottom = Math.min(bottom, extent.Z?.min ?? -Infinity);
+    const past = pastTop(extent, limits);
+    if (past === null) return false;
+    lower = Math.max(lower, past.over);
+    bottom = Math.min(bottom, past.bottom);
   }
   if (z.min !== null && bottom - lower < z.min - z.slack) return false;
   return lower > 0 && (yield* followsZero(lines, start));

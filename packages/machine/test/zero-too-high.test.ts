@@ -49,6 +49,31 @@ describe('a travel block that a lower Z zero cures', () => {
     expect(found?.lowerZero).toBeUndefined();
   });
 
+  it('is marked in a file of many lines too', async () => {
+    const many = Array.from({ length: 80 }, (_, i) => `G1 X${10 + (i % 2)} F900`);
+    expect(block(await board([...SQUARE.slice(0, 5), ...many, ...SQUARE.slice(5)], 74))?.lowerZero).toBe(true);
+  });
+
+  it('is not marked when X is only just past its own limit', async () => {
+    const s = await board(SQUARE, 74);
+    const x = (s.values['x']?.value as { tm: number }).tm;
+    const found = block(await board(replaced(4, `G1 X${x + 1} F900`), 74));
+    expect(found?.text).toContain('Z would reach');
+    expect(found?.lowerZero).toBeUndefined();
+  });
+
+  it('is not marked when a limit was not read, or an axis has no known position', async () => {
+    const s = await board(SQUARE, 74);
+    const without = (key: string, field: string): SessionState => {
+      const { [field]: _gone, ...rest } = s.values[key]!.value as Record<string, unknown>;
+      return { ...s, values: { ...s.values, [key]: { ...s.values[key]!, value: rest } } } as SessionState;
+    };
+    for (const state of [without('x', 'tm'), without('mpo', 'x')]) {
+      expect(block(state)?.text).toContain('Z would reach');
+      expect(block(state)?.lowerZero).toBeUndefined();
+    }
+  });
+
   it('is not marked when the zero is too low, or when the tool itself stands past the limit', async () => {
     const low = await board(SQUARE, 0.5, 20);
     expect(block(low)?.text).toContain('Z would reach machine -0.5 mm');
