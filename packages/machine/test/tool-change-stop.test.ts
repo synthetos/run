@@ -2,6 +2,7 @@
  * Stop job always wins at a tool change (SAFETY §4.4, H74): an answer that comes after the press never brings the card
  * back, whichever answer the card or Resume was waiting for. The session runs against the board model.
  */
+import type { TinyGEdgeNextModel } from '@synthetos/testkit';
 import { expect, it } from 'vitest';
 import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
 import type { Harness } from './sessionHarness.ts';
@@ -43,23 +44,35 @@ it.each(OWED)('before the card, with the answer to %s on its way', async (line) 
   await stops(h);
 });
 
-async function lostBeforeCard(line: string): Promise<Harness> {
+it('before the card, with the answer to the position read lost', async () => {
   const h = await jobHarness({ rxm: 1 });
   await start(h, FILE);
   expect(await runUntil(h, () => phase(h) === 'outputsOff', 20_000, 1)).toBe(true);
-  loseOnce(h, line);
-  expect(await runUntil(h, () => phase(h) === 'outputsOff' && onWire(h, line), 20_000, 1)).toBe(true);
-  return h;
-}
-
-it('before the card, with the answer to the position read lost', async () => {
-  await stops(await lostBeforeCard('{"mpo":null}'));
+  loseOnce(h, '{"mpo":null}');
+  expect(await runUntil(h, () => phase(h) === 'outputsOff' && onWire(h, '{"mpo":null}'), 20_000, 1)).toBe(true);
+  await stops(h);
 });
 
-it.each(['M5', 'M9'])('before the card, with the answer to %s lost: the card does not come, and the job is not called failed', async (line) => {
-  const h = await lostBeforeCard(line);
+// R6 holds after the press too: an M5 or M9 that fails ends the job, and it never says that the spindle is off.
+const FAILS = ['M5', 'M9'].flatMap((line) => (['lost', 'refused'] as const).flatMap((how) => (['before', 'after'] as const).map((when) => [line, how, when] as const)));
+
+it.each(FAILS)('%s %s, Stop job pressed %s it is written: the job ends with the E-stop advice', async (line, how, when) => {
+  const h = await jobHarness({ rxm: 1 });
+  await start(h, FILE);
+  expect(await runUntil(h, () => phase(h) === 'outputsOff', 20_000, 1)).toBe(true);
+  if (how === 'lost') loseOnce(h, line);
+  else (h.device as TinyGEdgeNextModel).injectRefusal(new RegExp(`^${line}$`), 100, 1);
+  const there = () => (when === 'after' ? onWire(h, line) : h.session.state.queue.some((q) => q.line === line));
+  expect(await runUntil(h, there, 5000, 1)).toBe(true);
   expect(h.session.request({ intent: 'stopJob' })).toEqual({ allowed: true });
-  expect(await runUntil(h, () => ['toolChange', 'failed'].includes(phase(h) as string), 8000)).toBe(false);
+  const phases = new Set<string | undefined>();
+  expect(await runUntil(h, () => { phases.add(phase(h)); return phase(h) === 'failed'; }, 2500)).toBe(true);
+  await h.run(5000);
+  expect([...phases, phase(h)]).toEqual(['outputsOff', 'failed', 'failed']);
+  expect(h.session.state.base).toBe('IDLE_UNHOMED');
+  expect(h.session.state.notices.adviseEstop).toBe(true);
+  const why = how === 'lost' ? `did not answer ${line} in time` : `refused ${line} (status 100)`;
+  expect(h.session.state.job?.message).toContain(`the controller ${why}. The spindle and coolant may still be on: use your E-stop`);
 });
 
 it.each([false, true])('at the card, with the end of a jog asked for (its answer lost: %s)', async (lost) => {

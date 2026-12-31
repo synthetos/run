@@ -21,8 +21,7 @@ import { readStopPosition } from './readStop.ts';
  */
 export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, status: number, at: number): boolean {
   const j = t.s.job;
-  // Stop job wins: what is answered from then on belongs to its own sequence, and nothing brings the card back.
-  if (j === null || j.stopping) return false;
+  if (j === null || leftToStop(j, status !== 0)) return false;
   // OD-19: the start-modes line; its read-back decides, a refusal ends the start at once.
   if (j.phase === 'checking') {
     if (status !== 0) startFailed(t, at, `The job did not start: the controller refused ${String(line)} (status ${status}).`);
@@ -47,10 +46,18 @@ export function onJobMotionAnswer(t: JobLayerTx, line: string | undefined, statu
   return true;
 }
 
+/**
+ * Stop job wins: what is answered after the press belongs to its own sequence, and nothing brings the card back.
+ * Only an `M5` or `M9` that fails still ends the job here, with the E-stop advice (R6).
+ */
+function leftToStop(j: JobState, failed: boolean): boolean {
+  return j.stopping && !(failed && j.phase === 'outputsOff');
+}
+
 /** A motion line of the job layer went unanswered (the answer timer, `readAnswerMs`): fail closed (R6). */
 export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: number): void {
   const j = t.s.job;
-  if (j === null || j.stopping) return;
+  if (j === null || leftToStop(j, true)) return;
   if (j.phase === 'checking') {
     startFailed(t, at, `The job did not start: the controller did not answer ${String(line)} in time.`);
     return;
