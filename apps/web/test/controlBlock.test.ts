@@ -342,9 +342,16 @@ it('never substitutes another notice’s recovery action', () => {
   expect(noticeAction('fault', controlBlock(view(snap({ overlays: ['FAULT'], ackVerifying: true })), CTX))).toBeUndefined();
 });
 
-it.each([false,true])('keeps the control card and strip on the same stop warning, lost=%s', lost => {
-  const overlays = lost ? ['FAULT','LOST'] : ['FAULT'];
+it('keeps the connected fault card and strip on the same stop warning', () => {
+  const overlays = ['FAULT'];
   const live = view(snap({ overlays, fault: {cause:'stopNotConfirmed',kind:'integrity',detail:w12(),at:1} }));
   expect(stripStatus(live, null).text).toBe(w12());
   expect(controlBlock(live, CTX)?.lines[0]).toBe(w12());
+});
+
+it('keeps reconnect advice on the lost control card even with a stop fault', () => {
+  const live = view(snap({ overlays: ['LOST','FAULT'], fault: {cause:'stopNotConfirmed',kind:'integrity',detail:w12(),at:1} }));
+  expect(controlBlock(live, CTX)).toMatchObject({
+    kind: 'lost', lines: ['Check the cable and the power, then press Reconnect.'], actions: [{id:'reconnect'}],
+  });
 });
