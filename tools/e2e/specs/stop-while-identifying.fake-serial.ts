@@ -39,3 +39,24 @@ test('Pause, then Stop job, during the identification: the strip ends with "Stop
   await expect(strip).not.toContainText('nothing changed');
   await expect(page.locator('body')).not.toContainText('Stop job went out as Pause');
 });
+
+for (const width of [1280, 390]) test('Escape during an idle Stop job keeps the strip steady at ' + width, async ({ page }) => {
+  const worker = await machineWorker(page);
+  expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await session(worker)).base).toBe('IDLE_UNHOMED');
+  await page.setViewportSize({ width, height: 800 });
+  await page.evaluate(() => document.fonts.ready);
+  const strip = page.locator('[data-region="machine-strip"]');
+  const positions = () => strip.evaluate(el => Array.from(el.querySelectorAll('.stop-group button'), b => {
+    const { x, y } = b.getBoundingClientRect();
+    return [x, y];
+  }));
+  await strip.locator('[data-action="stop-job"]').click();
+  await expect(strip).toContainText('Stopping');
+  const before = await positions();
+  await page.keyboard.press('Escape');
+  expect(await positions()).toEqual(before);
+  await expect(strip).toContainText('Stopped: queue cleared, spindle and coolant off');
+  expect(await positions()).toEqual(before);
+  await expect(page.locator('body')).not.toContainText('nothing changed', { timeout: 500 });
+});

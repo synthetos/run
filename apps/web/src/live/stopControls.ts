@@ -21,7 +21,7 @@
 import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
-import type { StopAction } from '../machine-worker/stopChannel.ts';
+import { machineLockName, type StopAction } from '../machine-worker/stopChannel.ts';
 import type { StopBarView } from '../shell/SafetyBar.tsx';
 import { NO_ROLE, type StopOutcome, type TabRole, type Timers } from './tabStop.ts';
 
@@ -148,11 +148,16 @@ export class StopControls {
   /** The W2 button and Escape. */
   pause(): void {
     this.#homingAnswer = false;
-    this.#idleAtPress = !this.#observer && this.#controls && atRest(this.#snapshot);
+    this.#idleAtPress = false;
     if (this.#controls) {
-      if (!this.#disconnected()) {
-        this.#holdWanted = !this.#idleAtPress;
-        this.#setPausePhase(this.#idleAtPress ? 'idle' : this.#held() ? 'none' : 'pausing');
+      const s = this.#snapshot;
+      if (!disconnected(s)) {
+        const idle = !this.#observer && atRest(s);
+        this.#idleAtPress = idle && s?.base !== 'STOPPING_JOB';
+        this.#holdWanted = !idle;
+        if (idle || this.#held()) this.#setPausePhase(this.#idleAtPress ? 'idle' : 'none');
+        // Retrying still sends ! but cannot postpone the original deadline or hide its warning.
+        else if (!awaitingHold(this.#pausePhase)) this.#setPausePhase('pausing');
       }
       try {
         this.#deps.pauseOwnWorker();
@@ -169,8 +174,6 @@ export class StopControls {
    * answers Stop job with `!` only (SAFETY §4.4 READ_ONLY row); the outcome line says so.
    */
   stopJob(): void {
-    this.#idleAtPress = false;
-    if (this.#pausePhase === 'idle') this.#setPausePhase('none');
     if (this.#controls) {
       try {
         this.#deps.stopJobOwnWorker?.();
@@ -183,11 +186,11 @@ export class StopControls {
 
   /** A stop request to every machine worker (the observer's buttons, and step 2 of Pause). */
   request(action: StopAction): void {
-    if (action !== 'pause') this.#idleAtPress = false;
+    if (action !== 'pause' && this.#controls) this.#supersedePause();
     const n = ++this.#requests;
     const connection = this.#connection;
     const generation = this.#pauseGeneration;
-    const lost = this.#controls && this.#disconnected();
+    const lost = this.#controls && disconnected(this.#snapshot);
     this.#holdOnly = action !== 'pause' && this.#controls && this.#snapshot?.fullStop === false;
     const sent = this.#deps.broadcast(action);
     this.#draw();
@@ -195,8 +198,13 @@ export class StopControls {
       if (n !== this.#requests) return; // A newer request owns the line.
       // Keep failure reports even when the requesting connection has gone away.
       if (outcome.kind === 'delivered' && (lost || connection !== this.#connection)) return;
-      if (action === 'pause' && outcome.kind === 'delivered' && generation !== this.#pauseGeneration) return;
-      this.#lostLink = outcome.kind === 'not-delivered' && this.#disconnected() && outcome.machines.every(m => m.declined && this.role.value.own.includes(m.machine));
+      if (action === 'pause' && outcome.kind !== 'no-machine' &&
+          (generation !== this.#pauseGeneration || this.#snapshot?.base === 'STOPPING_JOB')) {
+        const machines = remainingReceipts(this.role.value, this.#snapshot, outcome.machines);
+        if (!machines.length && outcome.kind === 'delivered') return;
+        outcome = { ...outcome, machines };
+      }
+      this.#lostLink = outcome.kind === 'not-delivered' && disconnected(this.#snapshot) && outcome.machines.every(m => m.declined && this.role.value.own.includes(m.machine));
       this.#show(outcome);
     });
   }
@@ -207,10 +215,6 @@ export class StopControls {
     this.liveState.value = live;
     if (!live) this.#retirePause();
     this.#draw();
-  }
-
-  #disconnected(): boolean {
-    return this.#snapshot?.base === 'NOT_CONNECTED' || this.#snapshot?.overlays.includes('LOST') === true;
   }
 
   #retirePause(): void {
@@ -236,11 +240,19 @@ export class StopControls {
     if (started || followed) {
       if (this.#outcome?.kind === 'delivered') this.#outcome = null;
     }
-    if (crossesHold(this.#snapshot, snapshot)) {
-      this.#pauseGeneration++;
-      this.#idleAtPress = false;
-      if (this.#outcome?.action === 'pause' && this.#outcome.kind === 'delivered') this.#outcome = null;
-    }
+    if (crossesHold(this.#snapshot, snapshot) || crossesStop(this.#snapshot, snapshot)) this.#supersedePause();
+  }
+
+  // A local stop supersedes a successful local delivery, never an outstanding hold check or a failure.
+  #supersedePause(): void {
+    this.#pauseGeneration++;
+    this.#idleAtPress = false;
+    if (this.#pausePhase === 'idle') this.#setPausePhase('none');
+    const prior = this.#outcome;
+    if (prior?.action !== 'pause') return;
+    const machines = remainingReceipts(this.role.value, this.#snapshot, prior.machines);
+    this.#outcome = machines.length || prior.kind === 'not-delivered'
+      ? { kind: prior.kind, action: prior.action, machines } : null;
   }
 
   setSnapshot(snapshot: SessionSnapshot | null, observer = false): void {
@@ -250,16 +262,13 @@ export class StopControls {
     const response = homeAnswer(this.#snapshot, snapshot, this.#homingAnswer);
     this.#homingAnswer = response.answered;
     this.#updateReceipts(snapshot);
-    // A full stop runs, or has just ended: what an earlier Pause came to is no longer what happened.
-    if (crossesStop(this.#snapshot, snapshot)) this.#setPausePhase('none');
+    const stopping = crossesStop(this.#snapshot, snapshot);
     this.#snapshot = snapshot;
-    if (this.#pausePhase === 'pausing' || this.#pausePhase === 'no-answer') {
-      if (this.#held() || response.ended) this.#setPausePhase('none');
-      else if (atRest(snapshot)) {
-        // Nothing was moving any more, so the feedhold had nothing to hold (TinyG ignores it at rest).
-        this.#holdWanted = false;
-        this.#setPausePhase('idle');
-      }
+    const rest = atRest(snapshot);
+    if (rest) this.#holdWanted = false;
+    if (awaitingHold(this.#pausePhase)) {
+      if (this.#held() || response.ended || (stopping && rest)) this.#setPausePhase('none');
+      else if (rest) this.#setPausePhase('idle');
     }
     this.#draw();
   }
@@ -267,7 +276,7 @@ export class StopControls {
   #held(): boolean {
     const s = this.#snapshot;
     const stopped = s?.job?.phase === 'programStop' && s.live.machineClass === 'programStop' && s.live.hold === 6 && s.live.vel === 0;
-    return this.#controls && !this.#disconnected() && (s?.live.machineClass === 'held' || stopped);
+    return this.#controls && !disconnected(s) && (s?.live.machineClass === 'held' || stopped);
   }
 
   #setPausePhase(phase: 'none' | 'pausing' | 'no-answer' | 'idle'): void {
@@ -328,6 +337,23 @@ export class StopControls {
       ...onlyHolds(controls, this.#snapshot),
     });
   }
+}
+
+function disconnected(s: SessionSnapshot | null): boolean {
+  return s?.base === 'NOT_CONNECTED' || s?.overlays.includes('LOST') === true;
+}
+
+function awaitingHold(phase: string): boolean {
+  return phase === 'pausing' || phase === 'no-answer';
+}
+
+// The lock watcher can trail the first identified snapshot. Never guess that a peer's receipt is ours.
+function remainingReceipts<T extends { readonly machine: string; readonly delivered: boolean }>(
+  role: TabRole, s: SessionSnapshot | null, machines: readonly T[],
+): readonly T[] {
+  const id = s?.identity?.id;
+  const local = id ? machineLockName(id, '') : null;
+  return machines.filter(m => !m.delivered || (!role.own.includes(m.machine) && m.machine !== local));
 }
 
 function jobStarted(before: SessionSnapshot | null, now: SessionSnapshot | null): boolean {
