@@ -38,8 +38,11 @@ async function look(page: Page, width: number, name: string): Promise<Look> {
     const lost = [...strip.querySelectorAll('.readout')].filter(r => r.getClientRects().length > 0 && cut(r))
       .map(r => r.querySelector('strong')!.getAttribute('data-readout') ?? '?');
     // A pause's words (W30) in place of the readouts: whole, none clamped away, inside the strip.
+    // The words' own lines count, not only the band's box: a third line spilling out of the band must fail.
     const words = strip.querySelector(':scope > .state-band .band-text'), band = words?.parentElement?.getBoundingClientRect();
-    const clamped = (w: Element, b: DOMRect) => w.scrollHeight > w.clientHeight + 1 || b.bottom > frame.bottom + 0.5 || !inside(b, frame);
+    const within = (r: DOMRect) => r.top >= frame.top - 0.5 && r.bottom <= frame.bottom + 0.5 && inside(r, frame);
+    const lines = (w: Element) => { const range = document.createRange(); range.selectNodeContents(w); return range.getBoundingClientRect(); };
+    const clamped = (w: Element, b: DOMRect) => w.scrollHeight > w.clientHeight + 1 || !within(b) || !within(w.getBoundingClientRect()) || !within(lines(w));
     if (words && band && clamped(words, band)) lost.push('pause words');
     // The state text and its pill: out of sight, or shown with room (no column of letters, no sliver of a pill).
     const shown = (e: Element | null) => e !== null && e.getClientRects().length > 0;
@@ -159,6 +162,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
     await expect(page.locator(STRIP)).toHaveAttribute('data-tone', 'alarm', { timeout: 10_000 });
     states.set('alarm', await looks(page, `${colorScheme}-alarm`));
+    // The cable comes out: the strip says the board is lost and offers Reconnect, in the same height.
+    await worker.evaluate(() => {
+      const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(reason: string): void } }[] } };
+      scope.__RUN_FAKE_SERIAL__.ports.at(-1)!.endpoint.disconnect('USB pulled');
+    });
+    await expect(page.locator(STRIP).getByRole('button', { name: 'Reconnect' })).toBeVisible({ timeout: 10_000 });
+    states.set('lost', await looks(page, `${colorScheme}-lost`));
     expectSteady(states, 'off');
   });
 }
