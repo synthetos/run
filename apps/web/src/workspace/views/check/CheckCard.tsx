@@ -1,7 +1,5 @@
 /** @jsxImportSource preact */
 import { ACTIVE_JOB_PHASES } from '../../jobUi.ts';
-import { openToolNumber } from '../../toolNumbers.ts';
-import { missingCutter } from './verdict.ts';
 import { useState } from 'preact/hooks';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { activeJob } from '../../jobModel.ts';
@@ -35,16 +33,13 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
 
 type ToolColor = (n: number | null) => string;
 function Summary({ result, onView, color, job, ranges }: Props & {color: ToolColor}) {
-  const missing = missingCutter(result);
-  const number = missing?.number;
   const stock = stockWarning(plannedJob(activeJob.value));
   // The finding's own row then has the way to Zero.
   const tooHigh =job?.hash === result.hash && zeroTooHigh(job.report);
   const active = ACTIVE_JOB_PHASES.has(job?.phase ?? '');
-  const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null, onChooseTool: active ? undefined : () => onView('analyze') });
+  const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null, onView: active ? undefined : onView });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
-    {number != null && !active &&<button type="button" class="link" onClick={() => { openToolNumber(number); onView('tools'); }}>Add T{number} to your tool table</button>}
     {stock && !tooHigh && <button type="button" class="small" onClick={() => { jobStep.value = 'zero'; }}>Go to Zero</button>}
     <Geometry color={color} result={result}/>
     <div class="check-stat">Time <strong>{checkTime(result)}</strong></div>

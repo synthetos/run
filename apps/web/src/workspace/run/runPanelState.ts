@@ -247,7 +247,7 @@ function checklist(session: Session, facts: Facts) {
     travel: report === null ? null : (travelAskOf(session.view, job, help,zero.state !== 'match') ?? { kind: 'fits' }),
     ...boardHolds(session),
     feeds: advisorSummary.value,
-    unknownTool: session.result ? missingCutter(session.result)?.label ?? null : null,
+    unknownTool: session.result && missingCutter(session.result),
     toolSequence: session.result?.facts?.toolRuns.flatMap(r => r.tool === null ? [] : [r.tool]) ?? [],
     spindle: report === null ? null : { starts: report.startsSpindle, speeds: speedRange(session) },
     toolMismatch: firstMismatch === undefined ? null : { number: firstMismatch.number, summary: mismatchSummary(mismatches) ?? '' },

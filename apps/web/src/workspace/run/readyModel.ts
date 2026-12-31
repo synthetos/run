@@ -8,6 +8,7 @@ import { findingReason } from '@synthetos/safety';
  * honest about what Start will need, and never names a reason that is not the real one.
  */
 import type { BlockActionId, ControlBlock } from '../controlBlock.ts';
+import type { MissingTool } from '../views/check/verdict.ts';
 import type { Mark, TickPart } from './runCopy.ts';
 import { zeroTooHighText } from './zeroTooHigh.ts';
 
@@ -62,11 +63,12 @@ export interface ReadyInput {
   readonly spindle: { readonly starts: boolean; readonly speeds: string } | null;
   /** The override factors the board still holds, in %; null where it was not read. */
   readonly overrides?: { readonly feed: number | null; readonly spindle: number | null } | undefined;
+  /** A tool whose size is not known, and the button that leads to it (check/verdict.ts). */
+  readonly unknownTool?: Pick<NonNullable<MissingTool>, 'label' | 'way'> | null;
   /**
    * The file's tools against the tool table (workspace/toolMismatch.ts): the first mismatched T number and the row's
    * words ("T1 doesn't match the file."), or null. Never blocking: the board runs what the file says.
    */
-  readonly unknownTool?: string | null;
   readonly toolMismatch?: { readonly number: number; readonly summary: string } | null;
 }
 
@@ -162,7 +164,7 @@ function spindleItem({ spindle, overrides }: ReadyInput): ReadyItem[] {
 }
 
 function toolItems(input: ReadyInput): ReadyItem[] {
-  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool, actions: [{ id: 'tools', label: 'Library' }] }];
+  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool.label, actions: input.unknownTool.way ? [input.unknownTool.way] : [] }];
   if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
   if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
   const count = input.check.toolChanges;

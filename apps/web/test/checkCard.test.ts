@@ -31,7 +31,7 @@ function card(props: Partial<Props> = {}): El {
   renderToString(h(() => { el = root(h(CheckCard, { result, travel: null, onView: () => {}, ...props })); return null; }, null));
   return el!;
 }
-const choose = byAttr('data-action', 'choose-tool');
+const choose = byAttr('data-action', 'missing-tool');
 
 it('"Tool size not known" has a way forward: the tool question in Analyze', () => {
   expect(spindleToolChoice.value).toBeNull();

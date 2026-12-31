@@ -237,8 +237,11 @@ it('names the board speed beside the one the file asks for, only where the board
   expect(spindleSpeeds([16000], [], [], { cw: range(1000, 2000), ccw: range(900, 3500) })).toBe('16 000 rpm');
 });
 
-it('offers the Library for a missing cutter on the Run list', () => {
-  const unknownTool = 'T8 is not in the Library';
-  const row = readyModel({ ...READY, unknownTool }).items.find(i => i.id === 'tool');
-  expect(row).toMatchObject({ mark: 'needs', summary: unknownTool, actions: [{ id: 'tools', label: 'Library' }] });
+it.each([
+  ['T8 is not in the Library', { id: 'tools', label: 'Library' }],
+  ['Tool size not known', { id: 'analyze', label: 'Choose the tool' }],
+  ['Tool size not known', null],
+] as const)('shows a missing cutter on the Run list with its own way forward: %s, %o', (label, way) => {
+  const row = readyModel({ ...READY, unknownTool: { label, way } }).items.find(i => i.id === 'tool');
+  expect(row).toMatchObject({ mark: 'needs', summary: label, actions: way ? [way] : [] });
 });
