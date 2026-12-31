@@ -68,6 +68,24 @@ describe('Resume and the override reads, on the wire', () => {
     expect(jobLines(h, from)[0]).toMatch(/^N9 /);
   });
 
+  it('goes on from a program stop without a hold while the feed is being read', async () => {
+    const h = await started(['G21 G90', 'G0 X0 Y0', 'G1 X10 F3000', 'M0', 'G1 X0', 'M30'].join('\n'));
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'programStop', 30_000)).toBe(true);
+    // The board holds at an M0. This ~ comes from outside Run: the hold ends, and Run's own stop stays.
+    expect(h.session.state.live.hold).toBe(6);
+    h.device.receive(126, false);
+    expect(await runUntil(h, () => h.session.state.live.hold === 0, 5000)).toBe(true);
+    expect(h.session.snapshot).toMatchObject({ base: 'PROGRAM_PAUSED', job: { phase: 'programStop' } });
+    expect(await runUntil(h, () => open(h).includes('mfo'), 5000, 1)).toBe(true);
+    const from = writes(h).length;
+    expect(resume(h)).toEqual({ allowed: true });
+    expect(open(h)).toEqual(['mfo']);
+    expect(jobLines(h, from)).toEqual([]);
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done', 30_000)).toBe(true);
+    expect(writes(h).slice(from)).not.toContain('~');
+    expect(jobLines(h, from)[0]).toMatch(/^N5 G1 ?X0/);
+  });
+
   it('reads no override values at a tool change, so none can be in the way', async () => {
     const h = await started(['G21 G90', 'G0 X0 Y0', 'G1 X10 F3000', 'T2 M6', 'G1 X0', 'M30'].join('\n'));
     expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'toolChange', 30_000, 1)).toBe(true);
