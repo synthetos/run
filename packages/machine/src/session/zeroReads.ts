@@ -20,6 +20,8 @@ const JOB_END_TOKENS: readonly string[] = [...ZERO_TOKENS, 'g92', 'dist', 'plan'
 
 /** A lost answer gets one new try at once. */
 const TRIES = 2;
+/** After that the reads are asked for again at most this often, ms. */
+const AGAIN_MS = 5000;
 
 export function jobEndTokens(s: SessionState): readonly string[] {
   return JOB_END_TOKENS.filter((token) => isReadAllowed((s.dialect as Dialect).id, token));
@@ -34,18 +36,12 @@ function unread(s: SessionState): readonly string[] {
 
 const givenUp = (s: SessionState): boolean => (s.offsetsMissed as number) >= TRIES;
 
-/** After the second try the reads are asked for once more, when the board is next heard from. */
-const heardAgain = (s: SessionState): boolean => s.offsetsMissed === TRIES && (s.live.lastRxAt as number) > (s.offsetsMissedAt as number);
+/** After the second try: the board was heard from this long after the last lost answer. A silent board is not asked. */
+const heardAgain = (s: SessionState): boolean => (s.live.lastRxAt as number) - (s.offsetsMissedAt as number) >= AGAIN_MS;
 
 /** Some of the reads after a job are still to come, and may be asked for now. */
 export function offsetsUnread(s: SessionState): boolean {
-  return unread(s).length > 0 && (!givenUp(s) || heardAgain(s) || s.offsetsAgain === true);
-}
-
-/** A press was refused because the zero is not known (`silent`): the reads go out once again, unless they are under way. */
-export function askAgain(s: SessionState): Pick<SessionState, 'offsetsAgain'> {
-  const underWay = [...s.queue, s.writing, ...s.expected.filter((e) => !e.late)].some((q) => q?.afterJob);
-  return { offsetsAgain: !underWay };
+  return unread(s).length > 0 && (!givenUp(s) || heardAgain(s));
 }
 
 /** After the second try: the reads without an answer that no press waits for. */
@@ -54,8 +50,9 @@ export function unanswered(s: SessionState): readonly string[] {
 }
 
 /**
- * `read`: the three are being read. `silent`: one of them got no answer twice; it is asked for once more when the
- * board is heard from, and again at each press refused for it; a new connection or the check of a file reads it too. Only at rest with nothing wrong: otherwise a press is refused for that reason.
+ * `read`: the three are being read. `silent`: one of them got no answer twice; it is asked for again every few seconds
+ * while the board is heard from, and a new connection or the check of a file reads it too. Only at rest with nothing
+ * wrong: otherwise a press is refused for that reason.
  */
 export function zeroUnread(s: SessionState): 'read' | 'silent' | null {
   if (!s.base.startsWith('IDLE_') || s.overlays.length > 0 || !unread(s).some((token) => ZERO_TOKENS.includes(token))) return null;

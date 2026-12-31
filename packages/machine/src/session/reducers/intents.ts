@@ -6,7 +6,6 @@ import { PROBE_CLOSED } from '../inactiveFeatures.ts';
 import {
   type SessionIntent
 } from '../types.ts';
-import { askAgain } from '../zeroReads.ts';
 import type { ReducerDeps } from './deps.ts';
 import { noteStopWish } from './stopWish.ts';
 import type { Tx } from './transaction.ts';
@@ -41,7 +40,6 @@ export function onIntent(t: Tx, message: { request: SessionIntent; at: number; }
   }
   const reads = waitsForReads(t.s, request);
   if (reads !== null) {
-    if (reads === 'silent') t.set(askAgain(t.s));
     t.decide(intent, deps.deny(...READS_REFUSAL[reads], 'SAFETY §4.5b'));
     return;
   }

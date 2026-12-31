@@ -6,7 +6,7 @@
 import { expect, it } from 'vitest';
 import type { SessionIntent } from '../src/index.ts';
 import { offsetsUnread, zeroUnread } from '../src/session/zeroReads.ts';
-import { JOB, asked, deafTo, ended, firstLine, inInches, positioned, refusals, running, waiting } from './afterJobHarness.ts';
+import { CHANGES, INCHES, JOB, asked, atRest, busy, deafTo, ended, firstLine, inInches, isRead, positioned, refusals, running, waiting } from './afterJobHarness.ts';
 import { runUntil, writes } from './jobHarness.ts';
 import { model } from './jobLayerHarness.ts';
 import { refreshPosition } from './refreshPosition.ts';
@@ -31,19 +31,8 @@ const PRESSES: readonly [string, SessionIntent][] = [
 ];
 // It first reads its own travel limits and offsets (H91), so its first line takes longer.
 const TYPED: [string, SessionIntent] = ['typed move', { intent: 'typedMove', line: 'G0 X0 Y0' }];
-/** The offsets of a job that ends in inches: every value the later reads must get right. */
-const INCHES = 'G20 G90\nG10 L2 P2 X1 Y2\nG55\nG0 X0.1\nM2';
-/** What a job can do to zero, and the `ofs` and `coor` after it. No M30 where it would go back to G54. */
-const CHANGES = [
-  ['G10', 'G21 G90\nG10 L2 P1 X7 Y8 Z-1\nG0 X1\nM30', { x: 7, y: 8, z: -1 }, 1],
-  ['G92', 'G21 G90\nG0 X5\nG92 X0', { x: 5, y: 0, z: 0 }, 1],
-  ['G54 to G55', 'G21 G90\nG10 L2 P2 X3\nG55\nG0 X1', { x: 3, y: 0, z: 0 }, 2],
-] as const;
 const G10 = CHANGES[0][1];
 const LAST = '{"g59":null}';
-const isRead = (w: string) => w.endsWith(':null}') || w.length < 2;
-const busy = (h: Harness) => { const s = h.session.state; return s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late); };
-const atRest = (h: Harness) => runUntil(h, () => h.session.state.motion === null, 10_000, 1);
 
 it.each([...PRESSES, TYPED])('%s is refused until the new zero is read, and never sent for a refused press', async (_, request) => {
   for (const [, text, zero, coor] of CHANGES) {
@@ -125,17 +114,23 @@ it.each(['unit', 'coor', 'ofs', 'g56'])('a lost answer to %s: the usual reason w
   expect(h.session.request(go)).toEqual({ allowed: true });
 }, 30_000);
 
-it.each(['unit', 'coor', 'ofs'])('two lost answers to %s: the zero is unknown, and the reads come once more when the board is heard from', async (token) => {
+it.each(['unit', 'coor', 'ofs'])('four lost answers to %s: the zero is unknown and asked for again at most every 5 s; the fifth is answered, and nothing repeats', async (token) => {
   const h = await ended(G10);
   const from = writes(h).length;
   expect(h.session.state.values['ofs']).toMatchObject({ value: null });
   const { heard } = deafTo(h, token);
-  expect(await runUntil(h, () => h.session.state.offsetsMissed === 2, 12_000, 1)).toBe(true);
-  expect(asked(h, from, token)).toBe(2);
-  expect(h.session.state.values['ofs']).toMatchObject({ value: null });
-  heard();
-  await h.run(3000);
-  expect(asked(h, from, token)).toBe(3);
+  const times: number[] = [];
+  for (let ms = 0; times.length < 5 && ms < 60_000; ms += 10) {
+    if (asked(h, from, token) > times.length) times.push(ms);
+    if (times.length === 4 && h.session.state.offsetsMissed === 4) heard();
+    if (times.length > 2) expect(h.session.snapshot.connectionReads).not.toBe('read');
+    if (times.length < 5) expect(h.session.state.values['ofs']).toMatchObject({ value: null });
+    await h.run(10);
+  }
+  expect(times).toHaveLength(5);
+  for (const i of [2, 3, 4]) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(5000);
+  await h.run(20_000);
+  expect(asked(h, from, token)).toBe(5);
   expect(waiting(h)).toBe(false);
   expect(h.session.state.values['ofs']?.value).toMatchObject({ x: 7, y: 8, z: -1 });
   expect(h.session.state.values['g54']?.value).toMatchObject({ x: 7, y: 8, z: -1 });
@@ -213,13 +208,13 @@ it.each([0, 50, 150, 300, 600])('%s ms into the reads of a new connection, Stop 
   }
 }, 60_000);
 
-it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: two new tries, then the usual reason and no more reads; a new file or connection helps', async (token) => {
+it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: the usual reason; a new file or connection helps', async (token) => {
   for (const way of ['file', 'connection']) {
     const h = await ended();
     const from = writes(h).length;
     const { heard } = deafTo(h, token);
-    await h.run(25_000);
-    expect(asked(h, from, token)).toBe(3);
+    await h.run(12_000);
+    expect(asked(h, from, token)).toBeGreaterThanOrEqual(2);
     expect(h.session.snapshot).toMatchObject({ connectionReads: 'silent', overlays: [] });
     expect(h.session.state.values['ofs']).toMatchObject({ value: null });
     // Its other reads are unknown now, not the values from before the job.
@@ -238,30 +233,35 @@ it.each(['unit', 'coor', 'ofs'])('no answer to %s, ever: two new tries, then the
   }
 }, 60_000);
 
-it.each(['unit', 'coor', 'ofs'])('no answer to %s: each press refused for it asks again, one group at a time, until the board answers', async (token) => {
-  const h = await ended();
-  const from = writes(h).length;
-  const { heard } = deafTo(h, token);
-  await h.run(25_000);
-  expect(asked(h, from, token)).toBe(3);
-  // A stop, a read or a refused disconnect is no such press.
-  h.session.spindleOffNow();
-  await h.run(3000);
-  expect(asked(h, from, token)).toBe(3);
-  const refused = () => expect(h.session.request(go)).toMatchObject({ allowed: false, reason: 'No status from the machine.' });
-  refused();
-  refused();
-  await h.run(100);
-  refused();
-  await h.run(10_000);
-  expect(asked(h, from, token)).toBe(4);
-  heard();
-  refused();
-  await h.run(1000);
-  expect(asked(h, from, token)).toBe(5);
-  expect(waiting(h)).toBe(false);
-  await refreshPosition(h);
-  expect(h.session.request(go)).toEqual({ allowed: true });
+it.each(['unit', 'coor', 'ofs'])('no answer to %s: a stop while it is asked for a third time goes before its other reads and is not lost', async (token) => {
+  for (const stop of ['spindleOffNow', 'stopJob'] as const) {
+    const h = await ended();
+    const from = writes(h).length;
+    deafTo(h, token);
+    expect(await runUntil(h, () => asked(h, from, token) === 3, 30_000, 1)).toBe(true);
+    const press = writes(h).length;
+    expect(h.session[stop]()).toEqual({ allowed: true });
+    // The read on the wire is waited for, as any line is: 2 s at most. The `!` of Stop job does not wait.
+    if (stop === 'stopJob') expect(await runUntil(h, () => writes(h)[press] === '!', 10, 1)).toBe(true);
+    expect(await runUntil(h, () => writes(h).slice(press).includes('M9'), 2500, 1), stop).toBe(true);
+    if (stop === 'spindleOffNow') expect(writes(h).slice(press, press + 2)).toEqual(['M5', 'M9']);
+  }
+}, 60_000);
+
+it('a silent board is not asked again until it is heard from', async () => {
+  const givenUp = async (silentFrom?: number) => {
+    const h = await ended(JOB, silentFrom);
+    deafTo(h, 'ofs');
+    expect(await runUntil(h, () => h.session.state.offsetsMissed === 2, 12_000, 1)).toBe(true);
+    return h;
+  };
+  const talking = await givenUp();
+  const silent = await givenUp(talking.session.state.offsetsMissedAt! + 1000);
+  for (const [h, times] of [[talking, 2], [silent, 0]] as const) {
+    const from = writes(h).length;
+    await h.run(15_000);
+    expect(asked(h, from, 'unit')).toBe(times);
+  }
 }, 60_000);
 
 it('no answer to g56, ever: no press waits for it, and it is unknown after one new try', async () => {

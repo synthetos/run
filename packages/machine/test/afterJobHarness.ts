@@ -9,18 +9,31 @@ import { PORT } from './simTransport.ts';
 const fb = 450.07;
 const EEPROM = { __layout: 10002, xsn: 1, xsv: 1500, xtm: 100, ysn: 1, ysv: 1500, ytm: 100, zsx: 1, zsv: 1500, ztm: 60, aam: 3 };
 export const JOB = 'G21 G90\nG0 X5\nG1 X10 F800\nM30';
+/** What a job can do to zero, and the `ofs` and `coor` after it. No M30 where it would go back to G54. */
+export const CHANGES = [
+  ['G10', 'G21 G90\nG10 L2 P1 X7 Y8 Z-1\nG0 X1\nM30', { x: 7, y: 8, z: -1 }, 1],
+  ['G92', 'G21 G90\nG0 X5\nG92 X0', { x: 5, y: 0, z: 0 }, 1],
+  ['G54 to G55', 'G21 G90\nG10 L2 P2 X3\nG55\nG0 X1', { x: 3, y: 0, z: 0 }, 2],
+] as const;
 
 export const waiting = (h: Harness) => h.session.snapshot.connectionReads !== null;
 export const positioned = (h: Harness) => h.session.state.live.xyzAt !== undefined;
-const isRead = (w: string) => w.endsWith(':null}') || w.length < 2;
+export const isRead = (w: string) => w.endsWith(':null}') || w.length < 2;
+export const busy = (h: Harness) => { const s = h.session.state; return s.queue.length > 0 || s.writing !== null || s.expected.some((e) => !e.late); };
+export const atRest = (h: Harness) => runUntil(h, () => h.session.state.motion === null, 10_000, 1);
+/** The offsets of a job that ends in inches: every value the later reads must get right. */
+export const INCHES = 'G20 G90\nG10 L2 P2 X1 Y2\nG55\nG0 X0.1\nM2';
 
-/** A board whose answers take 15 ms longer, as through a USB adapter, with its job running. */
-export async function running(text: string): Promise<Harness> {
+/** A board whose answers take 15 ms longer, as through a USB adapter, with its job running. Silent from `silentFrom` on. */
+export async function running(text: string, silentFrom = 1e9): Promise<Harness> {
   const h = harness('en', {
     // A copy: the board writes a G10 into it.
     device: { start: 'ready', rxm: 0, build: { ...BUILD_450_02, fb }, eeprom: { ...EEPROM } },
     session: { manifest: { ...EN_450_02_APPROVED, builds: EN_450_02_APPROVED.builds.map((b) => ({ ...b, fb })) }, release: JOBS_RELEASE_NO_FI },
-    faults: { faults: [{ kind: 'latency', direction: 'toHost', fromMs: 0, toMs: 1e9, extraMs: 15 }] } as never,
+    faults: { faults: [
+      { kind: 'latency', direction: 'toHost', fromMs: 0, toMs: silentFrom, extraMs: 15 },
+      { kind: 'latency', direction: 'toHost', fromMs: silentFrom, toMs: 2e9, extraMs: 1e9 },
+    ] } as never,
   });
   void h.session.connect(PORT);
   await h.run(4000);
@@ -31,8 +44,8 @@ export async function running(text: string): Promise<Harness> {
 }
 
 /** The moment its job has ended. */
-export async function ended(text = JOB): Promise<Harness> {
-  const h = await running(text);
+export async function ended(text = JOB, silentFrom?: number): Promise<Harness> {
+  const h = await running(text, silentFrom);
   expect(await runUntil(h, () => h.session.state.job?.phase === 'done' && h.session.state.base.startsWith('IDLE_'), 60_000, 1)).toBe(true);
   return h;
 }

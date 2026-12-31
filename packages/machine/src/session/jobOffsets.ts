@@ -45,7 +45,7 @@ function readOffsets(t: JobTx): void {
   if (!first && overlays.length > 0) return;
   const reads: PendingRead[] = jobEndTokens(t.s).map((token) => ({ token, purpose: 'seed', afterJob: true }));
   if (first) patchJob(t, { offsetsReread: job.phase === 'stopped' ? 'reviewAfterStop' : true });
-  t.set({ queue: [...queue, ...reads], offsetsAgain: false });
+  t.set({ queue: [...queue, ...reads] });
   t.emit({ kind: 'log', text: `job: ended; the work offsets it may have changed are read again (${reads.map((r) => r.token).join(', ')})` });
 }
 
