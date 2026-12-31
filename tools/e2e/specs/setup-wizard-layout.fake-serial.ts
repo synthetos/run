@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { setupRecord } from './accountRecords.ts';
-import { connect, next, open, shot as shotIn, step, wizard } from './wizardPage.ts';
+import { connect, next, open, pickMachine, shot as shotIn, step, wizard } from './wizardPage.ts';
 
 const SHOT_DIR = new URL('../../../docs/design/screenshots/wizard-fixes/', import.meta.url).pathname;
 const WALK_DIR = new URL('../../../docs/design/screenshots/setup-wizard/', import.meta.url).pathname;
@@ -209,6 +209,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectTidy(page);
       await connect(worker);
       await expect(page.locator('[data-wizard="board"]')).toBeVisible({ timeout: 15_000 });
+      await pickMachine(page);
       await expectTidy(page);
       await walk(`step-2-${tag}`);
       await next(page).click();

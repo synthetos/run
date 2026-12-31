@@ -144,6 +144,18 @@ test('dark: the first and the last step', async ({ page }) => {
   await shot(page, 'step-7-dark-1280');
 });
 
+test('step 2 starts with no machine chosen and holds Next until one is picked (first walk, finding 7)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, [setupRecord({ step: 2, done: [1] })], 2);
+  const select = page.locator('.wizard .wizard-select select');
+  await expect(select).toHaveValue('');
+  await expect(page.locator('.wizard .wizard-name input')).toHaveValue('');
+  await expect(next(page)).toBeDisabled();
+  await select.selectOption('shapeoko');
+  await expect(page.locator('.wizard .wizard-name input')).toHaveValue('My Shapeoko');
+  await expect(next(page)).toBeEnabled();
+});
+
 test('below 1024 px the frame fills the page under the strip, with the dots strip', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 700 });
   await open(page, [setupRecord({ step: 2, done: [1] })], 2);
