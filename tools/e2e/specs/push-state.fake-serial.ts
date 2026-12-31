@@ -12,7 +12,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { open, phase } from './jobFlow.ts';
-import { machineWorker, request } from './machineWorker.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
 
 const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as const;
 
@@ -159,7 +159,7 @@ test('offsets: G55, Set work zero saved in G55, a temporary offset and its clear
   // G10 invalidates the position. The direct worker request must wait for the same read as the pad.
   await expect.poll(async () => (await session(worker)).live.xyzAt).toBeDefined();
   // Move Y off zero so the temporary offset is not 0.
-  expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { y: 1 }, distanceMm: 2, feed: 1000 } })).toMatchObject({ ok: true });
+  expect(await motion(worker, { op: 'jog', axes: { y: 1 }, distanceMm: 2, feed: 1000 })).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('IDLE_UNHOMED');
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Temporary offset: Y reads 0 here' }).click();

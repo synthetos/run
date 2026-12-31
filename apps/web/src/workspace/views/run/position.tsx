@@ -2,6 +2,7 @@ import { SystemPicker } from './SystemPicker.tsx';
 import { sendWithPlan } from '../../zeroAdoption.ts';
 import { probeSnapshotOf } from '../../operationState.ts';
 import { positionReason } from '../../manualPosition.ts';
+import { pressWait, viewWait } from '../../pressWait.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -45,7 +46,7 @@ function positionBody({ model }: PositionProps, hk: Hooks): ComponentChild {
     return manualReads(model, snap.epoch);
   }, [model, idle, snap?.epoch, snap?.base, snap?.overlays.length, snap?.live.xyzAt === undefined]);
   const act = (icon: IconName, label: string, onClick: () => void, restriction: string | null = null): ComponentChild => {
-    const blocked = restriction ?? (icon === 'goZero' ? stale : null);
+    const blocked = restriction ?? viewWait(view) ?? (icon === 'goZero' ? stale : null);
     const on = enabled && blocked === null;
     // At a tool change the one Zero left to press (Z) is the step's action, so it is blue.
     const primary = on && icon === 'zeroHere' && atToolChange(snap);
@@ -220,9 +221,10 @@ export function canReadPosition(s: SnapshotMessage['snapshot'] | undefined, epoc
 function systemPicker(wcs: DroWcs | null, state: { advanced: boolean; enabled: boolean; actions: boolean; snap: SessionSnapshot | null }, run: (command: MotionCommand) => Promise<void>, reason: string | null): ComponentChild {
   if (!state.advanced) return wcs?.code;
   const reported = wcs?.code ?? '';
-  const disabled = !state.enabled || !state.actions || atToolChange(state.snap) || !reported;
+  const blocked = atToolChange(state.snap) ? TC_OFFSET_REASON : pressWait(state.snap);
+  const disabled = !state.enabled || !state.actions || blocked !== null || !reported;
   return h(SystemPicker, {
-    reported, disabled, reason: atToolChange(state.snap) ? TC_OFFSET_REASON : reason,
+    reported, disabled, reason: blocked ?? reason,
     choose: (system: number) => run({ op: 'selectCoord', system }),
   });
 }

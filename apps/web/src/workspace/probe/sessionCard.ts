@@ -16,6 +16,7 @@ interface SessionCardProps {
   readonly advanced: boolean;
   readonly system: string;
   readonly continued: boolean;
+  readonly wait: string | null;
   readonly run: (command: MotionCommand) => void;
   readonly plateOff: () => void;
   readonly onContinue: () => void;
@@ -37,7 +38,7 @@ export function sessionCard({ probe, block, cutJob }: ProbeView, props: SessionC
       });
     }
     return h(ProbeReady, {
-      plan, system, input, homed: ui.homed, advanced,
+      plan, system, input, homed: ui.homed, advanced, wait: props.wait,
       onStart: () => run({ op: 'probeStart', confirm: true }), onCancel: cancel,
     });
   }

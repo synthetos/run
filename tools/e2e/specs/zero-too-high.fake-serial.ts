@@ -4,7 +4,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { machineWorker, request } from './machineWorker.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
 import { PORT, session } from './jobFlow.ts';
 
 const WORDS = 'Z zero is too high. Lower the tool to the stock and set Z again.';
@@ -32,7 +32,7 @@ async function homed(page: Page): Promise<Worker> {
     const { job, values } = await session(worker) as unknown as { job: { phase: string } | null; values: Record<string, { status: number } | undefined> };
     return [job?.phase, ...['x', 'y', 'z'].map(axis => values[axis]?.status)];
   }, { timeout: 15_000 }).toEqual(['ready', 0, 0, 0]);
-  const reply = await request(worker, { v: 3, kind: 'motion', command: { op: 'home', axes: ['x', 'y', 'z'] } }) as { ok: boolean; message?: string };
+  const reply = await motion(worker, { op: 'home', axes: ['x', 'y', 'z'] });
   expect(reply, reply.message).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base, { timeout: 30_000 }).toBe('IDLE_HOMED');
   return worker;
@@ -66,7 +66,7 @@ test('a Z zero set at the top leads back to Zero, and a lower one brings the tic
   await expect(card.locator('[data-place="machine-zero"]')).toHaveText(WORDS);
 
   const top = await machineZ(worker);
-  expect(await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { z: -1 }, distanceMm: 30, feed: 1000 } })).toMatchObject({ ok: true });
+  expect(await motion(worker, { op: 'jog', axes: { z: -1 }, distanceMm: 30, feed: 1000 })).toMatchObject({ ok: true });
   await expect.poll(() => machineZ(worker), { timeout: 15_000 }).toBeCloseTo(top - 30, 2);
   await expect.poll(async () => (await session(worker) as unknown as { motion: unknown }).motion).toBeNull();
   await page.getByRole('button', { name: 'Set Z work zero here', exact: true }).click();

@@ -1,3 +1,4 @@
+import {finishedCycle} from '../../pendant/finishedCycle.ts';
 import {tickPort} from './tickPort.ts';
 import type {PhoneWrites} from './phoneWrites.ts';
 import {pack} from '../../../../../packages/pendant-wire/src/packing.ts';
@@ -13,9 +14,22 @@ type Request=Parameters<PendantStops['stop']>[0];
 type Receipt=Parameters<Parameters<PendantStops['stop']>[1]>[0];
 const ctx={channel:'relay',from:'pc',features:0,axes:7} as const;
 
+type Snapshot=StopSession['snapshot'];
+type Pending={pause:boolean;epoch:number;start:number|null;local?:{before:Snapshot['notices']['motion']}};
+
+function stopped(s:Snapshot,local:NonNullable<Pending['local']>){
+  // complete() in motion/endings.ts creates this notice after the stop polls
+  // and all closing answers. Neither an old notice nor idle alone proves it.
+  const notice=s.notices.motion;
+  const {machineClass,vel,hold}=s.live;
+  return notice!==local.before && notice?.kind==='stopped' && !s.motion &&
+    !s.overlays.includes('FAULT') && !s.overlays.includes('STALE') &&
+    vel===0 && hold===0 && (machineClass==='idle' || machineClass==='end' || finishedCycle(s));
+}
+
 function phone(board:Board,session:string,machine:()=>number,post:Reply){
   const {session:device}=board;
-  const pending=new Map<number,{pause:boolean;epoch:number;start:number|null}>();
+  const pending=new Map<number,Pending>();
   const gate=new PendantStops(board.history,{
     nonce:session.slice(0,16),
     get machine(){return machine();},
@@ -25,10 +39,15 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
     close:()=>post({kind:'close',session,reason:1}),
   });
   function check(){
-    const {epoch,job,live,overlays}=device.snapshot;
+    const snapshot=device.snapshot;
+    const {epoch,job,live,overlays}=snapshot;
     for(const [id,entry] of pending){
       if(entry.epoch!==epoch || overlays.includes('LOST')){pending.delete(id);continue;}
-      if(entry.pause ? job?.phase!=='paused' && !live.hold :
+      if(entry.local){
+        if(snapshot.motion?.stopping && snapshot.base==='STOPPING_JOB') continue;
+        // Only the end of the stop observed at Written can confirm this ID.
+        if(!stopped(snapshot,entry.local)){pending.delete(id);continue;}
+      }else if(entry.pause ? job?.phase!=='paused' && !live.hold :
         !job || job.startedAt!==entry.start || !['done','stopped','failed'].includes(job.phase)) continue;
       pending.delete(id);
       void gate.done(id,send);
@@ -40,11 +59,23 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
   }
   function request(row:Request){
     const {epoch,job}=device.snapshot;
+    let received=false;
     void gate.stop(row,async receipt=>{
+      if(receipt.phase===1) received=true;
       await send(receipt);
       if(receipt.phase!==2) return;
       if(pending.size>=1024) pending.delete(pending.keys().next().value!);
-      pending.set(receipt.opId,{epoch,start:job?.startedAt??null,pause:row.action===1 || receipt.applied===2});
+      const pause=row.action===1 || receipt.applied===2;
+      const entry:Pending={epoch,start:job?.startedAt??null,pause};
+      if(row.target===0 && !pause){
+        // A replay of Written has no preceding Received on this callback.
+        // It must never adopt a later stop, even one on the same machine.
+        if(!received) return;
+        const s=device.snapshot;
+        if(s.base!=='STOPPING_JOB' || !s.motion?.stopping) return;
+        entry.local={before:s.notices.motion};
+      }
+      pending.set(receipt.opId,entry);
       check();
     });
   }

@@ -22,6 +22,8 @@ export interface CoolantToggleProps {
   readonly pressed: boolean;
   readonly canOn: boolean;
   readonly canOff: boolean;
+  /** Why on is off for a moment (pressWait.ts). Off never waits. */
+  readonly wait?: string | null;
   readonly run: (command: MotionCommand) => void;
 }
 
@@ -35,7 +37,8 @@ export function CoolantToggle(p: CoolantToggleProps): ComponentChild {
   // "Not used" hides the row only while the output is off; on (a file's M8, the terminal) it shows the off toggle.
   if (p.kind === 'none' && !p.pressed) return null;
   const label = coolantLabel(p.kind);
-  const enabled = p.pressed ? p.canOff : p.canOn;
+  const wait = p.pressed ? null : p.wait ?? null;
+  const enabled = p.pressed ? p.canOff : p.canOn && wait === null;
   const click = (): void => p.run(p.pressed ? { op: 'coolantOff' } : coolantOnCommand(p.kind));
   return h(
     'div',
@@ -43,7 +46,7 @@ export function CoolantToggle(p: CoolantToggleProps): ComponentChild {
     h(
       'span',
       { class: 'seg', role: 'group', 'aria-label': 'Coolant output' },
-      h('button', { type: 'button', class: p.pressed ? 'selected' : undefined, 'aria-pressed': p.pressed ? 'true' : 'false', 'data-machine-control': 'coolant', 'data-output-off': p.pressed ? '' : undefined, ...(enabled ? { onClick: click } : { disabled: true }) }, label),
+      h('button', { type: 'button', class: p.pressed ? 'selected' : undefined, 'aria-pressed': p.pressed ? 'true' : 'false', 'data-machine-control': 'coolant', 'data-output-off': p.pressed ? '' : undefined, title: wait ?? undefined, ...(enabled ? { onClick: click } : { disabled: true }) }, label),
     ),
     h(ContextHelp, { id: 'coolant-help', label: 'What the coolant button sends', end: true }, coolantHelp(p.kind)),
     p.kind === null ? h('button', { type: 'button', class: 'link', 'data-action': 'coolant-set-wiring', onClick: openWiring }, SET_WIRING) : null,
