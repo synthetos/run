@@ -76,8 +76,17 @@ function deps(over: Partial<ReadoutDeps> = {}): ReadoutDeps & { reads: string[][
 }
 
 const settled = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+const freshGroups = () => Object.fromEntries(Object.entries(allGroups(9000)).map(([key, value]) => [key, { ...value, at: value.at + 1 }]));
 /** Waits until the readout leaves `reading` (the hash is computed by WebCrypto, off the microtask queue). */
 const done = (r: LiveReadout): Promise<void> => vi.waitFor(() => expect(r.phase.kind).not.toBe('reading'));
+
+async function recordedReadout(d = deps()) {
+  const r = new LiveReadout(d);
+  r.onSnapshot(snap({}));
+  r.onSnapshot(snap(allGroups()));
+  await done(r);
+  return r;
+}
 
 describe('LiveReadout: the connect-time read and the drift check', () => {
   it('reads the DRO tokens and every allowlisted group once per link, through the worker read only', async () => {
@@ -95,10 +104,7 @@ describe('LiveReadout: the connect-time read and the drift check', () => {
 
   it('records the first complete read as the reference, then matches it on the next link', async () => {
     const d = deps();
-    const r = new LiveReadout(d);
-    r.onSnapshot(snap({}));
-    r.onSnapshot(snap(allGroups()));
-    await done(r);
+    const r = await recordedReadout(d);
     expect(r.phase.kind).toBe('recorded');
     expect(r.settings['xvm']).toBe(16000);
     const stored = (await d.store.get(referenceKey('tinyg-en', 'SIM-EN-0001'))) as { deviceHash: string; at: string };
@@ -112,18 +118,23 @@ describe('LiveReadout: the connect-time read and the drift check', () => {
     expect(d.drifts).toEqual([]);
   });
 
-  it('distinguishes a verified reread from the first reference and forgets an interrupted reread on reconnect', async () => {
-    const r = new LiveReadout(deps());
-    r.onSnapshot(snap({}));
-    r.onSnapshot(snap(allGroups()));
+  it.each(['restore', 'refused'])('a %s reread without verified writes compares against the existing reference', async reason => {
+    const r = await recordedReadout();
+    r.reread(reason === 'restore' ? undefined : [{ status: 'failed' }, { status: 'notRun' }]);
+    r.onSnapshot(snap(freshGroups()));
     await done(r);
+    expect(r.phase.kind).toBe('drift');
+  });
+
+  it('distinguishes a verified reread from the first reference and forgets an interrupted reread on reconnect', async () => {
+    const r = await recordedReadout();
     const banner = () => text(root(h(SettingsView, { dialectId: 'tinyg-en', phase: r.phase, settings: {}, onKeep: () => undefined })));
     expect(banner()).toContain('First read');
-    r.reread();
-    r.onSnapshot(snap(Object.fromEntries(Object.entries(allGroups(9000)).map(([key, value]) => [key, { ...value, at: value.at + 1 }]))));
+    r.reread([{ status: 'verified' }, { status: 'failed' }]);
+    r.onSnapshot(snap(freshGroups()));
     await done(r);
     expect(banner()).toContain('Settings written and read back: now the reference on this computer.');
-    r.reread();
+    r.reread([{ status: 'verified' }]);
     r.onSnapshot(snap({}, { epoch: 2 }));
     r.onSnapshot(snap(allGroups(9000), { epoch: 2 }));
     await done(r);
@@ -132,10 +143,7 @@ describe('LiveReadout: the connect-time read and the drift check', () => {
 
   it('a changed setting is drift: shown, and the board becomes the reference at once; the worker is not told (OD-17: no NEEDS_REVIEW, no confirmation)', async () => {
     const d = deps();
-    const r = new LiveReadout(d);
-    r.onSnapshot(snap({}));
-    r.onSnapshot(snap(allGroups(16000)));
-    await done(r);
+    const r = await recordedReadout(d);
     r.onSnapshot(snap({}, { epoch: 3 }));
     r.onSnapshot(snap(allGroups(9000), { epoch: 3 }));
     await done(r);

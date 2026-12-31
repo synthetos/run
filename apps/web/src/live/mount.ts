@@ -153,7 +153,7 @@ function createApplier(ctx: ApplierParts): SettingsApplier {
       if ((next.kind === 'done' || next.kind === 'failed') && next.revert !== null) {
         // Verified changes are on the board now: drop them from the pending tray, and read the settings again.
         if (next.mode === 'apply') clearDraft(next.steps.filter((x) => x.status === 'verified').map((x) => x.key));
-        if (next.steps.some((x) => x.status !== 'pending' && x.status !== 'notRun')) ctx.readout.reread();
+        if (next.steps.some((x) => x.status !== 'pending' && x.status !== 'notRun')) ctx.readout.reread(next.steps);
       }
       ctx.publish();
     },

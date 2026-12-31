@@ -295,6 +295,25 @@ describe('T-S106: offsets, each read back once', () => {
     expect(h.session.snapshot.notices.change?.text).toContain('Work zero set for X');
   });
 
+  it('zeroing Y at saved zero removes a previous G92 shift', async () => {
+    const h = await connected();
+    const zero = async () => {
+      expect(req(h, { intent: 'tempOffset', axes: ['y'] })).toEqual({ allowed: true });
+      await h.run(1000);
+    };
+    for (const y of [1, -1]) {
+      expect(req(h, { intent: 'jog', axes: { y }, distanceMm: 3, feed: 3000 })).toEqual({ allowed: true });
+      await h.run(2000);
+      if (y === 1) await zero();
+    }
+    expect(h.session.snapshot.live.pos.y).toBeCloseTo(-3);
+    expect(h.session.snapshot.values['g92']?.value).toMatchObject({ y: 3 });
+    await zero();
+    expect(h.session.snapshot.live.pos.y).toBeCloseTo(0);
+    expect(h.session.snapshot.values['g92']?.value).toMatchObject({ y: 0 });
+    expect(h.session.snapshot.notices.change?.text).toBe('G92 was sent. Its value is 0.');
+  });
+
   it('reports no shift when G92 reads back all zeroes', async () => {
     const h = await connected();
     expect(req(h, { intent: 'tempOffset', axes: ['x'] })).toEqual({ allowed: true });
