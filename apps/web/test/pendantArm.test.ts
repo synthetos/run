@@ -139,3 +139,30 @@ it('queries seal gaps, and an evicted result is unknown rather than never receiv
   expect(a.query(3).result).toBe(6);
   expect(a.query(260).result).toBe(3);
 });
+
+it('cancels a pending arm when motion restarts after the handover baseline',()=>{
+  const {a,b,arm,gate,state}=fixture();
+  a.arm(arm,0);
+  state.motion=true;
+  expect(b.arm(arm,1).result).toBe(5);
+  state.motion=false;
+  gate.report(rest,2);
+  state.motion=true;
+  gate.check(3);
+  expect(b.query(1)).toMatchObject({result:2,reason:13});
+  state.motion=false;
+  gate.report({...rest,seq:2},4);
+  gate.report({...rest,seq:3},5);
+  expect(gate.owner(5)).toBeNull();
+  expect(b.arm(arm,6).result).toBe(2);
+});
+
+it('replays an old success after disarm without granting or publishing control again',()=>{
+  const {a,arm,gate,indicator}=fixture();
+  const receipt=a.arm(arm,0);
+  a.disarm(1);
+  indicator.mockClear();
+  expect(a.arm(arm,1)).toEqual(receipt);
+  expect(gate.owner(1)).toBeNull();
+  expect(indicator).not.toHaveBeenCalled();
+});

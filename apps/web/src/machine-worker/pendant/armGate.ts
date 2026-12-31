@@ -181,12 +181,20 @@ export class ArmGate {
     return this.#armed?.phone.session ?? null;
   }
 
+  #observeMotion(state:ArmState){
+    if(this.#after===undefined) return;
+    if(!state.motion){
+      this.#after??=Math.max(state.report,this.#lastReport);
+      return;
+    }
+    const restarted=this.#after!==null;
+    this.#after=null;
+    if(restarted) this.#cancel(reasons.pageMotion);
+  }
+
   check(now:number) {
     const state=this.#hooks.state();
-    if(this.#after!==undefined){
-      if(state.motion) this.#after=null;
-      else this.#after??=Math.max(state.report,this.#lastReport);
-    }
+    this.#observeMotion(state);
     const c=this.#armed ?? this.#waiting?.claim;
     if(!c) return;
     const reason=refusal(c,state,now);
