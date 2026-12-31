@@ -32,8 +32,8 @@ export function beginHold(t: MotionTx, reason: HoldReason, at: number): void {
   const s = t.s;
   const stop = reason === 'stopJob';
   writeRealtime(t, 'feedhold', stop ? 'stopJob' : 'feedhold');
-  // Stop feeding: unsent pieces and steps never go out.
-  const queue = t.s.queue.filter((q) => q.purpose !== 'motion');
+  // Discard unsent moves and their startup read. Only full polls can confirm a hold.
+  const queue = t.s.queue.filter((q) => q.purpose !== 'motion' && !q.jogStart);
   // OD-31: a typed move's pieces still waiting are counted back, so Resume queues them again.
   const current = s.motion === null ? newCtx(s, 'stop') : afterHold(s.motion, t.s.queue);
   const ctx = current.op === 'home' ? interruptHome(t, current, at) : current;
@@ -96,7 +96,8 @@ function feedholdRequest(t: MotionTx, request: Extract<SessionIntent, { readonly
   }
   // A typed move still being checked (H91) ends here too, so its line never goes out after a Pause.
   if (ctx !== null && (ctx.phase === 'feed' || ctx.phase === 'drain' || ctx.phase === 'check')) {
-    beginHold(t, 'pause', at);
+    // A hold jog runs only while the button is down: a paused one is over, like a released one (H50).
+    beginHold(t, ctx.jog?.remainingMm === null ? 'release' : 'pause', at);
     return true;
   }
   return false; // nothing of ours is moving: `!` alone, as in Phase 1
