@@ -178,6 +178,14 @@ it('offers Connect on both pages when cancelled after marking but before asking 
   expect(standalone.buttons.has('update-connect')).toBe(true);
 });
 
+it('shows the advice, not "Update cancelled", when a cancelled view with a mark carries one', () => {
+  const { html, live } = firmware({ cancelled: true, restarting: false, marked: true, recoveryOffered: false, message: PORT_STUCK_ADVICE });
+  for (const card of [html, updater({ message: live!.message }).render().html]) {
+    expect(card).toContain(PORT_STUCK_ADVICE);
+    expect(card).not.toContain('Nothing was changed. Connect to use your board again.');
+  }
+});
+
 it('only the guarded Connect is offered on cancel, with recovery if startup was not heard', () => {
   const state = { cancelled: true, marked: true, recoveryOffered: true };
   for (const patch of [{ restarting: true }, {}, { restarting: false, marked: false }]) {
