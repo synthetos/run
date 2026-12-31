@@ -52,7 +52,7 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
   }
   if (expireHold(t, at)) return;
   requestPoll(t);
-  tick(t);
+  tick(t, at);
 }
 
 function stopExpired(ctx: MotionCtx, at: number): boolean { return (ctx.phase === 'hold' || ctx.phase === 'flush') && ctx.deadline !== null && at > ctx.deadline; }

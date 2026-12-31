@@ -1,3 +1,4 @@
+import { copyOwner, sameOwner } from '../jogFeed.ts';
 import { rotaryAvailable } from '../homedAxes.ts';
 import { holdPieceMm, unreadRates } from './jogSpeed.ts';
 import { couldNotCheck, jogBudget, pastTravel, sized } from './jogTravel.ts';
@@ -23,7 +24,8 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   const pre = precondition(s);
   if (pre !== undefined) return pre;
   const { axes, distanceMm, feed, owner, holdId } = request;
-  if (distanceMm === null && (!owner || !holdId)) return deny('No hold jog is running.', 'Nothing to do.');
+  const until = deadline(request, at);
+  if (distanceMm === null && until === null) return deny('No hold jog is running.', 'Nothing to do.');
   if (!validAxes(axes)) return deny('A jog names one or more of X, Y, Z and A, each + or −.', 'Choose an axis.');
   // Review N2 (2026-11-08): Resume returns X, Y and Z to where the job stopped, never A.
   if (s.job?.phase === 'toolChange' && axes.a !== undefined) return deny(TOOL_CHANGE_JOG_A, 'Jog X, Y or Z, or stop the job.');
@@ -36,17 +38,17 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   // jog keeps short pieces, so a lost release or link is bounded by the lookahead (H50, H54).
   // The pieces are sized from the speed the board runs them at, read first when it is not known.
   const pieceMm = distanceMm ?? holdPieceMm(s, axes, feed);
-  const jog: JogFeed = { owner, holdId, axes: { ...axes }, bounds: [], sent: 0, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
-  return startJog(t, s, jog);
+  const jog: JogFeed = { owner: copyOwner(owner), until: until ?? at, holdId, axes: { ...axes }, bounds: [], sent: 0, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
+  return startJog(t, s, jog, at);
 }
 
-function startJog(t: MotionTx, s: SessionState, jog: JogFeed): Decision {
+function startJog(t: MotionTx, s: SessionState, jog: JogFeed, at: number): Decision {
   const bounds = jogBudget(t, jog);
   if (typeof bounds === 'string') return deny(bounds, '');
   const unsized = jog.pieceMm === 0;
   const reason = unsized ? undefined : pastTravel(s, { ...jog, bounds });
   if (reason) return deny(reason, 'Choose another step.');
-  t.set({ motion: { ...newCtx(s, 'jog'), jog: { ...jog, bounds } }, base: 'JOGGING' });
+  t.set({ motion: { ...newCtx(s, 'jog'), jogOwner: typeof jog.owner === 'object' ? jog.owner : 'page', jog: { ...jog, bounds } }, base: 'JOGGING' });
   clearMotionNotice(t);
   // The board's own units and distance mode, answered before anything of the jog changes them (modes.ts).
   queueModeReads(t, 'motion');
@@ -57,15 +59,22 @@ function startJog(t: MotionTx, s: SessionState, jog: JogFeed): Decision {
   queueLine(t, UNITS_LINE, 'jog');
   if (!unsized) sendPiece(t);
   requestPoll(t);
-  tick(t);
+  tick(t, at);
   return ALLOWED;
+}
+
+function deadline(request: Extract<SessionIntent, { intent: 'jog' }>, at: number): number | null {
+  if (typeof request.owner !== 'object') return request.owner && request.holdId ? at + MOTION_LIMITS.keepAliveMs : null;
+  const until = 'until' in request ? request.until : undefined;
+  return until !== undefined && at < until && until <= at + 250 ? until : null;
 }
 
 function renewJog(t: MotionTx, s: SessionState, at: number, request: Extract<SessionIntent, { renew: true }>): Decision {
   const jog = s.motion?.jog;
-  if (jog === null || jog === undefined || jog.remainingMm !== null || s.motion?.phase !== 'feed' || jog.owner !== request.owner || jog.holdId !== request.holdId) return deny('No hold jog is running.', 'Nothing to do.');
-  if (expireHold(t, at)) return deny('No hold jog is running.', 'Nothing to do.');
-  setMotion(t, { jog: { ...jog, renewedAt: at } });
+  if (jog === null || jog === undefined || jog.remainingMm !== null || s.motion?.phase !== 'feed' || !sameOwner(jog.owner, request.owner) || jog.holdId !== request.holdId) return deny('No hold jog is running.', 'Nothing to do.');
+  const until = deadline(request, at);
+  if (expireHold(t, at) || until === null) return deny('No hold jog is running.', 'Nothing to do.');
+  setMotion(t, { jog: { ...jog, until: Math.max(until, jog.until), renewedAt: at } });
   return ALLOWED;
 }
 
