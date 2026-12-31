@@ -111,3 +111,9 @@ p.cut-meta { margin-top: 10px; }
 .project-files .usage-bar { width: 160px; margin-top: 0; }
 .project-files .file-name strong { font: 500 14px var(--mono); }
 .project-files .dropzone > svg { color: var(--blue); }
+.project-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 32px; }
+.project-setup .setup-refs { gap: 18px 12px; }
+.project-setup select { height: 36px; width: 100%; }
+.project-tools .tool-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-tools .tool-chip { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 950px) { .project-setup { grid-template-columns: minmax(0, 1fr); } }

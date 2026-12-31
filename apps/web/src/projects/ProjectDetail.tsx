@@ -10,7 +10,8 @@ import { ProjectTabs, useProjectTab } from './projectTabs.tsx';
 import { JobRow } from './projectJobs.tsx';
 import { useProjectUpload } from './projectMedia.tsx';
 import { useProjectFiles } from './projectFilesTab.tsx';
-import { DescriptionSection, LinksSection, SetupSection } from './projectSections.tsx';
+import { SetupSection } from './projectSetupTab.tsx';
+import { DescriptionSection, LinksSection } from './projectSections.tsx';
 import { ProjectHead } from './projectHead.tsx';
 export function ProjectDetail({ project, onView, onDeleted }: { readonly project: Project; readonly onView: (v: string) => void; readonly onDeleted: () => void }): ComponentChild {
   const [result, setResult] = useState<AddResult | null>(null);
@@ -32,9 +33,7 @@ export function ProjectDetail({ project, onView, onDeleted }: { readonly project
           h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
         )),
       files,
-      setup: h('div', null,
-        h('h2', { class: 'tan-label' }, 'Cut with'),
-        h(SetupSection, { project, onView })),
+      setup: h(SetupSection, { project, onView }),
       notes: h('div', { class: 'project-sections' },
         h('section', null,
           h('h2', { class: 'tan-label' }, 'Description'),
