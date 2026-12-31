@@ -19,14 +19,25 @@ import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.
 export function onJobPause(t: JobLayerTx, at: number): boolean {
   const j = t.s.job;
   if (j === null || !jobsCapable(t.s, t.config) || t.s.motion !== null) return false;
+  // Still preparing: the line mode is set to the end, then the job holds before its first line (lineMode.ts).
+  if (j.phase === 'preparing' && j.pauseAt === null) {
+    sendHold(t, at);
+    patchJob(t, { pauseAt: at });
+    jobEvent(t, at, 'info', 'Pause: feedhold sent.');
+    return true;
+  }
   if (j.phase !== 'running' && j.phase !== 'draining' && j.phase !== 'ending') return false;
   pauseJob(t, at, 'pause');
   return true;
 }
 
-export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
+function sendHold(t: JobLayerTx, at: number): void {
   writeRealtime(t, 'feedhold', 'feedhold');
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at } });
+}
+
+export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
+  sendHold(t, at);
   patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at,
     repeatOn: why === 'pause' ? owedMove(t.s, job(t.s)) : null });
   if (why === 'pause') jobEvent(t, at, 'info', 'Pause: feedhold sent.');

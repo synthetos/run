@@ -1,7 +1,19 @@
 import { patchJob } from '../jobState.ts';
+import { requestPoll } from '../motion.ts';
 import type { JobState, PendingRead, SessionState } from '../types.ts';
 import type { JobLayerTx } from './contract.ts';
+import { JOB_LIMITS } from './limits.ts';
 import { writeRealtime } from './shared.ts';
+
+/**
+ * A Pause pressed while the job was preparing: its `!` met an idle board and held nothing. Once the line mode is set
+ * the job goes to its hold instead of its first line. The wait for the hold counts from here.
+ */
+export function holdBeforeFirstLine(t: JobLayerTx, at: number): void {
+  patchJob(t, { phase: 'pausing', confirmed: 0, pauseAt: at, repeatOn: null });
+  requestPoll(t);
+  t.arm('job', JOB_LIMITS.drainPollMs);
+}
 
 // A control poll can overtake several buffered job lines. Match the actual entry,
 // never just its line number, which can be reused by the next job.
