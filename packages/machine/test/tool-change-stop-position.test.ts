@@ -148,7 +148,7 @@ it('the read is asked for once, also while it is being written', async () => {
 
 it('a card with no position to come back to does not resume', async () => {
   const card = answer(await reading(), { mpo: { x: 5, y: 0, z: 10, a: 0 } });
-  const job = { ...(card.job as JobState), toolChange: TOOL };
+  const job = { ...(card.job as JobState), toolChange: { ...TOOL, stoppedAt: 1e9 } }; // no offset was changed since
   const resume = reduce(CONFIG, { ...card, queue: [], writing: null, expected: [], job }, { type: 'intent', at: 30, request: { intent: 'resume' } });
   expect(resume.effects.find((e) => e.kind === 'decision')).toMatchObject({ decision: { allowed: false, reason: 'The machine position is not known.' } });
 });
