@@ -26,13 +26,7 @@ export function jobFlagSupported(s: SessionState): boolean {
 /** The first firmware build with the N66 fix (firmware maintainer, 2026-11-05: tag 450.02, edge-next a7489b79). */
 export const FEED_ACCOUNTING_MIN_FB = 450.02;
 
-// Older builds can restart at the previous speed after a feedhold and flush.
-export const PHONE_MOTION_MIN_FB = 450.09;
-
-export function phoneMotionBuild(s: SessionState): boolean {
-  const fb = s.identity?.fb;
-  return typeof fb === 'number' && Number.isFinite(fb) && Math.round(fb * 100) >= Math.round(PHONE_MOTION_MIN_FB * 100);
-}
+export { PHONE_MOTION_MIN_FB, phoneMotionBuild } from '../motion/phoneMotionBuild.ts';
 
 /** True when the board's build has the N66 fix (fb 450.02 or later, compared in hundredths). */
 export function feedAccountingSafe(s: SessionState): boolean {

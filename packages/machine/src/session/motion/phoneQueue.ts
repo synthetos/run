@@ -1,4 +1,4 @@
-import { phoneMotionBuild } from '../job/runtime.ts';
+import { phoneMotionBuild } from './phoneMotionBuild.ts';
 import { overrideView } from '../overrides/model.ts';
 import { jogLine, type MotionAxisLetter } from '../motionLines.ts';
 import type { JogFeed, SessionState } from '../types.ts';
