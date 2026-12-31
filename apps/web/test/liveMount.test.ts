@@ -1,3 +1,4 @@
+import { LiveEntry } from '../src/live/liveEntry.ts';
 /** Public mount contract, also exercised against the inline implementation at c82ed1ea. */
 import { afterEach, expect, it, vi } from 'vitest';
 import { mountLiveEntry, type MountOptions } from '../src/live/mount.ts';
@@ -276,4 +277,47 @@ it('keeps only display history from this tab across link loss, with fresh board 
   expect(h.view().lostJob).toEqual({ boardId: 'board', reported: 10, sent: 36, total: 83 });
   h.emit({ ...again, snapshot: { ...again.snapshot, identity: { id: 'different' } } });
   expect(h.view().lostJob).toBeUndefined();
+});
+
+it.each([true, false])('Reconnect waits for LOST acknowledgement and preserves unknown position (allowed %s)', async ok => {
+  const h = harness();
+  await h.mount();
+  const begin = vi.spyOn(LiveEntry.prototype, 'begin').mockResolvedValue();
+  vi.spyOn(AlarmTone.prototype, 'unlock').mockImplementation(() => {});
+  const lost = snapshot(1, 'RUNNING');
+  lost.snapshot.overlays.push('LOST');
+  h.emit(lost);
+  await vi.advanceTimersByTimeAsync(0);
+  let finish!: () => void;
+  vi.mocked(callMachineWorker).mockClear().mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ok, message: 'busy' } as Awaited<ReturnType<typeof callMachineWorker>>);
+  }));
+  h.actions.value!.reconnectLost!();
+  h.actions.value!.reconnectLost!();
+  expect(begin).not.toHaveBeenCalled();
+  finish();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.mocked(callMachineWorker).mock.calls.map(call => call[1])).toEqual([
+    { v: RPC_VERSION, kind: 'intent', intent: 'acknowledgeLost' },
+  ]);
+  expect(begin).toHaveBeenCalledTimes(ok ? 1 : 0);
+  if (ok) expect(h.previousSession.value).toBe(true);
+  else expect(h.view().disconnectRefused).toContain('busy');
+});
+
+it('retains a same-page loss only until the question clears', async () => {
+  const h = harness();
+  await h.mount();
+  expect(h.view().lostHere).toBeUndefined();
+  const lost = snapshot();
+  lost.snapshot.overlays.push('LOST');
+  h.emit(lost);
+  h.emit(snapshot(1, 'NOT_CONNECTED'));
+  h.emit(snapshot(2, 'IDENTIFYING'));
+  const unknown = snapshot(2, 'CONNECTED_UNKNOWN');
+  unknown.snapshot.overlays.push('UNKNOWN');
+  h.emit(unknown);
+  expect(h.view().lostHere).toBe(true);
+  h.emit(snapshot(2));
+  expect(h.view().lostHere).toBeUndefined();
 });

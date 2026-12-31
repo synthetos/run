@@ -23,6 +23,17 @@ function cursor(key: string, i: number): number | undefined {
   }
 }
 
+function placeList(list: HTMLElement) {
+  const rail = list.closest('.run-inspector')?.getBoundingClientRect();
+  const anchor = list.parentElement?.getBoundingClientRect();
+  if (!anchor) return;
+  const above = anchor.top - Math.max(0, rail?.top ?? 0);
+  const below = Math.min(innerHeight, rail?.bottom ?? innerHeight) - anchor.bottom;
+  const down = above < list.offsetHeight + 8 && below > above;
+  list.style.top = (down ? anchor.bottom : anchor.top - list.offsetHeight) + 'px';
+  list.style.left = anchor.left + 'px';
+}
+
 // The highlight is local. Only a report from the board can change the button.
 export function SystemPicker({ reported, disabled, reason, choose }: Props) {
   const button = useRef<HTMLButtonElement>(null);
@@ -31,14 +42,25 @@ export function SystemPicker({ reported, disabled, reason, choose }: Props) {
   const [index, highlight] = useState<number | null>(null);
   const open = index !== null && !disabled;
   useLayoutEffect(() => {
-    if (!open) { highlight(null); return; }
-    list.current?.focus({ preventScroll: true });
+    if (!open) {
+      if (index !== null) close();
+      return;
+    }
+    const popup = list.current;
+    if (!popup) return;
+    const align = () => placeList(popup);
+    align();
+    window.addEventListener('resize', align);
+    window.addEventListener('scroll', align, true);
+    popup.focus({ preventScroll: true });
     const outside = (e: Event) => {
       if (e.target instanceof Node && !button.current?.parentNode?.contains(e.target)) highlight(null);
     };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     return () => {
+      window.removeEventListener('resize', align);
+      window.removeEventListener('scroll', align, true);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside, true);
     };

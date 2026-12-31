@@ -48,6 +48,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`after the wizard on a board Run controls, Later closes the question (${theme})`, async ({ page }) => {
     const { question } = await finishWizard(page, theme);
     await expect(question).toContainText('Has the machine moved since last time?', { timeout: 10_000 });
+    await expect(question).toContainText('The last session ended while connected');
+    await expect(page.locator('[data-region=machine-strip]')).toContainText('Position not verified: the last session ended while connected.');
     await shotIn(page, SHOT_DIR, `question-motion-${theme}-1280`);
     await question.locator('[data-action="unknown-later"]').click();
     await expect(question).toHaveCount(0);

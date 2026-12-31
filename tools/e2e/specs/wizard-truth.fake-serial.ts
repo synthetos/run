@@ -110,3 +110,63 @@ test('revisiting a completed Project step does not duplicate a named project', a
   await expect.poll(() => account.ofKind('setup')[0]?.content).toMatchObject({ step: 7, projectId });
   expect(account.ofKind('project')).toHaveLength(1);
 });
+
+test('a cable pull offers Reconnect without losing the position question', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { worker } = await open(page);
+  await next(page).click();
+  await connect(worker);
+  await worker.evaluate(() => {
+    const fake = (globalThis as unknown as { __RUN_FAKE_SERIAL__: { ports: { endpoint: { disconnect(reason: string): void } }[] } }).__RUN_FAKE_SERIAL__;
+    fake.ports.at(-1)!.endpoint.disconnect('USB pulled');
+  });
+  await wizard(page).getByRole('button', { name: 'Reconnect' }).click();
+  // Loopback deliberately cannot pass the hosted advisory check.
+  await expect(wizard(page)).toContainText('The safety advisory could not be verified');
+  await wizard(page).locator('[data-action=dismiss]').click();
+  await connect(worker);
+  await next(page).click();
+  await next(page).click();
+  await wizard(page).locator('input[name=wizard-homing][value=none]').check();
+  for (let i = 4; i <= 7; i++) await next(page).click();
+  await expect(page.locator('[data-action=unknown-verify]')).toBeVisible();
+  await expect(page.locator('[data-region=unknown-exits]')).toContainText('This page lost its connection to the board');
+  await expect(page.locator('[data-region=machine-strip]')).toContainText('Position not verified: this page lost its connection to the board.');
+});
+
+test('account controls, Stock link and the settings review fit below the strip', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { worker } = await open(page);
+  await next(page).click();
+  await connect(worker, { fb: 450.07, fv: 0.97, hv: 8, layout: 10004 });
+  await next(page).click();
+  await next(page).click();
+  await wizard(page).locator('input[name=wizard-homing][value=none]').check();
+  for (let i = 4; i <= 7; i++) await next(page).click();
+  const nav = (view: string) => page.locator('[data-region=rail] [data-view=' + view + ']').click();
+  const fits = async (selector: string) => {
+    const target = page.locator(selector);
+    await expect(target).toBeVisible();
+    await expect.poll(() => target.evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+  };
+  await page.locator('[data-action=job-close]').click();
+  await nav('settings');
+  await fits('.settings-view > .scroll-region');
+  await nav('projects');
+  await page.locator('[data-action=project-go-stock]').click();
+  await expect(page.locator('[data-job-step=stock]')).toHaveAttribute('aria-current', 'step');
+  await page.goBack();
+  await expect(page.locator('[data-action=project-go-stock]')).toBeVisible();
+  await nav('board');
+  await page.locator('[data-board-tab=axes]').click();
+  await page.locator('#board-pane-axes [data-subtab=x]').click();
+  const feed = page.locator('#board-pane-axes [data-setting-control=xfr] input');
+  await feed.fill('700');
+  await feed.press('Tab');
+  await page.locator('[data-action=review-apply]').click();
+  await page.getByRole('button', { name: 'Apply 1 change' }).click();
+  await fits('.dialog.apply-confirm');
+  await page.locator('[data-action=confirm-apply]').click();
+  await expect(page.getByText('Written and read back', { exact: true }).first()).toBeVisible();
+  await fits('.axes-tab:visible');
+});

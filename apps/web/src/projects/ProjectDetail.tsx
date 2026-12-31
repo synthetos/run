@@ -96,7 +96,7 @@ function ProjectHero({ project, onView, onDeleted }: { readonly project: Project
           { class: 'project-actions' },
           confirming
             ? [
-                h('span', { key: 'q', class: 'fine' }, `Delete “${project.name}” and its ${project.files.length + project.images.length} files?`),
+                h('span', { key: 'q', class: 'fine' }, `Delete “${project.name}” and its ${project.files.length + project.images.length} ${project.files.length + project.images.length === 1 ? 'file' : 'files'}?`),
                 h('button', { key: 'y', type: 'button', class: 'small danger', 'data-action': 'project-confirm-delete', onClick: () => void act((s) => s.remove(project.id, confirming)).then(() => {
                   rememberDescription(project, project.description);
                   onDeleted();
@@ -144,13 +144,13 @@ export function ProjectDetail({ project, onView, onDeleted }: { readonly project
         project.images.length === 0 ? null : [h('h2', { key: 'h', class: 'tan-label' }, 'Photos'), h('ul', { key: 'l', class: 'image-strip' }, project.images.map((i) => h(ImageTile, { key: i.id, project, image: i })))],
         gcode === 0 ? null : h('p', { class: 'fine' }, 'Open a job or choose a G-code file. ', h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-run', onClick: () => onView('job') }, 'Back to Job')),
         h('h2', { class: 'tan-label' }, 'Jobs'),
-        project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, choose Save to project in Job.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
+        project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, open File in Job and choose More · save to project.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
       ),
       h(
         'section',
         { 'aria-label': 'Setup and links' },
         h('h2', { class: 'tan-label' }, 'Cut with'),
-        h(SetupSection, { project }),
+        h(SetupSection, { project, onView }),
         h('h2', { class: 'tan-label' }, 'Links'),
         h(LinksSection, { project }),
       ),

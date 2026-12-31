@@ -232,3 +232,11 @@
   .release-list .row-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
   .release-list .row-actions > button, .release-list .row-actions > .file-pick { min-height: 44px; }
 }
+
+/* Use the workspace below the stop strip, not just the height of the review tray. */
+.dialog-wrap[data-dialog="apply-confirm"] { position: fixed; inset: var(--strip-bottom) 0 0; }
+@media (min-width: 1100px) and (min-height: 740px) {
+  .board-view .cfg-scroll.axes-tab { padding-bottom: 4px; }
+  .axes-tab .axis-section h4 { margin-block: 4px 2px; }
+  .axes-tab .axis-card .cfg-table :is(th, td) { padding-block: 2px; }
+}

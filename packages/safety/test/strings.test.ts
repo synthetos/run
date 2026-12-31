@@ -110,12 +110,9 @@ c({
   render: S.w5Hb,
   subs: (e) => [['T', String(e.seconds)]],
 });
-fixed('W6', 'w6', S.w6);
-// OD-32: the question after a reconnect, its sentence, its confirming answer, and the strip's line.
-fixed('W6', 'w6Question', S.w6Question, 1);
-fixed('W6', 'w6QuestionBody', S.w6QuestionBody, 2);
-fixed('W6', 'w6Verify', S.w6Verify, 3);
-fixed('W6', 'w6Strip', S.w6Strip, 4);
+// Ordered exactly as the quoted spans in W6, including the same-page variant.
+const reconnect = ['w6', 'w6Question', 'w6QuestionBody', 'w6Verify', 'w6Strip', 'w6LostBody', 'w6LostStrip'] as const;
+reconnect.forEach((name, segment) => fixed('W6', name, S[name], segment));
 fixed('W7', 'w7', S.w7);
 c({
   doc: 'S', id: 'W8', segment: 0, exports: ['w8'],

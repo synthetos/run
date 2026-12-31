@@ -8,7 +8,7 @@ import { historyLine } from '../live/linkHistory.ts';
  */
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
-import { RESET_AFTER_INTERRUPTED_HOME, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -48,7 +48,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const available = hv.enabled && !alarm && !stalledHomeReport(s);
   const history = historyLine(view);
-  const { reading, status } = positionStatus(s, alarm, note);
+  const { reading, status } = positionStatus(s, alarm, note, !!view?.lostHere);
   // Inside the one machine-message modal (AppShell's banner stack), so it never stacks on another dialog.
   return h(
     'div',
@@ -84,18 +84,18 @@ function canRetryHome(view: LiveView | null): boolean {
   return hv.enabled && hv.configured.length > 0;
 }
 
-function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null) {
+function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, note: string | null, lostHere: boolean) {
   const reading = s.motion?.op === 'change' || s.notices.change?.kind === 'pending';
   const outcome = note ?? (s.notices.change?.unverified ? s.notices.change.text : null);
   const status = h('div', null,
-    h('p', null, questionDetail(s, alarm)),
+    h('p', null, questionDetail(s, alarm, lostHere)),
     reading || outcome ? h('p', { role: 'status' }, reading ? 'Reading…' : outcome) : null,
   );
   return { reading, status };
 }
 
-function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean): string {
+function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, lostHere: boolean): string {
   if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : w6QuestionBody());
+  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : lostHere ? w6LostBody() : w6QuestionBody());
 }
