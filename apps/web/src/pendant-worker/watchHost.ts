@@ -18,9 +18,11 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   let epoch=0,number=peer.n;
   let link:Link|undefined;
   let grants:unknown;
+  // An attached relay gate handles Pause and Stop job. Outputs remain unavailable.
+  const available=ctx.route?{...limits,caps:7}:limits;
   const room=ctx.owner.add(peer.id,{
     frame,ended:()=>reset(false),signedOut:close,disarm(){},
-    notice(value){if(value==='peer-joined') room?.setGrants(limits);},
+    notice(value){if(value==='peer-joined') room?.setGrants(available);},
     grants(row){
       grants=row;
       if(confirmed && link) publish(link);
@@ -37,7 +39,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     number=peer.n;
     grants=undefined;
     await room.start(offer.hash);
-    if(token===epoch) room.setGrants(limits);
+    if(token===epoch) room.setGrants(available);
   }
   function reset(force:boolean){
     epoch++;

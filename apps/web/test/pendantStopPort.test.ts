@@ -2,7 +2,7 @@ import {expect,it,vi} from 'vitest';
 import {relayStops} from '../src/pendant-worker/relayStops.ts';
 import {pack,unpack} from '../../../packages/pendant-wire/src/packing.ts';
 import {MachineStopService} from '../src/machine-worker/stopService.ts';
-import {workerJobRun} from '../src/machine-worker/pendant/jobRun.ts';
+import {coordinates,workerJobRun} from '../src/machine-worker/pendant/jobRun.ts';
 import {runningBoard} from './qr/firstReport.ts';
 
 const session='12'.repeat(16);
@@ -80,4 +80,17 @@ it('passes only confirmed relay stops and reports a vanished port',async()=>{
     link.request(pause);
     expect(messages).toHaveLength(3);
   }finally{vi.useRealTimers();}
+});
+it('changes revision on every coordinate change even between reports',async()=>{
+  const {h}=await fixture();
+  const current=coordinates();
+  const s=h.session.snapshot;
+  const start=current(s);
+  expect(current(s)).toBe(start);
+  const frame={...s,live:{...s.live,coor:6,home:0}};
+  expect(current(frame)).toBe((start+1)>>>0);
+  expect(current({...frame,values:{}})).toBe((start+2)>>>0);
+  expect(current({...frame,values:{},motion:{op:'home',phase:'busy',held:false,hold:false,stopping:false}}))
+    .toBe((start+3)>>>0);
+  expect(current({...frame,epoch:s.epoch+1})).toBe((start+4)>>>0);
 });

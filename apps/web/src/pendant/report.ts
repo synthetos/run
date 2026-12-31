@@ -30,18 +30,24 @@ function programmed(message:Message,state:number,jobRun:number){
   return Math.round(speed*1000);
 }
 
+function coordinates(message:Message,state:number){
+  const revision=state>=9?undefined:message.revision;
+  return {revision:revision??0,flag:revision===undefined?0:128};
+}
+
 function status(view:LiveView,info:ReturnType<typeof information>,jobRun:number,now:number){
   const {snapshot,dro}=view.message!;
   const held=snapshot.job?.phase==='paused' || !!snapshot.live.hold;
   const report=pendantView(view,held?'held':null,now);
   const state=states[report.state];
+  const {revision,flag}=coordinates(view.message!,state);
   const position=state>=9?null:report.position;
   const posAge=position?Math.min(65535,Math.ceil(dro.marker!.ageMs+Math.max(0,now-view.receivedAt))):0;
   const feed=programmed(view.message!,state,jobRun);
   const progress=jobRun && state<9?report.progress:null;
-  const valid=Number(!!position) | (Number(feed!==null)<<1) | (Number(progress!==null)<<3);
+  const valid=flag | Number(!!position) | (Number(feed!==null)<<1) | (Number(progress!==null)<<3);
   const [x,y,z]=position?.map(v=>Math.round(v*1000))??[0,0,0];
-  return {id:65,seq:1,machine:info.machine,revision:0,state,probe:0,links:2,gate:1,
+  return {id:65,seq:1,machine:info.machine,revision,state,probe:0,links:2,gate:1,
     trust:position?Number(posAge>=info.lagMs):0,valid,posAge,
     ...pendantPosition(info.axes,{valid,x:x!,y:y!,z:z!}),feed:feed??0,
     override:0,progress:(progress??0)*100,jobRun:progress===null?0:jobRun,gesture:0,outputs:0,homed:0};

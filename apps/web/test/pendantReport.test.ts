@@ -20,7 +20,7 @@ function view(board='one',phase='running'){
     readout:{settings:{xam:1,yam:1,zam:0,aam:1},phase:{kind:'match'}},
     staleSince:null,receivedAt:50,now:100,
     message:{
-      observer:false,jobRun:['done','stopped','failed'].includes(phase)?0:123,lag:{amberMs:2400,redMs:3000},
+      observer:false,revision:83,jobRun:['done','stopped','failed'].includes(phase)?0:123,lag:{amberMs:2400,redMs:3000},
       dro:{marker:{units:'mm',ageMs:7,lag:'fresh',x:3,y:5,z:9}},
       snapshot:{
         epoch:1,link:{silenceMs:3000},identity:{id:board},base:'IDLE_UNHOMED',overlays:[],motion:null,
@@ -37,6 +37,8 @@ it('publishes only the named machine, board axes, position and active job',async
   expect(a?.info).toMatchObject({axes:3,name:'Shop',lagMs:2400,staleMs:3000});
   expect(a?.status).toMatchObject({state:3,progress:2500,x:3000,y:5000,z:0,posAge:57});
   expect(a?.status.jobRun).toBe(123);
+  expect(a?.status.revision).toBe(83);
+  expect(a!.status.valid&128).toBe(128);
   expect(JSON.stringify(a)).not.toContain('private');
   expect(encode('pc',{...a!.info,seq:1},3)).not.toBeNull();
   expect(encode('pc',{...a!.status,seq:1},3)).not.toBeNull();

@@ -1,3 +1,4 @@
+import {accepts} from '../src/cloud/pendantV2/peerGrants.ts';
 import {relayStops} from '../src/pendant-worker/relayStops.ts';
 import {MachineStopService} from '../src/machine-worker/stopService.ts';
 import {workerJobRun} from '../src/machine-worker/pendant/jobRun.ts';
@@ -208,6 +209,12 @@ it('delivers a confirmed relay Stop to the same session as the page',async()=>{
     await host.restore(await book.load(Date.now()));
     const client=await phone(sockets[0]!,mobile,pc.pub);
     expect(await client.read()).toMatchObject([{id:82}]);
+    for(const data of ['peer-joined','peer-signed-out']){
+      sockets[0]!.onmessage!({data});
+      expect(await client.read()).toMatchObject([{id:68,caps:7,capX:0,capY:0,capZ:0,
+        stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
+      for(const id of [2,16]) expect(accepts(7,'relay',id)).toBe(false);
+    }
     const row={id:4,action:4,machine,target:workerJobRun(h.session),opId:1};
     await client.write(row);
     expect(await client.read()).toMatchObject([{id:66,phase:1}]);
