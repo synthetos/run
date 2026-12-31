@@ -56,12 +56,17 @@ export function decide(row: Row | undefined, snapshot: MatrixSnapshot, intent: I
   if (unavailable(row.kind, release)) {
     return deny(NOT_IN_RELEASE.reason, NOT_IN_RELEASE.remedy, `ROADMAP P0-10 (${release.name})`);
   }
+  if (intent === 'postStopLift' && (!snapshot.classified || release.jobs !== true)) return deny(row.denied.reason, row.denied.remedy, row.citation);
   // The normative rule: stop-class depends on nothing but an open port.
   if (row.kind === 'stop') {
     return PORT_OPEN_STATES.has(snapshot.base) && !overlays.has('LOST') ? { allowed: true } : deny(row.denied.reason, row.denied.remedy, row.citation);
   }
   if (row.requires !== undefined && !overlays.has(row.requires)) return deny(row.denied.reason, row.denied.remedy, row.citation);
   if (!row.states.includes(snapshot.base)) return deny(row.denied.reason, row.denied.remedy, row.citation);
+  return overlayDenial(row, snapshot, overlays) ?? checkIdentity(snapshot, intent, row.kind, overlays);
+}
+
+function overlayDenial(row: Row, snapshot: MatrixSnapshot, overlays: ReadonlySet<Overlay>): Decision | undefined {
   for (const overlay of OVERLAYS) {
     if (overlays.has(overlay) && !row.overlays.includes(overlay)) {
       // Read-only because the board could not be identified, not because its firmware is refused (bench 3, 2026-11-04).
@@ -69,7 +74,7 @@ export function decide(row: Row | undefined, snapshot: MatrixSnapshot, intent: I
       return deny(d.reason, d.remedy, `SAFETY §3 ${overlay}; §4.1 Anything else row`);
     }
   }
-  return checkIdentity(snapshot, intent, row.kind, overlays);
+  return undefined;
 }
 
 function checkIdentity(snapshot: MatrixSnapshot, intent: Intent, kind: IntentKind, overlays: ReadonlySet<Overlay>): Decision {

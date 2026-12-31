@@ -669,6 +669,24 @@ exports[`allow-matrix denials > are pinned for every intent and overlay 1`] = `
     "reason": "Position verification is only offered while the position is untrusted.",
     "remedy": "Nothing to do.",
   },
+  "postStopLift BOOTLOADER_MODE": {
+    "allowed": false,
+    "citation": "SAFETY §4.1 Post-stop lift row and §4.4a Safe Z",
+    "reason": "Safe Z lift unavailable.",
+    "remedy": "Check clearance before restarting.",
+  },
+  "postStopLift NOT_CONNECTED": {
+    "allowed": false,
+    "citation": "SAFETY §4.1 Post-stop lift row and §4.4a Safe Z",
+    "reason": "Safe Z lift unavailable.",
+    "remedy": "Check clearance before restarting.",
+  },
+  "postStopLift phase 0": {
+    "allowed": false,
+    "citation": "ROADMAP P0-10 (Phase 0)",
+    "reason": "Not available in this release.",
+    "remedy": "This version of run.synthetos.com does not connect to machines yet.",
+  },
   "probeZ BOOTLOADER_MODE": {
     "allowed": false,
     "citation": "SAFETY §4.5c Probe Z (owner 2026-11-07); H90",
