@@ -127,7 +127,7 @@ test('a confirmed zero without a file still lets the person move stock without w
   await expect(page.locator('[data-homed-by="hand"]').first()).toBeVisible();
   await page.getByRole('button', { name:'Set X, Y and Z work zero here' }).click();
   await expect.poll(async()=> (await writes(worker)).some(w=>w.startsWith('G10 L20'))).toBe(true);
-  await expect.poll(async () => (await session(worker)).motion).toBeNull();
+  await expect.poll(async () => (await session(worker) as unknown as { motion: unknown }).motion).toBeNull();
   await page.locator('[data-job-step="stock"]').click();
   await page.locator('[aria-controls="job-more-stock"]').click();
   const corner = page.locator('.corner-pair input');
@@ -156,15 +156,22 @@ test('an established zero set before opening a file still needs C31', async ({pa
   const tick = page.locator('[data-job="confirm-start"]');
   await expect(tick).toContainText("the board's work zero");
   await page.getByRole('button',{name:'Set Z work zero here',exact:true}).click();
-  const comparison = page.locator('.ready-zero').first();
-  await expect(comparison).toContainText('plan X');
-  await expect(comparison).not.toContainText('Z');
+  // Z alone: the Zero step still leads to the point on the stock.
+  await page.locator('[data-job-step="zero"]').click();
+  const place = page.locator('[data-job-panel="zero"]');
+  await expect(place.locator('[data-place="set-axes"]')).toHaveText('Set on the board: Z.');
+  await expect(place).toContainText('Jog to the blue point');
+  await page.locator('[data-job-step="run"]').click();
+  // The earlier Zero moved the stock corner, so X and Y agree with the board. That is not a plan for this job.
+  const summary = page.locator('[data-ready-summary="zero"]');
+  await expect(summary).toHaveText('Not your plan’s.');
   await expect(tick).toContainText("the board's work zero");
   await page.getByRole('button',{name:'Set X work zero here',exact:true}).click();
-  await expect(comparison).toContainText('plan Y');
+  await expect.poll(async()=> (await writes(worker)).filter(w=>w.startsWith('G10 L20')).length).toBe(3);
+  await expect(summary).toHaveText('Not your plan’s.');
   await expect(tick).toContainText("the board's work zero");
   await page.getByRole('button',{name:'Set Y work zero here',exact:true}).click();
-  await expect(page.locator('[data-ready-summary="zero"]')).toHaveText('Matches your plan.');
+  await expect(summary).toHaveText('Matches your plan.');
   await expect(tick).not.toContainText("the board's work zero");
 });
 

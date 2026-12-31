@@ -1,4 +1,5 @@
 import { effectiveZero, type Job } from '../jobModel.ts';
+import { boardAxes } from '../zeroAdoption.ts';
 import { currentFile } from '../fileBridge.ts';
 import { liveCutZero } from '../liveZero.ts';
 import { runTools } from '../run/reviewedRun.ts';
@@ -6,10 +7,15 @@ import { spindleToolChoice } from '../advisorState.ts';
 import { cutBounds, placeMargins, pastEdgesText } from '../placeMargins.ts';
 import { toolEnvelope } from '../placeTool.ts';
 
+/** All of the plan's zero is the board's. One or two axes still need the point on the stock. */
+export function zeroOnBoard(plan: Job): boolean {
+  return boardAxes(plan).length === 3;
+}
+
 export function placementCut(job: Job) {
   const file = currentFile.value;
   const live = liveCutZero.value;
-  const onMachine = job.placement.zeroFrom === 'machine' && job.placement.plannedZero !== null && live !== null;
+  const onMachine = zeroOnBoard(job) && job.placement.plannedZero !== null && live !== null;
   const zero = effectiveZero(job, onMachine ? live : null);
   const pathZero = live ?? zero;
   const preview = file?.preview ?? null;
