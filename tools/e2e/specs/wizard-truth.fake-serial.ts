@@ -23,10 +23,10 @@ for (const occupied of [false, true]) {
     await next(page).click();
     await expect(step(page, 7)).toBeVisible();
     await next(page).click();
-    const number = occupied ? 8 : 7;
+    // The demo brings its own tools, so a T7 in My tools does not move its end mill.
     await page.locator('[data-action=ui-level-advanced]').click();
-    await expect(page.getByText(`T${number} · 1/4" 2-flute end mill`, { exact: true }).first()).toBeVisible();
-    await expect.poll(() => [...account.files.values()].some(file => file.toString().includes(`T${number} M6\n`))).toBe(true);
+    await expect(page.getByText('T7 · 1/4" 2-flute end mill', { exact: true }).first()).toBeVisible();
+    await expect.poll(() => [...account.files.values()].some(file => file.toString().includes('T7 M6\n'))).toBe(true);
   });
 }
 
