@@ -310,9 +310,12 @@ it('backup cancellation stops between replies without reading the remaining flas
   expect(r.host.flash.cancel()).toEqual({ ok: true });
   expect(r.host.flash.view).toMatchObject({ cancelling: true, wrote: false });
   expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
-  expect(r.host.flash.view?.message).toContain('Cancelled before anything was written.');
+  expect(r.host.flash.view).toMatchObject({ cancelled: true, cancelling: false, restarting: true, wrote: false });
   expect(r.board.xboot.address).toBeLessThanOrEqual(address + 512);
   expect(r.board.xboot.pageWrites).toEqual([]);
   expect(r.backupsPost()).toBeUndefined();
   expect((await r.marks.find(PORT))?.wrote).toBe(false);
+  expect(await r.until(() => r.host.flash.view?.restarting === false, 16_000)).toBe(true);
+  expect(await r.marks.find(PORT)).toBeNull();
+  expect(r.board.xboot.pageWrites).toEqual([]);
 });

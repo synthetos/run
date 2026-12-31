@@ -85,6 +85,8 @@ it('uses the board family with or without hardware and firmware numbers', () => 
   expect(boardLabel(view(snap({ classification })))).toBe('g2core v8 · firmware 450.01 · SIM-EN-0001');
   expect(boardLabel(view(snap({ identity: null, classification })))).toBe('g2core');
   expect(boardLabel(view(snap({ identity: { id: 'Mill' }, classification: null })))).toBe('TinyG · Mill');
+  // The Firmware step names the version in its own line, so its board line leaves it out.
+  expect(boardLabel(view(snap({ classification })), false)).toBe('g2core v8 · SIM-EN-0001');
 });
 
 it('prefers unknown state over pending checks, then current-board checks over old firmware and review', () => {

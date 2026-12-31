@@ -43,3 +43,7 @@ export function followBoardLink(event: MouseEvent): void {
   const id = (event.currentTarget as HTMLAnchorElement).hash.slice(1);
   requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'nearest' }));
 }
+
+/** Page-local navigation. A visit to Offsets never changes the stored interface level. */
+export const visitOffsets = signal(false);
+export const boardVisible = signal(false);

@@ -6,9 +6,11 @@ import { captureRun } from './reviewedRun.ts';
 import { loadBreakpoints } from '../../preview/gcodeList.ts';
 import { blockAction } from '../ControlBlockCard.tsx';
 import { confirmFor, requestHome } from '../homing.ts';
+import { POSITION_AXES } from '../homeControls.ts';
 import { savePlan, zeroText, type JobSnapshot } from '../jobUi.ts';
 import { noteAction } from '../notes/noteActions.ts';
 import type { ReadyActionId } from './readyModel.ts';
+import type { BlockActionId } from '../controlBlock.ts';
 import type { PanelState } from './runPanelState.ts';
 import { c30, c31, c32, c36 } from '@synthetos/safety';
 import type { MotionAxis } from '../../machine-worker/rpc.ts';
@@ -33,8 +35,8 @@ function speedsText(job: JobSnapshot | null, view: PanelState['view']): string {
   return speeds.length === 0 ? 'speed set by the machine' : speeds.map(s => speedList([s], ranges, '')).join(', ');
 }
 
-function homeFromRun(panel: PanelState, axes: readonly MotionAxis[]): void {
-  requestHome({ kind: 'home', axes }, home => panel.setModal({ home }), command => {
+function homeFromRun(panel: PanelState, axes: readonly MotionAxis[], kind: 'home' | 'position' = 'home'): void {
+  requestHome({ kind, axes }, home => panel.setModal({ home }), command => {
     panel.setModal(null);
     void panel.motion?.(command).then(panel.setNote);
   });
@@ -44,6 +46,13 @@ function home(panel: PanelState): void {
   const { ready, hv } = panel;
   const axes = ready.travelAsk?.kind === 'past' && ready.travelAsk.homeable ? [ready.travelAsk.axis.toLowerCase() as MotionAxis] : hv.configured;
   homeFromRun(panel, axes);
+}
+
+/** Home, Set machine zero (G28.3, no motion) and the Position panel's block actions, each with its own question. */
+function machineAction(id: BlockActionId | 'home' | 'machine-zero', panel: PanelState): void {
+  if (id === 'home') home(panel);
+  else if (id === 'machine-zero') homeFromRun(panel, POSITION_AXES, 'position');
+  else blockAction(id, panel.model);
 }
 
 function localAction(id: 'edit-tool' | 'use-file-tool' | 'save-zero', panel: PanelState): void {
@@ -82,8 +91,6 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
         return;
       case 'recheck':
         return checkAgain(panel);
-      case 'home':
-        return home(panel);
       case 'place':
         jobStep.value = 'zero';
         return;
@@ -97,7 +104,7 @@ function actions(panel: PanelState, onView?: (view: 'analyze' | 'tools') => void
       case 'save-zero':
         return localAction(id, panel);
       default:
-        blockAction(id, model);
+        machineAction(id, panel);
     }
   };
   const begin = (): void => {
@@ -222,7 +229,7 @@ export function runActions(panel: PanelState, onView?: (view: 'analyze' | 'tools
   return h(
     'div',
     { class: 'job-steps run-panel', 'data-job': 'steps' },
-    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act })),
+    h('div', { class: 'ready-scroll' }, h(ReadyList, { items: ready.items, onAction: act, wait: panel.pressWaits })),
     // The tick and Start, right under the list (the list folds what passed, so they fit without scrolling).
     footer(panel, begin),
     travelDialog(panel, act),

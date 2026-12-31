@@ -96,6 +96,11 @@ export function firmwareState(view: LiveView | null, updating = false): Firmware
   return connectedState(view);
 }
 
+/** The states whose own line or table names the board's version, so the board line above them leaves it out. */
+export function stepNamesFirmware(s: FirmwareState): boolean {
+  return s.kind === 'needed' || s.kind === 'available' || s.kind === 'current';
+}
+
 export function firmwareGate(s: FirmwareState): { readonly skippable: boolean; readonly nextEnabled: boolean } {
   if (s.kind === 'updating') return { skippable: false, nextEnabled: false };
   if (s.kind !== 'needed') return { skippable: true, nextEnabled: true };

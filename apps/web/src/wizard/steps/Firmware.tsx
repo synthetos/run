@@ -49,19 +49,27 @@ export function startUpdate(state: FirmwareState): void {
 }
 
 const line = (text: string, step: string): ComponentChild => h('p', { class: 'wizard-line', 'data-firmware-step': step }, text);
-const button = (onClick: () => void, label = UPDATE_LABEL): ComponentChild =>
-  h('div', { class: 'wizard-actions' }, h('button', { type: 'button', class: 'primary', 'data-action': 'wizard-update', onClick }, label));
+/** Blue only while Next is held (a needed update); an optional one leaves Next the step's one blue button. */
+const button = (onClick: () => void, label = UPDATE_LABEL, primary = true): ComponentChild =>
+  h('div', { class: 'wizard-actions' }, h('button', { type: 'button', ...(primary ? { class: 'primary' } : {}), 'data-action': 'wizard-update', onClick }, label));
 
 type Behind = Extract<FirmwareState, { kind: 'needed' | 'available' }>;
 
 /** Under the facts: the other-board alert, why it cannot run now (with the page when it can help), or Update firmware. */
 function offerAction(p: FirmwareProps, state: Behind): ComponentChild {
+  const primary = state.kind === 'needed';
   if (p.mismatch !== null) return h('p', { class: 'wizard-line', role: 'alert' }, p.mismatch);
-  if (state.held !== null) return h('div', null, HELD_TEXT[state.held] === '' ? null : line(HELD_TEXT[state.held], 'held'), PAGE_HELPS.has(state.held) ? button(p.onUpdate) : null);
-  return button(p.onUpdate);
+  if (state.held !== null) return h('div', null, HELD_TEXT[state.held] === '' ? null : line(HELD_TEXT[state.held], 'held'), PAGE_HELPS.has(state.held) ? button(p.onUpdate, UPDATE_LABEL, primary) : null);
+  return button(p.onUpdate, UPDATE_LABEL, primary);
+}
+
+/** An optional update in one line, from the board's and the list's real values (first walk, finding 8). */
+function readyText(state: Extract<Behind, { kind: 'available' }>): string {
+  return `${fbText(state.facts.release.fb)} is ready; this board has ${fbText(state.facts.current)}.`;
 }
 
 function offerBody(p: FirmwareProps, state: Behind): ComponentChild {
+  if (state.kind === 'available') return h('div', null, line(readyText(state), 'text'), offerAction(p, state));
   return h(
     'div',
     null,

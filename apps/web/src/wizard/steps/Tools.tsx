@@ -41,7 +41,8 @@ export function Tools(p: ToolsProps): ComponentChild {
     h(
       'div',
       { class: 'wizard-actions' },
-      h('button', { type: 'button', class: 'primary', 'data-action': 'wizard-catalog', onClick: p.onCatalog }, 'Add from catalog'),
+      // Plain, like Create a tool: Next is the step's one blue button.
+      h('button', { type: 'button', 'data-action': 'wizard-catalog', onClick: p.onCatalog }, 'Add from catalog'),
       h('button', { type: 'button', 'data-action': 'wizard-create-tool', onClick: p.onCreate }, 'Create a tool'),
     ),
   );

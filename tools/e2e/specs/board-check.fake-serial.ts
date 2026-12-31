@@ -2,7 +2,7 @@
 import type { Page, Worker } from '@playwright/test';
 import { expectOwnPause, traceEscape, tracePage, traceWorker } from './escapeTrace.ts';
 import { expect, test } from './fixtures.ts';
-import { machineWorker, request } from './machineWorker.ts';
+import { machineWorker, motion, request } from './machineWorker.ts';
 
 const marker = 'G1 X10 Y5 F800 (board-check marker)';
 const signal = 'entered marked board line';
@@ -92,7 +92,7 @@ async function changeZero(worker: Worker) {
   await expect.poll(async () => (await stateOf(worker)).job.phase, { timeout: 60_000 }).toBe('toolChange');
   const before = (await stateOf(worker)).values['g54']!.at;
   const zero = { op: 'setZero', axes: ['z'] };
-  expect(await request(worker, { v: 3, kind: 'motion', command: zero })).toMatchObject({ ok: true });
+  expect(await motion(worker, zero)).toMatchObject({ ok: true });
   // The motion ends before the three setZero read-backs arrive. Wait for the last one.
   await expect.poll(async () => {
     const { motion, values } = await stateOf(worker);

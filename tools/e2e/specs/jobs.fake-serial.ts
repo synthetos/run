@@ -16,7 +16,7 @@
  */
 import type { Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { request } from './machineWorker.ts';
+import { motion, request } from './machineWorker.ts';
 import { connect, open, phase, session, start, zigzag } from './jobFlow.ts';
 import { pressResume } from './resumeJob.ts';
 
@@ -148,7 +148,11 @@ test('Pause holds the job and Resume streams on; Stop job clears the queue, spin
   expect(await request(worker, { v: 3, kind: 'intent', intent: 'stopJob' })).toMatchObject({ ok: true });
   await expect.poll(() => phase(worker), { timeout: 15_000 }).toBe('stopped');
   const tail = (await writes(worker)).slice(from).filter((x) => !x.startsWith('{') && x !== '\x05');
-  expect(tail.slice(0, 5)).toEqual(['!', '%', 'M5\n', 'M9\n', 'G90\n']);
+  // One `!`, and one more when the board answers the line it still owed (job/earlyHold.ts); never after the `%`.
+  const holds = tail.findIndex((x) => x !== '!');
+  expect([1, 2]).toContain(holds);
+  expect(tail.slice(holds, holds + 4)).toEqual(['%', 'M5\n', 'M9\n', 'G90\n']);
+  expect(tail.slice(holds)).not.toContain('!');
   expect(tail.some((x) => x.startsWith('N'))).toBe(false);
   await expect(page.locator('[data-job="message"]')).toHaveText(/^Stopped at line \d+: queue cleared, spindle and coolant off$/);
   expect((await board(worker)).hold).toBe(0);
@@ -192,7 +196,7 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('PROGRAM_PAUSED');
   await expect(card.locator('[data-job="tool-moved"]')).toContainText('Yes');
   const from = (await writes(worker)).length;
-  await card.locator('[data-action="tool-resume"]').click();
+  await page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]').click();
   await expect(page.locator('[data-safety="C34"]')).toBeVisible();
   await page.locator('[data-job="confirm-restart"]').check();
   await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
@@ -202,6 +206,31 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   expect(after[0]).toBe('G90 G21\n');
   expect(after[1]).toMatch(/^G53 G0 Z/);
   expect(after.slice(2, 6)).toEqual(['G53 G0 X0 Y0\n', 'G90\n', 'M3 S12000\n', 'N5 T2 M6\n']);
+});
+
+test('at a tool change Resume… is in the fixed footer, in view at 700 px, and Pause and Stop job do not move', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const worker = await connect(page);
+  await open(page, `${['G21 G90', 'G1 X3 F800', 'T2 M6', 'G1 X0', 'M30'].join('\n')}\n`, 'tool-footer.nc');
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('toolChange');
+  const footer = page.locator('.job-work-panel > .job-step-actions');
+  const resume = footer.locator('[data-action="tool-resume"]');
+  await expect(resume).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-job="tool-change"] [data-action="tool-resume"]')).toHaveCount(0);
+  // Without Resume the footer is the running job's: Pause and Stop job keep their exact boxes.
+  const boxes = () => footer.evaluate(f => [...f.querySelectorAll('[data-machine-control="job-pause"], [data-machine-control="job-stop"]')]
+    .map(b => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+  const withResume = await boxes();
+  expect(withResume).toHaveLength(2);
+  await resume.evaluate(el => { el.style.display = 'none'; });
+  expect(await boxes()).toEqual(withResume);
+  await resume.evaluate(el => { el.style.display = ''; });
+  await resume.click();
+  await expect(page.locator('[data-safety="C34"]')).toBeVisible();
+  await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
+  await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });
 
 test('a line refused while the job is paused keeps it refused: no plain Resume, Skip line continues behind C33 (R4)', async ({ page }) => {
@@ -348,7 +377,7 @@ test('Close during a jog unloads the checked file before the jog ends', async ({
   const worker = await connect(page);
   await open(page, zigzag(4));
   await expect.poll(() => phase(worker)).toBe('ready');
-  const start = await request(worker, { v: 3, kind: 'motion', command: { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 } });
+  const start = await motion(worker, { op: 'jog', axes: { x: 1 }, distanceMm: 2, feed: 60 });
   expect(start).toMatchObject({ ok: true });
   await expect.poll(async () => (await session(worker)).base).toBe('JOGGING');
   await page.locator('[data-job-step="file"]').click();

@@ -24,8 +24,8 @@ function rig(markedId: string, wrote?: boolean) {
 const PROBE = ['1b', '53', '0a'];
 
 /** Board → Firmware for this flash view, on a connected board. */
-function firmwarePage(flash: FlashView | null): string {
-  return renderToString(h(FirmwareTab, { view: { message: { snapshot: { base: 'CONNECTED_UNKNOWN', identity: { id: BOARD }, classification: null, values: {} }, flash, flasher: true } } as unknown as LiveView }));
+function firmwarePage(flash: FlashView | null, epoch = 0): string {
+  return renderToString(h(FirmwareTab, { view: { message: { snapshot: { epoch, overlays: ['UNKNOWN'], base: 'CONNECTED_UNKNOWN', identity: { id: BOARD }, classification: null, values: {} }, flash, flasher: true } } as unknown as LiveView }));
 }
 
 describe('Connect on a board marked after a failed update', () => {
@@ -44,7 +44,7 @@ describe('Connect on a board marked after a failed update', () => {
     expect(await r.until(() => r.host.flash.view?.versionCheck !== null && r.host.flash.view?.versionCheck !== undefined)).toBe(true);
     expect(r.host.flash.view).toMatchObject({ phase: 'done', marked: false, recoveryOffered: false, message: null, bannerWait: null, versionCheck: { expected: 450.02, reported: 450.01, ok: false } });
     expect(r.host.flash.view?.bootloader).toBeUndefined();
-    const page = firmwarePage(r.host.flash.view);
+    const page = firmwarePage(r.host.flash.view, r.host.session.snapshot.epoch);
     expect(page).not.toContain('data-region="flash-recovery"');
     expect(page).not.toContain('data-region="bootloader-mark"');
     expect(page).toContain('data-version-check="differs"');
@@ -68,7 +68,7 @@ describe('Connect on a board marked after a failed update', () => {
     expect(r.writesBeforeBanner()).toEqual(PROBE);
     // This board proved it is another board: no prompt and no Recovery for it; a note about the marked board.
     expect(r.host.flash.view).toMatchObject({ elsewhere: 'ANOTHER-BOARD', bannerWait: null });
-    const page = firmwarePage(r.host.flash.view);
+    const page = firmwarePage(r.host.flash.view, r.host.session.snapshot.epoch);
     expect(page).toContain('Board ANOTHER-BOARD may still be in its bootloader. Connect that board and press Reset.');
     expect(page).not.toContain('data-region="flash-recovery"');
     expect(page).not.toContain('data-banner-wait');

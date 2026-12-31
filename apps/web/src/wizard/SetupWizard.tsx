@@ -20,9 +20,8 @@ import { saveSetup } from '../workspace/cloud/setupSync.ts';
 import { machineStore, selectedMachineStore, toolStore, updateMachine, type ToolEntry } from '../workspace/library.ts';
 import { wizardConnected } from './connection.ts';
 import { boardLabel } from '../workspace/status.ts';
-import { CATALOGUE, type MachineTemplate } from '../workspace/machineDrawings.ts';
-import { boardOwner, draftFromMachine, draftFromTemplate, draftValid, saveDraft, type MachineDraft } from './machineDraft.ts';
-import { firmwareGate, firmwareState } from './firmwareStep.ts';
+import { boardOwner, draftFromMachine, draftValid, emptyDraft, saveDraft, type MachineDraft } from './machineDraft.ts';
+import { firmwareGate, firmwareState, stepNamesFirmware } from './firmwareStep.ts';
 import { memberWithoutConnect } from './WizardConnect.tsx';
 import { closeSetup, finishStep, setupAway, skipStep } from './setupActions.ts';
 import { pendingStatus } from '../workspace/cloud/PendingProjects.tsx';
@@ -83,9 +82,10 @@ function machineStep(ctx: WizardContext): StepView {
   return { title: MACHINE_TITLE, lead: memberWithoutConnect() ? 'Tell Run what is on the bench.' : MACHINE_LEAD, body, nextDisabled: !draftValid(draft), next: () => { const id = saveDraft(draft, record?.machineId ?? null, boardId); finishStep(2, { machineId: id }); } };
 }
 
+/** A returning person finds the machine they chose; a first visit has none chosen (no default template). */
 function draftFor(machineId: string | null, machines: readonly MachineProfile[]): MachineDraft {
   const mine = machines.find((m) => m.id === machineId);
-  return mine === undefined ? draftFromTemplate(CATALOGUE[0] as MachineTemplate) : draftFromMachine(mine);
+  return mine === undefined ? emptyDraft() : draftFromMachine(mine);
 }
 
 /** Step 3: the offer decides; `needed` and `updating` hide Skip and hold Next; another board than the machine's refuses. */
@@ -95,7 +95,7 @@ function firmwareStepView(ctx: WizardContext): StepView {
   const gate = firmwareGate(state);
   const machine = machineStore.value.value.find((m) => m.id === setupView.value.record?.machineId) ?? null;
   const mismatch = boardMismatch(liveBoardId(ctx.model), machine);
-  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view) : null, mismatch });
+  const body = h(Firmware, { model: ctx.model, state, updating: firmwareUpdating.value, onUpdate: () => startUpdate(state), board: wizardConnected(view) ? boardLabel(view, !stepNamesFirmware(state)) : null, mismatch });
   const onPass = () => {
     const boardId = liveBoardId(ctx.model);
     const epoch = view?.message?.snapshot.epoch;

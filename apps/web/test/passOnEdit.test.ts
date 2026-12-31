@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { currentFile, executionLock } from '../src/workspace/fileBridge.ts';
 import { activeJob, activeJobStore, reviseJob, SEED_JOB } from '../src/workspace/jobModel.ts';
 import { stockPassed } from '../src/workspace/passedSteps.ts';
-import { JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
+import { JobBedEditor, JobSetupPanel } from '../src/workspace/views/SetupView.tsx';
 import { all, byAttr, one, root, text, type El } from './tree.ts';
 
 let count = 0;
@@ -51,4 +51,27 @@ it.each([
   edit(field);
   expect(activeJob.peek()).toBe(before);
   expect(passed()).toBe(false);
+});
+
+it.each(['lock', 'job switch'])('restores the stored zero depth immediately when a %s refuses the change', cause => {
+  const field = one(one(draw('zero'), byAttr('data-place', 'z-offset')), el => el.tag === 'input');
+  const input = { value: '12.5' };
+  if (cause === 'lock') executionLock.value = 'Job running.';
+  else activeJobStore.value.value = { ...activeJob.peek()!, id: 'other' };
+  const before = activeJob.peek();
+  (field.props['onChange'] as (event: unknown) => void)({ currentTarget: input });
+  expect(activeJob.peek()).toBe(before);
+  expect(input.value).toBe(field.props['defaultValue']);
+});
+
+it('restores the bed width if a job takes the machine before the field commits', () => {
+  let panel: El | undefined;
+  renderToString(h(() => { panel = root(h(JobBedEditor, null)); return null; }, null));
+  const field = all(one(panel!, byAttr('data-setup', 'bed')), el => el.tag === 'input')[0]!;
+  const input = { value: '999' };
+  const before = activeJob.peek()!;
+  executionLock.value = 'Job running.';
+  (field.props['onChange'] as (event: unknown) => void)({ currentTarget: input });
+  expect(activeJob.peek()).toBe(before);
+  expect(input.value).toBe(String(before.setup.bed.width));
 });
