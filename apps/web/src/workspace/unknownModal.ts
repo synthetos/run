@@ -15,7 +15,7 @@ import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from 
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
-import { cutShort, positionQuestion } from './unknownQuestion.ts';
+import { POSITION_NOT_VERIFIED, cutShort, positionQuestion } from './unknownQuestion.ts';
 
 /** The connection (snapshot epoch) the question was put off for, or null. */
 const laterFor = signal<number | null>(null);
@@ -74,7 +74,7 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   };
   if (asking !== null) return confirmFor(asking, hv, run, () => setAsking(null));
   if (deferred(view, s.epoch)) return null;
-  const question = positionQuestion(s, view?.lostHere === true);
+  const question = positionQuestion(s, view ?? {});
   const available = question.setPosition && hv.enabled;
   const history = historyLine(view);
   const { reading, status } = positionStatus(s, question.body, note);
@@ -100,7 +100,7 @@ export function UnknownChip({ model }: { readonly model: WorkspaceModel | null }
   const view = model?.live.value ?? null;
   if (!unknownApplies(view) || view?.message?.snapshot.classification?.dialectId === null) return null;
   return h('div', { class: 'unknown-chip', 'data-position': 'unknown' },
-    h('strong', null, 'Position not verified.'), ' ',
+    h('strong', null, POSITION_NOT_VERIFIED), ' ',
     h('button', { type: 'button', class: 'small', 'data-action': 'unknown-ask', onClick: () => askUnknownAgain(model) }, 'Check…'),
     (laterFor.value === view?.message?.snapshot.epoch || canRetryHome(view) || directExits(view)) ? h(HomeQuick, { model }) : null);
 

@@ -73,6 +73,10 @@ test('another board, homed: no question, and the position stays not verified', a
   await expect(card.getByRole('button', { name: /^Set machine zero here/ })).toBeVisible();
   await expect(page.locator('[data-region="machine-strip"]')).toContainText(w6Strip());
   await expect(question).toHaveCount(0);
+  await card.getByRole('button', { name: 'Check…' }).click();
+  await expect(question).toContainText('Position not verified.');
+  await expect(question).not.toContainText('moving');
+  await question.getByRole('button', { name: w6ReloadLater() }).click();
   expect((await session(worker)).overlays).toEqual(['UNKNOWN']);
 });
 

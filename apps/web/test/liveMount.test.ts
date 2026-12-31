@@ -1,4 +1,4 @@
-import { LiveEntry } from '../src/live/liveEntry.ts';
+import { LiveEntry, type LiveEntryDeps, type PortChoice } from '../src/live/liveEntry.ts';
 /** Public mount contract, also exercised against the inline implementation at c82ed1ea. */
 import { afterEach, expect, it, vi } from 'vitest';
 import { mountLiveEntry, type MountOptions } from '../src/live/mount.ts';
@@ -10,7 +10,7 @@ import { SettingsApplier } from '../src/live/settingsApply.ts';
 import { ConsoleReader } from '../src/live/consoleRead.ts';
 import { AlarmTone } from '../src/machine-ui/alarm.ts';
 import { callMachineWorker } from '../src/machine-worker/client.ts';
-import { RPC_VERSION } from '../src/machine-worker/rpc.ts';
+import { RPC_VERSION, type MachineRequest } from '../src/machine-worker/rpc.ts';
 import type { LiveActions, LiveView } from '../src/workspace/model.ts';
 import type { LiveMarkerView } from '../src/preview/PreviewPanel.tsx';
 
@@ -72,7 +72,7 @@ function harness(withWorker = true) {
   const actions = { value: null as LiveActions | null };
   const options = {
     channel: { kind: 'bench', benchIdentity: null }, appSha: 'test', previousSession: { value: false },
-    model: { actions, live: { set value(v: LiveView) { view = v; events.push('publish'); } } },
+    model: { actions, live: { set value(v: LiveView) { view = v; events.push('publish'); }, peek: () => view } },
     worker: withWorker ? { postMessage } : null,
     marker: { set value(v: LiveMarkerView | null) { marker = v; events.push('marker'); } },
     stopControls: { setLive: vi.fn(), setSnapshot: () => events.push('stop') },
@@ -277,6 +277,36 @@ it('preserves the unclean-session marker while disconnecting to recheck orphaned
   expect(vi.mocked(callMachineWorker).mock.calls.map(call => call[1])).toEqual([{ v: RPC_VERSION, kind: 'close' }]);
   expect(await h.store.get('liveSession')).toEqual({ since: 'cut' });
   expect(h.previousSession.value).toBe(true);
+});
+
+/** Connects through the mounted page and returns what the worker is told about the sessions before. */
+async function opened(entry: LiveEntry) {
+  vi.mocked(callMachineWorker).mockClear().mockResolvedValue({ ok: true, kind: 'prepare', preparation: 1 } as unknown as Awaited<ReturnType<typeof callMachineWorker>>);
+  const { deps } = entry as unknown as { deps: LiveEntryDeps };
+  expect(await deps.open({ kind: 'usb' } as unknown as PortChoice, async () => true)).toEqual({ ok: true });
+  const { previousSessionEnded, previousBoards } = vi.mocked(callMachineWorker).mock.calls.at(-1)![1] as Extract<MachineRequest, { kind: 'open' }>;
+  return { previousSessionEnded, previousBoards };
+}
+
+it.each(['reload', 'discard', 'lost here', 'left moving here'])('only a reload names the boards of the sessions before: %s', async how => {
+  const h = harness();
+  if (how === 'discard') vi.stubGlobal('document', { addEventListener: vi.fn(), wasDiscarded: true });
+  await h.store.set('liveSession:1', { since: 'cut', id: 'board' });
+  const entry = await h.mount();
+  const overlay = { 'lost here': 'LOST', 'left moving here': 'ORPHANED_MOTION' }[how];
+  if (overlay) {
+    const last = snapshot(3, 'CONNECTED_UNKNOWN');
+    last.snapshot.overlays.push(overlay);
+    h.emit(last);
+    h.actions.value!.disconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    h.emit(snapshot(3, 'NOT_CONNECTED'));
+  }
+  expect(await opened(entry)).toEqual({ previousSessionEnded: true, previousBoards: how === 'reload' ? ['board'] : undefined });
+  expect(!!h.view().notReloaded || !!h.view().lostHere).toBe(how !== 'reload');
+  if (how !== 'left moving here') return;
+  h.emit(snapshot(4));
+  expect(h.view().notReloaded).toBeUndefined();
 });
 
 it('keeps only display history from this tab across link loss, with fresh board identity required', async () => {

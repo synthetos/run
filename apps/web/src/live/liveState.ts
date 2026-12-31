@@ -26,6 +26,8 @@ export type FirmwareHub = Awaited<ReturnType<typeof mountFirmware>>;
 /** Everything the views read that is not owned by one of the parts below. */
 export interface LiveState {
   lostHere?: boolean;
+  /** This page left its session without a clean Disconnect (LOST, or a moving board), and no known position came since. */
+  leftOpen?: boolean;
   lostJob?: import('./linkHistory.ts').LostJob | undefined;
   advisoryBlocked: AdvisoryCheck | null;
   message: SnapshotMessage | null;
@@ -71,6 +73,11 @@ export interface LiveContext {
   readonly publish: () => void;
 }
 
+/** The browser threw this page away and brought it back: not a reload the user asked for. */
+export function pageWasDiscarded(): boolean {
+  return (document as Document & { readonly wasDiscarded?: boolean }).wasDiscarded === true;
+}
+
 /** Publishes the current view to the workspace model (workspace/model.ts). */
 export function publishLive(ctx: Omit<LiveContext, 'publish'>, model: WorkspaceModel): void {
   const { state, readout } = ctx;
@@ -81,6 +88,7 @@ export function publishLive(ctx: Omit<LiveContext, 'publish'>, model: WorkspaceM
     advisoryBlocked: state.advisoryBlocked,
     message,
     ...(state.lostHere && !message?.observer ? { lostHere: true } : {}),
+    ...(state.leftOpen || pageWasDiscarded() ? { notReloaded: true } : {}),
     ...(state.lostJob ? { lostJob: state.lostJob } : {}),
     receivedAt: state.receivedAt,
     now: performance.now(),

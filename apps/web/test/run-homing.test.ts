@@ -288,6 +288,23 @@ it('W6 after a reload on another board asks nothing and shows the exits', () => 
   expect(card).toContain('Set machine zero here');
 });
 
+it('Check… on another board says nothing about that machine having moved', () => {
+  const other = reloaded('different');
+  askUnknownAgain(other);
+  const question = renderToString(h(UnknownModal, { model: other }));
+  for (const text of ['Is the position still right?', '>Position not verified.<', 'Position is right', 'Not sure']) expect(question).toContain(text);
+  expect(question).not.toMatch(/moving|moved|last session/);
+  askUnknownAgain();
+});
+
+it('a page that was not reloaded keeps the question it had', () => {
+  const question = renderToString(h(UnknownModal, { model: model({ ...reloaded().live.value, notReloaded: true }) }));
+  for (const text of ['Has the machine moved since last time?', 'after this page stopped', 'It hasn&#39;t moved', 'unknown-position', 'Later']) {
+    expect(question.replaceAll("'", '&#39;')).toContain(text);
+  }
+  expect(question).not.toContain('Not sure');
+});
+
 it.each(['same', 'different', undefined] as const)('a job that was cut off wins over the reload question (board: %s)', board => {
   const question = renderToString(h(UnknownModal, { model: reloaded(board, true) }));
   expect(question).toContain('The last job was cut off.');

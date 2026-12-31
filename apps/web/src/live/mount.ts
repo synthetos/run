@@ -47,7 +47,7 @@ import { liveActions } from './liveActions.ts';
 import { backupDeps, runFirmwareBackup, saveBackupBeforeApply } from './liveBackups.ts';
 import { SampleWindow } from './liveSamples.ts';
 import { startDroTick, subscribeSnapshots } from './liveSnapshots.ts';
-import { initialLiveState, publishLive, type LiveContext, type LiveState } from './liveState.ts';
+import { initialLiveState, pageWasDiscarded, publishLive, type LiveContext, type LiveState } from './liveState.ts';
 import { sendCommand, TIMERS, UNAVAILABLE, workerRead, type Read } from './liveWorkerCalls.ts';
 
 export { openRequest, openConfirmedPort } from './openPort.ts';
@@ -103,9 +103,9 @@ function createEntry({ options, store, advisoryDeps, poller, alarm }: EntryParts
       if (worker === null) return { ok: false, message: UNAVAILABLE.message };
       const trusted = (await activeTrust(store).catch(() => [])).map((t) => ({ boardId: t.boardId, sha256: t.sha256, dialect: t.dialect, fb: t.fb, fbs: t.fbs, name: t.name }));
       const prior = await previousBoards(store);
-      // A discarded page, or a link this page lost, keeps its own check: only a reload names the boards.
-      const reloaded = !(document as Document & { wasDiscarded?: boolean }).wasDiscarded && !options.model.live.peek().lostHere;
-      const previous = reloaded && prior?.length ? prior : options.previousSession.value || prior?.length !== 0;
+      // A discarded page, or a link this page lost or left, keeps its own check: only a reload names the boards.
+      const { lostHere, notReloaded } = options.model.live.peek();
+      const previous = !lostHere && !notReloaded && prior?.length ? prior : options.previousSession.value || prior?.length !== 0;
       return openConfirmedPort((request) => callMachineWorker(worker, request), port, confirm, previous, trusted);
     },
     leaveFullscreen: () => leaveFullscreen(document),
@@ -178,7 +178,7 @@ function openFirmwareHub(ctx: LiveContext): Promise<LiveState['firmwareHub']> {
 export async function mountLiveEntry(options: MountOptions): Promise<LiveEntry> {
   const store = await openStore();
   await restoreMotionAnswers(store);
-  options.previousSession.value = await previousSessionEnded(store, (document as Document & { readonly wasDiscarded?: boolean }).wasDiscarded === true);
+  options.previousSession.value = await previousSessionEnded(store, pageWasDiscarded());
 
   const environment = options.channel.kind === 'bench' ? 'staging' : environmentForOrigin(location.origin);
   const advisoryDeps: AdvisoryDeps = { fetchAdvisory: () => fetchSafetyAdvisory(), store, environment, appSha: options.appSha, now: () => new Date() };

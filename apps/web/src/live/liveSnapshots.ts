@@ -44,6 +44,7 @@ function markBoard(ctx: LiveContext, message: SnapshotMessage): void {
 export function onSnapshot(ctx: LiveContext, message: SnapshotMessage): void {
   const { state, readout } = ctx;
   state.lostHere = lostOnPage(message, state.lostHere);
+  state.leftOpen = stillOpen(message, state.leftOpen);
   state.lostJob = linkHistory(state.message, message, state.lostJob);
   state.message = message;
   markBoard(ctx, message);
@@ -95,9 +96,18 @@ export function subscribeSnapshots(ctx: LiveContext): void {
 
 // A reload carries only the persisted W6 marker. Keep the cause across the
 // closed port and identification until the position question clears.
-function lostOnPage({ snapshot, observer }: SnapshotMessage, prior = false): boolean {
-  if (observer) return false;
-  if (snapshot.overlays.includes('LOST')) return true;
-  if (snapshot.base.startsWith('IDLE_') && !snapshot.overlays.includes('UNKNOWN')) return false;
-  return prior;
+function lostOnPage(message: SnapshotMessage, prior = false): boolean {
+  if (message.observer) return false;
+  if (message.snapshot.overlays.includes('LOST')) return true;
+  return positionKnown(message) ? false : prior;
+}
+
+/** Another tab's machine says nothing about the session this page left. */
+function stillOpen(message: SnapshotMessage, prior = false): boolean {
+  return prior && (message.observer === true || !positionKnown(message));
+}
+
+/** Idle with no question left. */
+function positionKnown({ snapshot }: SnapshotMessage): boolean {
+  return snapshot.base.startsWith('IDLE_') && !snapshot.overlays.includes('UNKNOWN');
 }

@@ -1,6 +1,6 @@
 /**
- * What the position question says and which answers it has (SAFETY §5 W6), from the snapshot alone. In order: a job
- * or search that was cut off, a link this page lost, then a reload.
+ * What the position question says and which answers it has (SAFETY §5 W6). In order: a job or search that was cut
+ * off, a link this page lost, then a reload. A discarded page keeps the question it had before (§4.6).
  */
 import {
   RESET_AFTER_INTERRUPTED_HOME, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6LostBody, w6Question,
@@ -11,6 +11,9 @@ import type { LiveView } from './model.ts';
 import { displayReadouts } from './spindleReadout.ts';
 
 type Snapshot = NonNullable<LiveView['message']>['snapshot'];
+
+/** The Position card's line (SAFETY §3), also the question's body on a board that was not the one before the reload. */
+export const POSITION_NOT_VERIFIED = 'Position not verified.';
 
 export interface PositionQuestion {
   readonly title: string;
@@ -27,10 +30,11 @@ export function cutShort({ live }: Snapshot): boolean {
   return !!live.interruptedHome || !!live.interruptedJob;
 }
 
-export function positionQuestion(s: Snapshot, lostHere: boolean): PositionQuestion {
+/** `lostHere` and `notReloaded` are the page's: how the last session ended (model.ts). */
+export function positionQuestion(s: Snapshot, { lostHere = false, notReloaded = false }: Pick<LiveView, 'lostHere' | 'notReloaded'>): PositionQuestion {
   const alarm = ['alarm', 'shutdown', 'panic', 'softAlarm'].includes(s.live.machineClass ?? '');
   const body = questionDetail(s, alarm, lostHere);
-  if (s.notices.previousLiveSession && !lostHere && !cutShort(s) && !s.notices.limitHit) {
+  if (s.notices.previousLiveSession && !lostHere && !notReloaded &&!cutShort(s) && !s.notices.limitHit) {
     return { title: w6ReloadQuestion(), body, verify: w6ReloadVerify(), later: w6ReloadLater(), setPosition: false };
   }
   const title = s.live.interruptedJob ? w6CutJobQuestion() : w6Question();
@@ -48,5 +52,7 @@ function questionBody(s: Snapshot, lostHere: boolean): string {
   if (s.live.interruptedJob) return displayReadouts(s)?.spe === 1 ? w6CutJobBodySpindleOn() : w6CutJobBody();
   if (!s.notices.previousLiveSession) return 'The machine is not homed: home again before relying on positions.';
   if (lostHere) return w6LostBody();
+  // The last session was on another machine, so nothing is said about this one having moved.
+  if (s.notices.reloadBoard === 'different') return POSITION_NOT_VERIFIED;
   return s.notices.reloadBoard === 'same' ? w6ReloadBody() : w6QuestionBody();
 }
