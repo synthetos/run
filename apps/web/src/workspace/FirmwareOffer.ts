@@ -47,7 +47,7 @@ export function FirmwareOffer({ model, role, live }: FirmwareOfferProps): Compon
   const showing = useRef(false);
   const press = useMemo(pressWatch, []);
   useEffect(() => press.listen(), [press]);
-  const offer =currentOffer(view, showing.current, role, live);
+  const offer = currentOffer(view, showing.current, role, live);
   if (offer === null) {
     showing.current = false;
     return null;

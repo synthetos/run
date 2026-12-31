@@ -16,23 +16,43 @@ export interface PressWatch {
 export function pressWatch(): PressWatch {
   const held = signal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const pointers = new Set<number>();
+  const keys = new Set<string>();
   const down = (): void => {
     clearTimeout(timer);
     held.value = true;
   };
   const up = (): void => {
+    if (pointers.size || keys.size) return;
     clearTimeout(timer);
     timer = setTimeout(() => { held.value = false; }, CLICK_MS);
   };
   const listen = (): (() => void) => {
     const abort = new AbortController();
     const options = { capture: true, signal: abort.signal };
-    for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, down, options);
-    for (const type of ['pointerup', 'pointercancel', 'keyup']) window.addEventListener(type, up, options);
-    // The release may go to another window. Not in capture: a press on a button also takes the focus from a field.
-    window.addEventListener('blur', up, { signal: abort.signal });
+    window.addEventListener('pointerdown', e => { pointers.add(e.pointerId); down(); }, options);
+    window.addEventListener('keydown', e => { keys.add(e.code); down(); }, options);
+    const pointerUp = (e: PointerEvent) => { if (pointers.delete(e.pointerId)) up(); };
+    window.addEventListener('pointerup', pointerUp, options);
+    window.addEventListener('pointercancel', pointerUp, options);
+    window.addEventListener('keyup', e => {
+      // macOS can omit the letter's keyup during a Command shortcut.
+      if (e.code === 'MetaLeft' || e.code === 'MetaRight') keys.clear();
+      else if (!keys.delete(e.code)) return;
+      up();
+    }, options);
+    // A release may go to another window. Field blur within this page must not count.
+    const releaseAll = () => {
+      pointers.clear();
+      keys.clear();
+      up();
+    };
+    window.addEventListener('blur', releaseAll, { signal: abort.signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); }, options);
     return () => {
       abort.abort();
+      pointers.clear();
+      keys.clear();
       clearTimeout(timer);
       held.value = false;
     };
