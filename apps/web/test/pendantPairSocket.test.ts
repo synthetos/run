@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {CodeExpired,open} from '../src/cloud/pendantV2/pairSocket.ts';
+import {CodeExpired,open,scannedTwice} from '../src/cloud/pendantV2/pairSocket.ts';
 import {confirm} from '../src/pendant-worker/pairAndroid.ts';
 import type {PairBook} from '../src/cloud/pendantV2/pairBook.ts';
 
@@ -129,4 +129,19 @@ it.each([4001,4003,1006])('distinguishes relay expiry from a broken link (%i)',c
   ws.onclose!({code});
   expect(wire.signal.aborted).toBe(true);
   expect(wire.signal.reason instanceof CodeExpired).toBe(code!==1006);
+});
+
+it('ends entry exactly sixty seconds after the claim even when the offer has time left',()=>{
+  const {wire}=localClaim();
+  vi.advanceTimersByTime(59999);
+  expect(wire.signal.aborted).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(wire.signal.reason).toBeInstanceOf(CodeExpired);
+});
+
+it('preserves the second scan reason when the relay closes immediately afterwards',()=>{
+  const {wire,ws}=localClaim();
+  ws.onmessage!({data:'scanned-twice'});
+  ws.onclose!({code:4002});
+  expect(wire.signal.reason).toBe(scannedTwice);
 });

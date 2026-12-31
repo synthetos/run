@@ -264,3 +264,11 @@ it.each([['Mill','Mill'],[undefined,'Run']])('names the machine before the first
   await vi.waitFor(()=>expect(pair).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({pcName:expected})));
   send({ticket:1,cancel:true});
 });
+
+it('tells the dialog that another phone scanned the same code',async()=>{
+  const {start,post}=await setup();
+  const {scannedTwice}=await import('../src/cloud/pendantV2/pairSocket.ts');
+  pair.mockRejectedValueOnce(scannedTwice);
+  start();
+  await vi.waitFor(()=>expect(post).toHaveBeenCalledWith({phase:'twice'},1));
+});
