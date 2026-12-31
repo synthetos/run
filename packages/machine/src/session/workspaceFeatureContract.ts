@@ -44,6 +44,7 @@ const REQUIRED: Record<keyof WorkspaceReducerFeatures, true> = Object.freeze({
   pumpJob: true,
   rxmLine: true,
   jobActive: true,
+  jobFlagUnsent: true,
   patchJob: true,
   completedPoll: true,
   maybeRereadOffsets: true,
