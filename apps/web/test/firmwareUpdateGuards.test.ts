@@ -219,3 +219,12 @@ it('keeps Restore off until the restart position is checked and reports 118 only
   expect(ready.buttons.has('post-flash-verify')).toBe(false);
   expect(ready.buttons.get('restore-after-flash')?.disabled).toBe(false);
 });
+
+it.each([true, false])('offers only allowed bootloader actions, startAllowed=%s', startAllowed => {
+  const { html, buttons } = firmware({ bootloader: { startAllowed } });
+  expect(html).toContain('Your board is in its bootloader');
+  expect(html).toContain('Install firmware');
+  expect(buttons.has('start-firmware')).toBe(startAllowed);
+  expect(buttons.has('update-release')).toBe(false);
+  expect(buttons.has('flash-recover')).toBe(false);
+});

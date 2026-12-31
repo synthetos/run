@@ -86,6 +86,10 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   const [hardwareChoice, setHardwareChoice] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const { m, s, shown, on, id, blocked, running, flash } = boardState(view);
+  useEffect(() => {
+    setChooseHardware(false);
+    setHardwareChoice('');
+  }, [flash?.id]);
   const { target, setTarget } = useFlashTarget(blocked);
   const flasher = m?.flasher === true;
   const advanced = uiLevel.value.value === 'advanced';
@@ -111,7 +115,10 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
       download, retry, hub, mark: m?.flash ?? null,
       progress: { flash, running, advanced, file: progressFile(hub, flash), cancel: () => void actions?.firmware?.cancel().then(setMsg) },
       bootloader: {
-        flash, flasher, setChooseHardware,
+        flash, flasher, setChooseHardware: (choose: boolean) => {
+          setHardwareChoice('');
+          setChooseHardware(choose);
+        },
         startFirmware: () => void actions?.firmware?.startFirmware().then(setMsg),
       },
       hardware: {

@@ -183,24 +183,32 @@ function TrustOffer({ view, hub }: { readonly view: LiveView; readonly hub: Firm
   );
 }
 
-function hardwarePicker({ chooseHardware, hardwareChoice, setHardwareChoice, hub, confirm }: HardwarePicker): ComponentChild {
-  return chooseHardware ? h('div', null,
-    h('label', null, 'Hardware version printed on the board', h('select', { value: hardwareChoice, onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
+function hardwarePicker({ hardwareChoice, setHardwareChoice, hub, confirm }: HardwarePicker, enabled: boolean): ComponentChild {
+  const versions = hub?.releases.ok ? bootloaderHardwareVersions(hub.releases.list) : [];
+  const valid = enabled && hardwareChoice !== '' && versions.includes(Number(hardwareChoice));
+  return h('div', null,
+    h('div', { class: 'fw-body' },
+      h('h2', null, 'Which board is it?'),
+      h('p', null, "Look for “TinyG v8” printed on the board. Run can't read it in the bootloader."),
+      h('select', { 'aria-label': 'Hardware version printed on the board', value: hardwareChoice,
+        onChange: (event: Event) => setHardwareChoice((event.currentTarget as HTMLSelectElement).value) },
       h('option', { value: '' }, 'Choose the printed version…'),
-      ...(hub?.releases.ok === true ? bootloaderHardwareVersions(hub.releases.list).map(hv => h('option', { value: String(hv) }, String(hv))) : []))),
-    h('p', null, 'Look for “TinyG v8” on the silkscreen; check your board’s printed version. Run cannot read it in the bootloader.'),
-    h('button', { type: 'button', disabled: hardwareChoice === '', onClick: confirm }, 'Confirm hardware version'),
-  ) : null;
+      versions.map(hv => h('option', { key: hv, value: String(hv) }, 'TinyG v' + hv)))),
+    h('div', { class: 'fw-foot' },
+      h('button', { type: 'button', class: 'primary', disabled: !valid, onClick: confirm }, 'Confirm and install')));
 }
 
 function bootloaderPanel({ flash, flasher, startFirmware, setChooseHardware }: BootloaderControls, hardware: HardwarePicker): ComponentChild {
-  return flash?.bootloader !== undefined && !flash.recoveryOffered ? h('section', { class: 'insp', 'data-region': 'bootloader-found' },
-    h('h2', null, 'The board is in its bootloader.'),
-    flash.message === null ? null : h('p', { role: 'alert' }, flash.message),
-    flash.bootloader.startAllowed ? h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: startFirmware }, 'Start firmware') : null,
-    h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: !flasher, onClick: () => setChooseHardware(true) }, 'Update firmware'),
-    hardwarePicker(hardware),
-  ) : null;
+  if (!flash?.bootloader || flash.recoveryOffered) return null;
+  return h('section', { class: 'fw-sheet', 'data-region': 'bootloader-found' },
+    hardware.chooseHardware ? hardwarePicker(hardware, flasher) : [
+      h('div', { class: 'fw-body' },
+        h('h2', null, 'Your board is in its bootloader'),
+        flash.bootloader.startAllowed && h('p', null, 'Start its firmware, or install firmware on it.'),
+        flash.message && flash.message !== 'The board is in its bootloader.' && h('p', { role: 'alert' }, flash.message)),
+      h('div', { class: 'fw-foot' },
+        flash.bootloader.startAllowed && h('button', { type: 'button', class: 'primary', 'data-action': 'start-firmware', onClick: startFirmware }, 'Start firmware'),
+        h('button', { type: 'button', 'data-action': 'bootloader-update', disabled: !flasher, onClick: () => setChooseHardware(true) }, 'Install firmware'))]);
 }
 
 function recoveryCard(flash: FlashView | null, actions: WorkspaceModel['actions']['value']): ComponentChild {
