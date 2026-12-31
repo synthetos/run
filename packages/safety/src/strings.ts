@@ -162,24 +162,21 @@ export function w6(): string {
 }
 
 /** After a reconnect (UNKNOWN), the one question asked on connect (OD-32, owner 2026-11-09). */
-export function w6Question(): string {
-  return 'Has the machine moved since last time?';
-}
+export const w6Question = (): string => 'Has the machine moved since last time?';
 
 /** The question's sentence. */
-export function w6QuestionBody(): string {
-  return "The last session ended while connected, so Run can't trust the position. The machine may have kept moving after this page stopped.";
-}
+export const w6QuestionBody = (): string => "The last session ended while connected, so Run can't trust the position. The machine may have kept moving after this page stopped.";
 
 /** The question's confirming answer: the position is trusted again (positionVerify, one click). */
-export function w6Verify(): string {
-  return "It hasn't moved";
-}
+export const w6Verify = (): string => "It hasn't moved";
 
 /** The machine strip's line while UNKNOWN holds. */
-export function w6Strip(): string {
-  return 'Position not verified: the last session ended while connected.';
-}
+export const w6Strip = (): string => 'Position not verified: the last session ended while connected.';
+
+/** W6 on the same page that saw the lost connection. */
+export const w6LostBody = (): string => "This page lost its connection to the board, so Run can't trust the position. The machine may have kept moving after the connection was lost.";
+
+export const w6LostStrip = (): string => 'Position not verified: this page lost its connection to the board.';
 
 /** W7: the NOT CONNECTED band. */
 export function w7(): string {

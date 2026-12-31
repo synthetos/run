@@ -93,3 +93,11 @@ table.wizard-facts tr + tr th, table.wizard-facts tr + tr td { border-top: 1px s
 }
 /* HomeQuick's side padding fits the Job page's inspector; in the step it lines up with the cards above it. */
 .wizard-homing .home-quick { padding: 4px 0 0; }
+
+.wizard-body [data-connect="lost"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.wizard-body [data-connect="lost"] .wizard-line { margin: 0; }
+@media (min-width: 1100px) and (min-height: 740px) {
+  .wizard-content:has(.connect-notice) { padding-top: 16px; }
+  .wizard-content:has(.connect-notice) .wizard-lead { margin-bottom: 6px; }
+  .wizard-content:has(.connect-notice) .wizard-foot { padding-block: 8px; }
+}

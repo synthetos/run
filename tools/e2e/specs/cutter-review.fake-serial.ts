@@ -24,6 +24,7 @@ test('Library changes recalculate T8 clearance without reopening the file', asyn
   await page.locator('#library-tab-tools').click();
   await page.locator('[data-tool-row="8"] .row-link').click();
   await page.locator('[data-action=tool-delete]').click();
+  await expect(page.locator(".tool-modal").getByRole("button", { name: "Cancel", exact: true })).toHaveCount(1);
   await page.locator('[data-action=tool-delete-confirm]').click();
   await nav('job');
   await step('check');

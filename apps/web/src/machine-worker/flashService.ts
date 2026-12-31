@@ -43,7 +43,7 @@ import { stockBackupMissing, INCOMPLETE_STOCK_BACKUP } from './stockBackup.ts';
  */
 import { EventLog, type BootloaderLink, type PortSelector } from '@synthetos/machine';
 import { X192A3, XbootClient, authorizeFlash, planFlash, runFlash, type FlashAuthorization, type FlashOutcome } from '@synthetos/flasher';
-import type { BootloaderMark } from './bootloaderMark.ts';
+import type { BootloaderMark, BootloaderMarks } from './bootloaderMark.ts';
 import { BOOTLOADER_ADVICE, PORT_STUCK_ADVICE, withAdvice } from './bootloaderAdvice.ts';
 import { FlashConnection } from './flashConnection.ts';
 import { FlashLifecycle } from './flashLifecycle.ts';
@@ -83,7 +83,12 @@ function flashPrecheck(state: FlashLifecycle, begin: FlashBegin): { port: PortSe
   return { port: snapshot.portSelector, board };
 }
 
-// Recovery of an already-written image keeps its original pending record.
+// Recovery of an already-written image keeps its original pending record. The image is on the board and checked by
+// now, so a receipt that cannot be cleared stays (the next copy reads as incomplete) and the update carries on.
+async function finishReceipt(marks: BootloaderMarks, mark: BootloaderMark) {
+  try { await marks.verified?.(mark); } catch { /* The receipt stays. */ }
+}
+
 // Earlier marks without backup metadata already reserved it on the page.
 function restoreBeforeWrite(mark: BootloaderMark, begin: FlashBegin, sourceFb: number | null = null) {
   if (mark.wrote || !mark.boardId || !begin.baseline || !begin.backupAt) return undefined;
@@ -271,10 +276,12 @@ export class FlashService extends FlashConnection {
           // The last step before the first page: the mark, then the view, say the flash was written. From here a
           // cancel is refused, so the view and the mark agree (a restored card reads the mark).
           backupsReady: async (backups) => {
-            await this.#state.saved.save(id, this.#state.board, backups);
+            const interrupted = mark.wrote === true || !mark.boardId ||
+              (await this.#state.deps.marks.unfinished?.(mark.boardId) ?? true);
+            await this.#state.saved.save(id, this.#state.board, backups, interrupted);
             if (this.#state.cancelled) return;
             this.#state.set({ canCancel: false });
-            await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin, markSource));
+            await this.#state.deps.marks.put({ ...mark, wrote: true }, restoreBeforeWrite(mark, begin, markSource), true);
             this.#state.set({ wrote: true });
           },
           cancelled: () => this.#state.cancelled,
@@ -289,6 +296,7 @@ export class FlashService extends FlashConnection {
         this.#finish(id, { phase: 'failed', message: withAdvice(message), recoveryOffered: true, wrote: endsWritten(outcome.wrote, this.#state.view) });
         return;
       }
+      await finishReceipt(this.#state.deps.marks, mark);
       auth.finish();
       this.#recordInstallation(auth, begin);
       this.#state.set({ phase: 'reconnecting', result: { written: outcome.written, unchanged: outcome.unchanged, resyncs: outcome.resyncs, crc: outcome.crc } });

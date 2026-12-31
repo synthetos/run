@@ -238,6 +238,15 @@ test('recovery: USB pulled mid-flash leaves no application; unplug and replug du
   await waitDone(page);
   expect((await status(worker)).session.identity?.fb).toBe(450.02);
   expect(await eraseCount(worker)).toBe(0);
+  await firmwarePart(page, 'images');
+  // The only restorable image came from before the first attempt.
+  await expect(page.getByText('Incomplete firmware copy', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-action="firmware-download"]')).toHaveCount(2);
+  const putBack = page.locator('[data-action="firmware-put-back"]');
+  await expect(putBack).toHaveCount(1);
+  await expect(putBack.locator('xpath=ancestor::li')).toContainText('450.01');
+  await page.locator('[data-board-tab="backups"]').click();
+  await expect(page.locator('[data-backup-trigger="before-update"]')).toHaveCount(1);
 });
 
 test('put a firmware backup back: the image read before the update returns the board to 450.01', async ({ page }) => {
@@ -254,6 +263,17 @@ test('put a firmware backup back: the image read before the update returns the b
   await confirmFlash(page);
   await waitDone(page);
   expect((await status(worker)).session.identity?.fb).toBe(450.02);
+  await expect(page.locator('[data-region="restore-summary"]')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(async () => (await status(worker)).session.base).toBe('CONNECTED_UNKNOWN');
+  await page.locator('[data-region="restore-summary"]').locator('[data-action="firmware-go-job"]').click();
+  const recovery = page.locator('[data-position="unknown"] [data-region="home-quick"]');
+  await expect(recovery.getByRole('button', { name: /Home all configured axes/ })).toBeVisible();
+  await expect(recovery.locator('[data-machine-control="home"]').last()).toBeEnabled();
+  expect((await status(worker)).session.base).toBe('CONNECTED_UNKNOWN');
+  await page.locator('[data-action="unknown-ask"]').click();
+  await page.locator('[data-action="unknown-later"]').click();
+  await expect(recovery).toBeVisible();
+  await openFirmware(page);
   await firmwarePart(page, 'images');
   const putBack = page.locator('[data-action="firmware-put-back"]').first();
   await expect(putBack).toBeEnabled({ timeout: 30_000 });

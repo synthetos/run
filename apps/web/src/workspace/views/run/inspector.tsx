@@ -15,7 +15,7 @@ import { ZeroSection } from './offsets.tsx';
 import { PositionPanel } from './position.tsx';
 import { SpindleSection } from './spindle.tsx';
 
-export type InspTab = 'jog' | 'home' | 'zero' | 'spindle';
+export type InspTab = 'jog' | 'home' | 'zero' | 'spindle' | 'live';
 
 /** The Run inspector: position always on top, the rest as tabs so nothing needs a long scroll. */
 export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { tab: InspTab; setTab: (tab: InspTab) => void; readonly model: WorkspaceModel | null; readonly stops: StopHooks; readonly fileTool?: number | null }): ComponentChild {
@@ -77,6 +77,7 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
           { id: 'home', label: 'Home' },
           { id: 'zero', label: 'Offsets' },
           { id: 'spindle', label: 'Spindle' },
+          { id: 'live', label: 'Status' },
         ],
       }),
     ),
@@ -94,7 +95,6 @@ export function RunInspector({ model, stops, fileTool = null, tab, setTab }: { t
     ),
     h(TabPane, { prefix: 'insp', id: 'home', current: tab, class: 'tpane insp-pane' }, h(HomeSection, { model })),
     h(TabPane, { prefix: 'insp', id: 'zero', current: tab, class: 'tpane insp-pane' }, h(ZeroSection, { model, go })),
-    // Advanced only (owner, 2026-11-09): the planner and the cutting numbers, read only, under the controls.
-    h(MachineInsight, { model, fileTool }),
+    h(TabPane, { prefix: 'insp', id: 'live', current: tab, class: 'tpane insp-pane' }, h(MachineInsight, { model, fileTool })),
   );
 }

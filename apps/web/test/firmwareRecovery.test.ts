@@ -274,6 +274,14 @@ it('a flash reset still requires the machine check without blaming an earlier se
   expect(r.host.flash.view?.phase).toBe('done');
   expect(r.host.session.snapshot.overlays).toContain('UNKNOWN');
   expect(r.host.session.snapshot.notices.previousLiveSession).toBeUndefined();
+  const updated = r.host.session.snapshot.epoch;
+  expect(r.host.flash.view?.checkedEpoch).toBe(updated);
+  // The finished view stays for the worker's life; the next connection is not the update's.
+  expect(await r.call({ v: 3, kind: 'close' })).toMatchObject({ ok: true });
+  await r.until(() => false, 1000);
+  await r.connect();
+  expect(r.host.session.snapshot.epoch).toBeGreaterThan(updated);
+  expect(r.host.flash.view).toMatchObject({ phase: 'done', checkedEpoch: updated });
 });
 
 it('commits the restore obligation alongside the first-write mark before sending a page', async () => {
@@ -298,3 +306,18 @@ it('commits the restore obligation alongside the first-write mark before sending
   await r.until(() => r.board.xboot.pageWrites.length > 0);
   expect(saved).toMatchObject({ sourceFb, at: backupAt, unit: 1, baseline: { zsn: 1 }, sha256: x.sha256 });
 });
+
+it('a cut after the application page zero write but before its verification keeps the unfinished receipt', async () => {
+  const r = rig();
+  await r.connect();
+  await beginUpdate(r);
+  await r.until(() => r.backupsPost() !== undefined);
+  const { boardId, sha256 } = r.backupsPost()!.backups;
+  if (!boardId) throw new Error('Missing fixture board id');
+  await r.call({ v: 3, kind: 'flash', command: { op: 'backupsSaved', sha256 } });
+  const writes = r.board.xboot.pageWrites;
+  expect(await r.until(() => writes.length > 1 && writes.at(-1) === 0)).toBe(true);
+  r.endpoint.disconnect('USB pulled');
+  expect(await r.until(() => r.host.flash.view?.phase === 'failed')).toBe(true);
+  expect(await r.marks.unfinished?.(boardId)).toBe(true);
+}, 60_000);

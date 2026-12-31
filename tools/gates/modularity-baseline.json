@@ -10,7 +10,7 @@
       "max-methods $/ClassDeclaration:FirmwareUpdater#1": 16
     },
     "apps/web/src/live/firmwareHub.ts": {
-      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 176,
+      "max-lines-per-function $/FunctionDeclaration:mountFirmware#1": 173,
       "max-methods $/FunctionDeclaration:mountFirmware#1/ObjectExpression:actions#1": 23
     },
     "apps/web/src/live/liveMarker.ts": {
@@ -366,7 +366,7 @@
       "max-params $/FunctionDeclaration:splitLinear#1": 5
     },
     "packages/safety/src/strings.ts": {
-      "max-lines $file": 611
+      "max-lines $file": 605
     },
     "packages/safety/test/allowMatrix.test.ts": {
       "max-depth $/FunctionDeclaration:cells#1": 5,
@@ -382,7 +382,7 @@
       "max-nested-callbacks $/ArrowFunctionExpression:describe('cross-check with the sanitiser (row 35): a fact is shown whenever motion would be blocked for that reason')[1]#1/ArrowFunctionExpression:it.each([ ['EN', TINYG_EN], ['440.21', TINYG_440], ])('%s: inhibited-axis blocks exactly when the facts report an inhibited or unread axis away from 0')[1]#1/ArrowFunctionExpression:fc.property()[2]#1/ObjectExpression:start#1/ArrowFunctionExpression:AXES.map()[0]#1": 4
     },
     "packages/safety/test/messages.test.ts": {
-      "max-lines-per-function $/ArrowFunctionExpression:describe('W and C strings')[1]#1": 177
+      "max-lines-per-function $/ArrowFunctionExpression:describe('W and C strings')[1]#1": 173
     },
     "packages/safety/test/overrun.test.ts": {
       "max-nested-callbacks $/ArrowFunctionExpression:describe('overrunBound')[1]#1/ArrowFunctionExpression:it('is never below the length of any queued move, and grows with every move (fast-check)')[1]#1/ArrowFunctionExpression:fc.property()[1]#1/ArrowFunctionExpression:moves.map()[0]#1": 4,
@@ -404,7 +404,7 @@
       "max-lines-per-function $/ArrowFunctionExpression:describe('strings.ts parameter checks')[1]#1": 81
     },
     "packages/safety/test/strings.test.ts": {
-      "max-lines $file": 612,
+      "max-lines $file": 609,
       "max-params $/ArrowFunctionExpression:fixedC#1": 5
     },
     "packages/schema/src/boardCatalog.ts": {
