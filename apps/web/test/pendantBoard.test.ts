@@ -9,7 +9,7 @@ import {PHONE_CONTROL} from '../src/machine-worker/pendant/controlSwitch.ts';
 import {controlBoard,phoneBoardState} from '../src/machine-worker/pendant/controlBoard.ts';
 
 async function device(id='SIM-A'){
-  const fb=450.08;
+  const fb=450.09;
   const h=harness('en',{device:{id,start:'ready',rxm:0,build:{fb,fv:0.97,hv:8,layout:10003}},
     session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
       {channel:'bench',dialect:'tinyg-en',fb,fbs:null,commit:'e'.repeat(40),note:'test'},

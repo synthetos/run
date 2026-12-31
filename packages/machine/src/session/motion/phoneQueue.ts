@@ -1,3 +1,4 @@
+import { phoneMotionBuild } from '../job/runtime.ts';
 import { overrideView } from '../overrides/model.ts';
 import { jogLine, type MotionAxisLetter } from '../motionLines.ts';
 import type { JogFeed, SessionState } from '../types.ts';
@@ -10,6 +11,7 @@ import { atRestPolled, completedPoll, machineClass, planner } from './model.ts';
 import { beginHold, expireHold } from './stops.ts';
 
 export function phoneStart(s: SessionState, jog: JogFeed): boolean {
+  if (!phoneMotionBuild(s)) return false;
   const override = overrideView(s);
   if (override && (override.busy || override.standing.feed === null)) return false;
   const { axes, feed } = jog;

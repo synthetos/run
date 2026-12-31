@@ -2,13 +2,13 @@ import { checkQueuedLine } from '../src/session/missingSwitch.ts';
 import { workspaceRuntime } from '../src/session/workspaceRuntime.ts';
 import {phonePiece, smoothStart} from '../src/session/motion/phoneQueue.ts';
 import {expect,it} from 'vitest';
-import {answers,connected,motionLines,num,OK,realtimeNames} from './motionHarness.ts';
+import {answers,phoneBoard,motionLines,num,OK,realtimeNames} from './motionHarness.ts';
 
 const owner={pendantId:'a',n:1,gesture:7};
 const press={intent:'jog',owner,until:250,feed:500,distanceMm:null,axes:{x:1}} as const;
 const reply=answers({x:'{"r":{"x":{"am":1,"fr":600}},"f":[3,0,10]}'});
 function first(complete=true){
-  const d=connected();
+  const d=phoneBoard();
   expect(d.intent(press).allowed).toBe(true);
   d.answer(reply,()=>motionLines(d).some(line=>line.includes('G91 G1')));
   expect(d.writing).toBe('gc');
@@ -17,7 +17,7 @@ function first(complete=true){
 }
 
 it.each([501,600,1000,499.5])('refuses a phone speed of %i before writing',feed=>{
-  const d=connected();
+  const d=phoneBoard();
   expect(d.intent({...press,feed}).allowed).toBe(false);
   expect(motionLines(d)).toEqual([]);
 });
@@ -78,12 +78,12 @@ it('a late capacity answer cannot extend travel with timers frozen',()=>{
   expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(5);
 });
 it.each([{z:1},{z:1,x:1}] as const)('accepts Z alone and rejects a mixed Z gesture %j',axes=>{
-  expect(connected().intent({...press,axes}).allowed).toBe(!('x' in axes));
+  expect(phoneBoard().intent({...press,axes}).allowed).toBe(!('x' in axes));
 });
 
 it.each([{hold:num('hold',6)},{qr:num('qr',31)},{x:'{"r":{"x":{"am":1}},"f":[3,0,10]}'}])(
   'requires a rest poll and axis rate %j',patch=>{
-    const d=connected();
+    const d=phoneBoard();
     d.intent(press);
     d.answer({...reply,...patch},()=>realtimeNames(d).length>0);
     expect(realtimeNames(d)).toContain('feedhold');
@@ -115,7 +115,7 @@ it('keeps every allowed feed inside both distance bounds, including diagonals',(
 });
 
 it.each([151,201])('points to the computer before travel after %i ms of polling',at=>{
-  const d=connected();
+  const d=phoneBoard();
   d.intent(press);
   d.answer(reply,t=>t==='stat');
   d.at=at;
@@ -131,8 +131,8 @@ it('reports a late answer during motion as LinkSlow',()=>{
 });
 
 it('bounds a phone piece at 50 ms even at half feed override',()=>{
-  const d=connected();
-  const state={...d.state,identity:{...d.state.identity!,fb:450.08},
+  const d=phoneBoard();
+  const state={...d.state,identity:{...d.state.identity!,fb:450.09},
     overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:null,error:null},
     values:{...d.state.values,mfo:{at:0,status:0,value:0.5}}};
   d.state=state;
@@ -142,7 +142,7 @@ it('bounds a phone piece at 50 ms even at half feed override',()=>{
 });
 
 it.each([[0,150,151],[29880,29999,30000]])('checks the final transport write for a piece queued at %i', (at,last,late)=>{
-  const d=connected();
+  const d=phoneBoard();
   d.intent(press);
   d.answer(reply,()=>motionLines(d).some(line=>line.includes('G91 G1')));
   const motion=d.state.motion!;
@@ -229,8 +229,8 @@ it('checks smoothness separately from the tighter first poll deadline',()=>{
 
 it.each([[100,150,true],[100,151,false],[150,133,true],[150,134,false]] as const)(
   'preflight at %i percent after %i ms', (percent,elapsed,allowed)=>{
-    const d=connected();
-    const state={...d.state,identity:{...d.state.identity!,fb:450.08},
+    const d=phoneBoard();
+    const state={...d.state,identity:{...d.state.identity!,fb:450.09},
       overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:null,error:null},
       values:{...d.state.values,mfo:{at:0,status:0,value:percent/100}}};
     d.state=state;
@@ -242,8 +242,8 @@ it.each([[100,150,true],[100,151,false],[150,133,true],[150,134,false]] as const
     if(!allowed) expect(d.state.motion?.phoneRefusal).toBe('slowBoard');
   });
 it.each(['busy','unknown'] as const)('refuses a phone start with override %s at the session boundary',mode=>{
-  const d=connected();
-  const state={...d.state,identity:{...d.state.identity!,fb:450.08},
+  const d=phoneBoard();
+  const state={...d.state,identity:{...d.state.identity!,fb:450.09},
     overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:mode==='busy'?'mfo':null,error:null},
     values:{...d.state.values,mfo:{at:0,status:0,value:mode==='busy'?1:null}}};
   d.state=state;
@@ -268,4 +268,19 @@ it('the writer itself holds a third queued phone line until an answer',()=>{
   d.at+=2;
   d.line(OK);
   expect(d.state.writing?.phonePieceAt).toBe(third.phonePieceAt);
+});
+
+it('rejects phone travel on 450.08 before any write even bypassing grants',()=>{
+  const d=phoneBoard(undefined,450.08);
+  expect(d.intent(press).allowed).toBe(false);
+  expect(d.writing).toBeUndefined();
+  expect(d.state.motion).toBeNull();
+});
+it('fails closed for absent and nonfinite firmware',()=>{
+  for(const identity of [null,{fb:Infinity},{fb:NaN}]){
+    const d=phoneBoard();
+    d.state={...d.state,identity};
+    expect(d.intent(press).allowed).toBe(false);
+    expect(d.writing).toBeUndefined();
+  }
 });

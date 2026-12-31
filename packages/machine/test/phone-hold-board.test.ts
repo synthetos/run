@@ -6,7 +6,7 @@ import {PORT} from './simTransport.ts';
 
 const owner={pendantId:'a',n:1,gesture:7};
 async function start(extraMs:number,fromMs=3000,rxm:0|1=0){
-  const fb=450.08;
+  const fb=450.09;
   const h=harness('en',{
     device:{start:'ready',rxm,build:{...BUILD_450_02,fb},eeprom:{...PROBE_EEPROM,xfr:500,jv:3}},
     session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[

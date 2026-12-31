@@ -1,4 +1,4 @@
-import type {MachineSession} from '@synthetos/machine';
+import {phoneMotionBuild,type MachineSession} from '@synthetos/machine';
 import {ArmGate,type ArmState} from './armGate.ts';
 import {ClockGuard} from './clockGuard.ts';
 import {controlPhone} from './holdGrant.ts';
@@ -27,7 +27,7 @@ function read(host:Host,c:Client){
   const {axes,locked,safe,staging}=board.read();
   const keys=(['x','y','z'] as const).filter((_,i)=>axes&(1<<i));
   const override=device.snapshot.overrides;
-  return {axes,locked,safe,staging,kind:c.kind,features:c.features,admitted:c.admitted(),
+  return {axes,locked,safe,staging,firmware:phoneMotionBuild(device.state),kind:c.kind,features:c.features,admitted:c.admitted(),
     direct:c.ticks.direct,quality:true,revision:device.state.settingWrite?.id??0,
     overridePending:override?.busy===true || override?.standing.feed==null,percent:override?.standing.feed??0,limits:reads.forAxes(keys)};
 }
