@@ -8,6 +8,7 @@ class Socket {
   protocol='run-pendant.v2';
   close=vi.fn();
   onopen?:()=>void;
+  onclose?:(evt:{code:number})=>void;
   onmessage?:(evt:{data:unknown})=>void;
   constructor(){Socket.latest=this;}
 }
@@ -107,4 +108,25 @@ it('uses a separate socket and preserves the first deadline after a late claim',
   wire.timeout(60000);
   vi.advanceTimersByTime(1000);
   expect(wire.signal.reason).toBeInstanceOf(CodeExpired);
+});
+
+function localClaim(){
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket',Socket);
+  const wire=open({origin:'https://staging.run.synthetos.com',local:true,signal:new AbortController().signal,show:vi.fn()},
+    {room:'test',hash:'offer',matrix:[[true]]});
+  const ws=Socket.latest;
+  ws.protocol='run-pendant.local.v2';
+  ws.onopen!();
+  ws.onmessage!({data:'peer-joined'});
+  wire.timeout(61000);
+  return {wire,ws};
+}
+
+it.each([4001,4003,1006])('distinguishes relay expiry from a broken link (%i)',code=>{
+  const {wire,ws}=localClaim();
+  vi.advanceTimersByTime(59999);
+  ws.onclose!({code});
+  expect(wire.signal.aborted).toBe(true);
+  expect(wire.signal.reason instanceof CodeExpired).toBe(code!==1006);
 });

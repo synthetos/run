@@ -38,7 +38,12 @@ export function open(ui:Ui,offer:Offer) {
     } else return end.abort();
     ready?.();
   };
-  ws.onclose=ws.onerror=()=>end.abort();
+  ws.onerror=()=>end.abort();
+  ws.onclose=event=>{
+    // The relay starts its offer and entry clocks before notification reaches us.
+    if(ui.local && (event.code===4001 || event.code===4003)) expires();
+    else end.abort();
+  };
   const wait=async()=>{
     signal.throwIfAborted();
     await new Promise<void>(resolve=>{ready=resolve;});
