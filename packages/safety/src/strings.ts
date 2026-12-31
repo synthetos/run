@@ -814,10 +814,7 @@ export function startTick(p: { readonly phrases: readonly string[] }): string {
 
 /** C31: the board's work zero is not the plan's (Phase 3, H73). */
 export function c31(p: { readonly board: string; readonly plan: string }): string {
-  return (
-    `The board's work zero (${text('board', p.board)}) is not your plan's (${text('plan', p.plan)}). The job cuts where the board's ` +
-    'work zero is. Use the board\'s work zero for this job?'
-  );
+  return `The board's work zero (${text('board', p.board)}) is not your plan's (${text('plan', p.plan)}). The job cuts where the board's work zero is. Use the board's work zero for this job?`;
 }
 
 /** C31's words in the one start tick (OD-32). */
@@ -833,6 +830,11 @@ export function c32(p: { readonly speeds: string }): string {
 /** C32's words in the one start tick (OD-32). */
 export function c32Tick(): string {
   return "hands clear";
+}
+
+/** C42's words in the one start tick: the bit of the file's first tool change is already in the spindle (H74). */
+export function c42Tick(p: { readonly tool: string }): string {
+  return `${text('tool', p.tool)} in the spindle`;
 }
 
 /** C33: skip a refused line and continue (Phase 3, H70). */

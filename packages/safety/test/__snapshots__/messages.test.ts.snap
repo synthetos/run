@@ -1306,7 +1306,7 @@ exports[`sanitiser report messages > are pinned for every rule 1`] = `
   "tinyg-en m6": [
     {
       "line": 1,
-      "message": "Tool change (T1): Run stops here for a manual tool change.",
+      "message": "Tool change (T1): Run stops here, unless you confirm this bit at Start.",
       "rule": "tool-change-stop",
       "severity": "info",
     },

@@ -26,7 +26,7 @@ export function onJobPause(t: JobLayerTx, at: number): boolean {
   // Still preparing: the line mode is set to the end, then the job holds before its first line (lineMode.ts).
   if (j.phase === 'preparing' && j.pauseAt === null) {
     sendHold(t, at);
-    patchJob(t, { pauseAt: at });
+    patchJob(t, { pauseAt: at, toolIn: undefined });
     jobEvent(t, at, 'info', 'Pause: feedhold sent.');
     return true;
   }
@@ -42,7 +42,7 @@ function sendHold(t: JobLayerTx, at: number): void {
 
 export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
   sendHold(t, at);
-  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at,
+  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at, toolIn: undefined,
     repeatOn: why === 'pause' ? owedMove(t.s, job(t.s)) : null });
   if (why === 'pause') jobEvent(t, at, 'info', 'Pause: feedhold sent.');
   requestPoll(t);

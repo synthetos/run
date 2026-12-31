@@ -29,3 +29,4 @@ export type {
 export { PLANES, modelArc } from './geometry.ts';
 export type { ArcInput, ArcModel, ArcModelResult, Plane } from './geometry.ts';
 export { spindleStartSpeed } from './jobPlan.ts';
+export { firstToolSteps, type FirstTool } from './firstTool.ts';

@@ -1,4 +1,4 @@
-import { sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } from '@synthetos/safety';
+import { firstToolSteps, sanitizeSteps, spindleStartSpeed, type SanitizeResult, type SentLine } from '@synthetos/safety';
 import { withTravel } from '../jobTravel.ts';
 import { travelSteps } from '../travelCheck.ts';
 import type { JobReportSummary, SessionState } from '../types.ts';
@@ -34,7 +34,9 @@ function* summary(result: SanitizeResult, k: number): Generator<void, JobReportS
     startsSpindle = true;
     if (speed !== null && speeds.size < 8) speeds.add(speed);
   }
+  const firstTool = yield* firstToolSteps(result.lines);
   return {
+    ...(firstTool === null ? {} : { firstTool: Object.freeze(firstTool) }),
     blocked: result.report.blocked, counts, blocks, splits: result.report.splits.length,
     longestMoveSeconds: result.report.longestMoveSeconds, endState: result.report.endState,
     toolChanges: Object.freeze(toolChanges), startsSpindle, speeds: [...speeds], seconds: seconds * k,
