@@ -50,8 +50,10 @@ export function requestPoll(t: MotionTx): void {
   t.set({ queue: [...s.queue, ...POLL_TOKENS.map((token) => ({ token, purpose: 'poll' as const }))] });
 }
 
-export function tick(t: MotionTx): void {
-  t.arm('motion', MOTION_LIMITS.pollMs);
+export function tick(t: MotionTx, at?: number): void {
+  const jog = t.s.motion?.jog;
+  const wait = jog?.remainingMm === null && at !== undefined ? jog.until - at : MOTION_LIMITS.pollMs;
+  t.arm('motion', Math.min(wait, MOTION_LIMITS.pollMs));
 }
 
 export function setMotion(t: MotionTx, patch: Partial<MotionCtx>): void {
