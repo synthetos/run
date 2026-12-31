@@ -37,6 +37,26 @@ it.each<[string, string[]]>([
   expect(firstTool(...file)).toBeNull();
 });
 
+/** The notes of the G-code list at the tool changes. */
+const notes = (...file: string[]) =>
+  run([...file, 'M30'].join('\n'), TINYG_EN).report.entries.filter((e) => e.rule === 'tool-change-stop').map((e) => [e.line, e.severity, e.message]);
+
+it('the note at a first change that Start can confirm says so; every later one says Run stops', () => {
+  expect(notes('(part)', 'G21 G90', 'T1 M6', 'G1 X5 F600', 'T2 M6', 'T1 M6')).toEqual([
+    [3, 'info', 'Tool change (T1): Run stops here, unless you confirm this bit at Start.'],
+    [5, 'info', 'Tool change (T2): Run stops here for a manual tool change.'],
+    [6, 'info', 'Tool change (T1): Run stops here for a manual tool change.'],
+  ]);
+});
+
+it.each([
+  ['a move before it', ['G0 X1', 'T1 M6'], ' (T1)'],
+  ['the spindle on before it', ['M3 S12000', 'T1 M6'], ' (T1)'],
+  ['no tool number on its line', ['M6'], ''],
+])('the note says Run stops when Start cannot confirm the bit: %s', (_, file, tool) => {
+  expect(notes(...file).map((n) => n[2])).toEqual([`Tool change${tool}: Run stops here for a manual tool change.`]);
+});
+
 it('a line that cannot be read ends the search', () => {
   const [line] = run('T1 M6\nM30', TINYG_EN).lines as readonly SentLine[];
   expect(complete(firstToolSteps([{ ...line!, body: 'T1 M6 ?' }]))).toBeNull();

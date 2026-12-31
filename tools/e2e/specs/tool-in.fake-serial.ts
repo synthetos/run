@@ -47,6 +47,7 @@ test('the tick names the bit, the Tools row goes, and the job runs through its f
   await open(page, file('T1 M6', 'M3 S18000', ...CUT), 'plate.nc');
   await expect(tick(page)).toContainText(NAMED);
   await expect(toolsRow(page)).toHaveCount(0);
+  await expect(page.getByText('Tool change (T1): Run stops here, unless you confirm this bit at Start.').first()).toBeVisible();
   await shot(page, 'tick-named');
   await start(page);
   // The first cut after the change is running: no stop, and the board was sent the M6 once.

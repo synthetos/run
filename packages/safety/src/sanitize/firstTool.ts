@@ -3,7 +3,7 @@
  * Only then may the streamer send that M6 line without stopping, so everything not certain here means "Run stops".
  */
 import { canonicalCode, lexLine } from './lex.ts';
-import type { SentLine } from './types.ts';
+import type { ReportEntry, SentLine } from './types.ts';
 
 export interface FirstTool {
   /** Index of the M6 line among the sent lines. */
@@ -29,4 +29,13 @@ export function* firstToolSteps(lines: readonly SentLine[]): Generator<void, Fir
     return tool > 0 ? { index, tool } : null;
   }
   return null;
+}
+
+/** The report's note at that change says that Start can confirm its bit. Every other tool change keeps its own words. */
+export function* noteFirstTool(entries: ReportEntry[], lines: readonly SentLine[]): Generator<void, void> {
+  const first = yield* firstToolSteps(lines);
+  if (first === null) return;
+  // Each stop has its note (analyze/toolWords.ts), so the first note is this change's.
+  const at = entries.findIndex((e) => e.rule === 'tool-change-stop');
+  entries[at] = { ...(entries[at] as ReportEntry), message: `Tool change (T${first.tool}): Run stops here, unless you confirm this bit at Start.` };
 }
