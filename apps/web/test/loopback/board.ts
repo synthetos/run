@@ -74,5 +74,5 @@ export async function board(machine:number,nonce:string) {
     return runUntil(h,()=>stopped() && h.session.snapshot.base==='IDLE_UNHOMED' &&
       (readings(h).valid&1)!==0,5000);
   }
-  return {advance,snapshot,stop,replay,stopped,idleAfterStop,read:()=>readings(h),written:()=>count};
+  return {advance,snapshot,stop,replay,stopped,idleAfterStop,phase:()=>h.session.snapshot.job?.phase,read:()=>readings(h),written:()=>count};
 }
