@@ -21,6 +21,7 @@ for (const width of [1280, 390]) {
     const before = await boxes();
     await open.click();
     await expect(field).toHaveValue('');
+    await expect(field).toBeFocused({timeout:1500});
     async function fits() {
       const rect = (await panel.boundingBox())!;
       expect(rect.x).toBeGreaterThanOrEqual(0);
@@ -44,6 +45,7 @@ for (const width of [1280, 390]) {
       await submit.click();
       await expect(panel.getByText(left)).toBeVisible();
       await expect(field).toHaveValue('');
+      await expect(field).toBeFocused({timeout:1500});
       await fits();
     }
     await field.fill('012345');
