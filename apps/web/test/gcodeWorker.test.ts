@@ -240,6 +240,13 @@ it('keeps blank lines and byte offsets across mixed paired line endings', () => 
   expect([0, 1, 2, 3].map(i => lineText(bytes, spans, i))).toEqual(['G0', '', 'G1', 'M30']);
 });
 
+it('an M1 is a stop in the preview only while the board stops at it', () => {
+  const bytes = bytesOf('G21 G90\nG1 X4 F600\nM1\nG1 X0\nM30\n');
+  const stops = (optionalStop?: boolean) => analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full', ...(optionalStop === undefined ? {} : { optionalStop }) }).result;
+  expect([stops().analysis.stopLines, stops(false).analysis.stopLines, stops(true).analysis.stopLines]).toEqual([[], [], [3]]);
+  expect(stops(true).summary.blocked).toBe(false);
+});
+
 it('previews a stored return with the identified firmware on the same dialect', () => {
   const bytes = bytesOf('G21 G90\nG0 X4 Z3\nG91 G28 Z0\n');
   const end = (firmwareBuild: number) => Array.from(analyseBytes(bytes, { dialect: 'tinyg-en', mode: 'full', firmwareBuild }).result.segments!.vertices.slice(-3));

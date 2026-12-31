@@ -2,6 +2,7 @@ import { mapStat } from '@synthetos/protocol';
 import { ACTIVE_PHASES, jobEvent, patchJob, stopLocation } from '../jobState.ts';
 import { MOTION_LIMITS, atRestPolled, beginHold, completedPoll, heldPolled, requestPoll } from '../motion.ts';
 import type { JobState, PolledValues, SessionState } from '../types.ts';
+import { boardStopPoll } from './boardStop.ts';
 import { type JobDeps, type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { stopReached } from './outputs.ts';
@@ -49,6 +50,7 @@ export function onJobPoll(t: JobLayerTx, at: number): void {
     }
     default:
       // running: the planner gauge's `qr` is now known, and a fresh f[2] came with the poll answers.
+      boardStopPoll(t, p, at);
       return;
   }
 }
@@ -87,6 +89,7 @@ export function onJobTimer(t: JobLayerTx, deps: JobDeps, at: number): void {
 }
 
 function pollDrain(t: JobLayerTx, p: PolledValues, at: number): void {
+  if (boardStopPoll(t, p, at)) return;
   const s = t.s;
   const j = job(s);
   const confirm = (ok: boolean): number => (ok ? j.confirmed + 1 : 0);
