@@ -1,3 +1,5 @@
+import {relayStops,type Route} from './relayStops.ts';
+let route:Route|undefined;
 import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
 import {CodeExpired} from '../cloud/pendantV2/pairSocket.ts';
 import {watchHost} from './watchHost.ts';
@@ -46,7 +48,7 @@ async function acquire(hostSessions:boolean){
         watch=watchHost(owner,mark=>globalThis.postMessage({mark}),()=>{
           if(!reported) globalThis.postMessage({invalidWatchReport:true});
           reported=true;
-        });
+        },route);
         void watch.restore(data).then(()=>{
           if(!live.signal.aborted && host===owner) globalThis.postMessage({ready:true});
         }).catch(()=>owner.close());
@@ -201,7 +203,11 @@ async function summary(){
   globalThis.postMessage({phones});
 }
 
-globalThis.onmessage=({data})=>{
+globalThis.onmessage=({data,ports})=>{
+  if(!subject && !route && data?.kind==='pendant-port' && ports[0]){
+    route=relayStops(ports[0]);
+    return;
+  }
   if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
     if(data.summary===true) return void summary().catch(()=>globalThis.postMessage({phones:false}));

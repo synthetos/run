@@ -1,3 +1,4 @@
+import type {Route} from './relayStops.ts';
 import {Receiver} from '../../../../packages/pendant-wire/src/receiver.ts';
 import {Sender} from '../../../../packages/pendant-wire/src/frames.ts';
 import {aes,type Bytes} from '../cloud/pendantV2/crypto.ts';
@@ -37,25 +38,28 @@ async function importKeys(keys:Keys){
   finally{keys.sendKey.fill(0);keys.receiveKey.fill(0);}
 }
 
-// No command port in this host. Every Stop, including a retry, reports NotWritten.
+type Endpoint=ReturnType<Route['open']>;
 function controls(send:(row:unknown)=>Promise<void>,hub:Hub,fail:()=>void){
+  let endpoint:Endpoint|undefined;
   let stream:ReturnType<Hub['open']>|undefined;
   function probe(value:number){
     stream?.probe(value);
     hub.mark();
   }
   return {
-    start(write:(sample:Report)=>Promise<void>,initial:number){
+    start(write:(sample:Report)=>Promise<void>,initial:number,route?:Endpoint){
+      endpoint=route;
       stream=hub.open(write,fail);
       probe(initial);
     },
     receive(row:Row){
       if(row.id===1 && stream) probe(Number(row.probe));
       if(row.id!==4) return;
+      if(endpoint) return endpoint.request(row);
       const resume=stream?.stopPending();
       void send({id:66,opId:row.opId,phase:4,applied:0}).then(resume,fail);
     },
-    close(){stream?.close();},
+    close(){endpoint?.close();stream?.close();},
   };
 }
 
@@ -100,7 +104,7 @@ export async function watchLink(keys:Keys,room:Room,hub:Hub,fail:()=>void){
   return {
     hello,send,
     receive(bytes:Bytes){void receiver.receive({...ctx,from:'phone'},1,bytes).catch(fail);},
-    start(probe:number){control.start(report,probe);},
+    start(probe:number,endpoint?:Endpoint){control.start(report,probe,endpoint);},
     close(){
       stopped=true;
       wake({id:0});

@@ -1,3 +1,4 @@
+import type {Route} from './relayStops.ts';
 import type {Local,Pair,Snapshot} from '../cloud/pendantV2/pairStore.ts';
 import type {Bytes} from '../cloud/pendantV2/crypto.ts';
 import {confirmWatch,watchRoom} from '../cloud/pendantV2/watchSession.ts';
@@ -7,6 +8,7 @@ const limits={caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHol
 type Link=Awaited<ReturnType<typeof watchLink>>;
 type Context={
   owner:Owner;
+  route:Route|undefined;
   hub:ReturnType<typeof reports>;
   advance:(id:string,n:number)=>Promise<Pair>;
 };
@@ -58,10 +60,10 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(token!==epoch){active.close();throw new Error('Ended');}
     link=active;
     if(!room!.send(accepted.response)) throw new Error('Closed');
-    return {active,hello:await active.hello};
+    return {active,session:accepted.session,hello:await active.hello};
   }
   async function run(bytes:Bytes,token:number){
-    const {active,hello}=await room!.handshake(()=>open(bytes,token),true);
+    const {active,session,hello}=await room!.handshake(()=>open(bytes,token),true);
     if(token!==epoch) return;
     const probe=await confirmWatch(number,hello,async n=>{
       peer=await ctx.advance(peer.id,n);
@@ -70,7 +72,8 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(token!==epoch) return;
     confirmed=true;
     if(grants) publish(active);
-    active.start(probe);
+    active.start(probe,ctx.route?.open({session,pendantId:peer.id,n:number,clientKind:peer.kind},
+      active.send,()=>{if(token===epoch) reset(true);}));
   }
   function frame(bytes:Bytes){
     if(closed) return;
@@ -92,7 +95,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   return {dial,close,removed};
 }
 
-export function watchHost(owner:Owner,post:(mark:number)=>void,rejected:()=>void=()=>{}){
+export function watchHost(owner:Owner,post:(mark:number)=>void,rejected:()=>void=()=>{},route?:Route){
   const hub=reports(post,rejected);
   const peers=new Map<string,ReturnType<typeof watchPeer>>();
   let closed=false;
@@ -108,7 +111,7 @@ export function watchHost(owner:Owner,post:(mark:number)=>void,rejected:()=>void
     if(!data || closed) return;
     for(const peer of data.peers){
       if(!peer || peer.state!=='confirmed' || peer.kind===1 || removing.has(peer.id) || peers.has(peer.id)) continue;
-      const current=watchPeer({owner,hub,advance},data.local,peer);
+      const current=watchPeer({owner,hub,advance,route},data.local,peer);
       peers.set(peer.id,current);
       try{await current.dial();}
       catch{

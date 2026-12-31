@@ -100,7 +100,7 @@ type Output =
   | { kind: 'send'; session: string; class: 'state' | 'command' | 'stop'; channel: Channel; bytes: Uint8Array }
   | { kind: 'snapshot'; mark: number; type: 'status' | 'info' | 'event'; bytes: Uint8Array };
 
-// Only a future trusted worker bootstrap may supply the private endpoint.
+// Only the worker bootstrap supplies the private endpoint.
 // In particular this is never registered as a page RPC or a global listener.
 export function bindControlPort(port: MessagePort, receive: (input: Input) => void) {
   const parser = controlPort(receive);

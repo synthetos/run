@@ -47,14 +47,8 @@ function status(view:LiveView,info:ReturnType<typeof information>,jobRun:number,
     override:0,progress:(progress??0)*100,jobRun:progress===null?0:jobRun,gesture:0,outputs:0,homed:0};
 }
 
-function activeKey(message:Message,lock:string){
-  const job=message.snapshot.job;
-  if(job?.startedAt==null || ['stopped','failed','done'].includes(job.phase)) return '';
-  return JSON.stringify([lock,message.snapshot.epoch,job.startedAt]);
-}
 
 export function reportSource(lockFor:(board:string)=>string){
-  let previous='',run=0;
   let board:string|undefined;
   let digest:Promise<ArrayBuffer>|undefined;
   return async(view:LiveView,name:string|null,lock:string|undefined,now:number)=>{
@@ -67,12 +61,7 @@ export function reportSource(lockFor:(board:string)=>string){
       board=lock;
       digest=crypto.subtle.digest('SHA-256',new TextEncoder().encode(lock));
     }
-    const key=activeKey(message,lock);
-    if(previous!==key){
-      previous=key;
-      run=key?crypto.getRandomValues(new Uint32Array(1))[0] || 1:0;
-    }
-    const jobRun=run;
+    const jobRun=message.jobRun??0;
     const machine=new DataView(await digest!).getUint32(0,true) || 1;
     const info=information(message,axes,machine,name);
     return {info,status:status(view,info,jobRun,now)};

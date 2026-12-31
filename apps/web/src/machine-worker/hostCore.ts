@@ -31,6 +31,7 @@
  *
  * It holds no account or network state (DECISIONS D1).
  */
+import { workerJobRun } from './pendant/jobRun.ts';
 import { hostAccess } from './hostAccess.ts';
 import { update } from './hostFlash.ts';
 import { openReply, missingPort, denied, workerState, SNAPSHOT_INTERVAL_MS, type SnapshotPort } from './hostReplies.ts';
@@ -410,6 +411,7 @@ export class MachineWorkerCore {
           settingsWrites: !this.#observer && this.#release.settings === true,
           jobs: !this.#observer && this.#release.jobs === true,
           jobElapsedMs,
+          jobRun: workerJobRun(this.#session),
           flasher: !this.#observer && this.#release.flash === true,
           flash: this.#flash.view,
           postFlash: this.#flash.postFlash,

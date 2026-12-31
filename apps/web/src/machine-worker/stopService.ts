@@ -20,6 +20,7 @@ import type { SessionSnapshot } from '@synthetos/machine';
 import { RestWitness } from './restWitness.ts';
 import { MachineLock, type LockState } from './machineLock.ts';
 import { machineLockName, parseStopRequest, type BroadcastChannelLike, type LockManagerLike, type StopAck, STOP_ACK_TIMEOUT_MS } from './stopChannel.ts';
+import { stopPort } from './pendant/stops.ts';
 import { StopHistory } from './stopHistory.ts';
 
 /** The parts of `MachineSession` the stop service uses. */
@@ -54,6 +55,12 @@ export class MachineStopService {
   readonly #lock: MachineLock;
   readonly #rest: RestWitness;
   readonly #port: string;
+  #phone?: ReturnType<typeof stopPort>;
+  attachPhone(port: MessagePort) {
+    this.#phone?.dispose();
+    this.#phone = stopPort(port, {session:this.#session,lock:()=>this.machine,history:this.#history});
+    return this.#phone.sync();
+  }
   constructor(options: StopServiceOptions) {
     this.#session = options.session;
     this.#channel = options.channel;
@@ -64,7 +71,7 @@ export class MachineStopService {
       this.#rest.update(lock);
     } });
     this.#session.beforeActuation = () => this.#rest.retire();
-    this.#session.subscribe(() => this.#rest.update(this.lock));
+    this.#session.subscribe(() => { this.#rest.update(this.lock); void this.#phone?.sync(); });
     this.#channel?.addEventListener('message', event => this.#onMessage(event.data));
   }
   get lock(): LockState { return this.#lock.lock; }

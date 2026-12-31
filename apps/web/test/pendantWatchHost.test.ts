@@ -1,3 +1,7 @@
+import {relayStops} from '../src/pendant-worker/relayStops.ts';
+import {MachineStopService} from '../src/machine-worker/stopService.ts';
+import {workerJobRun} from '../src/machine-worker/pendant/jobRun.ts';
+import {runningBoard} from './qr/firstReport.ts';
 import {afterEach,expect,it,vi} from 'vitest';
 import {hostRooms} from '../src/cloud/pendantV2/host.ts';
 import {generate,aes,type Bytes} from '../src/cloud/pendantV2/crypto.ts';
@@ -185,4 +189,36 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     expect(await second.read()).toMatchObject([{id:83,reason:2}]);
     expect((await book.load(Date.now()))?.peers).toEqual([]);
   }finally{host.close();controller.abort();await held;}
+});
+it('delivers a confirmed relay Stop to the same session as the page',async()=>{
+  const h=await runningBoard();
+  await h.run(500);
+  const stops=new MachineStopService({session:h.session,instance:'local',channel:null,locks:null});
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stops.machine!));
+  const machine=new DataView(digest).getUint32(0,true)||1;
+  const {port1,port2}=new MessageChannel();
+  await stops.attachPhone(port1);
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const host=watchHost(owner,()=>{},()=>{},relayStops(port2));
+  try{
+    await host.restore(await book.load(Date.now()));
+    const client=await phone(sockets[0]!,mobile,pc.pub);
+    expect(await client.read()).toMatchObject([{id:82}]);
+    const row={id:4,action:4,machine,target:workerJobRun(h.session),opId:1};
+    await client.write(row);
+    expect(await client.read()).toMatchObject([{id:66,phase:1}]);
+    await h.run(2000);
+    expect(await client.read()).toMatchObject([{id:66,phase:2}]);
+    expect(await client.read()).toMatchObject([{id:66,phase:3}]);
+    expect(h.session.snapshot.job?.phase).toBe('stopped');
+    await client.write(row);
+    expect(await client.read()).toMatchObject([{id:66,phase:3}]);
+  }finally{
+    host.close();controller.abort();await held;
+    port1.close();port2.close();
+  }
 });
