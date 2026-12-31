@@ -8,6 +8,7 @@ import { complete } from './endings.ts';
 import { feeding, feedMore } from './jog.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
+import { stopLineFailed } from './stopOutputs.ts';
 import { beginHold } from './stops.ts';
 
 // TinyG can consume ! in the RX interrupt while still idle, before parsing the
@@ -33,7 +34,8 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   }
   if (status !== 0) {
     const text = motionRefusal(t.s, line, status);
-    if (ctx !== null && (ctx.op === 'change' || (ctx.op === 'home' && ctx.phase === 'homing'))) {
+    // Once Stop job is pressed its sequence goes on to M5 and M9, whatever is refused.
+    if (ctx !== null && ((ctx.op === 'change' && ctx.reason !== 'stopJob') || (ctx.op === 'home' && ctx.phase === 'homing'))) {
       // Nothing was started: end without a hold, and say why.
       t.set({ motion: null, base: returnBase(ctx, t.s), queue: t.s.queue.filter((q) => q.purpose !== 'motion' && q.purpose !== 'poll') });
       t.cancel('motion');
@@ -45,6 +47,7 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
       message(t, 'refused', text, at);
     } else {
       setMotion(t, { refusal: ctx.refusal ?? text });
+      stopLineFailed(t, entry, at);
       if (ctx.phase === 'feed' || ctx.phase === 'drain') beginHold(t, 'refused', at);
     }
   }
@@ -65,7 +68,10 @@ function retryOffset(t: MotionTx, ctx: MotionCtx & { readonly attempts: number }
   return;
 }
 
-function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status: number): ctx is MotionCtx & { readonly attempts: number } { return status === 13 && ctx !== null && ctx.op === 'change' && ctx.line === line && ctx.attempts !== undefined; }
+/** Not once Stop job is pressed: its zero is not written again, and giving it up must not end the stop. */
+function retryableOffset(ctx: MotionCtx | null, line: string | undefined, status: number): ctx is MotionCtx & { readonly attempts: number } {
+  return status === 13 && ctx !== null && ctx.op === 'change' && ctx.reason !== 'stopJob' && ctx.line === line && ctx.attempts !== undefined;
+}
 
 function continueAfterAnswer(t: MotionTx, status: number, at: number): void {
 

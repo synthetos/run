@@ -3,6 +3,7 @@ import {
   type Response
 } from '@synthetos/protocol';
 import { acknowledgeDwell } from '../dwell.ts';
+import { isDataLine } from '../owedLines.ts';
 import {
   type Expected,
   type PendingRead,
@@ -65,9 +66,8 @@ function leftoverAnswer(s: SessionState, r: Response): boolean {
   return !s.jobLineSent && r.tid === undefined && r.footer.status === 0 && keys.length === 1 && keys[0] === 'n';
 }
 
-/** A data line (G-code): a job line or a motion line. Control lines are JSON (`{...}`). */
 export function isDataEntry(e: Expected, _deps: ReducerDeps): boolean {
-  return e.purpose === 'job' || ((e.purpose === 'motion' || e.purpose === 'probeZ') && e.token === 'gc');
+  return isDataLine(e);
 }
 
 /** Answers the board owes, oldest first: the written lines, then the line being written. */

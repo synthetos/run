@@ -4,6 +4,8 @@ import {
 } from '@synthetos/safety';
 import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
 import { travelStartRefusal } from '../jobTravel.ts';
+import { POLL_TOKENS } from '../motion.ts';
+import { settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
@@ -29,7 +31,7 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
   t.set({
     live,
     base: 'PREAMBLE',
-    queue: [...s.queue, ...prepReads(s)],
+    queue: [...s.queue, ...settlingPolls(s, POLL_TOKENS), ...prepReads(s)],
     job: {
       ...review,
       phase: 'checking',

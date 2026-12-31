@@ -234,7 +234,7 @@ describe('R1 (session): go to zero and the tool-change return establish G90 G21 
     expect(unknown.t.s.queue).toEqual([]);
     const known = tx(withJob(moved, { phase: 'toolChange', toolChange: { ...tc, units: 0, dist: 1 } }));
     expect(onJobResume(known.t, { intent: 'resume' }, 0)).toEqual({ allowed: true });
-    expect(known.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['G53 G0 Z5', 'G53 G0 X0 Y0', 'G91 G20']);
+    expect(known.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['G90 G21', 'G53 G0 Z5', 'G53 G0 X0 Y0', 'G91 G20']);
     expect(known.t.s.queue.filter((q) => q.purpose === 'motion').map((q) => q.line)).toEqual(['G90 G21']);
     // Not moved: no return, so no mode lines either.
     const still = tx(withJob({ ...s, live: { ...s.live, mpo: { x: 0, y: 0, z: 0 } } }, { phase: 'toolChange', toolChange: { ...tc, units: undefined, dist: undefined } }));

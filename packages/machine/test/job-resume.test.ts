@@ -75,10 +75,12 @@ describe('the guards of the job decisions', () => {
     const ok = tx(tcState({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { spindle: 'ccw', speed: 800, restartsSpindle: false, mist: true, flood: true }));
     expect(onJobResume(ok.t, { intent: 'resume', spindleRestart: true }, 0).allowed).toBe(true);
     expect(ok.t.s.queue.map((q) => q.line)).toEqual(['M4 S800', undefined, undefined, undefined, undefined]);
-    expect(ok.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['M7', 'M8']);
+    expect(ok.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['M4 S800', 'M7', 'M8']);
     expect(onJobMotionAnswer(ok.t, 'M4 S800', 0, 1)).toBe(true);
     expect(onJobMotionAnswer(ok.t, 'M7', 132, 1)).toBe(true);
-    expect(ok.t.s.job?.phase).toBe('toolChange');
+    // The spindle turns again by then: off first, and only then the card (W37 says it is off).
+    expect(ok.t.s.job).toMatchObject({ phase: 'outputsOff', resumeSteps: [] });
+    expect(ok.t.s.queue.map((q) => q.line).slice(-2)).toEqual(['M5', 'M9']);
     expect(onJobMotionAnswer(tx(s).t, 'M5', 0, 1)).toBe(false);
   });
 });

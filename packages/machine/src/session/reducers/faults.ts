@@ -11,6 +11,7 @@ import {
   type FaultCause,
   type FaultKind
 } from '../types.ts';
+import { clearQueue, endPresses, offsAfterFault } from './dropQueue.ts';
 import type { ReducerDeps } from './deps.ts';
 import type { Tx } from './transaction.ts';
 
@@ -71,7 +72,8 @@ export function onVerifyAnswer(t: Tx, message: { token: string; value: number | 
     return;
   }
   // Verified twice: the fault is acknowledged. Identify the board again from `{sr:null}`; the position is not trusted.
-  t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING', queue: [] });
+  clearQueue(t, deps);
+  t.set({ fault: null, ackVerify: null, base: 'IDENTIFYING' });
   t.removeOverlay('FAULT');
   t.removeOverlay('READ_ONLY');
   t.removeOverlay('ORPHANED_MOTION');
@@ -101,13 +103,15 @@ export function enterFault(t: Tx, message: { cause: FaultCause; kind: FaultKind;
   const jobStopUsable = faultStopUsable(t, cause);
   if (t.s.rxm.step !== null) t.set({ rxm: { ...t.s.rxm, step: null, footerExpect: null, detail: 'a fault latched' } });
   const wasMoving = (t.s.motion !== null && t.s.motion.phase !== 'held') || t.s.base === 'RUNNING';
+  const moving = faultMotion(t, wasMoving, deps);
+  const offs = offsAfterFault(t.s, cause, moving || features.jobActive?.(t.s) === true);
+  endPresses(t, at);
   abandonFaultedMotion(t, cause, deps);
   features.abandonProbe?.(t, 'fault', at);
   t.addOverlay('FAULT');
   t.cancel('verify');
   // Stop feeding (SAFETY §3 FAULT entry effect 1). Lines already written may still be answered.
-  t.set({ queue: [], ackVerify: null });
-  const moving = faultMotion(t, wasMoving, deps);
+  t.set({ queue: offs, ackVerify: null });
   // Effect 2: the machine was moving, so hold it.
   if (moving && allowed(matrixSnapshot(t.s), 'feedhold', t.config.release).allowed) writeFeedhold(t);
   // Effects 3 and 4 for a job (Phase 3): end it with the flush sequence, at once or after the grace period.

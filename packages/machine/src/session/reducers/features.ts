@@ -1,8 +1,9 @@
-import type { onAlarmRestoreAnswered, onAlarmRestoreMissed } from '../alarmRestore.ts';
+import type { onAlarmRestoreAnswered } from '../alarmRestore.ts';
 import type { abandonLoad, maybeRestoreLineMode, onFeedLimit, onJobAnswer, onJobBreakpoints, onJobFault, onJobLinkLost, onJobMotionAnswer, onJobMotionTimeout, onJobPause, onJobPoll, onJobPrepAnswer, onJobReset, onJobResume, onJobRuntimeAnswer, onJobStop, onJobTimer, onLineModeAnswer, onLineModeMemory, onLoadJob, onStartJob, pumpJob, rxmLine } from '../job.ts';
 import type { maybeRereadOffsets } from '../jobOffsets.ts';
 import type { jobActive, patchJob } from '../jobState.ts';
 import type { POLL_TOKENS, abandonMotion, checkAlarm, completedPoll, idleBase, motionCapable, onFollowUp, onMotionAnswer, onMotionIntent, onMotionReport, onMotionStop, onMotionTimer, onPollDone } from '../motion.ts';
+import type { onPressDropped } from '../pressDropped.ts';
 import type { onProbeIntent, probeRefusal } from '../probe/intents.ts';
 import type { onProbeAlarm, onProbeAnswer, onProbePoll, onProbeReport, onProbeTimer } from '../probe/run.ts';
 import type { abandonProbe, onProbeGarbled, onProbeLineDropped, onProbeMissed, onProbeStop } from '../probe/stops.ts';
@@ -12,7 +13,7 @@ import type { onTypedReadsIn, startTypedMove } from '../typedMove.ts';
 /** Optional workspace behavior. The open firmware session supplies none. */
 export interface ReducerFeatures {
   readonly onAlarmRestoreAnswered?: typeof onAlarmRestoreAnswered;
-  readonly onAlarmRestoreMissed?: typeof onAlarmRestoreMissed;
+  readonly onPressDropped?: typeof onPressDropped;
   readonly onTypedReadsIn?: typeof onTypedReadsIn;
   readonly startTypedMove?: typeof startTypedMove;
   readonly POLL_TOKENS?: typeof POLL_TOKENS;
@@ -26,8 +27,7 @@ export interface ReducerFeatures {
   readonly onMotionReport?: typeof onMotionReport;
   readonly onMotionStop?: typeof onMotionStop;
   readonly onMotionTimer?: typeof onMotionTimer;
-  readonly onPollDone?: typeof onPollDone;
-  readonly abandonLoad?: typeof abandonLoad;
+  readonly onPollDone?: typeof onPollDone;  readonly abandonLoad?: typeof abandonLoad;
   readonly maybeRestoreLineMode?: typeof maybeRestoreLineMode;
   readonly onFeedLimit?: typeof onFeedLimit;
   readonly onJobAnswer?: typeof onJobAnswer;

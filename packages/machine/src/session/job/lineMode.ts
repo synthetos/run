@@ -121,7 +121,7 @@ function preparing(s: SessionState): boolean {
   return s.job !== null && s.job.phase === 'preparing' && !s.job.stopping;
 }
 
-function lineModeFailed(t: JobLayerTx, at: number, why: string): void {
+export function lineModeFailed(t: JobLayerTx, at: number, why: string): void {
   const step = t.s.rxm.step;
   t.set({ rxm: { ...t.s.rxm, step: null, footerExpect: null, detail: why } });
   t.emit({ kind: 'log', text: `line mode: ${why}` });

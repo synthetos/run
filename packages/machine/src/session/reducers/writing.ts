@@ -3,6 +3,7 @@ import {
 } from '@synthetos/protocol';
 import { allowed, type Intent } from '@synthetos/safety';
 import { getLineFor } from '@synthetos/schema';
+import { settleBefore } from '../owedLines.ts';
 import { JV_LINE, reportLineShape } from '../reports.ts';
 import { settingLine, settingRefusal } from '../settingWrite.ts';
 import {
@@ -47,6 +48,7 @@ function answerOwed(s: SessionState): boolean {
 export function pump(t: Tx, deps: ReducerDeps): void {
   const { linkUp, matrixSnapshot, lineFor, enterFault, isDataEntry } = deps;
   if (t.s.writing !== null || t.s.queue.length === 0 || !linkUp(t.s) || answerOwed(t.s)) return;
+  settleBefore(t, deps.features.POLL_TOKENS);
   const ahead = readAhead(t.s, t.s.queue[0] as PendingRead, isDataEntry);
   if (ahead !== undefined) t.set({ queue: [ahead, ...t.s.queue] });
   const s = t.s;

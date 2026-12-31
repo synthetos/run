@@ -5,7 +5,7 @@ export type { WorkspaceReducerFeatures } from './reducerCore.ts';
 // Record forces this inventory to grow whenever ReducerFeatures gains a key.
 const REQUIRED: Record<keyof WorkspaceReducerFeatures, true> = Object.freeze({
   onAlarmRestoreAnswered: true,
-  onAlarmRestoreMissed: true,
+  onPressDropped: true,
   onTypedReadsIn: true,
   startTypedMove: true,
   POLL_TOKENS: true,

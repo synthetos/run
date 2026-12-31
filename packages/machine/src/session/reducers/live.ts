@@ -12,6 +12,7 @@ import {
   type LiveState
 } from '../types.ts';
 import type { ReducerDeps } from './deps.ts';
+import { clearQueue } from './dropQueue.ts';
 import type { Tx } from './transaction.ts';
 
 // Count speed observations, not UI snapshots or unrelated heartbeats.
@@ -118,7 +119,7 @@ export function onStatusReport(t: Tx, message: { report: StatusReport; at: numbe
   if (moving) {
     // PN §2.3 step 0: unsolicited reports showing motion while connecting.
     t.addOverlay('ORPHANED_MOTION');
-    if (t.s.classification === null) t.set({ queue: [] });
+    if (t.s.classification === null) clearQueue(t, deps);
   }
 }
 
