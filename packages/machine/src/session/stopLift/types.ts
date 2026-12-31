@@ -64,4 +64,44 @@ export type LiftClosed =
   /** An alarm, a fault or any other overlay. */
   | 'notClear'
   /** The job ended without a Stop job. */
-  | 'ended';
+  | 'ended'
+  /** After the stop a fact was missing, or not in time. Nothing moved. */
+  | 'unavailable'
+  /** Z was at the height or above it. Nothing moved. */
+  | 'atHeight'
+  /** The one move is written; how it ends is not known yet. */
+  | 'lifting'
+  /** Z is at the height, as read from the board. */
+  | 'reached'
+  /** The move was written, and the board did not show it as asked. */
+  | 'notVerified';
+
+export type Position = Readonly<Partial<Record<string, unknown>>>;
+
+/** The one move of a lift. */
+export interface LiftMove {
+  readonly line: string;
+  readonly target: number;
+  /** Its travel time at the board's rapid speed. */
+  readonly ms: number;
+  /** The machine position it starts from; every axis but Z must keep it. */
+  readonly before: Position;
+}
+
+/** A lift under way (sequence.ts). */
+export interface LiftRun {
+  readonly step: 'rest' | 'read' | 'prepare' | 'move' | 'settle' | 'verify' | 'restore';
+  /** When the last closing answer of the stop came. */
+  readonly since: number;
+  /** The present step must be over by then. */
+  readonly until: number;
+  /** From `prepare` on. */
+  readonly move?: LiftMove;
+  /** `restore` only: how the lift ended. */
+  readonly outcome?: LiftClosed;
+}
+
+export interface LiftContext {
+  /** `phase` `lift` only. */
+  readonly lift?: LiftRun;
+}

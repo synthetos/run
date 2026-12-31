@@ -38,6 +38,8 @@ export function liftSetting(s: SessionState, choice: LiftChoice, sequence: numbe
   return { epoch: s.epoch, board: s.identity?.id ?? '', profile: 'mill', revision: 1, sequence, choice, ...more };
 }
 
+export const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
 /** Follows the pure reducer from a state a real session reached, one event at a time. */
 export class LiftDriver {
   readonly config: SessionConfig = { release: JOBS_RELEASE_NO_FI, manifest: MANIFEST, timings: DEFAULT_TIMINGS, liftBuilds: [TEST_BUILD] };

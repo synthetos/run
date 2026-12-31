@@ -6,7 +6,7 @@ import type { Axis, ConnectionMemory, ConnectionNotices, Identity, InterruptedRe
 export type { Axis, Identity, LiveState } from './liveState.ts';
 import type { ChangeNotice, Expected, MotionRecovery, FaultNotices, PendingRead, ProbeProgress, ReadValue } from './readTypes.ts';
 import type { LoadSource, LoadResult, ModesFinished } from './job/loadTicket.ts';
-import type { JobLocationState } from './jobLocationState.ts'; import type { LiftConfig, LiftSettingEvent, StopOrigin } from './stopLift/types.ts';
+import type { JobLocationState } from './jobLocationState.ts'; import type { LiftConfig, LiftContext, LiftSettingEvent, StopOrigin } from './stopLift/types.ts';
 /**
  * Types of the read-only `MachineSession` statechart (ROADMAP P1-02;
  * SAFETY §3, §4.1; OLD-TP §4.2 "the statechart is a pure reducer:
@@ -609,13 +609,13 @@ export type ChangeKind = 'setZero' | 'setPosition' | 'tempOffset' | 'clearTempOf
  * - `readback`: homing ended; its single read-back (hom, mpo, pos, home) is being answered;
  * - `check`: a typed move's reads are being answered; nothing is sent until they are in and the line passes its check (H91).
  */
-export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish' | 'homing' | 'readback' | 'check';
+export type MotionPhase = 'feed' | 'drain' | 'hold' | 'flush' | 'held' | 'finish' | 'homing' | 'readback' | 'check' | 'lift';
 
 /** Why a hold was started: the user's Pause, a release or lost keep-alive of a hold jog, or Stop job / Spindle off. */
 /** `homeAbort`: Pause during homing ends the homing (hold, then flush); the machine is then not homed. */
 export type HoldReason = 'pause' | 'release' | 'keepalive' | 'stopJob' | 'refused' | 'homeAbort';
 
-export interface MotionCtx extends JogContext, MotionRecovery {
+export interface MotionCtx extends JogContext, MotionRecovery, LiftContext {
   readonly op: MotionOp | 'stop';
   readonly phase: MotionPhase;
   /** Go-to-zero lines still to send; each waits for polled idle before the next. */

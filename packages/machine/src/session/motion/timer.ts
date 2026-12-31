@@ -1,9 +1,11 @@
 import { invalidateStop } from '../stopNotice.ts';
 import { FAILED_HOME_ADVICE } from '@synthetos/safety';
+import { onLiftTimer } from '../stopLift/sequence.ts';
 import { typedCheckTimedOut } from '../typedNotice.ts';
 import type { MotionCtx } from '../types.ts';
 import { type MotionDeps, type MotionTx } from './contract.ts';
 import { message, queueLine, requestPoll, setMotion, tick } from './effects.ts';
+import { complete } from './endings.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { returnBase } from './model.ts';
 import { expireHold } from './stops.ts';
@@ -31,6 +33,10 @@ export function onMotionTimer(t: MotionTx, deps: MotionDeps, at: number): void {
     // A partial hold (for example EN 4) is an answer but not a completed hold.
     const detail = stopDetail(t, ctx, failure);
     deps.fault(t, 'stopNotConfirmed', 'integrity', detail, at);
+    return;
+  }
+  if (ctx.phase === 'lift') {
+    if (onLiftTimer(t, at)) complete(t, at);
     return;
   }
   if (ctx.phase === 'check') {

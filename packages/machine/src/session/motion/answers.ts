@@ -1,6 +1,7 @@
 import { CLEAR_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
+import { onLiftAnswer } from '../stopLift/sequence.ts';
 import type { MotionCtx, PendingRead } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, requestPoll, setMotion, writeRealtime } from './effects.ts';
@@ -24,6 +25,10 @@ export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, 
   const { line } = entry;
   repeatEarlyHold(t, entry, status);
   const ctx = t.s.motion;
+  if (ctx?.phase === 'lift') {
+    if (onLiftAnswer(t, line, status, at)) complete(t, at);
+    return;
+  }
   // OD-19: a Clear alarm answered with status 0 sends the G90 a noted alarm asks for (its answer is routed on its own
   // intent in the reducer, alarmRestore.ts).
   recordClear(t, line, status);

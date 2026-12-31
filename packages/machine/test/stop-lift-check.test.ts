@@ -41,7 +41,7 @@ const at = (z: number): SessionState => ({ ...fields('mpo', { z }), live: { ...s
 
 describe('with everything known', () => {
   it('one line, straight up to the height of the run', () => {
-    expect(check(stopped)).toEqual({ kind: 'lift', line: 'G53 G0 Z4', target: 4, from: -2 });
+    expect(check(stopped)).toEqual({ kind: 'lift', line: 'G53 G0 Z4', target: 4, ms: (6 / 800) * 60_000, before: { x: 3, y: 1, z: -2, a: 0, b: 0, c: 0 } });
   });
 
   it('nothing to do at the height or above it, within 0.01 mm', () => {
@@ -52,8 +52,8 @@ describe('with everything known', () => {
   it('the same limits printed in inches', () => {
     const inch = value('unit', { value: 0 });
     const z = stopped.values['z']!;
-    const group = { ...(z.value as object), tn: -0.787, tm: 0.197 };
-    expect(check({ ...inch, values: { ...inch.values, z: { ...z, value: group } } })).toMatchObject({ kind: 'lift' });
+    const group = { ...(z.value as object), tn: -0.787, tm: 0.197, vm: 100 };
+    expect(check({ ...inch, values: { ...inch.values, z: { ...z, value: group } } })).toMatchObject({ kind: 'lift', ms: (6 / 2540) * 60_000 });
   });
 });
 
@@ -99,6 +99,10 @@ describe('Z stays put', () => {
 
   it('when the Z axis is off, or not a plain linear axis', () => {
     for (const am of [0, 2]) expect(check(fields('z', { am }))).toEqual(NO);
+  });
+
+  it('when the speed of Z is not known', () => {
+    for (const vm of [0, 'x']) expect(check(fields('z', { vm }))).toEqual(NO);
   });
 
   it('in G91', () => {

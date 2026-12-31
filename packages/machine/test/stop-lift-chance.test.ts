@@ -68,14 +68,16 @@ describe('at Start', () => {
     expect(lift(h)).toBeUndefined();
   });
 
-  it('nothing more is written to the board than without it', async () => {
-    const [on, off] = [await running(), await running({ choice: 'off' })];
-    for (const h of [on, off]) {
+  it('the stop itself writes the same as without it', async () => {
+    const stops = [];
+    for (const h of [await running(), await running({ choice: 'off' })]) {
       h.session.stopJob('page');
       await phase(h, 'stopped');
-      await h.run(1000);
+      const all = writes(h);
+      stops.push(all.slice(0, all.lastIndexOf('G90') + 1));
     }
-    expect(writes(on)).toEqual(writes(off));
+    expect(stops[0]?.slice(-3)).toEqual(['M5', 'M9', 'G90']);
+    expect(stops[0]).toEqual(stops[1]);
   });
 });
 
@@ -95,7 +97,8 @@ describe('the first Stop job', () => {
       return false;
     });
     expect(last?.state).toBe('open');
-    expect(lift(h)).toEqual({ state: 'closed', why: 'ended' });
+    // This file never took Z down.
+    expect(lift(h)).toEqual({ state: 'closed', why: 'atHeight' });
   });
 
   it('opens it when a Pause has fully stopped the file', async () => {

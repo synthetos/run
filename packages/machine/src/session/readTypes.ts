@@ -60,8 +60,8 @@ export type ReadPurpose =
 /** Who a `modes` read is for: a jog, go to zero or Stop job (`motion`), the probe, or a job's tool change. */
 export type ModesOwner = 'motion' | 'probe' | 'toolChange';
 
-/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). */
-export type FollowUp = 'homed' | 'positionSet' | 'typedCheck';
+/** What runs when the last read-back of a change has been answered. `typedCheck`: a typed move's check reads are in (H91). `lift`: on every read of the lift after Stop job. */
+export type FollowUp = 'homed' | 'positionSet' | 'typedCheck' | 'lift';
 
 export interface ChangeReceipt {
   readonly settingWorkZero?: boolean;

@@ -5,6 +5,7 @@ import { jobStopped } from '../jobState.ts';
 import {
   restoreLine
 } from '../motionLines.ts';
+import { beginLift } from '../stopLift/sequence.ts';
 import { typedEnded } from '../typedNotice.ts';
 import { raiseRestore } from '../typedPieces.ts';
 import type { ChangeKind, JogAxis, MotionCtx, SessionState } from '../types.ts';
@@ -51,6 +52,7 @@ const CHANGE_DONE: Readonly<Record<ChangeKind, (axes: string) => string>> = {
 };
 
 export function complete(t: MotionTx, at: number): void {
+  if (beginLift(t, at)) return;
   const ctx = t.s.motion as MotionCtx;
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');

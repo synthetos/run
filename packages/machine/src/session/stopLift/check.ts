@@ -8,21 +8,22 @@ import { axisHomedHere } from '../homedAxes.ts';
 import { interruptedRest } from '../motion/model.ts';
 import { mm, safeZLine } from '../motionLines.ts';
 import { sessionSettings } from '../settingWrite.ts';
+import type { ReadValue } from '../readTypes.ts';
 import type { SessionState } from '../types.ts';
 import { zTravel } from './target.ts';
-import type { LiftBinding } from './types.ts';
+import type { LiftBinding, LiftMove, Position } from './types.ts';
 
 const OUTPUTS = ['spe', 'spc', 'sps', 'cof', 'com'] as const;
 /** What is read after the closing answers, besides the polls. */
 export const LIFT_TOKENS = ['mpo', 'hom', 'home', 'z', 'unit', 'dist', ...OUTPUTS] as const;
 
 /** Polls at rest needed after the last closing answer. */
-const RESTS = 2;
+export const RESTS = 2;
 /** How far Z may be from the printed position, mm: the board prints three decimals. */
-const Z_UNSURE_MM = 0.01;
+export const Z_UNSURE_MM = 0.01;
 
 export type LiftCheck =
-  | { readonly kind: 'lift'; readonly line: string; readonly target: number; readonly from: number }
+  | ({ readonly kind: 'lift' } & LiftMove)
   | { readonly kind: 'atHeight' }
   | { readonly kind: 'unavailable' };
 
@@ -35,10 +36,24 @@ export function liftCheck(s: SessionState, since: number, rests: number): LiftCh
   if (!LIFT_TOKENS.every((k) => s.values[k]?.status === 0 && s.values[k].at > since)) return UNAVAILABLE;
   if (rests < RESTS || !atRest(s) || !outputsOff(s) || !zAsBound(s, lift.bound)) return UNAVAILABLE;
   const from = freshZ(s);
-  if (from === null) return UNAVAILABLE;
+  const speed = rapidZ(s);
+  if (from === null || speed === null) return UNAVAILABLE;
   // The number the board will read, not the one it was made from.
   const target = Number(mm(lift.bound.target));
-  return target > from + Z_UNSURE_MM ? { kind: 'lift', line: safeZLine(target), target, from } : { kind: 'atHeight' };
+  if (target <= from + Z_UNSURE_MM) return { kind: 'atHeight' };
+  return { kind: 'lift', line: safeZLine(target), target, ms: ((target - from) / speed) * 60_000, before: machineAt(s) };
+}
+
+/** The board's own rapid speed for Z, mm/min. */
+function rapidZ(s: SessionState): number | null {
+  const v = sessionSettings('tinyg-en', s.values)['zvm'];
+  return typeof v === 'number' && v > 0 ? v * (s.values['unit']?.value === 0 ? 25.4 : 1) : null;
+}
+
+/** Every axis of the last read of the machine position, mm. */
+export function machineAt(s: SessionState): Position {
+  const { value, status } = s.values['mpo'] as ReadValue;
+  return status === 0 && typeof value === 'object' && value !== null ? (value as Position) : {};
 }
 
 function atRest(s: SessionState): boolean {
@@ -61,7 +76,6 @@ function zAsBound(s: SessionState, { travel }: LiftBinding): boolean {
 
 /** Machine Z as read. Null: no number, or a report since then says otherwise. */
 function freshZ(s: SessionState): number | null {
-  const value = s.values['mpo']?.value;
-  const z = typeof value === 'object' ? (value as Readonly<Record<string, unknown>> | null)?.['z'] : undefined;
+  const { z } = machineAt(s);
   return typeof z === 'number' && Math.abs(z - (s.live.mpo.z ?? NaN)) <= Z_UNSURE_MM ? z : null;
 }
