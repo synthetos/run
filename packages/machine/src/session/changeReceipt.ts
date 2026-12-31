@@ -1,3 +1,4 @@
+import { changeShown } from './changeShown.ts';
 import type { ChangeReceipt, PendingRead, ReadValue, SessionState } from './types.ts';
 
 type Tx = { s: SessionState; set(values: Partial<SessionState>): void };
@@ -49,6 +50,7 @@ export function acceptReadback(t: Tx, e: PendingRead, read: ReadValue): boolean 
     t.set({ changeAnswers: answers });
     return ['mpo', 'hom', 'pos', 'coor'].includes(e.token);
   }
+  if (batch.expected !== undefined && !changeShown(batch.expected, answers)) return failReadback(t, e, read.at);
   // Capture the verified offset before any later report or external change.
   const change: Change = { kind: 'done', text: batch.text, at: read.at,
     ...(batch.settingWorkZero ? { workZero: verifiedPoint(answers['ofs'] as ReadValue) } : {}) };

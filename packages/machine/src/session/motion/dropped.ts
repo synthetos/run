@@ -8,7 +8,9 @@
  */
 import type { Intent } from '@synthetos/safety';
 import { ABSOLUTE_MM_LINE, UNITS_LINE } from '../motionLines.ts';
-import { TYPED_TEXT, typedCheckTimedOut } from '../typedNotice.ts';
+import { TYPED_TEXT, typedNotice } from '../typedNotice.ts';
+import { afterHold, piecesLeft } from '../typedPieces.ts';
+import { unsentText } from '../unanswered.ts';
 import type { MotionCtx, PendingRead, TypedMoveCtx } from '../types.ts';
 import type { MotionTx } from './contract.ts';
 import { changeNotice, message, readBack, setMotion, tick } from './effects.ts';
@@ -20,7 +22,9 @@ import { beginHold } from './stops.ts';
 /** The intents of the lines a motion context owns. An output, a clear or a job's line has its own owner. */
 const OWNED: ReadonlySet<Intent | undefined> = new Set<Intent>(['jog', 'goToZero', 'home', 'setWorkZero', 'setMachinePosition', 'tempOffset', 'selectCoordSystem', 'typedMove']);
 
-function owns(entry: PendingRead): boolean {
+const NOT_VERIFIED = 'Position not verified.';
+
+function owns(entry:PendingRead): boolean {
   return entry.purpose === 'motion' && OWNED.has(entry.intent);
 }
 
@@ -33,12 +37,16 @@ function unsent(ctx: MotionCtx, dropped: readonly PendingRead[]): boolean {
   return typed.raise.length > 0 ? !typed.raised && ctx.steps.length === typed.raise.length - 1 : typed.next === 1;
 }
 
-/** Lines of this press still wait for the answer to `line`: its mode line, or a step before the next one. */
-function waitsFor(ctx: MotionCtx, line: PendingRead): boolean {
-  return line.line === UNITS_LINE || ctx.steps.length > 0 || (ctx.op === 'typed' && !(ctx.typed as TypedMoveCtx).raised);
+/** This press has more to send: steps, the rest of a typed move, or the rest of a jog (a held one always has). */
+function hasMore(ctx: MotionCtx): boolean {
+  if (ctx.op === 'typed') return ctx.steps.length > 0 || !(ctx.typed as TypedMoveCtx).raised || piecesLeft(ctx);
+  return ctx.steps.length > 0 || (ctx.jog !== null && (ctx.jog.remainingMm ?? 1) > 1e-9);
 }
 
-/** Lines were dropped, and `missed` (written) got no answer. Ends the press they belong to, if there is one. */
+/**
+ * Lines were dropped, and `missed` (written) got no answer. Ends the press they belong to, if there is one. A line held
+ * back as it was to be written is both.
+ */
 export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], missed: PendingRead, at: number): void {
   const ctx = t.s.motion;
   if (ctx === null) return;
@@ -50,14 +58,34 @@ export function onMotionDropped(t: MotionTx, dropped: readonly PendingRead[], mi
     return complete(t, at);
   }
   const lost = dropped.filter(owns);
-  if (lost.length > 0 && unsent(ctx, lost)) return endUnsent(t, ctx, at);
-  // Held or being held: its waiting lines went when the hold began.
+  if (ctx.phase === 'hold' || ctx.phase === 'held') return heldBack(t, ctx, lost);
+  if (lost.length > 0 && unsent(ctx, lost)) return endUnsent(t, ctx, at, unsentText(t.s, dropped, missed));
   if (ctx.phase !== 'feed' && ctx.phase !== 'drain') return;
-  if (lost.length === 0 && !(owns(missed) && waitsFor(ctx, missed))) return;
+  if (lost.length === 0 && goesOn(t, ctx, missed)) return;
   setMotion(t, { steps: [], confirmed: 0, refusal: TYPED_TEXT.stopped });
   // Go to zero drains: the step it sent last may finish, and the closing line follows. A jog or a typed move is held,
   // as when the board refuses one of its pieces.
   if (ctx.op !== 'goToZero') beginHold(t, 'refused', at);
+}
+
+/** Nothing of the press was dropped. False when the unanswered line was one of its own and more of it would follow. */
+function goesOn(t: MotionTx, ctx: MotionCtx, missed: PendingRead): boolean {
+  if (!owns(missed)) return true;
+  if (ctx.op === 'change') setMotion(t, { changeUnanswered: true }); // its read-back decides
+  else if (hasMore(ctx)) return false;
+  // Its last line: the move may have run or not. It ends at rest as usual, and is not called done.
+  else setMotion(t, { refusal: NOT_VERIFIED });
+  return true;
+}
+
+/**
+ * Held or being held: its waiting lines went when the hold began, but the one about to be written was held back only
+ * now. A typed move's piece is counted back, so Resume queues it again; another move did not finish.
+ */
+function heldBack(t: MotionTx, ctx: MotionCtx, lost: readonly PendingRead[]): void {
+  if (lost.length === 0) return;
+  const back = afterHold(ctx, lost);
+  setMotion(t, back.typed?.next === ctx.typed?.next ? { refusal: TYPED_TEXT.stopped } : { typed: back.typed as TypedMoveCtx });
 }
 
 /** A closing line of a full stop got no answer. The rest still goes out; then it ends and says what is not known. */
@@ -69,16 +97,16 @@ function stopLineMissed(t: MotionTx, ctx: MotionCtx, missed: PendingRead, at: nu
 
 /** The last read after a Home never comes: whether the axes are homed is not known, so Home did not succeed. */
 function homeUnread(t: MotionTx, at: number): void {
-  setMotion(t, { refusal: 'Position not verified.' });
+  setMotion(t, { refusal: NOT_VERIFIED });
   onFollowUp(t, 'homed', at);
 }
 
-function endUnsent(t: MotionTx, ctx: MotionCtx, at: number): void {
+function endUnsent(t: MotionTx, ctx: MotionCtx, at: number, text: string): void {
   t.set({ motion: null, base: returnBase(ctx, t.s) });
   t.cancel('motion');
-  if (ctx.op === 'typed') return typedCheckTimedOut(t, ctx, at);
-  if (ctx.op === 'jog' || ctx.op === 'goToZero') return message(t, 'refused', TYPED_TEXT.noAnswer, at);
-  changeNotice(t, 'refused', TYPED_TEXT.noAnswer, at);
+  if (ctx.op === 'typed') return typedNotice(t, { kind: 'refused', line: (ctx.typed as TypedMoveCtx).line, text, at });
+  if (ctx.op === 'jog' || ctx.op === 'goToZero') return message(t, 'refused', text, at);
+  changeNotice(t, 'refused', text, at);
   if (ctx.op === 'home') readBack(t, ['hom', 'home']);
 }
 

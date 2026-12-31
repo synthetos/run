@@ -1,11 +1,13 @@
 /** What a stop queued goes out also when a line got no answer or a FAULT latched, and what it says is true. */
 import { expect, it } from 'vitest';
 import { STOP_TEXT } from '@synthetos/safety';
-import { snapshotOf } from '../src/index.ts';
+import { snapshotOf, type SessionState } from '../src/index.ts';
+import { offsAfterFault } from '../src/session/reducers/dropQueue.ts';
+import type { FaultCause } from '../src/session/types.ts';
 import { jobHarness, runUntil, start, zigzag } from './jobHarness.ts';
 import { answers, connected, motionLines, num, realtimeNames, req } from './motionHarness.ts';
 import { LOST_MS, boardIn, gcode, loseOne, lostRead } from './droppedPressHarness.ts';
-import type { Driver } from './sessionDriver.ts';
+import { EN_READY_BANNER, type Driver } from './sessionDriver.ts';
 
 const MAY_BE_ON = "The spindle and coolant may still be on: use your E-stop or the controller's own stop.";
 const UNEXPECTED = '{"r":{"bogus":1},"f":[3,0,10]}';
@@ -100,9 +102,42 @@ it('a FAULT with Spindle off waiting: M5 and M9 still go out, once', () => {
   expect(d.state.overlays).toContain('FAULT');
 });
 
+const writeFails = (d: Driver) => d.feed({ type: 'writeFailed', epoch: d.state.epoch, at: d.at, detail: 'x' });
+const exception = (d: Driver) => d.line('{"er":{"fb":450.01,"st":20,"msg":"internal"}}');
+const footer = (d: Driver) => d.line('{"r":{},"f":[2,0,10]}');
+
+// SAFETY §4.4: Spindle off pressed after one of these faults is M5 then M9 without ORPHANED_MOTION. Pressed just before
+// it, it must not do less.
 it.each([
-  ['a write that failed', (d: Driver) => d.feed({ type: 'writeFailed', epoch: d.state.epoch, at: d.at, detail: 'x' })],
-  ['an exception report', (d: Driver) => d.line('{"er":{"fb":450.01,"st":203,"msg":"limit"}}')],
+  ['a write that failed', writeFails],
+  ['an exception report', exception],
+  ['a changed footer', footer],
+] as const)('Spindle off waiting when %s latches a FAULT: M5 and M9 go out, as for a press after it', (_, latch) => {
+  const d = offWaiting();
+  latch(d);
+  expect(d.state.overlays).toContain('FAULT');
+  if (d.writing === undefined && d.state.timers.answer !== undefined) d.fire('answer');
+  d.answer(answers());
+  expect(motionLines(d)).toEqual(['M5', 'M9']);
+});
+
+it.each<[FaultCause, readonly string[], readonly string[]]>([
+  ['stopNotConfirmed', ['M5', 'M9'], []],
+  ['writeFailed', ['M5', 'M9'], []],
+  ['exceptionReport', ['M5', 'M9'], []],
+  ['footerRevisionChanged', ['M5', 'M9'], []],
+  ['bannerAfterReady', [], []],
+  ['unexpectedResponse', ['M5', 'M9'], ['M5', 'M9']],
+])('what stays of a waiting Spindle off after %s, without and with ORPHANED_MOTION', (cause, alone, orphaned) => {
+  const { state } = offWaiting();
+  const lines = (s: SessionState): unknown[] => offsAfterFault(s, cause, false).map((q) => q.line);
+  expect(lines(state)).toEqual(alone);
+  expect(lines({ ...state, overlays: ['ORPHANED_MOTION'] })).toEqual(orphaned);
+  expect(lines({ ...state, base: 'ALARM' })).toEqual([]);
+});
+
+it.each([
+  ['a restart banner', (d: Driver) => d.line(EN_READY_BANNER)],
   ['a FAULT while the machine moves', (d: Driver) => { d.line('{"sr":{"vel":100}}'); d.line(UNEXPECTED); }],
 ] as const)('after %s nothing Run had queued follows', (_, latch) => {
   const d = offWaiting();
