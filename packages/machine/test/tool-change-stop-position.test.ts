@@ -148,6 +148,36 @@ describe('until the position is known', () => {
   });
 });
 
+describe('the end of a jog at the tool change', () => {
+  const REPORT = JSON.stringify({ sr: { stat: 3 } });
+  const inbound = (s: SessionState, line: string): SessionState => reduce(CONFIG, s, { type: 'inbound', epoch: s.epoch, at: 40, event: classifyLine(line) }).state;
+
+  /** The jog has ended and its end is asked for. */
+  async function asked(): Promise<SessionState> {
+    const card = answer(await reading(), { mpo: { x: 5, y: 0, z: 10, a: 0 } });
+    const s = inbound({ ...card, live: { ...card.live, awaitingAxes: 'read' } }, REPORT);
+    expect(owed(s)).toBe(1);
+    return { ...s, queue: [], writing: null, expected: [{ token: 'mpo', purpose: 'request', late: false }], timers: { ...s.timers, answer: 9 } } as unknown as SessionState;
+  }
+
+  it.each([
+    ['refused', (s: SessionState) => answer(s, {}, 100)],
+    ['damaged', (s: SessionState) => inbound(s, '{"r":{"mpo":{"x":5,"y"')],
+    ['lost', (s: SessionState) => reduce(CONFIG, s, { type: 'timer', id: 'answer', seq: 9, at: 5000 }).state],
+  ])('is read again when its answer is %s, and then Resume is offered', async (_, fail) => {
+    const failed = fail(await asked());
+    expect(jobView(failed, failed.job as JobState).toolChange?.moved).toBeNull();
+    expect(owed(failed)).toBe(0); // not at once: once per poll
+    const heard = failed.overlays.includes('STALE') ? { ...again(failed), overlays: [], stale: null } : failed;
+    const s = again(heard);
+    expect(owed(s)).toBe(1);
+    const read = { ...s, queue: [], writing: null, expected: [{ token: 'mpo', purpose: 'request', late: false }] } as unknown as SessionState;
+    const known = answer(read, { mpo: { x: 6, y: 0, z: 10, a: 0 } });
+    expect(jobView(known, known.job as JobState).toolChange?.moved).toBe(true);
+    expect(known.live.awaitingAxes).toBeUndefined();
+  });
+});
+
 it('the drain keeps no position: only the read does', async () => {
   const s = await ready(FILE);
   const rest = { stat: 3, hold: 0, vel: 0, qr: 32 } as const;

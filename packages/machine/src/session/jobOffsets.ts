@@ -10,6 +10,7 @@
  * Pure: it only queues reads on the reducer's transition.
  */
 import { refreshJog } from './motion/jogTravel.ts';
+import { JOB_LIMITS } from './job/limits.ts';
 import { prepReads } from './job/shared.ts';
 import { isReadAllowed } from '@synthetos/schema';
 import type { Dialect } from '@synthetos/protocol';
@@ -59,6 +60,8 @@ function requestEndpoint(t: JobTx): boolean {
   if (!readyForPosition(t.s) && !(atChange && !t.s.overlays.length)) return false;
   const missingAxes = pending === 'read' ? ['x', 'y', 'z'] : pending;
   t.set({ live: { ...live, missingAxes, awaitingAxes: 'requested' }, queue: [{ token: 'mpo', purpose: 'request' }] });
+  // Its answer can be refused or lost, and Resume waits for it: look again (job/readStop.ts).
+  if (atChange) t.arm('job', JOB_LIMITS.drainPollMs);
   return true;
 }
 

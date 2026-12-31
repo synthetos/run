@@ -7,8 +7,7 @@ import { JOB_LIMITS } from './limits.ts';
 import { stopReached } from './outputs.ts';
 import { nextResumeStep } from './resume.ts';
 import { dataSettled, dialect, job, writeRealtime } from './shared.ts';
-import { stopUnread } from '../stopPosition.ts';
-import { readStopPosition } from './readStop.ts';
+import { lookAgainAtChange } from './readStop.ts';
 
 function planner(s: SessionState): number {
   return dialect(s).limits.plannerBlocks;
@@ -82,8 +81,7 @@ export function onJobTimer(t: JobLayerTx, deps: JobDeps, at: number): void {
   }
   if (quietPhase(j)) {
     if (j.phase === 'checking' || j.phase === 'preparing') t.arm('job', JOB_LIMITS.drainPollMs);
-    // Armed only once M5 and M9 are answered.
-    if (stopUnread(j)) readStopPosition(t);
+    lookAgainAtChange(t, j);
     return;
   }
   requestPoll(t);
