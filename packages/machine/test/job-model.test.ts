@@ -63,7 +63,7 @@ describe('the live start state and motion model for the sanitiser', () => {
     const h = await jobHarness();
     // The job sets G54 in mm, then works in inches; its M30 keeps G20 (the edge-next program end leaves the units).
     await start(h, 'G21 G90\nG10 L2 P1 X50.8 Y25.4 Z-12.7\nG20\nG0 X0.5 Y0.25\nM30');
-    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done' && h.session.snapshot.offsetsUnread === null)).toBe(true);
+    expect(await runUntil(h, () => h.session.snapshot.job?.phase === 'done' && h.session.snapshot.connectionReads === null)).toBe(true);
     // A temporary offset on X at machine X 63.5 (G54 50.8 + 0.5 in).
     expect(h.session.request({ intent: 'tempOffset', axes: ['x'] })).toEqual({ allowed: true });
     await h.run(1500);

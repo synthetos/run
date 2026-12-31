@@ -19,23 +19,25 @@ import { uiLevel } from '../jobWorkflow.ts';
 import { bedIsPlaceholder, bedOf, saveMachineBed, type MachineProfile } from '../library.ts';
 import { CATALOGUE } from '../machineDrawings.ts';
 import { BED_TOP_PURPOSE, bedTag } from '../revisionWords.ts';
+import { numberInput } from './numberField.ts';
 
 export function BedSection({ machine }: { readonly machine: MachineProfile }): ComponentChild {
   const bed = bedOf(machine);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ readonly text: string; readonly refused: boolean } | null>(null);
   const save = (patch: Partial<Pick<typeof bed, 'width' | 'depth' | 'thickness'>> & { readonly z?: number }): void => {
     const { z, ...dims } = patch;
     const saved = saveMachineBed(machine.id, { ...bed, ...dims, toMachine: z === undefined ? bed.toMachine : { ...bed.toMachine, z }, source: { kind: 'measured', note: 'Entered in Machines.', at: new Date().toISOString() } });
-    if (saved !== null) setNote(uiLevel.value.value === 'advanced' ? `Saved · bed revision ${saved.revision}` : 'Saved');
+    if (saved !== null) setNote({ text: uiLevel.value.value === 'advanced' ? `Saved · bed revision ${saved.revision}` : 'Saved', refused: false });
   };
   const numField = (label: string, value: number, onChange: (n: number) => void, limits: readonly [number, number?]): ComponentChild =>
-    h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', { type: 'number', min: limits[0], step: limits[1] ?? 1, value, 'aria-label': `${label}, bed`, onChange: (e: Event) => {
-      const input = e.currentTarget as HTMLInputElement;
-      const n = Number.parseFloat(input.value);
-      if (Number.isFinite(n) && n >= limits[0]) return onChange(n);
-      input.value = String(value);
-      setNote(limits[0] > 0 && !(n > 0) ? 'Enter a valid positive number.' : `Enter at least ${limits[0]} mm.`);
-     } }), h('i', null, 'mm')));
+    h('label', { class: 'field', key: label }, h('span', null, label), h('span', { class: 'unit-input' }, h('input', {
+      ...numberInput({
+        value, save: onChange, min: limits[0], step: limits[1],
+        refused: (n) => setNote({ text: limits[0] > 0 && (n === null || n <= 0) ? 'Enter a valid positive number.' : `Enter at least ${limits[0]} mm.`, refused: true }),
+        unchanged: () => { if (note?.refused === true) setNote(null); },
+      }),
+      'aria-label': `${label}, bed`,
+    }), h('i', null, 'mm')));
   const placeholder = bedIsPlaceholder(bed);
   return h(
     'div',
@@ -48,7 +50,7 @@ export function BedSection({ machine }: { readonly machine: MachineProfile }): C
       bed.source.kind === 'placeholder' ? bed.source.note : bed.source.kind === 'measured' ? `${bed.source.note} ${dateText(bed.source.at)}` : `From ${bed.source.file}, ${bed.source.units}, ${dateText(bed.source.at)}.`,
       ' Bed coordinates start at the front-left corner of the bed’s top. Bed top is its machine Z position. Import a bed drawing from Projects → Use in Job. Saved jobs keep their pinned bed revision until you update them.'),
     h(BedGridForm, { key: machine.id, machine }),
-    note === null ? null : h('p', { class: 'fine', role: 'status', 'data-machine': 'bed-note' }, note),
+    note === null ? null : h('p', { class: 'fine', role: 'status', 'data-machine': 'bed-note' }, note.text),
   );
 }
 

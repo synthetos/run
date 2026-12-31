@@ -14,23 +14,17 @@ const READING = 'Wait a moment.';
  * moves for it.
  */
 export function pressWait(s: Snapshot | null | undefined): string | null {
-  if (!s) return null;
-  if (s.connectionReads) return s.connectionReads === 'setup' ? SETTING_UP : READING;
-  return s.job?.phase === 'loading' ? CHECKING_FILE : null;
+  return readsWait(s) ?? (s?.job?.phase === 'loading' ? CHECKING_FILE : null);
+}
+
+/** The connection's reads alone: Spindle on and coolant on stay available while a file is checked. */
+export function readsWait(s: Snapshot | null | undefined): string | null {
+  if (!s?.connectionReads) return null;
+  return s.connectionReads === 'setup' ? SETTING_UP : READING;
 }
 
 export function viewWait(view: LiveView | null): string | null {
   return pressWait(view?.message?.snapshot);
-}
-
-/** The same for a press that changes work zero: after a job the active system is read first. */
-export function zeroWait(s: Snapshot | null | undefined): string | null {
-  return pressWait(s) ?? (s?.offsetsUnread === 'system' ? READING : null);
-}
-
-/** The same for a press that goes by work zero (Go to zero, Start probe): after a job every offset is read first. */
-export function goWait(view: LiveView | null): string | null {
-  return viewWait(view) ?? (view?.message?.snapshot.offsetsUnread ? READING : null);
 }
 
 /** Why a jog, step or hold, cannot start now: `why` for the button, `line` only when the wait does not end by itself. */

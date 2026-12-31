@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { arrowStep, readNumber, stepNumber } from '../fields/readNumber.ts';
 import type { Hooks } from './motionHooks.tsx';
 
 interface Limits {
@@ -12,13 +13,13 @@ interface Limits {
 export function speedField(hk: Hooks, limits: Limits, message: string, id: string) {
   const [text, setText] = hk.state(String(limits.default));
   const [committed, setCommitted] = hk.state(false);
-  const value = Number(text);
+  const value = readNumber(text) ?? NaN;
   const valid = Number.isInteger(value) && value >= limits.min && value <= limits.max;
   // More digits cannot bring a value back below the limit: say so at once. A short draft may still grow.
   const show = !valid && (committed || value > limits.max);
   const entry = hk.memo(() => ({ click: false }), []);
   const field = {
-    type: 'number', min: limits.min, max: limits.max, step: 1, value: text,
+    type: 'text', inputmode: 'numeric', value: text,
     'aria-invalid': show, 'aria-describedby': show ? id : undefined,
   };
   const input = (enabled: boolean) => !enabled ? { ...field, disabled: true } : {
@@ -33,12 +34,12 @@ export function speedField(hk: Hooks, limits: Limits, message: string, id: strin
     onBlur: () => setCommitted(true),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === 'Enter') setCommitted(true);
-      // Preserve the jog keyboard increment without imposing it on typed values.
-      if (limits.arrowStep && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        e.preventDefault();
-        const next = value + (e.key === 'ArrowUp' ? limits.arrowStep : -limits.arrowStep);
-        if (valid && next >= limits.min && next <= limits.max) setText(String(next));
-      }
+      // The arrow keys' increment is never imposed on typed values.
+      const way = arrowStep(e);
+      if (way === null) return;
+      e.preventDefault();
+      const next = stepNumber(value, limits.arrowStep ?? 1, way);
+      if (valid && next >= limits.min && next <= limits.max) setText(String(next));
     },
   };
   const error = show ? h('p', { id, class: 'field-error', role: 'alert' }, message) : null;

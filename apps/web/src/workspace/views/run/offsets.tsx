@@ -1,7 +1,8 @@
 import { sendWithPlan } from '../../zeroAdoption.ts';
 import { positionReason } from '../../manualPosition.ts';
-import { goWait, zeroWait } from '../../pressWait.ts';
+import { viewWait } from '../../pressWait.ts';
 import { useLayoutEffect } from 'preact/hooks';
+import { safeZField } from './safeZField.ts';
 import { zeroMove } from './zeroMove.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis, MotionCommand, SnapshotMessage } from '../../../machine-worker/rpc.ts';
@@ -29,7 +30,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
   // H74 (2026-11-08): at a tool change only the Z re-zero (toolChangeControls.ts); a blocked button says why.
   const snap = view?.message?.snapshot ?? null;
   const tc = atToolChange(snap);
-  const blocked = tc ? TC_OFFSET_REASON : zeroWait(snap);
+  const blocked = tc ? TC_OFFSET_REASON : viewWait(view);
   const button = (label: string, aria: string, onClick: () => void, { control = 'zero', ok = true, blocked = null }: OffsetButtonOptions = {}): ComponentChild =>
     h('button', { type: 'button', class: 'small', 'aria-label': aria, 'data-machine-control': control, ...(blocked === null ? {} : { title: blocked, 'data-blocked': 'tool-change' }), ...(enabled && ok && blocked === null ? { onClick } : { disabled: true }) }, label);
   const { safe, setSafeZ, go: requestGo, card } = zeroMove(model, hk, ui.homed, run);
@@ -56,7 +57,7 @@ function zeroBody({ model, go, goOnly = false }: ZeroProps, hk: Hooks): Componen
       'label',
       { class: 'jog-feed' },
       h('span', null, 'Safe Z'),
-      safeZInput({ safe, enabled, setSafeZ }),
+      safeZField({ safe, enabled, setSafeZ }),
       h('small', null, 'mm'),
     ),
     h('h3', { class: 'tan-label' }, h(ContextHelp, { id: 'g92-help', label: 'Temporary offset: what it does', trigger: 'Temporary offset', below: true }, `G92 shifts work positions so the axes read 0 here without changing the saved ${system} offset. It is not saved: a reset or a program end clears it; Clear sends G92.1.`)),
@@ -88,18 +89,6 @@ function offsetsMachine({ model }: { readonly model: WorkspaceModel | null | und
   const ui = motionUi(view);
   const send = model?.actions.value?.motion;
   return { ui, view, send };
-}
-
-function safeZInput({ safe, enabled, setSafeZ }: { readonly safe: number; readonly enabled: boolean; readonly setSafeZ: (v: number | null) => void }): ComponentChild {
-  return h('input', {
-    type: 'number',
-    step: 1,
-    value: safe,
-    ...(enabled ? { onInput: (e: Event) => setSafeZ(Number((e.currentTarget as HTMLInputElement).value)) } : { disabled: true }),
-    'aria-label': 'Safe Z height in machine coordinates, mm',
-    'data-machine-control': 'zero',
-    title: 'Machine Z that Go rises to before X and Y move; never lower than Z is now.',
-  });
 }
 
 function coordinateSystems({ off, blocked, enabled, choose }: { readonly off: OffsetsView; readonly blocked: string | null; readonly enabled: boolean; readonly choose: (command: MotionCommand) => void }): ComponentChild {
@@ -143,7 +132,7 @@ function offsetsTable({ view, system, work, off, button, choose, safe, snap, tc 
         h('th', { scope: 'row' }, a.toUpperCase()),
         h('td', { class: 'num' }, coord(work(a))),
         h('td', { class: 'num', 'data-zero-offset': a }, coord(off.saved?.[a])),
-        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) ?? zeroWait(snap) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : goWait(view) ?? positionReason(view) }))
+        h('td', { class: 'zero-actions' }, button('Zero', `Set work zero for ${a.toUpperCase()} here, saved in ${system}`, () => choose({ op: 'setZero', axes: [a] }), { control: 'zero', ok: true, blocked: zeroBlocked(snap, [a]) ?? viewWait(view) }), button('Go', `Go to ${a.toUpperCase()} zero`, () => choose({ op: 'goToZero', safeZ: safe, axes: [a] }), { control: 'zero', ok: true, blocked: tc ? TC_GO_REASON : viewWait(view) ?? positionReason(view) }))
       )
       )
     )

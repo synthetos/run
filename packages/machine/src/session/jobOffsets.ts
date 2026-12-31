@@ -20,7 +20,7 @@ export function maybeRereadOffsets(t: JobTx, allowedNow: boolean): void {
   noteJobEnd(t);
   if (!allowedNow || requestEndpoint(t) || refreshPrep(t) || !settled(t.s)) return;
   const { job } = t.s;
-  if (offsetsUnread(t.s) !== null) readOffsets(t);
+  if (offsetsUnread(t.s)) readOffsets(t);
   else if (job?.offsetsReread === 'reviewAfterStop') reviewStop(t, job);
 }
 

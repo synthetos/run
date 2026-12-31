@@ -71,7 +71,7 @@ export function reduceOverrides(config: SessionConfig, state: OverrideState, eve
 function needsRead(s: OverrideState, m: OverrideMemory): boolean {
   if (s.job && ['running', 'draining', 'ending', 'paused', 'breakpoint', 'programStop'].includes(s.job.phase)) return true;
   // Never in the middle of a motion, where they would hold up its next line, nor before the offsets after a job.
-  return s.motion === null && offsetsUnread(s) === null && !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
+  return s.motion === null && !offsetsUnread(s) &&!OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
 }
 function ended(before: OverrideState, result: Transition, at: number): Transition {
   const s: OverrideState = result.state;

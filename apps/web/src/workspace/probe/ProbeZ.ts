@@ -15,7 +15,7 @@ import type { WorkspaceModel } from '../model.ts';
 import { motionUi } from '../motion.ts';
 import { ProbeBlocked } from './ProbeBlocked.tsx';
 import { positionReason } from '../manualPosition.ts';
-import { goWait } from '../pressWait.ts';
+import { viewWait } from '../pressWait.ts';
 import { blockCopy } from './probeCopy.ts';
 import { initialForm, type ProbeForm } from './probeForm.ts';
 import { lastThickness, rememberThickness } from './probeMemory.ts';
@@ -90,7 +90,7 @@ export function probeZBody({ model }: ProbeZProps, hk: Hooks): ComponentChild {
     });
   };
   const card = sessionCard(pv, {
-    setup, ui, advanced, system, continued, run, plateOff, wait: goWait(view),
+    setup, ui, advanced, system, continued, run, plateOff, wait: viewWait(view),
     onContinue: () => setContinued(true),
     onClear: () => run({ op: 'clearAlarm' }),
   });

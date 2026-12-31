@@ -9,7 +9,7 @@ import { PROBE_LIMITS, probeStopMm, type ProbeBlock, type ProbeOutcome } from '@
 import { probeSnap } from './probeFixture.ts';
 import { INITIAL_LIVE_VIEW, type LiveView } from '../src/workspace/model.ts';
 import { probeControlReason, probeSnapshotOf, probeView } from '../src/workspace/probe/probeView.ts';
-import { checkForm, initialForm, parseNumber, probeSeconds } from '../src/workspace/probe/probeForm.ts';
+import { checkForm, initialForm, probeSeconds } from '../src/workspace/probe/probeForm.ts';
 import { lastThickness, rememberThickness } from '../src/workspace/probe/probeMemory.ts';
 import { BLOCK_COPY, outcomeCopy, outcomeStatus } from '../src/workspace/probe/probeCopy.ts';
 import { c39, mm, w51, w52 } from '../src/workspace/probe/probeStrings.ts';
@@ -61,10 +61,10 @@ describe('probeForm: Setup against the limits', () => {
   });
 
   it('reads plain decimals only', () => {
-    expect(parseNumber(' 12.7 ')).toBe(12.7);
-    expect(parseNumber('.5')).toBe(0.5);
-    expect(parseNumber('3.')).toBe(3);
-    for (const bad of ['', '1e3', '-2', '1,5', 'abc', '1.2.3']) expect(parseNumber(bad)).toBeNull();
+    const plan = (thickness: string) => checkForm({ ...initialForm(null), thickness, spindleStopped: true }, 40);
+    expect(plan(' 12.7 ')).toMatchObject({ ok: true, thicknessMm: 12.7 });
+    expect(plan('3.')).toMatchObject({ ok: true, thicknessMm: 3 });
+    for (const bad of ['', '1e1', '-2', '−2', '1,5', 'abc', '1.2.3']) expect(plan(bad)).toMatchObject({ ok: false, errors: { thickness: expect.any(String) } });
   });
 
   it('accepts a valid plan with its calculated stop distance', () => {
