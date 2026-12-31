@@ -80,6 +80,16 @@ it.each([['a breakpoint', 'G1 X3', 'breakpoint', [5]], ['a tool change', 'T1 M6'
   expect(phase(h)).toBe(at);
 });
 
+it('while the job goes back after a tool change: Stop job, and the spindle is not started again', async () => {
+  const h = await stoppedAt('T1 M6', 'toolChange');
+  expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
+  expect(phase(h)).toBe('resuming');
+  expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+  expect(await runUntil(h, () => phase(h) === 'stopped', 5000)).toBe(true);
+  await h.run(3000);
+  expect(off(h)).toBe(true);
+});
+
 it('Stop job when the state of the board is not known', async () => {
   const { state } = (await stoppedAt('G1 X3', 'breakpoint', [5])).session;
   const live = (patch: object): SessionState => ({ ...state, live: { ...state.live, ...patch } });

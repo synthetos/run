@@ -6,11 +6,14 @@
  */
 import type { Dialect } from '@synthetos/protocol';
 import { restingStat } from './resting.ts';
-import type { SessionState } from './types.ts';
+import type { JobPhase, SessionState } from './types.ts';
+
+/** At a stop, but Run is still sending lines of its own, and one of them can turn the spindle on again. */
+const SENDING: ReadonlySet<JobPhase | undefined> = new Set<JobPhase>(['outputsOff', 'resuming', 'pausing']);
 
 /** The job waits at a stop, and the board is known to be at rest with nothing held: `M5` and `M9` alone are enough. */
 export function offActsAtOnce(s: SessionState): boolean {
-  if (s.base !== 'PROGRAM_PAUSED' || s.job?.phase === 'outputsOff' || s.motion !== null || s.overlays.length > 0) return false;
+  if (s.base !== 'PROGRAM_PAUSED' || SENDING.has(s.job?.phase) || s.motion !== null || s.overlays.length > 0) return false;
   const { stat, hold, vel } = s.live;
   return stat !== undefined && hold === 0 && vel === 0 && restingStat(s.dialect as Dialect, stat, hold);
 }

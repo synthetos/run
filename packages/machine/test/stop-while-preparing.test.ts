@@ -8,9 +8,10 @@ import { STOP_TEXT } from '@synthetos/safety';
 import type { TinyGModelOptions } from '@synthetos/testkit';
 import { describe, expect, it } from 'vitest';
 import { reduce, type JobState, type SessionState } from '../src/index.ts';
+import { clearFlagAfterStop } from '../src/session/job/runtime.ts';
 import { DEFAULT_TIMINGS } from '../src/session/types.ts';
 import { EN_APPROVED, JOBS_RELEASE, jobHarness, jobLines, runUntil, start, writes, zigzag } from './jobHarness.ts';
-import { model } from './jobLayerHarness.ts';
+import { model, ready, tx, withJob } from './jobLayerHarness.ts';
 import { harness, type Harness } from './sessionHarness.ts';
 import { PORT } from './simTransport.ts';
 
@@ -115,6 +116,27 @@ it('a waiting job flag is never written after the stop; one that was written is 
   expect((await stopAt(written, (h) => owed(h, 'jobRuntime') && !queued(h, 'jobRuntime'))).filter((w) => w.includes('"job"'))).toEqual([JOB_OFF]);
 });
 
+it('a stop that needs % does not send the flag-off line: % cleared the flag', async () => {
+  const h = await turning();
+  await start(h, FILE);
+  expect(await runUntil(h, () => h.device.snapshot().velocity > 0, 5000)).toBe(true);
+  const from = writes(h).length;
+  expect(h.session.stopJob()).toEqual({ allowed: true });
+  await h.run(4000);
+  expect(writes(h).slice(from)).toContain('%');
+  expect(writes(h).slice(from)).not.toContain(JOB_OFF);
+  expect(model(h).jobFlag).toBe(0);
+});
+
+it('the flag-off line waits while the state of the board is in doubt', async () => {
+  const s = withJob(await ready(), { phase: 'stopped', jobFlag: 1 });
+  const known = tx({ ...s, rtLeaves: ['job'] });
+  expect(clearFlagAfterStop(known.t)).toBe(true);
+  const doubt = tx({ ...s, rtLeaves: ['job'], overlays: ['STALE'] });
+  expect(clearFlagAfterStop(doubt.t)).toBe(false);
+  expect(doubt.t.s.queue).toEqual([]);
+});
+
 it('Stop job right after Resume', async () => {
   const h = await turning();
   await start(h, 'G21 G90\nG1 X2 F600\nT1 M6\nM3 S1000\nG1 X20\nM30');
@@ -211,6 +233,15 @@ describe('lines of other presses that wait as Stop job is pressed', () => {
     const next = reduce(CONFIG, stopped, { type: 'lineDropped', epoch: s.epoch, seq: 9, at: 1 }).state;
     expect(next.rxm.step).toBeNull();
     expect(next.job?.jobFlag ?? 0).toBe(0);
+  });
+
+  it('a write of the report setup that waits does not go behind the stop, to be sent after it', async () => {
+    const s = await during('after the job flag');
+    const line = '{"si":250}';
+    const setup = { ...s.reports, phase: 'configuring' as const, step: { kind: 'si' as const, token: 'si', line } as never };
+    const report = { token: 'si', purpose: 'report' as const };
+    const next = reduce(CONFIG, { ...s, writing: null, expected: [], reports: setup, queue: [report] }, { type: 'intent', at: 0, request: { intent: 'stopJob' } }).state;
+    expect([next.writing, ...next.queue].filter((q) => q?.purpose === 'report')).toEqual([]);
   });
 
   it('reads that wait go out after the stop', async () => {
