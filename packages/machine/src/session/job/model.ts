@@ -127,8 +127,9 @@ export function liveMotion(s: SessionState): MotionModel {
 }
 
 /**
- * Whether M1 stops this board (`os`), from the prep reads. A board that has the setting but did not answer it counts
- * as on: Run then waits at the M1 itself, which is safe either way. Where it cannot be read M1 is never a stop.
+ * Whether M1 stops this board (`os`), from the prep reads. A refused or damaged answer counts as on: Run then
+ * waits at the M1 itself, which is safe either way (without an answer the job does not start). Where it cannot be
+ * read M1 is never a stop.
  */
 export function optionalStopOn(s: SessionState): boolean {
   return isReadAllowed(dialect(s).id, 'os') && scalar(s, 'os') !== 0;

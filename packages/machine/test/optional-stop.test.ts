@@ -76,7 +76,7 @@ describe('where the value comes from', () => {
     expect([...seen]).not.toContain('programStop');
   });
 
-  it('a board that did not answer it: Run waits at the M1 itself, so no stop is missed', async () => {
+  it('a refused or missing value counts as on: Run waits at the M1 itself, so no stop is missed', async () => {
     const s = await ready(JOB);
     const m1 = (os: ReturnType<typeof value> | undefined) => {
       const { os: _read, ...values } = s.values;
