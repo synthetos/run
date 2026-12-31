@@ -18,6 +18,7 @@ import { activeJob } from '../jobModel.ts';
 import { closingPreviews, pendingUnloads } from '../fileBridge.ts';
 import type { WorkspaceModel } from '../model.ts';
 import { homingView } from '../motion.ts';
+import { setUpWithoutSwitches } from '../setupHoming.ts';
 import { travelHelp, type TravelHelp } from './travelHelp.ts';
 import { zeroTooHigh } from './zeroTooHigh.ts';
 import { missingCutter } from '../views/check/verdict.ts';
@@ -184,13 +185,14 @@ function useFacts(session: Session, model: WorkspaceModel | null) {
   const report = mine && job.phase !== 'loading' ? job.report : null;
   const hv = homingView(view, settingsOf(view));
   const canHome = hv.enabled && hv.configured.length > 0 && motion !== undefined;
+  const canSetZero = hv.enabled && motion !== undefined;
   const help = (axis: string): TravelHelp => travelHelp(axis, { hv, canHome, s });
   const block = currentBlock(model);
   const wait = waitText(session, block) ?? probeControlReason(probeSnapshotOf(s), 'spindle');
   // The file's tools against the tool table (ToolMismatchNotes.ts publishes the note and owns its two actions).
   const mismatches = useMemo(() => toolMismatches(result?.fileTools ?? [], runTools.value), [result, runTools.value]);
   const firstMismatch = mismatches[0];
-  return { board, established, sp, zero, mine, report, hv, canHome, help, block, wait, mismatches, firstMismatch };
+  return { board, established, sp, zero, mine, report, hv, canHome, canSetZero, help, block, wait, mismatches, firstMismatch };
 }
 
 type Facts = ReturnType<typeof useFacts>;
@@ -232,7 +234,7 @@ function boardHolds({ s }: Session) {
 
 function checklist(session: Session, facts: Facts) {
   const { ui, state, job } = session;
-  const { block, wait, canHome, report, help, zero, firstMismatch, mismatches } = facts;
+  const { block, wait, canHome, canSetZero, report, help, zero, firstMismatch, mismatches } = facts;
   const input: ReadyInput = {
     connected: ui.connected,
     jobsOn: ui.enabled,
@@ -242,6 +244,8 @@ function checklist(session: Session, facts: Facts) {
     check: fileCheck(session, facts),
     ...position(session, facts),
     canHome,
+    noSwitches: setUpWithoutSwitches(),
+    canSetZero,
     // A move past travel while the board's work zero is not the plan's: the zero is the likely cause, so the modal
     // leads with setting it (owner, 2026-11-09), Start anyway comes after.
     travel: report === null ? null : (travelAskOf(session.view, job, help,zero.state !== 'match') ?? { kind: 'fits' }),

@@ -15,7 +15,7 @@ import { zeroTooHighText } from './zeroTooHigh.ts';
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
 /** What an item's button does. Block actions reuse the Position panel's (ControlBlockCard.ts). */
-export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'analyze' | 'tools' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
+export type ReadyActionId = BlockActionId | 'recheck' | 'connect' | 'verify' | 'home' | 'machine-zero' | 'analyze' | 'tools' | 'save-zero' | 'place' | 'edit-tool' | 'use-file-tool';
 
 export interface ReadyItem {
   readonly comparison?: readonly string[];
@@ -54,6 +54,10 @@ export interface ReadyInput {
   readonly homedBy: 'homing' | 'hand' | undefined;
   /** Homing is configured for some axis and the machine can move: Home is offered. */
   readonly canHome: boolean;
+  /** Setup chose "No limit switches" for this machine (setupHoming.ts): Position offers Set machine zero, not Home. */
+  readonly noSwitches?: boolean;
+  /** The machine can take Set machine zero now (the Position panel's own control, C26). */
+  readonly canSetZero?: boolean;
   /** The travel check: null until the file is checked; `fits` when nothing is asked. */
   readonly travel: null | { readonly kind: 'fits' } | TravelAsk;
   readonly modes: string | null;
@@ -117,11 +121,18 @@ function fileItem(input: ReadyInput): ReadyItem {
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
 }
 
-function zeroItem(input: ReadyInput): ReadyItem {
+function zeroItem(input: ReadyInput): ReadyItem[] {
   const z = input.zero;
-  if (z === null) return { id: 'zero', label: 'Work zero', mark: 'needs', summary: 'Compared when you connect.', actions: [] };
-  if (z.state === 'match') return { id: 'zero', label: 'Work zero', mark: 'done', summary: 'Matches your plan.', actions: [], note: 'zero' };
-  if (z.state === 'unknown') return { id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' };
+  if (z === null) return [{ id: 'zero', label: 'Work zero', mark: 'needs', summary: 'Compared when you connect.', actions: [] }];
+  if (z.state === 'match') return [{ id: 'zero', label: 'Work zero', mark: 'done', summary: 'Matches your plan.', actions: [], note: 'zero' }];
+  if (z.state === 'unknown') return [{ id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' }];
+  // Without switches, before machine zero is set, there is nothing to compare: Position says what to do, and the
+  // tick still names the board's work zero (C31).
+  if (!z.comparable && input.noSwitches === true) return [];
+  return [differsItem(z)];
+}
+
+function differsItem(z: NonNullable<ReadyInput['zero']>): ReadyItem {
   const action: ReadyItem['actions'][number] = z.hasPlan === false
     ? { id: 'save-zero', label: "Use the board's zero" }
     : GO_TO_ZERO;
@@ -131,6 +142,9 @@ function zeroItem(input: ReadyInput): ReadyItem {
 function positionItem(input: ReadyInput): ReadyItem {
   if (input.homed === null) return { id: 'position', label: 'Position', mark: input.connected ? 'waiting' : 'needs', summary: input.connected ? 'Reading…' : 'Read when you connect.', actions: [] };
   if (input.homed) return { id: 'position', label: 'Position', mark: 'done', summary: input.homedBy === 'hand' ? 'Set by hand.' : 'Homed.', actions: [] };
+  // Without switches a hand-set machine zero is as far as it goes (the board still counts it as not homed, so C36 stays).
+  if (input.noSwitches === true && input.homedBy === 'hand') return { id: 'position', label: 'Position', mark: 'done', summary: 'Set by hand.', actions: [] };
+  if (input.noSwitches === true) return { id: 'position', label: 'Position', mark: 'needs', summary: 'Machine zero not set.', actions: input.canSetZero === true ? [{ id: 'machine-zero', label: 'Set machine zero' }] : [] };
   return { id: 'position', label: 'Position', mark: 'needs', summary: 'Not homed.', actions: input.canHome ? [{ id: 'home', label: 'Home' }] : [] };
 }
 
@@ -190,7 +204,7 @@ export function readyModel(input: ReadyInput): ReadyModel {
     ...toolItems(input),
     feedsItem(input),
     positionItem(input),
-    zeroItem(input),
+    ...zeroItem(input),
     ...spindleItem(input),
   ];
   const tick: TickPart[] = !fileReady || machine !== null

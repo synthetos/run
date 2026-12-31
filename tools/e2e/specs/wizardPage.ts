@@ -14,6 +14,8 @@ const PORT = { usbVendorId: 0x0403, usbProductId: 0x6015, grantIndex: 0 } as con
 export const wizard = (page: Page): Locator => page.locator('.wizard[role="dialog"]');
 export const step = (page: Page, n: number): Locator => page.locator(`[data-wizard-step="${n}"]`);
 export const next = (page: Page): Locator => page.locator('[data-action="wizard-next"]');
+/** Step 2 starts with no machine chosen (first walk, finding 7): pick one before Next. */
+export const pickMachine = (page: Page, id = 'xcarve'): Promise<string[]> => page.locator('.wizard-select select').selectOption(id);
 
 /** Writes `<dir><name>.png` when RUN_SCREENSHOTS=1. */
 export async function shot(page: Page, dir: string, name: string): Promise<void> {

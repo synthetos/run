@@ -6,11 +6,15 @@ import { JobStatus } from '../src/workspace/views/JobStatusCard.ts';
 import { toolStore } from '../src/workspace/library.ts';
 import { view } from './jobFixtures.ts';
 import { captureRun, runTools, stripMachine } from '../src/workspace/run/reviewedRun.ts';
+import { machineStore, selectedMachineStore } from '../src/workspace/libraryStores.ts';
+import { machine } from './syncFixtures.ts';
 import { expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
 import { JobStopCard } from '../src/workspace/views/JobViews.ts';
 import { job, liveModel, snap } from './jobFixtures.ts';
+import { ToolResumeButton, toolResumeAsked } from '../src/workspace/views/run/toolResume.ts';
+import { root, text } from './tree.ts';
 
 it.each([['breakpoint', 'W43'], ['programStop', 'W17']] as const)('keeps the %s warning and disables Stop without a handler', (phase, warning) => {
   const { model, job: send } = liveModel(snap({ job: job({ phase, message: 'Stopped here' }) }));
@@ -61,6 +65,25 @@ it('keeps the job’s bound machine in the strip until it ends', () => {
   expect(stripMachine.value.name).not.toBe('Bench');
 });
 
+it('a job with no bound machine keeps the chosen machine’s name and coolant in the strip', () => {
+  const old = machineStore.value.peek();
+  const selection = selectedMachineStore.value.peek();
+  const { model } = liveModel(snap({ job: job({ phase: 'running', startedAt: 1 }) }));
+  try {
+    machineStore.value.value = [{ ...machine, id: 'm-chosen', name: 'My Shapeoko', coolant: 'flood' }, { ...machine, id: 'm-other', name: 'Bench' }];
+    selectedMachineStore.value.value = 'm-chosen';
+    captureRun(model, toolStore.value.value, null);
+    expect(stripMachine.value).toEqual({ name: 'My Shapeoko', coolant: 'flood' });
+    // A file from a project bound to another machine still shows its own machine.
+    captureRun(model, toolStore.value.value, { id: 'm-other', name: 'Bench', revision: 1 });
+    expect(stripMachine.value.name).toBe('Bench');
+  } finally {
+    model.live.value = view(snap({ job: job({ phase: 'done', endedAt: 5 }) }));
+    machineStore.value.value = old;
+    selectedMachineStore.value.value = selection;
+  }
+});
+
 it('the strip names a tool change before the first executing line report', () => {
   const toolChange = { line: 5, tool: 1, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
   const s = snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', toolChange, executing: null, acked: 1 }) });
@@ -77,6 +100,8 @@ it('shows W37 once and names the Simple controls at the tool stop', () => {
   expect(renderToString(h(JobStatus, { model }))).not.toContain('Tool change. The job is stopped');
   expect(card).not.toContain('Jog tab');
   expect(card).toContain('Zero Z: press Zero on the Z row.');
+  // The Run step's card leaves Resume… to the panel's fixed footer; the inspector's compact card keeps its own.
+  expect(card).not.toContain('data-action="tool-resume"');
   const rail = renderToString(h(JobStopCard, { model, compact: true }));
   expect(rail).toContain('data-safety="W37"');
   expect(rail).toContain('data-action="tool-resume"');
@@ -85,6 +110,23 @@ it('shows W37 once and names the Simple controls at the tool stop', () => {
   expect(renderToString(h(JobStopCard, { model, onZeroZ: () => {} }))).toContain('Zero Z on the new bit.');
 });
 
+
+it('Resume… in the footer asks C34 in the tool change card, and Cancel takes the question back', () => {
+  const toolChange = { line: 5, tool: 7, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: true, moved: false };
+  const { model, job: send } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 1, message: w37(), toolChange }) }));
+  try {
+    const button = root(h(ToolResumeButton, null));
+    expect(text(button)).toBe('Resume…');
+    expect(button.props['class']).toBe('small primary');
+    (button.props['onClick'] as () => void)();
+    expect(toolResumeAsked.value).toBe(true);
+    const card = renderToString(h(JobStopCard, { model }));
+    expect(card).toContain('data-safety="C34"');
+    expect(card).toContain('Resume with T7');
+    expect(send).not.toHaveBeenCalled();
+  } finally { toolResumeAsked.value = false; }
+  expect(renderToString(h(JobStopCard, { model }))).not.toContain('data-safety="C34"');
+});
 
 it('keeps the executing tool and operation during a pause, even if the board read ahead', () => {
   const bytes = new TextEncoder().encode('G21\nT5 M6\nS10000 M3\nG1 X1 F300\nT1 M6\nM30');

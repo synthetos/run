@@ -18,6 +18,7 @@
  * is awaited first.
  */
 
+import { finishedCycle } from '../pendant/finishedCycle.ts';
 import { confirmedOff } from '../machine-worker/outputState.ts';
 import { signal, type Signal } from '@preact/signals';
 import type { SnapshotMessage } from '../machine-worker/rpc.ts';
@@ -59,16 +60,6 @@ export function atRest(snapshot: SessionSnapshot | null): boolean {
   if (snapshot === null || snapshot.base === 'NOT_CONNECTED' || mayBeMoving(snapshot)) return false;
   if (snapshot.job && QUEUED_PHASES.has(snapshot.job.phase)) return false;
   return snapshot.live.machineClass === 'idle' || snapshot.live.machineClass === 'end' || finishedCycle(snapshot);
-}
-
-/**
- * The page's copy of the one stat-3 rule (SAFETY H14 as amended 2026-11-02; machine session resting.ts): on
- * edge-next only, PROGRAM_STOP with hold 0 and no velocity is a finished cycle, not a pause. A program pause
- * (M0, hold 6) and every other dialect keep stat 3 as held or moving.
- */
-function finishedCycle(snapshot: SessionSnapshot): boolean {
-  const live = snapshot.live;
-  return snapshot.classification?.dialectId === 'tinyg-en' && live.machineClass === 'programStop' && live.hold === 0 && live.vel === 0;
 }
 
 export interface StopControlsDeps {

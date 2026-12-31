@@ -192,7 +192,7 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   await expect.poll(async () => (await session(worker)).base, { timeout: 10_000 }).toBe('PROGRAM_PAUSED');
   await expect(card.locator('[data-job="tool-moved"]')).toContainText('Yes');
   const from = (await writes(worker)).length;
-  await card.locator('[data-action="tool-resume"]').click();
+  await page.locator('.job-work-panel > .job-step-actions [data-action="tool-resume"]').click();
   await expect(page.locator('[data-safety="C34"]')).toBeVisible();
   await page.locator('[data-job="confirm-restart"]').check();
   await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
@@ -202,6 +202,31 @@ test('a manual tool change: stop before M6, spindle off, the card, jog away, Res
   expect(after[0]).toBe('G90 G21\n');
   expect(after[1]).toMatch(/^G53 G0 Z/);
   expect(after.slice(2, 6)).toEqual(['G53 G0 X0 Y0\n', 'G90\n', 'M3 S12000\n', 'N5 T2 M6\n']);
+});
+
+test('at a tool change Resume… is in the fixed footer, in view at 700 px, and Pause and Stop job do not move', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const worker = await connect(page);
+  await open(page, `${['G21 G90', 'G1 X3 F800', 'T2 M6', 'G1 X0', 'M30'].join('\n')}\n`, 'tool-footer.nc');
+  await start(page);
+  await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('toolChange');
+  const footer = page.locator('.job-work-panel > .job-step-actions');
+  const resume = footer.locator('[data-action="tool-resume"]');
+  await expect(resume).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-job="tool-change"] [data-action="tool-resume"]')).toHaveCount(0);
+  // Without Resume the footer is the running job's: Pause and Stop job keep their exact boxes.
+  const boxes = () => footer.evaluate(f => [...f.querySelectorAll('[data-machine-control="job-pause"], [data-machine-control="job-stop"]')]
+    .map(b => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+  const withResume = await boxes();
+  expect(withResume).toHaveLength(2);
+  await resume.evaluate(el => { el.style.display = 'none'; });
+  expect(await boxes()).toEqual(withResume);
+  await resume.evaluate(el => { el.style.display = ''; });
+  await resume.click();
+  await expect(page.locator('[data-safety="C34"]')).toBeVisible();
+  await page.locator('[data-safety="C34"] [data-action="motion-confirm"]').click();
+  await expect.poll(() => phase(worker), { timeout: 30_000 }).toBe('done');
 });
 
 test('a line refused while the job is paused keeps it refused: no plain Resume, Skip line continues behind C33 (R4)', async ({ page }) => {

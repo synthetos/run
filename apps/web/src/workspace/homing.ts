@@ -1,5 +1,4 @@
-import { setupView } from './cloud/setupSync.ts';
-import { selectedMachineStore } from './library.ts';
+import { setUpWithoutSwitches } from './setupHoming.ts';
 /**
  * Homing, set machine position, and the ways out of "state unknown" (owner 2026-11-02; SAFETY §3 and §4.5b as
  * amended, H65-H67, C4, C26).
@@ -87,9 +86,7 @@ function homeState({ model }: HomeProps, hk: Hooks) {
 }
 
 function showSetup(hv: HomingView): boolean {
-  const record = setupView.value.record;
-  const noSwitches = record?.homing === 'none' && record.machineId !== null && record.machineId === selectedMachineStore.value.value;
-  return !noSwitches && hv.read && hv.configured.length === 0;
+  return !setUpWithoutSwitches() && hv.read && hv.configured.length === 0;
 }
 
 function homeBody(props: HomeProps, hk: Hooks): ComponentChild {
