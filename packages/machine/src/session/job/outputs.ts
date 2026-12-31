@@ -77,7 +77,7 @@ export function onJobMotionTimeout(t: JobLayerTx, line: string | undefined, at: 
  * may be turning again, and the card says it is off (W37). So `M5` and `M9` go first, as when the job stopped.
  */
 function resumeFailed(t: JobLayerTx, line: string | undefined, at: number, text: string): void {
-  const kind = line === undefined ? undefined : motionLineKind(line);
+  const kind = motionLineKind(String(line));
   patchJob(t, { phase: 'toolChange', resumeSteps: [], passed: null });
   jobEvent(t, at, 'error', text);
   if (kind === 'spindle' || kind === 'coolant') turnOff(t);
@@ -91,7 +91,7 @@ function turnOff(t: JobLayerTx): void {
   queue(t, { token: 'gc', purpose: 'motion', line: 'M9', intent: 'spindleOffNow', offWrite: {} });
   patchJob(t, {
     phase: 'outputsOff',
-    message: `Tool change at line ${j.lines[index]?.sourceLine ?? 0}: turning the spindle and coolant off (M5, M9). Wait for the card.`,
+    message: `Tool change at line ${(j.lines[index] as SentLine).sourceLine}: turning the spindle and coolant off (M5, M9). Wait for the card.`,
   });
 }
 
