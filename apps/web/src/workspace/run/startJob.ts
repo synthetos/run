@@ -61,9 +61,8 @@ function send(panel: PanelState, stops?: number): void {
 
 /** Ends the wait: at once when anything that Start needs has changed, else with the answer of the request. */
 function settle(panel: PanelState, wait: Wait, here: boolean, setWait: (wait: null) => void): void {
-  const { ready, travelOk, travelText } = panel;
-  const answered = ready.travelAsk === null || travelOk === travelText;
-  const holds = here && !document.hidden && panel.eligible && answered && planOf(panel) === wait.plan;
+  // The plan holds the check's report, so a new travel question changes it too.
+  const holds = here && !document.hidden && panel.eligible && planOf(panel) === wait.plan;
   if (holds && !wait.over) return;
   setWait(null);
   if (!holds) panel.setStarting(false);
