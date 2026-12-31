@@ -12,7 +12,7 @@ it('shows only the v2 fragment and opens the matching single-use pairing room',a
   const offer=await pairCode(origin,key);
   expect(offer.hash).toBe(hash.toString('base64url'));
   expect(offer.room).toBe(createHash('sha256').update('run-pendant room').update(hash).digest().subarray(0,16).toString('base64url'));
-  expect(offer.matrix).toEqual(qr(origin+'/p/#2.'+Buffer.from(key).toString('base64url')));
+  expect(offer.matrix).toEqual(qr(origin+'/p/#L2.'+Buffer.from(key).toString('base64url')));
   expect(Object.keys(offer).sort()).toEqual(['hash','matrix','room']);
   await expect(pairCode(origin,key.slice(1))).rejects.toThrow();
 });

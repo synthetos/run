@@ -39,3 +39,16 @@ The sealed pairing transcript and both storage acknowledgments still apply.
    allowed include confirmation. A copied proof can delay a reconnect
    but cannot replace a watcher. A confirmed link keeps the original
    twelve-hour room deadline.
+
+## Client binding
+
+Local offers use the fragment `#L2.` plus the existing encoded 32-byte
+secret. The login version uses `#2.`. Never retry one as the other.
+The computer stores the pairing mode with the existing peer under its
+signed-in account. Both kinds share the four places and the same lock.
+
+Only the local second sealed pairing message can append a model after
+the 40-byte payload. On Android this is Build.MODEL, 1–48 UTF-8 bytes.
+An omitted or invalid name is ignored. A phone name cannot identify a
+pairing or approve a connection. The computer uses the model as text
+only, and keeps the expected six digits inside the worker.

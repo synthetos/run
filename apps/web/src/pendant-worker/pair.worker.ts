@@ -1,7 +1,7 @@
 import {pauseChannel,relayStops,type Route} from './relayStops.ts';
 let route:Route|undefined;
 import {browserPairs} from '../cloud/pendantV2/browserPairs.ts';
-import {CodeExpired} from '../cloud/pendantV2/pairSocket.ts';
+import {CodeExpired,scannedTwice} from '../cloud/pendantV2/pairSocket.ts';
 import {watchHost} from './watchHost.ts';
 let watch:ReturnType<typeof watchHost>|undefined;
 import {readSession} from '../cloud/account.ts';
@@ -12,7 +12,7 @@ import {pairAndroid} from './pairAndroid.ts';
 
 type Host=Parameters<Parameters<typeof hostRooms>[3]>[0];
 type Choice={revision?:number;index?:number};
-type Dialog={ticket:number;control:AbortController;answer?:(yes:boolean)=>void;choose?:(choice:Choice)=>void};
+type Dialog={ticket:number;control:AbortController;answer?:(digits:string|null)=>void;choose?:(choice:Choice)=>void};
 const live=new AbortController();
 let dialog:Dialog|undefined;
 let host:Host|undefined;
@@ -21,6 +21,24 @@ let busyElsewhere=false;
 let opening:ReturnType<typeof setTimeout>|undefined;
 let subject='';
 let last=0;
+let machineName='';
+
+function digits(d:Dialog,expected:string,name?:string){
+  return new Promise<boolean>((resolve,reject)=>{
+    let left=3;
+    d.answer=value=>{
+      if(value!==null && !/^[0-9]{6}$/.test(value)) return;
+      if(value!==null && value!==expected && --left){
+        post(d,{phase:'digits',left,...(name?{name}:{})});
+        return;
+      }
+      delete d.answer;
+      if(!left) reject(new Error('wrong'));
+      else resolve(value===expected);
+    };
+    post(d,{phase:'digits',left,...(name?{name}:{})});
+  });
+}
 
 async function check(){
   const account=(await readSession()).signedIn;
@@ -63,7 +81,7 @@ function dismiss(phase:'elsewhere'|'notSaved'){
   if(!dialog) return;
   post(dialog,{phase});
   dialog.control.abort();
-  dialog.answer?.(false);
+  dialog.answer?.(null);
   dialog=undefined;
 }
 
@@ -90,7 +108,7 @@ async function manage(d:Dialog,book:PairBook,signal:AbortSignal){
     const peers=data.peers.filter(p=>p?.state==='confirmed');
     if(!revision && !peers.length) break;
     const full=data.peers.length>=4;
-    const rows=peers.map(({name,lastUsedAt})=>({name,lastUsedAt}));
+    const rows=peers.map(({name,lastUsedAt,createdAt})=>({name,lastUsedAt,createdAt}));
     revision++;
     const index=await new Promise<number>((resolve,reject)=>{
       const cancel=()=>reject(signal.reason);
@@ -131,11 +149,11 @@ async function pair(d:Dialog,book:PairBook){
   signal.throwIfAborted();
   if(data && data.peers.length>=4) return post(d,{phase:'full'});
   const saved=await pairAndroid(book,{
-    signal,origin:location.origin,pcName:'Run',
+    signal,local:true,origin:location.origin,pcName:machineName||'Run',
     show:matrix=>post(d,matrix?{phase:'qr',matrix}:{phase:'pairing'}),
-    async compare(code,kind){
+    async compare(code,_kind,name){
       signal.throwIfAborted();
-      const yes=await new Promise<boolean>(resolve=>{d.answer=resolve;post(d,{phase:'compare',code,kind});});
+      const yes=await digits(d,code,name);
       if(yes) await check();
       return yes && !signal.aborted;
     },
@@ -149,7 +167,8 @@ async function pair(d:Dialog,book:PairBook){
 // A No on either screen is an answer, not a failed save.
 function failure(error:unknown){
   const reason=error instanceof Error?error.message:'';
-  if(reason==='Declined') return 'declined';
+  if(error===scannedTwice) return 'twice';
+  if(reason==='wrong') return 'wrong';
   return reason==='elsewhere'?'elsewhere':'notSaved';
 }
 
@@ -173,7 +192,7 @@ function begin(ticket:number){
   else opening=setTimeout(()=>dismiss(waiting?'elsewhere':'notSaved'),10000);
 }
 
-function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; answer?:boolean}){
+function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; digits?:string}){
   const ticket=data?.ticket;
   if(!subject || live.signal.aborted || !Number.isSafeInteger(ticket)) return;
   if(data.start===true && ticket>last && !dialog){
@@ -182,14 +201,10 @@ function request(data:Choice & {ticket:number; start?:boolean; cancel?:boolean; 
     if(data.cancel===true){
       clearTimeout(opening);
       dialog.control.abort();
-      dialog.answer?.(false);
+      dialog.answer?.(null);
       dialog=undefined;
     }else if(dialog.choose) dialog.choose(data);
-    else if(typeof data.answer==='boolean'){
-      const resolve=dialog.answer;
-      delete dialog.answer;
-      resolve?.(data.answer);
-    }
+    else if(typeof data.digits==='string') dialog.answer?.(data.digits);
   }
 }
 
@@ -231,6 +246,7 @@ globalThis.onmessage=({data,ports})=>{
     return;
   }
   if(watch && Number.isSafeInteger(data?.mark) && 'sample' in data){
+    machineName=data.sample?.info?.name??'';
     watch.publish(data.sample,data.mark);
     return;
   }

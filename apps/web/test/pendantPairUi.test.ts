@@ -5,10 +5,10 @@ import { PairPopover } from '../src/pendant/PairPopover.tsx';
 import { browserPairs } from '../src/cloud/pendantV2/browserPairs.ts';
 import { generate } from '../src/cloud/pendantV2/crypto.ts';
 
-it.each([2,3] as const)('replaces the QR with the comparison for kind %i',kind=>{
-  const html=render(h(PairPopover,{state:{phase:'compare',kind,code:'012345',answer:vi.fn()},act:vi.fn()}));
-  const name=kind===2?'iPhone':'Android phone';
-  for(const value of ['012 345',name,'Do both screens show this number?','>Yes<','>No<']){
+it.each([3,2,1])('asks for six digits without showing the answer (%i attempts)',left=>{
+  const html=render(h(PairPopover,{state:{phase:'digits',left,seconds:45,answer:vi.fn()},act:vi.fn()}));
+  for(const value of ['inputmode="numeric"','Ends in 0:45','>Cancel<','>Pair phone<',
+    left===3?'Enter the six digits shown on your phone.':left===2?'2 tries left':'1 try left']){
     expect(html).toContain(value);
   }
   expect(html).not.toContain('Run app on');
@@ -43,4 +43,14 @@ it('uses the named account partition and waits for the transaction even after a 
   await store.commit(scope,{...row,revision:2});
   expect(put).toHaveBeenCalledTimes(2);
   expect(db.close).toHaveBeenCalledTimes(3);
+});
+
+it('shows four places, dates for duplicate names, and no spare when a pairing is pending',()=>{
+  const peer={name:'Pixel 5',createdAt:Date.now(),lastUsedAt:Date.now()};
+  const view=(n:number,full=false)=>render(h(PairPopover,{act:vi.fn(),state:{
+    phase:'list',rows:Array.from({length:n},()=>peer),full,select:vi.fn()}}));
+  expect(view(0).match(/pair-space/g)).toHaveLength(4);
+  expect(view(0)).toContain('>Pair a phone<');
+  expect(view(2).match(/<small>Paired /g)).toHaveLength(2);
+  expect(view(3,true)).not.toContain('pair-space');
 });

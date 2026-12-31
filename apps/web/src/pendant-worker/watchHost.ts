@@ -1,3 +1,4 @@
+import {admission} from './admission.ts';
 import type {Route} from './relayStops.ts';
 import type {Local,Pair,Snapshot} from '../cloud/pendantV2/pairStore.ts';
 import type {Bytes} from '../cloud/pendantV2/crypto.ts';
@@ -18,17 +19,22 @@ async function notifyRemoval(link:Link){
   try{await link.send({id:83,reason:2});}catch{ /* No pairing for a later join. */ }
 }
 
+async function acceptPeer(ctx:Context,local:Local,peer:Pair,bytes:Bytes){
+  return (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct);
+}
+
 function watchPeer(ctx:Context,local:Local,peer:Pair){
   let closed=false,busy=false,confirmed=false;
   let epoch=0,number=peer.n;
   let link:Link|undefined;
   let grants:unknown;
-  // An attached relay gate handles Pause and Stop job. Outputs remain unavailable.
   const available=ctx.route?{...limits,caps:7}:limits;
+  const gate=peer.computerApproved?admission(()=>reset(false)):undefined;
   const room=ctx.owner.add(peer.id,{
+    ...(gate?{candidate:gate.message}:{}),
     retainDirect:()=>!!confirmed && !!link?.relayLost(),
     frame,ended:()=>reset(false),signedOut:close,disarm(){},
-    notice(value){if(value==='peer-joined') room?.setGrants(available);},
+    notice(value){if(value==='peer-joined'){gate?.joined();room?.setGrants(available);}},
     grants(row){grants=row;publish(link);},
   });
   function publish(target:Link|undefined){
@@ -47,21 +53,18 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
   }
   function reset(force:boolean){
     epoch++;
+    gate?.clear();
     grants=undefined;
     link?.close();
     link=undefined;
     busy=confirmed=false;
     if(!closed && (force || number!==peer.n)) void dial().catch(close);
   }
-  function close(){
-    if(closed) return;
-    closed=true;
-    reset(false);
-  }
+  function close(){if(!closed){closed=true;reset(false);}}
   async function open(bytes:Bytes,token:number){
-    const accepted=await (await watchRoom(local,peer)).accept(bytes,ctx.route?.direct);
+    const accepted=await acceptPeer(ctx,local,peer,bytes);
     const active=await watchLink({...accepted.keys,features:accepted.features},room!,ctx.hub,()=>{
-      if(epoch===token) reset(true);
+      if(epoch===token) reset(!gate || confirmed);
     });
     if(token!==epoch){active.close();throw new Error('Ended');}
     link=active;
@@ -72,6 +75,8 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     const {active,features,session,hello}=await room!.handshake(()=>open(bytes,token),true);
     if(token!==epoch) return;
     const probe=await confirmWatch(number,hello,async n=>{
+      if(gate) await gate.confirm();
+      if(token!==epoch) throw new Error('Retired');
       peer=await ctx.advance(peer.id,n);
       if(token!==epoch){reset(true);throw new Error('Ended');}
     },active.send);
@@ -90,7 +95,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     if(busy) return;
     busy=true;
     const token=epoch;
-    void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link);});
+    void run(bytes,token).catch(()=>{if(token===epoch) reset(!!link && (!gate || confirmed));});
   }
   async function removed(){
     closed=true;

@@ -29,7 +29,10 @@ class Socket {
   onopen?:()=>void;
   onclose?:()=>void;
   onmessage?:(e:{data:string|ArrayBuffer})=>void;
-  constructor(url:string){
+  path:string;
+  constructor(url:string,offers:string[]=['run-pendant.v2']){
+    this.protocol=offers[0]!;
+    this.path=new URL(url).pathname;
     this.room=new URL(url).pathname.split('/').at(-2)!;
     sockets.push(this);
     dialed.resolve();
@@ -385,4 +388,29 @@ it('repeats stop grants once after the first machine on pairing, reconnect and p
     host.close();controller.abort();await held;
     port1.close();port2.close();
   }
+});
+
+it('confirms the current candidate once after hello and waits for the room before saving',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const p=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2,computerApproved:true},Date.now());
+  await book.confirm(p.id,Date.now());
+  const host=watchHost(owner,()=>{});
+  try{
+    await host.restore(await book.load(Date.now()));
+    const ws=sockets[0]!;
+    expect(ws.protocol).toBe('run-pendant.local.v2');
+    expect(ws.path).toContain('/local/s/');
+    ws.onopen!();
+    ws.onmessage!({data:'candidate:one'});
+    ws.onmessage!({data:'left:one'});
+    ws.onmessage!({data:'candidate:two'});
+    const client=await phone(ws,mobile,pc.pub);
+    expect(await ws.read()).toBe('confirm:two');
+    expect((await book.load(Date.now()))!.peers[0]!.n).toBe(1);
+    ws.onmessage!({data:'peer-joined'});
+    expect(await client.read()).toMatchObject([{id:82,n:2}]);
+    expect((await book.load(Date.now()))!.peers[0]!.n).toBe(2);
+  }finally{host.close();controller.abort();await held;}
 });

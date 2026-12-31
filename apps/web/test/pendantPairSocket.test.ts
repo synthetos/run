@@ -92,3 +92,19 @@ it('removes the QR on join, then bounds the handshake to ten seconds',async()=>{
   await end;
   expect(ws.close).toHaveBeenCalledOnce();
 });
+
+it('uses a separate socket and preserves the first deadline after a late claim',()=>{
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket',Socket);
+  const wire=open({origin:'https://staging.run.synthetos.com',local:true,signal:new AbortController().signal,show:vi.fn()},
+    {room:'test',hash:'offer',matrix:[[true]]});
+  const ws=Socket.latest;
+  ws.protocol='run-pendant.local.v2';
+  ws.onopen!();
+  expect(wire.signal.aborted).toBe(false);
+  vi.advanceTimersByTime(119000);
+  ws.onmessage!({data:'peer-joined'});
+  wire.timeout(60000);
+  vi.advanceTimersByTime(1000);
+  expect(wire.signal.reason).toBeInstanceOf(CodeExpired);
+});

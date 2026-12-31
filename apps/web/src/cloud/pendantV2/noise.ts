@@ -4,7 +4,7 @@ import { Symmetric } from './symmetric.ts';
 export type Mode = 'pair' | 'session';
 type Local = Awaited<ReturnType<typeof generate>>;
 type Options = { pc: boolean; room: string; local: Local } &
-  ({ mode: 'pair'; psk: Bytes } | { mode: 'session'; remote: Bytes; kind: number });
+  ({ mode: 'pair'; psk: Bytes; computerApproved?: boolean } | { mode: 'session'; remote: Bytes; kind: number });
 
 export class HandshakeFault extends Error {
   readonly code: 'ProtocolError' | 'Closed';
@@ -107,14 +107,24 @@ export async function start(options: Options) {
     }
   }
 
-  return handshake(options.mode, initiator, state, { tokens, kind, remote: () => remote });
+  return handshake(options.mode, initiator, state, { tokens, kind, model:options.mode==='pair' && !!options.computerApproved, remote: () => remote });
 }
 
 type Steps = {
+  model:boolean;
   tokens(id: number, write: boolean, input: Bytes): Promise<number[]>;
   kind: number;
   remote(): Bytes;
 };
+
+// The local second flight may append an encrypted model. Never exceed
+// the room's frame ceiling, even if the model itself will be ignored.
+function checkLength(step:readonly [number,number,number],write:boolean,actual:number,model:boolean){
+  const [id,frame,payload]=step;
+  const expected=write?payload:frame;
+  if(actual===expected) return;
+  if(!model || id!==2 || actual<expected || frame+(actual-expected)>2048) throw new HandshakeFault();
+}
 
 function handshake(mode: Mode, initiator: boolean, state: Symmetric, stepsForPeer: Steps) {
   let index = 0;
@@ -133,8 +143,8 @@ function handshake(mode: Mode, initiator: boolean, state: Symmetric, stepsForPee
     try {
       if (closed || !step || write !== (initiator === (current % 2 === 0))) throw new HandshakeFault();
       index = -1;
-      const [id,length,size] = step;
-      if (bytes.length !== (write ? size : length)) throw new HandshakeFault();
+      const [id]=step;
+      checkLength(step,write,bytes.length,stepsForPeer.model);
       const input = bytes.slice();
       if (!write && (input[0] !== 2 || input[1] !== id)) throw new HandshakeFault();
       const prefix = await tokens(id,write,input);

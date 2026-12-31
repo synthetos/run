@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { NumberPanel } from './NumberPanel.tsx';
 import { QrSvg } from '../qr/QrSvg.tsx';
 import type { PageState } from './pairPage.ts';
 import {Dial,Phone,ScanPhone} from './PairMarks.tsx';
@@ -11,8 +12,9 @@ export function PairPopover(props:Props){
   return <div class="dialog pendant-panel" id="pendant-panel" role="dialog" aria-modal="true" aria-labelledby="pendant-title">
     <div class="pair-head"><Dial mode="icon"/><h2 id="pendant-title">{list?w.phones:w.pair}</h2>
       {list && <span>{w.count(state.rows.length)}</span>}</div>
-    <div class="pair-body"><Body {...props}/></div>
-    <div class="pair-foot"><Actions {...props}/></div>
+    {state.phase==='digits'?<NumberPanel key={state.left} state={state} cancel={props.act}/>:<>
+      <div class="pair-body"><Body {...props}/></div>
+      <div class="pair-foot"><Actions {...props}/></div></>}
   </div>;
 }
 
@@ -20,12 +22,10 @@ function Actions({state,act,retry}:Props){
   const close=<button type="button" onClick={act}>{w.close}</button>;
   const fresh=<button type="button" class="pair-main" onClick={retry}>{w.retry}</button>;
   switch(state.phase){
-    case 'compare':return <>
-      <button type="button" onClick={()=>state.answer(false)}>{w.no}</button>
-      <button type="button" class="pair-main" onClick={()=>state.answer(true)}>{w.yes}</button></>;
+
     case 'list':return <>{close}{!state.full &&
-      <button type="button" class="pair-main" onClick={()=>state.select(-1)}>{w.another}</button>}</>;
-    case 'expired':case 'notSaved':case 'declined':return <>{close}{fresh}</>;
+      <button type="button" class="pair-main" onClick={()=>state.select(-1)}>{state.rows.length?w.another:w.pair}</button>}</>;
+    case 'expired':case 'notSaved':case 'wrong':case 'twice':return <>{close}{fresh}</>;
     case 'saved':return <><span/><button type="button" class="pair-main" onClick={act}>{w.close}</button></>;
     case 'elsewhere':case 'full':return close;
     default:return <button type="button" class="pair-cancel" onClick={act}>{w.cancel}</button>;
@@ -41,7 +41,7 @@ function Scan({state,available=false}:Pick<Props,'state'|'available'>){
         <progress max={120} value={state.seconds} aria-label={w.ends(state.seconds)}/>
         <span>{w.ends(state.seconds)}</span></>}</div></div>
       <ScanPhone/></div>
-    <div class="pair-instructions" role="status"><p>{qr?w.lead:w.busy}</p><p>{qr?w.camera:w.next}</p></div>
+    <div class="pair-instructions" role="status"><p>{qr?w.lead:w.busy}</p>{qr && <p>{w.camera}</p>}</div>
     {available && state.phase!=='pairing' && <div class="pair-install">
       <Dial mode="icon"/><span>{w.need} <a href="/p/" target="_blank" rel="noopener noreferrer">{w.install}</a></span>
     </div>}
@@ -56,14 +56,15 @@ function Watch(){
 
 function List({state,owner}:{owner:string|null|undefined;state:Extract<PageState,{phase:'list'}>}){
   return <><ul class="pendant-list">
-    {state.rows.map(({phone,name,lastUsedAt},index)=>{
+    {state.rows.map(({phone,name,createdAt,lastUsedAt},index)=>{
       const held=!!owner && owner===phone;
-      const when=lastUsed(lastUsedAt);
+      const when=(createdAt?w.date(createdAt)+' / ':'')+lastUsed(lastUsedAt);
       return <li key={index}><Phone/><div>{device(name)}<small class={held?'phone-owner':undefined}>{held?w.inControl:when}</small></div>
         {owner!==undefined && !held && <Watch/>}
         <button type="button" aria-label={[w.remove,device(name),when].join(' ')} onClick={()=>state.select(index)}>{w.remove}</button>
       </li>;
     })}
+    {!state.full && Array.from({length:4-state.rows.length},(_,i)=><li class="pair-space" aria-hidden="true" key={i+4}><Phone/></li>)}
   </ul>{state.full && <p role="status">{w.full}</p>}</>;
 }
 
@@ -72,15 +73,11 @@ function Body(props:Props){
   switch(state.phase){
     case 'list':return <List state={state} owner={props.owner}/>;
     case 'opening':case 'qr':case 'pairing':return <Scan {...props}/>;
-    case 'compare':return <div class="pair-stack">
-      <div class="pair-who"><Phone/>{state.kind===2?w.iphone:w.android}</div>
-      <div class="pair-number">{state.code.slice(0,3)} {state.code.slice(3)}</div>
-      <div class="pair-instructions"><p>{w.question}</p><p>{w.look}</p></div>
-    </div>;
+    case 'digits':return null;
     case 'saved':return <Result ok title={w.paired(state.names.at(-1)!)} line={connected?w.connected:w.connect}/>;
     case 'expired':return <Result title={w.expired} line={w.again}/>;
-    case 'notSaved':return <Result title={w.notSaved} line={w.hint}/>;
-    case 'declined':return <Result title={w.declined}/>;
+    case 'notSaved':return <Result title={w.notSaved}/>;
+    case 'wrong':case 'twice':return <Result title={w[state.phase]}/>;
     case 'full':return <Result title={w.full}/>;
     case 'elsewhere':return <Result title={w.elsewhere}/>;
   }

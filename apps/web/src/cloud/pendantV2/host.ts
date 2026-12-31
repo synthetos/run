@@ -39,6 +39,7 @@ class Host {
     const attempts=this.#limits.get(id) ?? new Handshakes();
     this.#limits.set(id,attempts);
     const room = new PcRoom(this.#subject,{
+      ...(events.candidate?{candidate:events.candidate}:{}),
       frame:data=>events.frame(data),
       notice:value=>events.notice(value),
       disarm:event=>events.disarm(event),
