@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'preact/hooks';
 import { jogContacts } from './jogContacts.ts';
 import { jogWait } from '../../pressWait.ts';
-import { probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
+import { probeControlNote, probeControlReason, probeSnapshotOf } from '../../probe/probeView.ts';
 import { h, type ComponentChild } from 'preact';
 import type { MotionAxis } from '../../../machine-worker/rpc.ts';
 import { uiLevel } from '../../jobWorkflow.ts';
@@ -43,7 +43,8 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   const view = model?.live.value ?? null;
   const ui = motionUi(view);
   const snapshot = view?.message?.snapshot;
-  const blocked = probeControlReason(probeSnapshotOf(snapshot), 'jog');
+  const probe = probeSnapshotOf(snapshot);
+  const blocked = probeControlReason(probe, 'jog');
   const send = model?.actions.value?.motion;
   const available = send !== undefined && blocked === null;
   const enabled = ui.enabled && available;
@@ -76,7 +77,7 @@ function jogBody({ model, onGoToZero }: JogProps, hk: Hooks): ComponentChild {
   // A held jog keeps its buttons live so the release always arrives (a disabled button gets no pointer-up).
   const wait = jogWait(view);
   const travel = jogTravelNote(snapshot, ui);
-  const reason = () => blocked ?? travel ?? (enabled ? wait.line : null) ?? note ?? refused.note;
+  const reason = () => probeControlNote(probe, 'jog') ?? travel ?? (enabled ? wait.line : null) ?? note ?? refused.note;
   const live = padLive(controller, ui, available, feed.valid && wait.why === null);
   const press = (axes: Readonly<Partial<Record<MotionAxis, 1 | -1>>>) => (e: PointerEvent) => {
     if (!contacts.pointer(e) || notTaken() || !feed.valid || jogWait(model?.live.peek() ?? null).why !== null) return;

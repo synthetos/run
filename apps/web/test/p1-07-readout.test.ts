@@ -323,6 +323,8 @@ describe('SettingsView', () => {
     const done = root(h(SettingsView, { dialectId: 'tinyg-en', phase: { ...phase, accepted: true }, settings, onKeep: () => undefined }));
     expect(all(done, (e) => e.tag === 'button')).toEqual([]);
     expect(text(done)).toContain('Nothing was written to the machine');
+    // OD-17: a kept drift raises no NEEDS REVIEW, so there is nothing to clear by reconnecting (first walk 2).
+    expect(text(done)).not.toMatch(/NEEDS REVIEW|Reconnect/);
   });
 
   it('says what it is doing in every other phase', () => {

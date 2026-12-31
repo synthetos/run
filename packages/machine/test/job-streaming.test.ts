@@ -22,7 +22,7 @@ describe('T-S109: streaming by the line buffer free slots (H76)', () => {
     expect(w.indexOf('{"rxm":0}')).toBeGreaterThan(w.indexOf('N8 M30'));
     expect(s.footerRev).toBe(2);
     expect(s.base).toBe('IDLE_UNHOMED');
-    expect(s.job?.message).toMatch(/^Job finished: 8 controller lines/);
+    expect(s.job?.message).toBe('Job finished: spindle and coolant commanded off.');
     expect(s.rxm.changed).toEqual({ kind: 'restore', from: 1, to: 0 });
   });
 });

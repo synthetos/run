@@ -51,16 +51,17 @@ describe('the guards of the job decisions', () => {
     const done = tx(withJob(s, { phase: 'ending', stop: { kind: 'end', index: 3 }, confirmed: 1, acked: 4, next: 4, report: { ...(s.job as JobState).report, endState: { spindle: 'cw', mist: false, flood: true } } as never }));
     done.t.s = { ...done.t.s, live: { ...s.live, ...rest }, polled };
     onJobPoll(done.t, 10);
-    expect(done.t.s.job?.message).toBe('Job finished: 4 controller lines, spindle ON, coolant ON (commanded).');
+    // No line count: the card shows the file's own "Lines N of N" beside it (first walk 2: 9 against 10).
+    expect(done.t.s.job?.message).toBe('Job finished: spindle ON, coolant ON (commanded).');
     const coolant = tx({ ...withJob(s, { phase: 'ending', stop: { kind: 'end', index: 3 }, confirmed: 1, acked: 4, next: 4, report: { ...(s.job as JobState).report, endState: { spindle: 'off', mist: true, flood: false } } as never }), live: { ...s.live, ...rest }, polled });
     onJobPoll(coolant.t, 10);
-    expect(coolant.t.s.job?.message).toBe('Job finished: 4 controller lines, spindle off, coolant ON (commanded).');
+    expect(coolant.t.s.job?.message).toBe('Job finished: spindle off, coolant ON (commanded).');
     const flood = tx({ ...withJob(s, { phase: 'ending', stop: { kind: 'end', index: 3 }, confirmed: 1, acked: 4, next: 4, report: { ...(s.job as JobState).report, endState: { spindle: 'off', mist: false, flood: true } } as never }), live: { ...s.live, ...rest }, polled });
     onJobPoll(flood.t, 10);
-    expect(flood.t.s.job?.message).toBe('Job finished: 4 controller lines, spindle off, coolant ON (commanded).');
+    expect(flood.t.s.job?.message).toBe('Job finished: spindle off, coolant ON (commanded).');
     const spindle = tx({ ...withJob(s, { phase: 'ending', stop: { kind: 'end', index: 3 }, confirmed: 1, acked: 4, next: 4, report: { ...(s.job as JobState).report, endState: { spindle: 'ccw', mist: false, flood: false } } as never }), live: { ...s.live, ...rest }, polled });
     onJobPoll(spindle.t, 10);
-    expect(spindle.t.s.job?.message).toBe('Job finished: 4 controller lines, spindle ON, coolant off (commanded).');
+    expect(spindle.t.s.job?.message).toBe('Job finished: spindle ON, coolant off (commanded).');
   });
 });
 

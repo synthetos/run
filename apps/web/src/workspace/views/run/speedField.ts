@@ -9,9 +9,13 @@ interface Limits {
   readonly arrowStep?: number;
 }
 
-/** The wire format uses whole speeds. Never round, clamp or replace a draft while editing. */
+/**
+ * The wire format uses whole speeds. Never round, clamp or replace a draft while editing. Until something is typed
+ * the field shows the current default, which may follow what the board reports.
+ */
 export function speedField(hk: Hooks, limits: Limits, message: string, id: string) {
-  const [text, setText] = hk.state(String(limits.default));
+  const [typed, setText] = hk.state<string | null>(null);
+  const text = typed ?? String(limits.default);
   const [committed, setCommitted] = hk.state(false);
   const value = readNumber(text) ?? NaN;
   const valid = Number.isInteger(value) && value >= limits.min && value <= limits.max;

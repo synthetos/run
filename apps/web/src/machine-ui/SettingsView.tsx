@@ -70,7 +70,7 @@ function status(phase: ReadoutPhase, onKeep: () => void): ComponentChild {
           ),
         ),
         phase.accepted
-          ? h('p', { 'data-settings': 'accepted' }, "The board's settings are now the reference on this computer. Nothing was written to the machine. Reconnect to clear NEEDS REVIEW.")
+          ? h('p', { 'data-settings': 'accepted' }, "The board's settings are now the reference on this computer. Nothing was written to the machine.")
           : h('button', { type: 'button', class: 'button', 'data-action': 'keep-board-settings', onClick: onKeep }, "Keep the board's settings (writes nothing to the machine)"),
       );
   }
