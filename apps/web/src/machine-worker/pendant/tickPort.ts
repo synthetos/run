@@ -33,7 +33,9 @@ export function tickPort(device:StopSession){
   let epoch=device.snapshot.epoch,write=device.snapshot.settingWrite?.id;
   function raise(){for(const book of books.values()) book.raise();}
   function check(due?:number){
-    const valid=clock.check(performance.now(),Date.now(),due);
+    const now=performance.now();
+    const valid=clock.check(now,Date.now(),due);
+    for(const book of books.values()) book.quality(now);
     const snapshot=device.snapshot;
     if(snapshot.epoch!==epoch || snapshot.settingWrite?.id!==write){
       epoch=snapshot.epoch;
@@ -61,7 +63,7 @@ export function tickPort(device:StopSession){
     if(valid && m.kind==='records' && m.channel==='rt') realtime(m,book,post);
   }
   pageGeneration.set(device,raise);
-  return {receive,check,raise,dispose(){
+  return {receive,check,raise,quality:(session:string)=>books.get(session)?.quality(performance.now()),dispose(){
     if(pageGeneration.get(device)===raise) pageGeneration.delete(device);
     books.clear();
   }};
