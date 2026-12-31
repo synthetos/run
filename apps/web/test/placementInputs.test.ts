@@ -23,7 +23,7 @@ function change(el: El, value: string) {
 function checkField(section: El, name: string, step: number, min: number) {
   const label = one(section, el => el.tag === 'label' && text(el) === name + 'mm', name);
   const input = one(label, el => el.tag === 'input');
-  expect(input.props).toMatchObject({ type: 'text', inputmode: 'decimal', step, min });
+  expect(input.props).toMatchObject({ type: 'text', inputmode: min < 0 ? 'text' : 'decimal', step, min });
   return input;
 }
 
@@ -89,6 +89,9 @@ it('edits signed X and Y on the stock, ignoring either value below the minimum',
   const section = one(place.draw(), byAttr('data-setup', 'place-offset'));
   const x = checkField(section, 'Shift right', 0.5, -10000);
   const y = checkField(section, 'Shift back', 0.5, -10000);
+  const preventDefault = vi.fn();
+  (x.props.onKeyDown as (event: unknown) => void)({ key: 'ArrowUp', shiftKey: true, preventDefault });
+  expect(preventDefault).not.toHaveBeenCalled();
   change(x, '-10000');
   change(y, '-2.5');
   change(x, '-10001');

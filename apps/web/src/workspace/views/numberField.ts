@@ -1,6 +1,6 @@
 /** The number input of every panel that saves on leaving the field. It saves the whole number in range, or nothing. */
 import { h, type ComponentChild } from 'preact';
-import { readNumber, stepNumber } from './fields/readNumber.ts';
+import { arrowStep, keypad, readNumber, stepNumber } from './fields/readNumber.ts';
 
 /** The input owns the text until change, including a partial minus sign
  * or decimal. A status render must not assign the old model value over that draft.
@@ -30,41 +30,54 @@ interface NumberInput {
   readonly max?: number | undefined;
 }
 
+/** Inputs with arrow key steps not saved yet: the browser sends no change event for text a script has set. */
+const stepped = new WeakSet<HTMLInputElement>();
+
 /**
- * Props of a text input for one number. It is saved on leaving the field or Enter, and by the arrow keys. It is a
+ * Props of a text input for one number. Typing and arrow keys are saved on leaving the field or Enter. It is a
  * text input because a browser's number input hides what it dropped: a pasted "−5" arrives there as 5.
  */
 export function numberInput({ value, save, empty, refused, step = 1, min = -Infinity, max = Infinity }: NumberInput) {
-  const put = (input: HTMLInputElement, n: number): void => {
+  const take = (input: HTMLInputElement): void => {
+    stepped.delete(input);
+    if (empty !== undefined && input.value.trim() === '') {
+      input.value = shown(empty());
+      return;
+    }
+    const n = readNumber(input.value);
+    if (n === null || n < min || n > max) {
+      input.value = shown(value);
+      refused?.(n);
+      return;
+    }
     input.value = String(n);
-    const stands = save(n);
+    // After an arrow key and Enter the browser reports the same number once more.
+    const stands = n === value ? n : save(n);
     if (typeof stands === 'number') input.value = String(stands);
+  };
+  const saveSteps = (input: HTMLInputElement): void => {
+    if (stepped.has(input)) take(input);
   };
   return {
     type: 'text',
-    inputmode: 'decimal',
+    inputmode: keypad(min),
     ...numberDraft(value),
     step,
     min: Number.isFinite(min) ? min : undefined,
     max: Number.isFinite(max) ? max : undefined,
-    onChange: (e: Event) => {
-      const input = e.currentTarget as HTMLInputElement;
-      if (empty !== undefined && input.value.trim() === '') {
-        input.value = shown(empty());
-        return;
-      }
-      const n = readNumber(input.value);
-      if (n !== null && n >= min && n <= max) return put(input, n);
-      input.value = shown(value);
-      refused?.(n);
-    },
+    onChange: (e: Event) => take(e.currentTarget as HTMLInputElement),
+    onBlur: (e: FocusEvent) => saveSteps(e.currentTarget as HTMLInputElement),
     onKeyDown: (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      e.preventDefault();
       const input = e.currentTarget as HTMLInputElement;
+      if (e.key === 'Enter') return saveSteps(input);
+      const way = arrowStep(e);
+      if (way === null) return;
+      e.preventDefault();
       const now = readNumber(input.value);
-      const next = now === null ? null : stepNumber(now, step, e.key === 'ArrowUp' ? 1 : -1);
-      if (next !== null && next >= min && next <= max) put(input, next);
+      const next = now === null ? null : stepNumber(now, step, way);
+      if (next === null || next < min || next > max) return;
+      input.value = String(next);
+      stepped.add(input);
     },
   };
 }

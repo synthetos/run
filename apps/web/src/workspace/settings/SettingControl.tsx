@@ -20,6 +20,7 @@ import { h, type ComponentChild } from 'preact';
 import { sameSetting, type SettingValue, type ValueDef } from '@synthetos/schema';
 import { draftStore, setDraft } from '../boardFacts.ts';
 import type { LiveView } from '../model.ts';
+import { keypad } from '../views/fields/readNumber.ts';
 import { numberInput } from '../views/numberField.ts';
 import { boardBuild } from './defs.ts';
 import { APPLY_RUNNING, editBlocked, plannedDrafts } from './editGate.ts';
@@ -139,6 +140,7 @@ function NumberField({ c }: { readonly c: Ctx }): ComponentChild {
         },
       }),
       key: c.k,
+      inputmode: keypad(r?.min),
       'aria-label': c.meta.label,
       min: r?.min,
       max: r?.max,

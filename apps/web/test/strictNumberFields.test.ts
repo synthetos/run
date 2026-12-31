@@ -79,11 +79,19 @@ describe('a board setting', () => {
     expect(draftStore.value.value).toEqual({});
   });
 
-  it('takes a number as it is written, and an arrow key makes a pending change', () => {
+  it('takes a number as it is written, and arrow keys make one pending change on leaving', () => {
     enter(field(), ' 2.5 ');
     expect(draftStore.value.value).toEqual({ xfr: 2.5 });
-    (field().props['onKeyDown'] as (e: unknown) => void)({ key: 'ArrowUp', currentTarget: { value: '2.5' }, preventDefault: vi.fn() });
+    const input = { value: '2.5' };
+    const fire = (name: string, more: object = {}): void => { (field().props[name] as (e: unknown) => void)({ currentTarget: input, preventDefault: vi.fn(), ...more }); };
+    fire('onKeyDown', { key: 'ArrowUp' });
+    expect([input.value, draftStore.value.value]).toEqual(['3.5', { xfr: 2.5 }]);
+    fire('onBlur');
     expect(draftStore.value.value).toEqual({ xfr: 3.5 });
+  });
+
+  it('asks a phone for the decimal keys: this setting cannot be negative', () => {
+    expect(field().props['inputmode']).toBe('decimal');
   });
 });
 

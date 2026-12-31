@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { readNumber, stepNumber } from '../fields/readNumber.ts';
+import { arrowStep, readNumber, stepNumber } from '../fields/readNumber.ts';
 import type { Hooks } from './motionHooks.tsx';
 
 interface Limits {
@@ -27,11 +27,11 @@ export function speedField(hk: Hooks, limits: Limits, message: string, id: strin
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === 'Enter') setCommitted(true);
       // The arrow keys' increment is never imposed on typed values.
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        const next = stepNumber(value, limits.arrowStep ?? 1, e.key === 'ArrowUp' ? 1 : -1);
-        if (valid && next >= limits.min && next <= limits.max) setText(String(next));
-      }
+      const way = arrowStep(e);
+      if (way === null) return;
+      e.preventDefault();
+      const next = stepNumber(value, limits.arrowStep ?? 1, way);
+      if (valid && next >= limits.min && next <= limits.max) setText(String(next));
     },
   };
   const error = show ? h('p', { id, class: 'field-error', role: 'alert' }, message) : null;
