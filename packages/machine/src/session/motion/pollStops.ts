@@ -57,6 +57,7 @@ export function pollFlush(t: MotionTx, at: number, { ctx, s, p, confirm }: PollC
     requestPoll(t);
     return;
   }
+  confirmedStopNotice(t, at);
   // % discards buffered input. Two complete rest polls on ordered serial
   // put every possible pre-flush answer behind us. A fabricated empty
   // reply after this barrier cannot be distinguished from M5 at jv 3.

@@ -31,15 +31,15 @@ function barrier(d:D, polls=held) {
 }
 
 it.each([
-  [{hold:6,vel:0},missing],
-  [{stat:3,hold:0,vel:0},missing],
+  [{hold:6,vel:0},w12()],
+  [{stat:3,hold:0,vel:0},w12()],
   [{hold:4,vel:0},w12()],
   [{hold:6,vel:1},w12()],
   [{hold:6},w12()],
   [{posx:1},w12()],
   [{stat:5,hold:0,vel:0},w12()],
   [{vel:0},w12()],
-] as const)('uses only fresh stop evidence at the travel timeout %j', (sr,text)=>{
+] as const)('never takes a single push as stop evidence at the travel timeout %j', (sr,text)=>{
   const d=travel(1);
   d.intent({intent:'stopJob'});
   d.at=450;
@@ -48,6 +48,76 @@ it.each([
   expect(d.state.fault?.detail).toBe(text);
   expect(d.state.notices.motion?.text).toBe(text);
   expect(realtimeNames(d)).not.toContain('flush');
+});
+
+function danger(d:D) {
+  expect(d.state.fault?.detail).toBe(w12());
+  expect(d.state.notices.motion?.text).toBe(w12());
+}
+
+function lostAfterPush() {
+  const d=travel(1);
+  d.intent({intent:'stopJob'});
+  d.at=450;
+  d.line('{"sr":{"hold":6,"vel":0}}');
+  timeout(d);
+  return d;
+}
+
+it('keeps W12 past the deadline if polls contradict a held push',()=>{
+  const d=lostAfterPush();
+  const n=d.lines().length;
+  d.answer(answers({stat:num('stat',5),vel:num('vel',500)}),()=>d.lines().length>=n+8);
+  d.at=3100;
+  d.fire('motion');
+  danger(d);
+});
+
+it.each(['silent','lost'] as const)('one held push then %s never clears W12', event=>{
+  const d=lostAfterPush();
+  if(event==='lost') d.feed({type:'linkLost',epoch:d.state.epoch,at:2600});
+  else { d.written(); d.at=3100; d.fire('motion'); }
+  danger(d);
+});
+
+it.each(['speed','stat','silent','lost'] as const)('restores W12 after two confirmed polls then %s', event=>{
+  const d=lostAfterPush();
+  barrier(d);
+  d.answer(answers());
+  expect(d.state.fault?.detail).toBe(missing);
+  if(event==='lost') d.feed({type:'linkLost',epoch:d.state.epoch,at:d.at+1});
+  if(event==='silent') {
+    d.at+=5000; d.fire('watchdog');
+    if(!d.state.overlays.includes('STALE')) {d.at+=5000; d.fire('watchdog');}
+    expect(d.state.overlays).toContain('STALE');
+  }
+  if(event==='stat') d.line('{"sr":{"stat":5}}');
+  if(event==='speed') d.line('{"sr":{"vel":500}}');
+  danger(d);
+  d.line('{"sr":{"stat":3,"vel":0,"hold":0}}');
+  danger(d);
+});
+
+it('restores W12 when the flush goes unanswered until the deadline',()=>{
+  const d=lostAfterPush();
+  d.answer(held,()=>realtimeNames(d).includes('flush'));
+  expect(d.state.fault?.detail).toBe(missing);
+  d.written();
+  d.at+=3001;
+  d.fire('motion');
+  danger(d);
+});
+
+it('a moving flush poll restores W12 until two fresh rest polls',()=>{
+  const d=lostAfterPush();
+  d.answer(held,()=>realtimeNames(d).includes('flush'));
+  const n=d.lines().length;
+  d.answer(answers({vel:num('vel',500)}),()=>d.lines().length>=n+4);
+  danger(d);
+  d.answer(answers(),()=>d.lines().length>=n+8);
+  danger(d);
+  d.answer(answers());
+  expect(d.state.fault?.detail).toBe(missing);
 });
 
 it('clears danger only after two complete polls while preserving the fault',()=>{
@@ -131,6 +201,7 @@ it('a missing M5 reply does not strand M9 or G90 or report success',()=>{
   expect(motionLines(d).at(-1)).toBe('M5');
   d.written();
   timeout(d);
+  expect(d.state.fault?.detail).toBe(missing);
   expect(motionLines(d).at(-1)).toBe('M9');
   d.written();
   timeout(d);

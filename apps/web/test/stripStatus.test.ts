@@ -1,3 +1,4 @@
+import { w12 } from '@synthetos/safety';
 import { expect, it } from 'vitest';
 import { boardLabel, stripStatus } from '../src/workspace/status.ts';
 import { snap, view } from './runMotionHarness.ts';
@@ -148,4 +149,10 @@ it('offers Stop for classified queued moves only with full motion control and ke
     view(snap({ ...orphan, classification: { ...orphan.classification, mode: 'readOnly' } }))]) {
     expect(stripStatus(v, null).text).toContain('reset or power-cycle');
   }
+});
+
+it('keeps the fault warning on the strip even after losing the link', () => {
+  const s = snap({ overlays: ['LOST', 'FAULT'], fault: {cause:'stopNotConfirmed',kind:'integrity',detail:w12(),at:1} });
+  expect(eventNotice(s)?.detail).toBe(w12());
+  expect(stripStatus(view(s), null)).toMatchObject({title:'Connection lost',text:w12()});
 });

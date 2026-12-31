@@ -5,6 +5,7 @@
  * carries the event context the report pre-fills. Pure, from the snapshot
  * the worker already posted; it never asks the board anything.
  */
+import { w12 } from '@synthetos/safety';
 import type { WorkerStatus } from '../machine-worker/rpc.ts';
 import { noContactBody } from './probeDetail.ts';
 import type { ReportEvent } from './collect.ts';
@@ -114,4 +115,9 @@ function orphanWords(history: string | null) {
   return history
     ? { title: 'Job connection lost', detail: history }
     : { title: 'Motion this page did not send.', detail: 'Held or queued moves from a previous session.' };
+}
+
+// Losing the connection must not replace an unconfirmed stop with reconnect advice.
+export function lostStopWarning(s: Pick<SessionSnapshot, 'fault'>): string | null {
+  return s.fault?.detail === w12() ? s.fault.detail : null;
 }
