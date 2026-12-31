@@ -95,9 +95,9 @@ class Path {
     const pair=(ok:boolean)=>{
       this.#pairOk=ok;
       if(!ok && this.#up){
-        this.#up=false;
-        this.#probe=undefined;
-        this.#deadline(fail);
+        // Retire the generation before retrying. The machine worker disarms on path loss.
+        this.#drop();
+        this.network();
       }
     };
     port.onmessageerror=fail;

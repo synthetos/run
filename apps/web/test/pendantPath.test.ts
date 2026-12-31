@@ -138,7 +138,7 @@ it.each([
   path.close();
 });
 it('holds DirectUp until pair confirmation and withdraws it on reselection',()=>{
-  const {path,ready,ports}=setup();
+  const {path,ready,ports,state}=setup();
   ready(undefined,{},false);
   const pair=(pairOk:boolean)=>ports[0]!.onmessage!({data:{pairOk}} as MessageEvent);
   const tick=()=>path.tick(1,8,new Uint8Array(64));
@@ -148,6 +148,13 @@ it('holds DirectUp until pair confirmation and withdraws it on reselection',()=>
   pair(true);
   expect(tick()).toBe(true);
   pair(false);
+  expect(state).toHaveBeenLastCalledWith(2,false,true);
+  expect(ports).toHaveLength(2);
+  expect(path.generation()).toBe(3);
+  expect(path.current(1)).toBe(false);
+  pair(true);
+  pair(false);
+  expect(ports).toHaveLength(2);
   expect(path.up()).toBe(false);
   expect(tick()).toBe(false);
   path.close();
