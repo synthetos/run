@@ -76,20 +76,20 @@ export function useProjectUpload(project: Project, onResult: (added: readonly st
     onChange: (event: Event) => {
       const target = event.currentTarget as HTMLInputElement;
       const source = target.ownerDocument?.activeElement;
-      add([...(target.files ?? [])], source?.matches('[data-project=choose-files]') ? source as HTMLElement : undefined);
+      add([...(target.files ?? [])], source?.matches('[data-project=choose-files], [data-project=first-files]') ? source as HTMLElement : undefined);
       target.value = '';
     },
   });
   return { input, busy, add };
 }
 
-export function Dropzone({ busy, add }: Pick<ReturnType<typeof useProjectUpload>, 'busy' | 'add'>): ComponentChild {
+export function Dropzone({ busy, add, overview }: Pick<ReturnType<typeof useProjectUpload>, 'busy' | 'add'> & { overview?: boolean }): ComponentChild {
   const [over, setOver] = useState(false);
   return h(
     'div',
     {
-      class: `dropzone${over ? ' is-over' : ''}`,
-      'data-project': 'dropzone',
+      class: `dropzone${overview ? ' first-drop' : ''}${over ? ' is-over' : ''}`,
+      'data-project': overview ? 'overview-drop' : 'dropzone',
       onDragOver: (e: DragEvent) => {
         e.preventDefault();
         setOver(true);
@@ -101,10 +101,10 @@ export function Dropzone({ busy, add }: Pick<ReturnType<typeof useProjectUpload>
         add([...(e.dataTransfer?.files ?? [])]);
       },
     },
-    Icon('upload', 22),
-    h('div', { class: 'grow' }, h('strong', null, busy ? 'Adding…' : 'Drop files here'), h('span', null, `G-code up to ${formatBytes(LIMITS.gcode)}, other files up to ${formatBytes(LIMITS.other)}, photos up to ${formatBytes(LIMITS.imageBeforeEncode)} (scaled to 2000 px WebP, location data removed).`)),
+    Icon('upload', overview ? 44 : 22),
+    h('div', { class: 'grow' }, h('strong', null, busy ? 'Adding…' : 'Drop files here'), h('span', null, `G-code up to ${formatBytes(LIMITS.gcode)}, other files up to ${formatBytes(LIMITS.other)}, photos up to ${formatBytes(LIMITS.imageBeforeEncode)}. Run removes location data from photos.`)),
     h('button', {
-      type: 'button', class: 'file-button', disabled: busy, 'data-project': 'choose-files',
+      type: 'button', class: overview ? 'file-button primary' : 'file-button', disabled: busy, 'data-project': overview ? 'first-files' : 'choose-files',
       onClick: (event: Event) => (event.currentTarget as HTMLElement).closest('.project-detail')
         ?.querySelector<HTMLInputElement>('[data-project=file-input]')?.click(),
     }, Icon('plus', 14), 'Choose files'),

@@ -7,16 +7,21 @@ const order = Object.keys(titles) as Tab[];
 // Like the selected project, remember this only for the lifetime of the page.
 const selected = new Map<string, Tab>();
 
-export function ProjectTabs({ id, count, panels }: {
-  readonly id: string;
-  readonly count: number;
-  readonly panels: Record<Tab, ComponentChild>;
-}): ComponentChild {
+export function useProjectTab(id: string) {
   const [active, setActive] = useState<Tab>(selected.get(id) ?? 'overview');
   function choose(tab: Tab): void {
     selected.set(id, tab);
     setActive(tab);
   }
+  return { active, choose };
+}
+
+export function ProjectTabs({ tab, count, panels }: {
+  readonly tab: ReturnType<typeof useProjectTab>;
+  readonly count: number;
+  readonly panels: Record<Tab, ComponentChild>;
+}): ComponentChild {
+  const { active, choose } = tab;
   function move(event: KeyboardEvent, index: number): void {
     let next: number;
     switch (event.key) {

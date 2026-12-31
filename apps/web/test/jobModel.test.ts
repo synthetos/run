@@ -138,11 +138,11 @@ function executionAndReopenCases(): void {
     await store.add(p.id, [new File(['G0 X1\n'], 'a.nc')]);
     const file = store.find(p.id)?.files[0];
     pendingOpen.value = null;
-    executionLock.value = 'Job running: the job owns the preview.';
+    executionLock.value = 'Job running.';
     for (const source of [{ kind: 'picker' } as const, { kind: 'sample' } as const, { kind: 'project', projectId: p.id, fileId: file?.id ?? '' } as const]) {
       const r = await openJob(new File(['G0 X1\n'], 'a.nc'), source, d);
       expect(r.ok).toBe(false);
-      expect(!r.ok && r.reason).toContain('Stop the current job before opening another file');
+      expect(!r.ok && r.reason).toContain('Stop the job to open another file');
     }
     expect(pendingOpen.value).toBeNull();
     executionLock.value = null;

@@ -1,61 +1,31 @@
 /** Project header, editing actions, files and setup sections. */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
-import { ContextHelp } from '../shell/ContextHelp.tsx';
-import { executionLock, openProjectFile } from '../workspace/fileBridge.ts';
-import { Icon } from '../workspace/icons.ts';
-import { activeJob } from '../workspace/jobModel.ts';
-
-import { isGcodeFile } from './limits.ts';
+import { ProjectOpen } from './projectOverview.tsx';
+import { classify, isGcodeFile } from './limits.ts';
 import { projectUsage, type Project } from './store.ts';
 
-import { ProjectTabs } from './projectTabs.tsx';
+import { ProjectTabs, useProjectTab } from './projectTabs.tsx';
 import { DrawingImport, JobRow } from './projectJobs.tsx';
-import { Dropzone, fileLabel, FileRow, ImageTile, UsageMeter, useProjectUpload, useBlobUrl, type ImportRequest } from './projectMedia.tsx';
+import { Dropzone, FileRow, ImageTile, UsageMeter, useProjectUpload, type ImportRequest } from './projectMedia.tsx';
 import { DescriptionSection, LinksSection, SetupSection } from './projectSections.tsx';
 import { ProjectHead } from './projectHead.tsx';
-function ProjectOpen({ project, onView }: { readonly project: Project; readonly onView: (view: string) => void }): ComponentChild {
-  const files = project.files.filter(isGcodeFile);
-  const [selected, setSelected] = useState(activeJob.value?.projectId === project.id ? activeJob.value.file?.fileId ?? '' : '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const file = files.find((f) => f.id === selected) ?? files[0];
-  const open = (): void => {
-    if (file === undefined || busy || executionLock.value !== null) return;
-    setBusy(true);
-    setError(null);
-    void openProjectFile(project.id, file.id).then((r) => {
-      if (r.ok) onView('job');
-      else setError(r.reason);
-    }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The file could not be opened.')).finally(() => setBusy(false));
-  };
-  return h('div', { class: 'project-open' },
-    h('div', { class: 'project-open-controls' },
-      h('label', { class: 'field' }, h('span', null, 'G-code file'), h('select', { 'data-project': 'open-file', value: file?.id ?? '', disabled: busy || files.length === 0, onChange: (e: Event) => setSelected((e.currentTarget as HTMLSelectElement).value) },
-        files.length === 0 ? h('option', { value: '' }, 'Add G-code with Choose files') : files.map((f) => h('option', { key: f.id, value: f.id }, fileLabel(project, f))))),
-      h('button', { type: 'button', class: 'small primary', 'data-action': 'project-open', disabled: file === undefined || busy || executionLock.value !== null, onClick: open }, Icon('run', 14), busy ? 'Opening…' : 'Open in Job'),
-      executionLock.value === null ? null : h(ContextHelp, { id: `project-open-locked-${project.id}`, label: 'Why opening another job is unavailable' }, `${executionLock.value} Stop the current job before opening another file.`)),
-    error === null ? null : h('p', { class: 'fine tone-warn', role: 'alert' }, error));
-}
-
 export function ProjectDetail({ project, onView, onDeleted }: { readonly project: Project; readonly onView: (v: string) => void; readonly onDeleted: () => void }): ComponentChild {
   const [result, setResult] = useState<{ added: readonly string[]; refused: readonly string[] } | null>(null);
   const [importing, setImporting] = useState<ImportRequest | null>(null);
   const [imported, setImported] = useState<string | null>(null);
-  const gcode = project.files.filter(isGcodeFile).length;
-  const cover = useBlobUrl(project.cover);
-  const upload = useProjectUpload(project, (added, refused) => setResult({ added, refused }));
+  const tab = useProjectTab(project.id);
+  const upload = useProjectUpload(project, (added, refused) => {
+    setResult({ added, refused });
+    if (tab.active === 'overview' && !project.files.some(isGcodeFile) && !added.some(name => classify(name) === 'gcode')) tab.choose('files');
+  });
   return h('article', { class: 'project-detail', 'data-project': 'detail', 'aria-labelledby': 'project-name' },
     h(ProjectHead, { project, onDeleted }),
     upload.input,
-    h(ProjectTabs, { id: project.id, count: project.files.length, panels: {
+    h(ProjectTabs, { tab, count: project.files.length, panels: {
       overview: h('div', { class: 'project-overview' },
-        h('div', { class: 'project-cover' },
-          cover === null ? h('div', { class: 'cover-empty' }, Icon('image', 28), 'Your first photo becomes the cover.') : h('img', { src: cover, alt: `Cover of ${project.name}` }),
-        ),
+        h(ProjectOpen, { key: project.id, project, onView, upload }),
         h('div', null,
-          h(ProjectOpen, { key: project.id, project, onView }),
-          gcode === 0 ? null : h('p', { class: 'fine' }, 'Open a job or choose a G-code file. ', h('button', { type: 'button', class: 'small quiet-link', 'data-action': 'project-go-run', onClick: () => onView('job') }, 'Back to Job')),
           h('h2', { class: 'tan-label' }, 'Jobs'),
           project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, open File in Job and choose More · save to project.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
         )),

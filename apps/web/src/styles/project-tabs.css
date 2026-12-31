@@ -28,12 +28,33 @@
 .project-tabs > [role=tabpanel] { min-height: 0; padding: 18px 24px 22px; overflow: auto; }
 .project-tabs > #project-panel-notes { padding: 0; }
 .project-tabs .tan-label:first-child { margin-top: 0; }
-.project-overview { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; }
+.project-overview { display: flex; flex-direction: column; gap: 18px; min-height: 100%; }
+.project-cut.with-photo { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; }
+.project-cut img { width: 100%; height: 100%; max-height: 220px; object-fit: cover; border-radius: var(--r); }
+.project-file-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px; padding: 20px 24px;
+  border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper); border-left: 4px solid var(--blue); }
+.project-cut-info { min-width: 0; }
+.project-cut-info .tan-label { margin: 0; }
+.project-cut-info .tan-label::after { display: none; }
+.cut-name { font: 500 30px/1.15 var(--mono); margin: 6px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cut-meta { color: var(--muted); font-size: 13.5px; }
+p.cut-meta { margin-top: 10px; }
+.cut-picker { position: relative; margin-top: 10px; min-height: 34px; border: 1px solid var(--rule); border-radius: var(--r-sm);
+  background: var(--sheet); padding: 0 10px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.cut-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.cut-picker svg { transform: rotate(90deg); }
+.cut-picker:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.project-overview .primary { min-height: 52px; padding: 0 30px; font-size: 17px; font-weight: 600; justify-self: start; }
+.with-photo .project-file-card { grid-template-columns: minmax(0, 1fr); padding: 12px 22px; gap: 12px; }
+.project-overview .first-drop { flex: 1; flex-direction: column; justify-content: center; padding: 30px; text-align: center; }
+.first-drop > svg { width: 44px; height: 44px; color: var(--blue); }
+.first-drop .grow { flex: none; }
+.first-drop strong { font: 600 25px var(--cond); }
+.first-drop button svg { color: inherit; width: 16px; height: 16px; }
 .project-files .usage { margin-top: 12px; }
 @media (max-width: 900px) {
   .project-tablist { padding-inline: 4px; gap: 0; flex-wrap: wrap; }
   .project-tablist button { padding-inline: 6px; font-size: 12px; }
   .project-tabs > [role=tabpanel] { padding-inline: 12px; }
-  .project-overview { grid-template-columns: minmax(0, 1fr); }
-  .project-overview .project-cover { width: 100%; }
+  .project-cut.with-photo, .project-file-card { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 10px; }
 }

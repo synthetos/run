@@ -171,11 +171,15 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-action=project-new]').click();
     const tab = (name: string) => page.locator('[data-project-tab=' + name + ']');
     await expect(tab('overview')).toHaveAttribute('aria-selected', 'true');
-    await tab('files').click();
-    await page.locator('[data-project=file-input]').setInputFiles({
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('fresh-' + theme + '.png') });
+    const picker = page.waitForEvent('filechooser');
+    await page.locator('[data-project=first-files]').click();
+    await (await picker).setFiles({
       name: 'plate.nc', mimeType: 'text/plain', buffer: Buffer.from('G21 G90\nG0 X12 Y8\nM2\n'),
     });
     await expect(tab('files')).toHaveText('Files1');
+    await expect(page.locator('.cut-name')).toHaveText('plate.nc');
+    await expect(tab('overview')).toHaveAttribute('aria-selected', 'true');
     await tab('notes').click();
     await page.locator('[data-action=project-edit-description]').click();
     const notes = page.locator('#project-description');

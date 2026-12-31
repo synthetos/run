@@ -299,3 +299,15 @@ it('keeps all four panels and the single picker mounted across keyboard and poin
   hooks.values = [];
   check('notes');
 });
+it.each(['plate.nc','drawing.svg'])('routes Overview drops of %s through the single picker', async filename => {
+  const {render} = await fixture();
+  const panel = () => one(render(), byAttr('id','project-panel-overview'));
+  fire(one(panel(), byAttr('data-project','overview-drop')), 'onDrop',
+    { dataTransfer: { files: [new File(['G0 X1'],filename)] } });
+  await vi.waitFor(() => expect(text(render())).toContain('Added ' + filename));
+  expect(panel().props['hidden']).toBe(filename !== 'plate.nc');
+  if (filename === 'plate.nc') {
+    expect(text(panel())).toContain('plate.nc');
+    expect(all(render(),byAttr('data-project','open-file'))).toHaveLength(0);
+  }
+});
