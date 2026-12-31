@@ -130,9 +130,10 @@ export interface SessionSnapshot {
   readonly bootEntry: BootEntryState | null;
   /**
    * Phase 2 (SAFETY §4.5b): the motion in progress, or null. `hold` is true for a press-and-hold jog;
-   * `held` once a Pause of it is confirmed by polled reads (Resume is offered then).
+   * `held` once a Pause of it is confirmed by polled reads (Resume is offered then). `outputsUnconfirmed`: a stop whose
+   * M5 or M9 failed; `notices.motion` says so while the stop goes on.
    */
-  readonly motion: { readonly op: 'jog' | 'goToZero' | 'home' | 'change' | 'typed' | 'stop'; readonly phase: string; readonly hold: boolean; readonly held: boolean; readonly stopping: boolean } | null;
+  readonly motion: { readonly op: 'jog' | 'goToZero' | 'home' | 'change' | 'typed' | 'stop'; readonly phase: string; readonly hold: boolean; readonly held: boolean; readonly stopping: boolean; readonly outputsUnconfirmed?: true } | null;
   /**
    * The connect-time read and status-report configuration (amendment 2026-11-02, H64): its phase, the heartbeat in
    * force, and every reporting setting run changed (and saved) on this board (W35, W36).
@@ -187,6 +188,10 @@ function probeSnapshot(probe: NonNullable<SessionState['probe']>, expected: Sess
   };
 }
 
+function outputsUnconfirmed(motion: NonNullable<SessionState['motion']>): { readonly outputsUnconfirmed?: true } {
+  return motion.outputsUnconfirmed ? { outputsUnconfirmed: true } : {};
+}
+
 export function snapshotOf(state: SessionState, projections: SnapshotProjections): SessionSnapshot {
   const overlays = OVERLAYS.filter((o) => state.overlays.includes(o));
   const probe = state.probe;
@@ -228,6 +233,7 @@ export function snapshotOf(state: SessionState, projections: SnapshotProjections
             hold: state.motion.jog !== null && state.motion.jog.remainingMm === null,
             held: state.motion.phase === 'held',
             stopping: state.motion.phase === 'hold' || state.motion.phase === 'flush' || state.motion.reason === 'stopJob',
+            ...outputsUnconfirmed(state.motion),
           },
     reports: { phase: state.reports.phase, heartbeatMs: state.reports.heartbeatMs, changes: state.reports.changes, detail: state.reports.detail === null ? null : cap(state.reports.detail) },
     link: state.link,

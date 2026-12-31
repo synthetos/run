@@ -76,6 +76,11 @@ export function jobStopped(t: JobTx, at: number, unconfirmed?: string): void {
   jobEvent(t, at, 'warn', text, line);
 }
 
+/** The stop of this job goes on, but its M5 or M9 failed. A job that failed before keeps why, until the stop has ended. */
+export function stopUnconfirmed(t: JobTx): void {
+  if (t.s.job?.stopping && t.s.job.phase !== 'failed') patchJob(t, { message: OUTPUTS_MAY_BE_ON });
+}
+
 /** The job ended without a stop sequence of its own (an alarm, a reset, a lost link). */
 export function failJob(t: JobTx, at: number, text: string): void {
   const job = t.s.job;

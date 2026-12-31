@@ -66,6 +66,8 @@ function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null
   const o = s.overlays;
   if (o.includes('LOST')) return { ...base, title: 'Connection lost', tone: 'alarm', pill: { text: 'Lost', tone: 'danger' }, text: 'The machine may still be moving. Use your E-stop if anything is unsafe.' };
   if (o.includes('FAULT')) return { ...base, title: 'Fault', tone: 'alarm', pill: { text: 'Fault', tone: 'danger' }, text: faultText(s) };
+  // The missing answer makes the link stale too: what may still be turning comes first.
+  if (s.motion?.outputsUnconfirmed) return { ...base, title: 'Stopping', tone: 'warn', pill: null, text: idleNotice(s) };
   if (o.includes('ORPHANED_MOTION')) return orphanStatus(s, base, view);
   if (s.base === 'OPENING' || s.base === 'PORT_REQUEST' || s.base === 'IDENTIFYING') return { ...base, title: 'Identifying the board', tone: 'live', pill: null, text: s.probe === null ? 'Asking the board what it is…' : `Asking the board what it is: ${s.probe.answered} of ${s.probe.of} answers` };
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
