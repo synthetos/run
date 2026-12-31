@@ -1,17 +1,28 @@
 import { CLEAR_LINE } from '../motionLines.ts';
 import { onClearAnswered } from '../alarmRestore.ts';
 import { motionRefusal } from '../limitHit.ts';
-import type { MotionCtx } from '../types.ts';
+import type { MotionCtx, PendingRead } from '../types.ts';
 import { type MotionTx } from './contract.ts';
-import { changeNotice, message, readBack, requestPoll, setMotion } from './effects.ts';
+import { changeNotice, message, readBack, requestPoll, setMotion, writeRealtime } from './effects.ts';
 import { complete } from './endings.ts';
 import { feeding, feedMore } from './jog.ts';
 import { MOTION_LIMITS } from './limits.ts';
 import { motionLinesSettled, returnBase } from './model.ts';
 import { beginHold } from './stops.ts';
 
+// TinyG can consume ! in the RX interrupt while still idle, before parsing the
+// first piece. The reducer consumes the matching answer once, before polling.
+function repeatEarlyHold(t: MotionTx, entry: PendingRead, status: number): void {
+  const ctx = t.s.motion;
+  if (status === 0 && entry.firstJogPiece && ctx?.phase === 'hold' && entry.firstJogPiece === ctx.firstJogPiece) {
+    writeRealtime(t, 'feedhold', ctx.reason === 'stopJob' ? 'stopJob' : 'feedhold');
+  }
+}
+
 /** A motion line was answered. A non-zero status ends the motion (the board refused it). */
-export function onMotionAnswer(t: MotionTx, line: string | undefined, status: number, at: number): void {
+export function onMotionAnswer(t: MotionTx, entry: PendingRead, status: number, at: number): void {
+  const { line } = entry;
+  repeatEarlyHold(t, entry, status);
   const ctx = t.s.motion;
   // OD-19: a Clear alarm answered with status 0 sends the G90 a noted alarm asks for (its answer is routed on its own
   // intent in the reducer, alarmRestore.ts).

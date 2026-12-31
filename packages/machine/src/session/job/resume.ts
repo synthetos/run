@@ -10,6 +10,7 @@ import { requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
+import { owedMove } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.ts';
@@ -26,7 +27,8 @@ export function onJobPause(t: JobLayerTx, at: number): boolean {
 export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): void {
   writeRealtime(t, 'feedhold', 'feedhold');
   t.set({ notices: { ...t.s.notices, pauseRequestedAt: at } });
-  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at });
+  patchJob(t, { phase: why === 'refused' ? 'refused' : 'pausing', confirmed: 0, pauseAt: at,
+    repeatOn: why === 'pause' ? owedMove(t.s, job(t.s)) : null });
   if (why === 'pause') jobEvent(t, at, 'info', 'Pause: feedhold sent.');
   requestPoll(t);
   t.arm('job', JOB_LIMITS.drainPollMs);
@@ -71,7 +73,7 @@ function continueJob(t: JobLayerTx, at: number, text: string): void {
   sendJobFlag(t, 1);
   t.set({ base: 'RUNNING', notices: { ...t.s.notices, motion: { kind: 'resumed', text: 'Resumed', at } } });
   forgetBoardModes(t); // N5: the job's own lines run again (after a tool change the jog and the return set them meanwhile)
-  patchJob(t, { phase: 'running', stop: null, confirmed: 0, pauseAt: null, message: null });
+  patchJob(t, { phase: 'running', stop: null, confirmed: 0, pauseAt: null, repeatOn: null, message: null });
   jobEvent(t, at, 'info', text);
   t.arm('job', JOB_LIMITS.runPollMs);
 }
