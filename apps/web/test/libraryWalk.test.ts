@@ -28,7 +28,7 @@ it('offers both ways to start only after projects load', () => {
   const render = () => renderToString(h(ProjectsView, { onView: () => undefined }));
   try {
     projectsState.value = { loaded: false, persistent: true, list: [] };
-    expect(render()).not.toContain('Loading projects');
+    expect(render()).not.toContain('Start empty');
     projectsState.value = { ...projectsState.value, loaded: true };
     expect(render()).toContain('Start empty, then add files, photos and notes.');
     const html = render();

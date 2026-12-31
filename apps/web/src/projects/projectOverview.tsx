@@ -2,6 +2,7 @@ import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { executionLock, openProjectFile } from '../workspace/fileBridge.ts';
 import { Icon } from '../workspace/icons.ts';
+import { projectLockReason } from './useInJob.ts';
 import { activeJob } from '../workspace/jobModel.ts';
 import { formatBytes, isGcodeFile } from './limits.ts';
 import { dateText, Dropzone, fileLabel, useBlobUrl, type useProjectUpload } from './projectMedia.tsx';
@@ -24,7 +25,7 @@ export function ProjectOpen({ project, onView, upload }: { readonly project: Pro
   };
   const cover = useBlobUrl(project.cover);
   if (!file) return h(Dropzone, { busy: upload.busy, add: upload.add, overview: true });
-  const reason = executionLock.value === null ? null : `${executionLock.value} Stop the job to open another file.`;
+  const reason = projectLockReason();
   return h('div', { class: cover ? 'project-cut with-photo' : 'project-cut' },
     cover && h('img', { src: cover, alt: `Cover of ${project.name}` }),
     h('div', { class: 'project-file-card' },

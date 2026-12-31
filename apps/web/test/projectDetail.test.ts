@@ -1,3 +1,4 @@
+import { executionLock } from '../src/workspace/fileBridge.ts';
 import { uiLevel } from '../src/workspace/jobWorkflow.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { activateProjectStore, makeProjectStore, withProjects } from '../src/projects/browserStore.ts';
@@ -341,4 +342,19 @@ it('follows a synced description before the first key and hides Cancel until a d
   expect(text(notes())).toContain('Remote note');
   click(notes(), 'edit-description');
   expect(one(notes(), byAttr('data-project', 'description-input')).props['value']).toBe('Remote note');
+});
+
+it('explains why choosing a file role cannot change the running job', async () => {
+  const { id } = await fixture();
+  await withProjects(store => store.add(id, [new File(['part'], 'part.nc')]));
+  const project = projectsState.peek().list[0]!;
+  const row = () => {
+    hooks.index = 0;
+    return rootUntil(FileRow({ project, file: project.files[0]!, onView: vi.fn(), onImport: vi.fn() }), []);
+  };
+  executionLock.value = 'Job running.';
+  try {
+    fire(one(row(), byAttr('data-use-as','gcode')), 'onClick');
+    expect(text(row())).toContain('Job running. Stop the job to open another file.');
+  } finally { executionLock.value = null; }
 });

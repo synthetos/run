@@ -11,7 +11,7 @@ import { reportProjectError, withProjects as act, projectStore, projectScope } f
 import { formatBytes, isGcodeFile, LIMITS, ROLE_LABEL, type FileRole } from './limits.ts';
 import { type Project, type ProjectFile } from './store.ts';
 import { UseInJob } from './projectRoleMenu.tsx';
-import type { JobRole } from './useInJob.ts';
+import { projectLockReason, type JobRole } from './useInJob.ts';
 
 export function fileLabel(project: Project, file: ProjectFile): string {
   const matches = project.files.filter(f => f.name === file.name);
@@ -135,7 +135,8 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'The file could not be opened.'));
   };
   const use = (role: JobRole): void => {
-    if (executionLock.value !== null) { setError(executionLock.value); return; }
+    const locked = projectLockReason();
+    if (locked !== null) { setError(locked); return; }
     if (role === 'gcode') open();
     else if (role === 'reference') {
       setError(null);
@@ -158,7 +159,7 @@ export function FileRow({ project, file, onView, onImport, openLabel = 'Open in 
     h(
       'div',
       { class: 'row-actions' },
-      isGcodeFile(file) ? h('button', { type: 'button', class: 'small', 'data-action': 'project-open-in-run', disabled: executionLock.value !== null, title: executionLock.value ?? undefined, onClick: open }, Icon('run', 14), openLabel) : null,
+      isGcodeFile(file) ? h('button', { type: 'button', class: 'small', 'data-action': 'project-open-in-run', disabled: executionLock.value !== null, title: projectLockReason() ?? undefined, onClick: open }, Icon('run', 14), openLabel) : null,
       h(UseInJob, { file, use }),
       h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': `Remove ${file.name}`, 'data-action': 'project-remove-file', onClick: () => void act((s) => s.removeFile(project.id, file.id, project)).catch(reportProjectError) }, Icon('trash', 15)),
     ),

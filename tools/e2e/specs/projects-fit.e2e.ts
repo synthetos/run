@@ -98,7 +98,15 @@ async function menus(page: Page, shot: Shot) {
   await action(page, 'project-cancel-delete');
   await action(page, 'project-rename');
   await shot('rename-simple');
+  const rename = page.locator('[data-action=project-rename]');
   await action(page, 'project-cancel-rename');
+  await expect(rename).toBeFocused();
+  await rename.click();
+  await page.keyboard.press('Escape');
+  await expect(rename).toBeFocused();
+  await rename.click();
+  await action(page, 'project-save-name');
+  await expect(rename).toBeFocused();
 }
 
 async function wholeRows(page: Page, overflow: boolean) {
@@ -290,3 +298,31 @@ for (const theme of ['light', 'dark']) {
     } finally { await context.close(); }
   });
 }
+
+for (const theme of ['light', 'dark']) test('Overview fits one, two and many files in ' + theme, async ({ page }) => {
+  const shot = await open(page, theme);
+  await action(page, 'project-new');
+  let count = 0;
+  for (const total of [1, 2, 12]) {
+    await tab(page, 'files');
+    const files = Array.from({ length: total - count }, (_, i) => ({
+      name: 'part-' + (count + i) + '.nc', mimeType: 'text/plain', buffer: Buffer.from(code),
+    }));
+    await page.locator('[data-project=file-input]').setInputFiles(files);
+    await expect(page.locator('.file-list .file-row')).toHaveCount(total);
+    count = total;
+    for (const height of [800, 700]) {
+      await page.setViewportSize({ width: 1280, height });
+      for (const name of ['files', 'overview']) {
+        await tab(page, name);
+        const panel = page.locator('#project-panel-' + name);
+        const sizes = await panel.evaluate(el => {
+          const detail = el.closest('.project-detail')!;
+          return [detail.scrollHeight - detail.clientHeight, el.scrollHeight - el.clientHeight];
+        });
+        expect.soft(sizes, name + '-' + height + '-' + count).toEqual([0, 0]);
+        if (name === 'overview') await shot('overview-' + height + '-' + count);
+      }
+    }
+  }
+});

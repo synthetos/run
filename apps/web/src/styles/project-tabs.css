@@ -162,3 +162,22 @@ p.cut-meta { margin-top: 10px; }
 .project-placeholder div:nth-child(2) { height: 18px; }
 .project-placeholder div:nth-child(3) { width: 100%; height: 110px; }
 :root[data-view="projects"] .library-sync-notice button { color: var(--ink); background: var(--sheet); }
+
+/* Leave the project name and tabs in place. Only the active panel can scroll. */
+@media (min-width: 1100px) {
+  .projects-view .project-detail { display: flex; flex-direction: column; }
+  .project-detail > :first-child { flex: none; }
+  .project-file-card:has(.cut-picker) { padding-block: 10px; }
+  .project-overview:has(.cut-picker) { gap: 12px; }
+}
+@media (min-width: 1100px) and (max-height: 780px) {
+  .projects-view .projects-layout { padding-bottom: 16px; }
+  .project-detail .pj-hero { padding-top: 10px; }
+  .pj-hero .project-title { min-height: 50px; }
+  .project-tablist { padding-top: 4px; }
+  .project-tabs > [role=tabpanel] { padding-block: 12px; }
+  .project-file-card { padding-block: 10px; }
+  .project-overview { gap: 12px; }
+  .project-fact { min-height: 42px; padding-block: 4px; }
+  .cut-picker { margin-top: 4px; }
+}

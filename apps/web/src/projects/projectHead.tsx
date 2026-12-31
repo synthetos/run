@@ -1,5 +1,5 @@
 import { h, type ComponentChild } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../workspace/icons.ts';
 import { reportProjectError, withProjects as act } from './browserStore.ts';
 import { rememberDescription } from './descriptionDrafts.ts';
@@ -48,15 +48,20 @@ export function ProjectHead({ project, onDeleted }: { readonly project: Project;
     setName(project.name);
     setRenaming(null);
   }, [project.id]);
+  const restoreFocus = useRef(false);
+  function finishRename() {
+    restoreFocus.current = true;
+    setRenaming(null);
+  }
   const saveName = (): void => {
     if (!renaming) return;
-    if (name === renaming.name) { setRenaming(null); return; }
+    if (name === renaming.name) { finishRename(); return; }
     void act((s) => s.rename(project.id, name, renaming)).then(
-      () => setRenaming(null),
+      finishRename,
       (error: unknown) => setNameError(error instanceof Error ? error.message : String(error)),
     );
   };
-  const cancel = () => { setNameError(null); setName(project.name); setRenaming(null); };
+  const cancel = () => { setNameError(null); setName(project.name); finishRename(); };
   return h('div', { class: 'pj-hero' },
     h('div', { class: 'project-title' },
       renaming
@@ -71,7 +76,13 @@ export function ProjectHead({ project, onDeleted }: { readonly project: Project;
           h('button', { type: 'button', class: 'small', 'data-action': 'project-cancel-rename', onClick: cancel }, 'Cancel'))
         : h('div', { class: 'project-title-row' }, h('h1', { id: 'project-name', 'data-project': 'name' }, project.name),
           h('button', { type: 'button', class: 'small icon-button quiet', 'aria-label': 'Rename the project',
-            'data-action': 'project-rename', onClick: () => { setName(project.name); setNameError(null); setRenaming(project); } }, Icon('edit', 17))),
+            'data-action': 'project-rename',
+            ref: (button: HTMLButtonElement | null) => {
+              if (!button || !restoreFocus.current) return;
+              restoreFocus.current = false;
+              button.focus();
+            },
+            onClick: () => { setName(project.name); setNameError(null); setRenaming(project); } }, Icon('edit', 17))),
       renaming && nameError !== null && h('p', { class: 'fine tone-warn', role: 'alert' }, nameError),
       h('p', { class: 'project-meta' },
         `${project.files.length} ${project.files.length === 1 ? 'file' : 'files'} · ${project.images.length} ${project.images.length === 1 ? 'photo' : 'photos'} · changed ${dateText(project.updatedAt)}`)),

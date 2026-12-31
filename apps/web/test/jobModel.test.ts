@@ -309,6 +309,11 @@ describe('Use in Job: roles and the drawing import', () => {
     const file = { id: 'f1', name: 'plate.svg', size: svg.length, hash: 'a'.repeat(64), role: 'drawing' as const, note: '', addedAt: '' };
     const check = checkDrawing(file, svg);
     if (!check.ok) throw new Error('refused');
+    executionLock.value = 'Job running.';
+    try {
+      expect(applyImport('fixture', file, check, { units: 'mm', scale: 1, height: 15, bedTopZ: 0 }))
+        .toEqual({ ok: false, reason: 'Job running. Stop the job to open another file.' });
+    } finally { executionLock.value = null; }
     const fixture = applyImport('fixture', file, check, { units: 'mm', scale: 1, height: 15, bedTopZ: 0 });
     expect(fixture.ok).toBe(true);
     // The sample fixture's position is kept (a replaced fixture stays where it was); the source is the stored file's.
