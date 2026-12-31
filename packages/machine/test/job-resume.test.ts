@@ -75,7 +75,7 @@ describe('the guards of the job decisions', () => {
     const ok = tx(tcState({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { spindle: 'ccw', speed: 800, restartsSpindle: false, mist: true, flood: true }));
     expect(onJobResume(ok.t, { intent: 'resume', spindleRestart: true }, 0).allowed).toBe(true);
     expect(ok.t.s.queue.map((q) => q.line)).toEqual(['M4 S800', undefined, undefined, undefined, undefined]);
-    expect(ok.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['M7', 'M8']);
+    expect(ok.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['M4 S800', 'M7', 'M8']);
     expect(onJobMotionAnswer(ok.t, 'M4 S800', 0, 1)).toBe(true);
     expect(onJobMotionAnswer(ok.t, 'M7', 132, 1)).toBe(true);
     expect(ok.t.s.job?.phase).toBe('toolChange');
