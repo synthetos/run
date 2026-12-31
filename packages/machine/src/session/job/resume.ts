@@ -11,7 +11,7 @@ import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine,
 import { lineGivenUp, settlingPolls } from '../owedLines.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
-import { owedMove } from './earlyHold.ts';
+import { owedMove, takeBackStep } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { onJobMotionTimeout } from './outputs.ts';
 import { sendJobFlag } from './runtime.ts';
@@ -28,7 +28,8 @@ export function onJobPause(t: JobLayerTx, at: number): boolean {
     jobEvent(t, at, 'info', 'Pause: feedhold sent.');
     return true;
   }
-  if (j.phase !== 'running' && j.phase !== 'draining' && j.phase !== 'ending') return false;
+  if (j.phase === 'resuming') takeBackStep(t);
+  else if (j.phase !== 'running' && j.phase !== 'draining' && j.phase !== 'ending') return false;
   pauseJob(t, at, 'pause');
   return true;
 }
@@ -70,6 +71,7 @@ export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { int
   switch (j.phase) {
     case 'paused':
     case 'programStop': {
+      if (j.resumeSteps.length > 0) return goOnBack(t, held, at);
       if (held) writeRealtime(t, 'resume', 'jobLine');
       continueJob(t, at, 'Resumed.');
       return ALLOWED;
@@ -92,6 +94,21 @@ export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { int
     default:
       return deny('The job is not paused.', 'Wait for the pause to complete.');
   }
+}
+
+/**
+ * Paused on the way back after a tool change: on with the lines that are left, once the machine is at rest again. One
+ * whose answer was lost goes out again: each of them names an absolute place or state, so a second time changes nothing.
+ */
+function goOnBack(t: JobLayerTx, held: boolean, at: number): Decision {
+  if (held) writeRealtime(t, 'resume', 'resume');
+  t.set({ base: 'PROGRAM_PAUSED', notices: { ...t.s.notices, motion: { kind: 'resumed', text: 'Resumed', at } } });
+  const resumeSteps = job(t.s).resumeSteps.map(({ line, intent }) => ({ line, intent }));
+  patchJob(t, { phase: 'resuming', resumeSteps, confirmed: 0, pauseAt: null, message: null });
+  jobEvent(t, at, 'info', 'Resumed.');
+  requestPoll(t);
+  t.arm('job', JOB_LIMITS.drainPollMs);
+  return ALLOWED;
 }
 
 function continueJob(t: JobLayerTx, at: number, text: string): void {
