@@ -48,9 +48,14 @@ export function mergeLive(t: Tx, fields: JsonObject, deps: ReducerDeps): void {
   // A flush may report the tail of the queue. Keep only this run's pre-stop status lines.
   const job = t.s.job;
   const n = fields['line'];
-  if (typeof n === 'number' && Number.isInteger(n) && n > 0 && job !== null && n <= job.next && !job.stopping && deps.features.jobActive?.(t.s)) {
+  if (typeof n === 'number' && job !== null && jobLineReport(job, n) && !job.stopping && deps.features.jobActive?.(t.s)) {
     deps.features.patchJob?.(t, { reportedLine: n });
   }
+}
+
+/** A line this run has sent, and not one before the program stop it has already come to (jobLocationState.ts). */
+function jobLineReport(job: NonNullable<Tx['s']['job']>, n: number): boolean {
+  return Number.isInteger(n) && n >= Math.max(1, job.restedAt ?? 1) && n <= job.next;
 }
 
 export function withNumber(t: Tx, message: { live: LiveState; key: string; v: number; }, deps: ReducerDeps): LiveState {

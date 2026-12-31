@@ -53,6 +53,7 @@ export function onStartJob(t: JobLayerTx, request: Extract<SessionIntent, { inte
       faultStopAt: null,
       stopping: false,
       reportedLine: null,
+      restedAt: null,
       stoppedAt: null,
       startModes: { needs: [], modes: [], written: false }, // decided again with the values read now (jobModes.ts)
       ...(typeof confirm.travel === 'string' ? { travelConfirmed: confirm.travel } : {}),

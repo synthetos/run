@@ -40,4 +40,29 @@ describe('T-S113: breakpoints and program stops (H75, H36)', () => {
     await runUntil(h, () => h.session.snapshot.job?.phase === 'done');
     expect(h.session.snapshot.job?.phase).toBe('done');
   });
+
+  it('at an M0 the job is at the M0 line, not at the last move before it; Resume never goes back (bench 201, O-2)', async () => {
+    const h = await jobHarness();
+    await start(h, ['G21 G90', 'G1 X5 F600', 'M0', 'G1 X0', 'M30'].join('\n'));
+    await runUntil(h, () => h.session.snapshot.job?.phase === 'programStop');
+    expect(h.session.snapshot.job?.message).toContain('line 3');
+    expect(h.session.snapshot.job?.executing).toEqual({ n: 3, line: 3 });
+    h.session.request({ intent: 'resume' });
+    const seen = new Set<number>();
+    await runUntil(h, () => {
+      const at = h.session.snapshot.job?.executing;
+      if (at) seen.add(at.line);
+      return h.session.snapshot.job?.phase === 'done';
+    });
+    expect(Math.min(...seen)).toBe(3);
+  });
+
+  it('Stop job at an M0 says the M0 line', async () => {
+    const h = await jobHarness();
+    await start(h, ['G21 G90', 'G1 X5 F600', 'M0', 'G1 X0', 'M30'].join('\n'));
+    await runUntil(h, () => h.session.snapshot.job?.phase === 'programStop');
+    h.session.request({ intent: 'stopJob' });
+    await runUntil(h, () => h.session.snapshot.job?.phase === 'stopped');
+    expect(h.session.snapshot.job?.stoppedAt).toEqual({ n: 3, line: 3 });
+  });
 });
