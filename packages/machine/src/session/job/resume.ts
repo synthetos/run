@@ -8,11 +8,14 @@ import { jobEvent, patchJob } from '../jobState.ts';
 import { receipt, resumeSteps } from './resumeCheck.ts';
 import { requestPoll } from '../motion.ts';
 import { ABSOLUTE_MM_LINE, motionLineKind, restoreLine, returnXYLine, safeZLine, spindleLine } from '../motionLines.ts';
+import { OVERRIDE_TOKENS, type OverrideState } from '../overrides/model.ts';
 import type { JobState, SessionIntent, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, job, jobsCapable, queue, writeRealtime } from './shared.ts';
+
+const OVERRIDE_READS: ReadonlySet<string> = new Set(OVERRIDE_TOKENS);
 
 /** Pause (`!`) during a job. Returns false when the job layer does not handle it (the caller sends `!` alone). */
 export function onJobPause(t: JobLayerTx, at: number): boolean {
@@ -32,14 +35,23 @@ export function pauseJob(t: JobLayerTx, at: number, why: 'pause' | 'refused'): v
   t.arm('job', JOB_LIMITS.drainPollMs);
 }
 
+/** True while the board owes an answer that Resume must wait for: every one but job lines and, at a hold, the reads of the live-override values. */
+function owesAnswer(s: OverrideState, held: boolean): boolean {
+  const o = s.overrides;
+  // A change of the feed or the spindle can sit in the queue behind such a read: then nothing is passed over.
+  const quiet = held && o !== undefined && o.pending === null && o.next === undefined;
+  const passed = (e: SessionState['expected'][number]): boolean => quiet && e.purpose === 'request' && OVERRIDE_READS.has(e.token);
+  return s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job' && !passed(e));
+}
+
 /** Resume a paused or stopped job (the matrix has allowed `resume`: HELD or PROGRAM_PAUSED, no overlay). */
 export function onJobResume(t: JobLayerTx, request: Extract<SessionIntent, { intent: 'resume' }>, at: number): Decision {
   const s = t.s;
   const j = s.job;
   /* c8 ignore next -- the reducer calls this only for an active job */
   if (j === null) return deny('No job is paused.', 'Nothing to do.');
-  if (s.rxm.step !== null || s.expected.some((e) => !e.late && e.purpose !== 'job')) return deny('The controller is still answering.', 'Wait a moment.');
   const held = s.live.hold !== undefined && s.live.hold !== 0;
+  if (owesAnswer(s, held)) return deny('The controller is still answering.', 'Wait a moment.');
   switch (j.phase) {
     case 'paused':
     case 'programStop': {
