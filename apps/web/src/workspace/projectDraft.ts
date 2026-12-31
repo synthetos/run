@@ -1,12 +1,12 @@
 import type { OpenSource } from './resolveJobSource.ts';
 import type { Project } from '../projects/store.ts';
-import { draftFixture, draftJobStore, newDraftJob, reviseJob, type Job, type JobClock, type JobFile } from './jobModel.ts';
+import { chosenFixture,draftJobStore, newDraftJob, reviseJob, type Job, type JobClock, type JobFile } from './jobModel.ts';
 
 /** Reopening the same draft keeps its revision. A different name still counts as a change. */
 export function draftForFile(ref: JobFile, clock: JobClock, source: OpenSource['kind']): Job {
   const draft = draftJobStore.value.value ?? newDraftJob(clock);
   const sameFile = draft.file?.hash === ref.hash && draft.file.name === ref.name;
-  const fixture = source === 'reopen' ? draft.setup.fixture : draftFixture(draft, source === 'sample');
+  const fixture = source === 'reopen' ? draft.setup.fixture : chosenFixture(draft);
   if (sameFile && fixture === draft.setup.fixture) return draft;
   const { zeroFrom, ...placement } = draft.placement;
   const clearZero = !sameFile && zeroFrom === 'machine';

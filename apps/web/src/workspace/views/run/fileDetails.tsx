@@ -35,30 +35,39 @@ function boardVerdict(job: JobSnapshot | null, hash: string): ComponentChild {
   return h(CheckRow, { tone: 'danger', label, attr: 'verdict' });
 }
 
-function reviewRows(result: PreviewResult, stock: string | null, job: JobSnapshot | null, changes: number) {
+interface Board {
+  readonly job?: JobSnapshot | null;
+  readonly ranges?: SpindleRanges | null;
+  /** Leads to where the person names the tool in the spindle. */
+  readonly onChooseTool?: (() => void) | undefined;
+}
+
+function reviewRows(result: PreviewResult, stock: string | null, { job = null, onChooseTool }: Board, changes: number) {
   const missing = missingCutter(result);
   const board = boardVerdict(job, result.hash);
-  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict' });
+  const choose = onChooseTool && missing?.number === null && result.segments
+    ? { action: h('button', { type: 'button', class: 'small', 'data-action': 'choose-tool', onClick: onChooseTool }, 'Choose the tool') } : {};
+  const unknown = missing && h(CheckRow, { tone: 'todo', label: missing.label, attr: 'verdict', ...choose });
   const rows = verdictRows(result.summary, stock, changes, { board: board || unknown, checked: reviewed(job, result.hash) });
-  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool' }));
+  if (missing && (board || result.summary.blocked)) rows.push(h(CheckRow, { tone: 'todo', label: missing.label, attr: 'missing-tool', ...choose }));
   return rows;
 }
 
 /** The job's checks as a compact list: icon, short label, value. Details sit behind the expander. */
-export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null, board: { readonly job?: JobSnapshot | null; readonly ranges?: SpindleRanges | null } = {}): ComponentChild[] {
-  const { job = null, ranges = null } = board;
+export function jobChecks(result: PreviewResult, facts: ReturnType<typeof fileFacts>, stock: string | null = null, board: Board = {}): ComponentChild[] {
+  const { ranges = null } = board;
   const s = result.summary;
 
   const counts = shownCounts(result);
   const changes = counts.change;
-  const rows = reviewRows(result, stock, job, changes);
+  const rows = reviewRows(result, stock, board, changes);
   for (const f of s.blocks ?? []) rows.push(h('li', { class: 'tone-danger' }, '× ', f.line ? 'Line '+f.line+' · ' : '', f.message));
   if (s.counts.warn > 0) rows.push(h(CheckRow, { key: 'w', tone: 'warn', label: `${num(s.counts.warn)} ${s.counts.warn === 1 ? 'warning' : 'warnings'}`, attr: 'warn' }));
   if (changes > 0) rows.push(h(CheckRow, { key: 'c', tone: 'warn', label: `${num(changes)} ${changes === 1 ? 'change' : 'changes'}`, attr: 'change' }));
   const tools = facts.toolRuns.map(({tool, speeds}, i) => {
     const name = toolLabel(tool,toolStore.value.value)?.split(' · ').slice(1).join(' · ');
     return h('div',{class:'check-tool',key:i},
-      tool === null ? 'none named' : h('span',{class:'tool-chip'},'T'+tool),
+      tool === null ? h('span', null, speeds.length ? 'Spindle' : 'none named') : h('span',{class:'tool-chip'},'T'+tool),
       h('span',{title:name},name),
       h('span',null,speeds.length ? speedList(speeds, ranges, ', ') : ''));
   });
@@ -76,9 +85,9 @@ export function JobDetails({ result, facts, tab, travel, color }: { color?: (too
   return h(
     'div',
     { class: 'job-details' },
-    tab === 'Details' || operations.length === 0
+    tab === 'Details'
       ? null
-      : h(
+      : operations.length === 0 ? h('p', { class: 'fine' }, 'This file names no operations.') : h(
         'section',
         null,
         h('h3', null, 'Operations'),

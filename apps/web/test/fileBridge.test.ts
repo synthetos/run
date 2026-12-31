@@ -4,7 +4,8 @@ import {
   currentFile, executionLock, closeJob, setExecutionLock, openJob, openProjectFile, openProjectJob, pendingOpen,
   saveDraftToProject, type OpenDeps,
 } from '../src/workspace/fileBridge.ts';
-import { activeJobStore, draftJobStore, isJob, jobPersistence, plannedZero, SEED_JOB } from '../src/workspace/jobModel.ts';
+import { activeJobStore, draftJobStore, isJob, jobPersistence, plannedZero, SEED_JOB, type Job } from '../src/workspace/jobModel.ts';
+import { sampleFixture } from '../src/workspace/library.ts';
 import { allNotes, resetNotes } from '../src/workspace/notes/notes.ts';
 import { at, projectContext } from './syncFixtures.ts';
 
@@ -175,24 +176,24 @@ it('plans a fresh user file directly on the bed and keeps its G-code unchanged',
   expect(await pendingOpen.peek()?.file.text()).toBe('G0 X1');
 });
 
-it('uses the bundled plate only with the sample, even across a reload and Close', async () => {
+/** A draft from before: the sample button had put its own plate in it. */
+function withOldPlate(job: Job): Job {
+  const old = JSON.parse(JSON.stringify({ ...job, setup: { ...job.setup, fixture: { ...sampleFixture(), id: 'sample.draft-plate' } } })) as Job;
+  expect(isJob(old)).toBe(true);
+  return old;
+}
+
+it.each(['sample', 'picker'] as const)('a %s file starts on the bed, and drops the plate an older sample left', async kind => {
   const { deps } = await bench();
-  const sample = await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
-  if (!sample.ok) throw new Error(sample.reason);
-  expect(plannedZero(sample.job).z).toBeCloseTo(18.35);
-  const reloaded = JSON.parse(JSON.stringify(sample.job)) as typeof sample.job;
-  expect(isJob(reloaded)).toBe(true);
-  activeJobStore.value.value = draftJobStore.value.value = reloaded;
-  const opened = await openJob(file(), { kind: 'picker' }, deps);
-  if (!opened.ok) throw new Error(opened.reason);
-  expect(plannedZero(opened.job).z).toBeCloseTo(6.35);
-  expect(opened.job.setup.fixture).toBeNull();
-  expect(await pendingOpen.peek()?.file.text()).toBe('G0 X1');
-  await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
-  closeJob(deps);
-  const next = await openJob(file(), { kind: 'picker' }, deps);
-  if (!next.ok) throw new Error(next.reason);
-  expect(next.job.setup.fixture).toBeNull();
+  const fresh = await openJob(file(), { kind }, deps);
+  if (!fresh.ok) throw new Error(fresh.reason);
+  expect(fresh.job.setup.fixture).toBeNull();
+  expect(plannedZero(fresh.job).z).toBeCloseTo(6.35);
+  activeJobStore.value.value = draftJobStore.value.value = withOldPlate(fresh.job);
+  const again = await openJob(file(), { kind }, deps);
+  if (!again.ok) throw new Error(again.reason);
+  expect(again.job.setup.fixture).toBeNull();
+  expect(plannedZero(again.job).z).toBeCloseTo(6.35);
 });
 
 it('preserves an older draft and a deliberate fixture choice across a sample and another file', async () => {
@@ -207,9 +208,11 @@ it('preserves an older draft and a deliberate fixture choice across a sample and
   }
 });
 
-it('does not copy the bundled plate into a new project job', async () => {
+it('does not copy the plate an older sample left into a new project job', async () => {
   const { deps, local, id } = await bench();
-  await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
+  const sample = await openJob(new File(['G0 X2'], 'sample.nc'), { kind: 'sample' }, deps);
+  if (!sample.ok) throw new Error(sample.reason);
+  activeJobStore.value.value = draftJobStore.value.value = withOldPlate(sample.job);
   await local.add(id, [file()]);
   const opened = await openJob(file(), { kind: 'picker' }, deps);
   if (!opened.ok) throw new Error(opened.reason);

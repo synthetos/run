@@ -27,6 +27,30 @@ async function reload(page: Page): Promise<Worker> {
   return worker;
 }
 
+for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+  test(`Spindle off can be pressed while the cut-off question is open, at ${width}`, async ({ page }) => {
+    const before = await connect(page);
+    await open(page, zigzag(120, ['M5'], ['M3 S1000']));
+    await start(page);
+    await expect.poll(async () => (await session(before)).job?.acked ?? 0, { timeout: 20_000 }).toBeGreaterThan(5);
+    const worker = await reload(page);
+    await page.setViewportSize({ width, height });
+    await openPoweredBoard(worker, ['M3 S1000'], {}, true);
+    const question = page.locator('[data-region="unknown-exits"]');
+    await expect(question).toContainText(w6CutJobBodySpindleOn(), { timeout: 15_000 });
+    const off = question.getByRole('button', { name: 'Spindle off', exact: true });
+    await expect(off).toBeInViewport({ ratio: 1 });
+    // A real click: it fails when anything lies over the button.
+    await off.click();
+    await expect.poll(() => writes(worker)).toContain('M5\n');
+    expect((await writes(worker)).filter(line => /[!%~]/.test(line)), 'the board was at rest: no hold, no flush').toEqual([]);
+    await expect(question).toContainText(w6CutJobBody());
+    await expect(question).not.toContainText('The spindle is on.');
+    await expect(off).toHaveCount(0);
+    expect((await session(worker)).overlays).toContain('UNKNOWN');
+  });
+}
+
 test('a reload in the middle of a job: the page says the job was cut off and that the spindle is on', async ({ page }) => {
   const before = await connect(page);
   await open(page, zigzag(120, ['M5'], ['M3 S1000']));

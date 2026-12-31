@@ -1,5 +1,6 @@
 import { h, type ComponentChild } from 'preact';
 import { num } from '../../status.ts';
+import { feedReadout } from '../../spindleReadout.ts';
 import { duration as durationText, feedShareLine, PHASE_TEXT, type FeedReport } from '../../jobUi.ts';
 import { emptyQueueText, liveEventText, liveLineLabel } from '../../liveWords.ts';
 import type { LiveJobState } from './liveJobState.ts';
@@ -91,11 +92,11 @@ function queueText({ job, starve, diagnosis }: LiveJobState): ComponentChild {
 }
 
 export function liveFeed(state: LiveJobState): ComponentChild {
-  const { live, feedPts, pts, qr, blocks, starve, feed, finished } = state;
+  const { message, feedPts, pts, qr, blocks, starve, feed, finished } = state;
   return h(
     'div',
     { class: 'live-feed' },
-    h('div', { class: 'live-head' }, h('span', null, 'Feed: actual and programmed'), h('strong', { 'data-live': 'feed' }, `${live.vel === undefined ? 'Unknown' : num(live.vel)} / ${live.feed === undefined ? 'Unknown' : num(live.feed)}`)),
+    h('div', { class: 'live-head' }, h('span', null, 'Feed: actual and programmed'), h('strong', { 'data-live': 'feed' }, feedReadout(message.snapshot).value)),
     h(
       'svg',
       { class: 'feed-chart', viewBox: '0 0 300 70', preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Actual velocity over the last 60 seconds against programmed feed' },

@@ -22,6 +22,18 @@ it('shows the configured axes and their actions without sending motion', () => {
   expect(motion).not.toHaveBeenCalled();
 });
 
+it.each([[['x'], true], [[], false]] as const)('Home invites only while an axis is still to home (missing %j)', (missingSwitchAxes, blue) => {
+  const model = createWorkspaceModel();
+  const settings = { xam: 1, xsn: 0, xsx: 1, xsv: 500, xtn: 0, xtm: 100, xlb: 2 };
+  model.live.value = { ...view(snap({ missingSwitchAxes }), true), readout: { dialectId: 'tinyg-en', phase: { kind: 'recorded', hash: 'x' }, settings } } as LiveView;
+  model.actions.value = { ...({} as LiveActions), motion: vi.fn() };
+  for (const Home of [HomeQuick, HomeSection]) {
+    const button = /<button[^>]*aria-label="Home all[^>]*>/.exec(renderToString(h(Home, { model })))![0];
+    expect(button).not.toContain('disabled');
+    expect(button.includes('primary')).toBe(blue);
+  }
+});
+
 it('keeps a failed home visible at the Simple Home control', () => {
   const model = createWorkspaceModel();
   const failure = { kind: 'failed', at: 123, text: 'Homing failed on Z. Check the home switch and its wiring.' };

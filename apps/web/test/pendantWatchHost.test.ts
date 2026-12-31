@@ -1,3 +1,9 @@
+import {accepts} from '../src/cloud/pendantV2/peerGrants.ts';
+import {relayStops} from '../src/pendant-worker/relayStops.ts';
+import {MachineStopService} from '../src/machine-worker/stopService.ts';
+import {workerJobRun} from '../src/machine-worker/pendant/jobRun.ts';
+import {runningBoard} from './qr/firstReport.ts';
+import {JobProjection} from '../../../packages/pendant-wire/src/jobInfo.ts';
 import {afterEach,expect,it,vi} from 'vitest';
 import {hostRooms} from '../src/cloud/pendantV2/host.ts';
 import {generate,aes,type Bytes} from '../src/cloud/pendantV2/crypto.ts';
@@ -103,6 +109,29 @@ async function refusesActions(client:Awaited<ReturnType<typeof phone>>){
   }
 }
 
+async function checkDelivery(host:ReturnType<typeof watchHost>,client:Awaited<ReturnType<typeof phone>>,
+  sample:Awaited<ReturnType<typeof firstReport>>,mark:number){
+  host.publish(sample,mark);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:72,name:'part.nc'},{id:65,probe:43,state:3}]);
+  for(const elapsed of [1000,999,1]){
+    await vi.advanceTimersByTimeAsync(elapsed);
+    if(elapsed===999) expect(sockets[0]!.frames).toHaveLength(0);
+    else expect((await client.read()).map(row=>(row as {id:number}).id))
+      .toEqual(elapsed===1?[71,72,65]:[71,65]);
+  }
+  const name='private/\u0001'+'é'.repeat(31)+'猫.nc';
+  host.publish({...sample,jobName:name},mark);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await client.read()).toMatchObject([{id:71},{id:72,name:'é'.repeat(31),flags:1,length:62},{id:65}]);
+  const file=new JobProjection().update(sample.status,'broken.nc')!;
+  const mock=vi.spyOn(JobProjection.prototype,'update').mockReturnValueOnce({...file,seq:3,length:300});
+  host.publish(sample,mark);
+  mock.mockRestore();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await client.read()).toMatchObject([{id:71},{id:65,state:3}]);
+}
+
 it.each(['session','commit then throw','remove during restore'])('restores only saved phones and keeps watch read-only: %s',async mode=>{
   const {owner,book,controller,held,fail}=fixture();
   const pc=await generate(),mobile=await generate();
@@ -129,12 +158,13 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
       return;
     }
     const saved=(await book.load(Date.now()))!;
+    // A legacy browser record must never dial or receive even the Watch grant.
+    saved.peers.push({ ...saved.peers[0]!, id: 'legacy', kind: 1 });
     saved.peers.unshift({...saved.peers[0]!,id:'bad',n:0});
     await host.restore(saved);
     await host.restore(await book.load(Date.now()));
     expect(sockets).toHaveLength(1);
-    const early=sockets.shift()!;
-    early.onopen!();
+    const early=sockets.shift()!; early.onopen!();
     early.onmessage!({data:'peer-joined'});
     await reconnect(early,true);
     expect(sockets).toHaveLength(1);
@@ -145,7 +175,7 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     socket.onmessage!({data:client.first.buffer});
     await refusesActions(client);
     socket.onmessage!({data:'peer-joined'});
-    expect(await client.read()).toMatchObject([{id:68,caps:1}]);
+    expect(await client.read()).toMatchObject([{id:68,caps:1,capX:0,capY:0,capZ:0,stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
     const sample=await firstReport(0);
     // Keep and Hello marks are spaced by 40 ms. No wall-clock work can age the probe.
     await vi.advanceTimersByTimeAsync(40);
@@ -156,9 +186,8 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     // With no valid MachineInfo the receiver holds the disconnected status.
     expect(await client.read()).toEqual([]);
     expect(rejected.mock.calls).toEqual([[]]);
-    host.publish(sample,last);
-    await vi.advanceTimersByTimeAsync(100);
-    expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:65,probe:43,state:3}]);
+    await checkDelivery(host,client,sample,last);
+    expect(rejected).toHaveBeenCalledTimes(2);
     host.publish(null,last);
     await vi.advanceTimersByTimeAsync(100);
     expect((await client.read()).at(-1)).toMatchObject({id:65,state:0,x:0,y:0,z:0});
@@ -182,5 +211,74 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     expect(sockets).toHaveLength(2);
     expect(await second.read()).toMatchObject([{id:83,reason:2}]);
     expect((await book.load(Date.now()))?.peers).toEqual([]);
+  }finally{host.close();controller.abort();await held;}
+});
+it('delivers a confirmed relay Stop to the same session as the page',async()=>{
+  const h=await runningBoard();
+  await h.run(500);
+  const stops=new MachineStopService({session:h.session,instance:'local',channel:null,locks:null});
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stops.machine!));
+  const machine=new DataView(digest).getUint32(0,true)||1;
+  const {port1,port2}=new MessageChannel();
+  await stops.attachPhone(port1);
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const host=watchHost(owner,()=>{},()=>{},relayStops(port2));
+  try{
+    await host.restore(await book.load(Date.now()));
+    const client=await phone(sockets[0]!,mobile,pc.pub);
+    expect(await client.read()).toMatchObject([{id:82}]);
+    for(const data of ['peer-joined','peer-signed-out']){
+      sockets[0]!.onmessage!({data});
+      expect(await client.read()).toMatchObject([{id:68,caps:7,capX:0,capY:0,capZ:0,
+        stepMax:0,wheelSteps:0,holdMs:0,maxHold:0,armIdle:0}]);
+      for(const id of [2,16]) expect(accepts(7,'relay',id)).toBe(false);
+    }
+    const row={id:4,action:4,machine,target:workerJobRun(h.session),opId:1};
+    await client.write(row);
+    expect(await client.read()).toMatchObject([{id:66,phase:1}]);
+    await h.run(2000);
+    expect(await client.read()).toMatchObject([{id:66,phase:2}]);
+    expect(await client.read()).toMatchObject([{id:66,phase:3}]);
+    expect(h.session.snapshot.job?.phase).toBe('stopped');
+    await client.write(row);
+    expect(await client.read()).toMatchObject([{id:66,phase:3}]);
+  }finally{
+    host.close();controller.abort();await held;
+    port1.close();port2.close();
+  }
+});
+it.each([1,2,3])('sends end %i once and only to a session that saw the job',async arg=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const host=watchHost(owner,()=>{},()=>{throw new Error('packing');});
+  try{
+    await host.restore(await book.load(Date.now()));
+    const sample=await firstReport(0);
+    const socket=sockets[0]!;
+    const first=await phone(socket,mobile,pc.pub);
+    await first.read();
+    const end={info:sample.info,jobName:'',ended:{jobRun:1,arg},
+      status:{...sample.status,state:2,valid:0,posAge:0,trust:0,feed:0,progress:0,jobRun:0,x:0,y:0,z:0}};
+    async function report(client:typeof first,value:typeof sample|typeof end){
+      host.publish(value,0);
+      await vi.advanceTimersByTimeAsync(100);
+      return client.read();
+    }
+    expect(await report(first,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
+    expect(await report(first,end)).toMatchObject([{id:71},{id:70,code:6,arg},{id:65,jobRun:0}]);
+    expect(await report(first,end)).toMatchObject([{id:71},{id:65}]);
+    await reconnect(socket,false);
+    await vi.advanceTimersByTimeAsync(1000);
+    const second=await phone(sockets[1]!,mobile,pc.pub);
+    await second.read();
+    expect(await report(second,end)).toMatchObject([{id:71},{id:65}]);
+    expect(await report(second,sample)).toMatchObject([{id:71},{id:72},{id:65,jobRun:1}]);
   }finally{host.close();controller.abort();await held;}
 });

@@ -26,7 +26,7 @@ function disconnected(machineName: string | null, entry: LiveView['entry']['step
 /** `coolant`: what the chosen machine says is wired to the coolant output (names the readout), null when unset. */
 export function stripStatus(view: LiveView, machineName: string | null, coolant?: MachineCoolant | null): StripStatus {
   const s = view.message?.snapshot ?? null;
-  const name = `${machineName ?? 'No machine profile'} · ${boardLabel(view)}`;
+  const name = `${machineName ?? 'No machine chosen'} · ${boardLabel(view)}`;
   const entry = view.entry.step;
   // The firmware update (SAFETY §4.8 as amended 2026-11-03): the session has no link while the board is in its bootloader.
   const flash = view.message?.flash ?? null;

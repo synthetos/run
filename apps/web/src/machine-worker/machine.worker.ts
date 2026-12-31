@@ -48,6 +48,16 @@ const stops = new MachineStopService({
 const pulse = host.session.watchPage();
 host.flashListener = () => stops.sync();
 
+function phoneBootstrap(event: MessageEvent) {
+  const reply = event.ports[0];
+  if (reply && event.data?.kind === 'pendant-port' && event.ports.length === 1 &&
+      globalThis.location.hostname === 'staging.run.synthetos.com' && globalThis.location.protocol === 'https:') {
+    void stops.attachPhone(reply);
+    return true;
+  }
+  return false;
+}
+
 (globalThis as unknown as WorkerScope).addEventListener('message', (event) => {
   const reply = event.ports[0];
   if (reply === undefined) {
@@ -58,5 +68,9 @@ host.flashListener = () => stops.sync();
       && m.sequence > 0 && typeof m.visible === 'boolean') pulse(m.epoch, m.sequence, m.visible);
     return;
   }
-  sendReply(host.handle(event.data, reply), reply, event.data);
+  handleRequest(event, reply);
 });
+
+function handleRequest(event: MessageEvent, reply: MessagePort) {
+  if (!phoneBootstrap(event)) sendReply(host.handle(event.data, reply), reply, event.data);
+}

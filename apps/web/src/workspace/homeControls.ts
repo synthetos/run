@@ -77,11 +77,16 @@ export function homeTable(controls: Controls, view: LiveView | null): ComponentC
   );
 }
 
+/** Home is blue only while it can be pressed and the machine is not homed: otherwise it is not the next thing to do. */
+function homeIsNext(controls: Controls): boolean {
+  return controls.enabled && homeAll(controls).ok && !controls.hv.homed;
+}
+
 export function homeButtons(controls: Controls): ComponentChild {
   return h(
     'div',
     { class: 'motion-recovery' },
-    button(controls, 'Home all', homeAll(controls), 'small primary'),
+    button(controls, 'Home all', homeAll(controls), homeIsNext(controls) ? 'small primary' : 'small'),
     // Also offered at rest before settings are read or without switches (OD-13 §4).
     button(controls, positionLabel('Set machine zero here…'), machineZero(controls)),
   );
@@ -94,7 +99,7 @@ export function quickButtons(controls: Controls, zeroOnly = false): ComponentChi
   return h(
     'div',
     { class: 'motion-recovery' },
-    zeroOnly ? null : quick('home', 'Home', homeAll(controls), true),
+    zeroOnly ? null : quick('home', 'Home', homeAll(controls), homeIsNext(controls)),
     quick('machineZero', positionLabel('Set machine zero'), machineZero(controls), false),
   );
 }

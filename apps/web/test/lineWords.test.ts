@@ -28,5 +28,5 @@ it('a zero-speed running report can be a dwell and only identifies the last repo
   const strip = stripStatus({ ...v, message: { ...v.message, dro: { units: 'mm', axes: [] } } as unknown as typeof v.message }, null);
   expect(strip.title).toBe('Running');
   expect(strip.readouts.find(r => r.label === 'Job')).toMatchObject({ value: 'file line 5', title: 'Last reported file line 5' });
-  expect(strip.readouts.find(r => r.label === 'Feed')?.value).toMatch(/^0 /);
+  expect(strip.readouts.find(r => r.label === 'Feed')?.value).toBe('0');
 });
