@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
-const FILE = ['G20 G91', 'M3 S12000', 'G1 X0.2 F20', 'T2 M6', 'G1 X-0.1', 'M5', 'M30'].join('\n');
+const FILE = ['G20 G91', 'M3 S12000', 'M8', 'G1 X0.2 F20', 'T2 M6', 'G1 X-0.1', 'M5', 'M9', 'M30'].join('\n');
 const phase = (h: Harness) => h.session.snapshot.job?.phase;
 const sent = (h: Harness, from: number) => writes(h).slice(from).map((w) => w.trim());
 const outputs = (h: Harness, from: number) => sent(h, from).filter((w) => /^M[59]$/.test(w));
@@ -75,6 +75,18 @@ describe('a line of the way back that is dropped with a lost read', () => {
     expect(h.session.read(['sys'])).toEqual({ allowed: true });
     return { h, from };
   }
+
+  it('M8 after the spindle was started again: M5 and M9 go out, and only then the card says the spindle is off', async () => {
+    const { h, from } = await dropped('M8');
+    expect(sent(h, from)).toContain('M3 S12000');
+    expect(await runUntil(h, () => phase(h) === 'toolChange', 10_000, 1)).toBe(true);
+    expect(outputs(h, from)).toEqual(['M5', 'M9']);
+    expect(sent(h, from)).not.toContain('G1 X-0.1');
+    await h.run(1000);
+    expect(h.session.snapshot.live.spe).toBe(0);
+    expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
+    expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
+  });
 
   it.each(['G53 G0 X5.08 Y0', 'G91 G20'])('%s: nothing after it is sent, and the job is back at the card', async (line) => {
     const { h, from } = await dropped(line);

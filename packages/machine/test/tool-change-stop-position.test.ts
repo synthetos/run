@@ -81,6 +81,33 @@ describe('where the job stopped', () => {
   });
 });
 
+// The board never got the read. The answer to the next one must not be taken for the answer to it, again and again.
+describe('a position read that is lost', () => {
+  function loseReads(h: Harness, times: number): void {
+    let left = times;
+    const send = h.endpoint.hostWrite.bind(h.endpoint);
+    h.endpoint.hostWrite = (bytes) => { if (new TextDecoder().decode(bytes).trim() !== MPO || left-- <= 0) send(bytes); };
+  }
+
+  it.each([1, 2])('at the stop, %i times: the card comes', async (times) => {
+    const h = await jobHarness({ rxm: 1 });
+    await start(h, FILE);
+    expect(await runUntil(h, () => phase(h) === 'outputsOff', 20_000)).toBe(true);
+    loseReads(h, times);
+    expect(await runUntil(h, () => phase(h) === 'toolChange', 8000)).toBe(true);
+    expect(h.session.state.job?.toolChange?.at).toMatchObject({ x: 5, y: 0, z: 10 });
+  });
+
+  it('after a jog: Resume is offered', async () => {
+    const { h } = await staleAtChange();
+    loseReads(h, 1);
+    expect(h.session.request({ intent: 'jog', axes: { x: 1 }, distanceMm: 1, feed: 600 })).toEqual({ allowed: true });
+    expect(await runUntil(h, () => h.session.snapshot.job?.toolChange?.moved === true && h.session.state.live.awaitingAxes === undefined, 8000)).toBe(true);
+    await h.run(100);
+    expect(g53(await resumed(h))).toEqual(['G53 G0 Z10', 'G53 G0 X5 Y0']);
+  });
+});
+
 const TOOL = { index: 3, tool: 2, spindle: 'off', speed: null, mist: false, flood: false, restartsSpindle: true, at: null, units: 1, dist: 0, stoppedAt: 1 } as const;
 
 /** M5 and M9 are answered: the read of the position is owed. */
