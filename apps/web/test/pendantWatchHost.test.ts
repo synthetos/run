@@ -111,6 +111,9 @@ async function refusesActions(client:Awaited<ReturnType<typeof phone>>){
 
 async function checkDelivery(host:ReturnType<typeof watchHost>,client:Awaited<ReturnType<typeof phone>>,
   sample:Awaited<ReturnType<typeof firstReport>>,mark:number){
+  host.publish(sample,mark);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:72,name:'part.nc'},{id:65,probe:43,state:3}]);
   for(const elapsed of [1000,999,1]){
     await vi.advanceTimersByTimeAsync(elapsed);
     if(elapsed===999) expect(sockets[0]!.frames).toHaveLength(0);
@@ -183,9 +186,6 @@ it.each(['session','commit then throw','remove during restore'])('restores only 
     // With no valid MachineInfo the receiver holds the disconnected status.
     expect(await client.read()).toEqual([]);
     expect(rejected.mock.calls).toEqual([[]]);
-    host.publish(sample,last);
-    await vi.advanceTimersByTimeAsync(100);
-    expect(await client.read()).toMatchObject([{id:71,name:'TinyG'},{id:72,name:'part.nc'},{id:65,probe:43,state:3}]);
     await checkDelivery(host,client,sample,last);
     expect(rejected).toHaveBeenCalledTimes(2);
     host.publish(null,last);

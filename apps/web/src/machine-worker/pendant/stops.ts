@@ -1,3 +1,4 @@
+import type {PhoneWrites} from './phoneWrites.ts';
 import {pack} from '../../../../../packages/pendant-wire/src/packing.ts';
 import {PendantStops} from '../pendantStops.ts';
 import type {StopSession} from '../stopService.ts';
@@ -5,7 +6,7 @@ import type {StopHistory} from '../stopHistory.ts';
 import {workerJobRun} from './jobRun.ts';
 import {bindControlPort} from './port.ts';
 
-type Board={session:StopSession;lock:()=>string|null;history:StopHistory};
+type Board={session:StopSession;lock:()=>string|null;history:StopHistory;writes:PhoneWrites};
 type Reply=ReturnType<typeof bindControlPort>['post'];
 type Request=Parameters<PendantStops['stop']>[0];
 type Receipt=Parameters<Parameters<PendantStops['stop']>[1]>[0];
@@ -19,7 +20,7 @@ function phone(board:Board,session:string,machine:()=>number,post:Reply){
     get machine(){return machine();},
     get lockName(){return board.lock()??'';},
     jobRun:()=>workerJobRun(device),
-    write:intent=>device.stopWritten(intent),
+    write:intent=>board.writes.write(session.slice(0,16),intent),
     close:()=>post({kind:'close',session,reason:1}),
   });
   function check(){

@@ -1,3 +1,7 @@
+import {PhoneWrites} from '../src/machine-worker/pendant/phoneWrites.ts';
+import {droView,lagThresholds} from '@synthetos/machine';
+import {reportSource} from '../src/pendant/report.ts';
+import type {LiveView} from '../src/workspace/model.ts';
 import {FakeChannel} from './tabStopChannel.ts';
 import {parseStopRequest} from '../src/machine-worker/stopChannel.ts';
 import {expect,it,vi} from 'vitest';
@@ -26,8 +30,8 @@ async function fixture(channel:FakeChannel|null=null){
   const target=workerJobRun(h.session);
   expect(target).toBeGreaterThan(0);
   const written=vi.spyOn(h.session,'stopWritten');
-  function ask(action:number,id=target,board=machine){
-    const bytes=pack(context,[{id:4,machine:board,opId:1,action,target:action===1?0:id}]);
+  function ask(action:number,id=target,board=machine,opId=1){
+    const bytes=pack(context,[{id:4,machine:board,opId,action,target:action===1?0:id}]);
     expect(bytes).toBeTruthy();
     send({kind:'records',session,channel:'relay',pathGen:1,bytes});
   }
@@ -60,7 +64,7 @@ it('refuses a different machine without a write',async()=>{
   expect(receipts.at(-1)).toMatchObject({phase:4});
 });
 it('passes only confirmed relay stops and reports a vanished port',async()=>{
-  vi.useFakeTimers();
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance']});
   const messages:unknown[]=[];
   const port={postMessage(data:unknown){messages.push(data);}} as unknown as MessagePort;
   const route=relayStops(port);
@@ -140,4 +144,85 @@ it('a terminal receipt cannot regress when an earlier reply arrives late',()=>{
   }
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({phase:3}));
   link.close();
+});
+
+it('uses the same worker run for Status, Stop job and JobEnded',async()=>{
+  const {h,ask,target}=await fixture();
+  const read=reportSource(id=>id);
+  function sample(){
+    const snapshot=h.session.snapshot,now=h.clock.now();
+    const view={
+      message:{snapshot,observer:false,jobRun:workerJobRun(h.session),
+        lag:lagThresholds(snapshot),dro:droView(snapshot,now)},
+      readout:{settings:{xam:1,yam:1,zam:1},phase:{kind:'match'}},now,receivedAt:now,staleSince:null,
+    } as unknown as LiveView;
+    return read(view,'Mill',snapshot.identity!.id!,now);
+  }
+  await h.run(1500);
+  const run=(await sample())!.status.jobRun;
+  expect(run).toBe(target);
+  ask(4,run);
+  await h.run(2000);
+  expect(h.session.snapshot.job?.phase).toBe('stopped');
+  expect((await sample())!.ended).toEqual({jobRun:run,arg:2});
+});
+
+it.each([1,4])('shares 1000 phone stops (%s) with a page Stop job between them',async action=>{
+  const channel=new FakeChannel({channels:[]});
+  const {h,ask,written,receipts}=await fixture(channel);
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance']});
+  try{
+    for(let i=1;i<=1000;i++){
+      if(i===501) channel.deliver({v:1,kind:'stop-request',id:'page',action:'stopJob'});
+      if(action===1 && i%2===0) channel.deliver({v:1,kind:'stop-request',id:'p.'+session.slice(0,16)+'.'+i,action:'pause'});
+      ask(action,undefined,undefined,i);
+    }
+    expect(written.mock.calls.length).toBe(2);
+    expect(written.mock.calls).toEqual([[action===1?'feedhold':'stopJob'],['stopJob']]);
+    await h.run(2000);
+    expect(h.session.snapshot.job?.phase).toBe('stopped');
+    expect(receipts.filter(row=>(row as {phase:number}).phase===2)).toHaveLength(1000);
+  }finally{vi.useRealTimers();}
+});
+
+it('schedules a fresh Pause at 100 ms even with a hold still reported',async()=>{
+  const {h,ask,written,receipts}=await fixture();
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance']});
+  try{
+    ask(1);
+    await h.run(1000);
+    expect(h.session.snapshot.job?.phase).toBe('paused');
+    for(const i of [2,3]) ask(1,undefined,undefined,i);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(written).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(written).toHaveBeenCalledTimes(2);
+    await h.run(500);
+    for(const opId of [2,3]) expect(receipts).toContainEqual(expect.objectContaining({opId,phase:2}));
+  }finally{vi.useRealTimers();}
+});
+it('posts only increasing Pause ids across tabs but all copies on the port',()=>{
+  const postMessage=vi.fn(),broadcast=vi.fn();
+  const route=relayStops({postMessage} as unknown as MessagePort,{postMessage:broadcast});
+  const peer=route.open({session,pendantId:'ab'.repeat(8),clientKind:2,n:1},async()=>{},vi.fn());
+  try{
+    for(const opId of [3,2,3,4]) peer.request({id:4,opId,action:1,machine:7,target:0});
+    expect(broadcast.mock.calls.map(([row])=>row.id)).toEqual([3,4].map(n=>'p.'+session.slice(0,16)+'.'+n));
+    expect(postMessage.mock.calls.filter(([row])=>row.kind==='records')).toHaveLength(4);
+  }finally{peer.close();}
+});
+it('never forwards a delayed Pause into another connection',async()=>{
+  const {h,written}=await fixture();
+  const device={...h.session,snapshot:h.session.snapshot,subscribe:vi.fn(),stopWritten:written};
+  written.mockResolvedValue(true);
+  const writes=new PhoneWrites(device);
+  vi.useFakeTimers();
+  try{
+    await writes.write(session,'feedhold');
+    const pending=writes.write(session,'feedhold');
+    device.snapshot={...device.snapshot,epoch:device.snapshot.epoch+1};
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toBe(false);
+    expect(written).toHaveBeenCalledTimes(1);
+  }finally{vi.useRealTimers();}
 });

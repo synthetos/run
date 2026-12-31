@@ -15,12 +15,9 @@ export function pauseChannel(){
 
 function secondRoute(session:string,channel:Channel|null){
   let high=0;
-  const seen=new Set<number>();
   return (opId:number)=>{
-    if(!channel || seen.has(opId) || opId<=high-1024) return;
-    high=Math.max(high,opId);
-    for(const n of seen) if(n<=high-1024) seen.delete(n);
-    seen.add(opId);
+    if(!channel || opId<=high) return;
+    high=opId;
     const id='p.'+session.slice(0,16)+'.'+opId;
     try{channel.postMessage({v:1,kind:'stop-request',id,action:'pause'});}
     catch{ /* The port still delivers, and only its receipt reaches the phone. */ }
