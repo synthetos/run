@@ -139,7 +139,7 @@ describe('job and sync rows, state by state (SAFETY §4.1 Load job and Cloud syn
 
 describe('D1: nothing in the machine path consults the session (DECISIONS D1, SAFETY §4.10)', () => {
   it('the matrix snapshot carries machine state only: no account, session or sign-in field', () => {
-    expectTypeOf<keyof MatrixSnapshot>().toEqualTypeOf<'base' | 'overlays' | 'classified' | 'enqCapable'>();
+    expectTypeOf<keyof MatrixSnapshot>().toEqualTypeOf<'base' | 'overlays' | 'classified' | 'enqCapable' | 'identifyAfterStop'>();
     expect(allowed.length).toBe(2);
   });
 
