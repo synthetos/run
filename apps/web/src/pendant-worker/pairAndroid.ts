@@ -57,10 +57,6 @@ async function exchange(w:Wire,local:Local,room:string,psk:Bytes) {
 
 export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchange>>,book:PairBook) {
   w.timeout(60000);
-  const cancelled=new Promise<never>((_,reject)=>{
-    w.signal.throwIfAborted();
-    w.signal.addEventListener('abort',()=>reject(new Error('Closed')),{once:true});
-  });
   const local=async()=>{
     const yes=await ui.compare(pair.code,pair.kind);
     await pair.send({id:80,answer:yes?1:2});
@@ -69,7 +65,13 @@ export async function confirm(w:Wire,ui:Ui,pair:Awaited<ReturnType<typeof exchan
   const remote=async()=>{
     if((await pair.read(33))['answer']!==1) throw new Error('Declined');
   };
-  await Promise.race([cancelled,Promise.all([local(),remote()])]);
+  const both=[local(),remote()] as const;
+  const cancelled=new Promise<never>((_,reject)=>{
+    w.signal.throwIfAborted();
+    // The phone closes right after a No. Finish reading that answer before calling it a lost connection.
+    w.signal.addEventListener('abort',()=>{both[1].then(()=>reject(new Error('Closed')),reject);},{once:true});
+  });
+  await Promise.race([cancelled,Promise.all(both)]);
   w.signal.throwIfAborted();
   const name=pair.kind===2?'iPhone':'Android phone';
   const pending=await book.pair({pub:pair.pub,h:pair.h,kind:pair.kind,name},Date.now());

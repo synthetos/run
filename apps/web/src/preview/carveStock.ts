@@ -1,7 +1,6 @@
 /**
  * The stock to carve (docs/design/tool-sim.md, slice 2): the scene's stock
- * solid (a box or prism in machine coordinates, already moved by the live
- * placement when there is one) taken into the path frame by the scene's
+ * solid (a box or prism at its saved machine coordinates) taken into the path frame by the scene's
  * path offset, as the heightmap's grid. Pure. Display only.
  *
  * It does not decide the cell size's rules (gcode-view carve/heightmap.ts)

@@ -93,7 +93,13 @@ async function respond(fault:string,peer:Awaited<ReturnType<typeof phone>>,socke
   if(fault==='timeout') return vi.advanceTimersByTimeAsync(60000);
   if(fault==='early close') return socket.onclose!();
   if(fault==='PC No') return;
-  await peer.send({id:33,answer:fault==='phone No'?2:1});
+  await peer.send({id:33,answer:fault.startsWith('phone No')?2:1});
+  // The app closes its socket right after a No, while the answer is still being decrypted.
+  if(fault==='phone No and close'){
+    // A browser empties its microtasks between two socket events; decryption takes longer than that.
+    for(let i=0;i<10;i++) await null;
+    return socket.onclose!();
+  }
   if(fault!=='lost ack' && fault!=='slow confirm') return;
   expect(await peer.read()).toMatchObject({id:81,pcName:'Mac'});
   if(fault==='lost ack') return socket.onclose!();
@@ -111,7 +117,7 @@ afterEach(()=>{
   vi.restoreAllMocks();
 });
 
-it.each(['PC No','phone No','timeout','read-back','early close','lost ack','slow confirm','kind 1'])(
+it.each(['PC No','phone No','phone No and close','timeout','read-back','early close','lost ack','slow confirm','kind 1'])(
   'PC pairing through the phone exchange: %s',async fault=>{
     vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
     const db=storage(fault==='read-back');
@@ -134,7 +140,7 @@ it.each(['PC No','phone No','timeout','read-back','early close','lost ack','slow
     });
     const outcome=fault==='slow confirm'
       ? expect(result).resolves.toMatchObject({state:'confirmed',kind:2})
-      : expect(result).rejects.toThrow();
+      : expect(result).rejects.toThrow(/ No/.test(fault)?'Declined':/^(?!Declined)/);
     const socket=await opened;
     if(fault==='kind 1'){
       await identify(socket,secret,1);

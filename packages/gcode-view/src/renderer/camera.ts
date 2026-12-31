@@ -1,4 +1,4 @@
-import { VIEW_ANGLES, fitOrbit, pan, rotate, zoom, zoomToward, type Orbit } from '../camera.ts';
+import { VIEW_ANGLES, fitOrbit, pan, project, rotate, viewProjection, zoom, zoomToward, type Orbit } from '../camera.ts';
 import { framedBox } from '../framing.ts';
 import { pickSolid, rayThrough } from '../pick.ts';
 import { offsetBox, unionBox } from '../scene.ts';
@@ -17,6 +17,19 @@ export function dashPeriod(ctx: RendererContext): number {
 /** The job (the path with the stock, fixture and clamps; framing.ts) framed to fill about 80% of the canvas. */
 export function fitView(ctx: RendererContext): Orbit {
   return fitOrbit(framedBox(offsetBox(ctx.bounds, ctx.pathOffset), ctx.scene, ctx.fitBox()), undefined, ctx.width / ctx.height, 0.8, ctx.angles);
+}
+
+/** True when the whole path, moved by its offset, is on the canvas in the current view (or there is no path). */
+export function pathInView(ctx: RendererContext): boolean {
+  const box = offsetBox(ctx.bounds, ctx.pathOffset);
+  if (box === null) return true;
+  const m = viewProjection(ctx.view, ctx.width / ctx.height);
+  const ends = [box.min, box.max];
+  return ends.every(({ 0: x }) => ends.every(({ 1: y }) => ends.every(({ 2: z }) => {
+    const [px, py, pz] = project(m, [x, y, z]);
+    // A point behind the camera lands on the canvas too, but its depth is out of range.
+    return Math.abs(px) <= 1 && Math.abs(py) <= 1 && Math.abs(pz) <= 1;
+  })));
 }
 
 /** The box of everything drawn: the path moved by its offset, the envelope and the scene. */

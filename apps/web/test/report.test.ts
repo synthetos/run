@@ -275,6 +275,7 @@ describe('collected items and the G-code consent', () => {
     expect(env).not.toContain('AppleWebKit');
     expect(browserFamily('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0')).toBe('Edge 141 on Windows');
     expect(browserFamily('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe('Firefox 140 on Linux');
+    expect(environmentText({ version: '1.0.0', sha: 'abc', channel: 'bench', userAgent: '', view: 'board', snapshot: null, pendantReportRejected:true })).toContain('pendant: invalid watch report');
     expect(environmentText({ version: '1.0.0', sha: 'abc', channel: 'bench', userAgent: '', view: 'board', snapshot: { base: 'CONNECTED_UNKNOWN', overlays: ['READ_ONLY'] } })).toContain('session: CONNECTED_UNKNOWN (READ_ONLY)');
   });
 
