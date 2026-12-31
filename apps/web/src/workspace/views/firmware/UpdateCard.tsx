@@ -1,14 +1,16 @@
 import { h, type ComponentChild } from 'preact';
 import { releasesForHardware, supportsFirmware, type FirmwareRelease } from '@synthetos/protocol';
 import { w48, w50 } from '@synthetos/safety';
+import { connectPrompt } from '../../../live/ConnectPanel.tsx';
 import { releasePoints } from '../../../firmware/releasePoints.ts';
 import { releaseText } from '../../../firmware/releaseTitle.ts';
 import { Icon } from '../../icons.ts';
-import type { WorkspaceModel } from '../../model.ts';
+import type { LiveView, WorkspaceModel } from '../../model.ts';
 import type { BoardSummary } from '../firmwareUpdate.ts';
 import { OtherVersions, type Choices } from './OtherVersions.tsx';
 
 interface Props {
+  view?: LiveView | null;
   board: BoardSummary;
   releases: Choices;
   actions: WorkspaceModel['actions']['value'];
@@ -54,15 +56,22 @@ function offer({ board, releases }: Props, r: FirmwareRelease) {
         disabled: blocked !== null || fetching || !enabled, onClick: () => pick(r) }, 'Update to ' + next)));
 }
 
+function disconnected({ view, actions }: Props) {
+  const entry = view?.entry?.step ?? 'idle';
+  const prompt = connectPrompt(entry);
+  const connect = actions?.connect;
+  const offer = !prompt && (entry === 'idle' || entry === 'refused');
+  return frame('No board connected', h('p', null, prompt ?? 'Connect your board to check its firmware.'),
+    offer && h('button', { class: 'primary', type: 'button', 'data-action': 'firmware-connect', disabled: !connect, onClick: connect }, 'Connect'));
+}
+
 function content(props: Props) {
   const { board, releases, actions } = props;
-  const connect = actions?.connect;
   const retry = actions?.firmware?.retryCatalog;
   const { shown, on } = board;
   const { hub, advanced } = releases;
   const label = 'Firmware ' + fbText(shown.fb) + ' · TinyG v' + shown.hv;
-  if (!on && !board.install) return frame('No board connected', h('p', null, 'Connect your board to check its firmware.'),
-    h('button', { class: 'primary', type: 'button', 'data-action': 'connect', disabled: !connect, onClick: connect }, 'Connect'));
+  if (!on && !board.install) return disconnected(props);
   if (!board.install && shown.fb === null) return frame('Firmware not read', notices(board));
   if (!hub) return frame('Checking for updates…', [label, notices(board)]);
   if (!hub.releases.ok) return frame("Can't check for updates", [
@@ -72,13 +81,20 @@ function content(props: Props) {
   return listed(props, hub.releases.list, shown.fb, label);
 }
 
+function offeredRelease(rows: readonly FirmwareRelease[], focus: string | null) {
+  const eligible = rows.filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)));
+  // Cancelling the wizard's checklist must leave its requested newer release in view.
+  const requested = eligible.find(r => r.file === focus);
+  const recommended = eligible.find(r => r.recommended) ?? eligible.sort((a, b) => b.fb - a.fb)[0];
+  return requested && recommended && requested.fb > recommended.fb ? requested : recommended;
+}
+
 function listed(props: Props, catalog: Parameters<typeof releasesForHardware>[0], current: number | null, label: string) {
   const { board, releases } = props;
   const { shown } = board;
   const list = releasesForHardware(catalog, shown.hv);
   const rows = list?.releases.filter(r => r.fb >= (list.minimumFb ?? 0)) ?? [];
-  const eligible = rows.filter(r => r.unavailable === undefined && (r.simulatorOnly || supportsFirmware(r.dialect, r.fb)));
-  const latest = eligible.find(r => r.recommended) ?? eligible.sort((a, b) => b.fb - a.fb)[0];
+  const latest = offeredRelease(rows, releases.focusRelease);
   const featured = latest && (current === null || latest.fb > current) ? latest : null;
   const quiet = latest ? 'Your board is up to date' : 'No release for hardware version ' + (shown.hv ?? 'unknown') + ' yet.';
   return [
