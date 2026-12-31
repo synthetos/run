@@ -68,7 +68,7 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     });
     if(token!==epoch){active.close();throw new Error('Ended');}
     link=active;
-    if(!room!.send(accepted.response)) throw new Error('Closed');
+    if(!room!.send(gate?gate.reply(accepted.response):accepted.response)) throw new Error('Closed');
     return {active,features:accepted.features,session:accepted.session,hello:await active.hello};
   }
   async function run(bytes:Bytes,token:number){

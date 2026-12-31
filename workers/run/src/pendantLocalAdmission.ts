@@ -92,6 +92,15 @@ export class LocalAdmission {
     return false;
   }
 
+  // A reply may cross a departure and the next candidate's first frame.
+  // Strip the computer-only address before forwarding the sealed payload.
+  #reply(data:ArrayBuffer,id:string){
+    const prefix=new TextEncoder().encode('reply:'+id+':');
+    const bytes=new Uint8Array(data);
+    if(bytes.length<=prefix.length || !prefix.every((b,i)=>b===bytes[i])) return;
+    return data.slice(prefix.length);
+  }
+
   // Only the two handshake messages and the sealed phone hello precede
   // confirmation. Reject stale confirmations without disturbing a new caller.
   async handle(pc:Pc, ws:RoomSocket, data:string|ArrayBuffer, valid:boolean) {
@@ -115,6 +124,11 @@ export class LocalAdmission {
     if(ws===pc.ws && typeof data==='string') {
       if(data==='confirm:'+pending.id && pending.step===3) await this.#confirm(pc,phone,owner,pending);
       return 'handled';
+    }
+    if(ws===pc.ws && typeof data!=='string'){
+      const reply=this.#reply(data,pending.id);
+      if(!reply) return 'handled';
+      data=reply;
     }
     if(typeof data==='string' || pending.step>=3 || (ws===pc.ws)!==(pending.step===1)){
       await this.leave(phone);

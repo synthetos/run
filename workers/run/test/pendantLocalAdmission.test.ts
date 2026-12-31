@@ -2,6 +2,10 @@ import { expect, it, vi } from 'vitest';
 import { PendantRoom } from '../src/pendantRoom.ts';
 import { FakeState, bytes, joinPair, roomDeps } from './pendantHarness.ts';
 
+function tagged(id:string){
+  return new Uint8Array([...new TextEncoder().encode('reply:'+id+':'),...new Uint8Array(bytes(64))]).buffer;
+}
+
 async function open(pair=false) {
   const state=new FakeState(), account=new FakeState();
   const {hash}=await joinPair();
@@ -18,12 +22,13 @@ async function open(pair=false) {
   const claim=(key?:string)=>request('phone',undefined,key);
   const phone=()=>state.sockets.at(-1)!.ws;
   const count=()=> (account.stored.get('session-account') as {phone:unknown[]}).phone.length;
+  const id=()=>String(pc.sent.filter(x=>typeof x==='string' && x.startsWith('candidate:')).at(-1)).slice(10);
   const prove=async()=>{
     await room.webSocketMessage(phone(),bytes(32));
-    await room.webSocketMessage(pc,bytes(64));
+    await room.webSocketMessage(pc,tagged(id()));
     await room.webSocketMessage(phone(),bytes(128));
   };
-  return {state,pc,ledger,account,claim,request,phone,count,prove,get room(){return room;},
+  return {id,state,pc,ledger,account,claim,request,phone,count,prove,get room(){return room;},
     sleep(){room=create();},at(t:number){now=t;}};
 }
 
@@ -109,7 +114,7 @@ it('a candidate needs the sealed hello and current PC confirmation before any wa
   await h.room.webSocketMessage(h.pc,confirm);
   expect(h.count()).toBe(0);
   const old=h.phone();
-  await h.room.webSocketMessage(h.pc,bytes(24));
+  await h.room.webSocketMessage(h.pc,tagged(h.id()));
   expect(old.sent).toEqual(['joined']);
   expect(old.closed).toBeTruthy();
   expect(h.pc.closed).toBeNull();
@@ -165,4 +170,23 @@ it('cancels a late ledger charge if the computer left before the charge reached 
   expect(h.count()).toBe(0);
   expect(h.account.stored.get('session-account')).toMatchObject({rooms:[]});
   expect(h.pc.sent).not.toContain('peer-joined');
+});
+
+it('a delayed answer for a retired phone cannot reach or evict its successor',async()=>{
+  const h=await open();
+  await h.claim();
+  await h.room.webSocketMessage(h.phone(),bytes(32));
+  const old=String(h.pc.sent[0]).slice(10);
+  await h.room.webSocketClose(h.phone(),1000,'',true);
+  await h.claim();
+  const next=h.phone();
+  const reply=()=>h.room.webSocketMessage(h.pc,tagged(old));
+  await reply();
+  expect(next.closed).toBeNull();
+  await h.room.webSocketMessage(next,bytes(32));
+  await reply();
+  expect(next.sent).toEqual(['joined']);
+  expect(next.closed).toBeNull();
+  await h.room.webSocketMessage(h.pc,tagged(h.id()));
+  expect(next.sent).toEqual(['joined',bytes(64)]);
 });

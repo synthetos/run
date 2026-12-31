@@ -60,3 +60,9 @@ handshake or evict a watching phone, but repeated use can occupy the vacant
 place or exhaust the start budget. A successful handshake advances the
 counter and changes the proof. Burning it on an unconfirmed attempt would
 also strand the paired phone after an interrupted connection.
+
+Before admission the computer prefixes its binary handshake response with
+the ASCII bytes of `reply:{id}:` using the identifier from `candidate:{id}`.
+The relay ignores a response for a different candidate. It removes that
+prefix before forwarding the response to the phone. Pairing, login rooms
+and frames after admission use no prefix.

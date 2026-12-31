@@ -17,6 +17,10 @@ export function admission(retire:()=>void){
     if(offer) retire();
     offer={id,send};
   }
+  function reply(bytes:Uint8Array){
+    if(!offer) throw new Error('Missing candidate');
+    return new Uint8Array([...new TextEncoder().encode('reply:'+offer.id+':'),...bytes]);
+  }
   function confirm(){
     return new Promise<void>((resolve,reject)=>{
       if(!offer || awaiting) throw new Error('Missing candidate');
@@ -29,5 +33,5 @@ export function admission(retire:()=>void){
     awaiting=undefined;
     offer=undefined;
   }
-  return {clear,message,confirm,joined};
+  return {clear,message,reply,confirm,joined};
 }

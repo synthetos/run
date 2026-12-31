@@ -51,12 +51,15 @@ class Socket {
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();sockets.length=0;});
 
-async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,features=0){
+async function phone(socket:Socket,local:Awaited<ReturnType<typeof generate>>,remote:Bytes,features=0,candidate?:string){
   socket.onopen!();
   const noise=await start({pc:false,mode:'session',room:socket.room,local,remote,kind:2});
   const first=await noise.write(new Uint8Array([2,2,2,0,features,0,0,0]));
   socket.onmessage!({data:first.buffer});
-  const selection=await noise.read(await socket.read());
+  const reply=await socket.read();
+  const prefix=new TextEncoder().encode('reply:'+candidate+':');
+  if(candidate) expect(reply.slice(0,prefix.length)).toEqual(prefix);
+  const selection=await noise.read(candidate?reply.slice(prefix.length):reply);
   expect(selection[4]).toBe(features);
   const keys=await noise.finish();
   const tx=new Sender((await aes(keys.sendKey)).seal);
@@ -406,7 +409,7 @@ it('confirms the current candidate once after hello and waits for the room befor
     ws.onmessage!({data:'candidate:one'});
     ws.onmessage!({data:'left:one'});
     ws.onmessage!({data:'candidate:two'});
-    const client=await phone(ws,mobile,pc.pub);
+    const client=await phone(ws,mobile,pc.pub,0,'two');
     expect(await ws.read()).toBe('confirm:two');
     expect((await book.load(Date.now()))!.peers[0]!.n).toBe(1);
     ws.onmessage!({data:'peer-joined'});
