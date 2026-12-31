@@ -290,8 +290,10 @@ test('board speed limits appear at the rpm input without rewriting the requested
   await connected(page, { __layout: 10003, p1csl: 1000, p1csh: 2000, p1wsl: 900, p1wsh: 3500 });
   await tab(page, 'spindle');
   const speed = page.getByLabel('Spindle speed, rpm (commanded)');
-  await speed.fill('8000');
   await expect(page.locator('[data-spindle="limits"]')).toHaveText('Board limits: CW 1 000–2 000 rpm · CCW 900–3 500 rpm');
+  // Until something is typed, the field starts inside the CW range (first walk 2: 10000 on a 2000 board).
+  await expect(speed).toHaveValue('2000');
+  await speed.fill('8000');
   await expect(speed).toHaveValue('8000');
   await expect(speed).toHaveAccessibleDescription(/CW 1 000–2 000 rpm/);
   await page.getByRole('button', { name: 'CW', exact: true }).click();

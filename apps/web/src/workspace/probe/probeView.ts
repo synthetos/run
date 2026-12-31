@@ -1,5 +1,5 @@
 import { probeSnapshotOf } from '../operationState.ts';
-export { probeSnapshotOf, probeControlReason } from '../operationState.ts';
+export { probeSnapshotOf, probeControlNote, probeControlReason } from '../operationState.ts';
 /**
  * Probe Z (SAFETY §4.5c, H90): what the page reads of the session's probe view (`SessionSnapshot.probeZ`; `probe` is
  * the identification progress). The session decides every command again; this only keeps the card honest about

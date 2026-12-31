@@ -9,6 +9,7 @@ import { jobActive, jobEvent, patchJob } from '../jobState.ts';
 import { idleBase } from '../motion.ts';
 import type { SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
+import { holdBeforeFirstLine } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { clearFlagAfterStop, feedAccountingSafe, feedLimitLine, feedLimitSupported, sendJobFlag } from './runtime.ts';
 import { ALLOWED, deny, jobsCapable, numberOf, queue } from './shared.ts';
@@ -153,6 +154,10 @@ function lineModeReady(t: JobLayerTx, at: number): void {
   sendJobFlag(t, 1);
   t.set({ base: 'RUNNING' });
   forgetBoardModes(t); // OD-19: the job's own lines and its M2/M30 set them; read again after the job (jobOffsets.ts)
+  if (t.s.job?.pauseAt != null) {
+    holdBeforeFirstLine(t, at);
+    return;
+  }
   patchJob(t, { phase: 'running' });
   jobEvent(t, at, 'info', 'Streaming in line mode.');
   t.arm('job', JOB_LIMITS.runPollMs);

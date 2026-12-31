@@ -74,7 +74,7 @@ function linkStatus(s: Snapshot, base: Base, view: LiveView): StripStatus | null
   if (s.base === 'READING') return { ...base, title: 'Reading the board', tone: 'live', pill: null, text: 'Reading state and settings. Nothing is written.' };
   if (s.base === 'BLOCKED') return { ...base, title: 'Not the selected board', tone: 'alarm', pill: { text: 'Blocked', tone: 'danger' }, text: 'Nothing is sent to this board.' };
   // Push-driven (amendment 2026-11-02): neither a report nor a heartbeat for the silence window. The link is suspect.
-  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
+  if (o.includes('STALE')) return { ...base, title: 'No reports from the board', tone: 'warn', pill: { text: 'Stale', tone: 'warn' }, text: outputsPendingText(s) ?? 'Nothing has arrived from the board for a while. Commands are blocked; what you see may be out of date.' };
   return null;
 }
 
@@ -114,7 +114,7 @@ function motionStatus(s: Snapshot, base: Base, lostHere: boolean): StripStatus |
   // band says the same (MachineStrip); this covers any view of a held machine without that band.
   if (cls === 'held') return { ...base, title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', pill: null, text: idleNotice(s) };
   if (cls !== undefined && ALARM.has(cls)) return { ...base, title: 'Alarm', tone: 'alarm', pill: { text: 'Alarm', tone: 'danger' }, text: 'The controller reports an alarm. Check the machine.' };
-  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
+  if (s.overlays.includes('UNKNOWN')) return { ...base, title: 'Connected · state unknown', tone: 'warn', pill: { text: 'Unknown', tone: 'warn' }, text: outputsPendingText(s) ?? [unknownText(s, lostHere), spindleNote(s, base)].filter(Boolean).join(' ') };
   return null;
 }
 
@@ -144,6 +144,12 @@ function idleNotice(s: Snapshot): string | null {
   return motion?.text ?? null;
 }
 
+/** At rest with nothing of its own under way: a job held here (as before its first line) is paused, not idle. */
+function restStatus(s: Snapshot, base: Base): Pick<StripStatus, 'title' | 'tone' | 'text'> {
+  if (s.job?.phase === 'paused') return { title: base.spindleOn ? STOP_TEXT.pausedSpindleOn : STOP_TEXT.paused, tone: 'hold', text: null };
+  return { title: s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle', tone: 'live', text: idleNotice(s) ?? spindleNote(s, base) };
+}
+
 function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   const o = s.overlays;
   // A custom build the user trusted on this board (SAFETY H87): the banner stays whatever else the strip says (W48).
@@ -153,11 +159,9 @@ function idleStatus(view: LiveView, s: Snapshot, base: Base): StripStatus {
   // The real reason, never a generic "Phase 1" line (owner's bench 2026-11-09: a board left on RTS/CTS flow control),
   // in words that fit beside the pill (owner 2026-11-18, picture 149); the Position card has the rest.
   if (o.includes('READ_ONLY')) return { ...base, title: 'Connected · read only', tone: 'live', pill: readOnlyStripPill(s, readOnlyStrip(s, readOnlyReleases(view))), text: readOnlyStrip(s, readOnlyReleases(view)) };
-  const title = s.job?.phase === 'toolChange' ? 'Tool change' : 'Machine idle';
   // The board can report idle between the clearance, traverse and final Z moves.
   const action = s.motion?.op === 'goToZero' && !s.motion.stopping;
-  const status = action ? { title: 'Go to zero', tone: 'run' as const, text: null }
-    : { title, tone: 'live' as const, text: idleNotice(s) ?? spindleNote(s, base) };
+  const status = action ? { title: 'Go to zero', tone: 'run' as const, text: null } : restStatus(s, base);
   // A custom build the user trusted on this board (SAFETY H87): a persistent banner while it is in use (W48).
   if (trusted) return { ...base, ...status, pill: { text: w48(), tone: 'warn' }, text: status.text ?? 'This board runs custom firmware you trusted on it. It is not a signed build.' };
   // Phase 2: the last motion result in plain words ("Stopped: queue cleared, spindle and coolant off"), from polled state.
@@ -174,10 +178,16 @@ export function connectedStatus(view: LiveView, s: Snapshot, base: Base): StripS
   return status.text === STOP_TEXT.pauseNoAnswer || showsOutputsPending(s, status) ? { ...status, stopPriority: true } : status;
 }
 
-/** A stop that ended with its M5 or M9 unconfirmed, while the strip shows those words. */
-function showsOutputsPending(s: Snapshot, status: StripStatus): boolean {
+/** The words of a stop that ended with its M5 or M9 unconfirmed. */
+function outputsPendingText(s: Snapshot): string | null {
   const motion = s.notices.motion;
-  return motion?.outputsPending === true && status.text === motion.text;
+  return motion?.outputsPending === true ? motion.text : null;
+}
+
+/** The strip shows those words. */
+function showsOutputsPending(s: Snapshot, status: StripStatus): boolean {
+  const text = outputsPendingText(s);
+  return text !== null && status.text === text;
 }
 
 function faultText(s: Snapshot): string {

@@ -40,3 +40,34 @@ it.each(['ios', 'android'])('never handles the phone callback for %s', async (pl
   expect(await response.text()).toBe('');
   expect(env.ASSETS.fetch).not.toHaveBeenCalled();
 });
+
+const android = '/.well-known/assetlinks.json';
+
+it('limits the staging Android association to the callback and pairing page', async () => {
+  const response = await worker.fetch(new Request(host + android), env);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('application/json');
+  expect(await response.json()).toEqual([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app', package_name: 'com.synthetos.pendant.staging',
+      sha256_cert_fingerprints: ['E9:DD:8B:29:A3:EB:57:F2:8F:00:94:DF:B1:81:78:8F:A9:94:ED:85:AF:44:E7:37:3A:71:10:F8:C8:F3:7D:24'],
+    },
+    relation_extensions: {
+      'delegate_permission/common.handle_all_urls': {
+        dynamic_app_link_components: [{ '/': '/auth/pendant/android' }, { '/': '/p/' }, { '/': '*', exclude: true }],
+      },
+    },
+  }]);
+  const head = await worker.fetch(new Request(host + android, {method: 'HEAD'}), env);
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
+});
+
+it.each([
+  ['production', host], ['production', 'https://run.synthetos.com'], ['development', host],
+  ['staging', 'https://run.synthetos.com'], ['staging', 'http://staging.run.synthetos.com'],
+  ['staging', host + ':444'],
+])('never serves Android links or the shell on %s %s', async (RUN_ENV, origin) => {
+  expect((await worker.fetch(new Request(origin + android), {...env, RUN_ENV})).status).toBe(404);
+});

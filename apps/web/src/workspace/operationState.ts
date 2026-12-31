@@ -27,3 +27,9 @@ export function probeControlReason(probe: Pick<ProbeSnapshot, 'step' | 'plateOut
   }
   return probe.plateOut ? 'Take the touch plate and lead off first, then confirm it under Position.' : null;
 }
+
+/** The line under Jog or Spindle. While the plate is out, Position says so with its button, so it is not repeated. */
+export function probeControlNote(probe: Pick<ProbeSnapshot, 'step' | 'plateOut'> | null, control: 'jog' | 'spindle'): string | null {
+  const settled = probe === null || probe.step === 'closed' || probe.step === 'result';
+  return settled && probe?.plateOut === true ? null : probeControlReason(probe, control);
+}
