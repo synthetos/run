@@ -1,3 +1,4 @@
+import type { JobHold } from './job/earlyHold.ts';
 import type { SettingWriteState } from './settingWriteTypes.ts';
 import type { JogAxis, JogContext, JogIntent, PendantOwner } from './jogFeed.ts';
 export type { JogAxis, JogFeed } from './jogFeed.ts';
@@ -373,7 +374,7 @@ export interface JobReportSummary {
 
 export type LoadFinished = LoadResult<Pick<JobState, 'lines' | 'secondsFrom' | 'startModes'> & { report: NonNullable<JobState['report']> }>;
 
-export interface JobState extends LoadSource, JobLocationState {
+export interface JobState extends LoadSource, JobLocationState, JobHold {
   readonly phase: JobPhase;
   /** The sanitised lines, frozen (SAFETY §4.7 single source of truth). Empty until sanitised. */
   readonly lines: readonly SentLine[];
@@ -418,8 +419,6 @@ export interface JobState extends LoadSource, JobLocationState {
   readonly resumeSteps: readonly { readonly line: string; readonly intent: Intent }[];
   readonly startedAt: number | null;
   readonly endedAt: number | null;
-  /** When the current pause was asked for (Pause, or a refused line). */
-  readonly pauseAt: number | null;
   /** The plain-words result or state (W42, W43, W38, ...). */
   readonly message: string | null;
   readonly events: readonly JobEvent[];
