@@ -186,8 +186,7 @@ if (worker !== null) serveFirmwareCatalog(worker);
 // LIVE entry (P1-05): the D1 sign-in gate, the signed advisory, C1, W6. UI/auth layer only.
 async function startWorkspace(): Promise<void> {
   const boundary = documentBoundary(() => liveNow(model), loadStoredLibraries, () => location.reload());
-  if (channel.kind === 'bench') boundary(null);
-  else await watchAccount(boundary);
+  await watchAccount(boundary, channel.kind === 'bench' ? 'bench' : 'site');
   mountLibrarySync(model);
   startTheme();
   await mountLiveEntry({ channel, appSha: build.sha, worker, model, previousSession, stopControls, marker });

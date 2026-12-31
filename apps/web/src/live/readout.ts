@@ -101,6 +101,7 @@ export class LiveReadout {
     return this.#settings;
   }
 
+  get settingsEpoch(): number { return this.#epoch; }
   get settingsUnit(): number | null { return this.#settingsUnit; }
 
   get dialectId(): string | null {
