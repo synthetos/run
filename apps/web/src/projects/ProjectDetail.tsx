@@ -1,6 +1,7 @@
 /** Project header, editing actions, files and setup sections. */
 import { h, type ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
+import { SetupFacts } from './stockDrawing.tsx';
 import { ProjectOpen } from './projectOverview.tsx';
 import { classify, isGcodeFile } from './limits.ts';
 import { projectUsage, type Project } from './store.ts';
@@ -25,6 +26,7 @@ export function ProjectDetail({ project, onView, onDeleted }: { readonly project
     h(ProjectTabs, { tab, count: project.files.length, panels: {
       overview: h('div', { class: 'project-overview' },
         h(ProjectOpen, { key: project.id, project, onView, upload }),
+        project.files.some(isGcodeFile) && h(SetupFacts, { setup: project.setup, choose: () => tab.choose('setup') }),
         h('div', null,
           h('h2', { class: 'tan-label' }, 'Jobs'),
           project.jobs.length === 0 ? h('p', { class: 'fine', 'data-project': 'no-jobs' }, 'Choose Open in Job on a G-code file. For a draft, open File in Job and choose More · save to project.') : h('ul', { class: 'file-list', 'data-project': 'jobs' }, project.jobs.map((j) => h(JobRow, { key: j.id, project, job: j, onView }))),
