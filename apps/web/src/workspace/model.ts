@@ -61,7 +61,7 @@ export interface LiveView {
   readonly now: number;
   /** `Date.now()` when this STALE was first seen, or null. */
   readonly staleSince: number | null;
-  readonly readout: { readonly dialectId: string | null; readonly phase: ReadoutPhase; readonly settingsUnit?: number | null; readonly settings: BoardSettings };
+  readonly readout: { readonly dialectId: string | null; readonly phase: ReadoutPhase; readonly settingsEpoch?: number; readonly settingsUnit?: number | null; readonly settings: BoardSettings };
   readonly axisModes: AxisModeView | null;
   readonly transcript: TranscriptStatus;
   readonly backup: BackupStatus;
