@@ -95,7 +95,7 @@ function expectC1Layout(g: C1Geometry): void {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`146: a board on 449.01 with a list whose newest is 450.06 is never "current" (${theme})`, async ({ page }) => {
+  test(`146: a board on 449.01 with a list whose newest is 450.08 is never "current" (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 1280, height: 800 });
     const { worker } = await open(page, [setupRecord({ step: 3, done: [1, 2] })], 3);
@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-firmware-step="text"]')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-firmware-step="current"]')).toHaveCount(0);
     await expect(wizard(page).locator('table.wizard-facts')).toContainText('TinyG 449.01');
-    await expect(wizard(page).locator('table.wizard-facts')).toContainText('TinyG 450.06');
+    await expect(wizard(page).locator('table.wizard-facts')).toContainText('TinyG 450.08');
     await expect(page.locator('[data-action="wizard-skip"]')).toHaveCount(0);
     await shot(page, `step-3-449-${theme}-1280`);
   });
@@ -194,7 +194,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectTidy(page);
       await walk(`step-2-${tag}`);
       await next(page).click();
-      // 3 Firmware: the simulated 450.02 against a list naming 450.06.
+      // 3 Firmware: the simulated 450.07 against a list naming 450.08.
       await expect(page.locator('[data-firmware-step="text"]')).toBeVisible({ timeout: 15_000 });
       await expectTidy(page);
       await walk(`step-3-${tag}`);

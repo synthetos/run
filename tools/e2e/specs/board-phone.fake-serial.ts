@@ -61,43 +61,23 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) for (const leve
     await phone(page, width, height);
     await page.locator(`[data-action=ui-level-${level}]`).click();
     await page.locator('[data-board-tab=firmware]').click();
-    const box = page.locator('.releases-page');
-    const next = page.locator('[data-action=releases-page-next]');
-    for (const [i, release] of FIRMWARE_CATALOG.releases.entries()) {
-      const row = box.locator('li[data-release]');
-      await expect(row).toHaveAttribute('data-release', release.file);
-      await fits(row, box);
-      await expect(row.locator('.row-actions > *')).toHaveCount(2);
-      for (const item of await row.locator('[data-release-title], .row-actions > *, .installed').all()) {
-        await fits(item, row);
-        expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      }
-      const pager = page.locator('.release-list .pager');
-      const layout = await pager.evaluate(el => ({
-        viewport: { width: innerWidth, height: innerHeight },
-        tabStripHeight: document.querySelector('.board-tabs')!.getBoundingClientRect().height,
-        pagerBottom: el.getBoundingClientRect().bottom,
-        paneBottom: el.closest('.firmware-tab')!.getBoundingClientRect().bottom,
-      }));
-      const spare = Math.min(layout.viewport.height, layout.paneBottom) - layout.pagerBottom;
-      const message = `${level} ${release.file} pager clearance ${spare}px ${JSON.stringify(layout)}`;
-      await expect(pager, message).toBeInViewport({ ratio: 1 });
-      // Keep the pager above the release so longer notes cannot move the controls.
-      const rowTop = (await row.boundingBox())!.y;
-      expect(layout.pagerBottom, `${message} row top ${rowTop}`).toBeLessThanOrEqual(rowTop);
-      expect(spare, message).toBeGreaterThanOrEqual(16);
-      const title = row.locator('[data-release-title]');
-      if (width === 390) {
-        const bottom = await title.evaluate(el => el.getBoundingClientRect().bottom);
-        await expect(title, `${message} title bottom ${bottom}`).toBeInViewport({ ratio: 1 });
-      } else {
-        await expect(title).toBeVisible();
-      }
-      if (i + 1 < FIRMWARE_CATALOG.releases.length) await next.click();
+    const row = page.locator('.fw-sheet');
+    await expect(row).toHaveAttribute('data-release', FIRMWARE_CATALOG.releases[0]!.file);
+    for (const item of await row.locator('[data-release-title], [data-action=update-release], .installed').all()) {
+      await fits(item, row);
+      expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport({ ratio: 1 });
     }
-    await expect(box.getByText('Installed on this board')).toBeVisible();
-    await expect(next).toBeDisabled();
-    await page.locator('[data-action=releases-page-back]').click();
-    await expect(next).toBeEnabled();
+    const options = page.locator('.fw-options');
+    if (level === 'simple') return expect(options).toHaveCount(0);
+    await options.locator(':scope > summary').click();
+    const installed = options.locator('[data-release-age=installed]');
+    await expect(installed).toHaveAttribute('data-release', FIRMWARE_CATALOG.releases[1]!.file);
+    const again = installed.getByRole('button', { name: 'Install again' });
+    await again.scrollIntoViewIfNeeded();
+    await fits(again, installed);
+    await expect(again).toBeInViewport({ ratio: 1 });
+    await expect(options.locator('[data-release-age=older]')).toHaveCount(0);
   });
 }

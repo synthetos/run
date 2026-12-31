@@ -336,7 +336,7 @@ it('verified write interrupted during identification checks the same board on th
   expect(await r.until(() => r.host.flash.view?.phase === 'done')).toBe(true);
   expect(r.host.flash.view?.versionCheck).toBeNull();
   const pending = r.host.flash.view;
-  expect(r.host.flash.view?.message).toBe('Run lost the board while reconnecting.');
+  expect(r.host.flash.view?.message).toBe('The new firmware started, but Run lost the board while reconnecting.');
   expect(await r.call({ v: 3, kind: 'intent', intent: 'acknowledgeLost' })).toMatchObject({ ok: true });
   await r.until(() => r.host.session.snapshot.base === 'NOT_CONNECTED');
   r.endpoint.reconnect();

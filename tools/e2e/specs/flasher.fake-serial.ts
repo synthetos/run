@@ -133,9 +133,10 @@ test('a full update across an EEPROM layout change: backups, progress, version c
   await connect(page, worker);
   expect((await status(worker)).session.identity?.fb).toBe(450.01);
   await openFirmware(page);
+  await page.locator('[data-action="ui-level-advanced"]').click();
+  await page.locator('.fw-options > summary').click();
   const release = page.locator('[data-release="sim-edge-next-451.00.hex"]');
   await expect(release).toBeVisible({ timeout: 20_000 });
-  // At Simple the release notes are the title's tooltip (owner walk 2026-11-19: one fixed-height row per release).
   await expect(release.locator('[data-release-title]')).toHaveAttribute('title', /new EEPROM layout/);
   await expect(release.locator('[data-action="update-release"]')).toBeEnabled({ timeout: 20_000 });
   await shot(page, 'update-panel-changelog');

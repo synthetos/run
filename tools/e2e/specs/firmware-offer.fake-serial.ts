@@ -1,7 +1,7 @@
 /**
  * "Firmware update available" (owner, 2026-11-09) in the built app (fake-serial TEST build): the simulated board
- * is given edge-next 450.01 (hardware 8), older than the newest the GitHub list names for it (450.06), so
- * after a connect the page offers it. The default simulated board uses the simulator hardware list; these tests use hardware 8. Not now hides it for the page; Go to update opens Board → Firmware on that release; "Don't
+ * is given edge-next 450.07 (hardware 8), older than the newest the GitHub list names for it (450.08), so
+ * after a connect the page offers it. Not now hides it for the page; Go to update opens Board → Firmware on that release; "Don't
  * show again for this version" keeps it hidden after a reload; it never opens over the Run step while a job is
  * loaded or running there, and it waits until that is over. With RUN_SCREENSHOTS_DIR set, the modal is captured in
  * light and dark at 1440 px.
@@ -31,7 +31,7 @@ async function own(page: Page): Promise<void> {
   await page.removeLocatorHandler(page.locator('[data-action="firmware-offer-later"]'));
 }
 
-/** The next simulated board runs edge-next 450.01 (see tools/e2e/fake-serial/transport.ts `next`). */
+/** The next simulated board runs edge-next 450.07 (see tools/e2e/fake-serial/transport.ts `next`). */
 async function olderBoard(worker: Worker): Promise<void> {
   await worker.evaluate((build) => {
     const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
@@ -40,7 +40,7 @@ async function olderBoard(worker: Worker): Promise<void> {
   }, OLDER);
 }
 
-const OLDER = { fb: 450.01, fv: 0.97, hv: 8, layout: 10002 } as const;
+const OLDER = { fb: 450.07, fv: 0.97, hv: 8, layout: 10003 } as const;
 
 async function connect(page: Page): Promise<Worker> {
   const worker = await machineWorker(page);
@@ -52,33 +52,56 @@ async function connect(page: Page): Promise<Worker> {
 
 const offer = (page: Page) => page.locator('[data-region="firmware-offer"]');
 
+async function fitCard(page: Page, state: string) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const level of ['simple', 'advanced']) {
+    await page.locator(`[data-action=ui-level-${level}]`).click();
+    const column = page.locator('.fw-column');
+    await expect(column.locator('.fw-sheet')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const fit = await column.evaluate(el => {
+      const last = el.querySelector('[data-region=firmware-download]') ?? el.querySelector('.fw-options') ?? el.querySelector('.fw-sheet')!;
+      return { spare: Math.min(innerHeight, el.getBoundingClientRect().bottom) - last.getBoundingClientRect().bottom,
+        overflow: Math.max(document.documentElement.scrollHeight - innerHeight, el.scrollHeight - el.clientHeight) };
+    });
+    expect(fit.spare).toBeGreaterThanOrEqual(20);
+    expect(fit.overflow).toBeLessThanOrEqual(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/fw-${state}-${level}.png` });
+  }
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`the offer opens after a connect; Not now hides it; Go to update opens that release (${theme})`, async ({ page }) => {
     await own(page);
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 1440, height: 900 });
     const worker = await connect(page);
-    expect((await session(worker)).identity?.fb).toBe(450.01);
+    expect((await session(worker)).identity?.fb).toBe(450.07);
     await expect(offer(page)).toBeVisible({ timeout: 10_000 });
     await expect(offer(page).locator('h2')).toHaveText('Firmware update available');
-    await expect(offer(page).locator('[data-firmware-offer="text"]')).toHaveText('This board runs 450.01. 450.06 is released.');
+    await expect(offer(page).locator('[data-firmware-offer="text"]')).toHaveText('This board runs 450.07. 450.08 is released.');
     if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/firmware-offer-1440-${theme}.png` });
     await offer(page).locator('[data-action="firmware-offer-later"]').click();
     await expect(offer(page)).toHaveCount(0);
     await page.waitForTimeout(1500);
     await expect(offer(page)).toHaveCount(0);
 
+    await page.locator('[data-region=rail] [data-view=board]').click();
+    await page.locator('[data-board-tab=firmware]').click();
+    await fitCard(page, `available-${theme}`);
+    await page.locator('[data-action=ui-level-simple]').click();
     // A new page asks again; Go to update opens Board → Firmware with that release marked.
     await connect(page);
     await expect(offer(page)).toBeVisible({ timeout: 10_000 });
     await offer(page).locator('[data-action="firmware-offer-go"]').click();
     await expect(page.locator('[data-region="rail"] [data-view="board"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-board-tab="firmware"]')).toHaveAttribute('aria-selected', 'true');
-    const row = page.locator('[data-release="tinyg-450.06.hex"]');
+    const row = page.locator('[data-release="tinyg-450.08.hex"]');
     await expect(row).toHaveAttribute('data-release-focus', '');
     await expect(row).toBeInViewport();
     await expect(offer(page)).toHaveCount(0);
     if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/firmware-offer-release-1440-${theme}.png` });
+    await fitCard(page, `download-available-${theme}`);
   });
 }
 
@@ -127,33 +150,38 @@ for (const theme of ['light', 'dark'] as const) {
     await worker.evaluate(() => {
       const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__?: { ports: unknown[]; next?: unknown } };
       scope.__RUN_FAKE_SERIAL__ ??= { ports: [] };
-      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.00, fv: 0.97, hv: 8, layout: 10002 } };
+      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.00, fv: 0.97, hv: 8, layout: 10003 } };
     });
     expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
     await expect(offer(page)).toBeVisible({ timeout: 10_000 });
     await expect(offer(page).locator('h2')).toHaveText('Firmware update needed');
-    await expect(offer(page).locator('[data-firmware-offer="text"]')).toHaveText("Run can't control firmware 450.00. Install 450.06, the newest release Run supports.");
+    await expect(offer(page).locator('[data-firmware-offer="text"]')).toHaveText("Run can't control firmware 450.00. Install 450.08, the newest release Run supports.");
     await expect(offer(page).locator('[data-action="firmware-offer-never"]')).toHaveCount(0);
     if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/firmware-needed-1280-${theme}.png` });
     await offer(page).locator('[data-action="firmware-offer-later"]').click();
     await page.waitForTimeout(1500);
     await expect(offer(page)).toHaveCount(0);
+    await page.locator('[data-region=rail] [data-view=board]').click();
+    await page.locator('[data-board-tab=firmware]').click();
+    await fitCard(page, `needed-${theme}`);
+    await page.locator('[data-action=ui-level-simple]').click();
     // Reopen the same board in this page. The epoch changes; Not now does not suppress the next connection.
     expect(await request(worker, { v: 3, kind: 'close' })).toMatchObject({ ok: true });
     await worker.evaluate(() => {
       const scope = globalThis as unknown as { __RUN_FAKE_SERIAL__: { next?: unknown } };
-      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.00, fv: 0.97, hv: 8, layout: 10002 } };
+      scope.__RUN_FAKE_SERIAL__.next = { build: { fb: 450.00, fv: 0.97, hv: 8, layout: 10003 } };
     });
     expect(await request(worker, { v: 3, kind: 'open', port: PORT })).toMatchObject({ ok: true });
     await expect(offer(page)).toBeVisible({ timeout: 10_000 });
     await offer(page).locator('[data-action="firmware-offer-go"]').click();
     await expect(page.locator('[data-board-tab="firmware"]')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('[data-release="tinyg-450.06.hex"]')).toHaveAttribute('data-release-focus', '');
+    await expect(page.locator('[data-release="tinyg-450.08.hex"]')).toHaveAttribute('data-release-focus', '');
+    await fitCard(page, `download-needed-${theme}`);
   });
 }
 
-for (const fb of [450.07, 450.08, 450.09]) {
-  test(`TinyG ${fb} is never prompted to downgrade to 450.06`, async ({ page }) => {
+for (const fb of [450.08, 450.09]) {
+  test(`TinyG ${fb} is never prompted to downgrade to 450.08`, async ({ page }) => {
     await own(page);
     const worker = await machineWorker(page);
     await worker.evaluate((build) => {

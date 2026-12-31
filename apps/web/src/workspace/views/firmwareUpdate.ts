@@ -100,7 +100,7 @@ export function useFirmwareUpdate(view: LiveView | null, actions: WorkspaceModel
   return {
     confirmation: { target, setTarget, start },
     board: { shown, trusted, on, id, old },
-    releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal },
+    releases: { hub, shown, advanced, focusRelease, blocked, running, fetching, enabled: actions?.firmware !== undefined, pick, pickLocal, rejectLocal: (message?: string) => setMsg(message ?? "Run can't match this to a release, so it can't be put back.") },
     inspector: {
       download, retry, hub, mark: m?.flash ?? null,
       progress: { flash, running, cancel: () => void actions?.firmware?.cancel().then(setMsg) },
