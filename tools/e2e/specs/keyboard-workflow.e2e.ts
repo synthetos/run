@@ -56,7 +56,10 @@ test('keyboard only from a new library to project, placement, Check and Analyze'
   await enter('button[data-view="projects"]', true);
   await expect(page.locator('[data-action="project-new"]')).toBeEnabled();
   await enter('[data-action="project-new"]');
-  const picker = '[data-project="file-input"]';
+  await tabTo(page, '[data-project-tab=overview]');
+  await press('ArrowRight');
+  await expect(page.locator('[data-project-tab=files]')).toBeFocused();
+  const picker = '[data-project=choose-files]';
   await expect(page.locator(picker)).toBeVisible();
   const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
   await tabTo(page, picker);
