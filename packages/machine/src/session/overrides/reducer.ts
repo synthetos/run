@@ -74,10 +74,11 @@ export function reduceOverrides(config: SessionConfig, state: OverrideState, eve
 function needsRead(s: OverrideState, m: OverrideMemory): boolean {
   // The lift after Stop job is written only while nothing else waits (stopLift/check.ts), so this read waits for it.
   if (s.job?.lift?.state === 'open' || s.motion?.phase === 'lift') return false;
-  if (awaitingFeed(s)) return true;
+  // After normal completion or unloading, read the new zero first. Stop recovery keeps its own order.
+  if (awaitingFeed(s)) return (s.job !== null && s.job.phase !== 'done') || (s.motion === null && !offsetsUnread(s));
   if (s.job && ['running', 'draining', 'ending', 'paused', 'breakpoint', 'programStop'].includes(s.job.phase)) return true;
   // Never in the middle of a motion, where they would hold up its next line, nor before the offsets after a job.
-  return s.motion === null && !offsetsUnread(s) &&!OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
+  return s.motion === null && !offsetsUnread(s) && !OVERRIDE_TOKENS.every(key => (s.values[key]?.at ?? -1) >= m.since);
 }
 function ended(before: OverrideState, result: Transition, at: number): Transition {
   const s: OverrideState = result.state;

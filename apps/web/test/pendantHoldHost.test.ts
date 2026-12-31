@@ -276,7 +276,15 @@ it('withdraws Hold at M30 and restores it from the idle board without a second A
   const request=vi.spyOn(h.session,'request');
   press();
   expect(request).not.toHaveBeenCalled();
-  expect(await runUntil(h,()=>h.session.snapshot.overrides?.standing.feed===100)).toBe(true);
+  await h.run(50);
+  // Keep echoing through the post-job zero reads that precede the feed check.
+  for(let i=10;i<40 && h.session.snapshot.overrides?.standing.feed!==100;i++){
+    const row=ticks.tick(1,i,now())!;
+    phone.received();
+    ticks.echo(1,row,now());
+    await h.run(50);
+  }
+  expect(h.session.snapshot.overrides?.standing.feed).toBe(100);
   await h.run(50);
   const ready=send.mock.calls.at(-1)![0];
   expect(ready.caps).toBe(23);
