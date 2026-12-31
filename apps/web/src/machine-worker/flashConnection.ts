@@ -75,7 +75,7 @@ export abstract class FlashConnection {
     this.#settleProbe(s);
     // After a marked Connect whose update may have written: what the board reports, once it identified.
     const check = versionCheckDue(this.#state.view, s);
-    if (check !== null) this.#state.set({ versionCheck: check, checkedEpoch: s.epoch });
+    if (check !== null) this.#state.set({ versionCheck: check });
     this.#state.post.observe(s);
   }
 
