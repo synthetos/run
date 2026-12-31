@@ -10,9 +10,15 @@ afterEach(() => {
 function watched() {
   const page = new EventTarget();
   vi.stubGlobal('window', page);
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal('document', doc);
   const { held, listen } = pressWatch();
   const stop = listen();
-  return { held, stop, send: (type: string) => page.dispatchEvent(new Event(type)) };
+  const send = (type: string, id: number | string = 1) => page.dispatchEvent(
+    Object.assign(new Event(type), { pointerId: id, code: id }),
+  );
+  const hide = () => { doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange')); };
+  return { held, stop, send, hide };
 }
 
 it.each([['pointerdown', 'pointerup'], ['pointerdown', 'pointercancel'], ['pointerdown', 'blur'], ['keydown', 'keyup']])('%s holds until the click after %s has had its time', (down, up) => {
@@ -44,5 +50,49 @@ it('stops listening, and leaves nothing held', () => {
   stop();
   expect(held.value).toBe(false);
   send('pointerdown');
+  expect(held.value).toBe(false);
+});
+
+it.each([
+  ['pointerdown', 'pointerup', 2],
+  ['keydown', 'keyup', 'Enter'],
+] as const)('waits for the remaining pointer after %s and a pointer overlap', (down, up, id) => {
+  const { held, send } = watched();
+  send(down, id);
+  send('pointerdown', 1);
+  send(up, id);
+  vi.advanceTimersByTime(CLICK_MS * 2);
+  expect(held.value).toBe(true);
+  send('pointerup', 1);
+  vi.advanceTimersByTime(CLICK_MS - 1);
+  expect(held.value).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect(held.value).toBe(false);
+});
+
+it('tracks distinct keys, counting repeats once', () => {
+  const { held, send } = watched();
+  send('keydown', 'ShiftLeft');
+  send('keydown', 'KeyA');
+  send('keydown', 'KeyA');
+  send('keyup', 'ShiftLeft');
+  vi.advanceTimersByTime(CLICK_MS);
+  expect(held.value).toBe(true);
+  send('keyup', 'KeyA');
+  vi.advanceTimersByTime(CLICK_MS);
+  expect(held.value).toBe(false);
+});
+
+it.each(['blur', 'hidden'])('forgets held keys and pointers on %s even if both releases are lost', reason => {
+  const { held, send, hide } = watched();
+  send('keydown', 'Space');
+  send('pointerdown', 3);
+  if (reason === 'blur') send('blur');
+  else hide();
+  vi.advanceTimersByTime(CLICK_MS);
+  expect(held.value).toBe(false);
+  send('pointerdown', 4);
+  send('pointercancel', 4);
+  vi.advanceTimersByTime(CLICK_MS);
   expect(held.value).toBe(false);
 });
