@@ -50,6 +50,7 @@ it.each([0, 48])('one quiet read without replay, unit status %i', status => {
     x: '{"r":{"x":{"am":1,"tn":0,"tm":150}},"f":[3,0,10]}',
     mpo: '{"r":{"mpo":{"x":149,"y":0,"z":0}},"f":[3,0,10]}' }))).toEqual(['unit', 'x', 'mpo']);
   expect(motionLines(d)).toEqual([]);
+  // Only a read that failed says so.
   expect(d.state.notices.motion?.text).toBe(status ? 'Run could not check X travel. Try the jog again.' : undefined);
   expect(d.intent(step).allowed).toBe(!status);
 });

@@ -247,6 +247,22 @@ it('still subscribes when firmware startup fails and clears a disconnect refusal
   expect(h.view().disconnectRefused).toBeNull();
 });
 
+it('drops "Disconnecting now would leave the machine running" when the job it names is over (bench 201, P1-4)', async () => {
+  const h = harness();
+  await h.mount();
+  h.emit(snapshot(1, 'RUNNING'));
+  vi.mocked(callMachineWorker).mockResolvedValueOnce({ ok: false, message: 'denied', decision: { allowed: false, reason: 'Disconnecting now would leave the machine running what it has queued.', remedy: 'Use Stop job.' } } as unknown as Awaited<ReturnType<typeof callMachineWorker>>);
+  h.actions.value!.disconnect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.view().disconnectRefused).toContain('Disconnecting now would leave');
+  for (const base of ['RUNNING', 'STOPPING_JOB']) {
+    h.emit(snapshot(1, base));
+    expect(h.view().disconnectRefused).toContain('Disconnecting now would leave');
+  }
+  h.emit(snapshot(1, 'IDLE_HOMED'));
+  expect(h.view().disconnectRefused).toBeNull();
+});
+
 it('preserves the unclean-session marker while disconnecting to recheck orphaned motion', async () => {
   const h = harness();
   await h.mount();

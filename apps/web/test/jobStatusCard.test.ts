@@ -101,6 +101,15 @@ it('retires Resumed after the job ends while keeping the last reported file line
   expect(stripStatus(view(s), null).text).toBeNull();
 });
 
+it('shows Resumed only while the hold is let go, never at the next tool change or at rest (bench 201, P1-4)', () => {
+  const notices = { adviseEstop: false, motion: { kind: 'resumed', text: 'Resumed', at: 20 } };
+  const text = (extra: Record<string, unknown>) => stripStatus(view(snap({ notices, ...extra })), null).text;
+  expect(text({ job: job({ phase: 'toolChange', startedAt: 10 }) })).toBeNull();
+  expect(text({ job: job({ phase: 'done', startedAt: 10, endedAt: 15 }) })).toBeNull();
+  expect(text({ live: { machineClass: 'held', vel: 0 }, job: job({ phase: 'programStop', startedAt: 10 }) })).toBeNull();
+  expect(text({ live: { machineClass: 'held', vel: 0 }, job: job({ phase: 'running', startedAt: 10 }) })).toBe('Resumed');
+});
+
 it.each([null, { n: 2, line: 3 }])('shows the tool-change source line independently of the previous executing report %j', executing => {
   const toolChange = { line: 5, tool: 2, spindle: 'off' as const, speed: null, mist: false, flood: false, restartsSpindle: false, moved: false };
   const { model } = liveModel(snap({ job: job({ phase: 'toolChange', startedAt: 0, toolChange, executing, acked: 4, total: 10 }) }));

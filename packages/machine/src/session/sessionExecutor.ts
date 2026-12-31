@@ -171,6 +171,8 @@ export class SessionExecutor extends SessionCommands {
   }
 
   protected dispatch(event: SessionEvent): void {
+    // A Home or a Start that waits for its record is not sent after any of these three.
+    if (event.type === 'intent' && event.request.intent === 'spindleOffNow') this.homeCheck.stops++;
     if (event.type === 'intent' && (event.request.intent === 'feedhold' || event.request.intent === 'stopJob')) {
       this.homeCheck.stops++;
       this.transcript.interrupt();

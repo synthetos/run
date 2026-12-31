@@ -8,7 +8,7 @@ import { historyLine } from '../live/linkHistory.ts';
  */
 import { stalledHomeReport } from './interruptedSearch.ts';
 import { h, type ComponentChild } from 'preact';
-import { RESET_AFTER_INTERRUPTED_HOME, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
+import { RESET_AFTER_INTERRUPTED_HOME, w6CutJobBody, w6CutJobBodySpindleOn, w6CutJobQuestion, w6LostBody, w6Question, w6QuestionBody, w6Verify } from '@synthetos/safety';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { settingsOf } from './boardFacts.ts';
@@ -16,11 +16,17 @@ import { HomeQuick, confirmFor, requestHome, unknownApplies, type Asking } from 
 import type { LiveView, WorkspaceModel } from './model.ts';
 import { homingView } from './motion.ts';
 import { POSITION_AXES, positionLabel } from './homeControls.ts';
+import { displayReadouts } from './spindleReadout.ts';
 
 /** The connection (snapshot epoch) the question was put off for with Later, or null. */
 const laterFor = signal<number | null>(null);
 
 const requested = signal<number | null>(null);
+
+/** A search or a job that was cut off did move the machine: only Home or Set position answers that. */
+function cutShort({ live }: NonNullable<LiveView['message']>['snapshot']): boolean {
+  return !!live.interruptedHome || !!live.interruptedJob;
+}
 
 // A completed update restarted the controller. Offer the existing UNKNOWN
 // exits directly, without implying that a previous session was lost. Only on
@@ -28,7 +34,7 @@ const requested = signal<number | null>(null);
 function afterUpdate(view: LiveView | null): boolean {
   const m = view?.message;
   const s = m?.snapshot;
-  return !!s?.notices.positionCheckRequired && !s.notices.previousLiveSession && !s.live.interruptedHome &&
+  return !!s?.notices.positionCheckRequired && !s.notices.previousLiveSession && !cutShort(s) &&
     s.overlays.length === 1 && m?.flash?.phase === 'done' && m.flash.versionCheck?.ok === true &&
     m.flash.checkedEpoch === s.epoch && m.postFlash?.phase === 'clear';
 }
@@ -71,13 +77,13 @@ export function UnknownModal({ model }: { readonly model: WorkspaceModel | null 
   return h(
     'div',
     { class: 'unknown-exits unknown-question', 'data-region': 'unknown-exits', role: 'group', 'aria-labelledby': 'unknown-question-title' },
-    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, w6Question()),
+    h('h2', { id: 'unknown-question-title', class: 'choice-title' }, questionTitle(s)),
     status,
     history === null ? null : h('p', null, history),
     h(
       'div',
       { class: 'notice-actions' },
-      s.live.interruptedHome ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
+      cutShort(s) ? null : h('button', { type: 'button', class: 'small primary', 'data-action': 'unknown-verify', 'data-machine-control': 'verify', onClick: () => run({ op: 'positionVerify' }) }, w6Verify()),
       available ? h('button', { type: 'button', class: 'small', 'data-action': 'unknown-position', disabled: reading, 'data-machine-control': 'home', onClick: () => requestHome({ kind: 'position', axes: POSITION_AXES }, setAsking, run) }, positionLabel('Set position…')) : null,
       h('button', { type: 'button', class: 'small', 'data-action': 'unknown-later', onClick: () => { laterFor.value = s.epoch; } }, 'Later'),
     ),
@@ -115,5 +121,16 @@ function positionStatus(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alar
 function questionDetail(s: NonNullable<ReturnType<typeof unknownSnapshot>>, alarm: boolean, lostHere: boolean): string {
   if (stalledHomeReport(s)) return RESET_AFTER_INTERRUPTED_HOME;
   if (alarm && s.live.interruptedHome) return [s.notices.limitHit, RESET_AFTER_INTERRUPTED_HOME].filter(Boolean).join(' ');
-  return s.notices.limitHit ?? (!s.notices.previousLiveSession ? 'The machine is not homed: home again before relying on positions.' : lostHere ? w6LostBody() : w6QuestionBody());
+  return s.notices.limitHit ?? questionBody(s, lostHere);
+}
+
+function questionTitle(s: NonNullable<ReturnType<typeof unknownSnapshot>>): string {
+  return s.live.interruptedJob ? w6CutJobQuestion() : w6Question();
+}
+
+/** A job that was cut off says more than how the link ended, so it comes first. */
+function questionBody(s: NonNullable<ReturnType<typeof unknownSnapshot>>, lostHere: boolean): string {
+  if (s.live.interruptedJob) return displayReadouts(s)?.spe === 1 ? w6CutJobBodySpindleOn() : w6CutJobBody();
+  if (!s.notices.previousLiveSession) return 'The machine is not homed: home again before relying on positions.';
+  return lostHere ? w6LostBody() : w6QuestionBody();
 }

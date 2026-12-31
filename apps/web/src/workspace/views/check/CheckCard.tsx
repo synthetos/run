@@ -15,7 +15,7 @@ import { MoreRow, moreOpen } from '../run/MoreRow.tsx';
 import { SideView } from './SideView.tsx';
 import { checkTime, feedStatus, spare } from './checkFacts.ts';
 
-type Props = { job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
+type Props = { ranges?: import('../../spindleReadout.ts').SpindleRanges | null; job?: import('../../jobUi.ts').JobSnapshot | null; tools?: ToolColorView; result: PreviewResult; onView: (view: string) => void; travel: string | null };
 const pages = ['Summary','Operations','Details'] as const;
 const mm = (n: number) => Number(n.toFixed(2));
 
@@ -33,11 +33,11 @@ function Geometry({ result, color }: {result: PreviewResult; color: ToolColor}) 
 }
 
 type ToolColor = (n: number | null) => string;
-function Summary({ result, onView, color, job }: Props & {color: ToolColor}) {
+function Summary({ result, onView, color, job, ranges }: Props & {color: ToolColor}) {
   const missing = missingCutter(result);
   const number = missing?.number;
   const stock = stockWarning(plannedJob(activeJob.value));
-  const rows = jobChecks(result, result.facts, stock, job);
+  const rows = jobChecks(result, result.facts, stock, { job: job ?? null, ranges: ranges ?? null });
   return <div data-preview="summary" aria-label="The file check">
     <ul class="job-checks">{rows.slice(0,-1)}</ul>
     {number != null && !ACTIVE_JOB_PHASES.has(job?.phase ?? '') && <button type="button" class="link" onClick={() => { openToolNumber(number); onView('tools'); }}>Add T{number} to your tool table</button>}
