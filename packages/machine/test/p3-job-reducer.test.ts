@@ -21,7 +21,7 @@ import { complete } from '../src/session/steps.ts';
 import { reduceWorkspace } from '../src/session/loadCompletion.ts';
 import { checkAlarm } from '../src/session/motion.ts';
 import { DEFAULT_TIMINGS } from '../src/session/types.ts';
-import { EN_APPROVED, JOBS_RELEASE, jobHarness, load } from './jobHarness.ts';
+import { EN_APPROVED, JOBS_RELEASE, jobHarness, load, runUntil, start, writes, zigzag } from './jobHarness.ts';
 
 const CONFIG = { release: JOBS_RELEASE, manifest: EN_APPROVED, timings: DEFAULT_TIMINGS };
 
@@ -107,6 +107,18 @@ describe('reducer edges of the job layer', () => {
     const { state } = reduce(CONFIG, stale, { type: 'timer', id: 'job', seq: 4, at: 10_000 });
     expect(state.fault).toMatchObject({ cause: 'staleWhileRunning', kind: 'liveness' });
     expect(state.job?.faultStopAt).toBe(10_000 + 20_000);
+  });
+
+  it('Spindle off at a stop point (nothing queued) sends M5 and M9 alone and keeps the job', async () => {
+    const h = await jobHarness();
+    const before = await start(h, zigzag(8), [5]);
+    await runUntil(h, () => h.session.snapshot.job?.phase === 'breakpoint');
+    expect(h.session.spindleOffNow()).toEqual({ allowed: true });
+    await h.run(500);
+    expect(h.session.snapshot.job?.phase).toBe('breakpoint');
+    const w = writes(h).slice(before);
+    expect(w.slice(-6).filter((x) => x === 'M5' || x === 'M9')).toEqual(['M5', 'M9']);
+    expect(w).not.toContain('%');
   });
 });
 
