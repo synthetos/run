@@ -4,6 +4,7 @@ import {
   type Decision,
   type SanitizeResult
 } from '@synthetos/safety';
+import { pairAxisUnits } from '../axisUnits.ts';
 import { noteModeRead } from '../boardModes.ts';
 import { startModesStep } from '../jobModes.ts';
 import { jobActive, jobEvent, patchJob } from '../jobState.ts';
@@ -80,6 +81,7 @@ export function onJobPrepAnswer(t: JobLayerTx, e: PendingRead, r: Response | nul
   const value = r === null ? null : (r.r[e.token] ?? null);
   t.set({ values: { ...t.s.values, [e.token]: { value, status: r === null ? -1 : r.footer.status, at } } });
   noteModeRead(t, e.token, r === null ? -1 : r.footer.status, value);
+  if (e.token === 'unit') pairAxisUnits(t);
   if (t.s.queue.some((q) => q.purpose === 'jobPrep')) return;
   if (t.s.job?.phase === 'loading') {
     patchJob(t, { axisReadings: t.s.values, check: { purpose: 'load', epoch: t.s.epoch, source: t.s.job.source } });

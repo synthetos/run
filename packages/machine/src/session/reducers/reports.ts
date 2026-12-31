@@ -3,6 +3,7 @@ import {
 } from '@synthetos/protocol';
 import { allowed } from '@synthetos/safety';
 import { isReadAllowed } from '@synthetos/schema';
+import { pairTypedCheck } from '../axisUnits.ts';
 import { acceptReadback } from '../changeReceipt.ts';
 import { noteModeRead } from '../boardModes.ts';
 import { noteHomingRead } from '../homedAxes.ts';
@@ -46,6 +47,7 @@ export function onSeedAnswer(t: Tx, message: { e: PendingRead; r: Response; at: 
   if (!acceptReadback(t, e, { value: value ?? null, status: r.footer.status, at })) return;
   const pair = travelPair(t, e, r.footer.status);
   t.set({ values: { ...t.s.values, [e.token]: { value: value ?? null, status: r.footer.status, at, ...pair } } });
+  pairTypedCheck(t, e.token);
   noteModeRead(t, e.token, r.footer.status, value);
   // An incomplete travel refresh is not evidence that the switch search was undone.
   // Preserve its obligation to check travel on the next press.

@@ -2,7 +2,8 @@ import type { MachineClass } from '@synthetos/protocol';
 
 /** Live values from status reports and reads (the DRO and state band source). */
 export interface LiveState {
-  readonly jogRead?: { readonly axes: readonly ('x' | 'y' | 'z' | 'a')[]; readonly pending: boolean; readonly received?: readonly string[] };
+  /** `pressed`: a jog on this axis was refused while its travel is read, so the page says so until the next press. */
+  readonly jogRead?: { readonly axes: readonly ('x' | 'y' | 'z' | 'a')[]; readonly pending: boolean; readonly received?: readonly string[]; readonly pressed?: 'x' | 'y' | 'z' | 'a' };
   readonly manualDirection?: 'cw' | 'ccw' | 'checkingOff';
   readonly reportedDirection?: 'cw' | 'ccw' | 'unknown';
   /** EN may report the search endpoint instead of the stop position after hold. */
