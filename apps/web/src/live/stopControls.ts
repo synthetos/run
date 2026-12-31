@@ -73,12 +73,23 @@ function finishedCycle(snapshot: SessionSnapshot): boolean {
 
 export interface StopControlsDeps {
   /** Broadcasts a stop request and resolves with each machine's outcome (TabStop.request). */
-  readonly broadcast: (action: StopAction) => Promise<StopOutcome>;
+  readonly broadcast: (action: StopAction, press?: string) => Promise<StopOutcome>;
+  /** The id of a new press of Stop job (machine-worker/stopPress.ts): every copy of it carries the same one. */
+  readonly newPress?: () => string;
   /** Sends the feedhold intent straight to this tab's worker (only called while this tab controls a machine). */
   readonly pauseOwnWorker: () => void;
   /** Sends the Stop job intent straight to this tab's worker (only while this tab controls a machine; Phase 1 answers with `!`). */
-  readonly stopJobOwnWorker?: () => void;
+  readonly stopJobOwnWorker?: (press?: string) => void;
   readonly timers: Timers;
+}
+
+/** The stop goes out whether or not its press can be named. */
+function pressOrNone(newPress: StopControlsDeps['newPress']): string | undefined {
+  try {
+    return newPress?.();
+  } catch {
+    return undefined;
+  }
 }
 
 function crossesHold(previous: SessionSnapshot | null, next: SessionSnapshot | null): boolean {
@@ -174,27 +185,28 @@ export class StopControls {
    * answers Stop job with `!` only (SAFETY §4.4 READ_ONLY row); the outcome line says so.
    */
   stopJob(): void {
+    const press = pressOrNone(this.#deps.newPress);
     this.#idleAtPress = false;
     if (this.#pausePhase === 'idle') this.#setPausePhase('none');
     if (this.#controls) {
       try {
-        this.#deps.stopJobOwnWorker?.();
+        this.#deps.stopJobOwnWorker?.(press);
       } catch {
         // The broadcast below still reaches this tab's worker.
       }
     }
-    this.request('stopJob');
+    this.request('stopJob', press);
   }
 
   /** A stop request to every machine worker (the observer's buttons, and step 2 of Pause). */
-  request(action: StopAction): void {
+  request(action: StopAction, press?: string): void {
     if (action !== 'pause') this.#idleAtPress = false;
     const n = ++this.#requests;
     const connection = this.#connection;
     const generation = this.#pauseGeneration;
     const lost = this.#controls && this.#disconnected();
     this.#holdOnly = action !== 'pause' && this.#controls && this.#snapshot?.fullStop === false;
-    const sent = this.#deps.broadcast(action);
+    const sent = this.#deps.broadcast(action, press);
     this.#draw();
     void sent.then((outcome) => {
       if (n !== this.#requests) return; // A newer request owns the line.

@@ -296,7 +296,7 @@ export class MachineWorkerCore {
       case 'close':
         return this.#close();
       case 'intent': {
-        const decision = this.#role.intent(this.#session, request.intent);
+        const decision = this.#role.intent(this.#session, request.intent, request.press);
         return decision.allowed ? Object.freeze({ v: RPC_VERSION, ok: true, kind: 'intent' }) : denied('intent', decision);
       }
       case 'read': {

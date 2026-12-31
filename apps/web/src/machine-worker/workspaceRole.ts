@@ -15,7 +15,7 @@ export const workspaceRole: HostRole = {
   settingReason: () => null,
   openReason: () => null,
   flashReason: () => null,
-  intent: (session, request) => intent(session as MachineSession, request),
+  intent: (session, request, press) => intent(session as MachineSession, request, press),
   extra: (request, session, checkLock) => {
     const s = session as MachineSession;
     switch(request.kind) {
@@ -39,13 +39,13 @@ export const workspaceRole: HostRole = {
     }
   },
 };
-function intent(session: MachineSession, intent: WindowIntent): Decision {
+function intent(session: MachineSession, intent: WindowIntent, press?: string): Decision {
     if(intent==='feedhold' || intent==='stopJob' || intent==='spindleOffNow') pageGeneration.get(session)?.();
     switch (intent) {
       case 'feedhold':
         return session.feedhold();
       case 'stopJob':
-        return session.stopJob();
+        return press === undefined ? session.stopJob() : session.stopJob('page', press);
       case 'spindleOffNow':
         return session.spindleOffNow();
       case 'ackFault':

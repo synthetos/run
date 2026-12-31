@@ -7,6 +7,7 @@
  * every LIVE machine.
  */
 import type { BroadcastChannelLike, LockManagerLike } from '../machine-worker/stopChannel.ts';
+import { pressId, tabClock } from '../machine-worker/stopPress.ts';
 import { StopControls } from './stopControls.ts';
 import { installEscapeStop, LockWatcher, TabStop, type KeyTarget, type Timers } from './tabStop.ts';
 
@@ -21,7 +22,7 @@ export interface StopBootDeps {
   /** Feedhold this tab's own machine worker (none until it starts). */
   readonly pauseOwnWorker: () => void;
   /** Stop job on this tab's own machine worker (none until it starts). */
-  readonly stopJobOwnWorker?: () => void;
+  readonly stopJobOwnWorker?: (press?: string) => void;
 }
 
 export interface StopPaths {
@@ -32,7 +33,8 @@ export interface StopPaths {
 
 export function startStopPaths(deps: StopBootDeps): StopPaths {
   const tabStop = new TabStop({ channel: deps.channel, locks: deps.locks, timers: deps.timers, newId: deps.newId });
-  const stopControls = new StopControls({ broadcast: (action) => tabStop.request(action), pauseOwnWorker: deps.pauseOwnWorker, ...(deps.stopJobOwnWorker === undefined ? {} : { stopJobOwnWorker: deps.stopJobOwnWorker }), timers: deps.timers });
+  const newPress = (): string => pressId(deps.newId(), tabClock());
+  const stopControls = new StopControls({ broadcast: (action, press) => tabStop.request(action, press), newPress, pauseOwnWorker: deps.pauseOwnWorker, ...(deps.stopJobOwnWorker === undefined ? {} : { stopJobOwnWorker: deps.stopJobOwnWorker }), timers: deps.timers });
   installEscapeStop(deps.target, () => stopControls.pause());
   // The tab whose worker holds a lock controls that machine, LIVE or not: never an observer of it, and its
   // Pause and Stop job stay local controls (StopControls counts `role.own`).
