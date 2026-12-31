@@ -42,13 +42,15 @@ async function contrast(button: Locator): Promise<{ ratio: number; detail: strin
   return { ratio, detail: `${read.text} on ${read.layers.at(-1)} = ${ratio.toFixed(2)}:1` };
 }
 
-/** The theme both ways a person gets it (system setting and the toggle). Colours change at once, so a hover is read at its final colours. */
+/**
+ * The theme both ways a person gets it (system setting and the toggle). Reduced motion turns the colour transitions
+ * off (workspace.css), so a hover is read at its final colours.
+ */
 async function open(page: Page, theme: 'light' | 'dark'): Promise<void> {
-  await page.emulateMedia({ colorScheme: theme });
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
   await page.goto('/');
   await ready(page);
   await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
-  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
 }
 
 /** Each filled look the workspace gives a button, inside the workspace's own <main>. */
@@ -69,7 +71,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('main').evaluate((main, classes) => {
       const box = document.createElement('div');
       box.setAttribute('data-hover-sample', '');
-      box.style.cssText = 'position: fixed; left: 8px; bottom: 8px; z-index: 2147483647; display: flex; gap: 8px;';
+      // Style properties, not a style attribute: the page's CSP refuses inline styles.
+      Object.assign(box.style, { position: 'fixed', left: '8px', bottom: '8px', zIndex: '2147483647', display: 'flex', gap: '8px' });
       for (const name of classes) {
         const button = document.createElement('button');
         button.type = 'button';
