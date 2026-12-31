@@ -35,6 +35,9 @@ export const SAFETY_REVIEW_PATHS: readonly string[] = [
   '/apps/web/src/panels/firmware/',
   // H91: the terminal decides which path a typed line takes to the board.
   '/apps/web/src/terminal/',
+  // Which Disconnect counts as unclean (W6), and what the page says a stop did (SAFETY §4.4).
+  '/apps/web/src/live/liveActions.ts',
+  '/apps/web/src/live/stopControls.ts',
   '/apps/web/src/workers/',
   '/apps/web/src/machine-worker/',
   '/apps/web/src/pendant-worker/',

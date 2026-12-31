@@ -25,6 +25,8 @@ export const ADDITIONAL_REQUIRED_PATHS: readonly string[] = [
   'packages/machine/src/session/jogFeed.ts',
   'packages/machine/src/session/missingSwitch.ts',
   'packages/machine/src/session/reducers/events.ts',
+  'apps/web/src/live/liveActions.ts',
+  'apps/web/src/live/stopControls.ts',
 ];
 
 export interface OwnerRule {

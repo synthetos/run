@@ -86,6 +86,11 @@
 # The terminal decides which path a typed line takes to the board.
 /apps/web/src/terminal/                  @ril3y
 
+# --- Stops and the unclean Disconnect (2026-12-31) -----------------------
+# Which Disconnect counts as unclean (W6), and what the page says a stop did.
+/apps/web/src/live/liveActions.ts        @ril3y
+/apps/web/src/live/stopControls.ts       @ril3y
+
 # --- Report a problem (REPORT_A_PROBLEM §6) -------------------------------
 # The fixed allowlist of report destinations. The bundle scan admits these
 # exact URLs in JavaScript chunks, so a change here changes what it allows.
