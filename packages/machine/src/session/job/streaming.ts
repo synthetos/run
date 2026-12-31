@@ -7,6 +7,7 @@ import { ACTIVE_PHASES, jobEvent, patchJob } from '../jobState.ts';
 import { requestPoll } from '../motion.ts';
 import type { Expected, JobState, PendingRead, SessionState } from '../types.ts';
 import { type JobLayerTx } from './contract.ts';
+import { answerHold } from './earlyHold.ts';
 import { JOB_LIMITS } from './limits.ts';
 import { pauseJob } from './resume.ts';
 import { sendJobFlag } from './runtime.ts';
@@ -86,6 +87,7 @@ export function onJobAnswer(t: JobLayerTx, e: PendingRead, r: Response, at: numb
   const index = e.index as number;
   // (The free slots of its footer were taken by the reducer, as for every revision 3 answer.)
   patchJob(t, { acked: Math.max(j.acked, index + 1) });
+  answerHold(t, j, e, r.footer.status);
   if (r.footer.status === 0 || !ACTIVE_PHASES.has(j.phase)) return;
   // H70: a refused line. Nothing after it is sent; the job is held at that line until the user decides.
   const line = j.lines[index] as SentLine;

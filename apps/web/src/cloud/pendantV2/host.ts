@@ -43,6 +43,7 @@ class Host {
       notice:value=>events.notice(value),
       disarm:event=>events.disarm(event),
       grants:record=>events.grants(record),
+      retainDirect:()=>events.retainDirect?.()??false,
       ended:()=>{attempts.cancel();events.ended();},
       signedOut:()=>{
         const peers = [...this.#rooms.values()];

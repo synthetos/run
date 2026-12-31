@@ -8,7 +8,9 @@ import { findingReason } from '@synthetos/safety';
  * honest about what Start will need, and never names a reason that is not the real one.
  */
 import type { BlockActionId, ControlBlock } from '../controlBlock.ts';
+import type { MissingTool } from '../views/check/verdict.ts';
 import type { Mark, TickPart } from './runCopy.ts';
+import { zeroTooHighText } from './zeroTooHigh.ts';
 
 export type ReadyItemId = 'machine' | 'file' | 'zero' | 'position' | 'travel' | 'modes' | 'feeds' | 'tool' | 'spindle';
 
@@ -29,7 +31,7 @@ export interface ReadyItem {
 
 /** A move past the travel of an axis that is not homed (C41), or a travel that could not be checked (C40). */
 export type TravelAsk =
-  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; readonly zeroFirst?: boolean }
+  | { readonly kind: 'past'; readonly axis: 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C'; readonly line: number; readonly reach: number; readonly limit: number; readonly unit: 'mm' | '°'; readonly more: number; readonly text: string; readonly homeable: boolean; /** Only another work zero can help (travelHelp.ts). */ readonly toZero?: boolean; readonly zeroFirst?: boolean }
   | { readonly kind: 'unchecked'; readonly why: string; readonly text: string };
 
 export interface ReadyInput {
@@ -43,7 +45,7 @@ export interface ReadyInput {
   readonly fileName: string | null;
   readonly check:
     | { readonly state: 'none' | 'checking' }
-    | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number }
+    | { readonly state: 'blocked'; readonly recheck?: boolean; readonly line: number | null; readonly message: string; readonly more: number; /** Only a lower Z zero is missing (zeroTooHigh.ts). */ readonly lowerZero?: boolean }
     | { readonly state: 'done'; readonly lines: number; readonly toolChanges: number; readonly seconds: number | null };
   /** Plan versus board work zero: `match`, `differs` (C31), `unknown` (not read), or null before connecting. */
   readonly zero: { readonly comparison?: readonly string[]; /** How far from the plan, null without one (zeroNote.ts). */ readonly distance?: string | null; readonly state: 'match' | 'differs' | 'unknown'; readonly comparable: boolean; readonly hasPlan?: boolean } | null;
@@ -61,11 +63,12 @@ export interface ReadyInput {
   readonly spindle: { readonly starts: boolean; readonly speeds: string } | null;
   /** The override factors the board still holds, in %; null where it was not read. */
   readonly overrides?: { readonly feed: number | null; readonly spindle: number | null } | undefined;
+  /** A tool whose size is not known, and the button that leads to it (check/verdict.ts). */
+  readonly unknownTool?: Pick<NonNullable<MissingTool>, 'label' | 'way'> | null;
   /**
    * The file's tools against the tool table (workspace/toolMismatch.ts): the first mismatched T number and the row's
    * words ("T1 doesn't match the file."), or null. Never blocking: the board runs what the file says.
    */
-  readonly unknownTool?: string | null;
   readonly toolMismatch?: { readonly number: number; readonly summary: string } | null;
 }
 
@@ -80,6 +83,8 @@ export interface ReadyModel {
 }
 
 const fmtSeconds = (s: number): string => (s >= 3600 ? `about ${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')} min` : `about ${Math.max(1, Math.round(s / 60))} min`);
+
+const GO_TO_ZERO = { id: 'place', label: 'Go to Zero' } as const;
 
 function machineItem(input: ReadyInput): ReadyItem | null {
   if (!input.connected) {
@@ -106,6 +111,7 @@ function fileItem(input: ReadyInput): ReadyItem {
     if (!input.jobsOn || input.block !== null) return { id: 'file', label: 'File', mark: 'needs', summary: 'Checked once the board can run jobs.', actions: [] };
     return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   }
+  if (c.state === 'blocked' && c.lowerZero) return { id: 'file', label: 'File', mark: 'blocked', summary: zeroTooHighText(), actions: [GO_TO_ZERO], note: 'file-check' };
   if (c.state === 'blocked') return { id: 'file', label: 'File', mark: 'blocked', summary: `${c.line === null ? '' : `Line ${c.line.toLocaleString('en-US')}: `}${findingReason(c.message)}${c.more > 0 ? ` (+${c.more} more)` : ''}`, actions: c.recheck ? [{ id: 'recheck', label: 'Check again' }] : [], note: 'file-check' };
   if (c.state !== 'done') return { id: 'file', label: 'File', mark: 'waiting', summary: 'Checking with this board…', actions: [] };
   return { id: 'file', label: 'File', mark: 'done', summary: `Checked. ${c.lines.toLocaleString('en-US')} lines${c.seconds === null ? '' : `, ${fmtSeconds(c.seconds)}`}.`, actions: [], note: 'file-check' };
@@ -118,7 +124,7 @@ function zeroItem(input: ReadyInput): ReadyItem {
   if (z.state === 'unknown') return { id: 'zero', label: 'Work zero', mark: 'blocked', summary: 'Not read from the board yet.', actions: [], note: 'zero' };
   const action: ReadyItem['actions'][number] = z.hasPlan === false
     ? { id: 'save-zero', label: "Use the board's zero" }
-    : { id: 'place', label: 'Go to Zero' };
+    : GO_TO_ZERO;
   return { id: 'zero', label: 'Work zero', mark: 'needs', comparison: z.comparable ? z.comparison ?? [] : [], summary: z.comparable ? z.distance ?? 'Not your plan’s.' :'Can’t compare.', actions: [action], note: 'zero' };
 }
 
@@ -132,7 +138,7 @@ function travelItem(input: ReadyInput): ReadyItem {
   const t = input.travel;
   if (t === null) return { id: 'travel', label: 'Travel', mark: input.connected && input.jobsOn && input.block === null && input.fileName !== null ? 'waiting' : 'needs', summary: 'Checked with the file.', actions: [] };
   if (t.kind === 'fits') return { id: 'travel', label: 'Travel', mark: 'done', summary: 'Every move fits.', actions: [] };
-  if (t.kind === 'past') return { id: 'travel', label: 'Travel', mark: 'needs', summary: `Line ${t.line.toLocaleString('en-US')} goes past ${t.axis}.`, actions: t.homeable ? [{ id: 'home', label: `Home ${t.axis}` }] : [], note: 'travel' };
+  if (t.kind === 'past') return { id: 'travel', label: 'Travel', mark: 'needs', summary: `Line ${t.line.toLocaleString('en-US')} goes past ${t.axis}.`, actions: t.homeable ? [{ id: 'home', label: `Home ${t.axis}` }] : t.toZero ? [GO_TO_ZERO] : [], note: 'travel' };
   return { id: 'travel', label: 'Travel', mark: 'needs', summary: 'Can’t be checked.', actions: [], note: 'travel' };
 }
 
@@ -158,7 +164,7 @@ function spindleItem({ spindle, overrides }: ReadyInput): ReadyItem[] {
 }
 
 function toolItems(input: ReadyInput): ReadyItem[] {
-  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool, actions: [{ id: 'tools', label: 'Library' }] }];
+  if (input.unknownTool) return [{ id: 'tool', label: 'Tools', mark: 'needs', summary: input.unknownTool.label, actions: input.unknownTool.way ? [input.unknownTool.way] : [] }];
   if (input.toolMismatch != null) return [toolMismatchItem(input.toolMismatch)];
   if (input.check.state !== 'done' || !(input.check.toolChanges > 0)) return [];
   const count = input.check.toolChanges;

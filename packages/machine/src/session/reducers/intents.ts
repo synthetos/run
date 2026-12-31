@@ -54,7 +54,9 @@ function onIntentConnect(t: Tx, message: Omit<IntentMessage, 'request'> & { requ
   const { features, initialState } = deps;
 
   const epoch = t.s.epoch + 1;
-  t.s = { ...initialState(), epoch, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
+  // A loss this session saw itself keeps its own check: only a reload can be decided by the board (reloadCheck.ts).
+  const previousBoards = request.unknown === true && !t.s.unknownOnNextConnect ? request.previousBoards : undefined;
+  t.s = { ...initialState(), epoch, previousBoards, unknownOnNextConnect: t.s.unknownOnNextConnect === true || request.unknown || t.s.unknownOnNextConnect, timerSeq: t.s.timerSeq, probeZ: features.probeCarried?.(t.s.probeZ) ?? PROBE_CLOSED };
   t.set({ ...(request.interruptedHomes ? { interruptedHomes: request.interruptedHomes } : {}), ...(request.interruptedJobs ? { interruptedJobs: request.interruptedJobs } : {}), base: 'PORT_REQUEST', port: request.port, expectedDeviceId: request.expectedDeviceId });
   t.emit({ kind: 'acquireTransport', epoch, port: request.port });
   t.decide(intent, matrix);
@@ -164,8 +166,8 @@ function onIntentJog(t: Tx, message: Omit<IntentMessage, 'request'> & { request:
     t.decide(intent, deny('Only Resume and Stop job are offered at this stop.', 'Resume the job, or stop it.', 'SAFETY §4.4a'));
     return;
   }
-  /* c8 ignore next 4 -- defence in depth: the matrix allows no motion intent but Resume in RUNNING, HELD or PREAMBLE */
-  if (features.jobActive?.(t.s) && t.s.base !== 'PROGRAM_PAUSED' && request.intent !== 'resume') {
+  // The matrix allows no motion intent but Resume in RUNNING, HELD or PREAMBLE; this also holds during a jog at a change.
+  if (features.jobActive?.(t.s) && !allowedInJob(t, request)) {
     t.decide(intent, deny('A job is running.', 'Pause or stop the job first.', 'SAFETY §4.4a'));
     return;
   }
@@ -304,6 +306,15 @@ function onIntentFamily3(t: Tx, message: IntentMessage, deps: ReducerDeps): bool
       onIntentOther(t, { ...message, request }, deps);
       return true;
   }
+}
+
+/**
+ * While a job is active: anything offered at its stop, Resume, and the keep-alive of a hold jog that was started at a
+ * tool change (renewJog checks whose jog it is, and its deadline).
+ */
+function allowedInJob(t: Tx, request: SessionIntent): boolean {
+  if (t.s.base === 'PROGRAM_PAUSED' || request.intent === 'resume') return true;
+  return request.intent === 'jog' && 'renew' in request && t.s.job?.phase === 'toolChange' && t.s.motion?.op === 'jog';
 }
 
 function atJobStopPoint(t: Tx): boolean {

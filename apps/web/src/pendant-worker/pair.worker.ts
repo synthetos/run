@@ -203,11 +203,27 @@ async function summary(){
   globalThis.postMessage({phones});
 }
 
-globalThis.onmessage=({data,ports})=>{
+function bootstrap(data:{kind?:unknown}|null,ports:readonly MessagePort[]){
   if(!subject && !route && data?.kind==='pendant-port' && ports[0]){
     route=relayStops(ports[0],pauseChannel());
-    return;
+    return true;
   }
+  if(!subject && route && data?.kind==='direct-page' && ports[0] && location.protocol==='https:' && location.host==='staging.run.synthetos.com'){
+    const broker=ports[0];
+    const active=route;
+    broker.onmessage=e=>active.event(e.data);
+    active.enable(()=>{
+      const {port1,port2}=new MessageChannel();
+      broker.postMessage('connect',[port2]);
+      return port1;
+    });
+    return true;
+  }
+  return false;
+}
+
+globalThis.onmessage=({data,ports})=>{
+  if(bootstrap(data,ports)) return;
   if(!subject && typeof data?.subject==='string' && data.subject){
     subject=data.subject;
     if(data.summary===true) return void summary().catch(()=>globalThis.postMessage({phones:false}));
