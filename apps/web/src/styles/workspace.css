@@ -227,15 +227,11 @@ button.crumb svg { flex: none; transform: rotate(90deg); }
 .viewer-top > * { pointer-events: auto; }
 .viewer-top .seg { background: color-mix(in srgb, var(--sheet) 88%, transparent); backdrop-filter: blur(4px); }
 .viewer-label { font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--sheet) 85%, transparent); padding: 3px 8px; border-radius: var(--r-sm); }
-.viewer-key { position: absolute; left: 12px; top: 50px; display: flex; align-items: center; gap: 8px; font-size: 12px; background: color-mix(in srgb, var(--sheet) 88%, transparent); padding: 4px 8px; border-radius: var(--r-sm); }
 .key-sim { color: var(--muted); padding-left: 8px; border-left: 1px solid var(--rule); }
 .key-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); flex: none; }
-.viewer-notice { position: absolute; left: 12px; right: 12px; bottom: 6px; font-size: 10.5px; line-height: 1.3; color: var(--muted); margin: 0; }
 .empty-prompt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 32px)); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); padding: 20px; box-shadow: var(--pop); text-align: left; }
 .empty-prompt p { color: var(--muted); margin: 6px 0 14px; font-size: 12.5px; }
 
-/* Timeline under the viewer */
-.timeline { flex: none; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 6px; border: 1px solid var(--rule); border-top: 0; background: var(--sheet); }
 .play { width: 32px !important; min-height: 32px; border-radius: 50%; border-color: var(--rule); }
 .play svg { width: 13px; height: 13px; fill: currentColor; }
 .play .i-pause { display: none; }
@@ -750,7 +746,6 @@ a.menu-item:hover { background: var(--blue-wash); }
   .scenario-notice { padding-top: 7px; padding-bottom: 7px; margin-bottom: 10px; }
   .scenario-notice .notice-text p { display: none; }
   .view-head { padding-top: 12px; padding-bottom: 10px; }
-  .viewer-notice { font-size: 10px; }
 }
 
 /* ---------- Wide screens ---------- */
@@ -836,8 +831,6 @@ a.menu-item:hover { background: var(--blue-wash); }
   .canvas-column { flex: none; }
   .viewer { flex: none; height: 300px; }
   .viewer-top .seg button { padding: 0 7px; }
-  .viewer-notice { white-space: normal; }
-  .viewer-key { bottom: 46px; }
   .key-sim { display: none; }
   .stack-diagram { display: none; }
   .dock-summary { display: none; }
@@ -1022,11 +1015,6 @@ body { background-image: none; }
 .empty-prompt h2 { margin-bottom: 4px; }
 .empty-prompt .sample-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .empty-prompt.preview-lite { font-size: 12.5px; color: var(--muted); }
-.viewer-key.pv-marker-readout { font-family: var(--mono); font-size: 11.5px; }
-.timeline { gap: 12px; padding: 0 12px; }
-.timeline .track-wrap { display: flex; align-items: center; }
-.timeline input[type="range"] { width: 100%; }
-.timeline .time { min-width: 110px; }
 .dock-tabs [role="tab"] { gap: 6px; }
 .live-dot.on { background: var(--state-run); box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-run) 20%, transparent); }
 .dock-pane .preview-list { height: 100%; max-height: none; border: 0; margin: 0; }
@@ -1116,7 +1104,6 @@ code.block { display: block; white-space: pre-wrap; word-break: break-word; padd
 /* Setup */
 .setup-viewer canvas { cursor: grab; }
 .setup-viewer { border-radius: var(--r); }
-.setup-viewer .viewer-notice { right: 200px; }
 
 /* Other views */
 .panel + .panel, .panel + .fine { margin-top: 14px; }
@@ -1134,7 +1121,6 @@ code.block { display: block; white-space: pre-wrap; word-break: break-word; padd
   .view-head h1 { font-size: 20px; }
   .scenario-notice { padding-top: 5px; padding-bottom: 5px; margin-bottom: 8px; }
   .scenario-notice .notice-text p { display: none; }
-  .timeline { height: 34px; }
   .dock-tabs { height: 32px; }
   .dock-panel { height: 124px; }
   .insp { padding: 12px 14px 12px; }
@@ -1521,7 +1507,6 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .scene-view figcaption { position: absolute; left: 12px; bottom: 24px; }
 .viewer-tools .seg { background: color-mix(in srgb, var(--sheet) 88%, transparent); }
 .viewer-tools .seg button[data-preview="fit"] { font-weight: 600; }
-.viewer-key[data-scene="bed"] { top: auto; bottom: 26px; }
 .preview-svg .pv-solid { stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .preview-svg .pv-bed { fill: color-mix(in srgb, var(--tan) 28%, var(--sheet)); }
 .preview-svg .pv-fixture { fill: color-mix(in srgb, #7d93a8 55%, var(--sheet)); }
@@ -1720,54 +1705,18 @@ button.icon-btn[data-tip]:hover::after, button.icon-btn[data-tip]:focus-visible:
    three-digit positions never run into each other. */
 .dro-head, .dro-row { grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) 60px; column-gap: 12px; }
 .dro-row [data-position="machine"] { text-align: right; color: var(--muted); font-size: 13px; }
-/* The scene key: the bed with links to the parts' settings at the bottom, the live placement's notes top right (preview/SceneKey.ts). */
-.scene-key { display: contents; }
-.viewer-key.scene-key-line { top: auto; bottom: 26px; flex-wrap: wrap; max-width: calc(100% - 24px); z-index: var(--z-raised); }
-/* The empty prompt sits above the key line, so neither covers the other's buttons. */
-.job-view .scene-empty-prompt { bottom: 60px; }
 /* The Simple key's hint that a click on the bed, fixture or stock opens its settings: quiet. */
 .scene-pick-hint { color: var(--muted); font-size: 11px; }
-/* Colour by tool: the legend's entries, each a stroke in the tool's colour and its name (preview/ToolLegend.ts). */
-.tool-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
-.tool-legend-entry { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink); background: transparent; border: 0; padding: 1px 2px; border-radius: 3px; }
-button.tool-legend-entry { cursor: pointer; }
-button.tool-legend-entry:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-button.tool-legend-entry[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--rule); background: var(--sheet); }
-.tool-legend-entry.unknown { color: var(--muted); }
-/* The carved stock's colours (owner, 2026-11-09): stock, cut and below stock, as small squares. */
-.carve-swatch { width: 10px; height: 10px; flex: none; }
-.carve-legend { margin-left: 4px; }
-.tool-swatch { width: 16px; height: 8px; flex: none; }
 /* The Run view's preview options in Advanced, each with a plain label. */
 .viewer-option { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; font-size: 12px; color: var(--muted); }
 .viewer-option .select-wrap.compact select { color: var(--ink); }
 .job-view .viewer-options { flex-wrap: wrap; }
 .job-view .viewer-option { min-width: 0; }
-/* The key's rows: what is drawn, then the notes that matter (each row wraps on its own). */
-.scene-key-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; width: 100%; }
-.viewer-key.scene-key-line { flex-direction: column; align-items: flex-start; gap: 2px; }
-/* Lines the stock carving skipped (preview/CarveKey.ts): on the key line, in the warning colour of the notes. */
-.scene-carve-note { color: var(--warn); }
 .scene-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .scene-links button.link { font-size: 12px; text-align: left; }
 .scene-pick-label { position: absolute; pointer-events: none; font-size: 12px; padding: 3px 7px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--sheet) 92%, transparent); border: 1px solid var(--rule); white-space: nowrap; z-index: var(--z-raised); }
 .preview-svg .pv-pickable { cursor: pointer; }
 .preview-svg .pv-pickable:hover { stroke: var(--blue); stroke-width: 2; }
-/* Play preview (OD-25): its controls at the start of the line scrubber, and while a session is on, a plain notice
-   at the top of the drawing that this is a preview at programmed speeds (preview/PlayControls.ts). */
-.play-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.play-controls .play-toggle { min-width: 64px; }
-.play-controls .play-speeds button { min-height: 24px; padding: 0 7px; }
-.play-notice { flex: none; margin: 0; max-width: min(560px, 100%); padding: 4px 10px; border-radius: var(--r-sm); font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--warn) 18%, var(--sheet)); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); pointer-events: none; }
-@media (max-width: 760px) {
-  /* With Play's controls the scrubber gets its own row on a narrow screen. */
-  .job-view .timeline:has(.play-controls) { height: auto; flex-wrap: wrap; row-gap: 4px; padding-top: 5px; padding-bottom: 5px; }
-  .job-view .timeline:has(.play-controls) .track-wrap { flex: 1 1 55%; min-width: 0; }
-}
-@media (max-width: 640px) {
-  .play-controls .play-speeds button { padding: 0 5px; }
-  .play-notice { font-size: 11px; }
-}
 /* Place job: move the zero in from the corner, and the job's margins to the stock's edges (owner, 2026-11-09). */
 .place-offset { display: grid; gap: 4px; margin: 8px 0; }
 .place-offset-label { font-size: 12px; color: var(--muted); }

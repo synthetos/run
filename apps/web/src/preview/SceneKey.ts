@@ -1,6 +1,5 @@
 /**
- * The scene's key (owner, 2026-11-09: "the viewer shows the picture"): only the colour legends, compact. The
- * bed, the parts' settings links and the carving detail are in the viewer's settings menu (ViewerMenu.ts); every
+ * The scene's key: only the colour legends, compact, in the row under the picture (RowUnderPicture.tsx). The bed, the parts' settings links and the carving detail are in the viewer's settings menu (ViewerMenu.ts); every
  * explanation is in the Notes tab (previewNotes.ts). The tool the marker shows stays for screen readers.
  */
 import { h, type ComponentChild } from 'preact';
@@ -31,7 +30,7 @@ export interface SceneKeyProps {
   readonly simple?: boolean;
   /** Colour by tool: the legend's entries, colours and pick (useToolColors.ts), or null. */
   readonly tools?: ToolColorView | null;
-  /** A job runs and its lines are drawn by planner state: the legend says what each look means. */
+  /** A job owns the machine and its lines are drawn by planner state: the legend says what each look means. */
   readonly planner?: boolean;
 }
 
@@ -39,33 +38,35 @@ function stockColor(scene: JobScene | null) {
   return scene?.layers.solids.find((s) => s.tag === 'stock')?.color ?? null;
 }
 
-function colorLegend(tools: ToolColorView | null) {
-  return tools === null || tools.entries.length < 2 ? null : h(ToolLegend, { entries: tools.entries, palette: tools.palette, focus: tools.focus, onFocus: tools.setFocus });
+/** With more tools than this, the row has no room left for the carved stock's colours; a cut below the stock is a note. */
+const TOOLS_BESIDE_CARVE = 3;
+
+/** The colours at idle: the tools' (two or more), then the carved stock's where there is room. */
+function idleKeys(scene: JobScene | null, tools: ToolColorView | null, carve: CarveInfo | null): ComponentChild {
+  const count = tools?.entries.length ?? 0;
+  return [
+    tools === null || count < 2 ? null : h(ToolLegend, { entries: tools.entries, palette: tools.palette, focus: tools.focus, onFocus: tools.setFocus }),
+    carve === null || count > TOOLS_BESIDE_CARVE ? null : h(CarveLegend, { carve, stock: stockColor(scene) }),
+  ];
 }
 
+/** For screen readers and tests, not drawn: the tool the marker shows, and that it is the planned position. */
 function markerLabel(tool: ActiveTool | null, markerPreview: boolean) {
   return h('span', { class: 'sr-only' }, tool === null ? null : h(ToolLabel, { tool }), markerPreview ? h('span', { 'data-scene': 'tool-preview' }, ` ${PREVIEW_MARKER_NOTE}`) : null);
 }
 
-export function SceneKey({ scene = null, tool = null, markerPreview = false, carve = null, tools = null, planner = false }: SceneKeyProps): ComponentChild {
-  const stock = stockColor(scene);
-  const failed = carve !== null && carve.status.value.failed !== null;
+/** `quiet`: another line has the key's place (Play's notice); only the parts that are not drawn stay. */
+export function SceneKey({ scene = null, tool = null, markerPreview = false, carve = null, tools = null, planner = false, quiet = false }: SceneKeyProps & { readonly quiet?: boolean }): ComponentChild {
+  // The carve's test hooks, hidden; a stopped carve says so where nothing else has the place.
+  const label = carve === null ? null : h(CarveLabel, { carve, simple: true });
+  const undrawn = planner || quiet;
   return h(
     'div',
-    { class: 'scene-key', 'data-key-level': 'simple' },
-    h(
-      'div',
-      { class: 'viewer-key scene-key-line' },
-      // The colour legend is the key (owner, 2026-11-09): compact, over the drawing.
-      colorLegend(tools),
-      // While a job runs, what the lines' looks mean (done, executing, in the planner, waiting, not sent).
-      planner ? h(PlannerLegend, null) : null,
-      // The carved stock's colours: stock, cut, and below the stock when it goes there.
-      carve === null ? null : h(CarveLegend, { carve, stock }),
-      // For screen readers and tests: the tool the marker shows, and that it is the planned position. Not drawn.
-      markerLabel(tool, markerPreview),
-      // The carve's test hooks, hidden; a stopped carve says so.
-      carve !== null ? h(CarveLabel, { carve, simple: !failed }) : null,
-    ),
+    { class: undrawn && !planner ? 'sr-only' : 'scene-key-line' },
+    // While a job owns the machine, what the lines' looks mean (done, executing, in the planner, waiting, not sent).
+    planner ? h(PlannerLegend, null) : null,
+    undrawn ? null : idleKeys(scene, tools, carve),
+    markerLabel(tool, markerPreview),
+    undrawn ? h('span', { class: 'sr-only' }, label) : label,
   );
 }

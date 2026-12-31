@@ -2,12 +2,11 @@
  * The Job view's layout (first-time walk 2026-11-08: B3, B4, C18, P4), in the built app (fake-serial TEST build).
  *
  * - 1280 × 720 and 1440 × 900, Simple and Advanced: the page never scrolls, the job card is never under the strip, the 3D view
- *   keeps at least 270 px, and what sits over the drawing (the key's notes, the key line, the live readout) is one
- *   stack in which nothing overlaps anything else or the view's toolbar;
- * - one small bar over the drawing (settings menu, Not homed chip, notes pill) and the legend; no readout or Hide key;
+ *   keeps at least 270 px, and the row with the colour key sits under the drawing, inside its width;
+ * - nothing is written over the drawing: no chip, pill, readout or key;
  * - Expand gives the drawing the Job area and Shrink puts it back;
  * - 390 × 844: the parts of the Job view stack in one scrolling column and none overlaps another; all five steps
- *   are wholly in view; the key and the readout sit under the drawing, not on it.
+ *   are wholly in view; the key sits under the drawing, not on it.
  */
 import { withBounds } from './layoutEvidence.ts';
 import type { Page, Worker } from '@playwright/test';
@@ -33,25 +32,21 @@ async function rects(page: Page, selectors: readonly string[]): Promise<(Rect | 
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) return null;
-    // What shows: inside the key's scrolling part, only the part in view.
-    const clip = el.closest('.viewer-overlay-scroll')?.getBoundingClientRect();
-    const top = clip === undefined ? r.top : Math.max(r.top, clip.top);
-    const bottom = clip === undefined ? r.bottom : Math.min(r.bottom, clip.bottom);
-    return bottom <= top ? null : { x: r.left, y: top, w: r.width, h: bottom - top };
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
   }), selectors);
 }
 
 /**
- * Waits until what sits over the drawing has settled: with the key open, the stock carve is done (its note joins the
- * key line when it finishes, and the stack reflows), and the overlay's pieces keep the same boxes over two frames.
+ * Waits until the picture and its row have settled: the stock carve is done (its colours join the key when it
+ * finishes), and the pieces keep the same boxes over two frames.
  */
 async function overlaySettled(page: Page): Promise<void> {
-  if (await page.locator('[data-preview="overlay"] [data-scene="carve"]').count() > 0) {
-    await expect(page.locator('[data-preview="overlay"] [data-scene="carve"]')).toHaveAttribute('data-carve-done', 'true', { timeout: 30_000 });
+  if (await page.locator('.timeline [data-scene="carve"]').count() > 0) {
+    await expect(page.locator('.timeline [data-scene="carve"]')).toHaveAttribute('data-carve-done', 'true', { timeout: 30_000 });
   }
   await page.waitForFunction(() => {
     const w = window as unknown as { __overlayBoxes?: string; __overlaySame?: number };
-    const boxes = ['[data-preview="overlay"]', '.scene-key-line', '.viewer-tools', '[data-preview="drawing"]']
+    const boxes = ['.timeline', '.scene-key-line', '.viewer-tools', '[data-preview="drawing"]']
       .map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r === undefined ? '-' : [r.left, r.top, r.width, r.height].map((n) => n.toFixed(1)).join(','); })
       .join('|');
     w.__overlaySame = boxes === w.__overlayBoxes ? (w.__overlaySame ?? 0) + 1 : 0;
@@ -84,18 +79,26 @@ async function openSample(page: Page, width: number, height: number): Promise<Wo
 }
 
 for (const [level, width, height] of [['simple', 1280, 720], ['advanced', 1280, 720], ['simple', 1440, 900], ['advanced', 1440, 900]] as const) {
-  test(`${String(width)} × ${String(height)} (${level}): no page scroll, the 3D view keeps its height, the overlay never overlaps`, async ({ page }) => {
+  test(`${String(width)} × ${String(height)} (${level}): no page scroll, the 3D view keeps its height, the key is in the row under it`, async ({ page }) => {
     await openSample(page, width, height);
     await page.locator(`[data-action="ui-level-${level}"]`).click();
     await overlaySettled(page);
     const doc = await page.evaluate(() => ({ scroll: document.scrollingElement?.scrollHeight ?? 0, inner: innerHeight, top: document.scrollingElement?.scrollTop ?? 0 }));
     expect(doc.scroll, 'the page does not scroll ' + JSON.stringify({ doc })).toBeLessThanOrEqual(doc.inner);
-    const overlaid = ['.scene-key-line'];
-    const [strip, bar, canvas, top, ...over] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]', '.job-view .viewer-top', ...overlaid]);
+    const [strip, bar, canvas] = await rects(page, ['[data-region="machine-strip"]', '.job-view .job-step-bar', '[data-preview="drawing"]']);
     expect(bar?.y ?? 0, 'the step bar starts below the strip ' + JSON.stringify({ bar, strip })).toBeGreaterThanOrEqual((strip?.y ?? 0) + (strip?.h ?? 0) - 0.5);
     expect(canvas?.h ?? 0, 'the 3D view keeps a usable height').toBeGreaterThanOrEqual(270);
-    checkOverlays(overlaid, over, top as Rect, canvas);
+    await expectKeyInRow(page);
   });
+}
+
+/** The row is under the drawing and the colour key is whole in it. */
+async function expectKeyInRow(page: Page): Promise<void> {
+  const [canvas, key, row] = await rects(page, ['[data-preview="drawing"]', '.scene-key-line', '.job-view .timeline']) as [Rect, Rect, Rect];
+  expect([canvas, key, row], 'the drawing, the key and the row are shown').not.toContain(null);
+  expect(row.y, 'the row is under the drawing ' + JSON.stringify({ row, canvas })).toBeGreaterThanOrEqual(canvas.y + canvas.h - 1.5);
+  const inside = key.x >= row.x && key.x + key.w <= row.x + row.w && key.y >= row.y && key.y + key.h <= row.y + row.h;
+  expect(inside, 'the key is whole in its row ' + JSON.stringify({ key, row })).toBe(true);
 }
 
 test('the picture carries no chip or pill; its notes are counted on the Notes tab; the job comes back after a reload', async ({ page }) => {
@@ -168,16 +171,6 @@ for (const level of ['simple', 'advanced'] as const) {
       if (r !== null) expect(overlap(r, drawing as Rect), `${s} is under the drawing, not on it ${JSON.stringify({ r, drawing })}`).toBe(false);
     });
   });
-}
-
-function checkOverlays(overlaid: string[], over: (Rect | null)[], top: Rect, canvas: Rect | null | undefined): void {
-  const pieces = overlaid.map((s, i) => [s, over[i] ?? null] as const).filter((p): p is readonly [string, Rect] => p[1] !== null);
-  expect(pieces.length).toBeGreaterThanOrEqual(1);
-  for (const [s, r] of pieces) {
-    expect(overlap(r, top), `${s} is clear of the toolbar`).toBe(false);
-    expect(r.x + r.w, `${s} stays inside the drawing`).toBeLessThanOrEqual((canvas?.x ?? 0) + (canvas?.w ?? 0) + 0.5);
-    for (const [t, q] of pieces) if (s < t) expect(overlap(r, q), `${s} and ${t} do not overlap ${JSON.stringify({ r, q })}`).toBe(false);
-  }
 }
 
 for (const theme of ['light', 'dark'] as const) {

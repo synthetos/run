@@ -5,11 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { ViewerOverlay } from '../src/preview/ViewerOverlay.tsx';
+import { viewerPrompt } from '../src/workspace/views/run/layout.tsx';
+import { pendingOpen } from '../src/workspace/fileBridge.ts';
 import { lightNotes } from '../src/preview/Preview3D.tsx';
-import { UNSET_NOTE } from '../src/preview/livePlacement.ts';
 import { previewNotes, splitNote } from '../src/preview/previewNotes.ts';
-import { publishNotes, resetNotes } from '../src/workspace/notes/notes.ts';
 import { ExpandButton, previewExpanded } from '../src/preview/expandPreview.tsx';
 import type { SceneKeyProps } from '../src/preview/SceneKey.ts';
 import type { JobScene } from '../src/preview/sceneModel.ts';
@@ -17,9 +16,8 @@ import { byAttr, one, root } from './tree.ts';
 
 const scene = { layers: { solids: [], rings: [] }, notes: ['Machine position not set.', 'Work zero Z is 46.6 mm above the planned zero.'], bedLabel: 'Bed', bedPlaceholder: true } as unknown as JobScene;
 const key: SceneKeyProps = { scene, simple: true };
-const unset: SceneKeyProps = { scene: { ...scene, notes: [UNSET_NOTE] }, simple: true };
 
-describe('ViewerOverlay (owner, 2026-11-09: the viewer shows the picture)', () => {
+describe('the picture and its notes (owner, 2026-11-09: the viewer shows the picture)', () => {
   it('the light preview is a note with the same words, not text over the picture', () => {
     expect(lightNotes(null, false)).toEqual([]);
     expect(lightNotes({ light: 'software', scale: 0.5, costMs: null }, false)).toMatchObject([{ topic: 'Preview', title: 'Light preview: this computer has no 3D acceleration', body: '' }]);
@@ -39,18 +37,19 @@ describe('ViewerOverlay (owner, 2026-11-09: the viewer shows the picture)', () =
     expect(splitNote('Machine position not set: the job is shown as planned. Home first.')).toEqual({ title: 'Machine position not set.', body: 'The job is shown as planned. Home first.' });
   });
 
-  it('no menu, chip, pill or note over the drawing', () => {
-    resetNotes();
-    publishNotes('preview', previewNotes(unset));
-    const tool = { number: 8, shape: null, name: null, note: 'Missing tool', missing: 8 };
-    const html = renderToString(h(ViewerOverlay, { sceneKey: { ...unset, tool }, prompt: h('div', { 'data-test': 'prompt' }, 'Open a file') }));
-    expect(html).toContain('data-test="prompt"');
-    for (const gone of ['viewer-menu', 'viewer-overlay-bar', 'position-chip', 'open-notes', 'Missing tool', UNSET_NOTE]) expect(html, gone).not.toContain(gone);
-    resetNotes();
-  });
-
-  it('nothing to show is nothing', () => {
-    expect(renderToString(h(ViewerOverlay, { sceneKey: null }))).toBe('');
+  it('a prompt only takes the place of an empty picture', () => {
+    const idle = { status: 'idle', error: null } as unknown as Parameters<typeof viewerPrompt>[0]['state'];
+    const show = (over: Partial<Parameters<typeof viewerPrompt>[0]>): string => renderToString(h('div', null, viewerPrompt({ result: null, loading: false, scene, state: idle, ...over })));
+    const failed = { ...idle, status: 'error', error: 'No lines.' } as typeof idle;
+    expect(show({})).toBe('<div></div>');
+    expect(show({ state: failed })).toContain('The file could not be checked');
+    expect(show({ state: failed })).toContain('No lines.');
+    // With a drawing, or while a file loads, there is no prompt.
+    expect(show({ state: failed, result: {} as never })).toBe('<div></div>');
+    expect(show({ state: failed, loading: true })).toBe('<div></div>');
+    pendingOpen.value = {} as never;
+    expect(show({})).toContain('Opening the file…');
+    pendingOpen.value = null;
   });
 });
 

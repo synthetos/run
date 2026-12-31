@@ -5,18 +5,16 @@ import { useEffect, useState, type Dispatch, type StateUpdater } from 'preact/ho
 import type { FileTool } from '../../../gcode-worker/camTools.ts';
 import type { PreviewResult } from '../../../gcode-worker/pipeline.ts';
 import { ExpandButton, previewExpanded } from '../../../preview/expandPreview.tsx';
-import { PlayControls, PlayNotice } from '../../../preview/PlayControls.tsx';
 import { type PreviewParts } from '../../../preview/PreviewPanel.tsx';
 import { on, progressText, type PreviewSlots, type PreviewViewActions, type PreviewViewState } from '../../../preview/PreviewView.tsx';
 import type { JobScene } from '../../../preview/sceneModel.ts';
-import { sourcePosition } from '../../../preview/liveCarve.ts';
 import { openSceneSettings, type ScenePart } from '../../../preview/sceneSettings.ts';
 import { ViewButtons } from '../../../preview/SceneView.tsx';
 import { ViewerOptions } from '../../../preview/ViewerOptions.tsx';
 import { PreviewNotes } from '../../../preview/PreviewNotes.tsx';
 import type { SceneKeyProps } from '../../../preview/SceneKey.ts';
 import { ViewerMenu } from '../../../preview/ViewerMenu.tsx';
-import { ViewerOverlay } from '../../../preview/ViewerOverlay.tsx';
+import { RowUnderPicture } from '../../../preview/RowUnderPicture.tsx';
 import { ContextHelp } from '../../../shell/ContextHelp.tsx';
 import { Dock } from '../../dock/Dock.tsx';
 import { pendingOpen, reopening } from '../../fileBridge.ts';
@@ -73,7 +71,7 @@ function RunLayout({ parts, model, onView, stops }: { readonly parts: PreviewPar
           'div',
           { class: 'canvas-column' },
           previewViewer({ result, scene, state, parts, slots, simple, disabled, preset, actions, setPreset, sceneKey, loading }),
-          previewTimeline({ parts, result, actions }),
+          h(RowUnderPicture, { play: parts.play, state, result, actions, sceneKey }),
           h(Dock, { parts, model, stops }),
         ),
       ),
@@ -89,8 +87,7 @@ function previewViewer({ result, scene, state, parts, slots, simple, disabled, p
     (scene !== null || result !== null) && !result?.lite ? h('div', { class: 'preview-drawing', 'data-preview': 'drawing', 'data-drawing': state.drawing, 'data-tool': parts.toolInPath?.map((v) => v.toFixed(3)).join(' ') }, slots.drawing ?? null) : null,
     viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset, sceneKey }),
     h(PreviewNotes, { sceneKey }),
-    // Play preview's notice stays in view for the whole session (OD-25).
-    h(ViewerOverlay, { sceneKey, notice: h(PlayNotice, { play: parts.play }), prompt: viewerPrompt({ result, loading, scene, state }) }),
+    viewerPrompt({ result, loading, scene, state }),
     loading
       ? h(
         'div',
@@ -106,21 +103,21 @@ function previewViewer({ result, scene, state, parts, slots, simple, disabled, p
 function sceneKeyOf({ parts, result, simple, active, onView }: { readonly parts: PreviewParts; readonly result: PreviewResult | null; readonly simple: boolean; readonly active: boolean; readonly onView: (view: string) => void }): SceneKeyProps | null {
   const { scene, tool } = parts;
   if ((scene === null && tool === null) || result?.lite) return null;
-  return { scene, tool, markerPreview: parts.markerPreview, carve: parts.carve, simple, tools: parts.tools, planner: parts.planner !== null,
+  return { scene, tool, markerPreview: parts.markerPreview, carve: parts.carve, simple, tools: parts.tools, planner: active,
     ...(active ? {} : { onOpen: (part: ScenePart) => openSceneSettings(part, onView), onAddTool: (n: number) => { openToolNumber(n); onView('tools'); } }) };
 }
 
-function viewerPrompt({ result, loading, scene, state }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState }): ComponentChild {
+/** In place of a drawing, never over one: the file is opening, or it could not be checked. */
+export function viewerPrompt({ result, loading, scene, state }: { readonly result: PreviewResult | null; readonly loading: boolean; readonly scene: JobScene | null; readonly state: PreviewViewState }): ComponentChild {
   if (result || loading) return null;
-  if (fileReopening()) return reopeningPrompt({ scene });
-  if (state.status !== 'error') return null;
-  return h('div', { class: `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}` },
-    h('h2', null, 'The file could not be checked'),
-    h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.'));
-}
-
-function reopeningPrompt({ scene }: { readonly scene: JobScene | null }): ComponentChild {
-  return h('div', { class: `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}`, 'data-preview': 'reopening' }, h('h2', null, 'Opening the file…'));
+  const reopens = fileReopening();
+  if (!reopens && state.status !== 'error') return null;
+  const card = `empty-prompt${scene === null ? '' : ' scene-empty-prompt'}`;
+  return h('div', { class: 'viewer-file-prompt' }, reopens
+    ? h('div', { class: card, 'data-preview': 'reopening' }, h('h2', null, 'Opening the file…'))
+    : h('div', { class: card },
+      h('h2', null, 'The file could not be checked'),
+      h('p', { class: 'preview-error', role: 'alert', 'data-preview': 'error' }, state.error ?? 'The preview failed.')));
 }
 
 function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, actions, setPreset, sceneKey }: { readonly sceneKey: SceneKeyProps | null; readonly simple: boolean; readonly parts: PreviewParts; readonly disabled: boolean; readonly scene: JobScene | null; readonly result: PreviewResult | null; readonly state: PreviewViewState; readonly preset: ViewPreset; readonly actions: PreviewViewActions; readonly setPreset: Dispatch<StateUpdater<ViewPreset>> }): ComponentChild {
@@ -138,38 +135,6 @@ function viewerToolbar({ simple, parts, disabled, scene, result, state, preset, 
       (scene !== null || result !== null) && !result?.lite && state.drawing === 'webgl' ? h(ViewButtons, { current: preset, ...(actions.onView === undefined ? {} : { onView: (p: ViewPreset) => { setPreset(p); actions.onView?.(p); } }), ...(actions.onFit === undefined ? {} : { onFit: () => actions.onFit?.() }) }) : null,
       h(ContextHelp, { id: 'run-preview-help', label: 'About the preview', safety: 'W13', below: true, end: true }, w13())
     )
-  );
-}
-
-function previewTimeline({ parts, result, actions }: { readonly parts: PreviewParts; readonly result: PreviewResult | null; readonly actions: PreviewViewActions }): ComponentChild {
-  const { state } = parts;
-  const scrubLine = result === null ? 0 : state.sourceLine ?? result.sourceLines[state.scrub - 1] ?? 0;
-  return h(
-    'div',
-    { class: 'timeline', 'aria-label': 'Line scrubber' },
-    h(PlayControls, { play: parts.play }),
-    h(
-      'div',
-      { class: 'track-wrap' },
-      h('label', { class: 'sr-only', for: 'preview-scrub' }, 'Highlight lines up to'),
-      h('input', {
-        id: 'preview-scrub',
-        type: 'range',
-        min: 0,
-        max: result?.fileLines ?? 0,
-        step: 1,
-        value: scrubLine,
-        disabled: result === null,
-        'data-preview': 'scrubber',
-        'aria-valuetext': scrubLine === 0 ? 'no lines highlighted' : `highlighting up to file line ${String(scrubLine)}`,
-        ...on('onInput', actions.onScrub, (f) => (e: Event) => {
-          if (result === null) return;
-          const { sent, sourceLine } = sourcePosition(result.sourceLines, (e.currentTarget as HTMLInputElement).valueAsNumber);
-          f(sent, sourceLine);
-        }),
-      })
-    ),
-    h('output', { class: 'time', for: 'preview-scrub', 'data-preview': 'scrub-line' }, scrubLine === 0 ? 'none' : `file line ${String(scrubLine)}`)
   );
 }
 

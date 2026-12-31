@@ -69,6 +69,7 @@ import '../styles/job-panel.css';
 import '../styles/stock-panel.css';
 import '../styles/zero-panel.css';
 import '../styles/overrides.css';
+import '../styles/timeline.css';
 import '../styles/zebra.css';
 import '../styles/viewer-bar.css';
 import '../styles/insight.css';

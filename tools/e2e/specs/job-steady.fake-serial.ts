@@ -55,6 +55,54 @@ function limitSwitch(worker: Worker): Promise<void> {
   });
 }
 
+/** What is on the picture below its toolbar, on a grid of points: the drawing alone, nothing written over it. */
+function overPicture(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => {
+    const viewer = document.querySelector('.job-view .viewer') as HTMLElement;
+    const box = viewer.getBoundingClientRect();
+    const top = (viewer.querySelector('.viewer-top') as HTMLElement).getBoundingClientRect().bottom;
+    const over = new Set<string>();
+    for (let x = box.left + 8; x < box.right - 4; x += 16) {
+      for (let y = top + 6; y < box.bottom - 4; y += 12) {
+        for (const el of document.elementsFromPoint(x, y)) {
+          if (el === viewer) break;
+          if (el.closest('.preview-drawing') === null) over.add(el.className || el.tagName);
+        }
+      }
+    }
+    // Text that lets the pointer through is not found by a point: every text in the viewer is in its toolbar.
+    for (const el of viewer.querySelectorAll<HTMLElement>(':scope > :not(.viewer-top, .preview-drawing)')) if (el.innerText.trim() !== '') over.add(el.innerText);
+    return [...over];
+  });
+}
+
+/** The job's colour key: five words whole, each on its own, inside a row of the usual height. */
+async function expectKey(page: Page): Promise<void> {
+  const key = await page.locator('.job-view .timeline').evaluate((row) => {
+    const box = row.getBoundingClientRect();
+    const words = [...row.querySelectorAll<HTMLElement>('[data-planner-legend]')].map((e) => ({ text: e.innerText, r: e.getBoundingClientRect() }));
+    return { height: box.height, words: words.map((w) => w.text), lines: new Set(words.map((w) => Math.round(w.r.top))).size,
+      spare: Math.round(box.right - Math.max(...words.map((w) => w.r.right))) };
+  });
+  expect(key).toMatchObject({ height: 32, words: ['Done', 'Executing', 'In the planner', 'Waiting for the board', 'Not sent'], lines: 1 });
+  expect(key.spare, 'spare pixels right of the key').toBeGreaterThanOrEqual(8);
+}
+
+/** Every line a note can say fits beside "N% in effect" on one line. */
+async function expectNotesFit(page: Page): Promise<void> {
+  const heights = await page.locator('[data-override="feed"]').evaluate((row) => {
+    const reason = row.querySelector<HTMLElement>('.ov-reason');
+    if (reason === null) return null;
+    const was = reason.textContent;
+    const before = row.getBoundingClientRect().height;
+    const tall = ['Planner starved', "Run didn't send lines fast enough", 'Held at an axis speed limit', 'Held at its highest speed', 'Waiting for board values', 'locked by the program', 'Check the machine']
+      .filter((text) => { reason.textContent = text; return Math.abs(row.getBoundingClientRect().height - before) > 0.5; });
+    reason.textContent = was;
+    return tall;
+  });
+  expect(heights, 'notes that make the row taller').toEqual([]);
+}
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`nothing moves from idle to running to paused and back (${colorScheme})`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -63,11 +111,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await open(page, zigzag(200, [], ['M3 S11000']));
     const idle = await everyLayout(page, { ...FRAME, ...FOOT });
     for (const [layout, all] of idle) expect(Object.values(all), `every part is shown: ${layout}`).not.toContain(null);
+    expect.soft(await overPicture(page), 'over the picture at idle').toEqual([]);
 
     await start(page);
     await expect.poll(() => phase(worker), { timeout: 20_000 }).toBe('running');
     const running = await everyLayout(page, { ...FRAME, ...FOOT, ...ROWS });
     expectAllSame(running, idle, 'running');
+    expect.soft(await overPicture(page), 'over the picture while running').toEqual([]);
+    await expectKey(page);
+    await expectNotesFit(page);
     await expect(page.locator('[data-override="spindle"] .ov-value')).toHaveText('100%');
 
     // A held note comes: 11 000 rpm and 20 % more is past this board's 12 000.
@@ -81,6 +133,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('[data-region="machine-strip"] [data-safety="W2"]').click();
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('paused');
     expectAllSame(await everyLayout(page, { ...FRAME, ...FOOT, ...ROWS }), running, 'paused');
+    expect.soft(await overPicture(page), 'over the picture while paused').toEqual([]);
+    await expectKey(page);
 
     await page.locator('[data-machine-control="resume"]:visible').first().click();
     await expect.poll(() => phase(worker), { timeout: 10_000 }).toBe('running');
