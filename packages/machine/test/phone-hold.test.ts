@@ -301,14 +301,19 @@ it.each(['pending','readback','unknown','raised','lowered'] as const)(
     expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(2);
   });
 
-it('withholds both first pieces if feed becomes unknown during the start poll',()=>{
+it.each(['unknown','written'] as const)('refuses both first pieces with NeedsPc if feed is %s during the start poll',mode=>{
   const d=phoneBoard();
   d.intent(press);
   d.answer(reply,t=>t==='stat');
-  d.state={...d.state,values:{...d.state.values,mfo:{at:1,status:0,value:null}}};
+  const state={...d.state,
+    overrides:{since:0,epoch:d.state.epoch,nextRead:0,pending:null,error:null,
+      ...(mode==='written'?{feedCheck:{at:1}}:{})},
+    values:{...d.state.values,mfo:{at:0,status:0,value:mode==='written'?1:null}}};
+  d.state=state;
   d.answer(reply,()=>realtimeNames(d).length>0 || motionLines(d).some(l=>l.includes('G91')));
   expect(realtimeNames(d)).toContain('feedhold');
   expect(motionLines(d).join(' ')).not.toContain('G91');
+  expect(d.state.motion).toMatchObject({phoneRefusal:'slowBoard',refusal:'Finish this on the computer.'});
 });
 
 it('blocks an emitted phone piece and drops the queued one on a feed change',()=>{

@@ -1,5 +1,5 @@
 import { sameOwner } from '../jogFeed.ts';
-import { holdExpired } from '../holdDeadline.ts';
+import { holdExpired, phoneFeed } from '../holdDeadline.ts';
 import { OVERLAYS, STOP_TEXT, type Decision } from '@synthetos/safety';
 import { orphanStopAfter } from '../faultStop.ts';
 import { queueModeReads } from '../modes.ts';
@@ -138,7 +138,8 @@ export function expireHold(t: MotionTx, at: number): boolean {
   const jog = ctx.jog;
   if (jog === null || jog.remainingMm !== null || ctx.phase !== 'feed' || !holdExpired(t.s, jog, at)) return false;
   beginHold(t, 'keepalive', at);
-  if (jog.phone && at > jog.phone.due + 50) {
+  // The feed can become unconfirmed during a partial poll, before phonePoll runs.
+  if (jog.phone && (at > jog.phone.due + 50 || (!jog.sent && phoneFeed(t.s) === null))) {
     t.set({ motion: { ...t.s.motion!, phoneRefusal: jog.sent ? 'late' : 'slowBoard', refusal: jog.sent ? 'Link slow. Lift and press again.' : 'Finish this on the computer.' } });
   }
   return true;
