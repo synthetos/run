@@ -78,7 +78,9 @@ describe('the guards of the job decisions', () => {
     expect(ok.t.s.job?.resumeSteps.map((x) => x.line)).toEqual(['M4 S800', 'M7', 'M8']);
     expect(onJobMotionAnswer(ok.t, 'M4 S800', 0, 1)).toBe(true);
     expect(onJobMotionAnswer(ok.t, 'M7', 132, 1)).toBe(true);
-    expect(ok.t.s.job?.phase).toBe('toolChange');
+    // The spindle turns again by then: off first, and only then the card (W37 says it is off).
+    expect(ok.t.s.job).toMatchObject({ phase: 'outputsOff', resumeSteps: [] });
+    expect(ok.t.s.queue.map((q) => q.line).slice(-2)).toEqual(['M5', 'M9']);
     expect(onJobMotionAnswer(tx(s).t, 'M5', 0, 1)).toBe(false);
   });
 });
