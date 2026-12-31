@@ -348,3 +348,41 @@ it('negotiates Direct only and keeps the confirmed session after losing its rela
     expect((await book.load(Date.now()))?.peers[0]?.n).toBe(2);
   }finally{host.close();controller.abort();await held;port1.close();port2.close();}
 });
+
+it('repeats stop grants once after the first machine on pairing, reconnect and phone reopen',async()=>{
+  const {owner,book,controller,held}=fixture();
+  const pc=await generate(),mobile=await generate();
+  await book.create(pc);
+  const pending=await book.pair({pub:mobile.pub,h:new Uint8Array(32),name:'phone',kind:2},Date.now());
+  await book.confirm(pending.id,Date.now());
+  const {port1,port2}=new MessageChannel();
+  const host=watchHost(owner,()=>{},()=>{},relayStops(port2));
+  try{
+    await host.restore(await book.load(Date.now()));
+    const sample=await firstReport(0);
+    for(let index=0;index<3;index++){
+      if(index){
+        await reconnect(sockets[index-1]!,false);
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      const socket=sockets[index]!;
+      const client=await phone(socket,mobile,pc.pub);
+      expect(await client.read()).toMatchObject([{id:82}]);
+      socket.onmessage!({data:'peer-joined'});
+      const grants=await client.read();
+      expect(grants).toMatchObject([{id:68,caps:7}]);
+      host.publish(sample,0);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await client.read()).toMatchObject([{id:71},{id:72},{id:65}]);
+      host.publish(sample,0);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await client.read()).toEqual(grants);
+      expect(await client.read()).toMatchObject([{id:71},{id:65}]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(socket.frames).toHaveLength(0);
+    }
+  }finally{
+    host.close();controller.abort();await held;
+    port1.close();port2.close();
+  }
+});

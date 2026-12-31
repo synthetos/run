@@ -81,7 +81,10 @@ function watchPeer(ctx:Context,local:Local,peer:Pair){
     confirmed=true;
     if(grants) publish(active);
     active.start(probe,ctx.route?.open({session,features,pendantId:peer.id,n:number,clientKind:peer.kind},
-      active.send,()=>{if(token===epoch) reset(true);}));
+      active.send,()=>{if(token===epoch) reset(true);}),()=>{
+      // Older phones discarded Grants before MachineInfo. Repeat the current generation once.
+      if(ctx.route && link===active && confirmed && grants) publish(active);
+    });
   }
   function frame(bytes:Bytes){
     if(closed) return;
