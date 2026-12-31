@@ -7,7 +7,7 @@ import {holdHost} from '../src/machine-worker/pendant/holdHost.ts';
 import {TickBook} from '../src/machine-worker/pendant/ticks.ts';
 
 const wire={from:'pc',channel:'cmd',axes:7,features:5} as const;
-async function setup(extraMs=0,known=true){
+async function setup(extraMs=0,known=true,armFirst=true){
   const fb=450.08;
   const h=harness('en',{device:{start:'ready',rxm:0,build:{fb,fv:0.97,hv:8,layout:10003}},
     session:{release:JOBS_RELEASE_NO_FI,manifest:{environment:'staging',builds:[
@@ -38,7 +38,7 @@ async function setup(extraMs=0,known=true){
   }
   host.check();
   const grant=send.mock.calls.at(-1)![0];
-  const arm=phone.arm({...tick(),cmdId:1,machine:42,grantGen:grant.gen},1);
+  const arm=armFirst?phone.arm({...tick(),cmdId:1,machine:42,grantGen:grant.gen},1):undefined;
   await h.run(50);
   const press=(gesture=1)=>phone.receive({...tick(),id:2,machine:42,gesture,dir:1,feed:432000},1);
   return {h,host,refresh,grant,arm,indicator,press,phone,event,board,send,now,ticks};
@@ -173,4 +173,54 @@ it('points to the computer when the preflight poll expires with no answer',async
   vi.spyOn(h.clock,'now').mockReturnValue(due+51);
   expect(host.check()).toBe(false);
   expect(event).toHaveBeenCalledWith({id:70,code:10,arg:19});
+});
+type Fixture=Awaited<ReturnType<typeof setup>>;
+
+async function takeOver({host,h,now,board,ticks,indicator}:Fixture){
+  const other=new TickBook({release:vi.fn(),end:vi.fn()});
+  const send=vi.fn();
+  const next=host.open({session:'second',pendantId:'b',n:2,kind:3,features:5,ticks:other,
+    admitted:()=>true,send,repeat:vi.fn(),event:vi.fn()});
+  next.path(1,true);
+  for(let i=0;i<20;i++){
+    for(const book of [ticks,other]) book.echo(1,book.tick(1,i,now())!,now());
+    await h.run(50);
+  }
+  host.check();
+  const cmd={...other.tick(1,20,now())!,cmdId:1,machine:42,grantGen:send.mock.calls.at(-1)![0].gen};
+  expect(next.arm(cmd,1)?.result).toBe(5);
+  host.report({seq:++board.report,vel:0,qr:32});
+  expect(indicator).toHaveBeenLastCalledWith('second');
+}
+
+it.each(['never armed','disarmed','handed over'])('refuses a current Hold from a phone that %s',async state=>{
+  const f=await setup(0,true,state!=='never armed');
+  const {h,phone,ticks,now,send,event}=f;
+  if(state!=='never armed') expect(f.arm?.result).toBe(1);
+  if(state==='disarmed') phone.disarm(1);
+  if(state==='handed over') await takeOver(f);
+  expect(send.mock.calls.at(-1)![0].caps&16).toBe(16);
+  const row={...ticks.tick(1,now(),now())!,id:2,gesture:8,machine:42,dir:1,feed:432000};
+  const request=vi.spyOn(h.session,'request');
+  phone.receive(row,1);
+  expect(ticks.echo(1,row,now())).toMatchObject({current:true,age:0});
+  expect(request).not.toHaveBeenCalled();
+  expect(event).toHaveBeenCalledWith({id:70,code:10,arg:8});
+  await h.run(100);
+  expect(writes(h).join(' ')).not.toContain('G91 G1');
+});
+
+it('a fresh gesture cannot start with a young echo from the previous generation',async()=>{
+  const {h,ticks,now,phone,press,arm}=await setup();
+  expect(arm?.result).toBe(1);
+  const row={...ticks.tick(1,now(),now())!,id:2,gesture:8,machine:42,dir:1,feed:432000};
+  ticks.raise();
+  const request=vi.spyOn(h.session,'request');
+  phone.receive(row,1);
+  expect(ticks.echo(1,row,now())).toMatchObject({current:false,age:0});
+  expect(request).not.toHaveBeenCalled();
+  await h.run(50);
+  expect(writes(h).join(' ')).not.toContain('G91 G1');
+  press(9);
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({intent:'jog'}));
 });
