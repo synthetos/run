@@ -3,11 +3,13 @@
  * The session finds that change (report.firstTool) and checks it again at Start; the page adds what only it knows: the
  * tool table and what the file says about its tools. Pure.
  */
-import type { SessionSnapshot } from '@synthetos/machine';
 import { confirmedOff } from '../../machine-worker/outputState.ts';
+import type { SnapshotMessage } from '../../machine-worker/rpc.ts';
 import type { JobSnapshot } from '../jobUi.ts';
 import { toolDisplayName } from '../tools/displayName.ts';
 import type { TableTool, ToolMismatch } from '../toolMismatch.ts';
+
+type SessionSnapshot = SnapshotMessage['snapshot'];
 
 export interface ToolIn {
   readonly number: number;
