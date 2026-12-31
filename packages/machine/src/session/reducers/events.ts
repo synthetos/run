@@ -93,7 +93,7 @@ function reduceOpened(t: Tx, message: Omit<EventMessage, 'event'> & { event: Ext
   const { onOpened } = deps;
 
   if (event.epoch === t.s.epoch && t.s.base === 'OPENING') {
-    t.set({ portInfo: Object.freeze({ ...event.info }) });
+    t.set({ portInfo: Object.freeze({ ...event.info }), checkAnswerOwed: event.checkAnswerOwed === true });
     onOpened(t);
   }
 }

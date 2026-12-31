@@ -304,7 +304,7 @@ export class SessionExecutor extends SessionCommands {
     link.wire = new EventLog(this.#clock.now(), this.#wireOptions);
     this.#wire = link.wire;
     void this.#read(link, guarded);
-    this.dispatch({ type: 'opened', epoch, info: guarded.info() });
+    this.dispatch({ type: 'opened', epoch, info: guarded.info(), checkAnswerOwed: link.inner?.checkAnswerOwed === true });
   }
 
   async #read(link: Link, guarded: GuardedTransport): Promise<void> {

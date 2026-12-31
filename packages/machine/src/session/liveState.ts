@@ -98,6 +98,8 @@ export interface ConnectionMemory extends InterruptedRecords {
   readonly stopWanted?: boolean;
   /** This connection has sent a job line: from now on an answer that holds only `n` is one of its own (answers.ts). */
   readonly jobLineSent?: boolean;
+  /** The bootloader check on this port ended without the board's answer to its `S`: it may still come, once (checkAnswer.ts). */
+  readonly checkAnswerOwed?: boolean;
 }
 
 export interface ConnectionNotices {

@@ -46,6 +46,8 @@ export interface TransportInfo {
 export interface Transport {
   /** Optional receive lifecycle evidence; never used to authorize I/O. */
   readonly readDiagnostics?: ReadDiagnostics;
+  /** Run's bootloader check on this open port ended without the board's answer to its bare `S`: it may still come (H92). */
+  readonly checkAnswerOwed?: boolean;
   /**
    * Open the link. `capability` is required for 1200 baud and for a
    * bootloader-role port, and is refused anywhere else.

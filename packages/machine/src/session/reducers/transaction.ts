@@ -6,6 +6,7 @@ import {
   type TimerId,
   type Transition
 } from '../types.ts';
+import { endCheckAnswer } from './checkAnswer.ts';
 
 export class Tx {
   s: SessionState;
@@ -63,6 +64,7 @@ export class Tx {
   }
 
   done(): Transition {
+    endCheckAnswer(this);
     if (this.s.notices.positionCheckRequired && !this.s.overlays.includes('UNKNOWN')) {
       const { previousLiveSession: _prior, positionCheckRequired: _check, ...notices } = this.s.notices;
       this.set({ notices });

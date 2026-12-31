@@ -790,7 +790,7 @@ export type SessionEvent =
   | { readonly type: 'intent'; readonly at: number; readonly request: SessionIntent; readonly pageVisible?: boolean }
   | { readonly type: 'transportAcquired'; readonly epoch: number }
   | { readonly type: 'transportUnavailable'; readonly epoch: number; readonly reason: string }
-  | { readonly type: 'opened'; readonly epoch: number; readonly info: TransportInfo }
+  | { readonly type: 'opened'; readonly epoch: number; readonly info: TransportInfo; readonly checkAnswerOwed?: boolean }
   | { readonly type: 'openFailed'; readonly epoch: number; readonly reason: string }
   | { readonly type: 'inbound'; readonly epoch: number; readonly at: number; readonly event: Inbound }
   /** The write of line `seq` completed. */

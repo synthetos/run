@@ -65,7 +65,7 @@ export function onLinkLost(t: Tx, at: number, deps: ReducerDeps): void {
 export function onBanner(t: Tx, message: { banner: Banner; at: number; }, deps: ReducerDeps): void {
   const { banner, at } = message;
   const { interruptSettingWrite, features, enterFault } = deps;
-  t.set({ dwellWait: null }); // a board reset cancels its dwell timer
+  t.set({ dwellWait: null, checkAnswerOwed: false }); // a board reset cancels its dwell timer, and drops a waiting `S`
   dropStopWish(t);
   interruptSettingWrite(t, 'the board reset');
   // The board restarted: it boots in XON and never says so (@cite EN xio/xio_usart.c:128-130).
