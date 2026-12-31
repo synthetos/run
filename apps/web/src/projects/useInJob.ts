@@ -71,11 +71,16 @@ export interface ImportOptions {
   readonly bedTopZ: number;
 }
 
+export function projectLockReason() {
+  return executionLock.value === null ? null : `${executionLock.value} Stop the job to open another file.`;
+}
+
 export type ApplyResult = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string };
 
 /** Applies an accepted drawing to the active job (fixture, stock outline) or the job's machine (bed). */
 export function applyImport(role: Exclude<JobRole, 'gcode' | 'reference'>, file: ProjectFile, check: Extract<ImportCheck, { ok: true }>, options: ImportOptions, machines: readonly MachineProfile[] = machineStore.value.value): ApplyResult {
-  if (executionLock.value !== null) return { ok: false, reason: executionLock.value };
+  const locked = projectLockReason();
+  if (locked !== null) return { ok: false, reason: locked };
   const parsed = scaled(check.parsed, options.units, options.scale);
   const source = { file: file.name.slice(0, 120), kind: check.kind, hash: file.hash } as const;
   const at = new Date().toISOString();
