@@ -38,7 +38,8 @@ it.each([[true,0,false],[true,1,false],[false,0,false],[false,1,false],[true,0,t
   expect(motionLines(d).slice(3)).toEqual(stop ? ['M5','M9','G90'] : ['G90']);
   expect(d.state.motion).toBeNull();
   expect(d.state.expected).toEqual([]);
-  expect(d.intent({...press,owner:{...owner,gesture:8},until:2252}).allowed).toBe(true);
-  d.answer({...reply,qr:num('qr',31)},()=>realtimeNames(d).length>3);
+  // A lost travel answer is a FAULT (SAFETY §4.4, amended 2026-12-31): no new hold until it is acknowledged.
+  expect(d.state.fault?.cause).toBe('stopNotConfirmed');
+  expect(d.intent({...press,owner:{...owner,gesture:8},until:2252}).allowed).toBe(false);
   expect(motionLines(d).filter(l=>l.includes('G91'))).toHaveLength(2);
 });

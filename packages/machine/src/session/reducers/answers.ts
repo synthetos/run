@@ -237,10 +237,11 @@ function updateFreeSlots(t: Tx, r: Response, deps: ReducerDeps): void {
 }
 
 // After a gap the next piece can start from rest too. Consume this stop's
-// repeat once the last written piece is answered, before the flush.
+// repeat once the last written piece is answered, before the flush. A lost
+// piece already had its repeat: the FAULT at the answer timeout wrote `!`.
 function repeatPhoneStop(t: Tx, deps: ReducerDeps): void {
   const m = t.s.motion;
-  if (m?.phase !== 'hold' || m.repeatPhoneStop !== t.s.epoch) return;
+  if (m?.phase !== 'hold' || m.lostAnswer || m.repeatPhoneStop !== t.s.epoch) return;
   if (t.s.expected.some(e => !e.late && e.phonePieceAt !== undefined) || t.s.writing?.phonePieceAt !== undefined) return;
   t.set({ motion: { ...m, repeatPhoneStop: undefined } });
   deps.writeFeedhold(t);
