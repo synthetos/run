@@ -14,6 +14,7 @@ const SENDING: ReadonlySet<JobPhase | undefined> = new Set<JobPhase>(['outputsOf
 /** The job waits at a stop, and the board is known to be at rest with nothing held: `M5` and `M9` alone are enough. */
 export function offActsAtOnce(s: SessionState): boolean {
   if (s.base !== 'PROGRAM_PAUSED' || SENDING.has(s.job?.phase) || s.motion !== null || s.overlays.length > 0) return false;
+  if (s.job?.stop?.kind === 'barrier') return false; // an M0 or M1 of the file: the board holds, whatever `hold` read last
   const { stat, hold, vel } = s.live;
   return stat !== undefined && hold === 0 && vel === 0 && restingStat(s.dialect as Dialect, stat, hold);
 }

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionState } from '../src/index.ts';
 import { offActsAtOnce } from '../src/session/offAtStop.ts';
 import { jobHarness, runUntil, start, writes } from './jobHarness.ts';
+import { withJob } from './jobLayerHarness.ts';
 import type { Harness } from './sessionHarness.ts';
 
 const FILE = (stop: string) => ['G21 G90', 'M3 S1000', 'M8', 'G1 X2 F600', stop, 'G1 X40', 'G1 X0', 'M30'].join('\n');
@@ -96,5 +97,6 @@ it('Stop job when the state of the board is not known', async () => {
   expect(offActsAtOnce(state)).toBe(true);
   expect(offActsAtOnce({ ...state, overlays: ['STALE'] })).toBe(false);
   expect(offActsAtOnce({ ...state, base: 'RUNNING' })).toBe(false);
+  expect(offActsAtOnce(withJob(state, { stop: { kind: 'barrier', index: 4 } }))).toBe(false);
   for (const patch of [{ stat: undefined }, { hold: undefined }, { vel: undefined }, { hold: 6 }, { vel: 1 }, { stat: 5 }, { stat: 6 }]) expect(offActsAtOnce(live(patch))).toBe(false);
 });
