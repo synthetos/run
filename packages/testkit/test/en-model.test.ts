@@ -22,6 +22,7 @@ describe('TinyGEdgeNextModel: P0-11 acceptance', () => {
   it('[EN-RT-FLUSH] % in a hold flushes the planner and drops only the input sent before it (E146)', enAcceptance.heldFlush);
   it('[EN-RT-PERCENT-MIDLINE] a % inside a line makes it a malformed-command error and nothing runs', enAcceptance.midlineFlush);
   it('[EN-M0] M0 gives stat 3 with hold 6 and the spindle on; ~ resumes', enAcceptance.programPause);
+  it('[EN-M0] at an M0 the reported line stays the last move\'s, not the M0\'s own', enAcceptance.programPauseLine);
   it('[EN-M2-CLEARS-ALARM] an M30 buffered behind the planner clears an alarm (E135)', enAcceptance.bufferedProgramEnd);
   it('[EN-M2-CLEARS-ALARM] only a standalone program end clears: G1 X1 M30 is rejected 204', enAcceptance.standaloneProgramEnd);
   it('[EN-E162] an injected overrun answers 13 for the damaged line and the line that follows the loss; ALARM 13', enAcceptance.injectedOverrun);
