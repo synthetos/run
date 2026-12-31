@@ -2,6 +2,7 @@ import type { Decision } from '@synthetos/safety';
 import { allowed } from '@synthetos/safety';
 import { waitsForReads } from '../connectionReads.ts';
 import { PROBE_CLOSED } from '../inactiveFeatures.ts';
+import { offActsAtOnce } from '../offAtStop.ts';
 import {
   type SessionIntent
 } from '../types.ts';
@@ -89,13 +90,12 @@ function onIntentFeedhold(t: Tx, message: Omit<IntentMessage, 'request'> & { req
   const { features, writeFeedhold } = deps;
 
   // Phase 3 (SAFETY §4.4a): during a job, Pause holds the job (`!`, streaming stops) and Stop job runs the
-  // flush sequence for it. Spindle off does the same (§4.4), at a stop point too: at an M0 the board is held, and an
-  // M5 it accepts would wait in the planner with the spindle turning until Resume (test board, 2026-12-31).
+  // flush sequence for it. Spindle off does the same, except where M5 and M9 alone act at once (offAtStop.ts).
   if (jobPauseRequest(request) && features.onJobPause?.(t, at)) {
     t.decide(intent, matrix);
     return;
   }
-  if (request.intent !== 'feedhold' && features.onJobStop?.(t, at)) {
+  if (request.intent !== 'feedhold' && !(request.intent === 'spindleOffNow' && offActsAtOnce(t.s)) && features.onJobStop?.(t, at)) {
     t.decide(intent, matrix);
     return;
   }

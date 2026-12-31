@@ -68,16 +68,19 @@ describe('the M5 and M9 of a tool change', () => {
   });
 });
 
-it('Spindle off at the card, then Resume at once: the job ends, and nothing of the way back goes out', async () => {
+it('Spindle off at the card, then Resume at once: the answer to M5 is not taken for a line of the way back', async () => {
   const h = await jobHarness({ rxm: 1 });
   await start(h, FILE);
   expect(await runUntil(h, () => phase(h) === 'toolChange', 20_000)).toBe(true);
   await h.run(1000);
   const from = writes(h).length;
   expect(h.session.spindleOffNow()).toEqual({ allowed: true });
-  expect(h.session.request({ intent: 'resume', spindleRestart: true })).toMatchObject({ allowed: false });
-  expect(await runUntil(h, () => phase(h) === 'stopped', 3000)).toBe(true);
-  expect(sent(h, from).filter((w) => /^M\d/.test(w))).toEqual(['M5', 'M9']);
+  expect(h.session.request({ intent: 'resume', spindleRestart: true })).toEqual({ allowed: true });
+  expect(await runUntil(h, () => phase(h) === 'resuming', 1000, 1)).toBe(true);
+  const { queue, writing, expected } = h.session.state;
+  expect([...queue, writing, ...expected].some((e) => e?.line === 'M5')).toBe(true);
+  expect(await runUntil(h, () => phase(h) === 'done', 20_000)).toBe(true);
+  expect(sent(h, from).filter((w) => /^M\d/.test(w))).toEqual(['M5', 'M9', 'M3 S12000', 'M8']);
 });
 
 describe('a line of the way back that is dropped with a lost read', () => {
