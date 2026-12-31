@@ -1,6 +1,7 @@
 import { DEFAULT_K } from '@synthetos/safety';
 import { forecastStartModes, startModesText } from './jobModes.ts';
 import { cap, capLong, type JobView } from './snapshotCore.ts';
+import { movedFromStop } from './stopPosition.ts';
 import type { SessionState, JobState } from './types.ts';
 
 export function jobView(state: SessionState, job: JobState): JobView {
@@ -12,8 +13,7 @@ export function jobView(state: SessionState, job: JobState): JobView {
   let inFlight = 0;
   for (const e of state.expected) if (e.purpose === 'job' && !e.late) inFlight++;
   const tc = job.toolChange;
-  const mpo = state.live.mpo;
-  const moved = tc !== null && (['x', 'y', 'z'] as const).some((a) => tc.at[a] !== undefined && (mpo[a] === undefined || Math.abs((mpo[a] as number) - (tc.at[a] as number)) > 0.01));
+  const moved = movedFromStop({ ...state, job });
   const queuedLines = new Set(job.lines.slice(exec === null ? job.acked : exec - 1, job.next).map((l) => l.sourceLine));
   const active = ['running', 'draining', 'ending', 'pausing', 'paused', 'refused', 'outputsOff', 'toolChange', 'breakpoint', 'programStop', 'resuming'].includes(job.phase);
   return {
@@ -22,6 +22,7 @@ export function jobView(state: SessionState, job: JobState): JobView {
     hash: job.hash,
     bytes: job.bytes,
     phase: job.phase,
+    previousEnd: job.previousEnd,
     total,
     sent: job.next,
     acked: job.acked,

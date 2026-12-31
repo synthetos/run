@@ -1,0 +1,17 @@
+/*
+ * The C6 checklist and its warning lines (firmware/FlashViews.tsx, SAFETY §4.8 as amended 2026-11-03 and 2026-11-09).
+ * Shared by Board → Firmware (imported at the top of features.css) and the open update page (entries/update.ts).
+ */
+.flash-confirm { display: grid; gap: 10px; padding: 14px 16px; margin: 0 0 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); }
+.flash-danger, .flash-warn { margin: 0; padding: 8px 12px; font-size: 12.5px; line-height: 1.45; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.flash-danger { border-left: 3px solid var(--danger); background: var(--danger-soft); }
+.flash-warn { border-left: 3px solid var(--warn); background: var(--warn-soft); }
+.flash-confirm-cols, .flash-confirm-warnings { display: grid; gap: 10px; }
+.flash-boxes { display: grid; gap: 6px; font-size: 12.5px; }
+.flash-boxes label { display: flex; gap: 8px; align-items: flex-start; }
+.flash-boxes input { margin-top: 2px; }
+.flash-question { margin: 0; font-weight: 500; font-size: 13px; }
+/* C6 on the Firmware page (owner 167: it fits at 1280 × 800, no scrolling): the warnings beside the boxes, then the
+   question and the buttons across. The texts and their order are unchanged. */
+.flash-confirm.wide { align-content: start; }
+.flash-confirm.wide .flash-confirm-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }

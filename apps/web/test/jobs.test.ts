@@ -118,6 +118,9 @@ describe('T-S117: the Phase 3 controls', () => {
     const advanced = renderToString(h(JobStopCard, { model, onZeroZ: () => {} }));
     expect(advanced).toContain('Stopped (Run sent M5 and M9)');
     expect(html).toContain('Resume returns at a safe height first');
+    const moved = (value: boolean | null) => renderToString(h(JobStopCard, { model: live(snap({ base: 'PROGRAM_PAUSED', job: job({ phase: 'toolChange', startedAt: 0, toolChange: { ...tc, moved: value } }) })).model }));
+    expect(moved(false)).toContain('data-job="tool-moved">No</dd>');
+    expect(moved(null)).toContain('data-job="tool-moved">Not reported</dd>');
     expect(jobFn).not.toHaveBeenCalled();
     expect(motionUi(model.live.value).enabled).toBe(true);
   });

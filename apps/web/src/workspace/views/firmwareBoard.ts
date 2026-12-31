@@ -31,6 +31,18 @@ export interface ShownBoard {
   readonly id: string | null;
 }
 
+/** Why a connected board cannot be updated yet from what it reported, or null. The tab and the open page share it. */
+export function identifyBlocked(classification: { readonly dialectId: string | null } | null): string | null {
+  if (classification === null) return 'Wait until the board is identified.';
+  if (classification.dialectId === null) return 'This board was not identified as a TinyG. Use recovery if it has no working firmware.';
+  return null;
+}
+
+/** A board found in its bootloader whose hardware version is known: the release offer installs onto it. */
+export function knownBootloader(flash: FlashView | null | undefined): boolean {
+  return flash?.bootloader !== undefined && flash.board?.hv !== null && flash.board?.hv !== undefined;
+}
+
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 

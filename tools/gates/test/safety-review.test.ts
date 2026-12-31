@@ -83,6 +83,11 @@ describe('which paths need the safety review', () => {
     expect(touchedSafetyPaths(files).sort()).toEqual(files.sort());
   });
 
+  it('requires review for the guard that stops an update without a complete settings backup, and the updater that calls it', () => {
+    const files = ['apps/web/src/firmware/backupGuard.ts', 'apps/web/src/firmware/updater.ts'];
+    expect([...touchedSafetyPaths([...files, 'apps/web/src/firmware/releaseList.ts'])].sort()).toEqual([...files].sort());
+  });
+
   it('requires review for the pendant worker and its helpers', () => {
     const files = ['apps/web/src/pendant-worker/pair.worker.ts', 'apps/web/src/pendant-worker/pairAndroid.ts'];
     expect(touchedSafetyPaths(files).sort()).toEqual(files.sort());

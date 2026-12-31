@@ -29,7 +29,9 @@ export function updateView(controller: UpdateController | null, state: UpdateSta
     ? flashWorkRefusal(state.message.snapshot, state.message.flasher === true) : null;
   const id = board.id?.id;
   const post = check?.boardId === id && (check?.phase !== 'clear' || check.verified) ? check : null;
-  return { controller, state, act, post, done: post?.phase === 'clear', hub: state.hub, workRefusal, ...board };
+  // Done only in the session that finished the update (finished.ts); a later Connect shows the release card.
+  const done = post?.phase === 'clear' && state.doneEpoch !== null && state.doneEpoch === state.message?.snapshot.epoch;
+  return { controller, state, act, post, done, hub: state.hub, workRefusal, ...board };
 }
 
 export type UpdateView = ReturnType<typeof updateView>;

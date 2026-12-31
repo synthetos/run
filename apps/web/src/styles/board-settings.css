@@ -89,6 +89,14 @@
 .settings-group-head .status-fields { flex-basis: 100%; }
 /* The box the rows fill: its height comes from the window, not the rows, so measuring it is stable (pageSize.ts). */
 .settings-tab .settings-page { flex: 1; min-height: 0; overflow: hidden; }
+/* Search results include a heading for each group. Leave space for three
+   heading/setting pairs, even alongside an open review or a long drift list. */
+@media (min-width: 651px) {
+  .settings-tab .settings-page { min-height: 103px; }
+  .settings-tab .settings-table:not(:has(.settings-chips)) .settings-page { min-height: 205px; }
+  .settings-tab .settings-read { max-height: 100px; overflow: auto; flex: none; }
+  #board-pane-settings:not([hidden]) ~ .pending-dock .review-panel { max-height: clamp(112px, 100vh - 620px, 52vh); }
+}
 .settings-tab .all-settings { margin-top: 0; }
 .settings-tab .all-settings tbody tr { height: 34px; }
 .settings-tab .all-settings tbody :is(th, td) { height: 34px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
@@ -103,10 +111,6 @@
 .firmware-tab .subtab-pane > .configure-grid { width: 100%; max-width: 1240px; }
 /* A C6 confirm opens at the top of its column: no scroll anchoring pushes its W11 and W28 out of view (owner 167). */
 .firmware-tab .inspector, .firmware-tab .hub { overflow-anchor: none; }
-/* C6 on the Firmware page (owner 167: it fits at 1280 × 800, no scrolling): the warnings beside the boxes, then the
-   question and the buttons across. The texts and their order are unchanged. */
-.flash-confirm.wide { align-content: start; }
-.flash-confirm.wide .flash-confirm-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 /* The setup wizard's way back (wizard/BackToSetup.ts, owner 169): a quiet action at the end of the sub-tab row. */
 .subtabs-bar .setup-back { flex: none; min-height: 30px; height: 30px; padding: 0 10px; font-size: 12.5px; color: var(--blue); }
 .subtabs-bar .setup-back:disabled { color: var(--muted); }
@@ -218,85 +222,7 @@
   .axes-tab .axis-card .cfg-table :is(th, td) { padding-block: 2px; }
 }
 
-.fw-column { width: min(720px, 100%); margin: 16px auto 0; min-height: 0; overflow: auto; padding-bottom: 20px; }
-.fw-stack:empty { display: none; }
-.fw-sheet, .fw-options, .fw-stack > .insp { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; }
-.fw-body { padding: 20px 26px; overflow-wrap: anywhere; }
-.fw-body h2 { margin: 0; font-size: 25px; }
-.fw-body p { margin: 8px 0 0; }
-.fw-id, .fw-foot, .fw-pair, .fw-option { display: flex; align-items: center; gap: 12px; }
-.fw-id, .fw-foot, .fw-pair { color: var(--muted); font-size: 14px; }
-.fw-id { gap: 7px; }
-.fw-pair { margin: 14px 0; gap: 20px; font-size: 13px; align-items: end; }
-.fw-pair strong { display: block; font: 600 clamp(21px, 3.5vw, 44px)/1.15 var(--mono); }
-.fw-pair div:last-child strong { color: var(--blue); }
-.fw-pair span { font-size: 32px; }
-.fw-foot { border-top: 1px solid var(--rule); flex-wrap: wrap; padding: 12px 26px; gap: 20px; }
-.fw-foot button { margin-left: auto; min-height: 46px; padding-inline: 22px; }
-.fw-foot span:only-of-type { flex: 1 1 260px; }
-.fw-options { margin-top: 12px; padding: 12px 18px; }
-.fw-options summary { cursor: pointer; }
-.fw-options small { margin-left: 12px; color: var(--muted); }
-.fw-options-body { max-height: 24vh; overflow: auto; margin: 10px 0; }
-.fw-option { border-top: 1px solid var(--rule); justify-content: space-between; padding: 8px 0; }
-.fw-option > div { min-width: 0; overflow-wrap: anywhere; }
-.fw-option button { flex: none; }
-@media (max-width: 540px) {
-  .fw-body, .fw-foot { padding: 12px; }
-  .fw-pair, .fw-foot { gap: 8px; }
-  .fw-option { flex-wrap: wrap; }
-}
-
-.fw-download { margin-block: 6px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; }
-.fw-column:has(.fw-download) .fw-body { padding-block: 12px; }
-.fw-column:has(.fw-download) .fw-pair { margin-block: 6px; }
-.fw-column:has(.fw-download) .fw-options { padding-block: 7px; margin-top: 6px; }
-
-.fw-progress-title, .fw-progress { display: flex; align-items: center; gap: 16px; }
-.fw-progress-title { flex-wrap: wrap; }
-.fw-progress-title > span { color: var(--muted); font-family: var(--mono); }
-.fw-progress { gap: 28px; margin: 18px 0 12px; }
-.fw-ring { width: 160px; height: 160px; }
-.fw-progress > div { flex: 1; min-width: 0; }
-.fw-progress ol { padding: 0; margin: 0; list-style: none; }
-.fw-progress li { display: grid; grid-template-columns: 26px 1fr auto; gap: 5px 10px; align-items: center; padding-block: 7px; }
-.fw-progress li + li { border-top: 1px solid var(--rule); }
-.fw-dot { border: 1px solid var(--rule); text-align: center; border-radius: 50%; line-height: 24px; }
-.fw-progress li[aria-current] { color: var(--blue); font-weight: 600; }
-.fw-progress li[aria-current] .fw-dot { background: var(--blue); color: var(--on-blue); }
-.fw-progress progress, .fw-progress small { grid-column: 2 / -1; }
-.fw-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
-.fw-progress small, .fw-eta { color: var(--muted); font-weight: 400; }
-.fw-eta { margin: 6px 0 0 36px; min-height: 22px; }
-@media (max-width: 650px) {
-  .fw-progress { display: block; }
-  .fw-ring { display: block; width: 72px; height: 72px; margin: auto; }
-}
-
-.fw-done-title { display: flex; gap: 16px; align-items: center; }
-.fw-dial { display: grid; place-items: center; flex: none; width: 58px; height: 58px; font-size: 28px; color: var(--blue); background: var(--blue); border-radius: 50%; }
-.fw-dial::before { content: ''; grid-area: 1 / 1; width: 48px; height: 48px; border-radius: 50%; background: var(--sheet); }
-.fw-dial > b { grid-area: 1 / 1; z-index: 1; }
-.fw-dial.pending { background: conic-gradient(var(--blue) 75%, var(--rule) 75%); }
-.fw-done-version { color: var(--muted); margin-block: 15px; font-family: var(--mono); }
-.fw-done-version strong { font-size: 42px; color: var(--blue); }
-.fw-offsets ul { list-style: none; padding: 0; margin: 6px 0; font-family: var(--mono); }
-.fw-offsets li { padding: 5px 8px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.fw-offsets li:nth-child(odd) { background: var(--blue-wash); }
-@media (prefers-reduced-motion: no-preference) {
-  .fw-dial svg circle { animation: fw-close 680ms ease-out; }
-}
-.fw-dial:not(.pending) { background: transparent; }
-.fw-dial svg { grid-area: 1 / 1; width: 58px; height: 58px; }
-@keyframes fw-close {
-  from { stroke-dasharray: 21 4; }
-  to { stroke-dasharray: 25 0; }
-}
-
-@media (max-width: 600px) {
-  /* The phone already scrolls the update column. Avoid nesting another scroll area. */
-  .fw-options-body { max-height: none; overflow: visible; }
-}
+/* The update cards themselves: firmware-cards.css, imported before this file. */
 .post-flash .fw-done-title { justify-content: space-between; flex-wrap: wrap; }
 .post-flash .fw-diffs, .post-flash .switch-list { max-height: min(26vh, 230px); overflow: auto; margin-block: 10px; }
 .post-flash .diff-table { width: 100%; }
