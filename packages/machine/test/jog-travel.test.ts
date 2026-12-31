@@ -8,7 +8,7 @@ function atX(x: number, unit = 1, tm = 150) {
   const read = <T extends number | Record<string, number>>(value: T) => ({ value, at: 0, status: 0 });
   d.state = { ...d.state, live: { ...d.state.live, home: 1, mpoAt: 0, mpo: { x, y: 0, z: 0 } },
     notices: { ...d.state.notices, homedAxes: ['x'] },
-    values: { ...d.state.values, unit: read(unit), hom: read({ x: 1 }), sl: read(0), x: { ...read({ tn: 0, tm, am: 1 }), travelUnit: unit } } };
+    values: { ...d.state.values, unit: read(unit), hom: read({ x: 1 }), sl: read(0), x: { ...read({ tn: 0, tm, am: 1, fr: 1000 }), travelUnit: unit } } };
   return d;
 }
 

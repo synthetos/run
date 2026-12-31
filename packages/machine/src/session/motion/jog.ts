@@ -1,5 +1,6 @@
 import { rotaryAvailable } from '../homedAxes.ts';
-import { jogBudget, pastTravel } from './jogTravel.ts';
+import { holdPieceMm, unreadRates } from './jogSpeed.ts';
+import { couldNotCheck, jogBudget, pastTravel, sized } from './jogTravel.ts';
 import { beginHold, expireHold } from './stops.ts';
 import { type Decision } from '@synthetos/safety';
 import { queueModeReads } from '../modes.ts';
@@ -9,7 +10,7 @@ import {
   type MotionAxisLetter
 } from '../motionLines.ts';
 import { piecesLeft, takePiece } from '../typedPieces.ts';
-import type { JogFeed, MotionCtx, SessionIntent, SessionState } from '../types.ts';
+import type { JogAxis, JogFeed, MotionCtx, SessionIntent, SessionState } from '../types.ts';
 import { type MotionTx } from './contract.ts';
 import { clearMotionNotice, newCtx, queueLine, requestPoll, setMotion, tick } from './effects.ts';
 import { ALLOWED, JOG_AXES, LETTER, MOTION_LIMITS, TOOL_CHANGE_JOG_A } from './limits.ts';
@@ -33,7 +34,8 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
   }
   // OD (owner, 2026-11-09): a step is one move, so it runs smoothly instead of braking between pieces. A hold
   // jog keeps short pieces, so a lost release or link is bounded by the lookahead (H50, H54).
-  const pieceMm = distanceMm !== null ? distanceMm : Math.max(0.001, (feed / 60) * (MOTION_LIMITS.pieceMs / 1000));
+  // The pieces are sized from the speed the board runs them at, read first when it is not known.
+  const pieceMm = distanceMm ?? holdPieceMm(s, axes, feed);
   const jog: JogFeed = { owner, holdId, axes: { ...axes }, bounds: [], sent: 0, remainingMm: distanceMm, feed, pieceMm, renewedAt: at };
   return startJog(t, s, jog);
 }
@@ -41,16 +43,19 @@ export function onJog(t: MotionTx, request: Extract<SessionIntent, { readonly in
 function startJog(t: MotionTx, s: SessionState, jog: JogFeed): Decision {
   const bounds = jogBudget(t, jog);
   if (typeof bounds === 'string') return deny(bounds, '');
-  const reason = pastTravel(s, { ...jog, bounds });
+  const unsized = jog.pieceMm === 0;
+  const reason = unsized ? undefined : pastTravel(s, { ...jog, bounds });
   if (reason) return deny(reason, 'Choose another step.');
   t.set({ motion: { ...newCtx(s, 'jog'), jog: { ...jog, bounds } }, base: 'JOGGING' });
   clearMotionNotice(t);
   // The board's own units and distance mode, answered before anything of the jog changes them (modes.ts).
   queueModeReads(t, 'motion');
+  // After `unit`, so the units they are printed in are known. The first piece waits for them (sizePieces).
+  if (unsized) t.set({ queue: [...t.s.queue, ...unreadRates(s, jog.axes).map((token) => ({ token, purpose: 'seed' as const, jogTravel: true }))] });
   // Millimetres first, on a line of its own that is answered before the first piece goes out (R2): the
   // board may be in inches (a job, another sender), and the firmware reads a piece's F before its G21.
   queueLine(t, UNITS_LINE, 'jog');
-  sendPiece(t);
+  if (!unsized) sendPiece(t);
   requestPoll(t);
   tick(t);
   return ALLOWED;
@@ -75,13 +80,22 @@ export function feedMore(t: MotionTx, at: number): void {
   if (ctx.queued < MOTION_LIMITS.lookahead && motionLinesSettled(t.s)) {
     if (ctx.op === 'typed') sendTypedPiece(t);
     else {
-      const refusal = pastTravel(t.s, ctx.jog as JogFeed);
+      const refusal = sizePieces(t, ctx.jog as JogFeed) ?? pastTravel(t.s, t.s.motion?.jog as JogFeed);
       if (refusal) {
         beginHold(t, 'release', at);
         setMotion(t, { refusal });
       } else sendPiece(t);
     }
   }
+}
+
+/** A hold jog that waited for its rates: they are answered now (its `G21` went out after them). Returns why it cannot go on. */
+function sizePieces(t: MotionTx, jog: JogFeed): string | undefined {
+  if (jog.pieceMm !== 0) return undefined;
+  const pieceMm = holdPieceMm(t.s, jog.axes, jog.feed);
+  if (pieceMm === 0) return couldNotCheck(unreadRates(t.s, jog.axes)[0] as JogAxis);
+  setMotion(t, { jog: sized(jog, pieceMm) });
+  return undefined;
 }
 
 /** OD-31: queues the next piece of a typed move, counted in the planner like a jog piece. */
